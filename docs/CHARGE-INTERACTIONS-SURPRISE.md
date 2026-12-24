@@ -270,8 +270,10 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
   would stop the mod from starting. Also the checks of section 3, the order sites of section 2 and how a command ends.
 - After 0.2.26, for section 4: `scripts/Test-OpeningChargeCallbacks.ps1` runs the real opener through a simulated battle start and
   opening turn, behind a companion's turn, and through every way to lose it. Since 24 December the request's own rules for an opener (the
-  rider alone selected, one shared turn, a ready pair), the battle-start boundary and the hook that keeps the opening turn open run
-  there as production code too. `scripts/Test-ChargeInteractionNativeBindings.ps1` pins the game rules in
+  rider alone selected, one shared turn), the battle-start boundary and the hook that keeps the opening turn open run
+  there as production code too. Whether the pair is ready is simulated there, so its own conditions (the game's mode, the mount in combat)
+  are not tested, and neither are three small branches: a pair that reports not ready at the battle's start, a party not yet in combat, and
+  a charge that has already ended when the opening turn asks. `scripts/Test-ChargeInteractionNativeBindings.ps1` pins the game rules in
   section 4's first table and the two notices.
 - `scripts/Test-AssemblyContracts.ps1`: the same three members with return type, parameter types and names, and the icon's field.
 
@@ -287,6 +289,7 @@ Offline, on the merged code with 0.2.25. "Real code" means the production method
 | Candidate, #125 and #126 merged, 0.2.27-alpha.1 | `92f57cb6` | 19 of 19 stages in 6.43 min, game closed |
 | Beside it, same commit: attack-path harness, tier selection | `92f57cb6` | 1572/0 and 30/0 |
 | Attack-path harness after the last test and wording changes | `7c31d2ba` | 1574/0; no product code changed since `92f57cb6` |
+| Candidate, release 0.2.27, with the rider's full attack | `c25e97cd` | 30 of 30 stages in 15.88 min, game closed |
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId charge-interactions-20261223` with the focused scripts for these files.
 

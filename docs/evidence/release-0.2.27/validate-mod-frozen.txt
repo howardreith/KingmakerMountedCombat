@@ -1,0 +1,3 @@
+TOTAL PASS=12 FAIL=0
+PACKAGE=<lab>\artifacts\KingmakerMountedCombat-0.2.27-release-diagnostic.zip
+SHA256=8aa5524f808d3c5718489f3bfe0254af84076ec881aff9be4e8daa8440928f90

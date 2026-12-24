@@ -126,6 +126,8 @@ itself is not installed on this computer, so it was not read again.
   step and the horse rides. The rider's attack is still full.
 - **A detour.** If the approach has to go around something the preview did not show and rides more than a step, the cursor can show
   Full and the rider makes one attack. The log line names the reason.
+- **A step may stay on the ground cursor after a single attack.** Found by reading, not confirmed: if the pointer crosses another unit during
+  the attack and then returns to the ground, the horse's preview may offer only a step. Right-click changes it.
 - **Reach weapons and Lunge** use the same distances as before.
 
 ## Log lines
@@ -183,11 +185,14 @@ The rider is the principal of the pair's turn whichever of the two has the highe
 | --- | --- | --- |
 | Candidate | `35256619` | Failed: the attack-path harness did not compile without the new travel record. Repaired in `2efdebf0`. |
 | Candidate | `2efdebf0` | 15 of 15 stages in 8 min, game closed |
+| Attack-path harness | `895216d8` | 1572/0 |
+| Candidate, release 0.2.27, with #125 and #126 | `c25e97cd` | 30 of 30 stages in 15.88 min, game closed |
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId rider-full-attack-20261223` with the focused scripts for these files. Two independent
 Claude reviewers, one reading against the game's code and one the mod's code and tests, agreed on `b95cd3ce`; the first also read
 `2efdebf0`. Pro reviewed `2efdebf0`, and the changes of 24 December answer that review. The two Claude reviewers then read `4bb8b702` and
-found the blocked way, the attack against the rider during a step and the leftover limit; all three are corrected.
+found the blocked way, the attack against the rider during a step and the leftover limit; all three are corrected. Both then read
+`895216d8` and agreed that it is ready for the owner's own test, once the release checks passed.
 
 ## Proposal for the owner
 

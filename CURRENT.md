@@ -38,6 +38,14 @@ for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
 
+# Release 0.2.27 · 24 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.27.md) cover the mounted rider's full attack (#127), Mounted Charge as the opener of a
+turn-based fight (#126) and the mount's attack beside the rider's reaction (#125). Tag `v0.2.27` identifies `c25e97cd`.
+[Checks and hashes](docs/evidence/release-0.2.27/INDEX.md) record Candidate 30/30, the identical packaged DLL, validation 12/12
+and the startup dry run. Nothing was run in the game; the owner tests it with the checklists for the
+[full attack](docs/MOUNTED-RIDER-FULL-ATTACK.md) and the [charge](docs/CHARGE-INTERACTIONS-SURPRISE.md).
+
 # Release 0.2.26 · 23 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.2.26.md) cover the mount's attack after a charge, the surprise round and carried
