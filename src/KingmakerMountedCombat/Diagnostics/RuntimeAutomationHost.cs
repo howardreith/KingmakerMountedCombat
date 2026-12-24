@@ -2428,7 +2428,9 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (IsCavalierIsolatedColdScenario(request.Scenario) && !coldFinished)
             {
-                coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
+                // Once: while the finish waits for an outstanding save, every further failing update comes through here.
+                var aborted = "Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message;
+                if (!coldFailures.Contains(aborted)) coldFailures.Add(aborted);
                 FinishCavalierIsolatedCold();
                 // No result and no quit while a plan's one save is still outstanding: the finish goes on with the next update.
                 if (completed || OnlyFinish) return;

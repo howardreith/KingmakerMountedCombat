@@ -241,14 +241,16 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         $first = $b.first.state; $later = $b.later.state; $last = $b.final.state
         if ($last.mounted -ne $false -or ($last.activePair -eq $true -and [string]$last.pairState -cne 'Unmounted')) { throw 'The run did not end with the rider on foot.' }
         if ($b.final.row.mounted -eq $true) { throw 'The last seat row is still mounted.' }
+        # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.
+        $seated = if ($expect -ceq 'restored') { 'first','later' } else { 'first' }
+        foreach ($name in @($seated)) {
+            $record = Get-KmcPlanField $b $name; $state = $record.state; $what = "The $name record"
+            if ($state.mounted -ne $true -or [string]$state.pairRider -cne [string]$pick.riderId -or [string]$state.pairMount -cne [string]$pick.mountId) { throw "$what is not the saved pair, mounted." }
+            if ([string]$state.profile -cne [string]$pick.profileId) { throw "$what is under the profile '$($state.profile)', not the saved '$($pick.profileId)'." }
+            if ($record.stateAfterRenders.mounted -ne $true) { throw "$what lost its seat while it was rendered." }
+            Assert-BarebackSeated (Get-KmcBearBoarColdSeat $record $what) $what ([string]$pick.profileId)
+        }
         if ($expect -ceq 'restored') {
-            foreach ($pair in @(@('first',$b.first), @('later',$b.later))) {
-                $state = $pair[1].state; $what = "The $($pair[0]) record"
-                if ($state.mounted -ne $true -or [string]$state.pairRider -cne [string]$pick.riderId -or [string]$state.pairMount -cne [string]$pick.mountId) { throw "$what is not the saved pair, mounted." }
-                if ([string]$state.profile -cne [string]$pick.profileId) { throw "$what is under the profile '$($state.profile)', not the saved '$($pick.profileId)'." }
-                if ($pair[1].stateAfterRenders.mounted -ne $true) { throw "$what lost its seat while it was rendered." }
-                Assert-BarebackSeated (Get-KmcBearBoarColdSeat $pair[1] $what) $what ([string]$pick.profileId)
-            }
             if ([string]$first.pairId -cne [string]$later.pairId) { throw 'The pair changed its identity during the wait.' }
             if ($b.dismountOrdered -ne $true -or $b.dismount.dismounted -ne $true) { throw 'The mounted pair was not dismounted by the ordinary order.' }
         }
@@ -279,10 +281,10 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
     # The game clock does not run between the write and the load.
     if ([double]$b.loadedGameSeconds -lt [double]$saved.gameSeconds - 1 -or [double]$b.loadedGameSeconds -gt [double]$saved.gameSeconds + 30) { throw "The load arrived at game second $($b.loadedGameSeconds), the save was asked at $($saved.gameSeconds)." }
-    if ([string]$pick.expect -ceq 'restored') {
-        if ($at.mounted -ne $true) { throw 'The save run was not mounted: nothing to restore.' }
-        foreach ($unit in 'rider','mount') { if ([string]$first.$unit.size -cne [string]$at.$unit.size) { throw "The loaded $unit is $($first.$unit.size), the saved one was $($at.$unit.size)." } }
-    }
+    # Whatever the wait then does, the load itself gives back the saved pair: mounted, under its own identity, at its saved sizes.
+    if ($at.mounted -ne $true) { throw 'The save run was not mounted: nothing to restore.' }
+    if ([string]$first.pairId -cne [string]$saved.pairId) { throw "The loaded pair is $($first.pairId), the saved one was $($saved.pairId)." }
+    foreach ($unit in 'rider','mount') { if ([string]$first.$unit.size -cne [string]$at.$unit.size) { throw "The loaded $unit is $($first.$unit.size), the saved one was $($at.$unit.size)." } }
     # Printed for the record: whether the pair kept its identity across the two processes.
     Write-Host ('Bear and Boar cold: expect=' + $pick.expect + ' saved pair ' + $saved.pairId + ' (' + $saved.riderSize + ' on ' + $saved.mountSize + ', mounted=' + $saved.mounted + '); first mounted=' + $first.mounted +
         ' pair ' + $first.pairId + ' (' + $first.rider.size + ' on ' + $first.mount.size + '); later mounted=' + $b.later.state.mounted + ' (' + $b.later.state.rider.size + ' on ' + $b.later.state.mount.size + ') refusal=' + $b.later.state.refusal)

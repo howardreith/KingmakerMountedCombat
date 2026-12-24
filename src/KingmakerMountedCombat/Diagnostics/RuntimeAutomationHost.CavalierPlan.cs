@@ -149,7 +149,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("The reviewed manifest does not list this exact plan for run " + run);
             // Bear and Boar: a declared writer and one save step, the plan's last, belong together; each alone is refused.
             var writes = RuntimeRequest.BearBoarWriter(run);
-            if (document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0) || writes && (string)document["steps"].Last["do"] != "save")
+            if (document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0) || writes && ((string)document["steps"].Last["do"] != "save" ||
+                run.IndexOf("-plan-" + selected.Name + "-0", StringComparison.Ordinal) < 0))
                 throw new InvalidOperationException("The plan's save step and the run do not belong together");
             return document;
         }
