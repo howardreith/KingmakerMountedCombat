@@ -130,7 +130,7 @@ that turn to be the slot unit's, and the patch requires it again.
 **Distance.** Stock Charge has no shorter limit in the surprise round, so the mounted one has none either. The tabletop allows
 only a single move then. This is kept for parity and flagged for the owner.
 
-**Opening a fight from exploration.** In turn-based mode 0.2.26 still refuses this, by a different rule. The code after 0.2.26
+**Opening a fight from exploration.** In turn-based mode 0.2.26 still refuses this, by a different rule. 0.2.27
 allows it: see section 4. In real time an opening Mounted Charge works since 0.2.24.
 
 **KingmakerBugfixes 1.3.3.** Its surprise-round patch corrects how elapsed time is compared at the start of combat. It decides
@@ -138,7 +138,7 @@ who gets a surprise turn. It does not touch what that turn may do.
 
 ## 4. Opening a turn-based fight with Mounted Charge
 
-After 0.2.26. **Unreleased, proven offline only, not run in the game.**
+Since 0.2.27. **Proven offline only, not run in the game.**
 
 **Cause.** The mod refused the order outside combat whenever turn-based mode was on: "Mounted Charge must wait for the rider's
 turn in turn-based mode." (`2e536da3`, 21 December). The game stops and restarts a unit's commands when its first turn is
@@ -235,7 +235,7 @@ With a gamepad, a Direct interaction chosen from the object's label is not logge
 
 ## Known limits
 
-- Release 0.2.26 only, corrected in the code after it: an attack of opportunity by the rider, made while the charge strike was
+- Release 0.2.26 only, corrected in 0.2.27: an attack of opportunity by the rider, made while the charge strike was
   still ending, counted as a newer order, so the mount's attack was skipped with `reason=a newer order`. Now the mount
   attacks, and the reaction stays with the game: it is neither cancelled nor repeated.
 - A second reaction of the mount's own, still waiting when the charge is released, does skip the attack: the attack's order
@@ -352,7 +352,7 @@ Use a disposable save. After each step look for the quoted line in the log.
 5. **Opening a turn-based fight.** In turn-based mode, from exploration, select the rider alone and open the fight with Mounted
    Charge on an enemy that has not noticed you.
    *In 0.2.26:* refused with "Charge must wait for the rider's turn in turn-based mode."
-   *In a build with section 4:* the battle starts, the rider has the first turn, the mount rides, the rider strikes and the mount
+   *Since 0.2.27:* the battle starts, the rider has the first turn, the mount rides, the rider strikes and the mount
    attacks once. The game then ends the turn by itself, whatever Auto End Turn says, if the log reads `riderActingSurprise=True`.
    If it reads `False`, the game gave the first place to somebody else: the turn ends by itself only with Auto End Turn on, and only
    if the mount has used its attack.

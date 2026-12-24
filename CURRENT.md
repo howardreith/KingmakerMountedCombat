@@ -1,6 +1,6 @@
 # Mounted rider's full attack, 23 December 2026
 
-**Corrected in code and proven offline, not run in the game.** Draft PR, not merged or released.
+**Corrected in code and proven offline, not run in the game.** From #127, released in 0.2.27.
 [Rule, cause, log lines and checklist](docs/MOUNTED-RIDER-FULL-ATTACK.md). Owner decision: in turn-based combat a mounted melee
 rider makes a full attack unless the horse has moved farther than a five-foot step that turn. Beside the enemy or a step away the
 cursor used to fall back to one attack. Since 24 December the horse's short approach is a five-foot step, so the horse keeps its own full
@@ -9,13 +9,13 @@ compile), was repaired, and passed 15/15 on `2efdebf0`.
 
 # The mount's attack and the rider's reaction after a charge, 23 December 2026
 
-**Corrected in code after 0.2.26 and proven offline, not run in the game.** Unreleased, for review. When the rider made an attack
+**Corrected in code after 0.2.26 and proven offline, not run in the game.** From #125, released in 0.2.27. When the rider made an attack
 of opportunity while the charge strike was still ending, the mount skipped its attack because the reaction counted as the
 player's newer order. A rider's reaction no longer does that. [Details and checks](docs/CHARGE-INTERACTIONS-SURPRISE.md).
 
 # Opening a turn-based fight with Mounted Charge, 23 December 2026
 
-**Changed in code after 0.2.26 and proven offline, not run in the game.** Unreleased, for review. In turn-based mode Mounted
+**Changed in code after 0.2.26 and proven offline, not run in the game.** From #126, released in 0.2.27. In turn-based mode Mounted
 Charge can now open a fight from exploration, as the ordinary Charge does: the game starts the battle and gives the rider the
 opening turn, and the charge, the rider's strike and the mount's attack happen in it.
 [Cause, rules, limits and checklist step 5](docs/CHARGE-INTERACTIONS-SURPRISE.md). Only the game can show the real transition.

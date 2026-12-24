@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.2.26](RELEASE-NOTES-0.2.26.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.26 has assembly version 0.1.0.0, and a
+For [0.2.27](RELEASE-NOTES-0.2.27.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.27 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -97,9 +97,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 
 - **Paired activation (F3):** the mount owns the pair's movement. With the rider selected, the action panel's
   five-foot, Move, Standard and full-round slots show the mount's actions. A ranged rider can full-attack while the
-  mount still moves legally in the same turn. **A melee rider's full attack:** in released builds the cursor offers it by
-  default only in the rider's own reach. The next build follows the
-  [tabletop rule](MOUNTED-RIDER-FULL-ATTACK.md): full by default unless the mount has moved farther than a five-foot step.
+  mount still moves legally in the same turn. **A melee rider's full attack**, since
+  [0.2.27](RELEASE-NOTES-0.2.27.md) (offline-tested, not played), follows the [tabletop rule](MOUNTED-RIDER-FULL-ATTACK.md): full by
+  default unless the mount has moved farther than a five-foot step. A short approach is a step, so the mount keeps its own full attack.
 - **Initiative:** The paired authority supports rider and mount actors that entered combat at the same or different native
   initiative positions. While mounted, the mount's independent turn candidate is suppressed and the pair acts
   through one shared activation; carried movement on a separate mount slot does not occur. A pair formed during an
@@ -114,8 +114,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
 - **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** after the rider's charge attack the mount makes one
   natural attack with its own Standard action, without the charge bonus, if it can reach. Mounted Charge also works on a
-  turn-based surprise turn. Opening a turn-based fight with it from exploration is
-  refused in 0.2.26. The [correction](CHARGE-INTERACTIONS-SURPRISE.md) is in the code after it, unreleased and not played.
+  turn-based surprise turn. **Since [0.2.27](RELEASE-NOTES-0.2.27.md) (offline-tested, not played)** it can also
+  [open a turn-based fight](CHARGE-INTERACTIONS-SURPRISE.md) from exploration, with the rider alone selected.
 - **Rider falls:** a ridden mount that dies, collapses or falls prone throws its rider once (Mobility DC 15; failure
   1d6 and prone) ([0.2.0](RELEASE-NOTES-0.2.0.md)).
 - **Since 0.2.12:** a same-target click after a finished attack is a fresh request with its own answer (A01); terminal
@@ -298,7 +298,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.26 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.27 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
