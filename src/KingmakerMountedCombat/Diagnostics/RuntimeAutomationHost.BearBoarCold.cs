@@ -11,43 +11,6 @@ using Newtonsoft.Json.Linq;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
-    // What a run of bearboar-cold is told beside its cold source: whom the save run recorded, how many seconds of game time to let
-    // pass after the load (a timed growth may run out in them), and the outcome its reader expects. The game judges neither outcome.
-    public sealed class BearBoarColdSelection
-    {
-        public const int MaximumWaitSeconds = 120;
-        public string RiderId { get; set; }
-        public string MountId { get; set; }
-        public string ProfileId { get; set; }
-        public int WaitSeconds { get; set; }
-        public string Expect { get; set; }
-
-        // The cold source of this scenario: the declared Manual of its one save run, the three foundation identities and no hostile.
-        internal static List<string> Errors(RuntimeRequest request)
-        {
-            var errors = new List<string>();
-            var source = request.CavalierCold;
-            var selection = request.BearBoarCold;
-            var manual = source?.Manual;
-            var producer = RuntimeRequest.BearBoarProducer(request.RunId);
-            if (producer == null || source?.ProducerRunId != producer) errors.Add("Bear and Boar cold source");
-            Guid minted;
-            if (manual == null || manual.FileName != CavalierColdSource.BearBoarLeaf || manual.InternalName != CavalierColdSource.BearBoarName || manual.Length <= 0 ||
-                manual.Sha256 == null || !Regex.IsMatch(manual.Sha256, "^[0-9a-f]{64}$") ||
-                !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty || string.IsNullOrWhiteSpace(manual.GameName) ||
-                manual.Area == null || !Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))
-                errors.Add("The Bear and Boar cold source is not the declared Manual of a save run.");
-            var ids = new[] { source?.MainId, source?.OwnerId, source?.PetId, selection?.RiderId, selection?.MountId };
-            if (source?.ChargeTargetId != null || ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 5)
-                errors.Add("The Bear and Boar cold run names five distinct identities and no hostile.");
-            if (selection == null || selection.WaitSeconds < 0 || selection.WaitSeconds > MaximumWaitSeconds ||
-                selection.Expect != "restored" && selection.Expect != "on-foot" ||
-                selection.ProfileId == null || !Regex.IsMatch(selection.ProfileId, "^[A-Za-z0-9._-]{1,80}$"))
-                errors.Add("The Bear and Boar cold selection needs the saved profile, a wait of 0 to " + MaximumWaitSeconds + " seconds and a known outcome.");
-            return errors;
-        }
-    }
-
     // Bear and Boar (lab-only): scenario bearboar-cold. A fresh process loads the Manual that its one plan run wrote with the step save
     // (RuntimeAutomationHost.BearBoarSave.cs), through the ordinary isolated cold load (RuntimeAutomationHost.CavalierIsolatedCold.cs):
     // one read-only leaf in the run's own root, one load, no write. After the ordinary cold assertions it waits until the product's
