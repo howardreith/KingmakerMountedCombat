@@ -245,12 +245,12 @@ Chosen adaptations are in [SPRINT-08A-PLAYER-NOTES.md](SPRINT-08A-PLAYER-NOTES.m
 - **Paw.** Canine Ferocity helps the dog's trip only; a ridden dog has no usable bull rush or overrun in turn-based combat. A ward answers only for characters whose
   reaction is turned on; companions
   nobody controls, such as guests, react by themselves. A save that was already rolled twice, for example under Lion's Call, is not rolled a third time. In the floating text and the log's tooltip the reroll is shown less clearly than in the log line itself.
-- **Flame.** A running chain and an unused offer survive a load together with the mark they belong to; without that mark both end. The spent daily use stays spent. Blaze of Glory keeps the
+- **Flame.** A running chain and an unused offer survive a load together with the mark they belong to; without that mark both end. A continued mark needs its caster and its foe both in the fight when the game is saved, else it ends with its chain; it costs no use. The spent daily use stays spent. Blaze of Glory keeps the
   range and pace of a mounted charge through difficult terrain; on foot the game still refuses to start a charge from such ground. With a Charisma modifier of 0 or 1 it
   is gone in turn-based combat before he can charge.
 - **Tactician and Banner.** Targeted dispelling cannot remove either. A feat added by a cheat or another mod during a share can reach the companion later than usual.
 - **Feats.** A character who takes the same Armor Focus choice at the same level of two classes sees the first pick in both class tabs. Both feats work.
-- **Saves on the earlier builds.** Sprint 02 invalidated a loaded mark in code. Its [native checkpoint](SPRINT-02A-ACCEPTANCE.md) already had zero marks before saving. That run did not observe a running mark through reload. Later positive permission queries also left the actual write and cold load open. The present build keeps a mark over a save and a load, in a fight and before one. If the target or the caster is no longer there after the load, the mark ends and the use stays spent.
+- **Saves on the earlier builds.** Sprint 02 invalidated a loaded mark in code. Its [native checkpoint](SPRINT-02A-ACCEPTANCE.md) already had zero marks before saving. That run did not observe a running mark through reload. Later positive permission queries also left the actual write and cold load open. The present build keeps a mark over a save and a load, in a fight and before one. If the target or the caster is no longer there after the load, the mark ends, the use stays spent and the mod log says so.
 - **The mod switched off or a patch lost.** If another mod or a game version changes what the class needs, the class is not offered and some abilities of existing
   Cavaliers may do nothing. The mod log names the cause.
 

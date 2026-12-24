@@ -118,11 +118,12 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Only a level this run opened itself: no player is there to open another.
-        private static void PublicCloseBuilder()
+        // A window it opened can also have lost its level and still stand on the screen.
+        private static void PublicCloseBuilder(bool opened = false)
         {
             var window = Game.Instance?.UI?.CharacterBuildController;
-            if (window == null || window.LevelUpController == null) return;
-            window.LevelUpController.Cancel();
+            if (window == null || window.LevelUpController == null && !(opened && PublicWindowShown(window))) return;
+            window.LevelUpController?.Cancel();
             window.Show(false);
         }
 
@@ -202,7 +203,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var window = Game.Instance.UI.CharacterBuildController;
             if (window.LevelUpController != null && (!ReferenceEquals(window.LevelUpController, publicSession) || !ReferenceEquals(window.Unit, createHired)))
                 throw new InvalidOperationException("The selector no longer belongs to the run.");
-            PublicCloseBuilder();
+            PublicCloseBuilder(publicRows?["opened"] != null);
             PublicAssert(WithdrawCreatePublication(service) && PublicNative(service), "the offer is taken back");
         }
 

@@ -971,14 +971,14 @@ MustRefuse { Get-KmcStrikeStableStamp 0 17440 $stampTime $stableAt } 'noninterac
                 # The launcher refreshes a preflight whose session stamp alone went stale and starts at once, exactly once.
                 $probe=[ordered]@{planHash='plan';sessionStamp=$initial}
                 $marker.started=$false; $starts=@{n=0}
-                [void](Invoke-KmcCavalierDisplayStartRefreshed $probe $null $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true; $starts.n++})
+                [void](Invoke-KmcCavalierDisplayStartRefreshed $probe ([pscustomobject]@{RunId=$attempt}) $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true; $starts.n++})
                 if (!$marker.started -or $starts.n -ne 1) {throw "Refreshed launch did not start once for $attempt"}
                 $script:checks++
                 # A preflight without a stamp, or one whose other readings changed, is still refused and never starts.
                 foreach ($bad in 'missing','display') {
                     $probe=if ($bad -eq 'missing') {[ordered]@{planHash='plan'}} else {[ordered]@{planHash='other';sessionStamp=$initial}}
                     $marker.started=$false
-                    try { [void](Invoke-KmcCavalierDisplayStartRefreshed $probe $null $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true}) }
+                    try { [void](Invoke-KmcCavalierDisplayStartRefreshed $probe ([pscustomobject]@{RunId=$attempt}) $null '' (Join-Path ([IO.Path]::GetTempPath()) 'kmc-refresh-probe-absent\request.json') 'test' {$marker.started=$true}) }
                     catch {
                         if ($marker.started -or $_.Exception.Message -cne 'Cavalier display preflight changed before launch.') {throw}
                         $script:checks++

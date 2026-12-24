@@ -701,7 +701,7 @@ $hostText = [IO.File]::ReadAllText((Join-Path $diag 'RuntimeAutomationHost.cs'))
 $order = { param($Text, [string[]]$Parts) $at = -1; foreach ($part in $Parts) { $next = $Text.IndexOf($part, $at + 1, [StringComparison]::Ordinal); if ($next -lt 0) { return $false }; $at = $next }; $true }
 Check ((& $order $partyText @('PartyPeace(true);','SpawnForCavalier(')) -and (& $order $coldText @('PartyPeace(true);','if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);','LoadGame(coldIsolation.Source);','if (WaitForChallengeTargetCleanup()) return;','PartyPeace(false);','coldFinished = true;')) -and
     (& $order $partyText @('if (!mode.TemporaryValueIsCurrent) continue;','PartyPeace(false);','owner.Group.Memory.Add(foe)')) -and (& $order $hostText @('private void Complete(string status','PartyPeace(false);','if (IsManualReview)')) -and
-    $coldText.Contains('if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);') -and $coldText.Contains('party; if (!ReloadPaidMarks) PartyPeace(true); }') -and
+    $coldText.Contains('if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);') -and $coldText.Contains('party; if (!ReloadPaidMarks || ReloadQuietMarks) PartyPeace(true); }') -and
     ([regex]::Matches($partyText + $coldText, 'PartyPeace\(true\);')).Count -eq 3) 'the guard is held before the spawn and before the load, released when turn-based mode is current, else after the hostile is gone, and before any result is completed'
 $map = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'workflow-impact-map.json')
 Check ($map.Contains('scripts/Test-CavalierPartyReader.ps1') -and $map.Contains('scripts/runtime/CavalierParty.ps1')) 'the impact map names the party reader and its self-test'

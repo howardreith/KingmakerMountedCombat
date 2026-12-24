@@ -134,6 +134,7 @@ namespace KingmakerMountedCombat.Integration
                 !long.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out savedTicks))
             {
                 End(CavalierChallengeLedger.CloseReason.Invalidated);
+                if (CavalierChallengeService.Enabled) CavalierChallengeService.Dropped(this);
                 return;
             }
             WaitingForWorld = CavalierChallengeService.PendingLoad = true;
@@ -172,7 +173,11 @@ namespace KingmakerMountedCombat.Integration
             }
             finally
             {
-                if (!valid) End(CavalierChallengeLedger.CloseReason.Invalidated);
+                if (!valid)
+                {
+                    End(CavalierChallengeLedger.CloseReason.Invalidated);
+                    CavalierChallengeService.Dropped(this);
+                }
             }
         }
 
@@ -210,6 +215,17 @@ namespace KingmakerMountedCombat.Integration
             var features = caster.Descriptor.Progression.Features.Enumerable.Where(f => f.Active && (saving || f.IsTurnedOn) &&
                 f.Blueprint.AssetGuid == CavalierBlueprintIds.Guid("Order.Flame.Challenge")).ToArray();
             return features.Length == 1 ? features[0].Get<CavalierGloriousChain>() : null;
+        }
+
+        // The use stays spent, so the player should find the reason for the missing mark in the log.
+        internal static void Dropped(CavalierChallengeMark mark) =>
+            Report("A loaded Challenge has ended; its use stays spent. The save does not vouch for it, or its caster or target is not here. Caster " +
+                (Name(mark.Caster) ?? "unknown") + ", target " + (Name(mark.Owner?.Unit) ?? "unknown") + ".");
+
+        private static string Name(UnitEntityData unit)
+        {
+            try { return unit == null ? null : unit.CharacterName + " (" + unit.UniqueId + ")"; }
+            catch (Exception) { return unit.UniqueId; }
         }
 
         // A completed load without selected combat vouches for nobody who was in a fight when it was

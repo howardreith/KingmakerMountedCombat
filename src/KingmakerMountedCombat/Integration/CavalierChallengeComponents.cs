@@ -180,7 +180,7 @@ namespace KingmakerMountedCombat.Integration
         [NonSerialized] private bool removalQueued;
         [NonSerialized] private RuleDealDamage fallingDamage;
         [NonSerialized] private int hitPointsAfterDamage;
-        private UnitEntityData Caster => Buff?.MaybeContext?.MaybeCaster;
+        internal UnitEntityData Caster => Buff?.MaybeContext?.MaybeCaster;
 
         public void OnEventAboutToTrigger(RuleDealDamage evt) { }
 

@@ -33,7 +33,8 @@ These differ from the printed rules on purpose:
 - Charge abilities count for the first melee attack against the charge target only, not for a whole full attack.
 - Mighty Charge offers trip or bull rush. Choose one with a toggle before you charge, or leave both off. A bull rush that succeeds also pushes
   the target out of your mount's reach, so the mount does not attack after that charge.
-- You can use Challenge before a fight begins. The mark survives saving and loading, in a fight and before one.
+- You can use Challenge before a fight begins. The mark survives saving and loading, in a fight and before one. If you then avoid that foe,
+  the mark and its penalty stay until you leave the area or any fight of your party ends.
 - Danger Ward (Order of the Paw) rerolls a failed save by itself, but only for characters whose Danger Ward Reaction is turned on.
 - Only skills that exist in the game are granted. Order edicts are flavor and are not enforced.
 

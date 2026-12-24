@@ -232,6 +232,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var limit = elapsedSeconds + 30;
                 while (!target.Descriptor.State.IsDead || game.Player.IsInCombat || !PlanControlsSettled() || ledger.Count != 0)
                 {
+                    ResumeLoadedFight(game);
                     PaidColdLive(game);
                     if (elapsedSeconds > limit) throw new InvalidOperationException("The paid effects did not end");
                     yield return null;

@@ -42,7 +42,7 @@ public static partial class CavalierChassisProbe
     // ---- stubs ----
     static bool flameTurnBased, flameConcealed;
     static readonly HashSet<object> flameHidden = new HashSet<object>(), flameFoes = new HashSet<object>();
-    static readonly List<string> flameFaults = new List<string>();
+    static readonly List<string> flameFaults = new List<string>(), flameDropped = new List<string>();
     static BlueprintItemWeapon flameBow;
     public static bool FlameSkip() { return false; }
     public static bool FlameYes(ref bool __result) { __result = true; return false; }
@@ -132,7 +132,7 @@ public static partial class CavalierChassisProbe
 
     static void FlameOpen(Assembly product)
     {
-        kmc = product; passed = 0; failures.Clear(); flameFaults.Clear();
+        kmc = product; passed = 0; failures.Clear(); flameFaults.Clear(); flameDropped.Clear();
         Type unity = typeof(BlueprintFeature);
         while (unity.FullName != "UnityEngine.Object") unity = unity.BaseType;
         cachedPtr = unity.GetField("m_CachedPtr", F);
@@ -190,7 +190,7 @@ public static partial class CavalierChassisProbe
         flameService = K("KingmakerMountedCombat.Integration.CavalierChallengeService");
         object readGraph = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(flameGraph.GetType()).Invoke(null, new[] { flameGraph });
         // The production deferral of a mark's removal is the next native buff tick; here it is immediate.
-        Invoke(flameService, "Start", new Action<string>(text => flameFaults.Add("REPORTED " + text)), readGraph, new Func<object>(() => flameGame.Player),
+        Invoke(flameService, "Start", new Action<string>(text => { if (text.StartsWith("A loaded Challenge has ended;", StringComparison.Ordinal)) flameDropped.Add(text); else flameFaults.Add("REPORTED " + text); }), readGraph, new Func<object>(() => flameGame.Player),
             new Func<IEnumerable<UnitEntityData>>(() => flameGame.State.Units.All), new Action<Buff>(buff => buff.Remove()));
     }
     static void FlameWorld()
@@ -940,10 +940,10 @@ public static partial class CavalierChassisProbe
             Stands(s.Foe, standing == "target" || standing == "both" || standing == "strangers");
             return s;
         };
-        Action<FlameScene, bool, Action<FlameScene>> load = (s, archive, change) =>
+        Loader load = (s, archive, change, others) =>
         {
             noArchive = !archive;
-            try { ColdMark(s, change); }
+            try { ColdMark(s, change, others); }
             finally { noArchive = false; savedOffset = 0; excludeActor = null; }
         };
         Func<FlameScene, bool> lives = s => (int)Get(ledger, "Count") == 1 && FlameBuff(s.Foe, flameMark) != null &&
@@ -995,7 +995,8 @@ public static partial class CavalierChassisProbe
                 { "timer restart", s => FlameField(FlamePart(s.Foe, flameMark), "startedTicks", 0L) }
             })
             {
-                var invalid = scene("peace"); load(invalid, false, fault.Value);
+                var invalid = scene("peace"); flameDropped.Clear(); load(invalid, false, fault.Value);
+                Check(flameDropped.Count == 1 && flameDropped[0].Contains(invalid.Foe.UniqueId), "Q11.mark the log names the mark dropped on " + fault.Key);
                 if (!flameGame.State.Units.All.Contains(invalid.Rider)) flameGame.State.Units.All.Add(invalid.Rider);
                 Check(gone(invalid), "Q11.mark no quiet mark on " + fault.Key);
             }
@@ -1006,10 +1007,33 @@ public static partial class CavalierChassisProbe
             var chain = FlameChain(1); PartyFights(false); Stands(chain.Rider, false); Stands(chain.Foe, false); load(chain, false, null);
             Check(gone(chain) && FlameBuff(chain.Rider, flameSpree) == null, "Q11.mark a Flame continuation exists in a fight only");
 
+            flameDropped.Clear();
+            var pair = scene("peace"); var second = FlameCavalier("second"); FlameOpener(second, pair.Foe); load(pair, false, null, second);
+            Check((int)Get(ledger, "Count") == 2 && flameDropped.Count == 0 && FlameStrikeBonus(pair.Rider, pair.Foe) == 5 && FlameStrikeBonus(second, pair.Foe) == 5,
+                "Q11.mark two casters at peace keep one mark each on the same foe");
+            load(pair, false, s => FlameField(MarkOf(s.Foe, second), "checkpoint", "0"), second);
+            Check((int)Get(ledger, "Count") == 1 && flameDropped.Count == 1 && FlameStrikeBonus(pair.Rider, pair.Foe) == 5 && FlameStrikeBonus(second, pair.Foe) == 0,
+                "Q11.mark and one bad record costs its own mark only");
+            var left = scene("peace"); load(left, false, null); bool stayed = lives(left);
+            EventBus.RaiseEvent<ISceneHandler>(h => h.OnAreaBeginUnloading()); FlameTime(0);
+            bool ended = gone(left); load(left, false, null);
+            Check(stayed && ended && gone(left), "Q11.mark a restored quiet mark ends when the area is left, and no later save brings it back");
+            // An earlier build wrote ten fields and no combat record, on both sides alike.
+            var old = scene("both");
+            load(old, true, s =>
+            {
+                var mark = FlamePart(s.Foe, flameMark); var text = (string)Get(mark, "checkpoint"); text = text.Substring(0, text.LastIndexOf('|'));
+                FlameField(mark, "checkpoint", text); FlameField(mark, "fought", null);
+                var owner = Invoke(flameService, "SaveOwner", s.Rider); if ((string)Get(owner, "savedMark") != text + "|11") throw new InvalidOperationException("Unexpected holder record");
+                FlameField(owner, "savedMark", text);
+            });
+            Check(gone(old), "Q11.mark the pair of records of an earlier build is not taken for a quiet mark");
+
             // A fault of the resolver costs the marks and reaches nobody else.
             var read = flameService.GetField("readUnits", F);
             var units = read.GetValue(null);
-            var broken = scene("both");
+            foreach (var chained in new[] { false, true }) {
+            var broken = chained ? FlameChain(1) : scene("both");
             int reads = 0;
             Func<IEnumerable<UnitEntityData>> failing = () => { if (reads++ == 0) throw new InvalidOperationException("probe"); return ((Func<IEnumerable<UnitEntityData>>)units)(); };
             bool escaped = false;
@@ -1018,11 +1042,19 @@ public static partial class CavalierChassisProbe
             finally { read.SetValue(null, units); }
             FlameTime(0);
             Check(flameFaults.RemoveAll(fault => fault.StartsWith("REPORTED Discarding every loaded Challenge that is still unresolved: System.InvalidOperationException: probe", StringComparison.Ordinal)) == 1, "Q11.mark and that fault is reported once");
-            Check(!escaped && reads == 2 && gone(broken) && !(bool)Get(flameService, "PendingLoad"), "Q11.mark a fault while the loaded marks are read discards them and does not reach the restoration of the world");
+            Check(!escaped && reads == 2 && gone(broken) && FlameBuff(broken.Rider, flameSpree) == null && FlameArmor(broken.Rider, broken.Near) == 0 && !(bool)Get(flameService, "PendingLoad"),
+                "Q11.mark a fault while the loaded marks are read discards them" + (chained ? " with their Flame chain" : "") + " and does not reach the restoration of the world");
+            }
         }
         finally { PartyFights(true); }
     }
 
+    delegate void Loader(FlameScene scene, bool archive, Action<FlameScene> change, params UnitEntityData[] others);
+    static object MarkOf(UnitEntityData foe, UnitEntityData caster)
+    {
+        var paid = foe.Descriptor.Buffs.RawFacts.OfType<Buff>().Single(b => ReferenceEquals(b.Blueprint, flameMark) && ReferenceEquals(b.Context.MaybeCaster, caster));
+        return paid.Components.Select(c => (object)c).Single(c => c.GetType().Name == "CavalierChallengeMark");
+    }
     static List<string> markClosures;
     static bool stripMark;
     static bool suppressMissingMark;
