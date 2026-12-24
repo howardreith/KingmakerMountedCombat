@@ -78,6 +78,8 @@ namespace KingmakerMountedCombat.Integration
         private int activeGroundMoveDriveCount;
         private float groundMoveRiderMoveBefore;
         private float groundMoveMountMoveBefore;
+        // The ledger's last movement tick when the order was accepted: the same object at its end means that no tick of this order reached the ledger.
+        private string groundMoveGrantBefore;
         private bool disposed;
 
         public MountedCombatController(
@@ -4686,6 +4688,7 @@ namespace KingmakerMountedCombat.Integration
             activeGroundMoveDriveCount = 0;
             groundMoveRiderMoveBefore = relationship.Rider.CombatState.Cooldown.MoveAction;
             groundMoveMountMoveBefore = relationship.Mount.CombatState.Cooldown.MoveAction;
+            groundMoveGrantBefore = LastPairedMovementObservation;
             LastGroundMoveResult = null;
             LastGroundMoveExecutorId = command.Executor?.UniqueId;
             LastGroundMoveUsedRiderTurnAdapter = false;
@@ -6024,7 +6027,9 @@ namespace KingmakerMountedCombat.Integration
                 "; riderMove=" + LastGroundMoveRiderMoveBefore.ToString("R", CultureInfo.InvariantCulture) +
                 "->" + LastGroundMoveRiderMoveAfter.ToString("R", CultureInfo.InvariantCulture) +
                 "; mountMove=" + LastGroundMoveMountMoveBefore.ToString("R", CultureInfo.InvariantCulture) +
-                "->" + LastGroundMoveMountMoveAfter.ToString("R", CultureInfo.InvariantCulture) + ".");
+                "->" + LastGroundMoveMountMoveAfter.ToString("R", CultureInfo.InvariantCulture) +
+                (command.Result == UnitCommand.ResultType.Success ? "" : "; lastGrant=" +
+                    (ReferenceEquals(groundMoveGrantBefore, LastPairedMovementObservation) ? "<none of this order>" : LastPairedMovementObservation)) + ".");
         }
 
         private void DriveRiderTurnGroundMovement()

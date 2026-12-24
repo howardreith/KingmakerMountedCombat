@@ -2411,6 +2411,7 @@ namespace Harness
         internal void UpdateWithCharge() { HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
         internal string LoggedOrder => DescribeOrder(true, null);
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;
+        private string groundMoveGrantBefore; internal string LastPairedMovementObservation = "not-observed";
         internal string LastGroundMoveResult { get; private set; }
         internal string LastGroundMoveExecutorId { get; private set; }
         internal bool LastGroundMoveUsedRiderTurnAdapter { get; private set; }
