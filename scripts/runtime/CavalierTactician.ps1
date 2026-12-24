@@ -1120,7 +1120,7 @@ function Assert-KmcCavalierTacticianLifeEvidence($Request, $Cold, [switch]$PassT
     function Get-Ids { if ([string]::IsNullOrEmpty($a) -or [string]::IsNullOrEmpty($b) -or [string]::IsNullOrEmpty($aHorse)) { throw 'The hire identities are unreadable.' } }
 
     Step 'identity' {
-        if ($Request.scenario -cne 'cavalier-tactician-life' -or $Request.runId -cnotin @('cav03-tactician-life-01','cav03-tactician-life-02','cav08-tactician-life-01','cav08-tactician-life-02') -or $f.runId -cne $Request.runId -or
+        if ($Request.scenario -cne 'cavalier-tactician-life' -or $Request.runId -cnotin @('cav03-tactician-life-01','cav03-tactician-life-02','cav08-tactician-life-01','cav08-tactician-life-02','cav08-tactician-life-03','cav08-tactician-life-04') -or $f.runId -cne $Request.runId -or
             $f.candidate -cne $Request.commit -or $f.dll -cne $Request.dllSha256 -or $f.sourceRun -cne $src.producerRunId -or $f.sourceRun -cne 'cav02-foundation-horse-01' -or
             $f.sourceSha256 -cne $src.manual.sha256 -or $f.sourceSha256 -cne 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba' -or
             $f.rider -cne $src.ownerId -or $f.horse -cne $src.petId -or $f.control -cne $src.mainId) { throw 'Tactician life source, candidate or actor differs.' }

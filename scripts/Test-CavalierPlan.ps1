@@ -34,6 +34,18 @@ Check ($files.Count -gt 0 -and ($files -join ',') -ceq (@($manifest.plans | ForE
 $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs'))
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
+# The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
+$offered = '^(1 Tactician\.Selection|2 Order\.Sword\.Honor(Alignment|Save)Selection|(6|12|18) Gendarme\.CombatSelection|8 Order\.BonusMountedFeatSelection|([3579]|1[13579]) 247a4068296e8be42890143f451b4b45)\z'
+$paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42)\z'
+function Get-StrayChoices($Plan) {
+    foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
+        $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }
+        $class = $holder.PSObject.Properties['class']; $lists = if ($null -ne $class -and $class.Value -ceq 'Paladin') { $paladin } else { $offered }
+        foreach ($level in $held.Value.PSObject.Properties) { foreach ($choice in $level.Value.PSObject.Properties) { if (($level.Name + ' ' + $choice.Name) -cnotmatch $lists) { $level.Name + ' ' + $choice.Name } } }
+    }
+}
+$old = '{"actors":{"second":{"choices":{"6":{"41c8486641f7d6d4283ca9dae4147a9f":"ac57069b6bf8c904086171683992a92a"},"7":{"Gendarme.CombatSelection":"x"}}}},"steps":[]}' | ConvertFrom-Json
+Check ((@(Get-StrayChoices $old) -join ';') -ceq '6 41c8486641f7d6d4283ca9dae4147a9f;7 Gendarme.CombatSelection') 'a choice from a list the level does not offer is found'
 foreach ($row in $manifest.plans) {
     $run = [string]$row.runs[0]; $selection = $null
     Check ($null -eq (Reason { Get-KmcCavalierPlanSelection $run })) "$($row.name): the reviewed hash, the vocabulary and the assertions hold"
@@ -43,6 +55,7 @@ foreach ($row in $manifest.plans) {
     Check ($unknown.Count -eq 0) ("$($row.name): every blueprint is a KMC identity or a native GUID of 2.1.7b" + $(if ($null -eq $catalog) { ' (native catalog not present: KMC identities only)' }))
     $request = [pscustomobject]@{ runId = $run; scenario = 'cavalier-plan'; cavalierPlan = (ConvertFrom-Json -InputObject (ConvertTo-Json $selection)) }
     Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $request }) -and (Get-KmcCavalierPlannedScenario $run) -ceq 'cavalier-plan') "$($row.name): its request is admitted and its run is planned"
+    $stray = @(Get-StrayChoices $plan); Check ($stray.Count -eq 0) ("$($row.name): every declared choice names a list its level offers" + $(if ($stray.Count) { ': ' + ($stray -join '; ') }))
     # A frozen candidate needs fresh IDs even when its plans keep the earlier texts.
     $prefix = 'cav08-plan-' + $row.name + '-'
     $declared = @($row.runs | Where-Object { $_.StartsWith($prefix) })
@@ -58,9 +71,9 @@ foreach ($row in $manifest.plans) {
         'lion-keep' { '01','03','04','05','06','07','08','09','10','11' }
         'own-save' { '01','02','03','04','05','10','11','12','13','14','15','16','17' }
         { $_ -cin 'lion-edge','cockatrice-immune','flame-barrier' } { '01','02','03','04' }
-        { $_ -cin 'supreme-l20','flame-kills','paw-base','paw-reaction','glory-pair' } { '01','02','03' }
+        { $_ -cin 'supreme-l20','flame-kills','paw-base','glory-pair' } { '01','02','03' }
         { $_ -cin 'cockatrice-l8','paw-l15','orders-gendarme','flame-pair' } { '01','02','03','04','05','06' }
-        { $_ -cin 'bond-after','flame-turns','gendarme-l20' } { '01','02','03','04' }
+        { $_ -cin 'bond-after','flame-turns','gendarme-l20','sword-l20','paw-reaction','mighty-l11','lion-call','lion-shield','cockatrice-l15','paw-turns','flame-l15','flame-blaze' } { '01','02','03','04' }
         'capstone-defense' { '01','02','03','04' }
         'crowded-tb' { '03','04' }
         'crowded-rt' { '01','02','03','04' }

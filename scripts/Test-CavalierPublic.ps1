@@ -534,7 +534,7 @@ foreach ($bad in @(
     { param($r) $r | Add-Member tabClick $r.opened })) {
     Check ((Rows $bad) -cmatch '^not shown: ') ('unproved UI observation refused: ' + [string]$bad)
 }
-foreach ($pair in @(@('PUB','05'),@('PUB','06'),@('PUB','07'),@('PUB','08'),@('BASE','03'),@('BASE','04'))) {
+foreach ($pair in @(@('PUB','05'),@('PUB','06'),@('PUB','07'),@('PUB','08'),@('PUB','09'),@('PUB','10'),@('BASE','03'),@('BASE','04'))) {
     $old = $samples[$pair[0]]
     $id = $old.request.runId.Replace('-01','-' + $pair[1])
     $fresh = (ConvertTo-Json -InputObject $old -Depth 30 -Compress).Replace($old.request.runId,$id) | ConvertFrom-Json
@@ -550,7 +550,9 @@ foreach ($suffix in '03','04') {
             (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-06' $current) -and
             (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-07' $current) -and
             (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-08' $current) -and
-            !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-09' $current) -and
+            (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-09' $current) -and
+            (Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-10' $current) -and
+            !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-11' $current) -and
             !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-04' $current) -and
             !(Test-KmcPublicProducer "cavalier-$name" 'cav08-public-create-05' "cav08-$name-02")) ("same batch on $current")
     }
@@ -564,7 +566,7 @@ foreach ($suffix in '03','04') {
 Check ((Test-KmcPublicProducer 'cavalier-public-cold' 'cav08-public-create-08' 'cav08-public-cold-05') -and
     !(Test-KmcPublicProducer 'cavalier-public-cold' 'cav08-public-create-01' 'cav08-public-cold-05') -and
     !(Test-KmcPublicProducer 'cavalier-removal' 'cav08-public-create-08' 'cav08-public-cold-05')) 'the spare load run reads only the current creations'
-foreach ($forbidden in 'cav08-public-create-03','cav08-public-create-09','cav08-public-cold-06','cav08-public-pre-05','cav08-removal-05','cav08-mammoth-cold-05') {
+foreach ($forbidden in 'cav08-public-create-03','cav08-public-create-11','cav08-public-cold-06','cav08-public-pre-05','cav08-removal-05','cav08-mammoth-cold-05') {
     Check ((Get-KmcPublicPlannedScenario $forbidden) -ceq '') ("undeclared $forbidden")
 }
 # End window checks

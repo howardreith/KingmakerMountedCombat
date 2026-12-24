@@ -245,6 +245,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 Sprint8Build.BringToField(unit, game.Player.MainCharacter.Value.Position);
                 yield return PlanWait(() => unit.Descriptor.Pet != null && unit.Descriptor.Pet.IsInState, 20, "the hire's companion");
                 fixtureAdmission.AdmitPlanHire(unit, prior, PlanCeiling(actor.Name), (string)spec["mount"] == "RidingDog");
+                PlanChosen(unit, spec, 1);
                 planBuilds.Add(actor.Name, build);
                 PlanBind(actor.Name, unit);
                 PlanBind(actor.Name + "Mount", unit.Descriptor.Pet);
@@ -290,8 +291,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (request.CavalierPlan.Name == "marks-l12")
                     PlanObservedLevel(game, graph, unit, build, into);
                 else CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
+                PlanChosen(unit, spec, unit.Descriptor.Progression.CharacterLevel);
                 yield return null;
             }
+        }
+
+        // A declared choice whose selection this level does not have would otherwise be passed over in silence.
+        private static void PlanChosen(UnitEntityData unit, JObject spec, int level)
+        {
+            foreach (var choice in (spec["choices"]?[level.ToString()] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())
+                if (!unit.Descriptor.Progression.Features.HasFact(PlanBlueprint<BlueprintFeature>(choice.Value)))
+                    throw new InvalidOperationException("Level " + level + " did not take the declared " + choice.Value + " in " + choice.Name);
         }
 
         // The same native builder both under the hire offer and for the later

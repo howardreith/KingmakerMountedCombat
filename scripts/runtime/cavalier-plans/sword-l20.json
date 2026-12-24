@@ -15,7 +15,7 @@
   ],
   "actors": {
     "rider": {"level": 8, "order": "Sword", "mount": "Horse", "choices": {"2": {"Order.Sword.HonorAlignmentSelection": "Order.Sword.Honor.LawfulGood", "Order.Sword.HonorSaveSelection": "Order.Sword.Honor.Will"}, "8": {"Order.BonusMountedFeatSelection": "a7d2e94c6f1b4830b5c9e28d17f3a604"}}},
-    "second": {"level": 8, "order": "Sword", "mount": "Horse", "choices": {"2": {"Order.Sword.HonorAlignmentSelection": "Order.Sword.Honor.LawfulEvil", "Order.Sword.HonorSaveSelection": "Order.Sword.Honor.Will"}, "3": {"247a4068296e8be42890143f451b4b45": "a7d2e94c6f1b4830b5c9e28d17f3a604"}, "5": {"247a4068296e8be42890143f451b4b45": "b81926bca1d24a3997cdc8471a84014b"}, "6": {"41c8486641f7d6d4283ca9dae4147a9f": "ac57069b6bf8c904086171683992a92a"}, "7": {"247a4068296e8be42890143f451b4b45": "671a301bd1774677a8bfa2873d33b191"}, "8": {"Order.BonusMountedFeatSelection": "1e1f627d26ad36f43bbd26cc2bf8ac7e"}}}
+    "second": {"level": 8, "order": "Sword", "mount": "Horse", "choices": {"2": {"Order.Sword.HonorAlignmentSelection": "Order.Sword.Honor.LawfulEvil", "Order.Sword.HonorSaveSelection": "Order.Sword.Honor.Will"}, "3": {"247a4068296e8be42890143f451b4b45": "a7d2e94c6f1b4830b5c9e28d17f3a604"}, "5": {"247a4068296e8be42890143f451b4b45": "b81926bca1d24a3997cdc8471a84014b"}, "6": {"Gendarme.CombatSelection": "ac57069b6bf8c904086171683992a92a"}, "7": {"247a4068296e8be42890143f451b4b45": "671a301bd1774677a8bfa2873d33b191"}, "8": {"Order.BonusMountedFeatSelection": "1e1f627d26ad36f43bbd26cc2bf8ac7e"}}}
   },
   "targets": {
     "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["c7104f7526c4c524f91474614054547e"]},

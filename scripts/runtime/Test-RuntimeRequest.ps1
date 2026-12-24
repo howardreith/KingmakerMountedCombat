@@ -429,9 +429,9 @@ if ($schemaVersion -eq 1) {
         ($request.scenario -ceq 'cavalier-challenge-types' -and $request.runId -cnotin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) -or
         ($request.scenario -ceq 'cavalier-tactician-share' -and $request.runId -cnotin @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04')) -or
         ($request.scenario -ceq 'cavalier-tactician-swift' -and $request.runId -cnotin @('cav03-tactician-swift-01','cav03-tactician-swift-02')) -or
-        ($request.scenario -ceq 'cavalier-tactician-life' -and $request.runId -cnotin @('cav03-tactician-life-01','cav03-tactician-life-02','cav08-tactician-life-01','cav08-tactician-life-02')) -or
+        ($request.scenario -ceq 'cavalier-tactician-life' -and $request.runId -cnotin @('cav03-tactician-life-01','cav03-tactician-life-02','cav08-tactician-life-01','cav08-tactician-life-02','cav08-tactician-life-03','cav08-tactician-life-04')) -or
         ($request.scenario -ceq 'cavalier-tactician-combat' -and $request.runId -cnotin @('cav03-tactician-combat-01','cav03-tactician-combat-02')) -or
-        ($request.scenario -ceq 'cavalier-banner-aura' -and $request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01')) -or
+        ($request.scenario -ceq 'cavalier-banner-aura' -and $request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01','cav08-banner-aura-02','cav08-banner-aura-03')) -or
         ($request.scenario -ceq 'cavalier-banner-charge' -and $request.runId -cnotin @('cav03-banner-charge-01','cav03-banner-charge-02')) -or
         ($request.scenario -ceq 'cavalier-plan' -and $request.runId -cnotin @(Get-KmcCavalierPlanRuns)) -or
         ($request.scenario -ceq 'cavalier-party-save' -and $request.runId -cnotin @('cav03-party-save-01','cav03-party-save-02')) -or

@@ -79,7 +79,9 @@ public static class CavalierOwnProbe
                     errors(observe(scenario, id + suffix, "cav08-public-create-06", null)) == "" &&
                     errors(observe(scenario, id + suffix, "cav08-public-create-07", null)) == "" &&
                     errors(observe(scenario, id + suffix, "cav08-public-create-08", null)) == "" &&
-                    errors(observe(scenario, id + suffix, "cav08-public-create-09", null)) != "" &&
+                    errors(observe(scenario, id + suffix, "cav08-public-create-09", null)) == "" &&
+                    errors(observe(scenario, id + suffix, "cav08-public-create-10", null)) == "" &&
+                    errors(observe(scenario, id + suffix, "cav08-public-create-11", null)) != "" &&
                     errors(observe(scenario, id + suffix, "cav08-public-create-04", null)) != "" &&
                     errors(observe(scenario, id + "01", "cav08-public-create-05", null)) != "",
                     "creation and load belong to the same batch " + id + suffix);
