@@ -9,8 +9,8 @@ Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then B
 | | Bear | Boar |
 |---|---|---|
 | Implementation | Offline tests pass | Offline tests pass |
-| In-game behaviour | **Passed** for the size rule, mounting, a walk, growth and its loss, remount (real time, out of combat). **Pending**: attacks, turn-based combat, saves | The same |
-| Visual fit | **Passed** at rest and in a walk for 19 rider rigs (renders inspected). **Pending**: run, charge, attacks, armour | The same, with one thing to judge: the rider sits behind the mane crest, over the hindquarters |
+| In-game behaviour | **Passed** for the size rule, mounting, a walk, growth and its loss, remount, the Bear's own full attack on foot and the rider's attack from the saddle (real time; that last run's reader verdict is FAIL on a record-count rule, see below). **Pending**: the carried animal's own attack, turn-based combat, saves | **Passed** for the same, the fight plan included |
+| Visual fit | **Passed** at rest, in a walk and through the rider's sword swing for 19 rider rigs (renders inspected). **Pending**: run, charge, the animal's attack animations, armour | The same, with one thing to judge: the rider sits behind the mane crest, over the hindquarters |
 
 All in-game evidence is from DATA, on the base game with Mounted Combat alone, through the plan fixture; nobody has
 played it. A build, a policy test or a still image does not certify a seat in motion. Anything not listed under
@@ -159,7 +159,8 @@ size (`UnitEntityView.GetSizeScale`); the mount-local values follow it unchanged
 - Results on `7e9a0629` (DLL `64d05e3a…`), 24 December: unit tests 1738/0; Fast 5/5; **Candidate 10/10**
   (`Test-Harness`, paired activation, artifact manifest and assembly contracts, with the horse-seat, Small-reader and
   crowded-plan suites as focused checks); the plan engine suite `Test-CavalierPlan.ps1` 927/0. Later commits change
-  documents only unless this file says otherwise.
+  documents and the two fight plans only (Fast 5/5 on `8d32e887`); the mod's DLL is the same `64d05e3a…` in every
+  package since.
 - Not covered by a test: the third review's fix (no growth promised to a Small body without a declared rig) sits in a
   game-bound class with no harness.
 
@@ -210,9 +211,14 @@ restoration was read back and verified (Mods and save digests equal, no lock, no
 | `cav08-plan-bearboar-boar-bodies-01` | `02c6e9fc`, `b62e709e` | **PASS** | Seven Medium bodies on the Large Boar |
 | `cav08-plan-bearboar-bear-fight-01` | `02c6e9fc`, `b62e709e` | **FAIL (fixture)** | Stopped at the first spawn: the fixture's target spawner refused a Bear pair. No attack was made |
 | `cav08-plan-bearboar-boar-fight-01` | `02c6e9fc`, `b62e709e` | **FAIL (fixture)** | The same refusal for the Boar |
+| `cav08-plan-bearboar-bear-fight-02` | `d007476e`, `64d05e3a` | **FAIL (plan)** | The Bear's own full attack on foot ran (claw, claw, bite). The rider then mounted where the Bear stood, one metre from the lane point of the second hostile; the spawner refuses a hostile nearer than three metres |
+| `cav08-plan-bearboar-boar-fight-02` | `d007476e`, `64d05e3a` | **FAIL (plan)** | The Boar's gore on foot ran (hit, 11 damage); the same plan mistake |
+| `cav08-plan-bearboar-bear-fight-03` | `8d32e887`, `64d05e3a` | **FAIL (reader)**, game PASS | Every step ran: the Bear's full attack on foot, mount, ride, the rider's sword attack from the saddle, dismount. The generic reader expects one "act" record per order and a three-attack full attack writes three. The plan's own three cases pass |
+| `cav08-plan-bearboar-boar-fight-03` | `8d32e887`, `64d05e3a` | **PASS** | The Boar's gore on foot, then the mounted pair closes and the rider attacks from the saddle |
 
 The corrected remount check, run offline over the evidence of `boar-01`, passes all six cases; its recorded verdict
-stays FAIL.
+stays FAIL. `bear-fight-03` also stays FAIL: I did not change the shared reader's rule, because that needs its own suite
+and the budget was nearly spent. Fifteen native launches in all: ten passed.
 
 ### Behaviour seen
 
@@ -229,6 +235,11 @@ stays FAIL.
   (rider scale 1.000 throughout; the rules position was re-placed for the new scale), and was unseated once when an
   Enlarge Person made the rider Medium, with *"The mount must be at least one size category larger than its rider."*
   and no promise of growth.
+- **Attacks (real time).** On foot, by an ordinary attack order, the Bear made its full attack with its own natural
+  weapons (claw, claw, bite) and the Boar its gore. Mounted, one hostile click made the pair close about five metres
+  and the dwarf strike with a longsword from the saddle; the pair stayed mounted and the rules position did not move
+  (0.15 m from the Bear's root and 0.45 m from the Boar's in every sampled frame). The fixture stops that order after
+  the rider's swing, so the carried animal's own attack in the same order has not been seen.
 - **Rigs.** One profile each, no ambiguity: the twelve Small rigs on each animal (one of them left-handed), male and
   female dwarves, two more dwarf builds, a left-handed dwarf, a male and a female human.
 
@@ -239,7 +250,7 @@ the middle of each thigh and shin were tested against the animal's live skinned 
 
 | | Bear | Boar |
 |---|---|---|
-| Seat observations / sampled frames (moving) | 27 / 265 (49) | 30 / 413 (68) |
+| Seat observations / sampled frames (moving) | 28 / 294 (62) | 31 / 459 (80) |
 | Deepest joint or limb middle under the skin | 0 | 0 |
 | Pose faults, foot clamps | 0, 0 | 0, 0 |
 | Longest pose update | 0.11 ms | 0.06 ms |
@@ -267,29 +278,35 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
 - **After an unseat on the Boar** the rider is put down at the animal's hindquarters and overlaps them slightly while it
   is still Large: the existing dismount placement works from the unit's root, and the Boar's model stands well behind
   its own. Cosmetic; not changed.
-- **Not judged from renders:** a run, a charge, an attack, armour, cloaks.
+- **The rider's attack.** On both animals the dwarf swings a longsword from the same seat, legs unchanged, while the
+  animal walks up to the target.
+- **Not judged from renders:** a run, a charge, the animal's own attack while carrying, armour, cloaks.
 
 ## Open
 
-- Mounted and unmounted attacks of both animals: the fight plans' second attempt (see above), then turn-based combat,
-  Ferocity, prone and death while ridden.
+- The carried animal's own attack, turn-based combat, Ferocity, prone and death while ridden.
+- The shared plan reader's rule of one "act" record per order does not fit an on-foot full attack with several natural
+  weapons (`bear-fight-03`). Proposed: accept several when every one is the step's actor on the step's target; it
+  needs the plan suite.
 - The seat in a run, a charge and the animals' attack animations (simulated offline only), and with armour and cloaks.
 - A save and reload with a Bear or Boar pair, in exploration and in combat; mixed parties, doors, travel. The restore
   code and its size-expiry rule have unit tests only.
 - Natural growth by a played level-up, and an existing campaign's companion.
 - Call of the Wild's sizes for these companions (the `cav07` runs were not made).
 - Whether the Boar rider should sit further forward at the cost of the crest passing through the rider: a design choice.
-- Three points of the third review that only the game settles: whether a rider's attack clip changes the measured leg
-  length (the rules position would then move by a millimetre-scale amount), whether anything of a rider outside the
-  pelvis bones is left at the rules position on the Boar, and a seat with the hips yawed far from the spine.
+- Two points of the third review that only the game settles: whether anything of a rider outside the pelvis bones is
+  left at the rules position on the Boar (nothing was seen left behind in the renders), and a seat with the hips yawed
+  far from the spine. Its third point, a rider's attack clip changing the measured leg length, did not show: thigh and
+  shin read the same after the sword attack and the rules position stayed where it was.
 
 ## Process
 
 - Three independent reviews (Claude reviewer agents; Codex was out of quota): before the first native run, after the
   plan engine changes, and of the tuned seat. Every finding with a failure scenario was fixed; the last one (growth
   promised to a Small body with no declared rig) after the runs above.
-- Workflow budget `bear-boar-20261224`, 90 minutes. Two native batches: the first held five plans; the second (Boar rigs,
-  both fights, both body sweeps) was declared when the first was full.
+- Workflow budget `bear-boar-20261224`, 90 minutes, about 80 spent. Three native batches: the first held five plans; the
+  second (Boar rigs, both fights, both body sweeps) was declared when the first was full; the third held the fight
+  plans' third attempts, a changed experiment after two differently diagnosed failures each.
 - Not metered: before I adopted the budget wrapper early in the mission I ran several local builds, the unit test
   runner and three harness scripts directly.
 - The lane was shared with the Cavalier session by agreed slots; nothing of theirs was touched.
