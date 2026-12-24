@@ -1,6 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using KingmakerMountedCombat.Domain;
 using Kingmaker.EntitySystem.Entities;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -171,6 +174,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     { "upper", new PlanMeshPart() }, { "carried", new PlanMeshPart() } };
                 int vertices = 0, meshes = 0, unreadable = 0, byNearest = 0;
                 var byBone = new Dictionary<string, float>();
+                // How thick this body's own legs are drawn: every vertex of a leg class by its distance from that bone's line (world metres).
+                var thickness = new Dictionary<string, List<float>> { { "thigh", new List<float>() }, { "shin", new List<float>() }, { "boot", new List<float>() } };
                 Func<Transform, string> classOf = moved =>
                 {
                     if (moved == null) return "upper";
@@ -192,6 +197,15 @@ namespace KingmakerMountedCombat.Diagnostics
                         {
                             nearHead = Math.Min(nearHead, (point - headAt).sqrMagnitude);
                             nearKnee = Math.Min(nearKnee, Math.Max((point - kneeAt[0]).sqrMagnitude, 0f)); nearFoot = Math.Min(nearFoot, (point - footAt[0]).sqrMagnitude);
+                        }
+                        if (weighted)
+                        {
+                            var owner = weights[index].boneIndex0;
+                            var part0 = classOf(owner >= 0 && owner < bones.Length ? bones[owner] : null);
+                            if (part0 != "upper")
+                                thickness[part0].Add(scale * Math.Min(
+                                    part0 == "thigh" ? PlanSegmentDistance(point, hipAt[0], kneeAt[0]) : part0 == "shin" ? PlanSegmentDistance(point, kneeAt[0], footAt[0]) : PlanSegmentDistance(point, footAt[0], toeAt[0]),
+                                    part0 == "thigh" ? PlanSegmentDistance(point, hipAt[1], kneeAt[1]) : part0 == "shin" ? PlanSegmentDistance(point, kneeAt[1], footAt[1]) : PlanSegmentDistance(point, footAt[1], toeAt[1])));
                         }
                         var depth = 0f;
                         foreach (var skin in skins) depth = Math.Max(depth, skin.Depth(point));
@@ -246,9 +260,54 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["bakeCheck"] = new JObject { ["nearestToHead"] = PlanMeasure((float)Math.Sqrt(nearHead) * scale), ["nearestToKnee"] = PlanMeasure((float)Math.Sqrt(nearKnee) * scale),
                     ["nearestToFoot"] = PlanMeasure((float)Math.Sqrt(nearFoot) * scale) };
                 foreach (var part in parts) result[part.Key] = part.Value.Report();
+                result["legThickness"] = new JObject(thickness.Select(entry =>
+                {
+                    var sorted = entry.Value.OrderBy(value => value).ToArray();
+                    return new JProperty(entry.Key, sorted.Length == 0 ? null : new JArray(sorted.Length, Math.Round(sorted[sorted.Length / 2], 4), Math.Round(sorted[sorted.Length * 9 / 10], 4)));
+                }));
             }
             catch (Exception error) { result["fault"] = error.GetType().Name + ": " + error.Message; }
             return result;
+        }
+
+        // Fit tuning (a seat label ending in "-tune"): the same seated pair under other numbers of the same solver, each measured and
+        // rendered in the same place. The values are written into the running fixture's one profile object and put back at the end;
+        // nothing of this is reachable from play, and a shipped number still comes only from the reviewed profile.
+        private static readonly float[][] PlanTuneSettings =
+        {
+            // boot clearance and leg extension, as fractions of the rider's leg
+            new[] { 0.08f, 0.90f }, new[] { 0.12f, 0.90f }, new[] { 0.16f, 0.90f }, new[] { 0.20f, 0.90f }, new[] { 0.16f, 0.97f }, new[] { 0.20f, 0.97f }
+        };
+
+        private IEnumerator PlanSeatTune(UnitEntityData rider, UnitEntityData mount, string name, JArray rows)
+        {
+            var back = SupportedMountedProfiles.Resolve(mount)?.Bareback;
+            if (back == null) throw new InvalidOperationException("Only a bareback seat is tuned");
+            var clearance = PlanTuneField("BootClearanceFraction"); var extension = PlanTuneField("LegExtension");
+            var shippedClearance = back.BootClearanceFraction; var shippedExtension = back.LegExtension;
+            try
+            {
+                for (var index = 0; index < PlanTuneSettings.Length; index++)
+                {
+                    clearance.SetValue(back, PlanTuneSettings[index][0]); extension.SetValue(back, PlanTuneSettings[index][1]);
+                    yield return PlanFrames(4);
+                    var skin = PlanMountSurface(mount, rider); var seat = PlanSeatGeometry(rider, mount, skin);
+                    rows.Add(new JObject { ["clearance"] = back.BootClearanceFraction, ["extension"] = back.LegExtension, ["hips"] = seat["hips"], ["leftKnee"] = seat["leftKnee"],
+                        ["leftFoot"] = seat["leftFoot"], ["rightKnee"] = seat["rightKnee"], ["rightFoot"] = seat["rightFoot"], ["bend"] = seat["leftKneeBendDegrees"], ["mesh"] = seat["riderMesh"] });
+                    yield return PlanSeatShotAndWait(name + "-t" + index + "-front", mount, rider, mount, 20f, 0.8f, 3.2f, 30f, 0.0f, true);
+                    yield return PlanSeatShotAndWait(name + "-t" + index + "-side", mount, rider, mount, 270f, 0.3f, 3.2f, 30f, 0.0f, true);
+                }
+            }
+            finally { clearance.SetValue(back, shippedClearance); extension.SetValue(back, shippedExtension); }
+            rows.Add(new JObject { ["restored"] = back.BootClearanceFraction == shippedClearance && back.LegExtension == shippedExtension });
+            yield return PlanFrames(4);
+        }
+
+        private static FieldInfo PlanTuneField(string property)
+        {
+            var field = typeof(BarebackSeatProfile).GetField("<" + property + ">k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field == null) throw new InvalidOperationException("The bareback profile holds no " + property);
+            return field;
         }
     }
 }

@@ -503,6 +503,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!quick) yield return PlanSeatShotAndWait(name + "-close-front", mount, rider, mount, 20f, 0.8f, 3.2f, 30f, 0.0f, true);
                 }
                 if (!quick) yield return PlanSeatShotAndWait(name + "-play", mount, rider, mount, 0f, 0f, 0f, 26f, 0f, false, true);
+                if (mounted && label.EndsWith("-tune", StringComparison.Ordinal))
+                {
+                    var tuned = new JArray(); row["tune"] = tuned;
+                    yield return PlanSeatTune(rider, mount, name, tuned);
+                }
             }
             yield return PlanWait(() => !planSeatCaptureActive, 20, "the last seat render");
             result["sinceLast"] = planSeatWatch?.Report();
