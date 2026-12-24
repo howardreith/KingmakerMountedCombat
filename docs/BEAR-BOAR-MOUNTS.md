@@ -9,10 +9,10 @@ Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then B
 | | Bear | Boar |
 |---|---|---|
 | Implementation | Offline tests pass | Offline tests pass |
-| In-game behaviour | **Passed** for the size rule, mounting, a walk, growth and its loss, remount, the Bear's own full attack on foot and the rider's attack from the saddle (real time; that last run's reader verdict is FAIL on a record-count rule, see below). **Pending**: the carried animal's own attack, turn-based combat, saves | **Passed** for the same, the fight plan included |
-| Visual fit | **Known defect, being tuned.** The outer legs read well, but the drawn inner calf and boot sink into the flank (up to 12 cm on a dwarf at rest). The earlier "passed" rested on bone centre-lines and is withdrawn | The same defect (up to 8 cm at rest); the rider also sits behind the mane crest, over the hindquarters (owner decision: stays) |
+| In-game behaviour | **Passed** for the size rule, mounting, a walk, growth and its loss, remount, the Bear's own full attack on foot and the rider's attack from the saddle (real time; that last run's reader verdict is FAIL on a record-count rule, see below), the carried Bear's own attack, a save of the mounted pair loaded in a fresh game. **Pending**: turn-based combat | **Passed** for the same, the fight plan included |
+| Visual fit | Passed for a dwarf at rest, walking, over eleven metres and through a turn (boot at most 3 cm in the coat, new leg setting). Other bodies on that setting, armour, charge and falls: pending | Passed for nine bodies at rest (no calf or boot in the coat); the rider also sits behind the mane crest, over the hindquarters (owner decision: stays) |
 
-All in-game evidence is from DATA, on the base game with Mounted Combat alone, through the plan fixture; nobody has
+All in-game evidence is from DATA and, since the evening of 24 December, from OLD LAPTOP, on the base game with Mounted Combat alone, through the plan fixture; nobody has
 played it. A build, a policy test or a still image does not certify a seat in motion. Anything not listed under
 [In the game](#in-the-game) has not been observed there.
 
@@ -153,9 +153,12 @@ size (`UnitEntityView.GetSizeScale`); the mount-local values follow it unchanged
   staying inside the reach allowance, malformed profiles refused).
 - `Test-MountedAlpha2SeatAttachment.ps1` compiles the real attach, frame and release code against a Unity double: the
   Bear's anchor and seat are identical for three different mounting frames; a grown mount keeps the rider's clearance;
-  a Small rig gets its merge repair and a Medium one does not; dismount returns the pelvis to its animation pose.
+  every rider gets the leg repair, on every mount, once per ride; dismount returns the pelvis to its animation pose.
   The double has no chained scale, so scale applied twice would only show in the game (it did not: rider scale 1.000 on
   Medium and Large animals).
+- Results on `af546665`, 24 December: unit tests 1742/0, seat harness 24/0, slot harness 17/0; **Candidate 9/9**. The plan
+  suite failed two of 1111 checks: both pinned the plan engine as it was before the `save` step (twenty-one steps, and the
+  admission check without its one exception during the write). They now pin the new form, the exception's bounds included.
 - Results on `7e9a0629` (DLL `64d05e3a…`), 24 December: unit tests 1738/0; Fast 5/5; **Candidate 10/10**
   (`Test-Harness`, paired activation, artifact manifest and assembly contracts, with the horse-seat, Small-reader and
   crowded-plan suites as focused checks); the plan engine suite `Test-CavalierPlan.ps1` 927/0. Later commits change
@@ -212,7 +215,7 @@ pet units, which the fight plans need. Seat renders switch the camera's depth of
 
 ## In the game
 
-Machine: **DATA** for every run (the laptop's allowed list does not hold these plans). Base game plus Mounted Combat,
+Machine: **DATA** for every run up to the third set; OLD LAPTOP for the runs listed under that name. Base game plus Mounted Combat,
 Unity Mod Manager 0.33.0, isolated disposable save root `cav08-minimal-horse-02`. After every run the guarded
 restoration was read back and verified (Mods and save digests equal, no lock, no game process).
 
@@ -271,7 +274,7 @@ Three defects of this branch, found by these runs and by looking again at their 
    rider on every mount). The renders of the first body sweeps already showed it. The statement that nineteen bodies sat with
    both legs outside was wrong for the women: their right side had not been looked at. By reading, a Medium woman on the
    Horse or Mammoth of the released mod lacks the same repair; the owner asked on 24 December for the correction
-   everywhere. The plan `saddle-legs` seats women of two races and a man on both; its runs are recorded below once made.
+   everywhere. The plan `saddle-legs` seats women of two races and a man on both and shows the fault and its repair (below).
 
 What the drawn-mesh measurement found: with every joint and limb middle outside the skin, 97 vertices of a plain dwarf's
 lower legs lay more than 5 cm inside the Bear. The clearance is a share of the leg's length; a dwarf's leg is short and
@@ -298,7 +301,23 @@ as well (about 13 cm). The Bear's leg is now bent a little more (0.93) and set w
 calculation every body stays within the 8 cm bound in the idle, alert, walk, run and attack clips. The Boar was clear in
 all of its clips and is unchanged. Exception: a Small rider's boot during the Bear's own spell-casting clip, which a
 companion Bear does not normally play. The price is a wider straddle: standing on a Large Bear a dwarf's hip-to-foot line
-lies about 18 degrees below level (it was 26), a human's about 37 (42), a Halfling's about 12 (17). **The new Bear setting has not been seen in the game yet.** The bound was not changed.
+lies about 18 degrees below level (it was 26), a human's about 37 (42), a Halfling's about 12 (17). The bound was not changed.
+
+### Runs on OLD LAPTOP (24 December, from 22:52 UTC)
+
+Unity Mod Manager 0.33.3, base game, through `kmtest`; the laptop's own result says `pass` only when the game, the reader and
+the restoration all pass. Evidence: `C:\Users\howar\AppData\Local\kmtest\results\<job>` on DATA, the whole of it on the laptop.
+
+| Run | Commit | Job | Verdict | What it showed |
+|---|---|---|---|---|
+| `cav08-plan-bearboar-bear-04` | `231fe310` | 51681584865 | **PASS** | The whole dwarf plan with the new Bear leg setting: at rest, walking, eleven metres and a turn back, the boot at most 3 cm and the calf at most 3 cm in the coat over 80 measured frames |
+| `cav08-plan-bearboar-bear-save-04`, then `cav08-bearboar-cold-bear-save-04` | `231fe310` | 51683012774 | **PASS**, both | The game saved the mounted pair; a fresh game loaded that save and the pair was restored |
+| `cav08-plan-saddle-legs-01` | `b3e8bc73` (before the repair) | 51683550438 | **FAIL**, game PASS, as intended | **The released fault, shown.** A human and a dwarf woman on the Horse and on the Mammoth: 312 drawn points below the left knee, none below the right. The man has 312 and 308 |
+| `cav08-plan-saddle-legs-02` | `af546665` (repair for every rider) | 51685005557 | **PASS** | All six riders 312 and 308. Seats within 1 cm of the run before |
+
+Seen in the same pictures, not changed here: **a dwarf sits too low on the Horse.** That seat takes the height of the rider's
+own standing pelvis; a dwarf's is 0.33 m lower than a human's, so the boots lie up to 27 cm inside the horse and one leg does
+not show. The released mod has this; it is not the missing leg above. For the owner to decide.
 
 ### Behaviour seen
 
@@ -369,7 +388,7 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
 - The Bear's new leg setting in the game, then every plan again on one frozen build. Until that is done no run in this
   document is acceptance of the current build.
 - Turn-based combat, Ferocity, prone and death while ridden. The carried Bear's own attack was seen once, on an older build.
-- The shared plan reader now accepts one true full attack with several act records; its plan suite has not run on it yet.
+- The shared plan reader now accepts one true full attack with several act records; its checks passed in the plan suite on `af546665`.
 - Dismount beside the Boar can place the rider overlapping it; queued orders while one is running (run C of the review).
 - Scabbards, mail skirts and skirt flaps hang through the animal, as they do on the accepted Horse seat.
 - The seat in a run, a charge and the animals' attack animations (simulated offline only), and with armour and cloaks.

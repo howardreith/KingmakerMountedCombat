@@ -4,8 +4,8 @@
 size refusal, mounting, a walk, growth and its loss, nineteen rider bodies seated, each animal's own attack on foot, the
 rider's attack from the saddle and the carried Bear's own. Three defects found and corrected: a Small rider thrown off an already enlarged
 animal and a woman's right leg (both confirmed in the game), and boots in the flank (confirmed on the Boar; and, on OLD LAPTOP in the plan `bearboar-bear`, on the Bear). The leg repair now serves
-every rider on every mount; on the Horse and Mammoth it is not yet seen in the game. Turn-based combat and saves are not yet seen there; nobody has played it. Candidate 10/10 on
-`7e9a0629`.** A character whose own companion is the stock
+every rider on every mount; the released fault and its repair were both seen on the Horse and Mammoth. A save of a mounted Bear loads in a fresh game. Turn-based combat is not yet
+seen; nobody has played it. Candidate 9/9 on `af546665`; the plan suite there failed two of 1111 checks (both corrected, to be repeated).** A character whose own companion is the stock
 Bear or Boar gets the ordinary Mount / Dismount control when the animal is at least one size category larger than the rider. The seat is
 bareback and solved every frame from the animal's measured back and the rider's own legs, so one profile fits every legal size.
 [Rules, seat method, saves, measurements, native plans and what has been seen in the game](docs/BEAR-BOAR-MOUNTS.md).

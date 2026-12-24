@@ -16,6 +16,8 @@ foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' })) {
         $body = Get-KmcPlanField $m 'bodyCheck'
         if ($null -eq $body -or $body.skinned -ne $true -or $null -eq $body.farthestFromBaked -or [double]$body.farthestFromBaked -gt 0.02) { throw "$($step.id) drawn body is not the merged one." }
         Assert-BarebackBothLegs $m $step.id
+        # The Horse seat measures the rider's idle pose before it is final; the leg repair rebuilds the mesh in that time.
+        if ($parts[0] -ceq 'horse' -and [string]$row.presentation -cnotlike '*seatCalibration=settled;*') { throw "$($step.id) seat has not settled." }
         if ([double]$row.seat.leftFoot.x * [double]$row.seat.rightFoot.x -ge 0) { throw "$($step.id) legs are on one side." }
         [void](Get-BarebackShots $Run $step.id 4)
         if ((Get-KmcPlanRow $Run ('off-' + $key)).result.dismounted -ne $true) { throw "$($step.id) did not dismount by the ordinary control." }
