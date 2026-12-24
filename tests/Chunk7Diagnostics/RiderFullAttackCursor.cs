@@ -50,7 +50,7 @@ namespace TurnBased.Controllers
         public UnitEntityData m_HighlightedUnit; public bool StepLimit;
         public bool EnabledFullAttack => m_AttackMode == AttackMode.FullAttack;
         public class SmartCursorVariant { public bool Enabled; public bool Step; public AttackMode Attack; }
-        // By native's index: spellstrike (0, 1, 5) and touch (2, 6) are never allowed here.
+        // By native's index: 0, 1, 5 need a spellstrike charge, 3, 4, 7 need none, and touch (2, 6) is never allowed here.
         public List<SmartCursorVariant> m_SmartCursorVariants = Enumerable.Range(0, 8)
             .Select(i => new SmartCursorVariant { Step = i < 5, Attack = i == 0 || i == 3 ? AttackMode.FullAttack : AttackMode.SingleAttack }).ToList();
         public bool SetAttackMode(AttackMode mode, bool force) { m_AttackMode = mode; return true; }
@@ -105,7 +105,9 @@ namespace KingmakerMountedCombat.Integration
         private bool PairedLifecycleEnabled = true;
         private Activation activation; private Relationship relationship; private TurnController partnerContext;
         private MountedMovementStateAdapter movementState = new MountedMovementStateAdapter(); private Logger logger = new Logger();
-        private bool horseSelected, hooks = true, mounted = true;
+        private bool horseSelected, hooks = true, mounted = true, strike;
+        // The rider sits nearer the enemy than the horse's own position: native asks "must it approach?" from the rider, and measures the path from the horse.
+        private float saddle;
         private TurnController SelectedNativeInputContext(TurnController turn) => horseSelected ? partnerContext : turn;
         private string CurrentPairedGrant(UnitEntityData rider, UnitEntityData mount) => mounted ? "pair:1" : null;
 
@@ -142,7 +144,8 @@ namespace KingmakerMountedCombat.Integration
             var still = Math.Abs(path.Value) < 0.01f;
             var step = path.Value <= Step;
             var all = turn.m_SmartCursorVariants;
-            all[3].Enabled = full && step; all[4].Enabled = step; all[7].Enabled = !still;
+            all[3].Enabled = !strike && full && step; all[4].Enabled = !strike && step; all[7].Enabled = !strike && !still;
+            all[0].Enabled = strike && full && step; all[1].Enabled = strike && step; all[5].Enabled = strike && !still;
             if (!turn.m_SmartCursorChangedManually) turn.SetSmartCursorVariant(all.FindIndex(v => v.Enabled));
             if (hooks) ResolveRiderManualMode(turn, path);
         }
@@ -157,7 +160,7 @@ namespace KingmakerMountedCombat.Integration
                 var full = PlansFull();
                 var path = Math.Max(0f, distance - RiderRadius);
                 // Native drops a full attack that needs an approach without the step limit, before it looks at the variants.
-                if (full && path > 0f && !turn.StepLimit) { turn.m_AttackMode = TurnController.AttackMode.SingleAttack; full = PlansFull(); }
+                if (full && distance - saddle > RiderRadius && !turn.StepLimit) { turn.m_AttackMode = TurnController.AttackMode.SingleAttack; full = PlansFull(); }
                 rider.Commands.Standard = new UnitAttack { Executor = rider, IsFullAttack = full };
                 states.ApproachPoint = enemy.Position; states.ApproachRadius = RiderRadius;
                 var mode = turn.m_AttackMode;
@@ -241,7 +244,15 @@ namespace KingmakerMountedCombat.Integration
             Case("surprise round", 2f, false, p => p.rider.Restricted = true);
             Case("the horse moved 6 m first", 2f, false, p => p.Move(6f));
             Case("the horse took a five-foot step first", 2f, true, p => p.Move(Step, step: true));
-            Case("the F3 record: the horse 1.8 m away, the rider's own reach 1.61 m in that run", RiderRadius + 0.2f, true);
+            // The F3 record: the rider in its own reach, the horse just outside it. Single by default, and Full on the second right-click.
+            var f3 = Pair(p => { p.hooks = false; p.saddle = 0.27f; }); f3.Hover(RiderRadius + 0.2f);
+            var clicks = 0;
+            Check(!f3.turn.EnabledFullAttack, "without the change the F3 geometry gives a single attack by default");
+            while (!f3.turn.EnabledFullAttack && clicks++ < 8) { f3.RightClick(); f3.Unhover(); f3.Hover(RiderRadius + 0.2f); }
+            Check(clicks == 2, "and the full attack after two right-clicks, as recorded: " + clicks);
+            Case("the F3 geometry", RiderRadius + 0.2f, true, p => p.saddle = 0.27f);
+            // One slow tick, 0.4 m, ending 0.35 m past the step.
+            Case("the horse stopped a long tick past the step", 2f, true, p => { p.Move(Step - 0.05f); p.movementState.Tick(p.horse, 0.4f, 0.05f, false, false); });
             Case("the horse moved 1 m, 1 m remains", PairRadius + 1f, true, p => p.Move(1f));
             Case("the horse moved 1.5 m, 1.5 m remain", PairRadius + 1.5f, false, p => p.Move(1.5f));
 
@@ -253,6 +264,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var distance in new[] { 2f, 2.7f, PairRadius + 1f })
             {
                 manual = Pair().ChooseFull(distance); manual.Unhover(); manual.Hover(distance);
+                Check(manual.logger.Lines.Count <= 1 && (distance == 2f || manual.turn.StepLimit), "the choice returns once, with its step limit, at " + distance);
                 Check(manual.Strike(distance), "a chosen full attack stands when the pointer leaves and comes back at " + distance);
                 manual = Pair().ChooseFull(distance); manual.Hover(12f);
                 Check(!manual.turn.EnabledFullAttack, "it is shown as single on a far enemy, from " + distance);
@@ -260,6 +272,11 @@ namespace KingmakerMountedCombat.Integration
                 Check(manual.turn.EnabledFullAttack && manual.logger.Lines.Count == 2, "and full again straight afterwards, logged once each way");
                 manual.Unhover(); manual.Hover(12f); manual.Unhover(); manual.Hover(distance);
                 Check(manual.Strike(distance), "and after the ground in between");
+            }
+            foreach (var charge in new[] { true, false })
+            {
+                manual = Pair(p => p.strike = !charge).ChooseFull(2.7f); manual.strike = charge; manual.Hover(2.7f); manual.Unhover(); manual.Hover(2.7f);
+                Check(manual.Strike(2.7f), "a chosen full attack stands when a spellstrike charge is " + (charge ? "gained" : "lost"));
             }
             manual = Pair().ChooseFull(2.7f); manual.RightClick(); manual.Hover(2.7f); manual.Unhover(); manual.Hover(2.7f);
             Check(!manual.Strike(2.7f), "a later right-click to a single attack replaces the choice");

@@ -50,9 +50,9 @@ namespace KingmakerMountedCombat.Domain
             return total > stepMetres ? total : pairTravelMetres;
         }
 
-        // The player's choice of attack variant after a right-click, by native's index. Native forgets the index when the pointer leaves an
-        // enemy (-1) and lowers a full attack that needs an approach on the next hover; the choice stands until the next right-click.
-        internal static int ChosenFull(bool changedManually, int index, bool indexIsFull, int chosen) =>
-            !changedManually ? -1 : index < 0 ? chosen : indexIsFull ? index : -1;
+        // Whether the player's right-click chose a full attack. Native forgets the variant's index when the pointer leaves an enemy (-1) and
+        // lowers a full attack that needs an approach on the next hover; the choice stands until the next right-click.
+        internal static bool ChoseFull(bool changedManually, int index, bool indexIsFull, bool chosen) =>
+            changedManually && (index < 0 ? chosen : indexIsFull);
     }
 }

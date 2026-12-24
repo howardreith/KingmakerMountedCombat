@@ -22,7 +22,7 @@ namespace KingmakerMountedCombat.Integration
         private static readonly System.Reflection.MethodInfo NativeSetSmartCursorVariant =
             ResolveMethod(typeof(TurnController), "SetSmartCursorVariant", 0x06000C30, new[] { typeof(int) });
         private object riderChoiceTurn;
-        private int riderChosenFull = -1;
+        private bool riderChoseFull;
 
         // The exact rider of the current paired turn, holding a melee weapon (or none).
         private bool IsPairedMeleeRider(UnitEntityData unit)
@@ -69,16 +69,20 @@ namespace KingmakerMountedCombat.Integration
         internal void ResolveRiderManualMode(TurnController context, float? pathLength)
         {
             if (!pathLength.HasValue || !IsRiderAttackInput(context)) return;
-            if (!ReferenceEquals(riderChoiceTurn, context)) { riderChoiceTurn = context; riderChosenFull = -1; }
+            if (!ReferenceEquals(riderChoiceTurn, context)) { riderChoiceTurn = context; riderChoseFull = false; }
             var variants = (System.Collections.IList)NativeSmartCursorVariants.GetValue(context);
             var index = (int)NativeSmartCursorIndex.GetValue(context);
-            riderChosenFull = MountedRiderFullAttackPolicy.ChosenFull((bool)NativeSmartCursorManual.GetValue(context), index,
-                index >= 0 && Convert.ToInt32(NativeVariantAttack.GetValue(variants[index])) == 1, riderChosenFull);
-            if (riderChosenFull < 0) return;
-            var allowed = (bool)NativeVariantEnabled.GetValue(variants[riderChosenFull]);
+            Func<int, bool> isFull = i => Convert.ToInt32(NativeVariantAttack.GetValue(variants[i])) == 1;
+            riderChoseFull = MountedRiderFullAttackPolicy.ChoseFull((bool)NativeSmartCursorManual.GetValue(context), index,
+                index >= 0 && isFull(index), riderChoseFull);
+            if (!riderChoseFull) return;
+            // Native has two full variants, with and without a spellstrike charge, and allows at most one of them.
+            var full = variants.Count - 1;
+            while (full >= 0 && !(isFull(full) && (bool)NativeVariantEnabled.GetValue(variants[full]))) full--;
+            var allowed = full >= 0;
             if (allowed == (Convert.ToInt32(NativeAttackMode.GetValue(context)) == 1)) return;
             // The variant also carries the step limit a full attack with an approach needs; native applies it only to a new index.
-            if (allowed && index != riderChosenFull) NativeSetSmartCursorVariant.Invoke(context, new object[] { riderChosenFull });
+            if (allowed && index != full) NativeSetSmartCursorVariant.Invoke(context, new object[] { full });
             else NativeSetAttackMode.Invoke(context, new object[] { Enum.ToObject(NativeAttackMode.FieldType, allowed ? 1 : 0), false });
             logger.Info("Mounted rider attack mode follows the horse's travel: rider=" + context.Unit.UniqueId + "; mode=" +
                 NativeAttackMode.GetValue(context) + "; chosen=manual; travel=" + Metres(pathLength.Value) + ".");

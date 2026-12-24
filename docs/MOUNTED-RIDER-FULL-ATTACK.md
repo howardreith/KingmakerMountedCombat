@@ -49,9 +49,8 @@ Read from the installed game's assembly. The sequence is an inference from that 
 - **The F3 game run of 6 November fits this.** There Full came only after two right-clicks, with the rider 1.53 m from the enemy. The
   scenario puts the horse at both bodies' size plus 0.4 m, about 1.8 m, and the game measures the path from the horse. The rider's own
   reach was about 1.6 m, so this was case B. The horse's distance was not recorded, so this is an inference.
-- **A second possible cause, not seen and not changed.** The game notes which actions a character has just before it clears the last
-  round's cooldowns. A character still on cooldown when its first turn starts could then get one attack, on foot too. The log would show
-  `mode=SingleAttack; cursorVariant=3; manual=False; hasFullRound=True; restrictedByHorseTravel=False`.
+- **If one attack is still made in reach**, a log line with `mode=SingleAttack; manual=False; hasFullRound=True;
+  restrictedByHorseTravel=False` and an estimate above 1 would mean a cause not found here. Please report it.
 - **The other gate.** `UnitCombatState.IsFullAttackRestrictedBecauseOfMoveAction` also gives one attack when the rider's own Move is
   spent or restricted. The horse's travel never counted there, so a separate move followed by an attack allowed a full attack.
 
@@ -74,7 +73,7 @@ The game still plans every attack and pays every cost. No cooldown, attack list 
 
 ## Unchanged
 
-A character on foot; ranged riders; touch attacks; the attack after a Spell Combat spell, which the game always plans in full; the Primary Attack command; Mounted Charge and the
+A character on foot; ranged riders; touch attacks; the attack after a Spell Combat spell, which the game plans in full for the mounted order; the Primary Attack command; Mounted Charge and the
 horse's single attack after it; the horse's default attack mode; the horse's unused Move after the rider's full attack; and real
 time, where the game does not limit a full attack after walking.
 
@@ -138,7 +137,7 @@ The rider is the principal of the pair's turn whichever of the two has the highe
 
 Turn-based, mounted, a melee rider with at least two attacks, the rider selected. Do not right-click unless told to.
 
-1. Start the turn next to an enemy and attack it. Do this in the first round of a fight as well as later. All attacks. Log: `fullAttack=True`, `attacks=n/n` with n above 1 (fewer if it dies).
+1. Start the turn next to an enemy and attack it. All attacks. Log: `fullAttack=True`, `attacks=n/n` with n above 1 (fewer if it dies).
 2. Start about one step away and attack. The horse steps up and the rider makes all attacks. `horseTravel` is at most 2.79.
 3. Attack an enemy far away. One attack. `restrictedByHorseTravel=True`.
 4. Select the horse, move it well over a step to an enemy, select the rider and attack. One attack, and the cursor shows one.

@@ -53,11 +53,11 @@ namespace KingmakerMountedCombat.Tests
 
         private static void Manual()
         {
-            TestRunner.Equal(-1, MountedRiderFullAttackPolicy.ChosenFull(false, 3, true, 3), "Native owns an unchanged cursor.");
-            TestRunner.Equal(3, MountedRiderFullAttackPolicy.ChosenFull(true, 3, true, -1), "A chosen full attack was not remembered.");
-            TestRunner.Equal(3, MountedRiderFullAttackPolicy.ChosenFull(true, -1, false, 3), "The choice was lost with the pointer.");
-            TestRunner.Equal(-1, MountedRiderFullAttackPolicy.ChosenFull(true, 4, false, 3), "A later choice of a single attack was replaced.");
-            TestRunner.Equal(-1, MountedRiderFullAttackPolicy.ChosenFull(true, -1, false, -1), "A full attack nobody chose.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.ChoseFull(false, 3, true, true), "Native owns an unchanged cursor.");
+            TestRunner.True(MountedRiderFullAttackPolicy.ChoseFull(true, 3, true, false), "A chosen full attack was not remembered.");
+            TestRunner.True(MountedRiderFullAttackPolicy.ChoseFull(true, -1, false, true), "The choice was lost with the pointer.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.ChoseFull(true, 4, false, true), "A later choice of a single attack was replaced.");
+            TestRunner.True(!MountedRiderFullAttackPolicy.ChoseFull(true, -1, false, false), "A full attack nobody chose.");
         }
 
         private static void Near(float actual, float expected, string label) =>
