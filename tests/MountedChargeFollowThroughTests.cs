@@ -24,6 +24,8 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal("the rider's strike was not delivered", Skip((ref MountedChargeFollowThroughFacts f) => f.RiderStrikeDelivered = false), "undelivered");
                 TestRunner.Equal("the charge was cancelled", Skip((ref MountedChargeFollowThroughFacts f) => f.ChargeCancelled = true), "cancelled");
                 TestRunner.Equal("a newer order", Skip((ref MountedChargeFollowThroughFacts f) => f.NewerOrder = true), "newer order");
+                TestRunner.Equal("the mount's own attack of opportunity waits", Skip((ref MountedChargeFollowThroughFacts f) => f.MountReactionWaits = true), "mount's reaction");
+                TestRunner.Equal("a newer order", Skip((ref MountedChargeFollowThroughFacts f) => f.NewerOrder = f.MountReactionWaits = true), "an order beside the mount's reaction");
                 TestRunner.Equal("ended by save-before-enumeration", Skip((ref MountedChargeFollowThroughFacts f) => f.EndedBy = "save-before-enumeration"), "save");
                 TestRunner.Equal("the pair is no longer mounted", Skip((ref MountedChargeFollowThroughFacts f) => f.SamePair = false), "pair");
                 TestRunner.Equal("the combat mode changed", Skip((ref MountedChargeFollowThroughFacts f) => f.SameCombatMode = false), "mode");
@@ -34,7 +36,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("only a charge's own completion hands its order on; a save, Stop or area change does not", () =>
             {
                 foreach (var ordinary in new[] { MountedChargeFollowThroughPolicy.OrdinaryUpdate, MountedChargeFollowThroughPolicy.TerminalSweep,
-                    MountedChargeFollowThroughPolicy.OverAutomaticRequest })
+                    MountedChargeFollowThroughPolicy.OverAutomaticRequest, MountedChargeFollowThroughPolicy.OverReaction })
                     TestRunner.True(MountedChargeFollowThroughPolicy.EndedBy(ordinary) == null && !MountedChargeFollowThroughPolicy.IsNewerOrder(ordinary), ordinary);
                 foreach (var newer in new[] { MountedChargeFollowThroughPolicy.OverNewRequest, MountedChargeFollowThroughPolicy.OverSuccessor })
                     TestRunner.True(MountedChargeFollowThroughPolicy.IsNewerOrder(newer), newer);

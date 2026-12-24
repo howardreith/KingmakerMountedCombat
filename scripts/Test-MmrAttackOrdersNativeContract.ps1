@@ -93,4 +93,71 @@ $applyDefault = $controls.GetMethod('ApplyPartnerAttackModeDefault', $any)
 $callsApply = $false
 for ($i = 0; $i -le $contextIl.Length - 5; $i++) { if (($contextIl[$i] -eq 0x28 -or $contextIl[$i] -eq 0x6F) -and [BitConverter]::ToInt32($contextIl, $i + 1) -eq $applyDefault.MetadataToken) { $callsApply = $true } }
 Check ($callsApply) 'alpha.8: the paired partner action context applies native''s default attack mode before native reads it'
+# The mounted rider's full attack (docs/MOUNTED-RIDER-FULL-ATTACK.md): the installed facts behind MountedRiderFullAttackPolicy.
+function Fields([Reflection.MethodBase]$Method, [byte]$Opcode, [int]$Token) { $il = $Method.GetMethodBody().GetILAsByteArray(); @(for ($i = 0; $i -le $il.Length - 5; $i++) { if ($il[$i] -eq $Opcode -and [BitConverter]::ToInt32($il, $i + 1) -eq $Token) { $i } }) }
+$path = GameType 'Kingmaker.TurnBasedMode.PathVisualizer'
+$smart = $turnType.GetMethod('UpdateSmartCursorVariants', $any); $predict = $turnType.GetMethod('UpdateActionPredictions', $any)
+$setVariant = $turnType.GetMethod('SetSmartCursorVariant', $any); $change = $turnType.GetMethod('TryChangeSmartAction', $any)
+$modeToken = $turnType.GetField('m_AttackMode', $any).MetadataToken; $manualToken = $turnType.GetField('m_SmartCursorChangedManually', $any).MetadataToken
+$stepMetres = [single]$turnType.GetProperty('MetersOfFiveFootStep').GetValue($null, $null)
+Check ([Math]::Abs($stepMetres - 2.286) -lt 0.0001) 'rider full attack: native''s five-foot step is 7.5 feet (2.286 m)'
+$variantType = $turnType.GetNestedType('SmartCursorVariant', $any); $context = New-Native $turnType
+$list = [Activator]::CreateInstance([Collections.Generic.List``1].MakeGenericType($variantType)); SetField $context $turnType 'm_SmartCursorVariants' $list
+[void]$turnType.GetMethod('PrepareSmartCursorVariants', $any).Invoke($context, @())
+$order = @($list | ForEach-Object { $v = $_; (@('Movement', 'Attack', 'Spellstike') | ForEach-Object { [string]$variantType.GetField($_, $any).GetValue($v) }) -join '/' }) -join ' '
+Check ($order -ceq ('FiveFootStep/FullAttack/MustHave FiveFootStep/SingleAttack/MustHave FiveFootStep/DeliverTouch/NoMatter FiveFootStep/FullAttack/MustNotHave FiveFootStep/SingleAttack/MustNotHave ' +
+    'TwoActions/SingleAttack/MustHave TwoActions/DeliverTouch/NoMatter TwoActions/SingleAttack/MustNotHave')) ('rider full attack: native offers a full attack only with a five-foot step, before the single ones: ' + $order)
+$smartParameters = @($smart.GetParameters())
+Check ($smart.MetadataToken -eq 0x06000C2E -and $smartParameters.Count -eq 2 -and $smartParameters[0].ParameterType -eq [Nullable[single]] -and $smartParameters[0].Name -ceq 'pathLength' -and
+    @(Fields $smart 0x28 $turnType.GetProperty('MetersOfFiveFootStep').GetGetMethod().MetadataToken).Count -eq 1) 'rider full attack: the update compares its path length with the five-foot step'
+$turnMethods = @($turnType.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly') | Where-Object { $null -ne $_.GetMethodBody() })
+$callers = @($turnMethods | Where-Object { @(Fields $_ 0x28 $smart.MetadataToken).Count -gt 0 })
+Check ($callers.Count -eq 1 -and $callers[0].MetadataToken -eq $predict.MetadataToken) 'rider full attack: only the hover prediction runs that update'
+$manualStores = @($turnMethods | Where-Object { @(Fields $_ 0x7D $manualToken).Count -gt 0 })
+Check ($manualStores.Count -eq 1 -and $manualStores[0].MetadataToken -eq $change.MetadataToken) 'rider full attack: only the player''s cycle marks the cursor as changed'
+$predictIl = $predict.GetMethodBody().GetILAsByteArray(); $demotions = @(Fields $predict 0x7D $modeToken | Where-Object { $predictIl[$_ - 1] -eq 0x59 -and $predictIl[$_ - 2] -eq 0x17 })
+Check ($demotions.Count -eq 1 -and @(Fields $predict 0x28 $setVariant.MetadataToken).Count -eq 0) 'rider full attack: an unaffordable prediction lowers the mode by one and leaves the variant index'
+$canSet = $turnType.GetMethod('CanSetSmartCursorVariant', $any); $indexToken = $turnType.GetField('m_CurrentSmartCursorIndex', $any).MetadataToken
+Check (@(Fields $canSet 0x7B $indexToken).Count -eq 1 -and @(Fields $setVariant 0x28 $canSet.MetadataToken).Count -eq 1) 'rider full attack: an unchanged variant index is never applied again'
+# Why a chosen full attack is lost when the pointer leaves the enemy: the hover's end resets the limit, and the next prediction lowers the mode first.
+$highlight = $turnType.GetMethod('SetHighlighted', $any); $limit = $turnType.GetMethod('SetMovementLimit', $any); $setMode = $turnType.GetMethod('SetAttackMode', $any)
+$highlightIl = $highlight.GetMethodBody().GetILAsByteArray()
+Check (@(Fields $highlight 0x7D $indexToken | Where-Object { $highlightIl[$_ - 1] -eq 0x15 }).Count -eq 1 -and @(Fields $highlight 0x28 $limit.MetadataToken).Count -eq 1 -and
+    @(Fields $highlight 0x7B $turnType.GetField('m_GroundMovementLimit', $any).MetadataToken).Count -eq 1) 'rider full attack: when the pointer leaves an enemy the variant index becomes -1 and the ground limit returns'
+$firstMode = @(Fields $predict 0x28 $setMode.MetadataToken) | Select-Object -First 1; $updateAt = @(Fields $predict 0x28 $smart.MetadataToken) | Select-Object -First 1
+Check ($null -ne $firstMode -and $firstMode -lt $updateAt) 'rider full attack: the prediction can lower the mode before it updates the variants'
+Check ($variantType.GetField('Enabled', $any).MetadataToken -eq 0x0400708A -and $variantType.GetField('Attack', $any).MetadataToken -eq 0x0400708C -and
+    $setVariant.MetadataToken -eq 0x06000C30) 'rider full attack: the variant''s own fields and setter'
+$statesFromPath = $path.GetMethod('UpdateActionStatesFromPath', $any)
+Check ($statesFromPath.MetadataToken -eq 0x06007021 -and @(0x040049E2, 0x040049E3, 0x040049E4 | Where-Object { @(Fields $statesFromPath 0x7B $_).Count -eq 1 }).Count -eq 3) 'rider full attack: the path writes its step, Move and Standard cost into the given actions once each'
+# The hovered enemy's path (docs/MOUNTED-RIDER-FULL-ATTACK.md): what the variants get, and what happens without a completed path.
+$length = $path.GetMethod('GetCurrentPathLength', $any); $lengthAt = @(Fields $predict 0x6F $length.MetadataToken)
+Check ($length.ReturnType -eq [single] -and $lengthAt.Count -eq 2 -and $lengthAt[0] -lt $updateAt -and $updateAt -lt $lengthAt[1] -and $predictIl[$lengthAt[0] + 5] -eq 0x73) 'rider full attack: the prediction always gives the variants a path length, never none'
+$pathToken = $path.GetField('m_CurrentPath', $any).MetadataToken; $pathType = $path.GetField('m_CurrentPath', $any).FieldType; $updatePath = $path.GetMethod('UpdatePath', $any)
+$pathStores = @($path.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly') | Where-Object { $null -ne $_.GetMethodBody() -and @(Fields $_ 0x7D $pathToken).Count -gt 0 } | ForEach-Object Name | Sort-Object)
+# The path type lives in another assembly, so its members are resolved by name instead of compared by token.
+function External([Reflection.MethodBase]$Method, [byte]$Opcode, [Reflection.MemberInfo]$Member) { $il = $Method.GetMethodBody().GetILAsByteArray(); @(for ($i = 0; $i -le $il.Length - 5; $i++) { if ($il[$i] -eq $Opcode -and $il[$i + 4] -eq 0x0A) { $found = $null; try { $found = MemberAt ([BitConverter]::ToInt32($il, $i + 1)) } catch { }; if ($null -ne $found -and $found.Name -ceq $Member.Name -and $found.DeclaringType -eq $Member.DeclaringType) { $i } } }) }
+$completeAt = @(External $updatePath 0x6F $pathType.GetProperty('CompleteState').GetGetMethod())
+Check (($pathStores -join ',') -ceq 'Clear,UpdateChargePath,UpdatePath' -and $completeAt.Count -eq 1 -and $completeAt[0] -lt @(Fields $updatePath 0x7D $pathToken)[0]) 'rider full attack: only a completed path becomes the current one'
+$simulator = (GameType 'Kingmaker.View.MovementSimulator').GetConstructors()[0]; $simulatorIl = $simulator.GetMethodBody().GetILAsByteArray()
+$waypoints = @(External $simulator 0x7B $pathType.GetField('vectorPath'))
+Check ($waypoints.Count -gt 0 -and $simulatorIl[$waypoints[0] - 1] -eq 0x04 -and @(0..($waypoints[0] - 1) | Where-Object { $simulatorIl[$_] -in 0x2C, 0x2D, 0x39, 0x3A }).Count -eq 0) 'rider full attack: the path simulation reads the path without asking whether there is one'
+$current = $path.GetMethod('IsCurrentPathForPoint', $any).GetMethodBody().GetILAsByteArray()
+Check ($current[0] -eq 0x02 -and $current[1] -eq 0x7B -and [BitConverter]::ToInt32($current, 2) -eq $pathToken -and $current[6] -eq 0x2D -and $current[8] -eq 0x16 -and $current[9] -eq 0x2A) 'rider full attack: a click without a current path is dropped'
+$modeStores = @($turnMethods | Where-Object { @(Fields $_ 0x7D $modeToken).Count -gt 0 } | ForEach-Object Name | Sort-Object)
+$constructorStores = @($turnType.GetConstructors($any) | Where-Object { -not $_.IsStatic -and @(Fields $_ 0x7D $modeToken).Count -gt 0 }).Count
+Check (($modeStores -join ',') -ceq 'SetAttackMode,UpdateActionPredictions' -and $constructorStores -eq 0) 'rider full attack: a turn starts with a single attack, and only a prediction or a choice changes that'
+$stepLeft = $turnType.GetMethod('GetRemainingFiveFootStepRange', $any); $hasStep = $turnType.GetMethod('HasFiveFootStep', $any)
+Check ($stepLeft.ReturnType -eq [single] -and @(Fields $stepLeft 0x28 $turnType.GetProperty('MetersMovedByFiveFootStep').GetGetMethod().MetadataToken).Count -eq 1 -and
+    @(Fields $hasStep 0x28 $turnType.GetMethod('ShouldRestrictFiveFootStep', $any).MetadataToken).Count -eq 1) 'rider full attack: the step left is the step less what was stepped, and none after ordinary movement'
+# The step's mark on the turn (ImmuneAttackOfOpportunityOnDisengage): cleared first in every turn tick, set while a step moves, asked for the current unit.
+$immuneSet = $turnType.GetProperty('ImmuneAttackOfOpportunityOnDisengage').GetSetMethod($true).MetadataToken; $turnTick = $turnType.GetMethod('Tick', $any)
+$tickIl = $turnTick.GetMethodBody().GetILAsByteArray(); $leaving = $combatState.GetMethod('ShouldAttackOnDisengage', $any)
+Check ($tickIl[0] -eq 0x02 -and $tickIl[1] -eq 0x16 -and [BitConverter]::ToInt32($tickIl, 3) -eq $immuneSet -and
+    @(Fields ($turnType.GetMethod('TickMovement', $any)) 0x28 $immuneSet).Count -eq 1 -and
+    @($turnMethods | Where-Object { @(Fields $_ 0x28 $immuneSet).Count -gt 0 }).Count -eq 2 -and
+    @(Fields $leaving 0x6F $turnType.GetProperty('ImmuneAttackOfOpportunityOnDisengage').GetGetMethod().MetadataToken).Count -eq 1) 'rider full attack: a step marks its own turn against attacks for leaving, tick by tick'
+$restrictionReaders = 0
+foreach ($method in $attackType.GetMethods([Reflection.BindingFlags]'Instance,Static,Public,NonPublic,DeclaredOnly')) { if ($null -ne $method.GetMethodBody()) { $restrictionReaders += @(Fields $method 0x6F 0x06009391).Count } }
+Check ($restrictionReaders -eq 1) 'rider full attack: the attack planner asks the movement restriction once'
 Write-Host ('Mounted alpha 2 native contract (orders) PASS=' + $script:passed + ' FAIL=0')

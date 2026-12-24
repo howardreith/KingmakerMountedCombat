@@ -382,7 +382,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (PairedLifecycleEnabled)
             {
-                if (!result && turn != null && turn.IsActing && PartnerHasAction(turn))
+                if (!result && turn != null && turn.IsActing && (PartnerHasAction(turn) || combat?.HoldsOpeningTurn(turn) == true))
                 { result = true; SharedTurnRetentionCount++; }
                 return;
             }
@@ -642,6 +642,7 @@ namespace KingmakerMountedCombat.Integration
             if (PairedLifecycleEnabled)
             {
                 movementState.CopyGrantedMovementToContext(partnerContext);
+                MarkCarriedStep(turn);
                 ObservePairedCosts(relationship.Mount);
             }
         }

@@ -40,6 +40,13 @@ namespace KingmakerMountedCombat.Tests
             };
         }
 
+        private static string Obstacle(System.Action<MountedChargeRequest> change)
+        {
+            var request = Lawful();
+            change(request);
+            return MountedChargePolicy.OpeningObstacle(request);
+        }
+
         private static MountedChargeAvailability Evaluate(System.Action<MountedChargeRequest> change)
         {
             var request = Lawful();
@@ -102,7 +109,23 @@ namespace KingmakerMountedCombat.Tests
                     r.OpeningReady = true;
                 };
                 TestRunner.True(Evaluate(open).IsAllowed, "Legal real-time opener refused.");
-                Refuses(r => { open(r); r.TurnBasedSetting = true; }, MountedCombatRejectionCode.NotInCombat, "initiative transition");
+                TestRunner.True(Evaluate(r => { open(r); r.TurnBasedSetting = r.PairSharesTurn = true; }).IsAllowed, "Turn-based opener refused.");
+                Refuses(r => { open(r); r.TurnBasedSetting = true; }, MountedCombatRejectionCode.NotInCombat, "separate turns");
+                Refuses(r => { open(r); r.TurnBasedSetting = r.PairSharesTurn = r.SeveralUnitsSelected = true; }, MountedCombatRejectionCode.WrongActorOrSelection, "several units selected");
+                Refuses(r => { open(r); r.TurnBasedSetting = r.PairSharesTurn = r.OpeningDelivery = r.DeliveringOwnShell = true; }, MountedCombatRejectionCode.NotInCombat, "real-time order over a mode change");
+                TestRunner.True(Evaluate(r => { open(r); r.SeveralUnitsSelected = true; }).IsAllowed, "Real-time opener restricted by the selection.");
+                TestRunner.True(Obstacle(r => { }) == null && Obstacle(r => { r.TurnBased = true; r.RiderCanActInCombat = false; }) == null &&
+                    Obstacle(r => r.MountCommandsIdle = false) == null, "A waiting opener gave up over something its turn decides.");
+                TestRunner.True(Obstacle(r => r.TargetValid = false) != null && Obstacle(r => r.TargetVisible = false) != null &&
+                    Obstacle(r => r.TargetAttackable = false) != null && Obstacle(r => r.StraightRoute = false) != null &&
+                    Obstacle(r => r.WeaponIsRanged = true) != null && Obstacle(r => r.MountCanMove = false) != null && Obstacle(r => r.RiderDirectlyControllable = false) != null &&
+                    Obstacle(r => r.LandingBlocked = true) != null && Obstacle(r => r.Distance = r.MaximumRange + 1f) != null, "A waiting opener kept a charge that is no longer possible.");
+                TestRunner.True(MountedChargePolicy.OpeningTargetObstacle(true, true) == null && MountedChargePolicy.OpeningTargetObstacle(false, true) == Obstacle(r => r.TargetValid = false) &&
+                    MountedChargePolicy.OpeningTargetObstacle(true, false) == Obstacle(r => r.TargetHostile = false), "Another unit's turn judged the target differently.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Ready, MountedChargeOpening.DecideTurn(true, true), "Opening turn not used.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Ready, MountedChargeOpening.DecideTurn(true, false), "The rider's own turn not used.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Waiting, MountedChargeOpening.DecideTurn(false, true), "Gave up before the opening turn.");
+                TestRunner.Equal(MountedChargeOpeningTurn.Lost, MountedChargeOpening.DecideTurn(false, false), "Waited for a turn native gave to another unit.");
                 Refuses(r => { open(r); r.TurnBased = true; }, MountedCombatRejectionCode.NotInCombat, "inconsistent turn");
                 Refuses(r => { open(r); r.LifecycleBoundary = true; }, MountedCombatRejectionCode.LifecycleBoundary, "loading");
                 Refuses(r => { open(r); r.TargetVisible = false; }, MountedCombatRejectionCode.TargetNotVisible, "invisible enemy");

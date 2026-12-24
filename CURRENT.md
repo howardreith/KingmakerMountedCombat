@@ -1,3 +1,25 @@
+# Mounted rider's full attack, 23 December 2026
+
+**Corrected in code and proven offline, not run in the game.** From #127, released in 0.2.27.
+[Rule, cause, log lines and checklist](docs/MOUNTED-RIDER-FULL-ATTACK.md). Owner decision: in turn-based combat a mounted melee
+rider makes a full attack unless the horse has moved farther than a five-foot step that turn. Beside the enemy or a step away the
+cursor used to fall back to one attack. Since 24 December the horse's short approach is a five-foot step, so the horse keeps its own full
+attack, and the horse may ride on after the rider's full attack if it did not step. Candidate failed on `35256619` (a test harness did not
+compile), was repaired, and passed 15/15 on `2efdebf0`.
+
+# The mount's attack and the rider's reaction after a charge, 23 December 2026
+
+**Corrected in code after 0.2.26 and proven offline, not run in the game.** From #125, released in 0.2.27. When the rider made an attack
+of opportunity while the charge strike was still ending, the mount skipped its attack because the reaction counted as the
+player's newer order. A rider's reaction no longer does that. [Details and checks](docs/CHARGE-INTERACTIONS-SURPRISE.md).
+
+# Opening a turn-based fight with Mounted Charge, 23 December 2026
+
+**Changed in code after 0.2.26 and proven offline, not run in the game.** From #126, released in 0.2.27. In turn-based mode Mounted
+Charge can now open a fight from exploration, as the ordinary Charge does: the game starts the battle and gives the rider the
+opening turn, and the charge, the rider's strike and the mount's attack happen in it.
+[Cause, rules, limits and checklist step 5](docs/CHARGE-INTERACTIONS-SURPRISE.md). Only the game can show the real transition.
+
 # Mounted Charge, interactions and the surprise round, 23 December 2026
 
 **Corrected in code and proven offline, not run in the game.** Merged in #123 and released in 0.2.26.
@@ -16,12 +38,20 @@ for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
 
+# Release 0.2.27 · 24 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.27.md) cover the mounted rider's full attack (#127), Mounted Charge as the opener of a
+turn-based fight (#126) and the mount's attack beside the rider's reaction (#125). Tag `v0.2.27` identifies `c25e97cd`.
+[Checks and hashes](docs/evidence/release-0.2.27/INDEX.md) record Candidate 30/30, the identical packaged DLL, validation 12/12
+and the startup dry run. Nothing was run in the game; the owner tests it with the checklists for the
+[full attack](docs/MOUNTED-RIDER-FULL-ATTACK.md) and the [charge](docs/CHARGE-INTERACTIONS-SURPRISE.md).
+
 # Release 0.2.26 · 23 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.2.26.md) cover the mount's attack after a charge, the surprise round and carried
 interactions from #123. Tag `v0.2.26` identifies `baaa67a8`. [Checks and hashes](docs/evidence/release-0.2.26/INDEX.md)
 record Candidate 25/25, the identical packaged DLL, validation 12/12 and the startup dry run. Nothing was run in the game;
-the owner tests it with the [checklist](docs/CHARGE-INTERACTIONS-SURPRISE.md). Known limit, not repaired: a rider's attack of
+the owner tests it with the [checklist](docs/CHARGE-INTERACTIONS-SURPRISE.md). Known limit of 0.2.26, corrected after it: a rider's attack of
 opportunity queued while the charge ends makes the mount skip its attack.
 
 # Release 0.2.25 · 23 December 2026

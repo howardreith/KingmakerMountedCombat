@@ -9,11 +9,44 @@ namespace KingmakerMountedCombat.Domain
         private readonly object shell;
         public bool Joined { get; private set; }
 
-        public MountedChargeOpening(object player, object shell)
+        // The battle this order opens is turn-based. The paid ability then stays the rider's one running command, as the ordinary
+        // Charge does, and the whole charge happens in the opening turn native gives the unit that opened the battle.
+        public bool TurnBased { get; }
+
+        // The battle has been asked for once.
+        public bool Announced { get; set; }
+
+        // The first look at the battle after it began has been logged.
+        public bool TurnAwaited { get; set; }
+
+        // Seconds. Native starts the battle on its next combat tick; a longer wait means that nothing answers the charge.
+        public const double BattleWait = 3d;
+        // The time without any unit's turn before the rider's: the start window, the scrolling and initiatives that pass.
+        public const double TurnWait = 30d;
+        // All the time native would have ended the opening turn and the charge kept it open: the gaps between ride and strikes.
+        public const double TurnHold = 12d;
+
+        public const string BattleBeganFirst = "The battle began before the charge did. Order the charge again on the rider's turn.";
+        public const string NotReadyInTime = "The charge did not start: the rider and the mount were not ready in time. Order it again.";
+        // A stop, a dismount or another order ended the charge before its delivery.
+        public const string Cancelled = "The charge was cancelled.";
+        public const string NoBattle = "The charge did not start: no battle began.";
+        public const string Interrupted = "The charge was interrupted before the rider's turn. Order it again on the rider's turn.";
+        public const string NoOpeningTurn = "The charge did not start: the rider has no turn in the surprise round. Order it again on the rider's turn.";
+
+        public MountedChargeOpening(object player, object shell, bool turnBased = false)
         {
             this.player = player;
             this.shell = shell;
+            TurnBased = turnBased;
         }
+
+        // Native usually lets the unit that opened the battle act first, but can pass that place to a companion. The rider then
+        // acts later in the same surprise round, with the ability still running. Only if that companion opens with an offensive
+        // action of its own does native interrupt every other party member's ability, the ordinary Charge included.
+        public static MountedChargeOpeningTurn DecideTurn(bool riderTurnActing, bool riderSurprising) =>
+            riderTurnActing ? MountedChargeOpeningTurn.Ready :
+                riderSurprising ? MountedChargeOpeningTurn.Waiting : MountedChargeOpeningTurn.Lost;
 
         public bool Matches(object currentPlayer, object currentShell) =>
             player != null && shell != null &&
@@ -30,6 +63,13 @@ namespace KingmakerMountedCombat.Domain
             Joined = true;
             return true;
         }
+    }
+
+    public enum MountedChargeOpeningTurn
+    {
+        Waiting,
+        Ready,
+        Lost
     }
 
     // Chunk 6B increment 6B.2: the availability and targeting policy of the pair-owned Mounted Charge.
@@ -53,6 +93,10 @@ namespace KingmakerMountedCombat.Domain
         public bool OpeningDelivery;
         public bool OpeningInitiativePending;
         public bool TurnBasedSetting;
+        // Read for an order that would open a turn-based battle. Native gives the opening turn to one unit, and only while no
+        // other unit is selected; the mount can ride in it only when the pair shares its turn.
+        public bool PairSharesTurn;
+        public bool SeveralUnitsSelected;
         // Reported only. Stock Charge is made on a restricted turn of the surprise round with the one Standard action the
         // checks below already require, at its ordinary full distance; the mounted Charge follows it.
         public bool Surprising;
@@ -132,6 +176,24 @@ namespace KingmakerMountedCombat.Domain
             return new MountedChargeAvailability(false, reason, code);
         }
 
+        // While a turn-based opener waits for its turn: the reason why it can no longer be delivered, or null. It must end then.
+        // Once native prepares the turn it charges the running ability, whether or not the charge is possible.
+        public static string OpeningObstacle(MountedChargeRequest request)
+        {
+            // What the rider's own turn grants or decides.
+            request.TurnBased = false;
+            request.RiderCanActInCombat = request.DeliveringOwnShell = request.MountCommandsIdle = true;
+            request.AlreadyActiveCommand = false;
+            var result = Evaluate(request);
+            return result.IsAllowed ? null : result.Reason;
+        }
+
+        // During another unit's turn only the loss of the target counts: somebody who crosses the lane may be gone by the rider's turn.
+        public static string OpeningTargetObstacle(bool valid, bool hostile) => !valid ? NoTarget : hostile ? null : NotHostile;
+
+        private const string NoTarget = "Mounted Charge requires a living target.";
+        private const string NotHostile = "Mounted Charge requires a hostile target.";
+
         public static MountedChargeAvailability Evaluate(MountedChargeRequest request)
         {
             if (request == null)
@@ -159,12 +221,16 @@ namespace KingmakerMountedCombat.Domain
                 return Refuse("Mounted Charge is unavailable across a mounted lifecycle boundary.", MountedCombatRejectionCode.LifecycleBoundary);
             }
 
-            // Outside combat the native turn controller is inactive even when the setting is on.
-            // Do not let a paid real-time shell straddle initiative and the first native Prepare.
+            // Outside combat the native turn controller is inactive even when the setting is on. An order that opens a turn-based
+            // battle is delivered in the opening turn, by the ordinary turn-based rules below. A real-time one never crosses over.
             if (!request.InCombat || request.OpeningDelivery)
             {
-                if (request.TurnBased || request.TurnBasedSetting)
+                if (request.TurnBased || request.OpeningDelivery && request.TurnBasedSetting)
                     return Refuse("Mounted Charge must wait for the rider's turn in turn-based mode.", MountedCombatRejectionCode.NotInCombat);
+                if (request.TurnBasedSetting && !request.PairSharesTurn)
+                    return Refuse("Mounted Charge can open a turn-based battle only when the rider and the mount share one turn.", MountedCombatRejectionCode.NotInCombat);
+                if (request.TurnBasedSetting && request.SeveralUnitsSelected)
+                    return Refuse("Mounted Charge can open a turn-based battle only while the rider alone is selected.", MountedCombatRejectionCode.WrongActorOrSelection);
                 if (!request.OpeningReady || request.OpeningDelivery && !request.DeliveringOwnShell)
                     return Refuse("Mounted Charge requires a ready pair and the rider's Charge before combat.", MountedCombatRejectionCode.NotInCombat);
                 if (!request.DeliveringOwnShell && request.RiderMoveCooldown > 0.001f ||
@@ -174,7 +240,7 @@ namespace KingmakerMountedCombat.Domain
 
             if (!request.TargetValid)
             {
-                return Refuse("Mounted Charge requires a living target.", MountedCombatRejectionCode.TargetInvalid);
+                return Refuse(NoTarget, MountedCombatRejectionCode.TargetInvalid);
             }
 
             if (!request.TargetVisible)
@@ -184,7 +250,7 @@ namespace KingmakerMountedCombat.Domain
 
             if (!request.TargetHostile)
             {
-                return Refuse("Mounted Charge requires a hostile target.", MountedCombatRejectionCode.TargetNotHostile);
+                return Refuse(NotHostile, MountedCombatRejectionCode.TargetNotHostile);
             }
 
             if (!request.TargetAttackable)

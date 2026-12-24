@@ -993,6 +993,7 @@ namespace KingmakerMountedCombat.Integration
             pairedMovementInputContext = null;
             lastPresentedInputContext = null;
             hasMirroredGroundLimit = false;
+            riderStepTarget = null; riderStepTurn = null; seatFollowsStep = false;
             mountStatesFilled = false;
             context?.Dispose();
         }

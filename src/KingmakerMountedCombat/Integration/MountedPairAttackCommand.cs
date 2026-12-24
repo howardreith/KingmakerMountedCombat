@@ -555,6 +555,8 @@ namespace KingmakerMountedCombat.Integration
         // mount's movement, driven here from native TickApproaching (MountedAttackApproachPrefix). Native alone starts the
         // command; the delegated move is the same single movement owner the started approach uses and adopts at start.
         internal Func<bool> PreStartMovementForbidden;
+        // One line when native has planned this order's attack (which rule allowed or refused the full attack); null for the mount's.
+        internal Func<UnitAttack, string> DescribeNativePlan;
         // Review R4-F2, PR-1 round 11 (R10-F1, R10-F2): set for an automatic order only. The controller's one current admission decision
         // for this exact automatic order (MountedCombatController.RetireAutomaticOrderIfNotAdmitted: its generation, target and owned
         // command): an order whose target became invalid, left the rider group's perception or left native admission (the brain's
@@ -2955,12 +2957,26 @@ namespace KingmakerMountedCombat.Integration
             }
 
             base.OnStart();
+            LogNativePlan();
             StartSilentBiteClip();
             SampleHorseStrikeWindup();
             if (!childAttack.IsRunning || !transaction.TryStartSingleAttack(attackTarget.UniqueId))
             {
                 throw new InvalidOperationException("Native child attack did not start exactly once.");
             }
+        }
+
+        private void LogNativePlan()
+        {
+            if (DescribeNativePlan == null) return;
+            try
+            {
+                var facts = DescribeNativePlan(this);
+                if (facts != null) logger.Info("Mounted rider attack planned: action=" + action + "; riderId=" + rider.UniqueId + "; targetId=" +
+                    attackTarget.UniqueId + "; fullAttack=" + IsFullAttack + "; singleAttackOrder=" + IsSingleAttack + "; charge=" + chargeMode +
+                    "; planned=" + AllAttacks.Count + "; approached=" + approachRequiredAtStart + "; " + facts + ".");
+            }
+            catch (Exception) { }
         }
 
         private void CreateAndValidateChildAttack()

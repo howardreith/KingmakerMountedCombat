@@ -487,12 +487,14 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(CombatController).GetNestedType("<>c", BindingFlags.NonPublic), "<HandleCombatStart>b__79_2",
                     0x0600A2BE, null, null, null, nameof(PatchMethods.PairedReadinessTranspiler));
                 PatchExact(typeof(TurnController), "Prepare", 0x06000C3C, Type.EmptyTypes, nameof(PatchMethods.TurnPreparePrefix), nameof(PatchMethods.TurnPreparePostfix), nameof(PatchMethods.PairedPreparationTranspiler));
-                PatchExact(typeof(TurnController), "Tick", 0x06000C34, Type.EmptyTypes, nameof(PatchMethods.PairedTickPrefix), null, nameof(PatchMethods.PairedActivityTranspiler));
+                PatchExact(typeof(TurnController), "Tick", 0x06000C34, Type.EmptyTypes, nameof(PatchMethods.PairedTickPrefix), nameof(PatchMethods.PairedTickPostfix), nameof(PatchMethods.PairedActivityTranspiler));
                 PatchExact(typeof(TurnController), "UpdateActionPredictions", 0x06000C6E, Type.EmptyTypes, nameof(PatchMethods.PairedInputPredictionPrefix));
                 PatchExact(typeof(TurnController), "IgnoreClick", 0x06000C2F, Type.EmptyTypes, nameof(PatchMethods.PairedIgnoreClickPrefix),
                     null, nameof(PatchMethods.PairedIgnoreClickTranspiler));
                 PatchExact(typeof(UnitCombatState), "get_IsFullAttackRestrictedBecauseOfMoveAction", 0x06009391,
-                    Type.EmptyTypes, null, null, nameof(PatchMethods.PairedFullAttackInputTranspiler));
+                    Type.EmptyTypes, null, nameof(PatchMethods.RiderFullAttackRestrictionPostfix), nameof(PatchMethods.PairedFullAttackInputTranspiler));
+                PatchExact(typeof(TurnController), "UpdateSmartCursorVariants", 0x06000C2E, new[] { typeof(float?), typeof(bool) },
+                    nameof(PatchMethods.RiderCursorPathPrefix), nameof(PatchMethods.RiderCursorPathPostfix));
                 PatchExact(typeof(CombatController), "ModifyMovementLimitOn", 0x06000BDF, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedControllerInputTranspiler));
                 PatchExact(typeof(CombatController), "ModifyMovementLimitOff", 0x06000BE0, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedControllerInputTranspiler));
                 PatchExact(typeof(CombatController), "ChangeCursorAction", 0x06000BE1, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedControllerInputTranspiler));
@@ -2146,6 +2148,7 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
             internal static void PairedTickPrefix(TurnController __instance) => PatchBridge.UnifiedTurn?.TickPairedNativeState(__instance);
+            internal static void PairedTickPostfix(TurnController __instance) => PatchBridge.UnifiedTurn?.MarkSeatAfterStep(__instance);
             internal static bool PairedInputPredictionPrefix(TurnController __instance) =>
                 PatchBridge.UnifiedTurn?.PrepareNativeInputPrediction(__instance) ?? true;
             internal static bool PairedIgnoreClickPrefix(TurnController __instance, ref bool __result) =>
@@ -2455,7 +2458,32 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> PairedActionsStateOwnerTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 PairedActivationControlTranspilers.ActionsStateOwnerReads(instructions, Hook(nameof(PairedActionsStateOwner)), 0, 5);
             internal static IEnumerable<CodeInstruction> PairedPathStatesTranspiler(IEnumerable<CodeInstruction> instructions) =>
-                PairedActivationControlTranspilers.ActionsStateOwnerReads(instructions, Hook(nameof(PairedPathStatesOwner)), 1, 1);
+                PairedActivationControlTranspilers.PathUseReads(
+                    PairedActivationControlTranspilers.ActionsStateOwnerReads(instructions, Hook(nameof(PairedPathStatesOwner)), 1, 1), Hook(nameof(RiderPathUse)));
+            internal static float RiderPathUse(float metres, Kingmaker.TurnBasedMode.ActionsState states)
+            {
+                try { return PatchBridge.UnifiedTurn?.RiderPathUse(states, metres) ?? metres; }
+                catch (Exception exception) { ReportPresentationFault("rider path cost", exception); return metres; }
+            }
+            // Native asks this once before it plans a full attack; its own refusals stand.
+            internal static void RiderFullAttackRestrictionPostfix(UnitCombatState __instance, ref bool __result)
+            {
+                if (__result) return;
+                try { __result = CombatController.IsInTurnBasedCombat() && PatchBridge.UnifiedTurn != null && PatchBridge.UnifiedTurn.RestrictsRiderFullAttack(__instance.Unit); }
+                catch (Exception exception) { ReportPresentationFault("rider full-attack restriction", exception); }
+            }
+            internal static void RiderCursorPathPrefix(TurnController __instance, ref float? pathLength)
+            {
+                try { PatchBridge.UnifiedTurn?.AdjustRiderCursorPath(__instance, ref pathLength); }
+                catch (Exception exception) { ReportPresentationFault("rider attack cursor", exception); }
+            }
+            internal static void RiderCursorPathPostfix(TurnController __instance, float? pathLength)
+            {
+                try { PatchBridge.UnifiedTurn?.ResolveRiderManualMode(__instance, pathLength); }
+                catch (Exception exception) { ReportPresentationFault("rider attack mode", exception); }
+                try { PatchBridge.UnifiedTurn?.ResolveRiderStep(__instance); }
+                catch (Exception exception) { ReportPresentationFault("mount attack step", exception); }
+            }
             internal static void PairedPathStatesPostfix(Kingmaker.TurnBasedMode.PathVisualizer __instance, Kingmaker.TurnBasedMode.ActionsState actionsState) =>
                 PatchBridge.UnifiedTurn?.FillPairedMountStates(__instance, actionsState);
             internal static void PairedSlotActionPostfix(ref Kingmaker.TurnBasedMode.Controllers.CombatAction __result)

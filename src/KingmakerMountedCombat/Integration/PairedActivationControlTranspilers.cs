@@ -134,6 +134,18 @@ namespace KingmakerMountedCombat.Integration
             return code;
         }
 
+        // The three path costs native is about to write into an ActionsState (argument 1) pass through one hook.
+        internal static IEnumerable<CodeInstruction> PathUseReads(IEnumerable<CodeInstruction> source, MethodInfo use)
+        {
+            var code = source.ToList();
+            var sites = Enumerable.Range(0, code.Count).Where(i => code[i].opcode == OpCodes.Ldfld &&
+                (Token(code[i], 0x040049E2) || Token(code[i], 0x040049E3) || Token(code[i], 0x040049E4))).ToArray();
+            Require(sites.Length == 3 && sites.All(i => code[i + 1].opcode == OpCodes.Ldc_R4), "native path step/Move/Standard cost readers");
+            foreach (var site in sites.Reverse())
+                code.InsertRange(site + 1, new[] { new CodeInstruction(OpCodes.Ldarg_1), new CodeInstruction(OpCodes.Call, use) });
+            return code;
+        }
+
         // The full-round prediction slot's own Move/Standard getter calls (tiny private getters Mono may inline) read the
         // paired slot hooks instead, which take the slot instance the getter would have.
         internal static IEnumerable<CodeInstruction> FullRoundSlotReads(IEnumerable<CodeInstruction> source, MethodInfo move, MethodInfo standard,

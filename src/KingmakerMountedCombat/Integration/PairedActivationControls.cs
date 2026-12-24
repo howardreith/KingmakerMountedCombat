@@ -68,11 +68,15 @@ namespace KingmakerMountedCombat.Integration
                 var input = SelectedNativeInputContext(native);
                 NativeModifyRequested.SetValue(partnerContext, NativeModifyRequested.GetValue(input));
                 NativeModifyCurrent.SetValue(partnerContext, NativeModifyCurrent.GetValue(input));
-                var choice = PairedMovementInputPolicy.IsGroundLimitChoice(input.HasNormalMovement(),
+                // The one exception is a step up to the enemy of the rider's melee attack (IsRiderAttackStep). While the rider has an attack or
+                // ability order, native leaves the hovered variant's limit in place after the pointer is gone: that is no ground choice either.
+                var attackStep = IsRiderAttackStep(input);
+                var choice = !attackStep && PredictedStandard(input) == null && PairedMovementInputPolicy.IsGroundLimitChoice(input.HasNormalMovement(),
                     NativeHighlightedUnit.GetValue(input) != null || NativeHighlightedObject.GetValue(input) != null);
-                NativeMovementLimit.SetValue(partnerContext, PairedMovementInputPolicy.MountLimit(
+                var limit = PairedMovementInputPolicy.MountLimit(
                     (TurnController.MovementLimit)NativeMovementLimit.GetValue(input), choice,
-                    ref mirroredGroundLimit, ref hasMirroredGroundLimit, TurnController.MovementLimit.TwoActions));
+                    ref mirroredGroundLimit, ref hasMirroredGroundLimit, TurnController.MovementLimit.TwoActions);
+                NativeMovementLimit.SetValue(partnerContext, attackStep ? TurnController.MovementLimit.FiveFootStep : limit);
                 NativeSelectMovementLimit.Invoke(partnerContext, null);
             }
             return partnerContext;
@@ -319,6 +323,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 result = false;
                 AdmittedAttackClickCount++;
+                // The click is accepted already: a fault here may cost the default attack mode, never the order.
+                try { ApplyAdmittedRiderMode(context, predicted); }
+                catch (Exception exception) { logger.Exception("Mounted rider attack mode for an accepted click", exception); }
             }
             if (!meleeOnTarget) return;
             LastAttackClickDecision = decision + ":" + reason;

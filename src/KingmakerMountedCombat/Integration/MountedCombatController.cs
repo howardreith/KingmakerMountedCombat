@@ -881,6 +881,8 @@ namespace KingmakerMountedCombat.Integration
                     // A charge ends with exactly one attack of the mount, never its full routine.
                     !ordinaryIntent && provisional == null || ordinaryIntent && IsChargeFollowThroughOrder);
                 command.NativePartnerMovement = settings.EnablePairedActivation;
+                if (action == MountedCombatActionKind.RiderMelee || action == MountedCombatActionKind.RiderRanged)
+                    command.DescribeNativePlan = attack => unifiedTurn.DescribeRiderAttackPlan(attack);
                 if (ordinaryIntent)
                 {
                     // Review R3-F3: the order's own wrapper and every exact move it issues (recorded before native Run sees it).
@@ -3552,7 +3554,7 @@ namespace KingmakerMountedCombat.Integration
                 MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(mount?.Commands, stockIntentCommand?.DelegatedMove);
         }
 
-        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount)
+        private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool reactionsMayWait = false)
         {
             var slots = new List<MountedAutomaticSlotFacts>();
             var raw = rider?.Commands?.Raw;
@@ -3589,7 +3591,7 @@ namespace KingmakerMountedCombat.Integration
                     });
                 }
             }
-            var live = MountedAutomaticAttackPolicy.HasPlayerOperation(slots, CountForeignQueued(rider) + CountForeignQueued(mount));
+            var live = MountedAutomaticAttackPolicy.HasPlayerOperation(slots, CountForeignQueued(rider, reactionsMayWait) + CountForeignQueued(mount, reactionsMayWait));
             // F4 decision snapshot (r03 Hold stall): the exact operations that made this predicate true, overwritten only
             // when it is true, so a refusal can always be attributed to a named command.
             if (live)
@@ -3644,10 +3646,13 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Native Run can queue the pair's own command behind a running one: that is the intent itself, not a newer order.
-        private static int CountForeignQueued(UnitEntityData unit)
+        // A waiting attack of opportunity is no order either, but any later Run on its unit clears it. The charge's hand-over may
+        // look past it: it goes on to command the mount alone, and judges a reaction the mount itself waits for by its own name.
+        private static int CountForeignQueued(UnitEntityData unit, bool reactionMayWait)
         {
             var queue = unit?.Commands?.Queue;
-            return queue == null ? 0 : queue.Count(command => !(command is MountedPairSingleAttack));
+            return queue == null ? 0 : queue.Count(command => !(command is MountedPairSingleAttack) &&
+                !(reactionMayWait && command is UnitAttackOfOpportunity));
         }
 
         // A click-owned intent yields only to a newer player operation; the automatic one also honors its own boundaries.
@@ -5257,6 +5262,8 @@ namespace KingmakerMountedCombat.Integration
                 "; terminalBlock=" + outcome.ActorCapabilityBlockAtTerminal + "; capabilityIsCause=" + capabilityIsCause +
                 "; reason=" + (outcome.TerminalReason ?? "<none>") +
                 "; childAttacks=" + outcome.ChildAttackStartCount +
+                "; attacks=" + outcome.NativeCompletedAttackCount + "/" + outcome.NativePlannedAttackCount +
+                "; fullAttack=" + outcome.NativeFullAttack + "; singleAttackOrder=" + outcome.SingleAttackMode +
                 "; repaths=" + outcome.RepathCount +
                 "; repathObservations=" + (string.IsNullOrEmpty(outcome.RepathObservations) ? "<none>" : outcome.RepathObservations) +
                 "; rejectionCodes=" + string.Join(",", LastRejectionCodes.Select(code => code.ToString()).ToArray()) +

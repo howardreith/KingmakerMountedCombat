@@ -1215,7 +1215,8 @@ namespace KingmakerMountedCombat.Integration
             }
             if (string.IsNullOrWhiteSpace(refusal)) refusal = DescribeRefusal(kind, caster, target);
             LastDispatchRefusal = new DispatchRefusal { Kind = kind, CasterId = caster?.UniqueId, TargetId = target?.UniqueId, Reason = refusal };
-            RaiseWarning(refusal);
+            if (kind != NativeMountedControlKind.MountedCharge || combat?.LastMountedChargeRefusalShown != true)
+                RaiseWarning(MountedChargeSafetyPolicy.PresentPublicReason(refusal));
             logger.Info("Native mounted dispatch refusal: " + refusal);
         }
 
@@ -1584,6 +1585,8 @@ namespace KingmakerMountedCombat.Integration
             var intent = ResolveNativeIntent(NativeMountedControlKind.MountedCharge, caster, target, context);
             return intent?.Request.Boundary.CombatOwner?.WaitForOpeningCharge(caster, target, context) == true;
         }
+
+        internal bool HoldsOpeningShell => relationship.World?.HoldsOpeningShell ?? relationship.CombatOwner?.HoldsOpeningShell == true;
 
         internal float GetMountedChargeMinimumRange(UnitEntityData caster)
         {
