@@ -63,6 +63,11 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$Step rule position is $($Row.riderEntityDistance) m from the mount's." }
     Assert-BarebackMesh $Row $Step
 }
+# Both legs are drawn where they are posed. The game's female doll once left the right one hanging inside the animal.
+function Assert-BarebackBothLegs($m, [string]$Step) {
+    $legs = @(Get-KmcPlanField $m 'pointsBelowKnee')
+    if ($legs.Count -ne 2 -or [int]$legs[0] -lt 60 -or [int]$legs[1] -lt 60 -or [Math]::Abs([int]$legs[0] - [int]$legs[1]) -gt 0.25 * [Math]::Max([int]$legs[0], [int]$legs[1])) { throw "$Step draws $($legs -join ' and ') points below the left and the right knee: a leg is not where it is posed." }
+}
 # The drawn rider against the drawn mount: the measurement itself must be sound before its depths mean anything. The skin
 # test must find the spine bone inside the animal and a point above the back outside it, and the baked rider must lie on
 # the rider's own bones. A vertex counts with the bone that moves it, so a leg is held to a bound and gear that hangs beside
@@ -77,9 +82,7 @@ function Assert-BarebackMesh($Row, [string]$Step) {
     $body = Get-KmcPlanField $m 'bodyCheck'
     if ($null -eq $body -or $body.skinned -ne $true -or $null -eq $body.farthestFromBaked -or [double]$body.farthestFromBaked -gt 0.02) { throw "$Step drawn body is not the merged one: $($body.points) of $($body.merged) points, $($body.farthestFromBaked) m apart." }
     if ([int](Get-KmcPlanField $m 'byNearest') -ne 0) { throw "$Step holds $(Get-KmcPlanField $m 'byNearest') drawn meshes without bone weights: leg and gear cannot be told apart." }
-    # Both legs are drawn where they are posed. The game's female doll once left the right one hanging inside the animal.
-    $legs = @(Get-KmcPlanField $m 'pointsBelowKnee')
-    if ($legs.Count -ne 2 -or [int]$legs[0] -lt 60 -or [int]$legs[1] -lt 60 -or [Math]::Abs([int]$legs[0] - [int]$legs[1]) -gt 0.25 * [Math]::Max([int]$legs[0], [int]$legs[1])) { throw "$Step draws $($legs -join ' and ') points below the left and the right knee: a leg is not where it is posed." }
+    Assert-BarebackBothLegs $m $Step
     foreach ($part in 'shin','boot') { if ([double]$m.$part.deepest -gt 0.08) { throw "$Step drawn $part lies $($m.$part.deepest) m under the mount's skin ($($m.$part.over5cm) vertices deeper than 5 cm)." } }
 }
 # Everything measured between two observations (every sixth frame of the mounted pair against the live coat).

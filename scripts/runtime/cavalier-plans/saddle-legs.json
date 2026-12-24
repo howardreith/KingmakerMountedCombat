@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "name": "saddle-legs",
+  "purpose": "Medium women of two races and a man as a control on the Horse and then on the stock Mammoth: both drawn legs lie on their own bones, one on each side of the mount. The game's female doll lacks one back bone, and its merge then leaves the right leg hanging inside the animal unless the seat completes the rig.",
+  "cases": [
+    "human female on the Horse",
+    "dwarf female on the Horse",
+    "human male on the Horse",
+    "human female on the Mammoth",
+    "dwarf female on the Mammoth",
+    "human male on the Mammoth"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "body-horse-human-female", "do": "inject", "unit": "rider", "body": "human:Female"},
+    {"id": "on-horse-human-female", "do": "mount", "actor": "rider"},
+    {"id": "settle-horse-human-female", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-horse-human-female", "do": "observe", "units": ["rider"], "seat": "legs-horse-human-female-quick"},
+    {"id": "off-horse-human-female", "do": "dismount", "actor": "rider"},
+    {"id": "body-horse-dwarf-female", "do": "inject", "unit": "rider", "body": "dwarf:Female"},
+    {"id": "on-horse-dwarf-female", "do": "mount", "actor": "rider"},
+    {"id": "settle-horse-dwarf-female", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-horse-dwarf-female", "do": "observe", "units": ["rider"], "seat": "legs-horse-dwarf-female-quick"},
+    {"id": "off-horse-dwarf-female", "do": "dismount", "actor": "rider"},
+    {"id": "body-horse-human-male", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "on-horse-human-male", "do": "mount", "actor": "rider"},
+    {"id": "settle-horse-human-male", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-horse-human-male", "do": "observe", "units": ["rider"], "seat": "legs-horse-human-male-quick"},
+    {"id": "off-horse-human-male", "do": "dismount", "actor": "rider"},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Female"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "6adc3aab7cde56b40aa189a797254271"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "6a23d16a4476af644af89d91f9f96790"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "on-mammoth-human-female", "do": "mount", "actor": "rider"},
+    {"id": "settle-mammoth-human-female", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-mammoth-human-female", "do": "observe", "units": ["rider"], "seat": "legs-mammoth-human-female-quick"},
+    {"id": "off-mammoth-human-female", "do": "dismount", "actor": "rider"},
+    {"id": "body-mammoth-dwarf-female", "do": "inject", "unit": "rider", "body": "dwarf:Female"},
+    {"id": "on-mammoth-dwarf-female", "do": "mount", "actor": "rider"},
+    {"id": "settle-mammoth-dwarf-female", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-mammoth-dwarf-female", "do": "observe", "units": ["rider"], "seat": "legs-mammoth-dwarf-female-quick"},
+    {"id": "off-mammoth-dwarf-female", "do": "dismount", "actor": "rider"},
+    {"id": "body-mammoth-human-male", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "on-mammoth-human-male", "do": "mount", "actor": "rider"},
+    {"id": "settle-mammoth-human-male", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-mammoth-human-male", "do": "observe", "units": ["rider"], "seat": "legs-mammoth-human-male-quick"},
+    {"id": "off-mammoth-human-male", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "6adc3aab7cde56b40aa189a797254271"}
+  ]
+}
