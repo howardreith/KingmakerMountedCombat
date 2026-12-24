@@ -129,7 +129,7 @@ $answers = foreach ($ask in @($asked.runs)) {
             default { '' }
         }
         if ($reader) { $names = & $reader $request $game.cavalierIsolatedCold -PassThru; foreach ($name in @($names)) { $passed.Add([string]$name) }; if ($passed.Count -eq 0) { $accepted = $false; $failed.Add('its reader asserted nothing') } }
-        $route = if ($scenario -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-mark-cold-0[1-4]\z') { 'mark/reload' } elseif ($scenario -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-transfer-cold-0[12]\z') { 'transfer/reload' } else { $scenario }
+        $route = if ($scenario -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-mark-cold-0[1-4]\z') { 'mark/reload' } elseif ($scenario -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-peace-cold-0[12]\z') { 'peace/reload' } elseif ($scenario -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-transfer-cold-0[12]\z') { 'transfer/reload' } else { $scenario }
         foreach ($observation in @($contract.observations | Where-Object { [string]$_.selection -ceq $route })) {
             try { Test-KmcVerdictObservation $observation $game $folder; $passed.Add([string]$observation.name) } catch { $failed.Add([string]$observation.name + ': ' + $_.Exception.Message) }
         }

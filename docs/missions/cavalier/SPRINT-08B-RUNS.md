@@ -63,7 +63,7 @@ A setting that cannot be given back fails the run it was changed in.
 **PUB and BASE.** Menu, isolation, new campaign and first autosave (the stages of `cavalier-isolated-create`). The offer: the class once, last, the native list otherwise. A
 human Sword with a Horse: all six orders are read from the choice itself, the Paw refused with its reason and refused again by the native builder. A halfling Gendarme of the
 Paw with a Riding Dog: in the complete level the Paw is changed for the Sword and back. The Paw takes level 2 and gets Danger Ward. The main character is unchanged. One Manual.
-After saving, the run opens the human Sword's native level-up window. The stock control is Fighter in that same preview, with exactly the same active mods.
+After saving, the run opens the human Sword's native level-up window. This is a record only here; PUB-COLD is the proof (see below). The stock control is Fighter in that same preview, with exactly the same active mods.
 The window must show one Fighter row and one Cavalier row. The run clicks Fighter, takes Cavalier, then chooses Fighter again. It retains the old Cavalier
 row across withdrawal, checks that the toggle is still clickable and that Fighter is still selected, then clicks the old row. Fighter must remain selected
 through the redraw and Cavalier must disappear. The run cancels the preview. None of these choices creates another character or writes a save.
@@ -78,10 +78,14 @@ at the 15-second limit (`/True/0`). BASE reached `Class/True/24`. The earlier re
 
 The new `classRows` record reports the controller, level, actor, phase, setup flags, Unity frame, selection and class IDs on opening, while waiting,
 at each input and after redraw. It distinguishes the two level-up selector layers and the two creation layers. Only active rows in the primary level-up
-selector count. If the controller still has no phase after six frames, the run may click the visible, enabled native Class tab once. The same level must
-still be open and outside setup. The installed `CharBMenu.Init` binds the tab to its phase. The run uses the native left-click handlers on the tab and
+selector count. The run never clicks the Class tab: a window that does not open on its rows is not shown. It uses the native left-click handlers of the
 row toggles. It never sets a phase, unlocks a tab or writes a choice. Six advancing Unity frames are required before the first choice and after withdrawal.
-The offline probe stands in for the window and frame clock. A guarded PUB run must supply the actual full-profile observations.
+The offline probe stands in for the window and frame clock. A guarded PUB-COLD run must supply the actual full-profile observations.
+
+**R6: why the window was blank.** The installed Dice Roller 0.1.6 (another mod) refreshes the game's level-up window when it sees a first-level character being built. PUB builds its hires without
+that window. The refresh then fails inside the game's own setup and leaves the window's setup flag set, so every later level-up window of that session is blank. A player builds a first-level character in
+the window and does not meet this. Read from both mods' code and the frozen records; no run has isolated it. PUB now records the state of the window before it opens it. PUB-COLD opens the
+window last, for a loaded character's next level in a fresh process, as a player has it, and Q01.window rests on that run alone.
 
 A class that another mod adds to the list meanwhile stays there, and the run says `INCONCLUSIVE`. It is no fault of the class, and no proof either.
 

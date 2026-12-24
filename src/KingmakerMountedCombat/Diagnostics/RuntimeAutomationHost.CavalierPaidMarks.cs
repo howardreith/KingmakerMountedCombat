@@ -21,33 +21,35 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private const string MarkFoe = "e7aa96d15a45238438ae4cfb476f6bb9";
         private bool ReloadPaidMarks => OwnReload && RuntimeRequest.LoadsMark(request.RunId);
+        private bool ReloadQuietMarks => OwnReload && RuntimeRequest.QuietMark(RuntimeRequest.OwnProducer(request.RunId));
 
         // The stock, durable target has a real hostile faction, one group member and
         // serialized HP. Never checkpoint a transient plan enemy or a second spawn.
-        private static bool PaidEncounter(Game game, UnitEntityData target, string producer) =>
+        private static bool PaidEncounter(Game game, UnitEntityData target, string producer, bool fight) =>
             target != null && target.UniqueId != null && target.Blueprint.AssetGuid == MarkFoe &&
             target.GroupId == "KMC.RuntimeHostile." + producer && target.Group.Count == 1 &&
             ReferenceEquals(target.Group[0], target) && target.Faction.AlwaysEnemy &&
             ReferenceEquals(ResourcesLibrary.TryGetBlueprint<BlueprintFaction>(target.Faction.AssetGuid), target.Faction) &&
             target.Stats.HitPoints.BaseValue == 256 && target.Descriptor.State.IsConscious && target.IsInGame &&
             !target.IsDirectlyControllable && !target.GiveExperienceOnDeath && target.Descriptor.Master.Value == null &&
-            target.IsInCombat && game.Player.IsInCombat && game.Player.MainCharacter.Value.IsEnemy(target) &&
-            game.State.Units.Count(u => u != null && u.IsInGame && u.IsInCombat && game.Player.MainCharacter.Value.IsEnemy(u)) == 1;
+            target.IsInCombat == fight && game.Player.IsInCombat == fight && game.Player.MainCharacter.Value.IsEnemy(target) &&
+            game.State.Units.Count(u => u != null && u.IsInGame && u.IsInCombat && game.Player.MainCharacter.Value.IsEnemy(u)) == (fight ? 1 : 0);
 
         private IEnumerator SavePaidMarks(Game game, CavalierClassGraph graph, JObject result)
         {
             yield return PlanWait(() => PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "the combat save barrier");
             PlanLive();
             var target = planKept;
+            var quiet = RuntimeRequest.QuietMark(request.RunId);
             if (!fixtureAdmission.OwnSave || fixtureTargets?.OwnsPersistentTarget(target) != true ||
-                challengeBystander != null || !PaidEncounter(game, target, request.RunId) ||
-                !PlanMounted(planUnits["rider"]) || partyPeaceHeld || Kingmaker.Controllers.Units.UnitMemoryController.Peaceful.Value ||
+                challengeBystander != null || !PaidEncounter(game, target, request.RunId, !quiet) || quiet && !PlanPeace(game) ||
+                !PlanMounted(planUnits["rider"]) || partyPeaceHeld != quiet || Kingmaker.Controllers.Units.UnitMemoryController.Peaceful.Value != quiet ||
                 !PlanIdle() || !PlanControlsSettled() || planTrace.Unused != 0 || planMode?.TemporaryValue != false ||
                 game.IsPaused || CavalierDialogShown() || game.CutsceneLock || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default ||
                 CavalierChallengeService.Current.Count != 2 || LoadingProcess.Instance.IsLoadingInProcess ||
                 NativePersistenceIsolation.HasPendingWrites || checkpointDescriptor != null ||
                 !persistence.SaveEffectsReady() || SavesOutstanding(out _) != null)
-                throw new InvalidOperationException("No stable persistent fight under the declared admission");
+                throw new InvalidOperationException("No stable persistent encounter under the declared admission");
             fixtureEvidence["foe"] = new JObject { ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid };
             var casters = new[] { planUnits["rider"], planUnits["second"] };
             result["atSave"] = PaidSnapshot(game, graph, target, casters, false);
@@ -163,6 +165,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 });
         }
 
+        private static void ResumeLoadedFight(Game game) { if (game.IsPaused && game.Player.IsInCombat) game.IsPaused = false; }
+
         private IEnumerator ReadPaidMarks(Game game, CavalierClassGraph graph)
         {
             PaidColdLive(game);
@@ -188,7 +192,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return null;
                 }
                 party["settled"] = PaidSnapshot(game, graph, target, casters, true);
-                if (!PaidEncounter(game, target, producer)) throw new InvalidOperationException("The saved fight was not restored");
+                var quiet = ReloadQuietMarks;
+                if (!PaidEncounter(game, target, producer, !quiet)) throw new InvalidOperationException("The saved encounter was not restored");
                 var since = game.Player.GameTime;
                 while ((game.Player.GameTime - since).TotalSeconds < 3)
                 {
@@ -197,10 +202,28 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return null;
                 }
                 party["later"] = PaidSnapshot(game, graph, target, casters, true);
+                if (quiet)
+                {
+                    // Only the native memory tick was held. Released, the game itself sees the hostile and starts the fight the paid
+                    // Challenges were meant for; nobody is ordered to do anything.
+                    party["released"] = Time.frameCount;
+                    PartyPeace(false);
+                    var joining = elapsedSeconds;
+                    while (!PaidEncounter(game, target, producer, true) || casters.Any(c => !c.IsInCombat) || !PlanControlsSettled())
+                    {
+                        // The player's own option may pause the game when a fight starts.
+                        ResumeLoadedFight(game);
+                        PaidColdLive(game);
+                        if (elapsedSeconds - joining > 30) throw new InvalidOperationException("The loaded encounter did not become a fight");
+                        yield return null;
+                    }
+                    ResumeLoadedFight(game);
+                    party["joined"] = PaidSnapshot(game, graph, target, casters, true);
+                }
                 // Test stimulus confined to the proven disposable enemy. No mark,
                 // combat bit, actor action, resource, buff or ledger is cleared here.
                 PaidColdLive(game);
-                if (!PaidEncounter(game, target, producer) || !PlanControlsSettled() || ledger.Count != 2 || closed.Count != 0 ||
+                if (!PaidEncounter(game, target, producer, true) || !PlanControlsSettled() || ledger.Count != 2 || closed.Count != 0 ||
                     !ReferenceEquals(ledger, CavalierChallengeService.Current) ||
                     casters.Any(c => !ReferenceEquals(CavalierChallengeService.LiveMarkOf(c, graph.ChallengeMark), target)))
                     throw new InvalidOperationException("Refusing the expiry stimulus outside the paid fixture");

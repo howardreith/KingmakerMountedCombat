@@ -263,7 +263,13 @@ public static class CavalierOwnProbe
             Refused(() => Call(host, "RequireMarkCustody", cold, active, "cav08-plan-mark-save-02", true, null, custody)) != null &&
             Refused(() => Call(host, "RequireMarkCustody", "cavalier-plan", active, source, true, null, custody)) != null &&
             Refused(() => Call(host, "RequireMarkCustody", cold, "cav08-lion-cold-01", "cav08-plan-lion-keep-01", true, null, custody)) != null &&
+            Refused(() => Call(host, "RequireMarkCustody", cold, "cav08-peace-cold-01", source, true, null, custody)) != null &&
+            Refused(() => Call(host, "RequireMarkCustody", cold, active, "cav08-plan-peace-mark-01", true, null, custody)) != null &&
             claimed == 1, "No combat exception for a Lion, wrong writer, phase loss, pending write or other route");
+        Call(host, "RequireMarkCustody", cold, "cav08-peace-cold-01", "cav08-plan-peace-mark-01", true, null, custody);
+        var request = K("Diagnostics.RuntimeRequest");
+        Check(claimed == 2 && (bool)Call(request, "QuietMark", "cav08-plan-peace-mark-02") && !(bool)Call(request, "QuietMark", source) && !(bool)Call(request, "QuietMark", "cav08-plan-peace-mark-03") &&
+            (bool)Call(request, "OwnWriter", "cav08-plan-peace-mark-01"), "The marks paid at peace have their own two writers and loads");
         // Mask 6 is a recorded participant with settled controls, no effects and no pair.
         // A rider already scrolling as the last effect ends still needs a native End.
         for (int mask = 0; mask < 16; mask++)

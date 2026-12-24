@@ -8,7 +8,7 @@ Do not install a diagnostic build on a playthrough. The [play sheet](SPRINT-08C-
 
 | Document | What it holds |
 | --- | --- |
-| [SPRINT-08C-MATRIX.md](SPRINT-08C-MATRIX.md) | What must have been seen: 150 points of the charter's matrix, what shows each, and which records a run must leave |
+| [SPRINT-08C-MATRIX.md](SPRINT-08C-MATRIX.md) | What must have been seen: 151 points of the charter's matrix, what shows each, and which records a run must leave |
 | [SPRINT-08C-LEDGER.json](SPRINT-08C-LEDGER.json) | What has been seen: every case with its runs and hashes, the older runs, the reviews and the open issues |
 | [SPRINT-08C-PLAY-SHEET.md](SPRINT-08C-PLAY-SHEET.md) | What only a person can see |
 | This page | Where things stand, and what a player has to know |
@@ -88,7 +88,7 @@ This template starts with no run credit. The last column lists points without a 
 
 | Row | Status | Points shown | Can be shown by | Nothing written can show yet |
 | --- | --- | --- | --- | --- |
-| Q01 creation | BLOCKED | 0 of 10 | `cavalier-public-create`, step M1 | - |
+| Q01 creation | BLOCKED | 0 of 10 | `cavalier-public-create`, step M1, `cavalier-public-cold` | - |
 | Q02 companion | BLOCKED | 0 of 9 | `cavalier-isolated-paladin`, `bond-after`, `cavalier-public-cold`, `mark/reload`, step M2, `mark-save` | - |
 | Q03 marks | NOT RUN | 0 of 8 | `marks-l12` | - |
 | Q04 charge | NOT RUN | 0 of 12 | `cavalier-strike-low`, `cavalier-strike-base`, `charge-tb`, `mighty-l11`, `cavalier-strike-stop`, `cavalier-strike-pounce`, `cavalier-strike-rider`, `cavalier-strike-horse`, `cavalier-strike-ranger` | - |
@@ -98,7 +98,7 @@ This template starts with no run credit. The last column lists points without a 
 | Q08 Shroud | NOT RUN | 0 of 8 | `shroud-l15`, `marks-l12` | - |
 | Q09 Paw | NOT RUN | 0 of 11 | `paw-l15`, `paw-turns`, `paw-reaction`, `paw-base` | - |
 | Q10 Flame | NOT RUN | 0 of 16 | `flame-l15`, `flame-kills`, `flame-l5`, `flame-pair`, `flame-turns`, `flame-blaze`, `flame-barrier` | - |
-| Q11 saves, removal | BLOCKED | 0 of 16 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-own-cold`, `mark/reload`, `cavalier-removal`, `bond-after`, `cavalier-removal-absent`, `mark-save`, `transfer/reload` | the pair after an interrupted session |
+| Q11 saves, removal | BLOCKED | 0 of 17 | `cavalier-public-pre`, step M3, `cavalier-public-cold`, `cavalier-own-cold`, `mark/reload`, `peace/reload`, `cavalier-removal`, `bond-after`, `cavalier-removal-absent`, `mark-save`, `peace-mark`, `transfer/reload` | the pair after an interrupted session |
 | Q12 other mods | NOT RUN | 0 of 9 | `cavalier-public-base`, `cavalier-public-create`, `cotw-charge`, `partner-cover`, `cavalier-strike-ranger`, `marks-l12` | - |
 | C12 every pair played once | NOT RUN | 0 of 12 | `mighty-l11`, `supreme-l20`, `sword-l20`, `lion-call`, `lion-shield`, `lion-share`, `charge-tb`, `cockatrice-l8`, `cockatrice-l15`, `shroud-l15`, `marks-l12`, `paw-turns`, `paw-base`, `paw-reaction`, `flame-l5`, `flame-kills`, `flame-l15`, `flame-turns`, `flame-blaze`, `orders-gendarme`, `gendarme-l20`, `glory-pair`, `paw-l15`, `flame-pair` | - |
 
@@ -230,6 +230,7 @@ Chosen adaptations are in [SPRINT-08A-PLAYER-NOTES.md](SPRINT-08A-PLAYER-NOTES.m
 - **Charges.** The attack bonus, the damage multipliers and Mighty Charge count for the first melee attack against the charge target only. Trip and bull rush are not tried
   on an immune target, and not if either side has left the strike's reach. A target immune to critical hits still takes the multiplied damage, but nothing critical (seen
   in Sprint 04). If another mod or effect sets the multiplier of the same blow itself, that one stands, the capstone's is left out, and the mod log says so.
+- **Mighty Charge's bull rush and the mount.** A bull rush that succeeds pushes the target away from the mount too. The mount then cannot reach it, does not make its own attack after the charge, and the game says so each time.
 - **Right after a charge** the rider often does not threaten the foe he has just struck. The game measures his reach from his own seat, and a charge can end with him sitting a little too far back. Of three recorded
   charges it was so in two (he struck from 1.92 and 2.06 meters); after 20 of 20 ordinary mounted attacks he did threaten. Until the pair moves or attacks again, whatever needs his threat waits: his opportunity attacks, the
   penalty that Demanding Challenge puts on the mark, the Cockatrice's bonus as the only threat and Steal Glory, and the Shroud's answer. The mount still threatens. This is the game's own rule and is left as it is.
@@ -244,12 +245,12 @@ Chosen adaptations are in [SPRINT-08A-PLAYER-NOTES.md](SPRINT-08A-PLAYER-NOTES.m
 - **Paw.** Canine Ferocity helps the dog's trip only; a ridden dog has no usable bull rush or overrun in turn-based combat. A ward answers only for characters whose
   reaction is turned on; companions
   nobody controls, such as guests, react by themselves. A save that was already rolled twice, for example under Lion's Call, is not rolled a third time. In the floating text and the log's tooltip the reroll is shown less clearly than in the log line itself.
-- **Flame.** Loading a save ends a running chain, and the spent daily use stays spent. An unused offer survives a load with the time it had left. Blaze of Glory keeps the
+- **Flame.** A running chain and an unused offer survive a load together with the mark they belong to; without that mark both end. The spent daily use stays spent. Blaze of Glory keeps the
   range and pace of a mounted charge through difficult terrain; on foot the game still refuses to start a charge from such ground. With a Charisma modifier of 0 or 1 it
   is gone in turn-based combat before he can charge.
 - **Tactician and Banner.** Targeted dispelling cannot remove either. A feat added by a cheat or another mod during a share can reach the companion later than usual.
 - **Feats.** A character who takes the same Armor Focus choice at the same level of two classes sees the first pick in both class tabs. Both feats work.
-- **Saves on the earlier builds.** Sprint 02 invalidated a loaded mark in code. Its [native checkpoint](SPRINT-02A-ACCEPTANCE.md) already had zero marks before saving. That run did not observe a running mark through reload. Later positive permission queries also left the actual write and cold load open.
+- **Saves on the earlier builds.** Sprint 02 invalidated a loaded mark in code. Its [native checkpoint](SPRINT-02A-ACCEPTANCE.md) already had zero marks before saving. That run did not observe a running mark through reload. Later positive permission queries also left the actual write and cold load open. The present build keeps a mark over a save and a load, in a fight and before one. If the target or the caster is no longer there after the load, the mark ends and the use stays spent.
 - **The mod switched off or a patch lost.** If another mod or a game version changes what the class needs, the class is not offered and some abilities of existing
   Cavaliers may do nothing. The mod log names the cause.
 
@@ -259,9 +260,13 @@ Open for the owner, if he wants it otherwise: bull rush for the dog on the pair'
 
 - **Owner observations M1, M2 and M3 remain pending.** The [disposable rehearsal](SPRINT-08C-OWNER-REHEARSAL.md) checks synthetic rotation, a second process and cleanup.
   Native startup can still list saves before redirection. Keep the owner's real campaign out of every test.
-- **Saving in combat with a running mark.** The quiet writes cannot establish Q11.mark. The new mark-save writer and its matching cold consumer still need native proof.
-  Retain any actual native refusal and test the nearest legal save separately. The detached serializer checks cannot replace those observations.
-- **All load orders of all optional mods.** Q12.order records only the one order the mod manager gives this installation; other orders were not run.
+- **Marks over a save.** Q11.mark (`mark-save`, a fight) and Q11.peace (`peace-mark`, before any fight) each save two paid ordinary Challenges on one living foe and load them in a fresh process.
+  They show the uses, the effects, the refused replacement and one closure each. They do not show a restored Flame chain or offer, or the Shroud's minute carried over a load; those rest on the offline probe, which
+  runs the game's own save hooks apart from a real load. Retain any actual native refusal and test the nearest legal save separately.
+- **A change of area as the player has it.** Q11.transfer enters the next area with the game's own entry autosave suppressed. That autosave was not made or loaded with a mounted Cavalier.
+- **The bench as the player has it.** Q11.bench removes and returns the rider with the game's `RemoveCompanion` and `AddCompanion` in one session, not through the party screen and not over a save.
+- **The mount's die in eight charges.** In the eight charge steps marked "as its reach allows" the final distance decides whether the mount attacks. Its attack die is not forced there, so its hit or miss is chance.
+- **All load orders of all optional mods.** Q12.order records only the one order the mod manager gives this installation; other orders were not run. The owner approved this narrower wording on 23 December 2026.
 - Further gaps found while running: Pending qualification.
 
 ## 10 · Upgrade and going back

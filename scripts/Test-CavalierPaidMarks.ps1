@@ -3,7 +3,7 @@ param([ValidateSet('Release','Debug')][string]$Configuration = 'Release')
 # Synthetic transport and tamper checks only. This gate has no game, save or campaign access.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-foreach ($file in 'CavalierStrikeAttempts.ps1','CavalierPlan.ps1','CavalierOwn.ps1') { . (Join-Path $PSScriptRoot "runtime/$file") }
+foreach ($file in 'CavalierStrikeAttempts.ps1','CavalierPlan.ps1','CavalierParty.ps1','CavalierOwn.ps1') { . (Join-Path $PSScriptRoot "runtime/$file") }
 $script:accepted = 0
 function PaidCheck([string]$Name, [scriptblock]$Exercise, [string]$Expected = '') {
     $why = ''
@@ -27,6 +27,18 @@ foreach ($n in 1..4) {
             (Test-KmcOwnPair $run 'cav08-plan-lion-keep-01')) { throw 'wrong route' }
     }
 }
+foreach ($n in 1..2) {
+    PaidCheck "exact custody of the peace pair $n" {
+        $run = "cav08-peace-cold-0$n"; $save = "cav08-plan-peace-mark-0$n"
+        if (!(Test-KmcMarkReload $run) -or !(Test-KmcMarkWriter $save) -or !(Test-KmcQuietMark $run) -or !(Test-KmcQuietMark $save) -or !(Test-KmcOwnPair $run $save) -or
+            (Test-KmcOwnPair $run "cav08-plan-mark-save-0$n") -or (Test-KmcOwnPair "cav08-mark-cold-0$n" $save) -or (Test-KmcQuietMark "cav08-mark-cold-0$n") -or
+            (Test-KmcQuietMark "cav08-plan-mark-save-0$n") -or (Test-KmcLionReload $run)) { throw 'wrong route' }
+    }
+}
+$calm = (Get-KmcCavalierPlanSelection 'cav08-plan-peace-mark-01').text | ConvertFrom-Json
+PaidCheck 'the reviewed calm encounter' { Assert-KmcCavalierPlanDocument $calm; if ($calm.name -cne 'peace-mark') { throw 'bad plan binding' } }
+PaidCheck 'combat cannot replace peace' { ($calm.steps | Where-Object id -eq 'encounter').PSObject.Properties.Remove('peace'); Assert-KmcCavalierPlanDocument $calm } 'persistent encounter'
+PaidCheck 'closed peace IDs' { if ((Test-KmcMarkReload 'cav08-peace-cold-03') -or (Test-KmcMarkWriter 'cav08-plan-peace-mark-03') -or (Test-KmcQuietMark 'cav08-peace-cold-03')) { throw 'unlisted route' } }
 PaidCheck 'closed IDs' { if ((Test-KmcMarkReload 'cav08-mark-cold-05') -or (Test-KmcMarkWriter 'cav08-plan-mark-save-05')) { throw 'unlisted route' } }
 function PaidExample([int]$Frame,[double]$Seconds,[bool]$Loaded,[bool]$Ended) {
     $live = !$Ended
@@ -54,7 +66,7 @@ function PaidLoader($Id,$Scene,$Process) {
        observations=@{ capturedInNativeProcess=$true; processId=$Process; modEntries=@(@{id='CallOfTheWild';active=$true;enabled=$true})
          loadedAssemblies=@(@{name='CallOfTheWild';mvid=$script:KmcOwnPostMvid;dynamic=$false;sha256='4ebf8e1ed3e66ffed72ea33ea325595629423dacd5bffa23e3c9109144b26915'}) } }
 }
-function PaidOrder([scriptblock]$Alter, [switch]$Second) {
+function PaidOrder([scriptblock]$Alter, [switch]$Second, [switch]$Quiet) {
     $cast = 'CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5'
     $actions = foreach ($index in 0,1,2) {
         @{ k='command'; step='paid-rider'; unit='rider'; type='UnitUseAbility'; action='Swift'; ability=$cast
@@ -76,7 +88,7 @@ function PaidOrder([scriptblock]$Alter, [switch]$Second) {
         }
     }
     & $Alter
-    Assert-KmcPaidCommand $run $run.steps[0].id $(if ($Second) { 'second' } else { 'rider' })
+    Assert-KmcPaidCommand $run $run.steps[0].id $(if ($Second) { 'second' } else { 'rider' }) -Quiet:$Quiet
 }
 PaidCheck 'native Challenge command and delivery' { PaidOrder {} }
 PaidCheck 'direct Challenge by unmounted second actor' { PaidOrder {} -Second }
@@ -93,6 +105,9 @@ PaidCheck 'different ability' { PaidOrder { $run.events[1].ability='Knight' } } 
 PaidCheck 'different buff caster' { PaidOrder { $run.events[3].caster='second' } } 'delivery'
 PaidCheck 'crossed delivery' { PaidOrder { $run.events[3].unit='other' } } 'delivery'
 PaidCheck 'duplicate mark' { PaidOrder { $run.events+=$run.events[3] } } 'delivery'
+PaidCheck 'at peace the use alone is paid' { PaidOrder { $run.events[1].paid=@(0,0,0) } -Quiet }
+PaidCheck 'an action paid at peace' { PaidOrder {} -Quiet } 'action at peace'
+PaidCheck 'peace still needs a command' { PaidOrder { $run.events[1].paid=@(0,0,0); $run.events[1].free=$true } -Quiet } 'paid command'
 $manual = @{ gameId='game';area='field';sha256=('a'*64) }
 $sample = @{
     request=@{runId=$coldId;scenario='cavalier-own-cold';commit='head';dllSha256='dll';dllMvid='build';branch='private'
@@ -142,4 +157,36 @@ PaidCheck 'producer mismatch' { PaidRead { $copy.producer.runId='bad' } } 'cross
 PaidCheck 'swapped manual' { PaidRead { $copy.request.cavalierCold.manual.sha256='b'*64 } } 'crossed'
 PaidCheck 'unpaid third mark' { PaidRead { $fight.later.markCount=3 } } 'identity'
 PaidCheck 'other target' { PaidRead { $fight.closed[1].target='other' } } 'close once'
+# The pair paid at peace: the same record, quiet until the loaded peace is released.
+$quietWriter = 'cav08-plan-peace-mark-01'; $quietCold = 'cav08-peace-cold-01'
+function QuietRead([scriptblock]$Alter) {
+    $copy = $sample.Replace($writer, $quietWriter).Replace($coldId, $quietCold) | ConvertFrom-Json
+    $fight = $copy.cold.party; $save = $copy.producer.plan.steps[0].result
+    $fight | Add-Member joined ($fight.later | ConvertTo-Json -Depth 20 | ConvertFrom-Json)
+    $fight.joined.frame = 170; $fight.joined.gameSeconds = 404.5
+    $fight.deathFrame = 171; $fight.final.frame = 190; foreach ($row in $fight.closed) { $row.frame = 172 }
+    $fight | Add-Member released 146; $fight | Add-Member peace @(0,1,1,0)
+    foreach ($state in $save.atSave,$save.committed,$fight.settled,$fight.later) {
+        $state.inCombat = $false; $state.inFight = $false; $state.peaceful = $true
+        foreach ($holder in $state.holders) { $holder.combat = $false }
+    }
+    & $Alter
+    Assert-KmcCavalierOwnCold $copy.request $copy.cold $copy.producer $copy.witness
+}
+PaidCheck 'marks paid at peace go into the fight after the load' { QuietRead {} }
+PaidCheck 'the save was made in a fight' { QuietRead { $save.atSave.inCombat=$true } } 'identity'
+PaidCheck 'the load was already a fight' { QuietRead { $fight.settled.inCombat=$true } } 'identity'
+PaidCheck 'the peace was not held' { QuietRead { $fight.later.peaceful=$false } } 'identity'
+PaidCheck 'a caster already fought' { QuietRead { $fight.settled.holders[1].combat=$true } } 'wrong paid'
+PaidCheck 'the marks were lost at the load' { QuietRead { $fight.settled.markCount=0; $fight.settled.rawMarks=0 } } 'identity'
+PaidCheck 'the use came back at the load' { QuietRead { $fight.settled.holders[0].pool.resourceLeft=7 } } 'wrong paid'
+PaidCheck 'the mark is bound to nobody' { QuietRead { $fight.later.holders[1].bound=$false } } 'wrong paid'
+PaidCheck 'no fight after the release' { QuietRead { $fight.joined.inCombat=$false } } 'identity'
+PaidCheck 'the mark was lost when the fight began' { QuietRead { $fight.joined.holders[0].bound=$false } } 'wrong paid'
+PaidCheck 'the mark was cast again in the fight' { QuietRead { $fight.joined.holders[0].cast='9'*32 } } 'replaced'
+PaidCheck 'no record of the fight' { QuietRead { $fight.PSObject.Properties.Remove('joined') } } 'Unbound'
+PaidCheck 'the fight came before the release' { QuietRead { $fight.joined.frame=140 } } 'release'
+PaidCheck 'the enemy fell before the fight' { QuietRead { $fight.deathFrame=169 } } 'release'
+PaidCheck 'the peace was released twice' { QuietRead { $fight.peace=@(0,1,1,0,1,0) } } 'exactly once'
+PaidCheck 'a fight record under the peace run' { PaidRead { $fight | Add-Member released 146 } } 'Unbound'
 Write-Output "Paid Challenge transport and reader PASS=$script:accepted FAIL=0"

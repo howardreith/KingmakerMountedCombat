@@ -264,7 +264,6 @@ namespace KingmakerMountedCombat.Diagnostics
             handler.Invoke(control, new[] { click });
         }
 
-        internal static void ClickClassTab(CharacterBuildController window) => PointerClick(ClassTab(window));
         private static object Toggle(CharBuildSelectorItem row) => typeof(CharBuildSelectorItem).GetField("Toggle").GetValue(row);
         internal static bool Clickable(CharBuildSelectorItem row) => Active(Toggle(row));
         internal static void Click(CharBuildSelectorItem row) => PointerClick(Toggle(row));

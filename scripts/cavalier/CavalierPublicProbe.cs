@@ -188,7 +188,7 @@ public static partial class CavalierChassisProbe
     // ---- The stages. One call is one frame: the host first, then the offer, as the composition root does.
     static object PublicStartRun(PublicLab lab, string scenario, Natives n, object service, JObject source)
     {
-        foreach (string key in new[] { "noPhase", "noTab", "tabClicked", "frozenFrame", "stillSettingUp", "disableRetained" }) publicNow.Remove(key);
+        foreach (string key in new[] { "noPhase", "noTab", "frozenFrame", "stillSettingUp", "disableRetained" }) publicNow.Remove(key);
         foreach (string key in new[] { "completed", "early", "unbound", "savePath", "lateClick", "windowShut", "seconds", "world", "paused", "dialog", "source", "lent", "mounted", "switchedOff", "refuses", "accepts", "wardStays", "dirty", "badRespec", "levelStuck", "loseAtCallback", "slowWriter", "heldSave", "stuckWindow", "otherWindow", "rowDisabled", "noFilling", "root", "mammoth", "stranger", "switchedOn", "removal" }) publicNow.Remove(key); publicNow["enumerating"] = true; publicJob = null; publicEnter = null; publicNow["saveList"] = new List<SaveInfo>(); Put(publicNow["window"], "LevelUpController", null);
         publicUnits.Clear(); publicPets.Clear(); Withdraw(service); object host = PublicHost(lab, scenario, service, PublicCompanions(n), source); publicNow["host"] = host; publicNow["lab"] = lab; publicNow["main"] = PublicMain(n); Put(host, "nativeControls", FormatterServices.GetUninitializedObject(K("KingmakerMountedCombat.Integration.NativeMountedControlService")));
         if (source == null) { Put(host, "createStageStarted", -1.0); Put(host, "createIsolation", null); } else { publicNow["source"] = Get(Get(host, "coldIsolation"), "Source"); Put(host, "coldIsolation", null); } return host;
@@ -266,7 +266,6 @@ public static partial class CavalierChassisProbe
 
     public static string PublicNoFilling = "not played";
     public static JObject PublicStuck, PublicSample, PublicBase, PublicColdSample, PublicRemovalSample, PublicOlderSample;
-    public static JObject PublicTab;
     static bool publicOn;
     public static int RunPublic(Assembly product, string[] prior, bool on)
     {
@@ -296,7 +295,6 @@ public static partial class CavalierChassisProbe
         try
         {
             publicAct = (name, args) => PublicActs(n, name, args);
-            PublicStandIn(world, steps.GetMethod("ClickClassTab", F));
             foreach (string method in new[] { "PublicCloseBuilder", "PublicQuietLevels", "CreateControlFacts", "PublicSettled", "PublicUnits", "PublicSelect", "PublicClick", "PublicCast", "PublicLent", "PublicWards", "PublicWardedNoAlly", "PublicMounted", "PublicWindowShown", "PublicBelongings", "PublicBarFilling", "ChallengeControlCounters", "CaptureControlOwners" }) PublicStandIn(world, host.GetMethod(method, F)); PublicStandIn(world, K("KingmakerMountedCombat.Integration.NativeMountedControlService").GetMethod("CandidateUnits", F));
             foreach (string method in new[] { "StartHire", "StartRespec", "CommitOwnLevel", "BringToField" }) PublicStandIn(world, build.GetMethod(method, F));
             PublicStandIn(world, facts.GetMethod("Owner", F)); PublicStandIn(world, steps.GetMethod("Rows", F)); PublicStandIn(world, steps.GetMethod("Click", F)); PublicStandIn(world, steps.GetMethod("Clickable", F)); PublicStandIn(world, isolation.GetMethod("IsExactAuthority", F)); PublicStandIn(world, isolation.GetMethod("get_HasPendingWrites", F));
@@ -375,7 +373,7 @@ public static partial class CavalierChassisProbe
             case "IsExactAuthority": return !PublicHas("unbound") && ReferenceEquals(args[1], publicNow["scope"]);
             case "get_SavePath": object elsewhere; return publicNow.TryGetValue("savePath", out elsewhere) && elsewhere != null ? elsewhere : Get(publicNow["scope"], "Root");
             case "WindowState":
-                bool active = window.LevelUpController != null && (!PublicHas("noPhase") || PublicHas("tabClicked"));
+                bool active = window.LevelUpController != null && !PublicHas("noPhase");
                 return new JObject {
                     { "controller", typeof(CharacterBuildController).FullName }, { "level", typeof(LevelUpController).FullName },
                     { "frame", PublicHas("frozenFrame") ? 1 : publicFrame }, { "mode", "LevelUp" }, { "phase", active ? "Class" : null },
@@ -384,12 +382,9 @@ public static partial class CavalierChassisProbe
                     { "candidates", new JObject { { "level", new JArray(catalogRoot.Progression.CharacterClasses.Select(u => u.AssetGuid)) },
                         { "levelSecond", new JArray() }, { "creation", new JArray() }, { "creationSecond", new JArray() } } }
                 };
-            case "ClickClassTab":
-                if (PublicHas("tabClicked") || PublicHas("noTab")) throw new InvalidOperationException("An unavailable class tab was pressed.");
-                publicNow["tabClicked"] = true; return null;
             case "Rows":
                 // Offered rows once the window is open; a row that outlived the offer stays in the hand that holds it.
-                if (window.LevelUpController == null || (PublicHas("noPhase") && !PublicHas("tabClicked"))) return new CharBuildSelectorItem[0];
+                if (window.LevelUpController == null || PublicHas("noPhase")) return new CharBuildSelectorItem[0];
                 return catalogRoot.Progression.CharacterClasses.Select(c => { var row = New<CharBuildSelectorItem>("row"); Put(row, "CharacterClass", c); return row; }).ToArray();
             case "Clickable": return !PublicHas("rowDisabled") && !(PublicHas("disableRetained") &&
                 !catalogRoot.Progression.CharacterClasses.Contains(((CharBuildSelectorItem)args[1]).CharacterClass));
@@ -439,20 +434,16 @@ public static partial class CavalierChassisProbe
         Check(PublicSample["failures"].Count() == 0 && (int)PublicSample["passes"] == 10 && catalogRoot.Progression.CharacterClasses.SequenceEqual(list), "08B PUB plays through: both hires, level 2, the class rows and the offer taken back: " + PublicSample["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + PublicSample["stage"] + " " + PublicSample["step"]);
         if (PublicSample["failures"].Count() != 0) return;
         var normal = PublicSample["classRows"];
-        Check(normal["problem"] == null && normal["tabClick"] == null && (string)normal["afterStock"] == (string)normal["fighter"] &&
+        Check(normal["problem"] == null && !(bool)normal["before"]["inSetup"] && (string)normal["afterStock"] == (string)normal["fighter"] &&
             (string)normal["afterCavalier"] == c.AssetGuid && (string)normal["afterFighter"] == (string)normal["fighter"] &&
             (string)normal["afterLateClick"] == (string)normal["fighter"], "08B stock, Cavalier, replacement and stale clicks on one level: " + normal["problem"]);
-        PublicTab = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["noPhase"] = true, null);
-        var tab = PublicTab["classRows"];
-        Check(tab["problem"] == null && tab["tabClick"] != null && (string)tab["last"]["phase"] == "Class" &&
-            (int)tab["tabClick"]["frame"] >= (int)tab["opened"]["frame"] + 6 && (string)tab["afterCavalier"] == c.AssetGuid,
-            "08B an idle native window can enter Class through its enabled tab once: " + tab["problem"]);
-        var locked = PublicCreated(n, service, "cavalier-public-create", full, host => { publicNow["noPhase"] = true; publicNow["noTab"] = true; }, null);
-        Check(locked["failures"].Count() == 0 && locked["classRows"]["problem"] != null && locked["classRows"]["tabClick"] == null &&
-            locked["classRows"]["stock"] == null && !PublicHas("tabClicked"), "08B a missing phase without an enabled tab never forces a choice");
-        var busy = PublicCreated(n, service, "cavalier-public-create", full, host => { publicNow["noPhase"] = true; publicNow["stillSettingUp"] = true; }, null);
-        Check(busy["failures"].Count() == 0 && busy["classRows"]["problem"] != null && !PublicHas("tabClicked"),
-            "08B an enabled tab during setup is not clicked");
+        // A window that needs help is not a window that works: the run records it and touches nothing.
+        var blank = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["noPhase"] = true, null);
+        Check(blank["failures"].Count() == 0 && blank["classRows"]["problem"] != null && blank["classRows"]["stock"] == null && (bool)blank["classRows"]["last"]["tab"],
+            "08B a window that never reaches its Class page is not proved, though its tab could be pressed: " + blank["classRows"]["problem"]);
+        var stale = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["stillSettingUp"] = true, null);
+        Check(stale["failures"].Count() == 0 && ((string)stale["classRows"]["problem"]).Contains("before this run opened it") && stale["classRows"]["opened"] == null,
+            "08B a window left in its own setup is named as the cause, and is not opened: " + stale["classRows"]["problem"]);
         var disabled = PublicCreated(n, service, "cavalier-public-create", full, host => publicNow["disableRetained"] = true, null);
         Check(disabled["failures"].Count() == 0 && disabled["classRows"]["problem"] != null &&
             !(bool)disabled["classRows"]["late"]["clickable"] && disabled["classRows"]["afterLateClick"] == null,
@@ -500,6 +491,11 @@ public static partial class CavalierChassisProbe
         PublicNamed(world, removal, m => true);
         PublicColdSample = PublicLoaded(n, service, graph, "cavalier-public-cold", null);
         Check(PublicColdSample["failures"].Count() == 0 && (int)PublicColdSample["passes"] == 8, "08B PUB-COLD plays through: both characters back, level 2 from the public list, no file: " + PublicColdSample["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + PublicColdSample["step"]);
+        var rows = PublicColdSample["classRows"]; var cavalier = (BlueprintCharacterClass)Get(graph, "Class");
+        Check(rows != null && rows["problem"] == null && (string)rows["opened"]["actor"] == "hire-0" && (int)rows["experience"]["level"] == 3 && (string)rows["afterCavalier"] == cavalier.AssetGuid &&
+            (string)rows["afterLateClick"] == (string)rows["fighter"], "08B PUB-COLD shows the class rows of the loaded human's next level: " + (rows == null ? "none" : (string)rows["problem"]));
+        var blind = PublicLoaded(n, service, graph, "cavalier-public-cold", host => publicNow["noPhase"] = true);
+        Check(blind["failures"].Count() == 0 && (int)blind["passes"] == 8 && blind["classRows"]["problem"] != null, "08B PUB-COLD with a blank window keeps its load and does not prove the rows: " + blind["failures"].ToString(Newtonsoft.Json.Formatting.None) + " " + blind["classRows"]["problem"]);
         PublicOlderSample = PublicLoaded(n, service, graph, "cavalier-public-pre", null);
         Check(PublicOlderSample["failures"].Count() == 0 && (int)PublicOlderSample["passes"] == 6, "08B PRE plays through: an older campaign holds nothing of the mod: " + PublicOlderSample["failures"].ToString(Newtonsoft.Json.Formatting.None) + " at " + PublicOlderSample["step"]);
         PublicRemovalSample = PublicLoaded(n, service, graph, "cavalier-removal", null);

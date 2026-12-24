@@ -337,6 +337,20 @@
       "next": "Cold-load that Manual with the same package and inventory, then verify both effects, refusals and expiries."
     },
     {
+      "selection": "plan/peace-mark",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Pay two Challenges before any fight and write a legal Manual at peace with both marks."
+    },
+    {
+      "selection": "peace/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Cold-load that Manual with the same package and inventory, then let the game start the fight and verify both marks, uses and expiries."
+    },
+    {
       "selection": "plan/own-save",
       "status": "NOT RUN",
       "attempts": [],

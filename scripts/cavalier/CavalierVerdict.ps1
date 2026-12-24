@@ -152,6 +152,7 @@ function Get-KmcVerdictSelections($Contract) {
     $named = @($Contract.points | ForEach-Object { foreach ($way in @($_.shown)) { [string]@($way)[0] } })
     if ('cavalier-own-cold' -cin $named) { $named += 'plan/own-save','plan/lion-keep','lion/reload','cavalier-mammoth-save','cavalier-mammoth-cold' }
     if ('mark/reload' -cin $named) { $named += 'plan/mark-save' }
+    if ('peace/reload' -cin $named) { $named += 'plan/peace-mark' }
     if ('transfer/reload' -cin $named) { $named += 'plan/own-save' }
     return @($named | Sort-Object -Unique)
 }
@@ -172,27 +173,33 @@ function Test-KmcTransferVerdictPair($Held) {
         $prior.inventory -cmatch '^[0-9a-f]{64}\z' -and $cold.inventory -ceq $prior.inventory -and $saved[-1].inventory -ceq $prior.inventory
 }
 
-function Test-KmcPaidVerdictPair($Held) {
-    $saved = @($Held['plan/mark-save'] | Where-Object { $null -ne $_ } | Sort-Object { $_.started })
-    $loaded = @($Held['mark/reload'] | Where-Object { $null -ne $_ } | Sort-Object { $_.started })
+# Quiet names the pair that paid, saved and loaded at peace.
+function Test-KmcPaidVerdictPair($Held, [switch]$Quiet) {
+    $plan = if ($Quiet) { 'peace-mark' } else { 'mark-save' }; $load = if ($Quiet) { 'peace' } else { 'mark' }
+    $ids = if ($Quiet) { '^cav08-peace-cold-0[12]\z' } else { '^cav08-mark-cold-0[1-4]\z' }
+    $proofs = if ($Quiet) { 'save','case Q11.mark each rider pays one use for a Challenge before any fight',
+            'case Q11.mark the save at peace keeps both marks, their spent uses and the mounted pair' }
+        else { 'save','case Q11.mark each rider pays for a distinct Challenge on the one persistent enemy',
+            'case Q02.twenty a mounted level 20 rider saves with the same animal' }
+    $saved = @($Held["plan/$plan"] | Where-Object { $null -ne $_ } | Sort-Object { $_.started })
+    $loaded = @($Held["$load/reload"] | Where-Object { $null -ne $_ } | Sort-Object { $_.started })
     if (!$saved.Count -or !$loaded.Count) { return $false }
     $all = @(($saved + $loaded) | Sort-Object { $_.started })
     for ($n = 1; $n -lt $all.Count; $n++) {
         if ($all[$n-1].started -ge $all[$n].started) { return $false }
     }
     foreach ($cold in $loaded) {
-        if ($cold.runId -cnotmatch '^cav08-mark-cold-0[1-4]\z') { return $false }
+        if ($cold.runId -cnotmatch $ids) { return $false }
         if ($cold.result -cne 'PASS') { continue }
         $source = @($saved | Where-Object { $_.started -lt $cold.started })
         if (!$source.Count) { return $false }
         $prior = $source[-1]
         $shown = @(Read-KmcVerdictList ([pscustomobject]$prior) 'shown')
-        foreach ($proof in 'save','case Q11.mark each rider pays for a distinct Challenge on the one persistent enemy',
-                'case Q02.twenty a mounted level 20 rider saves with the same animal') {
+        foreach ($proof in $proofs) {
             if (@($shown | Where-Object { $_ -ceq $proof }).Count -ne 1) { return $false }
         }
         if ($prior.result -cne 'PASS' -or $prior.producer -cne 'cav02-foundation-horse-01' -or
-            $prior.runId -cne $cold.runId.Replace('mark-cold','plan-mark-save') -or $cold.producer -cne $prior.runId -or
+            $prior.runId -cne $cold.runId.Replace("$load-cold","plan-$plan") -or $cold.producer -cne $prior.runId -or
             $null -eq $prior.ended -or $prior.ended -ge $cold.started -or $prior.inventory -cnotmatch '^[0-9a-f]{64}\z' -or
             $cold.inventory -cne $prior.inventory -or !$prior.lionManual -or $prior.lionManual -cne $cold.lionManual) { return $false }
     }
@@ -778,13 +785,13 @@ function Measure-KmcVerdictRun($Attempt, [string]$Selection, $Candidate, [string
         }
         if ($null -ne $loader -and ((Read-KmcVerdict $loader 'runId') -cne $run -or (Read-KmcVerdict $loader 'commit') -cne $Candidate.commit -or (Read-KmcVerdict $loader 'dllSha256') -cne $Candidate.dllSha256 -or (Read-KmcVerdict $loader 'dllMvid') -cne $Candidate.dllMvid -or (Read-KmcVerdict $loader 'scenario') -cne (Read-KmcVerdict $request 'scenario') -or $process -ceq '' -or [string](Read-KmcVerdict $loader 'observations.processId') -cne $process)) { $wrong.Add('runtime-loader-inventory.json is not of this run and its process') }
         if ($null -ne $loader -and ((Read-KmcVerdict $loader 'status') -cne 'PASS' -or -not (Test-KmcVerdictNone $loader 'errors') -or !(Test-KmcVerdictTrue $loader 'observations.capturedInNativeProcess'))) { $wrong.Add('runtime-loader-inventory.json does not say that it was taken whole, inside the game') }
-        if ($claimed -ceq 'PASS' -and $Selection -cin 'plan/own-save','plan/lion-keep','plan/mark-save','plan/partner-cover','plan/cotw-charge','cavalier-own-cold','cavalier-mammoth-save','cavalier-mammoth-cold') {
+        if ($claimed -ceq 'PASS' -and $Selection -cin 'plan/own-save','plan/lion-keep','plan/mark-save','plan/peace-mark','plan/partner-cover','plan/cotw-charge','cavalier-own-cold','cavalier-mammoth-save','cavalier-mammoth-cold') {
             try { $outcome.inventory = Get-KmcVerdictOwnInventory $loader $Candidate (Test-KmcVerdictMinimalOwn $run) $ValidatorTest }
             catch { $wrong.Add('OWN loader inventory refused: ' + $_.Exception.Message) }
         }
-        if ($Selection -cin 'plan/lion-keep','plan/mark-save' -or ($Selection -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-(lion|mark)-cold-')) {
+        if ($Selection -cin 'plan/lion-keep','plan/mark-save','plan/peace-mark' -or ($Selection -ceq 'cavalier-own-cold' -and $run -cmatch '^cav08-(lion|mark|peace)-cold-')) {
             try {
-                if ($Selection -cin 'plan/lion-keep','plan/mark-save') {
+                if ($Selection -cin 'plan/lion-keep','plan/mark-save','plan/peace-mark') {
                     $foundation = Get-KmcVerdictLionManual $request.cavalierCold.manual $root 'Manual_1_KMC_CAV.zks'
                     $expected = if (Test-KmcVerdictMinimalOwn $run) { '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a/568520' }
                                 else { 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba/573828' }
@@ -1158,9 +1165,12 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
                 if ((Read-KmcVerdict $native 'refused') -ne $true) { if ($run -in $listedRuns) { $refusals.Add($name + 'one run is listed twice.'); $sound = $false }; $listedRuns.Add($run) }
             }
             if ($null -eq $candidate) { $refusals.Add($name + 'an attempt without a sound candidate proves nothing.'); continue }
-            $scenarioSelection = if ($selection -cin 'lion/reload','mark/reload','transfer/reload') { 'cavalier-own-cold' } else { $selection }
+            $scenarioSelection = if ($selection -cin 'lion/reload','mark/reload','peace/reload','transfer/reload') { 'cavalier-own-cold' } else { $selection }
             if ($selection -ceq 'mark/reload' -and $run -cnotmatch '^cav08-mark-cold-0[1-4]\z') {
                 $refusals.Add($name + 'not a paid mark reload.'); $sound = $false
+            }
+            if ($selection -ceq 'peace/reload' -and $run -cnotmatch '^cav08-peace-cold-0[12]\z') {
+                $refusals.Add($name + 'not a reload of marks paid at peace.'); $sound = $false
             }
             if ($selection -ceq 'transfer/reload' -and $run -cnotmatch '^cav08-transfer-cold-0[12]\z') {
                 $refusals.Add($name + 'not a mounted area transfer.'); $sound = $false
@@ -1215,12 +1225,19 @@ function Measure-KmcVerdict($Ledger, [string]$LabRoot, [string]$RepoRoot, [bool]
         $refusals.Add('The paid mark cold load does not follow its latest passing writer with the same Manual and inventory.')
         $shown['mark/reload'] = @()
     }
+    if ($state['peace/reload'] -ceq 'PASS' -and ($state['plan/peace-mark'] -cne 'PASS' -or !(Test-KmcPaidVerdictPair $held -Quiet))) {
+        $refusals.Add('The cold load of the marks paid at peace does not follow its latest passing writer with the same Manual and inventory.')
+        $shown['peace/reload'] = @()
+    }
     if ($state['transfer/reload'] -ceq 'PASS' -and !(Test-KmcTransferVerdictPair $held)) {
         $refusals.Add('The mounted area transfer does not follow its own passing mod-present OWN writer with the same inventory, or the latest such writer failed or had other mods.')
         $shown['transfer/reload'] = @()
     }
     if ($state['plan/mark-save'] -ceq 'FAIL') {
         foreach ($table in $state,$why,$next) { $table['mark/reload'] = $table['plan/mark-save'] }
+    }
+    if ($state['plan/peace-mark'] -ceq 'FAIL') {
+        foreach ($table in $state,$why,$next) { $table['peace/reload'] = $table['plan/peace-mark'] }
     }
     # PRE is the earlier fixture, independent of the new saves. Check REM before its consumer.
     foreach ($consumer in 'cavalier-public-cold','cavalier-removal','cavalier-removal-absent') {

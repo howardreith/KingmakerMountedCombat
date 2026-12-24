@@ -182,7 +182,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         }
                         coldStage = 3; coldStageStarted = elapsedSeconds;
                         if (ChargeReload && RuntimeRequest.ObserveOrigin(request.RunId)) OpenArmorProbe();
-                        if (PartyReload) { coldEvidence["party"] = party; if (!ReloadPaidMarks) PartyPeace(true); }
+                        if (PartyReload) { coldEvidence["party"] = party; if (!ReloadPaidMarks || ReloadQuietMarks) PartyPeace(true); }
                         if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);
                         if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: false);
                         if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
@@ -250,7 +250,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         AdvanceChargeCold(game, service.Graph);
                         return;
                     case 7:
-                        if (PublicStepped()) FinishCavalierIsolatedCold();
+                        if (PublicColdDone(game, service)) FinishCavalierIsolatedCold();
                         return;
                     case 6:
                         if (partyCold.MoveNext()) return;

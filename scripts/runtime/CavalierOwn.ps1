@@ -738,7 +738,7 @@ function Assert-KmcOwnSaveStep($Request, $Fixture, $Plan, $Run) {
     $result = (Get-KmcPlanRow $Run ([string]$steps[0].id)).result; $at = $result.atSave; $done = $result.committed; $cp = $Fixture.checkpoint; $src = $Request.cavalierCold.manual
     if (Test-KmcMarkWriter $Request.runId) {
         Assert-KmcPaidWriter $Request $Fixture $Plan $Run $result
-        Assert-KmcOwnCheckpoint $cp $src $at $done -InCombat
+        Assert-KmcOwnCheckpoint $cp $src $at $done -InCombat:(!(Test-KmcQuietMark $Request.runId))
         return
     }
     Assert-KmcOwnRecord $at 'the record at the save' -Whole -Calm; Assert-KmcOwnRecord $done 'the record after the write' -Whole -Calm

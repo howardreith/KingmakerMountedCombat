@@ -79,13 +79,44 @@ namespace KingmakerMountedCombat.Diagnostics
                     Then("human read", () => PublicAssert(PublicPair(sword, graph, swordRow, "advanced", 2, horseCompanion.HorseUnit, 3) && sword.Pet.UniqueId == source.PetId, "Cavalier 2, the Horse"));
                 }
             }
+            // PUB-COLD looks at the native window first (PublicColdDone).
+            if (request.Scenario != CavalierPublic.Cold) PublicColdClose(game, service);
+        }
+
+        private void PublicColdClose(Game game, CavalierClassService service)
+        {
             Then("close", () => {
                 PublicClosed(service);
                 var writes = request.Scenario == CavalierPublic.Removal ? 1 : 0;
                 publicEvidence["files"] = PublicFiles();
                 PublicAssert(coldIsolation.Authority.AdmittedNativeLoadRequests == 1 && coldIsolation.Authority.AdmittedNativeWriteRequests == writes &&
-                    CreateHash(coldIsolation.Source.FolderName) == source.Manual.Sha256, "one load, " + writes + " writes, the save unchanged");
+                    CreateHash(coldIsolation.Source.FolderName) == request.CavalierCold.Manual.Sha256, "one load, " + writes + " writes, the save unchanged");
             });
+            // The window leaves the screen a little later than it closes.
+            if (publicRows != null) Then("ordinary play", () => game.CurrentMode == Kingmaker.GameModes.GameModeType.Default, 10);
+        }
+
+        // The hire's next level in the native window comes last. A window that opens blank is reported as not proved and does not take the load
+        // back, which was judged before it; one that does not close again fails the run.
+        private bool PublicColdDone(Game game, CavalierClassService service)
+        {
+            if (request.Scenario != CavalierPublic.Cold || publicClosed) return PublicStepped();
+            if (publicRows == null)
+            {
+                if (!PublicStepped()) return false;
+                createHired = PublicUnits(game).Single(unit => unit.UniqueId == request.CavalierCold.OwnerId).Descriptor;
+                PublicRowsSteps(service, game, publicRows = new JObject(), 3);
+            }
+            try { if (!PublicStepped()) return false; }
+            catch (Exception exception)
+            {
+                publicSteps.Clear();
+                publicStepSince = -1;
+                publicRows["problem"] = publicEvidence["step"] + ": " + exception.GetType().Name + ": " + exception.Message;
+            }
+            publicClosed = true;
+            PublicColdClose(game, service);
+            return false;
         }
 
         // The native menu loads the save in a callback a few frames later (MainMenu.LoadGame); the run asks once more right there.

@@ -31,7 +31,9 @@ These differ from the printed rules on purpose:
 - The banner works by itself, on foot or mounted. You do not have to wave it.
 - The game has no lance. At 20th level the longspear takes its place in the charge.
 - Charge abilities count for the first melee attack against the charge target only, not for a whole full attack.
-- Mighty Charge offers trip or bull rush. Choose one with a toggle before you charge, or leave both off.
+- Mighty Charge offers trip or bull rush. Choose one with a toggle before you charge, or leave both off. A bull rush that succeeds also pushes
+  the target out of your mount's reach, so the mount does not attack after that charge.
+- You can use Challenge before a fight begins. The mark survives saving and loading, in a fight and before one.
 - Danger Ward (Order of the Paw) rerolls a failed save by itself, but only for characters whose Danger Ward Reaction is turned on.
 - Only skills that exist in the game are granted. Order edicts are flavor and are not enforced.
 

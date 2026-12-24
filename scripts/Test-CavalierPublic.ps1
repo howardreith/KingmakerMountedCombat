@@ -499,10 +499,11 @@ foreach ($sampleId in 'PUB','BASE') {
     $verdict = Get-KmcPublicRows $samples[$sampleId].game.cavalierIsolatedCreate.public
     Check ($verdict -ceq 'proved') "$sampleId has stock, class, replacement and withdrawal observations on one level ($verdict)"
 }
-$tabWindow = [CavalierChassisProbe]::PublicTab.ToString() | ConvertFrom-Json
-Check ((Get-KmcPublicRows $tabWindow) -ceq 'proved') 'a visible native Class tab resolves the missing phase before the first class click'
-$tabWindow.classRows.tabClick.tab = $false
-Check ((Get-KmcPublicRows $tabWindow) -cmatch '^not shown: ') 'a missing tab cannot resolve the phase'
+$loaded = $samples.COLD.game.cavalierIsolatedCold.public
+Check ((Get-KmcPublicColdRows $loaded) -ceq 'proved') ('COLD has the same observations on the loaded human (' + (Get-KmcPublicColdRows $loaded) + ')')
+Check ((Get-KmcPublicRows $loaded) -cne 'proved') 'the rows of the loaded human are not taken for those of a saved one'
+$loaded = Copy-Record $loaded; $loaded.sword.loaded.id = 'hire-1'
+Check ((Get-KmcPublicColdRows $loaded) -cmatch '^not shown: ') 'the rows of somebody else prove nothing about the loaded human'
 foreach ($bad in @(
     { param($r) $r.PSObject.Properties.Remove('stock') },
     { param($r) $r | Add-Member stillOpen ([pscustomobject]@{ shown = $true }) },
@@ -528,7 +529,9 @@ foreach ($bad in @(
     { param($r) $r.stock.frame = $r.take.frame },
     { param($r) $r.redrawFrames = @($r.redrawn.frame) },
     { param($r) $r.redrawFrames[0] = [string]$r.redrawFrames[0] },
-    { param($r) $r | Add-Member tabClick $r.last })) {
+    { param($r) $r.before.inSetup = $true },
+    { param($r) $r.PSObject.Properties.Remove('before') },
+    { param($r) $r | Add-Member tabClick $r.opened })) {
     Check ((Rows $bad) -cmatch '^not shown: ') ('unproved UI observation refused: ' + [string]$bad)
 }
 foreach ($pair in @(@('PUB','05'),@('PUB','06'),@('BASE','03'),@('BASE','04'))) {

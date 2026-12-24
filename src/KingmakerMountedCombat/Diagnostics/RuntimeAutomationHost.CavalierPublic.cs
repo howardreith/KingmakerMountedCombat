@@ -362,7 +362,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The control is the stock Fighter row, in the very same window, level,
         // character and mod set. All choices are previews after the save.
-        private void PublicRowsSteps(CavalierClassService service, Game game, JObject into)
+        // PUB-COLD is the proof on the full mod list: a loaded campaign and a hire's next level, as a player has it. PUB builds its two level 1
+        // characters without the window; Dice Roller answers such a build by refreshing the window with no level in it, and the native setup
+        // then never ends. PUB therefore only records whether the window was usable before this run opened it.
+        private void PublicRowsSteps(CavalierClassService service, Game game, JObject into, int level = 2)
         {
             var graph = service.Graph;
             var window = game.UI.CharacterBuildController;
@@ -419,10 +422,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (name == "stock") into["rows"] = state["visible"];
                 into[result] = state["after"];
             };
-            Then("experience", () => PublicRaise(game, createHired, 2, into));
+            Then("experience", () => PublicRaise(game, createHired, level, into));
             Then("window", () => {
                 if (window.LevelUpController != null || window.HideInterface || PublicWindowShown(window))
                     throw new InvalidOperationException("The level-up window is busy or hidden.");
+                var before = CavalierPublicSteps.WindowState(window);
+                into["before"] = before;
+                if (before.Value<bool>("inSetup")) throw new InvalidOperationException("The level-up window was stuck in its own setup before this run opened it.");
                 EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(createHired, null, null, LevelUpState.CharBuildMode.LevelUp));
                 publicSession = window.LevelUpController;
                 observe("opened");
@@ -433,17 +439,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 publicEvidence["window"] = state.Value<string>("phase") + "/" + (window.LevelUpController != null) + "/" + state["visible"].Count();
                 if (!ready(state))
                 {
+                    // The window has to reach its Class page by itself, as it must for a player. The run never helps it there.
                     frames.Clear();
-                    // Some full-profile windows have a controller but no current
-                    // phase. Give native startup six real frames, then try the
-                    // enabled tab once. No retries or synthetic phase changes.
-                    if (frame - into["opened"].Value<int>("frame") >= 6 && into["tabClick"] == null &&
-                        open(state) && state.Value<string>("phase") == null && state.Value<bool>("tab"))
-                    {
-                        into["tabClick"] = state;
-                        PublicMay("the native Class tab");
-                        CavalierPublicSteps.ClickClassTab(window);
-                    }
                     return false;
                 }
                 if (!frames.Any() || frame > (int)frames.Last) frames.Add(frame);

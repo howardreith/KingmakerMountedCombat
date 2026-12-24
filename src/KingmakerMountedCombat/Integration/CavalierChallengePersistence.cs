@@ -60,6 +60,11 @@ namespace KingmakerMountedCombat.Integration
         [NonSerialized] private long startedTicks;
         [NonSerialized] private long savedTicks;
         [JsonProperty] private string checkpoint;
+        // Who stood in the party's fight when this was written: caster, then target. Only the
+        // archive of that fight can vouch for those two. A Challenge paid before the fight, or on
+        // a foe who has not joined it, has no such archive: the caster's own record in the same
+        // save is its witness, and nobody may have been fighting then who is not in the archive now.
+        [JsonProperty] private string fought;
         [NonSerialized] internal bool WaitingForWorld;
         [NonSerialized] internal TimeSpan? RestoredStart;
 
@@ -69,7 +74,13 @@ namespace KingmakerMountedCombat.Integration
             startedTicks = CavalierChallengeService.MarkClock;
         }
 
-        private string Receipt(long when)
+        private static string Fighting(UnitEntityData caster, UnitEntityData target)
+        {
+            var fight = Game.Instance?.Player?.IsInCombat == true;
+            return (fight && caster?.IsInCombat == true ? "1" : "0") + (fight && target?.IsInCombat == true ? "1" : "0");
+        }
+
+        private string Receipt(long when, string who)
         {
             var caster = Caster;
             var target = Owner?.Unit;
@@ -81,31 +92,35 @@ namespace KingmakerMountedCombat.Integration
                 string.IsNullOrEmpty(game?.Player?.GameId) || string.IsNullOrEmpty(area) ||
                 string.IsNullOrEmpty(caster.UniqueId) || string.IsNullOrEmpty(target.UniqueId) ||
                 startedTicks < 0 || when < startedTicks || when > game.Player.GameTime.Ticks ||
-                !caster.IsInCombat || caster.Descriptor.State.IsDead || !target.IsInCombat || !target.Descriptor.State.IsConscious ||
+                (who != "00" && who != "01" && who != "10" && who != "11") ||
+                who[0] == '1' && !caster.IsInCombat || who[1] == '1' && !target.IsInCombat ||
+                caster.Descriptor.State.IsDead || !target.Descriptor.State.IsConscious ||
                 !caster.IsEnemy(target) || !Buff.Active || !Buff.IsPermanent || Buff.IsSuppressed || removalQueued) return null;
             var code = ability.AssetGuid;
             if (code != CavalierBlueprintIds.Guid("Challenge.Ability") &&
                 code != CavalierBlueprintIds.Guid("Order.Sword.KnightsAbility") &&
-                code != CavalierBlueprintIds.Guid("Order.Flame.ContinueAbility")) return null;
-            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}",
+                (code != CavalierBlueprintIds.Guid("Order.Flame.ContinueAbility") || who != "11")) return null;
+            return string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}",
                 game.Player.GameId, area, caster.UniqueId, target.UniqueId, target.GroupId, target.Blueprint.AssetGuid,
-                code, CastId, startedTicks, when);
+                code, CastId, startedTicks, when, who);
         }
 
         internal string Checkpoint()
         {
             if (!CavalierChallengeService.Enabled || WaitingForWorld || removalQueued ||
                 !ReferenceEquals(CavalierChallengeService.Current.SourceOf(casterId), Buff)) return null;
-            return Receipt(Game.Instance.Player.GameTime.Ticks);
+            return Receipt(Game.Instance.Player.GameTime.Ticks, Fighting(Caster, Owner?.Unit));
         }
 
         public override void PreSave()
         {
             checkpoint = null;
+            fought = null;
             base.PreSave();
             savedTicks = Game.Instance.Player.GameTime.Ticks;
             began = startedTicks.ToString(CultureInfo.InvariantCulture);
             written = savedTicks.ToString(CultureInfo.InvariantCulture);
+            fought = Fighting(Caster, Owner?.Unit);
             checkpoint = Checkpoint();
         }
 
@@ -132,8 +147,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 var caster = Caster;
                 var target = Owner?.Unit;
-                if (savedTicks != ticks || checkpoint == null || checkpoint != Receipt(savedTicks) || !Buff.IsTurnedOn ||
-                    !CavalierChallengeService.Unique(actors, caster) || !CavalierChallengeService.Unique(actors, target) ||
+                if ((ticks != CavalierChallengeService.NoSavedCombat && savedTicks != ticks) || checkpoint == null || checkpoint != Receipt(savedTicks, fought) || !Buff.IsTurnedOn ||
+                    fought[0] == '1' && !CavalierChallengeService.Unique(actors, caster) ||
+                    fought[1] == '1' && !CavalierChallengeService.Unique(actors, target) ||
                     !CavalierChallengeService.Unique(world, caster) || !CavalierChallengeService.Unique(world, target) ||
                     !ReferenceEquals(Buff.Blueprint, CavalierChallengeService.ActiveGraph?.ChallengeMark) ||
                     !target.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b, Buff)) ||
@@ -158,6 +174,13 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (!valid) End(CavalierChallengeLedger.CloseReason.Invalidated);
             }
+        }
+
+        internal void Discard()
+        {
+            if (!WaitingForWorld) return;
+            WaitingForWorld = false;
+            End(CavalierChallengeLedger.CloseReason.Invalidated);
         }
     }
 
@@ -189,18 +212,57 @@ namespace KingmakerMountedCombat.Integration
             return features.Length == 1 ? features[0].Get<CavalierGloriousChain>() : null;
         }
 
-        // A completed load without selected combat cannot authenticate any source.
-        internal static void ResolveLoadedMarks() => ResolveSavedCombat(-1, Array.Empty<UnitEntityData>());
+        // A completed load without selected combat vouches for nobody who was in a fight when it was
+        // written. A mark whose caster and target both stood outside it needs no such witness.
+        internal const long NoSavedCombat = -1;
+        internal static void ResolveLoadedMarks() => ResolveSavedCombat(NoSavedCombat, Array.Empty<UnitEntityData>());
 
+        // Called inside the restoration of the whole mounted world. A fault here costs the loaded
+        // marks, never that restoration.
         internal static void ResolveSavedCombat(long ticks, UnitEntityData[] actors)
         {
             if (!PendingLoad || !Enabled) return;
+            PendingLoad = false;
+            try { ResolveWaiting(ticks, actors); }
+            catch (Exception error)
+            {
+                Report("Discarding every loaded Challenge that is still unresolved: " + error);
+                DiscardWaiting();
+            }
+        }
+
+        // A waiting mark, chain or offer gives nothing: it is in no ledger and is not available. Only its icon is left to remove.
+        private static void DiscardWaiting()
+        {
+            try
+            {
+                foreach (var unit in Units.ToArray())
+                {
+                    try
+                    {
+                        if (unit?.Descriptor?.Buffs == null) continue;
+                        foreach (var buff in unit.Descriptor.Buffs.Enumerable.ToArray())
+                        {
+                            buff.Get<CavalierChallengeMark>()?.Discard();
+                            var chain = buff.Get<CavalierGloriousSpree>();
+                            if (chain?.WaitingForWorld == true) chain.Resolve(null);
+                            var offer = buff.Get<CavalierGloriousOffer>();
+                            if (offer?.WaitingForWorld == true) offer.Resolve(NoSavedCombat, false);
+                        }
+                    }
+                    catch (Exception error) { Report("A loaded Challenge could not be discarded: " + error); }
+                }
+            }
+            catch (Exception error) { Report("The loaded Challenges could not be read: " + error); }
+        }
+
+        private static void ResolveWaiting(long ticks, UnitEntityData[] actors)
+        {
             var world = Units.Where(u => u?.Descriptor?.Buffs != null).ToArray();
             var buffs = world.SelectMany(u => u.Descriptor.Buffs.Enumerable).ToArray();
             var marks = buffs.Select(b => b.Get<CavalierChallengeMark>()).Where(m => m != null).ToArray();
             var chains = buffs.Select(b => b.Get<CavalierGloriousSpree>()).Where(c => c != null).ToArray();
             var offers = buffs.Select(b => b.Get<CavalierGloriousOffer>()).Where(o => o != null).ToArray();
-            PendingLoad = false;
             foreach (var component in marks.Where(m => m.WaitingForWorld))
             {
                 try { component.Resolve(ticks, actors, world, marks, chains); }
@@ -215,7 +277,11 @@ namespace KingmakerMountedCombat.Integration
                 try { offer.Resolve(ticks, alone && Unique(actors, holder) && Unique(world, holder)); }
                 catch (Exception e) { Report("Discarding an invalid loaded Flame offer: " + e); }
             }
-            foreach (var chain in chains.Where(c => c.WaitingForWorld)) chain.Resolve(null);
+            foreach (var chain in chains.Where(c => c.WaitingForWorld))
+            {
+                try { chain.Resolve(null); }
+                catch (Exception e) { Report("Discarding an invalid loaded Flame chain: " + e); }
+            }
         }
     }
 }

@@ -52,6 +52,24 @@ Check-PaidPair { $cold.inventory='b'*64 } $false 'rejects changed loader invento
 Check-PaidPair { $cold.lionManual='other/88' } $false 'rejects crossed Manual'
 Check-PaidPair { $cold.runId='cav08-lion-cold-01' } $false 'rejects control'
 Check-PaidPair { $held['plan/mark-save'] += @{runId='cav08-plan-mark-save-02'; result='PASS'; started=30} } $false 'rejects newer unmatched writer'
+# The pair that paid at peace has its own plan, ids and proofs. Neither pair can stand in for the other.
+function Check-QuietPair($Change, [bool]$Expected, [string]$Name) {
+    $writer = @{runId='cav08-plan-peace-mark-01'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; started=1; ended=10; lionManual='quiet/88'}
+    $writer.shown = @('save','case Q11.mark each rider pays one use for a Challenge before any fight',
+        'case Q11.mark the save at peace keeps both marks, their spent uses and the mounted pair')
+    $cold = @{runId='cav08-peace-cold-01'; result='PASS'; producer=$writer.runId; inventory=$writer.inventory; started=11; lionManual=$writer.lionManual}
+    $held = @{'plan/peace-mark'=@($writer); 'peace/reload'=@($cold)}
+    & $Change
+    Check ((Test-KmcPaidVerdictPair $held -Quiet) -eq $Expected) "Pairing of marks paid at peace $Name"
+}
+Check-QuietPair {} $true 'same campaign, custody and later load'
+Check-QuietPair { $writer.shown = @('save','case Q11.mark each rider pays for a distinct Challenge on the one persistent enemy','case Q02.twenty a mounted level 20 rider saves with the same animal') } $false 'refuses the proofs of the fight'
+Check-QuietPair { $cold.runId='cav08-mark-cold-01' } $false 'refuses the reload of the fight'
+Check-QuietPair { $cold.runId='cav08-peace-cold-02' } $false 'refuses the other writer''s load'
+Check-QuietPair { $cold.runId='cav08-peace-cold-03' } $false 'refuses an unlisted load'
+Check-QuietPair { $writer.result='FAIL' } $false 'refuses a failed writer'
+Check-QuietPair { $cold.lionManual='other/88' } $false 'refuses another Manual'
+Check-QuietPair { $held['plan/mark-save']=$held['plan/peace-mark']; $held['plan/peace-mark']=@() } $false 'refuses the writer under the other plan'
 
 function Check-TransferPair($Change, [bool]$Expected, [string]$Name) {
     $writer = @{runId='cav08-plan-own-save-15'; result='PASS'; producer='cav02-foundation-horse-01'; inventory='a'*64; started=1; ended=10}

@@ -80,6 +80,8 @@ $script:KmcOwnRoutes = [ordered]@{
     'cav08-mark-cold-02' = 'cav08-plan-mark-save-02'
     'cav08-mark-cold-03' = 'cav08-plan-mark-save-03'
     'cav08-mark-cold-04' = 'cav08-plan-mark-save-04'
+    'cav08-peace-cold-01' = 'cav08-plan-peace-mark-01'
+    'cav08-peace-cold-02' = 'cav08-plan-peace-mark-02'
     'cav08-lion-cold-08' = 'cav08-plan-lion-keep-08'
     'cav08-lion-cold-09' = 'cav08-plan-lion-keep-09'
     'cav08-lion-cold-10' = 'cav08-plan-lion-keep-10'
@@ -99,8 +101,10 @@ function Get-KmcCavalierPassage([string]$RunId) {
     if ($RunId -cnotin $script:KmcOwnRoutes.Keys) { return }
     if ($RunId.StartsWith('cav08-transfer-cold-', [StringComparison]::Ordinal)) { return 'transfer' }
 }
-function Test-KmcMarkWriter([string]$RunId) { return $RunId -clike 'cav08-plan-mark-save-*' -and $RunId -cin $script:KmcOwnRoutes.Values }
-function Test-KmcMarkReload([string]$RunId) { return $RunId -clike 'cav08-mark-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
+function Test-KmcMarkWriter([string]$RunId) { return ($RunId -clike 'cav08-plan-mark-save-*' -or $RunId -clike 'cav08-plan-peace-mark-*') -and $RunId -cin $script:KmcOwnRoutes.Values }
+function Test-KmcMarkReload([string]$RunId) { return ($RunId -clike 'cav08-mark-cold-*' -or $RunId -clike 'cav08-peace-cold-*') -and $RunId -cin $script:KmcOwnRoutes.Keys }
+# Of the two, the pair that pays, saves and loads at peace. Its fight starts after the load.
+function Test-KmcQuietMark([string]$RunId) { return ($RunId -clike 'cav08-plan-peace-mark-*' -and (Test-KmcMarkWriter $RunId)) -or ($RunId -clike 'cav08-peace-cold-*' -and (Test-KmcMarkReload $RunId)) }
 function Test-KmcLionReload([string]$RunId) { return $RunId -clike 'cav08-lion-cold-*' -and $RunId -cin $script:KmcOwnRoutes.Keys }
 
 # Cold Lion commands, the paid-mark expiry stimulus and the Q11 area transfer need a live launch phase.

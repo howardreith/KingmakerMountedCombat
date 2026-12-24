@@ -96,7 +96,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // The exact run IDs stand in the reviewed manifest beside the plan; this pattern only bounds their shape.
         public const string CavalierPlanScenario = "cavalier-plan";
         internal static bool IsPlanRun(string run) => OwnWriter(run) ||
-            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" ||
+            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" || run == "cav08-plan-marks-l12-10" ||
             run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" || run == "cav08-plan-lion-share-07" ||
             run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";
@@ -123,7 +123,9 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent ||
             run == DonorMinimal || run == DonorPresent || run == R5LionMinimal || run == R5LionPresent || run == R5LionMinimalRetry || run == R5LionPresentRetry;
         internal static bool LoadsLion(string run) => KeepsLion(OwnProducer(run));
-        internal static bool MarkWriter(string run) => run == "cav08-plan-mark-save-01" || run == "cav08-plan-mark-save-02" || run == "cav08-plan-mark-save-03" || run == "cav08-plan-mark-save-04";
+        internal static bool MarkWriter(string run) => run == "cav08-plan-mark-save-01" || run == "cav08-plan-mark-save-02" || run == "cav08-plan-mark-save-03" || run == "cav08-plan-mark-save-04" || QuietMark(run);
+        // The same two paid Challenges, but paid, saved and loaded at peace; the fight starts only after the load.
+        internal static bool QuietMark(string run) => run == "cav08-plan-peace-mark-01" || run == "cav08-plan-peace-mark-02";
         internal static bool LoadsMark(string run) => MarkWriter(OwnProducer(run));
         internal static string Passage(string run)
         {
@@ -155,6 +157,8 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-mark-cold-02" ? "cav08-plan-mark-save-02" :
             run == "cav08-mark-cold-03" ? "cav08-plan-mark-save-03" :
             run == "cav08-mark-cold-04" ? "cav08-plan-mark-save-04" :
+            run == "cav08-peace-cold-01" ? "cav08-plan-peace-mark-01" :
+            run == "cav08-peace-cold-02" ? "cav08-plan-peace-mark-02" :
             run == "cav08-own-cold-27" || run == "cav08-own-cold-28" ? R5Minimal :
             run == "cav08-own-cold-29" || run == "cav08-own-cold-30" ? R5Present :
             run == "cav08-lion-cold-08" ? R5LionMinimal : run == "cav08-lion-cold-09" ? R5LionPresent :

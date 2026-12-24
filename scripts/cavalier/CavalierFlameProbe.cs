@@ -809,6 +809,7 @@ public static partial class CavalierChassisProbe
         area.AssetGuid = new string('c', 32);
         FlameField(loader, "CurrentlyLoadedArea", area); FlameField(flameGame, "m_SceneLoader", loader);
         flameGame.Player.GameId = "cavalier-paid-probe";
+        PartyFights(true);
         flameNatives.HorseUnit.AssetGuid = new string('d', 32);
         persistLibrary.Add(flameNatives.HorseUnit.AssetGuid, flameNatives.HorseUnit);
         // This actor slice has no ability collection. Suppress the engine's
@@ -924,15 +925,117 @@ public static partial class CavalierChassisProbe
             Check((int)Get(ledger, "Count") == 0 && FlameBuff(invalid.Foe, flameMark) == null && FlameArmor(invalid.Rider, invalid.Near) == 0,
                 "Q11.mark no transfer or stale bonus on " + fault.Key);
         }
+        QuietMarkPersistence();
     }
+    // A Challenge paid before the fight, or by or on somebody who has not joined it. Nobody who
+    // was fighting when the save was written may come back without the archive of that fight.
+    static void QuietMarkPersistence()
+    {
+        var ledger = Get(flameService, "Ledger");
+        Func<string, FlameScene> scene = standing =>
+        {
+            var s = FlameStart();
+            PartyFights(standing != "peace" && standing != "strangers");
+            Stands(s.Rider, standing == "caster" || standing == "both");
+            Stands(s.Foe, standing == "target" || standing == "both" || standing == "strangers");
+            return s;
+        };
+        Action<FlameScene, bool, Action<FlameScene>> load = (s, archive, change) =>
+        {
+            noArchive = !archive;
+            try { ColdMark(s, change); }
+            finally { noArchive = false; savedOffset = 0; excludeActor = null; }
+        };
+        Func<FlameScene, bool> lives = s => (int)Get(ledger, "Count") == 1 && FlameBuff(s.Foe, flameMark) != null &&
+            ReferenceEquals(FlameBuff(s.Foe, flameMark), InvokeOn(ledger, "SourceOf", s.Rider.UniqueId)) &&
+            FlameStrikeBonus(s.Rider, s.Foe) == 5 && FlameStrikeBonus(s.Rider, s.Near) == 0 &&
+            Invoke(flameService, "MayChallenge", s.Rider, s.Near, flameMark).ToString() == "MarkAlreadyActive";
+        Func<FlameScene, bool> gone = s => (int)Get(ledger, "Count") == 0 && FlameBuff(s.Foe, flameMark) == null &&
+            FlameStrikeBonus(s.Rider, s.Foe) == 0;
+        try
+        {
+            var quiet = scene("peace");
+            var started = flameGame.Player.GameTime;
+            FlameClock(41.5);
+            load(quiet, false, null);
+            Check(lives(quiet) && started == (TimeSpan)Get(FlamePart(quiet.Foe, flameMark), "RestoredStart"),
+                "Q11.mark a Challenge paid before the fight survives an ordinary save with its first start time");
+            load(quiet, false, null);
+            Check(lives(quiet) && started == (TimeSpan)Get(FlamePart(quiet.Foe, flameMark), "RestoredStart"), "Q11.mark and a second save and load of it");
+            PartyFights(true); Stands(quiet.Rider, true); Stands(quiet.Foe, true);
+            EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(true));
+            bool fights = lives(quiet);
+            load(quiet, true, null);
+            Check(fights && lives(quiet), "Q11.mark it goes on in the fight that follows and through a save in that fight");
+            EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false)); FlameTime(0);
+            Check(gone(quiet), "Q11.mark and ends with that fight");
+            foreach (var standing in new[] { "peace", "target", "caster" })
+            {
+                var apart = scene(standing); load(apart, true, null);
+                Check(lives(apart), "Q11.mark in a running fight joined by " + (standing == "peace" ? "neither of the two" : "the " + standing + " alone") + ", the mark survives with its archive");
+                if (standing == "peace") continue;
+                apart = scene(standing); load(apart, false, null);
+                Check(gone(apart), "Q11.mark with the " + standing + " in a fight, no mark without the archive of that fight");
+                apart = scene(standing); load(apart, true, s => excludeActor = standing == "target" ? s.Foe : s.Rider);
+                Check(gone(apart), "Q11.mark the archive must hold the " + standing + " who was fighting");
+            }
+            var strangers = scene("strangers"); load(strangers, false, null);
+            Check(lives(strangers), "Q11.mark a foe who fights somebody else while the party is at peace needs no archive");
+            var both = scene("both"); load(both, false, null);
+            Check(gone(both), "Q11.mark a mark of two fighters is not restored without the archive");
+            foreach (var fault in new Dictionary<string, Action<FlameScene>> {
+                { "unknown original cast", s => FlameField(FlamePart(s.Foe, flameMark), "CastId", Guid.NewGuid().ToString("N")) },
+                { "different campaign", s => flameGame.Player.GameId = Guid.NewGuid().ToString("N") },
+                { "missing receipt", s => FlameField(FlamePart(s.Foe, flameMark), "checkpoint", null) },
+                { "missing combat record", s => FlameField(FlamePart(s.Foe, flameMark), "fought", null) },
+                { "changed combat record", s => FlameField(FlamePart(s.Foe, flameMark), "fought", "11") },
+                { "malformed combat record", s => FlameField(FlamePart(s.Foe, flameMark), "fought", "0") },
+                { "missing caster", s => flameGame.State.Units.All.Remove(s.Rider) },
+                { "queued expiry", s => FlameBuff(s.Foe, flameMark).RemoveAfterDelay() },
+                { "timer restart", s => FlameField(FlamePart(s.Foe, flameMark), "startedTicks", 0L) }
+            })
+            {
+                var invalid = scene("peace"); load(invalid, false, fault.Value);
+                if (!flameGame.State.Units.All.Contains(invalid.Rider)) flameGame.State.Units.All.Add(invalid.Rider);
+                Check(gone(invalid), "Q11.mark no quiet mark on " + fault.Key);
+            }
+            var late = scene("peace"); load(late, true, s => savedOffset = 1);
+            Check(gone(late), "Q11.mark no quiet mark beside the archive of another moment");
+            var dressed = scene("both"); load(dressed, false, s => { FlameField(FlamePart(s.Foe, flameMark), "fought", "00"); Stands(s.Rider, false); Stands(s.Foe, false); });
+            Check(gone(dressed), "Q11.mark a mark from a fight cannot be passed off as a quiet one");
+            var chain = FlameChain(1); PartyFights(false); Stands(chain.Rider, false); Stands(chain.Foe, false); load(chain, false, null);
+            Check(gone(chain) && FlameBuff(chain.Rider, flameSpree) == null, "Q11.mark a Flame continuation exists in a fight only");
+
+            // A fault of the resolver costs the marks and reaches nobody else.
+            var read = flameService.GetField("readUnits", F);
+            var units = read.GetValue(null);
+            var broken = scene("both");
+            int reads = 0;
+            Func<IEnumerable<UnitEntityData>> failing = () => { if (reads++ == 0) throw new InvalidOperationException("probe"); return ((Func<IEnumerable<UnitEntityData>>)units)(); };
+            bool escaped = false;
+            try { load(broken, true, s => read.SetValue(null, failing)); }
+            catch (Exception) { escaped = true; }
+            finally { read.SetValue(null, units); }
+            FlameTime(0);
+            Check(flameFaults.RemoveAll(fault => fault.StartsWith("REPORTED Discarding every loaded Challenge that is still unresolved: System.InvalidOperationException: probe", StringComparison.Ordinal)) == 1, "Q11.mark and that fault is reported once");
+            Check(!escaped && reads == 2 && gone(broken) && !(bool)Get(flameService, "PendingLoad"), "Q11.mark a fault while the loaded marks are read discards them and does not reach the restoration of the world");
+        }
+        finally { PartyFights(true); }
+    }
+
     static List<string> markClosures;
     static bool stripMark;
     static bool suppressMissingMark;
     static long savedOffset;
     static UnitEntityData excludeActor;
 
+    static bool noArchive;
+    static void PartyFights(bool fighting) { FlameField(flameGame.Player, "<IsInCombat>k__BackingField", fighting); }
+    static void Stands(UnitEntityData unit, bool fighting) { FlameField(unit.CombatState, "m_InCombat", fighting); }
+
     static void RebindCombatSlice()
     {
+        if (noArchive) { Invoke(flameService, "ResolveLoadedMarks"); return; }
         var actors = flameGame.State.Units.All.Where(u => u != excludeActor && u.IsInCombat).ToArray();
         Invoke(flameService, "ResolveSavedCombat", flameGame.Player.GameTime.Ticks + savedOffset, actors);
     }

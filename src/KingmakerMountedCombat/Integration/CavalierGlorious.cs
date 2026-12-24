@@ -255,7 +255,7 @@ namespace KingmakerMountedCombat.Integration
 
         public void HandleBuffDidRemoved(Buff buff)
         {
-            if (ReferenceEquals(buff.Blueprint, Mark) && Owner.Buffs.GetBuff(Spree)?.Get<CavalierGloriousSpree>().CountFor(buff) > 0) Owner.Buffs.GetBuff(Spree).Remove();
+            if (ReferenceEquals(buff.Blueprint, Mark) && Owner.Buffs.GetBuff(Spree)?.Get<CavalierGloriousSpree>()?.CountFor(buff) > 0) Owner.Buffs.GetBuff(Spree).Remove();
         }
 
         public void HandlePartyCombatStateChanged(bool inCombat) { if (!inCombat) Clear(); }

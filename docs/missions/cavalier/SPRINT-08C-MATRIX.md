@@ -1,6 +1,6 @@
 # Sprint 08C · What must have been seen
 
-The 150 points include 138 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. Each row starts with the charter's wording. The ledger names any missing evidence. A mapped assertion earns credit only from a qualified observation on the candidate.
+The 151 points include 139 for the charter's matrix and 12 for its class and order combinations. The 51 negative controls are included in those totals. Each row starts with the charter's wording. The ledger names any missing evidence. A mapped assertion earns credit only from a qualified observation on the candidate.
 
 A point needs a passing route with **every** named assertion. A failed alternative takes precedence over a pass. `case ...` is a case of that plan. `identity`, `hires`, `steps`
 and `arithmetic` are what a plan's reader asserts of every plan. Where a scenario's reader names no assertions, the names are observations, and the last section says which values of the record they
@@ -24,7 +24,7 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q01.hire**: the other one recruited in the same campaign through the game's own hiring.
   - step M1: the other one hired
 - **Q01.window**: the native level-up window of a hire lists the class once and takes it.
-  - `cavalier-public-create`: the class rows of the native window
+  - `cavalier-public-cold`: the class rows of the native window, opened for the loaded human's next level on the full mod list. It must open on its rows by itself. A blank window or a click on the Class tab is not shown.
 - **Q01.petscreen** (negative control): on the animal's own level-up screen the Cavalier cannot be chosen.
   - step M1: the animal cannot take the Cavalier
 - **Q01.switch** (Gendarme Paw): the order changed and changed back in the preview, every state whole, then committed.
@@ -350,6 +350,8 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
   - `cavalier-own-cold`, after plan `own-save` has passed with all its cases: persistence; ends
 - **Q11.mark**: a pending mark restored; or the game's refusal to save kept, with the nearest legal save and the serializer tested apart.
   - **Pending.** The mark/reload assertion `restored paid sources` follows mark-save through a fresh process. Check two distinct paid sources on one durable foe, remaining uses, native damage and AC terms, replacement refusal and exactly one closure each. If the game refuses the write, preserve its reason and the nearest legal save alongside the separate serializer results.
+- **Q11.peace**: a Challenge paid before any fight comes back with its use still spent, goes into the fight that follows and ends with it.
+  - **Pending.** The peace/reload assertion `marks paid at peace` follows peace-mark through a fresh process. Both marks, both spent uses and the mounted pair are there after the load while nobody fights. The fight then starts by the game itself, both marks are still bound in it, and each ends once when the foe falls.
 - **Q11.respec**: two Cavaliers retrained by the game leave nothing of the class behind.
   - `cavalier-removal`: both retrained
 - **Q11.bench**: a Cavalier and his animal left behind and taken back.
@@ -392,7 +394,7 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
 - **Q12.gun**: the Gunslinger's class and the Cavalier once each in one list.
   - `cavalier-public-create`: the Gunslinger beside him
 - **Q12.order**: the one load order the mod manager gives the installed partners.
-  - `cavalier-public-create`: the installed load order. The manager sorts the mods by their declared requirements and gives one order for one installation. The run must record Call of the Wild, Gunslinger, this mod and Proper Flanking 2 in that order, each active once in its known build. Another installation can have another order; this point does not speak for it.
+  - `cavalier-public-create`: the installed load order. The manager sorts the mods by their declared requirements and gives one order for one installation. The run must record Call of the Wild, Gunslinger, this mod and Proper Flanking 2 in that order, each active once in its known build. Another installation can have another order; this point does not speak for it. The charter asks for the applicable load orders; the owner approved this narrower wording on 23 December 2026.
 - **Q12.mounted** (negative control): an ordinary mounted pair on the candidate.
   - `cavalier-strike-ranger`: an ordinary rider
 - **Q12.unmounted** (negative control): an ordinary fighter on foot on the candidate.
@@ -480,7 +482,7 @@ Each is a value of the run's game record, read only after the candidate's own re
 
 - `cavalier-public-create`, **the human Sword**: `cavalierIsolatedCreate.public.sword.created.race` is `Human`; `cavalierIsolatedCreate.public.sword.created.classes` is `["CavalierClass:1"]`; `cavalierIsolatedCreate.public.sword.created.orders` is `["Sword"]`; `cavalierIsolatedCreate.public.sword.created.bonds` is `["Horse"]`; `cavalierIsolatedCreate.public.sword.created.ownedPets` is `1`
 - `cavalier-public-create`, **the halfling Gendarme of the Paw**: `cavalierIsolatedCreate.public.paw.created.race` is `Halfling`; `cavalierIsolatedCreate.public.paw.created.classes` is `["CavalierClass:1/CavalierGendarmeArchetype"]`; `cavalierIsolatedCreate.public.paw.created.orders` is `["Paw"]`; `cavalierIsolatedCreate.public.paw.created.bonds` is `["RidingDog"]`; `cavalierIsolatedCreate.public.paw.created.ownedPets` is `1`
-- `cavalier-public-create`, **the class rows of the native window**: `cavalierIsolatedCreate.public` is `proved` read by `Get-KmcPublicRows`
+- `cavalier-public-cold`, **the class rows of the native window**: `cavalierIsolatedCold.public` is `proved` read by `Get-KmcPublicColdRows`
 - `cavalier-public-create`, **the order changed and changed back**: `cavalierIsolatedCreate.public.paw.switch` has this many rows: `3`; `cavalierIsolatedCreate.public.paw.switch[0].orders` is `["Paw"]`; `cavalierIsolatedCreate.public.paw.switch[1].orders` is `["Sword"]`; `cavalierIsolatedCreate.public.paw.switch[2].orders` is `["Paw"]`; `cavalierIsolatedCreate.public.paw.switch[2].complete` is `true`
 - `cavalier-public-create`, **the human refused the Paw with a reason**: `cavalierIsolatedCreate.public.sword.ladder[order=Paw].can` is `false`; `cavalierIsolatedCreate.public.sword.ladder[order=Paw].reason` matches `\S`
 - `cavalier-public-create`, **the Gunslinger beside him**: `cavalierIsolatedCreate.public.mods` holds `KingmakerGunslinger`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `abca4797366d4df0831a418eee39069a`; `cavalierIsolatedCreate.public.classesOffered` holds exactly once `a6e90935699aeabbd4a3f3b15fe9f5f0`

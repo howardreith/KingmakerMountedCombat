@@ -2,7 +2,7 @@
 # vocabulary, admission, and the generic reader every plan's own assertions run on. The engine judges nothing; this file does.
 . (Join-Path $PSScriptRoot 'OrdinaryAttackFoundation.ps1')
 $script:KmcPlanRoot = Join-Path $PSScriptRoot 'cavalier-plans'
-$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)0[89])$'
+$script:KmcPlanRunPattern = '^cav0[4-8]-plan-([a-z0-9]+(?:-[a-z0-9]+)*)-(?:0[1-4]|(?<=^cav08-plan-own-save-)(?:05|1[0-7])|(?<=^cav08-plan-lion-keep-)(?:0[5-9]|1[01])|(?<=^cav08-plan-(?:marks-l12|lion-share)-)0[5-7]|(?<=^cav08-plan-marks-l12-)(?:0[89]|10))$'
 $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*)$'
 $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
@@ -189,8 +189,9 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
                 if ($live.Count -ge 2) { Fail "$where would be a third hostile." }
                 # The hostile that goes into a save appears alone, under the guard that keeps the peace, and nobody fights beside it.
-                if ($Plan.name -ceq 'mark-save') {
-                    if ($turns -or $live.Count -or $null -ne $step.PSObject.Properties['peace'] -or $step.as -cne 't-kept' -or $step.target -cne 'kept' -or
+                if ($Plan.name -cin 'mark-save','peace-mark') {
+                    $quiet = $Plan.name -ceq 'peace-mark'; $peace = Get-KmcPlanField $step 'peace'
+                    if ($turns -or $live.Count -or $(if ($quiet) { $peace -isnot [bool] -or !$peace } else { $null -ne $step.PSObject.Properties['peace'] }) -or $step.as -cne 't-kept' -or $step.target -cne 'kept' -or
                         (@(Get-KmcPlanNames $Plan.targets.kept) -join ',') -cne 'blueprint' -or $Plan.targets.kept.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9') { Fail "$where needs the one persistent encounter." }
                     $kept = [string]$step.as
                 } elseif (Get-KmcPlanField $step 'peace') { if ($turns -or $live.Count) { Fail "$where needs real time and no other hostile." }; $kept = [string]$step.as } elseif ($kept) { Fail "$where breaks the peace of $kept." }

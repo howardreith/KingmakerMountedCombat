@@ -748,8 +748,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var spec = (JObject)planDocument["targets"][(string)step["target"]];
             var first = fixtureTargets?.Target == null;
             if (!first && challengeBystander?.Target != null) throw new InvalidOperationException("Two hostiles are already present");
-            var fight = RuntimeRequest.MarkWriter(request.RunId);
-            if (fight && (step["peace"] != null || (string)step["target"] != "kept" || (string)step["as"] != "t-kept" ||
+            var quiet = RuntimeRequest.QuietMark(request.RunId);
+            var marked = RuntimeRequest.MarkWriter(request.RunId);
+            var fight = marked && !quiet;
+            if (marked && ((quiet ? (bool?)step["peace"] != true : step["peace"] != null) || (string)step["target"] != "kept" || (string)step["as"] != "t-kept" ||
                 spec.Count != 1 || (string)spec["blueprint"] != MarkFoe || planKept != null || partyPeaceHeld))
                 throw new InvalidOperationException("Only the declared persistent encounter can enter this save");
             var kept = fight || (bool?)step["peace"] == true;

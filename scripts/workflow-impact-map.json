@@ -798,6 +798,9 @@
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
+        "Test-CavalierPlanTraceBinding.ps1",
+        "Test-CavalierBondAfter.ps1",
+        "Test-CavalierPartnerCover.ps1",
         "Test-CavalierIsolatedCreate.ps1",
         "Test-CavalierPublicationScenario.ps1",
         "Test-CavalierPublicationProfileProtection.ps1",
@@ -816,7 +819,7 @@
       "safetyChecks": [
         "only a plan listed by name, hash and run in the reviewed manifest is admitted, by the launcher, the request readers and the engine",
         "every injected position, stat, fact, item and die is marked in the record; a native order never is",
-        "no plan but own-save writes a save (family cavalier-own); the dice patch, the turn-based preference, the AI flags and the selection return on every path"
+        "no plan but own-save, lion-keep, mark-save and peace-mark writes a save (family cavalier-own); the dice patch, the turn-based preference, the AI flags and the selection return on every path"
       ]
     },
     {
@@ -840,6 +843,11 @@
         "scripts/runtime/CavalierStrikeAttempts.ps1",
         "scripts/runtime/cavalier-plans/own-save.json",
         "scripts/runtime/cavalier-plans/own-save.assert.ps1",
+        "scripts/runtime/cavalier-plans/mark-save.json",
+        "scripts/runtime/cavalier-plans/mark-save.assert.ps1",
+        "scripts/runtime/cavalier-plans/peace-mark.json",
+        "scripts/runtime/cavalier-plans/peace-mark.assert.ps1",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPaidMarks.cs",
         "scripts/cavalier/CavalierOwnWorld.cs",
         "scripts/cavalier/CavalierOwnProbe.cs",
         "scripts/Test-CavalierOwn.ps1"
@@ -848,6 +856,7 @@
         "Test-CavalierOwn.ps1",
         "Test-CavalierPassage.ps1",
         "Test-CavalierPaidMarks.ps1",
+        "Test-CavalierOwnProfile.ps1",
         "Test-CavalierPlan.ps1",
         "Test-CavalierPartyReader.ps1",
         "Test-CavalierChallengeFixture.ps1",

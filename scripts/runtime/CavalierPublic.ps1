@@ -431,10 +431,6 @@ function Assert-KmcPublicWindow($Rows, [string]$Name, [string]$Actor) {
     Assert-KmcPublic ($visible -is [array] -and !@($visible | Where-Object { $_ -isnot [string] -or $_ -cnotin $state.candidates.level }).Count) "$Name has a row outside the level-up selector"
     if ($Name -ceq 'opened') { return }
     Assert-KmcPublic ($state.shown -and !$state.hidden -and !$state.warmup -and !$state.inSetup -and $state.unlocked) "$Name is hidden, setting up or locked"
-    if ($Name -ceq 'tabClick') {
-        Assert-KmcPublic ($state.tab -and $null -eq $phase) 'the Class tab was unavailable or a phase was already active'
-        return
-    }
     $wanted = [int]($Name -cne 'redrawn')
     Assert-KmcPublic ($phase -ceq 'Class' -and @($visible | Where-Object { $_ -ceq $KmcPublicFighter }).Count -eq 1 -and
         @($visible | Where-Object { $_ -ceq $KmcPublicCavalier }).Count -eq $wanted) "$Name lacks the expected visible Fighter and Cavalier counts in Class"
@@ -451,22 +447,24 @@ function Assert-KmcPublicWindowFrames($Frames, [int]$Count, [long]$Previous, [st
 
 # A saved campaign does not prove that the native window worked. Conversely a
 # failed observation after saving cannot invalidate otherwise valid creation.
-function Get-KmcPublicRows($Public) {
+# PUB and BASE look at the saved human, PUB-COLD at the same one after the load.
+function Get-KmcPublicColdRows($Public) { return Get-KmcPublicRows $Public 'sword.loaded.id' }
+function Get-KmcPublicRows($Public, [string]$At = 'saved.sword.id') {
     try {
         $rows = Read-KmcPublic $Public 'classRows'
         if ($null -ne $rows.PSObject.Properties['problem']) { return 'not shown: ' + [string]$rows.problem }
         if ($null -ne $rows.PSObject.Properties['stillOpen']) { return 'not shown: the window remained open' }
-        $actor = Read-KmcPublic $Public 'saved.sword.id'
+        $actor = Read-KmcPublic $Public $At
         Assert-KmcPublic ($actor -is [string] -and ![string]::IsNullOrWhiteSpace($actor)) 'the saved Sword has no identity'
         $fighter = $KmcPublicFighter; $cavalier = $KmcPublicCavalier
         Assert-KmcPublic ($rows.fighter -is [string] -and $rows.fighter -ceq $fighter -and
             $rows.cavalier -is [string] -and $rows.cavalier -ceq $cavalier) 'the window identifies different classes'
+        # The window worked by itself: nothing was wrong with it before, and nobody clicked a page of it open.
+        Assert-KmcPublic ($null -eq $rows.PSObject.Properties['tabClick']) 'the Class page needed a click of the run'
+        Read-KmcPublicFlag $rows 'before.inSetup' $false
+        $previous = Assert-KmcPublicWindowFrames (,(Read-KmcPublic $rows 'before.frame')) 1 -1 'the idle window'
         Assert-KmcPublicWindow $rows 'opened' $actor
-        $previous = Assert-KmcPublicWindowFrames (,$rows.opened.frame) 1 -1 'opening'
-        if ($null -ne $rows.PSObject.Properties['tabClick']) {
-            Assert-KmcPublicWindow $rows 'tabClick' $actor
-            $previous = Assert-KmcPublicWindowFrames (,$rows.tabClick.frame) 1 ($previous + 5) 'native tab'
-        }
+        $previous = Assert-KmcPublicWindowFrames (,$rows.opened.frame) 1 ($previous - 1) 'opening'
         $previous = Assert-KmcPublicWindowFrames $rows.readyFrames 6 $previous 'Class'
         Assert-KmcPublicWindow $rows 'last' $actor
         Read-KmcPublicNumber $rows 'last.frame' $previous
@@ -903,7 +901,7 @@ function Assert-KmcPublicGame($Request, $Game, $Producer) {
     }
     if ($create) { Assert-KmcPublicCreated $Request $holder } else { Read-KmcPublicNumber $holder 'stage' 7; Assert-KmcPublicLoaded $Request $holder $Producer }
     Assert-KmcPublicControls $Request $Game $holder
-    $rows = if ($create) { Get-KmcPublicRows $holder.public } else { '' }
+    $rows = if ($create) { Get-KmcPublicRows $holder.public } elseif ([string]$Request.scenario -ceq 'cavalier-public-cold') { Get-KmcPublicColdRows $holder.public } else { '' }
     # Back in ordinary play. Only the level-up window of PUB and BASE may still stand open, shown with the level of the human in it, and then its rows are not proved.
     $mode = Read-KmcPublic $Game 'currentGameMode'; $open = if ($create) { $holder.public.classRows.PSObject.Properties['stillOpen'] } else { $null }
     $own = $null -ne $open -and $open.Value -is [Management.Automation.PSCustomObject] -and

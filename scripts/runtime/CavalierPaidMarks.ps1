@@ -11,18 +11,20 @@ function Assert-KmcPaidFields($Row, [string[]]$Names, [string]$Type) {
     }
 }
 
-function Assert-KmcPaidState($S, $Manual, [string]$Producer, [string]$Foe, [switch]$Loaded, [switch]$Ended) {
+function Assert-KmcPaidState($S, $Manual, [string]$Producer, [string]$Foe, [switch]$Loaded, [switch]$Ended, [switch]$Quiet) {
     Assert-KmcPaidFields $S @('inCombat','peaceful','alive','inFight') bool
     Assert-KmcPaidFields $S @('campaign','area','hostile','blueprint','group','faction') id
     Assert-KmcPaidFields $S @('rawMarks','markCount','frame') int
+    # Quiet: the Challenges stand, and nobody fights yet.
     $active = !$Ended
+    $fight = $active -and !$Quiet
     $marks = 2 * [int]$active
     $clock = Get-KmcOwnNumber $S.gameSeconds 'paid encounter clock'
     if ($S.frame -le 0 -or $clock -le 0 -or [double]::IsNaN($clock) -or [double]::IsInfinity($clock) -or
         $S.campaign -cne $Manual.gameId -or $S.area -cne $Manual.area -or $S.hostile -cne $Foe -or
         $S.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9' -or $S.group -cne ("KMC.RuntimeHostile." + $Producer) -or
-        $S.faction -cnotmatch '^[a-f0-9]{32}\z' -or $S.peaceful -or $S.inCombat -ne $active -or
-        $S.alive -ne $active -or $S.inFight -ne $active -or $S.markCount -ne $marks -or $S.rawMarks -ne $marks -or
+        $S.faction -cnotmatch '^[a-f0-9]{32}\z' -or $S.peaceful -ne [bool]$Quiet -or $S.inCombat -ne $fight -or
+        $S.alive -ne $active -or $S.inFight -ne $fight -or $S.markCount -ne $marks -or $S.rawMarks -ne $marks -or
         $S.holders -isnot [array] -or $S.holders.Count -ne 2 -or $S.units -isnot [array]) { throw 'Paid encounter or fight identity changed.' }
     $ids = @($Foe)
     foreach ($i in 0,1) {
@@ -40,7 +42,7 @@ function Assert-KmcPaidState($S, $Manual, [string]$Producer, [string]$Foe, [swit
             (Get-KmcOwnUnit $S $h.id 'caster').pet -cne $h.pet -or (Get-KmcOwnUnit $S $h.pet 'animal').master -cne $h.id -or
             !$h.pool.feature -or $h.pool.featureCount -ne 1 -or $h.pool.abilities -ne 1 -or
             $h.pool.resourceMax -ne $maximum -or $h.pool.resourceLeft -ne $maximum - 1 -or
-            $h.pool.marks -ne $marks -or $h.combat -ne $active -or $h.bound -ne $active) { throw 'Wrong paid Challenge, animal or uses.' }
+            $h.pool.marks -ne $marks -or $h.combat -ne $fight -or $h.bound -ne $active) { throw 'Wrong paid Challenge, animal or uses.' }
         if ($active) {
             Assert-KmcPaidFields $h @('source','ability','cast','refusal') id
             Assert-KmcPaidFields $h @('continuation') int
@@ -75,7 +77,7 @@ function Assert-KmcSamePaid($A,$B,[switch]$Ended) {
     }
 }
 
-function Assert-KmcPaidCommand($Run, [string]$Step, [string]$Who) {
+function Assert-KmcPaidCommand($Run, [string]$Step, [string]$Who, [switch]$Quiet) {
     $ability = 'CavalierChallengeAbility:baafaf605cf7ae6d09d4f054690406c5'
     $mark = 'CavalierChallengeBuff:70ed298ac35cf7ea1aab9a0f9a3d4816'
     $r = (Get-KmcPlanRow $Run $Step).result
@@ -101,9 +103,13 @@ function Assert-KmcPaidCommand($Run, [string]$Step, [string]$Who) {
             ($c.phase -cne 'start' -and $c.result -cne 'Success')) { throw "$Step crossed or free paid command." }
     }
     $act = $commands[1]
-    if ($act.paid -isnot [array] -or $act.paid.Count -ne 3 -or
-        (Get-KmcOwnNumber $act.paid[2] 'Swift debit') -le 0) { throw "$Step missing Swift debit." }
-    Assert-KmcPlanCost $Run $Step $Who 2
+    # The game charges actions only to a unit in a fight. At peace the use alone is paid.
+    if ($act.paid -isnot [array] -or $act.paid.Count -ne 3) { throw "$Step missing Swift debit." }
+    if ($Quiet) { foreach ($x in $act.paid) { if ((Get-KmcOwnNumber $x 'action at peace') -ne 0) { throw "$Step paid an action at peace." } } }
+    else {
+        if ((Get-KmcOwnNumber $act.paid[2] 'Swift debit') -le 0) { throw "$Step missing Swift debit." }
+        Assert-KmcPlanCost $Run $Step $Who 2
+    }
     $added = @(Get-KmcPlanEvents $Run $Step 'buff+' | Where-Object { $_.buff -clike 'CavalierChallengeBuff:*' })
     if ($added.Count -ne 1 -or $added[0].buff -cne $mark -or $added[0].caster -cne $Who -or
         $added[0].unit -cne 't-kept' -or $added[0].source -cne $ability -or $null -ne $added[0].seconds -or
@@ -111,35 +117,45 @@ function Assert-KmcPaidCommand($Run, [string]$Step, [string]$Who) {
 }
 
 function Assert-KmcPaidWriter($Request, $Fixture, $Plan, $Run, $Result) {
-    if ($Request.scenario -cne 'cavalier-plan' -or !(Test-KmcMarkWriter $Request.runId) -or $Run.plan.name -cne 'mark-save' -or
-        $null -ne $Plan.PSObject.Properties['peace'] -or $Result.permission -isnot [bool] -or !$Result.permission -or
+    $quiet = Test-KmcQuietMark $Request.runId
+    if ($Request.scenario -cne 'cavalier-plan' -or !(Test-KmcMarkWriter $Request.runId) -or $Run.plan.name -cne $(if ($quiet) { 'peace-mark' } else { 'mark-save' }) -or
+        ($null -ne $Plan.PSObject.Properties['peace']) -ne $quiet -or $Result.permission -isnot [bool] -or !$Result.permission -or
         $Fixture.foe.id -cne $Run.units.'t-kept'.id -or $Fixture.foe.blueprint -cne $Result.atSave.blueprint) { throw 'No admitted paid encounter writer.' }
     foreach ($s in $Result.atSave,$Result.committed) {
-        Assert-KmcPaidState $s $Request.cavalierCold.manual $Request.runId $Fixture.foe.id
+        Assert-KmcPaidState $s $Request.cavalierCold.manual $Request.runId $Fixture.foe.id -Quiet:$quiet
         if ($s.holders[0].id -cne $Run.units.rider.id -or $s.holders[1].id -cne $Run.units.second.id -or
             $s.holders[0].pet -cne $Run.units.riderMount.id -or $s.holders[1].pet -cne $Run.units.secondMount.id) { throw 'The paid plan used other actors.' }
     }
     Assert-KmcSamePaid $Result.atSave $Result.committed
+    if ($quiet) { Assert-KmcPartyPeace $Plan.peace }
 }
 
 function Assert-KmcPaidCold($Request, $Cold) {
-    $c = $Request.cavalierCold; $p = $Cold.party
+    $c = $Request.cavalierCold; $p = $Cold.party; $quiet = Test-KmcQuietMark $Request.runId
     if ($Request.scenario -cne 'cavalier-own-cold' -or !(Test-KmcMarkReload $Request.runId) -or
         !(Test-KmcOwnPair $Request.runId $c.producerRunId) -or $p.hostile -cne $c.chargeTargetId -or
-        $null -ne $p.PSObject.Properties['peace']) { throw 'Unbound combat reload.' }
+        @('peace','released','joined' | Where-Object { ($null -ne $p.PSObject.Properties[$_]) -ne $quiet }).Count) { throw 'Unbound paid reload.' }
     $saved = Get-KmcOwnNumber $p.savedGameSeconds 'saved combat time'
     $first = Get-KmcOwnNumber $p.first.gameSeconds 'first combat time'
     if ($first -lt $saved - 0.001 -or $first -gt $saved + 2 -or $p.closed -isnot [array] -or $p.closed.Count -ne 2 -or
         !(Test-KmcPlanInteger $p.deathFrame) -or $p.dead -isnot [bool] -or !$p.dead) { throw 'Missing clock or expiry evidence.' }
-    foreach ($name in 'settled','later','final') {
+    foreach ($name in @('settled','later') + @(if ($quiet) { 'joined' }) + 'final') {
         $s = $p.$name
-        Assert-KmcPaidState $s $c.manual $c.producerRunId $p.hostile -Loaded -Ended:($name -eq 'final')
+        Assert-KmcPaidState $s $c.manual $c.producerRunId $p.hostile -Loaded -Ended:($name -eq 'final') -Quiet:($quiet -and $name -cin 'settled','later')
         Assert-KmcSamePaid $p.settled $s -Ended:($name -eq 'final')
         foreach ($h in $s.holders) { if ($h.effects.control -cne $c.mainId) { throw 'Wrong unmarked control.' } }
     }
     if ($p.settled.gameSeconds -lt $first -or $p.later.gameSeconds -lt $p.settled.gameSeconds + 2.999 -or
         $p.final.gameSeconds -lt $p.later.gameSeconds -or $p.later.frame -le $p.settled.frame -or
         $p.deathFrame -lt $p.later.frame -or $p.final.frame -lt $p.deathFrame + 10) { throw 'No stable live and expired combat intervals.' }
+    if ($quiet) {
+        # Held from before the load, released once, and only then did the game start the fight.
+        Assert-KmcPartyPeace $p.peace
+        if (!(Test-KmcPlanInteger $p.released) -or $p.released -lt $p.later.frame -or $p.joined.frame -le $p.released -or
+            $p.joined.gameSeconds -lt $p.later.gameSeconds -or $p.deathFrame -lt $p.joined.frame -or $p.final.gameSeconds -lt $p.joined.gameSeconds) {
+            throw 'The fight did not follow the release of the loaded peace.'
+        }
+    }
     foreach ($h in $p.settled.holders) {
         $ends = @($p.closed | Where-Object { $_.id -ceq $h.id })
         if ($ends.Count -ne 1 -or $ends[0].target -cne $p.hostile -or $ends[0].reason -cnotin 'TargetDead','TargetUnconscious','CombatEnded' -or
@@ -160,7 +176,7 @@ function Assert-KmcPaidLineage($Request,$Cold,$Producer,$Witness) {
     Assert-KmcOwnLoader $Witness.reader $Request $Request.runId $Request.scenario $Witness.readerProcess $false
     $at = $step[0].result.atSave; $done = $step[0].result.committed
     foreach ($s in $at,$done) {
-        Assert-KmcPaidState $s $c.manual $c.producerRunId $p.hostile
+        Assert-KmcPaidState $s $c.manual $c.producerRunId $p.hostile -Quiet:(Test-KmcQuietMark $Request.runId)
         Assert-KmcSamePaid $s $p.settled
     }
     if ($p.savedGameSeconds -lt $at.gameSeconds - 0.001 -or $p.savedGameSeconds -gt $done.gameSeconds + 0.001) { throw 'No matching combat save clock.' }
