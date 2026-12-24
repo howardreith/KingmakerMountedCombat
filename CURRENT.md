@@ -1,3 +1,9 @@
+# Cavalier runs on the owner's second PC, 24 December 2026
+
+**In review.** By owner request the guarded launcher also starts Cavalier runs on a PC whose own saved screen settings already fit its
+display (mode `own-display` in `scripts/runtime/CavalierDisplay.ps1`), not only on DATA's 1920x1200 and 1920x1080 screens. The new mode
+has no allowance after the run: any changed display value stops the settlement. DATA's two modes are unchanged. Test scripts only.
+
 # Native tests on any supported loader, 24 December 2026
 
 **In review.** By owner direction the guarded launcher measures the installed Unity Mod Manager and admits any version from the

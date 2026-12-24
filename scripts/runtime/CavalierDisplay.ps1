@@ -122,6 +122,38 @@ function Assert-KmcCavalierDisplayPrefs([string]$Json) {
     }
 }
 
+# Any other PC with its own settled screen (owner request, 24 December 2026: these runs must also work on the owner's second PC,
+# 1600x900 with a saved 1280x720). The five saved values must already fit the display in front of them: the display's own size when
+# "use native" is on, or a fixed size inside it when it is off, never remote. The game then has nothing to rewrite, so this mode gets
+# no display allowance at settlement: any changed display value is refused as an unexpected change. DATA's two modes are unchanged,
+# and DATA's saved 1920x1200 never qualifies here: it keeps its own rules below on every display.
+function Test-KmcCavalierOwnDisplay([string]$Json, [string]$Pixels, $Remote) {
+    if ($Remote -isnot [bool] -or $Remote -or $Pixels -cnotmatch '^([1-9][0-9]{2,4})x([1-9][0-9]{2,4})$') { return $false }
+    $screen = @([int]$Matches[1], [int]$Matches[2])
+    $rows = ConvertFrom-Json -InputObject $Json
+    $value = @{}
+    foreach ($name in 'Screenmanager Resolution Width_h182942802','Screenmanager Resolution Height_h2627697771',
+        'Screenmanager Resolution Use Native_h1405027254','Screenmanager Fullscreen mode_h3630240806','ScreenResolution_h2617989511') {
+        $found = @($rows | Where-Object { $_.name -ceq $name })
+        if ($found.Count -ne 1) { return $false }
+        if ($name -ceq 'ScreenResolution_h2617989511') {
+            if ($found[0].kind -cne 'Binary' -or $found[0].value -isnot [string] -or -not $found[0].value) { return $false }
+            continue
+        }
+        if ($found[0].kind -cne 'DWord' -or -not ($found[0].value -is [int] -or $found[0].value -is [long])) { return $false }
+        $value[$name.Split('_')[0]] = [long]$found[0].value
+    }
+    # 1 is the borderless full screen both PCs use; the other modes were never observed.
+    if ($value['Screenmanager Fullscreen mode'] -ne 1) { return $false }
+    $width = $value['Screenmanager Resolution Width']; $height = $value['Screenmanager Resolution Height']
+    if ($width -eq 1920 -and $height -eq 1200) { return $false }
+    switch ($value['Screenmanager Resolution Use Native']) {
+        1 { return $width -eq $screen[0] -and $height -eq $screen[1] }
+        0 { return $width -ge 1024 -and $height -ge 720 -and $width -le $screen[0] -and $height -le $screen[1] }
+    }
+    return $false
+}
+
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
     if (-not (Test-KmcPublicScenario ([string]$Request.scenario)) -and -not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
@@ -132,6 +164,7 @@ function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs,
             throw 'Cavalier display candidate or plan pin differs.'
         }
     }
+    if (Test-KmcCavalierOwnDisplay $Prefs $Display.pixels $Display.remote) { return 'own-display' }
     Assert-KmcCavalierDisplayPrefs $Prefs
     if ($Display.pixels -ceq '1920x1200') { return 'matched' }
     if ($declared -and $Display.pixels -ceq '1920x1080' -and $Display.logicalPixels -ceq '1280x720' -and -not $Display.remote) {
@@ -255,6 +288,10 @@ function Read-KmcCavalierConsoleReceipt($Snapshot, [string]$BackupRoot, [string]
         $request.commit -cne $proof.commit -or $request.dllSha256 -cne $proof.dll -or
         $proof.planHash -cne (Get-KmcCavalierDisplayPlanHash $id $request.scenario $request.commit $request.dllSha256)) {
         throw 'Cavalier console restore identity differs from its declared launch.'
+    }
+    if ($proof.mode -ceq 'own-display') {
+        if (-not (Test-KmcCavalierOwnDisplay $Snapshot.playerPrefsJson $proof.displayPixels $proof.remote)) { throw 'The own-display receipt does not fit the original settings.' }
+        return $null
     }
     Assert-KmcCavalierDisplayPrefs $Snapshot.playerPrefsJson
     if ($proof.mode -ceq 'matched') { return $null }

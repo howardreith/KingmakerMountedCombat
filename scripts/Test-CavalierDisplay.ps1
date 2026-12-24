@@ -167,6 +167,61 @@ try {
     Check ((Get-KmcPersistencePlayerPrefs) -ceq $original -and $key.GetValueKind($height) -eq 'DWord' -and $key.GetValueKind($res) -eq 'Binary') 'verified restoration returns every original value and kind'
     Write-KmcJsonAtomic (Join-Path $evidence 'cavalier-profile-settled.json') @{runId=$run;profileRestoredAndVerified=$true}
     Reject {Restore-TestSettings $receiptHash} 'already settled'
+
+    # Another PC's own settled screen: the second PC's real values (1600x900, saved fixed 1280x720).
+    Close-KmcRuntimeLock $lock; $lock=$null
+    foreach($leaf in 'cavalier-display-start.json','cavalier-profile-settled.json','orchestration.json') { Remove-Item -LiteralPath (Join-Path $evidence $leaf) }
+    Move-Item -LiteralPath (Split-Path $snapPath) -Destination (Join-Path $testRoot 'first-profile')
+    $native='Screenmanager Resolution Use Native_h1405027254'; $full='Screenmanager Fullscreen mode_h3630240806'
+    function Set-Screen([int]$W,[int]$H,[int]$N) {
+        $key.SetValue($width,$W,[Microsoft.Win32.RegistryValueKind]::DWord); $key.SetValue($height,$H,[Microsoft.Win32.RegistryValueKind]::DWord)
+        $key.SetValue($native,$N,[Microsoft.Win32.RegistryValueKind]::DWord); $key.Flush()
+    }
+    $key.SetValue($res,[Convert]::FromBase64String('MQA='),[Microsoft.Win32.RegistryValueKind]::Binary)
+    Set-Screen 1280 720 0
+    $script:display=[pscustomobject]@{pixels='1600x900';logicalPixels='1600x900';remote=$false}
+    $own=Get-KmcPersistencePlayerPrefs
+    Check ((Get-KmcCavalierDisplayMode $request $pin $own) -ceq 'own-display') 'a fixed size inside the screen is its own display'
+    $undeclared=@{}+$request; $undeclared.runId='kmtest-1'
+    Check ((Get-KmcCavalierDisplayMode $undeclared '' $own) -ceq 'own-display') 'an ordinary create run may use its own display'
+    $bad=@{}+$request; $bad.commit='c'*40
+    Reject {Get-KmcCavalierDisplayMode $bad $pin $own} 'candidate or plan pin differs'
+    Set-Screen 1600 900 1
+    Check ((Get-KmcCavalierDisplayMode $request $pin (Get-KmcPersistencePlayerPrefs)) -ceq 'own-display') 'the native size of the screen is its own display'
+    foreach($row in @(@(1280,720,1),@(1920,1080,0),@(1600,1000,0),@(800,600,0),@(1280,720,2),@(1920,1200,0),@(1920,1200,1))) {
+        Set-Screen $row[0] $row[1] $row[2]
+        Reject {Get-KmcCavalierDisplayMode $request $pin (Get-KmcPersistencePlayerPrefs)} 'Unsupported'
+    }
+    Set-Screen 1280 720 0
+    $key.SetValue($full,3,[Microsoft.Win32.RegistryValueKind]::DWord)
+    Reject {Get-KmcCavalierDisplayMode $request $pin (Get-KmcPersistencePlayerPrefs)} 'Unsupported original'
+    $key.SetValue($full,1,[Microsoft.Win32.RegistryValueKind]::DWord)
+    Reject {Get-KmcCavalierDisplayMode $request $pin $own.Replace($width,'another key')} 'Missing or ambiguous'
+    $script:display.remote=$true
+    Reject {Get-KmcCavalierDisplayMode $request $pin $own} 'Unsupported original'
+    $script:display.remote=$false
+    # DATA's settings keep their own modes, also on a local 1920x1200 screen.
+    Check ((Get-KmcCavalierDisplayMode $request $pin $original ([pscustomobject]@{pixels='1920x1200';logicalPixels='1920x1200';remote=$false})) -ceq 'matched') 'DATA on its own screen stays matched'
+    Reject {Get-KmcCavalierDisplayMode $request $pin $original} 'Unsupported Cavalier display'
+
+    # A whole run: unchanged settings settle, any changed display value is refused, also DATA's allowed pair.
+    $lock=Open-KmcRuntimeLock $state $run
+    $request.transactionToken=$lock.Token
+    Write-KmcJsonAtomic $requestPath $request
+    $requestHash=Get-KmcSha256 $requestPath
+    $snap=New-KmcPersistenceProfileSnapshot $lock $save $gameRoot $backups
+    $pre=New-KmcCavalierDisplayPreflight $lock $request $snap $snapPath $pin
+    $receiptHash=Start-TestGame { $started.count++ }
+    Write-KmcJsonAtomic $attributionPath @{runId=$run;scenario=$request.scenario;kingmakerProcessId=1234;cavalierDisplayReceiptSha256=$receiptHash}
+    Check ($pre.mode -ceq 'own-display' -and $started.count -eq 2) 'the own display starts one game with a receipt'
+    $key.SetValue($height,768,[Microsoft.Win32.RegistryValueKind]::DWord)
+    Reject {Restore-TestSettings $receiptHash} 'outside the observed'
+    $key.SetValue($height,720,[Microsoft.Win32.RegistryValueKind]::DWord)
+    $key.SetValue($res,[Convert]::FromBase64String('OAA='),[Microsoft.Win32.RegistryValueKind]::Binary)
+    Reject {Restore-TestSettings $receiptHash} 'outside the observed'
+    $key.SetValue($res,[Convert]::FromBase64String('MQA='),[Microsoft.Win32.RegistryValueKind]::Binary)
+    Restore-TestSettings $receiptHash
+    Check ((Get-KmcPersistencePlayerPrefs) -ceq $own) 'the own display settles with every value unchanged'
     Write-Host ("CAVALIER DISPLAY PASS=$script:checks FAIL=0")
 } finally {
     if ($null -ne $lock) { Close-KmcRuntimeLock $lock }
