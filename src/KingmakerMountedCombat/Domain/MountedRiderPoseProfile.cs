@@ -364,7 +364,7 @@ namespace KingmakerMountedCombat.Domain
         public const string BoarBlueprintGuid = "3eb6ad60c8b9fe34fafa32e1f429ff5b";
         // The outline is the widest the coat is, over the stretch of back the legs lie on, through the idle, walk and run.
         // Its flank swells to one side as the spine sways, most in the alert stance and while casting: the leg is bent and set wider
-        // than on the Boar, so that calf and boot stay clear in every one of its clips and not only on the frame of a render.
+        // than on the Boar, so that calf and boot stay near the coat's surface through its idle, alert, walk, run and attack clips, not only in one frame.
         public static readonly BarebackSeatProfile BearBack = new BarebackSeatProfile("Spine1_M",
             new PoseVector3(-0.0825f, -0.4897f, 0.0135f), new PoseVector3(0.0647f, -0.9978f, 0.0117f), new PoseVector3(-0.9956f, -0.0637f, 0.0688f),
             new PoseVector3(0f, 1.17f, 0.10f),

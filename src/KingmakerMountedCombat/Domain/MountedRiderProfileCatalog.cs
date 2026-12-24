@@ -18,6 +18,20 @@ namespace KingmakerMountedCombat.Domain
         // Every bone a body part's list names that the avatar's hierarchy lacks, once each, in first-seen order.
         public static IReadOnlyList<string> MissingBones(IEnumerable<string> partBones, ISet<string> avatarBones) =>
             partBones.Where(bone => !avatarBones.Contains(bone)).Distinct(StringComparer.Ordinal).ToArray();
+
+        // The same bones with every missing parent ahead of its children, whatever order the part lists name them in: a child made
+        // first would hang on the avatar's root with an offset meant for its parent. Otherwise the order is kept.
+        public static IReadOnlyList<string> ParentsFirst(IReadOnlyList<string> missing, Func<string, string> parentOf)
+        {
+            var wanted = new HashSet<string>(missing, StringComparer.Ordinal); var placed = new HashSet<string>(StringComparer.Ordinal); var ordered = new List<string>(missing.Count);
+            foreach (var bone in missing)
+            {
+                var chain = new List<string>(); var seen = new HashSet<string>(StringComparer.Ordinal);
+                for (var next = bone; next != null && wanted.Contains(next) && !placed.Contains(next) && seen.Add(next); next = parentOf(next)) chain.Add(next);
+                for (var index = chain.Count - 1; index >= 0; index--) { placed.Add(chain[index]); ordered.Add(chain[index]); }
+            }
+            return ordered;
+        }
     }
 
     public static class MountedRiderProfileCatalog
@@ -160,7 +174,7 @@ namespace KingmakerMountedCombat.Domain
                 SmallPose(id, reach), SeatRecordSha256, SmallHorseRootOffset, HorseSeat(seatHeight), new PoseVector3(0f, 0f, 0f));
         // A bareback rig declaration carries no numbers of its own: the seat comes from the mount's measured back
         // (MountedRiderPoseProfiles.BearBack, BoarBack) and this rig's own live legs.
-        private const string BarebackSeatRecordSha256 = "53711c0d9fa01efc63307a7e739e4acb53c3511dba7125f6b757822ba103c261";
+        private const string BarebackSeatRecordSha256 = "4b031e67abf64e0817e3a5edda2cc18445abfd88c4ed7ba36aff28987170f2ba";
         public static BarebackSeatProfile BarebackSeat(string mountBlueprintGuid) =>
             mountBlueprintGuid == BearBlueprintGuid ? MountedRiderPoseProfiles.BearBack :
             mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : null;

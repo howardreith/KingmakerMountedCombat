@@ -18,6 +18,10 @@ namespace KingmakerMountedCombat.Tests
                 var missing = NativeRigMergePolicy.MissingBones(new[] { "Pelvis", "slot_10", "R_leg", "slot_11", "slot_10" }, avatar);
                 TestRunner.True(missing.SequenceEqual(new[] { "slot_10", "slot_11" }), "Missing bones differ.");
                 TestRunner.True(NativeRigMergePolicy.MissingBones(new[] { "Pelvis", "R_leg" }, avatar).Count == 0, "A complete rig reported a missing bone.");
+                // A cloak's list may name a chain's end before its start; a bone whose parent the avatar has, or that has none, stays in place.
+                var parents = new System.Collections.Generic.Dictionary<string, string> { { "tip", "middle" }, { "middle", "start" }, { "start", "Pelvis" }, { "slot", null }, { "a", "b" }, { "b", "a" } };
+                TestRunner.True(string.Join(",", NativeRigMergePolicy.ParentsFirst(new[] { "slot", "tip", "start", "middle" }, bone => parents[bone])) == "slot,start,middle,tip", "A missing bone came before its missing parent.");
+                TestRunner.True(NativeRigMergePolicy.ParentsFirst(new[] { "a", "b" }, bone => parents[bone]).Count == 2, "A looped parent chain lost a bone or did not end.");
             });
             runner.Run("exact declared Small observation produces one named body match", () =>
             { string error; var match = Declaration().Match(Observation(), out error); TestRunner.True(match != null && error == null && match.ProfileId == Profile, "Exact body was rejected."); });

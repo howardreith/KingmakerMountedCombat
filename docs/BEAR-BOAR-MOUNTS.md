@@ -70,7 +70,7 @@ Halfling to a human, so the bareback seat is solved every frame (`Domain/Barebac
 2. **Hips.** The midpoint of the rider's hip joints is put over that point, one thigh thickness above it
    (`SeatPadFraction` of the rider's own thigh).
 3. **Legs.** Each leg is solved from its own thigh and shin length against the mount's measured outline: the foot bone
-   lies on the coat plus the boot's thickness, on the hip's own side, at nine tenths of the leg's length; the knee bends
+   lies on the coat plus the boot's thickness, on the hip's own side, at 0.93 (Bear) or 0.97 (Boar) of the leg's length; the knee bends
    outward, up and forward. The outline is held in the back's own frame, taken from the spine bone's current
    orientation, so the legs stay on the coat when the mount pitches into a stride or rears into a claw swing, while the
    hips and torso stay upright. Because the side comes from where the hip really is, a mirrored (left-handed) avatar
@@ -285,7 +285,7 @@ launched; the harness now compiles the actual rule.)
 | Run | Verdict | What it showed |
 |---|---|---|
 | `cav08-plan-bearboar-bear-grown-01` | **PASS** | Defect 1 is gone: a Halfling mounted the already Large Bear, stayed for six seconds and rode off; the same seat as when the Bear grew under him |
-| `cav08-plan-bearboar-bear-tune-02`, `-boar-tune-02` | **PASS** | Nine bodies on each animal. Defect 3 is gone: both legs of every woman are drawn on their own sides (each body looked at from the left, the right and the front). Boar: no calf or boot in the coat |
+| `cav08-plan-bearboar-bear-tune-02`, `-boar-tune-02` | **PASS** | Nine bodies on each animal. Defect 3 is gone: both legs of every woman are drawn on their own sides (each body looked at from the left, the right and the front). Boar: no calf or boot in the coat on any of the nine at the shipped setting. This plan's PASS says the table is complete and put back; it judges no fit, so the fit is read from the numbers and pictures |
 | `cav08-plan-bearboar-bear-save-02` | **FAIL (fit)**, game PASS | The dwarf's boot lay 8.3 cm in the Bear against a bound of 8. The same setting had read 5.6 cm a run earlier |
 | `cav08-bearboar-cold-bear-save-02` | not launched | A cold load needs a passed save run |
 
@@ -296,7 +296,8 @@ against their skinned meshes. It gives the calf depths the game measured to with
 as well (about 13 cm). The Bear's leg is now bent a little more (0.93) and set wider (clearance 0.08, sole 0.65): in that
 calculation every body stays within the 8 cm bound in the idle, alert, walk, run and attack clips. The Boar was clear in
 all of its clips and is unchanged. Exception: a Small rider's boot during the Bear's own spell-casting clip, which a
-companion Bear does not normally play. **The new Bear setting has not been seen in the game yet.** The bound was not changed.
+companion Bear does not normally play. The price is a wider straddle: standing on a Large Bear a dwarf's hip-to-foot line
+lies about 18 degrees below level (it was 26), a human's about 37 (42), a Halfling's about 12 (17). **The new Bear setting has not been seen in the game yet.** The bound was not changed.
 
 ### Behaviour seen
 
@@ -406,6 +407,12 @@ Independent reviews were made by Claude reviewer agents (Codex was out of quota)
    mode; a self-check that could not fail; the control ride left the walk too short; a ride that began behind the
    measured lane. The reader rule was tightened as the reviewer proposed (`e5d995bb`): several act records are admitted
    only when the step itself orders a full attack and every swing is the step's actor's, in the step, on its target.
+
+**Ninth review** (a Claude reviewer, of `e6678a09..25609862`): nothing that blocks a freeze. Corrected from it: false
+statements in the seat record and in `CURRENT.md`; the reader bounded only how deep a leg lies, so a rider with its legs
+straight out would have passed (the feet must now hang below the hips by 6 % of the leg); missing bones are rebuilt with
+parents first, because Medium riders in armour and cloaks now use that repair. Known and accepted: a fat male dwarf on a
+Huge Bear is close to full reach, and a strong sideways roll of the back could clamp the foot there.
 
 ## Process
 

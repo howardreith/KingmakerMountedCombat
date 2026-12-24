@@ -12,7 +12,7 @@ namespace KingmakerMountedCombat.Integration
     // every later bone of that part on the merged list's first bone. The female doll lacks L_back_weapon_slot_10, so the lower half
     // of each part's list, which holds every R_ leg bone, stays rigid on the pelvis: run h1 saw the right leg hang straight down
     // while its bones splayed, with no mount in the render. Standing, that is close to the bind pose and reads as normal.
-    // A seat poses the legs, so a Small rider's view gets the missing bones and rebuilds through the native path. They carry no
+    // A seat poses the legs, so a Small rider's view, and that of any rider on a bareback mount, gets the missing bones and rebuilds through the native path. They carry no
     // geometry and never reach a save. They stay for the life of the view, so a rider standing again keeps its correct leg.
     internal sealed class SmallRiderRigCompletion : IDisposable
     {
@@ -45,7 +45,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!live.ContainsKey(node.name)) live[node.name] = node;
                 var missing = NativeRigMergePolicy.MissingBones(source.Keys, new HashSet<string>(live.Keys, StringComparer.Ordinal));
                 if (missing.Count == 0) return;
-                foreach (var name in missing)
+                foreach (var name in NativeRigMergePolicy.ParentsFirst(missing, bone => source[bone].parent == null ? null : source[bone].parent.name))
                 {
                     var original = source[name];
                     Transform parent;
@@ -56,12 +56,12 @@ namespace KingmakerMountedCombat.Integration
                     live[name] = added;
                 }
                 avatar.IsDirty = true;
-                logger?.Info("Small rider rig completed for the native merge: " + string.Join(", ", missing) + ".");
+                logger?.Info("Rider rig completed for the native merge: " + string.Join(", ", missing) + ".");
             }
             catch (Exception exception)
             {
                 // Presentation only: the seat and every mechanic keep working with the native merged mesh.
-                logger?.Warning("Small rider rig completion failed: " + exception.GetType().Name + ": " + exception.Message);
+                logger?.Warning("Rider rig completion failed: " + exception.GetType().Name + ": " + exception.Message);
             }
         }
 

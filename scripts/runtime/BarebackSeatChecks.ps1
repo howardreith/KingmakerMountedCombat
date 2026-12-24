@@ -56,6 +56,9 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     foreach ($part in 'hipsInside','thighInside','kneeInside','shinInside','footInside') { if ($null -eq $s.$part -or [double]$s.$part -gt 0.03) { throw "$Step $part is $($s.$part) under the skin." } }
     foreach ($part in 'leftKneeBendDegrees','rightKneeBendDegrees') { if ([double]$s.$part -lt 60 -or [double]$s.$part -gt 172) { throw "$Step $part is $($s.$part)." } }
     if ([Math]::Abs([double]$s.leftFoot.y - [double]$s.rightFoot.y) -gt 0.08) { throw "$Step feet hang unevenly." }
+    # The depth bounds alone would pass a rider whose legs stick straight out: the feet hang below the hips, by a share of the leg.
+    $drop = ([double]$s.hips.y - 0.5 * ([double]$s.leftFoot.y + [double]$s.rightFoot.y)) * [double]$s.mountWorldScale.y; $leg = [double]$Row.rig.thigh + [double]$Row.rig.shin
+    if ($leg -le 0 -or $drop -lt 0.06 * $leg) { throw "$Step feet hang $drop m below the hips on a leg of $leg m: the legs are not astride." }
     # The rider's place for the rules stays within the mounted reach allowance of its mount's own place.
     if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$Step rule position is $($Row.riderEntityDistance) m from the mount's." }
     Assert-BarebackMesh $Row $Step
