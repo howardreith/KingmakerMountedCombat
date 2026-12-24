@@ -251,6 +251,27 @@ runs were made to find defects: the build has changed since, and none of them co
 | `cav08-plan-bearboar-boar-03` | **FAIL (fit)**, game PASS | With a Horse control ride first (mounted, rode, dismounted). The lane was a hillside, 7 m up in 11: the back pitched up to 57 degrees and the dwarf stayed seated |
 | `cav08-plan-bearboar-bear-savetimed-01` | **FAIL (fit)**, game PASS | **The game wrote the save of the mounted pair** inside the run's own root. The cold load was not started. My readback stopped on a changed screen (remote desktop left); Mods, saves and preferences were equal |
 
+Second set, build `5501f133`, DLL `74d2aa79`; DATA, base game, every restoration read back equal:
+
+| Run | Verdict | What it showed |
+|---|---|---|
+| `cav08-plan-bearboar-bear-tune-01`, `-boar-tune-01` | **FAIL**, stopped at the sixth body | Six leg settings on five bodies per animal. The Halfling was thrown off within a second: **mounting an already Large animal ended every Small rider's pair** |
+| `cav08-plan-bearboar-bear-02` | **FAIL (fit)**, game PASS | The whole dwarf plan with a Horse yardstick: the accepted Horse seat has 0.096 m of boot and 0.22 m of skirt flap inside the animal; the Bear had 0.12 and 0.23 |
+| `cav08-plan-bearboar-bear-save-01` | **FAIL (fit)**, game PASS | A second guarded save of the mounted pair |
+| `cav08-bearboar-cold-bear-save-01` | not launched | A cold load needs a passed save run |
+
+Three defects of this branch, found by these runs and by looking again at their pictures, corrected after `5501f133`:
+
+1. **Small rider on an already enlarged animal.** The rider's anchor took the mount's scale, the rider's own local scale
+   became its inverse, and the Small rig check read another body. Growing while seated was fine, which is all the earlier
+   runs had tried. By reading, the released Horse and Riding Dog seats have the same fault when enlarged before mounting;
+   the correction covers them and changes nothing at their own size.
+2. **Boots in the flank.** The coat was read at the foot bone's height; it is read at the sole now.
+3. **A Medium woman's right leg hung inside the animal** (the game's female doll; the Small riders' repair now serves every
+   bareback rider). The renders of the first body sweeps already showed it. The statement that nineteen bodies sat with
+   both legs outside was wrong for the women: their right side had not been looked at. By reading, a Medium woman on the
+   Horse or Mammoth has the same missing repair; not checked and not changed here.
+
 What the drawn-mesh measurement found: with every joint and limb middle outside the skin, 97 vertices of a plain dwarf's
 lower legs lay more than 5 cm inside the Bear. The clearance is a share of the leg's length; a dwarf's leg is short and
 thick. Correction in progress: the drawn thickness of each body's legs, a tuning pass over several settings, and the same
