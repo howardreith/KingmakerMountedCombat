@@ -154,7 +154,14 @@ size (`UnitEntityView.GetSizeScale`); the mount-local values follow it unchanged
 - `Test-MountedAlpha2SeatAttachment.ps1` compiles the real attach, frame and release code against a Unity double: the
   Bear's anchor and seat are identical for three different mounting frames; a grown mount keeps the rider's clearance;
   a Small rig gets its merge repair and a Medium one does not; dismount returns the pelvis to its animation pose.
-  The double has no chained scale, so scale applied twice would only show in the game.
+  The double has no chained scale, so scale applied twice would only show in the game (it did not: rider scale 1.000 on
+  Medium and Large animals).
+- Results on `7e9a0629` (DLL `64d05e3a…`), 24 December: unit tests 1738/0; Fast 5/5; **Candidate 10/10**
+  (`Test-Harness`, paired activation, artifact manifest and assembly contracts, with the horse-seat, Small-reader and
+  crowded-plan suites as focused checks); the plan engine suite `Test-CavalierPlan.ps1` 927/0. Later commits change
+  documents only unless this file says otherwise.
+- Not covered by a test: the third review's fix (no growth promised to a Small body without a declared rig) sits in a
+  game-bound class with no harness.
 
 ## Native plans
 
@@ -257,6 +264,9 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
 - **Boar.** The rider sits in the dip behind the mane crest, which is over the hindquarters: further back than on a
   horse. It is the one flat place; further forward the crest's spikes would pass through the rider. Legs and boots lie
   on the flank, clear of the coat. On an uphill slope the hips sit lower in the fur than on the Bear.
+- **After an unseat on the Boar** the rider is put down at the animal's hindquarters and overlaps them slightly while it
+  is still Large: the existing dismount placement works from the unit's root, and the Boar's model stands well behind
+  its own. Cosmetic; not changed.
 - **Not judged from renders:** a run, a charge, an attack, armour, cloaks.
 
 ## Open
