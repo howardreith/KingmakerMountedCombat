@@ -240,9 +240,10 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         if ($mode -ceq 'none') { if ($null -ne $t) { throw 'An undeclared area change was recorded.' } }
         else {
             if ($null -eq $t -or [string](Get-KmcPlanField $t 'area') -cne 'fd1b6fa9f788ca24e86bd922a10da080' -or [string]$t.from -cne [string]$Request.cavalierCold.manual.area -or [string]$t.autoSave -cne 'None') { throw 'The declared area change did not arrive.' }
+            if ($t.sameUnits -ne $true) { throw 'The rider or the mount is not the same unit after the area change.' }
             if ($t.suspensions -ne 1 -or $t.failedPairs -ne 0 -or $t.loads -ne 1 -or $t.writes -ne 0) { throw "The area change shows $($t.suspensions) suspension(s), $($t.failedPairs) failed pair(s), $($t.loads) load(s) and $($t.writes) write(s)." }
             $forced = Get-KmcPlanField $t 'forced'
-            if ($mode -ceq 'carry') { if ($t.resumes -ne 1 -or $t.retiredPairs -ne 0 -or $null -ne $forced) { throw "The carried pair resumed $($t.resumes) time(s), $($t.retiredPairs) retired." } }
+            if ($mode -ceq 'carry') { if (([int]$t.resumes + [int]$t.retainedRestores) -ne 1 -or $t.retiredPairs -ne 0 -or $null -ne $forced) { throw "The carried pair resumed $($t.resumes) time(s) on arrival and $($t.retainedRestores) after it, $($t.retiredPairs) retired." } }
             elseif ($t.resumes -ne 0 -or $t.retiredPairs -ne 1 -or $null -eq $forced -or [string]$forced.sizeBefore -ceq [string]$forced.sizeAfter) { throw "The pair whose growth ran out on the way resumed $($t.resumes) time(s), $($t.retiredPairs) retired." }
         }
     }

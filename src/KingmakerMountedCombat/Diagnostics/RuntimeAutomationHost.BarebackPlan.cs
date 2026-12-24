@@ -219,6 +219,11 @@ namespace KingmakerMountedCombat.Diagnostics
             internal float Outside(Vector3 point) => Count == 0 ? float.NaN : point.y >= Top ? point.y - Top : Math.Abs(point.x - Centre) - HalfWidthAt(point.y);
         }
 
+        // How far the declared seat point is off the live coat in this frame. The coat is read in a column 0.08 to either side along the
+        // spine, so on a tilted back its highest point lies up to 0.08 x tan(tilt) above the seat's own place: only that side is excused.
+        private static float PlanTopError(float declaredMinusCoat, float tiltDegrees) => declaredMinusCoat >= 0f ? declaredMinusCoat :
+            Math.Max(0f, -declaredMinusCoat - 0.08f * Mathf.Tan(Math.Min(60f, tiltDegrees) * Mathf.Deg2Rad));
+
         private JObject PlanSeatGeometry(UnitEntityData rider, UnitEntityData mount, PlanSurface skin)
         {
             var surface = skin.Points;
@@ -387,7 +392,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     watch.MaximumFootInside = Math.Max(watch.MaximumFootInside, (float)seat["footInside"]);
                     if (seat["backTiltDegrees"] != null) watch.MaximumTiltDegrees = Math.Max(watch.MaximumTiltDegrees, (float)seat["backTiltDegrees"]);
                     rearing = seat["backTiltDegrees"] != null && (float)seat["backTiltDegrees"] > 30f;
-                    if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, Math.Abs((float)seat["declaredTopMinusSurface"]));
+                    if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);
                     var drawn = seat["riderMesh"] as JObject;
                     if (drawn == null || drawn["fault"] != null) { if (watch.MeshFault == null) watch.MeshFault = (string)drawn?["fault"] ?? "no rider mesh"; }

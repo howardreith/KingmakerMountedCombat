@@ -137,7 +137,9 @@ namespace KingmakerMountedCombat.Diagnostics
         //    other skinned vertex (the torso, the arms, and gear with bones of its own: a scabbard, a skirt's flaps, a cloak);
         //    carried: readable meshes that are not skinned (weapons, packs).
         //  - byBone names the deepest vertices by the bone that moves them, so that a scabbard is told from the leg beside it.
-        //  - Where a mesh gives no weights, the nearest bone decides and byNearest counts it.
+        //  - The game merges the body into one mesh whose weights cannot be read, so the body is skinned here from its own source parts
+        //    (Sprint5BootObservation.DrawnBody) and held against the baked merged mesh: bodyCheck. If that fails, the baked body is
+        //    sorted by the nearest bone and byNearest counts it. Other skinned meshes without readable weights count as upper.
         private JObject PlanRiderMesh(UnitEntityData rider, UnitEntityData mount)
         {
             var result = new JObject();
@@ -185,10 +187,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     return "upper";
                 };
                 float nearHead = float.MaxValue, nearKnee = float.MaxValue, nearFoot = float.MaxValue;
-                Action<Vector3[], bool, BoneWeight[], Transform[]> measure = (points, skinned, weights, bones) =>
+                // movers: the bone that moves each point, or null where only the nearest bone can decide.
+                Action<Vector3[], bool, Transform[]> measure = (points, skinned, movers) =>
                 {
                     meshes++; vertices += points.Length;
-                    var weighted = skinned && weights != null && weights.Length == points.Length && bones != null;
+                    var weighted = skinned && movers != null;
                     if (skinned && !weighted) byNearest++;
                     for (var index = 0; index < points.Length; index++)
                     {
@@ -200,8 +203,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         }
                         if (weighted)
                         {
-                            var owner = weights[index].boneIndex0;
-                            var part0 = classOf(owner >= 0 && owner < bones.Length ? bones[owner] : null);
+                            var part0 = classOf(movers[index]);
                             if (part0 != "upper")
                                 thickness[part0].Add(scale * Math.Min(
                                     part0 == "thigh" ? PlanSegmentDistance(point, hipAt[0], kneeAt[0]) : part0 == "shin" ? PlanSegmentDistance(point, kneeAt[0], footAt[0]) : PlanSegmentDistance(point, footAt[0], toeAt[0]),
@@ -213,8 +215,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         var name = "carried";
                         if (weighted)
                         {
-                            var bone0 = weights[index].boneIndex0;
-                            var moved = bone0 >= 0 && bone0 < bones.Length ? bones[bone0] : null;
+                            var moved = movers[index];
                             name = classOf(moved);
                             float before; var key = moved == null ? "?" : moved.name;
                             if (!byBone.TryGetValue(key, out before) || depth * scale > before) byBone[key] = depth * scale;
@@ -234,6 +235,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (world > part.Deepest) { part.Deepest = world; part.DeepestAt = point; }
                     }
                 };
+                var body = rider.View.CharacterAvatar; var merged = body.Renderers.Where(value => value != null).ToArray();
+                Transform[] bodyMovers; int expected;
+                var drawnBody = Sprint5BootObservation.DrawnBody(body, out bodyMovers, out expected);
+                var bodySkinned = drawnBody != null && drawnBody.Length == expected && drawnBody.Length != 0;
+                var baked = new List<Vector3>();
+                if (bodySkinned) measure(drawnBody.Select(value => root.InverseTransformPoint(value)).ToArray(), true, bodyMovers);
                 foreach (var renderer in rider.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => value.enabled && value.sharedMesh != null))
                 {
                     var mesh = new Mesh();
@@ -241,9 +248,22 @@ namespace KingmakerMountedCombat.Diagnostics
                     {
                         renderer.BakeMesh(mesh);
                         var toWorld = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
-                        BoneWeight[] weights = null;
-                        try { if (renderer.sharedMesh.isReadable) weights = renderer.sharedMesh.boneWeights; } catch (Exception) { }
-                        measure(mesh.vertices.Select(vertex => root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex))).ToArray(), true, weights, renderer.bones);
+                        var world = mesh.vertices.Select(vertex => toWorld.MultiplyPoint3x4(vertex)).ToArray();
+                        if (merged.Contains(renderer))
+                        {
+                            baked.AddRange(world);
+                            if (!bodySkinned) measure(world.Select(value => root.InverseTransformPoint(value)).ToArray(), true, null);
+                            continue;
+                        }
+                        var bones = renderer.bones; var weights = renderer.sharedMesh.isReadable ? renderer.sharedMesh.boneWeights : null;
+                        var moversOf = Enumerable.Range(0, world.Length).Select(index =>
+                        {
+                            var bone0 = weights != null && index < weights.Length ? Sprint5BootObservation.Heaviest(weights[index]) : -1;
+                            return bone0 >= 0 && bones != null && bone0 < bones.Length ? bones[bone0] : renderer.rootBone;
+                        }).ToArray();
+                        // A mesh of its own without readable weights hangs from its root bone; it is gear, never a leg.
+                        if (weights == null) moversOf = moversOf.Select(value => classOf(value) == "upper" ? value : null).ToArray();
+                        measure(world.Select(value => root.InverseTransformPoint(value)).ToArray(), true, moversOf);
                     }
                     catch (Exception) { unreadable++; }
                     finally { UnityEngine.Object.Destroy(mesh); }
@@ -251,9 +271,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var filter in rider.View.GetComponentsInChildren<MeshFilter>(false).Where(value => value.sharedMesh != null && value.GetComponent<MeshRenderer>()?.enabled == true))
                 {
                     if (!filter.sharedMesh.isReadable) { unreadable++; continue; }
-                    try { measure(filter.sharedMesh.vertices.Select(vertex => root.InverseTransformPoint(filter.transform.TransformPoint(vertex))).ToArray(), false, null, null); }
+                    try { measure(filter.sharedMesh.vertices.Select(vertex => root.InverseTransformPoint(filter.transform.TransformPoint(vertex))).ToArray(), false, null); }
                     catch (Exception) { unreadable++; }
                 }
+                // The skinned source parts against the baked merged mesh: the farthest of forty spread points from its nearest baked vertex.
+                var farthest = 0f; var step = Math.Max(1, (drawnBody?.Length ?? 0) / 40);
+                if (bodySkinned && baked.Count != 0)
+                    for (var index = 0; index < drawnBody.Length; index += step) { var at = drawnBody[index]; farthest = Math.Max(farthest, baked.Min(value => (value - at).sqrMagnitude)); }
+                result["bodyCheck"] = new JObject { ["skinned"] = bodySkinned, ["points"] = drawnBody?.Length ?? 0, ["merged"] = expected, ["baked"] = baked.Count,
+                    ["farthestFromBaked"] = bodySkinned && baked.Count != 0 ? new JValue(Math.Round(Math.Sqrt(farthest), 4)) : JValue.CreateNull() };
                 result["meshes"] = meshes; result["vertices"] = vertices; result["unreadable"] = unreadable; result["byNearest"] = byNearest;
                 result["byBone"] = new JObject(byBone.OrderByDescending(entry => entry.Value).Take(8).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4))));
                 // The bake is believed only when it puts drawn vertices where the rider's own bones are (world metres).

@@ -153,7 +153,9 @@ namespace KingmakerMountedCombat.Diagnostics
             row["gameSecondsAfter"] = Math.Round(game.TimeController.GameTime.TotalSeconds, 3);
             row["suspensions"] = persistence.AreaSuspensionCount; row["resumes"] = persistence.AreaResumeCount; row["retiredPairs"] = persistence.AreaRetiredPairCount; row["failedPairs"] = persistence.FailedAreaPairCount;
             row["loads"] = coldIsolation.Authority.AdmittedNativeLoadRequests; row["writes"] = coldIsolation.Authority.AdmittedNativeWriteRequests;
-            row["sameUnits"] = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Count(unit => ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount)) >= 2;
+            // A pair whose views were not ready on arrival is put back a little later by the retained route, counted there.
+            row["retainedRestores"] = persistence.RetainedRestoreCount; row["viewDeferrals"] = persistence.ArrivalViewDeferralCount;
+            row["sameUnits"] = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().Count(unit => ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount)) == 2;
         }
 
         // One record: the pair's state, then the plans' own seat observation with its renders.

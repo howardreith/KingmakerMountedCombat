@@ -46,8 +46,9 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - [Math]::Abs([double]$Row.rig.worldScale.$axis)) -gt 0.002 -or [Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis)." } }
     # The declared seat point lies on the live coat, and the hips rest a thigh's thickness above it.
     # The live coat is read in a column 0.08 to either side along the spine: on a back tilted by the ground its highest point
-    # lies up to 0.08 x tan(tilt) above the seat's own place.
-    if ([Math]::Abs([double]$s.declaredTopMinusSurface) -gt 0.06 + 0.08 * [Math]::Tan([Math]::Min(60, [double]$s.backTiltDegrees) * [Math]::PI / 180)) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live coat." }
+    # lies up to 0.08 x tan(tilt) above the seat's own place. Only that side is excused, never a seat above the coat.
+    $low = 0.06 + 0.08 * [Math]::Tan([Math]::Min(60, [double]$s.backTiltDegrees) * [Math]::PI / 180)
+    if ([double]$s.declaredTopMinusSurface -gt 0.06 -or [double]$s.declaredTopMinusSurface -lt -$low) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live coat." }
     if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.25) { throw "$Step hips are $($s.hipsAboveSurface) above the coat." }
     # Both legs straddle: one foot on each side, a bent knee, and no joint or limb middle under the live skin (0.03 is the
     # coat's own depth: light contact with fur).
@@ -70,6 +71,8 @@ function Assert-BarebackMesh($Row, [string]$Step) {
     $skin = Get-KmcPlanField $m 'skinCheck'
     if ($null -eq $skin -or [double]$skin.spineBoneDepth -lt 0.05 -or [double]$skin.underBellyDepth -ne 0) { throw "$Step skin test is unsound: spine bone $(Get-KmcPlanField $skin 'spineBoneDepth') deep, under the belly $(Get-KmcPlanField $skin 'underBellyDepth')." }
     foreach ($near in 'nearestToHead','nearestToKnee','nearestToFoot') { $far = Get-KmcPlanField $m.bakeCheck $near; if ($null -eq $far -or [double]$far -gt 0.20) { throw "$Step baked rider is $far m from its own bones ($near)." } }
+    $body = Get-KmcPlanField $m 'bodyCheck'
+    if ($null -eq $body -or $body.skinned -ne $true -or $null -eq $body.farthestFromBaked -or [double]$body.farthestFromBaked -gt 0.02) { throw "$Step drawn body is not the merged one: $($body.points) of $($body.merged) points, $($body.farthestFromBaked) m apart." }
     if ([int](Get-KmcPlanField $m 'byNearest') -ne 0) { throw "$Step holds $(Get-KmcPlanField $m 'byNearest') drawn meshes without bone weights: leg and gear cannot be told apart." }
     foreach ($part in 'shin','boot') { if ([double]$m.$part.deepest -gt 0.08) { throw "$Step drawn $part lies $($m.$part.deepest) m under the mount's skin ($($m.$part.over5cm) vertices deeper than 5 cm)." } }
 }
@@ -82,7 +85,7 @@ function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
     foreach ($part in 'maximumThighInside','maximumKneeInside','maximumShinInside','maximumFootInside') { if ([double]$w.$part -gt 0.06) { throw "Before $Step $part was $($w.$part) ($($w.worstLeg), back tilt up to $($w.maximumBackTiltDegrees) degrees)." } }
     if ([int](Get-KmcPlanField $w 'meshFrames') -lt 1 -or (Get-KmcPlanField $w 'meshFault')) { throw "Before $Step the drawn rider was measured on $(Get-KmcPlanField $w 'meshFrames') frames: $(Get-KmcPlanField $w 'meshFault')" }
     foreach ($part in 'shin','boot') { if ([double](Get-KmcPlanField $w.meshDeepest $part) -gt 0.10) { throw "Before $Step the drawn $part lay $($w.meshDeepest.$part) m under the mount's skin ($($w.meshWorst.$part))." } }
-    if ([double]$w.maximumDeclaredTopError -gt 0.08 + 0.08 * [Math]::Tan([Math]::Min(60, [double]$w.maximumBackTiltDegrees) * [Math]::PI / 180) -or [double]$w.maximumRiderEntityDistance -gt 0.70) { throw "Before $Step the seat point erred $($w.maximumDeclaredTopError) and the rule position reached $($w.maximumRiderEntityDistance) m." }
+    if ([double]$w.maximumDeclaredTopError -gt 0.08 -or [double]$w.maximumRiderEntityDistance -gt 0.70) { throw "Before $Step the seat point erred $($w.maximumDeclaredTopError) and the rule position reached $($w.maximumRiderEntityDistance) m." }
 }
 # Size loss alone: no fall, no damage, no save, no attack, and no order of any party unit in these steps.
 function Assert-BarebackNoRuleEvents($Run, [string[]]$Steps, [string]$What) {
