@@ -268,9 +268,10 @@ Three defects of this branch, found by these runs and by looking again at their 
    the correction covers them and changes nothing at their own size.
 2. **Boots in the flank.** The coat was read at the foot bone's height; it is read at the sole now.
 3. **A Medium woman's right leg hung inside the animal** (the game's female doll; the Small riders' repair now serves every
-   bareback rider). The renders of the first body sweeps already showed it. The statement that nineteen bodies sat with
+   rider on every mount). The renders of the first body sweeps already showed it. The statement that nineteen bodies sat with
    both legs outside was wrong for the women: their right side had not been looked at. By reading, a Medium woman on the
-   Horse or Mammoth has the same missing repair; not checked and not changed here.
+   Horse or Mammoth of the released mod lacks the same repair; the owner asked on 24 December for the correction
+   everywhere. The plan `saddle-legs` seats women of two races and a man on both; its runs are recorded below once made.
 
 What the drawn-mesh measurement found: with every joint and limb middle outside the skin, 97 vertices of a plain dwarf's
 lower legs lay more than 5 cm inside the Bear. The clearance is a share of the leg's length; a dwarf's leg is short and

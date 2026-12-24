@@ -648,9 +648,6 @@ namespace KingmakerMountedCombat.Integration
             if (supportedProfile.Bareback != null)
             {
                 poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
-                // Every bareback rider's legs are posed wide, so every one needs the native merge repair: the female doll of any race
-                // leaves its right leg on the first merged bone, hanging inside the animal. It finds nothing to do on a whole rig.
-                smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
             }
             else if (supportedProfile.UsesAnimatedSaddle)
             {
@@ -667,9 +664,11 @@ namespace KingmakerMountedCombat.Integration
                 if (supportedProfile.SmallRiderBody != null)
                 {
                     poseAdapter.CompensateMountScale(positionAnchor);
-                    smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
                 }
             }
+            // Every seat poses the legs, so every rider on every mount needs the native merge repair: the female doll of any race
+            // leaves its right leg on the first merged bone, hanging inside the animal. It finds nothing to do on a whole rig.
+            smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
             presentationConfigured = true;
             logger.Info("Rider presentation attached through an owned " + supportedProfile.DisplayName +
                 "-root mechanics lease and exact " + supportedProfile.RiderPoseProfile.Id + " procedural pose profile; animatedSeat=" +

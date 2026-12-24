@@ -12,8 +12,8 @@ namespace KingmakerMountedCombat.Integration
     // every later bone of that part on the merged list's first bone. The female doll lacks L_back_weapon_slot_10, so the lower half
     // of each part's list, which holds every R_ leg bone, stays rigid on the pelvis: run h1 saw the right leg hang straight down
     // while its bones splayed, with no mount in the render. Standing, that is close to the bind pose and reads as normal.
-    // A seat poses the legs, so a Small rider's view, and that of any rider on a bareback mount, gets the missing bones and rebuilds through the native path. They carry no
-    // geometry and never reach a save. They stay for the life of the view, so a rider standing again keeps its correct leg.
+    // A seat poses the legs, so every seated rider's view gets the missing bones and rebuilds through the native path, on every mount
+    // and at either size (the class keeps the name of the Small riders it was found on). The bones carry no geometry and never reach a save. They stay for the life of the view, so a rider standing again keeps its correct leg.
     internal sealed class SmallRiderRigCompletion : IDisposable
     {
         private readonly Character avatar;

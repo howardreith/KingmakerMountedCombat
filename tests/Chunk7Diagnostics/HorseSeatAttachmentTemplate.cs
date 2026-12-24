@@ -1421,7 +1421,7 @@ internal static class Program
             // The actual ApplyPose adds the Mammoth profile's pelvis offset to the animated pelvis (no animated saddle, no seat write).
             var mammothPelvis = new Vector3(0f, 1.17f, 0f) + U(MountedRiderPoseProfiles.MediumHumanoidOnMammoth.PelvisPositionOffset);
             Console.WriteLine("  mammoth local=" + rider.Pelvis.localPosition + " expected=" + mammothPelvis + " animated=" + animated);
-            var mammothFollows = Near(rider.Pelvis.localPosition, mammothPelvis) && Near(animated, rider.Pelvis.parent.position + mammothPelvis) &&
+            var mammothFollows = KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 1 && Near(rider.Pelvis.localPosition, mammothPelvis) && Near(animated, rider.Pelvis.parent.position + mammothPelvis) &&
                 !runtime.PoseAdapter.SeatCalibrationSettles && runtime.PoseAdapter.AnimatedSaddleSampleCount == 0 && SeatLines("rider-f").Count == 0;
             runtime.RestorePresentation(PairOf(rider, mammoth));
             Engine.EndOfFrame();
@@ -1439,6 +1439,28 @@ internal static class Program
             Engine.EndOfFrame();
             return mammothFollows && smallFixed && KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0 &&
                 Adapters(smallRider.Unit.View.gameObject) == 0;
+        });
+
+        Check("every mount: a Medium rider on the Horse and on the Mammoth gets the native merge repair once per ride, and loses it on dismounting", () =>
+        {
+            var ok = KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0;
+            foreach (var profile in new[] { Horse(), Mammoth() })
+            {
+                var onHorse = ReferenceEquals(profile.RiderPoseProfile, MountedRiderPoseProfiles.MediumHumanoidOnHorse);
+                var mount = NewMount("repair-" + onHorse, onHorse ? "Chest" : "Spine", mountRoot);
+                var rider = NewRider("rider-repair-" + onHorse, profile.RiderPoseProfile, new Vector3(9f, 0f, 4f), 0.95f);
+                foreach (var ride in new[] { 0, 1 })
+                {
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, profile);
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    ok &= KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 1;
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                    ok &= KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0;
+                }
+            }
+            return ok;
         });
 
         Check("bareback Bear: the seat rides on the spine bone with the rider's own clearance, and nothing is taken from the mounting frame", () =>
