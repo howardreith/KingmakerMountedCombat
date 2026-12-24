@@ -910,9 +910,13 @@
       "paths": [
         "src/KingmakerMountedCombat/Domain/MountedLeavingPolicy.cs",
         "src/KingmakerMountedCombat/Integration/MountedLeavingAdapter.cs",
-        "tests/MountedLeavingTests.cs"
+        "tests/MountedLeavingTests.cs",
+        "scripts/Test-LeavingReachPlan.ps1",
+        "scripts/runtime/cavalier-plans/step-tb.json",
+        "scripts/runtime/cavalier-plans/step-tb.assert.ps1"
       ],
       "focusedTests": [
+        "Test-LeavingReachPlan.ps1",
         "Test-MountedAlpha2AttackPathHarness.ps1",
         "Test-Harness.ps1",
         "Test-AssemblyContracts.ps1"

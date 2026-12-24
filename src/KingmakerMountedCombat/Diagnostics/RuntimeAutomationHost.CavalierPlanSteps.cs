@@ -558,6 +558,8 @@ namespace KingmakerMountedCombat.Diagnostics
             JArray Engaged() => new JArray(foe.CombatState.IsEngage(actor), foe.CombatState.IsEngage(mount), BannerDistance(foe.Position, actor.Position), BannerDistance(foe.Position, mount.Position));
             yield return PlanWait(() => foe.CombatState.IsEngage(actor) && foe.CombatState.IsEngage(mount), 10, "the hostile that threatens both");
             result["engagedBefore"] = Engaged();
+            // The row's own states are those of the units the step names; whether the hostile could react is asked of it here.
+            result["foeBefore"] = planTrace.State(foe);
             SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
             var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
             if (step)
@@ -571,6 +573,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["stepping"] = context.EnabledFiveFootStep;
             yield return PlanWalk(actor, goal, result, step ? 1 : 3);
             result["engagedAfter"] = Engaged();
+            result["foeAfter"] = planTrace.State(foe);
             result["stepped"] = new JArray(context.MetersMovedByFiveFootStep, context.TimeMovedByFiveFootStep, context.TimeMoved);
             if (step) turn.ModifyMovementLimit(false);
         }

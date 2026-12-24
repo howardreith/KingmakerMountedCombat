@@ -7,9 +7,10 @@ function Left([string]$Step) {
     if ($result.engagedBefore[0] -ne $true -or $result.engagedBefore[1] -ne $true) { throw "The hostile did not threaten both before $Step." }
     if ($result.engagedAfter[0] -ne $false -or $result.engagedAfter[1] -ne $false) { throw "The pair did not leave the hostile's reach in $Step." }
     # A hostile that still waits for its first turn threatens but may not react: no request would then say nothing.
-    $foe = Get-KmcPlanState $Run $Step 't-foe' -Before
+    $foe = $result.foeBefore
+    if ([string]$foe.unit -cne 't-foe' -or [string]$result.foeAfter.unit -cne 't-foe') { throw "The states in $Step are not the hostile's." }
     if ($foe.waits -ne $false -or [int]$foe.actions[3] -lt 1) { throw "The hostile could not have reacted before $Step." }
-    $from = $foe.at; $to = (Get-KmcPlanState $Run $Step 't-foe').at
+    $from = $foe.at; $to = $result.foeAfter.at
     foreach ($axis in 0..2) { if ([Math]::Abs([double]$from[$axis] - [double]$to[$axis]) -gt 0.05) { throw "The hostile moved in $Step." } }
     return $result
 }

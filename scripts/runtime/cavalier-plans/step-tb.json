@@ -21,6 +21,8 @@
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "out", "do": "move", "actor": "rider", "lane": 5},
     {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 10},
+    {"id": "turn-open", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "end-open", "do": "end", "actor": "rider"},
     {"id": "turn-step", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "beside-step", "do": "place", "unit": "t-foe", "lane": 6.65},
     {"id": "seen-step", "do": "observe", "units": ["rider", "riderMount", "t-foe"]},
