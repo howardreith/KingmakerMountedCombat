@@ -68,9 +68,10 @@ namespace KingmakerMountedCombat.Integration
                 var input = SelectedNativeInputContext(native);
                 NativeModifyRequested.SetValue(partnerContext, NativeModifyRequested.GetValue(input));
                 NativeModifyCurrent.SetValue(partnerContext, NativeModifyCurrent.GetValue(input));
-                // The one exception is a step up to the enemy of the rider's melee attack (IsRiderAttackStep).
+                // The one exception is a step up to the enemy of the rider's melee attack (IsRiderAttackStep). While the rider has an attack or
+                // ability order, native leaves the hovered variant's limit in place after the pointer is gone: that is no ground choice either.
                 var attackStep = IsRiderAttackStep(input);
-                var choice = !attackStep && PairedMovementInputPolicy.IsGroundLimitChoice(input.HasNormalMovement(),
+                var choice = !attackStep && PredictedStandard(input) == null && PairedMovementInputPolicy.IsGroundLimitChoice(input.HasNormalMovement(),
                     NativeHighlightedUnit.GetValue(input) != null || NativeHighlightedObject.GetValue(input) != null);
                 var limit = PairedMovementInputPolicy.MountLimit(
                     (TurnController.MovementLimit)NativeMovementLimit.GetValue(input), choice,
@@ -322,7 +323,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 result = false;
                 AdmittedAttackClickCount++;
-                ApplyAdmittedRiderMode(context, predicted);
+                // The click is accepted already: a fault here may cost the default attack mode, never the order.
+                try { ApplyAdmittedRiderMode(context, predicted); }
+                catch (Exception exception) { logger.Exception("Mounted rider attack mode for an accepted click", exception); }
             }
             if (!meleeOnTarget) return;
             LastAttackClickDecision = decision + ":" + reason;

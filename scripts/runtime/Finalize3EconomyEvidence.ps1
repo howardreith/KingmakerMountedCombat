@@ -50,7 +50,7 @@ function Assert-KmcFinalize3EconomyEvidence {
  if($Artifact.status -cne 'PASS' -or @($Artifact.errors).Count -ne 0 -or @($Artifact.rows | Where-Object status -CNE 'PASS').Count -ne 0 -or $Artifact.subscenarioFailCount -ne 0){ Fail 'envelope differs' }
  $o=P (P $Artifact 'observations') 'finalize3Economy'
  $mode=if($tb){'TB'}else{'RT'}
- # Reader r3: TB evidence must carry the v2 contract (a genuine native full attack, the live prediction panel); the RT
+ # Reader r3: TB evidence must carry the v2 contract or, since the rider full-attack repair, v3 (a genuine native full attack, the live prediction panel); the RT
  # rows are unchanged since v1, whose r04 evidence keeps its verdict.
  $contracts=if($tb){@('finalize3-movement-economy-v2','finalize3-movement-economy-v3')}else{@('finalize3-movement-economy-v1','finalize3-movement-economy-v2','finalize3-movement-economy-v3')}
  if($null -eq $o -or (Text (P $o 'contract')) -cnotin $contracts -or (Text (P $o 'mode')) -cne $mode){ Fail 'measurement contract differs' }
