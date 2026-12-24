@@ -88,7 +88,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result);
-                case "move": return PlanMove(actor, (float?)step["lane"] ?? 0f, (bool?)step["step"], result);
+                case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, result) :
+                    PlanLeave(actor, PlanOnSurface(PlanLanePoint((float?)step["lane"] ?? 0f)), (bool)step["step"], result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
                 case "wait": return PlanAwait(game, step, unit, result);
@@ -543,8 +544,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
         // order's movement is one entry of walks.
-        private IEnumerator PlanMove(UnitEntityData actor, float lane, bool? step, JObject result) =>
-            step == null ? PlanWalk(actor, PlanOnSurface(PlanLanePoint(lane)), result) : PlanLeave(actor, PlanOnSurface(PlanLanePoint(lane)), step.Value, result);
+        private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result) =>
+            PlanWalk(actor, PlanOnSurface(PlanLanePoint(lane)), result);
 
         // The mounted pair leaves a hostile that threatens both of them, on its own turn: by the native five-foot step, chosen as the player's
         // held key chooses it, or by an ordinary ride. Who threatened whom before and after is native's own engagement.
@@ -557,13 +558,16 @@ namespace KingmakerMountedCombat.Diagnostics
             JArray Engaged() => new JArray(foe.CombatState.IsEngage(actor), foe.CombatState.IsEngage(mount), BannerDistance(foe.Position, actor.Position), BannerDistance(foe.Position, mount.Position));
             yield return PlanWait(() => foe.CombatState.IsEngage(actor) && foe.CombatState.IsEngage(mount), 10, "the hostile that threatens both");
             result["engagedBefore"] = Engaged();
+            SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
             var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
-            var context = relationship.World.ForActor(actor).Combat.PairedPartnerContext;
             if (step)
             {
                 turn.ModifyMovementLimit(true);
-                yield return PlanWait(() => context.EnabledFiveFootStep, 10, "the five-foot step");
+                yield return PlanWait(() => turn.EnabledFiveFootStep, 10, "the five-foot step");
             }
+            // The mount's own counters. The path preview passes the rider's choice on to them, but not while the pointer rests on the interface.
+            var context = relationship.World.UnifiedTurn.PairedMovementContext(turn);
+            if (context.Unit != mount) throw new InvalidOperationException("The pair's movement is not the mount's own");
             result["stepping"] = context.EnabledFiveFootStep;
             yield return PlanWalk(actor, goal, result, step ? 1 : 3);
             result["engagedAfter"] = Engaged();

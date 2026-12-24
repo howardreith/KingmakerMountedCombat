@@ -11,7 +11,7 @@
     "rider": {"level": 3, "order": "Sword", "mount": "Horse"}
   },
   "targets": {
-    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Dexterity": 18}, "facts": ["0f8939ae6f220984e8fb568abbdfba95"]}
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Dexterity": 18, "Initiative": 200}, "facts": ["0f8939ae6f220984e8fb568abbdfba95"]}
   },
   "steps": [
     {"id": "turns", "do": "mode", "turnBased": true},
