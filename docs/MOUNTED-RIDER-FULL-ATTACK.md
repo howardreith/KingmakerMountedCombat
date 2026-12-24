@@ -15,8 +15,8 @@ Archers keep their full attack while the horse moves.
 
 Two further decisions of 24 December 2026, both following Wrath of the Righteous ([basis](#what-wrath-does)):
 
-- **The horse's short ride up to the enemy is a five-foot step**, as for a character on foot. It costs no Move and provokes no attack of
-  opportunity, and the horse keeps its own full attack. After a step the horse cannot ride on that turn.
+- **The horse's short ride up to the enemy is a five-foot step**, as for a character on foot. It costs no Move, nobody may attack the horse
+  or the rider for leaving their reach, and the horse keeps its own full attack. After a step the horse cannot ride on that turn.
 - **The horse may still ride on after the rider's full attack**, if it did not step.
 
 **"5 feet" is the game's own five-foot step, which is 7.5 feet (2.286 m).** On foot the game lets a character step that far and
@@ -31,7 +31,7 @@ still make a full attack, so the mounted rider gets the same distance.
 | D. Enemy farther away | Single | One attack. A right-click cannot select Full here, as on foot. | Rides, and makes one attack |
 | Horse moved more than a step earlier in the turn | Single | One attack. **Was full.** | As it moved |
 | Horse stepped, or moved no more than a step in all | Full | Full | As it moved |
-| Player chose Single with a right-click | Single | One attack | Steps or rides, as the player chose |
+| Player chose Single with a right-click | Single | One attack | Steps or rides, as the player chose. If the pointer leaves the enemy and returns, it rides: the game forgets the step, on foot too. |
 | Player chose Full with a right-click, then hovers an enemy as in D | Single, and Full again on an enemy near enough | One attack in D, full on the near one. **The choice was lost when the pointer left the enemy.** | As in C or D |
 | Rider's Move is spent, a surprise round, or one attack by right | Single | One attack | Steps when near enough, otherwise rides |
 
@@ -86,8 +86,15 @@ The game still plans every attack and pays every cost. No cooldown, attack list 
   is too far and Full again over one that is near enough; the game alone forgets the choice when the pointer leaves the enemy. And when
   KMC accepts a click for which the game had chosen no attack, it sets the game's own default by the same rule. A Single that the
   player chose is never replaced.
-- When the game offers the attack with a five-foot step and its whole path fits in what is left of the horse's step, the horse takes the
-  step limit until the order ends. The game's own step rules then apply to the horse. The path on the ground is drawn again to match.
+- When the game offers the attack with a five-foot step, its path ends in the rider's reach of that enemy (the game's own question before
+  it accepts a click) and fits in what is left of the horse's step, the horse takes the step limit until the order ends. The game's own
+  step rules then apply to the horse. The path on the ground is drawn again to match. When the way is blocked the game keeps an older
+  path, which leads elsewhere: then the horse has its whole movement to find a way round, as before.
+- During any five-foot step of the horse, ordered in whichever way, the rider's turn carries the game's own mark that a step does not
+  provoke for leaving reach, and for one tick more, because the seat follows the horse a tick later. Before, only the horse was covered:
+  an enemy that lost reach of the rider could attack the rider.
+- While the rider has an attack or ability order, the limit that the hovered enemy left on the rider's turn is not taken for the player's
+  choice of movement on the ground.
 
 ## Unchanged
 
@@ -157,7 +164,8 @@ Mounted rider attack mode set for an accepted click without a native choice: rid
 - `tests/MountedRiderFullAttackPolicyTests.cs`: the rule.
 - `scripts/Test-MountedRiderFullAttack.ps1`: the real hooks and the real travel reader inside a small model of the game's hover loop.
   Without the hooks the model shows the reported single attack. Each case also checks that the cursor and the attack agree. It covers no
-  path, a path that ends short and a horse without movement, each on a fresh turn, after a short ride and after a whole step.
+  path, a path that ends short and a horse without movement, each on a fresh turn, after a short ride and after a whole step, and the
+  tick order of the step's mark on the rider's turn.
 - `scripts/Test-MountedAlpha2AttackPathHarness.ps1`: the real approach code takes the step, spends no Move, and keeps the step when the
   pointer leaves the enemy.
 - `scripts/Test-MmrAttackOrdersNativeContract.ps1`: the installed game's facts named above, read from its assembly.
@@ -178,7 +186,14 @@ The rider is the principal of the pair's turn whichever of the two has the highe
 
 Command: `scripts/Test-Tiers.ps1 -Tier Candidate -BudgetId rider-full-attack-20261223` with the focused scripts for these files. Two independent
 Claude reviewers, one reading against the game's code and one the mod's code and tests, agreed on `b95cd3ce`; the first also read
-`2efdebf0`. Pro reviewed `2efdebf0`, and the changes of 24 December answer that review.
+`2efdebf0`. Pro reviewed `2efdebf0`, and the changes of 24 December answer that review. The two Claude reviewers then read `4bb8b702` and
+found the blocked way, the attack against the rider during a step and the leftover limit; all three are corrected.
+
+## Proposal for the owner
+
+`AGENTS.md` tells every agent to keep "the accepted CRPG transport preset". The rule above is an exception to it. Proposed addition there, not
+made: "Exception by owner decision of 2026-12-23: in turn-based combat a mounted melee rider follows the tabletop limit in
+docs/MOUNTED-RIDER-FULL-ATTACK.md."
 
 ## Checklist for a build with this change
 
@@ -187,7 +202,8 @@ Turn-based, mounted, a melee rider with at least two attacks, the rider selected
 1. Start the turn next to an enemy and attack it. All attacks. Log: `fullAttack=True`, `attacks=n/n` with n above 1 (fewer if it dies).
    Then ride on with the horse. It still can.
 2. Start a little under one step away and attack. The horse steps up and the rider makes all attacks. `horseTravel` is at most 2.79 and
-   `horseStep` is above 0. No attack of opportunity. Then attack with the horse: all its attacks, `fullAttack=True` on the terminal line with
+   `horseStep` is above 0. Do it once with a second enemy that stands against the horse on the other side: it makes no attack of
+   opportunity against the horse or the rider. Then attack with the horse: all its attacks, `fullAttack=True` on the terminal line with
    the horse's id. The horse cannot ride on this turn.
    - Move the horse less than a step over the ground, then attack beside the enemy. All rider attacks.
    - Attack an enemy the horse cannot get closer to, in a crowd or by a wall, from a standing start. All attacks, `attacks=n/n`. If the log
