@@ -61,9 +61,10 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
-- **A mounted melee rider makes one attack instead of several (turn-based), up to and including 0.2.26.**
+- **A mounted melee rider often makes one attack instead of several (turn-based), up to and including 0.2.26:** beside the enemy
+  but just outside the rider's own reach, or a step away.
   [Corrected offline](MOUNTED-RIDER-FULL-ATTACK.md), not released or run in the game. Until then: with the rider selected, hover the
-  enemy, right-click until the cursor shows the full attack, then left-click. This works beside the enemy and up to a
+  enemy, right-click until the cursor shows the full attack, then left-click without moving the pointer off the enemy. This works beside the enemy and up to a
   five-foot step away. Not tried by a player yet.
 - **[Release 0.2.26](RELEASE-NOTES-0.2.26.md)** corrects three reports against 0.2.24
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game. The mount attacks once after a delivered

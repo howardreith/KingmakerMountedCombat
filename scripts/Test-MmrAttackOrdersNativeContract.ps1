@@ -119,6 +119,15 @@ $predictIl = $predict.GetMethodBody().GetILAsByteArray(); $demotions = @(Fields 
 Check ($demotions.Count -eq 1 -and @(Fields $predict 0x28 $setVariant.MetadataToken).Count -eq 0) 'rider full attack: an unaffordable prediction lowers the mode by one and leaves the variant index'
 $canSet = $turnType.GetMethod('CanSetSmartCursorVariant', $any); $indexToken = $turnType.GetField('m_CurrentSmartCursorIndex', $any).MetadataToken
 Check (@(Fields $canSet 0x7B $indexToken).Count -eq 1 -and @(Fields $setVariant 0x28 $canSet.MetadataToken).Count -eq 1) 'rider full attack: an unchanged variant index is never applied again'
+# Why a chosen full attack is lost when the pointer leaves the enemy: the hover's end resets the limit, and the next prediction lowers the mode first.
+$highlight = $turnType.GetMethod('SetHighlighted', $any); $limit = $turnType.GetMethod('SetMovementLimit', $any); $setMode = $turnType.GetMethod('SetAttackMode', $any)
+$highlightIl = $highlight.GetMethodBody().GetILAsByteArray()
+Check (@(Fields $highlight 0x7D $indexToken | Where-Object { $highlightIl[$_ - 1] -eq 0x15 }).Count -eq 1 -and @(Fields $highlight 0x28 $limit.MetadataToken).Count -eq 1 -and
+    @(Fields $highlight 0x7B $turnType.GetField('m_GroundMovementLimit', $any).MetadataToken).Count -eq 1) 'rider full attack: when the pointer leaves an enemy the variant index becomes -1 and the ground limit returns'
+$firstMode = @(Fields $predict 0x28 $setMode.MetadataToken) | Select-Object -First 1; $updateAt = @(Fields $predict 0x28 $smart.MetadataToken) | Select-Object -First 1
+Check ($null -ne $firstMode -and $firstMode -lt $updateAt) 'rider full attack: the prediction can lower the mode before it updates the variants'
+Check ($variantType.GetField('Enabled', $any).MetadataToken -eq 0x0400708A -and $variantType.GetField('Attack', $any).MetadataToken -eq 0x0400708C -and
+    $setVariant.MetadataToken -eq 0x06000C30) 'rider full attack: the variant''s own fields and setter'
 $statesFromPath = $path.GetMethod('UpdateActionStatesFromPath', $any)
 Check ($statesFromPath.MetadataToken -eq 0x06007021 -and @(0x040049E2, 0x040049E3, 0x040049E4 | Where-Object { @(Fields $statesFromPath 0x7B $_).Count -eq 1 }).Count -eq 3) 'rider full attack: the path writes its step, Move and Standard cost into the given actions once each'
 $restrictionReaders = 0

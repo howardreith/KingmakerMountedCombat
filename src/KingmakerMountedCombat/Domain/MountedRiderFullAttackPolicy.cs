@@ -9,19 +9,23 @@ namespace KingmakerMountedCombat.Domain
     // answer native's "is the full attack restricted by movement?" and tell its cursor how far the pair has to travel.
     internal static class MountedRiderFullAttackPolicy
     {
-        // The mount stops a little inside its reach (a bound approach within about 0.1 m, an automatic one at the end of a frame, 0.27 m
-        // at 8 m/s and 30 frames). This much is allowed on travel already made, never on a prediction, so an attack shown as full is
-        // not lost to it.
-        internal const float ArrivalToleranceMetres = 0.25f;
+        // The mount can stop past the point where it came into reach: a bound approach by about 0.1 m, an automatic one by up to its last
+        // tick. That much is allowed on travel already made, never on a prediction, so an attack shown as full is not lost to it.
+        internal const float MinimumArrivalToleranceMetres = 0.25f;
+        internal const float MaximumArrivalToleranceMetres = 0.5f;
 
-        internal static bool TravelAllowsFullAttack(float travelledMetres, float stepMetres) =>
-            Finite(travelledMetres) && travelledMetres <= stepMetres + ArrivalToleranceMetres;
+        internal static bool TravelAllowsFullAttack(float travelledMetres, float lastTickMetres, float stepMetres) =>
+            travelledMetres <= stepMetres + (lastTickMetres > MinimumArrivalToleranceMetres
+                ? Math.Min(MaximumArrivalToleranceMetres, lastTickMetres) : MinimumArrivalToleranceMetres);
 
-        // The mount's own movement in the pair's turn: observed displacement, the time not yet observed as displacement at the
-        // mount's speed (a restored turn, or a move native made itself), and the step. Forced travel (a charge) is not counted here:
-        // a charge has its own single attack and closes the turn's movement.
-        internal static float TravelledMetres(float observedMetres, float normalSeconds, float observedSeconds, float speed, float stepMetres) =>
-            Math.Max(0f, observedMetres) + Math.Max(0f, normalSeconds - observedSeconds) * Math.Max(0f, speed) + Math.Max(0f, stepMetres);
+        // The mount's own movement in the pair's turn: observed displacement, the time not observed as displacement at the mount's speed (a
+        // restored turn), and the step. Forced travel (a charge) is not counted here: a charge has its own single attack and closes the
+        // turn's movement.
+        internal static float TravelledMetres(float observedMetres, float unobservedSeconds, float speed, float stepMetres) =>
+            observedMetres + stepMetres + (unobservedSeconds > UnobservedSecondsTolerance ? unobservedSeconds * speed : 0f);
+
+        // The turn's seconds are sums of many small ticks; a difference this small is rounding.
+        private const float UnobservedSecondsTolerance = 0.001f;
 
         // How far the pair must still travel to strike. Native previews the path to the rider's own reach (rider size + target size +
         // weapon), but the pair strikes from the mount's size, and only the mount moves.
@@ -39,25 +43,16 @@ namespace KingmakerMountedCombat.Domain
 
         // The path length for native's cursor update (UpdateSmartCursorVariants). Native offers the full attack only up to a
         // five-foot step, so travel already made in this turn counts with the travel still needed.
-        internal static float CursorPathMetres(float travelledMetres, float pairTravelMetres, float stepMetres)
+        internal static float CursorPathMetres(float travelledMetres, float lastTickMetres, float pairTravelMetres, float stepMetres)
         {
-            if (pairTravelMetres <= 0f) return TravelAllowsFullAttack(travelledMetres, stepMetres) ? 0f : travelledMetres;
+            if (pairTravelMetres <= 0f) return TravelAllowsFullAttack(travelledMetres, lastTickMetres, stepMetres) ? 0f : travelledMetres;
             var total = travelledMetres + pairTravelMetres;
             return total > stepMetres ? total : pairTravelMetres;
         }
 
-        internal enum ManualMode { Keep, SuspendFull, ResumeFull }
-
-        // After a right-click native leaves the attack mode alone. A chosen full attack is shown and planned as a single one while the
-        // hovered enemy is too far for it, and is the player's choice again on the next enemy that is not. A chosen single stays.
-        internal static ManualMode ResolveManual(bool changedManually, bool fullSelected, bool suspended, float cursorPathMetres, float stepMetres)
-        {
-            if (!changedManually) return ManualMode.Keep;
-            var tooFar = cursorPathMetres > stepMetres;
-            if (fullSelected && tooFar) return ManualMode.SuspendFull;
-            return suspended && !fullSelected && !tooFar ? ManualMode.ResumeFull : ManualMode.Keep;
-        }
-
-        private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+        // The player's choice of attack variant after a right-click, by native's index. Native forgets the index when the pointer leaves an
+        // enemy (-1) and lowers a full attack that needs an approach on the next hover; the choice stands until the next right-click.
+        internal static int ChosenFull(bool changedManually, int index, bool indexIsFull, int chosen) =>
+            !changedManually ? -1 : index < 0 ? chosen : indexIsFull ? index : -1;
     }
 }

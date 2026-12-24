@@ -32,25 +32,8 @@ namespace KingmakerMountedCombat.Integration
             internal bool StepTickPending;
             internal Vector3 StepTickStart;
             internal float StepTickReserved;
-            // Ordinary movement as observed displacement and the seconds it took (MountedRiderFullAttackPolicy). A tick is charged its
-            // whole time even when the mount arrives within it, so time alone would overstate a short move. Not saved: a restored turn
-            // falls back to its time.
-            internal bool MoveTickPending;
-            internal Vector3 MoveTickStart;
-            internal float MoveTickSeconds, MoveTickBound, MovedMetres, MovedSeconds;
-            internal float PendingMoveMetres(Vector3 position)
-            {
-                if (!MoveTickPending) return 0f;
-                var dx = position.x - MoveTickStart.x; var dz = position.z - MoveTickStart.z;
-                return Math.Min(MoveTickBound, (float)Math.Sqrt(dx * dx + dz * dz));
-            }
-            internal void SettleMoveTravel(Vector3 position)
-            {
-                if (!MoveTickPending) return;
-                MovedMetres += PendingMoveMetres(position);
-                MovedSeconds += MoveTickSeconds;
-                MoveTickPending = false;
-            }
+            // The same movement in metres (MountedMovementStateAdapter.MountMetres.cs).
+            internal readonly MoveTravelRecord MoveTravel = new MoveTravelRecord();
             internal void SettleStepTravel(Vector3 position)
             {
                 if (!StepTickPending) return;
@@ -285,7 +268,7 @@ namespace KingmakerMountedCombat.Integration
             var speedsReadable = SpeedsReadable(physicalSpeed, nominalSpeed, stepMode);
             var nominalUsed = NominalForMode(physicalSpeed, nominalSpeed, stepMode);
             allocation.SettleStepTravel(mount.Position);
-            allocation.SettleMoveTravel(mount.Position);
+            allocation.MoveTravel.Settle(mount.Position);
             speedScopeActor = mount; speedScopePhysical = physicalSpeed; speedScopeNominal = nominalSpeed;
             try
             {
@@ -427,13 +410,7 @@ namespace KingmakerMountedCombat.Integration
                 allocation.StepTickStart = mount.Position;
                 allocation.StepTickReserved = allocation.Movement.MetresStepTravelled - steppedBefore;
             }
-            if (!forced && !stepMode && deltaTime > 0f)
-            {
-                allocation.MoveTickPending = true;
-                allocation.MoveTickStart = mount.Position;
-                allocation.MoveTickSeconds = deltaTime;
-                allocation.MoveTickBound = deltaTime * physicalSpeed;
-            }
+            if (!forced && !stepMode) allocation.MoveTravel.Begin(mount.Position, deltaTime, physicalSpeed);
             cooldown.MoveAction = used + debit;
             // PR #70 R13-F3 (round 17), R18-F2 (round 19): the positive tick moved the mount along the agent's current path; it is credited only to
             // the carrier whose own delivered request that path is (MountedCarrierApproachLedger), never to the Move-slot occupant, so a

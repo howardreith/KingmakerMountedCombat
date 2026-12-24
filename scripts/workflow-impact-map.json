@@ -751,7 +751,7 @@
         "src/KingmakerMountedCombat/Integration/PairedRiderFullAttack.cs",
         "src/KingmakerMountedCombat/Integration/PairedActivationControlTranspilers.cs",
         "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.cs",
-        "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.RangedMovement.cs",
+        "src/KingmakerMountedCombat/Integration/MountedMovementStateAdapter.MountMetres.cs",
         "tests/MountedRiderFullAttackPolicyTests.cs",
         "tests/Chunk7Diagnostics/RiderFullAttackCursor.cs",
         "scripts/Test-MountedRiderFullAttack.ps1"
@@ -759,7 +759,9 @@
       "focusedTests": [
         "Test-MountedRiderFullAttack.ps1",
         "Test-MmrAttackOrdersNativeContract.ps1",
-        "Test-PairedActivationContracts.ps1"
+        "Test-PairedActivationContracts.ps1",
+        "Test-MountedRangedMovementBehavior.ps1",
+        "Test-MountedRangedMovementContracts.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

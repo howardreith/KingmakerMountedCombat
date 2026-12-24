@@ -17,16 +17,19 @@ namespace KingmakerMountedCombat.Tests
 
         private static void Travel()
         {
-            TestRunner.True(MountedRiderFullAttackPolicy.TravelAllowsFullAttack(0f, Step), "A standing pair lost its full attack.");
-            TestRunner.True(MountedRiderFullAttackPolicy.TravelAllowsFullAttack(Step, Step), "A whole step refused the full attack.");
-            TestRunner.True(MountedRiderFullAttackPolicy.TravelAllowsFullAttack(Step + 0.24f, Step), "An arrival within the path's tolerance refused it.");
-            TestRunner.True(!MountedRiderFullAttackPolicy.TravelAllowsFullAttack(Step + 0.3f, Step), "Travel beyond a step kept the full attack.");
-            TestRunner.True(!MountedRiderFullAttackPolicy.TravelAllowsFullAttack(float.NaN, Step), "Unknown travel granted a full attack.");
-            TestRunner.True(MountedRiderFullAttackPolicy.TravelledMetres(1f, 0.5f, 0.5f, 8f, 0f) == 1f, "Observed movement was counted by its time.");
-            TestRunner.True(MountedRiderFullAttackPolicy.TravelledMetres(1f, 1f, 0.5f, 8f, 0f) == 5f, "Unobserved time was not counted.");
-            TestRunner.True(MountedRiderFullAttackPolicy.TravelledMetres(0f, 0f, 0f, 8f, 2f) == 2f, "A step was not counted.");
-            TestRunner.True(MountedRiderFullAttackPolicy.TravelledMetres(1f, 0.2f, 0.5f, 8f, 0f) == 1f, "Observed time beyond the record reduced the travel.");
+            TestRunner.True(Allows(0f, 0f), "A standing pair lost its full attack.");
+            TestRunner.True(Allows(Step, 0f), "A whole step refused the full attack.");
+            TestRunner.True(Allows(Step + 0.24f, 0.1f), "An arrival slightly inside reach refused it.");
+            TestRunner.True(!Allows(Step + 0.3f, 0.1f), "Travel beyond a step kept the full attack.");
+            TestRunner.True(Allows(Step + 0.39f, 0.4f) && !Allows(Step + 0.45f, 0.4f), "A longer last tick is allowed for, and no more.");
+            TestRunner.True(!Allows(Step + 0.6f, 2f), "The allowance has no limit.");
+            TestRunner.True(!Allows(float.NaN, 0f) && Allows(0f, float.NaN), "Unknown travel granted, or an unknown tick refused, a full attack.");
+            TestRunner.True(MountedRiderFullAttackPolicy.TravelledMetres(1f, 0f, float.NaN, 0f) == 1f, "Observed movement needed the speed.");
+            TestRunner.True(MountedRiderFullAttackPolicy.TravelledMetres(1f, 0.5f, 8f, 0f) == 5f, "Unobserved time was not counted.");
+            TestRunner.True(MountedRiderFullAttackPolicy.TravelledMetres(1f, -0.3f, 8f, 2f) == 3f, "The step was not counted, or time was given back.");
         }
+
+        private static bool Allows(float travelled, float lastTick) => MountedRiderFullAttackPolicy.TravelAllowsFullAttack(travelled, lastTick, Step);
 
         private static void PairTravel()
         {
@@ -40,26 +43,23 @@ namespace KingmakerMountedCombat.Tests
 
         private static void Cursor()
         {
-            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(0f, 0f, Step) == 0f, "A standing pair.");
-            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(Step + 0.05f, 0f, Step) == 0f, "A finished step beside the enemy.");
-            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(6f, 0f, Step) == 6f, "A separate move before the attack was forgotten.");
-            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(0f, 2f, Step) == 2f, "A step to the enemy.");
-            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(1.5f, 1.5f, Step) == 3f, "Two short moves add up.");
-            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(0f, 9f, Step) == 9f, "A long approach.");
+            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(0f, 0f, 0f, Step) == 0f, "A standing pair.");
+            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(Step + 0.05f, 0.1f, 0f, Step) == 0f, "A finished step beside the enemy.");
+            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(6f, 0.1f, 0f, Step) == 6f, "A separate move before the attack was forgotten.");
+            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(0f, 0f, 2f, Step) == 2f, "A step to the enemy.");
+            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(1.5f, 0.1f, 1.5f, Step) == 3f, "Two short moves add up.");
+            TestRunner.True(MountedRiderFullAttackPolicy.CursorPathMetres(0f, 0f, 9f, Step) == 9f, "A long approach.");
         }
 
         private static void Manual()
         {
-            Mode(false, true, false, 9f, MountedRiderFullAttackPolicy.ManualMode.Keep, "Native owns an unchanged cursor.");
-            Mode(true, true, false, 9f, MountedRiderFullAttackPolicy.ManualMode.SuspendFull, "A chosen full attack beyond a step.");
-            Mode(true, true, false, 1f, MountedRiderFullAttackPolicy.ManualMode.Keep, "A chosen full attack within a step.");
-            Mode(true, false, true, 1f, MountedRiderFullAttackPolicy.ManualMode.ResumeFull, "The choice returns with a nearer enemy.");
-            Mode(true, false, true, 9f, MountedRiderFullAttackPolicy.ManualMode.Keep, "The choice waits.");
-            Mode(true, false, false, 0f, MountedRiderFullAttackPolicy.ManualMode.Keep, "A chosen single attack was replaced.");
+            TestRunner.Equal(-1, MountedRiderFullAttackPolicy.ChosenFull(false, 3, true, 3), "Native owns an unchanged cursor.");
+            TestRunner.Equal(3, MountedRiderFullAttackPolicy.ChosenFull(true, 3, true, -1), "A chosen full attack was not remembered.");
+            TestRunner.Equal(3, MountedRiderFullAttackPolicy.ChosenFull(true, -1, false, 3), "The choice was lost with the pointer.");
+            TestRunner.Equal(-1, MountedRiderFullAttackPolicy.ChosenFull(true, 4, false, 3), "A later choice of a single attack was replaced.");
+            TestRunner.Equal(-1, MountedRiderFullAttackPolicy.ChosenFull(true, -1, false, -1), "A full attack nobody chose.");
         }
 
-        private static void Mode(bool manual, bool full, bool suspended, float path, MountedRiderFullAttackPolicy.ManualMode expected, string label) =>
-            TestRunner.True(MountedRiderFullAttackPolicy.ResolveManual(manual, full, suspended, path, Step) == expected, label);
         private static void Near(float actual, float expected, string label) =>
             TestRunner.True(System.Math.Abs(actual - expected) < 0.001f, label + ": " + actual);
     }

@@ -15,8 +15,14 @@ namespace KingmakerMountedCombat.Integration
     internal sealed partial class MountedPairTurnParticipant
     {
         private static readonly System.Reflection.FieldInfo NativeSmartCursorIndex = ResolveField(typeof(TurnController), "m_CurrentSmartCursorIndex", 0x04000683);
-        private bool riderFullSuspended;
-        private object riderFullSuspendedTurn;
+        private static readonly System.Reflection.FieldInfo NativeSmartCursorVariants = ResolveField(typeof(TurnController), "m_SmartCursorVariants", 0x04000682);
+        private static readonly Type NativeSmartCursorVariant = NativeSmartCursorVariants.FieldType.GetGenericArguments()[0];
+        private static readonly System.Reflection.FieldInfo NativeVariantEnabled = ResolveField(NativeSmartCursorVariant, "Enabled", 0x0400708A);
+        private static readonly System.Reflection.FieldInfo NativeVariantAttack = ResolveField(NativeSmartCursorVariant, "Attack", 0x0400708C);
+        private static readonly System.Reflection.MethodInfo NativeSetSmartCursorVariant =
+            ResolveMethod(typeof(TurnController), "SetSmartCursorVariant", 0x06000C30, new[] { typeof(int) });
+        private object riderChoiceTurn;
+        private int riderChosenFull = -1;
 
         // The exact rider of the current paired turn, holding a melee weapon (or none).
         private bool IsPairedMeleeRider(UnitEntityData unit)
@@ -26,15 +32,15 @@ namespace KingmakerMountedCombat.Integration
             return unit.GetFirstWeapon()?.Blueprint?.IsRanged != true;
         }
 
-        private bool TryReadMountTravel(out float metres) => movementState.TryReadCurrentMountMetres(relationship.Mount,
-            CurrentPairedGrant(relationship.Rider, relationship.Mount), PairedLifecycleEnabled, out metres);
+        private bool TryReadMountTravel(out float metres, out float lastTick) => movementState.TryReadCurrentMountMetres(relationship.Mount,
+            CurrentPairedGrant(relationship.Rider, relationship.Mount), PairedLifecycleEnabled, out metres, out lastTick);
 
         // Native's one movement question before it plans a full attack (UnitCombatState.IsFullAttackRestrictedBecauseOfMoveAction).
         internal bool RestrictsRiderFullAttack(UnitEntityData unit)
         {
-            float travelled;
-            return IsPairedMeleeRider(unit) && TryReadMountTravel(out travelled) &&
-                !MountedRiderFullAttackPolicy.TravelAllowsFullAttack(travelled, TurnController.MetersOfFiveFootStep);
+            float travelled, lastTick;
+            return IsPairedMeleeRider(unit) && TryReadMountTravel(out travelled, out lastTick) &&
+                !MountedRiderFullAttackPolicy.TravelAllowsFullAttack(travelled, lastTick, TurnController.MetersOfFiveFootStep);
         }
 
         private bool IsRiderAttackInput(TurnController context) => activation != null && context != null && partnerContext != null &&
@@ -47,25 +53,33 @@ namespace KingmakerMountedCombat.Integration
         // Before native chooses the attack variant for the hovered enemy: the pair's travel instead of the rider's own path.
         internal void AdjustRiderCursorPath(TurnController context, ref float? pathLength)
         {
-            float travelled;
-            if (!pathLength.HasValue || !IsRiderAttackInput(context) || !TryReadMountTravel(out travelled)) return;
+            float travelled, lastTick;
+            if (!pathLength.HasValue || !IsRiderAttackInput(context) || !TryReadMountTravel(out travelled, out lastTick)) return;
+            // The attack after a Spell Combat spell ignores cooldowns, and with them native's movement question: its plan stays full.
+            if (context.Unit.PreparedSpellCombat()) travelled = 0f;
             var states = context.ActionsStates;
             var mount = relationship.Mount;
             var needed = MountedRiderFullAttackPolicy.PairTravelMetres(pathLength.Value, GeometryUtils.MechanicsDistance(states.ApproachPoint, mount.Position),
                 states.ApproachRadius, context.Unit.View.Corpulence, mount.View.Corpulence);
-            pathLength = MountedRiderFullAttackPolicy.CursorPathMetres(travelled, needed, TurnController.MetersOfFiveFootStep);
+            pathLength = MountedRiderFullAttackPolicy.CursorPathMetres(travelled, lastTick, needed, TurnController.MetersOfFiveFootStep);
         }
 
+        // After a right-click native only updates which variants are allowed. A chosen full attack is made single over an enemy that is too far
+        // for it, and is full again over one that is not.
         internal void ResolveRiderManualMode(TurnController context, float? pathLength)
         {
-            if (!ReferenceEquals(riderFullSuspendedTurn, context)) { riderFullSuspendedTurn = null; riderFullSuspended = false; }
             if (!pathLength.HasValue || !IsRiderAttackInput(context)) return;
-            var decision = MountedRiderFullAttackPolicy.ResolveManual((bool)NativeSmartCursorManual.GetValue(context),
-                Convert.ToInt32(NativeAttackMode.GetValue(context)) == 1, riderFullSuspended, pathLength.Value, TurnController.MetersOfFiveFootStep);
-            if (decision == MountedRiderFullAttackPolicy.ManualMode.Keep) return;
-            riderFullSuspended = decision == MountedRiderFullAttackPolicy.ManualMode.SuspendFull;
-            riderFullSuspendedTurn = context;
-            NativeSetAttackMode.Invoke(context, new object[] { Enum.ToObject(NativeAttackMode.FieldType, riderFullSuspended ? 0 : 1), false });
+            if (!ReferenceEquals(riderChoiceTurn, context)) { riderChoiceTurn = context; riderChosenFull = -1; }
+            var variants = (System.Collections.IList)NativeSmartCursorVariants.GetValue(context);
+            var index = (int)NativeSmartCursorIndex.GetValue(context);
+            riderChosenFull = MountedRiderFullAttackPolicy.ChosenFull((bool)NativeSmartCursorManual.GetValue(context), index,
+                index >= 0 && Convert.ToInt32(NativeVariantAttack.GetValue(variants[index])) == 1, riderChosenFull);
+            if (riderChosenFull < 0) return;
+            var allowed = (bool)NativeVariantEnabled.GetValue(variants[riderChosenFull]);
+            if (allowed == (Convert.ToInt32(NativeAttackMode.GetValue(context)) == 1)) return;
+            // The variant also carries the step limit a full attack with an approach needs; native applies it only to a new index.
+            if (allowed && index != riderChosenFull) NativeSetSmartCursorVariant.Invoke(context, new object[] { riderChosenFull });
+            else NativeSetAttackMode.Invoke(context, new object[] { Enum.ToObject(NativeAttackMode.FieldType, allowed ? 1 : 0), false });
             logger.Info("Mounted rider attack mode follows the horse's travel: rider=" + context.Unit.UniqueId + "; mode=" +
                 NativeAttackMode.GetValue(context) + "; chosen=manual; travel=" + Metres(pathLength.Value) + ".");
         }
@@ -81,8 +95,8 @@ namespace KingmakerMountedCombat.Integration
             var rider = attack?.Executor;
             var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
             if (rider == null || activation == null || !ReferenceEquals(rider, activation.Principal) || !ReferenceEquals(turn, activation.Boundary)) return null;
-            float travelled;
-            var read = TryReadMountTravel(out travelled);
+            float travelled, lastTick;
+            var read = TryReadMountTravel(out travelled, out lastTick);
             var cooldown = rider.CombatState.Cooldown;
             return "mode=" + NativeAttackMode.GetValue(turn) + "; cursorVariant=" + NativeSmartCursorIndex.GetValue(turn) +
                 "; manual=" + NativeSmartCursorManual.GetValue(turn) + "; enabledFullAttack=" + turn.EnabledFullAttack +
