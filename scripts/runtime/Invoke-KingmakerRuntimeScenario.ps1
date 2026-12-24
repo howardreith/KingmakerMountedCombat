@@ -101,6 +101,8 @@ param(
     # Bear and Boar cold run (scripts/runtime/BearBoarCold.ps1): the game seconds to let pass after the load, and the outcome its reader expects.
     [ValidateRange(0,120)][int]$BearBoarColdWaitSeconds=0,
     [ValidateSet('restored','on-foot')][string]$BearBoarColdExpect='restored',
+    # carry: one area change of the restored pair; expire: the same, with the mount's timed growth forced to run out on the way.
+    [ValidateSet('none','carry','expire')][string]$BearBoarColdTransfer='none',
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedPackageSha256,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedPackageManifestSha256,
     [ValidatePattern('^[0-9a-f]{64}$')][string]$ExpectedDllSha256,
@@ -846,7 +848,7 @@ try{
     if($Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','bearboar-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')){$request['cavalierCold']=$cavalierColdSource.request}
 
     # Bear and Boar cold run: whom its save run recorded, the wait after the load and the expected outcome.
-    if($Scenario -ceq 'bearboar-cold'){$request['bearBoarCold']=[ordered]@{riderId=[string]$cavalierColdSource.pair.riderId;mountId=[string]$cavalierColdSource.pair.mountId;profileId=[string]$cavalierColdSource.pair.profileId;waitSeconds=[int]$BearBoarColdWaitSeconds;expect=[string]$BearBoarColdExpect}}
+    if($Scenario -ceq 'bearboar-cold'){$request['bearBoarCold']=[ordered]@{riderId=[string]$cavalierColdSource.pair.riderId;mountId=[string]$cavalierColdSource.pair.mountId;profileId=[string]$cavalierColdSource.pair.profileId;waitSeconds=[int]$BearBoarColdWaitSeconds;expect=[string]$BearBoarColdExpect;transfer=[string]$BearBoarColdTransfer}}
     if($null-ne$cavalierPlanSelection){
         $currentPlanSelection=Get-KmcCavalierPlanSelection $actualRunId
         if((ConvertTo-Json $currentPlanSelection -Compress)-cne(ConvertTo-Json $cavalierPlanSelection -Compress)){throw 'The reviewed plan changed before locked admission.'}

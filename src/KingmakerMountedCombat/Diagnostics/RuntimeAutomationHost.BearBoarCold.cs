@@ -4,7 +4,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Area;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.GameModes;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -21,12 +25,16 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private bool BearBoarReload => request?.Scenario == RuntimeRequest.BearBoarColdScenario;
         private readonly JObject bearBoarCold = new JObject();
+        // The story hub, a plain area this fixture's save can be sent to without an autosave. Only looked at, never walked in.
+        private const string BearBoarEntry = "104849f5f7ea36748aeeb036551047a9", BearBoarArrival = "fd1b6fa9f788ca24e86bd922a10da080";
+        private const string BearBoarGrowth = "3fca5d38053677044a7ffd9a872d3a0a";
+        private bool bearBoarTravelling;
 
         // The cold run's custody, before every resumption: the one-load authority held and bound, the loaded plan exact, saves in the root.
         private void BearBoarCustody(Game game)
         {
             var a = coldIsolation.Authority;
-            if (game.CutsceneLock || !coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(a) || !NativePersistenceIsolation.IsExactAuthority(a) ||
+            if (game.CutsceneLock && !bearBoarTravelling || !coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(a) || !NativePersistenceIsolation.IsExactAuthority(a) ||
                 !a.MatchesLoadedIsolatedCampaignColdPlan(request.CavalierCold.Manual.FileName, request.CavalierCold.Manual.Sha256, game.Player.GameId) ||
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Bear and Boar cold custody");
         }
@@ -79,6 +87,9 @@ namespace KingmakerMountedCombat.Diagnostics
             bearBoarCold["first"] = first;
             yield return BearBoarLook(game, rider, mount, "cold-first-rig", first);
 
+            bearBoarCold["transferMode"] = selection.Transfer;
+            if (selection.Transfer != "none") yield return BearBoarTransfer(game, rider, mount, selection.Transfer == "expire");
+
             // Game time, not real time: only that lets a timed effect run out.
             var since = game.TimeController.GameTime.TotalSeconds;
             yield return PlanWait(() => game.TimeController.GameTime.TotalSeconds - since >= selection.WaitSeconds, selection.WaitSeconds + 40, "the game time after the load");
@@ -102,6 +113,47 @@ namespace KingmakerMountedCombat.Diagnostics
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
             bearBoarCold["finished"] = true;
+        }
+
+        // One area change by the game's own call, asking for no autosave (the run may write nothing). With expire, the mount's timed
+        // growth is made to run out after the pair was suspended and before it arrives: the clock is advanced by the game's own method
+        // and the mount's effects are ticked once. That is a forced case for the arrival's own size check; a local area change takes no
+        // game time, so play reaches it only by longer journeys.
+        private IEnumerator BearBoarTransfer(Game game, UnitEntityData rider, UnitEntityData mount, bool expire)
+        {
+            var row = new JObject();
+            bearBoarCold["transfer"] = row;
+            var enter = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(BearBoarEntry);
+            if (enter?.Area == null || enter.Area.AssetGuid != BearBoarArrival || enter.Area.IsCapital || enter.Area == game.CurrentlyLoadedArea || !PlanMounted(rider) ||
+                persistence.AreaSuspensionCount != 0 || persistence.AreaResumeCount != 0 || persistence.AreaTransitionPending)
+                throw new InvalidOperationException("The declared area change is not available to a mounted pair");
+            row["from"] = game.CurrentlyLoadedArea.AssetGuid; row["entry"] = BearBoarEntry; row["autoSave"] = AutoSaveMode.None.ToString();
+            row["gameSecondsBefore"] = Math.Round(game.TimeController.GameTime.TotalSeconds, 3);
+            bearBoarTravelling = true;
+            game.LoadArea(enter, AutoSaveMode.None);
+            if (expire)
+            {
+                yield return PlanWait(() => persistence.AreaSuspensionCount == 1 && persistence.AreaTransitionPending || persistence.AreaResumeCount != 0, 60, "the suspended pair");
+                if (persistence.AreaResumeCount != 0) throw new InvalidOperationException("The pair arrived before its growth could run out");
+                var growth = mount.Descriptor.Buffs.Enumerable.Single(buff => buff.Blueprint.AssetGuid == BearBoarGrowth);
+                var step = growth.TimeLeft + TimeSpan.FromSeconds(1);
+                row["forced"] = new JObject { ["advancedSeconds"] = Math.Round(step.TotalSeconds, 3), ["sizeBefore"] = mount.Descriptor.State.Size.ToString() };
+                game.AdvanceGameTime(step);
+                mount.Descriptor.Buffs.Tick();
+                row["forced"]["sizeAfter"] = mount.Descriptor.State.Size.ToString();
+            }
+            var quiet = 0;
+            yield return PlanWait(() =>
+            {
+                quiet = game.CurrentlyLoadedArea == enter.Area && game.CurrentMode == GameModeType.Default && !game.CutsceneLock && BearBoarSettled() ? quiet + 1 : 0;
+                return quiet >= 30;
+            }, 120, "the settled arrival");
+            bearBoarTravelling = false;
+            row["area"] = game.CurrentlyLoadedArea.AssetGuid;
+            row["gameSecondsAfter"] = Math.Round(game.TimeController.GameTime.TotalSeconds, 3);
+            row["suspensions"] = persistence.AreaSuspensionCount; row["resumes"] = persistence.AreaResumeCount; row["retiredPairs"] = persistence.AreaRetiredPairCount; row["failedPairs"] = persistence.FailedAreaPairCount;
+            row["loads"] = coldIsolation.Authority.AdmittedNativeLoadRequests; row["writes"] = coldIsolation.Authority.AdmittedNativeWriteRequests;
+            row["sameUnits"] = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Count(unit => ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount)) >= 2;
         }
 
         // One record: the pair's state, then the plans' own seat observation with its renders.

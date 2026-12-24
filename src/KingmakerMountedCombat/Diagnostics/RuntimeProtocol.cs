@@ -1586,6 +1586,9 @@ namespace KingmakerMountedCombat.Diagnostics
         public string ProfileId { get; set; }
         public int WaitSeconds { get; set; }
         public string Expect { get; set; }
+        // none; carry: one ordinary area change of the restored pair; expire: the same, with the mount's timed growth forced to run
+        // out between the departure and the arrival (a declared clock step, not play).
+        public string Transfer { get; set; }
 
         // The cold source of this scenario: the declared Manual of its one save run, the three foundation identities and no hostile.
         internal static List<string> Errors(RuntimeRequest request)
@@ -1609,6 +1612,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 selection.Expect != "restored" && selection.Expect != "on-foot" ||
                 selection.ProfileId == null || !Regex.IsMatch(selection.ProfileId, "^[A-Za-z0-9._-]{1,80}$"))
                 errors.Add("The Bear and Boar cold selection needs the saved profile, a wait of 0 to " + MaximumWaitSeconds + " seconds and a known outcome.");
+            if (selection == null || selection.Transfer != "none" && selection.Transfer != "carry" && selection.Transfer != "expire" ||
+                selection.Transfer == "carry" && selection.Expect != "restored" || selection.Transfer == "expire" && (selection.Expect != "on-foot" || selection.WaitSeconds != 0))
+                errors.Add("The Bear and Boar cold run carries a restored pair, or lets its growth run out on the way, or changes no area.");
             return errors;
         }
     }

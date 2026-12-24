@@ -157,11 +157,12 @@ function Assert-KmcBearBoarColdRequest($Request) {
     $producer = Get-KmcBearBoarProducer ([string]$Request.runId)
     if (-not $producer -or [string]$cold.producerRunId -cne $producer) { throw 'Wrong Bear and Boar producer.' }
     if ($null -eq $pick) { throw 'The Bear and Boar cold run lacks its selection.' }
-    Assert-KmcExactProperties $pick @('riderId','mountId','profileId','waitSeconds','expect') 'Bear and Boar cold selection'
+    Assert-KmcExactProperties $pick @('riderId','mountId','profileId','waitSeconds','expect','transfer') 'Bear and Boar cold selection'
     $ids = @([string]$cold.mainId, [string]$cold.ownerId, [string]$cold.petId, [string]$pick.riderId, [string]$pick.mountId)
     if (@($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -ne 0 -or @($ids | Sort-Object -Unique).Count -ne 5 -or
         [string]$pick.profileId -cnotmatch '^[A-Za-z0-9._-]{1,80}$' -or -not (Test-KmcPlanInteger $pick.waitSeconds) -or $pick.waitSeconds -lt 0 -or $pick.waitSeconds -gt 120 -or
-        [string]$pick.expect -cnotin @('restored','on-foot')) { throw 'The Bear and Boar cold selection is not five distinct identities, a profile, a wait of 0 to 120 seconds and a known outcome.' }
+        [string]$pick.expect -cnotin @('restored','on-foot') -or [string]$pick.transfer -cnotin @('none','carry','expire') -or
+        ([string]$pick.transfer -ceq 'carry' -and [string]$pick.expect -cne 'restored') -or ([string]$pick.transfer -ceq 'expire' -and ([string]$pick.expect -cne 'on-foot' -or $pick.waitSeconds -ne 0))) { throw 'The Bear and Boar cold selection is not five distinct identities, a profile, a wait of 0 to 120 seconds and a known outcome.' }
 }
 
 # ---- the cold run's readers
@@ -229,6 +230,20 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             if ($state.mount.dead -ne $false -or $state.mount.inGame -ne $true) { throw "The mount is not present in the $name record." }
             if ([string]$state.petOfRider -cne [string]$pick.mountId -or [string]$state.masterOfMount -cne [string]$pick.riderId) { throw "The mount is no longer the rider's companion in the $name record." }
             if ($state.inCombat -ne $false) { throw "The $name record is in combat." }
+        }
+    }
+    # The one area change, or none. A carried pair resumes once on arrival; one whose growth was forced to run out on the way is
+    # retired by the arrival's own size check: no resume, no failed pair, nothing written.
+    Step 'transfer' {
+        $mode = [string]$pick.transfer; $t = Get-KmcPlanField $b 'transfer'
+        if ([string](Get-KmcPlanField $b 'transferMode') -cne $mode) { throw 'The run does not echo its area change.' }
+        if ($mode -ceq 'none') { if ($null -ne $t) { throw 'An undeclared area change was recorded.' } }
+        else {
+            if ($null -eq $t -or [string](Get-KmcPlanField $t 'area') -cne 'fd1b6fa9f788ca24e86bd922a10da080' -or [string]$t.from -cne [string]$Request.cavalierCold.manual.area -or [string]$t.autoSave -cne 'None') { throw 'The declared area change did not arrive.' }
+            if ($t.suspensions -ne 1 -or $t.failedPairs -ne 0 -or $t.loads -ne 1 -or $t.writes -ne 0) { throw "The area change shows $($t.suspensions) suspension(s), $($t.failedPairs) failed pair(s), $($t.loads) load(s) and $($t.writes) write(s)." }
+            $forced = Get-KmcPlanField $t 'forced'
+            if ($mode -ceq 'carry') { if ($t.resumes -ne 1 -or $t.retiredPairs -ne 0 -or $null -ne $forced) { throw "The carried pair resumed $($t.resumes) time(s), $($t.retiredPairs) retired." } }
+            elseif ($t.resumes -ne 0 -or $t.retiredPairs -ne 1 -or $null -eq $forced -or [string]$forced.sizeBefore -ceq [string]$forced.sizeAfter) { throw "The pair whose growth ran out on the way resumed $($t.resumes) time(s), $($t.retiredPairs) retired." }
         }
     }
     Step 'renders' {
