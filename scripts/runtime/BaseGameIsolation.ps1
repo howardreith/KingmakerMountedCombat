@@ -123,13 +123,13 @@ function Get-KmcBaseGameDependencies {
         Assert-KmcNotReparsePoint $path 'base-game dependency';Assert-KmcNotHardLink $path 'base-game dependency'
         [pscustomobject][ordered]@{relativePath=$relative;length=[long](Get-Item -LiteralPath $path).Length;sha256=Get-KmcSha256 $path}
     })
-    foreach($pin in @(@('gameplayAssembly',$relativePaths[0]),@('umm',$relativePaths[1]),@('harmony',$relativePaths[2]))){
+    foreach($pin in @(@('gameplayAssembly',$relativePaths[0]),@('harmony',$relativePaths[2]))){
         $expected=@($Fingerprint.kingmaker.files|Where-Object {[string]$_.role-ceq$pin[0]})
         $actual=@($files|Where-Object {[string]$_.relativePath-ceq$pin[1]})
         if($expected.Count-ne1-or$actual.Count-ne1-or[string]$expected[0].sha256-cne[string]$actual[0].sha256-or
             [long]$expected[0].length-ne[long]$actual[0].length){throw ('Base-game dependency differs from the selected environment fingerprint: '+$pin[0])}
     }
-    # The runtime loader profile the run is admitted for (the measured owner installation) must be the installed loader:
+    # The loader measured at the start of the run must still be the installed one:
     # its UnityModManager and Harmony 2 bytes are the ones measured above, before anything is staged, so the admission
     # receipt's profile identities are the verified installed ones.
     foreach($pin in @(@('UnityModManager',$relativePaths[1],[string]$RuntimeLoaderProfile.UmmSha256),@('Harmony 2',$relativePaths[4],[string]$RuntimeLoaderProfile.Harmony2Sha256))){

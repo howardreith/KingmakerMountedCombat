@@ -8,9 +8,10 @@ param(
     [switch]$RequirePass,
     [switch]$VerifyLiveWorkingIdentity,
     [AllowNull()][string]$ExpectedLiveWorkingPath,
-    # Runtime loader profile the result is judged against (default: the measured owner installation). It must be the
-    # environment's installed loader: a result for another profile, or a mixed identity, is refused.
+    # The loader the result is judged against. A current run passes the installed loader it measured before launch; a record
+    # names a reviewed profile instead (default: the profile planning/ENVIRONMENT-FINGERPRINT.json describes).
     [string]$RuntimeLoaderProfileId,
+    $RuntimeLoaderProfile,
     # Round 24 (R22-F5): the selected product for the Manual readers: the validated package, or an explicitly pinned DLL.
     [string]$PackagePath,
     [string]$ProductDllPath
@@ -193,8 +194,9 @@ if (-not [DateTimeOffset]::TryParse([string]$game.startedAtUtc,[ref]$started) -o
 $gameAuthority = @($fingerprint.kingmaker.files | Where-Object role -eq 'gameplayAssembly')[0]
 $umm = @($fingerprint.kingmaker.files | Where-Object role -eq 'umm')[0]
 $harmony = @($fingerprint.kingmaker.files | Where-Object role -eq 'harmony')[0]
-$loaderProfile = if ($RuntimeLoaderProfileId) { Get-KmcRuntimeLoaderProfile $RuntimeLoaderProfileId } else { Get-KmcRuntimeLoaderProfile }
-if ($loaderProfile.UmmSha256 -cne [string]$umm.sha256 -or $loaderProfile.UmmMvid -cne [string]$umm.mvid -or $loaderProfile.UmmFullName -cne [string]$umm.identity) {
+if ($RuntimeLoaderProfileId -and $null -ne $RuntimeLoaderProfile) { throw 'Name a reviewed loader profile or pass the measured one, not both.' }
+$loaderProfile = if ($null -ne $RuntimeLoaderProfile) { $RuntimeLoaderProfile } elseif ($RuntimeLoaderProfileId) { Get-KmcRuntimeLoaderProfile $RuntimeLoaderProfileId } else { Get-KmcRuntimeLoaderProfile }
+if ($null -eq $RuntimeLoaderProfile -and ($loaderProfile.UmmSha256 -cne [string]$umm.sha256 -or $loaderProfile.UmmMvid -cne [string]$umm.mvid -or $loaderProfile.UmmFullName -cne [string]$umm.identity)) {
     throw "Runtime loader profile $($loaderProfile.Id) is not the measured environment's installed loader."
 }
 if ([string]$game.status -cnotin @('PASS','FAIL') -or [string]$game.loadedModId -cne 'KingmakerMountedCombat' -or
