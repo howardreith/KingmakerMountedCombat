@@ -121,3 +121,20 @@ The Mounted Shield run remains BLOCKED until its required native fixture, gamepl
 review and native acceptance are completed. No acceptance row or prior reader verdict is promoted by this pin change.
 The companion change is imported through the existing enrollment's guarded development/push flow; the controller-owned
 `codex/mounted-shield` head and its review counters are not edited out of band.
+
+## 2026-12-24: any supported loader may run the tests
+
+Owner direction: players use many Unity Mod Manager versions, so native tests must not require one of them. The launcher
+no longer admits only the 0.33.0 profile. `Get-KmcInstalledLoaderProfile` measures `UnityModManager.dll` and the `0Harmony.dll`
+beside it (full name, MVID, SHA-256) from the installed files before anything is staged.
+
+- **Version rule:** at least `ManagerVersion` in Info.json. There is no list of admitted versions and no upper limit.
+- **Unchanged:** the game must report exactly the measured UnityModManager.dll. Runs with a loader inventory must also show
+  the measured Harmony 2, and the files must not change between measuring and staging. The game assembly, 0Harmony12.dll, the
+  package, the saves and restoration are checked as before.
+- **Evidence:** `orchestration.json`, and the admission receipt of base-game runs, record the measured identities. A result
+  counts for that loader only and is not carried to another. Later readers use the recorded identities; receipts written
+  before this change are still judged against the reviewed profile they name, 0.33.0 when they name none.
+
+`planning/UMM-LOADER-PROFILES.json` keeps its reviewed identities for those records and for the static API checks. The mod's DLL
+is not changed.

@@ -1,3 +1,9 @@
+# Native tests on any supported loader, 24 December 2026
+
+**In review.** By owner direction the guarded launcher measures the installed Unity Mod Manager and admits any version from the
+declared minimum (0.31.1) up, instead of only 0.33.0. The game must still report exactly the measured files, and the evidence names
+them. [Rule and limits](docs/CHUNK7-NATIVE-LOADER-IDENTITY.md). Test scripts only; the mod is unchanged.
+
 # Mounted Charge, interactions and the surprise round, 23 December 2026
 
 **Corrected in code and proven offline, not run in the game.** Merged in #123 and released in 0.2.26.
