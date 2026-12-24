@@ -881,6 +881,8 @@ namespace KingmakerMountedCombat.Integration
                     // A charge ends with exactly one attack of the mount, never its full routine.
                     !ordinaryIntent && provisional == null || ordinaryIntent && IsChargeFollowThroughOrder);
                 command.NativePartnerMovement = settings.EnablePairedActivation;
+                if (action == MountedCombatActionKind.RiderMelee || action == MountedCombatActionKind.RiderRanged)
+                    command.DescribeNativePlan = attack => unifiedTurn.DescribeRiderAttackPlan(attack);
                 if (ordinaryIntent)
                 {
                     // Review R3-F3: the order's own wrapper and every exact move it issues (recorded before native Run sees it).
@@ -5260,6 +5262,8 @@ namespace KingmakerMountedCombat.Integration
                 "; terminalBlock=" + outcome.ActorCapabilityBlockAtTerminal + "; capabilityIsCause=" + capabilityIsCause +
                 "; reason=" + (outcome.TerminalReason ?? "<none>") +
                 "; childAttacks=" + outcome.ChildAttackStartCount +
+                "; attacks=" + outcome.NativeCompletedAttackCount + "/" + outcome.NativePlannedAttackCount +
+                "; fullAttack=" + outcome.NativeFullAttack + "; singleAttackOrder=" + outcome.SingleAttackMode +
                 "; repaths=" + outcome.RepathCount +
                 "; repathObservations=" + (string.IsNullOrEmpty(outcome.RepathObservations) ? "<none>" : outcome.RepathObservations) +
                 "; rejectionCodes=" + string.Join(",", LastRejectionCodes.Select(code => code.ToString()).ToArray()) +

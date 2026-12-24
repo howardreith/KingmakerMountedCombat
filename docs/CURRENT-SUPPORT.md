@@ -96,8 +96,10 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 ### Turn-based combat
 
 - **Paired activation (F3):** the mount owns the pair's movement. With the rider selected, the action panel's
-  five-foot, Move, Standard and full-round slots show the mount's actions. The rider can full-attack while the mount
-  still moves legally in the same turn.
+  five-foot, Move, Standard and full-round slots show the mount's actions. A ranged rider can full-attack while the
+  mount still moves legally in the same turn. **A melee rider's full attack:** in released builds the cursor offers it by
+  default only in the rider's own reach. The next build follows the
+  [tabletop rule](MOUNTED-RIDER-FULL-ATTACK.md): full by default unless the mount has moved farther than a five-foot step.
 - **Initiative:** The paired authority supports rider and mount actors that entered combat at the same or different native
   initiative positions. While mounted, the mount's independent turn candidate is suppressed and the pair acts
   through one shared activation; carried movement on a separate mount slot does not occur. A pair formed during an

@@ -159,8 +159,9 @@ public static class KmcNativePatchProbe {
    0x06009391,0x06000BDF,0x06000BE0,0x06000BE1,0x06003086,0x06004F2F,0x06004F29,0x06004F2A,0x06004F2B,0x06004F2C,0x06004F2D,0x06004F31,0x06004F33,
    0x06007020,0x06007015,0x0600700F,0x06007021,0x060093D5,0x060093DB,0x060026C9,0x0600270C,0x06002D64,0x06007009,0x06004E04,0x06004E08,0x06004E07};
   // F3 movement-facing prediction slots and the mount-state fill after the path's own state write (postfixes).
-  var postfixNames=new[]{"PairedSlotActionPostfix","PairedSlotActionPostfix","PairedSlotActionPostfix","PairedSlotActionPostfix","PairedPathStatesPostfix"};
-  var postfixTokens=new[]{0x06004E0B,0x06004DE4,0x06004E0F,0x06004E00,0x06007021};
+  var postfixNames=new[]{"PairedSlotActionPostfix","PairedSlotActionPostfix","PairedSlotActionPostfix","PairedSlotActionPostfix","PairedPathStatesPostfix",
+   "RiderFullAttackRestrictionPostfix","RiderCursorPathPostfix"};
+  var postfixTokens=new[]{0x06004E0B,0x06004DE4,0x06004E0F,0x06004E00,0x06007021,0x06009391,0x06000C2E};
   var count=0;
   var conditionAdapter=candidate.GetType("KingmakerMountedCombat.Integration.PairedConfusionPreparation",true);
   System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(conditionAdapter.TypeHandle);
@@ -193,6 +194,9 @@ public static class KmcNativePatchProbe {
     patch.Invoke(harmony,new object[]{original,null,method,null});
     count++;Console.WriteLine("PASS native postfix construction "+original.DeclaringType.Name+"."+original.Name);
    }
+   patch.Invoke(harmony,new object[]{native.ManifestModule.ResolveMethod(0x06000C2E),
+    Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod("RiderCursorPathPrefix",BindingFlags.Static|BindingFlags.NonPublic)}),null,null});
+   count++;Console.WriteLine("PASS native prefix construction TurnController.UpdateSmartCursorVariants");
    var observer=candidate.GetType("KingmakerMountedCombat.Diagnostics.NativeActorAllocationTrace+Hooks",true);
    var adapterBefore=Activator.CreateInstance(harmonyMethod,new object[]{observer.GetMethod("PairedConfusionBefore",BindingFlags.Static|BindingFlags.NonPublic)});
    var adapterAfter=Activator.CreateInstance(harmonyMethod,new object[]{observer.GetMethod("PairedConfusionAfter",BindingFlags.Static|BindingFlags.NonPublic)});

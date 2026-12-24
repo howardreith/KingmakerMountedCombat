@@ -1656,6 +1656,14 @@ namespace KingmakerMountedCombat.Integration
         /* PAIR_PRESERVE_SELECTION */
         /* PAIR_SELECTED_INPUT */
         /* PAIR_MOVEMENT_CONTEXT */
+        // The rider's attack step (PairedRiderFullAttack.cs): the ACTUAL test of a remembered step; what native's hover remembered is given here.
+        private UnitEntityData riderStepTarget;
+        private object riderStepTurn;
+        internal void RememberAttackStepForHarness(TurnController turn, UnitEntityData target) { riderStepTurn = turn; riderStepTarget = target; }
+        internal int AdmittedModeCount;
+        private void ApplyAdmittedRiderMode(TurnController context, UnitAttack predicted) => AdmittedModeCount++;
+        /* PAIR_PREDICTED_STANDARD */
+        /* PAIR_ATTACK_STEP */
         /* PAIR_BEGIN_PREPARATION */
         /* PAIR_BIND_FIRST_TICK_GATE */
         /* PAIR_SUPPRESS */
@@ -1778,6 +1786,7 @@ namespace KingmakerMountedCombat.Integration
         internal float AllocationMetresStepped(UnitEntityData mount) => Get(mount).Movement.MetresStepped;
         // Round 11 (R9-F3): the physical step ledger after the last tick's steered displacement settled (what any later read sees).
         internal float AllocationMetresStepTravelled(UnitEntityData mount) { var allocation = Get(mount); allocation.SettleStepTravel(mount.Position); return allocation.Movement.MetresStepTravelled; }
+        internal float OrdinaryMetresForHarness(UnitEntityData mount) => Get(mount).MoveTravel.MetresAt(mount.Position);
         internal float AllocationTimeStepped(UnitEntityData mount) => Get(mount).Movement.TimeStepped;
         // Round 12 (R11-F1): the allocation's movement record as the production capture reads it (settled first), and its replacement by a restored record.
         internal MountedMovementState AllocationMovementForHarness(UnitEntityData mount) { var allocation = Get(mount); allocation.SettleStepTravel(mount.Position); return allocation.Movement; }
@@ -2225,6 +2234,8 @@ namespace Harness
         internal sealed class HarnessUnifiedTurn
         {
             public UnitEntityData Unaddressable;
+            // Production: PairedRiderFullAttack.cs, tested in RiderFullAttackCursor.cs.
+            public string DescribeRiderAttackPlan(UnitAttack attack) => "horseTravel=0.00";
             public bool CanAddressActor(UnitEntityData actor, TurnBased.Controllers.TurnController turn) =>
                 Participant != null ? Participant.CanAddressActor(actor, turn) : actor != Unaddressable && (turn == null || turn.Unit == null || true);
 
@@ -3059,8 +3070,12 @@ namespace Harness
             Check(carrier.TravelledMetres > 0f && !carrier.CompletedWithoutMoving && UnitAttack.NativeAttackStarts == 0 && world.Rider.EyePosition.z >= 0.6f,
                 "PR-1 R1-F7: the carrier travelled " + carrier.TravelledMetres.ToString("R") + " m; the rider's eye now sees (" + world.Rider.EyePosition + "); nothing struck while cooling");
             world.Ready[world.Rider] = true;
+            var describedAfterStarts = -1;
+            order.DescribeNativePlan = attack => { describedAfterStarts = ReferenceEquals(attack, order) ? UnitAttack.NativeAttackStarts : -2; return "horseTravel=1.00"; };
             for (var tick = 0; tick < 6 && UnitAttack.NativeAttackStarts == 0; tick++) { NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
             Check(UnitAttack.NativeAttackStarts == 1, "PR-1 R1-F7: one strike starts once the rider's sight and readiness allow it");
+            Check(describedAfterStarts == 1 && world.Logger.Lines.Count(line => line.StartsWith("Mounted rider attack planned: action=RiderMelee; ") &&
+                line.EndsWith("; horseTravel=1.00.")) == 1, "the rider's plan is logged once, after the approach and native's own planning");
             var control = NewWorld(new Vector3(1.3f, 0f, 0.7f), new Vector3(2.5f, 0f, 0.7f), wall, false);
             control.Rider.Position = control.Horse.Position + new Vector3(0f, 0f, -0.3f);
             var strike = new MountedPairSingleAttack(control.Target, control.Rider, control.Horse, true);
@@ -9242,6 +9257,28 @@ namespace Harness
                 var refused = ClickTick(cs, spent.Target);
                 Check(!refused.Admitted && refused.Order == null && Field(LastLine(cs), "mountGrant") == "mount-movement-spent",
                     "R1-F10/R2-F1 exhausted step control: refused (" + refused.Decision + "; mountGrant=" + Field(LastLine(cs), "mountGrant") + ")");
+            }
+            // docs/MOUNTED-RIDER-FULL-ATTACK.md: the same approach when only the hovered attack asked for the step. The pointer leaves the enemy as soon
+            // as the order exists; the horse keeps the step to the end, its Move is not spent, and the ground choice is not changed by it.
+            foreach (var remembered in new[] { true, false })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.5f, 0f, 0f), (from, to) => from.x < 1.1f, true);
+                var c = Connect(world, false);
+                if (remembered) c.Pair.RememberAttackStepForHarness(c.Context, world.Target);
+                var before = Observe(c);
+                var click = ClickTick(c, world.Target);
+                var line = LastLine(c);
+                c.Context.SetNativeClick(null, null, false);
+                var limited = c.Pair.PairedMovementContext(c.Context).EnabledFiveFootStep;
+                Spend atRelease, atStrike; MountedPairNativeAdmissionState admission;
+                RunToStrike(c, click.Order, out atRelease, out atStrike, out admission);
+                Check(click.Admitted && Field(line, "mountStepMode") == remembered.ToString() && limited == remembered && c.Pair.AdmittedModeCount == 1 && atRelease != null &&
+                    (remembered ? atRelease.MountStepped >= 1.05f && atRelease.MountMove == before.MountMove : atRelease.MountStepped == 0f && atRelease.MountMove > before.MountMove) &&
+                    admission == MountedPairNativeAdmissionState.Admitted && UnitAttack.NativeAttackStarts == 1,
+                    "attack step remembered=" + remembered + ": step mode at the click " + Field(line, "mountStepMode") + ", after the pointer left " + limited + "; " + Spent(before, atRelease, atStrike));
+                c.Pair.RememberAttackStepForHarness(c.Context, null);
+                Check(!c.Pair.PairedMovementContext(c.Context).EnabledFiveFootStep || c.Pair.PartnerContextForHarness.MetersMovedByFiveFootStep > 0f,
+                    "attack step remembered=" + remembered + ": afterwards the horse has no step limit of its own to keep");
             }
             // A changed grant: the click proves a 7 mm window (1.5205-1.5275 m, no 1 cm grid point) through the step's grant point (1.524 m);
             // before the carrier the player chooses ordinary movement (no step taken yet), so the grant is no longer that point; the proof
@@ -19202,6 +19239,22 @@ namespace Harness
                 agent.NextWaypoint.x.ToString("R") + "/" + agent.NextWaypoint.y.ToString("R");
         }
 
+        // docs/MOUNTED-RIDER-FULL-ATTACK.md: the ACTUAL TickDelegated records the mount's ordinary travel, and leaves a step to its own ledger.
+        private static void MountTravelRecorded()
+        {
+            foreach (var mountFirst in new[] { false, true })
+                foreach (var step in new[] { false, true })
+                {
+                    var c = FirstTickPair(0.1f, 0.15f / 9f, mountFirst, false, step);
+                    var horse = c.World.Horse; var moved = 0f; float debit; string line;
+                    var before = c.Pair.movementState.OrdinaryMetresForHarness(horse);
+                    for (var i = 0; i < 3; i++) moved += MoverGroundTick(c, 0.2f, out debit, out line);
+                    var recorded = c.Pair.movementState.OrdinaryMetresForHarness(horse) - before;
+                    Check(moved > 0.3f && Math.Abs(recorded - (step ? 0f : moved)) < 0.001f, "the mount's ordinary travel is recorded as it moved (mountFirst=" + mountFirst +
+                        ", step=" + step + "): moved " + moved.ToString("R") + ", recorded " + recorded.ToString("R"));
+                }
+        }
+
         private static void R37StepFloor()
         {
             var c = FirstTickPair(0.1f, 0.150002f / 9f, false, false, true);
@@ -21377,6 +21430,7 @@ namespace Harness
             try { R42DisplacedFlankRequery(); } catch (Exception exception) { Check(false, "PR-2 R42DisplacedFlankRequery threw " + exception); }
             try { R43ShortLegAndIndependentQueries(); } catch (Exception exception) { Check(false, "PR-2 R43ShortLegAndIndependentQueries threw " + exception); }
             try { R44FreshQueryQualification(); } catch (Exception exception) { Check(false, "PR-2 R44FreshQueryQualification threw " + exception); }
+            try { MountTravelRecorded(); } catch (Exception exception) { Check(false, "MountTravelRecorded threw " + exception); }
             try { R37StepFloor(); } catch (Exception exception) { Check(false, "PR-2 R37StepFloor threw " + exception); }
             try { R33TurningPlane(); } catch (Exception exception) { Check(false, "PR-2 R33TurningPlane threw " + exception); }
             try { R33TerrainSelection(); } catch (Exception exception) { Check(false, "PR-2 R33TerrainSelection threw " + exception); }

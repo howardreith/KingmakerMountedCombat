@@ -52,7 +52,7 @@ function Assert-KmcFinalize3EconomyEvidence {
  $mode=if($tb){'TB'}else{'RT'}
  # Reader r3: TB evidence must carry the v2 contract (a genuine native full attack, the live prediction panel); the RT
  # rows are unchanged since v1, whose r04 evidence keeps its verdict.
- $contracts=if($tb){@('finalize3-movement-economy-v2')}else{@('finalize3-movement-economy-v1','finalize3-movement-economy-v2')}
+ $contracts=if($tb){@('finalize3-movement-economy-v2','finalize3-movement-economy-v3')}else{@('finalize3-movement-economy-v1','finalize3-movement-economy-v2','finalize3-movement-economy-v3')}
  if($null -eq $o -or (Text (P $o 'contract')) -cnotin $contracts -or (Text (P $o 'mode')) -cne $mode){ Fail 'measurement contract differs' }
  $riderId=Text (P $o 'rider'); $mountId=Text (P $o 'mount'); $bRiderId=Text (P $o 'secondRider'); $bMountId=Text (P $o 'secondMount')
  if([string]::IsNullOrEmpty($riderId) -or [string]::IsNullOrEmpty($mountId) -or $riderId -ceq $mountId -or $riderId -cne [string](P $Artifact.observations 'riderId') -or $mountId -cne [string](P $Artifact.observations 'horseId')){ Fail 'measurement identity differs' }
@@ -129,6 +129,8 @@ function Assert-KmcFinalize3EconomyEvidence {
   # Reader r3: B1 is a genuine native full attack (r03's single attack, read by r2, does not satisfy it).
   $b1=Step $b 'b1'
   Need ((P $b1 'clicked') -eq $true -and (P $b1 'enabledFullAttack') -eq $true -and (P $b1 'hoverChangedState') -eq $false) 'B1 ordinary Full input: hover changed nothing, native Full variant, left click admitted'
+  # Recorded since the rider full-attack repair (docs/MOUNTED-RIDER-FULL-ATTACK.md): beside an enemy Full is the default. Evidence under contract v2 is older and has no such field.
+  if ((Text (P $o 'contract')) -ceq 'finalize3-movement-economy-v3' -or $null -ne $b1.PSObject.Properties['defaultFullAttack']) { Need ((P $b1 'defaultFullAttack') -eq $true) 'B1 Full is the default beside the enemy, without a right-click' }
   Need ((Text (P $b1 'selectedRole')) -ceq 'bRider') 'B1 the rider is the selection at the attack input'
   Need ((Int (P $b1 'estimatedFullAttacks') 'B1 native full-attack estimate') -ge 2 -and (P $b1 'riderHasFullRound') -eq $true) 'B1 the rider natively had a full round of at least two attacks'
   $atk=P $b1 'attack'; $atk0=P (P $b1 'attackStarted') 'facts'

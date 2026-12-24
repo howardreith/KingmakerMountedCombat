@@ -283,6 +283,18 @@ namespace KingmakerMountedCombat.Integration
             }
             return null;
         }
+        internal bool RestrictsRiderFullAttack(UnitEntityData unit) => !disposed && (Find(unit)?.RestrictsRiderFullAttack(unit) ?? false);
+        internal void AdjustRiderCursorPath(TurnController context, ref float? pathLength)
+        { if (!disposed) Find(context)?.AdjustRiderCursorPath(context, ref pathLength); }
+        internal void ResolveRiderManualMode(TurnController context, float? pathLength)
+        { if (!disposed) Find(context)?.ResolveRiderManualMode(context, pathLength); }
+        internal void ResolveRiderStep(TurnController context) { if (!disposed) Find(context)?.ResolveRiderStep(context); }
+        internal float RiderPathUse(Kingmaker.TurnBasedMode.ActionsState states, float metres)
+        {
+            foreach (var participant in SnapshotParticipants) metres = participant.RiderPathUse(states, metres);
+            return metres;
+        }
+        internal string DescribeRiderAttackPlan(Kingmaker.UnitLogic.Commands.UnitAttack attack) => Find(attack?.Executor)?.DescribeRiderAttackPlan(attack);
         internal void FillPairedMountStates(Kingmaker.TurnBasedMode.PathVisualizer path, Kingmaker.TurnBasedMode.ActionsState states)
         { foreach (var participant in SnapshotParticipants) participant.FillPairedMountStates(path, states); }
         // Known issues Sprint 7 (U01): the one pair whose mount owns this prediction action projects its usable distance.
