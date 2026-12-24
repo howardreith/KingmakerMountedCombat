@@ -133,8 +133,11 @@ namespace KingmakerMountedCombat.Integration
                 !long.TryParse(began, NumberStyles.None, CultureInfo.InvariantCulture, out startedTicks) ||
                 !long.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out savedTicks))
             {
+                // A mark that ended in play can be written before its icon is removed: the area is left, or its turn has not come.
+                // It then already has a native end time, and nothing was lost by this load.
+                var running = Buff.IsPermanent;
                 End(CavalierChallengeLedger.CloseReason.Invalidated);
-                if (CavalierChallengeService.Enabled) CavalierChallengeService.Dropped(this);
+                if (running && CavalierChallengeService.Enabled) CavalierChallengeService.Dropped(this);
                 return;
             }
             WaitingForWorld = CavalierChallengeService.PendingLoad = true;

@@ -1018,6 +1018,26 @@ public static partial class CavalierChassisProbe
             EventBus.RaiseEvent<ISceneHandler>(h => h.OnAreaBeginUnloading()); FlameTime(0);
             bool ended = gone(left); load(left, false, null);
             Check(stayed && ended && gone(left), "Q11.mark a restored quiet mark ends when the area is left, and no later save brings it back");
+            // As in the product, the ended icon stays until the next native tick, and leaving an area writes it before that.
+            var removal = flameService.GetProperty("ScheduleRemoval", F);
+            var atOnce = removal.GetValue(null, null);
+            removal.SetValue(null, new Action<Buff>(b => b.RemoveAfterDelay()), null);
+            try
+            {
+                foreach (var end in new[] { "the area is left", "the fight ends" })
+                {
+                    var over = scene(end == "the fight ends" ? "both" : "peace"); flameDropped.Clear();
+                    if (end == "the fight ends") EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(false));
+                    else EventBus.RaiseEvent<ISceneHandler>(h => h.OnAreaBeginUnloading());
+                    bool stands = FlameBuff(over.Foe, flameMark) != null && (int)Get(ledger, "Count") == 0;
+                    load(over, false, null);
+                    Check(stands && gone(over) && flameDropped.Count == 0, "Q11.mark a mark that ended as " + end + " does not come back with its unremoved icon, and the log reports no loss");
+                }
+                var legacy = scene("peace"); flameDropped.Clear(); FlameField(FlamePart(legacy.Foe, flameMark), "WaitingForWorld", true);
+                load(legacy, false, null);
+                Check(gone(legacy) && flameDropped.Count == 1, "Q11.mark a running mark written without a record ends at the load, and the log says so once");
+            }
+            finally { removal.SetValue(null, atOnce, null); }
             // An earlier build wrote ten fields and no combat record, on both sides alike.
             var old = scene("both");
             load(old, true, s =>
