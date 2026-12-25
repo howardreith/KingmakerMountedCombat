@@ -699,6 +699,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             CombatHoldNoticeTests.Register(runner);
             BaldHilltopMountAdmissionTests.Register(runner);
             RatnookDoorRepairTests.Register(runner);
+            FirstWorldReloadTests.Register(runner);
             PostLoadViewReadinessTests.Register(runner);
             SaveLoadEntranceRepairTests.Register(runner);
             SaveRequestObservationTests.Register(runner);

@@ -126,6 +126,14 @@ namespace KingmakerMountedCombat.Integration
 
         private void CompleteNativeModeObservation(bool enabled)
         {
+            // Native switches its turn-based controller off and on again around a mechanics reload that kept its pairs. The mode
+            // did not change: nothing of the pair, a scene's order on its mount included, is cancelled.
+            if (persistence.MechanicsReloadReannouncesMode)
+            {
+                Observe(enabled ? NativeLifecycleBoundary.TurnBasedEnabled : NativeLifecycleBoundary.RealtimeEnabled,
+                    "ITurnBasedModeEnabledHandler.HandleTurnBasedModeStateChanged(" + enabled + "; area mechanics reload, mode unchanged)");
+                return;
+            }
             persistence.ClearPendingRangedTravel();
             VisitCombatOwners(owner => owner.Cancel("real-time/turn-based mode changed"));
             if (service.World != null)
@@ -153,11 +161,35 @@ namespace KingmakerMountedCombat.Integration
         public void OnAreaBeginUnloading()
         {
             CavalierOpportunity.Clear();
-            SuspendArea("ISceneHandler.OnAreaBeginUnloading");
+            const string source = "ISceneHandler.OnAreaBeginUnloading";
+            // First World fog repair: a reload of the loaded area's mechanics raises this event without any area change.
+            switch (ClassifyMechanicsReload())
+            {
+                case MountedMechanicsReloadDisposition.KeepAttached:
+                case MountedMechanicsReloadDisposition.NothingMounted:
+                    Observe(NativeLifecycleBoundary.AreaBeginUnload, source + "(area mechanics reload: no pair is detached)");
+                    return;
+                case MountedMechanicsReloadDisposition.HardCleanup:
+                    Cleanup(NativeLifecycleBoundary.AreaBeginUnload, source, CleanupTrigger.AreaUnloading);
+                    return;
+            }
+            SuspendArea(source);
+        }
+
+        // A decision that fails keeps the outcome every unload had before: the hard cleanup.
+        private MountedMechanicsReloadDisposition ClassifyMechanicsReload()
+        {
+            try { return persistence.ObserveMechanicsReload(); }
+            catch (Exception exception)
+            {
+                Observe(NativeLifecycleBoundary.AreaBeginUnload, "Game.ReloadAreaMechanic(decision failed)", exception.GetType().Name + ": " + exception.Message);
+                return MountedMechanicsReloadDisposition.HardCleanup;
+            }
         }
 
         public void OnAreaDidLoad()
         {
+            persistence.ObserveAreaDidLoad();
             Observe(NativeLifecycleBoundary.AreaDidLoad, "ISceneHandler.OnAreaDidLoad");
         }
 

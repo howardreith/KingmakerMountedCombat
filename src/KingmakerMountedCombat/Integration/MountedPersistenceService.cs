@@ -928,6 +928,7 @@ namespace KingmakerMountedCombat.Integration
             ReplayDeferredResetIfSettled();
             ContinueWorldRelease();
             CompleteAreaTransitionIfReady();
+            ObserveMechanicsReloadLoader();
             try { ObserveScenePlacements(); }
             catch (Exception error) { logger.Exception("Scene placement observation failed", error); }
             TryRestoreRetainedIntent();

@@ -18,6 +18,14 @@ every rider on every mount: a Medium woman's missing leg on the released Horse a
 born Small and carries a Medium rider only while a growth spell lasts. Not seen: a companion raised by playing. The tested package, its hash, the picture paths and the open points are in
 [the handoff](docs/BEAR-BOAR-MOUNTS.md). No merge, release or installation.
 
+||||||| cbe93ba5
+
+# First World fog and mounted riders, 25 December 2026
+
+**Corrected in code and proven offline, not run in the game.** From #136, released in 0.2.28. In the First World the walk through the fog reloads the area in
+place. KMC took that for leaving the area and dismounted the rider for good. The pair now stays attached through the reload; nothing it
+is made of is exchanged. [Cause, rules, limits and checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
+
 # Cavalier runs on the owner's second PC, 24 December 2026
 
 **Merged as #131 (`cbe93ba5`).** By owner request the guarded launcher also starts Cavalier runs on a PC whose own saved screen settings already fit its
@@ -69,6 +77,13 @@ overtakes an exploration save, the party's own opening attack included, ends its
 for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
+
+# Release 0.2.28 · 25 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.28.md) cover riders staying mounted through the First World's fog (#136). Tag `v0.2.28` identifies
+`1c837811`. [Checks and hashes](docs/evidence/release-0.2.28/INDEX.md) record Candidate 34/34 after one failed gate, the identical
+packaged DLL, validation 12/12 and the startup dry run. Nothing was run in the game; the owner tests it with
+[this checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
 
 # Release 0.2.27 · 24 December 2026
 
@@ -1101,6 +1116,7 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   `BuildIdentity.RangedProvocationTrace` to `false`; the five recorded hardening items of round 24 are the first candidates
   if a hardening pass is wanted.
   Draft PR #84; not merged, released, tagged or installed.
+
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
 Start here. The owner accepted PR #82 (below) and ordered: "This is accepted. Please merge this and cut a new release and
@@ -2590,6 +2606,7 @@ Branch `codex/kmc-known-issues-sprint1` (draft PR #45) from main `7a5cd2c3` (0.2
 - **New open items:** T04, and two stale neighbour scripts that fail identically on main (T05, T06).
 - **Native:** NOT RUN. Nothing was launched, staged or installed.
 - **Not authorized:** merge, release, tag, install, reviewer request or Sprint 2.
+
 # RELEASE 0.2.11 (OWNER ORDER, 2026-11-15)
 
 The owner ordered PR #43, the mounted attack stall repair, merged and released. Merge `22945394`, tree identical to the
