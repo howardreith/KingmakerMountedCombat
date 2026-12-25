@@ -20,6 +20,8 @@
         $want = @($run.plan.steps | Where-Object id -ceq $Step)[0]
         $events = @($run.events | Where-Object step -ceq $Step)
         $null = & $Change $run $row $events
+        # The reader itself says from the declared writer whether the mount charges too; a direct call below it needs the same answer.
+        if (!$Full) { $run | Add-Member -NotePropertyName mountCharges -NotePropertyValue ($script:KmcPlanPlainMounts -cnotcontains [string]$copy.request.commit) }
         $why = Reason {
             if ($Full) { Assert-KmcCavalierPlanEvidence $copy.request $copy.game.cavalierIsolatedCold }
             elseif ($want.do -ceq 'charge') { Get-KmcPlanStrike $run $Step -Several }
