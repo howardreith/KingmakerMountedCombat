@@ -1,6 +1,6 @@
 # First World fog and mounted riders, 25 December 2026
 
-**Corrected in code and proven offline, not run in the game.** In the First World the walk through the fog reloads the area in
+**Corrected in code and proven offline, not run in the game.** From #136, released in 0.2.28. In the First World the walk through the fog reloads the area in
 place. KMC took that for leaving the area and dismounted the rider for good. The pair now stays attached through the reload; nothing it
 is made of is exchanged. [Cause, rules, limits and checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
 
@@ -55,6 +55,13 @@ overtakes an exploration save, the party's own opening attack included, ends its
 for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
+
+# Release 0.2.28 · 25 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.28.md) cover riders staying mounted through the First World's fog (#136). Tag `v0.2.28` identifies
+`1c837811`. [Checks and hashes](docs/evidence/release-0.2.28/INDEX.md) record Candidate 34/34 after one failed gate, the identical
+packaged DLL, validation 12/12 and the startup dry run. Nothing was run in the game; the owner tests it with
+[this checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
 
 # Release 0.2.27 · 24 December 2026
 

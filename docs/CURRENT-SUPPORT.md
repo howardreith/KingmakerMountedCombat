@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.2.27](RELEASE-NOTES-0.2.27.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.27 has assembly version 0.1.0.0, and a
+For [0.2.28](RELEASE-NOTES-0.2.28.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.28 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -79,6 +79,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - Area entrances: the mount receives the party's entrance order and carries its rider ([0.2.5](RELEASE-NOTES-0.2.5.md)).
 - Same-area doors (for example Ratnook Hill): the rider steps down and remounts on the other side, with no action
   cost ([0.2.4](RELEASE-NOTES-0.2.4.md)).
+- **Since [0.2.28](RELEASE-NOTES-0.2.28.md) (offline-tested, not played):** the First World's fog, which reloads the area in place, no
+  longer dismounts the pair ([details](FIRST-WORLD-MECHANICS-RELOAD.md)). Such a reload during a fight still does.
 - World map: pairs travel across it and remount on arrival in the next area ([0.2.3](RELEASE-NOTES-0.2.3.md)).
   Capital and similar areas dismount companion pairs on arrival.
 - **Since 0.2.14 (offline-tested, not played):**
@@ -298,7 +300,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.27 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.28 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
