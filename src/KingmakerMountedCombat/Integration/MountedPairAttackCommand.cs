@@ -1173,6 +1173,7 @@ namespace KingmakerMountedCombat.Integration
                 LaneClear = phase == MountedChargeRevalidationPhase.BeforeRepath && (!readLane || MountedChargeGeometry.FootprintClear(mount, rider, attackTarget)),
                 MountCanMove = mount?.Descriptor?.State != null && mount.Descriptor.State.CanMove,
                 LandingBlocked = MountedChargeGeometry.LandingBlocked(mount, rider, attackTarget),
+                TargetInReach = MountedChargeGeometry.WithinRiderReach(mount, rider, attackTarget),
                 MountAvoidanceDisabled = MountedChargeGeometry.MountAvoidanceDisabled(mount),
                 Distance = mount == null || attackTarget == null
                     ? float.MaxValue

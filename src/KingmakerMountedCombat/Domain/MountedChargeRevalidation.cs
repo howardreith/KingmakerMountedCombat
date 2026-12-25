@@ -51,6 +51,7 @@ namespace KingmakerMountedCombat.Domain
         // Geometry. StraightRoute is the native navmesh trace; LandingBlocked is the destination footprint.
         public bool StraightRoute;
         public bool LandingBlocked;
+        public bool TargetInReach;
         public bool MountAvoidanceDisabled;
         public float Distance;
         public float MaximumRange;
@@ -188,14 +189,8 @@ namespace KingmakerMountedCombat.Domain
                         MountedCombatRejectionCode.OutsideSupportedRange);
                 }
 
-                // A creature that has crowded the attack position since the approach began.
-                if (request.LandingBlocked && !request.MountAvoidanceDisabled)
-                {
-                    return Invalid("Another creature blocks the charge landing point.",
-                        MountedCombatRejectionCode.NoPath);
-                }
-
-                // Deliberately not re-read here: the original minimum charge distance, which arrival is
+                // Deliberately not re-read here: a creature that has crowded the landing point, because the pair is already where
+                // it strikes from and the ordinary Charge strikes from there too; the original minimum charge distance, which arrival is
                 // necessarily inside; the straight route and the maximum range, which the approach has
                 // already consumed; and the rider's Standard action, which the enclosing shell has paid.
                 return new MountedChargeRevalidationOutcome(true, ValidReason, null);
@@ -228,7 +223,9 @@ namespace KingmakerMountedCombat.Domain
                     MountedCombatRejectionCode.NoPath);
             }
 
-            if (request.LandingBlocked && !request.MountAvoidanceDisabled)
+            // Only while the pair still has to get there. In reach it strikes from where it stands.
+            if (request.Phase == MountedChargeRevalidationPhase.BeforeRepath && request.LandingBlocked && !request.TargetInReach &&
+                !request.MountAvoidanceDisabled)
             {
                 return Invalid("Another creature blocks the charge landing point.",
                     MountedCombatRejectionCode.NoPath);

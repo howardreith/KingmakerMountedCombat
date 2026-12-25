@@ -175,8 +175,11 @@ namespace KingmakerMountedCombat.Tests
                     var blocked = Valid(phase);
                     blocked.LandingBlocked = true;
                     var blockedOutcome = MountedChargeRevalidation.Evaluate(blocked);
-                    TestRunner.True(!blockedOutcome.IsValid && blockedOutcome.RejectionCode == MountedCombatRejectionCode.NoPath,
-                        "A blocked landing stayed valid at " + phase + ".");
+                    TestRunner.True(phase == MountedChargeRevalidationPhase.BeforeRepath
+                            ? !blockedOutcome.IsValid && blockedOutcome.RejectionCode == MountedCombatRejectionCode.NoPath : blockedOutcome.IsValid,
+                        "A blocked landing was not decided by whether the pair still has to get there: " + phase + ".");
+                    blocked.TargetInReach = true;
+                    TestRunner.True(MountedChargeRevalidation.Evaluate(blocked).IsValid, "A crowded landing took away a strike in reach at " + phase + ".");
 
                     var fled = Valid(phase);
                     fled.Distance = fled.MaximumRange + 0.01f;
@@ -192,8 +195,8 @@ namespace KingmakerMountedCombat.Tests
                 }
 
                 // At attack start the approach has consumed the straight route and the charge distance,
-                // so neither is re-read. A newly blocking landing actor still invalidates, and so does
-                // failing the engine's own final attack admission.
+                // so neither is re-read. A creature on the landing point no longer matters either: the pair strikes
+                // from where it stands. Failing the engine's own final attack admission still invalidates.
                 var arrived = Valid(MountedChargeRevalidationPhase.BeforeAttackStart);
                 arrived.StraightRoute = false;
                 arrived.Distance = 1.2f;
@@ -204,8 +207,8 @@ namespace KingmakerMountedCombat.Tests
                 var crowded = Valid(MountedChargeRevalidationPhase.BeforeAttackStart);
                 crowded.LandingBlocked = true;
                 var crowdedOutcome = MountedChargeRevalidation.Evaluate(crowded);
-                TestRunner.True(!crowdedOutcome.IsValid && crowdedOutcome.RejectionCode == MountedCombatRejectionCode.NoPath,
-                    "A newly blocking landing actor was allowed at attack start: " + crowdedOutcome.Reason);
+                TestRunner.True(crowdedOutcome.IsValid,
+                    "A creature on the landing point took away a strike in reach: " + crowdedOutcome.Reason);
 
                 var unadmitted = Valid(MountedChargeRevalidationPhase.BeforeAttackStart);
                 unadmitted.FinalAttackAdmitted = false;
