@@ -263,6 +263,8 @@ namespace KingmakerMountedCombat.Integration
         {
             var selection = host.Create<BlueprintFeatureSelection>(objectName);
             Initialize(selection, key, textKey, icon, host, shown: true);
+            // The character sheet lists the mount once: the class's own Mount feature.
+            selection.HideInCharacterSheetAndLevelUp = true;
             selection.IgnorePrerequisites = false;
             selection.Obligatory = true;
             selection.Mode = bond.StockSelection.Mode;

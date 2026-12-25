@@ -75,7 +75,7 @@ namespace KingmakerMountedCombat.Integration
         // Sprint 01 bond (CavalierBondBlueprints).
         internal CavalierBondInputs Bond;
         internal BlueprintProgression BondProgression;
-        internal BlueprintFeature BondHorse, BondRidingDog, BondContinue, BondContinueDog;
+        internal BlueprintFeature BondFeature, BondHorse, BondRidingDog, BondContinue, BondContinueDog;
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
         internal BlueprintFeature Challenge;
         internal BlueprintFeature DemandingChallenge;
@@ -399,11 +399,17 @@ namespace KingmakerMountedCombat.Integration
 
             graph.CombatSelection = CavalierCombatSelection.Build(graph, byId, host);
 
+            // The class shows its mount as other classes show their companion. The choice itself stays with the order, which decides what can
+            // be chosen; this feature only names it and gives nothing.
+            graph.BondFeature = host.Create<BlueprintFeature>("CavalierMountFeature");
+            InitializeFeature(graph.BondFeature, "Bond.Feature", "KMC.Cavalier.Bond", icon, host);
+            graph.BondFeature.ComponentsArray = new BlueprintComponent[0];
+
             InitializeFeature(progression, "Progression", "KMC.Cavalier", icon, host);
             progression.Classes = new[] { characterClass };
             progression.Archetypes = new BlueprintArchetype[0];
-            // As native classes: proficiencies and the order beside the class, each growing ability in one row.
-            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[] { graph.Proficiencies, graph.OrderSelection };
+            // As native classes: proficiencies, the order and the mount beside the class, each growing ability in one row.
+            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[] { graph.Proficiencies, graph.OrderSelection, graph.BondFeature };
             progression.UIGroups = new[] { Row(graph.Challenge, graph.DemandingChallenge), Row(graph.Tactician, graph.GreaterTactician, graph.MasterTactician), Row(graph.Banner, graph.GreaterBanner),
                 Row(graph.Charge, graph.MightyCharge, graph.SupremeCharge, graph.TransfixingCharge) };
             progression.ExclusiveProgression = null;
@@ -454,6 +460,7 @@ namespace KingmakerMountedCombat.Integration
             graph.Registered.Add(progression);
             graph.Registered.Add(graph.Proficiencies);
             graph.Registered.Add(graph.OrderSelection);
+            graph.Registered.Add(graph.BondFeature);
             foreach (var order in CavalierProgressionTable.Orders) graph.Registered.Add(graph.Orders[order]);
         }
 
@@ -478,6 +485,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 case CavalierGrant.Proficiencies: return graph.Proficiencies;
                 case CavalierGrant.OrderSelection: return graph.OrderSelection;
+                case CavalierGrant.MountBond: return graph.BondFeature;
                 case CavalierGrant.BaseCombatPick: return graph.CombatSelection;
                 case CavalierGrant.Challenge: return graph.Challenge;
                 case CavalierGrant.CavaliersCharge: return graph.Charge;

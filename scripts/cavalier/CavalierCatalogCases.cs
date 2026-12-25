@@ -259,6 +259,18 @@ public static partial class CavalierChassisProbe
         done = multi.SelectClass(n.Fighter) && Choose(multi, "FighterFeatSelection", null) && multi.SelectClass(c);
         Check(done && CatalogState(multi.Preview).EndsWith("CavalierClass2") && CatalogFacts(multi.Preview).Contains("Lion's Call") && Choice(multi, "Order") == null && multi.Preview.Progression.Features.GetRank(n.LevelRank) == 2,
             "C08A-2 a Cavalier looks at fighter and returns: level 2 of the same order, no second order choice, mount rank 2");
+
+        // A Cavalier saved before the class named its mount: the next level asks for no mount and gives none, and his mount advances as before.
+        var mount = (BlueprintFeature)Get(graph, "BondFeature"); var choices = new[] { "BondSelection", "BondPawSelection" }.Select(name => (BlueprintFeatureSelection)Get(graph, name)).ToArray();
+        Func<UnitDescriptor> older = () => { var unit = sworn(); unit.Progression.Features.RemoveFact(mount); return unit; };
+        multi = CatalogScreen(older, LevelUpState.CharBuildMode.LevelUp); done = !multi.Unit.Progression.Features.HasFact(mount) && multi.SelectClass(c);
+        Check(done && Choice(multi, "Mount") == null && multi.State.RemainingSelections() == 0 && !multi.Preview.Progression.Features.HasFact(mount) && multi.Preview.Progression.Features.GetRank(n.LevelRank) == 2 &&
+            CatalogFacts(multi.Preview).Count(name => name == "Mount: Horse") == 1, "B3 a Cavalier from an older save takes level 2: no mount choice, no second mount, rank 2");
+        // What the class page and the character sheet list, and what they leave out: the class names its mount once, among its other features of level 1.
+        Func<BlueprintFeatureBase, bool> listed1 = f => !f.HideInUI && !f.HideInCharacterSheetAndLevelUp;
+        string page = string.Join(" > ", c.Progression.LevelEntries[0].Features.Where(listed1).Select(f => Shown((BlueprintFeature)f)).ToArray());
+        Check(page == "Cavalier Proficiencies > Order > Mount > Challenge > Tactician > Tactician Teamwork Feat" && choices.All(s => !s.HideInUI && !listed1(s)) && c.Progression.LevelEntries.Skip(1).All(e => !e.Features.Contains(mount)) &&
+            mount.ComponentsArray.Length == 0 && c.Progression.UIDeterminatorsGroup.Contains(mount), "B3 the class page names the mount once, at level 1, and the choice keeps its own page: " + page);
     }
 
     // ---- The class tabs of the character sheet, as the native progression layout and feat lookup build them (the display defect).

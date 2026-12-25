@@ -295,7 +295,7 @@ function Assert-KmcPublicOffer($Public) {
 # What the charter gives a Cavalier of these two orders at levels 1 and 2, each thing once: the class and its choices, and nothing else of the
 # mod. The choices of By My Honor are the player's own and come from the builder's record.
 function Get-KmcPublicFeatures([string]$Order, [bool]$Gendarme, [int]$Level, [string[]]$Honor = @()) {
-    $names = @('CavalierChallengeFeature','CavalierMountProgression','CavalierOrderSelection','CavalierProficiencies','CavalierProgression',"CavalierOrder$($Order)Progression","Cavalier$($Order)ChallengeFeature")
+    $names = @('CavalierChallengeFeature','CavalierMountFeature','CavalierMountProgression','CavalierOrderSelection','CavalierProficiencies','CavalierProgression',"CavalierOrder$($Order)Progression","Cavalier$($Order)ChallengeFeature")
     $names += if ($Order -ceq 'Paw') { @('CavalierPawMountSelection','CavalierMountRidingDog') } else { @('CavalierMountSelection','CavalierMountHorse') }
     $names += if ($Gendarme) { @('CavalierCombatFeatSelection') } else { @('CavalierTacticianFeature','CavalierTacticianSelection') }
     if ($Level -ge 2) { $names += if ($Order -ceq 'Paw') { @('CavalierPawWardFeature') } else { @('CavalierByMyHonorFeature','CavalierHonorAlignmentSelection','CavalierHonorSaveSelection') + $Honor } }

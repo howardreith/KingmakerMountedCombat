@@ -201,7 +201,7 @@ public static partial class CavalierChassisProbe
             var expected = new List<string>(); string feature;
             if (CatalogBoth.TryGetValue(level, out feature)) expected.Add(feature);
             if ((walk.Gendarme ? CatalogGendarme : CatalogBase).TryGetValue(level, out feature)) expected.Add(feature);
-            if (level == 1) { expected.Add("Cavalier"); expected.Add("Cavalier Proficiencies"); expected.AddRange(new[] { n.Simple, n.Martial, n.Light, n.Medium, n.Heavy, n.Shields }.Select(Shown)); expected.Add("Order of the " + walk.Order); expected.Add(walk.Order == "Paw" ? "Mount: Riding Dog" : "Mount: Horse"); }
+            if (level == 1) { expected.Add("Cavalier"); expected.Add("Cavalier Proficiencies"); expected.AddRange(new[] { n.Simple, n.Martial, n.Light, n.Medium, n.Heavy, n.Shields }.Select(Shown)); expected.Add("Order of the " + walk.Order); expected.Add("Mount"); expected.Add(walk.Order == "Paw" ? "Mount: Riding Dog" : "Mount: Horse"); }
             if (!walk.Unfinished && (level == 2 || level == 8 || level == 15)) expected.Add(CatalogAbilities[walk.Order][level == 2 ? 0 : level == 8 ? 1 : 2]);
             foreach (string name in expected) need(gained.Remove(name), name + " is not gained");
             for (int i = 0; i < combat + bonus; i++) { string feat = gained.FirstOrDefault(g => feats.Contains(g) && (i < combat || mounted.Contains(g))); need(feat != null, "no combat feat gained"); if (feat != null) gained.Remove(feat); }
