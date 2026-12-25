@@ -17,8 +17,11 @@ namespace KingmakerMountedCombat.Diagnostics
         // The Cavalier's lab-only private publication scenario (Cavalier Sprint 01 bond): a schema-v1 no-save main-menu run.
         public const string CavalierPublicationScenario = "cavalier-private-publication";
 
+        // The same run with the class kept listed while the native creation screen is open, for the pictures of the three outfits.
+        public const string CavalierOutfitScenario = "cavalier-outfit-photo";
+
         public static bool IsCavalierPublicationScenario(string scenario) =>
-            string.Equals(scenario, CavalierPublicationScenario, StringComparison.Ordinal);
+            string.Equals(scenario, CavalierPublicationScenario, StringComparison.Ordinal) || string.Equals(scenario, CavalierOutfitScenario, StringComparison.Ordinal);
         // Cavalier native milestone: the lab-only creation of one disposable native campaign with zero input saves, isolated in the
         // run's own root (a no-save request: it carries no fixture, archive or save access; its isolation is its own).
         public const string CavalierIsolatedCreateScenario = "cavalier-isolated-create";

@@ -21,6 +21,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'CavalierCombatFixture.ps1')
+. (Join-Path $PSScriptRoot 'CavalierOutfit.ps1')
 . (Join-Path $PSScriptRoot 'Chunk7SmallFixtureColdSource.ps1')
 . (Join-Path $PSScriptRoot 'RuntimeStartupEvidence.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceSaveFixtures.ps1')
@@ -166,7 +167,7 @@ if ($schemaVersion -eq 1) {
         'overlayObjectPresent','controlServiceSerializationSuspended')
     # The Cavalier's lab-only private publication scenario adds its own observation (the smoke's fields stay exact).
     # (A bootstrap failure, written before the composition root exists, has no such observation.)
-    if ([string]$request.scenario -ceq 'cavalier-private-publication' -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
+    if ([string]$request.scenario -cin @('cavalier-private-publication','cavalier-outfit-photo') -and $null -ne $game.PSObject.Properties['cavalierPublication']) { $v1Fields += @('cavalierPublication') }
     if ((Test-KmcPublicScenario ([string]$request.scenario) 'Create') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
     if ((Test-KmcPublicScenario ([string]$request.scenario) 'Cold') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCold']) { $v1Fields += @('cavalierIsolatedCold') }
     if ([string]$request.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and $null -ne $game.PSObject.Properties['cavalierIsolatedCreate']) { $v1Fields += @('cavalierIsolatedCreate') }
@@ -217,7 +218,7 @@ if ([string]$game.status -ceq 'FAIL' -and @($game.errors).Count -eq 0) {
 if ($RequirePass -and [string]$game.status -cne 'PASS') { throw 'Runtime game result did not qualify as PASS.' }
 
 if ($schemaVersion -eq 1) {
-    $cavalierScenario = [string]$game.scenario -ceq 'cavalier-private-publication'
+    $cavalierScenario = [string]$game.scenario -cin @('cavalier-private-publication','cavalier-outfit-photo')
     $createScenario = [string]$game.scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')
     # The Paw case (cavalier-isolated-paw): the same isolated campaign and save, the Paw hire and its advancement instead of the human pair.
     $pawCase = [string]$game.scenario -ceq 'cavalier-isolated-paw'
@@ -527,6 +528,10 @@ if ($schemaVersion -eq 1) {
             $place = if ($null -eq $published -or $null -eq $cp.PSObject.Properties['classesListed']) { 'the listed classes were not recorded' } else { Get-KmcCavalierPlaceProblem $before $published $cp.classesListed }
             if ($place -cne '') { throw ('Cavalier publication PASS does not show exactly the original classes with the Cavalier in its place among them while published: ' + $place + '.') }
             if (-not (Test-SameList $after $before)) { throw 'Cavalier publication PASS does not show the exact original class list after withdrawal.' }
+            # The outfit run is a publication run that also took the six pictures; the publication run itself takes none.
+            $outfit = if ($null -ne $cp.PSObject.Properties['outfit']) { $cp.outfit } else { $null }
+            if ([string]$game.scenario -ceq 'cavalier-outfit-photo') { Assert-KmcCavalierOutfit $outfit ([string]$cp.classGuid) ([string]$request.evidenceRoot) }
+            elseif ($null -ne $outfit) { throw 'The Cavalier publication run carries outfit pictures.' }
         }
         elseif ($cpStatus -cne 'FAIL' -or @($cpErrors).Count -eq 0) { throw 'Cavalier publication FAIL does not carry its own failure.' }
         # The overall verdict: a publication PASS with a failed smoke observation is an overall FAIL (its errors are the smoke's).

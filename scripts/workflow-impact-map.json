@@ -109,6 +109,8 @@
         "src/KingmakerMountedCombat/Integration/Cavalier*.cs",
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.CavalierBond.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPublication.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierOutfit.cs",
+        "scripts/runtime/CavalierOutfit.ps1",
         "scripts/Test-CavalierPublicationScenario.ps1",
         "scripts/Test-CavalierPublicationProfileProtection.ps1",
         "scripts/Test-CavalierProfileRecoveryEntry.ps1",

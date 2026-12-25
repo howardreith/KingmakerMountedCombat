@@ -117,6 +117,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void UpdateCavalierPublication()
         {
+            if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) { UpdateCavalierOutfit(); return; }
             var service = CavalierClass;
             try
             {
@@ -214,6 +215,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierPublication(CavalierClassService service)
         {
             if (cavalierFinished) return;
+            EndCavalierOutfit();
             while (service != null && service.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts)
             {
                 cavalierWithdrawTries++;

@@ -44,7 +44,7 @@ $serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
 $classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*(\[[^\]]*\]\s*)?=(?!=)|CharacterClasses\s*\.\s*SetValue') }).Count
 $updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
 $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
-$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierDemandingOverlap.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierChallengeFixture.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierTactician.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
+$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierOutfit.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierDemandingOverlap.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierChallengeFixture.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierTactician.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 # The probe (shared with Test-CavalierBond.ps1): scripts/cavalier/CavalierProbe.cs.
 
@@ -60,6 +60,16 @@ if (Test-Path -LiteralPath $scenarioFile) {
     if ($rootText -notmatch 'if \(runtimeAutomation != null\) runtimeAutomation\.CavalierClass = cavalierClass;') { $publicationCallers += 'MISSING: the class service is bound to the runtime host outside a runtime request' }
     if ($protocolText -notmatch 'ValidateLegacyNoSaveRequest[\s\S]*!IsCavalierPublicationScenario\(Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(Scenario\) && !IsCavalierIsolatedColdScenario\(Scenario\)\)') { $publicationCallers += 'MISSING: the Cavalier publication scenarios are not admitted only as schema-v1 no-save requests' }
 }
+# The outfit pictures (cavalier-outfit-photo): a publication run that keeps the class listed while the creation screen is open. Reached only
+# from the publication's own update for its own scenario name; one guarded publication; every finish gives the screen and the clothes back
+# before it withdraws the class. The photo switch of the private build stays off.
+$outfitText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs'))
+$scenarioText = [IO.File]::ReadAllText($scenarioFile)
+if ([regex]::Matches($outfitText, 'PublishPrivately\(').Count -ne 1 -or
+    $outfitText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
+    [regex]::Matches($hostText + $scenarioText, 'UpdateCavalierOutfit\(').Count -ne 1 -or !$scenarioText.Contains('if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) { UpdateCavalierOutfit(); return; }') -or
+    $scenarioText -notmatch 'if \(cavalierFinished\) return;\s*EndCavalierOutfit\(\);\s*while \(service != null && service\.PrivatelyPublished') { $publicationCallers += 'MISSING: the outfit pictures publish other than once inside the guarded authorization of their own scenario' }
+if (![IO.File]::ReadAllText((Join-Path $sourceRoot 'Integration\CavalierOutfitPhoto.cs')).Contains('internal static readonly bool PhotoBuild = false;')) { $publicationCallers += 'MISSING: the photo switch is on' }
 # The public offer (08A): one caller, behind the one switch, only while the services run, and in a guarded automation run only while the
 # Sprint 08 admission stands (CavalierPublicOffer; Test-CavalierPublic.ps1 plays every way it can fall).
 if ([regex]::Matches($rootText, 'cavalierClass\.Offer\(').Count -ne 1 -or $rootText -notmatch 'if \(!IsEnabled\)\s*\{\s*return;\s*\}\s*(//[^\n]*\n\s*)+if \(CavalierClassService\.OfferedInOrdinaryPlay && \(runtimeAutomation == null \|\| runtimeAutomation\.IsManualReview \|\| runtimeAutomation\.AdmitsPublicOffer\)\) cavalierClass\.Offer\(\);' -or

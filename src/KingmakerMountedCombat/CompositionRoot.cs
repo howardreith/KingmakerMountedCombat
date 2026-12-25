@@ -523,6 +523,7 @@ namespace KingmakerMountedCombat
             // A guarded automation run takes its own private lease, so every earlier scenario still starts from the native class list. Only the
             // Sprint 08 runs see the offer itself, on their own isolated saves and under the launcher's lock (CavalierPublicOffer).
             if (CavalierClassService.OfferedInOrdinaryPlay && (runtimeAutomation == null || runtimeAutomation.IsManualReview || runtimeAutomation.AdmitsPublicOffer)) cavalierClass.Offer();
+            if (CavalierOutfitPhoto.PhotoBuild) CavalierOutfitPhoto.Update(cavalierClass.Graph?.Class, logger);
             if (persistence.SaveSuspended || persistence.AreaTransitionPending || persistence.CombatRestorationPending) return;
             var phaseMeasurement = MountedRuntimeMeasurement.Current;
             var pairStarted = phaseMeasurement?.BeginPhase() ?? 0;

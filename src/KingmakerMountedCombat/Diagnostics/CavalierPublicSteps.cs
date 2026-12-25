@@ -203,8 +203,13 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Only visible rows of the level-up class selector are candidates for a
         // click. The other layers are recorded to diagnose a missing class tab.
-        internal static CharBuildSelectorItem[] Rows(CharacterBuildController window) =>
-            (Selector(window?.Class)?.SelectorLayerBody?.SelectorItems ?? new List<CharBuildSelectorItem>())
+        internal static CharBuildSelectorItem[] Rows(CharacterBuildController window) => Visible(window?.Class);
+
+        // The same rows on the class page of character creation.
+        internal static CharBuildSelectorItem[] CreationRows(CharacterBuildController window) => Visible(window?.ClassInChargen);
+
+        private static CharBuildSelectorItem[] Visible(CharBPhase page) =>
+            (Selector(page)?.SelectorLayerBody?.SelectorItems ?? new List<CharBuildSelectorItem>())
                 .Where(row => row != null && row.gameObject.activeInHierarchy && !ReferenceEquals(row.CharacterClass, null)).ToArray();
 
         private static JArray Candidates(CharBSelectorLayer layer) =>
@@ -229,6 +234,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return Active(button) ? button : null;
         }
 
+        // The window is inside its own setup. One that faulted there stays blank until the game is restarted.
+        internal static bool Settling(CharacterBuildController window) => (bool)typeof(CharacterBuildController).GetField("m_InSetupProcess", Members).GetValue(window);
+
         internal static JObject WindowState(CharacterBuildController window)
         {
             var level = Selector(window.Class);
@@ -238,7 +246,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["controller"] = window.GetType().FullName, ["level"] = window.LevelUpController?.GetType().FullName,
                 ["mode"] = window.LevelUpController?.State.Mode.ToString(), ["phase"] = window.CurrentPhase?.ToString(),
                 ["next"] = window.NextPhase.ToString(), ["warmup"] = window.WarmUp, ["hidden"] = window.HideInterface,
-                ["inSetup"] = (bool)typeof(CharacterBuildController).GetField("m_InSetupProcess", Members).GetValue(window),
+                ["inSetup"] = Settling(window),
                 ["unlocked"] = window.Class != null && window.Class.IsUnlocked, ["tab"] = ClassTab(window) != null,
                 ["candidates"] = new JObject {
                     ["level"] = Candidates(level?.SelectorLayerBody), ["levelSecond"] = Candidates(level?.SelectorLayerBodySecond),
