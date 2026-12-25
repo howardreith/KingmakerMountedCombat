@@ -42,15 +42,15 @@ Code: `MountedRiderLegPoseProfile.On` and `Mirror`; `MountedRiderPoseAdapter.IsM
 
 ## Measured in the game, after the correction
 
-OLD LAPTOP, four runs per animal of one seat code (the mod's seat files are the same in `b0da3c37`, `ca1d0736`, `0fd582bf` and `7c6ada31`).
+OLD LAPTOP, five runs per animal of one seat code (the mod's seat files are the same in `b0da3c37`, `ca1d0736`, `0fd582bf`, `7c6ada31` and `7ac10357`).
 Centimetres; "in" is how far the drawn boot lay under the animal's drawn skin, one number per run.
 
 | | Hips beside the middle, right / left | Boot in, standing: right | left | Boot in, ride and sword strike: right | left |
 | --- | --- | --- | --- | --- | --- |
-| Horse, human | 2.0 / -2.0 | 13.0, 10.6, 10.6, 13.1 | 13.2, 13.3, 13.4, 13.0 | 14.0, 13.9, 13.9, 13.9 | 14.7, 13.8, 15.5, 14.8 |
-| Horse, elf | -0.3 / 0.3 | 7.9, 7.7, 7.7, 7.8 | 6.9, 6.9, 6.8, 6.8 | 11.2, 11.1, 12.5, 11.1 | 12.2, 13.7, 12.3, 11.8 |
-| Mammoth, human | 2.6 / -2.6 | 1.7, 1.4, 6.8, 7.1 | 1.7, 1.9, 0.8, 1.7 | 17.7, 17.6, 19.9, 16.1 | 18.0, 17.5, 21.2, 17.9 |
-| Mammoth, elf | 3.0 / -3.0 | 0, 0, 0, 0 | 0, 0, 0, 0 | 14.3, 13.6, 12.1, 18.0 | 13.9, 14.7, 13.6, 12.8 |
+| Horse, human | 2.0 / -2.0 | 13.0, 10.6, 10.6, 13.1, 9.9 | 13.2, 13.3, 13.4, 13.0, 13.4 | 14.0, 13.9, 13.9, 13.9, 13.8 | 14.7, 13.8, 15.5, 14.8, 13.8 |
+| Horse, elf | -0.3 / 0.3 | 7.9, 7.7, 7.7, 7.8, 8.4 | 6.9, 6.9, 6.8, 6.8, 7.0 | 11.2, 11.1, 12.5, 11.1, 13.3 | 12.2, 13.7, 12.3, 11.8, 11.7 |
+| Mammoth, human | 2.6 / -2.6 | 1.7, 1.4, 6.8, 7.1, 1.9 | 1.7, 1.9, 0.8, 1.7, 1.1 | 17.7, 17.6, 19.9, 16.1, 16.7 | 18.0, 17.5, 21.2, 17.9, 21.1 |
+| Mammoth, elf | 3.0 / -3.0 | 0, 0, 0, 0, 0 | 0, 0, 0, 0, 0 | 14.3, 13.6, 12.1, 18.0, 17.4 | 13.9, 14.7, 13.6, 12.8, 11.0 |
 
 - **Mirror image: met in every case that was judged.** Every named bone lay within 1 cm of the mirrored place, both legs were drawn, and in no sampled frame were both
   legs on one side. Not judged: the Horse run that ended early, the rides and strikes of the last Horse run (too few frames), and one elf looked at before
@@ -58,6 +58,9 @@ Centimetres; "in" is how far the drawn boot lay under the animal's drawn skin, o
 - **Boots no deeper than right-handed: met over all runs together, not in every single run.** The deepest moment of all runs differs by at most
   0.3 cm standing (limit 1) and 1.5 cm in a ride or strike (limit 2). The shins are within the same limits. A single watch of one unchanged seat
   varies by up to 6 cm, because the animal's rare idle moments and the kind of strike differ, so one run can pass or fail by chance.
+- **One difference is real, though small.** On the Mammoth, in the ride and strike, the left-handed human's shin lies 9.0, 6.7, 9.6, 8.8 and 12.2 cm deep, the
+  right-handed one's 2.9, 5.4, 11.0, 4.0 and 4.9: 9.3 against 5.6 on average, and deeper in four of five runs. The deepest moments of all runs (12.2 and 11.0) stay within the limit, so
+  the sentence above is true of them, but it hid this. The cause is not known; at rest there is no such difference.
 - The right-handed human sits where the released mod puts it, within 1 cm; the elf has no stored released seat, and is covered by the
   unchanged numbers offline. A left-handed dwarf on both animals and a left-handed Halfling on the Horse sit as before.
 
@@ -114,6 +117,18 @@ runs on `0fd582bf` were overwritten by the next run on the laptop before I read 
 | `cav07-plan-dwarf-horse-04` | DATA | `fa89b8ef` | all mods | **PASS** |
 | `cav07-plan-dwarf-mammoth-04` | DATA | `fa89b8ef` | all mods | **FAIL, no game started**: a remote desktop session closed in that moment |
 | `cav07-plan-dwarf-mammoth-03` | DATA | `fa89b8ef` | all mods | **PASS** |
+
+**With main's release 0.2.29 merged in**, `7ac10357`, the top of this stack. Candidate 14 of 14, plan suite 1175 of 1175.
+
+| Run | Machine | Commit | Mods | Result |
+| --- | --- | --- | --- | --- |
+| 51850487832 `left-horse` | OLD LAPTOP | `7ac10357` | all mods | **FAIL (checks)**, game PASS: the human's shin at rest 9.5 against 7.9 cm, and the right-handed elf's seat had not settled when looked at |
+| 51850507070 `left-mammoth` | OLD LAPTOP | `7ac10357` | all mods | **FAIL (checks)**, game PASS: the human's shin in the strike 12.2 against 4.9 cm |
+| 51852198407 `dwarf-horse`, 51853677589 `dwarf-mammoth` | OLD LAPTOP | `7ac10357` | alone | **PASS**, both |
+| 51854559708 `bearboar-boar`, 51855580511 `bearboar-bear-bodies` | OLD LAPTOP | `7ac10357` | alone | **PASS**, both |
+
+`small-saddles`, `saddle-legs`, `medium-legs` and the Bear's save and reload were not repeated here: the owner's saddles for the Bear and the Boar go on top of this stack, and they run there.
+The Bear's reload was sent once and never started (GitHub Actions was off at that moment).
 
 **Before that release was merged in** (`b0da3c37` and `4214aa7b`, one mod source):
 

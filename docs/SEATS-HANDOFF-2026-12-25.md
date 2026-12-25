@@ -1,26 +1,32 @@
 # Handoff: Bear and Boar, the dwarf's seat, the Steam check and left-handed riders, 25 December 2026
 
 Four pull requests, one stack, one package. **Nothing is merged, released or installed. Nobody has played any of it:** every run used the test fixture.
-Main's release 0.2.28 was merged into the stack on 25 December.
+Main's releases 0.2.28 and 0.2.29 (#141, the whole party placed by a scene) were merged into the stack on 25 December.
 
 | PR | What | Head | Base |
 | --- | --- | --- | --- |
-| #130, draft | Riding the stock Bear and Boar | `cf5a545b` (code and tests: `530394cc`) | main |
+| #130, draft | Riding the stock Bear and Boar | `8f4f8a44` | main |
 | #135 | The Steam check also reads the rolled-over logs | `f8285a1f` | main |
-| #137, draft | A dwarf's seat on the Horse and the Mammoth | `efb6d9f1` (code and tests: `4d980bc9`) | #130 |
-| #138, draft | Left-handed riders on the Horse and the Mammoth | this branch's last commit (the mod's code: `fa89b8ef`) | #137 |
+| #137, draft | A dwarf's seat on the Horse and the Mammoth | `7bc57236` | #130 |
+| #138, draft | Left-handed riders on the Horse and the Mammoth | this branch's last commit (code and tests: `7ac10357`) | #137 |
 
-Order: #135, #130, #137, #138. #137 already contains #135. #141 (the First World, whole party placement) is **not** in the stack or the package. Git merges the two
-without a conflict today, but both change how riders are placed after a load, so the merged version needs its own Candidate.
+Order: #135, #130, #137, #138. #137 already contains #135. Cavalier's alpha.5 changes the shared plan reader too: whichever lands second runs `Test-CavalierPlan.ps1` again.
 
 ## Package
 
-`C:\Dev\KingmakerMountedCombatLab\artifacts\KingmakerMountedCombat-0.2.28-seats-fa89b8ef-diagnostic.zip`
+`C:\Dev\KingmakerMountedCombatLab\artifacts\KingmakerMountedCombat-0.2.29-seats-7ac10357-diagnostic.zip`
 
-- SHA-256 `84ba2a4d3f00c9d738141592feb7023030b6a1052b1cbea5a033351704b054c7`
-- DLL `a0274cd830b68f122db52d72ee96fc47430d8bc2a5171fdf62c8ed7213777c6b`, MVID `d8b89599-456b-4621-ba7b-2953e7ebaa6b`
-- Bear and Boar, the dwarf's seat, left-handed riders and 0.2.28. It says 0.2.28 like the released mod: tell them apart by the hash, and do not publish it.
-- DATA's three passed dwarf runs on `fa89b8ef` used exactly this file.
+- SHA-256 `422f6e460b1c8581459b3dad4d513dea7ed95d88d9076cea7080721655e2d752`
+- DLL `9f290d8f12bb5c97fd4282baaa08e6685c64dcf53f2b62b3f82409d31bee3846`, MVID `e8193404-c7ef-41c9-a0f9-a84b1579c84f`
+- Bear and Boar, the dwarf's seat, left-handed riders and everything in 0.2.29. It says 0.2.29 like the released mod: tell them apart by the hash, and do not publish it.
+- It has not run in the game itself. DATA's dwarf runs used the package before it (`fa89b8ef`, 0.2.28); OLD LAPTOP compiles the same commit to its own bytes.
+- Do not use the older `0.2.28-seats` packages: they lack 0.2.29's repair.
+- The owner ordered an alpha of it: https://github.com/howardreith/KingmakerMountedCombat/releases/tag/v0.2.29-mounts-alpha.1 (pre-release, 25 December).
+
+## The owner's verdict on the alpha
+
+The riders' split legs on the Bear and the Boar look too silly to release. Both animals get a saddle the rider sits in, and the Riding Dog's pad is replaced by it: branch
+`codex/mounted-combat-saddles`, on top of this stack. **#130 is not to be released without it.** So the Bear and Boar points of the playtest list below are out of date.
 
 ## Per pull request
 
@@ -30,7 +36,7 @@ whole stack; [Bear and Boar](BEAR-BOAR-MOUNTS.md); [the dwarf's seat](DWARF-SEAT
 ### #130, Bear and Boar
 
 - Pro's four points are done. The seat record is main's again and Fast now hashes both records; the three Halfling cases pass; the records are corrected; Candidate 10 of 10 on
-  `530394cc`.
+  `530394cc`, and again on `8f4f8a44` with 0.2.29.
 - That Candidate first failed: a test which compiles the real loading code had not compiled since the size rule was added. The mod was not at fault. The test is repaired,
   with seven new cases.
 - On the 0.2.28 base, OLD LAPTOP, Mounted Combat alone, `ca1d0736`: seven bodies on the Bear, the ride on the Boar, and the Bear saved, loaded in a fresh game and carried to another area: pass.
@@ -51,12 +57,13 @@ whole stack; [Bear and Boar](BEAR-BOAR-MOUNTS.md); [the dwarf's seat](DWARF-SEAT
 
 ### #138, left-handed riders
 
-- Reviewed by an independent Claude reviewer before the first run. Candidate 13 of 13 on `fa89b8ef`.
+- Reviewed by an independent Claude reviewer before the first run. Candidate 13 of 13 on `fa89b8ef`, and 14 of 14 on `7ac10357` with 0.2.29; plan suite 1175 of 1175 there.
 - The mirror image holds within 1 cm in every case that was judged, and right-handed riders are unchanged.
-- **Not cleanly closed: "boots no deeper than right-handed".** Over four runs per animal it holds within the limits (0.3 cm deeper at rest, 1.5 cm in a strike). One run alone
+- **Not cleanly closed: "boots no deeper than right-handed".** Over five runs per animal the deepest moments hold within the limits (0.3 cm deeper at rest, 1.5 cm in a strike), but on the
+  Mammoth a left-handed human's shin lies 9 cm deep in the strike on average, a right-handed one's 6. One run alone
   goes either way: on the 0.2.28 build `left-mammoth` passed twice and failed once, and `left-horse` failed three times, once on these depths, twice on watches I had made too
-  long and then too short. The seat's code was the same in all of them, and the limits were never changed.
-- **Open:** whether that check should compare several runs; the Horse plan with its present watch has not run; aasimar, tiefling, half-elf and half-orc were not seated
+  long and then too short; on 0.2.29 (`7ac10357`) both plans failed once more on these checks, while both dwarf plans, the Boar's ride and the seven bodies on the Bear passed. The seat's code was the same in all of them, and the limits were never changed.
+- **Open:** whether that check should compare several runs; aasimar, tiefling, half-elf and half-orc were not seated
   left-handed in the game; no "before" picture for the Mammoth.
 
 ## Found on the way, not changed
@@ -67,9 +74,9 @@ whole stack; [Bear and Boar](BEAR-BOAR-MOUNTS.md); [the dwarf's seat](DWARF-SEAT
 
 ## Time
 
-- Game runs for this assignment, launch to end: OLD LAPTOP about 126 minutes in 26 launches, DATA about 17 minutes in 4 launches and one that started no game.
-- Budgets of the repository's ledger, which meters DATA's checks and games and not the laptop: `bear-boar-20261224` 24.7 of 310 minutes left; `dwarf-seat-20261225`
-  about 21 of 90 left.
+- Game runs for this assignment, launch to end: OLD LAPTOP about 149 minutes in 32 launches, DATA about 17 minutes in 4 launches and one that started no game.
+- Budgets of the repository's ledger, which meters DATA's checks and games and not the laptop: `bear-boar-20261224` 16.9 of 310 minutes left; `dwarf-seat-20261225`
+  14.5 of 90 left, before the package was built.
 
 # Owner playtest
 
