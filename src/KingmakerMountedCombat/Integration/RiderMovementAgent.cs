@@ -456,6 +456,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal long ScenePlacementSupersededCount => sceneHold.SupersededCount;
 
+        internal bool TakeScenePairKept() => sceneHold.TakePairKept();
+
         // Known issues C02: the hold a native scene placement operation's attribution acts on
         // (MountedScenePlacementAttributionCore: a rider placement or turn is held, a later one supersedes it, a whole-pair
         // placement clears it). Only while this synchronizer is configured for its mounting.
@@ -484,7 +486,7 @@ namespace KingmakerMountedCombat.Integration
             var game = Kingmaker.Game.Instance;
             var sceneActive = game != null && MountedSceneContinuityPolicy.SceneActive(game.CutsceneLock,
                 game.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog), game.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene));
-            sceneHold.Refresh(Time.frameCount, sceneActive, rider.x, rider.y, rider.z, Unit.EntityData.Orientation, saddle.x, saddle.z);
+            sceneHold.Refresh(Time.frameCount, sceneActive, rider.x, rider.y, rider.z, Unit.EntityData.Orientation, saddle.x, saddle.z, MountPlacementPending());
             return PendingScenePlacement;
         }
 
@@ -494,8 +496,20 @@ namespace KingmakerMountedCombat.Integration
             var sceneActive = game != null && MountedSceneContinuityPolicy.SceneActive(game.CutsceneLock,
                 game.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog), game.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene));
             var written = lastWrittenEntityPosition ?? Vector3.zero;
-            return sceneHold.Sample(Time.frameCount, sceneActive, entityPosition.x, entityPosition.y, entityPosition.z, Unit.EntityData.Orientation,
-                expectedPosition.x, expectedPosition.z, lastWrittenEntityPosition.HasValue, written.x, written.z);
+            var wait = sceneHold.Sample(Time.frameCount, sceneActive, entityPosition.x, entityPosition.y, entityPosition.z, Unit.EntityData.Orientation,
+                expectedPosition.x, expectedPosition.z, lastWrittenEntityPosition.HasValue, written.x, written.z, MountPlacementPending());
+            // Whole-party placement repair: the scene placed the pair and the saddle has not followed yet; nothing is written.
+            if (wait && !sceneHold.Pending) lastWrittenEntityPosition = entityPosition;
+            return wait;
+        }
+
+        // The mount's own position is ahead of its view until the native move tick.
+        private bool MountPlacementPending()
+        {
+            if (mount?.View == null) return false;
+            var agent = MountMover;
+            var gap = mount.Position - mount.View.transform.position;
+            return MountedSceneContinuityPolicy.MountPlacementPending(agent != null && agent.IsReallyMoving, new Vector2(gap.x, gap.z).magnitude);
         }
 
         private void ResetVelocity()
