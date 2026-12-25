@@ -1940,6 +1940,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 PatchBridge.NativeControls?.PrepareNativeMountApproach(__instance);
                 PatchBridge.NativeControls?.PrepareNativePrimaryIntentShell(__instance);
+                CavalierGesture.Choose(__instance);
             }
 
             // The OnAction boundary is where UnitUseAbility sets its ExecutionProcess.

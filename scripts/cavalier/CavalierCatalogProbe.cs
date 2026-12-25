@@ -388,6 +388,8 @@ public static partial class CavalierChassisProbe
         string[] unloaded = CatalogGraph(graph).OfType<BlueprintBuff>().Where(b => fx(b.FxOnStart) != "none" && !b.ResourceAssetIds.SequenceEqual(new[] { b.FxOnStart.AssetId })).Select(b => names[b]).ToArray();
         Check(unloaded.Length == 0, "alpha.3 D2 each shown buff names its effect for the engine to load ahead" + (unloaded.Length == 0 ? "" : ": " + string.Join("; ", unloaded)));
 
+        CatalogGestures(graph);
+
         // The game without any of the donors, and one whose donors show nothing.
         string[] donors = CatalogFxDonors();
         foreach (bool gone in new[] { true, false })
@@ -403,6 +405,42 @@ public static partial class CavalierChassisProbe
             Check(donors.Length == 8 && left.Length == CatalogGraph(graph).Count() && shown.Length == 0 && donors.All(d => warnings.Any(w => w.Contains(d) && w.Contains("no effect to borrow"))),
                 "alpha.3 D2 with every effect donor " + (gone ? "missing" : "empty") + " the whole class registers without the effects and reports each" + (shown.Length == 0 ? "" : ": " + string.Join("; ", shown)));
         }
+    }
+    // The gesture a command shows is its own field, not its blueprint's: the native Init leaves it at the touch (0) on a swift or free command.
+    // The product's own postfix runs here on commands as that Init leaves them.
+    static void CatalogGestures(object graph)
+    {
+        Type service = K("KingmakerMountedCombat.Integration.CavalierChallengeService"), gesture = K("KingmakerMountedCombat.Integration.CavalierGesture");
+        MethodInfo after = K("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods").GetMethod("NativeAbilityInitPostfix", F); FieldInfo style = gesture.GetField("style", F), once = gesture.GetField("reported", F);
+        Func<BlueprintAbility, string> shown = ability =>
+        {
+            var data = Blank<AbilityData>(); Put(data, "Blueprint", ability);
+            var command = Blank<Kingmaker.UnitLogic.Commands.UnitUseAbility>(); Put(command, "Spell", data); Put(command, "Type", ability.ActionType);
+            string before = Get(command, "m_CastTime") + "/" + Get(command, "m_Special"); after.Invoke(null, new object[] { command });
+            return Get(command, "m_CastAnimStyle") + (Get(command, "m_CastTime") + "/" + Get(command, "m_Special") == before && command.IsOneFrameCommand == (ability.ActionType != Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard) ? "" : " and changes the cast");
+        };
+        var heard = new List<string>(); object found = style.GetValue(null);
+        Action start = () => Invoke(service, "Start", (Action<string>)heard.Add, typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(graph.GetType()).Invoke(null, new[] { graph }),
+            (Func<object>)(() => null), (Func<IEnumerable<UnitEntityData>>)(() => new UnitEntityData[0]), (Action<Buff>)(buff => { }));
+        try
+        {
+            start();
+            var own = CatalogGraph(graph).OfType<BlueprintAbility>().ToArray(); var quick = own.Where(a => a.ActionType != Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard).ToArray();
+            string[] wrong = quick.Where(a => shown(a) != a.Animation.ToString() || shown(a) == "SelfTouch").Select(a => names[a] + " shows " + shown(a)).ToArray();
+            // Challenge, Knight's and Glorious Challenge, the swift Tactician and its eleven feats, For the King, Moment of Triumph.
+            Check(quick.Length == 17 && wrong.Length == 0, "alpha.3 D2 the command of each of the " + quick.Length + " swift and free abilities shows its blueprint's gesture and still acts at once" + (wrong.Length == 0 ? "" : ": " + string.Join("; ", wrong)));
+            string[] touched = own.Where(a => a.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard && shown(a) != "SelfTouch").Select(a => names[a]).ToArray();
+            Check(touched.Length == 0, "alpha.3 D2 a standard command keeps what the native Init chose" + (touched.Length == 0 ? "" : ": " + string.Join("; ", touched)));
+
+            var stock = New<BlueprintAbility>("StockSwift"); stock.ActionType = quick[0].ActionType; stock.Animation = quick[0].Animation; stock.HasFastAnimation = true;
+            string native = shown(stock); quick[0].HasFastAnimation = false; string slow = shown(quick[0]); quick[0].HasFastAnimation = true;
+            Check(native == "SelfTouch" && slow == "SelfTouch" && heard.Count == 0, "alpha.3 D2 a stock swift ability, and one without the fast gesture, are left alone (" + native + ", " + slow + ")");
+            style.SetValue(null, null); string lost = shown(quick[0]) + "," + shown(quick[1]);
+            Check(lost == "SelfTouch,SelfTouch" && heard.Count == 1, "alpha.3 D2 without the native field the abilities stay as the game shows them, with one warning (" + lost + ", " + heard.Count + ")");
+            style.SetValue(null, found); Invoke(service, "Stop", new object[] { null });
+            Check(shown(quick[0]) == "SelfTouch", "alpha.3 D2 with the class's service stopped nothing is changed");
+        }
+        finally { style.SetValue(null, found); once.SetValue(null, false); Invoke(service, "Stop", new object[] { null }); }
     }
     static string[] CatalogFxDonors()
     {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
@@ -10,6 +11,7 @@ using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
+using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.Visual.Animation.Kingmaker.Actions;
@@ -162,6 +164,30 @@ namespace KingmakerMountedCombat.Integration
             ability.HasFastAnimation = true;
             ability.ResourceAssetIds = CavalierClassBlueprints.FxIds(flash, mark.FxOnStart);
             CavalierClassBlueprints.ShowOnUse(ability, "$KMC_Cavalier_Challenge_Flash", flash, AbilitySpawnFxAnchor.ClickedTarget, host);
+        }
+    }
+
+    // The native command reads its gesture from the blueprint only when it takes time: every swift and free ability shows the same touch.
+    // The Cavalier's own show the gesture of their blueprint. Only the clip changes; the command still acts in its first frame.
+    internal static class CavalierGesture
+    {
+        private static FieldInfo style = Find();
+        private static bool reported;
+
+        private static FieldInfo Find()
+        {
+            var field = typeof(UnitUseAbility).GetField("m_CastAnimStyle", BindingFlags.Instance | BindingFlags.NonPublic);
+            return field?.FieldType == typeof(UnitAnimationActionCastSpell.CastAnimationStyle) ? field : null;
+        }
+
+        internal static void Choose(UnitUseAbility command)
+        {
+            var ability = command?.Spell?.Blueprint;
+            if (ReferenceEquals(ability, null) || !ability.HasFastAnimation || !command.IsOneFrameCommand ||
+                CavalierChallengeService.ActiveGraph?.Registered.Any(own => ReferenceEquals(own, ability)) != true) return;
+            if (style != null) { style.SetValue(command, ability.Animation); return; }
+            if (!reported) CavalierChallengeService.Report("The native gesture of a swift ability was not found; the Cavalier's swift and free abilities show the game's own.");
+            reported = true;
         }
     }
 }
