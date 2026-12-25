@@ -2436,6 +2436,8 @@ namespace Harness
             FinishDrainedCharge(owner, trigger);
         }
         internal MountedPairAttackCommand JointStrike => chargeMountStrike;
+        // The bull rush that waits for the mount's blow has its own probe (CavalierChargeProbe).
+        private readonly Action pendingChargePush = null;
         internal bool HandOverPending => drainedCharge != null;
         // The charge steps of the production Update, in its order.
         internal void UpdateWithCharge() { HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
@@ -6589,6 +6591,46 @@ namespace Harness
                     summaries[0].Contains("together=" + together + ";") && summaries[0].Contains(strikes == 1 ? "mountStrike=issued(hit)" : "mountStrike=skipped"),
                     "charge strikes together " + (turnBased ? "TB " : "RT ") + kase + ": issued " + issued + ", beside " + beside + ", paid " + paid + ", held " + held + ", strikes " + struck.Count +
                     ", horse acts " + UnitAttack.Acts(world.Horse) + ", intent " + controller.HasStockAttackIntent + "; " + string.Join(" | ", summaries));
+            }
+        }
+
+        // The order in which the two blows land is native's: either may be first, and a new order or a dismount may come between them.
+        // An actor that falls goes the way of the dismount: MountedLifecycleSubscriber cleans the pair up, which cancels the strike.
+        private static void ChargeStrikesInterrupted()
+        {
+            foreach (var turnBased in new[] { true, false })
+            foreach (var kase in new[] { "mount's blow fells the target first", "newer order in the windup", "newer order after the mount's blow", "dismount in the windup" })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, turnBased);
+                world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
+                world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+                var controller = Controller7(world, turnBased);
+                if (turnBased) Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Acting;
+                var wrappers = RecordHorseWrappers(world);
+                var charge = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                controller.BeginCharge(charge, world.Target);
+                NativeTick(world, world.Rider); NativeTick(world, world.Horse);
+                var strike = controller.JointStrike;
+                var beside = strike != null && strike.IsStarted && !strike.IsActed;
+                if (beside && (kase == "mount's blow fells the target first" || kase == "newer order after the mount's blow")) { strike.ActEventDue = true; NativeTick(world, world.Horse); world.Horse.HasStandard = false; }
+                var trigger = MountedChargeFollowThroughPolicy.OverNewRequest;
+                if (kase == "mount's blow fells the target first") { Fall(world.Target); trigger = MountedChargeFollowThroughPolicy.OrdinaryUpdate; }
+                else if (kase == "dismount in the windup") { controller.FullCancel("Dismount", false); trigger = "Dismount"; }
+                else controller.FullCancel(trigger, true);
+                for (var tick = 0; tick < 4 && !charge.IsFinished; tick++) NativeTick(world, world.Rider);
+                if (!charge.IsFinished) charge.Interrupt();
+                controller.EndBegunCharge(trigger);
+                world.Rider.HasStandard = false;
+                for (var tick = 0; tick < 8; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Horse); }
+                world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Horse] = true;
+                for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                var strikes = kase == "mount's blow fells the target first" || kase == "newer order after the mount's blow" ? 1 : 0;
+                var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
+                var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
+                Check(beside && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && wrappers.Count == 1 && controller.JointStrike == null &&
+                    !controller.HandOverPending && !controller.HasStockAttackIntent && summaries.Count == 1 && summaries[0].Contains("together=" + (strikes == 1) + ";"),
+                    "charge strikes interrupted " + (turnBased ? "TB " : "RT ") + kase + ": beside " + beside + ", strikes " + struck.Count + ", commands " + wrappers.Count + ", live " + (controller.JointStrike != null) +
+                    ", pending " + controller.HandOverPending + ", intent " + controller.HasStockAttackIntent + "; " + string.Join(" | ", summaries));
             }
         }
 
@@ -21590,6 +21632,7 @@ namespace Harness
             try { RiderRefusalWhereTheHorseCannotFollow(); } catch (Exception exception) { Check(false, "rider refusal where the horse cannot follow threw " + exception); }
             var chargeClock = Kingmaker.Game.Instance.TimeController.GameTime; var chargeTurn = Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn;
             try { ChargeStrikesTogether(); } catch (Exception exception) { Check(false, "charge strikes together threw " + exception); }
+            try { ChargeStrikesInterrupted(); } catch (Exception exception) { Check(false, "charge strikes interrupted threw " + exception); }
             try { ChargeFollowThrough(); } catch (Exception exception) { Check(false, "charge follow-through threw " + exception); }
             Kingmaker.Game.Instance.TimeController.GameTime = chargeClock; Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn = chargeTurn;
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }

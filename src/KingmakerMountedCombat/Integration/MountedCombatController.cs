@@ -356,7 +356,8 @@ namespace KingmakerMountedCombat.Integration
             out MountedPairAttackCommand command,
             out UnitEntityData horse)
         {
-            command = chargeMountStrike ?? activeCommand;
+            // A newer command of the mount can begin while a landed strike beside the rider's still ends.
+            command = chargeMountStrike != null && !ReferenceEquals(activeCommand?.ChildAttack?.PlannedAttack, attack) ? chargeMountStrike : activeCommand;
             horse = relationship.Mount;
             return !disposed && relationship.State == RelationshipState.Mounted &&
                 command != null && !command.IsFinished &&
@@ -4056,7 +4057,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 ExactPair = relationship.State == RelationshipState.Mounted && rider != null && mount != null,
                 TargetValid = targetValid,
-                PairCommandActive = HasActiveCommand,
+                PairCommandActive = HasActiveCommand || chargeMountStrike != null && !chargeMountStrike.IsFinished,
                 TurnBased = turnBased,
                 RiderEligible = riderEligible,
                 MountEligible = mountEligible,
