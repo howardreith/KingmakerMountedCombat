@@ -417,7 +417,9 @@ namespace KingmakerMountedCombat.Integration
                 lease.buffOwnership.CaptureCreated(buff);
                 lease.Strike?.Capture(buff);
                 lease.buffCondition = new MountedChargeConditionObserver(buff, lease.appliedRiderState);
+                MountedChargeMountService.Observe(buff, lease.mount);
             }
+            else MountedChargeMountService.Observe(buff, null);
         }
 
         // Exact RemoveFact deactivates before unlinking; blueprint-wide removal unlinks first.

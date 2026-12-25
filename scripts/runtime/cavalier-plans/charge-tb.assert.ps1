@@ -82,7 +82,10 @@ function Recovery {
 # The charge in his own turn: the whole of it, and the mount's standard action spent by its own one attack alone.
 function Whole([string]$Step) {
     Once $Step; $s = Get-KmcPlanStrike $Run $Step; Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual (Turn $s.attack) 'rider' "the turn of $Step"; $b = @((Get-KmcPlanState $Run $Step 'rider').actions)
-    Assert-KmcPlanEqual ([double]$b[0]) 6 "$Step standard action after"; Assert-KmcPlanEqual ([double]$b[1]) 3 "$Step move action after"; Assert-KmcPlanEqual ([double](Get-KmcPlanState $Run $Step 'riderMount').actions[0]) 6 "$Step standard action of the mount after its attack"; return $s
+    Assert-KmcPlanEqual ([double]$b[0]) 6 "$Step standard action after"; Assert-KmcPlanEqual ([double]$b[1]) 3 "$Step move action after"; Assert-KmcPlanEqual ([double](Get-KmcPlanState $Run $Step 'riderMount').actions[0]) 6 "$Step standard action of the mount after its attack"
+    # The game's clock stands still in his turn: his charge effect lasts when the step ends, so the mount's -2 has to be seen here.
+    if (Get-KmcPlanField $Run 'mountCharges') { Assert-KmcPlanEqual $s.step.result.follow.defense.lasts $true "the charge effect at the end of $Step" }
+    return $s
 }
 Case 'Q04 at 3 the first strike of a delivered charge has the feature''s 2 over the stock 2, the native threat range and no maneuver' {
     Assert-KmcPlanEqual $Run.actors.rider.sheet.level 3 'level'; $s = Get-KmcPlanStrike $Run 'charge-low'; $o = Get-KmcPlanStrike $Run 'strike-low' -Charge $false; Assert-KmcPlanEqual $s.roll.hit $true 'the hit'; Assert-KmcPlanFactor $s 1 'charge-low'

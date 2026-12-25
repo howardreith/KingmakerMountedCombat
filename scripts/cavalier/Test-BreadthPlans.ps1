@@ -57,10 +57,9 @@ Wide 'charge-tb' 'guard-twice' 'requests and 2 opportunity attacks' 'one hostile
 Wide 'charge-tb' 'charge-lasts' 'the whole attack bonus of' 'the charge''s bonus lasts into the next turn'
 Wide 'charge-tb' 'stun-hollow' 'holds the buff and is not stunned' 'the stun has no effect'
 Check ($null -eq (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'charge-late') $null)) 'OFFLINE charge-tb: a paid ability whose order begins a second later is accepted'
-# The mount's own attack after the charge: one, ordinary, paid by the mount, or none for the plan's reason, and said so by the product.
+# The mount's own attack after the charge: one, paid by the mount, or none for the plan's reason, and said so by the product.
 Wide 'charge-tb' 'follow-lost' 'lacks an order for riderMount' 'the mount makes no attack after a charge it stands beside'
 Wide 'charge-tb' 'follow-twice' 'made 2 attacks after charge-low' 'the mount attacks twice after a charge'
-Wide 'charge-tb' 'follow-charged' 'lacks an order for riderMount' 'the mount''s own attack counts as the charge''s'
 Wide 'charge-tb' 'follow-unpaid' 'cost no standard action' 'the mount''s attack costs it nothing'
 Wide 'charge-tb' 'follow-silent' 'does not show how its mount''s part ended' 'the product says nothing of the mount''s part'
 foreach ($side in 'spear-near','spear-far') { Accept (New-KmcPlanSample $kmc 'cav08-plan-orders-gendarme-01' $side) "orders-gendarme with the longspear's charge ending at $side" }

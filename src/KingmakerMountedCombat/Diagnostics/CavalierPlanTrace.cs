@@ -419,12 +419,12 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // After a mounted charge the mount strikes once, by an ordinary command of its own that begins when the charge has ended.
+        // At the end of a mounted charge the mount strikes once, by a command of its own, and that blow is a charge attack too.
         internal void ArmFollowThrough(UnitEntityData mount, Func<UnitCommand> current)
         {
             if (primary?.Charge != true || companion != null || ReferenceEquals(mount, primary.Actor))
                 throw new InvalidOperationException("Unexpected attack after the charge of " + Step);
-            companion = new AttackOrder { Actor = mount, Target = primary.Target, Current = current };
+            companion = new AttackOrder { Actor = mount, Target = primary.Target, Current = current, Charge = true };
         }
 
         internal int PlanAttacks => primary?.Attacks ?? 0;
@@ -627,7 +627,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JArray Modifiers(ModifiableValue stat) => Rows(stat.Modifiers.Where(m => m.ModValue != 0),
             m => new JObject { ["v"] = m.ModValue, ["d"] = m.ModDescriptor.ToString(), ["s"] = Of(m.Source) ?? Of(m.ItemSource?.Blueprint) });
 
-        private static JArray Sources(List<BonusSource> sources) => Rows(sources ?? new List<BonusSource>(), s => new JObject { ["v"] = s.Bonus, ["s"] = Of(s.Source) });
+        internal static JArray Sources(List<BonusSource> sources) => Rows(sources ?? new List<BonusSource>(), s => new JObject { ["v"] = s.Bonus, ["s"] = Of(s.Source) });
 
         // One value, or for a native reroll the value used followed by every die of it.
         internal static JToken Dice(RulebookEvent.RollEntry roll) => roll.RollHistory == null || roll.RollHistory.Count < 2 ? (JToken)roll.Value : new JArray(new[] { roll.Value }.Concat(roll.RollHistory));
@@ -844,7 +844,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     var roll = (RuleAttackRoll)rule;
                     row["attack"] = Id(roll.RuleAttackWithWeapon);
                     row["charge"] = roll.RuleAttackWithWeapon?.IsCharge == true;
-                    if (ChargeObservation != null && roll.RuleAttackWithWeapon?.IsCharge == true)
+                    // The game's own charge effect is the rider's: his mount charges without one.
+                    if (ChargeObservation != null && roll.RuleAttackWithWeapon?.IsCharge == true && !ReferenceEquals(roll.Initiator, companion?.Actor))
                         row["chargePath"] = ChargeObservation(roll.Initiator);
                     row["bonus"] = roll.AttackBonus;
                     row["sources"] = Sources(roll.AttackBonusRule?.BonusSources);

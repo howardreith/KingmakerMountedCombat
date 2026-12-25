@@ -39,6 +39,7 @@ namespace KingmakerMountedCombat
         private readonly MovementTelemetryWriter movementTelemetry;
         private readonly MountedCombatDefenseService mountedCombatDefense;
         private readonly MountedRangedMovementService mountedRangedMovement;
+        private readonly MountedChargeMountService mountedChargeMount;
         // Mounted Shield: the passive mount AC contribution and the Mounted Combat check addition (one calculation).
         private readonly MountedShieldService mountedShield;
         // Known issues Sprint 7 (U04): the mounted badge and the folded mount's tracker hover; presentation only.
@@ -105,6 +106,7 @@ namespace KingmakerMountedCombat
                 horseCompanion.MountedShieldServiceActive = () => IsEnabled && shieldService.Enabled;
                 mountedCombatDefense = new MountedCombatDefenseService(horseCompanion, world, mountedShield, () => persistence.CombatRestorationPending, logger);
                 mountedRangedMovement = new MountedRangedMovementService(horseCompanion, world, logger);
+                mountedChargeMount = new MountedChargeMountService(logger);
                 var badgeSource = horseCompanion;
                 pairPresentation = new MountedPairPresentation(world, () => badgeSource.MountSaddleIcon, logger);
                 world.BindPresentation(pairPresentation);
@@ -155,6 +157,7 @@ namespace KingmakerMountedCombat
                 try { patches?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountedCombatDefense?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountedRangedMovement?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { mountedChargeMount?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountedShield?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { pairPresentation?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { riderFalls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
@@ -225,6 +228,7 @@ namespace KingmakerMountedCombat
             CavalierTacticianService.Start(message => logger.Info(message));
             mountedCombatDefense.Enabled = true;
             mountedRangedMovement.Enabled = true;
+            mountedChargeMount.Enabled = true;
             mountedShield.Enable();
             horseCompanion.ResumeMountedShieldOffers();
             pairPresentation.Enabled = true;
@@ -241,6 +245,7 @@ namespace KingmakerMountedCombat
         {
             mountedCombatDefense.Enabled = false;
             mountedRangedMovement.Enabled = false;
+            mountedChargeMount.Enabled = false;
             pairPresentation.Enabled = false;
             pairPresentation.ReleaseAtWorldBoundary("disabled");
             persistence.Enabled = false;
@@ -593,6 +598,7 @@ namespace KingmakerMountedCombat
             CavalierChallengeService.Stop(cavalierClass.Graph?.ChallengeMark);
             mountedCombatDefense.Dispose();
             mountedRangedMovement.Dispose();
+            mountedChargeMount.Dispose();
             mountedShield.Dispose();
             pairPresentation.Dispose();
             riderFalls.Dispose();

@@ -495,6 +495,7 @@ public static partial class CavalierChassisProbe
         const double Strikes = 0.75, ChargeStrike = 0.65, Casts = 2.0;
         // The product hands a finished mounted charge on to the mount: one ordinary attack by a command of its own from where it stands, or none and why.
         bool following;
+        static int Charging(UnitEntityData unit) { return unit.Descriptor.Buffs.RawFacts.Count(f => f.Blueprint.AssetGuid == "f36da144a379d534cad8e21667079066"); }
         void FollowThrough(string declared, string by, string at, JObject result)
         {
             if (declared == null) return;
@@ -506,14 +507,15 @@ public static partial class CavalierChassisProbe
             for (int n = 0; strikes && n < (orderFault == "follow-twice" ? 2 : 1); n++)
             {
                 Ready(mount, false, false); Order order; following = true; try { order = Begin(mount, at, false, new JObject()); } finally { following = false; }
-                order.Charge = orderFault == "follow-charged"; own = order.Command; Pass(Strikes); Strike(order);
+                if (orderFault != "follow-uncharged") MountedChargePlay.Order(order.Command, units[at]); if (orderFault == "mount-marked-command") order.Command.IsCharge = true; own = order.Command; Pass(Strikes); Strike(order);
                 if (orderFault == "follow-unpaid") order.Actor.CombatState.Cooldown.StandardAction = 0f;
                 Phase(order.Command, false, UnitCommand.ResultType.Success);
             }
             InvokeOn(trace, "Flush"); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == mount);
             if (orderFault == "follow-silent") return;
             result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" },
-                { "reason", strikes ? null : gap <= reach ? "a newer order" : orderFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "distance", gap }, { "reach", reach }, { "within", within } };
+                { "reason", strikes ? null : gap <= reach ? "a newer order" : orderFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "distance", gap }, { "reach", reach }, { "within", within },
+                { "defense", MountedChargePlay.Defense(kmc, units[at], units[mount], Charging(units[by]) > 0, Charging(units[mount])) } };
         }
         // One swing of one order at the end of its approach: the native attack rule, for a charge inside the product's paired command.
         void Swing(string by, string at, bool charge, JObject result) { Order order = Begin(by, at, charge, result); if (charge) Dash(by, at, result); Pass(charge ? ChargeStrike : Strikes); Finish(order, by, result); if (charge) Land(); }
@@ -600,7 +602,7 @@ public static partial class CavalierChassisProbe
         void Strike(Order order)
         {
             int index = order.Index; UnitAttack command = order.Command; order.Actor.CombatState.Cooldown.StandardAction = Math.Max(order.Actor.CombatState.Cooldown.StandardAction, 0f); delivering = command;
-            command.OverrideAction = () => { var rule = new RuleAttackWithWeapon(order.Actor, order.Target, order.Weapon, 5 * index) { IsFirstAttack = index == 0, IsFullAttack = order.Count > 1, IsCharge = order.Charge, AttackNumber = index, AttacksCount = order.Count }; CavalierChassisProbe.Put(command, "LastAttackRule", rule); Rulebook.Trigger(rule); };
+            command.OverrideAction = () => { var rule = new RuleAttackWithWeapon(order.Actor, order.Target, order.Weapon, 5 * index) { IsFirstAttack = index == 0, IsFullAttack = order.Count > 1, IsCharge = order.Charge || command.IsCharge, AttackNumber = index, AttacksCount = order.Count }; CavalierChassisProbe.Put(command, "LastAttackRule", rule); MountedChargePlay.Before(command, rule); Rulebook.Trigger(rule); };
             object acted; try { acted = order.Action.Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             // The native action controller charges the action at the first act of a command only.
             command.SetTimeSinceStart((float)(game.Player.GameTime - order.Started).TotalSeconds);
@@ -655,7 +657,8 @@ public static partial class CavalierChassisProbe
                 // The stock charge of a unit on foot acts without a result yet (AbilityCustomCharge.IsEngageUnit).
                 if (mounted) Ordered(shell, command); else StockChild(actor, target, shell, command);
                 result["command"] = Id(shell); result["mounted"] = mounted;
-                actor.Descriptor.Buffs.AddBuff((BlueprintBuff)Print("f36da144a379d534cad8e21667079066"), actor, TimeSpan.FromSeconds(6));
+                var effect = actor.Descriptor.Buffs.AddBuff((BlueprintBuff)Print("f36da144a379d534cad8e21667079066"), actor, TimeSpan.FromSeconds(6)); MountedChargePlay.Carry(kmc, effect, mounted ? units[Mover(by)] : null);
+                if (mounted && orderFault == "mount-own-effect") units[Mover(by)].Descriptor.Buffs.AddBuff((BlueprintBuff)Print("f36da144a379d534cad8e21667079066"), actor, TimeSpan.FromSeconds(6));
             }
             else if (!mounted && result["command"] == null) result["command"] = Id(command);
             if (!arrived) Unstarted(by, at, command);
@@ -742,6 +745,7 @@ public static partial class CavalierChassisProbe
             banner.Level = () => new[] { "rider", "second" }.Where(n => units.ContainsKey(n) && !Stranger(n)).Max(n => units[n].Descriptor.Progression.CharacterLevel); RulebookEventBus.GlobalRulebookSubscribers.Subscribe(banner);
             if (orderFault != "") RulebookEventBus.GlobalRulebookSubscribers.Subscribe(meddler);
             flame = new FlameWorld.Meddler { Fault = orderFault, Rider = units["rider"], Print = key => (BlueprintBuff)Print(key) }; var breadth = new BreadthMeddler { Units = units, Riding = who => Mover(who) != who }; if (orderFault != "") { EventBus.Subscribe(flame); EventBus.Subscribe(breadth); }
+            var charges = MountedChargePlay.Start(kmc, orderFault != "mount-bonus-lost");
             try
             {
                 foreach (JObject step in (JArray)plan["steps"])
@@ -879,9 +883,28 @@ public static partial class CavalierChassisProbe
                     if (Loaded != "" && kind == "save") { Load((double)result["committed"]["gameSeconds"]); break; }
                 }
             }
-            finally { EventBus.Unsubscribe(flame); EventBus.Unsubscribe(breadth); ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(banner); CavalierChassisProbe.Ride(null, null, null); }
+            finally { MountedChargePlay.Stop(charges); EventBus.Unsubscribe(flame); EventBus.Unsubscribe(breadth); ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(banner); CavalierChassisProbe.Ride(null, null, null); }
+            if (orderFault == "charge-saved") return Saved();
             return new JObject { { "control", new JArray(control, Control()) }, { "steps", rows }, { "events", Events }, { "forced", (JArray)Get(trace, "Forced") }, { "errors", (JArray)Get(trace, "Errors") }, { "mode", Returned() }, { "unused", (int)traceType.GetProperty("Unused", F).GetValue(trace, null) }, { "released", (bool)Get(trace, "DiceReleased") },
                 { "units", new JObject(units.Select(u => new JProperty(u.Key, new JObject { { "id", u.Value.UniqueId }, { "blueprint", "Unit:" + u.Value.Blueprint.AssetGuid }, { "body", OrderStubs.Bodies[u.Value.View] } })).ToArray()) }, { "own", own }, { "reports", new JArray(reported.Concat(CockatriceStubs.Faults).ToArray()) } };
+        }
+        // The mount's armor from a charge effect that came from a save: nobody told the service its mount, the effect's saved origin tells the charge.
+        JObject Saved()
+        {
+            UnitEntityData rider = units["rider"], mount = units["riderMount"], foe = units.First(u => u.Key.StartsWith("t-")).Value; var print = (BlueprintBuff)Print("f36da144a379d534cad8e21667079066"); var rows = new JObject();
+            var service = MountedChargePlay.Start(kmc, true);
+            try
+            {
+                Action<string> read = when => rows[when] = string.Join(",", MountedChargePlay.Defense(kmc, foe, mount, true, 0)["armor"].Where(row => ((string)row["s"]).Contains(print.AssetGuid)).Select(row => (string)row["v"]));
+                foreach (string origin in new[] { "mounted", "foot" })
+                {
+                    foreach (var old in rider.Descriptor.Buffs.RawFacts.Where(f => ReferenceEquals(f.Blueprint, print)).ToArray()) CavalierChassisProbe.Put(old, "Active", false);
+                    var effect = rider.Descriptor.AddBuff(print, new MechanicsContext(rider, rider.Descriptor, origin == "mounted" ? (BlueprintScriptableObject)print : (BlueprintAbility)Print("fbdd8c455ac4cde4a9a3e18c84af9485")), TimeSpan.FromSeconds(6));
+                    Ride(true); read(origin + " ridden"); Ride(false); read(origin + " dismounted"); CavalierChassisProbe.Put(effect, "Active", false); read(origin + " over");
+                }
+            }
+            finally { MountedChargePlay.Stop(service); CavalierChassisProbe.Ride(null, null, null); }
+            return new JObject { { "saved", rows } };
         }
         static JObject Returned() { return new JObject { { "turnBased", OrderStubs.TurnBased }, { "modeRestored", true }, { "autoEndRestored", true } }; }
         void Wait(JObject step, string on)
