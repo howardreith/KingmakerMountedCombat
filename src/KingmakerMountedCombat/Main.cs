@@ -31,6 +31,8 @@ namespace KingmakerMountedCombat
                 // Removal preparation is reached in game (RemovalPreparationShortcut); the README describes it.
                 modEntry.OnSessionStop = OnSessionStop;
                 logger.Info("Kingmaker Mounted Combat " + BuildIdentity.ProductVersion + " loaded with mounted combat services.");
+                logger.Info("Kingmaker Mounted Combat build: source commit " + BuildIdentity.CommitOf(typeof(Main).Assembly) + "; module " +
+                    typeof(Main).Module.ModuleVersionId.ToString("D") + ".");
                 // Support fact, read-only: the exact root form the engine mints
                 // every archive path from (SaveManager.PrepareSave joins it with
                 // "Saved Games"). Unity writes it with forward slashes on Windows.

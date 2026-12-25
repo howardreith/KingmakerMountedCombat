@@ -106,6 +106,24 @@
     <Error Condition="!Exists('$(KingmakerManagedDir)\Assembly-CSharp.dll')" Text="LocalGamePaths.props must point to the exact local Kingmaker Managed directory." />
     <Error Condition="!Exists('$(PinnedLoaderReferenceDir)\UnityModManager.dll')" Text="Run scripts\Get-PinnedLoaderReferences.ps1 to acquire the pinned UMM 0.31.1 build reference." />
   </Target>
+  <!-- The last commit that changed this project's folder, for the one log line at load (Main.Load): two builds of one version look alike
+       otherwise. Not HEAD: a commit of documents or scripts alone must leave the DLL byte for byte as it was. Without git or outside a
+       checkout the attribute is absent and the line says "unknown". -->
+  <Target Name="StampBuildCommit" BeforeTargets="CoreCompile">
+    <Exec Command="git -C &quot;$(MSBuildProjectDirectory)&quot; rev-list -1 HEAD -- ." ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="KmcBuildCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="KmcBuildCommitExit" />
+    </Exec>
+    <PropertyGroup>
+      <KmcBuildCommitFile>$(IntermediateOutputPath)BuildCommit.g.cs</KmcBuildCommitFile>
+      <KmcBuildCommitLine>// no commit known</KmcBuildCommitLine>
+      <KmcBuildCommitLine Condition=" '$(KmcBuildCommitExit)' == '0' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(KmcBuildCommit)', '^[0-9a-f]{40}$')) ">[assembly: System.Reflection.AssemblyMetadata("BuildCommit", "$(KmcBuildCommit)")]</KmcBuildCommitLine>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(KmcBuildCommitFile)" Lines="$(KmcBuildCommitLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(KmcBuildCommitFile)" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
