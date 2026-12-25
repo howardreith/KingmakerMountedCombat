@@ -319,8 +319,13 @@ Refuse $mighty 'native control count' 'one dispatch too many' { param($p) $p.fin
 Defect 'mighty-l11' 'redirected' 'is not its attack''s own on t-trip' 'the damage goes to somebody else'
 Defect 'mighty-l11' 'second-swing' 'not exactly one attack of rider' 'the charge strikes twice'
 foreach ($case in @('follow-lost','lacks an order for riderMount','the mount makes no attack after the charge'), @('follow-twice','made 2 attacks after charge-ten','the mount attacks twice after the charge'), @('follow-charged','lacks an order for riderMount','the mount''s own attack counts as the charge''s'),
-    @('follow-unpaid','cost no standard action','the mount''s attack costs it nothing'), @('follow-silent','does not show how its mount''s part ended','the product says nothing of the mount''s part'),
-    @('follow-reaches','riderMount attacked in the step charge-rush','the mount attacks a foe out of its reach'), @('follow-other','The mount''s part of charge-rush ended as','the mount''s attack is skipped for another reason')) { Defect 'mighty-l11' $case[0] $case[1] $case[2] }
+    @('follow-unpaid','cost no standard action','the mount''s attack costs it nothing'), @('follow-silent','does not show how its mount''s part ended','the product says nothing of the mount''s part')) { Defect 'mighty-l11' $case[0] $case[1] $case[2] }
+Defect 'gendarme-l20' 'follow-reaches' 'riderMount attacked in the step charge-spearhit' 'the mount attacks a foe out of its reach'
+Defect 'gendarme-l20' 'follow-other' 'The mount''s part of charge-spearhit ended as' 'the mount''s attack is skipped for another reason'
+# Alpha.2: the mount strikes beside the rider. An attack after the charge is no joint strike, and a joint one is no attack after it.
+Refuse $mighty 'did not strike beside the rider in charge-trip' 'a joint strike that began before the rider''s' { param($p) $r = (Row $p 'charge-trip').result
+    $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -in $r.order, $r.alsoOrder }); $n = $e[0].command; $e[0].command = $e[1].command; $e[1].command = $n; $u = $e[0].unit; $e[0].unit = $e[1].unit; $e[1].unit = $u }
+Refuse $mighty 'began before the charge of charge-trip had ended' 'a joint strike the product does not call one' { param($p) (Row $p 'charge-trip').result.follow.together = $false }
 Accept (New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01' 'spear-far') 'gendarme-l20 with the longspear''s charges ending out of the mount''s reach'
 Defect 'mighty-l11' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'
 Defect 'mighty-l11' 'extra-delivery' 'holds 2 deliveries of its attack' 'the strike deals damage twice'

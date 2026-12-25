@@ -259,12 +259,14 @@ public static partial class CavalierChargeProbe
             if (start) ((IUnitCommandStartHandler)trace).HandleUnitCommandDidStart(command); else ((IUnitCommandEndHandler)trace).HandleUnitCommandDidEnd(command);
         }
         // The product hands a finished mounted charge on to the mount: one ordinary attack by a command of its own, or none and why.
-        void FollowThrough(string declared, string target, JObject result)
+        // With a blow the mount strikes beside the rider: its command begins, the rider strikes, then it lands and a waiting bull rush follows.
+        bool beside; Action heldPush;
+        void FollowThrough(string declared, string target, JObject result, Action blow = null)
         {
             if (declared == null) return;
             var mount = units["riderMount"]; var victim = units[target]; UnitAttack command = null; int from = Events.Count;
             // Where native charges ended (cav04 to cav08): 2.1 m from the foe with a sword, 3.23 to 3.48 m with a longspear, and beyond where it was pushed.
-            float reach = 0.9f + 0.7f + 6f.Feet().Meters, gap = Math.Abs(victim.Position.x - mount.Position.x) - Reach - 1.3f + (ReferenceEquals(hands[units["rider"]], spear) ? planFault == "spear-far" ? 3.46f : 3.33f : 2.1f);
+            float reach = 0.9f + 0.7f + 6f.Feet().Meters, gap = Math.Abs(victim.Position.x - mount.Position.x) - Reach - 1.3f + (ReferenceEquals(hands[units["rider"]], spear) ? planFault == "spear-far" || planFault == "follow-reaches" || planFault == "follow-other" ? 3.46f : 3.33f : 2.1f);
             bool within = gap <= reach, strikes = within ? planFault != "follow-lost" : planFault == "follow-reaches"; if (planFault == "follow-misread") within = !within;
             traceType.GetMethod("ArmFollowThrough", F).Invoke(trace, new object[] { mount, (Func<UnitCommand>)(() => command) });
             if (!hands.ContainsKey(mount)) { var bite = Make("Bite1d4", 20, DamageCriticalModifierType.X2, WeaponCategory.Bite, false, false); Set(bite, "Wielder", mount.Descriptor); hands[mount] = bite; }
@@ -274,23 +276,25 @@ public static partial class CavalierChargeProbe
                 Set(command, "Target", wrapper); Set(command, "Executor", mount); Set(command, "attackTarget", victim); Set(command, "mount", mount);
                 Set(command, "deliveredStrikeTargets", new List<UnitEntityData>()); Set(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
                 FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); planned.Add(Blank(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
-                Phase(command, true); Pass(0.5); mount.CombatState.Cooldown.StandardAction = planFault == "follow-unpaid" ? 0f : 6f; delivering = command;
+                Phase(command, true); if (blow != null) blow(); Pass(0.5); mount.CombatState.Cooldown.StandardAction = planFault == "follow-unpaid" ? 0f : 6f; delivering = command;
                 command.OverrideAction = () =>
                 {
                     delivered = new RuleAttackWithWeapon(mount, victim, hands[mount], 0) { IsFirstAttack = true, IsCharge = planFault == "follow-charged", AttackNumber = 0, AttacksCount = 1 };
                     Set(command, "LastAttackRule", delivered); Rulebook.Trigger(delivered);
                 };
                 try { pair.GetMethod("OnAction", F).Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the mount's action", error.InnerException); }
-                RunOut(Pass); Act(command); delivering = null; Phase(command, false);
+                RunOut(Pass); Act(command); delivering = null;
+                if (heldPush != null) { var push = heldPush; heldPush = null; push(); }
+                Phase(command, false);
             }
             traceType.GetMethod("Flush", F).Invoke(trace, null); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == "riderMount");
             if (planFault == "follow-silent") return;
-            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : gap <= reach ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "distance", gap }, { "reach", reach }, { "within", within } };
+            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : gap <= reach ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "together", blow != null }, { "distance", gap }, { "reach", reach }, { "within", within } };
         }
 
         void Act(UnitCommand command) { Set(command, "Type", UnitCommand.CommandType.Standard); ((IUnitCommandActHandler)trace).HandleUnitCommandDidAct(command); }
         // The native action of one order: the product's paired command around the native attack rule, at the end of its ride.
-        void Deliver(string target, bool charge, JObject result)
+        void Deliver(string target, bool charge, JObject result, string follow = null)
         {
             var rider = units["rider"]; var mount = units["riderMount"]; var victim = units[target]; Type pair = K("Integration.MountedPairAttackCommand"); var weapon = hands[rider];
             var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", victim); var command = (UnitAttack)Blank(pair);
@@ -301,7 +305,7 @@ public static partial class CavalierChargeProbe
             if (charge)
             {
                 Place(rider, victim.Position.x - Reach - 1.3f); Place(mount, victim.Position.x - Reach - 1.3f);
-                object scope = Activator.CreateInstance(effects, F, null, new object[] { command, rider, mount, victim, 7L, chargeFeature, (Func<bool>)(() => true), (Func<Action, bool>)(push => false) }, null);
+                object scope = Activator.CreateInstance(effects, F, null, new object[] { command, rider, mount, victim, 7L, chargeFeature, (Func<bool>)(() => true), (Func<Action, bool>)(push => { if (!beside) return false; heldPush = push; return true; }) }, null);
                 var root = Blank<Buff>(); Set(root, "Owner", rider.Descriptor); Set(root, "Active", true); effects.GetMethod("Capture", F).Invoke(scope, new object[] { root }); Set(command, "Strike", scope);
                 var spell = Blank<AbilityData>(); Set(spell, "Blueprint", Called<BlueprintAbility>("KMC_MountedChargeAbility", "d79eaec224a7a832e738eb81baef9d49")); Set(spell, "Caster", rider.Descriptor);
                 var shell = Blank<UnitUseAbility>(); Set(shell, "Executor", rider); Set(shell, "Target", wrapper); Set(shell, "Spell", spell); Act(shell); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true;
@@ -321,13 +325,20 @@ public static partial class CavalierChargeProbe
                 try { pair.GetMethod("OnAction", F).Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             };
             if (charge) Phase(command, true);
-            swing(0); if (planFault == "second-swing" && charge) swing(1);
+            // The faults of the attack after the charge keep that older order.
+            beside = charge && follow == "attack" && !planFault.StartsWith("follow") && planFault != "second-swing";
+            Action blow = () =>
+            {
+            delivering = command; swing(0); if (planFault == "second-swing" && charge) swing(1);
             if (planFault == "extra-delivery" && charge && delivered.AttackRoll.IsHit) Rulebook.Trigger(new RuleDealDamage(rider, victim, new DamageBundle(weapon, Size.Medium, new PhysicalDamage(new DiceFormula(1, DiceType.D8)))) { AttackRoll = delivered.AttackRoll });
             // A native damage rule of the rider's own that no attack roll belongs to, with its own natural die and real hit points.
             if (planFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(rider, victim, new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
             RunOut(Pass);
             foreach (var toggle in toggles) { Set(toggle, "IsRunning", true); Set(toggle, "m_IsOn", true); }
-            Act(command); delivering = null; if (charge) Phase(command, false); Pass(0.5); result["attacks"] = (int)traceType.GetProperty("PlanAttacks", F).GetValue(trace, null); result["acted"] = true;
+            Act(command); delivering = null;
+            };
+            if (beside) FollowThrough(follow, target, result, blow); else blow();
+            beside = false; if (charge) Phase(command, false); Pass(0.5); result["attacks"] = (int)traceType.GetProperty("PlanAttacks", F).GetValue(trace, null); result["acted"] = true;
         }
 
         public JObject Play()
@@ -367,7 +378,7 @@ public static partial class CavalierChargeProbe
                         case "remove": RulebookEventBus.TargetRulebookSubscribers.Remove(units[on]); Set(units[on], "HoldingState", null); removed.Add(on); result["removed"] = true; break;
                         case "move": Pass(7); Place(units["rider"], 0f); Place(units["riderMount"], 0f); break;
                         case "dismount": Pair(null, null); Pass(7); result["dismounted"] = true; break;
-                        case "charge": Deliver(target, true, result); FollowThrough((string)step["follow"], target, result); break;
+                        case "charge": Deliver(target, true, result, (string)step["follow"]); if (result["follow"] == null) FollowThrough((string)step["follow"], target, result); break;
                         case "attack": Pass(7); Deliver(target, false, result); break;
                         case "wait": Pass(2); break;
                         case "observe": result["units"] = new JArray(step["units"].Select(n => State((string)n)).ToArray()); break;
