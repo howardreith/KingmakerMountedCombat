@@ -65,6 +65,10 @@ and a skipped scene handoff. An independent review of `7676b680` found the same-
 The first Candidate gate, on `ee5c9ec1`, failed: a check lists the methods that may record a pair's placement, and this repair adds
 one. The list now names it, and the check also requires that it marks only rows it captured itself.
 
+Candidate on DATA, 25 December 2026: **11/11 on `38dcc1ba`** in 4.87 minutes (offline only). DLL SHA-256
+`fe25c0c26059cd30798cb96b2a3b6b79a077d85ed1068954718167d7fa23dc40`, MVID `97f0e225-140a-471f-bc2d-61d8e2053e1f`. Later commits on
+the branch change documents only. Deferred: the Full tier, packaging and any run in the game.
+
 ## Limits
 
 - Not run in the game. That needs a disposable copy of a First World save and the owner's agreement.
