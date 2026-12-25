@@ -1,20 +1,20 @@
 param($Run)
 # Alpha.2, A1 and A2 (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). The clock of a charge runs from its order, or from the end of the pause it was ordered in,
 # to the first frame in which the one who carries it (the rider on foot, the mount) has moved.
-function Start([string]$Step) {
+function Get-Begin([string]$Step) {
     $row = (Get-KmcPlanRow $Run $Step).result; $s = Get-KmcPlanField $row 'start'; $from = if ($Step -clike '*paused') { $s.resume } else { $s.click }
     if (@($from).Count -ne 3 -or @($s.move).Count -ne 3 -or $s.move[0] -lt $from[0] -or $s.move[1] -lt $from[1]) { throw "$Step does not time its start." }
     return [pscustomobject]@{ frames = [int]$s.move[0] - [int]$from[0]; seconds = [double]$s.move[1] - [double]$from[1]; row = $row }
 }
 Case 'A1 on foot and mounted the charge starts at once: outside combat, outside combat from a pause, and in combat with the actions free' {
     foreach ($kind in 'running','paused','combat') {
-        $foot = Start "charge-foot-$kind"; $ride = Start "charge-$kind"
+        $foot = Get-Begin "charge-foot-$kind"; $ride = Get-Begin "charge-$kind"
         foreach ($s in $foot, $ride) {
             if ($kind -ceq 'combat') { if ($null -ne (Get-KmcPlanField $s.row 'opening')) { throw 'A fight that had begun was opened again.' } }
             else { Assert-KmcPlanEqual $s.row.opening $true "$kind outside combat"; Assert-KmcPlanEqual $s.row.pausedInput ($kind -ceq 'paused') "$kind pause at the order" }
         }
-        # A few frames, and never a wait of a noticeable part of a second.
-        if ($ride.frames -gt $foot.frames + 10 -or $ride.seconds -gt $foot.seconds + 0.25) { throw "The mounted charge ($kind) moved after $($ride.frames) frames and $($ride.seconds) s, on foot after $($foot.frames) and $($foot.seconds) s." }
+        # A few frames. How long a frame lasts differs from PC to PC, so more than a few must also be a noticeable time.
+        if ($ride.seconds -gt $foot.seconds + 0.25 -or ($ride.frames -gt $foot.frames + 5 -and $ride.seconds -gt $foot.seconds + 0.1)) { throw "The mounted charge ($kind) moved after $($ride.frames) frames and $($ride.seconds) s, on foot after $($foot.frames) and $($foot.seconds) s." }
     }
 }
 Case 'A2 the mount strikes beside the rider, once, and each pays its own action' {
@@ -28,6 +28,11 @@ Case 'A2 the mount strikes beside the rider, once, and each pays its own action'
         if ($apart -gt 1.5) { throw "The two blows of $step landed $apart s apart." }
         $shell = @(Get-KmcPlanEvents $Run $step 'command' @{ command = $row.command; phase = 'act' })
         if ($shell.Count -ne 1) { throw "$step holds not one act of the charge's own ability." }
+        # In a fight he pays the whole action once, with the charge's ability, and the mount its own once, with its blow. Outside one native charges nothing yet.
+        if ($step -cin 'charge-running','charge-paused') { continue }
+        $paid = @($shell[0].paid); $own = $acts[[string]$row.alsoOrder][0]; $began = @(Get-KmcPlanEvents $Run $step 'command' @{ command = $row.alsoOrder; phase = 'start' })
+        if ($paid.Count -ne 3 -or [Math]::Abs([double]$paid[0] - 6) -gt 0.15) { throw "The rider paid $($paid -join '/') for $step." }
+        if ($began.Count -ne 1 -or -not (Test-KmcPlanFirstSwing $began[0] $own @($own.paid)[0]) -or [double]@($own.paid)[0] -gt 6.01) { throw "The mount paid $(@($own.paid) -join '/') for $step." }
     }
 }
 Case 'A2 a bull rush comes after the mount''s blow and takes nothing from it' {
