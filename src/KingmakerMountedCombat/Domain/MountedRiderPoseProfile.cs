@@ -361,10 +361,12 @@ namespace KingmakerMountedCombat.Domain
         public const float MediumScale = 0.90f, SmallScale = 0.55f;
         // How far the seat's dip stands above the back, and the hip joints above the dip.
         public const float LiftPerScale = 0.30f, HipPadPerThigh = 0.30f;
-        // The Riding Dog: its riders keep their own declared seat, close above the coat, so the saddle lies low. Measured on its stored pose.
+        // The Riding Dog: its riders keep their own declared seat, close above the coat, so the saddle lies low. Its place is measured
+        // on the stored pose, its directions in the three idle clips, which agree.
         public const string RidingDogAnchor = "UpperTorso";
         public const float RidingDogScale = 0.50f, RidingDogLiftPerScale = 0.05f;
-        public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f);
+        public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f),
+            RidingDogUp = new PoseVector3(-0.0855f, -0.9963f, 0f), RidingDogForward = new PoseVector3(-0.9963f, 0.0855f, 0f);
         private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f;
         private const int WidestShin = 75;
 

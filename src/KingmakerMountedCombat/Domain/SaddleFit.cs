@@ -79,14 +79,23 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // scale: saddle size on this animal, in the animal's own units. lift: how high the seat's dip stands above the coat's top.
-        public TackMeshData Fit(TackSourceMesh animal, PoseVector3 seat, int seatBone, float scale, float lift, out string failure)
+        // up and forward: the back's directions as the animal stands idle, given in the pose of this mesh. The saddle is rigid on the seat's bone, and
+        // that bone may be turned a few degrees between the stored pose and the idle one, so laying it along the mesh's own axes would leave it askew.
+        public TackMeshData Fit(TackSourceMesh animal, PoseVector3 seat, PoseVector3 up, PoseVector3 forward, int seatBone, float scale, float lift, out string failure)
         {
             failure = Check(animal?.Positions, animal?.Triangles);
             if (failure == null && (animal.BoneIndices == null || animal.BoneWeights == null || animal.BoneIndices.Length != animal.Positions.Length / 3 * 4 ||
                 animal.BoneWeights.Length != animal.BoneIndices.Length)) failure = "the body mesh has no bone weights";
             if (failure == null && (!seat.IsFinite || seatBone < 0 || !(scale > 0.01f) || scale > 10f || !(lift >= 0f) || lift > 3f)) failure = "the saddle's place is out of bounds";
+            if (failure == null && (!up.IsFinite || !forward.IsFinite || up.Magnitude < 0.5f || forward.Magnitude < 0.5f || PoseVector3.Cross(up.Normalized, forward.Normalized).Magnitude < 0.5f)) failure = "the back has no direction";
             if (failure != null) return null;
+            BarebackSeatSolver.BackFrame(up, forward, out var right, out up, out forward);
             var body = Centred(animal.Positions, seat);
+            for (var i = 0; i < body.Length; i += 3)
+            {
+                var point = new PoseVector3(body[i], body[i + 1], body[i + 2]);
+                body[i] = PoseVector3.Dot(point, right); body[i + 1] = PoseVector3.Dot(point, up); body[i + 2] = PoseVector3.Dot(point, forward);
+            }
             var coat = new Coat(body, animal.Triangles, 0.75f);
             var map = new Dictionary<int, int>();
             var v = new List<float>(); var uv = new List<float>(); var follow = new List<float>(); var tris = new List<int>();
@@ -109,7 +118,7 @@ namespace KingmakerMountedCombat.Domain
             foreach (var value in v) if (float.IsNaN(value) || float.IsInfinity(value)) { failure = "a saddle point is not finite"; return null; }
             var data = new TackMeshData { Uvs = uv.ToArray(), Triangles = tris.ToArray(), BackHeightAtSeat = seat.Y, SeatTopAtSeat = seat.Y + lift, PadVertexEnd = saddleEnd, SeatVertexEnd = v.Count / 3 };
             Weigh(animal, body, seatBone, v, follow, data);
-            for (var i = 0; i < v.Count; i += 3) { v[i] += seat.X; v[i + 1] += seat.Y; v[i + 2] += seat.Z; }
+            for (var i = 0; i < v.Count; i += 3) { var point = seat + right * v[i] + up * v[i + 1] + forward * v[i + 2]; v[i] = point.X; v[i + 1] = point.Y; v[i + 2] = point.Z; }
             data.Positions = v.ToArray();
             data.Normals = NormalsOf(data.Positions, data.Triangles);
             return data;

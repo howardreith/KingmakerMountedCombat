@@ -3,12 +3,13 @@
 Owner's order of 25 December 2026, after playing the alpha: the riders' split legs look too silly to release; once a companion is large enough
 for its owner to ride, it wears a saddle and the rider sits in it. The Riding Dog's older pad is to be improved as well.
 
-State: built and tested offline. **Not yet run in the game.** Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
+State: built, tested offline and reviewed; the review's findings are corrected. **Not yet run in the game.** Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
 
 ## What changes
 
 - A Bear or Boar companion wears a saddle exactly while the size rule lets its owner ride it, mounted or not. The owner's own size counts, not a
   spell's: the saddle does not vanish because its owner is a wolf for a minute. An animal that shrinks loses it; a polymorphed animal has none.
+  An owner with one of the few Small bodies for which no seat was ever measured cannot ride, but its animal wears the saddle too.
 - A rider on a saddled Bear or Boar sits higher, thighs forward and shins down beside the coat.
 - The Riding Dog wears the same saddle in place of the pad. Its riders keep their seat.
 - The Horse and the Mammoth are unchanged.
@@ -21,11 +22,15 @@ State: built and tested offline. **Not yet run in the game.** Branch `codex/moun
   pad, and binds it to the seat's bone; only the lower ends of the flaps follow the nearest coat.
 - `Integration/MountSaddleService.cs` reads the Horse's model from the player's own installation, once, and looks at its animals twice a second. Mesh,
   material and textures are copies of our own, because the game unloads a model's bundle with everything in it. **No game asset is in this repository
-  or in the package.**
-- The fit uses the animal's stored pose, so every view of one animal gets the same saddle. One fit per animal, rider size (Small or Medium) and
+  or in the package.** The texture is drawn once and read back rather than copied inside the graphics card, so a reduced texture quality or a change of
+  that setting should not spoil it; not tried in the game.
+- The fit uses the animal's stored pose, so every view of one animal gets the same saddle. It lies along the back as the animal stands idle: the Boar's
+  spine is turned 7 degrees between the two, the Riding Dog's 4.5. One fit per animal, rider size (Small or Medium) and
   animal size.
 - If the Horse's tack or the animal cannot be read (another mod replaced the model, for example), one warning is logged, there is no saddle, and the
-  rider keeps the older bareback seat. The Riding Dog then keeps its pad.
+  rider keeps the older bareback seat, until the game is restarted. The Riding Dog then keeps its pad.
+- The rider sits on the saddle as it is drawn in each frame, so the two stay together while an animal grows.
+- Switching the mod off in the mod manager does not take saddles off animals already on the map, as before with the Riding Dog's pad. A restart does.
 
 ## Numbers
 
@@ -52,14 +57,26 @@ These are computed, not seen in the game.
 ## Checks
 
 - Unit tests `SaddleFitTests`: what the cut keeps, clearance, weights, refusals, legs of five bodies on two animals in three sizes, and the spread above.
+- The committed fitting code was run on the installed Horse, Bear, Boar and Riding Dog models: no refusal, 750 vertices each, seat height and length exact, 0.0 degrees askew.
 - Seat harness: a rider follows the saddle's height and returns to the bareback seat when the saddle goes.
-- Every `observe seat` row now records the saddle, and `BarebackSeatChecks.ps1` requires it exactly when the size rule allows the owner, drawn with
-  its animal, and the hips at the saddle's height. The bounds on feet, knees, shins, skin depth and symmetry are the older ones, unchanged.
-  Measurements of the animal's coat leave the saddle out.
+- Every `observe seat` row of a Bear or Boar now measures the drawn saddle itself: length, height of its seat over the back and direction. `BarebackSeatChecks.ps1`
+  requires it exactly when the size rule allows the owner, on every seated row and every row on foot that tests the rule, within 0.75 s of a change of size,
+  and the hips at the drawn seat's height. The bounds on feet, knees, shins, skin depth and symmetry are the older ones, unchanged. Two seats of one pair are
+  still compared within 1 cm, after taking off the saddle's rise along the tilted back.
+- These readers no longer accept evidence from before the saddle; that belongs to the readers of its own commit.
+- Measurements of an animal's coat leave the saddle out, also on the Riding Dog, whose older figures included its pad. **Leg against leather is measured
+  nowhere**; only the pictures show it.
+
+## Review
+
+An independent Claude review of `e2b33c14` (25 December) found it safe for a first run and named ten points. Corrected: the repeat-seat check that would have
+refused a rightly seated Boar rider, the 7 degree turn, checks that read the service's own numbers instead of the drawn mesh, a saddle left at the wrong size after a
+failure, rider and saddle apart during growth, and the texture copy. Recorded above: the mod switched off, the unmeasured Small bodies.
 
 ## Open
 
 - Everything in the game: how it looks, movement, growth and loss, save and load, area change, left-handed riders, other mods.
 - A saddle for the Mammoth, after a look at its human rider in the game.
 - Whether the owner wants the saddlebags and the bedroll. They come with the Horse's tack and are kept for now.
-- Between a change of size and the next check (half a second at most) the saddle is the old one.
+- Between a change of size and the next check (half a second) the saddle is the old one, grown or shrunk with the animal.
+- Low and Medium texture quality, and changing it while playing.

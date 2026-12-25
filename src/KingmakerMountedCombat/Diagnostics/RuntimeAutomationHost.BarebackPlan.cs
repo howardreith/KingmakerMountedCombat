@@ -224,6 +224,38 @@ namespace KingmakerMountedCombat.Diagnostics
             internal float Outside(Vector3 point) => Count == 0 ? float.NaN : point.y >= Top ? point.y - Top : Math.Abs(point.x - Centre) - HalfWidthAt(point.y);
         }
 
+        // The saddle as it is drawn in this frame, against the back it was made for: metres in the back's own frame, from the declared top of the coat.
+        // Read from the baked mesh alone, so a saddle of the wrong size, height or direction shows whatever the service says of it.
+        private static JObject PlanDrawnSaddle(UnitEntityData mount, MountSaddleBinding saddle)
+        {
+            var back = MountedRiderProfileCatalog.BarebackSeat(mount.Blueprint.AssetGuid);
+            var bone = back == null ? null : Sprint5Fixture.Bone(mount.View.transform, back.AnchorBoneName);
+            if (saddle?.Renderer?.sharedMesh == null || bone == null) return null;
+            var mesh = new Mesh();
+            try
+            {
+                saddle.Renderer.BakeMesh(mesh);
+                var toWorld = Matrix4x4.TRS(saddle.Renderer.transform.position, saddle.Renderer.transform.rotation, Vector3.one);
+                var top = bone.TransformPoint(new Vector3(back.SeatTopInAnchorBone.X, back.SeatTopInAnchorBone.Y, back.SeatTopInAnchorBone.Z));
+                PoseVector3 right, up, forward;
+                Func<PoseVector3, PoseVector3> turned = value => { var now = bone.TransformDirection(new Vector3(value.X, value.Y, value.Z)); return new PoseVector3(now.x, now.y, now.z); };
+                BarebackSeatSolver.BackFrame(turned(back.UpInAnchorBone), turned(back.ForwardInAnchorBone), out right, out up, out forward);
+                var points = mesh.vertices.Select(vertex => { var p = toWorld.MultiplyPoint3x4(vertex) - top; var q = new PoseVector3(p.x, p.y, p.z);
+                    return new Vector3(PoseVector3.Dot(q, right), PoseVector3.Dot(q, up), PoseVector3.Dot(q, forward)); }).ToArray();
+                float first = points.Min(p => p.z), last = points.Max(p => p.z), length = last - first;
+                var seat = points.Where(p => Math.Abs(p.x) < 0.08f * length && Math.Abs(p.z) < 0.08f * length).Select(p => p.y).DefaultIfEmpty(float.NaN).Max();
+                // Its direction, from the middles of the front and the rear of what stands above the seat: pommel, cantle and bedroll. The flaps are no
+                // measure, for an uneven coat pushes one farther out than the other.
+                var raised = points.Where(p => p.y > 0.38f * length).ToArray(); float foremost = raised.Max(p => p.z), rearmost = raised.Min(p => p.z);
+                Func<Vector3[], Vector2> middle = part => new Vector2(0.5f * (part.Min(p => p.x) + part.Max(p => p.x)), part.Average(p => p.z));
+                Vector2 front = middle(raised.Where(p => p.z > foremost - 0.15f * length).ToArray()), rear = middle(raised.Where(p => p.z < rearmost + 0.15f * length).ToArray());
+                return new JObject { ["length"] = PlanMeasure(length), ["seatHeight"] = PlanMeasure(seat), ["askewDegrees"] = Math.Round(Math.Atan2(front.x - rear.x, front.y - rear.y) * 180.0 / Math.PI, 2),
+                    ["width"] = PlanMeasure(points.Max(p => p.x) - points.Min(p => p.x)) };
+            }
+            catch (Exception error) { return new JObject { ["fault"] = error.GetType().Name + ": " + error.Message }; }
+            finally { UnityEngine.Object.Destroy(mesh); }
+        }
+
         // How far the declared seat point is off the live coat in this frame. The coat is read in a column 0.08 to either side along the
         // spine, so on a tilted back its highest point lies up to 0.08 x tan(tilt) above the seat's own place: only that side is excused.
         private static float PlanTopError(float declaredMinusCoat, float tiltDegrees) => declaredMinusCoat >= 0f ? declaredMinusCoat :
@@ -268,6 +300,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 // How far the back under the seat is tilted from the mount's own upright (the legs follow it, the torso does not).
                 seat["backTiltDegrees"] = Math.Round(Vector3.Angle(root.up, bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))), 1);
                 seat["declaredSeatTop"] = PlanVector(top);
+                // The direction a saddle is raised in; the hips' own clearance over it is upright.
+                seat["backUp"] = PlanVector(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))).normalized);
                 // The declared seat point against the live coat under it, and the declared outline against the live one.
                 var own = new PlanSurfaceCut(surface, top.z, 0.08f);
                 seat["declaredTopMinusSurface"] = PlanMeasure(own.Count == 0 ? float.NaN : top.y - own.Top);
@@ -309,7 +343,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var saddle = MountSaddleService.On(mount.View);
                 // Drawn: the view's own renderer list holds it, so fog and fading treat it as part of the animal.
-                row["companion"]["saddle"] = new JObject { ["worn"] = saddle != null, ["worldSize"] = saddle?.WorldScale, ["key"] = saddle?.Key, ["vertices"] = saddle?.Renderer.sharedMesh?.vertexCount,
+                row["companion"]["saddle"] = new JObject { ["worn"] = saddle != null, ["size"] = saddle == null ? 0.0 : Math.Round(saddle.FitScale * mount.View.transform.lossyScale.y, 4), ["key"] = saddle?.Key,
+                    ["settled"] = MountSaddleService.IsSettled(mount), ["brightness"] = Math.Round(MountSaddleService.Current?.Brightness ?? 0f, 1), ["drawn"] = PlanDrawnSaddle(mount, saddle), ["vertices"] = saddle?.Renderer.sharedMesh?.vertexCount,
                     ["drawnWithAnimal"] = saddle != null && mount.View.Renderers != null && mount.View.Renderers.Contains(saddle.Renderer), ["enabled"] = saddle?.Renderer.enabled,
                     ["material"] = saddle?.Renderer.sharedMaterial?.shader?.name, ["texture"] = saddle?.Renderer.sharedMaterial?.mainTexture?.width };
             }
@@ -517,7 +552,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 // The saddle service looks at its animals twice a second. A step right after a change of size gives it one second, no more, and says so.
                 var due = rider.Descriptor.Pet; var asked = Time.unscaledTime;
-                while (MountSaddleService.WearsSaddles(due) && due.View != null && MountSaddleService.IsLargeEnough(due) != (MountSaddleService.On(due.View) != null) && Time.unscaledTime - asked < 1f) yield return null;
+                while (MountSaddleService.WearsSaddles(due) && due.View != null && !MountSaddleService.IsSettled(due) && Time.unscaledTime - asked < 1f) yield return null;
                 var saddleWait = Time.unscaledTime - asked;
                 var row = PlanSeatRow(rider, label.EndsWith("-rig", StringComparison.Ordinal));
                 row["saddleWaitSeconds"] = Math.Round(saddleWait, 3);

@@ -36,6 +36,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal int Attachments { get; private set; }
         internal int MeshBuilds { get; private set; }
+        // Of the copied leather, 0 to 255.
+        internal float Brightness { get; private set; }
 
         internal static MountSaddleBinding On(UnitEntityView view) =>
             Current?.live.FirstOrDefault(item => item != null && item.View == view && item.gameObject.activeSelf);
@@ -44,9 +46,24 @@ namespace KingmakerMountedCombat.Integration
         internal static bool IsSaddle(SkinnedMeshRenderer renderer) =>
             renderer.GetComponent<MountSaddleBinding>() != null || renderer.GetComponent<RidingDogTackBinding>()?.WearsHorseSaddle == true;
 
+        // Nothing is due for this companion: it wears the saddle of its present size, or rightly none.
+        internal static bool IsSettled(UnitEntityData pet)
+        {
+            var worn = On(pet.View);
+            return IsLargeEnough(pet) ? worn != null && worn.Key == KeyOf(pet, out _, out _) : worn == null;
+        }
+
+        private static string KeyOf(UnitEntityData pet, out bool small, out float viewScale)
+        {
+            small = pet.Descriptor.Master.Value.Descriptor.OriginalSize == Size.Small;
+            viewScale = pet.View.OriginalScale.y * pet.View.GetSizeScale();
+            return pet.Blueprint.AssetGuid + "|" + small + "|" + viewScale.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // As it is drawn in this moment: an animal grows over about a second, and its saddle with it until the next one is fitted.
         private float SizeWornBy(Transform root)
         {
-            foreach (var item in live) if (item != null && item.View != null && item.View.transform == root && item.gameObject.activeSelf) return item.WorldScale;
+            foreach (var item in live) if (item != null && item.View != null && item.View.transform == root && item.gameObject.activeSelf) return item.FitScale * root.lossyScale.y;
             return 0f;
         }
 
@@ -86,13 +103,11 @@ namespace KingmakerMountedCombat.Integration
             if (RidingDogTackService.IsRidingDog(pet)) { ImproveRidingDog(pet); return; }
             var view = pet.View;
             var worn = live.FirstOrDefault(item => item.View == view);
-            if (!IsLargeEnough(pet)) { if (worn != null) Remove(worn); return; }
-            if (refused.Contains(pet.Blueprint.AssetGuid)) return;
+            // After a refusal an older saddle would stay at the wrong size, so it goes too and the rider sits bareback.
+            if (!IsLargeEnough(pet) || refused.Contains(pet.Blueprint.AssetGuid)) { if (worn != null) Remove(worn); return; }
             // The saddle fits the rider, so an animal of another size needs another one, and so does another owner's size.
-            var small = pet.Descriptor.Master.Value.Descriptor.OriginalSize == Size.Small;
-            var viewScale = view.OriginalScale.y * view.GetSizeScale();
+            var key = KeyOf(pet, out var small, out var viewScale);
             if (!(viewScale > 0.0001f)) return;
-            var key = pet.Blueprint.AssetGuid + "|" + small + "|" + Math.Round(viewScale, 3);
             if (worn != null && worn.Key == key) return;
             if (!EnsurePattern()) return;
             var source = RidingDogTackService.BodyRenderer(view);
@@ -100,7 +115,7 @@ namespace KingmakerMountedCombat.Integration
             var fit = Fit(pet, source, key, SaddleSeat.WorldScale(small), viewScale);
             if (fit == null) return;
             if (worn != null) Remove(worn);
-            Attach(pet, view, source, fit, key, SaddleSeat.WorldScale(small));
+            Attach(pet, view, source, fit, key, SaddleSeat.WorldScale(small) / viewScale);
         }
 
         // The Riding Dog already wears tack from the moment its view appears (RidingDogTackService). Once the Horse's saddle can be read, that
@@ -118,7 +133,7 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private void Attach(UnitEntityData pet, UnitEntityView view, SkinnedMeshRenderer source, WornSaddle fit, string key, float worldScale)
+        private void Attach(UnitEntityData pet, UnitEntityView view, SkinnedMeshRenderer source, WornSaddle fit, string key, float fitScale)
         {
             var gameObject = new GameObject(ObjectName) { layer = source.gameObject.layer };
             gameObject.transform.SetParent(source.transform.parent, false);
@@ -126,6 +141,10 @@ namespace KingmakerMountedCombat.Integration
             gameObject.transform.localRotation = source.transform.localRotation;
             gameObject.transform.localScale = source.transform.localScale;
             var renderer = gameObject.AddComponent<SkinnedMeshRenderer>();
+            // Known to the service before anything else can fail, so a half-made one is taken off again.
+            var binding = gameObject.AddComponent<MountSaddleBinding>();
+            binding.Bind(pet.UniqueId, view, renderer, key, fitScale, fit.Data);
+            live.Add(binding);
             renderer.sharedMesh = fit.Mesh;
             renderer.bones = source.bones;
             renderer.rootBone = source.rootBone;
@@ -135,9 +154,6 @@ namespace KingmakerMountedCombat.Integration
             renderer.shadowCastingMode = source.shadowCastingMode;
             renderer.receiveShadows = source.receiveShadows;
             renderer.localBounds = source.localBounds;
-            var binding = gameObject.AddComponent<MountSaddleBinding>();
-            binding.Bind(pet.UniqueId, view, renderer, key, worldScale, fit.Data);
-            live.Add(binding);
             Attachments++;
             view.MarkRenderersAndCollidersAreUpdated();
         }
@@ -170,7 +186,12 @@ namespace KingmakerMountedCombat.Integration
             var local = dog ? SaddleSeat.RidingDogSeatTop : back.SeatTopInAnchorBone;
             var place = prefab.transform.InverseTransformPoint(stored.bones[seatBone].TransformPoint(new Vector3(local.X, local.Y, local.Z)));
             var scale = worldScale / viewScale;
-            var data = pattern.Fit(body, new PoseVector3(place.x, place.y, place.z), seatBone, scale, (dog ? SaddleSeat.RidingDogLiftPerScale : SaddleSeat.LiftPerScale) * scale, out failure);
+            Func<PoseVector3, PoseVector3> direction = value =>
+            {
+                var turned = prefab.transform.InverseTransformDirection(stored.bones[seatBone].TransformDirection(new Vector3(value.X, value.Y, value.Z)));
+                return new PoseVector3(turned.x, turned.y, turned.z);
+            };
+            var data = pattern.Fit(body, new PoseVector3(place.x, place.y, place.z), direction(dog ? SaddleSeat.RidingDogUp : back.UpInAnchorBone), direction(dog ? SaddleSeat.RidingDogForward : back.ForwardInAnchorBone), seatBone, scale, (dog ? SaddleSeat.RidingDogLiftPerScale : SaddleSeat.LiftPerScale) * scale, out failure);
             if (data == null) return Refuse(pet, failure);
             var mesh = RidingDogTackService.ToMesh(data, skin, stored.sharedMesh.bindposes);
             mesh.name = ObjectName;
@@ -218,7 +239,7 @@ namespace KingmakerMountedCombat.Integration
 
         private bool SourceFailed(string reason)
         {
-            sourceFailed = true; pattern = null;
+            sourceFailed = true; pattern = null; material = null;
             logger?.Warning("No saddles this session: " + reason + ". Bear and Boar riders keep the bareback seat.");
             return false;
         }
@@ -248,8 +269,9 @@ namespace KingmakerMountedCombat.Integration
             return result;
         }
 
-        // The tack's own material and shader, with its textures copied inside the graphics card: they need not be readable, and they stay
-        // when the game unloads the Horse's bundle.
+        // The tack's own material and shader, with textures of our own that stay when the game unloads the Horse's bundle. The game's cannot be read
+        // directly, so each is drawn once into a target and read back. That also holds under a reduced texture quality, where a copy inside the
+        // graphics card would miss the finest levels, and Unity can load it again when the player changes the quality.
         private Material OwnMaterial(Material tack)
         {
             var own = new Material(tack) { name = ObjectName };
@@ -258,11 +280,28 @@ namespace KingmakerMountedCombat.Integration
                 var texture = own.GetTexture(property) as Texture2D;
                 if (texture == null) continue;
                 var linear = property != "_MainTex";
-                var copy = new Texture2D(texture.width, texture.height, texture.format, texture.mipmapCount > 1, linear)
+                var copy = new Texture2D(texture.width, texture.height, TextureFormat.ARGB32, true, linear)
                     { name = ObjectName + property, wrapMode = texture.wrapMode, filterMode = texture.filterMode, anisoLevel = texture.anisoLevel };
-                Graphics.CopyTexture(texture, copy);
-                own.SetTexture(property, copy);
                 textures.Add(copy);
+                var target = RenderTexture.GetTemporary(texture.width, texture.height, 0, RenderTextureFormat.ARGB32, linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
+                var before = RenderTexture.active;
+                try
+                {
+                    Graphics.Blit(texture, target);
+                    RenderTexture.active = target;
+                    copy.ReadPixels(new Rect(0f, 0f, texture.width, texture.height), 0, 0, false);
+                }
+                finally { RenderTexture.active = before; RenderTexture.ReleaseTemporary(target); }
+                if (!linear)
+                {
+                    var pixels = copy.GetPixels32(); var sum = 0L;
+                    for (var i = 0; i < pixels.Length; i += 97) sum += pixels[i].r + pixels[i].g + pixels[i].b;
+                    Brightness = sum / (3f * ((pixels.Length + 96) / 97));
+                    if (Brightness < 4f) throw new InvalidOperationException("the tack's texture came back black");
+                }
+                copy.Apply(true, false);
+                copy.Compress(false);
+                own.SetTexture(property, copy);
             }
             return own;
         }
@@ -291,10 +330,11 @@ namespace KingmakerMountedCombat.Integration
         internal UnitEntityView View { get; private set; }
         internal SkinnedMeshRenderer Renderer { get; private set; }
         internal string Key { get; private set; }
-        internal float WorldScale { get; private set; }
+        // Of the horse's saddle, in the animal's own units.
+        internal float FitScale { get; private set; }
         internal TackMeshData Data { get; private set; }
 
-        internal void Bind(string unitId, UnitEntityView view, SkinnedMeshRenderer renderer, string key, float worldScale, TackMeshData data)
-        { UnitId = unitId; View = view; Renderer = renderer; Key = key; WorldScale = worldScale; Data = data; }
+        internal void Bind(string unitId, UnitEntityView view, SkinnedMeshRenderer renderer, string key, float fitScale, TackMeshData data)
+        { UnitId = unitId; View = view; Renderer = renderer; Key = key; FitScale = fitScale; Data = data; }
     }
 }

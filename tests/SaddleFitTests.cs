@@ -13,6 +13,7 @@ namespace KingmakerMountedCombat.Tests
         {
             runner.Run("a saddle keeps seat, flaps, bags and bedroll of the horse's tack and leaves reins, girth, bridle and stirrups", Cut);
             runner.Run("a saddle laid on a wider back lies outside its coat, stands at its lift and is rigid on the seat's bone", Fits);
+            runner.Run("a saddle lies along the back it is given, not along the model's own axes", Turned);
             runner.Run("a saddle is refused on bodies it cannot read, never half built", Refuses);
             runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
             runner.Run("a rider in a saddle spreads its legs far less than the same rider bareback", LessSpread);
@@ -69,7 +70,7 @@ namespace KingmakerMountedCombat.Tests
             var pattern = Pattern(); var all = Tack(1.75f).Triangles.Length / 3;
             TestRunner.True(pattern.TriangleCount > 200 && pattern.TriangleCount < all - 128 - 150, "The cut kept " + pattern.TriangleCount + " of " + all + " triangles.");
             string failure;
-            var fit = pattern.Fit(Barrel(0.3f, 1.75f), HorseSeat, 1, 1f, 0f, out failure);
+            var fit = pattern.Fit(Barrel(0.3f, 1.75f), HorseSeat, Up, Ahead, 1, 1f, 0f, out failure);
             for (var i = 0; i < fit.PadVertexEnd; i++)
                 TestRunner.True(fit.Positions[i * 3 + 2] - HorseSeat.Z < 0.4f && fit.Positions[i * 3 + 1] - HorseSeat.Y > -0.45f, "Reins, girth or bridle came along.");
         }
@@ -80,7 +81,7 @@ namespace KingmakerMountedCombat.Tests
             foreach (var radius in new[] { 0.35f, 0.5f, 0.8f }) foreach (var scale in new[] { 0.36f, 0.55f, 0.9f })
             {
                 var body = Barrel(radius, 1.2f); for (var i = 0; i < body.Positions.Length; i += 3) body.Positions[i] += 0.02f;
-                var lift = 0.3f * scale; var fit = pattern.Fit(body, seat, 1, scale, lift, out failure);
+                var lift = 0.3f * scale; var fit = pattern.Fit(body, seat, Up, Ahead, 1, scale, lift, out failure);
                 TestRunner.True(fit != null, "The saddle was refused: " + failure);
                 TestRunner.Equal(fit.VertexCount * 4, fit.BoneWeights.Length, "Weights are incomplete.");
                 TestRunner.True(Math.Abs(fit.SeatTopAtSeat - 1.2f - lift) < 0.0001f, "The seat is not at its lift.");
@@ -98,8 +99,23 @@ namespace KingmakerMountedCombat.Tests
                 }
                 foreach (var value in fit.Positions.Concat(fit.Normals).Concat(fit.Uvs)) TestRunner.True(!float.IsNaN(value) && !float.IsInfinity(value), "A value is not finite.");
                 TestRunner.True(fit.SeatVertexEnd == fit.VertexCount && fit.PadVertexEnd < fit.VertexCount, "The pad is missing.");
-                var again = pattern.Fit(body, seat, 1, scale, lift, out failure);
+                var again = pattern.Fit(body, seat, Up, Ahead, 1, scale, lift, out failure);
                 TestRunner.True(fit.Positions.SequenceEqual(again.Positions), "Two fits of one animal differ.");
+            }
+        }
+
+        private static void Turned()
+        {
+            // The Boar's back is turned about 7 degrees between its stored pose and its idle one. The same turned animal must get the same saddle, turned.
+            string failure; var pattern = Pattern(); var seat = new PoseVector3(0f, 1.2f, 0f); var straight = Barrel(0.5f, 1.2f); var turned = Barrel(0.5f, 1.2f);
+            float sin = (float)Math.Sin(0.12), cos = (float)Math.Cos(0.12);
+            Func<float, float, float[]> turn = (x, z) => new[] { x * cos + z * sin, z * cos - x * sin };
+            for (var i = 0; i < turned.Positions.Length; i += 3) { var p = turn(turned.Positions[i], turned.Positions[i + 2]); turned.Positions[i] = p[0]; turned.Positions[i + 2] = p[1]; }
+            var ahead = turn(0f, 1f); var one = pattern.Fit(straight, seat, Up, Ahead, 1, 0.6f, 0.18f, out failure); var two = pattern.Fit(turned, seat, Up, new PoseVector3(ahead[0], 0f, ahead[1]), 1, 0.6f, 0.18f, out failure);
+            for (var i = 0; i < one.Positions.Length; i += 3)
+            {
+                var p = turn(one.Positions[i], one.Positions[i + 2]);
+                TestRunner.True(Math.Abs(p[0] - two.Positions[i]) < 0.002f && Math.Abs(one.Positions[i + 1] - two.Positions[i + 1]) < 0.002f && Math.Abs(p[1] - two.Positions[i + 2]) < 0.002f, "The saddle did not turn with its animal at " + i / 3 + ".");
             }
         }
 
@@ -109,12 +125,13 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(SaddlePattern.Cut(null, Tack(1.75f), HorseSeat, out failure) == null && failure != null, "No horse was accepted.");
             TestRunner.True(SaddlePattern.Cut(body, new SaddleSourceMesh { Positions = body.Positions, Triangles = body.Triangles }, HorseSeat, out failure) == null && failure != null, "Tack without a texture was accepted.");
             TestRunner.True(SaddlePattern.Cut(body, new SaddleSourceMesh { Positions = body.Positions, Triangles = body.Triangles, Uvs = new float[body.Positions.Length / 3 * 2] }, HorseSeat, out failure) == null && failure != null, "Another model was accepted as tack.");
-            TestRunner.True(pattern.Fit(null, HorseSeat, 0, 1f, 0f, out failure) == null && failure != null, "No animal was accepted.");
-            TestRunner.True(pattern.Fit(body, HorseSeat, -1, 1f, 0f, out failure) == null && failure != null, "A missing bone was accepted.");
-            TestRunner.True(pattern.Fit(body, HorseSeat, 0, float.NaN, 0f, out failure) == null && failure != null, "A size that is no number was accepted.");
-            TestRunner.True(pattern.Fit(body, HorseSeat, 0, 1f, float.NaN, out failure) == null && failure != null, "A lift that is no number was accepted.");
+            TestRunner.True(pattern.Fit(null, HorseSeat, Up, Ahead, 0, 1f, 0f, out failure) == null && failure != null, "No animal was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, Up, Ahead, -1, 1f, 0f, out failure) == null && failure != null, "A missing bone was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, Up, Ahead, 0, float.NaN, 0f, out failure) == null && failure != null, "A size that is no number was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, Up, Ahead, 0, 1f, float.NaN, out failure) == null && failure != null, "A lift that is no number was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, Up, Up, 0, 1f, 0f, out failure) == null && failure != null, "A back without a direction was accepted.");
             body.Positions[4] = float.PositiveInfinity;
-            TestRunner.True(pattern.Fit(body, HorseSeat, 0, 1f, 0f, out failure) == null && failure != null, "An endless body was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, Up, Ahead, 0, 1f, 0f, out failure) == null && failure != null, "An endless body was accepted.");
         }
 
         // Thigh, shin and hip width in metres (measured rigs): human, elf, dwarf, Halfling, Gnome.

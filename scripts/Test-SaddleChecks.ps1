@@ -1,0 +1,49 @@
+[CmdletBinding()]
+param([string]$RepositoryRoot)
+# The reader's saddle rules (scripts/runtime/BarebackSeatChecks.ps1) on made-up rows: the right ones pass, each wrong one is refused for its own reason.
+# Offline; says nothing about the game.
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+if (-not $RepositoryRoot) { $RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) }
+function Get-KmcPlanField($Value, [string]$Name) { if ($null -ne $Value -and $null -ne $Value.PSObject.Properties[$Name]) { return $Value.$Name } return $null }
+function Assert-KmcPlanEqual($Actual, $Expected, [string]$Name) { if ([string]$Actual -cne [string]$Expected) { throw "$Name is $Actual, not $Expected." } }
+. (Join-Path $RepositoryRoot 'scripts/runtime/BarebackSeatChecks.ps1')
+$script:pass = 0; $script:fail = 0
+function New-Row([string]$Rider = 'Medium') {
+    $size = $(if ($Rider -ceq 'Small') { 0.55 } else { 0.90 })
+    return ConvertFrom-Json (@{ riderOriginalSize = $Rider; saddleWaitSeconds = 0.31; saddleSize = $size
+        companion = @{ size = 'Large'; saddle = @{ worn = $true; settled = $true; size = $size; vertices = 750; brightness = 61.2; drawnWithAnimal = $true; enabled = $true
+            drawn = @{ length = 0.8065 * $size; seatHeight = 0.2993 * $size; askewDegrees = 0.0; width = 0.8 } } } } | ConvertTo-Json -Depth 6)
+}
+function Check([string]$Name, $Row, [bool]$Due, [string]$Refusal) {
+    $said = $null; try { Assert-BarebackSaddle $Row 'step' $Due } catch { $said = $_.Exception.Message }
+    $good = $(if ($Refusal) { $null -ne $said -and $said -clike "*$Refusal*" } else { $null -eq $said })
+    if ($good) { $script:pass++; "PASS $Name" } else { $script:fail++; "FAIL ${Name}: said '$said'" }
+}
+Check 'a Medium rider''s saddle' (New-Row) $true ''
+Check 'a Small rider''s saddle' (New-Row 'Small') $true ''
+$r = New-Row; $r.companion.saddle.worn = $false; $r.companion.saddle.drawn = $null; Check 'an animal too small, without one' $r $false ''
+Check 'an animal too small, with one' (New-Row) $false 'saddle is wrong'
+$r = New-Row; $r.companion.saddle.worn = $false; Check 'a missing saddle' $r $true 'saddle is wrong'
+$r = New-Row; $r.companion.PSObject.Properties.Remove('saddle'); Check 'a row that does not say' $r $true 'does not say'
+$r = New-Row; $r.companion.saddle.settled = $false; Check 'the saddle of an earlier size' $r $true 'not settled'
+$r = New-Row; $r.saddleWaitSeconds = 1.0; Check 'a late saddle' $r $true 'not settled'
+$r = New-Row; $r.companion.saddle.drawnWithAnimal = $false; Check 'a saddle outside the view''s renderers' $r $true 'not drawn'
+$r = New-Row; $r.companion.saddle.enabled = $false; Check 'a hidden saddle' $r $true 'not drawn'
+$r = New-Row; $r.companion.saddle.brightness = 0; Check 'a black saddle' $r $true 'not drawn'
+$r = New-Row; $r.companion.saddle.drawn = $null; Check 'a saddle nobody measured' $r $true 'not measured'
+$r = New-Row; $r.companion.saddle.drawn.length = 0.8065 * 0.90 * 1.515; Check 'a saddle drawn half again too large' $r $true 'm long'
+$r = New-Row 'Small'; $r.companion.saddle.drawn.length = 0.8065 * 0.90; Check 'a Medium saddle under a Small rider' $r $true 'm long'
+$r = New-Row; $r.companion.saddle.drawn.seatHeight = 0.02; Check 'a sunken saddle' $r $true 'over the back'
+$r = New-Row; $r.companion.saddle.drawn.askewDegrees = -5.8; Check 'a saddle turned by the Boar''s 7 degrees' $r $true 'askew'
+# The same seat on level ground and on a slope: the rise follows the back, the rider's own clearance does not.
+function New-Seat([double]$Tilt, [double]$Slip = 0) {
+    $sin = [Math]::Sin($Tilt * [Math]::PI / 180); $cos = [Math]::Cos($Tilt * [Math]::PI / 180); $rise = 0.30 * 0.90 / 1.515
+    return ConvertFrom-Json (@{ saddleSize = 0.90; seat = @{ riderRoot = @{ x = 0; y = 1; z = -0.3 }; mountWorldScale = @{ x = 1.515; y = 1.515; z = 1.515 }; backUp = @{ x = 0; y = $cos; z = $sin }
+        declaredSeatTop = @{ x = 0; y = 1.25; z = -0.74 }; hips = @{ x = $Slip; y = 1.25 + $rise * $cos + 0.085; z = -0.74 + $rise * $sin } } } | ConvertTo-Json -Depth 5)
+}
+foreach ($case in @(@('one seat on two slopes', 9, 28, 0, $false), @('a seat that slipped 2 cm', 9, 28, 0.02, $true))) {
+    $said = $null; try { Assert-BarebackSameSeat (New-Seat $case[1]) (New-Seat $case[2] $case[3]) } catch { $said = $_.Exception.Message }
+    if (($null -ne $said) -eq $case[4]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
+}
+"SADDLE READER PASS=$($script:pass) FAIL=$($script:fail) (offline)"
+if ($script:fail) { exit 1 }
