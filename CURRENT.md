@@ -9,7 +9,7 @@ points](docs/DWARF-SEAT.md). No merge, release or installation.
 
 # Riding the stock Bear and Boar, 25 December 2026
 
-**Draft #130, ready for a second review. Fourteen test plans passed in the game for each animal, on DATA and OLD LAPTOP, through the
+**Draft #130, reviewed by Pro, corrections made. Fourteen test plans passed in the game for each animal, on DATA and OLD LAPTOP, through the
 test fixture only, each plan on one machine (the two build different DLL bytes of one source); nobody has played it.** Seen: the size refusal, mounting, growth and its loss, real-time and turn-based fights, the
 carried animal's own attack, charge, bow and spell, collapse and death, a save loaded in a fresh game and carried to another area, all
 declared rider bodies from both sides, and a Bear ride with the owner's mod list. A character whose own companion is the stock Bear or
@@ -17,8 +17,6 @@ Boar gets the ordinary Mount / Dismount control when the animal is at least one 
 every rider on every mount: a Medium woman's missing leg on the released Horse and Mammoth is corrected too. With Call of the Wild the Boar is
 born Small and carries a Medium rider only while a growth spell lasts. Not seen: a companion raised by playing. The tested package, its hash, the picture paths and the open points are in
 [the handoff](docs/BEAR-BOAR-MOUNTS.md). No merge, release or installation.
-
-||||||| cbe93ba5
 
 # First World fog and mounted riders, 25 December 2026
 
