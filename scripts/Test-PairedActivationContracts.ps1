@@ -206,6 +206,10 @@ public static class KmcNativePatchProbe {
     patch.Invoke(harmony,new object[]{native.ManifestModule.ResolveMethod(0x060093DC),
      Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod(name,BindingFlags.Static|BindingFlags.NonPublic)}),null,null});
    count++;Console.WriteLine("PASS native prefix construction ClickGroundHandler.RunCommand");
+   patch.Invoke(harmony,new object[]{native.ManifestModule.ResolveMethod(0x060026C2),
+    Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod("InterruptMovePrefix",BindingFlags.Static|BindingFlags.NonPublic)}),
+    Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod("InterruptMovePostfix",BindingFlags.Static|BindingFlags.NonPublic)}),null});
+   count++;Console.WriteLine("PASS native prefix and postfix construction UnitCommands.InterruptMove");
    var observer=candidate.GetType("KingmakerMountedCombat.Diagnostics.NativeActorAllocationTrace+Hooks",true);
    var adapterBefore=Activator.CreateInstance(harmonyMethod,new object[]{observer.GetMethod("PairedConfusionBefore",BindingFlags.Static|BindingFlags.NonPublic)});
    var adapterAfter=Activator.CreateInstance(harmonyMethod,new object[]{observer.GetMethod("PairedConfusionAfter",BindingFlags.Static|BindingFlags.NonPublic)});

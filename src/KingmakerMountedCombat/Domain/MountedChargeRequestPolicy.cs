@@ -75,6 +75,20 @@ namespace KingmakerMountedCombat.Domain
             if (route != MountedChargeRequestRoute.Run || kind == MountedChargeOrderKind.Passing) return false;
             return kind != MountedChargeOrderKind.QuickAbility || !inReach || attackWaitingInQueue;
         }
+
+        // The battle is often over because the charge won it, and the pair still goes where it was sent. Every other boundary drops the order.
+        public static bool OutlivesCancellation(string reason) =>
+            reason == "combat ended" || reason == "unit left combat" || reason == "party combat ended";
+
+        // Why the waiting order can no longer be given, or null. An order from a turn is good for that turn, or for the time after the battle.
+        public static string LostBecause(bool pairCanTakeIt, bool worldLoading, bool sceneMayOrder, bool turnBased, bool sameTurn) =>
+            !pairCanTakeIt ? "the pair cannot take it" : worldLoading ? "the area changed" : sceneMayOrder ? "a scene began" :
+            turnBased && !sameTurn ? "the turn is over" : null;
+
+        // One party click visits both bodies: the mount's part is dropped, because the pair's attack is the rider's order. The mount alone
+        // selected can be given an order only turn-based; in real time the ordinary route answers with its message.
+        public static MountedChargeOrderKind MountAttack(bool riderSelected, bool turnBased) =>
+            riderSelected || turnBased ? MountedChargeOrderKind.Attack : MountedChargeOrderKind.Passing;
     }
 
     // The forced lane's body rule. Pure over a navmesh probe, so the mount's width and the sampling are one tested decision.

@@ -145,6 +145,22 @@ namespace KingmakerMountedCombat.Tests
                     TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, false, waiting, mount, false, false, true) == MountedChargeRequestDecision.DrainThenPass, "An order after the charge was held.");
                 }
             });
+            runner.Run("a waiting order outlives the battle the charge won, and nothing else", () =>
+            {
+                foreach (var reason in new[] { "combat ended", "unit left combat", "party combat ended" })
+                    TestRunner.True(MountedChargeRequestPolicy.OutlivesCancellation(reason), "The end of the battle dropped the order: " + reason);
+                foreach (var reason in new[] { "stop or hold", "controller disposal", "relationship cleanup ModDisabled", "real-time/turn-based mode changed", "", null })
+                    TestRunner.True(!MountedChargeRequestPolicy.OutlivesCancellation(reason), "A boundary kept the order: " + reason);
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, false, false, false) == null, "A turn's order was lost with the battle.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, false, true, true) == null, "An order was lost on its own turn.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, false, true, false) != null, "An order outlived its turn.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, true, false, false) != null, "The order walked the pair off inside a dialogue or cutscene.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(false, false, false, false, false) != null && MountedChargeRequestPolicy.LostBecause(true, true, false, false, false) != null, "A pair that is gone or an area change kept the order.");
+                foreach (var turnBased in new[] { false, true })
+                    TestRunner.True(MountedChargeRequestPolicy.MountAttack(true, turnBased) == MountedChargeOrderKind.Attack, "The mount's part of a party click reached the ordinary route.");
+                TestRunner.True(MountedChargeRequestPolicy.MountAttack(false, true) == MountedChargeOrderKind.Attack, "The mount's own turn-based order did not wait.");
+                TestRunner.True(MountedChargeRequestPolicy.MountAttack(false, false) == MountedChargeOrderKind.Passing, "A click with the mount alone selected got no answer.");
+            });
             runner.Run("a charge whose conditions still hold revalidates at every phase", () =>
             {
                 foreach (var phase in AllPhases)

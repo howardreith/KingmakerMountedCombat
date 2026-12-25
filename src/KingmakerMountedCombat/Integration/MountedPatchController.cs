@@ -296,7 +296,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
-                PatchExact(typeof(UnitCommands), "InterruptMove", 0x060026C2, Type.EmptyTypes, null, nameof(PatchMethods.InterruptMovePostfix));
+                PatchExact(typeof(UnitCommands), "InterruptMove", 0x060026C2, Type.EmptyTypes, nameof(PatchMethods.InterruptMovePrefix), nameof(PatchMethods.InterruptMovePostfix));
                 PatchExact(typeof(Kingmaker.Player), "ReInitPartyCharacters", 0x06000DED,
                     new[] { typeof(List<Kingmaker.EntitySystem.Entities.UnitReference>) },
                     nameof(PatchMethods.PartyReinitPrefix), nameof(PatchMethods.PartyReinitPostfix));
@@ -2673,8 +2673,18 @@ namespace KingmakerMountedCombat.Integration
                 trapClickFrame = -1;
             }
 
-            internal static void InterruptMovePostfix(UnitCommands __instance)
+            // The trap click's own order then waits for the charge like any other.
+            internal static void InterruptMovePrefix(UnitCommands __instance, out MountedCombatController __state)
             {
+                __state = null;
+                if (trapClickInteraction == null || PointerController.SimulatingClick) return;
+                var combat = PatchBridge.CombatFor(__instance);
+                if (combat?.StandChargeAside() == true) __state = combat;
+            }
+
+            internal static void InterruptMovePostfix(UnitCommands __instance, MountedCombatController __state)
+            {
+                __state?.RestoreChargeAfterStop();
                 if (trapClickInteraction == null) return;
                 var inside = MountedTrapGroupStopPolicy.IsAcceptedTrapClickScope(trapClickFrame >= 0, trapClickFrame, UnityEngine.Time.frameCount, true);
                 var owner = PatchBridge.Owner(__instance);

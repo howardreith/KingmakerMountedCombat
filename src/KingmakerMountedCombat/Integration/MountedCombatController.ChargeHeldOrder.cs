@@ -58,7 +58,9 @@ namespace KingmakerMountedCombat.Integration
                 return MountedChargeOrderKind.Passing;
             // Only the player's click; the stock route refuses every other raw attack of the pair, as before.
             if (command.GetType() == typeof(UnitAttack))
-                return observedStockRequest.IsPlayerCommand(command) ? MountedChargeOrderKind.Attack : MountedChargeOrderKind.Passing;
+                return !observedStockRequest.IsPlayerCommand(command) ? MountedChargeOrderKind.Passing
+                    : ReferenceEquals(unit, chargeOwner.Mount) ? MountedChargeRequestPolicy.MountAttack(RiderSelected, CombatController.IsInTurnBasedCombat())
+                    : MountedChargeOrderKind.Attack;
             var ability = command as UnitUseAbility;
             if (ability?.Spell?.Blueprint?.AssetGuid == NativeMountedControlService.DismountAbilityGuid) return MountedChargeOrderKind.Passing;
             if (command.Type == UnitCommand.CommandType.Standard || command.Type == UnitCommand.CommandType.Move) return MountedChargeOrderKind.Order;
@@ -81,19 +83,20 @@ namespace KingmakerMountedCombat.Integration
             var attack = command.GetType() == typeof(UnitAttack) ? (UnitAttack)command : null;
             if (attack == null) { Hold(command.GetType().Name, () => container.Run(command)); return; }
             observedStockRequest.Consume(command);
-            // One party click visits both bodies; the pair's attack is the rider's order.
-            if (mountContainer) return;
-            var rider = chargeOwner.Rider;
+            if (mountContainer && RiderSelected) return;
+            var unit = mountContainer ? chargeOwner.Mount : chargeOwner.Rider;
             var target = attack.Target;
-            Hold("attack", () =>
+            Hold(mountContainer ? "mount attack" : "attack", () =>
             {
                 if (target == null || !target.IsInState || target.Descriptor.State.IsDead) return;
-                ObserveStockAttackRequested(rider, target);
-                rider.Commands.Run(command);
+                ObserveStockAttackRequested(unit, target);
+                unit.Commands.Run(command);
                 // The native click writes this after its Run.
-                rider.CombatState.ManualTarget = target;
+                unit.CombatState.ManualTarget = target;
             });
         }
+
+        private bool RiderSelected => UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(SelectionManager.Instance?.SelectedUnits, relationship.Rider);
 
         internal bool HoldGroundOrder(UnitEntityData unit, Action give)
         {
@@ -126,8 +129,7 @@ namespace KingmakerMountedCombat.Integration
         private void ForgetHeldOrder(string reason)
         {
             var order = heldOrder;
-            // The battle is often over because the charge won it, and the pair still goes where it was sent.
-            if (order == null || reason == "combat ended") return;
+            if (order == null || MountedChargeRequestPolicy.OutlivesCancellation(reason)) return;
             heldOrder = null;
             TryLog(() => "Mounted charge: the waiting order was dropped: order=" + order.What + "; reason=" + reason + ".");
         }
@@ -140,10 +142,9 @@ namespace KingmakerMountedCombat.Integration
             if (order == null) return;
             var rider = relationship.Rider;
             var turnBased = CombatController.IsInTurnBasedCombat();
-            var lost = relationship.State != RelationshipState.Mounted || order.Generation != relationship.MountedPairGeneration ||
-                    rider == null || !rider.Descriptor.State.IsConscious || !rider.IsDirectlyControllable ? "the pair cannot take it"
-                : ChargeNativeWorldLoading ? "the area changed"
-                : turnBased && (!order.TurnBased || !ReferenceEquals(order.Turn, Game.Instance.TurnBasedCombatController.CurrentTurn)) ? "the turn is over" : null;
+            var lost = MountedChargeRequestPolicy.LostBecause(relationship.State == RelationshipState.Mounted && order.Generation == relationship.MountedPairGeneration &&
+                    rider != null && rider.Descriptor.State.IsConscious && rider.IsDirectlyControllable, ChargeNativeWorldLoading, rider != null && SceneMayOrder(rider),
+                turnBased, turnBased && order.TurnBased && ReferenceEquals(order.Turn, Game.Instance.TurnBasedCombatController.CurrentTurn));
             if (lost != null) { ForgetHeldOrder(lost); return; }
             if (chargeOwner != null || drainedCharge != null || pendingChargePush != null || ChargeAdmissionFenced || ChargeSerializationBusy ||
                 chargeMountStrike != null && !chargeMountStrike.IsFinished) return;
@@ -163,6 +164,12 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!IsPairSelected()) return false;
             ForgetHeldOrder("stop or hold");
+            return StandChargeAside();
+        }
+
+        // Also for the click on a trap or a trapped object, for which native ends every move of the selected units before the order itself.
+        internal bool StandChargeAside()
+        {
             var owner = chargeOwner;
             if (!IsChargeUnderWay(owner)) return false;
             var restore = chargeBesideStop ?? (chargeBesideStop = new List<Action>());
