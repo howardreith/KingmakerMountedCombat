@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "name": "medium-legs",
+  "purpose": "The live leg length of every Medium race of the base game, on foot: only a dwarf is short enough for the measured back of the Horse and the Mammoth, and every other race keeps the older seat.",
+  "cases": [
+    "dwarf male",
+    "dwarf female",
+    "human male",
+    "human female",
+    "elf male",
+    "elf female",
+    "halfelf male",
+    "halfelf female",
+    "halforc male",
+    "halforc female",
+    "aasimar male",
+    "aasimar female",
+    "tiefling male",
+    "tiefling female"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "body-dwarf-male", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "legs-dwarf-male", "do": "observe", "units": ["rider"], "seat": "medium-dwarf-male-quick"},
+    {"id": "body-dwarf-female", "do": "inject", "unit": "rider", "body": "dwarf:Female"},
+    {"id": "legs-dwarf-female", "do": "observe", "units": ["rider"], "seat": "medium-dwarf-female-quick"},
+    {"id": "body-human-male", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "legs-human-male", "do": "observe", "units": ["rider"], "seat": "medium-human-male-quick"},
+    {"id": "body-human-female", "do": "inject", "unit": "rider", "body": "human:Female"},
+    {"id": "legs-human-female", "do": "observe", "units": ["rider"], "seat": "medium-human-female-quick"},
+    {"id": "body-elf-male", "do": "inject", "unit": "rider", "body": "elf:Male"},
+    {"id": "legs-elf-male", "do": "observe", "units": ["rider"], "seat": "medium-elf-male-quick"},
+    {"id": "body-elf-female", "do": "inject", "unit": "rider", "body": "elf:Female"},
+    {"id": "legs-elf-female", "do": "observe", "units": ["rider"], "seat": "medium-elf-female-quick"},
+    {"id": "body-halfelf-male", "do": "inject", "unit": "rider", "body": "halfelf:Male"},
+    {"id": "legs-halfelf-male", "do": "observe", "units": ["rider"], "seat": "medium-halfelf-male-quick"},
+    {"id": "body-halfelf-female", "do": "inject", "unit": "rider", "body": "halfelf:Female"},
+    {"id": "legs-halfelf-female", "do": "observe", "units": ["rider"], "seat": "medium-halfelf-female-quick"},
+    {"id": "body-halforc-male", "do": "inject", "unit": "rider", "body": "halforc:Male"},
+    {"id": "legs-halforc-male", "do": "observe", "units": ["rider"], "seat": "medium-halforc-male-quick"},
+    {"id": "body-halforc-female", "do": "inject", "unit": "rider", "body": "halforc:Female"},
+    {"id": "legs-halforc-female", "do": "observe", "units": ["rider"], "seat": "medium-halforc-female-quick"},
+    {"id": "body-aasimar-male", "do": "inject", "unit": "rider", "body": "aasimar:Male"},
+    {"id": "legs-aasimar-male", "do": "observe", "units": ["rider"], "seat": "medium-aasimar-male-quick"},
+    {"id": "body-aasimar-female", "do": "inject", "unit": "rider", "body": "aasimar:Female"},
+    {"id": "legs-aasimar-female", "do": "observe", "units": ["rider"], "seat": "medium-aasimar-female-quick"},
+    {"id": "body-tiefling-male", "do": "inject", "unit": "rider", "body": "tiefling:Male"},
+    {"id": "legs-tiefling-male", "do": "observe", "units": ["rider"], "seat": "medium-tiefling-male-quick"},
+    {"id": "body-tiefling-female", "do": "inject", "unit": "rider", "body": "tiefling:Female"},
+    {"id": "legs-tiefling-female", "do": "observe", "units": ["rider"], "seat": "medium-tiefling-female-quick"}
+  ]
+}

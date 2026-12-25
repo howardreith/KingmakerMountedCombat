@@ -45,7 +45,10 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var parts = (body ?? "").Split(':');
             string raceGuid;
-            if (parts.Length < 2 || parts.Length > 4 || !PlanBodyRaces.TryGetValue(parts[0], out raceGuid) || (parts[1] != "Male" && parts[1] != "Female"))
+            // The other Medium races of the base game by their own native name, for the leg measurement of cavalier-plans/medium-legs.json.
+            if (!PlanBodyRaces.TryGetValue(parts[0], out raceGuid) && Array.IndexOf(new[] { "elf", "halfelf", "halforc", "aasimar", "tiefling" }, parts[0]) >= 0)
+                raceGuid = BlueprintRoot.Instance.Progression.CharacterRaces.Single(value => string.Equals(value.RaceId.ToString(), parts[0], StringComparison.OrdinalIgnoreCase)).AssetGuid;
+            if (parts.Length < 2 || parts.Length > 4 || raceGuid == null || (parts[1] != "Male" && parts[1] != "Female"))
                 throw new InvalidOperationException("Unknown plan body " + body);
             var left = parts[parts.Length - 1] == "left";
             var presetIndex = parts.Length > 2 && parts[2] != "left" ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : -1;
