@@ -18,7 +18,8 @@ namespace KingmakerMountedCombat.Integration
     // registration or, behind the one switch below, by Offer. The registered blueprints stay in the library while the process lives, so a
     // save that names them still loads whether or not the class is offered (charter safety rule 4).
     // A switch-off or unload waits for an open level that needs the mod (CavalierLevelSessions.Pending). A withdrawal for another reason (a
-    // lost patch, a rewritten list) does not: a level already being built is applied whole, as that of a listed class (CavalierClassList).
+    // lost patch, a rewritten list) does not: a level already being built is applied whole, as that of a listed class (CavalierClassList), and the
+    // favored class entry, which the game looks for in its list again and again, stays there until such a level is closed (ReleaseFavored).
     internal sealed class CavalierClassService : IDisposable
     {
         // THE PUBLIC SWITCH (charter 08A): true offers the class in ordinary play once the whole graph validates.
@@ -64,11 +65,14 @@ namespace KingmakerMountedCombat.Integration
         // Why the last offer was refused, for the record of a guarded run.
         internal string OfferRefusal => reportedRefusal;
         private DateTime nextOfferUtc;
+        // Set round a withdrawal in ordinary play; and what such a withdrawal still owes: the favored class entry, out of its lists.
+        private bool keepsOpenLevel, favoredOwed;
 
         internal void Update()
         {
             if (State == CavalierClassState.Registered)
             {
+                if (favoredOwed) ReleaseFavored();
                 // A replaced blueprint library needs the graph too (saves name it): register or adopt again there. A held
                 // private publication belongs to the old library and is withdrawn first.
                 var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
@@ -88,7 +92,9 @@ namespace KingmakerMountedCombat.Integration
                     if (PrivatelyPublished && (CavalierPatchPolicy.Problem ?? companions.CavalierListProblem()) is string listProblem)
                     {
                         logger.Warning("Cavalier offer withdrawn: " + listProblem);
-                        WithdrawPrivatePublication(out _);
+                        keepsOpenLevel = true;
+                        try { WithdrawPrivatePublication(out _); }
+                        finally { keepsOpenLevel = false; }
                     }
                     return;
                 }
@@ -251,11 +257,27 @@ namespace KingmakerMountedCombat.Integration
         private void Changed(bool offered)
         {
             CavalierLevelSessions.Offered = offered;
-            // The favored class follows the class into the game's own lists and out of them. It is not worth an offer or a withdrawal.
-            try { if (activeRoot != null) CavalierFavoredClass.Offer(Graph, libraryAll, offered); }
-            catch (Exception exception) { try { logger.Exception("Cavalier favored class entry", exception); } catch { } }
+            // The favored class follows the class into the game's own lists and out of them, the latter in ordinary play with the next Update.
+            favoredOwed = !offered && keepsOpenLevel && activeRoot != null;
+            if (activeRoot != null && !favoredOwed) ListFavored(offered);
             // Only the game's own list fills its screens.
             if (activeRoot != null) CavalierLevelSessions.RefreshRows();
+        }
+
+        // An open level may hold the choice, and the game drops a choice that is no longer in its list: the entry waits for the level's end.
+        private void ReleaseFavored()
+        {
+            favoredOwed = false;
+            try { favoredOwed = CavalierLevelSessions.Pending(); }
+            catch (Exception exception) { try { logger.Exception("Cavalier favored class entry", exception); } catch { } }
+            if (!favoredOwed) ListFavored(false);
+        }
+
+        // It is not worth an offer or a withdrawal.
+        private void ListFavored(bool offered)
+        {
+            try { CavalierFavoredClass.Offer(Graph, libraryAll, offered); }
+            catch (Exception exception) { try { logger.Exception("Cavalier favored class entry", exception); } catch { } }
         }
 
         private string DonorDrift()
@@ -299,7 +321,7 @@ namespace KingmakerMountedCombat.Integration
                 CavalierClassList.Write(root, root.CharacterClasses.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
                 changed = true;
             }
-            if (changed) Changed(false);
+            if (changed || favoredOwed) Changed(false);
             return error == null;
         }
 
@@ -313,6 +335,7 @@ namespace KingmakerMountedCombat.Integration
             if (State != CavalierClassState.Registered || root?.CharacterClasses == null) return;
             if (publication != null && ReferenceEquals(root, publishedTarget) && Sound(root.CharacterClasses)) return;
             string problem;
+            keepsOpenLevel = true;
             try
             {
                 var next = nextOfferUtc;
@@ -323,6 +346,7 @@ namespace KingmakerMountedCombat.Integration
                 problem = CavalierOrderBlueprints.Unfinished() is string unfinished ? "The Cavalier class is not offered: " + unfinished + "." : PublishPrivately(out var refusal) ? null : refusal;
             }
             catch (Exception exception) { problem = "The Cavalier class is not offered: " + exception.GetType().Name + ": " + exception.Message; }
+            finally { keepsOpenLevel = false; }
             nextOfferUtc = DateTime.UtcNow.AddSeconds(RetrySeconds);
             try
             {

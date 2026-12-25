@@ -77,7 +77,8 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintProgression BondProgression;
         internal BlueprintFeature BondFeature, BondHorse, BondRidingDog, BondContinue, BondContinueDog;
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
-        // The entry in another mod's favored class lists and the fighter's entry it follows; none without that mod (CavalierFavoredClass).
+        // The entry in another mod's favored class lists and the fighter's entry it follows (CavalierFavoredClass). Without that mod
+        // neither; beside one of an unknown shape only the first, which then stands in no list.
         internal BlueprintProgression FavoredClass, FavoredClassDonor;
         internal BlueprintFeature Challenge;
         internal BlueprintFeature DemandingChallenge;
@@ -538,6 +539,8 @@ namespace KingmakerMountedCombat.Integration
         internal static void SetIcon(BlueprintUnitFact fact, UnityEngine.Sprite icon) => IconField.SetValue(fact, icon);
 
         internal static void Rename(BlueprintUnitFact fact, LocalizedString name) => DisplayNameField.SetValue(fact, name);
+
+        internal static void Describe(BlueprintUnitFact fact, LocalizedString description) => DescriptionField.SetValue(fact, description);
 
         // Name, description and icon of a Cavalier fact that is not a feature (the Challenge ability and mark).
         internal static void Present(BlueprintUnitFact fact, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
