@@ -11,6 +11,16 @@ foreach ($case in @(
     @('mount-own-effect','holds the game''s own charge effect','the mount is given the game''s own charge effect'))) {
     Refused (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' $case[0]) $null) $case[1] "a world where $($case[2])"
 }
+# Native charge-joint-04 and charge-tb-09: another mod worked out the bonus of each roll once before the roll's own body did, and the mount's +2 was in the
+# first one only. The worlds here do the same; one without that mod, a confirmed critical and an attack that a cavalier takes over read alike.
+Accept (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'bonus-once') 'charge-tb where nothing works out the bonus of a roll early'
+Accept (New-KmcPlanSample $kmc 'cav08-plan-lion-liege-01' 'bonus-once') 'lion-liege where nothing works out the bonus of a roll early'
+foreach ($variant in '','bonus-once') {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans 'charge-tb.json'))); $low = @($plan.steps | Where-Object { $_.id -ceq 'charge-low' })[0]; @($low.dice | Where-Object { $_.unit -ceq 'riderMount' })[0].values = @(20)
+    $low.dice = @($low.dice) + [pscustomobject]@{ unit = 'riderMount'; roll = 'confirm'; die = '1d20'; values = @(20) }; $plan.steps = @($plan.steps | Select-Object -First ([array]::IndexOf(@($plan.steps | ForEach-Object { $_.id }), 'charge-low') + 1))
+    $r = Roll (ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($kmc, (ConvertTo-Json $plan -Depth 20), $variant))) 'charge-low' 'riderMount'; $terms = @($r.sources | Where-Object { $_.s -ceq $effect } | ForEach-Object { $_.v }) -join ','
+    Check ($r.confirmed -and $r.d20 -eq 20 -and $terms -ceq '2' -and $r.charge) "the mount's confirmed critical$(if ($variant) { " ($variant)" }) holds its charge's +2 once: confirmed=$($r.confirmed) terms=$terms bonus=$($r.bonus)"
+}
 # A mod can let a maneuver take the place of a charge's attack where the game triggers its rule. The mount's strike shows it no charge (each sample
 # above asked); a command that is marked would.
 $taken = ''; try { $null = New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'mount-marked-command' } catch { $taken = $_.Exception.ToString() }

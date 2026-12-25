@@ -136,11 +136,13 @@ public static partial class CavalierChassisProbe
             var again = new RuleAttackRoll(maneuver.Initiator, maneuver.Target, attack.Weapon, attack.AttackBonusPenalty) { IgnoreConcealment = true, AutoMiss = true, SuspendCombatLog = true }; Rulebook.Trigger(again);
             SetMember(__instance, "Result", again.AttackBonus + __instance.Initiator.Stats.AdditionalCMB.ModifiedValue + __instance.AdditionalBonus + (orderFault == "maneuver-odd" ? 1 : 0)); return false;
         }
-        // The same mod also works out the attack bonus of a certain miss, which native leaves at zero.
+        // The same mod works out the armor class and the attack bonus of every roll before the roll's own body, and leaves both in it: a certain miss, which
+        // native leaves at zero, keeps them, and for any other roll the body works them out once more. The variant "bonus-once" has the first alone.
         public static bool Bonus(RuleAttackRoll __instance)
         {
-            if (!__instance.AutoMiss) return true;
-            var rule = Rulebook.Trigger(new RuleCalculateAttackBonus(__instance.Initiator, __instance.Target, __instance.Weapon, __instance.AttackBonusPenalty)); SetMember(__instance, "AttackBonusRule", rule); SetMember(__instance, "AttackBonus", rule.Result); return true;
+            if (orderFault == "bonus-once" && !__instance.AutoMiss) return true;
+            var armor = Rulebook.Trigger(new RuleCalculateAC(__instance.Initiator, __instance.Target, __instance.AttackType)); SetMember(__instance, "ACRule", armor); SetMember(__instance, "TargetAC", armor.TargetAC);
+            SetMember(__instance, "IsTargetFlatFooted", armor.IsTargetFlatFooted); var rule = Rulebook.Trigger(new RuleCalculateAttackBonus(__instance.Initiator, __instance.Target, __instance.Weapon, __instance.AttackBonusPenalty)); SetMember(__instance, "AttackBonusRule", rule); SetMember(__instance, "AttackBonus", rule.Result); return true;
         }
         public static bool NameOfFact(ref string __result) { __result = "fact"; return false; }
         // The cast itself (its rule, animation and delivery process) is not run: its native availability, target check, cost and effects are.

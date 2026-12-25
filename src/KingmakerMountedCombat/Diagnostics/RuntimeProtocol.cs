@@ -102,7 +102,7 @@ namespace KingmakerMountedCombat.Diagnostics
             run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" || run == "cav08-plan-marks-l12-10" || run == "cav08-plan-marks-l12-11" || run == "cav08-plan-charge-tb-05" ||
             run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" || run == "cav08-plan-lion-share-07" ||
             run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant) ||
-            run != null && Regex.IsMatch(run, "^cav08-plan-(marks-l12-1[2-4]|charge-tb-0[6-9]|shroud-l15-0[5-9]|(step-tb|flame-l5)-0[5-8]|(orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills)-0[56])\\z", RegexOptions.CultureInvariant);
+            run != null && Regex.IsMatch(run, "^cav08-plan-(marks-l12-1[2-4]|charge-tb-(0[6-9]|1[01])|shroud-l15-0[5-9]|(step-tb|flame-l5)-0[5-8]|(orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills|charge-joint)-0[56])\\z", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";
         internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";
         // Turn-based cold runs (a second pairing, the real-time pair unchanged): cold-03 reads save-01 and cold-04 reads save-02.

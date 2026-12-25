@@ -93,9 +93,11 @@ namespace KingmakerMountedCombat.Integration
             if (command == null || !Enabled || disposed) return;
             try
             {
+                // A roll that already holds a bonus is no reason to stop: another mod may work it out once before the roll's own body, which then does so
+                // again and keeps its own. Both calculations are this roll's, each is a rule of its own, and a confirmation uses the total of the last.
                 var roll = Rulebook.CurrentContext?.PreviousEvent as RuleAttackRoll;
                 var attack = roll?.RuleAttackWithWeapon;
-                if (attack == null || !ReferenceEquals(attack, command.LastAttackRule) || roll.AttackBonusRule != null || !ReferenceEquals(evt.Initiator, command.Executor) ||
+                if (attack == null || !ReferenceEquals(attack, command.LastAttackRule) || !ReferenceEquals(evt.Initiator, command.Executor) ||
                     !ReferenceEquals(roll.Initiator, evt.Initiator) || !ReferenceEquals(roll.Target, evt.Target) || !ReferenceEquals(roll.Weapon, evt.Weapon)) return;
                 carried.TryGetValue(evt.Initiator, out var source);
                 var bonus = MountedChargeMountRules.Attack(attack.IsCharge, attack.IsAttackOfOpportunity, Own(evt.Initiator) != null,
