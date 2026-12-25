@@ -16,7 +16,7 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.BonusMountedFeat.Name", "Bonus Mounted Feat" },
-            { "KMC.Cavalier.BonusMountedFeat.Description", "The cavalier gains a mounted combat feat as a bonus feat. He must meet its prerequisites. If there is no mounted combat feat that he can take now, because he already has them all or does not meet their prerequisites, he chooses any combat feat he qualifies for instead. While he can take a mounted combat feat, no other feat can be chosen here." },
+            { "KMC.Cavalier.BonusMountedFeat.Description", "At 8th level, the cavalier gains Mounted Combat, Mounted Archery or Mounted Shield as a bonus feat. He must meet its prerequisites. If he can take none of these feats, he selects any combat feat whose prerequisites he meets." },
         };
 
         // The bond inputs carry the companion service's own feat objects: another mod's feature under the same identity is never one of them.

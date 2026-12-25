@@ -49,15 +49,15 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Lion.Challenge.Name", "Challenge: Order of the Lion" },
-            { "KMC.Cavalier.Lion.Challenge.Description", "The cavalier gains a +1 dodge bonus to Armor Class against attacks made by the target of his challenge. This bonus increases by 1 for every four cavalier levels." },
+            { "KMC.Cavalier.Lion.Challenge.Description", "The cavalier gains a +1 dodge bonus to Armor Class against attacks made by the target of his challenge. This bonus increases by 1 at 4th level and every four levels thereafter." },
             { "KMC.Cavalier.Lion.Call.Name", "Lion's Call" },
-            { "KMC.Cavalier.Lion.Call.Description", "At 2nd level, the cavalier can rally his allies as a standard action. He and all allies within 60 feet receive a +1 competence bonus on attack rolls and a competence bonus equal to his Charisma modifier (minimum 0) on saving throws against fear for a number of rounds equal to his cavalier level. While the call lasts, when they attempt a saving throw against an effect that would make them frightened or panicked, they roll twice and take the better result. Using the ability again renews the call." },
-            { "KMC.Cavalier.Lion.Call.Duration", "1 round/cavalier level" },
+            { "KMC.Cavalier.Lion.Call.Description", "At 2nd level, as a standard action, the cavalier can rally his allies for 1 round per cavalier level. He and all allies within 60 feet gain a +1 competence bonus on attack rolls and a competence bonus equal to his Charisma modifier (minimum 0) on saving throws against fear. On saving throws against effects that would make them frightened or panicked, they roll twice and take the better result. A new call replaces the previous one." },
+            { "KMC.Cavalier.Lion.Call.Duration", "1 round per cavalier level" },
             { "KMC.Cavalier.Lion.King.Name", "For the King" },
-            { "KMC.Cavalier.Lion.King.Description", "At 8th level, once per combat as a swift action, the cavalier can call out to his allies. He and all allies within 30 feet receive a competence bonus equal to his Charisma modifier (minimum 0) on attack rolls and damage rolls for 1 round." },
+            { "KMC.Cavalier.Lion.King.Description", "At 8th level, once per combat as a swift action, the cavalier can inspire his allies for 1 round. He and all allies within 30 feet gain a competence bonus equal to his Charisma modifier (minimum 0) on attack and damage rolls." },
             { "KMC.Cavalier.Lion.King.Duration", "1 round" },
             { "KMC.Cavalier.Lion.Liege.Name", "Shield of the Liege" },
-            { "KMC.Cavalier.Lion.Liege.Description", "At 15th level, while the cavalier is conscious, allies adjacent to him (or to his mount, while he is riding) receive a +3 shield bonus to Armor Class. This bonus does not stack with a shield or another shield bonus, and the cavalier does not receive it himself." },
+            { "KMC.Cavalier.Lion.Liege.Description", "At 15th level, while the cavalier is conscious, allies adjacent to him gain a +3 shield bonus to Armor Class. While he is riding, allies adjacent to his mount also gain it. This does not stack with other shield bonuses. The cavalier does not gain this bonus himself." },
             { "KMC.Cavalier.Lion.SavingThrow", "None" },
         };
 

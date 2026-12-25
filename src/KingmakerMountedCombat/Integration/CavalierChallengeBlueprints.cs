@@ -26,13 +26,13 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Charge.Name", "Cavalier's Charge" },
-            { "KMC.Cavalier.Charge.Description", "At 3rd level, when charging while mounted, the cavalier gains a +4 bonus instead of +2 on the first melee attack roll against the charge target and takes no charge penalty to Armor Class." },
+            { "KMC.Cavalier.Charge.Description", "At 3rd level, when the cavalier charges while mounted, he gains a +4 bonus on his first melee attack roll against the target of the charge instead of the normal +2. He takes no penalty to Armor Class from the charge." },
             { "KMC.Cavalier.Challenge.Name", "Challenge" },
-            { "KMC.Cavalier.Challenge.Description", "Once per day, as a swift action, a cavalier can challenge a foe. The cavalier deals extra damage equal to his cavalier level on melee attacks against the target of his challenge, but takes a -2 penalty to Armor Class against attacks made by anyone other than that target. The challenge lasts until the target is unconscious or dead or the combat ends. A cavalier has one active challenge at a time. At 4th level and every three levels thereafter, he can use this ability one more time per day." },
-            { "KMC.Cavalier.Challenge.Duration", "Until the target falls or the combat ends" },
+            { "KMC.Cavalier.Challenge.Description", "At 1st level, once per day as a swift action, the cavalier can challenge a foe he can see within 50 feet. He deals extra damage equal to his cavalier level on melee attacks against the target. This damage is multiplied on a critical hit. He takes a -2 penalty to Armor Class against attacks made by anyone other than the target.\nThe challenge lasts until the target is dead or unconscious, combat ends or the cavalier leaves the area. He can have only one active challenge at a time.\nHe can use this ability one additional time per day at 4th level and every three levels thereafter." },
+            { "KMC.Cavalier.Challenge.Duration", "Until the target is dead or unconscious or combat ends" },
             { "KMC.Cavalier.Challenge.SavingThrow", "None" },
             { "KMC.Cavalier.DemandingChallenge.Name", "Demanding Challenge" },
-            { "KMC.Cavalier.DemandingChallenge.Description", "At 12th level, while a cavalier threatens the target of his challenge, that target takes a -2 penalty to Armor Class against attacks by anyone else. If several cavaliers threaten the same target, this penalty applies only once to each attack." },
+            { "KMC.Cavalier.DemandingChallenge.Description", "At 12th level, while the cavalier threatens the target of his challenge, the target takes a -2 penalty to Armor Class against attacks made by anyone other than him. Penalties from several cavaliers do not stack." },
         };
 
         // Native Smite Evil.
