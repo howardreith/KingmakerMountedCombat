@@ -247,6 +247,9 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.NativeAbilityActionPostfix), nameof(PatchMethods.NativeAbilityActionTranspiler));
                 PatchExact(typeof(UnitEntityView), "OnMovementInterrupted", 0x0600184F, new[] { typeof(UnityEngine.Vector3) },
                     nameof(PatchMethods.NativeMountMovementInterruptedPrefix), nameof(PatchMethods.NativeMountMovementInterruptedPostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "GetVisualDistance", 0x06002B56, Type.EmptyTypes, null, nameof(PatchMethods.ChargeVisualDistancePostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "GetApproachDistance", 0x06002B55, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.ChargeApproachDistancePostfix));
+                PatchExact(typeof(Kingmaker.TurnBasedMode.PathVisualizer), "UpdateChargePath", 0x06007026, Type.EmptyTypes, null, null, nameof(PatchMethods.ChargeLineTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "get_IsSuitableForAutoUse", 0x06002B30,
                     Type.EmptyTypes, null, nameof(PatchMethods.RelationshipControlAutoUsePostfix));
                 PatchExact(typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "OnClick", 0x06002F5D,
@@ -1746,6 +1749,12 @@ namespace KingmakerMountedCombat.Integration
                 GroupPaceTranspilers.SpeedInputs(PairedControllerInputTranspiler(instructions), Hook(nameof(GroupPaceSpeedInputs)));
             internal static IEnumerable<CodeInstruction> GamepadFollowerOfferTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 GroupPaceTranspilers.GamepadFollowerOffer(instructions, Hook(nameof(GamepadFollowerOfferUnits)));
+
+            internal static void ChargeVisualDistancePostfix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref float __result) =>
+                __result = MountedChargeAim.VisualDistance(__instance, __result);
+            internal static void ChargeApproachDistancePostfix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref float __result) =>
+                __result = MountedChargeAim.ApproachDistance(__instance, __result);
+            internal static IEnumerable<CodeInstruction> ChargeLineTranspiler(IEnumerable<CodeInstruction> instructions) => MountedChargeAim.DrawLineFromMount(instructions);
 
             private static readonly MethodInfo GroundOrder = AccessTools.Method(typeof(ClickGroundHandler), "RunCommand");
 
