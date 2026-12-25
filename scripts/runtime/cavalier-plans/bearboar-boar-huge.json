@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-huge",
+  "purpose": "For an installation that adds growth up: the stock Boar, Large by its lasting upgrade, grows to Huge under a mounted dwarf by a timed growth, is ridden, mounted again while Huge, then carries a stout dwarf and a Halfling, and shrinks to Large under the Halfling, who stays seated.",
+  "cases": [
+    "the seat after growing to Huge under the rider",
+    "the ride on the Huge companion",
+    "the seat after mounting the Huge companion",
+    "a stout dwarf on the Huge companion",
+    "a Halfling on the Huge companion",
+    "back to Large under the rider"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "on", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "timed", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 60},
+    {"id": "swollen", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "grew", "do": "observe", "units": ["rider"], "seat": "boar-huge-grew"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 9},
+    {"id": "rode", "do": "observe", "units": ["rider"], "seat": "boar-huge-rode-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "held", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "already", "do": "observe", "units": ["rider"], "seat": "boar-huge-already-quick"},
+    {"id": "off-two", "do": "dismount", "actor": "rider"},
+    {"id": "body-stout", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "on-stout", "do": "mount", "actor": "rider"},
+    {"id": "stout", "do": "observe", "units": ["rider"], "seat": "boar-huge-stout-quick"},
+    {"id": "off-stout", "do": "dismount", "actor": "rider"},
+    {"id": "body-small", "do": "inject", "unit": "rider", "body": "halfling:Male"},
+    {"id": "on-small", "do": "mount", "actor": "rider"},
+    {"id": "small", "do": "observe", "units": ["rider"], "seat": "boar-huge-small-quick"},
+    {"id": "expired", "do": "wait", "for": "seconds", "count": 60},
+    {"id": "shrunk", "do": "observe", "units": ["rider"], "seat": "boar-huge-shrunk-quick"},
+    {"id": "off-small", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}

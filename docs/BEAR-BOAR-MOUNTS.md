@@ -9,12 +9,25 @@ Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then B
 | | Bear | Boar |
 |---|---|---|
 | Implementation | Offline tests pass | Offline tests pass |
-| In-game behaviour | **Passed** for the size rule, mounting, a walk, growth and its loss, remount, the Bear's own full attack on foot and the rider's attack from the saddle (real time; that last run's reader verdict is FAIL on a record-count rule, see below), the carried Bear's own attack, a save of the mounted pair loaded in a fresh game. **Pending**: turn-based combat | **Passed** for the same, the fight plan included |
-| Visual fit | Passed for a dwarf at rest, walking, over eleven metres and through a turn (boot at most 3 cm in the coat, new leg setting). Other bodies on that setting, armour, charge and falls: pending | Passed for nine bodies at rest (no calf or boot in the coat); the rider also sits behind the mane crest, over the hindquarters (owner decision: stays) |
+| In-game behaviour | **Passed**: size rule, mounting, growth and its loss, remount, real-time and turn-based fights, the carried Bear's own attack, charge, bow and spell, collapse and death, a save loaded in a fresh game, travel to another area, growth running out after a load and on the way, mixed party | **Passed**: the same, and riding on below zero hit points by its own Ferocity |
+| Visual fit | **Passed** by measurement and by eye, on both sides, for the bodies and motions listed below | **Passed** in the same way; the rider sits behind the mane crest, over the hindquarters (owner decision: stays) |
 
-All in-game evidence is from DATA and, since the evening of 24 December, from OLD LAPTOP, on the base game with Mounted Combat alone, through the plan fixture; nobody has
-played it. A build, a policy test or a still image does not certify a seat in motion. Anything not listed under
-[In the game](#in-the-game) has not been observed there.
+**Tested build.** Package `artifacts\KingmakerMountedCombat-0.2.27-bearboar-3d599704-diagnostic.zip` in DATA's lab folder, SHA-256
+`7de2a487a96ef8bd48fb2cf565e2f6e7be88b3fff534b5b27e93c04ee16b6f4b`; its DLL
+`42aa31254a291457f82c4b7c6d67092cdbdeaf9cab85be1916aae4059ac543dd`, module id `41f0867d-40ea-4afb-b800-ca22975fe066`. The mod's
+source has not changed since `af546665`; every commit after it changes documents, test plans or their readers. DATA's final runs
+use exactly this package. OLD LAPTOP builds each commit itself: from `af546665` on always the same DLL
+`0cbaf2ae1d8da8f91b971207db0b7ece2745f9a5f6c93c394f72a860582efe9d`, the same source but
+not the same bytes as DATA's. One frozen file for both machines was not possible this way.
+
+**Result.** On this source fourteen plans have passed for each animal, the save has been loaded again in four ways for each, and the leg test
+has passed on Horse and Mammoth. The size plan has passed for the Bear with Call of the Wild; the Boar's was not run. (The `tune` plans
+served the choice of the leg setting and were not repeated.) Of seventeen launches of the final package on DATA sixteen passed; one was
+blocked by a changed screen and repeated. Which machine ran what is in the two tables below.
+
+All in-game evidence comes from the plan fixture; **nobody has played it**. The animals and their sizes are the game's own, but the
+fixture hands them to a hired character: no companion was raised by playing. Anything not listed under [In the game](#in-the-game)
+has not been observed there. What is still missing is under [Open](#open).
 
 ## What the player gets
 
@@ -55,7 +68,8 @@ animal, a summon or a lookalike has another unit; someone else's pet fails the o
   to a refusal that the pair itself already explains (`RecognizedOwnedMount`). An unrecognised companion still gets them.
 - The game keeps one size change at a time, the latest, counted from the creature's own size (`UnitPartSizeModifier`,
   `ChangeUnitSize`): the companion's lasting upgrade and a timed growth do not add up. A Medium-born Bear or Boar is
-  therefore Large at most by these means, and Mounted Combat only ever reads the result.
+  therefore Large at most by these means. With Call of the Wild they do add up and the Bear becomes Huge (seen). Mounted Combat only
+  ever reads the result.
 - A pair that stops being legal while mounted is ended by the existing invariant (`ValidateMountedInvariants` →
   `CleanupTrigger.CompanionInvalidated`). Its message now states the rule and names no single mount.
 
@@ -197,6 +211,7 @@ the hire's own Horse in the same build, and add an eleven-metre ride and a turn 
 | `bearboar-*-ranged` | A longbow shot and a spell from the saddle |
 | `bearboar-*-charge` | A mounted charge from nine metres |
 | `bearboar-*-turns` | Turn-based: the animal's full attack on its own turn, the rider's attack on its turn, a kept order on the next turn |
+| `bearboar-*-huge` | Only with Call of the Wild (`cav07`): the animal grows to Huge under a dwarf, is ridden, mounted again, then carries a stout dwarf and a Halfling and shrinks to Large under the last one |
 | `bearboar-*-sizes` | The size rule and its wording at every size the installation gives the animal, for a dwarf and a Halfling; nobody mounts. The same plan reads the base game and the Call of the Wild profile |
 
 **The drawn rider against the drawn mount.** A joint or the middle of a bone can lie outside a coat while the boot around
@@ -207,7 +222,7 @@ itself in every row: the spine bone must read inside the animal, a point under t
 must lie on the rider's own bones.
 
 `cav08-…` run ids use the base game with Mounted Combat alone (the companions' own sizes); `cav07-…` ids use the full
-mod profile, for the Call of the Wild comparison (not run).
+mod profile, for the Call of the Wild comparison.
 
 The fixture's hostile-target spawner admitted only Horse, Riding Dog and Mammoth pairs; it now also admits the two new
 pet units, which the fight plans need. Seat renders switch the camera's depth of field off for the frame of the render
@@ -215,7 +230,7 @@ pet units, which the fight plans need. Seat renders switch the camera's depth of
 
 ## In the game
 
-Machine: **DATA** for every run up to the third set; OLD LAPTOP for the runs listed under that name. Base game plus Mounted Combat,
+Machine: **DATA**, except the runs listed under OLD LAPTOP. Base game plus Mounted Combat,
 Unity Mod Manager 0.33.0, isolated disposable save root `cav08-minimal-horse-02`. After every run the guarded
 restoration was read back and verified (Mods and save digests equal, no lock, no game process).
 
@@ -348,6 +363,60 @@ Seen in the same pictures, not changed here: **a dwarf sits too low on the Horse
 own standing pelvis; a dwarf's is 0.33 m lower than a human's, so the boots lie up to 27 cm inside the horse and one leg does
 not show. The released mod has this; it is not the missing leg above. For the owner to decide.
 
+### Final runs on DATA (25 December, from 04:20 UTC)
+
+The package named under [State](#state), Unity Mod Manager 0.33.0. `cav08` runs: base game and Mounted Combat alone. `cav07` runs: the
+owner's whole mod list, with Call of the Wild 1.14.4c-2.1. Evidence: `runtime-evidence\<run>` in DATA's lab folder.
+
+| Run | Verdict | What it showed |
+|---|---|---|
+| `cav08-plan-bearboar-bear-fight-04` | **PASS** | Real-time fight: the Bear on foot, then the dwarf from the saddle. Boot 0.095 in the coat for a moment while closing in, limit 0.10 in motion |
+| `cav08-plan-bearboar-boar-fight-04` | **PASS** | The same with the Boar |
+| `cav07-plan-bearboar-bear-sizes-04` | **FAIL (settlement)**, game PASS | See "The blocked run" below |
+| `cav07-plan-bearboar-bear-sizes-03` | **PASS** | **Call of the Wild adds growth up.** The Bear was Medium, Large with its lasting growth, **Huge** with a growth spell on top, Large with the spell alone, Medium after it. The Mount control answered by the rule each time, for a dwarf and a Halfling. Nobody rode the Huge Bear |
+| `cav07-plan-bearboar-bear-04` | **PASS** | The dwarf's whole ride with the owner's mod list: boot at most 0.026 in the coat, calf 0.019, thigh 0.044 |
+| `cav08-plan-saddle-legs-03` | not launched | Refused at the dry run: this plan has no base-game profile on DATA. It ran as `cav07` below |
+| `cav08-plan-bearboar-boar-savetimed-04` | **PASS** | The mounted Boar saved with a growth that is running out |
+| `cav08-bearboar-cold-boar-savetimed-04` | **PASS** | It ran out after the load: rider on foot, once. (First try refused by the budget ledger: a sixth kind of run in one batch. Nothing was launched) |
+| `cav08-bearboar-cold-boar-savetimed-04b` | **PASS** | It ran out on the way to another area: rider on foot beside a Medium Boar |
+| `cav08-plan-bearboar-boar-save-04`, `cav08-bearboar-cold-boar-save-04b` | **PASS**, both | Saved, loaded in a fresh game, then into another area, mounted throughout. Seen after the load and after the change of area |
+| `cav08-plan-bearboar-bear-grown-04`, `-boar-grown-04` | **PASS**, both | A Halfling mounts an animal that is already Large and rides off; the same seat as when it grew under them. Boot and calf 0 in the coat. Seen from both sides and the front |
+| `cav08-plan-bearboar-bear-small-04`, `-boar-small-04` | **PASS**, both | A Halfling on foot, mounted, walking; the animal grows and shrinks under them; the rider enlarged is put on its feet once; a Gnome and a left-handed Halfling after it. Boot at most 0.017 in the Bear, 0 in the Boar |
+| `cav07-plan-saddle-legs-03` | **PASS** | The leg repair on the Horse and Mammoth with the owner's mod list: all six riders 312 and 308 drawn points below the knee |
+| `cav08-plan-bearboar-bear-rigs-04`, `-boar-rigs-04` | **PASS**, both | The other ten Small bodies on each animal: boot at most 0.006 in the Bear and 0 in the Boar, calf at most 0.035. Seen: both sides of all twenty |
+
+**The blocked run.** During `cav07-plan-bearboar-bear-sizes-04` the PC changed from a remote desktop session to its own screen and the
+game wrote the new window height (1200 to 1080). The settlement refused that change, as designed, and kept the lab lock. Mods and saves
+were already back and equal. With the owner's approval the two stock recovery scripts put the settings back and released the lock; the
+second needed an exception for this one run and this one value, kept in a local worktree and not part of this branch. A fresh reading
+then found Mods, saves, preferences and the loader's settings equal to the state before the run.
+
+### Where the pictures are
+
+Every file name starts with `sprint5-bareback-` and ends with `.png`; `*` stands for the views `side`, `other` (the far side), `front`,
+`rear`, `close-side`, `close-other`, `close-front`, `play` that the run took. On DATA:
+
+- L = `C:\Users\howar\AppData\Local\kmtest\results\<job>\images\movement-visuals\` (copies from OLD LAPTOP, a part of each set)
+- D = `C:\Dev\KingmakerMountedCombatLab\runtime-evidence\<run>\movement-visuals\`
+
+| Case | Bear | Boar |
+|---|---|---|
+| Rest, walk, eleven metres, turn, remount (dwarf) | L 51719006711: `bear-again-rider-*`; D `cav07-plan-bearboar-bear-04`: `far-live1` to `3`, `bear-again-rider-*` | L 51694055953: `boar-again-rider-*` |
+| Fight in real time | D `cav08-plan-bearboar-bear-fight-04`: `bear-fought-rider-*`, `hit-pair-live1` to `3` | D `cav08-plan-bearboar-boar-fight-04`: `boar-fought-rider-*`, `hit-pair-live1` to `3` |
+| Plate armour, the carried animal attacks | L 51689143379: `bear-fought-rider-*`, `hit-pair-live1` to `3` | L 51713049601: `boar-fought-rider-*` |
+| Turn-based fight | L 51688277717: `bear-turn-fought-quick-rider-*`, `bear-turn-kept-quick-rider-*`, `hit-kept-live1` to `3` | L 51711770104: the same names with `boar` |
+| Charge | L 51690621333: `bear-charged-rider-*`, `charge-live1` to `3` | L 51714240996: `boar-charged-rider-*`, `charge-live1` to `3`, `charge-reared` |
+| Bow and spell | L 51691784953: `bear-shot-quick-rider-*`, `bear-cast-quick-rider-*` | L 51716572479: the same names with `boar` |
+| Collapse, recovery, death | L 51692418693: `bear-collapsed-quick-rider-*`, `bear-recovered-quick-rider-*`, `bear-dead-quick-rider-*` | L 51702395782: `boar-ferocity-quick-rider-*`, `boar-recovered-quick-rider-*`, `boar-dead-quick-rider-*` |
+| Seven Medium bodies | L 51693442136: `bear-<body>-quick-rider-*` | L 51717481809: `boar-<body>-quick-rider-*` |
+| Save and load | L 51697124476: `bear-saved-rig-rider-*` before, `cold-*` after | L 51707438523: `boar-saved-rig-rider-*` before, `cold-first-rig-rider-*` after |
+| Mixed party | L 51710210190: `bear-party-*` | L 51718382177: `boar-party-*` |
+| Small riders, already grown animal | D `cav08-plan-bearboar-bear-small-04`, `-bear-rigs-04`, `-bear-grown-04` | D the same with `boar` |
+| Women's legs on Horse and Mammoth | L 51685005557: `legs-horse-*`, `legs-mammoth-*` (repaired); L 51683550438: the released fault | |
+
+Some close pictures of the far side are cut open by the camera and show no leg; the wide `other` picture of the same moment does.
+
+
 ### Behaviour seen
 
 - **Refusal.** Medium dwarf, Medium Bear or Boar: the Mount control is shown, disabled, with *"This Bear is Medium now.
@@ -367,7 +436,7 @@ not show. The released mod has this; it is not the missing leg above. For the ow
   weapons (claw, claw, bite) and the Boar its gore. Mounted, one hostile click made the pair close about five metres
   and the dwarf strike with a longsword from the saddle; the pair stayed mounted and the rules position did not move
   (0.15 m from the Bear's root and 0.45 m from the Boar's in every sampled frame). The fixture stops that order after
-  the rider's swing, so the carried animal's own attack in the same order has not been seen.
+  the rider's swing; the carried animal's own attack in one order is shown by the `arms` and `turns` plans.
 - **Rigs.** One profile each, no ambiguity: the twelve Small rigs on each animal (one of them left-handed), male and
   female dwarves, two more dwarf builds, a left-handed dwarf, a male and a female human.
 
@@ -414,21 +483,31 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
 
 ## Open
 
-- The Bear's new leg setting in the game, then every plan again on one frozen build. Until that is done no run in this
-  document is acceptance of the current build.
-- Turn-based combat, Ferocity, prone and death while ridden. The carried Bear's own attack was seen once, on an older build.
-- The shared plan reader now accepts one true full attack with several act records; its checks passed in the plan suite on `af546665`.
-- Dismount beside the Boar can place the rider overlapping it; queued orders while one is running (run C of the review).
-- Scabbards, mail skirts and skirt flaps hang through the animal, as they do on the accepted Horse seat.
-- The seat in a run, a charge and the animals' attack animations (simulated offline only), and with armour and cloaks.
-- A save and reload with a Bear or Boar pair, in exploration and in combat; mixed parties, doors, travel. The restore
-  code and its size-expiry rule have unit tests only.
-- Natural growth by a played level-up, and an existing campaign's companion.
-- Call of the Wild's sizes for these companions (the `cav07` runs were not made).
-- Two points of the third review that only the game settles: whether anything of a rider outside the pelvis bones is
-  left at the rules position on the Boar (nothing was seen left behind in the renders), and a seat with the hips yawed
-  far from the spine. Its third point, a rider's attack clip changing the measured leg length, did not show: thigh and
-  shin read the same after the sword attack and the rules position stayed where it was.
+For the owner to decide:
+
+- **A dwarf sits too low on the Horse and the Mammoth** in the released mod: 33 cm lower than a human on the Horse, boots up to 27 cm
+  inside it, one leg not visible; up to 25 cm inside the Mammoth. Not touched here.
+- **OLD LAPTOP cannot run Mounted Combat tests at present.** Steam's `cloud_log.txt` rolled over; the safety check reads only that file and
+  its last "offline" line is now in `cloud_log.previous.txt`. The check is unchanged.
+
+Not seen in the game:
+
+- **Any ride on a Huge animal.** With Call of the Wild the lasting growth and a growth spell add up and the Bear becomes Huge (the base
+  game stops at Large). The control offers the ride; the seat at that size is only calculated. A fat male dwarf there is near full reach.
+- A companion gained and grown by playing, and an existing campaign's companion.
+- A growth that is already gone when a save is loaded, or that ends on the world map (unit tests only).
+- A rider in a cloak; a seat with the hips turned far from the spine; an order given while another is running; doors and the world map
+  with a mounted pair; a save taken in combat with a Bear or Boar pair (strict by the owner's decision, unit tests only).
+- The Boar with Call of the Wild: neither its sizes nor a ride.
+
+Known and left as they are:
+
+- The scabbard goes through the animal's flank, and mail skirts and flaps hang through it, as they do on the accepted Horse seat.
+- Deepest moments of a leg in the coat: a boot 9.5 cm for a moment while the Bear closes in a fight (limit 10 in motion), a thigh
+  8.7 cm at the end of the Boar's charge. At rest every boot is clear.
+- After an unseat the rider can stand overlapping the Boar's hindquarters while it is still Large: the placement works from the unit's
+  root and the Boar's model stands well behind its own.
+- An older build refuses a save that holds a mounted Bear or Boar pair (see [Saves](#saves)).
 
 ## Reviews and what they changed
 
@@ -457,6 +536,19 @@ Independent reviews were made by Claude reviewer agents (Codex was out of quota)
    measured lane. The reader rule was tightened as the reviewer proposed (`e5d995bb`): several act records are admitted
    only when the step itself orders a full attack and every swing is the step's actor's, in the step, on its target.
 
+**What the review of `1e98ebf8` asked for, and where it stands (25 December).**
+
+| Asked | Answer |
+|---|---|
+| The fit in motion, armour, ranged, spell, charge, the carried animal's own attack, the drawn mesh | Done for both animals; tables and pictures above. A cloak was not tried |
+| Load in a fresh game and travel with a mounted pair; growth running out after a load and on the way | Done for both animals |
+| The four size-expiry branches | One seen in the game, on both animals: the growth is gone on arrival in another area. A growth gone at the moment of loading, world-map travel and the strict combat case have unit tests only. (A growth that ends some time after a load was also seen; that is the ordinary rule in play) |
+| One frozen binary | Yes on DATA. OLD LAPTOP compiles the same source itself, to other bytes |
+| Call of the Wild | The Bear: all its sizes and a whole ride. The Boar: not run |
+| The plan suite on the reader change | Being repeated on the final readers and plans; the result follows |
+| Paths of the renders, package and hash | Under [State](#state) and [the pictures](#where-the-pictures-are) |
+| The Boar's overlap on dismount; an order given while another is running | Unchanged and not tried; see [Open](#open) |
+
 **Ninth review** (a Claude reviewer, of `e6678a09..25609862`): nothing that blocks a freeze. Corrected from it: false
 statements in the seat record and in `CURRENT.md`; the reader bounded only how deep a leg lies, so a rider with its legs
 straight out would have passed (the feet must now hang below the hips by 6 % of the leg); missing bones are rebuilt with
@@ -468,7 +560,7 @@ Huge Bear is close to full reach, and a strong sideways roll of the back could c
 - Three independent reviews (Claude reviewer agents; Codex was out of quota): before the first native run, after the
   plan engine changes, and of the tuned seat. Every finding with a failure scenario was fixed; the last one (growth
   promised to a Small body with no declared rig) after the runs above.
-- Workflow budget `bear-boar-20261224`, 90 minutes, about 80 spent. Three native batches: the first held five plans; the
+- Workflow budget `bear-boar-20261224`, at first 90 minutes, about 80 spent by then. Three native batches: the first held five plans; the
   second (Boar rigs, both fights, both body sweeps) was declared when the first was full; the third held the fight
   plans' third attempts, a changed experiment after two differently diagnosed failures each.
 - Not metered: before I adopted the budget wrapper early in the mission I ran several local builds, the unit test
