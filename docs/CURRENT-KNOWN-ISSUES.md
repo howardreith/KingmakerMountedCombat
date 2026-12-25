@@ -70,8 +70,9 @@ Current material comes first; the detail and the reconciliation history follow i
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
 - **Walking through the First World's fog takes riders off the mount.** Up to 0.2.27 they stay on foot. In
-  **[0.2.28](RELEASE-NOTES-0.2.28.md)** they mount again by themselves, but do not stay mounted as its notes say (played by the owner on
-  25 December 2026). [Corrected in code](FIRST-WORLD-MECHANICS-RELOAD.md#the-second-half-the-scene-places-the-party), not released.
+  **[0.2.28](RELEASE-NOTES-0.2.28.md)** they come off and mount again by themselves (played by the owner on 25 December 2026).
+  **[Release 0.2.29](RELEASE-NOTES-0.2.29.md)** [corrects this](FIRST-WORLD-MECHANICS-RELOAD.md#the-second-half-the-scene-places-the-party).
+  Released by owner order; not run in the game.
 - **[Release 0.2.27](RELEASE-NOTES-0.2.27.md)** corrects the rider's missing full attack (next entry), lets Mounted Charge open a
   turn-based fight, and keeps the mount's attack when the rider makes an attack of opportunity at the end of a charge
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game.
