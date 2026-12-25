@@ -884,6 +884,7 @@ namespace KingmakerMountedCombat.Integration
                 command.NativePartnerMovement = settings.EnablePairedActivation;
                 if (action == MountedCombatActionKind.RiderMelee || action == MountedCombatActionKind.RiderRanged)
                     command.DescribeNativePlan = attack => unifiedTurn.DescribeRiderAttackPlan(attack);
+                if (ordinaryIntent) command.MountChargeTarget = LateChargeTarget(action, target);
                 if (ordinaryIntent)
                 {
                     // Review R3-F3: the order's own wrapper and every exact move it issues (recorded before native Run sees it).

@@ -59,6 +59,11 @@ namespace KingmakerMountedCombat.Integration
 
         private bool IsChargeFollowThroughOrder => HasStockAttackIntent && chargeFollowThroughGeneration == stockIntent.Generation;
 
+        // The late strike of the order that follows a charge is still the charge's own, once and against the enemy it charged.
+        private UnitEntityData LateChargeTarget(MountedCombatActionKind action, UnitEntityData target) =>
+            IsChargeFollowThroughOrder && action == MountedCombatActionKind.MountPrimaryNatural && target == chargeFollowThroughTarget &&
+            chargeRecord != null && (chargeRecord.MountStrike == null || chargeRecord.MountStrike == NotDelivered) ? target : null;
+
         private string DescribeOrder(bool ordinaryIntent, FirstTickProposal provisional)
         {
             var origin = MountedOrderOrigin.PlayerClick;
@@ -140,6 +145,7 @@ namespace KingmakerMountedCombat.Integration
             var strike = new MountedPairAttackCommand(relationship, owner.Rider, mount, owner.Target, MountedCombatActionKind.MountPrimaryNatural,
                 primary, horsePrimaryAttackAnimation, logger, HandleChargeMountStrikeTerminal, false, true);
             strike.NativePartnerMovement = settings.EnablePairedActivation;
+            strike.MountChargeTarget = owner.Target;
             // One strike, not an order: the mount keeps no target of its own from it.
             strike.DeferManualTargetWrite(true);
             var early = !CombatController.IsInTurnBasedCombat() && mount.IsInCombat && !mount.CombatState.CanActInCombat;

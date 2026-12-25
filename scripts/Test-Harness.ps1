@@ -5264,11 +5264,13 @@ try {
             $safetySource.Contains('exactNativeChargeLogic') -and
             $safetySource.Contains('state == RelationshipState.Mounted && belongsToPair')) `
             'the Chunk 4 mounted stock-Charge rejection changed'
-        # The native charge rule flag is stamped in exactly one place, the qualified pair transaction, and only
-        # in charge mode.
+        # The native charge rule flag is stamped by the qualified pair transaction alone: for the whole order in charge
+        # mode. The mount's one strike of the charge (owner, 25 December 2026) leaves its command unmarked, because what decides about
+        # an attack before its rule begins must see an ordinary one: MountedChargeMountService marks that strike's exact rule instead.
         $chargeFlagFiles = @($productionFiles | Where-Object { ([regex]::Matches([IO.File]::ReadAllText($_.FullName), 'IsCharge = true')).Count -gt 0 } | ForEach-Object Name)
-        Assert-Test ((@($chargeFlagFiles) -join '|') -ceq 'MountedPairAttackCommand.cs' -and
+        Assert-Test ((@($chargeFlagFiles | Sort-Object) -join '|') -ceq 'MountedChargeMountService.cs|MountedPairAttackCommand.cs' -and
             ([regex]::Matches($commandSource, 'IsCharge = true')).Count -eq 1 -and
+            $commandSource.Contains('DeliveringMountCharge = !chargeMode && MountedChargeMountRules.Charges(Executor == mount,') -and
             $commandSource.Contains('if (chargeMode)') -and
             $commandSource.Contains('chargeLease.Restore();')) `
             'the native charge rule flag is stamped outside the one charge-mode pair transaction'
@@ -5311,7 +5313,24 @@ try {
         Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('AssetGuid !=', 'AssetGuid =='))) 'inverted root identity accepted'
         Assert-Test (-not (Test-CavalierChargeRootGuard ($effects + ' BlueprintRoot.Instance.SystemMechanics.ChargeBuff'))) 'extra root read accepted'
         Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('RootGuid) return null;', 'RootGuid) return rider;'))) 'wrong fallback accepted'
-        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
+        # The mount's part in a charge only recognizes the rider's effect by the same constant, and puts nothing on any unit. Its one
+        # write is the charge mark on the exact rule of the strike under way.
+        function Test-MountChargeRead([string]$Source) {
+            $mark = 'if (command != null && Enabled && !disposed && ReferenceEquals(evt, command.LastAttackRule) && ReferenceEquals(evt.Initiator, command.Executor)) evt.IsCharge = true;'
+            $marks = @($Source -split '\r?\n' | Where-Object { $_ -cmatch 'IsCharge\s*=[^=>]' })
+            if ($marks.Count -ne 1 -or $marks[0].Trim() -cne $mark) { return $false }
+            $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
+            return $references.Count -eq 1 -and $references[0].Trim() -ceq 'private static bool IsCharge(Buff buff) => buff?.Blueprint?.AssetGuid == MountedChargeBuffSurface.RootGuid;' -and
+                $Source -cnotmatch 'AddBuff|AddFact|AddModifier|AddTemporaryModifier|RemoveFact|\.Remove\(\)|Cooldown'
+        }
+        $mountCharge = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedChargeMountService.cs'))
+        Assert-Test (Test-MountChargeRead $mountCharge) 'the mount''s part in a charge must only read the rider''s effect'
+        Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n BlueprintRoot.Instance.SystemMechanics.ChargeBuff"))) 'extra mount charge reference accepted'
+        Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('AssetGuid ==', 'AssetGuid !='))) 'inverted mount charge identity accepted'
+        Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n unit.Descriptor.AddBuff(null, unit);"))) 'an effect put on the mount accepted'
+        Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('ReferenceEquals(evt, command.LastAttackRule) && ', ''))) 'a charge mark on another rule accepted'
+        Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n command.IsCharge = true;"))) 'a charge mark on the mount''s command accepted'
+        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedChargeMountService.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and
             ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 2 -and
             ([regex]::Matches($pathSource, 'IsCharging = true')).Count -eq 1) `
