@@ -1,6 +1,6 @@
 # Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
 
-**In work: seen in the game on OLD LAPTOP; short riders' legs were corrected after it and run again next.** The owner played the alpha and found the riders' split legs on the Bear and the Boar
+**In work: seen in the game on OLD LAPTOP at rest and riding; fights, saves and other mods are still to be run.** The owner played the alpha and found the riders' split legs on the Bear and the Boar
 too silly to release. A companion its owner could ride now wears a saddle, cut at run time from the Horse's own tack in the player's
 installation, and the rider sits in it with bent knees. The Riding Dog's pad is replaced by the same saddle. Drawing only: no rule position,
 stat or save changes. [Design, numbers, checks and limits](docs/MOUNT-SADDLES.md). No merge, release or installation.

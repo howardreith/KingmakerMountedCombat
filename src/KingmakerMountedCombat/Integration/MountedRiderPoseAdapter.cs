@@ -647,7 +647,7 @@ namespace KingmakerMountedCombat.Integration
             if (seatedBack != null && seatedBack == bareback && saddleSize > 0f)
             {
                 var mountScale = MountScale();
-                SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, ToPose(saddleMountRoot.InverseTransformPoint(root)),
+                SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, ToPose(saddleMountRoot.InverseTransformPoint(root)), saddleSize / mountScale,
                     firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
                 bendHint = saddleMountRoot.TransformPoint(ToUnity(knee));

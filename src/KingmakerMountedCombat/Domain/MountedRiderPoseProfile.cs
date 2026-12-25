@@ -368,12 +368,14 @@ namespace KingmakerMountedCombat.Domain
         public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f),
             RidingDogUp = new PoseVector3(-0.0855f, -0.9963f, 0f), RidingDogForward = new PoseVector3(-0.9963f, 0.0855f, 0f);
         private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f;
-        // Hip height over the back as a share of what the bent leg reaches down: below the first the thigh is never lifted (human, elf), from the second it may be fully (dwarf, Halfling; the Gnome nearly).
-        private const float LongLegReach = 0.62f, ShortLegReach = 0.66f, OnTopReach = 0.78f, LiftWithin = 10f;
+        // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
+        // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
+        // its legs beside the back, the second lifts its knees until it stands on the coat with its shins at most so far out.
+        private const float LongLegReach = 0.595f, ShortLegReach = 0.625f, ShortShinOut = 8f;
         private const int WidestShin = 75;
 
-        // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of a
-        // dwarf or a Halfling are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models).
+        // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of
+        // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models).
         public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0f;
 
         public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
@@ -382,28 +384,37 @@ namespace KingmakerMountedCombat.Domain
             backTop + up * (LiftPerScale * saddleScale) - forward * (HipsBehindPerScale * saddleScale) + new PoseVector3(0f, HipPadPerThigh * thighLength, 0f);
 
         // Knee and foot of one leg, on the side of the back its hip joint is on. The thigh lies forward over the flap and the shin swings outward only as
-        // far as the coat needs. A leg so short that its boot would end in the top of the back lifts its knee first, up to level, and stands on the coat:
-        // swinging out instead would be the split legs again. How much a leg lifts depends on the rider's own lengths, never on the moment.
+        // far as the coat needs. A leg so short that its boot would end in the top of the back has its knee higher, at most level with the hip, and stands on the coat:
+        // swinging out instead would be the split legs again. How high the knees are depends on the rider's own lengths and saddle on a level back, never on the moment:
+        // with the hip's present height in it, a rolling back drove the two knees of a Gnome in opposite directions.
         public static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
-            PoseVector3 hip, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot)
+            PoseVector3 hip, float saddleScale, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot)
         {
             if (back == null) throw new ArgumentNullException(nameof(back));
-            if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f || !(hipWidth >= 0f) || hipWidth > 10f)
+            if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f || !(hipWidth >= 0f) || hipWidth > 10f || !(saddleScale > 0f) || saddleScale > 10f)
                 throw new ArgumentException("A saddle leg needs finite joints, a finite back frame and bounded lengths.");
             var offset = hip - backTop;
             float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward), side = x >= 0f ? 1f : -1f;
-            var reach = y / (thighLength * Sin(ThighDown) + shinLength);
-            var lift = ThighDown * Math.Max(0f, Math.Min(1f, (reach - LongLegReach) / (ShortLegReach - LongLegReach)));
-            var rise = RiseAhead(back) * Math.Max(0f, Math.Min(1f, (reach - ShortLegReach) / (OnTopReach - ShortLegReach)));
+            var reach = (LiftPerScale * saddleScale + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
+            var onTop = Math.Max(0f, Math.Min(1f, (reach - LongLegReach) / (ShortLegReach - LongLegReach)));
+            float down = ThighDown, rise = RiseAhead(back) * onTop;
             float kx = 0f, ky = 0f, kz = 0f, fx = 0f, fy = 0f, fz = 0f;
             Func<float, bool> place = angle =>
             {
-                var down = ThighDown - lift * Math.Min(1f, angle / LiftWithin);
                 kx = x + side * thighLength * Sin(ThighOut) * Cos(down); ky = y - thighLength * Sin(down); kz = z + thighLength * Cos(ThighOut) * Cos(down);
                 fx = kx + side * shinLength * Sin(angle) * Cos(ShinBack); fy = ky - shinLength * Cos(angle) * Cos(ShinBack); fz = kz - shinLength * Sin(ShinBack);
                 return Clear(back, fx, fy, side, ShinClearance * shinLength) && Clear(back, 0.5f * (kx + fx), 0.5f * (ky + fy), side, ShinClearance * shinLength) &&
                     Clear(back, fx, fy - back.SoleDropFraction * hipWidth - rise * Math.Max(0f, fz + ToeAhead * shinLength), side, SoleClearance * shinLength);
             };
+            if (onTop > 0f)
+            {
+                // The lowest thigh with which this rider's boot clears a level back.
+                float px = x, py = y, pz = z, level = 0f, steep = ThighDown;
+                x = side * 0.5f * hipWidth; y = LiftPerScale * saddleScale + HipPadPerThigh * thighLength; z = -HipsBehindPerScale * saddleScale;
+                if (!place(ShortShinOut)) for (var step = 0; step < 10; step++) { down = 0.5f * (level + steep); if (place(ShortShinOut)) level = down; else steep = down; }
+                else level = ThighDown;
+                x = px; y = py; z = pz; down = ThighDown + onTop * (level - ThighDown);
+            }
             var least = 0;
             while (!place(least) && least < WidestShin) least++;
             if (least > 0 && least < WidestShin)
