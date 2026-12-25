@@ -60,8 +60,9 @@ installation. Next: the owner plays section 6 of the handoff on a copy of the sa
 # Release 0.2.29 · 25 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.2.29.md) cover riders staying mounted when a scene moves the whole party (#141). Tag `v0.2.29`
-identifies the release source. [Checks and hashes](docs/evidence/release-0.2.29/INDEX.md). Nothing was run in the game; the owner
-tests it with [this checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
+identifies `1bd43862`. [Checks and hashes](docs/evidence/release-0.2.29/INDEX.md) record Candidate 34/34, the identical packaged DLL,
+validation 12/12 and the startup dry run. Nothing was run in the game; the owner tests it with
+[this checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
 
 # Release 0.2.28 · 25 December 2026
 

@@ -105,7 +105,7 @@ The version before the review, `e8fa623a`: Candidate **34/34 in 13.38 minutes** 
 0.2.28 release; DLL SHA-256 `f52dbc789a1a9c7eca5878a0f1b70119af6ec4d1d1cac6b4c2e72f4caa8092b7`. (`cb5fb649` recorded this as "9/9 in 0.04
 minutes": that line belongs to a test of the gate's own script inside the same log.) It does not apply to the present code.
 
-Not done: packaging, the startup dry run and any run in the game.
+Packaging and the startup dry run: see the [0.2.29 release checks](evidence/release-0.2.29/INDEX.md). Not done: any run in the game.
 
 First half:
 
