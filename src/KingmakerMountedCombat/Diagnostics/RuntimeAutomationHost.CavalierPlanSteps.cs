@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }, { "save", "" }
         };

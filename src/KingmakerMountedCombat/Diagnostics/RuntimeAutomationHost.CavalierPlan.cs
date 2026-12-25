@@ -189,7 +189,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     rows.Add(row);
                     var result = new JObject();
                     planTrace.BeginStep(step, result);
-                    var observed = new[] { "actor", "target", "unit" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
+                    var observed = new[] { "actor", "target", "unit", "taker" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
                         .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
                     row["before"] = PlanStates(observed);
                     row["result"] = result;

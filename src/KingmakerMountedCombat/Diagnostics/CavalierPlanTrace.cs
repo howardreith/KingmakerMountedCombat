@@ -353,6 +353,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private sealed class AttackOrder
         {
             internal UnitEntityData Actor, Target;
+            // Who is struck: the target, or the one who takes the attack on himself (the step's "taker"). The command keeps its target.
+            internal UnitEntityData Struck;
             internal Func<UnitCommand> Current;
             internal UnitCommand Command;
             internal bool Charge, Opportunity, Acted;
@@ -360,7 +362,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
             internal bool Owns(RuleAttackWithWeapon attack, UnitCommand exact)
             {
-                if (exact == null || !ReferenceEquals(attack.Initiator, Actor) || !ReferenceEquals(attack.Target, Target) ||
+                if (exact == null || !ReferenceEquals(attack.Initiator, Actor) || !ReferenceEquals(attack.Target, Struck) ||
                     attack.IsCharge != Charge || attack.IsAttackOfOpportunity != Opportunity ||
                     !ReferenceEquals(exact.Executor, Actor) || !ReferenceEquals(exact.Target?.Unit, Target) ||
                     (exact is UnitAttackOfOpportunity) != Opportunity || !ReferenceEquals(exact, Command ?? Current())) return false;
@@ -408,7 +410,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 target == null || !waiting && name(target) != (string)attackStep["target"] ||
                 (also ? companion != null || primary == null : primary != null))
                 throw new InvalidOperationException("Unexpected attack order for " + Step);
-            var bound = new AttackOrder { Actor = actor, Target = target, Current = current,
+            var taker = (string)attackStep["taker"];
+            var bound = new AttackOrder { Actor = actor, Target = target, Struck = taker == null ? target : units.Single(unit => name(unit) == taker), Current = current,
                 Charge = (string)attackStep["do"] == "charge", Opportunity = (bool?)attackStep["opportunity"] == true };
             if (also) companion = bound;
             else
@@ -424,7 +427,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (primary?.Charge != true || companion != null || ReferenceEquals(mount, primary.Actor))
                 throw new InvalidOperationException("Unexpected attack after the charge of " + Step);
-            companion = new AttackOrder { Actor = mount, Target = primary.Target, Current = current };
+            companion = new AttackOrder { Actor = mount, Target = primary.Target, Struck = primary.Target, Current = current };
         }
 
         internal int PlanAttacks => primary?.Attacks ?? 0;
@@ -461,7 +464,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             var attack = roll?.RuleAttackWithWeapon;
             if (attack == null || !ReferenceEquals(roll.Initiator, force.Unit) || !ReferenceEquals(attack.Initiator, force.Unit) ||
-                !ReferenceEquals(roll.Target, primary.Target) || !ReferenceEquals(attack.Target, primary.Target)) return false;
+                !ReferenceEquals(roll.Target, primary.Struck) || !ReferenceEquals(attack.Target, primary.Struck)) return false;
             var stack = Rulebook.CurrentContext.EventStack;
             if (!ReferenceEquals(stack.FirstOrDefault(), attack)) return false;
             var command = OrderOf(attack);
@@ -488,7 +491,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (swing == null || !ReferenceEquals(swing.Command, command) || !ReferenceEquals(swing.Roll, roll)) return false;
             if (calc == null) return ReferenceEquals(stack.Skip(1).FirstOrDefault(), roll);
             if (!ReferenceEquals(attack.AttackRoll, roll) || !ReferenceEquals(calc.ParentRule, attack.MeleeDamage) ||
-                !ReferenceEquals(calc.Target, primary.Target) || !ReferenceEquals(calc.ParentRule.Target, primary.Target) ||
+                !ReferenceEquals(calc.Target, primary.Struck) || !ReferenceEquals(calc.ParentRule.Target, primary.Struck) ||
                 !ReferenceEquals(calc.ParentRule.Initiator, force.Unit) || calc.ParentRule.IsFake ||
                 !ReferenceEquals(Rulebook.CurrentContext.PreviousEvent, calc.ParentRule)) return false;
             if (swing.Calculation == null) swing.Calculation = calc;
