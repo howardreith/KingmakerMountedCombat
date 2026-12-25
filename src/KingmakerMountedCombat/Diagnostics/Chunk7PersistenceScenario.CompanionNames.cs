@@ -292,6 +292,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["maxRise"] = fit?.MaxRiseAboveBack ?? 0f, ["minClearance"] = Finite(fit?.MinClearance), ["maxClearance"] = Finite(fit?.MaxClearance), ["unsupported"] = fit?.Unsupported ?? -1,
                 ["failure"] = binding?.Tack?.Failure, ["fitMilliseconds"] = binding?.Tack?.FitMilliseconds ?? 0.0,
                 ["attachments"] = RidingDogTackService.Current.Attachments, ["meshBuilds"] = RidingDogTackService.Current.MeshBuilds,
+                ["horseSaddle"] = binding?.WearsHorseSaddle ?? false, ["drawnVertices"] = binding?.Renderer?.sharedMesh?.vertexCount ?? 0,
                 ["dogStats"] = Identity(secondMount)
             };
         }

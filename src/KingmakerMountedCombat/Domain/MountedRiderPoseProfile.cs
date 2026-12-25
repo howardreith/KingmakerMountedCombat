@@ -352,6 +352,54 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // The rider in that saddle. A saddle is made for its rider, so its size and height follow the rider's body and not the animal's: on a
+    // large animal it is simply a small saddle on a broad back. The thighs go forward over the flaps, the knees bend and the lower legs
+    // hang down beside the saddle, on the coat. All values are in the mount root's frame; rider lengths arrive divided by its scale.
+    public static class SaddleSeat
+    {
+        // Of the horse's saddle: what fits a Medium and a Small rider, in world units.
+        public const float MediumScale = 0.90f, SmallScale = 0.55f;
+        // How far the seat's dip stands above the back, and the hip joints above the dip.
+        public const float LiftPerScale = 0.30f, HipPadPerThigh = 0.30f;
+        // The Riding Dog: its riders keep their own declared seat, close above the coat, so the saddle lies low. Measured on its stored pose.
+        public const string RidingDogAnchor = "UpperTorso";
+        public const float RidingDogScale = 0.50f, RidingDogLiftPerScale = 0.05f;
+        public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f);
+        private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f;
+        private const int WidestShin = 75;
+
+        public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
+
+        public static PoseVector3 HipCentre(PoseVector3 backTop, PoseVector3 up, float saddleScale, float thighLength) =>
+            backTop + up * (LiftPerScale * saddleScale) + new PoseVector3(0f, HipPadPerThigh * thighLength, 0f);
+
+        // Knee and foot of one leg, on the side of the back its hip joint is on.
+        public static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
+            PoseVector3 hip, float thighLength, float shinLength, out PoseVector3 knee, out PoseVector3 foot)
+        {
+            if (back == null) throw new ArgumentNullException(nameof(back));
+            if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f)
+                throw new ArgumentException("A saddle leg needs finite joints, a finite back frame and bounded lengths.");
+            var offset = hip - backTop;
+            float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward), side = x >= 0f ? 1f : -1f;
+            float across = side * Sin(ThighOut) * Cos(ThighDown), along = Cos(ThighOut) * Cos(ThighDown);
+            float kx = x + thighLength * across, ky = y - thighLength * Sin(ThighDown), kz = z + thighLength * along;
+            float fx = kx, fy = ky, fz = kz - shinLength * Sin(ShinBack);
+            for (var angle = 0; angle <= WidestShin; angle++)
+            {
+                fx = kx + side * shinLength * Sin(angle) * Cos(ShinBack); fy = ky - shinLength * Cos(angle) * Cos(ShinBack);
+                if (Clear(back, fx, fy, side, shinLength) && Clear(back, 0.5f * (kx + fx), 0.5f * (ky + fy), side, shinLength)) break;
+            }
+            knee = backTop + right * kx + up * ky + forward * kz;
+            foot = backTop + right * fx + up * fy + forward * fz;
+        }
+
+        private static bool Clear(BarebackSeatProfile back, float x, float y, float side, float shinLength) =>
+            y > 0f || x * side >= back.HalfWidthAt(-y) + ShinClearance * shinLength;
+        private static float Sin(float degrees) => (float)Math.Sin(degrees * Degrees);
+        private static float Cos(float degrees) => (float)Math.Cos(degrees * Degrees);
+    }
+
     public static class MountedRiderPoseProfiles
     {
         public static readonly PoseVector3 MediumHumanoidOnMammothMountRootPositionOffset =

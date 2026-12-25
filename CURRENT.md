@@ -1,3 +1,10 @@
+# Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
+
+**Built and tested offline, not yet run in the game.** The owner played the alpha and found the riders' split legs on the Bear and the Boar
+too silly to release. A companion its owner could ride now wears a saddle, cut at run time from the Horse's own tack in the player's
+installation, and the rider sits in it with bent knees. The Riding Dog's pad is replaced by the same saddle. Drawing only: no rule position,
+stat or save changes. [Design, numbers, checks and limits](docs/MOUNT-SADDLES.md). No merge, release or installation.
+
 # Left-handed riders on the Horse and the Mammoth, 25 December 2026
 
 **Draft #138, on top of #137. Reviewed, then measured in the game on OLD LAPTOP through the test fixture; nobody has played it.** The mirrored seat held in every judged run; the

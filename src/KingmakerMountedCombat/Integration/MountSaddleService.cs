@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Enums;
+using Kingmaker.View;
+using KingmakerMountedCombat.Domain;
+using KingmakerMountedCombat.Logging;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // A Bear or Boar companion that is large enough for its owner to ride wears a saddle; one that is not, does not. Cosmetic only:
+    // nothing is saved, no fact or stat is written, and it goes with the view. The saddle is cut at run time out of the horse tack of
+    // the player's own installation (Domain/SaddleFit), into a mesh, texture and material of our own, because the game unloads a model's
+    // bundle, with everything in it, when an area no longer asks for it.
+    internal sealed class MountSaddleService : IDisposable
+    {
+        internal const string ObjectName = "KMC_MountSaddle", HorseBodyName = "horse_riding", HorseTackName = "horse_riding_equip";
+        private const float CheckSeconds = 0.5f;
+        internal static MountSaddleService Current { get; private set; }
+        private readonly IModLogger logger;
+        private readonly List<MountSaddleBinding> live = new List<MountSaddleBinding>();
+        private readonly Dictionary<string, WornSaddle> fits = new Dictionary<string, WornSaddle>();
+        private readonly HashSet<string> refused = new HashSet<string>();
+        private SaddlePattern pattern;
+        private Material material;
+        private readonly List<Texture> textures = new List<Texture>();
+        private bool sourceFailed, disposed;
+        private float nextCheck;
+
+        internal MountSaddleService(IModLogger logger) { this.logger = logger; Current = this; MountedRiderPoseAdapter.SaddleWorn = SizeWornBy; }
+
+        internal int Attachments { get; private set; }
+        internal int MeshBuilds { get; private set; }
+
+        internal static MountSaddleBinding On(UnitEntityView view) =>
+            Current?.live.FirstOrDefault(item => item != null && item.View == view && item.gameObject.activeSelf);
+
+        // Leather, not animal: a measurement of an animal's own coat leaves it out.
+        internal static bool IsSaddle(SkinnedMeshRenderer renderer) =>
+            renderer.GetComponent<MountSaddleBinding>() != null || renderer.GetComponent<RidingDogTackBinding>()?.WearsHorseSaddle == true;
+
+        private float SizeWornBy(Transform root)
+        {
+            foreach (var item in live) if (item != null && item.View != null && item.View.transform == root && item.gameObject.activeSelf) return item.WorldScale;
+            return 0f;
+        }
+
+        internal static bool WearsSaddles(UnitEntityData unit) =>
+            unit?.Blueprint?.AssetGuid == SupportedMountedProfiles.BearBlueprintGuid || unit?.Blueprint?.AssetGuid == SupportedMountedProfiles.BoarBlueprintGuid;
+
+        // The size rule alone, against the owner's own size: a saddle does not vanish because its owner is a wolf for a minute.
+        internal static bool IsLargeEnough(UnitEntityData pet)
+        {
+            var owner = pet?.Descriptor?.Master.Value;
+            if (owner?.Descriptor == null || pet.Descriptor.State == null || pet.Descriptor.Body.IsPolymorphed) return false;
+            var size = owner.Descriptor.OriginalSize;
+            return (size == Size.Small || size == Size.Medium) && MountedSizePolicy.Refusal((int)size, (int)pet.Descriptor.State.Size) == null;
+        }
+
+        internal void Update()
+        {
+            if (disposed || Time.unscaledTime < nextCheck) return;
+            nextCheck = Time.unscaledTime + CheckSeconds;
+            if (ResourcesLibrary.Preloading || Game.Instance?.State?.Units == null || Game.Instance.CurrentlyLoadedArea == null) return;
+            live.RemoveAll(item => item == null);
+            List<UnitEntityData> pets = null;
+            foreach (var unit in Game.Instance.State.Units) if ((WearsSaddles(unit) || RidingDogTackService.IsRidingDog(unit)) && unit.View != null) (pets ?? (pets = new List<UnitEntityData>())).Add(unit);
+            if (pets == null) return;
+            foreach (var pet in pets)
+            {
+                try { Reconcile(pet); }
+                catch (Exception exception)
+                {
+                    if (refused.Add(pet.Blueprint.AssetGuid)) logger?.Warning("Saddle failed on " + pet.UniqueId + ": " + exception.GetType().Name + ": " + exception.Message);
+                }
+            }
+        }
+
+        private void Reconcile(UnitEntityData pet)
+        {
+            if (RidingDogTackService.IsRidingDog(pet)) { ImproveRidingDog(pet); return; }
+            var view = pet.View;
+            var worn = live.FirstOrDefault(item => item.View == view);
+            if (!IsLargeEnough(pet)) { if (worn != null) Remove(worn); return; }
+            if (refused.Contains(pet.Blueprint.AssetGuid)) return;
+            // The saddle fits the rider, so an animal of another size needs another one, and so does another owner's size.
+            var small = pet.Descriptor.Master.Value.Descriptor.OriginalSize == Size.Small;
+            var viewScale = view.OriginalScale.y * view.GetSizeScale();
+            if (!(viewScale > 0.0001f)) return;
+            var key = pet.Blueprint.AssetGuid + "|" + small + "|" + Math.Round(viewScale, 3);
+            if (worn != null && worn.Key == key) return;
+            if (!EnsurePattern()) return;
+            var source = RidingDogTackService.BodyRenderer(view);
+            if (source == null) return;
+            var fit = Fit(pet, source, key, SaddleSeat.WorldScale(small), viewScale);
+            if (fit == null) return;
+            if (worn != null) Remove(worn);
+            Attach(pet, view, source, fit, key, SaddleSeat.WorldScale(small));
+        }
+
+        // The Riding Dog already wears tack from the moment its view appears (RidingDogTackService). Once the Horse's saddle can be read, that
+        // renderer shows the saddle instead; when it cannot, the older pad stays. One saddle for every size of dog: it grows with the dog.
+        private void ImproveRidingDog(UnitEntityData dog)
+        {
+            if (refused.Contains(dog.Blueprint.AssetGuid)) return;
+            foreach (var tack in RidingDogTackService.Bindings(dog.View))
+            {
+                if (tack.WearsHorseSaddle || tack.Renderer == null || tack.Source == null || !EnsurePattern()) continue;
+                var fit = Fit(dog, tack.Source, dog.Blueprint.AssetGuid, SaddleSeat.RidingDogScale, 1f);
+                if (fit == null) return;
+                tack.Wear(fit.Mesh, material);
+                dog.View.MarkRenderersAndCollidersAreUpdated();
+            }
+        }
+
+        private void Attach(UnitEntityData pet, UnitEntityView view, SkinnedMeshRenderer source, WornSaddle fit, string key, float worldScale)
+        {
+            var gameObject = new GameObject(ObjectName) { layer = source.gameObject.layer };
+            gameObject.transform.SetParent(source.transform.parent, false);
+            gameObject.transform.localPosition = source.transform.localPosition;
+            gameObject.transform.localRotation = source.transform.localRotation;
+            gameObject.transform.localScale = source.transform.localScale;
+            var renderer = gameObject.AddComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = fit.Mesh;
+            renderer.bones = source.bones;
+            renderer.rootBone = source.rootBone;
+            renderer.sharedMaterial = material;
+            renderer.quality = source.quality;
+            renderer.updateWhenOffscreen = source.updateWhenOffscreen;
+            renderer.shadowCastingMode = source.shadowCastingMode;
+            renderer.receiveShadows = source.receiveShadows;
+            renderer.localBounds = source.localBounds;
+            var binding = gameObject.AddComponent<MountSaddleBinding>();
+            binding.Bind(pet.UniqueId, view, renderer, key, worldScale, fit.Data);
+            live.Add(binding);
+            Attachments++;
+            view.MarkRenderersAndCollidersAreUpdated();
+        }
+
+        private void Remove(MountSaddleBinding worn)
+        {
+            live.Remove(worn);
+            var view = worn.View;
+            // Out of the view first, so a renderer cache rebuilt before the deferred destroy cannot keep it.
+            worn.transform.SetParent(null, false);
+            Object.Destroy(worn.gameObject);
+            if (view != null) view.MarkRenderersAndCollidersAreUpdated();
+        }
+
+        // Fitted on the animal's stored pose, never on the pose of the moment, so every view of one animal gets the same saddle.
+        private WornSaddle Fit(UnitEntityData pet, SkinnedMeshRenderer source, string key, float worldScale, float viewScale)
+        {
+            if (fits.TryGetValue(key, out var known) && known.Mesh != null) return known;
+            var back = MountedRiderProfileCatalog.BarebackSeat(pet.Blueprint.AssetGuid); var dog = RidingDogTackService.IsRidingDog(pet);
+            var prefab = pet.Blueprint.Prefab?.Load();
+            var stored = prefab == null ? null : prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(item => item.sharedMesh == source.sharedMesh);
+            if (back == null && !dog || stored == null) return Refuse(pet, "its stored model was not found");
+            var body = Read(stored, prefab.transform, out var skin, out var failure);
+            var anchorName = dog ? SaddleSeat.RidingDogAnchor : back.AnchorBoneName;
+            var seatBone = Array.FindIndex(stored.bones, bone => bone != null && bone.name == anchorName);
+            if (body == null || seatBone < 0) return Refuse(pet, failure ?? "its model has no " + anchorName + " bone");
+            // The view's bones must be the stored model's, one by one, for the weights to mean the same.
+            if (source.bones.Length != stored.bones.Length || !source.bones.Select(b => b?.name).SequenceEqual(stored.bones.Select(b => b?.name))) return Refuse(pet, "its bones differ from the stored model's");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var local = dog ? SaddleSeat.RidingDogSeatTop : back.SeatTopInAnchorBone;
+            var place = prefab.transform.InverseTransformPoint(stored.bones[seatBone].TransformPoint(new Vector3(local.X, local.Y, local.Z)));
+            var scale = worldScale / viewScale;
+            var data = pattern.Fit(body, new PoseVector3(place.x, place.y, place.z), seatBone, scale, (dog ? SaddleSeat.RidingDogLiftPerScale : SaddleSeat.LiftPerScale) * scale, out failure);
+            if (data == null) return Refuse(pet, failure);
+            var mesh = RidingDogTackService.ToMesh(data, skin, stored.sharedMesh.bindposes);
+            mesh.name = ObjectName;
+            MeshBuilds++;
+            var fit = new WornSaddle { Mesh = mesh, Data = data };
+            fits[key] = fit;
+            logger?.Info("Saddle fitted for " + pet.Blueprint.name + ": " + data.VertexCount + " vertices, size " + scale.ToString("F3") + " in the animal's units, seat " +
+                data.SeatTopAtSeat.ToString("F3") + " over a back at " + data.BackHeightAtSeat.ToString("F3") + ", " + clock.Elapsed.TotalMilliseconds.ToString("F0") + " ms.");
+            return fit;
+        }
+
+        private WornSaddle Refuse(UnitEntityData pet, string reason)
+        {
+            if (refused.Add(pet.Blueprint.AssetGuid)) logger?.Warning("No saddle for " + pet.Blueprint.name + ": " + reason + ". Its rider keeps the bareback seat.");
+            return null;
+        }
+
+        private bool EnsurePattern()
+        {
+            if (pattern != null && material != null) return true;
+            if (sourceFailed) return false;
+            try
+            {
+                var prefab = ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(HorseCompanionBlueprintService.UnitGuid)?.Prefab?.Load();
+                var parts = prefab == null ? new SkinnedMeshRenderer[0] : prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                var bodyPart = parts.FirstOrDefault(item => item.name == HorseBodyName); var tackPart = parts.FirstOrDefault(item => item.name == HorseTackName);
+                if (bodyPart == null || tackPart == null || tackPart.sharedMaterial == null) return SourceFailed("the Horse's model has no separate tack");
+                var body = Read(bodyPart, prefab.transform, out _, out var failure);
+                var tack = body == null ? null : Read(tackPart, prefab.transform, out _, out failure);
+                if (tack == null) return SourceFailed(failure);
+                var seat = MountedRiderPoseProfiles.HorseSaddle; var local = seat.SeatTopInAnchorBone;
+                var bone = bodyPart.bones.FirstOrDefault(item => item != null && item.name == seat.AnchorBoneName);
+                if (bone == null) return SourceFailed("the Horse's model has no " + seat.AnchorBoneName + " bone");
+                var place = prefab.transform.InverseTransformPoint(bone.TransformPoint(new Vector3(local.X, local.Y, local.Z)));
+                var uv = tackPart.sharedMesh.uv; var uvs = new float[uv.Length * 2];
+                for (var i = 0; i < uv.Length; i++) { uvs[i * 2] = uv[i].x; uvs[i * 2 + 1] = uv[i].y; }
+                pattern = SaddlePattern.Cut(body, new SaddleSourceMesh { Positions = tack.Positions, Uvs = uvs, Triangles = tack.Triangles }, new PoseVector3(place.x, place.y, place.z), out failure);
+                if (pattern == null) return SourceFailed(failure);
+                material = OwnMaterial(tackPart.sharedMaterial);
+                logger?.Info("Saddle cut from the installed Horse's tack: " + pattern.TriangleCount + " triangles, " + textures.Count + " textures.");
+                return true;
+            }
+            catch (Exception exception) { return SourceFailed(exception.GetType().Name + ": " + exception.Message); }
+        }
+
+        private bool SourceFailed(string reason)
+        {
+            sourceFailed = true; pattern = null;
+            logger?.Warning("No saddles this session: " + reason + ". Bear and Boar riders keep the bareback seat.");
+            return false;
+        }
+
+        // A skinned part as its stored bones hold it, in the model's root space.
+        private static TackSourceMesh Read(SkinnedMeshRenderer part, Transform root, out Matrix4x4[] skin, out string failure)
+        {
+            skin = null; failure = null;
+            var mesh = part.sharedMesh;
+            if (mesh == null || !mesh.isReadable) { failure = part.name + " cannot be read"; return null; }
+            var vertices = mesh.vertices; var weights = mesh.boneWeights; var bindposes = mesh.bindposes; var bones = part.bones;
+            if (weights.Length != vertices.Length || bindposes.Length != bones.Length || bones.Any(bone => bone == null) ||
+                weights.Any(w => w.boneIndex0 >= bones.Length || w.boneIndex1 >= bones.Length || w.boneIndex2 >= bones.Length || w.boneIndex3 >= bones.Length))
+            { failure = part.name + " has incomplete bones or weights"; return null; }
+            var toRoot = root.worldToLocalMatrix;
+            skin = new Matrix4x4[bones.Length];
+            for (var b = 0; b < bones.Length; b++) skin[b] = toRoot * bones[b].localToWorldMatrix * bindposes[b];
+            var result = new TackSourceMesh { Positions = new float[vertices.Length * 3], Triangles = mesh.triangles, BoneIndices = new int[vertices.Length * 4], BoneWeights = new float[vertices.Length * 4] };
+            for (var i = 0; i < vertices.Length; i++)
+            {
+                var w = weights[i];
+                var p = RidingDogTackService.Blend(skin, w.boneIndex0, w.weight0, w.boneIndex1, w.weight1, w.boneIndex2, w.weight2, w.boneIndex3, w.weight3).MultiplyPoint3x4(vertices[i]);
+                result.Positions[i * 3] = p.x; result.Positions[i * 3 + 1] = p.y; result.Positions[i * 3 + 2] = p.z;
+                result.BoneIndices[i * 4] = w.boneIndex0; result.BoneIndices[i * 4 + 1] = w.boneIndex1; result.BoneIndices[i * 4 + 2] = w.boneIndex2; result.BoneIndices[i * 4 + 3] = w.boneIndex3;
+                result.BoneWeights[i * 4] = w.weight0; result.BoneWeights[i * 4 + 1] = w.weight1; result.BoneWeights[i * 4 + 2] = w.weight2; result.BoneWeights[i * 4 + 3] = w.weight3;
+            }
+            return result;
+        }
+
+        // The tack's own material and shader, with its textures copied inside the graphics card: they need not be readable, and they stay
+        // when the game unloads the Horse's bundle.
+        private Material OwnMaterial(Material tack)
+        {
+            var own = new Material(tack) { name = ObjectName };
+            foreach (var property in own.GetTexturePropertyNames())
+            {
+                var texture = own.GetTexture(property) as Texture2D;
+                if (texture == null) continue;
+                var linear = property != "_MainTex";
+                var copy = new Texture2D(texture.width, texture.height, texture.format, texture.mipmapCount > 1, linear)
+                    { name = ObjectName + property, wrapMode = texture.wrapMode, filterMode = texture.filterMode, anisoLevel = texture.anisoLevel };
+                Graphics.CopyTexture(texture, copy);
+                own.SetTexture(property, copy);
+                textures.Add(copy);
+            }
+            return own;
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            foreach (var item in live.Where(item => item != null).ToList()) Remove(item);
+            live.Clear();
+            foreach (var fit in fits.Values) if (fit.Mesh != null) Object.Destroy(fit.Mesh);
+            fits.Clear();
+            if (material != null) Object.Destroy(material);
+            foreach (var texture in textures) if (texture != null) Object.Destroy(texture);
+            textures.Clear();
+            if (ReferenceEquals(Current, this)) { Current = null; MountedRiderPoseAdapter.SaddleWorn = null; }
+        }
+
+        private sealed class WornSaddle { internal Mesh Mesh; internal TackMeshData Data; }
+    }
+
+    // Marks the one saddle object of a view; Unity destroys it with the view.
+    internal sealed class MountSaddleBinding : MonoBehaviour
+    {
+        internal string UnitId { get; private set; }
+        internal UnitEntityView View { get; private set; }
+        internal SkinnedMeshRenderer Renderer { get; private set; }
+        internal string Key { get; private set; }
+        internal float WorldScale { get; private set; }
+        internal TackMeshData Data { get; private set; }
+
+        internal void Bind(string unitId, UnitEntityView view, SkinnedMeshRenderer renderer, string key, float worldScale, TackMeshData data)
+        { UnitId = unitId; View = view; Renderer = renderer; Key = key; WorldScale = worldScale; Data = data; }
+    }
+}

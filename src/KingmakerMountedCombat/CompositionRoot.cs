@@ -47,6 +47,7 @@ namespace KingmakerMountedCombat
         private readonly MountedExplorationObserver explorationObserver;
         private readonly CompanionNameService companionNames;
         private readonly RidingDogTackService ridingDogTack;
+        private readonly MountSaddleService mountSaddles;
         private readonly RemovalPreparationShortcut removalShortcut;
         private bool disposed;
         // An update failure whose destructive cleanup was deferred because an
@@ -64,6 +65,7 @@ namespace KingmakerMountedCombat
                 var blueprintText = horseCompanion;
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);
+                mountSaddles = new MountSaddleService(logger);
                 world = new MountedWorldService(logger, settings);
                 relationship = world.Primary.Relationship;
                 combat = world.Primary.Combat;
@@ -170,6 +172,7 @@ namespace KingmakerMountedCombat
                 try { mountedShield?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { pairPresentation?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { riderFalls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { mountSaddles?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { ridingDogTack?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { companionNames?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { world?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
@@ -444,6 +447,7 @@ namespace KingmakerMountedCombat
             mountedCombatDefense.Update();
             riderFalls.Update();
             companionNames.Update();
+            mountSaddles.Update();
             runtimeAutomation?.ObserveStartupPreHostEnd();
             runtimeAutomation?.Update(deltaTime);
             if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
@@ -527,6 +531,7 @@ namespace KingmakerMountedCombat
             mountedShield.Dispose();
             pairPresentation.Dispose();
             riderFalls.Dispose();
+            mountSaddles.Dispose();
             ridingDogTack.Dispose();
             companionNames.Dispose();
             nativeControls.Dispose();

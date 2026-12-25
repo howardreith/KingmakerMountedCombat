@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Tests
+{
+    // The saddle cut from a horse's tack and laid on another back, on synthetic bodies, and the rider's legs in it. How it looks on the
+    // installed models is native and visual evidence (docs/MOUNT-SADDLES.md).
+    internal static class SaddleFitTests
+    {
+        internal static void Register(TestRunner runner)
+        {
+            runner.Run("a saddle keeps seat, flaps, bags and bedroll of the horse's tack and leaves reins, girth, bridle and stirrups", Cut);
+            runner.Run("a saddle laid on a wider back lies outside its coat, stands at its lift and is rigid on the seat's bone", Fits);
+            runner.Run("a saddle is refused on bodies it cannot read, never half built", Refuses);
+            runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
+            runner.Run("a rider in a saddle spreads its legs far less than the same rider bareback", LessSpread);
+        }
+
+        // A barrel along z, its top at the origin's height: half width follows a circle.
+        private static TackSourceMesh Barrel(float radius, float top)
+        {
+            var p = new List<float>(); var t = new List<int>(); const int around = 24, along = 25;
+            for (var r = 0; r < along; r++) for (var c = 0; c < around; c++)
+            {
+                var angle = 2.0 * Math.PI * c / around;
+                p.Add((float)(radius * Math.Sin(angle))); p.Add((float)(top - radius + radius * Math.Cos(angle))); p.Add(-1.2f + 0.1f * r);
+            }
+            for (var r = 0; r + 1 < along; r++) for (var c = 0; c < around; c++)
+            {
+                int a = r * around + c, b = r * around + (c + 1) % around; t.AddRange(new[] { a, b, a + around, b, b + around, a + around });
+            }
+            var count = p.Count / 3;
+            return new TackSourceMesh { Positions = p.ToArray(), Triangles = t.ToArray(), BoneIndices = Enumerable.Range(0, count * 4).Select(i => i % 4 == 0 ? 2 : 0).ToArray(),
+                BoneWeights = Enumerable.Range(0, count * 4).Select(i => i % 4 == 0 ? 1f : 0f).ToArray() };
+        }
+
+        // Sheets: a saddle with reins and girth in one piece, one pack behind it, and a loose piece at the head.
+        private static SaddleSourceMesh Tack(float top)
+        {
+            var p = new List<float>(); var uv = new List<float>(); var t = new List<int>();
+            Action<int, int, Func<float, float, float[]>> sheet = (rows, columns, at) =>
+            {
+                var first = p.Count / 3;
+                for (var r = 0; r <= rows; r++) for (var c = 0; c <= columns; c++) { p.AddRange(at((float)r / rows, (float)c / columns)); uv.Add((float)r / rows); uv.Add((float)c / columns); }
+                for (var r = 0; r < rows; r++) for (var c = 0; c < columns; c++) { var a = first + r * (columns + 1) + c; t.AddRange(new[] { a, a + columns + 1, a + 1, a + 1, a + columns + 1, a + columns + 2 }); }
+            };
+            // Draped from flank to flank; it runs on to z 0.9, which is the reins, and down to 0.7 below the top, which is the girth.
+            sheet(26, 12, (r, c) => { var side = 2f * c - 1f; return new[] { side * 0.34f, top + 0.05f - 0.75f * side * side, -0.4f + 1.3f * r }; });
+            sheet(10, 6, (r, c) => new[] { -0.2f + 0.4f * c, top + 0.1f, -0.38f + 0.2f * r });
+            sheet(8, 8, (r, c) => new[] { -0.1f + 0.2f * c, top + 0.3f, 1.2f + 0.2f * r });
+            return new SaddleSourceMesh { Positions = p.ToArray(), Uvs = uv.ToArray(), Triangles = t.ToArray() };
+        }
+
+        private static readonly PoseVector3 HorseSeat = new PoseVector3(0f, 1.8f, 0.2f);
+        private static SaddlePattern Pattern()
+        {
+            string failure;
+            var body = Barrel(0.3f, 1.75f); var tack = Tack(1.75f);
+            for (var i = 2; i < tack.Positions.Length; i += 3) tack.Positions[i] += 0.2f;
+            var pattern = SaddlePattern.Cut(body, tack, HorseSeat, out failure);
+            TestRunner.True(pattern != null && failure == null, "The pattern was refused: " + failure);
+            return pattern;
+        }
+
+        private static void Cut()
+        {
+            var pattern = Pattern(); var all = Tack(1.75f).Triangles.Length / 3;
+            TestRunner.True(pattern.TriangleCount > 200 && pattern.TriangleCount < all - 128 - 150, "The cut kept " + pattern.TriangleCount + " of " + all + " triangles.");
+            string failure;
+            var fit = pattern.Fit(Barrel(0.3f, 1.75f), HorseSeat, 1, 1f, 0f, out failure);
+            for (var i = 0; i < fit.PadVertexEnd; i++)
+                TestRunner.True(fit.Positions[i * 3 + 2] - HorseSeat.Z < 0.4f && fit.Positions[i * 3 + 1] - HorseSeat.Y > -0.45f, "Reins, girth or bridle came along.");
+        }
+
+        private static void Fits()
+        {
+            var pattern = Pattern(); var seat = new PoseVector3(0.02f, 1.2f, -0.7f); string failure;
+            foreach (var radius in new[] { 0.35f, 0.5f, 0.8f }) foreach (var scale in new[] { 0.36f, 0.55f, 0.9f })
+            {
+                var body = Barrel(radius, 1.2f); for (var i = 0; i < body.Positions.Length; i += 3) body.Positions[i] += 0.02f;
+                var lift = 0.3f * scale; var fit = pattern.Fit(body, seat, 1, scale, lift, out failure);
+                TestRunner.True(fit != null, "The saddle was refused: " + failure);
+                TestRunner.Equal(fit.VertexCount * 4, fit.BoneWeights.Length, "Weights are incomplete.");
+                TestRunner.True(Math.Abs(fit.SeatTopAtSeat - 1.2f - lift) < 0.0001f, "The seat is not at its lift.");
+                var following = 0;
+                for (var i = 0; i < fit.VertexCount; i++)
+                {
+                    var sum = 0f; for (var w = 0; w < 4; w++) { sum += fit.BoneWeights[i * 4 + w]; TestRunner.True(fit.BoneWeights[i * 4 + w] >= 0f, "A weight is negative."); }
+                    TestRunner.True(Math.Abs(sum - 1f) < 0.0001f, "Weights do not sum to one."); TestRunner.Equal(1, fit.BoneIndices[i * 4], "The seat's bone is not first.");
+                    float x = fit.Positions[i * 3] - seat.X, depth = seat.Y - fit.Positions[i * 3 + 1];
+                    if (depth <= 0.02f) TestRunner.True(fit.BoneWeights[i * 4] == 1f, "The seat bends.");
+                    if (fit.BoneWeights[i * 4] < 1f) following++;
+                    // The twenty-four sided barrel lies up to a hundredth inside its circle.
+                    if (i < fit.PadVertexEnd && depth > 0.03f && depth < radius)
+                        TestRunner.True(Math.Abs(x) >= Math.Sqrt(radius * radius - (radius - depth) * (radius - depth)) - 0.10f * radius, "Leather lies in the coat at depth " + depth + ".");
+                }
+                foreach (var value in fit.Positions.Concat(fit.Normals).Concat(fit.Uvs)) TestRunner.True(!float.IsNaN(value) && !float.IsInfinity(value), "A value is not finite.");
+                TestRunner.True(fit.SeatVertexEnd == fit.VertexCount && fit.PadVertexEnd < fit.VertexCount, "The pad is missing.");
+                var again = pattern.Fit(body, seat, 1, scale, lift, out failure);
+                TestRunner.True(fit.Positions.SequenceEqual(again.Positions), "Two fits of one animal differ.");
+            }
+        }
+
+        private static void Refuses()
+        {
+            string failure; var pattern = Pattern(); var body = Barrel(0.4f, 1.2f);
+            TestRunner.True(SaddlePattern.Cut(null, Tack(1.75f), HorseSeat, out failure) == null && failure != null, "No horse was accepted.");
+            TestRunner.True(SaddlePattern.Cut(body, new SaddleSourceMesh { Positions = body.Positions, Triangles = body.Triangles }, HorseSeat, out failure) == null && failure != null, "Tack without a texture was accepted.");
+            TestRunner.True(SaddlePattern.Cut(body, new SaddleSourceMesh { Positions = body.Positions, Triangles = body.Triangles, Uvs = new float[body.Positions.Length / 3 * 2] }, HorseSeat, out failure) == null && failure != null, "Another model was accepted as tack.");
+            TestRunner.True(pattern.Fit(null, HorseSeat, 0, 1f, 0f, out failure) == null && failure != null, "No animal was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, -1, 1f, 0f, out failure) == null && failure != null, "A missing bone was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, 0, float.NaN, 0f, out failure) == null && failure != null, "A size that is no number was accepted.");
+            TestRunner.True(pattern.Fit(body, HorseSeat, 0, 1f, float.NaN, out failure) == null && failure != null, "A lift that is no number was accepted.");
+            body.Positions[4] = float.PositiveInfinity;
+            TestRunner.True(pattern.Fit(body, HorseSeat, 0, 1f, 0f, out failure) == null && failure != null, "An endless body was accepted.");
+        }
+
+        // Thigh, shin and hip width in metres (measured rigs): human, elf, dwarf, Halfling, Gnome.
+        private static readonly float[][] Rigs = { new[] { 0.43f, 0.41f, 0.236f }, new[] { 0.47f, 0.45f, 0.20f }, new[] { 0.26f, 0.24f, 0.275f }, new[] { 0.18f, 0.17f, 0.117f }, new[] { 0.24f, 0.225f, 0.14f } };
+        private static readonly PoseVector3 Right = new PoseVector3(1f, 0f, 0f), Up = new PoseVector3(0f, 1f, 0f), Ahead = new PoseVector3(0f, 0f, 1f);
+
+        private static void Legs()
+        {
+            foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++) foreach (var scale in new[] { 1f, 1f / 0.66f, 1f / 0.4356f })
+            {
+                var small = rig > 2; float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale; var top = new PoseVector3(0.01f, 1.2f, -0.3f);
+                var hips = SaddleSeat.HipCentre(top, Up, SaddleSeat.WorldScale(small) / scale, thigh);
+                TestRunner.True(Math.Abs((hips.Y - top.Y) * scale - 0.3f * SaddleSeat.WorldScale(small) - 0.3f * Rigs[rig][0]) < 0.0001f, "The seat's height changed with the animal's size.");
+                PoseVector3 knee, foot, otherKnee, otherFoot;
+                SaddleSeat.Leg(back, top, Right, Up, Ahead, new PoseVector3(hips.X + half, hips.Y, hips.Z), thigh, shin, out knee, out foot);
+                SaddleSeat.Leg(back, top, Right, Up, Ahead, new PoseVector3(hips.X - half, hips.Y, hips.Z), thigh, shin, out otherKnee, out otherFoot);
+                var hip = new PoseVector3(hips.X + half, hips.Y, hips.Z);
+                TestRunner.True(Math.Abs((knee - hip).Magnitude - thigh) < 0.001f * thigh && Math.Abs((foot - knee).Magnitude - shin) < 0.001f * shin, "A limb changed its length.");
+                TestRunner.True(knee.Z - hip.Z > 0.6f * thigh && knee.Y < hip.Y && foot.Y < knee.Y, "The knee is not forward or the foot not below it.");
+                var depth = top.Y - foot.Y;
+                TestRunner.True(depth < 0f || foot.X - top.X >= back.HalfWidthAt(depth), "A foot lies in the coat: rig " + rig + " scale " + scale + ".");
+                TestRunner.True(Math.Abs(foot.X - top.X + (otherFoot.X - top.X)) < 0.0001f && Math.Abs(foot.Y - otherFoot.Y) < 0.0001f && Math.Abs(knee.Z - otherKnee.Z) < 0.0001f, "The legs are not mirror images.");
+            }
+        }
+
+        private static void LessSpread()
+        {
+            // The angle between the two lines from hip joint to foot, seen from ahead, for every pair the size rule allows. The owner's pictures of
+            // 25 December show the bareback one: 105 degrees for a human on a Large Bear, 119 for a Halfling on a Medium Boar.
+            foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++) foreach (var scale in new[] { 1f, 1f / 0.66f })
+            {
+                var small = rig > 2; if (!small && scale == 1f) continue;
+                float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale; var top = new PoseVector3(0f, 1.2f, 0f);
+                var bare = BarebackSeatSolver.HipCentre(back, top, thigh);
+                var before = Spread(new PoseVector3(half, bare.Y, bare.Z), BarebackSeatSolver.FootTarget(back, top, new PoseVector3(half, bare.Y, bare.Z), 1f, thigh + shin, 2f * half));
+                var hips = SaddleSeat.HipCentre(top, Up, SaddleSeat.WorldScale(small) / scale, thigh); var hip = new PoseVector3(half, hips.Y, hips.Z); PoseVector3 knee, foot;
+                SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, thigh, shin, out knee, out foot);
+                var after = Spread(hip, foot);
+                TestRunner.True(after < 82.0 && after < before - 15.0, "Rig " + rig + " at scale " + scale + " spreads " + after + " degrees, bareback " + before + ".");
+            }
+        }
+
+        private static double Spread(PoseVector3 hip, PoseVector3 foot) { return 2.0 * Math.Atan2(foot.X - hip.X, hip.Y - foot.Y) * 180.0 / Math.PI; }
+    }
+}

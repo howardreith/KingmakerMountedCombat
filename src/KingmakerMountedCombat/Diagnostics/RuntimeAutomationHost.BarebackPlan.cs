@@ -180,7 +180,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var root = mount.View.transform;
             var points = new List<Vector3>(); var triangles = new List<int>();
             foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false)
-                .Where(value => value.sharedMesh != null && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
+                .Where(value => value.sharedMesh != null && !MountSaddleService.IsSaddle(value) && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
                 .OrderByDescending(value => value.sharedMesh.vertexCount).Take(2))
             {
                 var mesh = new Mesh();
@@ -305,6 +305,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["level"] = mount.Descriptor.Progression.CharacterLevel, ["hp"] = mount.HPLeft,
                 ["species"] = SupportedMountedProfiles.Resolve(mount)?.DisplayName, ["pairProfile"] = profile?.Id,
                 ["pairRefusal"] = SupportedMountedProfiles.DescribeRefusal(rider, mount) };
+            if (MountSaddleService.WearsSaddles(mount))
+            {
+                var saddle = MountSaddleService.On(mount.View);
+                // Drawn: the view's own renderer list holds it, so fog and fading treat it as part of the animal.
+                row["companion"]["saddle"] = new JObject { ["worn"] = saddle != null, ["worldSize"] = saddle?.WorldScale, ["key"] = saddle?.Key, ["vertices"] = saddle?.Renderer.sharedMesh?.vertexCount,
+                    ["drawnWithAnimal"] = saddle != null && mount.View.Renderers != null && mount.View.Renderers.Contains(saddle.Renderer), ["enabled"] = saddle?.Renderer.enabled,
+                    ["material"] = saddle?.Renderer.sharedMaterial?.shader?.name, ["texture"] = saddle?.Renderer.sharedMaterial?.mainTexture?.width };
+            }
+            if (RidingDogTackService.IsRidingDog(mount))
+            {
+                var tack = RidingDogTackService.Bindings(mount.View).FirstOrDefault();
+                row["companion"]["tack"] = new JObject { ["worn"] = tack != null, ["horseSaddle"] = tack?.WearsHorseSaddle, ["vertices"] = tack?.Renderer?.sharedMesh?.vertexCount, ["drawnWithAnimal"] = tack?.AdoptedByView };
+            }
             var mounted = PlanMounted(rider);
             row["mounted"] = mounted;
             if (!mounted) return row;
@@ -317,6 +330,7 @@ namespace KingmakerMountedCombat.Diagnostics
             row["poseProfile"] = pair.Relationship.Runtime.PoseProfileId;
             row["footClamps"] = pair.Relationship.Runtime.PoseFootTargetClampCount;
             row["maximumApplyMicroseconds"] = Math.Round(pair.Relationship.Runtime.PoseMaximumApplyMicroseconds, 1);
+            row["saddleSize"] = rider.View.GetComponent<MountedRiderPoseAdapter>()?.SaddleSize;
             row["riderEntityFromMount"] = PlanVector(mount.View.transform.InverseTransformPoint(rider.Position));
             row["riderEntityDistance"] = Math.Round((PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude, 4);
             var surface = PlanMountSurface(mount, rider);
@@ -501,7 +515,12 @@ namespace KingmakerMountedCombat.Diagnostics
             result["seat"] = rows;
             foreach (var rider in units.Where(unit => unit.Descriptor.Pet != null || PlanMounted(unit)).Where(unit => PlanMountOf(unit) == null || ReferenceEquals(relationship.World.Registry.FindActive(unit).Rider, unit)))
             {
+                // The saddle service looks at its animals twice a second. A step right after a change of size gives it one second, no more, and says so.
+                var due = rider.Descriptor.Pet; var asked = Time.unscaledTime;
+                while (MountSaddleService.WearsSaddles(due) && due.View != null && MountSaddleService.IsLargeEnough(due) != (MountSaddleService.On(due.View) != null) && Time.unscaledTime - asked < 1f) yield return null;
+                var saddleWait = Time.unscaledTime - asked;
                 var row = PlanSeatRow(rider, label.EndsWith("-rig", StringComparison.Ordinal));
+                row["saddleWaitSeconds"] = Math.Round(saddleWait, 3);
                 rows.Add(row);
                 // A label ending in "-quick" keeps four renders: both sides whole, both sides close.
                 var quick = label.EndsWith("-quick", StringComparison.Ordinal);

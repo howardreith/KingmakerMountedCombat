@@ -27,6 +27,13 @@ function Test-BarebackRule($Row, [string]$Step, [string]$Species, [string]$PetUn
         if ($Row.mountControl.visible -ne $true) { throw "$Step lost the control." }
         if ($legal -ne ($null -ne $Row.companion.pairProfile)) { throw "$Step profile and rule disagree." }
     }
+    # Owner's order of 25 December: an animal its owner could ride wears a saddle, any other does not. Evidence from before the saddle has no such field.
+    $saddle = $Row.companion.PSObject.Properties['saddle']
+    if ($null -ne $saddle) {
+        $due = $mount -gt $script:BarebackSizes[$RiderOwnSize]
+        if ([bool]$saddle.Value.worn -ne $due) { throw "$Step saddle is wrong: worn $($saddle.Value.worn) on a $($Row.companion.size) companion of a $RiderOwnSize rider." }
+        if ($due -and ($saddle.Value.drawnWithAnimal -ne $true -or $saddle.Value.enabled -ne $true -or [int]$saddle.Value.vertices -lt 500 -or -not $saddle.Value.texture)) { throw "$Step saddle is not drawn with its animal." }
+    }
     return [pscustomobject]@{ rider = $rider; mount = $mount; legal = $legal }
 }
 # A refusal by size alone: the sizes and the rule, never ownership, the body or a polymorph.
@@ -49,7 +56,13 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     # lies up to 0.08 x tan(tilt) above the seat's own place. Only that side is excused, never a seat above the coat.
     $low = 0.06 + 0.08 * [Math]::Tan([Math]::Min(60, [double]$s.backTiltDegrees) * [Math]::PI / 180)
     if ([double]$s.declaredTopMinusSurface -gt 0.06 -or [double]$s.declaredTopMinusSurface -lt -$low) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live coat." }
-    if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.25) { throw "$Step hips are $($s.hipsAboveSurface) above the coat." }
+    # In a saddle they stand higher by its lift: 0.30 of its size, and 0.30 of a thigh over its seat (Domain SaddleSeat).
+    $size = $Row.PSObject.Properties['saddleSize']; $least = -0.03; $most = 0.25
+    if ($null -ne $size) {
+        if ([double]$size.Value -le 0 -or [Math]::Abs([double]$size.Value - [double]$Row.companion.saddle.worldSize) -gt 0.001) { throw "$Step rider does not sit in the saddle its companion wears." }
+        $over = (0.30 * [double]$size.Value + 0.30 * [double]$Row.rig.thigh) / [double]$s.mountWorldScale.y; $least = $over - 0.10; $most = $over + 0.06
+    }
+    if ([double]$s.hipsAboveSurface -lt $least -or [double]$s.hipsAboveSurface -gt $most) { throw "$Step hips are $($s.hipsAboveSurface) above the coat, not between $least and $most." }
     # Both legs straddle: one foot on each side, a bent knee, and no joint or limb middle under the live skin (0.03 is the
     # coat's own depth: light contact with fur).
     if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step legs are on one side." }

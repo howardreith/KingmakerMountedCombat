@@ -139,6 +139,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             MountedPlayerActionTests.Register(runner);
             SmallProfilePolicyTests.Register(runner);
             CompanionNamesAndTackTests.Register(runner);
+            SaddleFitTests.Register(runner);
             StockMammothFixtureSelectionTests.Register(runner);
             MountedPresentationReadinessTests.Register(runner);
             MountedCombatDomainTests.Register(runner);
