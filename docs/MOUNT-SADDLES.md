@@ -110,6 +110,8 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 | 51863339212 `bearboar-boar-rigs`, `803ffcba` | The same on the Boar | **PASS** |
 | 51864344573 `bearboar-bear-grown`, `803ffcba` | A Halfling carried through the Bear's growth, and mounted again | **PASS** |
 | 51864808964 `bearboar-bear-fight`, `803ffcba` | The Bear's attack on foot, then a dwarf's ordinary mounted attack | **FAIL (checks)**, game PASS: a boot 12.2 cm deep in one claw swing (limit 10, bareback 9.5), and a damage "without an attack" |
+| 51865293922 `bearboar-boar-charge`, `803ffcba` | A dwarf's mounted charge on the Boar | **PASS**; a boot 9.6 cm deep at the impact |
+| 51866201288 `bearboar-bear-fight`, `bddf762a` | The Bear fight again | **FAIL (checks)**, game PASS: a boot 11.7 cm deep in one moment of the attack |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
   with the Boar's size and was there on foot. The humans and the Gnome sit well: no point of leg or boot in the coat.
@@ -120,8 +122,10 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
   saddle. The reader now asks for the hips' exact place on the drawn saddle, in all three directions and within 1 cm (every recorded seat is within 0.2 cm); the old
   upper bound, about 6 cm above the calculated height, is dropped only on backs steeper than 20 degrees. Read again, 51861901465 is accepted and the five passed
   runs above it from `904315ff` on stay accepted; copies with the hips raised by 2 cm are refused, all of them. The recorded verdicts stand as they are.
-- **The boot in the claw swing** was the toes, far forward under upright shins, in the Bear's rising shoulders. Short riders now draw their feet back. (The commit `013a00cf` holds a first try
-  that failed a unit test, a Gnome's spread of 90 degrees; the one after it is right.) Not yet run.
+- **The boot in the attack** was the toes. The first explanation, toes too far forward in the Bear's rising shoulders, was only a small part: with the feet drawn back
+  (`bddf762a`) they still lay 11.7 cm deep. The feet kept the turn the game's animations give them, and those are made for a standing body: in a sword stroke the heel
+  lifts and the toes point down. In the saddle a boot now keeps its sole along the back and points ahead or up to 35 degrees outward. (The commit `013a00cf` holds a
+  first try that failed a unit test, a Gnome's spread of 90 degrees.)
 - **The damage without an attack** was the Bear's own Rend, on foot, the first any run has met: both claws hit. The reader now admits exactly that, one delivery under
   the second hitting claw of one full attack, and refuses six falsified copies of it.
 

@@ -16,6 +16,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a saddle lies along the back it is given, not along the model's own axes", Turned);
             runner.Run("a saddle is refused on bodies it cannot read, never half built", Refuses);
             runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
+            runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider in a saddle spreads its legs far less than the same rider bareback", LessSpread);
         }
@@ -161,6 +162,25 @@ namespace KingmakerMountedCombat.Tests
                 var depth = top.Y - foot.Y + back.SoleDropFraction * 2f * half + (rig < 2 ? 0f : back == MountedRiderPoseProfiles.BoarBack ? 0.20f : 0.05f) * Math.Max(0f, foot.Z - top.Z + 0.6f * shin);
                 TestRunner.True(depth < 0f || foot.X - top.X >= back.HalfWidthAt(depth), "A boot lies in the coat: rig " + rig + " scale " + scale + ".");
                 TestRunner.True(Math.Abs(foot.X - top.X + (otherFoot.X - top.X)) < 0.0001f && Math.Abs(foot.Y - otherFoot.Y) < 0.0001f && Math.Abs(knee.Z - otherKnee.Z) < 0.0001f, "The legs are not mirror images.");
+            }
+        }
+
+        private static void FlatBoots()
+        {
+            double sin = Math.Sin(31.0 * Math.PI / 180.0);
+            foreach (var side in new[] { 1f, -1f }) foreach (var tilt in new[] { 0.0, 35.0 })
+            {
+                PoseVector3 right, up, ahead; var t = tilt * Math.PI / 180.0; BarebackSeatSolver.BackFrame(new PoseVector3(0f, (float)Math.Cos(t), (float)-Math.Sin(t)), Ahead, out right, out up, out ahead);
+                // Standing flat, on tiptoe in a sword stroke, toes in the air, turned in, turned far out, straight down, backward.
+                foreach (var toes in new[] { ahead - up * 0.6f, ahead * 0.3f - up, ahead + up * 0.5f, ahead - right * (side * 0.8f), ahead * 0.2f + right * side, up * -1f, ahead * -1f })
+                {
+                    var along = SaddleSeat.ToesAlong(toes, right, up, ahead, side); var outward = Math.Atan2(PoseVector3.Dot(along, right) * side, PoseVector3.Dot(along, ahead)) * 180.0 / Math.PI;
+                    TestRunner.True(Math.Abs(along.Magnitude - 1f) < 0.0001f && Math.Abs(PoseVector3.Dot(along, up) + sin) < 0.0001, "A sole does not lie along the back.");
+                    TestRunner.True(outward > -0.01 && outward < 35.01, "A boot points " + outward + " degrees outward.");
+                }
+                // A boot that already lies flat and points a little outward is left as it is.
+                var flat = ahead * (float)(Math.Cos(31.0 * Math.PI / 180.0) * Math.Cos(0.3)) + right * (float)(side * Math.Cos(31.0 * Math.PI / 180.0) * Math.Sin(0.3)) - up * (float)sin;
+                TestRunner.True((SaddleSeat.ToesAlong(flat, right, up, ahead, side) - flat).Magnitude < 0.0001f, "A flat boot was turned.");
             }
         }
 

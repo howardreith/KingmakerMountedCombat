@@ -687,6 +687,13 @@ namespace KingmakerMountedCombat.Integration
             var desiredLowerDirection = desiredTarget - binding.LowerLeg.position;
             binding.LowerLeg.rotation = Quaternion.FromToRotation(currentLowerDirection, desiredLowerDirection) * binding.LowerLeg.rotation;
             binding.Foot.rotation = evaluatedFootRotation * Quaternion.Euler(ToUnity(legProfile.FootEulerOffset));
+            if (seatedBack != null && seatedBack == bareback && saddleSize > 0f && binding.Toe != null)
+            {
+                var toes = binding.Toe.position - binding.Foot.position;
+                var side = PoseVector3.Dot(ToPose(saddleMountRoot.InverseTransformPoint(root)) - barebackTop, barebackRight) >= 0f ? 1f : -1f;
+                var along = SaddleSeat.ToesAlong(ToPose(saddleMountRoot.InverseTransformDirection(toes)), barebackRight, barebackUp, barebackForward, side);
+                binding.Foot.rotation = Quaternion.FromToRotation(toes, saddleMountRoot.TransformDirection(ToUnity(along))) * binding.Foot.rotation;
+            }
 
             var footResidual = Vector3.Distance(binding.Foot.position, desiredTarget);
             var kneeResidual = Vector3.Distance(binding.LowerLeg.position, desiredJoint);
@@ -800,7 +807,9 @@ namespace KingmakerMountedCombat.Integration
             var thigh = FindUniqueTransform(searchRoot, leg.ThighBoneName);
             var lowerLeg = FindUniqueTransform(searchRoot, leg.LowerLegBoneName);
             var foot = FindUniqueTransform(searchRoot, leg.FootBoneName);
-            var binding = new LegBinding(thigh, lowerLeg, foot);
+            var toeName = leg.FootBoneName.Replace("foot", "toe");
+            var toe = foot == null || toeName == leg.FootBoneName ? null : FindUniqueTransform(foot, toeName);
+            var binding = new LegBinding(thigh, lowerLeg, foot, toe);
             return binding.IsHierarchyValid(exactPelvis) ? binding : null;
         }
 
@@ -861,11 +870,12 @@ namespace KingmakerMountedCombat.Integration
 
         private sealed class LegBinding
         {
-            public LegBinding(Transform thigh, Transform lowerLeg, Transform foot)
+            public LegBinding(Transform thigh, Transform lowerLeg, Transform foot, Transform toe)
             {
                 Thigh = thigh;
                 LowerLeg = lowerLeg;
                 Foot = foot;
+                Toe = toe;
             }
 
             public Transform Thigh { get; }
@@ -873,6 +883,9 @@ namespace KingmakerMountedCombat.Integration
             public Transform LowerLeg { get; }
 
             public Transform Foot { get; }
+
+            // The toe joint, only read. A body without one keeps its foot as the animation turns it.
+            public Transform Toe { get; }
 
             public bool IsHierarchyValid(Transform exactPelvis)
             {

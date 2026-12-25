@@ -367,7 +367,7 @@ namespace KingmakerMountedCombat.Domain
         public const float RidingDogScale = 0.50f, RidingDogLiftPerScale = 0.05f;
         public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f),
             RidingDogUp = new PoseVector3(-0.0855f, -0.9963f, 0f), RidingDogForward = new PoseVector3(-0.9963f, 0.0855f, 0f);
-        private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f;
+        private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f, SoleFlat = 31f, WidestToes = 35f;
         // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
         // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
         // its legs beside the back, the second lifts its knees until it stands on the coat with its shins at most so far out, and draws its feet back:
@@ -428,6 +428,20 @@ namespace KingmakerMountedCombat.Domain
             }
             knee = backTop + right * kx + up * ky + forward * kz;
             foot = backTop + right * fx + up * fy + forward * fz;
+        }
+
+        // Where a boot points in the saddle: its own heading, never inward and at most so far outward, its sole along the back. The game's animations are made for
+        // a standing body: in a sword stroke the heel lifts, and the toes went 12 cm into the Bear. On every playable body of the game the line from the
+        // ankle to the toe joint drops by 30 to 32 degrees when the foot stands flat. All directions are in one frame; the result has length one.
+        public static PoseVector3 ToesAlong(PoseVector3 toes, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side)
+        {
+            if (!toes.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f) throw new ArgumentException("A boot needs a finite direction, a finite back frame and a side.");
+            float outward = PoseVector3.Dot(toes, right) * side, ahead = PoseVector3.Dot(toes, forward);
+            var heading = Math.Atan2(outward, ahead) / Degrees;
+            // Behind the leg there is no nearest side to speak of; a boot that points there is set straight.
+            if (outward * outward + ahead * ahead < 1e-8f || Math.Abs(heading) > 120.0) heading = 0.0;
+            var turned = (float)Math.Max(0.0, Math.Min(WidestToes, heading));
+            return right * (side * Sin(turned) * Cos(SoleFlat)) + forward * (Cos(turned) * Cos(SoleFlat)) - up * Sin(SoleFlat);
         }
 
         private static bool Clear(BarebackSeatProfile back, float x, float y, float side, float clearance) =>
