@@ -1,9 +1,10 @@
 # Four reviewed disposable attempts, and the Bear and Boar plans' base-game attempts (cav08-plan-bearboar-*: the stock
-# companions at their own sizes, without a mod that changes them; their cav07 attempts use the full profile instead).
+# companions at their own sizes, without a mod that changes them; their cav07 attempts use the full profile instead). The two
+# dwarf seat plans are split the same way: cav08-plan-dwarf-* with Mounted Combat alone, cav07-plan-dwarf-* with the machine's own mods.
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
-        $Id -cmatch '^cav08-plan-bearboar-(bear|boar)(-[a-z]+)?-0[1-4]$'
+        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
 }
 function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
     # A Bear and Boar cold run of a base-game save run keeps that run's minimal profile.
