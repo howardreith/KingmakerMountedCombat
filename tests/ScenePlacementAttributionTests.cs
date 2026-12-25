@@ -23,6 +23,7 @@ namespace KingmakerMountedCombat.Tests
         {
             runner.Run("known issues C02: the attribution decision takes only a scene operation's write of the rider without its mount; the unattributed rule is the unchanged distance rule", PolicyDecisions);
             runner.Run("known issues C02 (hold production; native write and poll represented): out of combat, an attributed rider placement at 0.5 m, 2 m, 3 m and 6 m keeps its endpoint; without attribution only the 6 m placement did", AttributedPlacementsKeepTheirEndpoint);
+            runner.Run("whole-party placement (hold production; native position-then-view order represented): a scene that places rider and mount keeps the rider seated; a rider placed alone, or beside a moving mount, is still handed off", WholePartyPlacement);
             runner.Run("known issues C02 (hold production): in combat the handoff is refused once, the rider returns to the saddle once and nothing oscillates afterwards", RefusedHandOffSettlesOnce);
             runner.Run("known issues C02 (hold production): ordinary small movement, a mount-only placement, a placement of both, one outside a scene and an unrelated unit never hand the rider off", NoAttributionControls);
             runner.Run("C02 review R2 (hold production): two rider placements before the poll hand off once, at the final endpoint and orientation; the reviewed first-wins hold went back to the first", TwoPlacementsBeforePoll);
@@ -93,6 +94,67 @@ namespace KingmakerMountedCombat.Tests
             scene.Frames(60, true);
             TestRunner.True(scene.HandOffs == 0 && scene.AtSaddle && scene.Refusals == 1, "A refused handoff did not end once, at the saddle.");
             TestRunner.True(scene.Hold.ObservedCount == 1 && scene.SaddleCorrections == 1, "The rider oscillated between the placement and the saddle.");
+        }
+
+        // The native frame around a scene's placement: entity positions are written at once; the rider's synchronizer samples
+        // in the UnitMoveController prefix, then the tick moves a standing unit's view to its position, then LateUpdate samples.
+        private sealed class PlacedParty
+        {
+            public readonly MountedScenePlacementHold Hold = new MountedScenePlacementHold();
+            public float RiderX, MountX, MountViewX, WrittenX;
+            public bool MountMoving, IgnoreMount;
+            private bool written;
+            private int frame;
+
+            public void Sample()
+            {
+                var placed = !IgnoreMount && MountedSceneContinuityPolicy.MountPlacementPending(MountMoving, Math.Abs(MountX - MountViewX));
+                if (Hold.Sample(frame, true, RiderX, 0, 0, 0, MountViewX, 0, written, WrittenX, 0, placed)) return;
+                RiderX = WrittenX = MountViewX; written = true;
+            }
+
+            public void Frame()
+            {
+                frame++;
+                Sample();
+                if (MountMoving) MountX = MountViewX; else MountViewX = MountX;
+                Sample();
+            }
+        }
+
+        private static void WholePartyPlacement()
+        {
+            // The owner's First World log of 2026-12-25: about 25 m, rider and mount 3.1 or 3.6 m apart. Near targets are no exception.
+            foreach (var apart in new[] { 0f, 1f, 3.1f, 3.6f })
+                foreach (var afterMoveTick in new[] { false, true })
+                {
+                    var party = new PlacedParty();
+                    party.Frame();
+                    party.RiderX = 25f; party.MountX = 25f + apart;
+                    if (afterMoveTick) party.Sample();
+                    for (var i = 0; i < 40; i++) party.Frame();
+                    TestRunner.True(!party.Hold.Pending && party.Hold.ObservedCount == 0 && party.Hold.PairKeptCount == 1 && party.RiderX == party.MountX,
+                        "The scene's placement of the whole party was taken for the rider's alone (" + apart + " m apart).");
+                    // The rule is not sticky: a later placement of the rider alone is held.
+                    party.RiderX += 6f;
+                    party.Frame();
+                    TestRunner.True(party.Hold.Pending, "A later placement of the rider alone was swallowed.");
+                }
+            // A short placement: the mount 1.5 m, the rider 5 m. One log line for each placement.
+            var near = new PlacedParty();
+            near.Frame(); near.RiderX = 5f; near.MountX = 1.5f;
+            for (var i = 0; i < 40; i++) near.Frame();
+            TestRunner.True(!near.Hold.Pending && near.RiderX == 1.5f && near.Hold.TakePairKept() && !near.Hold.TakePairKept(), "A short placement of the pair parted it.");
+            TestRunner.True(!MountedSceneContinuityPolicy.MountPlacementPending(false, 0.9f), "Synchronization lag was taken for a placement of the mount.");
+            var before = new PlacedParty { IgnoreMount = true };
+            before.Frame(); before.RiderX = 25f; before.MountX = 28.6f; before.Frame();
+            TestRunner.True(before.Hold.Pending, "The model does not reproduce the reported dismount without the mount's own placement.");
+            var alone = new PlacedParty();
+            alone.Frame(); alone.RiderX = 25f; alone.Frame();
+            TestRunner.True(alone.Hold.Pending && alone.Hold.X == 25f, "A rider placed alone is no longer handed off.");
+            var moving = new PlacedParty { MountMoving = true };
+            moving.Frame(); moving.RiderX = 25f; moving.MountX = 25f; moving.Frame();
+            TestRunner.True(moving.Hold.Pending, "A moving mount's lost placement was taken for a placement of the pair.");
         }
 
         private static void NoAttributionControls()
@@ -787,7 +849,7 @@ namespace KingmakerMountedCombat.Tests
             // RiderMovementAgent's sample: the production hold decides; when it lets go, the rider is written to the saddle.
             public void SynchronizerSample(bool sceneActive)
             {
-                if (Hold.Sample(frame, sceneActive, Rider.X, 0, Rider.Z, Rider.O, Mount.X, Mount.Z, hasLastWrite, lastX, lastZ)) return;
+                if (Hold.Sample(frame, sceneActive, Rider.X, 0, Rider.Z, Rider.O, Mount.X, Mount.Z, hasLastWrite, lastX, lastZ, false)) return;
                 if (!AtSaddle) SaddleCorrections++;
                 Rider.X = Mount.X; Rider.Z = Mount.Z;
                 hasLastWrite = true; lastX = Rider.X; lastZ = Rider.Z;

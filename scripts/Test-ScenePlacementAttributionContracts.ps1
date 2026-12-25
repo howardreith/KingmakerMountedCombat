@@ -829,7 +829,7 @@ public static class KmcScenePlacementProbe
                 var nearKept=(bool)refresh.Invoke(h,new object[]{4,true,7f,0f,0f,5f,0f,0f}) && (float)get("X")==6f;
                 var farTaken=(bool)refresh.Invoke(h,new object[]{5,true,0f,0f,7f,5f,0f,0f}) && (float)get("Z")==7f && (float)get("X")==0f;
                 release.Invoke(h,null);
-                var correctsOnce=!(bool)sample.Invoke(h,new object[]{6,true,9f,0f,9f,0f,0f,0f,true,9f,9f}) && !(bool)get("Pending");
+                var correctsOnce=!(bool)sample.Invoke(h,new object[]{6,true,9f,0f,9f,0f,0f,0f,true,9f,9f,false}) && !(bool)get("Pending");
                 return latest && cleared && nearKept && farTaken && correctsOnce;
             });
         Check("PRODUCT-EXECUTED the compiled decisions: only a scene operation's write of the rider without its mount is attributed; the unattributed rule still needs more than 3 m from both the saddle and the last write, during a scene",
@@ -840,6 +840,29 @@ public static class KmcScenePlacementProbe
                 Func<bool,bool,float,float,bool> h=(s,l,d,x)=>(bool)holds.Invoke(null,new object[]{s,l,d,x});
                 return a(true,true,true,false) && !a(true,true,true,true) && !a(true,true,false,true) && !a(true,false,true,false) && !a(false,true,true,false) &&
                     h(true,true,3.5f,3.5f) && !h(true,true,3f,3.5f) && !h(true,true,3.5f,2f) && !h(false,true,6f,6f) && !h(true,false,6f,6f);
+            });
+
+        Check("NATIVE-IL (whole-party placement) UnitEntityData's Position setter moves no view; UnitMoveController.Tick moves a standing unit's view to its position; AreaEnterPoint's placement stops the unit and writes Position",
+            ()=>{
+                var unit=native.GetType("Kingmaker.EntitySystem.Entities.UnitEntityData",true);
+                var setter=Body(unit.GetProperty("Position").GetSetMethod(true));
+                var tick=Body(native.GetType("Kingmaker.Controllers.Units.UnitMoveController",true).GetMethod("Tick",Any));
+                MethodInfo place=null;
+                foreach(var m in native.GetType("Kingmaker.View.AreaEnterPoint",true).GetMethods(BindingFlags.Static|BindingFlags.NonPublic))
+                    if(m.Name=="PositionCharacter" && m.GetParameters()[2].ParameterType.Name=="Quaternion") place=m;
+                var placing=Body(place);
+                return Find(setter,null,"get_View").Count==0 && Find(setter,"Transform","set_position").Count==0 &&
+                    Find(tick,"Transform","set_position").Count>=1 && Find(tick,null,"get_IsReallyMoving").Count>=1 &&
+                    Find(placing,null,"StopMoving").Count==1 && Find(placing,"UnitEntityData","set_Position").Count==1 && Find(placing,"Transform","set_position").Count==0;
+            });
+        Check("PRODUCT-IL and PRODUCT-EXECUTED (whole-party placement) the rider's synchronizer compares the mount's own position with its view, and the compiled hold keeps the rider when the mount was placed too and holds it when it was not",
+            ()=>{
+                var agent=Body(product.GetType("KingmakerMountedCombat.Integration.RiderMovementAgent",true).GetMethod("HoldForScenePlacement",Any));
+                var holdType=product.GetType("KingmakerMountedCombat.Domain.MountedScenePlacementHold",true);
+                var sample=holdType.GetMethod("Sample");
+                Func<bool,bool> held=placed=>(bool)sample.Invoke(Activator.CreateInstance(holdType),new object[]{6,true,25f,0f,0f,0f,0f,0f,true,0f,0f,placed});
+                return Find(agent,"MountedSceneContinuityPolicy","MountPlacementPending").Count==1 && Find(agent,null,"get_IsReallyMoving").Count==1 &&
+                    Find(agent,"UnitEntityData","get_Position").Count==1 && held(false) && !held(true);
             });
 
         Console.WriteLine("SCENE PLACEMENT CONTRACT PASS="+passes+" FAIL="+failures+"; installed-assembly and compiled-product contracts, not native gameplay evidence");

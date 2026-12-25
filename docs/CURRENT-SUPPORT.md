@@ -79,8 +79,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - Area entrances: the mount receives the party's entrance order and carries its rider ([0.2.5](RELEASE-NOTES-0.2.5.md)).
 - Same-area doors (for example Ratnook Hill): the rider steps down and remounts on the other side, with no action
   cost ([0.2.4](RELEASE-NOTES-0.2.4.md)).
-- **Since [0.2.28](RELEASE-NOTES-0.2.28.md) (offline-tested, not played):** the First World's fog, which reloads the area in place, no
-  longer dismounts the pair ([details](FIRST-WORLD-MECHANICS-RELOAD.md)). Such a reload during a fight still does.
+- **Since [0.2.28](RELEASE-NOTES-0.2.28.md) (played by the owner):** after the First World's fog the pair is mounted again by itself. It still
+  comes apart for a moment; the [correction](FIRST-WORLD-MECHANICS-RELOAD.md) is not released. Such a reload during a fight dismounts for good.
 - World map: pairs travel across it and remount on arrival in the next area ([0.2.3](RELEASE-NOTES-0.2.3.md)).
   Capital and similar areas dismount companion pairs on arrival.
 - **Since 0.2.14 (offline-tested, not played):**

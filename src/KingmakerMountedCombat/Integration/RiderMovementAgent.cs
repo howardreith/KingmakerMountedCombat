@@ -456,6 +456,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal long ScenePlacementSupersededCount => sceneHold.SupersededCount;
 
+        internal bool TakeScenePairKept() => sceneHold.TakePairKept();
+
         // Known issues C02: the hold a native scene placement operation's attribution acts on
         // (MountedScenePlacementAttributionCore: a rider placement or turn is held, a later one supersedes it, a whole-pair
         // placement clears it). Only while this synchronizer is configured for its mounting.
@@ -494,8 +496,12 @@ namespace KingmakerMountedCombat.Integration
             var sceneActive = game != null && MountedSceneContinuityPolicy.SceneActive(game.CutsceneLock,
                 game.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog), game.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene));
             var written = lastWrittenEntityPosition ?? Vector3.zero;
+            // Whole-party placement repair: the mount's own position is ahead of its view until the native move tick.
+            var agent = MountMover;
+            var gap = mount.Position - mount.View.transform.position;
+            var mountPlaced = MountedSceneContinuityPolicy.MountPlacementPending(agent != null && agent.IsReallyMoving, new Vector2(gap.x, gap.z).magnitude);
             return sceneHold.Sample(Time.frameCount, sceneActive, entityPosition.x, entityPosition.y, entityPosition.z, Unit.EntityData.Orientation,
-                expectedPosition.x, expectedPosition.z, lastWrittenEntityPosition.HasValue, written.x, written.z);
+                expectedPosition.x, expectedPosition.z, lastWrittenEntityPosition.HasValue, written.x, written.z, mountPlaced);
         }
 
         private void ResetVelocity()

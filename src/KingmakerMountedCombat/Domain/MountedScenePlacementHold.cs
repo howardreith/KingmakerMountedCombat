@@ -55,6 +55,17 @@ namespace KingmakerMountedCombat.Domain
         public long AttributedCount { get; private set; }
         public long SupersededCount { get; private set; }
         public long ClearedCount { get; private set; }
+        // Whole-party placement repair: far rider writes left on the saddle because the mount was placed with the rider.
+        public long PairKeptCount { get; private set; }
+        private long pairKeptTaken;
+
+        // True once after such a write, for one log line.
+        public bool TakePairKept()
+        {
+            if (pairKeptTaken == PairKeptCount) return false;
+            pairKeptTaken = PairKeptCount;
+            return true;
+        }
 
         public void Reset()
         {
@@ -122,8 +133,10 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // One synchronizer sample. True holds (the synchronizer writes nothing); false lets it write the rider to the saddle.
+        // mountPlacementPending: MountedSceneContinuityPolicy.MountPlacementPending, the mount was placed as well.
         public bool Sample(int frame, bool sceneActive, float riderX, float riderY, float riderZ, float riderOrientation,
-            float saddleX, float saddleZ, bool hasLastWrite, float lastWriteX, float lastWriteZ)
+            float saddleX, float saddleZ, bool hasLastWrite, float lastWriteX, float lastWriteZ,
+            bool mountPlacementPending)
         {
             var fromSaddle = Horizontal(riderX - saddleX, riderZ - saddleZ);
             if (pending)
@@ -142,6 +155,11 @@ namespace KingmakerMountedCombat.Domain
             }
             var fromLastWrite = hasLastWrite ? Horizontal(riderX - lastWriteX, riderZ - lastWriteZ) : 0f;
             if (!MountedSceneContinuityPolicy.HoldsUnattributedPlacement(sceneActive, hasLastWrite, fromSaddle, fromLastWrite)) return false;
+            if (mountPlacementPending)
+            {
+                PairKeptCount++;
+                return false;
+            }
             ObservedCount++;
             Hold(riderX, riderY, riderZ, riderOrientation, frame);
             return true;

@@ -1,6 +1,8 @@
 # First World fog: mounted riders and the in-place area reload (2026-12-25)
 
-**Status: corrected in code and proven offline. Not run in the game.** From #136, released in 0.2.28 by owner order.
+**Status: 0.2.28 repaired only half of this. The owner played it on 25 December and the rider still came off and mounted again.** The
+second half is [below](#the-second-half-the-scene-places-the-party): corrected in code, not released, not run in the game.
+The first half is from #136, released in 0.2.28 by owner order.
 Branch `codex/kmc-first-world-reload`, from main `cbe93ba5` (0.2.27).
 
 ## Report
@@ -59,12 +61,37 @@ How it works:
   apart and only recorded.
 - An encounter keeps the dismount because native ends and rebuilds the turn-based encounter around the reload; that path is unproven
   for a mounted pair.
-- A scene that places or orders the rider itself still hands that pair to the scene, by the existing cutscene rules, and the pair is
+- A scene that places or orders the rider alone still hands that pair to the scene, by the existing cutscene rules, and the pair is
   seated again afterwards. Only then can the rider be on foot when control returns.
 - `CavalierChallengeMark`, `CavalierGloriousChain` and `CavalierOpportunity` also listen to the unload event and still treat the
   reload as leaving the area. They hold state only in a fight, where the pair is dismounted anyway, so they are unchanged.
 
+## The second half: the scene places the party
+
+The owner's log of 0.2.28 (`Log.txt`, 2,316,419 bytes, SHA-256 `86fdf2aa...5eefb`, kept local) has five mounted reloads, all
+`outcome=KeepAttached`: that half works in the game. After the scene's reload each of its four mounted passes then logs
+`state=Unmounted, trigger=EventSuspension`, `handed to native scene staging at scene placement of the rider`, a walk of the mount to
+the rider, and `Retained mounted pair restored ... regroups=1`. The distance is always 3.1 m one way and 3.6 m the other, so the scene
+puts rider and mount on fixed places. No line names one of the placement operations KMC watches as placing the rider alone.
+
+**Cause.** `UnitEntityData.Position` moves no view. A standing unit's view follows in the next `UnitMoveController.Tick` (`06009183`).
+KMC's synchronizer samples before that, saw the rider about 25 m from a saddle that had not moved yet, and took it for a placement of
+the rider alone (the 3 m rule). It never looked at the mount's own position. Any scene that moves the whole party more than 3 m does
+this. Which native operation the fog scene uses is not in the log; `CommandTeleportParty` and `AreaEnterPoint.PositionCharacters`
+both write positions this way.
+
+**Repair.** If the standing mount's own position is 1 m or more from its view (the gap native itself treats as a teleport), the scene
+placed the mount too: the pair stays together and the rider follows the saddle. The rider then stands where the scene put the mount.
+A rider placed alone, or beside a mount that is still moving, is handed to the scene as before. Each such placement logs
+`Scene placed the whole pair; the rider stays seated`.
+
 ## Checks
+
+Second half: component tests 1728/1728 on DATA, including the native order of position, sample and view, and the reported dismount
+reproduced without the new check. Candidate: pending.
+
+First half:
+
 
 Component tests `first world reload: ...` (7) drive the real scope, policy and coordinator through the native callback orders; the
 Unity-side wiring itself needs the game. `Test-PersistenceContracts.ps1` proves the native facts above from the installed IL and
@@ -80,7 +107,8 @@ only after `OnAreaDidLoad`, and the product's guard for that repeat removed. The
 
 ## Limits
 
-- Not run in the game.
+- The first half is confirmed by the owner's log; the second is not run in the game.
+- A scene that places the rider more than 3 m away and the mount less than 1 m still parts them for the scene.
 - A reload during an encounter still dismounts the pair for good.
 
 ## Owner's check in the game
@@ -93,5 +121,5 @@ only after `OnAreaDidLoad`, and the product's guard for that repeat removed. The
 6. Save and load after a pass, and check that the party still takes orders.
 
 Each reload writes one line: `Mounted area mechanics reload N: outcome=KeepAttached; pairs=...`. If the rider is on foot after a pass,
-send the log. A line `handed to native scene staging` means the scene itself moved the rider; then `Retained mounted pair restored`
+send the log. A line `Scene placed the whole pair` is the expected one. `handed to native scene staging` means KMC took the rider for moved alone; then `Retained mounted pair restored`
 should follow, and its `regroups=` value says whether the mount had to walk to the rider.
