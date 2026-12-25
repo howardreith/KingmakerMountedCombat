@@ -53,6 +53,15 @@
     Refuse $gpackets 'charge-unconfirmed confirmation' 'a failed threat that confirms' {
         param($p) (At $p 'charge-unconfirmed' 'roll').confirmed = $true
     }
+    # Laptop run 51689084891: a natural 1 that reaches the armor class with its bonuses. Call of the Wild never confirms it and always confirms a natural 20.
+    $wild = 'CallOfTheWild.RuleAttackRoll_OnTrigger::Transpiler'
+    $reach = { param($p, $step, $margin, $by) $r = At $p $step 'roll'; $r.confirmBonus = [int]$r.confirmAC - [int]$r.bonus - [int]$r.confirmRoll + $margin; if ($null -ne $by) { $r | Add-Member rewriters @($by) -Force } }
+    foreach ($case in @('charge-unconfirmed',0,$wild),@('charge-unconfirmed',-1,'Other.Patch::Transpiler'),@('charge-confirmed',-1,$wild),@('charge-confirmed',0,'Other.Patch::Transpiler')) {
+        $why = Read-Sample $gpackets { param($p) & $reach $p @case }; Check ($null -eq $why) ("Q05 $($case[0]) by $($case[1]) under '$($case[2])'" + $(if ($why) { " -- $why" }))
+    }
+    foreach ($case in @('charge-unconfirmed',0,'Other.Patch::Transpiler'),@('charge-unconfirmed',0,$null),@('charge-confirmed',-1,'Other.Patch::Transpiler'),@('charge-confirmed',-1,$null)) {
+        Refuse $gpackets 'confirmation' "$($case[0]) by $($case[1]) under '$($case[2])'" { param($p) & $reach $p @case }
+    }
     Refuse $gpackets 'charge-unconfirmed deals damage nothing prepared' 'a bonus die before confirmation' {
         param($p)
         $extra = @((At $p 'charge-confirmed' 'calc').chunks | Where-Object { !$_.weapon -and !$_.precision -and $_.type -ceq 'Physical' })[0]

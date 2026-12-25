@@ -321,6 +321,21 @@ namespace KingmakerMountedCombat.Diagnostics
             row["negated"] = record.Negated;
         }
 
+        // Another mod can rewrite how the native attack roll decides, such as whether a critical hit is confirmed. The names of every transpiler on
+        // it, from the game's own patch list; the reader knows which rule each of them stands for.
+        private string[] rollRewriters;
+        private string[] RollRewriters()
+        {
+            if (rollRewriters != null) return rollRewriters;
+            try
+            {
+                rollRewriters = harmony.GetPatchInfo(typeof(RuleAttackRoll).GetMethod(nameof(RuleAttackRoll.OnTrigger)))?.Transpilers
+                    .Select(patch => patch.patch.DeclaringType?.FullName + "::" + patch.patch.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray() ?? new string[0];
+            }
+            catch (NullReferenceException) { rollRewriters = new string[0]; } // never patched at all
+            return rollRewriters;
+        }
+
         // The installed Harmony 1 adapter throws for a method that was never patched.
         private bool Patched(MethodInfo method)
         {
@@ -845,6 +860,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["sneakDice"] = roll.Initiator.Stats.SneakAttack.ModifiedValue;
                     row["confirmBonus"] = roll.CriticalConfirmationBonus;
                     row["autoConfirm"] = roll.AutoCriticalConfirmation;
+                    if (roll.IsCriticalRoll) row["rewriters"] = new JArray(RollRewriters());
                     row["confirmAC"] = roll.TargetCriticalAC;
                     row["immuneCritical"] = roll.ImmuneToCriticalHit;
                     row["fortification"] = new JArray(roll.FortificationChance, roll.FortificationRoll);

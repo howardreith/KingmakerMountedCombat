@@ -193,6 +193,8 @@ A lane distance counts from the arena's start, over its checked 11 m; a mounted 
 
 In turn-based combat an order given without the pointer follows the path preview the game holds for the unit whose turn it is, and the preview can lead to the real mouse cursor. An attack or cast on foot that must walk therefore gets a path of its own from the game's search to its target; `result.approach` records it and what the preview held. No complete path within reach fails the run. The stock charge is excepted. This was added after `marks-l12-11` (private build 54c9807b) failed at `second-fresh`: 2.9 m from his target, the cavalier on foot walked about 11.5 m away from it, almost straight, and had spent both move actions. The preview fits that walk, but the cause is not proven: the run recorded neither path nor cursor.
 
+Call of the Wild rewrites the native attack roll by the tabletop rule: a rolled natural 1 never confirms a critical hit and a natural 20 always does. Each threat's row therefore names every transpiler on that roll (`rewriters`), and the reader applies that rule only where Call of the Wild's is among them. Without it the native sum decides, so `capstone-gpackets`, whose natural 1 reaches the armor class with its bonuses, needs Call of the Wild.
+
 ## Three real-time controls for Sprint 08
 
 Each plan runs on the mod-present foundation horse Manual. The manifest reserves

@@ -342,6 +342,10 @@ function Assert-KmcPlanRoll($Run, $Event) {
             # A native automatic confirmation shows a 20 that nobody rolled.
             if ((Get-KmcPlanField $Event 'autoConfirm')) { if ($Event.threat) { Assert-KmcPlanEqual (Get-KmcPlanDie $Event.confirmRoll) 20 "$what automatic confirmation" } }
             $confirmed = $Event.threat -and ((Get-KmcPlanField $Event 'autoConfirm') -or (Get-KmcPlanDie $Event.confirmRoll) + [int]$Event.bonus + [int]$Event.confirmBonus -ge [int]$Event.confirmAC)
+            # Call of the Wild rewrites the native decision by the tabletop rule: a rolled natural 1 never confirms and a natural 20 always does.
+            # The engine records which methods rewrite the native roll; without that record the native sum alone decides.
+            $natural = @(Get-KmcPlanField $Event 'rewriters') -ccontains 'CallOfTheWild.RuleAttackRoll_OnTrigger::Transpiler'
+            if ($natural -and $Event.threat -and !(Get-KmcPlanField $Event 'autoConfirm') -and (Get-KmcPlanDie $Event.confirmRoll) -in 1,20) { $confirmed = (Get-KmcPlanDie $Event.confirmRoll) -eq 20 }
             if ([int]$Event.fortification[0] -eq 0) { Assert-KmcPlanEqual $Event.confirmed ([bool]$confirmed) "$what confirmation" }
         }
         'save' {
