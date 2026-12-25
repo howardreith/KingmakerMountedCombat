@@ -13,8 +13,9 @@ function Get-Deepest([string]$Key, [string[]]$Rows, [string[]]$Watched) {
     }
     return $most
 }
-# Both hands are watched over many frames of the same length: one frame says little, because the animal breathes (the same right-handed
-# human's boot was read 0 to 0.049 m deep in the Mammoth at rest). A ride and an attack are sampled in other places of each stride: 2 cm there.
+# Both hands are watched for the same time, and long: twenty seconds standing, and eight more after each strike. The animal's idle has rare
+# deep moments: over eight seconds the same right-handed human's boot read 0.130 m in one run and 0.106 in the next (51810963076, 51822069482),
+# and one strike took 2.6 s where the others took 7.6. A ride and an attack are sampled in other places of each stride: 2 cm there.
 function Assert-NoDeeper([string]$Race, $Mine, $Theirs, [double]$Margin, [string]$When) {
     foreach ($part in 'shin','boot') { if ($Mine[$part] -gt $Theirs[$part] + $Margin) { throw "$Race left-handed $When has its $part $($Mine[$part]) m deep, right-handed $($Theirs[$part]) m." } }
 }
@@ -42,7 +43,7 @@ foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' -and [
         if ($rides) {
             $still = Get-BarebackSeat $Run "still-$key"; Assert-ShortLegPair $still "still-$key"; Assert-Astride $still $Species "still-$key"
             $w = (Get-KmcPlanRow $Run "still-$key").result.sinceLast
-            if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt 30 -or $w.meshFrames -lt 30 -or $w.moving -ne 0) { throw "still-$key was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault) $($w.meshFault)" }
+            if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt 80 -or $w.meshFrames -lt 80 -or $w.moving -ne 0) { throw "still-$key was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault) $($w.meshFault)" }
             if ($left) { Assert-NoDeeper $race (Get-Deepest $key @($step.id, "still-$key") @("still-$key")) (Get-Deepest "$race-right" @("seat-$race-right", "still-$race-right") @("still-$race-right")) 0.01 'at rest' }
         }
         [void](Get-BarebackShots $Run $step.id 4)
@@ -50,7 +51,7 @@ foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' -and [
     }
     if (-not $rides) { continue }
     Case "$race $hand-handed through a ride and an attack" {
-        foreach ($part in @('rode', 8, 5), @('fought', 5, 0)) {
+        foreach ($part in @('rode', 8, 5), @('fought', 40, 0)) {
             $id = "$($part[0])-$key"; $row = Get-BarebackSeat $Run $id; Assert-ShortLegPair $row $id; Assert-Astride $row $Species $id
             $w = (Get-KmcPlanRow $Run $id).result.sinceLast
             if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt $part[1] -or $w.moving -lt $part[2] -or $w.meshFrames -lt 1) { throw "$id was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault) $($w.meshFault)" }

@@ -65,8 +65,10 @@ One allowance, on the Horse only and only along the animal. That seat settles on
 the same right-handed human settled anywhere between 1.4 and 2.5 cm behind the Chest in the stored runs. The difference both riders report
 is taken out before the 1 cm limit; with it the two may lie at most 2 cm apart there. Sideways the stored runs differ by 0.3 mm.
 
-Boots and shins are compared over eight seconds of standing (1 cm) and over a ride and an attack (2 cm), because one frame says little: the
-same right-handed human's boot read 0 to 4.9 cm deep in the breathing Mammoth.
+Boots and shins are compared as the deepest moment of a watch: twenty seconds of standing (1 cm), and a ride, a strike and eight seconds after it
+(2 cm). The animals' idle has rare deep moments. At first the watch was eight seconds and ended with the strike. That passed once and
+failed once on the same seats (51810963076, 51822069482): the same right-handed human's boot read 13.0 cm in one and 10.6 cm in the other, and the
+right-handed elf's strike was watched for 2.6 s, the left-handed one's for 7.6. The watch was made longer and equal; both limits stayed.
 
 ## Review
 
