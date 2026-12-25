@@ -332,7 +332,7 @@ lies about 18 degrees below level (it was 26), a human's about 37 (42), a Halfli
 
 ### Runs on OLD LAPTOP (24 December, from 22:52 UTC)
 
-Unity Mod Manager 0.33.3, base game, through `kmtest`; the laptop's own result says `pass` only when the game, the reader and
+Unity Mod Manager 0.33.3, base game (the `saddle-legs` runs with the laptop's whole mod folder), through `kmtest`; the laptop's own result says `pass` only when the game, the reader and
 the restoration all pass. Evidence: `C:\Users\howar\AppData\Local\kmtest\results\<job>` on DATA, the whole of it on the laptop.
 
 | Run | Commit | Job | Verdict | What it showed |
