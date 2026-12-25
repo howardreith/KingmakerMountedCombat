@@ -30,57 +30,63 @@ way to raise the event without a full load, and none of a full load's lines are 
 
 ## Change
 
-- An observing prefix and postfix on `06000CD4` mark the synchronous extent of the native call (`MountedMechanicsReloadScope`,
-  valid only in its own frame). An unload raised inside it is a reload; any other unload is handled as before.
+The pair stays attached through the reload. An earlier version of this branch (`38dcc1ba`) suspended the pair and seated it again
+afterwards; the owner's review of 25 December asked why it detaches at all, and nothing native requires it:
+
+- The party is not moved and keeps its views. The coroutine (`0600BF68`) replaces neither native root (`DynamicRoot`,
+  `CrossSceneRoot`), and the only dynamic views it destroys belong to no game state. The rider's anchor is a child of the mount's view.
+- `UnitEntityView.OnAreaBeginUnloading` destroys only the view of a finally dead unit outside the player's faction.
+  `AddPet.OnAreaDidLoad` re-reads the existing pet.
+- KMC's per-frame code reads the UI scene only through access that allows for its absence, and the pair already stays attached
+  through Cutscene mode.
+
+How it works:
+
+- An observing prefix and postfix on `06000CD4` mark the synchronous extent of the native call (`MountedMechanicsReloadScope`, valid
+  only in its own frame). An unload raised inside it is a reload; any other unload is handled as before. A fault in either is logged
+  and never stops the native reload.
 - `MountedMechanicsReloadPolicy` then decides:
 
-| Situation at the reload | Result |
-|---|---|
-| Mounted pairs, no combat, nothing else owns them | Suspended into the existing retained custody, kind `ScriptedEvent` |
-| Nothing mounted, custody already held (a second reload, a staged pair) | Custody is kept |
-| A scene placed the rider in the same tick, before KMC's poll saw it | That pair is handed to the scene first, so the placement stands |
-| An unfinished door or area transfer owns the pairs | The transfer keeps them |
-| Combat, a save in progress, unsettled participation, or a failed suspension | Hard cleanup, as before |
+| Situation at the reload | Outcome in the log | Result |
+|---|---|---|
+| Mounted pairs, no encounter | `KeepAttached` | They stay attached; only the portrait badge and tracker hover of the exchanged UI scene are released |
+| Nothing mounted | `NothingMounted` | Nothing is done; custody held for a pair a scene set down is kept |
+| An unfinished door or area transfer owns the pairs | `LeaveToTransfer` | The transfer keeps them |
+| An encounter, or KMC's services off | `HardCleanup` | Dismounted for good, as before |
 
-- Restoration is the existing retained-intent restore. It waits until the loader is idle and Default play has held for the settle
-  time, so following scenes (Nyrissa_Trial, Nyrissa_Curse) are waited out. It uses no Mount action, preparation, refund or turn.
-- If camp or world-map custody is still pending for another pair, the pair joins it under those rules (combat then cancels it).
-  Refusing would always dismount it.
-- `RestoreAreaPair` at `OnAreaDidLoad` was rejected: attachment is refused in Cutscene mode, and a refused arrival locks the party's
-  commands and saving.
-- The suspension sets the rider down beside the mount, which can be farther than the 2 m allowed after scene staging. The two
-  positions are recorded, so a pair nobody moved is seated at once. If a scene moves either one, the staging rules apply: the mount
-  walks to the rider, at most 30 m.
+- Native `CombatController` switches itself off at the unload event. With turn-based mode on, it switches on again at `OnAreaDidLoad`,
+  which KMC would take for a change of mode and cancel the pair's work, a scene's order on the mount included. That repeat is told
+  apart and only recorded.
+- An encounter keeps the dismount because native ends and rebuilds the turn-based encounter around the reload; that path is unproven
+  for a mounted pair.
+- A scene that places or orders the rider itself still hands that pair to the scene, by the existing cutscene rules, and the pair is
+  seated again afterwards. Only then can the rider be on foot when control returns.
+- `CavalierChallengeMark`, `CavalierGloriousChain` and `CavalierOpportunity` also listen to the unload event and still treat the
+  reload as leaving the area. They hold state only in a fight, where the pair is dismounted anyway, so they are unchanged.
 
 ## Checks
 
-Component tests `first world reload: ...` (9) drive the real scope, policy, coordinator and retained-intent decisions through a
-model of the integration; the Unity-side wiring itself needs the game. `Test-PersistenceContracts.ps1` proves the native facts
-above from the installed IL and the product's own order of calls. `Test-AssemblyContracts.ps1` pins the two tokens.
+Component tests `first world reload: ...` (7) drive the real scope, policy and coordinator through the native callback orders; the
+Unity-side wiring itself needs the game. `Test-PersistenceContracts.ps1` proves the native facts above from the installed IL and
+that the product's reload path detaches and cancels nothing. `Test-AssemblyContracts.ps1` pins the two tokens. The placement-writer
+check in `Test-PostLoadViewReadinessContracts.ps1`, which the earlier version had extended, is again exactly main's.
 
-On DATA, before the gate: component tests 1729/1729, persistence contracts 274/274, assembly contracts (Kingmaker) 850/850. Four
-deliberate defects were each caught: no recorded placement, a second reload dropping custody, a retained reload cleaned up anyway,
-and a skipped scene handoff. An independent review of `7676b680` found the same-tick scene placement; it is corrected here.
-
-The first Candidate gate, on `ee5c9ec1`, failed: a check lists the methods that may record a pair's placement, and this repair adds
-one. The list now names it, and the check also requires that it marks only rows it captured itself.
-
-Candidate on DATA, 25 December 2026: **11/11 on `38dcc1ba`** in 4.87 minutes (offline only). DLL SHA-256
-`fe25c0c26059cd30798cb96b2a3b6b79a077d85ed1068954718167d7fa23dc40`, MVID `97f0e225-140a-471f-bc2d-61d8e2053e1f`. Later commits on
-the branch change documents only. Deferred: the Full tier, packaging and any run in the game.
+The Candidate gate for this version is recorded in the next commit.
 
 ## Limits
 
-- Not run in the game. That needs a disposable copy of a First World save and the owner's agreement.
-- The rider still stands beside the mount during the cutscene; the pair is seated again when control returns.
-- If a scene leaves the two more than 30 m apart, or the mount cannot reach the rider, the pair stays dismounted with a message.
+- Not run in the game.
+- A reload during an encounter still dismounts the pair for good.
 
 ## Owner's check in the game
 
 1. Load "Womb of Lamashtu - 12 Pharast (III) 4711 - 10 59 52", mount, and take the portal into the First World.
-2. Walk through the fog. After the cutscenes the rider should be mounted again without pressing Mount. Walk back through it.
-3. Walk through once with nobody mounted: nobody should be mounted afterwards.
-4. Save and load after a pass, and check that the party still takes orders.
+2. Walk through the fog. The rider should stay in the saddle through the change and the cutscenes. Walk back through it.
+3. After a pass, look at the rider's seat, the mounted badge on the portrait, the action bar and the party selection, and give an order.
+4. Walk through once with nobody mounted: nobody should be mounted afterwards. The log says `outcome=NothingMounted`; that is correct.
+5. If a fight starts as control returns, check that the rider fights mounted.
+6. Save and load after a pass, and check that the party still takes orders.
 
-Log lines to look for: `Mounted area mechanics reload N: outcome=Retained; suspended; pairs=...`, then
-`1 mounted relationship suspended while the area changes; ...`, then the usual remount line. `outcome=HardCleanup` names its reason.
+Each reload writes one line: `Mounted area mechanics reload N: outcome=KeepAttached; pairs=...`. If the rider is on foot after a pass,
+send the log. A line `handed to native scene staging` means the scene itself moved the rider; then `Retained mounted pair restored`
+should follow, and its `regroups=` value says whether the mount had to walk to the rider.

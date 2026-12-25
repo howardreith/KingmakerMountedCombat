@@ -6,26 +6,22 @@ namespace KingmakerMountedCombat.Tests
 {
     // First World fog repair (2026-12-25). The native callback orders of the installed Game.ReloadAreaMechanic (06000CD4)
     // and of the other raiser of OnAreaBeginUnloading (Game.HandleAreaBeginUnloading 06000CC7), driven through the real reload
-    // scope and policy, the real relationship coordinator and the real retained-intent decisions in the order the
-    // integration composes them. The Unity-side wiring needs the game.
+    // scope and policy and the real relationship coordinator in the order the integration composes them. The Unity-side
+    // wiring needs the game.
     internal static class FirstWorldReloadTests
     {
         public static void Register(TestRunner runner)
         {
-            runner.Run("first world reload: the reported fog cutscene suspends the pair and re-seats it once ordinary play settles", ReportedFogPass);
-            runner.Run("first world reload: scenes that follow before control returns hold the pair, never restoring inside Cutscene", FollowingScenesHold);
-            runner.Run("first world reload: a second reload before the first settled keeps one custody and restores once", ConsecutiveReloads);
+            runner.Run("first world reload: the reported fog cutscene keeps the pair attached through the reload and the scenes that follow", ReportedFogPass);
             runner.Run("first world reload: an unload raised outside the reload call (full load, saved world, main menu) keeps its own handling", OtherUnloadsUnchanged);
-            runner.Run("first world reload: a reload in combat or under an owned save keeps the hard cleanup", RefusedSuspensionCleansUp);
+            runner.Run("first world reload: a reload in an encounter or with the services off keeps the hard cleanup", EncounterCleansUp);
             runner.Run("first world reload: an unfinished area transfer keeps its own custody", TransferKeepsCustody);
-            runner.Run("first world reload: the pair is judged from where the suspension left it until a scene moves one of them", SuspensionPlacement);
-            runner.Run("first world reload: a rider a scene placed in the same tick stays there and the pair is handed to the scene", ScenePlacementInTheSameTick);
+            runner.Run("first world reload: with nothing mounted nothing is cleaned up, and custody a scene left waits for the loader", NothingMounted);
+            runner.Run("first world reload: the turn-based setting native repeats around the reload is no change of mode", ModeReannouncement);
             runner.Run("first world reload: a scope whose native call threw is dead in the next frame", ScopeIsFrameBounded);
         }
 
-        private const string Area = "3db9ff1b0e4bc574b9c0aff2b927214e";
-
-        private sealed class CountingRuntime : IMountedPairRuntime
+        private sealed class RecordingRuntime : IMountedPairRuntime
         {
             internal int Attach;
             internal readonly List<CleanupTrigger> Released = new List<CleanupTrigger>();
@@ -35,220 +31,133 @@ namespace KingmakerMountedCombat.Tests
             public void RestoreMovementAuthority(MountedPair pair, CleanupTrigger trigger) { Released.Add(trigger); }
         }
 
-        // One world: what the integration reads (mode, loader, combat, owned boundaries) and the pieces it composes.
         private sealed class World
         {
-            internal readonly CountingRuntime Runtime = new CountingRuntime();
+            internal readonly RecordingRuntime Runtime = new RecordingRuntime();
             internal readonly MountedRelationshipCoordinator Pair;
             internal readonly MountedMechanicsReloadScope Scope = new MountedMechanicsReloadScope();
-            internal string Mode = "Default";
-            internal bool Loading, Combat, SaveOwned, UnfinishedTransfer, Retained, ScenePlacedRider, SuspensionFails;
-            internal string Reason;
-            internal readonly List<string> Order = new List<string>();
-            // Distance between the two after a suspension; Placed is what the product records as pair.Arrival.
-            internal float RiderX, MountX = 0f;
-            internal MountedRetainedArrivalPlacement Placed;
-            internal int Frame = 100, Settled, Suspensions, Restores;
-            internal float Now;
+            internal bool Combat, Disabled, UnfinishedTransfer;
+            internal int Frame = 100, ModeCancellations;
 
             internal World()
             {
                 Pair = new MountedRelationshipCoordinator(Runtime);
-                TestRunner.True(Pair.Mount(Candidate()).Succeeded, "The fixture pair did not mount.");
-                Runtime.Attach = 0;
+                TestRunner.True(Pair.Mount(new MountedPairCandidate("rider-a", "horse-a")
+                {
+                    RiderIsDirectlyControllable = true, MountIsDirectlyControllable = true, RiderIsAliveAndConscious = true, MountIsAliveAndConscious = true,
+                    ExactReciprocalCompanionRelationship = true, RiderSizeOrdinal = 4, MountSizeOrdinal = 5, RiderViewAndStockAgentAvailable = true,
+                    MountViewAndStockAgentAvailable = true, RiderStockAgentEnabled = true, MountStockAgentEnabled = true, RiderAgentOverrideAvailable = true,
+                    MountAgentOverrideAvailable = true, RiderIsExactlyMedium = true, SafeMovementMode = true
+                }).Succeeded, "The fixture pair did not mount.");
             }
-
-            internal MountedPairCandidate Candidate() => new MountedPairCandidate("rider-a", "horse-a")
-            {
-                RiderIsDirectlyControllable = true, MountIsDirectlyControllable = true, RiderIsAliveAndConscious = true, MountIsAliveAndConscious = true,
-                ExactReciprocalCompanionRelationship = true, RiderSizeOrdinal = 4, MountSizeOrdinal = 5, RiderViewAndStockAgentAvailable = true,
-                MountViewAndStockAgentAvailable = true, RiderStockAgentEnabled = true, MountStockAgentEnabled = true, RiderAgentOverrideAvailable = true,
-                MountAgentOverrideAvailable = true, RiderIsExactlyMedium = true, PartyIsInCombat = Combat, RiderIsInCombat = Combat, MountIsInCombat = Combat,
-                SafeMovementMode = MountedGameModePolicy.CanAdmitMountedAction(Mode)
-            };
 
             // MountedLifecycleSubscriber.OnAreaBeginUnloading.
-            internal MountedMechanicsReloadSuspension BeginUnloading()
+            internal MountedMechanicsReloadDisposition BeginUnloading()
             {
-                var outcome = MountedMechanicsReloadPolicy.Run(Scope.IsLive(Frame), UnfinishedTransfer,
-                    () => Pair.State == RelationshipState.Mounted ? 1 : 0, () => Retained,
-                    () => { Order.Add("refusal"); return Combat ? "combat" : SaveOwned ? "save" : null; },
-                    () =>
-                    {
-                        Order.Add("placements");
-                        if (!ScenePlacedRider) return;
-                        // TryHandOffForStaging: suspended, then the scene's placement reapplied; no Arrival is recorded.
-                        Retained = Pair.Dismount(CleanupTrigger.EventSuspension).Succeeded;
-                        RiderX = 9f; Placed = null; Settled = 0;
-                    },
-                    () =>
-                    {
-                        Order.Add("suspend");
-                        if (SuspensionFails) return false;
-                        Suspensions++;
-                        Retained = Pair.Dismount(CleanupTrigger.EventSuspension).Succeeded;
-                        RiderX = MountX + 2.6f; Placed = new MountedRetainedArrivalPlacement(Area, RiderX, 0f, 0f, MountX, 0f, 0f);
-                        Settled = 0;
-                        return Retained;
-                    }, out Reason);
-                if (outcome == MountedMechanicsReloadSuspension.HardCleanup && Pair.State == RelationshipState.Mounted) Pair.Dismount(CleanupTrigger.AreaUnloading);
-                return outcome;
+                var disposition = MountedMechanicsReloadPolicy.Decide(Scope.IsLive(Frame), UnfinishedTransfer,
+                    Pair.State == RelationshipState.Mounted ? 1 : 0, !Disabled, Combat);
+                if (disposition == MountedMechanicsReloadDisposition.KeepAttached) Scope.ObserveKeptAttached();
+                if (disposition == MountedMechanicsReloadDisposition.HardCleanup) Pair.Dismount(CleanupTrigger.AreaUnloading);
+                return disposition;
             }
 
-            // Native Game.ReloadAreaMechanic: the event inside the call, then the queued loading process.
-            internal MountedMechanicsReloadSuspension Reload()
+            // Native Game.ReloadAreaMechanic: the event inside the call; the loading process is queued behind it.
+            internal MountedMechanicsReloadDisposition Reload()
             {
                 Scope.Enter(Frame);
-                var outcome = BeginUnloading();
+                var disposition = BeginUnloading();
                 Scope.Exit();
-                Loading = true;
-                return outcome;
+                return disposition;
             }
 
-            // MountedPersistenceService.Update -> RestoreRetainedIntentCore, one frame.
-            internal void Update()
-            {
-                Frame++; Now += 0.1f;
-                if (!Retained) return;
-                var decision = MountedRetainedIntentPolicy.Decide(MountedRetainedIntentKind.ScriptedEvent, true, Combat, false, Mode,
-                    Mode == "Dialog" || Mode == "Cutscene" || Mode == "Rest", Loading, UnfinishedTransfer || SaveOwned, false);
-                if (decision != MountedRetainedIntentDecision.Restore) { Settled = 0; return; }
-                if (!MountedRetainedIntentPolicy.Settled(++Settled, Settled * 0.1f)) return;
-                var candidate = Candidate();
-                if (MountedRetainedIntentPolicy.DecidePair(true, true, false, false, candidate.ValidateSavedRelationship(), Math.Abs(RiderX - MountX),
-                        MountedRetainedIntentPolicy.MaximumSeparationMetres(MountedRetainedIntentKind.ScriptedEvent), true, false,
-                        arrivalPlacementHeld: MountedRetainedIntentPolicy.StandsAtArrivalPlacement(Placed, Area, true, RiderX, 0f, 0f, MountX, 0f, 0f)) != MountedRetainedPairDecision.Restore) return;
-                TestRunner.True(Pair.RestoreSaved(candidate).Succeeded, "The settled pair was refused by the saved restoration.");
-                Retained = false; Restores++;
-            }
-
-            internal void Run(int frames) { for (var i = 0; i < frames; i++) Update(); }
+            // Native CombatController.OnAreaDidLoad -> CompleteNativeModeObservation.
+            internal void AnnounceMode() { if (!Scope.ReannouncesMode(Frame)) ModeCancellations++; }
         }
 
-        // Log lines 82243-82260: Cutscene starts, the reload raises the unload, OnAreaDidLoad arrives still in Cutscene.
+        // Log lines 82243-82260, 82306 and 82368: the reload and its OnAreaDidLoad in Cutscene, then Nyrissa_Trial and Nyrissa_Curse.
         private static void ReportedFogPass()
         {
-            var world = new World { Mode = "Cutscene" };
-            TestRunner.Equal(RelationshipState.Mounted, world.Pair.State, "The cutscene itself dismounted the pair.");
-            TestRunner.Equal(MountedMechanicsReloadSuspension.Retained, world.Reload(), "The fog's reload was not recognised (the reported permanent dismount).");
-            TestRunner.True(world.Retained && world.Pair.State == RelationshipState.Unmounted, "No custody was kept through the reload.");
-            TestRunner.True(world.Runtime.Released.TrueForAll(t => t == CleanupTrigger.EventSuspension), "The reload tore the pair down as an unloaded area.");
-            world.Run(40);
-            world.Loading = false;
-            // OnAreaDidLoad: a restoration here would be refused outright, which the all-pair arrival latches.
-            TestRunner.True(world.Candidate().ValidateSavedRelationship() != null, "Control: Cutscene mode admits an attachment; the wait is not needed.");
-            world.Run(40);
-            TestRunner.Equal(0, world.Restores, "The pair was re-attached inside the cutscene.");
-            world.Mode = "Default";
-            world.Run(MountedRetainedIntentPolicy.SettleFrames + 1);
-            TestRunner.Equal(1, world.Restores, "The pair was not re-seated once ordinary play settled.");
-            TestRunner.Equal(RelationshipState.Mounted, world.Pair.State, "The restored pair is not mounted.");
-            world.Run(40);
-            TestRunner.True(world.Restores == 1 && world.Runtime.Attach == 1, "The pair was attached more than once.");
-            // The second pass of the same session.
-            world.Mode = "Cutscene";
-            TestRunner.Equal(MountedMechanicsReloadSuspension.Retained, world.Reload(), "The second fog pass was not suspended.");
-            world.Loading = false; world.Mode = "Default";
-            world.Run(MountedRetainedIntentPolicy.SettleFrames + 1);
-            TestRunner.Equal(2, world.Restores, "The second fog pass did not re-seat the pair.");
-        }
-
-        // Nyrissa_Trial (82306) and Nyrissa_Curse (82368) follow the reload; Default shows for a moment in between.
-        private static void FollowingScenesHold()
-        {
-            var world = new World { Mode = "Cutscene" };
-            world.Reload(); world.Run(10); world.Loading = false;
-            foreach (var mode in new[] { "Default", "Cutscene", "Dialog", "Default", "Cutscene" })
-            {
-                world.Mode = mode;
-                world.Run(mode == "Default" ? MountedRetainedIntentPolicy.SettleFrames - 1 : 30);
-                TestRunner.Equal(0, world.Restores, "The pair was restored during " + mode + " between two scenes.");
-            }
-            // A fight that a following scene starts: the custody is kept, never adopted into the encounter.
-            world.Mode = "Default"; world.Combat = true; world.Run(30);
-            TestRunner.True(world.Retained && world.Restores == 0, "The encounter cancelled the custody or adopted the pair.");
-            world.Combat = false; world.Run(MountedRetainedIntentPolicy.SettleFrames + 1);
-            TestRunner.Equal(1, world.Restores, "The pair stayed dismounted after the scenes and the fight.");
-        }
-
-        private static void ConsecutiveReloads()
-        {
             var world = new World();
-            TestRunner.Equal(MountedMechanicsReloadSuspension.Retained, world.Reload(), "The first reload was not suspended.");
-            TestRunner.Equal(MountedMechanicsReloadSuspension.Retained, world.Reload(), "The second reload dropped the custody of the first.");
-            world.Run(20);
-            TestRunner.True(world.Suspensions == 1 && world.Restores == 0, "A queued reload was not waited for, or the pair was captured twice.");
-            world.Loading = false; world.Run(20);
-            TestRunner.Equal(1, world.Restores, "Two reloads did not restore exactly once.");
+            for (var pass = 1; pass <= 2; pass++)
+            {
+                TestRunner.Equal(MountedMechanicsReloadDisposition.KeepAttached, world.Reload(), "The fog's reload detached the pair (the reported dismount).");
+                world.Frame += 40;
+                world.Scope.ObserveAreaDidLoad(world.Frame);
+                world.AnnounceMode();
+                foreach (var mode in new[] { "Cutscene", "Default", "Cutscene", "Dialog", "Default" })
+                    TestRunner.True(MountedGameModePolicy.CanRetainMountedRelationship(mode), "The pair is not kept through " + mode + ".");
+                TestRunner.Equal(RelationshipState.Mounted, world.Pair.State, "The pair is not mounted after pass " + pass + ".");
+                world.Frame += 40;
+            }
+            TestRunner.True(world.Runtime.Attach == 1 && world.Runtime.Released.Count == 0 && world.ModeCancellations == 0,
+                "The pair was detached, attached again or cancelled during a pass.");
         }
 
         private static void OtherUnloadsUnchanged()
         {
             var world = new World();
-            // HandleAreaBeginUnloading raises the same event outside any reload call.
-            TestRunner.Equal(MountedMechanicsReloadSuspension.NotReload, world.BeginUnloading(), "A full unload was taken for a reload.");
-            TestRunner.True(world.Pair.State == RelationshipState.Mounted && !world.Retained, "The policy acted on an unload it does not own.");
-            // The full unload of a world replacement that follows a reload in the same frame, after the reload call returned.
+            TestRunner.Equal(MountedMechanicsReloadDisposition.NotReload, world.BeginUnloading(), "A full unload was taken for a reload.");
+            // The full unload of a world replacement in the frame of a reload, after the reload call returned.
             world.Reload();
-            TestRunner.Equal(MountedMechanicsReloadSuspension.NotReload, world.BeginUnloading(), "The reload's scope outlived its native call.");
+            TestRunner.Equal(MountedMechanicsReloadDisposition.NotReload, world.BeginUnloading(), "The reload's scope outlived its native call.");
         }
 
-        private static void RefusedSuspensionCleansUp()
+        private static void EncounterCleansUp()
         {
-            foreach (var refusal in new[] { "combat", "save", "a pair could not be suspended cleanly" })
+            foreach (var combat in new[] { true, false })
             {
-                var world = new World { Combat = refusal == "combat", SaveOwned = refusal == "save", SuspensionFails = refusal.StartsWith("a pair") };
-                TestRunner.Equal(MountedMechanicsReloadSuspension.HardCleanup, world.Reload(), "A refused suspension did not fall back to the cleanup.");
-                TestRunner.Equal(refusal, world.Reason, "The outcome does not name its reason.");
-                TestRunner.True(world.SuspensionFails || !world.Order.Contains("suspend"), "A refused reload still suspended the pair.");
+                var world = new World { Combat = combat, Disabled = !combat };
+                TestRunner.Equal(MountedMechanicsReloadDisposition.HardCleanup, world.Reload(), "The reload kept a pair it must not keep.");
                 TestRunner.True(world.Pair.State == RelationshipState.Unmounted && world.Runtime.Released.Contains(CleanupTrigger.AreaUnloading),
-                    "The refused pair was left attached through the reload.");
-                world.Combat = world.SaveOwned = world.Loading = false;
-                world.Run(60);
-                TestRunner.Equal(0, world.Restores, "A pair that was cleaned up remounted by itself.");
+                    "The pair was left attached.");
+                TestRunner.True(!world.Scope.ReannouncesMode(world.Frame), "A reload that kept nothing claims the mode notification.");
             }
         }
 
         private static void TransferKeepsCustody()
         {
-            var world = new World { UnfinishedTransfer = true };
-            TestRunner.Equal(MountedMechanicsReloadSuspension.LeaveToTransfer, world.Reload(), "The reload took the pairs of an unfinished transfer.");
-            TestRunner.True(world.Order.Count == 0 && !world.Retained, "The reload touched a pair the transfer owns.");
+            var world = new World { UnfinishedTransfer = true, Combat = true };
+            TestRunner.Equal(MountedMechanicsReloadDisposition.LeaveToTransfer, world.Reload(), "The reload took the pairs of an unfinished transfer.");
+            TestRunner.Equal(0, world.Runtime.Released.Count, "The reload touched a pair the transfer owns.");
         }
 
-        // TranslocateUnit on the rider, then ReloadMechanic, in one action list: the poll that hands a scene-placed pair over
-        // has not run yet. The rider must not be pulled back beside the mount as if nobody had moved.
-        private static void ScenePlacementInTheSameTick()
+        private static void NothingMounted()
         {
-            var world = new World { Mode = "Cutscene", ScenePlacedRider = true };
-            TestRunner.Equal(MountedMechanicsReloadSuspension.Retained, world.Reload(), "The pair handed to its scene was not kept.");
-            TestRunner.True(world.Suspensions == 0 && world.RiderX == 9f, "The reload's own suspension moved the rider from the scene's placement.");
-            world.Loading = false; world.Mode = "Default"; world.Run(30);
-            TestRunner.Equal(0, world.Restores, "The pair was seated across the scene's 9 m without the mount's walk.");
-            world.MountX = 8f; world.Run(MountedRetainedIntentPolicy.SettleFrames + 1);
-            TestRunner.Equal(1, world.Restores, "The pair was not restored once the mount had reached the rider.");
-            // Without a placement the order is refusal, placements, suspension.
-            var plain = new World();
-            plain.Reload();
-            TestRunner.Equal("refusal,placements,suspend", string.Join(",", plain.Order.ToArray()), "The reload's order changed.");
+            var world = new World();
+            // A scene set the rider down before the reload: the pair is in the retained custody.
+            world.Pair.Dismount(CleanupTrigger.EventSuspension);
+            var released = world.Runtime.Released.Count;
+            TestRunner.Equal(MountedMechanicsReloadDisposition.NothingMounted, world.Reload(), "A pass without a mounted pair reads like a failure.");
+            TestRunner.Equal(released, world.Runtime.Released.Count, "Something was cleaned up with nothing mounted.");
+            MountedRetainedIntentDecision Custody(bool loading, string mode) => MountedRetainedIntentPolicy.Decide(
+                MountedRetainedIntentKind.ScriptedEvent, true, false, false, mode, mode != "Default", loading, false, false);
+            TestRunner.True(Custody(true, "Default") != MountedRetainedIntentDecision.Restore, "The staged pair is restored inside the reload.");
+            TestRunner.Equal(MountedRetainedIntentDecision.Restore, Custody(false, "Default"), "The staged pair is not restored after the reload.");
         }
 
-        private static void SuspensionPlacement()
+        private static void ModeReannouncement()
         {
-            // A big mount's rider is set down farther away than a scene-staged pair may stand: no walk, no wait.
-            var placed = new MountedRetainedArrivalPlacement(Area, 10f, 0f, 5f, 12.6f, 0f, 5f);
-            var scene = MountedRetainedIntentPolicy.MaximumSeparationMetres(MountedRetainedIntentKind.ScriptedEvent);
-            MountedRetainedPairDecision Decide(string area, float riderX)
+            var world = new World();
+            world.AnnounceMode();
+            TestRunner.Equal(1, world.ModeCancellations, "Control: an ordinary mode change was swallowed.");
+            world.Reload(); world.Reload();
+            foreach (var kmcFirst in new[] { true, false })
             {
-                var held = MountedRetainedIntentPolicy.StandsAtArrivalPlacement(placed, area, true, riderX, 0f, 5f, 12.6f, 0f, 5f);
-                return MountedRetainedIntentPolicy.DecidePair(true, true, false, false, null, Math.Abs(12.6f - riderX), scene, true, false, false,
-                    MountedRegroupState.Available, arrivalPlacementHeld: held);
+                world.Frame += 10;
+                if (kmcFirst) world.Scope.ObserveAreaDidLoad(world.Frame);
+                world.AnnounceMode();
+                if (!kmcFirst) world.Scope.ObserveAreaDidLoad(world.Frame);
             }
-            TestRunner.True(2.6f > scene, "Control: the placement is already inside the scene separation.");
-            TestRunner.Equal(MountedRetainedPairDecision.Restore, Decide(Area, 10f), "A pair nobody moved had to walk together first.");
-            // A following scene moved the rider: the staging rules decide, the rider is never pulled back across the scene.
-            TestRunner.Equal(MountedRetainedPairDecision.Regroup, Decide(Area, 2f), "A rider a later scene moved was snapped back to the mount.");
-            TestRunner.Equal(MountedRetainedPairDecision.Regroup, Decide("other", 10f), "The placement was honoured in another area.");
+            TestRunner.Equal(1, world.ModeCancellations, "The setting native repeated at OnAreaDidLoad cancelled the pair's work.");
+            world.Frame++;
+            world.AnnounceMode();
+            TestRunner.Equal(2, world.ModeCancellations, "A real mode change after the reload was swallowed.");
+            // An abandoned loading process raises no OnAreaDidLoad.
+            world.Reload(); world.Scope.ObserveLoaderIdle(); world.AnnounceMode();
+            TestRunner.Equal(3, world.ModeCancellations, "An abandoned reload swallows every later mode change.");
+            // The OnAreaDidLoad of an ordinary area load.
+            world.Scope.ObserveAreaDidLoad(world.Frame); world.AnnounceMode();
+            TestRunner.Equal(4, world.ModeCancellations, "An ordinary load claims the mode notification.");
         }
 
         private static void ScopeIsFrameBounded()

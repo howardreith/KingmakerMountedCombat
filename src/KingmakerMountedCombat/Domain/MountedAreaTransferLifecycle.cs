@@ -123,64 +123,52 @@ namespace KingmakerMountedCombat.Domain
             (RefusedBeforeDispatch ? "; refusedBeforeDispatch=True" : "");
     }
 
-    // First World fog repair (2026-12-25): the fourth native route, an in-place reload of the loaded area's mechanics.
+    // First World fog repair (2026-12-25): an in-place reload of the loaded area's mechanics, which is no area change.
     //
     // Exact installed contracts (same assembly): Game.ReloadAreaMechanic (06000CD4), called only by the ReloadMechanic
     // action, raises ISceneHandler.OnAreaBeginUnloading synchronously and then queues SceneLoader.
     // ReloadAreaMechanicsCoroutine, whose callback raises OnAreaDidLoad. It never reaches LoadArea (06000CD5),
-    // Game.Teleport (06000CCB) or OnAreaLoaded (06000CD7), changes no game mode, and neither moves the party nor replaces
-    // its views: the party lives in the cross-scene state, and only dynamic scenes and the UI scene are exchanged. The only other
-    // raiser of OnAreaBeginUnloading is Game.HandleAreaBeginUnloading (a full load, a loaded save, the main menu).
+    // Game.Teleport (06000CCB) or OnAreaLoaded (06000CD7) and changes no game mode. It exchanges the area's dynamic scenes
+    // and the UI scene; the party lives in the cross-scene state, is not moved and keeps its views, and both native roots
+    // those views stand under survive. The only other raiser of OnAreaBeginUnloading is Game.HandleAreaBeginUnloading (a
+    // full load, a loaded save, the main menu).
     //
-    // The reload usually runs inside a cutscene, where no pair may be attached (Default mode only), so the pairs are not
-    // restored at OnAreaDidLoad. They join the retained custody and remount once ordinary play has settled.
-    public enum MountedMechanicsReloadSuspension
+    // Nothing a mounted pair is made of is exchanged, so the pair stays attached, as it does through Dialog and Cutscene.
+    public enum MountedMechanicsReloadDisposition
     {
         // Not a reload: the unload keeps its established handling (an area transfer, or the hard cleanup).
         NotReload,
-        // No pair is attached any longer and this world's custody holds their intent.
-        Retained,
         // An unfinished area transfer owns the pairs; its own suspension and placement stand.
         LeaveToTransfer,
-        // Combat, an owned save, unsettled participation, a failed suspension, or nothing to retain: every pair still
-        // attached is dismounted for good, as at every unload before this repair. Custody already held is not touched.
+        // No pair is attached. Custody held for a pair that a scene, camp or travel set down is not touched.
+        NothingMounted,
+        // Every mounted pair stays attached; only what belongs to the exchanged UI scene is released.
+        KeepAttached,
+        // An encounter (native ends and rebuilds it around the reload) or disabled services: dismounted for good, as before.
         HardCleanup
     }
 
     public static class MountedMechanicsReloadPolicy
     {
-        // The order of one reload. handOffScenePlacements comes first: a scene may have placed a rider in this very tick,
-        // before the poll that hands that pair to the scene, and the suspension would set the rider down beside the mount
-        // instead. refusal and handOffScenePlacements are asked only for a reload that owns mounted pairs.
-        public static MountedMechanicsReloadSuspension Run(bool raisedByReload, bool unfinishedTransfer, Func<int> mountedPairs,
-            Func<bool> custodyHeld, Func<string> refusal, Action handOffScenePlacements, Func<bool> suspend, out string reason)
+        public static MountedMechanicsReloadDisposition Decide(bool raisedByReload, bool unfinishedTransfer, int mountedPairs,
+            bool servicesEnabled, bool encounter)
         {
-            reason = null;
-            if (!raisedByReload) return MountedMechanicsReloadSuspension.NotReload;
-            reason = "an area transfer owns the pairs";
-            if (unfinishedTransfer) return MountedMechanicsReloadSuspension.LeaveToTransfer;
-            reason = "nothing is mounted";
-            if (mountedPairs() == 0) return Held(custodyHeld());
-            reason = refusal();
-            if (reason != null) return MountedMechanicsReloadSuspension.HardCleanup;
-            handOffScenePlacements();
-            reason = "every pair was handed to the scene that placed its rider";
-            if (mountedPairs() == 0) return Held(custodyHeld());
-            reason = "a pair could not be suspended cleanly";
-            if (!suspend()) return MountedMechanicsReloadSuspension.HardCleanup;
-            reason = "suspended";
-            return MountedMechanicsReloadSuspension.Retained;
+            if (!raisedByReload) return MountedMechanicsReloadDisposition.NotReload;
+            if (unfinishedTransfer) return MountedMechanicsReloadDisposition.LeaveToTransfer;
+            if (mountedPairs == 0) return MountedMechanicsReloadDisposition.NothingMounted;
+            return !servicesEnabled || encounter ? MountedMechanicsReloadDisposition.HardCleanup : MountedMechanicsReloadDisposition.KeepAttached;
         }
-
-        private static MountedMechanicsReloadSuspension Held(bool custody) =>
-            custody ? MountedMechanicsReloadSuspension.Retained : MountedMechanicsReloadSuspension.HardCleanup;
     }
 
-    // The synchronous extent of one native ReloadAreaMechanic call (its prefix and postfix). Harmony runs no postfix after a
-    // throw, so the scope is live only in the frame that opened it: a later unload is never mistaken for a reload.
+    // The extent of a native mechanics reload. The call (its prefix and postfix): Harmony runs no postfix after a throw, so
+    // it is live only in the frame that opened it and a later unload is never mistaken for a reload. The reload of attached
+    // pairs: from that call to the frame of its OnAreaDidLoad, in which native CombatController, which switched itself off
+    // at the unload, switches turn-based mode on again. For the pairs that is no change of mode.
     public sealed class MountedMechanicsReloadScope
     {
         private int openedFrame = -1;
+        private int completedFrame = -1;
+        private int unfinished;
 
         public long Sequence { get; private set; }
 
@@ -193,5 +181,20 @@ namespace KingmakerMountedCombat.Domain
         public void Exit() => openedFrame = -1;
 
         public bool IsLive(int frame) => openedFrame >= 0 && openedFrame == frame;
+
+        public void ObserveKeptAttached() => unfinished++;
+
+        // Subscriber order is native's: the mode notification may come before or after this one, in the same frame.
+        public void ObserveAreaDidLoad(int frame)
+        {
+            if (unfinished == 0) return;
+            unfinished--;
+            completedFrame = frame;
+        }
+
+        // A reload whose loading process was abandoned never completes.
+        public void ObserveLoaderIdle() => unfinished = 0;
+
+        public bool ReannouncesMode(int frame) => unfinished > 0 || completedFrame >= 0 && completedFrame == frame;
     }
 }

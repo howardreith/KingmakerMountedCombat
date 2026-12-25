@@ -3229,9 +3229,17 @@ namespace KingmakerMountedCombat.Integration
                 try { PatchBridge.Persistence?.ObserveLocalTeleportDispatch(areaEnterPoint); }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Mounted local teleport dispatch was not observed", error); }
             }
-            // Observation only: the native reload always runs.
-            internal static void MechanicsReloadPrefix() => PatchBridge.Persistence?.BeginMechanicsReload();
-            internal static void MechanicsReloadPostfix() => PatchBridge.Persistence?.EndMechanicsReload();
+            // Observation only: the native reload always runs, and a fault never stops it.
+            internal static void MechanicsReloadPrefix()
+            {
+                try { PatchBridge.Persistence?.BeginMechanicsReload(); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Mounted area mechanics reload was not observed", error); }
+            }
+            internal static void MechanicsReloadPostfix()
+            {
+                try { PatchBridge.Persistence?.EndMechanicsReload(); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Mounted area mechanics reload end was not observed", error); }
+            }
             // Observation and restoration only: the native combat join always runs, and a fault never stops it.
             internal static void CombatJoinTickPrefix()
             {
