@@ -142,6 +142,9 @@ namespace KingmakerMountedCombat.Integration
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow), "RunAction", 0x060023AC, Type.EmptyTypes, null, null, nameof(PatchMethods.SaveActionsTranspiler));
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction), "Apply", 0x06002C11, new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper) },
                     null, null, nameof(PatchMethods.SaveActionsTranspiler));
+                // Shield of the Liege: the two places that make a unit's own weapon attack ask first whether a cavalier takes it.
+                PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttack), "TriggerAttackRule", 0x06002686, new[] { typeof(AttackHandInfo) }, null, null, nameof(PatchMethods.LiegeAttackTranspiler));
+                PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttackOfOpportunity), "OnAction", 0x06002699, Type.EmptyTypes, null, null, nameof(PatchMethods.LiegeAttackTranspiler));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 // Its own registration after the defense, so that a transpiler of another mod which the Cavalier's change upsets costs only that change.
                 PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.CavalierRollTranspiler));
@@ -1010,6 +1013,29 @@ namespace KingmakerMountedCombat.Integration
                 if (at < 0 || list.FindLastIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made)) != at)
                     throw new InvalidOperationException("It no longer makes exactly one saving throw.");
                 list.InsertRange(at + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierFright).GetMethod(nameof(CavalierFright.From), BindingFlags.Static | BindingFlags.NonPublic)) });
+                return list;
+            }
+
+            // CavalierLiegeRedirect.Make(attacker, target, weapon, penalty, this) in place of the one attack rule the method makes; what the
+            // method then does to its target, it does to the creature that attack was made against. Neither hook has "Trigger" in its name or
+            // parameters: another mod finds the engine's own trigger in these methods by that word.
+            internal static IEnumerable<CodeInstruction> LiegeAttackTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) => CavalierPatchPolicy.Change(instructions, original, LiegeAttack);
+            private static IEnumerable<CodeInstruction> LiegeAttack(IEnumerable<CodeInstruction> instructions)
+            {
+                var made = typeof(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon).GetConstructors().Single();
+                var aimed = typeof(UnitAttack).GetProperty("Target", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly).GetGetMethod();
+                var list = instructions.ToList();
+                var at = list.FindIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made));
+                if (at < 0 || list.FindLastIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made)) != at || list[at].labels.Count != 0)
+                    throw new InvalidOperationException("It no longer makes exactly one weapon attack.");
+                list[at].opcode = OpCodes.Call;
+                list[at].operand = typeof(CavalierLiegeRedirect).GetMethod(nameof(CavalierLiegeRedirect.Make), BindingFlags.Static | BindingFlags.NonPublic);
+                foreach (var later in list.Skip(at).Where(instruction => Equals(instruction.operand, aimed)))
+                {
+                    later.opcode = OpCodes.Call;
+                    later.operand = typeof(CavalierLiegeRedirect).GetMethod(nameof(CavalierLiegeRedirect.Struck), BindingFlags.Static | BindingFlags.NonPublic);
+                }
+                list.Insert(at, new CodeInstruction(OpCodes.Ldarg_0));
                 return list;
             }
 

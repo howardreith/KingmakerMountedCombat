@@ -69,7 +69,7 @@ These are the plans' own case names; a reader checks each against the recorded e
 
 **`lion-shield`**
 
-- C05B-3 an adjacent ally has 3 more armor class and a distant one has not
+- C05B-3 an adjacent ally has 2 more armor class and a distant one has not
 - C05B-3 a stronger real shield keeps its own value
 - C05B-3 the Lion's mount has it, and the Lion has not, on foot or riding
 - C05B-2 For the King adds Charisma to attack and damage for one round

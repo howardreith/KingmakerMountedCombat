@@ -149,6 +149,8 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Order.Lion.King.Buff", "c82b35a26bcbb7c08163dc80636d2f22", true),
             new CavalierBlueprintId("Order.Lion.King.Resource", "78c86a4b6e5fdbce24fb90079c0c160e", true),
             new CavalierBlueprintId("Order.Lion.Ability15", "c864179ab306ae3b1de7e0bcfff53314", true),
+            new CavalierBlueprintId("Order.Lion.Liege.Toggle", "8e28788fd724490fc9269e3022c7ce52", true),
+            new CavalierBlueprintId("Order.Lion.Liege.ToggleBuff", "7eebf521c2654090ab2ca0e089093904", true),
             new CavalierBlueprintId("Order.Cockatrice.Ability2", "3294529209dfa09e984a607320b8e1aa", true),
             new CavalierBlueprintId("Order.Cockatrice.Ability8", "28a0777fed439787a1e183520527b989", true),
             new CavalierBlueprintId("Order.Cockatrice.Ability15", "4ed157d25bc7beaed76182b428a7c0a5", true),

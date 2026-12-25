@@ -675,8 +675,10 @@
       "paths": [
         "src/KingmakerMountedCombat/Domain/CavalierLionRules.cs",
         "src/KingmakerMountedCombat/Integration/CavalierLion.cs",
+        "src/KingmakerMountedCombat/Integration/CavalierLiegeRedirect.cs",
         "scripts/Test-CavalierLion.ps1",
-        "scripts/cavalier/CavalierLionProbe.cs"
+        "scripts/cavalier/CavalierLionProbe.cs",
+        "scripts/cavalier/CavalierLiegeProbe.cs"
       ],
       "focusedTests": [
         "Test-CavalierLion.ps1",
