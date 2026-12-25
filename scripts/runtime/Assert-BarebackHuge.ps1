@@ -1,6 +1,6 @@
 param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
-# A Huge stock Bear or Boar (cavalier-plans/bearboar-*-huge.json), for an installation that adds growth up: the lasting upgrade makes
-# the companion Large and a timed growth on top makes it Huge. The base game keeps the latest growth only, so there this plan fails.
+# A Huge stock Bear (cavalier-plans/bearboar-bear-huge.json), for an installation that adds growth up: the lasting upgrade makes it
+# Large and a timed growth on top makes it Huge. The base game keeps the latest growth only, so there this plan fails.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 function Assert-BarebackHugeSeat($Run, [string]$Step, [string]$Size, [string]$Own) {
     $row = Get-BarebackSeat $Run $Step; [void](Test-BarebackRule $row $Step $Species $PetUnit $Own)
