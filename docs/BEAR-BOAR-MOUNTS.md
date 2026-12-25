@@ -418,6 +418,15 @@ then found Mods, saves, preferences and the loader's settings equal to the state
 | 51808901861 `small-saddles` | OLD LAPTOP, `e01c6e74`, all its mods | **FAIL (plan)** | Nothing of the seat: my plan hired an Order of the Sword with a Riding Dog, which only the Order of the Paw offers. The game refused the choice before the first step |
 | 51809915219 `small-saddles` | OLD LAPTOP, `14b6708d`, all its mods | **FAIL (plan)** | The Halfling on the Riding Dog, at rest and after a ride: measured, and accepted by the corrected reader. Then the plan retrained that Halfling from the Paw to the Sword with a Horse, and no Horse was in the world after 20 s. The Cavalier session traced it to a real fault of retraining at character level 1 (the rider's link to the new animal is cleared with the old one) and repaired it on its own branch. The next plan hires a second Halfling instead |
 | 51812530731 `small-saddles` | OLD LAPTOP, `4214aa7b` (top of the stack), all its mods | **PASS**, 3 of 3 | A Halfling on the Riding Dog, on the Horse, and mounting an already enlarged Horse, each at rest and after a ride. On both Horses no drawn thigh, shin or boot lay in the animal; on the dog the boot reached 7 cm in during the ride |
+| 51823563224 `small-saddles` | OLD LAPTOP, `ca1d0736` (top of the stack on 0.2.28), all its mods | **PASS**, 3 of 3 | The same again after main's release 0.2.28 was merged in |
+| 51827819488 `bearboar-bear-bodies`, 51828541697 `bearboar-boar` | OLD LAPTOP, `ca1d0736`, Mounted Combat alone | **PASS**, both | Seven Medium bodies on the Bear; the ride on the Boar |
+| 51829578226 `bearboar-cold-bear-save-04b` | OLD LAPTOP, `ca1d0736`, Mounted Combat alone | **PASS**, 2 of 2 steps | The Bear saved while ridden, loaded in a fresh game and carried to another area, with 0.2.28's area handling in the same build |
+
+**Candidate on `530394cc`: 10 of 10**, 25 December, the last commit of this branch with code, tests or scripts; later ones change records only.
+It had failed on `02515321` in one step: `chunk7\Test-Chunk7SixPairArchiveAdapter.ps1` compiles the real loading methods against stand-ins, and had
+not compiled since the size rule after a load was added here. The mod was not at fault. The test now runs the real rule in seven new cases
+(51 of 51), and they fail when the rule is switched off. Of 59 further test scripts that name a file this branch changed, 42 pass; the other 17 fail on main in
+the same way (stale stand-ins, or evidence and arguments they need) and were left alone.
 
 ### Where the pictures are
 
@@ -612,7 +621,7 @@ Huge Bear is close to full reach, and a strong sideways roll of the back could c
 | The Small seat record no longer matched the hash its seats declare | The edited line is back to the released one. Fast now hashes both seat records against their constants (`scripts/Validate-Source.ps1`); an altered record fails it |
 | A Small rider on the released mounts since the anchor-scale rule | Plan `small-saddles`: a Halfling on the Riding Dog, on the Horse, and mounting a Horse that had already grown. Its runs are in [the table below](#runs-after-the-review-of-a03952a5) |
 | Cases not exercised, the superseded table, reviews 6 to 8, what each machine shows | Corrected in this document |
-| Candidate on the final head | In [the same section](#runs-after-the-review-of-a03952a5) |
+| Candidate on the final head | 10 of 10 on `530394cc`, in [the same section](#runs-after-the-review-of-a03952a5) |
 
 ## Process
 
