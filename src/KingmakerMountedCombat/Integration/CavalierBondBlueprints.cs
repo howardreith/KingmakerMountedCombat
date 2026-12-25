@@ -61,9 +61,9 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Bond.Progression.Description", "Each cavalier level counts as one druid level for the mount." },
             { "KMC.Cavalier.PawCompanion", "No animal companion, or a riding dog" },
             { "KMC.Cavalier.ExistingRidingDog", "Has a riding dog as an animal companion" },
-            { "KMC.Cavalier.ExistingCompanion", "Has an animal companion that can level up with the cavalier class" },
+            { "KMC.Cavalier.ExistingCompanion", "Has an animal companion that also advances with cavalier levels (such as a druid's or ranger's)" },
             { "KMC.Cavalier.NoCompanion", "No animal companion" },
-            { "KMC.Cavalier.OrderCompanion", "No animal companion, or an animal companion that can level up with the cavalier class" }
+            { "KMC.Cavalier.OrderCompanion", "No animal companion, or one that also advances with cavalier levels (such as a druid's or ranger's)" }
         };
 
         internal static void Build(CavalierClassGraph graph, CavalierBondInputs bond, CavalierBlueprintHost host)
