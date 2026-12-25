@@ -69,6 +69,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
                 'CavalierOrderLionProgression:9f37dea49684ec447b506bb8cff9749b:1')
             $sheet.abilities = @('CavalierTacticianAbility:f7b00160924a01a3b4abe63e91a3b2d4')
         }
+        if ($selection.name -ceq 'retrain-l1') { $sheet.features += "CavalierMount$($want.mount):x:1" }
         if ($want.order -ceq 'Cockatrice') { $sheet.features += 'DazzlingDisplayFeature:bcbd674ec70ff6f4894bb5f07b6f4095:1'; $sheet.abilities = @('CavalierCockatriceDisplayAbility:x') }
         if ($want.order -ceq 'Paw') { $sheet.features += @('Challenge','Ward','Ferocity','Slayer' | ForEach-Object { "CavalierPaw${_}Feature:x:1" }) }
         if ($want.order -ceq 'Sword' -and $Level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }

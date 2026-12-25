@@ -732,7 +732,7 @@ public static partial class CavalierChassisProbe
                     breadth.Silence(id); OrderStubs.Unseeing.Clear(); if (id == unseenAt && !orderFault.StartsWith("spend-")) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
                     if (kind == "mount" && (string)plan["name"] == "charge-tb" && units[actor].CombatState.Cooldown.StandardAction > 0f)
                         throw new InvalidOperationException("Step " + id + " waited in vain for the spent Standard outside combat");
-                    if ((kind == "mount" || kind == "dismount") && (string)plan["name"] == "bond-after")
+                    if ((kind == "mount" || kind == "dismount") && ((string)plan["name"] == "bond-after" || (string)plan["name"] == "retrain-l1"))
                     {
                         // The detached world has no mounted UI. Report its two orders through the real trace.
                         var ability = New<BlueprintAbility>(kind);
