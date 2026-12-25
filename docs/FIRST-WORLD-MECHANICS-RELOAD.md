@@ -71,7 +71,12 @@ Unity-side wiring itself needs the game. `Test-PersistenceContracts.ps1` proves 
 that the product's reload path detaches and cancels nothing. `Test-AssemblyContracts.ps1` pins the two tokens. The placement-writer
 check in `Test-PostLoadViewReadinessContracts.ps1`, which the earlier version had extended, is again exactly main's.
 
-The Candidate gate for this version is recorded in the next commit.
+Candidate on DATA, 25 December 2026: **11/11 on `6e331572`** in 9.39 minutes (offline only): component tests 1727/1727, persistence
+contracts 277/277, assembly contracts (Kingmaker) 850/850. DLL SHA-256
+`af5cfed6b02215790c0b7d1653fc78e73736a299ece2ebd44db2c198ebea5bd2`, MVID `d96a200b-04df-49ea-b9ba-3b29f98b9199`. Later commits on the
+branch change documents only. Three deliberate defects were each caught: an encounter that keeps the pair, a mode repeat recognised
+only after `OnAreaDidLoad`, and the product's guard for that repeat removed. The earlier version's gates (`ee5c9ec1` failed, `38dcc1ba`
+11/11) do not apply to this code. Deferred: the Full tier, packaging and any run in the game.
 
 ## Limits
 
