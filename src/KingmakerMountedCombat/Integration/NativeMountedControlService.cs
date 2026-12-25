@@ -1604,14 +1604,15 @@ namespace KingmakerMountedCombat.Integration
         // The fifth original KMC ability: the rider's native full-round Standard charge shell. It differs from
         // the four controls in exactly the ways the stock charge differs from an ordinary ability: a Standard
         // full-round action, an enemy target, equipped weapons required, and a component that also provides the
-        // stock minimum charge range. The range enum stays Unlimited so the native shell never asks the rider
-        // to approach; the authoritative gate is the component's CanTarget, read from the mount.
+        // stock minimum charge range. The range is the stock charge's, which is what draws its circle; MountedChargeAim reads
+        // it from the mount and keeps the native shell from ever asking the rider to approach. The authoritative gate
+        // is the component's CanTarget, read from the mount.
         private BlueprintAbility CreateMountedChargeAbility(Sprite icon)
         {
             var ability = CreateOwned<BlueprintAbility>("KMC_MountedChargeAbility");
             ability.AssetGuid = MountedChargeAbilityGuid;
             ability.Type = AbilityType.Extraordinary;
-            ability.Range = AbilityRange.Unlimited;
+            ability.Range = AbilityRange.DoubleMove;
             ability.CanTargetPoint = false;
             ability.CanTargetEnemies = true;
             ability.CanTargetFriends = false;

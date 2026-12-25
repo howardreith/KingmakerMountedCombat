@@ -1731,7 +1731,8 @@ $restoreIndexes = Get-KmcOrderedIndexes $tryRestoreBlock.Value @(
     'if (!complete)',
     'Restored = true')
 Assert-Kmc ($tryRestoreBlock.Success -and $restoredAssignments.Count -eq 1 -and
-    (Test-KmcStrictlyIncreasing $restoreIndexes) -and $tryUndoMethods.Count -eq 5 -and
+    (Test-KmcStrictlyIncreasing $restoreIndexes) -and $tryUndoMethods.Count -eq 6 -and
+    $chargeLeaseText -match 'RiderChargingPostcondition\(\) && MountGaitPostcondition\(\) &&' -and
     $chargeLeaseText -match 'internal bool ApplyRolledBack => RollbackComplete;' -and
     $chargeLeaseText -match 'RollbackComplete => cleanup != null && cleanup\.Complete && FinalCleanupPostconditions\(\)' -and
     $chargeLeaseText -match 'return ledger\.Complete && FinalCleanupPostconditions\(\);') 'the charge lease reports itself restored only after its cleanup ledger and final native postconditions confirm every mutation returned'

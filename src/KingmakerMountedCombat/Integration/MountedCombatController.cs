@@ -1075,6 +1075,7 @@ namespace KingmakerMountedCombat.Integration
             ObserveEngagementProgress();
             SettleChargePush();
             HandOverDrainedCharge();
+            GiveHeldOrder();
             TryDriveStockAttackIntent();
             SettleChargeRecord();
             SettleObservedInteractions();
@@ -2794,6 +2795,7 @@ namespace KingmakerMountedCombat.Integration
             if (chargeOwner != null && !TryDrainChargeOwnership(reason))
                 throw new InvalidOperationException("Mounted charge cleanup remains owned: " + ChargeCleanupStatus);
             AbandonDrainedCharge(reason);
+            ForgetHeldOrder(reason);
             // PR #70 R1-F6 (rounds 6-9): a pending provisional order ends refused with its exact command and carrier (a commit never runs
             // CancelCore since round 9).
             RetireFirstTickProposal("cancelled: " + reason);
@@ -2913,7 +2915,8 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
 
-            var exactRiderSelected = UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selection, principal);
+            // An attack that waited for a charge was ordered with the rider selected; the player may have selected somebody else since.
+            var exactRiderSelected = givingHeldOrder || UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selection, principal);
             var target = stockAttack.Target;
             var playerCommand = observedStockRequest.IsPlayerCommand(command);
             var exactObservedRequest = playerCommand && UnifiedMountedStockAttackPolicy.IsExactObservedPlayerRequest(

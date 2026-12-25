@@ -653,6 +653,8 @@ namespace KingmakerMountedCombat.Integration
             if (!MountedTrapGroupStopPolicy.ShouldForward(insideAcceptedTrapClick, simulatingClick,
                     coordinator.State == RelationshipState.Mounted, stoppedUnit != null && ReferenceEquals(stoppedUnit, runtime.Rider)))
                 return false;
+            // The charge is no travel of the pair's to stop.
+            if (CombatOwner?.ChargeUnderWay == true) return false;
             CombatOwner?.InterruptRiderApproachingOrders("native trap-order group stop");
             runtime.CancelMountMovement();
             TrapGroupStopForwardCount++;

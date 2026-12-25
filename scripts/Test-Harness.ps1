@@ -5334,7 +5334,7 @@ try {
         Assert-Test (-not (Test-CavalierCotwChargeRead $cotw.Replace('MountedChargeBuffSurface.Read(buff?.Blueprint)', 'MountedChargeBuffSurface.Other(buff?.Blueprint)'))) 'another charge surface access accepted'
         Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierPlan.Cotw.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and
-            ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 2 -and
+            ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 3 -and # the mount's agent, the rider's state and the mount's state
             ([regex]::Matches($pathSource, 'IsCharging = true')).Count -eq 1) `
             'charge buff references or charging-state writes escaped their exact owned surfaces'
         # The lease restores exactly what it set and refunds nothing.
@@ -5343,6 +5343,7 @@ try {
             $leaseSource.Contains('released && (int)ChargingCounterField.GetValue(agent) == before') -and
             $leaseSource.Contains('agent.MaxSpeedOverride = speedOverrideBefore;') -and
             $leaseSource.Contains('appliedRiderState.IsCharging = riderChargingBefore;') -and
+            $leaseSource.Contains('appliedMountState.IsCharging = mountGaitBefore;') -and
             -not $leaseSource.Contains('Cooldown.StandardAction =') -and
             -not $leaseSource.Contains('Cooldown.MoveAction =')) `
             'the Chunk 6B charge lease does not restore exactly, or writes a native cooldown'

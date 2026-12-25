@@ -122,6 +122,12 @@ namespace KingmakerMountedCombat.Domain
         // deliver, so the spent action must stop disqualifying the very action that spent it. Nothing is
         // written, cleared or refunded; absent proof of the executing shell the strict requirement stands.
         public bool DeliveringOwnShell;
+        // The states in which the ordinary Charge cannot be ordered, read from both bodies that charge.
+        public bool RiderFatigued;
+        public bool MountFatigued;
+        public bool RiderEntangled;
+        public bool MountEntangled;
+        public bool DifficultGround;
         public bool WeaponPresent;
         public bool WeaponIsRanged;
         public bool TargetValid;
@@ -268,6 +274,16 @@ namespace KingmakerMountedCombat.Domain
             if (request.WeaponIsRanged)
             {
                 return Refuse("Mounted Charge requires a melee weapon.", MountedCombatRejectionCode.MountedRangedUnsupported);
+            }
+
+            // What refuses the ordinary Charge: read when it is ordered, never again once it is paid. The rider and the mount both charge.
+            if (!request.DeliveringOwnShell)
+            {
+                if (request.RiderFatigued) return Refuse("A fatigued or exhausted rider cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.MountFatigued) return Refuse("A fatigued or exhausted mount cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.RiderEntangled) return Refuse("An entangled rider cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.MountEntangled) return Refuse("An entangled mount cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.DifficultGround) return Refuse("Mounted Charge is not possible on difficult terrain.", MountedCombatRejectionCode.WrongActionState);
             }
 
             if (request.AlreadyActiveCommand || !request.MountCommandsIdle)

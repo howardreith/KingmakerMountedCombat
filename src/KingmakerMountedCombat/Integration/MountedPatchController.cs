@@ -148,6 +148,8 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
                     nameof(PatchMethods.DivineBondLevelEntryFeatures));
+                // First, so that an order which waits for a charge reaches none of the pair's own admission below.
+                PatchExact(typeof(ClickGroundHandler), "RunCommand", 0x060093DC, new[] { typeof(UnitEntityData), typeof(UnityEngine.Vector3), typeof(float?), typeof(float), typeof(float), typeof(bool) }, nameof(PatchMethods.GroundOrderWaitsPrefix));
                 PatchExact(typeof(ClickGroundHandler), "RunCommand", 0x060093DC, new[] { typeof(UnitEntityData), typeof(UnityEngine.Vector3), typeof(float?), typeof(float), typeof(float), typeof(bool) }, nameof(PatchMethods.GroundCommandPrefix), nameof(PatchMethods.GroundCommandPostfix));
                 PatchExact(typeof(Kingmaker.Player), "DismissCompanion", 0x06000DD7,
                     new[] { typeof(UnitEntityData) }, null, null,
@@ -259,6 +261,9 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.NativeAbilityActionPostfix), nameof(PatchMethods.NativeAbilityActionTranspiler));
                 PatchExact(typeof(UnitEntityView), "OnMovementInterrupted", 0x0600184F, new[] { typeof(UnityEngine.Vector3) },
                     nameof(PatchMethods.NativeMountMovementInterruptedPrefix), nameof(PatchMethods.NativeMountMovementInterruptedPostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "GetVisualDistance", 0x06002B56, Type.EmptyTypes, null, nameof(PatchMethods.ChargeVisualDistancePostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "GetApproachDistance", 0x06002B55, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.ChargeApproachDistancePostfix));
+                PatchExact(typeof(Kingmaker.TurnBasedMode.PathVisualizer), "UpdateChargePath", 0x06007026, Type.EmptyTypes, null, null, nameof(PatchMethods.ChargeLineTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "get_IsSuitableForAutoUse", 0x06002B30,
                     Type.EmptyTypes, null, nameof(PatchMethods.RelationshipControlAutoUsePostfix));
                 PatchExact(typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "OnClick", 0x06002F5D,
@@ -305,12 +310,12 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
-                PatchExact(typeof(UnitCommands), "InterruptMove", 0x060026C2, Type.EmptyTypes, null, nameof(PatchMethods.InterruptMovePostfix));
+                PatchExact(typeof(UnitCommands), "InterruptMove", 0x060026C2, Type.EmptyTypes, nameof(PatchMethods.InterruptMovePrefix), nameof(PatchMethods.InterruptMovePostfix));
                 PatchExact(typeof(Kingmaker.Player), "ReInitPartyCharacters", 0x06000DED,
                     new[] { typeof(List<Kingmaker.EntitySystem.Entities.UnitReference>) },
                     nameof(PatchMethods.PartyReinitPrefix), nameof(PatchMethods.PartyReinitPostfix));
-                PatchExact(typeof(SelectionManagerBase), "Stop", 0x060000B9, Type.EmptyTypes, nameof(PatchMethods.StopPrefix));
-                PatchExact(typeof(SelectionManagerBase), "Hold", 0x060000BA, Type.EmptyTypes, nameof(PatchMethods.HoldPrefix));
+                PatchExact(typeof(SelectionManagerBase), "Stop", 0x060000B9, Type.EmptyTypes, nameof(PatchMethods.StopPrefix), nameof(PatchMethods.StopOrHoldPostfix));
+                PatchExact(typeof(SelectionManagerBase), "Hold", 0x060000BA, Type.EmptyTypes, nameof(PatchMethods.HoldPrefix), nameof(PatchMethods.StopOrHoldPostfix));
                 PatchExact(typeof(UnitMoveContiniously), "Init", 0x060026F0, new[] { typeof(UnitEntityData) },
                     nameof(PatchMethods.ContinuousMovePrefix), nameof(PatchMethods.ContinuousMovePostfix));
                 // The native end of a continuous command clears the override of its executor's current view; a command
@@ -1777,6 +1782,24 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> GamepadFollowerOfferTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 GroupPaceTranspilers.GamepadFollowerOffer(instructions, Hook(nameof(GamepadFollowerOfferUnits)));
 
+            internal static void ChargeVisualDistancePostfix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref float __result) =>
+                __result = MountedChargeAim.VisualDistance(__instance, __result);
+            internal static void ChargeApproachDistancePostfix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref float __result) =>
+                __result = MountedChargeAim.ApproachDistance(__instance, __result);
+            internal static IEnumerable<CodeInstruction> ChargeLineTranspiler(IEnumerable<CodeInstruction> instructions) => MountedChargeAim.DrawLineFromMount(instructions);
+
+            private static readonly MethodInfo GroundOrder = AccessTools.Method(typeof(ClickGroundHandler), "RunCommand");
+
+            // A ground order given while the pair's charge runs waits behind it, as it does on foot, and is then given again whole.
+            internal static bool GroundOrderWaitsPrefix(UnitEntityData unit, UnityEngine.Vector3 p, float? speedLimit, float orientation, float delay, bool showTargetMarker) =>
+                PointerController.SimulatingClick || PatchBridge.CombatFor(unit)?.HoldGroundOrder(unit,
+                    () => GroundOrder.Invoke(null, new object[] { unit, p, speedLimit, orientation, delay, showTargetMarker })) != true;
+
+            // The same for the walk native orders on a click on somebody who cannot be attacked.
+            private static bool ClickApproachWaits(UnitCommands commands, UnitCommand cmd) =>
+                !PointerController.SimulatingClick && cmd != null && cmd.GetType() == typeof(UnitMoveTo) && cmd.AiAction == null &&
+                PatchBridge.CombatFor(commands)?.HoldClickApproach(commands, () => { if (!ClickApproachRouted(commands, cmd)) commands.Run(cmd); }) == true;
+
             internal static bool GroundCommandPrefix(ref UnitEntityData unit)
             {
                 if (PointerController.SimulatingClick) { return true; }
@@ -2676,9 +2699,21 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (PointerController.SimulatingClick) { return; }
                 if (PatchBridge.World == null)
-                { PatchBridge.Combat?.CancelSelectedInput("stop or hold"); PatchBridge.Service?.ForwardStopOrHold(); }
+                {
+                    if (PatchBridge.Combat?.StopLeavesCharge() == true) return;
+                    PatchBridge.Combat?.CancelSelectedInput("stop or hold"); PatchBridge.Service?.ForwardStopOrHold();
+                }
                 else PatchBridge.World.Visit(pair =>
-                { pair.Combat.CancelSelectedInput("stop or hold"); pair.Relationship.ForwardStopOrHold(); });
+                {
+                    if (pair.Combat.StopLeavesCharge()) return;
+                    pair.Combat.CancelSelectedInput("stop or hold"); pair.Relationship.ForwardStopOrHold();
+                });
+            }
+
+            internal static void StopOrHoldPostfix()
+            {
+                if (PatchBridge.World == null) PatchBridge.Combat?.RestoreChargeAfterStop();
+                else PatchBridge.World.Visit(pair => pair.Combat.RestoreChargeAfterStop());
             }
 
             // F4 (WORLD-02): the scope of one real (non-simulated) trap click. Native TryInteract runs the selected units'
@@ -2719,8 +2754,18 @@ namespace KingmakerMountedCombat.Integration
                 trapClickFrame = -1;
             }
 
-            internal static void InterruptMovePostfix(UnitCommands __instance)
+            // The trap click's own order then waits for the charge like any other.
+            internal static void InterruptMovePrefix(UnitCommands __instance, out MountedCombatController __state)
             {
+                __state = null;
+                if (trapClickInteraction == null || PointerController.SimulatingClick) return;
+                var combat = PatchBridge.CombatFor(__instance);
+                if (combat?.StandChargeAside() == true) __state = combat;
+            }
+
+            internal static void InterruptMovePostfix(UnitCommands __instance, MountedCombatController __state)
+            {
+                __state?.RestoreChargeAfterStop();
                 if (trapClickInteraction == null) return;
                 var inside = MountedTrapGroupStopPolicy.IsAcceptedTrapClickScope(trapClickFrame >= 0, trapClickFrame, UnityEngine.Time.frameCount, true);
                 var owner = PatchBridge.Owner(__instance);
@@ -2747,6 +2792,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (PointerController.SimulatingClick) { return true; }
                 var owner = PatchBridge.Owner(executor);
+                // The stick leaves a charge that runs alone; held over, it drives the pair as soon as the charge is over.
+                if (owner?.IsExactActivePairUnit(executor) == true && owner.CombatOwner?.ChargeUnderWay == true) return false;
                 if (owner?.IsExactActivePairUnit(executor) == true)
                 {
                     try { owner.EndRiderOrdersForContinuousDrive(); }
@@ -2848,7 +2895,7 @@ namespace KingmakerMountedCombat.Integration
             internal static bool ClickApproachRouted(UnitCommands commands, UnitCommand cmd)
             {
                 bool handled;
-                try { handled = RouteRiderClickApproach(commands, cmd); }
+                try { handled = ClickApproachWaits(commands, cmd) || RouteRiderClickApproach(commands, cmd); }
                 catch (Exception error) { ReportMarkerFault("Mounted click approach: the rider's order was left native", error); handled = false; }
                 return handled || !(cmd == null || cmd.Executor == null || ReferenceEquals(cmd.Executor.Commands, commands));
             }
