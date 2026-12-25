@@ -5,8 +5,8 @@ param($Run)
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 $dog = 'RidingDog'; $horse = '4016c7db400ab721ff125aef9e65e202'
 function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
-    if ($Mount -ceq $dog) { if ([string]$Row.companion.pairProfile -cnotlike 'small-halfling-*-ridingdog-v1') { throw "$Step rides $($Row.companion.blueprintName) on $($Row.companion.pairProfile)." } }
-    else { Assert-KmcPlanEqual $Row.companion.blueprint $horse "$Step mount"; if ([string]$Row.companion.pairProfile -cnotlike 'small-halfling-*-horse-v1') { throw "$Step has the profile $($Row.companion.pairProfile)." } }
+    if ($Mount -ceq $dog) { if ([string]$Row.companion.pairProfile -cnotmatch '^small-halfling-(male|female)(-fat|-thin)?-ridingdog-v1$') { throw "$Step rides $($Row.companion.blueprintName) on $($Row.companion.pairProfile)." } }
+    else { Assert-KmcPlanEqual $Row.companion.blueprint $horse "$Step mount"; if ([string]$Row.companion.pairProfile -cnotmatch '^small-(default-halfling|halfling-(male|female)(-fat|-thin)?)-horse-v1$') { throw "$Step has the profile $($Row.companion.pairProfile)." } }
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Row.companion.pairProfile -or $Row.footClamps -ne 0) { throw "$Step is not a healthy seat (mounted $($Row.mounted), pose $($Row.poseProfile), failure '$($Row.poseFailure)', clamps $($Row.footClamps))." }
     Assert-KmcPlanEqual $Row.riderSize 'Small' "$Step rider size"; Assert-KmcPlanEqual $Row.riderOriginalSize 'Small' "$Step rider's own size"
     $s = $Row.seat
@@ -15,19 +15,19 @@ function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
     if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.30) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
     if ([Math]::Abs([double]$s.hips.x) -gt 0.10) { throw "$Step hips are $($s.hips.x) beside the middle." }
     if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step legs are on one side." }
-    Assert-BarebackMesh $Row $Step
+    Assert-BarebackMesh $Row $Step -FixedSeat
 }
 foreach ($where in @(@('dog', $dog, 'a Halfling on the Riding Dog'), @('horse', $horse, 'a Halfling on the Horse'), @('grown', $horse, 'a Halfling mounts a Horse that had already grown'))) {
-    $key = $where[0]; $mount = $where[1]
+    $key = $where[0]; $mount = $where[1]; $who = if ($key -ceq 'dog') { 'rider' } else { 'second' }
     Case $where[2] {
-        $row = Get-BarebackSeat $Run "seat-$key"; Assert-SmallSaddle $row "seat-$key" $mount
+        $row = Get-BarebackSeat $Run "seat-$key" $who; Assert-SmallSaddle $row "seat-$key" $mount
         [void](Get-BarebackShots $Run "seat-$key" 8)
-        $rode = Get-BarebackSeat $Run "rode-$key"; Assert-SmallSaddle $rode "rode-$key" $mount
+        $rode = Get-BarebackSeat $Run "rode-$key" $who; Assert-SmallSaddle $rode "rode-$key" $mount
         # One pair through the ride: nothing ended and replaced it.
         if ($rode.pair.id -cne $row.pair.id -or $rode.pair.generation -ne $row.pair.generation) { throw "The pair on $key was replaced during its ride." }
         if ((Get-KmcPlanRow $Run "off-$key").result.dismounted -ne $true) { throw "$key did not dismount by the ordinary control." }
         if ($key -ceq 'grown') {
-            $before = Get-BarebackSeat $Run 'seat-horse'
+            $before = Get-BarebackSeat $Run 'seat-horse' $who
             if ($script:BarebackSizes[[string]$row.companion.size] -ne $script:BarebackSizes[[string]$before.companion.size] + 1 -or [double]$row.seat.mountWorldScale.y -le [double]$before.seat.mountWorldScale.y * 1.2) { throw "The Horse did not grow: $($before.companion.size) to $($row.companion.size)." }
         }
     }

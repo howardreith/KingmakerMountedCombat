@@ -65,7 +65,18 @@ this one, Call of the Wild and Races Unleashed among them; the Bear and Boar pla
 The corrected checks were tried on the real evidence of 51761740607: seven altered copies (old seat, boot too deep, hips beside the middle, clamped
 foot, human on the new seat, wrong hand, boot too deep in the strike) each failed in their own case.
 
+**These runs sit on three builds:** the Horse on `6f2cd572`; the human, Bear and Boar controls on `c464c06a`; the Mammoth and `medium-legs`
+on the final source. All of them are repeated on one final build at the top of the stack; those runs are listed in `docs/LEFT-HANDED-RIDERS.md` on the
+left-handed riders' branch.
+
 Pictures: `C:\Dev\KingmakerMountedCombatLab\analysis-cache\dwarf-seat-20261225\pictures\before-after.jpg`, and the left-handed human beside it.
+
+## Review
+
+- **No independent review came before the live runs of #137 or of #135**, although `docs/VALIDATION-POLICY.md` asks for one. Both were only
+  reviewed by their author until then.
+- **Pro reviewed both on 25 December** (`a918c32e` and `599dc27f`). #137: no behaviour defect found; 1,744 unit tests, with the same 26
+  Windows-only failures on Linux as main. #135: the reading of the log is sound; it was asked to read the previous log file too, which it now does.
 
 ## Offline checks
 
@@ -73,16 +84,16 @@ Pictures: `C:\Dev\KingmakerMountedCombatLab\analysis-cache\dwarf-seat-20261225\p
 - The real attach code in a stand-in scene, 26 of 26: two new cases seat a dwarf and a human on each animal, compare the human's seat with
   and without the new bone, keep the rule position equal, and let the skeleton grow longer during a ride.
 - Unit tests: the limit at three scales; hips above, feet outside and within reach for four dwarf bodies on both animals at three sizes.
-- Plan reader suite 1151 of 1151.
+- Plan reader suite 1151 of 1151 on `253ca901`, 1159 of 1159 on `09b8b289` (plans, readers and the run profile changed, not the mod's behaviour).
 
 ## Open
 
-- **A left-handed human sits wrongly on both animals. The released mod has this; it is not changed here.** On the Horse the rider hangs
-  0.36 m to the right with both legs on that side; on the Mammoth the legs cross and the boots lie 0.20 m inside. Measured in laptop
-  runs 51758744157 and 51758767354 (`seat-human-male-0-left`). The old seat's sideways correction does not follow the mirrored body. The other
-  longer-legged races use the same seat, so the same is to be expected of them. For the owner to decide.
+- **A mounted dwarf on the Horse through a save, a fresh load and an area change was not seen.** The cold-reload plans are authorised by their
+  Bear and Boar names only. Carrying a dwarf on the Horse through them would widen what a test may save, so it was left open.
+- A left-handed human sits wrongly on both animals in the released mod (0.36 m beside the Horse; legs crossed on the Mammoth). By owner
+  decision of 25 December that is corrected in its own draft, stacked on this one, so this one can merge without it.
 - On the Mammoth a dwarf's hips are lower than before, about 9 cm above the fur instead of 26: it sits now, where it stood in
   the back before. At the end of a sword swing the hand passes into the shoulder hump in front of it.
 - Skirt flaps, the scabbard and carried gear still pass through the animals, as they do for a human.
-- Not run on DATA, which another run held. Not played by anybody. Races added by mods are judged by their
+- On DATA the dwarf plans are to run once with Mounted Combat alone and once with the owner's mods; not finished here. All runs above are OLD LAPTOP's. Not played by anybody. Races added by mods are judged by their
   leg length alone.
