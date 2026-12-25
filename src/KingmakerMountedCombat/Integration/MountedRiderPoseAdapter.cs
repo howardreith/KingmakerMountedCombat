@@ -651,6 +651,8 @@ namespace KingmakerMountedCombat.Integration
                     firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
                 bendHint = saddleMountRoot.TransformPoint(ToUnity(knee));
+                // The boots lie along the back; level ones would dig their toes into a back that slopes up ahead of them.
+                evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
             }
             else if (seatedBack != null)
             {

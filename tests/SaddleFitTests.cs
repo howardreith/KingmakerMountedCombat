@@ -153,7 +153,8 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(Math.Abs((knee - hip).Magnitude - thigh) < 0.001f * thigh && Math.Abs((foot - knee).Magnitude - shin) < 0.001f * shin, "A limb changed its length.");
                 TestRunner.True(knee.Z - hip.Z > 0.6f * thigh && knee.Y <= hip.Y + 0.0001f && foot.Y < knee.Y, "The knee is not forward or the foot not below it.");
                 // The boot reaches below the ankle: the first dwarf in a saddle stood 13 cm deep in the Bear's back because only the ankle was kept out.
-                var depth = top.Y - foot.Y + back.SoleDropFraction * 2f * half;
+                // Toes reach ahead of it, where the Boar's back climbs: a Halfling's lay 10 cm deep there.
+                var depth = top.Y - foot.Y + back.SoleDropFraction * 2f * half + (rig == 2 || rig == 3 ? SaddleSeat.RiseAhead(back) : 0f) * Math.Max(0f, foot.Z - top.Z + 0.6f * shin);
                 TestRunner.True(depth < 0f || foot.X - top.X >= back.HalfWidthAt(depth), "A boot lies in the coat: rig " + rig + " scale " + scale + ".");
                 TestRunner.True(Math.Abs(foot.X - top.X + (otherFoot.X - top.X)) < 0.0001f && Math.Abs(foot.Y - otherFoot.Y) < 0.0001f && Math.Abs(knee.Z - otherKnee.Z) < 0.0001f, "The legs are not mirror images.");
             }

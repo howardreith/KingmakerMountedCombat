@@ -43,6 +43,7 @@ State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 Dec
 
 Thighs 30 degrees out and 35 down, shins 12 degrees back; a shin swings outward only as far as the measured coat needs, counted at the ankle, the middle of the
 shin and the sole. A rider whose bent leg ends near the top of the back (dwarf, Halfling, Gnome) lifts its knees first, up to level, and its boots stand on the coat.
+Boots lie along the back when it tilts. For a dwarf and a Halfling on the Boar the climb of its back toward the crest is counted as well.
 
 Spread of the legs (angle between the lines from hip to foot, seen from ahead), from the measured rigs and coats:
 
@@ -50,8 +51,8 @@ Spread of the legs (angle between the lines from hip to foot, seen from ahead), 
 |---|---|---|
 | Human on a Large Bear / Boar | 105 / 92 | 80 / 69 |
 | Elf on a Large Bear / Boar | 101 / 89 | 79 / 72 |
-| Dwarf on a Large Bear / Boar | 143 / 119 | 66 / 41 |
-| Halfling on a Medium Bear / Boar | 137 / 119 | 61 / 43 |
+| Dwarf on a Large Bear / Boar | 143 / 119 | 66 / 53 |
+| Halfling on a Medium Bear / Boar | 137 / 119 | 61 / 55 |
 | Gnome on a Medium Bear / Boar | 117 / 105 | 79 / 58 |
 | Gnome on a Large Bear / Boar | 145 / 124 | 86 / 55 |
 
@@ -78,17 +79,20 @@ failure, rider and saddle apart during growth, and the texture copy. Recorded ab
 
 ## In the game
 
-OLD LAPTOP, `98089b44`, both runs with Mounted Combat's test fixture:
+OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 
 | Run | What | Result |
 |---|---|---|
-| 51857187260 `bearboar-bear-bodies` | Five dwarf bodies and two humans on the Large Bear | **FAIL (checks)**, game PASS |
-| 51857206067 `bearboar-boar-small` | Halflings and a Gnome on the Boar, Medium and Large | **FAIL (checks)**, game PASS |
+| 51857187260 `bearboar-bear-bodies`, `98089b44` | Five dwarf bodies and two humans on the Large Bear | **FAIL (checks)**, game PASS |
+| 51857206067 `bearboar-boar-small`, `98089b44` | Halflings and a Gnome on the Boar, Medium and Large | **FAIL (checks)**, game PASS |
+| 51858851264 `bearboar-bear-bodies`, `904315ff` | The same seven bodies, legs corrected | **PASS**; no point of any leg or boot in the Bear |
+| 51858871956 `bearboar-boar-small`, `904315ff` | The same Halflings and Gnome | **FAIL (checks)**, game PASS: a Halfling's toes 8 cm deep standing, 12 cm at most while the Boar grew |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
   with the Boar's size and was there on foot. The humans and the Gnome sit well: no point of leg or boot in the coat.
 - **The fault:** a dwarf's boots lay 8 to 13 cm in the Bear's back and a Halfling's 6 to 12 cm in the Boar's; it looked like standing on the animal. The legs were placed
   by the ankle, and the boot reaches further down. Corrected as described under Numbers, with the hips also moved back from the pommel. The readers' limits were not touched.
+- What was left after that were a Halfling's toes in the Boar's rising back; corrected too, not yet run.
 
 ## Open
 
