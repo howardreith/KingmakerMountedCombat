@@ -3,7 +3,7 @@
   "sourceRuns": ["20261102-sprint5-r02-small", "20261102-sprint5-r05-dog", "20261102-sprint5-g1-horse", "20261102-sprint5-g2-horse", "20261102-sprint5-g3-dog", "20261103-sprint5-h1-boot"],
   "coordinateConvention": "native Unity, mount-root local, +z forward",
   "firstCause": "The batch70 Small seat aimed the feet at the Horse's stirrups. Small legs reach about 0.35 of the 0.75 from saddle to stirrup, so the pelvis sat at height 1.63 against the accepted Medium 2.22, inside the Horse.",
-  "rigCompletion": "Run h1: Character.EnsureBones stops mapping a part at the first bone the avatar lacks. The female doll lacks L_back_weapon_slot_10, so every later bone, including all R_ leg bones, stays rigid on the pelvis. A seated rider's view (until 24 December 2026 only a Small one's) gets the missing bones with no geometry and rebuilds natively.",
+  "rigCompletion": "Run h1: Character.EnsureBones stops mapping a part at the first bone the avatar lacks. The female doll lacks L_back_weapon_slot_10, so every later bone, including all R_ leg bones, stays rigid on the pelvis. A seated Small rider's view gets the missing bones with no geometry and rebuilds natively.",
   "seatRule": "A Small seat is a fixed offset from the mount's anchor bone, set from the mount's measured back. It does not depend on the animation pose at mounting. Feet are sized by each rig's own reach and straddle the back.",
   "rigs": {
     "MaleHalfling": { "reach": 0.351, "pelvisHeight": 0.418, "hipWidth": 0.117 },
