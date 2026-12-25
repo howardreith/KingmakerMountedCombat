@@ -282,6 +282,22 @@ namespace KingmakerMountedCombat.Tests
                     "a spent standard action outside its own shell");
             });
 
+            runner.Run("a tired, entangled or slowed pair cannot order a charge, and a paid one is not refused for it", () =>
+            {
+                var states = new System.Action<MountedChargeRequest>[]
+                {
+                    r => r.RiderFatigued = true, r => r.MountFatigued = true, r => r.RiderEntangled = true, r => r.MountEntangled = true, r => r.DifficultGround = true
+                };
+                var reasons = new System.Collections.Generic.HashSet<string>();
+                foreach (var state in states)
+                {
+                    Refuses(state, MountedCombatRejectionCode.WrongActionState, "a state that refuses the ordinary Charge");
+                    TestRunner.True(reasons.Add(Evaluate(state).Reason), "Two states gave the player the same reason.");
+                    TestRunner.True(Evaluate(r => { state(r); r.DeliveringOwnShell = true; r.RiderStandardCooldown = 6f; }).IsAllowed, "A paid charge was refused for a state that is asked when it is ordered.");
+                    TestRunner.True(Obstacle(state) == null, "A paid opener lost its turn for a state that is asked when it is ordered.");
+                }
+            });
+
             runner.Run("mounted charge reads the stock charge geometry from the mount", () =>
             {
                 Refuses(request => request.Distance = 3f, MountedCombatRejectionCode.OutsideSupportedRange, "a target inside the minimum charge distance");
