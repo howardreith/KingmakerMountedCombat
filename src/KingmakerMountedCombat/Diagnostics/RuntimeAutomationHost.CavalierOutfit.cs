@@ -12,6 +12,7 @@ using Kingmaker.UI.LevelUp;
 using Kingmaker.UI.LevelUp.Phase;
 using Kingmaker.UI.MainMenuUI;
 using Kingmaker.UnitLogic.Class.LevelUp;
+using Kingmaker.Visual.CharacterSystem;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -32,6 +33,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private CharacterBuildController outfitWindow;
         private LevelUpController outfitSession;
         private bool outfitCancelling;
+        private string outfitMissing;
         private string outfitClothes;
         private Action outfitMenu;
         private MovementCaptureOverlayLease outfitOverlay;
@@ -67,7 +69,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var until = Time.realtimeSinceStartup + seconds;
             while (!done())
             {
-                if (Time.realtimeSinceStartup > until) throw new TimeoutException("It did not come within " + seconds + " seconds.");
+                if (Time.realtimeSinceStartup > until) throw new TimeoutException("It did not come within " + seconds + " seconds. " + outfitMissing);
                 yield return null;
             }
         }
@@ -202,9 +204,11 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The game has drawn exactly this outfit on this figure: the figure's parts are the doll's own, in the candidate's colors, its mesh was
-        // built after the last change (IsDirty) and its texture was painted by the camera after that (IsAtlasesDirty).
+        // built after the last change (IsDirty) and its texture was painted by the camera after that (IsAtlasesDirty). Every texture and color
+        // of its parts is still there: the game draws a part that lost them too, as one flat shape.
         private bool OutfitDrawn(BlueprintCharacterClass cavalier, CavalierOutfitPhoto.Outfit outfit, Gender gender)
         {
+            outfitMissing = null;
             var doll = outfitSession?.Doll;
             var room = Game.Instance.UI.Common.DollRoom;
             var figure = room == null || !room.IsVisible ? null : room.GetAvatar();
@@ -212,13 +216,31 @@ namespace KingmakerMountedCombat.Diagnostics
                 outfitWindow.CurrentPhase != CharBPhase.Type.ClassInChargen || CavalierPublicSteps.Settling(outfitWindow) ||
                 !ReferenceEquals(outfitSession.State.SelectedClass, cavalier) || !ReferenceEquals(doll.CharacterClass, cavalier) || doll.Gender != gender ||
                 !doll.Clothes.Select(link => link.AssetId).SequenceEqual(gender == Gender.Male ? outfit.Male : outfit.Female)) return false;
+            // The screen loads its parts itself; one loaded from here before that could lose its textures (CavalierOutfitPhoto.Link).
+            if (doll.CollectEntitiesLinks().Any(link => link.Exists() && !link.IsLoaded())) { outfitMissing = "The screen has not loaded every part."; return false; }
+            if (doll.Clothes.Any(link => link.Load() == null)) { outfitMissing = "A part of the outfit could not be loaded."; return false; }
             var parts = doll.CollectEntitiesLinks().Select(link => link.Load()).Where(part => part != null).Distinct().ToArray();
+            outfitMissing = parts.Select(OutfitLost).FirstOrDefault(lost => lost != null);
+            if (outfitMissing != null) return false;
             var colored = doll.Clothes.Select(link => link.Load()).Where(part => part != null && part.PrimaryRamps.Count != 0).ToArray();
             // A color beyond the garment's own list is silently not painted, and its index still reads as set.
             var garment = doll.Clothes[outfit.Garment].Load();
             return garment != null && garment.PrimaryRamps.Count > outfit.Primary && garment.SecondaryRamps.Count > outfit.Secondary &&
+                garment.PrimaryRamps[outfit.Primary] != null && garment.SecondaryRamps[outfit.Secondary] != null &&
                 figure.EquipmentEntities.Count == parts.Length && parts.All(figure.EquipmentEntities.Contains) &&
                 colored.All(part => figure.GetPrimaryRampIndex(part) == outfit.Primary && figure.GetSecondaryRampIndex(part) == outfit.Secondary);
+        }
+
+        // What a part has lost of the textures it is painted from, or null. A slot that was never filled is no loss; an unloaded texture is still
+        // referred to, but gone.
+        private static string OutfitLost(EquipmentEntity part)
+        {
+            Func<Texture, bool> gone = texture => !ReferenceEquals(texture, null) && texture == null;
+            foreach (var body in part.BodyParts.Where(item => item != null))
+                foreach (var texture in body.Textures)
+                    if (texture.GetSourceTexture() == null || texture.GetRampMaskDescriptions().Any(ramp => gone(ramp.Mask) || gone(ramp.Ramp)))
+                        return part.name + " has lost a texture of its " + body.Type + ".";
+            return part.PrimaryRamps.Concat(part.SecondaryRamps).Any(gone) ? part.name + " has lost a color." : null;
         }
 
         // The whole screen at the end of a drawn frame, and what the game says it shows in that very frame. "file" comes last: it ends the wait.
@@ -235,6 +257,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["parts"] = new JArray(doll.Clothes.Select(link => link.AssetId).ToArray());
                 row["primary"] = doll.EquipmentRampIndex;
                 row["secondary"] = doll.EquipmentRampIndexSecondary;
+                // All of them were there (OutfitDrawn).
+                row["textures"] = doll.Clothes.Sum(link => link.Load().BodyParts.Sum(body => body.Textures.Count));
                 row["frame"] = Time.frameCount;
                 byte[] bytes;
                 var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);

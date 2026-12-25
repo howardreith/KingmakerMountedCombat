@@ -30,13 +30,15 @@ function Assert-KmcCavalierOutfit($Outfit, [string]$ClassGuid, [string]$Evidence
         $wanted = $KmcCavalierOutfits[$index % 3]
         $gender = if ($index -lt 3) { 'Male' } else { 'Female' }
         $what = $wanted.name + ' on the ' + $(if ($gender -ceq 'Male') { 'man' } else { 'woman' })
-        Assert-KmcExactProperties $row @('candidate','gender','classGuid','parts','primary','secondary','frame','width','height','bytes','sha256','file') "Outfit picture $what"
+        Assert-KmcExactProperties $row @('candidate','gender','classGuid','parts','primary','secondary','textures','frame','width','height','bytes','sha256','file') "Outfit picture $what"
         if ([string]$row.candidate -cne $wanted.name) { throw "Picture $($index + 1) must show $what, not candidate $($row.candidate)." }
         if ([string]$row.gender -cne $gender) { throw "Picture $($index + 1) must show $what, not gender $($row.gender)." }
         if (-not $ClassGuid -or [string]$row.classGuid -cne $ClassGuid) { throw "The picture of $what shows another class." }
         if ((@($row.parts) -join ',') -cne ($wanted.$gender -join ',')) { throw "The picture of $what shows other parts." }
-        foreach ($name in 'primary','secondary','frame','width','height','bytes') { if (-not (Test-KmcManifestJsonInteger $row.$name)) { throw "The picture of $what has no whole number $name." } }
+        foreach ($name in 'primary','secondary','textures','frame','width','height','bytes') { if (-not (Test-KmcManifestJsonInteger $row.$name)) { throw "The picture of $what has no whole number $name." } }
         if ([long]$row.primary -ne $wanted.primary -or [long]$row.secondary -ne $wanted.secondary) { throw "The picture of $what shows other colors." }
+        # The game counted the textures the outfit is painted from, and had every one of them. The first run did not ask, and its women are flat.
+        if ([long]$row.textures -lt 1) { throw "The picture of $what shows an outfit without textures." }
         if ([long]$row.frame -le $lastFrame) { throw "The picture of $what was not taken after the one before it." }
         $lastFrame = [long]$row.frame
         $file = 'outfit/' + $wanted.name.Substring(0, 1) + $(if ($gender -ceq 'Male') { '-man.png' } else { '-woman.png' })

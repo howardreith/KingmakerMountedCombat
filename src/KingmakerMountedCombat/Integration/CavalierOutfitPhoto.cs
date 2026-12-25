@@ -85,7 +85,7 @@ namespace KingmakerMountedCombat.Integration
             if (outfit == null) present(cavalier);
             else
             {
-                // Every part is resolved before the class changes, so a missing one leaves no half outfit.
+                // Every part is looked up before the class changes, so an unknown one leaves no half outfit.
                 var male = outfit.Male.Select(Link).ToArray();
                 var female = outfit.Female.Select(Link).ToArray();
                 cavalier.EquipmentEntities = new KingmakerEquipmentEntity[0];
@@ -108,7 +108,9 @@ namespace KingmakerMountedCombat.Integration
                     .Concat(BlueprintRoot.Instance.CharGen.MaleClothes).Concat(BlueprintRoot.Instance.CharGen.FemaleClothes))
                     if (!string.IsNullOrEmpty(link?.AssetId) && !Links.ContainsKey(link.AssetId)) Links.Add(link.AssetId, link);
             if (!Links.TryGetValue(id, out var found)) Links.Add(id, found = new EquipmentEntityLink { AssetId = id });
-            if (ResourcesLibrary.TryGetResource<EquipmentEntity>(id, true) == null) throw new InvalidOperationException("The game has no equipment entity " + id + ".");
+            // Only looked up, never loaded here: a man's part and a woman's share their textures, and when the creation screen drops one of
+            // them it unloads those textures from every part it did not load itself. Such a part is drawn flat, without any texture.
+            if (!ResourcesLibrary.LibraryObject.ResourceNamesByAssetId.ContainsKey(id)) throw new InvalidOperationException("The game has no equipment entity " + id + ".");
             return found;
         }
     }

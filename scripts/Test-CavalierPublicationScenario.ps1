@@ -215,7 +215,7 @@ try {
             $pictures = @(for ($index = 0; $index -lt 6; $index++) {
                 $outfit = $KmcCavalierOutfits[$index % 3]; $gender = if ($index -lt 3) { 'Male' } else { 'Female' }
                 $row = [ordered]@{ candidate = $outfit.name; gender = $gender; classGuid = 'a6e90935699aeabbd4a3f3b15fe9f5f0'; parts = @($outfit.$gender); primary = $outfit.primary; secondary = $outfit.secondary
-                    frame = 1000 + 100 * $index; width = 1920; height = 1200; bytes = 0; sha256 = ''; file = 'outfit/' + $outfit.name.Substring(0, 1) + $(if ($gender -ceq 'Male') { '-man.png' } else { '-woman.png' }) }
+                    textures = 38; frame = 1000 + 100 * $index; width = 1920; height = 1200; bytes = 0; sha256 = ''; file = 'outfit/' + $outfit.name.Substring(0, 1) + $(if ($gender -ceq 'Male') { '-man.png' } else { '-woman.png' }) }
                 Write-TestPicture (Join-Path $outfitRoot $row.file) 1920 1200 ($index + 1)
                 Update-TestPicture $row
                 $row
@@ -254,6 +254,8 @@ try {
             'that names another class' = @('another class', { param($g, $o) $o.pictures[1].classGuid = '0937bec61c0dabc468428f496580c721' })
             'that wears another part' = @('other parts', { param($g, $o) $o.pictures[1].parts = @($o.pictures[0].parts) })
             'in other colors' = @('other colors', { param($g, $o) $o.pictures[1].primary = 18 })
+            'that did not check its textures' = @('property set is not exact', { param($g, $o) $o.pictures[3].Remove('textures') })
+            'without any texture' = @('without textures', { param($g, $o) $o.pictures[3].textures = 0 })
             'whose pictures are not in order of time' = @('not taken after', { param($g, $o) $o.pictures[1].frame = 1000 })
             'whose picture has another file name' = @('is named', { param($g, $o) $o.pictures[1].file = 'outfit/A-man.png' })
             'with an unknown field in a picture' = @('property set is not exact', { param($g, $o) $o.pictures[1]['error'] = 'x' })
@@ -312,6 +314,8 @@ try {
     $scenarioText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.CavalierPublication.cs'))
     Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedColdScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
     Check ($hostText.Contains('if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) hostDeadline = 480.0;')) 'host gives the outfit pictures alone their own 480-second deadline'
+    Check (-not [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierOutfitPhoto.cs')).Contains('TryGetResource')) 'an outfit loads no part itself: the creation screen would unload its textures'
+    Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')).Contains('outfitMissing = parts.Select(OutfitLost)')) 'an outfit counts as drawn only if its parts have every texture'
     Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')).Contains('garment.PrimaryRamps.Count > outfit.Primary && garment.SecondaryRamps.Count > outfit.Secondary')) 'an outfit counts as drawn only if its main garment has both chosen colors'
     Check ($hostText -match 'if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*//[^\n]*\n\s*var deadlineText = [^;]*deadline[^;]*;\s*if \(!cavalierFailures\.Contains\(deadlineText\)\) cavalierFailures\.Add\(deadlineText\);\s*FinishCavalierPublication\(CavalierClass\);') 'host withdraws and verifies before completing a deadline failure'
     Check ($hostText.IndexOf('UpdateSaveBackedScenario();') -lt $hostText.IndexOf('UpdateCavalierPublication();') -and $hostText.IndexOf('UpdateCavalierPublication();') -lt $hostText.IndexOf('smokeObservation = ObserveModLoadSmoke();')) 'host dispatches the Cavalier scenario in the schema-v1 branch, after the save-backed return and before the smoke'

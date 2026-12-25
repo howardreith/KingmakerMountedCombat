@@ -69,7 +69,7 @@ All 22 different ids were checked against the installed game's files, without st
 2. The bundle opens and holds an equipment entity of that name; its layer and color profile were read from it.
 3. The id is in the `BlueprintLibrary` table in `sharedassets1.assets`, through which the game finds a resource.
 
-The photo build checks again: a part the game cannot load is logged, and the clothes stay as they were.
+The photo build checks again: an id the game does not know is logged, and the clothes stay as they were.
 A still preview was drawn from the same meshes, textures and ramps for a human man and woman. It is a drawing, not the game's picture,
 and it is not in the repository because it holds the game's art.
 
@@ -100,12 +100,17 @@ A color picked by hand on the screen is replaced by the next key.
 ## The guarded run
 
 `cavalier-outfit-photo` takes the six pictures itself from an ordinary build: neither `PhotoBuild` nor `OfferedInOrdinaryPlay` is changed.
-It has not been run yet, and the photo build above stays as the way by hand.
+The photo build above stays as the way by hand.
+
+Its first run (`cav08-outfit-photo-01`) showed the men right and the women flat brown. That was a fault of the photo code, not of the
+outfits: it loaded every part of a candidate itself, the woman's too, while the man was shown. A man's part and a woman's share their
+textures. When the creation screen drops the man's part it unloads its textures, except those of parts the screen loaded itself, so the
+woman's parts lost theirs. The photo code now leaves the loading to the screen, and a picture is refused when a part has lost a texture.
 
 It is the main menu run `cavalier-private-publication` with the class kept listed for longer. It opens the game's own New Game creation
 screen from the main menu, takes the default portrait and a human, clicks the Cavalier on the class page, and dresses the figure in A, B
-and C as a man and then as a woman. A picture is taken only when the figure on the screen has exactly the candidate's parts and colors, its
-mesh and its texture have been rebuilt, and that has stood for 30 drawn frames and a second. Then the present clothes go back, the screen
+and C as a man and then as a woman. A picture is taken only when the figure on the screen has exactly the candidate's parts and colors, every
+texture of its parts is loaded, its mesh and its texture have been rebuilt, and that has stood for 30 drawn frames and a second. Then the present clothes go back, the screen
 is cancelled as a player cancels it, and the class is taken off the list. No game starts, no character is finished, nothing is saved or
 loaded. The New Game pages before character creation are left out because they write the player's difficulty settings.
 
