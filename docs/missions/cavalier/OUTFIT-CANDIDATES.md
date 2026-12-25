@@ -1,0 +1,106 @@
+# Cavalier outfit candidates (E1)
+
+Three kitbashes from the game's own parts, for pictures on the creation screen. None is chosen or built in: the class keeps the
+Fighter's clothes until the owner picks one. No candidate has been seen in the game yet.
+
+Colors are `PrimaryColor / SecondaryColor`, the ramp numbers of the garment's own color profile. Plate has no profile and stays steel.
+The shared `EquipmentEntities` list is empty in all three, which drops the Fighter's backpack and bedroll.
+
+## A. Surcoat over plate (closest to picture 2)
+
+Colors 18 / 22: amber orange with red trim. To try on the color pickers: 17 / 22 (browner), 19 / 23 (more golden).
+
+| Part | Man | Woman |
+|---|---|---|
+| Paladin garment, `EE_Paladin_{M,F}_Any_Colorize` | `9f43e8be7314022499f8f76f56977c2b` | `23fa96b76f9b50d4db65b4d681971203` |
+| Paladin belt, `EE_PaladinAccesories_{M,F}_Colorize` | `fe7228f8fe2674e44810a869fde98f25` | `6023436ccc939ca47b240ca6c26a31a1` |
+| Holy plate pauldrons, `EE_Spaulders_FullplateHoly_{M,F}` | `72d1be932ef5e504ca23d046599d4881` | `8ac9a0cc7434a1142a3fb3eaef99642e` |
+| Holy plate gauntlets, `EE_Gloves_FullplateHoly_{M,F}` | `81ee997389d3ae248b26558dd195fe26` | `ec661cb9255cd4d469f641e736af1f7a` |
+| Knight's greaves, `EE_Boots_Fullplate_{M,F}_1` | `cd93b3f182d542d4d8a4b46a7da87e4f` | `c54f49e75f8c9a34891349b2761ce701` |
+
+Why a mounted knight: a long surcoat split in front for the saddle, over plate on shoulders, hands and legs.
+Risks: the longest skirt, so the likeliest to cut into a saddle or a tail. In the preview a dark tip of each knee piece pokes through
+the back of the woman's skirt. It shares its garment with the Paladin.
+
+## B. Harness (the most armor)
+
+Colors 22 / 18: red tunic, amber sash and hem.
+
+| Part | Man | Woman |
+|---|---|---|
+| Fighter tunic, `EE_Fighter_{M,F}_Any_Colorize` | `551682302c6f9b146b7657c52b5cabac` | `d771acb96d986484dbd006a78a65cdba` |
+| Fighter belts and sash, `EE_FighterAccesories_{M,F}_Colorize` | `ee223a40b07047d49af833d7b37fa1a5` | `3375e29a9cb86694ab03ec85d6f980f7` |
+| Breastplate with pauldrons, `EE_Armor_FullplateChestOnly_{M,F}` | `8fb44557ca06c51449fbcd3ba57f9f6e` | `c4bebdc17f1fa9f4b969e90565941e8f` |
+| Knight's gauntlets, `EE_Gloves_Fullplate_{M,F}_1` | `535419869ab5ff2448556c6bf320cc6a` | `b6ddd325cc180834e91007d8f6f0b07e` |
+| Knight's greaves, `EE_Boots_Fullplate_{M,F}_1` | `cd93b3f182d542d4d8a4b46a7da87e4f` | `c54f49e75f8c9a34891349b2761ce701` |
+
+Why a mounted knight: a cuirass, gauntlets and greaves over a short skirt that leaves the legs free to ride.
+Risks: the steel hides most of the color, and there is no tabard. The pauldrons stand high at the neck and may cut long hair.
+
+## C. Lion coat (the only one with a device)
+
+Colors 6 / 0: red and beige. This garment has its own eight ramps (beige, black, blue, brown, green, purple, red, white): no orange.
+
+| Part | Man | Woman |
+|---|---|---|
+| Plain clothes, only the trousers show, `EE_DefaultCloth_{M,F}` | `ee8526aaec30e2b40b4b9b5d5328958b` | `f367c278f5c707e4bb05586ec1fe7e04` |
+| Quilted coat with a lion shield, `EE_Armor_PaddedRoyalLionColorize_{M,F}_Any` | `b02bf2e6ccda54e428b8cb09ae9a74d2` | `e5467dad62c7ca045828895459216328` |
+| Holy plate pauldrons, `EE_Spaulders_FullplateHoly_{M,F}` | `72d1be932ef5e504ca23d046599d4881` | `8ac9a0cc7434a1142a3fb3eaef99642e` |
+| Holy plate gauntlets, `EE_Gloves_FullplateHoly_{M,F}` | `81ee997389d3ae248b26558dd195fe26` | `ec661cb9255cd4d469f641e736af1f7a` |
+| Knight's greaves, `EE_Boots_Fullplate_{M,F}_1` | `cd93b3f182d542d4d8a4b46a7da87e4f` | `c54f49e75f8c9a34891349b2761ce701` |
+
+Why a mounted knight: a coat of arms on the chest, over a knee-length split coat with plate limbs.
+Risks: the lion may suggest the Order of the Lion to a Cavalier of another order. The coat is a piece of padded armor, so it reads
+lighter than A and B.
+
+## Risks they share
+
+- Worn body armor has the same layer (200) as the plate pieces, so greaves or pauldrons can stay visible with light armor.
+- Two item gloves in the game use the holy gauntlets. Taking such gloves off can also take the outfit's gauntlets off until the
+  character is drawn again (A and C).
+- Only humans were previewed. Dwarves, gnomes, halflings and half-orcs use the same meshes on their own skeletons, and a tiefling's tail
+  may cut a long skirt. Riding, walking and fighting were not looked at. The full matrix is for later, as the owner said.
+
+## How the ids were checked
+
+All 22 different ids were checked against the installed game's files, without starting it:
+
+1. `Kingmaker_Data/StreamingAssets/Bundles` holds `resource_<id>` with its manifest, and the manifest names the part in the table.
+2. The bundle opens and holds an equipment entity of that name; its layer and color profile were read from it.
+3. The id is in the `BlueprintLibrary` table in `sharedassets1.assets`, through which the game finds a resource.
+
+The photo build checks again: a part the game cannot load is logged, and the clothes stay as they were.
+A still preview was drawn from the same meshes, textures and ramps for a human man and woman. It is a drawing, not the game's picture,
+and it is not in the repository because it holds the game's art.
+
+## The photo build
+
+`CavalierOutfitPhoto.PhotoBuild` is `false`: nothing of it runs and the class wears what it wears today. A photo build needs, on a branch
+that is never merged:
+
+1. a commit that sets `CavalierOutfitPhoto.PhotoBuild` to `true`;
+2. a later commit that sets only `CavalierClassService.OfferedInOrdinaryPlay` to `true`, as for every private build. Without it the class
+   is not on the list.
+
+In the game: New Game, go on to character creation, choose a human, and take the Cavalier on the class page. Then
+
+| Keys | Shows |
+|---|---|
+| Ctrl+Shift+1 | A |
+| Ctrl+Shift+2 | B |
+| Ctrl+Shift+3 | C |
+| Ctrl+Shift+0 | the present clothes |
+
+Use the digits above the letters, not the number pad. Man or woman is the screen's own gender choice on the race page; the outfit stays.
+The mod's log names each outfit shown. Wait until the figure has been drawn again, then take the picture: A, B and C as a man, then as a
+woman. Leave the screen without finishing the character, so no game starts and nothing is saved.
+
+A color picked by hand on the screen is replaced by the next key.
+
+## What the guarded runtime tools lack
+
+No scenario opens the creation screen with this class. `cavalier-private-publication` stays at the main menu.
+`cavalier-isolated-create`, `cavalier-isolated-paw`, `cavalier-public-create` and `cavalier-public-create-base` start a new game from a
+preset and build the characters in code; the window they open later is the level-up one, which has no figure to dress.
+`manual-visual-review` loads the Working fixture and is not made for a new game. To automate the six pictures a scenario would have to
+open the creation window, choose race, gender and class, dress each candidate, wait for the figure and capture the screen.

@@ -728,6 +728,7 @@
     <Compile Include="Integration\CavalierBlaze.cs" />
     <Compile Include="Integration\CavalierOpportunity.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
+    <Compile Include="Integration\CavalierOutfitPhoto.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />
     <Compile Include="Integration\CavalierClassService.cs" />
     <Compile Include="Integration\CavalierLevelSessions.cs" />
