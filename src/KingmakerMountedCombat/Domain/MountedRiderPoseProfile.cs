@@ -370,13 +370,15 @@ namespace KingmakerMountedCombat.Domain
         private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f;
         // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
         // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
-        // its legs beside the back, the second lifts its knees until it stands on the coat with its shins at most so far out.
-        private const float LongLegReach = 0.595f, ShortLegReach = 0.625f, ShortShinOut = 8f;
+        // its legs beside the back, the second lifts its knees until it stands on the coat with its shins at most so far out, and draws its feet back:
+        // under upright shins its toes lay 12 cm in the Bear's shoulders as they rose in a claw swing.
+        private const float LongLegReach = 0.595f, ShortLegReach = 0.625f, ShortShinOut = 8f, ShortShinBack = 26f;
         private const int WidestShin = 75;
 
         // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of
-        // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models).
-        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0f;
+        // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's back
+        // stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models), but its shoulders come up when it swings a claw.
+        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0.10f;
 
         public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
 
@@ -397,12 +399,12 @@ namespace KingmakerMountedCombat.Domain
             float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward), side = x >= 0f ? 1f : -1f;
             var reach = (LiftPerScale * saddleScale + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
             var onTop = Math.Max(0f, Math.Min(1f, (reach - LongLegReach) / (ShortLegReach - LongLegReach)));
-            float down = ThighDown, rise = RiseAhead(back) * onTop;
+            float shinBack = ShinBack + (ShortShinBack - ShinBack) * onTop, down = ThighDown, rise = RiseAhead(back) * onTop;
             float kx = 0f, ky = 0f, kz = 0f, fx = 0f, fy = 0f, fz = 0f;
             Func<float, bool> place = angle =>
             {
                 kx = x + side * thighLength * Sin(ThighOut) * Cos(down); ky = y - thighLength * Sin(down); kz = z + thighLength * Cos(ThighOut) * Cos(down);
-                fx = kx + side * shinLength * Sin(angle) * Cos(ShinBack); fy = ky - shinLength * Cos(angle) * Cos(ShinBack); fz = kz - shinLength * Sin(ShinBack);
+                fx = kx + side * shinLength * Sin(angle) * Cos(shinBack); fy = ky - shinLength * Cos(angle) * Cos(shinBack); fz = kz - shinLength * Sin(shinBack);
                 return Clear(back, fx, fy, side, ShinClearance * shinLength) && Clear(back, 0.5f * (kx + fx), 0.5f * (ky + fy), side, ShinClearance * shinLength) &&
                     Clear(back, fx, fy - back.SoleDropFraction * hipWidth - rise * Math.Max(0f, fz + ToeAhead * shinLength), side, SoleClearance * shinLength);
             };

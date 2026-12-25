@@ -245,6 +245,21 @@ function Get-KmcPlanDie($Roll) { if ($Roll -is [array]) { return [int]$Roll[0] }
 # The native name part of a "name:guid" identity.
 function Get-KmcPlanGuid([string]$Identity) { return $Identity.Substring($Identity.LastIndexOf(':') + 1) }
 
+# The Bear's own Rend: when the second claw of one full attack hits the target the first has hit, the game deals one more delivery under that second
+# attack's rule, with no roll and no weapon of its own. Exactly that and nothing else is a delivery without an attack of its own.
+function Test-KmcPlanRend($Run, $Deal) {
+    if ($Deal.attack -ne 0 -or $Deal.roll -ne 0 -or [string]$Deal.source -cne 'RuleAttackWithWeapon') { return $false }
+    $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to })
+    if ($calc.Count -ne 1 -or @($calc[0].chunks).Count -ne 1 -or $calc[0].chunks[0].weapon -ne $false -or $calc[0].chunks[0].precision -ne $false) { return $false }
+    $second = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $Deal.parent })
+    if ($second.Count -ne 1) { return $false }
+    $second = $second[0]
+    # The claws of that one order which hit this target, up to and with the second one.
+    $claws = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $second.order -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.step -ceq $Deal.step -and $_.full -eq $true -and
+        [string]$_.category -ceq 'Claw' -and $_.number -le $second.number } | Where-Object { $row = $_; @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $row.roll -and $_.hit -eq $true }).Count -eq 1 })
+    if ($claws.Count -ne 2 -or $claws[1].id -ne $second.id) { return $false }
+    return @($Run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake -and $_.attack -eq 0 -and $_.parent -eq $second.id }).Count -eq 1
+}
 # Every delivered damage recomputed from its own dice, bonuses and multipliers (RuleCalculateDamage, RuleDealDamage 2.1.7b).
 function Assert-KmcPlanDelivery($Run, $Deal) {
     $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id })
@@ -815,8 +830,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'deliveries' {
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {
-            # No plan orders damage without an attack: each delivery is the one of the attack that names it.
-            if (@($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -ne 1) { throw "delivery $($deal.n) of $($deal.by) belongs to no attack." }
+            # No plan orders damage without an attack: each delivery is the one of the attack that names it, or a Rend.
+            if ((Test-KmcPlanRend $run $deal) -or @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -eq 1) { continue }
+            throw "delivery $($deal.n) of $($deal.by) belongs to no attack."
         }
     }
     Step 'hostiles' {
