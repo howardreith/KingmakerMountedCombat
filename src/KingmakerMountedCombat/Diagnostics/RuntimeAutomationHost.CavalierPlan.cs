@@ -473,7 +473,30 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["lane"] = planHome == null ? null : new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd)), ["units"] = PlanStates(live),
                 ["commands"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Concat(unit.Commands.Queue).Where(command => command != null).Select(command => (object)new JArray(PlanName(unit), command.GetType().Name,
                     PlanName(command.TargetUnit), command.IsStarted, command.IsActed, command.IsFinished, command.Result.ToString()))).ToArray()),
+                ["walks"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Where(command => command != null && !command.IsFinished).Select(command => (object)PlanOpenOrder(unit, command))).ToArray()),
                 ["pair"] = rider == null ? null : relationship.World.ForActor(rider).Combat.LastStockAttackObservation };
+        }
+
+        // A fault in one order's row costs that row, never the rest of the record.
+        private JObject PlanOpenOrder(UnitEntityData unit, UnitCommand command)
+        {
+            try { return PlanWalk(unit, command); }
+            catch (Exception error) { return new JObject { ["command"] = command.GetType().Name, ["fault"] = error.GetType().Name + ": " + error.Message }; }
+        }
+
+        // Why an open order has not reached its target: how near it has to come, what the unit's feet follow, and who stands around it.
+        private JObject PlanWalk(UnitEntityData unit, UnitCommand command)
+        {
+            var feet = PlanFeet(unit);
+            var agent = feet.View?.AgentASP;
+            if (agent == null) return new JObject { ["unit"] = PlanName(unit), ["command"] = command.GetType().Name, ["feet"] = false };
+            var goal = command.ApproachPoint;
+            return new JObject { ["unit"] = PlanName(unit), ["command"] = command.GetType().Name, ["to"] = StrikeXYZ(goal), ["distance"] = Kingmaker.Utility.GeometryUtils.MechanicsDistance(goal, unit.Position),
+                ["feetAt"] = StrikeXYZ(feet.Position), ["radius"] = command.ApproachRadius, ["maxRadius"] = command.MaxApproachRadius, ["needLoS"] = command.NeedLoS, ["sight"] = Kingmaker.Designers.GameHelper.CheckLOS(unit.Position, goal),
+                ["near"] = command.IsUnitEnoughClose, ["joined"] = PlanJoined(feet.Position, goal), ["moving"] = agent.IsReallyMoving, ["wants"] = agent.WantsToMove,
+                ["path"] = new JArray((agent.Path?.vectorPath ?? new List<Vector3>()).Select(point => (object)StrikeXYZ(point)).ToArray()),
+                ["around"] = new JArray(Game.Instance.State.Units.Where(other => other != unit && other.IsInGame && other.View != null && BannerDistance(other.Position, unit.Position) <= 6f)
+                    .Select(other => (object)new JArray(PlanName(other), other.Blueprint.name, StrikeXYZ(other.Position), other.View.Corpulence, other.Descriptor.State.LifeState.ToString())).ToArray()) };
         }
 
         // On every path out of the steps: the dice patch and the observers go, the turn-based preference returns.

@@ -374,7 +374,36 @@ namespace KingmakerMountedCombat.Diagnostics
                 var near = within;
                 within = point => (near == null || near(point)) && eyes.All(unit => GameHelper.CheckLOS(unit.Position, point) && GameHelper.CheckLOS(point, unit.Position));
             }
-            return TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within) ?? throw new InvalidOperationException("No free point near " + step["of"]);
+            // A foe stands only on the ground of the unit it is measured from (PlanJoined); of the party's own places the joined ones come first.
+            var feet = PlanFeet(of).Position;
+            planUnjoined = new JArray();
+            Func<Vector3, bool> joined = point =>
+            {
+                if (within != null && !within(point)) return false;
+                if (PlanJoined(feet, point)) return true;
+                if (planUnjoined.Count < 8) planUnjoined.Add(StrikeXYZ(point));
+                return false;
+            };
+            var found = TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, joined);
+            if (found == null && moving != null && !moving.IsPlayersEnemy)
+                found = TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within);
+            return found ?? throw new InvalidOperationException("No free point near " + step["of"] + "; free but on other ground: " + planUnjoined.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        // The otherwise free spots the last search passed over for their ground, at most eight, for the record of the step.
+        private JArray planUnjoined;
+
+        // Who walks for a unit: the mount of a mounted pair, whose rider sits above the ground, else the unit itself.
+        private UnitEntityData PlanFeet(UnitEntityData unit) => relationship.World.Registry.FindActive(unit)?.Mount ?? unit;
+
+        // Both points lie on one connected piece of the ground units walk on in real time. Native's own search never leaves the walker's piece: it ends at
+        // the piece's nearest spot. An attack the player orders accepts such a short end, so its order stays open there for good.
+        private static bool PlanJoined(Vector3 from, Vector3 to)
+        {
+            var ground = new Pathfinding.NNConstraint { graphMask = 1 };
+            var start = global::AstarPath.active.GetNearest(from, ground);
+            var end = global::AstarPath.active.GetNearest(to, ground);
+            return start.node != null && end.node != null && start.node.Area == end.node.Area && BannerDistance(end.clampedPosition, to) <= 0.5f;
         }
 
         private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
@@ -383,6 +412,8 @@ namespace KingmakerMountedCombat.Diagnostics
             result["injected"] = true;
             result["from"] = StrikeXYZ(unit.Position);
             result["to"] = StrikeXYZ(point);
+            if (planUnjoined != null && planUnjoined.Count != 0) result["unjoined"] = planUnjoined;
+            planUnjoined = null;
             unit.Position = point;
             if (!FlameBarrierPlan) return PlanFrames(5);
             // An unseen foe is refused for that, before the charge asks about its line.
@@ -852,6 +883,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (first) fixtureTargets = service; else challengeBystander = service;
             var mount = observer.Descriptor.Pet;
             var target = service.SpawnForPlan(fixtureAdmission, observer, mount, fixturePair.Where(unit => unit != observer && unit != mount).ToArray(), PlanPoint(step, null), !first, kept);
+            if (planUnjoined != null && planUnjoined.Count != 0) result["unjoined"] = planUnjoined;
+            planUnjoined = null;
             PlanBind((string)step["as"], target);
             if (kept && request.OwnSave) result["created"] = OwnState(game, new[] { target, observer }, true);
             if (spec["hp"] != null) target.Stats.HitPoints.BaseValue = (int)spec["hp"];
