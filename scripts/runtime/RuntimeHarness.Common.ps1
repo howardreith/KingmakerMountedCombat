@@ -3558,11 +3558,22 @@ function Read-KmcSteamLogLines {
             $sequence++
             if ($line -match '^\[(?<stamp>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] (?<message>.*)$') {
                 $stamp = [DateTime]::ParseExact($Matches.stamp,'yyyy-MM-dd HH:mm:ss',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeLocal)
-                if ($stamp -ge $NotBefore) { $result += [pscustomobject]@{ stamp=$stamp; sequence=$sequence; message=[string]$Matches.message } }
+                if ($stamp -ge $NotBefore) { $result += [pscustomobject]@{ stamp=$stamp; sequence=$sequence; message=[string]$Matches.message; file=(Split-Path -Leaf $file) } }
             }
         }
     }
     return @($result)
+}
+
+# The last line that states whether this Steam client is connected.
+function Get-KmcLastConnectionLine {
+    param([AllowEmptyCollection()][object[]]$Lines = @())
+    return @($Lines | Where-Object message -match '\[(Logged On|Logging On|Connected|Logged Off|Logging Off),' | Sort-Object stamp,sequence | Select-Object -Last 1)
+}
+# Steam Offline Mode needs that line to be a logged-off one.
+function Test-KmcOfflineConnectionLine {
+    param([AllowEmptyCollection()][object[]]$Line = @())
+    return $Line.Count -eq 1 -and [string]$Line[0].message -match '\[(Logged Off|Logging Off),'
 }
 
 # The last line that states an offline mode, true or false, for the game's own Steam app; nothing when no line does.
@@ -3589,10 +3600,10 @@ function Assert-KmcSteamSafety {
     $cloudLog = Join-Path $steamRoot 'logs\cloud_log.txt'
     $appManifest = Join-Path $steamRoot 'steamapps\appmanifest_640820.acf'
     foreach ($required in @($connectionLog,$cloudLog,$appManifest)) { if (-not (Test-Path -LiteralPath $required)) { throw "Steam safety evidence is missing: $required" } }
-    $connection = @(Read-KmcSteamLogLines $connectionLog $clients[0].StartTime)
+    $connectionFiles = @((Join-Path $steamRoot 'logs\connection_log.previous.txt'), $connectionLog)
     $cloudFiles = @((Join-Path $steamRoot 'logs\cloud_log.previous.txt'), $cloudLog)
-    $lastConnectionState = @($connection | Where-Object message -match '\[(Logged On|Logging On|Connected|Logged Off|Logging Off),' | Sort-Object stamp,sequence | Select-Object -Last 1)
-    if ($lastConnectionState.Count -ne 1 -or $lastConnectionState[0].message -notmatch '\[(Logged Off|Logging Off),') { throw 'Steam Offline Mode is not the final observed current-session connection state.' }
+    $lastConnectionState = @(Get-KmcLastConnectionLine @(Read-KmcSteamLogLines $connectionFiles $clients[0].StartTime))
+    if (-not (Test-KmcOfflineConnectionLine $lastConnectionState)) { throw 'Steam Offline Mode is not the final observed current-session connection state.' }
     $lastCloudState = @(Get-KmcLastOfflineCloudLine @(Read-KmcSteamLogLines $cloudFiles $clients[0].StartTime))
     $historicalLastCloudState = @(Get-KmcLastOfflineCloudLine @(Read-KmcSteamLogLines $cloudFiles ([DateTime]::MinValue)))
     $cloudEvidenceScope = Get-KmcOfflineCloudEvidenceDisposition `
@@ -3606,6 +3617,9 @@ function Assert-KmcSteamSafety {
         offlineAtUtc=$lastConnectionState[0].stamp.ToUniversalTime().ToString('o')
         offlineCloudAtUtc=$(if($lastCloudState.Count -eq 1){$lastCloudState[0].stamp.ToUniversalTime().ToString('o')}else{$historicalLastCloudState[0].stamp.ToUniversalTime().ToString('o')})
         offlineCloudEvidenceScope=$cloudEvidenceScope
+        # The log file that held each deciding line: the current one, or the one Steam moved away.
+        offlineFile=[string]$lastConnectionState[0].file
+        offlineCloudFile=$(if($lastCloudState.Count -eq 1){[string]$lastCloudState[0].file}else{[string]$historicalLastCloudState[0].file})
         appManifestSha256=Get-KmcSha256 $appManifest
     }
 }
