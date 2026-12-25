@@ -11,7 +11,7 @@ $script:KmcPlanShapes = [ordered]@{
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
-    charge = @('actor','target'),@('refuse','follow','opening'); move = @('actor'),@('lane','step'); mode = @('turnBased'),@(); end = @('actor'),@()
+    charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability'); save = @(),@()
@@ -181,6 +181,9 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 # What the mount does after a delivered mounted charge: its one attack, or the product's own reason for none.
                 $follow = Get-KmcPlanField $step 'follow'; $owes = $ridden[[string]$step.actor] -and -not (Get-KmcPlanField $step 'refuse')
                 if ($owes -ne ($null -ne $follow)) { Fail "$where must say what the mount does after a mounted charge, and only then." }
+                # The player's Stop and then one ground order while the mount carries the charge. The mount's blow falls beside the rider's: after the charge the order that waited comes first.
+                $during = Get-KmcPlanField $step 'during'
+                if ($null -ne $during -and ($during -isnot [string] -or $during -cne 'stop-then-move' -or -not $owes -or $follow -cne 'attack' -or $turns -or $null -ne $opening)) { Fail "$where gives no order during a mounted charge in real time." }
                 if ($owes -and ($follow -isnot [string] -or $script:KmcPlanFollows -cnotcontains $follow)) { Fail "$where names an unknown end of the mount's part." }
                 if ($owes -and $follow -cne 'attack' -and @((Get-KmcPlanField $step 'dice') | Where-Object { $_ -and $_.unit -ceq [string]$step.actor + 'Mount' }).Count) { Fail "$where declares a die for an attack of the mount that may not come." }
             }
@@ -425,6 +428,55 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     $paid = Get-KmcPlanField $phases.act[0] 'paid'; if ($null -eq $paid -or [double]@($paid)[0] -le 0) { throw "The mount's attack after $step cost no standard action." }
     $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
     if ($roll.Count -ne 1 -or $seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
+}
+
+# Stop and then one ground order during the ride ("during": "stop-then-move"): the charge goes on to its one strike, which is paid once, and the order waits,
+# is given only after the strikes, is done once and brings the pair back to where the ride began (owner, 25 December 2026: as the ordinary Charge).
+function Assert-KmcPlanDuring($Run, $Row, $Want) {
+    $step = [string]$Row.id; $d = Get-KmcPlanField $Row.result 'during'; $mount = [string]$Want.actor + 'Mount'; $pet = $Run.units.$mount.id
+    function Flag($Value, [string]$Name, [bool]$Expected, [string]$What) { $have = Get-KmcPlanField $Value $Name; if ($have -isnot [bool] -or $have -ne $Expected) { throw "$What in $step." } }
+    function Whole($Value, [string]$What) { if (!(Test-KmcPlanInteger $Value)) { throw "$What is no whole number in $step." }; return [long]$Value }
+    function Length($Value, [string]$What) { if (!(Test-KmcPlanNumber $Value) -or [double]$Value -lt 0) { throw "$What is no distance in $step." }; return [double]$Value }
+    function Point($Value, [string]$What) { if ($Value -isnot [array] -or $Value.Count -ne 3 -or @($Value | Where-Object { !(Test-KmcPlanNumber $_) }).Count) { throw "$What is no point in $step." }; return , $Value }
+    function Flat($A, $B) { return [Math]::Sqrt([Math]::Pow([double]$A[0] - [double]$B[0], 2) + [Math]::Pow([double]$A[2] - [double]$B[2], 2)) }
+    $parts = foreach ($name in 'from','stop','ride','click','waited','early','given','settled') { if ($null -eq (Get-KmcPlanField $d $name)) { $name } }
+    if ($parts) { throw "$step does not show the orders during its ride ($($parts -join ', '))." }
+    $order = $Row.result.order; $from = Point $d.from 'The start of the ride'; $stop = $d.stop; $click = $d.click; $given = $d.given; $settled = $d.settled
+    # Stop, after at least one metre of the ride, leaves the charge under way in that frame and in each one until the click.
+    foreach ($name in 'charging','moving') { Flag $stop $name $true 'Stop was not pressed during the ride' }
+    Flag $stop 'underWay' $true 'Stop ended the charge'
+    $at = Whole $stop.frame 'The frame of Stop'; $ridden = Length $stop.ridden 'The ride before Stop'
+    if ($at -lt $Row.f -or $ridden -lt 1 -or $stop.order -ne $order) { throw "Stop was not pressed during the ride in $step." }
+    if ($d.ride -isnot [array] -or $d.ride.Count -lt 2) { throw "The ride does not go on after Stop in $step." }
+    foreach ($seen in $d.ride) {
+        if ($seen -isnot [array] -or $seen.Count -ne 3 -or $seen[2] -isnot [bool] -or (Whole $seen[0] 'A frame of the ride') -le $at -or (Length $seen[1] 'The ride after Stop') -lt $ridden) { throw "The ride does not go on after Stop in $step." }
+        $at = [long]$seen[0]; $ridden = [double]$seen[1]
+    }
+    if (-not $d.ride[-1][2] -or $ridden -le [double]$stop.ridden) { throw "The ride does not go on after Stop in $step." }
+    # The ground order, still during the ride: it waits, and nobody walks for it yet.
+    if ((Whole $click.frame 'The frame of the ground order') -ne $at -or $click.order -ne $order -or (Flat (Point $click.goal 'The goal of the ground order') $from) -gt 0.01) { throw "The ground order was not given during the ride in $step." }
+    Flag $click 'struck' $false 'The ground order came after the strike'; Flag $click 'underWay' $true 'The ground order ended the charge'; Flag $click 'waits' $true 'The ground order did not wait'
+    if ($click.feedback -cne 'The pair does this after the charge.' -or (Whole $d.waited 'The wait') -lt 1 -or (Whole $click.moves 'The walks at the click') -ne 0 -or (Whole $d.early 'The walks before the order was given') -ne 0) { throw "The ground order did not wait in $step." }
+    # One payment, one strike of the rider and one of his mount, and nothing else of theirs, all between the click and the giving.
+    Assert-KmcPlanEqual $Row.result.admissions 1 "$step admissions"
+    $acts = @(Get-KmcPlanEvents $Run $step 'command' @{ phase = 'act' } | Where-Object { $_.unit -cin @([string]$Want.actor, $mount) -and $_.type -cne 'UnitAttackOfOpportunity' })
+    if ((@($acts | ForEach-Object { [long]$_.command } | Sort-Object) -join ',') -cne (@($Row.result.command, $order, $Row.result.alsoOrder | ForEach-Object { [long]$_ } | Sort-Object) -join ',')) { throw "$step holds other acts than the one charge, its strike and the mount's." }
+    $until = Whole $given.frame 'The frame in which the order was given'
+    foreach ($command in $order, $Row.result.alsoOrder) {
+        $act = @($acts | Where-Object { $_.command -eq $command })[0]; $end = @(Get-KmcPlanEvents $Run $step 'command' @{ phase = 'end'; command = $command })
+        if ($act.f -le $at -or $end.Count -ne 1 -or $end[0].f -gt $until) { throw "The ground order did not wait for the strikes in $step." }
+    }
+    Flag $given 'underWay' $false 'The order was given during the charge'; Flag $given 'finished' $true 'The order was given during the charge'
+    Flag $given 'struck' $true 'The order was given before the strike'; Flag $given 'mountStriking' $false 'The order was given before the mount had struck'
+    # One walk of the mount, to that point, and there the pair is, by the step's own last state too.
+    $done = Whole $settled.frame 'The end of the order'
+    if ($done -le $until -or $done -gt $Row.done.f) { throw "The order that waited has no end in $step." }
+    Flag $settled 'owned' $false 'The charge still owned the pair at the end'; Flag $settled 'waits' $false 'An order still waited at the end'
+    $moves = @($settled.moves)
+    if ($settled.moves -isnot [array] -or $moves.Count -ne 1 -or $moves[0].unit -cne $pet -or $moves[0].result -cne 'Success' -or (Whole $moves[0].command 'The walk') -le 0 -or
+        $moves[0].command -in @($Row.result.command, $order, $Row.result.alsoOrder) -or (Length $moves[0].off 'The goal of the walk') -gt 1) { throw "The order that waited was not done once in $step." }
+    $left = Length $settled.gap 'The end of the walk'; $last = Flat (Get-KmcPlanState $Run $step $mount).at $from
+    if ($left -gt 1.5 -or [Math]::Abs($last - $left) -gt 0.1 -or (Length $given.gap 'The start of the walk') - $left -lt 1) { throw "The pair did not go back to where its ride began in $step." }
 }
 
 # The mount's standard action at the rider's first swing of a charge (standing [x, z, standard, ...] in that attack's event). Rider and mount strike together,
@@ -1236,6 +1288,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                 }
                 Assert-KmcPlanAttackOwnership $run $row $want
                 if ($null -ne (Get-KmcPlanField $want 'follow')) { Assert-KmcPlanFollowThrough $run $row $want }
+                if (($null -ne (Get-KmcPlanField $want 'during')) -ne ($null -ne (Get-KmcPlanField $row.result 'during'))) { throw "Step $($row.id) does not hold the orders its plan gives during the ride." }
+                if ($null -ne (Get-KmcPlanField $want 'during')) { Assert-KmcPlanDuring $run $row $want }
             }
         }
     }

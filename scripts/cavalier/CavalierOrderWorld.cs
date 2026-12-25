@@ -546,8 +546,28 @@ public static partial class CavalierChassisProbe
                 Carry(!lost, lost || bare || (slow && orderFault == "pace-lost") ? (float?)null : (float)(slow ? given / 2 : given));
                 double pace = Math.Min(bare ? mover.CombatSpeedMps : slow ? speed / 2 : speed, Math.Sqrt(2 * brake * Ground.Apart(mover, target)));
                 Stride(lancer, target, Math.Min((float)(pace * 0.05), left() + 0.01f)); if (left() <= 0f) { put("m_Path", null); put("m_NextPointIndex", 0); FlameWorld.Walking.Remove(mover); } Pass(0.05, () => { Look(() => InvokeOn(watch, "Sample", true)); return true; });
+                if (during != null) RideOrders(mover);
             }
             Ground.Moving.Remove(mover); Ground.Moving.Remove(units[lancer]); FlameWorld.Follow();
+        }
+        // The orders during a ride ("during"). This world has none of the product's waiting: that the ride goes on under Stop and that the order waits are SYNTHETIC,
+        // in the engine's own shape; the frames, the ride, the strikes before the walk and the walk back are the world's.
+        JObject during; Vector3 rideFrom;
+        static JArray Spot(Vector3 at) { return new JArray(at.x, at.y, at.z); }
+        void RideOrders(UnitEntityData mover)
+        {
+            float away = Ground.Apart(rideFrom, mover.Position);
+            if (during["stop"] == null) { if (away >= 1f) { during["ride"] = new JArray(); during["stop"] = new JObject { { "frame", frame }, { "ridden", away }, { "charging", true }, { "moving", true }, { "underWay", true } }; } return; }
+            var ride = (JArray)during["ride"]; if (ride.Count == 2) return; ride.Add(new JArray(frame, away, true)); if (ride.Count < 2) return;
+            during["click"] = new JObject { { "frame", frame }, { "goal", Spot(rideFrom) }, { "ridden", away }, { "waits", true }, { "feedback", "The pair does this after the charge." }, { "underWay", true }, { "struck", false }, { "moves", 0 } }; during["waited"] = 1; during["early"] = 0;
+        }
+        void RideBack(string by, JObject result)
+        {
+            var mover = units[Mover(by)]; foreach (string part in new[] { "stop", "click" }) during[part]["order"] = result["order"];
+            Pass(0.05); during["given"] = new JObject { { "frame", frame }, { "underWay", false }, { "finished", true }, { "struck", true }, { "mountStriking", false }, { "gap", Ground.Apart(rideFrom, mover.Position) } };
+            Move(by, 0f, new JObject()); Pass(0.05);
+            during["settled"] = new JObject { { "frame", frame }, { "gap", Ground.Apart(rideFrom, mover.Position) }, { "owned", false }, { "waits", false }, { "moves", new JArray(new JObject { { "command", Id(new object()) }, { "unit", mover.UniqueId }, { "off", Ground.Apart(rideFrom, Lane(0f)) }, { "result", "Success" } }) } };
+            during = null;
         }
         void Stride(string by, UnitEntityData target, float step) { string mover = Mover(by); var from = units[mover].Position; Face(mover, target.Position); var face = faces[mover]; Put(by, new UnityEngine.Vector3(from.x + face.x * step, 0f, from.z + face.z * step)); }
         void Dash(string by, string at, JObject result)
@@ -820,9 +840,10 @@ public static partial class CavalierChassisProbe
                                 if (clear) result["policy"] = "Mounted Charge is available.";
                             }
                             if (Refused(step, result)) break;
-                            Ready(actor, false, true); Swing(actor, target, true, result);
+                            Ready(actor, false, true); if (step["during"] != null) { rideFrom = units[Mover(actor)].Position; result["during"] = during = new JObject { { "from", Spot(rideFrom) } }; }
+                            Swing(actor, target, true, result);
                             if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
-                            result["admissions"] = 1; result["attacks"] = PlanAttacks; FollowThrough((string)step["follow"], actor, target, result); Pass(0.3); break;
+                            result["admissions"] = 1; result["attacks"] = PlanAttacks; FollowThrough((string)step["follow"], actor, target, result); if (during != null) RideBack(actor, result); Pass(0.3); break;
                         case "attack":
                             if ((bool?)step["opportunity"] == true) { Opportunity(actor, target, result); break; }
                             InterveningReaction(id, "before");

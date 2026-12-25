@@ -83,6 +83,7 @@ foreach ($row in $manifest.plans) {
         'cotw-charge' { '01','02','03','04' }
         'charge-joint' { '01','02','03','04' }
         'retrain-l1' { '01','02','03','04' }
+        'charge-hold' { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -106,7 +107,7 @@ $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $s
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
 Check ($engine.Count -eq 23 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
-Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 11 -and
+Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 14 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
     $steps.Contains('CrowdedMoveEnd.Capture(CavalierPlanTrace.Id(lastCarrier)') -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move)') -and
@@ -608,6 +609,7 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 . (Join-Path $PSScriptRoot 'cavalier/Test-BreadthPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-ActionPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-RetrainPlan.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Test-ChargeHoldPlan.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-PlanAttackOwnership.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-CapstonePackets.ps1')
 

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "name": "charge-hold",
+  "purpose": "The player's orders during a mounted charge in real time, as during the ordinary Charge: Stop leaves a started charge alone, and a ground order given during the ride waits, is given after the two strikes, is done once, and brings the pair back to where the ride began.",
+  "cases": [
+    "Q04 Stop during the ride leaves the charge alone, and it ends in its one strike, paid once",
+    "Q04 a ground order given during the ride waits for the strikes and is then done once"
+  ],
+  "actors": {"rider": {"level": 3, "order": "Lion", "mount": "Horse"}},
+  "targets": {"foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 11, "CMD": 12}}},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "ride", "do": "mount", "actor": "rider"},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-hold", "actor": "rider", "lane": 9},
+    {"id": "calm-foe", "do": "inject", "unit": "t-hold", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "ready", "do": "wait", "for": "ready", "unit": "t-hold"},
+    {"id": "charge-hold", "do": "charge", "actor": "rider", "target": "t-hold", "follow": "attack", "during": "stop-then-move", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [17]}, {"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [18]}]},
+    {"id": "seen", "do": "observe", "units": ["rider", "riderMount", "t-hold"]},
+    {"id": "clear", "do": "remove", "unit": "t-hold"}
+  ]
+}
