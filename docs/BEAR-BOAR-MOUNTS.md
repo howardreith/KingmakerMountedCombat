@@ -416,8 +416,8 @@ then found Mods, saves, preferences and the loader's settings equal to the state
 | Run | Machine, commit, mods | Verdict | What it ran |
 |---|---|---|---|
 | 51808901861 `small-saddles` | OLD LAPTOP, `e01c6e74`, all its mods | **FAIL (plan)** | Nothing of the seat: my plan hired an Order of the Sword with a Riding Dog, which only the Order of the Paw offers. The game refused the choice before the first step |
-| 51809915219 `small-saddles` | OLD LAPTOP, `14b6708d`, all its mods | **FAIL (plan)** | The Halfling on the Riding Dog, at rest and after a ride: measured, and accepted by the corrected reader. Then the plan retrained that Halfling from the Paw to the Sword with a Horse, and no Horse was in the world after 20 s. Not explained; seen once, in the fixture. The next plan hires a second Halfling instead |
-| `small-saddles`, two Halflings | OLD LAPTOP, the top of the stack | pending | |
+| 51809915219 `small-saddles` | OLD LAPTOP, `14b6708d`, all its mods | **FAIL (plan)** | The Halfling on the Riding Dog, at rest and after a ride: measured, and accepted by the corrected reader. Then the plan retrained that Halfling from the Paw to the Sword with a Horse, and no Horse was in the world after 20 s. The Cavalier session traced it to a real fault of retraining at character level 1 (the rider's link to the new animal is cleared with the old one) and repaired it on its own branch. The next plan hires a second Halfling instead |
+| 51812530731 `small-saddles` | OLD LAPTOP, `4214aa7b` (top of the stack), all its mods | **PASS**, 3 of 3 | A Halfling on the Riding Dog, on the Horse, and mounting an already enlarged Horse, each at rest and after a ride. On both Horses no drawn thigh, shin or boot lay in the animal; on the dog the boot reached 7 cm in during the ride |
 
 ### Where the pictures are
 
