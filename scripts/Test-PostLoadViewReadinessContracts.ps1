@@ -798,7 +798,7 @@ public static class KmcPostLoadViewReadinessProbe
                     One(save,"MountedRetainedIntentCapture","PendingRows")<One(save,"MountedRetainedIntentCapture","SaveText") &&
                     Find(save,"MountedRetainedIntentRecord","Encode").Count==0;
             });
-        Check("PRODUCT R1 a custody row's arrival placement is written only at an arrival deferral and when a saved row is adopted, so no newer transfer or world-map custody inherits it",
+        Check("PRODUCT R1 a custody row's arrival placement is written only at an arrival deferral, on the fresh rows of an area mechanics reload and when a saved row is adopted, so no newer transfer or world-map custody inherits it",
             ()=>{
                 var arrivalField=pairType.GetField("Arrival",All);
                 if(arrivalField==null) throw new InvalidOperationException("the custody row has no arrival placement field in this build");
@@ -817,8 +817,15 @@ public static class KmcPostLoadViewReadinessProbe
                     }
                 writers.Sort(StringComparer.Ordinal);
                 var names=string.Join(",",writers.ToArray());
-                if(scanned<200 || writers.Count!=2 || !writers.Contains("MarkArrivalDeferred") || names.IndexOf("ToAdoptedPairs",StringComparison.Ordinal)<0)
+                if(scanned<200 || writers.Count!=3 || !writers.Contains("MarkArrivalDeferred") || !writers.Contains("TrySuspendForMechanicsReload") ||
+                    names.IndexOf("ToAdoptedPairs",StringComparison.Ordinal)<0)
                     throw new InvalidOperationException("scanned "+scanned+" methods; written by "+names);
+                // First World fog repair: that writer marks only rows its own suspension captured, never the custody it joins.
+                var reload=Body(Method(persistence,"TrySuspendForMechanicsReload",2));
+                One(reload,"MountedPersistenceService","SuspendPairs");
+                foreach(var ins in reload)
+                    if(ins.Field!=null && (ins.Field.Name=="retainedIntent" || ins.Field.Name=="areaTransfer"))
+                        throw new InvalidOperationException("the reload suspension reads rows it did not capture: "+ins.Field.Name);
                 return true;
             });
         Check("PRODUCT R1 a row carried into a newer transfer, world-map or kingdom custody, or a deferral is a new row without the arrival placement, and those three sites copy through it",

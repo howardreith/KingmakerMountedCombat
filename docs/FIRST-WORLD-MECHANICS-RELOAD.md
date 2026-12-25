@@ -62,6 +62,9 @@ On DATA, before the gate: component tests 1729/1729, persistence contracts 274/2
 deliberate defects were each caught: no recorded placement, a second reload dropping custody, a retained reload cleaned up anyway,
 and a skipped scene handoff. An independent review of `7676b680` found the same-tick scene placement; it is corrected here.
 
+The first Candidate gate, on `ee5c9ec1`, failed: a check lists the methods that may record a pair's placement, and this repair adds
+one. The list now names it, and the check also requires that it marks only rows it captured itself.
+
 ## Limits
 
 - Not run in the game. That needs a disposable copy of a First World save and the owner's agreement.
