@@ -291,13 +291,14 @@ function Assert-KmcPublicOffer($Public) {
     Assert-KmcPublic (Test-KmcPublicList $after @($before)) 'the native class list is not restored'
 }
 
-# The favored class. Beside the mod that has them, every list of it that offers the fighter offers the Cavalier in its place by name, a new
-# Cavalier can take it, is offered the general rewards and gains the one he takes, and going back leaves no trace. Without that mod: nothing.
-$KmcPublicFavored = @{ list = '27947ef789544982a437200c3189c59a'; entry = '4fc48e144cf79bfdec28bf48203bf084'; hitPoint = 'c16eded5cc1948faab43177135fc7845'; partialRank = 'e2aa9c64c4a20ac03e39e52e2c4897d3' }
+# The favored class. Beside the mod that has them, every list of it that offers the fighter (the run records them all: everybody's own, the
+# half-elf's second and the eclectic trait's among them) offers the Cavalier in its place by name; a new Cavalier can take it, is
+# offered the general rewards and gains the one he takes, and going back leaves no trace. Without that mod: nothing.
+$KmcPublicFavored = @{ list = '27947ef789544982a437200c3189c59a'; halfElf = 'e6a72a23e75545bc9a57a6b94ffc8b69'; eclectic = 'a331e9bb4906406da1888b4d4e6a2254'; entry = '4fc48e144cf79bfdec28bf48203bf084'; hitPoint = 'c16eded5cc1948faab43177135fc7845'; partialRank = 'e2aa9c64c4a20ac03e39e52e2c4897d3' }
 function Assert-KmcPublicFavored($Public, [bool]$Beside) {
     $lists = Read-KmcPublic $Public 'favoredLists'; $row = Read-KmcPublic $Public 'paw.favored'
     if (-not $Beside) { Assert-KmcPublic ($null -eq $lists -and $null -eq $row) 'a favored class entry without the mod that has them'; return }
-    Assert-KmcPublic ($lists -is [array] -and @($lists | Where-Object { $_.id -ceq $KmcPublicFavored.list }).Count -eq 1) 'the Cavalier is not in the list of favored classes'
+    foreach ($name in @('list','halfElf','eclectic')) { Assert-KmcPublic ($lists -is [array] -and @($lists | Where-Object { $_.id -ceq $KmcPublicFavored[$name] }).Count -eq 1) ('a list of favored classes was not recorded: ' + $name) }
     foreach ($list in @($lists)) {
         $ids = @($list.listed | ForEach-Object { [string]$_.id }); $place = Get-KmcCavalierPlaceProblem @($ids | Where-Object { $_ -cne $KmcPublicFavored.entry }) $ids $list.listed $KmcPublicFavored.entry
         Assert-KmcPublic ($place -ceq '') ('the list ' + $list.name + ' of favored classes: ' + $place)

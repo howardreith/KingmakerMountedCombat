@@ -475,12 +475,16 @@ Accept 'PUB' '' 'an unproved window that is still open with the level of the hum
 $favored = {
     param($p) $p.mods = @($p.mods) + 'ZFavoredClass'; $state = Copy-Record $p.paw.switch[2]; $during = Copy-Record $state; $during.ofMod = @($during.ofMod) + 'CavalierFavoredClassProgression:1' + 'CavalierFavoredClassSelection:1'
     $names = @(@('1','Favored Class - Alchemist'),@('own','Favored Class - Cavalier'),@('2','Favored Class - Fighter')); $listed = @($names | ForEach-Object { [pscustomobject]@{ id = $(if ($_[0] -ceq 'own') { $KmcPublicFavored.entry } else { $_[0] * 32 }); name = $_[1]; prestige = $false } })
-    $p | Add-Member favoredLists @([pscustomobject]@{ id = $KmcPublicFavored.list; name = 'FavoredClassSelection'; listed = $listed }) -Force
+    $p | Add-Member favoredLists @(@('list','halfElf','eclectic') | ForEach-Object { [pscustomobject]@{ id = $KmcPublicFavored[$_]; name = $_; listed = @(Copy-Record $listed) } }) -Force
     $p.paw | Add-Member favored ([pscustomobject]@{ former = 'FavoredClassAlchemistClassProgression'; before = $state; after = (Copy-Record $state); during = $during; offered = @([pscustomobject]@{ feature = $KmcPublicFavored.hitPoint; name = 'hp' },[pscustomobject]@{ feature = $KmcPublicFavored.partialRank; name = 'half' }); hitPoints = 11; reward = $KmcPublicFavored.hitPoint; rank = 1; hitPointsAfter = 12 }) -Force
 }
 Accept 'PUB' '' 'the Cavalier taken as a favored class and given back' $favored
 foreach ($row in @(@('without the mod','an entry without the mod that has the lists',{ param($p) $p.mods = @($p.mods | Where-Object { $_ -cne 'ZFavoredClass' }) }),
-        @('not in the list','the list without the Cavalier',{ param($p) $p.favoredLists = @() }),
+        @('not recorded: list','no list',{ param($p) $p.favoredLists = @() }),
+        @('not recorded: halfElf','no second list of the half-elf',{ param($p) $p.favoredLists = @($p.favoredLists[0],$p.favoredLists[2]) }),
+        @('not recorded: eclectic','no list of the eclectic trait',{ param($p) $p.favoredLists = @($p.favoredLists[0],$p.favoredLists[1]) }),
+        @('list halfElf .* not the native one with the class in it once','the second list of the half-elf with the fighter and without the Cavalier',{ param($p) $l = $p.favoredLists[1]; $l.listed = @($l.listed[0],$l.listed[2]) }),
+        @('list eclectic .* not the native one with the class in it once','another list with the Cavalier twice',{ param($p) $l = $p.favoredLists[2]; $l.listed = @($l.listed[0],$l.listed[1],$l.listed[1],$l.listed[2]) }),
         @('in its place by name','the entry at the end of the list',{ param($p) $l = $p.favoredLists[0]; $l.listed = @($l.listed[0],$l.listed[2],$l.listed[1]) }),
         @('exactly the general rewards','a racial reward offered',{ param($p) $p.paw.favored.offered = @($p.paw.favored.offered) + [pscustomobject]@{ feature = '9' * 32; name = 'speed' } }),
         @('did not arrive','no hit point',{ param($p) $p.paw.favored.hitPointsAfter = 11 }),

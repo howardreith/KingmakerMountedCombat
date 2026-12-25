@@ -283,18 +283,23 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static JArray Listed(IEnumerable<BlueprintCharacterClass> classes) => new JArray(classes.Select(item =>
             new JObject { ["id"] = item.AssetGuid, ["name"] = item.Name, ["prestige"] = item.PrestigeClass }).ToArray());
 
-        // The lists of another mod that offer the Cavalier as a favored class now, each as the player reads it; nothing without such a mod.
-        internal static JToken Favored(CavalierClassGraph graph) => ReferenceEquals(graph.FavoredClass, null) ? JValue.CreateNull() : (JToken)new JArray(FavoredLists(graph).Select(list =>
+        // The lists of another mod that offer the fighter or the Cavalier as a favored class now, each as the player reads it; nothing without
+        // such a mod. A list that has only the fighter is there for the reader to refuse.
+        internal static JToken Favored(CavalierClassGraph graph) => ReferenceEquals(graph.FavoredClass, null) ? JValue.CreateNull() : (JToken)new JArray(ListsWith(graph.FavoredClass, graph.FavoredClassDonor).Select(list =>
             (object)new JObject { ["id"] = list.AssetGuid, ["name"] = list.name, ["listed"] = new JArray(list.AllFeatures.Select(item => new JObject { ["id"] = item.AssetGuid, ["name"] = item.Name, ["prestige"] = false }).ToArray()) }).ToArray());
 
-        internal static BlueprintFeatureSelection[] FavoredLists(CavalierClassGraph graph) => ReferenceEquals(graph.FavoredClass, null) ? new BlueprintFeatureSelection[0] :
-            ResourcesLibrary.LibraryObject.GetAllBlueprints().OfType<BlueprintFeatureSelection>().Where(list => list.AllFeatures != null && list.AllFeatures.Contains(graph.FavoredClass)).ToArray();
+        internal static BlueprintFeatureSelection[] FavoredLists(CavalierClassGraph graph) => ListsWith(graph.FavoredClass);
+
+        private static BlueprintFeatureSelection[] ListsWith(params BlueprintProgression[] entries) => entries.All(entry => ReferenceEquals(entry, null)) ? new BlueprintFeatureSelection[0] :
+            ResourcesLibrary.LibraryObject.GetAllBlueprints().OfType<BlueprintFeatureSelection>().Where(list => list.AllFeatures != null && entries.Any(entry => !ReferenceEquals(entry, null) && list.AllFeatures.Contains(entry))).ToArray();
 
         // The player makes the Cavalier his favored class in a complete level, takes the first general reward, and goes back to the class he had.
         internal static JToken TakeFavored(LevelUpController controller, CavalierClassGraph graph)
         {
-            if (ReferenceEquals(graph.FavoredClass, null)) return JValue.CreateNull();
-            var list = (BlueprintFeatureSelection)controller.State.Selections.Single(state => state.Selection is BlueprintFeatureSelection from && from.AllFeatures.Contains(graph.FavoredClass)).Selection;
+            // An entry that is registered but not listed is for the reader of the lists to refuse, not a fault of this level.
+            if (FavoredLists(graph).Length == 0) return JValue.CreateNull();
+            // The first is everybody's own; a race or a trait can add another.
+            var list = (BlueprintFeatureSelection)controller.State.Selections.First(state => state.Selection is BlueprintFeatureSelection from && from.AllFeatures.Contains(graph.FavoredClass)).Selection;
             var former = Open(controller, list).SelectedItem.Feature;
             var bonus = (BlueprintFeatureSelection)graph.FavoredClass.LevelEntries[0].Features[0];
             var row = new JObject { ["former"] = former.name, ["before"] = Preview(controller, graph) };
