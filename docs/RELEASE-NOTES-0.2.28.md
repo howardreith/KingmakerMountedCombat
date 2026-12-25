@@ -1,15 +1,18 @@
 # Mr. Bard's Kingmaker Mounted Combat 0.2.28
 
+> **Correction, 25 December 2026.** Played in the game, this release does not keep riders in the saddle: the scene after the fog takes the
+> rider off, and the rider then mounts again without using an action. The area change itself is repaired. A further repair is being prepared.
+
 ## Riding through the First World's fog
 
-- **Riders stay mounted.** Walking through the fog into the other version of the map used to dismount every rider, each time. The pair now stays in the saddle through the change and the scenes that follow.
+- **Riders are no longer left on foot.** Walking through the fog into the other version of the map used to dismount every rider, each time. The pair now stays together through the change; the scene that follows still parts it for a moment.
 - **Turn-based mode.** The game switches turn-based mode off and on again during that change. This no longer cancels what the pair was doing.
 
 If a scene itself moves the rider, the scene still comes first, and the rider mounts again afterwards without using an action.
 
 ## What we verified
 
-This change passed offline tests. **It has not been run in the game.** If a rider is on foot after the fog, please send your whole `output_log.txt`.
+This change passed offline tests before release. It was first played in the game afterwards, with the result above. If a rider is on foot after the fog, please send your whole `output_log.txt`.
 
 **Known limit.** If the area reloads like this during a fight, the pair is still dismounted.
 

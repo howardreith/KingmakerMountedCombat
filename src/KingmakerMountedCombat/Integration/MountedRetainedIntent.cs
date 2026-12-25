@@ -223,6 +223,10 @@ namespace KingmakerMountedCombat.Integration
             foreach (var owner in WorldRelationships)
             {
                 var agent = owner.State == RelationshipState.Mounted ? owner.Runtime?.MovementAgent : null;
+                // Whole-party placement repair: the scene placed the rider and its mount, and the pair stayed together.
+                if (agent != null && agent.TakeScenePairKept())
+                    logger.Info("Scene placed the whole pair; the rider stays seated: rider=" + owner.Rider?.UniqueId + ";mount=" + owner.Mount?.UniqueId +
+                        ";mountPosition=" + owner.Mount?.Position + ".");
                 var placement = agent?.CurrentScenePlacement();
                 if (placement == null) continue;
                 var orientation = agent.PendingSceneOrientation;
