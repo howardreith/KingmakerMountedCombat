@@ -1,8 +1,9 @@
 # First World fog and mounted riders, 25 December 2026
 
-**Corrected in code and proven offline, not run in the game.** From #136, released in 0.2.28. In the First World the walk through the fog reloads the area in
-place. KMC took that for leaving the area and dismounted the rider for good. The pair now stays attached through the reload; nothing it
-is made of is exchanged. [Cause, rules, limits and checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
+**Half repaired in 0.2.28 (#136); the other half is corrected in code, proven offline, not released and not run in the game.** The owner
+played 0.2.28: the area reload keeps the pair, but the scene then places the whole party and KMC took the rider for moved alone, so the
+rider came off and mounted again. The pair now stays together when the scene placed the mount too.
+[Cause, rules, limits and checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
 
 # Cavalier runs on the owner's second PC, 24 December 2026
 
