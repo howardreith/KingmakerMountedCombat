@@ -1,11 +1,10 @@
 {
   "schema": 1,
   "name": "bearboar-boar-falls",
-  "purpose": "The stock Boar brought down under its Medium dwarf rider in real time, first below zero hit points while a given native Ferocity keeps it conscious, then collapsing when that is taken away: one existing rider fall with a declared landing check of 20, the recovered companion ridden again, then its death with one more fall.",
+  "purpose": "The stock Boar brought down under its Medium dwarf rider in real time: below zero hit points its own Ferocity keeps it conscious and ridden, it is healed under its rider, then a wound past its Constitution kills it with one existing rider fall and a declared landing check of 20.",
   "cases": [
     "the ridden companion fights on below zero hit points",
-    "its collapse throws the rider once",
-    "the recovered companion is ridden again",
+    "the healed companion carries its rider on",
     "its death throws the rider once"
   ],
   "actors": {
@@ -26,17 +25,13 @@
     {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 40},
     {"id": "lane", "do": "arena", "actor": "rider"},
     {"id": "mount", "do": "mount", "actor": "rider"},
-    {"id": "ferocity", "do": "inject", "unit": "riderMount", "fact": "955e356c813de1743a98ab3485d5bc69"},
     {"id": "wounded", "do": "inject", "unit": "riderMount", "damage": 43},
     {"id": "fighting-on", "do": "wait", "for": "seconds", "count": 2},
     {"id": "below-zero", "do": "observe", "units": ["rider"], "seat": "boar-ferocity-quick"},
-    {"id": "collapse", "do": "inject", "unit": "riderMount", "remove": "955e356c813de1743a98ab3485d5bc69", "unseats": true, "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
-    {"id": "collapsed", "do": "observe", "units": ["rider"], "seat": "boar-collapsed-quick"},
     {"id": "healed", "do": "inject", "unit": "riderMount", "damage": 0},
     {"id": "recovered", "do": "wait", "for": "seconds", "count": 8},
-    {"id": "again", "do": "mount", "actor": "rider"},
     {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "boar-recovered-quick"},
-    {"id": "death", "do": "inject", "unit": "riderMount", "kill": true, "unseats": true, "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "death", "do": "inject", "unit": "riderMount", "damage": 90, "unseats": true, "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
     {"id": "dead", "do": "observe", "units": ["rider"], "seat": "boar-dead-quick"},
     {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
   ]

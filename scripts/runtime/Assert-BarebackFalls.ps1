@@ -25,9 +25,6 @@ function Assert-BarebackOneFall($Run, [string]$Step, [string]$Seen, [string]$Lif
     $before = @((Get-KmcPlanRow $Run $Step).before | Where-Object { $_.unit -ceq 'rider' })[0]; $rider = Get-BarebackFallState $Run $Step 'rider'
     if ($rider.hp -ne $before.hp -or $rider.prone -ne $false -or [string]$rider.life -cne 'Conscious') { throw "$Step cost the rider hit points, its footing or its consciousness." }
 }
-$brought = {
-    Assert-BarebackOneFall $Run 'collapse' 'collapsed' 'Unconscious'
-}
 if ($Species -ceq 'Boar') {
     Case 'the ridden companion fights on below zero hit points' {
         $row = Get-BarebackSeat $Run 'below-zero'; $mount = Get-BarebackFallState $Run 'wounded' 'riderMount'
@@ -36,11 +33,18 @@ if ($Species -ceq 'Boar') {
         Assert-BarebackSeated $row 'below-zero' $Profile
         if (@($Run.events | Where-Object { [string]$_.step -cin @('wounded','fighting-on','below-zero') -and [string]$_.k -cin @('skill','prone') }).Count) { throw 'The rider of a conscious Boar was thrown or checked.' }
     }
-    Case 'its collapse throws the rider once' $brought
+    Case 'the healed companion carries its rider on' {
+        $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'reseat' $Profile
+        # It never went down before its death, and nobody mounted a second time.
+        if (@($Run.events | Where-Object { [string]$_.k -ceq 'life' -and [string]$_.unit -ceq 'riderMount' -and [string]$_.step -cne 'death' }).Count) { throw 'The Boar lost consciousness before it was killed.' }
+        if (@($Run.steps | Where-Object { [string]$_.do -ceq 'mount' }).Count -ne 1) { throw 'The rider did not stay on one ride.' }
+    }
 }
-else { Case 'the collapse of the ridden companion throws the rider once' $brought }
-Case 'the recovered companion is ridden again' {
-    $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'reseat' $Profile
+else {
+    Case 'the collapse of the ridden companion throws the rider once' { Assert-BarebackOneFall $Run 'collapse' 'collapsed' 'Unconscious' }
+    Case 'the recovered companion is ridden again' {
+        $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'reseat' $Profile
+    }
 }
 Case 'its death throws the rider once' {
     Assert-BarebackOneFall $Run 'death' 'dead' 'Dead'
