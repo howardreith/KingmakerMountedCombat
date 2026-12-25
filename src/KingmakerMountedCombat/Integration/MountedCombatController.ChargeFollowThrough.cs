@@ -10,7 +10,11 @@ using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // The mount's one attack after a delivered Mounted Charge, and the order identity every accepted pair command logs.
+    // The mount's one attack at the end of a Mounted Charge, and the order identity every accepted pair command logs.
+    //
+    // The mount strikes when the rider does: its own native command starts with the rider's strike and spends the mount's own
+    // Standard. What follows is the way out when it cannot strike at that moment (still recovering, or the rider's blow felled the
+    // target first): the mount then gets its one attack afterwards.
     //
     // A charge used to end with the rider's strike: admitting it retired the pair's ordinary order and queued the rider's
     // command alone, so nothing was left to give the mount its attack. The drained charge now hands on an ordinary pair
@@ -29,10 +33,12 @@ namespace KingmakerMountedCombat.Integration
         private sealed class ChargeRecord
         {
             internal long OrderId;
-            internal MountedPairAttackCommand Command;
+            internal MountedPairAttackCommand Command, MountCommand;
             internal UnitEntityData Rider, Mount, Target;
             internal bool TurnBased, Restricted, Terminal, Cancelled, Issued;
             internal string RiderStrike = "none", MountStrike;
+            // What ended the charge while the mount's own strike still ran. The summary waits for that strike.
+            internal string EndedBy;
             internal long Generation = -1;
             internal double Began;
         }
@@ -90,8 +96,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var record = chargeRecord;
             if (record == null) return;
-            var strike = !command.StrikeReleased ? "not-delivered" : command.LastAttackRule?.AttackRoll == null ? "delivered"
-                : command.LastAttackRule.AttackRoll.IsHit ? "hit" : "miss";
+            var strike = DescribeStrike(command);
             if (ReferenceEquals(record.Command, command))
             {
                 record.Terminal = true;
@@ -99,10 +104,121 @@ namespace KingmakerMountedCombat.Integration
                 // A command that replaced the finished strike is judged at the hand-over: only a player's newer order counts.
                 record.Cancelled = cause == MountedAttackEndCause.Cancelled || cause == MountedAttackEndCause.Fault;
             }
+            else if (ReferenceEquals(record.MountCommand, command))
+            {
+                record.MountStrike = strike;
+            }
             else if (orderOwned && record.Generation == stockIntent.Generation && command.Action == MountedCombatActionKind.MountPrimaryNatural)
             {
                 record.MountStrike = strike;
             }
+        }
+
+        private static string DescribeStrike(MountedPairAttackCommand command) => !command.StrikeReleased ? NotDelivered
+            : command.LastAttackRule?.AttackRoll == null ? "delivered" : command.LastAttackRule.AttackRoll.IsHit ? "hit" : "miss";
+
+        private const string NotDelivered = "not-delivered";
+
+        // The mount's strike beside the rider's charge strike, while it is live. The rider's stays the pair's active command.
+        private MountedPairAttackCommand chargeMountStrike;
+        internal MountedPairAttackCommand ChargeMountStrike => chargeMountStrike;
+
+        // From the start of the rider's strike, at the end of the ride.
+        private void StrikeWithRider(ChargeOwner owner)
+        {
+            var record = chargeRecord;
+            if (owner == null || !ReferenceEquals(chargeOwner, owner) || record == null || record.MountCommand != null ||
+                !ReferenceEquals(record.Command, owner.Command)) return;
+            NativeSingleAttackWeaponSelection primary;
+            var obstacle = JointStrikeObstacle(owner, out primary);
+            if (obstacle != null)
+            {
+                TryLog(() => "Mounted charge: the mount does not strike with the rider: orderId=" + record.OrderId + "; reason=" + obstacle + ".");
+                return;
+            }
+            var mount = owner.Mount;
+            var strike = new MountedPairAttackCommand(relationship, owner.Rider, mount, owner.Target, MountedCombatActionKind.MountPrimaryNatural,
+                primary, horsePrimaryAttackAnimation, logger, HandleChargeMountStrikeTerminal, false, true);
+            strike.NativePartnerMovement = settings.EnablePairedActivation;
+            // One strike, not an order: the mount keeps no target of its own from it.
+            strike.DeferManualTargetWrite(true);
+            var early = !CombatController.IsInTurnBasedCombat() && mount.IsInCombat && !mount.CombatState.CanActInCombat;
+            if (early)
+            {
+                // The mount's initiative does not hold this strike back, as it does not hold the rider's. Native asks for the exemption
+                // again when the strike lands and would then not charge the mount's action, so it ends as soon as the strike has started.
+                strike.ChargeStrikeStarted = () => strike.IgnoreCooldown(TimeSpan.Zero);
+                strike.IgnoreCooldown(TimeSpan.MaxValue);
+            }
+            record.MountCommand = chargeMountStrike = strike;
+            try { mount.Commands.Run(strike); }
+            catch (Exception exception) { TryLogException("Mounted charge joint strike", exception); }
+            if (strike.IsFinished || ReferenceEquals(mount.Commands.Standard, strike))
+            {
+                TryLog(() => "Mounted charge: the mount strikes with the rider: orderId=" + record.OrderId + "; mountId=" + mount.UniqueId +
+                    "; targetId=" + owner.Target.UniqueId + "; beforeInitiative=" + early + "; frame=" + Time.frameCount + ".");
+                return;
+            }
+            // Never in its slot, so its own end reports it to nobody: the attack after the rider's strike remains.
+            chargeMountStrike = null;
+            record.MountCommand = null;
+            mount.Commands.InterruptAll(command => ReferenceEquals(command, strike));
+            TryLog(() => "Mounted charge: the mount's strike was not admitted: orderId=" + record.OrderId + ".");
+        }
+
+        // Null: the mount can strike now, beside the rider. The ordinary order's own checks, asked while the charge is the pair's live command.
+        private string JointStrikeObstacle(ChargeOwner owner, out NativeSingleAttackWeaponSelection primary)
+        {
+            primary = null;
+            var mount = owner.Mount;
+            if (pairedCommandScheduler.RequiresLease(MountedCombatActionKind.MountPrimaryNatural)) return "the pair acts one after the other";
+            if (!mount.Commands.Empty || mount.Commands.Queue.Count != 0) return "the mount has another command";
+            var context = CaptureContext(MountedCombatActionKind.MountPrimaryNatural, owner.Target, out primary, false, true);
+            context.TransactionIdle = !HasFaultedChargeCleanupOwner;
+            var availability = MountedCombatActionEvaluator.Evaluate(context);
+            if (!availability.IsAllowed) return availability.Feedback;
+            if (CombatController.IsInTurnBasedCombat() && !unifiedTurn.CanAddressActor(mount, Game.Instance?.TurnBasedCombatController?.CurrentTurn))
+                return "the mount cannot act on this turn";
+            return FollowThroughStrikeAdmissibleNow(owner.Target) ? null : "the mount's strike is not possible from here: " + lastPlannedStrikeAdmission;
+        }
+
+        private void HandleChargeMountStrikeTerminal(MountedPairAttackCommand command, MountedPairAttackOutcome outcome)
+        {
+            if (ReferenceEquals(chargeMountStrike, command)) chargeMountStrike = null;
+            TryContain("Charge strike record", () => ObserveChargeStrike(command, false, outcome.EndCause));
+            TryLog(() => "Mounted charge: the mount's strike ended: strike=" + DescribeStrike(command) + "; result=" + outcome.Result +
+                "; cause=" + outcome.EndCause + "; reason=" + (outcome.TerminalReason ?? "<none>") + "; frame=" + Time.frameCount + ".");
+            var record = chargeRecord;
+            if (record?.EndedBy != null && ReferenceEquals(record.MountCommand, command)) FlushChargeRecord(command.StrikeReleased ? null : record.EndedBy);
+        }
+
+        // Stop, dismount and every other hard boundary end it. A new order leaves a strike that has already landed to native.
+        private void EndChargeMountStrike(string reason, bool ordinaryRetarget)
+        {
+            var strike = chargeMountStrike;
+            if (strike == null || strike.IsFinished || ordinaryRetarget && strike.StrikeReleased) return;
+            InterruptOwnedCommand(strike, MountedAttackEndCause.Cancelled, reason);
+        }
+
+        // A bull rush that lands between the rider's blow and the mount's would carry the target out of the mount's reach and so take its
+        // attack away. While the mount's strike beside the rider's is under way, the push waits for its blow.
+        private Action pendingChargePush;
+
+        private bool AfterMountStrike(ChargeOwner owner, Action push)
+        {
+            var strike = chargeMountStrike;
+            if (strike == null || !strike.IsStarted || strike.IsFinished || strike.StrikeReleased) return false;
+            pendingChargePush = () => { if (!disposed && relationship.State == RelationshipState.Mounted && IsCurrentChargePair(owner)) push(); };
+            return true;
+        }
+
+        private void SettleChargePush()
+        {
+            var push = pendingChargePush;
+            var strike = chargeMountStrike;
+            if (push == null || strike != null && !strike.IsFinished && !strike.StrikeReleased) return;
+            pendingChargePush = null;
+            TryContain("Charge bull rush", push);
         }
 
         private ChargeOwner drainedCharge;
@@ -114,7 +230,13 @@ namespace KingmakerMountedCombat.Integration
         {
             if (chargeRecord == null || owner.Command == null || !ReferenceEquals(chargeRecord.Command, owner.Command)) return;
             var endedBy = disposed ? "disposal" : MountedChargeFollowThroughPolicy.EndedBy(trigger);
-            if (endedBy != null) { FlushChargeRecord("ended by " + endedBy); return; }
+            if (endedBy != null)
+            {
+                if (chargeMountStrike != null && !chargeMountStrike.IsStarted) EndChargeMountStrike(endedBy, false);
+                if (chargeMountStrike != null && !chargeMountStrike.IsFinished) chargeRecord.EndedBy = "ended by " + endedBy;
+                else FlushChargeRecord("ended by " + endedBy);
+                return;
+            }
             drainedCharge = owner;
             drainedChargeTrigger = trigger;
         }
@@ -132,9 +254,17 @@ namespace KingmakerMountedCombat.Integration
         {
             var owner = drainedCharge;
             if (owner == null) return;
+            if (chargeMountStrike != null && !chargeMountStrike.IsFinished)
+            {
+                if (chargeMountStrike.IsStarted) return;
+                // The rider is done and the mount could not even begin: it strikes afterwards, within that order's own time limit.
+                EndChargeMountStrike("the rider's strike is over", false);
+            }
             drainedCharge = null;
             var record = chargeRecord;
             if (record == null || !ReferenceEquals(record.Command, owner.Command)) return;
+            if (record.MountStrike != null && record.MountStrike != NotDelivered) { FlushChargeRecord(null); return; }
+            record.MountStrike = null;
             try
             {
                 var reason = SkipChargeFollowThrough(owner, record, drainedChargeTrigger);
@@ -235,7 +365,7 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             // A live order here is a later one, and the last observation is that order's.
-            FlushChargeRecord(chargeRecord.MountStrike != null && chargeRecord.MountStrike != "not-delivered" ? null
+            FlushChargeRecord(chargeRecord.MountStrike != null && chargeRecord.MountStrike != NotDelivered ? null
                 : HasStockAttackIntent ? "a newer order" : LastStockAttackObservation);
         }
 
@@ -244,11 +374,13 @@ namespace KingmakerMountedCombat.Integration
             var record = chargeRecord;
             chargeRecord = null;
             if (record == null) return;
-            var issued = record.Issued && record.MountStrike != null;
+            var together = record.MountCommand != null && record.MountCommand.StrikeReleased;
+            if (together) record.MountStrike = DescribeStrike(record.MountCommand);
+            var issued = (record.Issued || together) && record.MountStrike != null;
             TryLog(() => "Mounted charge summary: orderId=" + record.OrderId + "; riderId=" + (record.Rider?.UniqueId ?? "<none>") +
                 "; mountId=" + (record.Mount?.UniqueId ?? "<none>") + "; targetId=" + (record.Target?.UniqueId ?? "<none>") +
                 "; turnBased=" + record.TurnBased + "; restrictedTurn=" + record.Restricted + "; riderStrike=" + record.RiderStrike +
-                "; mountStrike=" + (issued ? "issued(" + record.MountStrike + ")" : "skipped") + "; reason=" + (reason ?? "<none>") +
+                "; mountStrike=" + (issued ? "issued(" + record.MountStrike + ")" : "skipped") + "; together=" + together + "; reason=" + (reason ?? "<none>") +
                 "; riderStandard=" + Cooldown(record.Rider, true) + "; riderMove=" + Cooldown(record.Rider, false) +
                 "; mountStandard=" + Cooldown(record.Mount, true) + "; mountMove=" + Cooldown(record.Mount, false) +
                 "; frame=" + Time.frameCount + ".");
