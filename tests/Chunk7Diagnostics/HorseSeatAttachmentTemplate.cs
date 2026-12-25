@@ -16,7 +16,7 @@ using UnityEngine.SceneManagement;
 // AnimatedSaddleCalibration with SettledSeatSampler, MountedRiderPoseProfile, PoseVector3) and the actual
 // SupportedMountedProfile settled-seat expression. Only Unity itself is a facade: the hierarchy semantics of AttachmentSlotRuntimeTemplate.cs plus
 // translation-only world positions. ApplyPose is actual (profile pelvis offsets, the animated seat, then the legs); the one
-// adapter member that is not actual is ApplyLeg (two-bone leg IK needs Unity rotation math): its stub only counts calls. The
+// adapter member that is not actual is ApplyLeg (two-bone leg IK needs Unity rotation math): its stub counts calls and keeps the legs it was given. The
 // native animation stages the rest predicate reads (no locomotion handle, zero weight, the contributing idle) follow the
 // installed contract pinned by Test-MmrHorseSeatNativeContract.ps1. Offline evidence only: it
 // proves the attachment wiring and seat arithmetic, never the rendered pose.
@@ -327,7 +327,8 @@ namespace KingmakerMountedCombat.Integration
     using KingmakerMountedCombat.Logging;
 
     // Facade of the native humanoid surface the adapter reads: a live Animator and the CharacterAvatar under which the rig is.
-    internal sealed class Character : MonoBehaviour { }
+    // Mirror: the game sets it once, when it builds the view of a left-handed unit, and then draws that whole body mirrored.
+    internal sealed class Character : MonoBehaviour { public bool Mirror { get; set; } }
 
     // Facade of the native UnitAnimationManager surface the adapter reads, with the installed member shapes: Disabled,
     // enabled/active as a Behaviour, its Animator (enabled, cullingMode), its PlayableGraph (IsValid, IsPlaying),
@@ -514,6 +515,8 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_BAREBACK_SEAT */
         /* ADAPTER_SHORT_LEG_CONFIGURE */
         /* ADAPTER_SHORT_LEGS */
+        /* ADAPTER_MIRRORED */
+        /* ADAPTER_OWN_SIDE */
         /* ADAPTER_SEAT_HIPS */
         /* ADAPTER_HIP_CENTRE */
         /* ADAPTER_RESIDUAL */
@@ -538,7 +541,8 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_APPLY_POSE */
         // Harness stub (not actual): the two-bone leg IK needs Unity rotation math; it is counted, in the actual ApplyPose order.
         internal int HarnessLegWrites;
-        private void ApplyLeg(LegBinding binding, MountedRiderLegPoseProfile legProfile) { HarnessLegWrites++; }
+        internal readonly System.Collections.Generic.Dictionary<string, MountedRiderLegPoseProfile> HarnessLegs = new System.Collections.Generic.Dictionary<string, MountedRiderLegPoseProfile>();
+        private void ApplyLeg(LegBinding binding, MountedRiderLegPoseProfile legProfile) { HarnessLegWrites++; HarnessLegs[legProfile.ThighBoneName] = legProfile; }
 
         // One engine frame: Update before the animator, the animator's own pelvis write, then LateUpdate.
         internal void HarnessFrame(Action animator)
@@ -1567,6 +1571,47 @@ internal static class Program
         foreach (var horse in new[] { true, false })
         {
             var where = horse ? "Horse" : "Mammoth";
+            Check("a left-handed Medium rider on the " + where + " is the exact mirror of the same body right-handed, and that one keeps the measured numbers to the last digit", () =>
+            {
+                var profile = horse ? Horse() : Mammoth(); var pose = profile.RiderPoseProfile;
+                var seats = new Vector3[2]; var anchors = new Vector3[2]; var legs = new Dictionary<string, MountedRiderLegPoseProfile>[2]; var lines = new List<string>[2]; var ok = true;
+                for (var hand = 0; hand < 2; hand++)
+                {
+                    var mount = NewMount("mirror-" + where + hand, horse ? "Chest" : "Spine", mountRoot);
+                    var id = "rider-mirror-" + where + hand;
+                    var rider = NewRider(id, pose, new Vector3(9f, 0f, 4f), IdleHeight);
+                    // The game mirrors the body itself: what the standing pose holds on one side it then holds on the other.
+                    rider.Unit.View.CharacterAvatar.Mirror = hand == 1;
+                    Action idle = () => rider.Pelvis.localPosition = new Vector3(hand == 1 ? 0.17f : -0.17f, IdleHeight, 0.01f);
+                    idle();
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, profile);
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    anchors[hand] = rider.Unit.View.transform.parent.localPosition;
+                    for (var frame = 0; frame < settleBudget; frame++) { UnityEngine.Time.deltaTime = Dt; runtime.PoseAdapter.HarnessFrame(idle); }
+                    seats[hand] = rider.Pelvis.position - mount.Root.position;
+                    legs[hand] = runtime.PoseAdapter.HarnessLegs; lines[hand] = SeatLines(id);
+                    ok &= runtime.PoseAdapter.IsHealthy && (!horse || runtime.PoseAdapter.SeatCalibrationSettled);
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                }
+                Console.WriteLine("  right=" + seats[0] + " left=" + seats[1] + " " + string.Join(" | ", lines[0].Concat(lines[1])));
+                foreach (var leg in new[] { pose.LeftLeg, pose.RightLeg })
+                {
+                    var right = legs[0][leg.ThighBoneName]; var left = legs[1][leg.ThighBoneName];
+                    ok &= ReferenceEquals(right, leg) && left.FootTargetFromThigh.X == -leg.FootTargetFromThigh.X && left.KneeHintFromThigh.X == -leg.KneeHintFromThigh.X &&
+                        left.FootTargetFromThigh.Y == leg.FootTargetFromThigh.Y && left.FootTargetFromThigh.Z == leg.FootTargetFromThigh.Z &&
+                        left.KneeHintFromThigh.Y == leg.KneeHintFromThigh.Y && left.KneeHintFromThigh.Z == leg.KneeHintFromThigh.Z;
+                }
+                // The place for the rules is the same for both hands.
+                ok &= anchors[0].x == anchors[1].x && anchors[0].y == anchors[1].y && anchors[0].z == anchors[1].z;
+                if (!horse) return ok && Near(seats[1], new Vector3(-seats[0].x, seats[0].y, seats[0].z)) && lines[0].Count == 0 && lines[1].Count == 0;
+                // Each notice names the correction it really used: the measured one, and its mirror image.
+                var measured = "seatCorrection=" + AnimatedSaddleCalibration.Format(MountedRiderPoseProfiles.HorseAnimatedSeatCorrection);
+                var mirrored = "seatCorrection=" + AnimatedSaddleCalibration.Format(new PoseVector3(-0.19f, -0.16f, -0.18f));
+                return ok && Math.Abs(seats[0].x - 0.02f) < 0.0001f && Near(seats[1], new Vector3(-seats[0].x, seats[0].y, seats[0].z)) &&
+                    lines[0].Count == 2 && lines[1].Count == 2 && lines[0].All(line => line.Contains(measured)) && lines[1].All(line => line.Contains(mirrored));
+            });
             Check("dwarf on the " + where + ": the hips rest on the measured back, a human keeps the old seat, and the rule position is the same for both", () =>
             {
                 var profile = horse ? Horse() : Mammoth(); var back = horse ? MountedRiderPoseProfiles.HorseSaddle : MountedRiderPoseProfiles.MammothBack;

@@ -34,6 +34,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly JArray planSeatShots = new JArray();
         // Set when a plan's injected companion is a bareback mount: only then is a mounted pair measured between observations.
         private bool planSeatArmed;
+        // Set by a seat observation whose mounted riders all keep an older fixed seat: such a pair is then measured in between as well.
+        private bool planSeatFixed;
         private bool planSeatCaptureActive;
         private int planSeatSharpRenders;
         // How many renders earlier observations have already reported: the next one also reports the moving frames before it.
@@ -341,7 +343,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // Everything measured between two seat observations: only a mounted bareback pair, every sixth frame.
         private sealed class PlanSeatWatch
         {
-            internal int Frames, Moving, Acting;
+            internal int Frames, Moving, Acting, LegsOnOneSide;
+            internal float MaximumHipsBesideCentre;
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees;
             internal string WorstHips, WorstLeg, Fault;
@@ -351,6 +354,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
+                ["framesLegsOnOneSide"] = LegsOnOneSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
                 ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1),
@@ -374,7 +378,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var rider = PlanMountedRider();
                 var mount = rider == null ? null : PlanMountOf(rider);
-                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || PlanSeatedBack(rider, mount) == null) return;
+                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeatFixed && PlanSeatedBack(rider, mount) == null) return;
                 var watch = planSeatWatch ?? (planSeatWatch = new PlanSeatWatch());
                 var step = planTrace.Step;
                 if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; }
@@ -387,6 +391,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "");
                     watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++;
+                    if ((float)seat["leftFoot"]["x"] * (float)seat["rightFoot"]["x"] >= 0f || (float)seat["leftKnee"]["x"] * (float)seat["rightKnee"]["x"] >= 0f) watch.LegsOnOneSide++;
+                    watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hips"]["x"]));
                     var hips = (float)seat["hipsAboveSurface"];
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }
                     watch.MaximumHipsAboveSurface = Math.Max(watch.MaximumHipsAboveSurface, hips);
@@ -523,7 +529,10 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             yield return PlanWait(() => !planSeatCaptureActive, 20, "the last seat render");
             // A dwarf on its own Horse: no companion was injected here, so the first look at its seat starts the sampling between steps.
-            if (units.Any(unit => PlanMounted(unit) && PlanSeatedBack(unit, PlanMountOf(unit)) != null)) planSeatArmed = true;
+            var seated = units.Where(PlanMounted).ToArray();
+            if (seated.Any(unit => PlanSeatedBack(unit, PlanMountOf(unit)) != null)) planSeatArmed = true;
+            planSeatFixed = seated.Length != 0 && seated.All(unit => PlanSeatedBack(unit, PlanMountOf(unit)) == null);
+            if (planSeatFixed) planSeatArmed = true;
             result["sinceLast"] = planSeatWatch?.Report();
             result["sharpRenders"] = planSeatSharpRenders;
             planSeatWatch = null;

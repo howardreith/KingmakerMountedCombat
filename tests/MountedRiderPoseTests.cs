@@ -21,6 +21,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("pose baseline lease rejects duplicate nodes", PoseLeaseRejectsDuplicateNodes);
             runner.Run("supported Mammoth rider pose profile validates", SupportedProfileValidates);
             runner.Run("independent Horse rider pose profile validates", HorseProfileValidates);
+            runner.Run("a left-handed body's legs are the exact mirror of the same legs, a right-handed body's the very same object", MirroredLegsFollowTheBody);
             runner.Run("pose profile rejects duplicate bone ownership", ProfileRejectsDuplicateBones);
             runner.Run("Bear and Boar bareback pose profiles validate with their own identities", BarebackPoseProfilesValidate);
             runner.Run("a bareback back never narrows below its widest sample", BarebackBackNeverNarrows);
@@ -295,6 +296,27 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(-0.50f, mammoth.RightLeg.FootTargetFromThigh.Y, "Horse calibration mutated the accepted Mammoth right foot target.");
             TestRunner.Equal(-0.08f, mammoth.LeftLeg.KneeHintFromThigh.Y, "Horse calibration mutated the accepted Mammoth left knee target.");
             TestRunner.Equal(-0.08f, mammoth.RightLeg.KneeHintFromThigh.Y, "Horse calibration mutated the accepted Mammoth right knee target.");
+        }
+
+        private static void MirroredLegsFollowTheBody()
+        {
+            foreach (var profile in new[] { MountedRiderPoseProfiles.MediumHumanoidOnHorse, MountedRiderPoseProfiles.MediumHumanoidOnMammoth })
+                foreach (var leg in new[] { profile.LeftLeg, profile.RightLeg })
+                {
+                    TestRunner.True(ReferenceEquals(leg, leg.On(false)), profile.Id + ": a right-handed rider's leg is not the measured one.");
+                    var other = leg.On(true);
+                    TestRunner.True(ReferenceEquals(other, leg.On(true)), profile.Id + ": the mirrored leg is made again every frame.");
+                    TestRunner.Equal(leg.ThighBoneName + leg.LowerLegBoneName + leg.FootBoneName, other.ThighBoneName + other.LowerLegBoneName + other.FootBoneName, profile.Id + ": the mirrored leg names other bones.");
+                    TestRunner.Equal(-leg.FootTargetFromThigh.X, other.FootTargetFromThigh.X, profile.Id + ": the foot target did not change side.");
+                    TestRunner.Equal(leg.FootTargetFromThigh.Y, other.FootTargetFromThigh.Y, profile.Id + ": the foot target changed height.");
+                    TestRunner.Equal(leg.FootTargetFromThigh.Z, other.FootTargetFromThigh.Z, profile.Id + ": the foot target moved along the animal.");
+                    TestRunner.Equal(-leg.KneeHintFromThigh.X, other.KneeHintFromThigh.X, profile.Id + ": the knee did not change side.");
+                    TestRunner.Equal(leg.KneeHintFromThigh.Y, other.KneeHintFromThigh.Y, profile.Id + ": the knee changed height.");
+                    TestRunner.Equal(leg.KneeHintFromThigh.Z, other.KneeHintFromThigh.Z, profile.Id + ": the knee moved along the animal.");
+                    TestRunner.Equal(leg.FootEulerOffset.X, other.FootEulerOffset.X, profile.Id + ": the foot's pitch changed.");
+                    TestRunner.Equal(-leg.FootEulerOffset.Y, other.FootEulerOffset.Y, profile.Id + ": the foot does not turn the other way.");
+                    TestRunner.Equal(-leg.FootEulerOffset.Z, other.FootEulerOffset.Z, profile.Id + ": the foot does not roll the other way.");
+                }
         }
 
         private static void ProfileRejectsDuplicateBones()

@@ -30,6 +30,8 @@ $members=[ordered]@{
  'ADAPTER_PRIME'=(Extract $adapter 'private void PrimeTimedPosePath()')
  'ADAPTER_SADDLE'=(Extract $adapter 'public void ConfigureAnimatedSaddle(')
  'ADAPTER_CALIBRATION'=(Extract $adapter 'private void AcquireSaddleCalibration(')
+ 'ADAPTER_MIRRORED'=(ExtractExpression $adapter 'private bool IsMirrored() =>')
+ 'ADAPTER_OWN_SIDE'=(ExtractExpression $adapter 'private PoseVector3 OwnSide(PoseVector3 value) =>')
  'ADAPTER_SETTLE'=(Extract $adapter 'private void ObserveSettlingSeat()')
  'ADAPTER_NORMALIZED'=(ExtractExpression $adapter 'private PoseVector3 NormalizedSeatSample() =>')
  'ADAPTER_ADVANCE'=(Extract $adapter 'private float SeatAnimationAdvanceSeconds()')

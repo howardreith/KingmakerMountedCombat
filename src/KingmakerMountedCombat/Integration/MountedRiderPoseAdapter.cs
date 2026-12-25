@@ -26,9 +26,6 @@ namespace KingmakerMountedCombat.Integration
         private bool animatedSaddleRequired;
         private Transform scaleCompensatedAnchor;
         private PoseVector3 mountScaleAtAttach;
-        // Whether a mirrored (left-handed) avatar swaps the profile's fixed leg targets. The Small fixed seats need it;
-        // it is its own decision, separate from undoing the mount's later growth.
-        private bool fixedLegTargetsFollowMirror;
         // Bear and Boar: the seat and both legs are solved every frame from the mount's back (Domain/BarebackSeatSolver).
         private BarebackSeatProfile bareback;
         private PoseVector3 barebackTop, barebackRight, barebackUp, barebackForward;
@@ -94,6 +91,8 @@ namespace KingmakerMountedCombat.Integration
         private SettledSeatSampler seatSampler;
         private Transform seatRiderAnchor;
         private PoseVector3 seatCorrection;
+        // The correction this rider's seat really uses: the profile's, or its mirror image under a left-handed rider.
+        internal PoseVector3 AppliedSeatCorrection => seatCorrection;
         public double MaximumAnimatedSeatError { get; private set; }
         public Vector3 LastAnimatedSeatPosition { get; private set; }
 
@@ -252,7 +251,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 // Review R5-F3: the normalized sample (AnimatedSaddleCalibration.NormalizedSeatFromSource): the anchor relation
                 // taken in this attachment frame, plus the rider's own rider-local pelvis.
-                seatCorrection = ToPose(anatomicalCorrection);
+                seatCorrection = OwnSide(ToPose(anatomicalCorrection));
                 CalibrationAnchorFromSource = ToPose(saddleMountRoot.InverseTransformPoint(seatRiderAnchor.position)) - source;
                 var normalized = NormalizedSeatSample();
                 CalibrationObservedSeatFromSource = normalized;
@@ -265,13 +264,18 @@ namespace KingmakerMountedCombat.Integration
             else
             {
                 var observed = ToPose(saddleMountRoot.InverseTransformPoint(pelvis.position));
-                seatCorrection = ToPose(anatomicalCorrection);
+                seatCorrection = OwnSide(ToPose(anatomicalCorrection));
                 CalibrationObservedSeatFromSource = observed - source;
                 CalibrationAppliedSeatFromSource = observed - source;
                 animatedSaddle.Acquire(source, observed, seatCorrection);
                 SeatCalibrationKind = "attachment";
             }
         }
+
+        // The game mirrors a left-handed body as a whole when it builds the view, and rebuilds the view when that changes. Everything
+        // measured from the body is then mirrored by itself; the fixed numbers beside it (this correction, ApplyPose's leg targets) are not.
+        private bool IsMirrored() => riderView.CharacterAvatar.Mirror;
+        private PoseVector3 OwnSide(PoseVector3 value) => IsMirrored() ? MountedRiderLegPoseProfile.Mirror(value) : value;
 
         // MMR-01 (review R1-F12): every seat frame until the rider's resting pose is confirmed: the normalized sample (after native
         // animation and the profile pelvis offset, before this frame's seat write; the frame lease restored the previous write
@@ -384,7 +388,6 @@ namespace KingmakerMountedCombat.Integration
                 throw new InvalidOperationException("Mount scale compensation requires the owned anchor under the exact mount root.");
             mountScaleAtAttach = AnchorWorldScale(exactAnchor, saddleMountRoot);
             scaleCompensatedAnchor = exactAnchor;
-            fixedLegTargetsFollowMirror = true;
         }
 
         // Bear and Boar. Nothing is sampled here: the seat's top rides on the mount's spine bone, the rider's hips rest a
@@ -494,7 +497,6 @@ namespace KingmakerMountedCombat.Integration
             SeatCalibrationKind = "none";
             seatRiderAnchor = null;
             scaleCompensatedAnchor = null;
-            fixedLegTargetsFollowMirror = false;
             bareback = null;
             shortLegSeat = null;
             seatedBack = null;
@@ -573,8 +575,8 @@ namespace KingmakerMountedCombat.Integration
             seatedBack = bareback ?? (HasShortLegs() ? shortLegSeat : null);
             if (bareback == null && seatedBack != null) SeatHipsOn(seatedBack, shortLegSource, MountScale());
 
-            ApplyLeg(leftLeg, profile.LeftLeg);
-            ApplyLeg(rightLeg, profile.RightLeg);
+            ApplyLeg(leftLeg, profile.LeftLeg.On(IsMirrored()));
+            ApplyLeg(rightLeg, profile.RightLeg.On(IsMirrored()));
         }
 
         // This executes after native animation and the mechanics-only RiderMovementAgent.
@@ -632,13 +634,8 @@ namespace KingmakerMountedCombat.Integration
 
             var evaluatedFootRotation = binding.Foot.rotation;
             var root = binding.Thigh.position;
-            // A left-handed native avatar is mirrored, which swaps the anatomical side of each named bone.
-            // Scale-compensated (Small) seats follow the side the bone is really on; the Medium path is unchanged.
-            var side = fixedLegTargetsFollowMirror && riderView.CharacterAvatar.Mirror ? -1f : 1f;
-            var footTarget = ToUnity(legProfile.FootTargetFromThigh); footTarget.x *= side;
-            var kneeHint = ToUnity(legProfile.KneeHintFromThigh); kneeHint.x *= side;
-            var requestedTarget = root + riderView.transform.TransformVector(footTarget);
-            var bendHint = root + riderView.transform.TransformVector(kneeHint);
+            var requestedTarget = root + riderView.transform.TransformVector(ToUnity(legProfile.FootTargetFromThigh));
+            var bendHint = root + riderView.transform.TransformVector(ToUnity(legProfile.KneeHintFromThigh));
             if (seatedBack != null)
             {
                 // The leg is on whichever side of the back its hip joint really is, so a mirrored avatar needs no special

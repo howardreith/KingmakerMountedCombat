@@ -21,6 +21,17 @@ namespace KingmakerMountedCombat.Domain
             FootEulerOffset = footEulerOffset;
         }
 
+        private MountedRiderLegPoseProfile mirrored;
+
+        // The same leg on a left-handed body. The game mirrors that whole body (a negative X scale on its animator), so its L_ bones are
+        // on the right: the targets change side with them. A body that is not mirrored gets this very object back.
+        public MountedRiderLegPoseProfile On(bool mirroredBody) => !mirroredBody ? this :
+            mirrored ?? (mirrored = new MountedRiderLegPoseProfile(ThighBoneName, LowerLegBoneName, FootBoneName, Mirror(FootTargetFromThigh),
+                Mirror(KneeHintFromThigh), new PoseVector3(FootEulerOffset.X, -FootEulerOffset.Y, -FootEulerOffset.Z)));
+
+        // A place or direction beside the rider, in the mirror of its left and right.
+        public static PoseVector3 Mirror(PoseVector3 value) => new PoseVector3(-value.X, value.Y, value.Z);
+
         public string ThighBoneName { get; }
 
         public string LowerLegBoneName { get; }
@@ -347,7 +358,8 @@ namespace KingmakerMountedCombat.Domain
             new PoseVector3(0f, 0f, 0f);
 
         // Visual mount-root basis only. Preview.3 measured pelvis X=-0.1892,
-        // Chest X=0, and anatomical rider-right aligned with positive root X.
+        // Chest X=0, and anatomical rider-right aligned with positive root X. Measured on a right-handed rider: a left-handed one
+        // stands mirrored, 0.17 to the other side, so the pose adapter mirrors this correction for it.
         public const float HorseSeatLoweringMetres = 0.16f;
         public const float HorseSeatCenteringRightMetres = 0.19f;
         public static readonly PoseVector3 MediumHumanoidOnHorseMountRootPositionOffset =

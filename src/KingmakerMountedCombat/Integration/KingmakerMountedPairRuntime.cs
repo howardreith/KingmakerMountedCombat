@@ -653,9 +653,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 // MMR-01 (review R1-F12): the attachment and settled seat samples are logged on every successful attachment.
                 var calibrationRider = rider?.UniqueId;
-                var calibrationCorrection = supportedProfile.AnimatedSeatCorrection;
+                var calibratedAdapter = poseAdapter;
                 poseAdapter.SeatCalibrationNotice = (phase, observed, applied, frames, seconds, anchorFromSource) =>
-                    logger.Info(AnimatedSaddleCalibration.FormatNotice(phase, calibrationRider, observed, applied, calibrationCorrection, frames,
+                    logger.Info(AnimatedSaddleCalibration.FormatNotice(phase, calibrationRider, observed, applied, calibratedAdapter.AppliedSeatCorrection, frames,
                         seconds, anchorFromSource));
                 // Review R5-F3: the adapter normalizes the seat by the rider position anchor this attachment placed.
                 poseAdapter.ConfigureAnimatedSaddle(mountView.transform, sourceAnchor,
