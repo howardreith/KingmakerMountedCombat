@@ -655,6 +655,51 @@ function Assert-KmcPlanCost($Run, [string]$Step, [string]$Unit, [int]$Index) {
     if ($paid.Count -ne 3 -or [Math]::Abs([double]$paid[$Index] - $due) -gt 0.3) { throw "$Step paid $($paid -join '/'), not $due s at $Index." }
     foreach ($i in 0..2) { if ($i -ne $Index -and [double]$paid[$i] -gt [double]$had[$i]) { throw "$Step paid another action too: $($paid -join '/')." } }
 }
+# What is left of an action after some seconds: the clock takes it in real time and stands still inside a turn.
+function Get-KmcPlanLeft($Had, [double]$Seconds, [bool]$Turn) { if ($Turn) { return [double]$Had }; return [Math]::Max(0.0, [double]$Had - $Seconds) }
+# The whole payment of one ability in a fight (D1): one act of its actor, of the declared kind, for six seconds of its own action less the time
+# since its start (Action is 0 standard, 2 swift, 3 none); every other action, and all of a ridden mount's, are what the time leaves of them.
+function Assert-KmcPlanSpends($Run, [string]$Step, [int]$Action) {
+    $row = Get-KmcPlanRow $Run $Step; $actor = [string]@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].actor; $kind = @{ 0 = 'Standard'; 2 = 'Swift'; 3 = 'Free' }[$Action]; $names = 'standard','move','swift'
+    $acts = @(Get-KmcPlanEvents $Run $Step 'command' @{ phase = 'act' } | Where-Object { [string]$_.unit -cin @($actor, "${actor}Mount") })
+    if ($acts.Count -ne 1 -or $acts[0].unit -cne $actor -or $acts[0].command -ne $row.result.command -or $acts[0].action -cne $kind -or $row.result.action -cne $kind) { throw "$Step is not one $kind action of $actor." }
+    $act = $acts[0]; $turn = $null -ne (Get-KmcPlanField $act 'turn'); $near = if ($turn) { 0.005 } else { 0.3 }; $paid = @($act.paid); if ($paid.Count -ne 3) { throw "$Step does not show its payment." }
+    foreach ($unit in @($actor) + @(if (Test-KmcPlanRidden $Run.plan $Step) { "${actor}Mount" })) {
+        $before = Get-KmcPlanState $Run $Step $unit -Before; $after = Get-KmcPlanState $Run $Step $unit; if ($before.combat -ne $true -or $after.combat -ne $true) { throw "$Step was not used in a fight of $unit." }
+        foreach ($i in 0..2) {
+            if ($unit -ceq $actor -and $i -eq $Action) { continue }
+            $seen = @(, @([double]$after.t, [double]$after.actions[$i])); if ($unit -ceq $actor) { $seen += , @([double]$act.t, [double]$paid[$i]) }
+            foreach ($at in $seen) { $due = Get-KmcPlanLeft $before.actions[$i] ($at[0] - [double]$before.t) $turn; if ([Math]::Abs($at[1] - $due) -gt $near) { throw "$Step changed another action, the $($names[$i]) one of $unit`: $($at[1]) s, not $([Math]::Round($due, 2))." } }
+        }
+        if ($unit -cne $actor -or $Action -eq 3) { continue }
+        Assert-KmcPlanEqual $before.actions[$Action] 0 "$Step $($names[$Action]) action before"; Assert-KmcPlanPaid $Run $act $Action $Step
+        $due = Get-KmcPlanLeft $paid[$Action] ([double]$after.t - [double]$act.t) $turn; if ([Math]::Abs([double]$after.actions[$Action] - $due) -gt $near) { throw "$Step left $($after.actions[$Action]) s of its action, not $([Math]::Round($due, 2))." }
+    }
+}
+# In real time the action that an ability took runs down with the clock in every state of its actor until the named step, seen on its way and at
+# its end. The plan gives him no other order for that action in between.
+function Assert-KmcPlanRunsDown($Run, [string]$Step, [int]$Action, [string]$Until) {
+    $actor = [string]@($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0].actor; $act = @(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $actor; phase = 'act' })[0]; $end = [double]$act.t + [double]$act.paid[$Action]; $way = 0; $back = $false
+    $ids = [string[]]@($Run.steps | ForEach-Object { [string]$_.id }); $from = [Array]::IndexOf($ids, $Step); $to = [Array]::IndexOf($ids, $Until)
+    foreach ($i in $from..$to) {
+        $row = $Run.steps[$i]; $states = @($(if ($i -ne $from) { $row.before }) ; $row.after; Get-KmcPlanField $row.result 'units') | Where-Object { $null -ne $_ -and $_.unit -ceq $actor }
+        foreach ($state in $states) {
+            $due = [Math]::Max(0.0, $end - [double]$state.t); $left = [double]$state.actions[$Action]
+            if ($state.combat -ne $true -or [Math]::Abs($left - $due) -gt 0.3) { throw "The action of $Step did not run with the clock: $left s left at $($row.id), not $([Math]::Round($due, 2))." }
+            if ([double]$state.t -ge [double]$act.t + 0.9 -and $left -gt 0) { $way++ }; $back = $due -eq 0 -and $left -eq 0
+        }
+    }
+    if ($way -eq 0 -or -not $back) { throw "The action of $Step was not seen running down to its end by $Until." }
+}
+# A toggle in a fight that really changes and costs nothing: no order, and no action of its owner or the mount he rides, all of them free before.
+function Assert-KmcPlanToggleFree($Run, [string]$Step) {
+    $row = Get-KmcPlanRow $Run $Step; $want = @($Run.plan.steps | Where-Object { $_.id -ceq $Step })[0]; $actor = [string]$want.actor
+    if ($row.result.held -ne $true -or $row.result.was -isnot [bool] -or $row.result.was -eq $want.on) { throw "$Step did not change its toggle." }
+    foreach ($unit in @($actor) + @(if (Test-KmcPlanRidden $Run.plan $Step) { "${actor}Mount" })) {
+        if (@(Get-KmcPlanEvents $Run $Step 'command' @{ unit = $unit }).Count) { throw "$Step gave $unit an order." }
+        foreach ($state in (Get-KmcPlanState $Run $Step $unit -Before), (Get-KmcPlanState $Run $Step $unit)) { $has = (@($state.actions)[0..2] | ForEach-Object { [double]$_ }) -join '/'; if ($state.combat -ne $true -or $has -cne '0/0/0') { throw "$Step was not free for $unit in a fight: $has." } }
+    }
+}
 # The turns of the fight as they started, without the ridden mount's own preparation inside its rider's turn.
 function Get-KmcPlanTurns($Run) { return @($Run.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and [string]$_.unit -ceq [string]@($_.turn)[1] }) }
 # An attack roll's bonus beside the native flanking bonus of the moment.

@@ -657,6 +657,13 @@ public static partial class CavalierChassisProbe
             if (orderFault == "uses-kept" || orderFault == "second-free" && fights > 1) foreach (var logic in blueprint.ComponentsArray.OfType<AbilityResourceLogic>()) caster.Descriptor.Resources.Restore(logic.RequiredResource);
             if (orderFault == "called-twice" && OrderStubs.Party.Contains(caster)) Deliver(data, new TargetWrapper(target));
             if (orderFault.StartsWith("rounds-")) foreach (var unit in field.ToArray()) foreach (var buff in unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => !b.IsPermanent && ReferenceEquals(b.Context.SourceAbility, blueprint)).ToArray()) Field(buff, "m_EndTime", buff.EndTime + TimeSpan.FromSeconds(orderFault == "rounds-doubled" ? 6 : -0.53));
+            if ((string)step["id"] == unseenAt && orderFault.StartsWith("spend-"))
+            {
+                // One cast that pays nothing, another action, a second one, or with the mount's action beside his own.
+                if (orderFault == "spend-none" || orderFault == "spend-other") { if (blueprint.ActionType == UnitCommand.CommandType.Swift) c.SwiftAction = 0f; else c.StandardAction = 0f; }
+                if (orderFault == "spend-other" || orderFault == "spend-two") c.MoveAction = 3f;
+                if (orderFault == "spend-mount") units["riderMount"].CombatState.Cooldown.StandardAction = 6f;
+            }
             FlameWorld.Undo(caster); result["result"] = done.ToString(); result["acted"] = done == UnitCommand.ResultType.Success; Pass(0.2);
         }
         // The engine tries a band from its middle (RuntimeAutomationHost.TacticianBand).
@@ -722,7 +729,7 @@ public static partial class CavalierChassisProbe
                     foreach (var dice in step["dice"] as JArray ?? new JArray()) traceType.GetMethod("Declare", F).Invoke(trace, new object[] { (string)dice["unit"] == "*" ? null : units[(string)dice["unit"]], (string)dice["roll"], (string)dice["die"], dice["values"].Select(v => (int)v).ToArray() });
                     if (injected.Contains(kind)) result["injected"] = true;
                     // A step named after the "@" of a fault: the foes beside its target do not see the rider then.
-                    breadth.Silence(id); OrderStubs.Unseeing.Clear(); if (id == unseenAt) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
+                    breadth.Silence(id); OrderStubs.Unseeing.Clear(); if (id == unseenAt && !orderFault.StartsWith("spend-")) foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && u.Key != target)) OrderStubs.Unseeing.Add(foe.Value);
                     if (kind == "mount" && (string)plan["name"] == "charge-tb" && units[actor].CombatState.Cooldown.StandardAction > 0f)
                         throw new InvalidOperationException("Step " + id + " waited in vain for the spent Standard outside combat");
                     if ((kind == "mount" || kind == "dismount") && (string)plan["name"] == "bond-after")
@@ -838,7 +845,7 @@ public static partial class CavalierChassisProbe
                         case "mode": if (rows.Count > 1) result["restored"] = Returned(); OrderStubs.TurnBased = (bool)step["turnBased"]; OrderStubs.Current = null; Field(game.TurnBasedCombatController, "m_CurrentTurn", null); break;
                         case "save": Save(result); break;
                         case "end": if (orderFault == "offer-early" && flame.Entered) { flame.Drop(); Pass(0.1); } Over(); break;
-                        case "wait": if ((string)step["for"] == "pause") { frame += (int)step["count"]; result["paused"] = new JArray(now(), now(), true); if (orderFault == "offer-forgets") flame.Retarget(""); } else { Wait(step, on); Instance(step, on, result); } break;
+                        case "wait": if ((string)step["for"] == "pause") { frame += (int)step["count"]; result["paused"] = new JArray(now(), now(), true); if (orderFault == "offer-forgets") flame.Retarget(""); } else { Wait(step, on); Instance(step, on, result); if (id == unseenAt && orderFault == "action-stuck") units[on].CombatState.Cooldown.SwiftAction = 6f; if (id == unseenAt && orderFault == "action-early") units[on].CombatState.Cooldown.StandardAction = 0f; } break;
                         default: throw new InvalidOperationException("The offline world plays no step " + kind);
                     }
                     traceType.GetMethod("Flush", F).Invoke(trace, null);

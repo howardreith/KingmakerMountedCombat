@@ -71,7 +71,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
         }
         if ($want.order -ceq 'Cockatrice') { $sheet.features += 'DazzlingDisplayFeature:bcbd674ec70ff6f4894bb5f07b6f4095:1'; $sheet.abilities = @('CavalierCockatriceDisplayAbility:x') }
         if ($want.order -ceq 'Paw') { $sheet.features += @('Challenge','Ward','Ferocity','Slayer' | ForEach-Object { "CavalierPaw${_}Feature:x:1" }) }
-        if ($want.order -ceq 'Sword' -and $want.level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }
+        if ($want.order -ceq 'Sword' -and $Level -ge 2) { $sheet.features += 'CavalierByMyHonorFeature:x:1' }
         return [ordered]@{ levels = $rows; petLevels = @(); sheet = $sheet }
     }
     # A retraining's own levels and sheet; the world recorded the two companions.
