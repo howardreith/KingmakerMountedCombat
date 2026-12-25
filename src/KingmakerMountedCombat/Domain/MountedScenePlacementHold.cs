@@ -120,12 +120,20 @@ namespace KingmakerMountedCombat.Domain
 
         // The held placement as it stands now: an unattributed far write since it was held supersedes it. Asked by every
         // sample and by the owner's poll before it hands the pair off, so neither order reapplies an earlier target.
-        public bool Refresh(int frame, bool sceneActive, float riderX, float riderY, float riderZ, float riderOrientation, float saddleX, float saddleZ)
+        // A write of the whole pair (the mount was placed too) makes it obsolete instead, as an attributed one does.
+        public bool Refresh(int frame, bool sceneActive, float riderX, float riderY, float riderZ, float riderOrientation, float saddleX, float saddleZ,
+            bool mountPlacementPending)
         {
             if (!pending) return false;
             if (MountedSceneContinuityPolicy.HoldsUnattributedPlacement(sceneActive, true, Horizontal(riderX - saddleX, riderZ - saddleZ),
                 Horizontal(riderX - X, riderZ - Z)))
             {
+                if (mountPlacementPending)
+                {
+                    ClearForWholePair();
+                    PairKeptCount++;
+                    return false;
+                }
                 SupersededCount++;
                 Hold(riderX, riderY, riderZ, riderOrientation, frame);
             }
@@ -133,7 +141,10 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // One synchronizer sample. True holds (the synchronizer writes nothing); false lets it write the rider to the saddle.
-        // mountPlacementPending: MountedSceneContinuityPolicy.MountPlacementPending, the mount was placed as well.
+        // mountPlacementPending: MountedSceneContinuityPolicy.MountPlacementPending, the mount was placed as well. Until its view
+        // follows, the saddle is still where the pair stood before, so nothing is written there (review of cb5fb649: a rider
+        // written back for that moment could re-enter the script zones it had left). True with nothing pending is that wait; the
+        // synchronizer then takes the rider's position as its last write, and the rider joins the saddle once the view moved.
         public bool Sample(int frame, bool sceneActive, float riderX, float riderY, float riderZ, float riderOrientation,
             float saddleX, float saddleZ, bool hasLastWrite, float lastWriteX, float lastWriteZ,
             bool mountPlacementPending)
@@ -146,20 +157,22 @@ namespace KingmakerMountedCombat.Domain
                     Release();
                     return false;
                 }
-                return Refresh(frame, sceneActive, riderX, riderY, riderZ, riderOrientation, saddleX, saddleZ);
+                if (Refresh(frame, sceneActive, riderX, riderY, riderZ, riderOrientation, saddleX, saddleZ, mountPlacementPending)) return true;
+                return sceneActive && mountPlacementPending;
+            }
+            var fromLastWrite = hasLastWrite ? Horizontal(riderX - lastWriteX, riderZ - lastWriteZ) : 0f;
+            var far = MountedSceneContinuityPolicy.HoldsUnattributedPlacement(sceneActive, hasLastWrite, fromSaddle, fromLastWrite);
+            if (sceneActive && mountPlacementPending)
+            {
+                if (far) PairKeptCount++;
+                return true;
             }
             if (correctNextWithoutDetection)
             {
                 correctNextWithoutDetection = false;
                 return false;
             }
-            var fromLastWrite = hasLastWrite ? Horizontal(riderX - lastWriteX, riderZ - lastWriteZ) : 0f;
-            if (!MountedSceneContinuityPolicy.HoldsUnattributedPlacement(sceneActive, hasLastWrite, fromSaddle, fromLastWrite)) return false;
-            if (mountPlacementPending)
-            {
-                PairKeptCount++;
-                return false;
-            }
+            if (!far) return false;
             ObservedCount++;
             Hold(riderX, riderY, riderZ, riderOrientation, frame);
             return true;

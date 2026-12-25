@@ -81,19 +81,32 @@ this. Which native operation the fog scene uses is not in the log; `CommandTelep
 both write positions this way.
 
 **Repair.** If the standing mount's own position is 1 m or more from its view (the gap native itself treats as a teleport), the scene
-placed the mount too: the pair stays together and the rider follows the saddle. The rider then stands where the scene put the mount.
+placed the mount too: the pair stays together and the rider follows the saddle. The rider then stands where the scene put the mount,
+however far apart the scene placed the two, as with a proven `CommandTeleportParty` of the pair.
+
+Until the mount's view has moved, the saddle is still where the pair stood before, so KMC writes nothing and leaves the rider at the
+scene's place. Writing at once, as `cb5fb649` did, could put the rider back into the script zone the pair had just left, if the scene
+places the party between `UnitMoveController.Tick` and `ScriptZoneController.Tick`: the fog scene could then start again. Native
+registers the first before the second, with other controllers between them that can run a scene's actions, so the order is possible.
+Whether it happens here is unknown. The same rule makes an earlier placement of the rider alone obsolete when the pair is placed after it.
+
 A rider placed alone, or beside a mount that is still moving, is handed to the scene as before. Each such placement logs
 `Scene placed the whole pair; the rider stays seated`.
 
 ## Checks
 
-Second half: component tests 1728/1728 on DATA, including the native order of position, sample and view, and the reported dismount
-reproduced without the new check; scene placement contracts 28/28. Candidate on DATA, offline: **9/9 on `e8fa623a`** in 0.04 minutes, with the
-28 focused scripts of the 0.2.28 release. DLL SHA-256 `f52dbc789a1a9c7eca5878a0f1b70119af6ec4d1d1cac6b4c2e72f4caa8092b7`.
-Later commits on the branch change documents only. Not done: packaging, the startup dry run and any run in the game.
+Second half, after the review of `cb5fb649`: component tests 1728/1728 on DATA. They drive the compiled hold, placement rule and
+script-zone observations through all six orders of the move tick, the scene's placement and the zone tick, and reproduce both the
+reported dismount and the reviewed zone entry. Scene placement contracts 28/28, persistence 277/277, post-load view 43/43.
+Candidate on this code: pending.
+
+The version before the review, `e8fa623a`: Candidate **34/34 in 13.38 minutes** on DATA, offline, with the 28 focused scripts of the
+0.2.28 release; DLL SHA-256 `f52dbc789a1a9c7eca5878a0f1b70119af6ec4d1d1cac6b4c2e72f4caa8092b7`. (`cb5fb649` recorded this as "9/9 in 0.04
+minutes": that line belongs to a test of the gate's own script inside the same log.) It does not apply to the present code.
+
+Not done: packaging, the startup dry run and any run in the game.
 
 First half:
-
 
 Component tests `first world reload: ...` (7) drive the real scope, policy and coordinator through the native callback orders; the
 Unity-side wiring itself needs the game. `Test-PersistenceContracts.ps1` proves the native facts above from the installed IL and
@@ -111,6 +124,8 @@ only after `OnAreaDidLoad`, and the product's guard for that repeat removed. The
 
 - The first half is confirmed by the owner's log; the second is not run in the game.
 - A scene that places the rider more than 3 m away and the mount less than 1 m still parts them for the scene.
+- The mount's placement is recognised only until its view has followed, normally one tick. If a scene writes the same places again after
+  that, or writes the rider to its place later, the mount has not moved and a rider more than 3 m from the saddle is handed off as before.
 - A reload during an encounter still dismounts the pair for good.
 
 ## Owner's check in the game
@@ -123,5 +138,6 @@ only after `OnAreaDidLoad`, and the product's guard for that repeat removed. The
 6. Save and load after a pass, and check that the party still takes orders.
 
 Each reload writes one line: `Mounted area mechanics reload N: outcome=KeepAttached; pairs=...`. If the rider is on foot after a pass,
-send the log. A line `Scene placed the whole pair` is the expected one. `handed to native scene staging` means KMC took the rider for moved alone; then `Retained mounted pair restored`
+send the log. If the fog scene runs twice, or a line `Mounted script-zone membership followed the carried rider ... inside=True` follows
+`Scene placed the whole pair`, send it too. A line `Scene placed the whole pair` is the expected one. `handed to native scene staging` means KMC took the rider for moved alone; then `Retained mounted pair restored`
 should follow, and its `regroups=` value says whether the mount had to walk to the rider.

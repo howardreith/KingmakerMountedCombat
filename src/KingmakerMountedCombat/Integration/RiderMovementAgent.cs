@@ -486,7 +486,7 @@ namespace KingmakerMountedCombat.Integration
             var game = Kingmaker.Game.Instance;
             var sceneActive = game != null && MountedSceneContinuityPolicy.SceneActive(game.CutsceneLock,
                 game.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog), game.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene));
-            sceneHold.Refresh(Time.frameCount, sceneActive, rider.x, rider.y, rider.z, Unit.EntityData.Orientation, saddle.x, saddle.z);
+            sceneHold.Refresh(Time.frameCount, sceneActive, rider.x, rider.y, rider.z, Unit.EntityData.Orientation, saddle.x, saddle.z, MountPlacementPending());
             return PendingScenePlacement;
         }
 
@@ -496,12 +496,20 @@ namespace KingmakerMountedCombat.Integration
             var sceneActive = game != null && MountedSceneContinuityPolicy.SceneActive(game.CutsceneLock,
                 game.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog), game.IsModeActive(Kingmaker.GameModes.GameModeType.Cutscene));
             var written = lastWrittenEntityPosition ?? Vector3.zero;
-            // Whole-party placement repair: the mount's own position is ahead of its view until the native move tick.
+            var wait = sceneHold.Sample(Time.frameCount, sceneActive, entityPosition.x, entityPosition.y, entityPosition.z, Unit.EntityData.Orientation,
+                expectedPosition.x, expectedPosition.z, lastWrittenEntityPosition.HasValue, written.x, written.z, MountPlacementPending());
+            // Whole-party placement repair: the scene placed the pair and the saddle has not followed yet; nothing is written.
+            if (wait && !sceneHold.Pending) lastWrittenEntityPosition = entityPosition;
+            return wait;
+        }
+
+        // The mount's own position is ahead of its view until the native move tick.
+        private bool MountPlacementPending()
+        {
+            if (mount?.View == null) return false;
             var agent = MountMover;
             var gap = mount.Position - mount.View.transform.position;
-            var mountPlaced = MountedSceneContinuityPolicy.MountPlacementPending(agent != null && agent.IsReallyMoving, new Vector2(gap.x, gap.z).magnitude);
-            return sceneHold.Sample(Time.frameCount, sceneActive, entityPosition.x, entityPosition.y, entityPosition.z, Unit.EntityData.Orientation,
-                expectedPosition.x, expectedPosition.z, lastWrittenEntityPosition.HasValue, written.x, written.z, mountPlaced);
+            return MountedSceneContinuityPolicy.MountPlacementPending(agent != null && agent.IsReallyMoving, new Vector2(gap.x, gap.z).magnitude);
         }
 
         private void ResetVelocity()

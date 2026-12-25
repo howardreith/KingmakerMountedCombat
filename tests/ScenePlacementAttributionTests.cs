@@ -96,64 +96,122 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(scene.Hold.ObservedCount == 1 && scene.SaddleCorrections == 1, "The rider oscillated between the placement and the saddle.");
         }
 
-        // The native frame around a scene's placement: entity positions are written at once; the rider's synchronizer samples
-        // in the UnitMoveController prefix, then the tick moves a standing unit's view to its position, then LateUpdate samples.
+        // The native frame around a scene's placement: entity positions are written at once. U: the rider's synchronizer samples in
+        // the UnitMoveController prefix, then the tick stamps PreviousPosition and moves a standing unit's view to its position.
+        // C: the scene's placement. S: ScriptZoneController checks a unit with native motion, then the C04 recheck the carried
+        // rider. LateUpdate samples last. The zone is the one the pair stood in before the placement.
         private sealed class PlacedParty
         {
             public readonly MountedScenePlacementHold Hold = new MountedScenePlacementHold();
+            private readonly MountedScriptZoneObservations<object> zones = new MountedScriptZoneObservations<object>();
+            private readonly object rider = new object();
+            private readonly MountedPair instance;
             public float RiderX, MountX, MountViewX, WrittenX;
-            public bool MountMoving, IgnoreMount;
+            // IgnoreMount: 0.2.28. StaleSaddle: the reviewed cb5fb649, which wrote the rider to the saddle at once (transcribed).
+            public bool MountMoving, IgnoreMount, StaleSaddle, InZone = true;
+            public int ZoneEntries;
             private bool written;
+            private float previousX;
             private int frame;
+
+            public PlacedParty()
+            {
+                var coordinator = new MountedRelationshipCoordinator(new ReleasingRuntime { Rider = new Body(), Mount = new Body() });
+                TestRunner.True(coordinator.Mount(Scene.Candidate()).Succeeded, "Setup: the pair did not mount.");
+                instance = coordinator.ActivePair;
+            }
+
+            public bool Together => RiderX == MountX && RiderX == MountViewX;
+
+            private bool MountPlaced => !IgnoreMount && MountedSceneContinuityPolicy.MountPlacementPending(MountMoving, Math.Abs(MountX - MountViewX));
 
             public void Sample()
             {
-                var placed = !IgnoreMount && MountedSceneContinuityPolicy.MountPlacementPending(MountMoving, Math.Abs(MountX - MountViewX));
-                if (Hold.Sample(frame, true, RiderX, 0, 0, 0, MountViewX, 0, written, WrittenX, 0, placed)) return;
+                var wait = Hold.Sample(frame, true, RiderX, 0, 0, 0, MountViewX, 0, written, WrittenX, 0, MountPlaced);
+                if (wait && (Hold.Pending || !StaleSaddle)) { if (!Hold.Pending) WrittenX = RiderX; return; }
                 RiderX = WrittenX = MountViewX; written = true;
             }
 
-            public void Frame()
+            public void Frame(string order = "CUS", Action scene = null)
             {
                 frame++;
-                Sample();
-                if (MountMoving) MountX = MountViewX; else MountViewX = MountX;
+                foreach (var step in order)
+                    if (step == 'C') scene?.Invoke();
+                    else if (step == 'U')
+                    {
+                        Sample();
+                        previousX = RiderX;
+                        if (MountMoving) MountX = MountViewX; else MountViewX = MountX;
+                    }
+                    else
+                    {
+                        var motion = RiderX != previousX;
+                        if (motion) CheckZone();
+                        if (zones.NeedsRecheck(rider, instance, motion, RiderX, 0, 0)) { CheckZone(); zones.Record(rider, instance, RiderX, 0, 0); }
+                    }
                 Sample();
             }
+
+            private void CheckZone()
+            {
+                var inside = Math.Abs(RiderX) < 2f;
+                if (inside && !InZone) ZoneEntries++;
+                InZone = inside;
+            }
+
+            // The owner's poll (RiderMovementAgent.CurrentScenePlacement).
+            public bool Poll() => Hold.Refresh(frame, true, RiderX, 0, 0, 0, MountViewX, 0, MountPlaced);
         }
+
+        private static readonly string[] TickOrders = { "UCS", "USC", "CUS", "CSU", "SUC", "SCU" };
 
         private static void WholePartyPlacement()
         {
             // The owner's First World log of 2026-12-25: about 25 m, rider and mount 3.1 or 3.6 m apart. Near targets are no exception.
             foreach (var apart in new[] { 0f, 1f, 3.1f, 3.6f })
-                foreach (var afterMoveTick in new[] { false, true })
+                foreach (var order in TickOrders)
                 {
                     var party = new PlacedParty();
-                    party.Frame();
-                    party.RiderX = 25f; party.MountX = 25f + apart;
-                    if (afterMoveTick) party.Sample();
-                    for (var i = 0; i < 40; i++) party.Frame();
-                    TestRunner.True(!party.Hold.Pending && party.Hold.ObservedCount == 0 && party.Hold.PairKeptCount == 1 && party.RiderX == party.MountX,
-                        "The scene's placement of the whole party was taken for the rider's alone (" + apart + " m apart).");
+                    for (var i = 0; i < 3; i++) party.Frame(order);
+                    party.Frame(order, () => { party.RiderX = 25f; party.MountX = 25f + apart; });
+                    TestRunner.True(!party.Poll(), "The poll hands off a pair that was placed together.");
+                    for (var i = 0; i < 40; i++) party.Frame(order);
+                    TestRunner.True(!party.Hold.Pending && party.Hold.ObservedCount == 0 && party.Hold.PairKeptCount == 1 && party.Together,
+                        "The scene's placement of the whole party was taken for the rider's alone (" + apart + " m apart, " + order + ").");
+                    TestRunner.True(party.ZoneEntries == 0 && !party.InZone, "The rider re-entered the zone the scene took the pair out of (" + order + ").");
                     // The rule is not sticky: a later placement of the rider alone is held.
-                    party.RiderX += 6f;
-                    party.Frame();
+                    party.Frame(order, () => party.RiderX += 6f);
                     TestRunner.True(party.Hold.Pending, "A later placement of the rider alone was swallowed.");
                 }
+            // Review of cb5fb649: written to the saddle at once, the rider re-enters the zone in one order.
+            var stale = new PlacedParty { StaleSaddle = true };
+            for (var i = 0; i < 3; i++) stale.Frame("UCS");
+            stale.Frame("UCS", () => { stale.RiderX = 25f; stale.MountX = 28.6f; });
+            for (var i = 0; i < 5; i++) stale.Frame("UCS");
+            TestRunner.Equal(1, stale.ZoneEntries, "The model does not reproduce the reviewed zone entry.");
             // A short placement: the mount 1.5 m, the rider 5 m. One log line for each placement.
             var near = new PlacedParty();
-            near.Frame(); near.RiderX = 5f; near.MountX = 1.5f;
+            near.Frame(); near.Frame("CUS", () => { near.RiderX = 5f; near.MountX = 1.5f; });
             for (var i = 0; i < 40; i++) near.Frame();
             TestRunner.True(!near.Hold.Pending && near.RiderX == 1.5f && near.Hold.TakePairKept() && !near.Hold.TakePairKept(), "A short placement of the pair parted it.");
             TestRunner.True(!MountedSceneContinuityPolicy.MountPlacementPending(false, 0.9f), "Synchronization lag was taken for a placement of the mount.");
             var before = new PlacedParty { IgnoreMount = true };
-            before.Frame(); before.RiderX = 25f; before.MountX = 28.6f; before.Frame();
+            before.Frame(); before.Frame("CUS", () => { before.RiderX = 25f; before.MountX = 28.6f; });
             TestRunner.True(before.Hold.Pending, "The model does not reproduce the reported dismount without the mount's own placement.");
             var alone = new PlacedParty();
-            alone.Frame(); alone.RiderX = 25f; alone.Frame();
-            TestRunner.True(alone.Hold.Pending && alone.Hold.X == 25f, "A rider placed alone is no longer handed off.");
+            alone.Frame(); alone.Frame("CUS", () => alone.RiderX = 25f);
+            TestRunner.True(alone.Hold.Pending && alone.Hold.X == 25f && alone.Poll(), "A rider placed alone is no longer handed off.");
+            // A placement of the whole pair after the rider's own, before the poll: the rider-only target is obsolete.
+            alone.RiderX = 60f; alone.MountX = 63f;
+            TestRunner.True(!alone.Poll() && !alone.Hold.Pending && alone.Hold.PairKeptCount == 1, "A later placement of the pair handed the rider off.");
+            alone.Frame(); alone.Frame();
+            TestRunner.True(alone.Together, "The pair is not together after the later placement.");
+            // The mount placed alone: the rider follows it.
+            var mountOnly = new PlacedParty();
+            mountOnly.Frame(); mountOnly.Frame("UCS", () => mountOnly.MountX = 25f); mountOnly.Frame();
+            TestRunner.True(mountOnly.Together && mountOnly.Hold.PairKeptCount == 0, "The rider did not follow a mount placed alone.");
             var moving = new PlacedParty { MountMoving = true };
-            moving.Frame(); moving.RiderX = 25f; moving.MountX = 25f; moving.Frame();
+            moving.Frame(); moving.Frame("CUS", () => { moving.RiderX = 25f; moving.MountX = 25f; });
             TestRunner.True(moving.Hold.Pending, "A moving mount's lost placement was taken for a placement of the pair.");
         }
 
@@ -735,7 +793,7 @@ namespace KingmakerMountedCombat.Tests
 
             private readonly ReleasingRuntime runtime;
 
-            private static MountedPairCandidate Candidate() => new MountedPairCandidate("rider-a", "horse-a")
+            internal static MountedPairCandidate Candidate() => new MountedPairCandidate("rider-a", "horse-a")
             {
                 RiderIsDirectlyControllable = true, MountIsDirectlyControllable = true, RiderIsAliveAndConscious = true, MountIsAliveAndConscious = true,
                 ExactReciprocalCompanionRelationship = true, RiderSizeOrdinal = 4, MountSizeOrdinal = 5, RiderViewAndStockAgentAvailable = true,
@@ -825,7 +883,7 @@ namespace KingmakerMountedCombat.Tests
                 frame++;
                 if (coordinator.State != RelationshipState.Mounted) return;
                 // The owner's poll (ObserveScenePlacements): hand the pair off at the held placement, or release it.
-                if (Hold.Refresh(frame, sceneActive, Rider.X, 0, Rider.Z, Rider.O, Mount.X, Mount.Z))
+                if (Hold.Refresh(frame, sceneActive, Rider.X, 0, Rider.Z, Rider.O, Mount.X, Mount.Z, false))
                 {
                     float x = Hold.X, z = Hold.Z, o = Hold.Orientation;
                     if (Combat)

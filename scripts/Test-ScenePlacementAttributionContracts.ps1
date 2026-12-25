@@ -826,8 +826,8 @@ public static class KmcScenePlacementProbe
                 var latest=(bool)get("Pending") && (float)get("X")==-2f && (float)get("Z")==1.5f && (float)get("Orientation")==120f;
                 var cleared=clear.Invoke(h,null).ToString()=="Cleared" && !(bool)get("Pending");
                 attribute.Invoke(h,new object[]{6f,0f,0f,0f,3});
-                var nearKept=(bool)refresh.Invoke(h,new object[]{4,true,7f,0f,0f,5f,0f,0f}) && (float)get("X")==6f;
-                var farTaken=(bool)refresh.Invoke(h,new object[]{5,true,0f,0f,7f,5f,0f,0f}) && (float)get("Z")==7f && (float)get("X")==0f;
+                var nearKept=(bool)refresh.Invoke(h,new object[]{4,true,7f,0f,0f,5f,0f,0f,false}) && (float)get("X")==6f;
+                var farTaken=(bool)refresh.Invoke(h,new object[]{5,true,0f,0f,7f,5f,0f,0f,false}) && (float)get("Z")==7f && (float)get("X")==0f;
                 release.Invoke(h,null);
                 var correctsOnce=!(bool)sample.Invoke(h,new object[]{6,true,9f,0f,9f,0f,0f,0f,true,9f,9f,false}) && !(bool)get("Pending");
                 return latest && cleared && nearKept && farTaken && correctsOnce;
@@ -855,14 +855,21 @@ public static class KmcScenePlacementProbe
                     Find(tick,"Transform","set_position").Count>=1 && Find(tick,null,"get_IsReallyMoving").Count>=1 &&
                     Find(placing,null,"StopMoving").Count==1 && Find(placing,"UnitEntityData","set_Position").Count==1 && Find(placing,"Transform","set_position").Count==0;
             });
-        Check("PRODUCT-IL and PRODUCT-EXECUTED (whole-party placement) the rider's synchronizer compares the mount's own position with its view, and the compiled hold keeps the rider when the mount was placed too and holds it when it was not",
+        Check("PRODUCT-IL and PRODUCT-EXECUTED (whole-party placement) the rider's synchronizer compares the mount's own position with its view; the compiled hold waits for the saddle with nothing pending when the mount was placed too, and holds the rider when it was not",
             ()=>{
-                var agent=Body(product.GetType("KingmakerMountedCombat.Integration.RiderMovementAgent",true).GetMethod("HoldForScenePlacement",Any));
+                var agentType=product.GetType("KingmakerMountedCombat.Integration.RiderMovementAgent",true);
+                var agent=Body(agentType.GetMethod("MountPlacementPending",Any));
                 var holdType=product.GetType("KingmakerMountedCombat.Domain.MountedScenePlacementHold",true);
                 var sample=holdType.GetMethod("Sample");
-                Func<bool,bool> held=placed=>(bool)sample.Invoke(Activator.CreateInstance(holdType),new object[]{6,true,25f,0f,0f,0f,0f,0f,true,0f,0f,placed});
+                Func<bool,string> run=placed=>{
+                    var h=Activator.CreateInstance(holdType);
+                    return sample.Invoke(h,new object[]{6,true,25f,0f,0f,0f,0f,0f,true,0f,0f,placed})+"/"+holdType.GetProperty("Pending").GetValue(h,null);
+                };
                 return Find(agent,"MountedSceneContinuityPolicy","MountPlacementPending").Count==1 && Find(agent,null,"get_IsReallyMoving").Count==1 &&
-                    Find(agent,"UnitEntityData","get_Position").Count==1 && held(false) && !held(true);
+                    Find(agent,"UnitEntityData","get_Position").Count==1 &&
+                    Find(Body(agentType.GetMethod("HoldForScenePlacement",Any)),"RiderMovementAgent","MountPlacementPending").Count==1 &&
+                    Find(Body(agentType.GetMethod("CurrentScenePlacement",Any)),"RiderMovementAgent","MountPlacementPending").Count==1 &&
+                    run(false)=="True/True" && run(true)=="True/False";
             });
 
         Console.WriteLine("SCENE PLACEMENT CONTRACT PASS="+passes+" FAIL="+failures+"; installed-assembly and compiled-product contracts, not native gameplay evidence");
