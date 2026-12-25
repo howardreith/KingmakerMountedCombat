@@ -122,6 +122,29 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(decide(MountedChargeRequestRoute.QueuePromotion, false, false, false, false, false) == MountedChargeRequestDecision.DrainElseReturnToQueue, "A successor after the charge could be lost to its cleanup.");
                 TestRunner.True(decide(MountedChargeRequestRoute.Run, true, false, false, false, false) == MountedChargeRequestDecision.DrainThenRefuse, "A retired shell or carrier could resume.");
             });
+            runner.Run("a charge under way is left alone: the player's next order waits behind it", () =>
+            {
+                TestRunner.True(MountedChargeRequestPolicy.UnderWay(true, false, true, false) && MountedChargeRequestPolicy.UnderWay(true, true, true, false), "A paid charge is not under way.");
+                TestRunner.True(!MountedChargeRequestPolicy.UnderWay(true, false, false, false), "An unpaid charge could no longer be called off.");
+                TestRunner.True(!MountedChargeRequestPolicy.UnderWay(true, true, true, true), "An opener that waits for its turn or initiative could no longer be called off.");
+                TestRunner.True(!MountedChargeRequestPolicy.UnderWay(false, true, true, false), "A charge that is over still held orders.");
+                foreach (var kind in new[] { MountedChargeOrderKind.Attack, MountedChargeOrderKind.Order, MountedChargeOrderKind.Stick })
+                    foreach (var reach in new[] { false, true }) foreach (var waiting in new[] { false, true })
+                        TestRunner.True(MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, kind, reach, waiting), "An order displaced the charge: " + kind);
+                TestRunner.True(!MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.QuickAbility, true, false), "A quick ability in reach did not go beside the charge.");
+                TestRunner.True(MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.QuickAbility, false, false) &&
+                    MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.QuickAbility, true, true), "A quick ability could end the charge or clear its attack from the queue.");
+                TestRunner.True(!MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.Passing, false, true), "A scene, reaction or dismount was held.");
+                TestRunner.True(!MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Enqueue, MountedChargeOrderKind.Attack, false, false) &&
+                    !MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.QueuePromotion, MountedChargeOrderKind.Order, false, false), "What native queues itself was held as well.");
+                foreach (var mount in new[] { false, true }) foreach (var waiting in new[] { false, true })
+                {
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, true, waiting, mount, false, mount, true) == MountedChargeRequestDecision.HoldUntilOver, "A waiting order was refused.");
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, true, true, waiting, mount, false, false, true) == MountedChargeRequestDecision.Pass, "The charge's own command was held.");
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, true, waiting, mount, true, false, true) == MountedChargeRequestDecision.Refuse, "A brain proposal was kept as an order.");
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, false, waiting, mount, false, false, true) == MountedChargeRequestDecision.DrainThenPass, "An order after the charge was held.");
+                }
+            });
             runner.Run("a charge whose conditions still hold revalidates at every phase", () =>
             {
                 foreach (var phase in AllPhases)

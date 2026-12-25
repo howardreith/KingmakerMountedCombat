@@ -2406,6 +2406,8 @@ namespace Harness
         private bool IsCurrentChargePair(HarnessChargeOwner owner) => ReferenceEquals(owner.Rider, relationship.Rider) && ReferenceEquals(owner.Mount, relationship.Mount);
         internal bool HandOverPending => drainedCharge != null;
         // The charge steps of the production Update, in its order.
+        // An order that waits for the charge is engine-bound; no case here gives one.
+        private bool HasHeldChargeOrder => false; private readonly bool givingHeldOrder = false; private void ForgetHeldOrder(string reason) { }
         internal void UpdateWithCharge() { SettleChargePush(); HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
         internal string LoggedOrder => DescribeOrder(true, null);
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;

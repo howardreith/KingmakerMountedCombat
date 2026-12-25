@@ -125,6 +125,10 @@ namespace KingmakerMountedCombat.Integration
         private static bool ChargeLive(ChargeOwner owner) => !owner.Ownership.CleanupRequested &&
             (owner.Command != null ? !owner.Command.IsFinished : owner.Shell == null || owner.Shell.Result != UnitCommand.ResultType.Interrupt);
 
+        private static bool IsChargeUnderWay(ChargeOwner owner) => owner != null && MountedChargeRequestPolicy.UnderWay(ChargeLive(owner),
+            owner.Command != null, owner.Committed,
+            owner.Opening != null && (owner.WaitStarted.HasValue || owner.Opening.TurnBased && !owner.TurnBegan));
+
         // The shell may finish before the first delivery poll. The committed
         // opener owns the captured process independently of the wait clock.
         private static bool ChargeAttackWaiting(ChargeOwner owner, bool mountContainer) =>
@@ -160,9 +164,12 @@ namespace KingmakerMountedCombat.Integration
                 // rider followers, but refuse a competing Run before it can pay.
                 var follower = !mountContainer && current.Command == null && route == MountedChargeRequestRoute.Enqueue;
                 var attackWaiting = !follower && ChargeAttackWaiting(current, mountContainer);
+                var waits = !ownedRequest && command != null && command.AiAction == null && IsChargeUnderWay(current) &&
+                    WaitsForCharge(container, command, route, ChargeAttackWaiting(current, mountContainer));
                 switch (MountedChargeRequestPolicy.Decide(route, ownedRequest, ChargeLive(current), attackWaiting, mountContainer,
-                    command?.AiAction != null, route == MountedChargeRequestRoute.Run && mountContainer && container.HasUniterrapitble()))
+                    command?.AiAction != null, route == MountedChargeRequestRoute.Run && mountContainer && container.HasUniterrapitble(), waits))
                 {
+                    case MountedChargeRequestDecision.HoldUntilOver: HoldForCharge(container, command, mountContainer); return false;
                     case MountedChargeRequestDecision.Refuse: return false;
                     case MountedChargeRequestDecision.RefuseMountEnqueue:
                         LastFeedback = "The mount is carrying a charge. Give it its next order after the charge."; return false;

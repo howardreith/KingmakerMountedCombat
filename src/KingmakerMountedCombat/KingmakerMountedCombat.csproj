@@ -914,6 +914,7 @@
     <Compile Include="Domain\MountedChargeVisualOwnership.cs" />
     <Compile Include="Integration\MountedChargeEnchantmentFx.cs" />
     <Compile Include="Integration\MountedCombatController.ChargeCleanup.cs" />
+    <Compile Include="Integration\MountedCombatController.ChargeHeldOrder.cs" />
     <Compile Include="Integration\NativeChargeActionBoundary.cs" />
     <Compile Include="Integration\NativeRunHoldBoundary.cs" />
     <Compile Include="Integration\MountedCombatController.ChargeBoundaries.cs" />

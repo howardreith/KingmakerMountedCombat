@@ -48,7 +48,7 @@ Rule source: Pathfinder 1e, d20pfsrd combat page: charge is a full-round action,
 | Rider cost | Full round | Native shell: Standard 6 and Move 3 in TB, Standard in RT |
 | Attack | One, `IsCharge`, native rolls | One native attack from the rider, at the mount's stop inside the rider's reach. Only the rider's own Pounce lifts the single attack, and the engine decides |
 | Modifiers | Rider buff +2 / -2 AC for 1 round | The native buff, on the rider alone |
-| Interruption | Ends without attack | Target loss, Stop, replacement, mode change or a mount that can no longer move end it. The committed cost stays, the effect goes |
+| Interruption | Ends without attack | Target loss, dismount, mode change or a mount that can no longer move end it. The committed cost stays, the effect goes. Stop, Hold and a new order leave a charge that is under way alone: see [As on foot](#as-on-foot-25-december-2026) |
 
 Declared CRPG adaptations, for review:
 - **The mount pays its travel.** In TB it pays Move equal to the seconds travelled (about 1.2 s for 9.6 m), through the existing delegated-movement ledger, and native force-mode rules leave it no further movement that turn. It keeps its own Standard.
@@ -124,7 +124,8 @@ Native contracts inspected:
 | Mount enqueue, or a mount `Run` native would queue | Refused with a message, nothing changed |
 | Any request while the attack waits in the queue, or a mount order during the shell's frames | Refused with a message: native `Run` would clear the attack, or delivery would end the order |
 | Queue promotion | Goes back on the queue, neither dropped nor displacing |
-| Public `Run` on the rider or mount | Decided by the later gates. A refusal changes nothing. If admitted, native displaces the exact command or carrier, and the charge reaches its own terminal once, keeping the cost |
+| Player's order, once the charge is paid and running | Waits and is given when the charge is over (25 December 2026) |
+| Any other public `Run` on the rider or mount | Decided by the later gates. A refusal changes nothing. If admitted, native displaces the exact command or carrier, and the charge reaches its own terminal once, keeping the cost |
 
 **Narrow limitation, chosen on purpose:** the mount cannot hold a queued order during a charge, because each carrier's native `Run` clears the mount's queue and the order would vanish silently. It is refused with a message instead. The blanket mount-queue checks in revalidation and carrier admission stay valid for the same reason.
 
@@ -152,12 +153,22 @@ Limits of this confirmation:
 - Only a Mammoth pair ran natively. Narrow and wide bodies are unit tests of the lane decision, not native evidence.
 - Mount-first, the committed save and cold load, and Pounce were not repeated on the corrective source. Those paths share the admission and cleanup code, and a01 to a06 remain on their own bytes.
 
+## As on foot, 25 December 2026
+
+The owner's ruling: the mounted Charge behaves as closely to the ordinary Charge as possible. Not run in the game.
+
+- **Refused when it is ordered:** a fatigued, exhausted or entangled rider or mount, and difficult ground, each with its reason. Blaze of Glory still ignores the ground. A charge already paid is not refused for them.
+- **A creature on the landing point** refuses the order and a new line on the way. It no longer takes away a strike that is in reach.
+- **A new order during the run waits.** The last one is kept by the pair (`MountedCombatController.ChargeHeldOrder.cs`), not by the native queue, and is given again whole after the strikes, or after a charge that failed. An attack so given goes through the pair's own route and can close the distance, which a raw queued attack could not (q01). Turn-based it is given only on the same turn, and the ordinary checks answer it. A quick ability that needs no step still goes beside the charge.
+- **Stop and Hold** drop the waiting order and leave the charge alone. A charge that is not paid yet, or an opener that waits for its turn or initiative, is still called off. Dismount, death, area change, mode change and disabling the mod end a charge as before and drop the order.
+- An attack put on the rider's native queue by code, not by a click, is still promoted natively and still cannot close the distance. Ordinary play does not do this.
+
 ## Owner play checklist
 
 1. Mount a melee rider, with Sprint 7 installed; no setting is needed.
 2. **Real time:** in combat, pick **Mounted Charge** from the rider's abilities and click an enemy 5 to 20 m away down a clear line. The pair runs in, the rider makes one attack, then ordinary fighting resumes.
 3. Try a target too close and one behind a wall: a clear message and nothing spent.
-4. Press Stop during a charge: the pair stops, the action stays spent.
+4. Press Stop during a charge: the charge goes on. Click the ground during a charge: the pair goes there after its attacks.
 5. **Turn-based:** repeat on the rider's turn. Rider's turn is then spent; select the mount and attack with it. Then End Turn.
 6. Attack with the mount first on a later turn, then try Mounted Charge: refused with a reason.
 7. Charge on two rounds running.
