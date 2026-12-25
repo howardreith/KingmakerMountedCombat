@@ -32,6 +32,8 @@ Code: `MountedRiderLegPoseProfile.On` and `Mirror`; `MountedRiderPoseAdapter.IsM
 
 ## Offline
 
+- Candidate 13 of 13 on `fa89b8ef`. After it only the two left-handed plans, one comment of their reader and records changed: Fast 4 of 4 and the plan
+  suite 1175 of 1175 on `7c6ada31`; the checks after the last change of the watch are in the pull request's text.
 - The real attach code in a stand-in scene, 28 of 28: a left-handed rider is the exact mirror of the right-handed one on both animals, and
   that one's numbers and notices are those of the released code. On the released code the two new cases fail with the game's own error: the
   hips at 0.36 m instead of 0.02 m.
@@ -40,19 +42,26 @@ Code: `MountedRiderLegPoseProfile.On` and `Mirror`; `MountedRiderPoseAdapter.IsM
 
 ## Measured in the game, after the correction
 
-OLD LAPTOP, runs 51810963076 (Horse) and 51810998025 (Mammoth). Metres; "in" is how far the drawn boot lay under the animal's drawn skin.
+OLD LAPTOP, four runs per animal of one seat code (the mod's seat files are the same in `b0da3c37`, `ca1d0736`, `0fd582bf` and `7c6ada31`).
+Centimetres; "in" is how far the drawn boot lay under the animal's drawn skin, one number per run.
 
-| | Hips beside the middle, right / left | Boot in, 8 s standing, right / left | Boot in, ride and sword strike, right / left |
-| --- | --- | --- | --- |
-| Horse, human | 0.020 / -0.020 | 0.130 / 0.132 | 0.140 / 0.147 |
-| Horse, elf | -0.003 / 0.003 | 0.079 / 0.069 | 0.112 / 0.122 |
-| Mammoth, human | 0.026 / -0.026 | 0.017 / 0.017 | 0.177 / 0.180 |
-| Mammoth, elf | 0.030 / -0.030 | 0 / 0 | 0.143 / 0.139 |
+| | Hips beside the middle, right / left | Boot in, standing: right | left | Boot in, ride and sword strike: right | left |
+| --- | --- | --- | --- | --- | --- |
+| Horse, human | 2.0 / -2.0 | 13.0, 10.6, 10.6, 13.1 | 13.2, 13.3, 13.4, 13.0 | 14.0, 13.9, 13.9, 13.9 | 14.7, 13.8, 15.5, 14.8 |
+| Horse, elf | -0.3 / 0.3 | 7.9, 7.7, 7.7, 7.8 | 6.9, 6.9, 6.8, 6.8 | 11.2, 11.1, 12.5, 11.1 | 12.2, 13.7, 12.3, 11.8 |
+| Mammoth, human | 2.6 / -2.6 | 1.7, 1.4, 6.8, 7.1 | 1.7, 1.9, 0.8, 1.7 | 17.7, 17.6, 19.9, 16.1 | 18.0, 17.5, 21.2, 17.9 |
+| Mammoth, elf | 3.0 / -3.0 | 0, 0, 0, 0 | 0, 0, 0, 0 | 14.3, 13.6, 12.1, 18.0 | 13.9, 14.7, 13.6, 12.8 |
 
-Every bone lay within 1 cm of the mirrored place, both legs were drawn, and in none of the sampled frames were both legs on one side. The
-right-handed human sits where the released mod puts it, within 1 cm; the elf has no stored released seat, and is covered by the unchanged numbers offline. A left-handed dwarf on both animals and a left-handed Halfling on the Horse sit as before.
+- **Mirror image: met in every case that was judged.** Every named bone lay within 1 cm of the mirrored place, both legs were drawn, and in no sampled frame were both
+  legs on one side. Not judged: the Horse run that ended early, the rides and strikes of the last Horse run (too few frames), and one elf looked at before
+  its seat had settled. The hips read the same in all of them.
+- **Boots no deeper than right-handed: met over all runs together, not in every single run.** The deepest moment of all runs differs by at most
+  0.3 cm standing (limit 1) and 1.5 cm in a ride or strike (limit 2). The shins are within the same limits. A single watch of one unchanged seat
+  varies by up to 6 cm, because the animal's rare idle moments and the kind of strike differ, so one run can pass or fail by chance.
+- The right-handed human sits where the released mod puts it, within 1 cm; the elf has no stored released seat, and is covered by the
+  unchanged numbers offline. A left-handed dwarf on both animals and a left-handed Halfling on the Horse sit as before.
 
-**The deep boots are the released seat's, on both hands.** It leaves a human's boot 13 cm in the Horse at rest and up to 18 cm in the Mammoth at
+**The deep boots are the released seat's, on both hands.** It leaves a human's boot 13 cm in the Horse at rest and about 20 cm in the Mammoth at
 the end of a sword strike. That had not been sampled before. It is not part of this correction and is not changed.
 
 ## How the two hands are compared
@@ -65,10 +74,11 @@ One allowance, on the Horse only and only along the animal. That seat settles on
 the same right-handed human settled anywhere between 1.4 and 2.5 cm behind the Chest in the stored runs. The difference both riders report
 is taken out before the 1 cm limit; with it the two may lie at most 2 cm apart there. Sideways the stored runs differ by 0.3 mm.
 
-Boots and shins are compared as the deepest moment of a watch: twenty seconds of standing (1 cm), and a ride, a strike and eight seconds after it
-(2 cm). The animals' idle has rare deep moments. At first the watch was eight seconds and ended with the strike. That passed once and
-failed once on the same seats (51810963076, 51822069482): the same right-handed human's boot read 13.0 cm in one and 10.6 cm in the other, and the
-right-handed elf's strike was watched for 2.6 s, the left-handed one's for 7.6. The watch was made longer and equal; both limits stayed.
+Boots and shins are compared as the deepest moment of a watch, equally long for both hands: sixteen seconds of standing (1 cm), and a ride, a strike
+and six seconds after it (2 cm). The two limits never changed. The watch did: eight seconds and none after the strike at first, then twenty and
+eight (too long for the game's 480 s with this many riders), then sixteen and four (too few frames after a short strike). The present six
+seconds have not run in the game. **A single run of these two plans is not a verdict on the boots; compare several, as in the table above.**
+Whether the check itself should do that is the reviewer's to say; it was not changed to get a pass.
 
 ## Review
 
@@ -81,24 +91,40 @@ A second look at the corrected readers and samplers (`b0da3c37`) ended with "may
 
 ## Runs on the final build
 
-"Alone" is the base game with Mounted Combat as the only mod. "All mods" is that machine's whole mod folder. The mod's source is the same in
-`b0da3c37` and `4214aa7b`; the second changed one plan, its reader and records. Each machine compiles its own DLL.
+"Alone" is the base game with Mounted Combat as the only mod. "All mods" is that machine's whole mod folder: on OLD LAPTOP Mounted Combat and eleven
+more, Call of the Wild and Races Unleashed among them; on DATA the owner's 17. The lists come from the game's own loader record; those of the two
+runs on `0fd582bf` were overwritten by the next run on the laptop before I read them, and are what that plan always uses. Each machine compiles its own DLL.
+
+**With main's release 0.2.28 merged in.** The mod's source is the same in all four commits.
 
 | Run | Machine | Commit | Mods | Result |
 | --- | --- | --- | --- | --- |
-| 51810963076 `left-horse` | OLD LAPTOP | `b0da3c37` | all mods | **PASS**, 11 cases |
-| 51810998025 `left-mammoth` | OLD LAPTOP | `b0da3c37` | all mods | **PASS**, 9 cases |
-| 51812530731 `small-saddles` | OLD LAPTOP | `4214aa7b` | all mods | **PASS**, 3 cases: a Halfling on the Riding Dog, on the Horse, and mounting an already enlarged Horse |
-| 51814416115 `dwarf-horse` | OLD LAPTOP | `4214aa7b` | alone | **PASS** |
-| 51815642087 `dwarf-mammoth` | OLD LAPTOP | `4214aa7b` | alone | **PASS** |
-| 51818231031 `medium-legs` | OLD LAPTOP | `4214aa7b` | all mods | **PASS** |
-| 51818248864 `saddle-legs` | OLD LAPTOP | `4214aa7b` | all mods | **PASS**: humans and dwarves on both animals |
-| 51819406399 `bearboar-bear-bodies` | OLD LAPTOP | `4214aa7b` | alone | **PASS**: seven Medium bodies on the Bear |
-| 51820370249 `bearboar-boar` | OLD LAPTOP | `4214aa7b` | alone | **PASS**: the ride on the Boar |
-| `cav08-plan-dwarf-horse-04` | DATA | `b0da3c37` | alone | **PASS**, 11 cases |
+| 51822069482 `left-horse` | OLD LAPTOP | `ca1d0736` | all mods | **FAIL (checks)**, game PASS: shin at rest 9.4 against 7.9 cm, the elf's boot in the strike 13.7 against 11.1, and the elf's seat had not settled when looked at. The dwarf and Halfling controls passed |
+| 51831408517 `left-horse` | OLD LAPTOP | `0fd582bf` | all mods | **FAIL**: my longer watch passed the game's 480 s; the last three controls were not reached |
+| 51834640894 `left-horse` | OLD LAPTOP | `7c6ada31` | all mods | **FAIL (checks)**, game PASS: all standing cases and controls pass; after the strikes 35 and 36 frames instead of 40, my shorter watch |
+| 51822086650 `left-mammoth` | OLD LAPTOP | `ca1d0736` | all mods | **PASS**, 9 cases |
+| 51831433881 `left-mammoth` | OLD LAPTOP | `0fd582bf` | all mods | **PASS**, 9 cases |
+| 51834660882 `left-mammoth` | OLD LAPTOP | `7c6ada31` | all mods | **FAIL (checks)**, game PASS: shin in the strike 8.8 against 4.0 cm; in the other runs the right-handed one read 8.6 to 11.0 |
+| 51823563224 `small-saddles` | OLD LAPTOP | `ca1d0736` | all mods | **PASS**, 3 cases |
+| 51824832156 `dwarf-horse`, 51825555850 `dwarf-mammoth` | OLD LAPTOP | `ca1d0736` | alone | **PASS**, both |
+| 51827171506 `medium-legs`, 51827189520 `saddle-legs` | OLD LAPTOP | `ca1d0736` | all mods | **PASS**, both |
+| 51827819488 `bearboar-bear-bodies`, 51828541697 `bearboar-boar` | OLD LAPTOP | `ca1d0736` | alone | **PASS**, both |
+| 51829578226 Bear saved, loaded fresh, carried to another area | OLD LAPTOP | `ca1d0736` | alone | **PASS**, 2 of 2 steps |
+| `cav08-plan-dwarf-mammoth-03` | DATA | `fa89b8ef` | alone | **PASS** |
+| `cav07-plan-dwarf-horse-04` | DATA | `fa89b8ef` | all mods | **PASS** |
+| `cav07-plan-dwarf-mammoth-04` | DATA | `fa89b8ef` | all mods | **FAIL, no game started**: a remote desktop session closed in that moment |
+| `cav07-plan-dwarf-mammoth-03` | DATA | `fa89b8ef` | all mods | **PASS** |
 
-Every run's mod list was read from the game's own loader record. "All mods" on OLD LAPTOP is Mounted Combat and eleven more, Call of the Wild and
-Races Unleashed among them.
+**Before that release was merged in** (`b0da3c37` and `4214aa7b`, one mod source):
+
+| Run | Machine | Commit | Mods | Result |
+| --- | --- | --- | --- | --- |
+| 51810963076 `left-horse`, 51810998025 `left-mammoth` | OLD LAPTOP | `b0da3c37` | all mods | **PASS**, 11 and 9 cases |
+| 51812530731 `small-saddles` | OLD LAPTOP | `4214aa7b` | all mods | **PASS**, 3 cases |
+| 51814416115 `dwarf-horse`, 51815642087 `dwarf-mammoth` | OLD LAPTOP | `4214aa7b` | alone | **PASS**, both |
+| 51818231031 `medium-legs`, 51818248864 `saddle-legs` | OLD LAPTOP | `4214aa7b` | all mods | **PASS**, both |
+| 51819406399 `bearboar-bear-bodies`, 51820370249 `bearboar-boar` | OLD LAPTOP | `4214aa7b` | alone | **PASS**, both |
+| `cav08-plan-dwarf-horse-04` | DATA | `b0da3c37` | alone | **PASS**, 11 cases |
 
 ## Pictures
 
@@ -113,5 +139,6 @@ I looked at both sheets: one leg on each side, nothing crossed, the same picture
 
 ## Open
 
+- No run of `left-horse` passed in one piece on the 0.2.28 build; its parts did, as listed above. The Horse's plan has not run with its present watch.
 - Aasimar, tiefling, half-elf and half-orc were not seated left-handed in the game. They use the same seat and the same code as the human and the elf.
 - Nobody has played it. All runs use the test fixture.

@@ -13,7 +13,7 @@ function Get-Deepest([string]$Key, [string[]]$Rows, [string[]]$Watched) {
     }
     return $most
 }
-# Both hands are watched for the same time, and long: sixteen seconds standing, and four more after each strike. The animal's idle has rare
+# Both hands are watched for the same time, and long: sixteen seconds standing, and six more after each strike. The animal's idle has rare
 # deep moments: over eight seconds the same right-handed human's boot read 0.130 m in one run and 0.106 in the next (51810963076, 51822069482),
 # and one strike took 2.6 s where the others took 7.6. A ride and an attack are sampled in other places of each stride: 2 cm there.
 function Assert-NoDeeper([string]$Race, $Mine, $Theirs, [double]$Margin, [string]$When) {
