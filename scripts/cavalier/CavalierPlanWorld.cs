@@ -260,7 +260,7 @@ public static partial class CavalierChargeProbe
         }
         // The product hands a finished mounted charge on to the mount: one ordinary attack by a command of its own, or none and why.
         // With a blow the mount strikes beside the rider: its command begins, the rider strikes, then it lands and a waiting bull rush follows.
-        bool beside; Action heldPush;
+        bool beside; Action heldPush; Buff effect;
         void FollowThrough(string declared, string target, JObject result, Action blow = null)
         {
             if (declared == null) return;
@@ -276,11 +276,12 @@ public static partial class CavalierChargeProbe
                 Set(command, "Target", wrapper); Set(command, "Executor", mount); Set(command, "attackTarget", victim); Set(command, "mount", mount);
                 Set(command, "deliveredStrikeTargets", new List<UnitEntityData>()); Set(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
                 FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); planned.Add(Blank(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
+                if (planFault != "follow-uncharged") MountedChargePlay.Order(command, victim); if (planFault == "mount-marked-command") command.IsCharge = true;
                 Phase(command, true); if (blow != null) blow(); Pass(0.5); mount.CombatState.Cooldown.StandardAction = planFault == "follow-unpaid" ? 0f : 6f; delivering = command;
                 command.OverrideAction = () =>
                 {
-                    delivered = new RuleAttackWithWeapon(mount, victim, hands[mount], 0) { IsFirstAttack = true, IsCharge = planFault == "follow-charged", AttackNumber = 0, AttacksCount = 1 };
-                    Set(command, "LastAttackRule", delivered); Rulebook.Trigger(delivered);
+                    delivered = new RuleAttackWithWeapon(mount, victim, hands[mount], 0) { IsFirstAttack = true, IsCharge = command.IsCharge, AttackNumber = 0, AttacksCount = 1 };
+                    Set(command, "LastAttackRule", delivered); MountedChargePlay.Before(command, delivered); Rulebook.Trigger(delivered);
                 };
                 try { pair.GetMethod("OnAction", F).Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the mount's action", error.InnerException); }
                 RunOut(Pass); Act(command); delivering = null;
@@ -289,13 +290,15 @@ public static partial class CavalierChargeProbe
             }
             traceType.GetMethod("Flush", F).Invoke(trace, null); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == "riderMount");
             if (planFault == "follow-silent") return;
-            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : gap <= reach ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "together", blow != null }, { "distance", gap }, { "reach", reach }, { "within", within } };
+            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : gap <= reach ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "together", blow != null }, { "distance", gap }, { "reach", reach }, { "within", within },
+                { "defense", MountedChargePlay.Defense(kmc, victim, mount, true, 0) } };
         }
 
         void Act(UnitCommand command) { Set(command, "Type", UnitCommand.CommandType.Standard); ((IUnitCommandActHandler)trace).HandleUnitCommandDidAct(command); }
         // The native action of one order: the product's paired command around the native attack rule, at the end of its ride.
         void Deliver(string target, bool charge, JObject result, string follow = null)
         {
+            if (effect != null) { Set(effect, "Active", false); effect = null; }   // the round of the charge before is over
             var rider = units["rider"]; var mount = units["riderMount"]; var victim = units[target]; Type pair = K("Integration.MountedPairAttackCommand"); var weapon = hands[rider];
             var wrapper = Blank<TargetWrapper>(); Set(wrapper, "Unit", victim); var command = (UnitAttack)Blank(pair);
             Set(command, "Target", wrapper); Set(command, "Executor", rider); Set(command, "attackTarget", victim); Set(command, "mount", mount);
@@ -306,7 +309,7 @@ public static partial class CavalierChargeProbe
             {
                 Place(rider, victim.Position.x - Reach - 1.3f); Place(mount, victim.Position.x - Reach - 1.3f);
                 object scope = Activator.CreateInstance(effects, F, null, new object[] { command, rider, mount, victim, 7L, chargeFeature, (Func<bool>)(() => true), (Func<Action, bool>)(push => { if (!beside) return false; heldPush = push; return true; }) }, null);
-                var root = Blank<Buff>(); Set(root, "Owner", rider.Descriptor); Set(root, "Active", true); effects.GetMethod("Capture", F).Invoke(scope, new object[] { root }); Set(command, "Strike", scope);
+                var root = Blank<Buff>(); Set(root, "Blueprint", Called<BlueprintBuff>("ChargeBuff", "f36da144a379d534cad8e21667079066")); Set(root, "Owner", rider.Descriptor); Set(root, "Active", true); MountedChargePlay.Carry(kmc, root, mount); effect = root; effects.GetMethod("Capture", F).Invoke(scope, new object[] { root }); Set(command, "Strike", scope);
                 var spell = Blank<AbilityData>(); Set(spell, "Blueprint", Called<BlueprintAbility>("KMC_MountedChargeAbility", "d79eaec224a7a832e738eb81baef9d49")); Set(spell, "Caster", rider.Descriptor);
                 var shell = Blank<UnitUseAbility>(); Set(shell, "Executor", rider); Set(shell, "Target", wrapper); Set(shell, "Spell", spell); Act(shell); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true;
             }
@@ -320,7 +323,7 @@ public static partial class CavalierChargeProbe
                 {
                     delivered = new RuleAttackWithWeapon(rider, victim, weapon, 0) { IsFirstAttack = number == 0, IsCharge = charge, AttackNumber = number, AttacksCount = 1 };
                     if (planFault == "redirected" && charge) { delivered.ReplaceTarget = true; delivered.NewTarget = units["main"]; }
-                    Set(command, "LastAttackRule", delivered); Rulebook.Trigger(delivered);
+                    Set(command, "LastAttackRule", delivered); MountedChargePlay.Before(command, delivered); Rulebook.Trigger(delivered);
                 };
                 try { pair.GetMethod("OnAction", F).Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             };
@@ -347,6 +350,7 @@ public static partial class CavalierChargeProbe
             Set(player, "GameTime", TimeSpan.FromSeconds(1000));
             trace = Activator.CreateInstance(traceType, F, null, new object[] { typeof(CavalierChargeProbe).GetMethod("PlanDie", F), (Func<UnitEntityData, string>)Who, (Func<int>)(() => frame), (Func<bool>)(() => true), units.Values, (Func<RuleAttackWithWeapon, UnitCommand>)OrderOf }, null);
             if (planFault != "") RulebookEventBus.GlobalRulebookSubscribers.Subscribe(meddler);
+            var charges = MountedChargePlay.Start(kmc, planFault != "mount-bonus-lost");
             try
             {
                 foreach (JObject step in (JArray)plan["steps"])
@@ -390,7 +394,7 @@ public static partial class CavalierChargeProbe
             }
             finally
             {
-                ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.InitiatorRulebookSubscribers.Remove(units["rider"]); Pair(null, null);
+                MountedChargePlay.Stop(charges); ((IDisposable)trace).Dispose(); RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe(meddler); RulebookEventBus.InitiatorRulebookSubscribers.Remove(units["rider"]); Pair(null, null);
                 if (!ReferenceEquals(extra, null)) RulebookEventBus.GlobalRulebookSubscribers.Unsubscribe((IGlobalRulebookSubscriber)extra);
             }
             return new JObject { { "steps", rows }, { "events", Events }, { "forced", (JArray)Read(trace, "Forced") }, { "errors", (JArray)Read(trace, "Errors") }, { "unused", (int)traceType.GetProperty("Unused", F).GetValue(trace, null) }, { "released", (bool)Read(trace, "DiceReleased") },
@@ -446,5 +450,46 @@ public static partial class CavalierChargeProbe
             return new PlanWorld(plan, game).Play().ToString(Newtonsoft.Json.Formatting.None);
         }
         finally { harmony.UnpatchAll(owner); typeof(Game).GetField("s_Instance", F).SetValue(null, held); planFault = ""; }
+    }
+}
+
+// The product's own service for the mount's part in a charge, on the genuine event bus, for the offline worlds. They have no charge lease: they say
+// themselves which mount carries which charge effect, as it does.
+static class MountedChargePlay
+{
+    const BindingFlags F = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+    sealed class Log : System.Runtime.Remoting.Proxies.RealProxy
+    {
+        internal Log(Type shape) : base(shape) { }
+        public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage call)
+        {
+            var asked = (System.Runtime.Remoting.Messaging.IMethodCallMessage)call; var fault = asked.InArgs.OfType<Exception>().FirstOrDefault(); if (fault != null) Fault = fault;
+            return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, asked.LogicalCallContext, asked);
+        }
+    }
+    static Exception Fault;
+    static Type Service(Assembly kmc) { return kmc.GetType("KingmakerMountedCombat.Integration.MountedChargeMountService", true); }
+    internal static IDisposable Start(Assembly kmc, bool enabled)
+    {
+        Fault = null; Type type = Service(kmc); object made = Activator.CreateInstance(type, F, null, new[] { new Log(kmc.GetType("KingmakerMountedCombat.Logging.IModLogger", true)).GetTransparentProxy() }, null);
+        type.GetProperty("Enabled", F).SetValue(made, enabled, null); return (IDisposable)made;
+    }
+    // A fault the product would only report is one of this world.
+    internal static void Stop(IDisposable service) { service.Dispose(); if (Fault != null) { var fault = Fault; Fault = null; throw new InvalidOperationException("the mount's part in the charge", fault); } }
+    internal static void Carry(Assembly kmc, Buff buff, UnitEntityData mount) { Service(kmc).GetMethod("Observe", F).Invoke(null, new object[] { buff, mount }); }
+    internal static void Order(UnitCommand strike, UnitEntityData charged) { strike.GetType().GetField("MountChargeTarget", F).SetValue(strike, charged); }
+    // Stands in for a mod that decides where the game triggers the rule whether a maneuver takes the place of a charge's attack: the mount's strike
+    // is no charge attack yet, so it stays an attack.
+    internal static void Before(UnitCommand strike, RuleAttackWithWeapon rule)
+    {
+        FieldInfo charged = strike.GetType().GetField("MountChargeTarget", F);
+        if (charged != null && charged.GetValue(strike) != null && rule.IsCharge) throw new InvalidOperationException("a maneuver took the place of the mount's strike");
+    }
+    // The engine's record of the mount's defense (PlanChargeDefense), from the same two native rules.
+    internal static JObject Defense(Assembly kmc, UnitEntityData foe, UnitEntityData mount, bool lasts, int own)
+    {
+        MethodInfo rows = kmc.GetType("KingmakerMountedCombat.Diagnostics.CavalierPlanTrace", true).GetMethod("Sources", F);
+        var armor = Rulebook.Trigger(new RuleCalculateAC(foe, mount, AttackType.Melee)); var maneuver = Rulebook.Trigger(new RuleCalculateBaseCMD(mount));
+        return new JObject { { "lasts", lasts }, { "own", own }, { "ac", armor.TargetAC }, { "armor", (JArray)rows.Invoke(null, new object[] { armor.BonusSources }) }, { "maneuver", (JArray)rows.Invoke(null, new object[] { maneuver.BonusSources }) } };
     }
 }

@@ -755,6 +755,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             MountedChargeSafetyTests.Register(runner);
             MountedChargePolicyTests.Register(runner);
             MountedChargeFollowThroughTests.Register(runner);
+            MountedChargeMountRulesTests.Register(runner);
             MountedChargeApplicationTransactionTests.Register(runner);
             MountedChargeCompensationTests.Register(runner);
             MountedChargeOwnershipTests.Register(runner);

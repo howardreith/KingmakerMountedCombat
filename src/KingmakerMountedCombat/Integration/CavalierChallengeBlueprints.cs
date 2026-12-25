@@ -29,7 +29,7 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Charge.Name", "Cavalier's Charge" },
-            { "KMC.Cavalier.Charge.Description", "At 3rd level, when the cavalier charges while mounted, he gains a +4 bonus on his first melee attack roll against the target of the charge instead of the normal +2. He takes no penalty to Armor Class from the charge." },
+            { "KMC.Cavalier.Charge.Description", "At 3rd level, when the cavalier charges while mounted, he gains a +4 bonus on his first melee attack roll against the target of the charge instead of the normal +2. He takes no penalty to Armor Class from the charge. His mount still has the normal +2 bonus and -2 penalty." },
             { "KMC.Cavalier.Challenge.Name", "Challenge" },
             { "KMC.Cavalier.Challenge.Description", "At 1st level, once per day as a swift action, the cavalier can challenge a foe he can see within 50 feet. He deals extra damage equal to his cavalier level on melee attacks against the target. This damage is multiplied on a critical hit. He takes a -2 penalty to Armor Class against attacks made by anyone other than the target.\nThe challenge lasts until the target is dead or unconscious, combat ends or the cavalier leaves the area. He cannot issue another challenge while one is active.\nHe can use this ability one additional time per day at 4th level and every three levels thereafter." },
             { "KMC.Cavalier.Challenge.Duration", "Until the target is dead or unconscious or combat ends" },

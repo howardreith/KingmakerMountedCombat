@@ -1833,6 +1833,11 @@ namespace KingmakerMountedCombat.Integration
         // if the command finished, before it calls OnAction; reaching here is therefore the delivery itself.
         internal CavalierChargeEffects Strike;
 
+        // Set by the controller on the mount's one strike of a delivered charge: the enemy the pair charged.
+        internal UnitEntityData MountChargeTarget;
+        // The mount's strike whose blow is being resolved now, for MountedChargeMountService. A command nested in it has its own answer.
+        [ThreadStatic] internal static MountedPairAttackCommand DeliveringMountCharge;
+
         protected override ResultType OnAction()
         {
             if (!strikeDelivered && StrikeGate != null) StrikeGate.MarkRelease();
@@ -1845,10 +1850,16 @@ namespace KingmakerMountedCombat.Integration
             var first = Strike;
             Strike = null;
             CavalierChargeEffects.Delivering = first;
+            // The mount's blow is a charge attack to the rules, never to the command: the game reads the command's mark for Pounce, the pace and
+            // the charge animation, and none of these is this one attack's. MountedChargeMountService marks the blow's own rule once it is under way.
+            var previousMount = DeliveringMountCharge;
+            DeliveringMountCharge = !chargeMode && MountedChargeMountRules.Charges(Executor == mount,
+                MountChargeTarget != null && ReferenceEquals(Target, MountChargeTarget), GetAttackIndex() != 0) ? this : null;
             ResultType result;
             try { result = base.OnAction(); }
             finally
             {
+                DeliveringMountCharge = previousMount;
                 CavalierChargeEffects.Delivering = previous;
                 first?.Revoke();
             }

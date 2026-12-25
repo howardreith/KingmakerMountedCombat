@@ -211,7 +211,7 @@ function New-KmcCotwPets($Units) {
 }
 function Set-KmcCotwSample($Plan) {
     $Plan.finish['companions'] = New-KmcCotwPets $Plan.units
-    foreach ($roll in @($Plan.events | Where-Object { $_.k -ceq 'roll' -and $_.charge })) {
+    foreach ($roll in @($Plan.events | Where-Object { $_.k -ceq 'roll' -and $_.charge -and $_.by -cnotlike '*Mount' })) {
         $buff = @($Plan.events | Where-Object { $_.k -ceq 'buff+' -and $_.unit -ceq $roll.by -and $_.n -lt $roll.n -and $_.buff -clike 'ChargeBuff:*' })[-1]
         $roll | Add-Member -NotePropertyName chargePath -NotePropertyValue ([pscustomobject]@{ surface='native-cotw-1.14.4c-2.1'; root='f36da144a379d534cad8e21667079066'
             instance=$buff.instance; active=$true; owner=$Plan.units.($roll.by).id; armor=$(if ($roll.by -ceq 'rider') { 0 } else { -2 })

@@ -109,7 +109,7 @@ namespace KingmakerMountedCombat.Integration
                 { "KMC.Native.Empty", "" },
                 // The hidden delivery shell of the ordinary Charge while mounted: logs and target selection read "Charge".
                 { "KMC.Native.MountedCharge.Name", "Charge" },
-                { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line as a full-round action. While mounted, your mount carries the charge, and you both attack when you reach the target. The mount's attack uses its own standard action and does not gain the charge bonus." },
+                { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line as a full-round action. While mounted, your mount carries the charge, and you both attack when you reach the target. The mount's attack uses its own standard action. You both gain a +2 bonus on this attack roll and take a -2 penalty to Armor Class for 1 round." },
                 { "KMC.Native.MountState.Name", "Mount / Dismount" },
                 { "KMC.Native.MountState.Description", "Mount your eligible companion, or dismount if you are already riding. Outside combat this is free. In combat it costs a Move action." },
                 { "KMC.Native.Mount.Description", "Select your active Horse or Mammoth. Walk into reach and mount. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order. You can queue this order while gameplay is paused; it executes after unpausing." },

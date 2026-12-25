@@ -866,6 +866,7 @@ namespace Kingmaker.UnitLogic.Commands
         public int GetAttackIndex() => m_AttackIndex;
         // The targets each delivered attack struck, in order (the attack rule's target).
         public readonly List<UnitEntityData> StruckTargets = new List<UnitEntityData>();
+        public readonly List<UnitEntityData> ChargedTargets = new List<UnitEntityData>();   // whose blow was a charge attack to the rules
         // Native UnitAttack.Init: the attack plan (its executor's attacks this round), then the native approach radius.
         public override void Init(UnitEntityData executor)
         {
@@ -892,7 +893,7 @@ namespace Kingmaker.UnitLogic.Commands
         {
             if (!Target.Descriptor.State.IsDead)
             {
-                NativeAttackRules++; LastAttackRule = new AttackRuleFacade(); StruckTargets.Add(Target);
+                NativeAttackRules++; LastAttackRule = new AttackRuleFacade(); StruckTargets.Add(Target); if (IsCharge || ReferenceEquals(KingmakerMountedCombat.Integration.MountedPairAttackCommand.DeliveringMountCharge, this)) ChargedTargets.Add(Target);
                 int count; acts.TryGetValue(Executor, out count); acts[Executor] = count + 1;
                 if (Executor.HasStandard) StandardSpends++;
                 Executor.HasStandard = false;   // the native cooldown write at the first act
@@ -2053,6 +2054,8 @@ namespace KingmakerMountedCombat.Integration
         internal UnitEntityData ActionActor => actionActor;
         internal CavalierChargeEffects Strike;
         internal Action ChargeStrikeStarted;
+        internal UnitEntityData MountChargeTarget;
+        [ThreadStatic] internal static MountedPairAttackCommand DeliveringMountCharge;
         /* ON_ACTION */
         // PR-6 integration: the spliced OnAction and ReportTerminalOnce call PR-5's (MMR-07) Horse Bite observation. In production it is
         // read-only and total: ObserveHorseStrike returns unless the command is the exact KMC Horse's and never throws, and
@@ -6583,6 +6586,8 @@ namespace Harness
                 if (busy != null) { busy.Interrupt(); world.Horse.Commands.RemoveFinishedAndUpdateQueue(); drive(6); }
                 if (kase == "horse cannot begin" || kase == "horse spent" && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; drive(6); }
                 var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
+                // The one strike at the charged enemy is a charge attack; one at another enemy is not.
+                var charged = wrappers.SelectMany(wrapper => wrapper.ChargedTargets).Count() == (struck.Contains(world.Target) ? 1 : 0);
                 // Once more everything is ready: nothing of the charge is left to strike again.
                 world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Horse] = true;
                 for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
@@ -6590,10 +6595,10 @@ namespace Harness
                 var begun = together || kase.StartsWith("rider's blow") || kase == "Stop during the windup";
                 var strikes = kase == "Stop during the windup" || kase.EndsWith("nobody in reach") || turnBased && (kase == "horse spent") ? 0 : 1;
                 var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
-                Check(issued && beside == begun && paid && held && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && struck.TrueForAll(t => t == (b ?? world.Target)) &&
+                Check(issued && beside == begun && paid && held && charged && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && struck.TrueForAll(t => t == (b ?? world.Target)) &&
                     controller.JointStrike == null && !controller.HandOverPending && !controller.HasStockAttackIntent && summaries.Count == 1 &&
                     summaries[0].Contains("together=" + together + ";") && summaries[0].Contains(strikes == 1 ? "mountStrike=issued(hit)" : "mountStrike=skipped"),
-                    "charge strikes together " + (turnBased ? "TB " : "RT ") + kase + ": issued " + issued + ", beside " + beside + ", paid " + paid + ", held " + held + ", strikes " + struck.Count +
+                    "charge strikes together " + (turnBased ? "TB " : "RT ") + kase + ": issued " + issued + ", beside " + beside + ", paid " + paid + ", held " + held + ", strikes " + struck.Count + ", charge attacks right " + charged +
                     ", horse acts " + UnitAttack.Acts(world.Horse) + ", intent " + controller.HasStockAttackIntent + "; " + string.Join(" | ", summaries));
             }
         }
@@ -6731,6 +6736,7 @@ namespace Harness
                 }
                 else if (running != null) { running.Interrupt(); world.Rider.Commands.RemoveFinishedAndUpdateQueue(); }
                 var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
+                var charged = wrappers.SelectMany(wrapper => wrapper.ChargedTargets).Count() == (struck.Contains(world.Target) ? 1 : 0);
                 var ended = !controller.HasStockAttackIntent && !controller.HandOverPending;
                 // Whatever recovers afterwards, the finished order starts nothing more.
                 world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Rider] = true; world.Ready[world.Horse] = true;
@@ -6748,13 +6754,13 @@ namespace Harness
                 var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
                 var summary = summaries.Count == 1 ? summaries[0] : "<" + summaries.Count + " summaries>";
                 var summaryRight = strikes ? summary.Contains("riderStrike=hit; mountStrike=issued(hit); together=False; reason=<none>;") : summary.Contains("mountStrike=skipped; together=False; reason=" + reasons[kase]);
-                Check(nothingInsideTheDrain && keptWaiting && ended && wrappers.Count == (strikes ? 1 : 0) && struck.Count == (strikes ? 1 : 0) && struck.TrueForAll(t => t == (b ?? world.Target)) &&
+                Check(nothingInsideTheDrain && keptWaiting && ended && charged && wrappers.Count == (strikes ? 1 : 0) && struck.Count == (strikes ? 1 : 0) && struck.TrueForAll(t => t == (b ?? world.Target)) &&
                     UnitAttack.Acts(world.Rider) == riderActs && world.Horse.Position.Equals(start) && summaryRight &&
                     // Only a mount left out of its own reach is explained on screen, once.
                     (kase == "target out of the horse's reach" ? controller.Warnings.Count == 1 && controller.Warnings[0] == MountedChargeFollowThroughPolicy.OutOfMountReachFeedback("Horse")
                         : controller.Warnings.Count == 0) &&
                     (kase != "horse never ready" && (kase != "horse spent" || turnBased) || waited),
-                    "charge follow-through " + (turnBased ? "TB " : "RT ") + kase + ": horse wrappers " + wrappers.Count + ", strikes " + struck.Count + ", order ended " + ended +
+                    "charge follow-through " + (turnBased ? "TB " : "RT ") + kase + ": horse wrappers " + wrappers.Count + ", strikes " + struck.Count + ", charge attacks right " + charged + ", order ended " + ended +
                     ", rider acts after the charge " + (UnitAttack.Acts(world.Rider) - riderActs) + ", warnings " + controller.Warnings.Count + "; " + summary);
             }
 
@@ -7782,6 +7788,48 @@ namespace Harness
                     (outer == null || outer.Revokes == 0 && outer.Resolves == 0) && (kase == "rule throws") == threw,
                     "Cavalier charge bonus (" + kase + "): delivered with [" + seen + "], the outer delivery returned, the bonus ended with its one act or its command" +
                     (strike == null ? "" : " (revoked " + strike.Revokes + ", resolved " + strike.Resolves + ")"));
+            }
+            // The mount charges too (owner, 25 December 2026): its one strike at the charged enemy is known by its command while its own rule runs,
+            // and at no other moment. The command itself is never marked as a charge: the game reads that mark when a command starts and hands it
+            // to the rule it makes, where another mod may let a maneuver take the attack's place. MountedChargeMountService marks the rule.
+            foreach (var kase in new[] { "the charge's strike", "an ordinary attack", "another enemy", "nested", "rule throws" })
+            {
+                // The strike of another pair whose blow is under way around this one, in a world of its own.
+                MountedPairAttackCommand outer = null;
+                if (kase == "nested" || kase == "an ordinary attack")
+                {
+                    var around = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);
+                    var other = Controller7(around, false); other.BeginOrder(around.Target, false);
+                    outer = Wrapper(around, other, MountedCombatActionKind.MountPrimaryNatural);
+                }
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, false);
+                world.Horse.AttackCount = 2;
+                var controller = Controller7(world, false);
+                controller.BeginOrder(world.Target, false);
+                var horse = Wrapper(world, controller, MountedCombatActionKind.MountPrimaryNatural);
+                horse.MountChargeTarget = kase == "an ordinary attack" ? null : kase == "another enemy" ? world.Rider : world.Target;
+                MountedPairAttackCommand.DeliveringMountCharge = outer;
+                var during = new List<string>(); var between = new List<bool>(); var site = UnitAttack.AttackRuleSite; var threw = false;
+                UnitAttack.AttackRuleSite = attack =>
+                {
+                    during.Add((horse.IsCharge ? "charge" : "plain") + (ReferenceEquals(MountedPairAttackCommand.DeliveringMountCharge, horse) ? "+2" : ""));
+                    if (kase == "rule throws") throw new InvalidOperationException("simulated attack rule failure");
+                };
+                try
+                {
+                    for (var tick = 0; tick < 4 && !horse.IsStarted; tick++) { NativeTick(world, world.Horse); between.Add(horse.IsCharge); }
+                    for (var act = 0; act < 2 && !horse.IsFinished && !threw; act++)
+                    {
+                        horse.ActEventDue = true;
+                        try { NativeTick(world, world.Horse); } catch (InvalidOperationException) { threw = true; }
+                        between.Add(horse.IsCharge || !ReferenceEquals(MountedPairAttackCommand.DeliveringMountCharge, outer));
+                    }
+                }
+                finally { UnitAttack.AttackRuleSite = site; MountedPairAttackCommand.DeliveringMountCharge = null; }
+                var seen = string.Join(",", during.ToArray());
+                var expected = kase == "rule throws" ? "plain+2" : kase == "the charge's strike" || kase == "nested" ? "plain+2,plain" : "plain,plain";
+                Check(seen == expected && between.Count > 1 && between.TrueForAll(marked => !marked) && (kase == "rule throws") == threw,
+                    "mount's part in a charge (" + kase + "): its blows were [" + seen + "] and no mark stood before, between or after them");
             }
 #if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
             // Cavalier Sprint 05C: the order's own reactions are weighed at the start of the native engagement tick and asked for after it.

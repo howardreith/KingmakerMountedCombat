@@ -1664,13 +1664,23 @@ namespace KingmakerMountedCombat.Diagnostics
                     riding.Settle();
                 }
                 result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
-                    ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach };
+                    ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach, ["defense"] = PlanChargeDefense(actor, mount, target) };
                 PlanSettleOrder(actor, result);
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;
             result["attacks"] = planTrace.PlanAttacks;
             PlanVerdict(order != null && order.IsActed && (int)result["admissions"] == 1 && PlanOneCharge(planTrace.Events.Skip(since), PlanName(actor), PlanName(target), (int)result["command"], (int)result["order"],
                 actor.Descriptor.State.Features.Pounce), refuse, result, "The mounted charge");
+        }
+
+        // What the charge costs the mount in defense, as the game itself calculates it for an attack of the charged hostile on it, and whether the
+        // rider's charge effect lasts at that moment. The sources of the combat maneuver defense come from the same native calculation.
+        private static JObject PlanChargeDefense(UnitEntityData rider, UnitEntityData mount, UnitEntityData hostile)
+        {
+            var armor = Rulebook.Trigger(new RuleCalculateAC(hostile, mount, AttackType.Melee));
+            var maneuver = Rulebook.Trigger(new RuleCalculateBaseCMD(mount));
+            return new JObject { ["lasts"] = MountedChargeFixture.NativeBuffCount(rider) > 0, ["own"] = MountedChargeFixture.NativeBuffCount(mount), ["ac"] = armor.TargetAC,
+                ["armor"] = CavalierPlanTrace.Sources(armor.BonusSources), ["maneuver"] = CavalierPlanTrace.Sources(maneuver.BonusSources) };
         }
 
         // What the trace must hold of one mounted charge: the rider's one ability act, the order's own, and at least one swing at the target, every one
