@@ -80,6 +80,7 @@ namespace KingmakerMountedCombat.Diagnostics
             publicWithdrawals = service.WithdrawCalls;
             publicEvidence["classesOffered"] = CavalierPublicSteps.Ids(root.CharacterClasses);
             publicEvidence["classesListed"] = CavalierPublicSteps.Listed(root.CharacterClasses);
+            publicEvidence["favoredLists"] = CavalierPublicSteps.Favored(service.Graph);
             publicEvidence["privateAuthorization"] = createHeldAuthorization != null || cavalierHeldAuthorization != null || cavalierAuthorizationInUse != null;
             if (root.CharacterClasses.Except(publicClassesBefore).Any(item => !ReferenceEquals(item, service.Graph.Class))) throw new InvalidOperationException(PublicInconclusive + "another mod added to the class list while the class was offered.");
             PublicAssert(CavalierPublicSteps.InPlace(root.CharacterClasses, publicClassesBefore, service.Graph.Class) && CavalierLevelSessions.Offered, "the Cavalier is offered, in its place among the base classes");
@@ -100,7 +101,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var now = BlueprintRoot.Instance.Progression.CharacterClasses;
             publicEvidence["classesAfter"] = CavalierPublicSteps.Ids(now);
             var foreign = now.Except(publicClassesBefore).Where(item => !ReferenceEquals(item, service.Graph.Class)).ToArray();
-            if (service.PrivatelyPublished || CavalierLevelSessions.Offered || now.Contains(service.Graph.Class) || !now.Except(foreign).SequenceEqual(publicClassesBefore)) return false;
+            if (service.PrivatelyPublished || CavalierLevelSessions.Offered || now.Contains(service.Graph.Class) || CavalierPublicSteps.FavoredLists(service.Graph).Length != 0 || !now.Except(foreign).SequenceEqual(publicClassesBefore)) return false;
             if (foreign.Length != 0) throw new InvalidOperationException(PublicInconclusive + "another mod added to the class list during the run: " + string.Join(", ", foreign.Select(item => item.AssetGuid).ToArray()) + ".");
             return true;
         }
@@ -234,13 +235,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var calls = 0;
             Action change = () => {
                 // Asked twice for a level: before it is filled, and once more when it is complete, right before the commit. There the player
-                // changes the Paw for the Sword and back.
+                // changes the Paw for the Sword and back, and his favored class for the Cavalier and back.
                 if (++calls != 2) return;
                 var level = game.UI.CharacterBuildController.LevelUpController;
                 var states = new JArray(CavalierPublicSteps.Preview(level, graph));
                 paw["switch"] = states;
                 states.Add(CavalierPublicSteps.TakeOrder(level, graph, CavalierOrder.Sword, graph.BondHorse));
                 states.Add(CavalierPublicSteps.TakeOrder(level, graph, CavalierOrder.Paw, graph.BondRidingDog));
+                paw["favored"] = CavalierPublicSteps.TakeFavored(level, graph);
                 if (!level.State.IsComplete()) throw new InvalidOperationException("The level is not complete after the change.");
             };
             Then("offer", () => PublicOffered(service, createEvidence), 20);
