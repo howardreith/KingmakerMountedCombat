@@ -61,6 +61,9 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **[Release 0.2.28](RELEASE-NOTES-0.2.28.md)** corrects riders being dismounted by every walk through the First World's fog, up to
+  and including 0.2.27 ([cause and checklist](FIRST-WORLD-MECHANICS-RELOAD.md)). Released by owner order; not run in the game. In older
+  releases, mount again after each pass.
 - **[Release 0.2.27](RELEASE-NOTES-0.2.27.md)** corrects the rider's missing full attack (next entry), lets Mounted Charge open a
   turn-based fight, and keeps the mount's attack when the rider makes an attack of opportunity at the end of a charge
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game.

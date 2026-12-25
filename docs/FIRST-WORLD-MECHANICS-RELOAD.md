@@ -1,6 +1,6 @@
 # First World fog: mounted riders and the in-place area reload (2026-12-25)
 
-**Status: corrected in code and proven offline. Not run in the game.** No merge, release or installation.
+**Status: corrected in code and proven offline. Not run in the game.** From #136, released in 0.2.28 by owner order.
 Branch `codex/kmc-first-world-reload`, from main `cbe93ba5` (0.2.27).
 
 ## Report

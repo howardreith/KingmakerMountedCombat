@@ -1,6 +1,6 @@
 # First World fog and mounted riders, 25 December 2026
 
-**Corrected in code and proven offline, not run in the game.** In the First World the walk through the fog reloads the area in
+**Corrected in code and proven offline, not run in the game.** From #136, released in 0.2.28. In the First World the walk through the fog reloads the area in
 place. KMC took that for leaving the area and dismounted the rider for good. The pair now stays attached through the reload; nothing it
 is made of is exchanged. [Cause, rules, limits and checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
 
