@@ -22,7 +22,8 @@ $world=[IO.File]::ReadAllText($worldPath);$service=[IO.File]::ReadAllText($servi
 $template=Join-Path $chunk7TestSource 'SixPairArchiveAdapterTemplate.cs';$actual=[IO.File]::ReadAllText($template)
 foreach($pair in @(@('CAPTURE','private MountedArchiveData CaptureArchive()'),@('TRAVEL','private string CaptureRangedTravel('),@('RESOLVE','private bool ResolveArchiveGraph()'),
  @('HAS_TRAVEL','private bool HasPendingRangedTravel()'),@('ADVANCE_TRAVEL','internal void AdvancePendingRangedTravel('),@('CLEAR_TRAVEL','internal void ClearPendingRangedTravel()'),
- @('IDENTITY','private void ValidateArchiveActorIdentity()'),@('PREPARE','private bool PrepareArchiveOwners()'),@('PRESENTATION','private bool RestoreArchivePresentation()'))){
+ @('IDENTITY','private void ValidateArchiveActorIdentity()'),@('PREPARE','private bool PrepareArchiveOwners()'),@('PRESENTATION','private bool RestoreArchivePresentation()'),
+ @('RETIRE','private void RetireArchiveSizeExpiredPairs(MountedArchiveData data)'))){
  $actual=$actual.Replace(('/*ACTUAL_'+$pair[0]+'*/'),(Method $world $pair[1]))
 }
 $actual=$actual.Replace('/*ACTUAL_BLOCK*/',(Method $combat 'private void BlockCombatRestoration(string reason)')).Replace('/*ACTUAL_UPDATE*/',(Method $service 'internal void Update()'))
