@@ -512,7 +512,7 @@ namespace KingmakerMountedCombat.Integration
         public bool CorrectCaster(UnitEntityData caster) =>
             caster?.Descriptor != null && CavalierTacticianForm.InForm(caster.Descriptor, Swift, Greater) && CavalierTacticianService.MayShare(caster.Descriptor, Feat);
 
-        public string GetReason() => "This teamwork feat was not earned through Tactician.";
+        public string GetReason() => "The cavalier did not select this teamwork feat with Tactician.";
     }
 
     // The standard form until Greater Tactician, the swift form from it; never both.

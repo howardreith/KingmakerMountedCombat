@@ -40,28 +40,28 @@ namespace KingmakerMountedCombat.Integration
             var text = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 { "KMC.Cavalier.Sword.Challenge.Name", "Challenge: Order of the Sword" },
-                { "KMC.Cavalier.Sword.Challenge.Description", "While he is riding his mount, the cavalier receives a +1 morale bonus on attack rolls made against the target of his challenge. This bonus increases by 1 for every four cavalier levels he possesses." },
+                { "KMC.Cavalier.Sword.Challenge.Description", "While riding his mount, the cavalier gains a +1 morale bonus on attack rolls against the target of his challenge. This bonus increases by 1 at 4th level and every four levels thereafter." },
                 { "KMC.Cavalier.Sword.Honor.Name", "By My Honor" },
-                { "KMC.Cavalier.Sword.Honor.Description", "At 2nd level, the cavalier selects one alignment and one saving throw. As long as his alignment is exactly the selected one, he receives a +2 morale bonus on the selected saving throw. Morale bonuses do not stack." },
+                { "KMC.Cavalier.Sword.Honor.Description", "At 2nd level, the cavalier selects one alignment and one saving throw. He gains a +2 morale bonus on that saving throw while his alignment is the selected one." },
                 { "KMC.Cavalier.Sword.HonorAlignment.Name", "By My Honor: Alignment" },
-                { "KMC.Cavalier.Sword.HonorAlignment.Description", "Select the alignment the cavalier swears to keep. It does not have to be his current alignment, but By My Honor gives its bonus only while the two are the same." },
+                { "KMC.Cavalier.Sword.HonorAlignment.Description", "The cavalier selects an alignment to uphold. It can differ from his current alignment, but By My Honor grants its bonus only while the two are the same." },
                 { "KMC.Cavalier.Sword.HonorSave.Name", "By My Honor: Saving Throw" },
-                { "KMC.Cavalier.Sword.HonorSave.Description", "Select the saving throw that receives the +2 morale bonus of By My Honor." },
+                { "KMC.Cavalier.Sword.HonorSave.Description", "The cavalier selects the saving throw that gains the +2 morale bonus of By My Honor." },
                 { "KMC.Cavalier.Sword.Mastery.Name", "Mounted Mastery" },
-                { "KMC.Cavalier.Sword.Mastery.Description", "At 8th level, when charging while mounted, the cavalier adds his mount's Strength modifier to the damage of the first melee attack against the charge target. This damage is multiplied with the weapon damage on a critical hit. He also gains a bonus mounted feat." },
+                { "KMC.Cavalier.Sword.Mastery.Description", "At 8th level, when the cavalier charges while mounted, he adds his mount's Strength modifier to the damage of his first melee attack against the target of the charge. This damage is multiplied on a critical hit. He also gains a bonus mounted feat." },
                 { "KMC.Cavalier.Sword.Knights.Name", "Knight's Challenge" },
-                { "KMC.Cavalier.Sword.Knights.Description", "Once per day, as a swift action, the cavalier can challenge a foe without using one of his daily challenges. This works as his challenge, and he also adds his Charisma bonus, if any, on attack rolls and weapon damage rolls made against that target and receives a +4 circumstance bonus on attack rolls made to confirm critical hits against it. He still has only one active challenge at a time." },
+                { "KMC.Cavalier.Sword.Knights.Description", "At 15th level, once per day as a swift action, the cavalier can issue a challenge without expending a daily use of Challenge. In addition to the effects of Challenge, he adds his Charisma bonus, if any, on attack rolls and weapon damage rolls against the target and gains a +4 circumstance bonus on attack rolls to confirm critical hits against it. He can still have only one active challenge at a time." },
             };
             foreach (var name in CavalierSwordRules.HonorAlignments)
             {
                 var shown = Spaced(name);
                 text.Add("KMC.Cavalier.Sword.Honor." + name + ".Name", "By My Honor: " + shown);
-                text.Add("KMC.Cavalier.Sword.Honor." + name + ".Description", "By My Honor gives its bonus while the cavalier's alignment is " + shown + ".");
+                text.Add("KMC.Cavalier.Sword.Honor." + name + ".Description", "The cavalier gains the bonus of By My Honor while his alignment is " + shown + ".");
             }
             foreach (var name in CavalierSwordRules.HonorSaves)
             {
                 text.Add("KMC.Cavalier.Sword.Honor." + name + ".Name", "By My Honor: " + name);
-                text.Add("KMC.Cavalier.Sword.Honor." + name + ".Description", "By My Honor gives its +2 morale bonus on " + name + " saving throws.");
+                text.Add("KMC.Cavalier.Sword.Honor." + name + ".Description", "By My Honor grants a +2 morale bonus on " + name + " saving throws.");
             }
             return text;
         }

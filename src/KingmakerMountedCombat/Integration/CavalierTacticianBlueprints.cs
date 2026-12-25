@@ -51,17 +51,17 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Tactician.Name", "Tactician" },
-            { "KMC.Cavalier.Tactician.Description", "At 1st level, a cavalier receives a teamwork feat as a bonus feat. As a standard action, the cavalier can grant one teamwork feat he earned through this ability to all allies within 30 feet who can see and hear him. Allies retain the feat for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. Using the ability again replaces the cavalier's previous grant. The cavalier can use this ability once per day at 1st level, plus one additional time per day at 5th level and every 5 levels thereafter." },
+            { "KMC.Cavalier.Tactician.Description", "At 1st level, the cavalier gains a teamwork feat as a bonus feat. He must meet its prerequisites.\nAs a standard action, he can grant one teamwork feat selected with this ability to all allies within 30 feet who can see him. They keep the feat for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. A new use replaces the previous one.\nHe can use this ability once per day at 1st level, plus one additional time per day at 5th level and every 5 levels thereafter." },
             { "KMC.Cavalier.TacticianSelection.Name", "Tactician Teamwork Feat" },
-            { "KMC.Cavalier.TacticianSelection.Description", "A cavalier selects one teamwork feat he qualifies for. Only teamwork feats earned through this choice can be granted with Tactician." },
+            { "KMC.Cavalier.TacticianSelection.Description", "The cavalier selects a teamwork feat as a bonus feat. He must meet its prerequisites. Tactician can grant only the feats selected here." },
             { "KMC.Cavalier.GreaterTactician.Name", "Greater Tactician" },
-            { "KMC.Cavalier.GreaterTactician.Description", "At 9th level, the cavalier receives an additional teamwork feat as a bonus feat and can use Tactician as a swift action. Each use still grants only one teamwork feat." },
+            { "KMC.Cavalier.GreaterTactician.Description", "At 9th level, the cavalier gains an additional teamwork feat as a bonus feat. He must meet its prerequisites. He can use Tactician as a swift action." },
             { "KMC.Cavalier.MasterTactician.Name", "Master Tactician" },
-            { "KMC.Cavalier.MasterTactician.Description", "At 17th level, the cavalier receives an additional teamwork feat as a bonus feat. Each use of Tactician still grants only one teamwork feat." },
+            { "KMC.Cavalier.MasterTactician.Description", "At 17th level, the cavalier gains an additional teamwork feat as a bonus feat. He must meet its prerequisites. Each use of Tactician still grants only one teamwork feat." },
             { "KMC.Cavalier.TacticianAbility.Name", "Tactician" },
-            { "KMC.Cavalier.TacticianAbility.Description", "Grant one teamwork feat you earned as a cavalier to every ally within 30 feet who can see you, for 3 rounds plus 1 round per 2 cavalier levels. Replaces your previous grant." },
+            { "KMC.Cavalier.TacticianAbility.Description", "As a standard action, the cavalier grants one teamwork feat selected with Tactician to all allies within 30 feet who can see him. They keep it for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. This replaces his previous use." },
             { "KMC.Cavalier.TacticianSwiftAbility.Name", "Tactician (swift)" },
-            { "KMC.Cavalier.TacticianSwiftAbility.Description", "Grant one teamwork feat you earned as a cavalier to every ally within 30 feet who can see you, for 3 rounds plus 1 round per 2 cavalier levels. Replaces your previous grant." },
+            { "KMC.Cavalier.TacticianSwiftAbility.Description", "As a swift action, the cavalier grants one teamwork feat selected with Tactician to all allies within 30 feet who can see him. They keep it for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. This replaces his previous use." },
             { "KMC.Cavalier.Tactician.Duration", "3 rounds + 1 round per 2 cavalier levels" },
             { "KMC.Cavalier.Tactician.SavingThrow", "None" },
         };

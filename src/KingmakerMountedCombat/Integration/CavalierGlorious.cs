@@ -299,7 +299,7 @@ namespace KingmakerMountedCombat.Integration
 
         public bool IsAvailableFor(AbilityData ability) => Standing(ability.Caster) != null;
         public bool IsAbilityVisible(AbilityData ability) => Standing(ability.Caster) != null;
-        public string GetReason() => "No glorious challenge is offered.";
+        public string GetReason() => "The cavalier has not just brought down the target of his challenge.";
 
         public bool CanTarget(UnitEntityData caster, TargetWrapper target) =>
             target?.Unit != null && CavalierFlameRules.Captured(Standing(caster?.Descriptor)?.Targets, target.Unit.UniqueId) && CavalierGlorious.Legal(caster, target.Unit) &&

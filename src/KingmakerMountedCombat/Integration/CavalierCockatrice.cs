@@ -43,18 +43,18 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { Text + "Challenge.Name", "Challenge: Order of the Cockatrice" },
-            { Text + "Challenge.Description", "While the cavalier threatens the target of his challenge and no other creature except his own mount threatens it, he receives a +1 morale bonus on melee damage rolls against that target. This bonus increases by +1 for every four levels the cavalier possesses." },
+            { Text + "Challenge.Description", "The cavalier gains a +1 morale bonus on melee damage rolls against the target of his challenge while he threatens it and no other creature except his mount threatens it. This bonus increases by 1 at 4th level and every four levels thereafter." },
             { Text + "Braggart.Name", "Braggart" },
-            { Text + "Braggart.Description", "At 2nd level, the cavalier receives Dazzling Display as a bonus feat, even if he does not meet the prerequisites. He can also perform his display as a standard action, without a weapon in hand. In addition, he receives a +2 morale bonus on melee attack rolls against demoralized creatures." },
+            { Text + "Braggart.Description", "At 2nd level, the cavalier gains Dazzling Display as a bonus feat, even if he does not meet the prerequisites. He can use it as a standard action without a weapon in hand. He gains a +2 morale bonus on melee attack rolls against demoralized creatures." },
             { Text + "Display.Name", "Braggart: Dazzling Display" },
-            { Text + "Display.Description", "As a standard action, the cavalier makes a Persuasion (intimidate) check to demoralize all foes within 30 feet who can see his display. He does not need a weapon." },
+            { Text + "Display.Description", "As a standard action, the cavalier makes a Persuasion (intimidate) check to demoralize each foe within 30 feet who can see him. The DC is 10 + the foe's Hit Dice + its Wisdom modifier. A demoralized foe is shaken for 1 round, plus 1 round for every 5 by which the check exceeds the DC. The cavalier does not need a weapon." },
             { Text + "Display.Duration", "1 round + 1 round for every 5 by which you beat the DC" },
             { Text + "Demoralized.Name", "Demoralized" },
             { Text + "Demoralized.Description", "This creature has been demoralized." },
             { Text + "StealGlory.Name", "Steal Glory" },
-            { Text + "StealGlory.Description", "At 8th level, whenever another creature, the cavalier's mount included, confirms a critical hit against a foe the cavalier threatens, he can make an attack of opportunity against that foe." },
+            { Text + "StealGlory.Description", "At 8th level, when another creature confirms a critical hit against a foe the cavalier threatens, he can make an attack of opportunity against that foe. A critical hit made by his mount also allows this." },
             { Text + "Triumph.Name", "Moment of Triumph" },
-            { Text + "Triumph.Description", "At 15th level, once per day as a free action, the cavalier declares a moment of triumph. For 1 round, he receives a competence bonus equal to his Charisma modifier on ability checks, skill checks, attack rolls, damage rolls, saving throws and to Armor Class, and all his critical threats are automatically confirmed." },
+            { Text + "Triumph.Description", "At 15th level, once per day as a free action, the cavalier can declare a moment of triumph. For 1 round, he gains a competence bonus equal to his Charisma modifier on ability checks, skill checks, attack rolls, damage rolls and saving throws and to Armor Class. His critical threats are automatically confirmed during this round." },
             { Text + "Triumph.Duration", "1 round" },
             { Text + "NoSave", "None" },
         };

@@ -3151,7 +3151,7 @@ public static partial class CavalierChassisProbe
             Check(Offers(bond, keep, owner) && !Offers(bond, horse, owner), "C01B-2 another order with a companion continues it once; no Horse is added beside it");
         Check(new[] { true, false }.All(small => (bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "KmcHorse"), small)) &&
             !(bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "Other"), true) &&
-            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("cannot ride it"),
+            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("He cannot ride any other companion."),
             "C01B-2 a companion Mounted Combat cannot seat the rider still continues, and its choice says so before commit");
 
         // C01B-3: the order resolves the bond inside the same level-up; no class-level bond; removal guards.
@@ -3399,7 +3399,7 @@ public static partial class CavalierChassisProbe
         Check(sourced.Any(x => x.Contains("granted by the KMC Cavalier Bond.Progression")), "C01B-3 the live removal scan names a native fact whose source is a Cavalier blueprint: " + string.Join("; ", sourced));
         Check(!(bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), true) &&
             (bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), false) &&
-            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("supported mammoth (Medium riders, once it has grown larger than its rider)") && ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("halfling and gnome Small riders"),
+            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("a mammoth that has grown larger than its rider (Medium riders)") && ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("a riding dog (halfling or gnome riders)"),
             "C01B-2 a Small rider is told before commit that the Mammoth cannot carry them");
         object leaseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         BlueprintFeature emptyCompanion = New<BlueprintFeature>("AnimalCompanionEmptyCompanion"); PrerequisiteFeaturesFromList emptyList = New<PrerequisiteFeaturesFromList>("$EmptyList");

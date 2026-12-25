@@ -26,13 +26,13 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Shroud.Challenge.Name", "Challenge: Order of the Shroud" },
-            { "KMC.Cavalier.Shroud.Challenge.Description", "Whenever an order of the shroud cavalier issues a challenge against an undead creature, he receives a +1 morale bonus on attack rolls against the target of his challenge for up to 1 minute, as long as the challenge lasts. This bonus increases by +1 for every four levels the cavalier possesses." },
+            { "KMC.Cavalier.Shroud.Challenge.Description", "When the cavalier challenges an undead creature, he gains a +1 morale bonus on attack rolls against it for 1 minute or until the challenge ends, whichever comes first. This bonus increases by 1 at 4th level and every four levels thereafter." },
             { "KMC.Cavalier.Shroud.Shield.Name", "Spiritual Shield" },
-            { "KMC.Cavalier.Shroud.Shield.Description", "At 2nd level, the cavalier adds his Charisma bonus as a deflection bonus to his Armor Class against attacks made by an undead target of his challenge." },
+            { "KMC.Cavalier.Shroud.Shield.Description", "At 2nd level, the cavalier adds his Charisma bonus as a deflection bonus to Armor Class against attacks made by an undead target of his challenge." },
             { "KMC.Cavalier.Shroud.Destroyer.Name", "Destroyer of the Undead" },
-            { "KMC.Cavalier.Shroud.Destroyer.Description", "At 8th level, the cavalier's weapon attacks count as his own alignment for the purpose of overcoming the damage reduction of undead creatures. His weapon attacks against an undead target of his challenge ignore its damage reduction entirely. This does not affect energy resistance, immunities or the protection of incorporeal creatures." },
+            { "KMC.Cavalier.Shroud.Destroyer.Description", "At 8th level, the cavalier's weapon attacks count as having his alignment for the purpose of overcoming the damage reduction of undead creatures. His weapon attacks ignore all damage reduction of an undead target of his challenge. They do not ignore energy resistance, immunities or the protection of incorporeal creatures." },
             { "KMC.Cavalier.Shroud.Stand.Name", "Stand Against Darkness" },
-            { "KMC.Cavalier.Shroud.Stand.Description", "At 15th level, whenever an undead target of the cavalier's challenge hits him or an ally adjacent to him with a melee attack, the cavalier can make an attack of opportunity against that creature if he threatens it, with a +2 morale bonus on the attack roll. He also adds his Charisma bonus as a deflection bonus to his Armor Class against that creature's rolls to confirm critical hits against him. This does not stack with Spiritual Shield." }
+            { "KMC.Cavalier.Shroud.Stand.Description", "At 15th level, when an undead target of the cavalier's challenge hits him or an ally adjacent to him with a melee attack, he can make an attack of opportunity against it if he threatens it. He gains a +2 morale bonus on this attack roll. He also adds his Charisma bonus as a deflection bonus to Armor Class against its rolls to confirm critical hits against him. This does not stack with Spiritual Shield." }
         };
 
         // Native facts whose icons are borrowed: Favored Enemy (Undead), Shield of Faith, Disrupt Undead and Turn Undead.
