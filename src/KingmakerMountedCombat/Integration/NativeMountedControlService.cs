@@ -1552,7 +1552,10 @@ namespace KingmakerMountedCombat.Integration
                 UnitCommand.CommandType.Free,
                 horseIcon);
 
-            mountedChargeAbility = CreateMountedChargeAbility(horseIcon);
+            // The player reads this as the ordinary Charge, so it wears the ordinary Charge's own icon wherever it is shown.
+            library.BlueprintsByAssetId.TryGetValue(MountedChargeSafetyPolicy.ChargeBlueprintId, out var stockCharge);
+            var chargeIcon = (stockCharge as BlueprintAbility)?.Icon;
+            mountedChargeAbility = CreateMountedChargeAbility(chargeIcon == null ? horseIcon : chargeIcon);
             // F2: one public control. It never executes itself: a click runs the current Mount or Dismount shell.
             mountStateAbility = CreateAbility(
                 "KMC_MountStateAbility",
