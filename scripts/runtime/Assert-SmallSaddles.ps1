@@ -23,6 +23,11 @@ foreach ($where in @(@('dog', $dog, 'a Halfling on the Riding Dog'), @('horse', 
         $row = Get-BarebackSeat $Run "seat-$key"; Assert-SmallSaddle $row "seat-$key" $mount
         [void](Get-BarebackShots $Run "seat-$key" 8)
         $rode = Get-BarebackSeat $Run "rode-$key"; Assert-SmallSaddle $rode "rode-$key" $mount
+        # And in between: this seat is a fixed one, sampled while it is ridden since the left-handed riders' correction.
+        $w = (Get-KmcPlanRow $Run "rode-$key").result.sinceLast
+        if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt 8 -or $w.moving -lt 5 -or $w.meshFrames -lt 1) { throw "The ride on $key was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault) $($w.meshFault)" }
+        if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "In the ride on $key both legs were on one side in $($w.framesLegsOnOneSide) frames." }
+        foreach ($part in 'shin','boot') { if ([double](Get-KmcPlanField $w.meshDeepest $part) -gt 0.10) { throw "In the ride on $key the drawn $part lay $($w.meshDeepest.$part) m under the skin ($($w.meshWorst.$part))." } }
         # One pair through the ride: nothing ended and replaced it.
         if ($rode.pair.id -cne $row.pair.id -or $rode.pair.generation -ne $row.pair.generation) { throw "The pair on $key was replaced during its ride." }
         if ((Get-KmcPlanRow $Run "off-$key").result.dismounted -ne $true) { throw "$key did not dismount by the ordinary control." }
