@@ -41,8 +41,8 @@ Gunslinger 0.0.154 fix) and `CavalierNotPetPrerequisite` (refuses any unit with 
 levelled without animal levels, such as through Call of the Wild's level-up screen).
 
 Orders are `BlueprintProgression`s of this class with no level entries yet. Each carries its class skills as native
-`AddClassSkill` components (Sword: Lore (Religion); Lion: Knowledge (World); Cockatrice: none; Shroud: Lore (Religion); Paw:
-Lore (Nature); Flame: Knowledge (World) and Lore (Nature)), five hidden `PrerequisiteNoFeature` exclusions (one per other
+`AddClassSkill` components (Sword and Shroud: Knowledge (World) and
+Lore (Religion), the first since alpha 5; Lion: Knowledge (World); Cockatrice: none; Paw: Lore (Nature); Flame: Knowledge (World) and Lore (Nature)), five hidden `PrerequisiteNoFeature` exclusions (one per other
 order) and, for Paw only, a visible native `PrerequisiteFeature(HalflingRace)`.
 
 ### Native blueprints used (by GUID)

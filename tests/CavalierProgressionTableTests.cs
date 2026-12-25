@@ -309,10 +309,10 @@ namespace KingmakerMountedCombat.Tests
         private static void OrderRules()
         {
             TestRunner.Equal(6, CavalierProgressionTable.Orders.Distinct().Count(), "six orders");
-            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Sword).SequenceEqual(new[] { CavalierSkill.LoreReligion }), "Sword skills");
+            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Sword).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion }), "Sword skills");
             TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Lion).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld }), "Lion skills");
             TestRunner.Equal(0, CavalierProgressionTable.OrderClassSkills(CavalierOrder.Cockatrice).Count, "Cockatrice has none");
-            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Shroud).SequenceEqual(new[] { CavalierSkill.LoreReligion }), "Shroud skills");
+            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Shroud).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion }), "Shroud skills");
             TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Paw).SequenceEqual(new[] { CavalierSkill.LoreNature }), "Paw skills");
             TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Flame).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreNature }), "Flame skills");
             foreach (var order in CavalierProgressionTable.Orders)
@@ -333,7 +333,7 @@ namespace KingmakerMountedCombat.Tests
             "Order.Sword.HonorAlignmentSelection", "Order.Sword.HonorSaveSelection", "Order.Sword.KnightsAbility", "Order.Sword.KnightsResource" }
             .Concat(new[] { "LawfulGood", "NeutralGood", "ChaoticGood", "LawfulNeutral", "TrueNeutral", "ChaoticNeutral", "LawfulEvil", "NeutralEvil", "ChaoticEvil", "Fortitude", "Reflex", "Will" }
                 .Select(choice => "Order.Sword.Honor." + choice)).ToArray();
-        private static readonly string[] LionKeys = { "Order.Lion.Challenge", "Order.Lion.Ability2", "Order.Lion.Call.Ability", "Order.Lion.Call.Buff", "Order.Lion.Ability8", "Order.Lion.King.Ability", "Order.Lion.King.Buff", "Order.Lion.King.Resource", "Order.Lion.Ability15" };
+        private static readonly string[] LionKeys = { "Order.Lion.Challenge", "Order.Lion.Ability2", "Order.Lion.Call.Ability", "Order.Lion.Call.Buff", "Order.Lion.Ability8", "Order.Lion.King.Ability", "Order.Lion.King.Buff", "Order.Lion.King.Resource", "Order.Lion.Ability15", "Order.Lion.Liege.Toggle", "Order.Lion.Liege.ToggleBuff" };
         private static readonly string[] CockatriceKeys = { "Order.Cockatrice.Ability2", "Order.Cockatrice.Ability8", "Order.Cockatrice.Ability15", "Order.Cockatrice.Challenge", "Order.Cockatrice.DisplayAbility", "Order.Cockatrice.DemoralizedBuff", "Order.Cockatrice.TriumphAbility", "Order.Cockatrice.TriumphResource", "Order.Cockatrice.TriumphBuff" };
         private static readonly string[] ShroudKeys = { "Order.Shroud.Challenge", "Order.Shroud.Ability2", "Order.Shroud.Ability8", "Order.Shroud.Ability15" };
         private static readonly string[] FlameKeys = { "Order.Flame.Challenge", "Order.Flame.ContinueAbility", "Order.Flame.OfferBuff", "Order.Flame.GloriousBuff", "Order.Flame.RushUse", "Order.Flame.DauntingUse", "Order.Flame.BlazeUse", "Order.Flame.RushBuff", "Order.Flame.DauntingToggle", "Order.Flame.DauntingBuff", "Order.Flame.BlazeAbility", "Order.Flame.BlazeBuff", "Order.Flame.Ability2", "Order.Flame.Ability8", "Order.Flame.Ability15" };

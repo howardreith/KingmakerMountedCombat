@@ -41,7 +41,7 @@ using TurnBased.Controllers;
 // Mounted Combat reaction service run on the genuine native rulebook, event bus, fact, buff and toggle collections, buff clock, statistics,
 // resources and the saving throw, d20, Armor Class, attack, maneuver and damage rules. Only what needs a loaded world is stubbed, each stub
 // named below. Offline evidence only.
-public static class CavalierPawProbe
+public static partial class CavalierPawProbe
 {
     const BindingFlags F = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
     static int passed;
@@ -289,6 +289,9 @@ public static class CavalierPawProbe
 
     public static Func<T> Reader<T>(object value) { return () => (T)value; }
 
+    // Another order's checks in this same world (CavalierLiegeProbe.cs), in place of this order's.
+    static Action[] instead = null;
+
     public static int Run(Assembly product)
     {
         kmc = product; passed = 0; failures.Clear();
@@ -386,7 +389,7 @@ public static class CavalierPawProbe
             FieldInfo key = typeof(Kingmaker.Localization.LocalizedString).GetField("m_Key", F);
             log.GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(value => { string line; return english.TryGetValue((string)key.GetValue(value), out line) ? line : "other"; }));
 
-            foreach (Action part in new Action[] { DogDefense, Recipients, Wards, Order, Dice, Nested, Reaction, Traps, ModeChange, DogTurn, Source, Consent, Faults, AlteredBody, WithLion, Choice, Control, Persistence, Ferocity, Slayer })
+            foreach (Action part in instead ?? new Action[] { DogDefense, Recipients, Wards, Order, Dice, Nested, Reaction, Traps, ModeChange, DogTurn, Source, Consent, Faults, AlteredBody, WithLion, Choice, Control, Persistence, Ferocity, Slayer })
             {
                 try { part(); }
                 catch (Exception error) { Check(false, part.Method.Name + " stopped: " + error); }
@@ -403,7 +406,7 @@ public static class CavalierPawProbe
             Ride(null, null);
             attackRolls.UnpatchAll("kmc.test.cavalier.paw.attack"); harmony.UnpatchAll("kmc.test.cavalier.paw"); current.SetValue(null, prior);
         }
-        Console.WriteLine("  Order of the Paw probe: PASS=" + passed + " FAIL=" + failures.Count);
+        Console.WriteLine((instead == null ? "  Order of the Paw probe: PASS=" : "  Shield of the Liege redirect probe: PASS=") + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 

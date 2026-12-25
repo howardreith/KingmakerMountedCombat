@@ -2735,8 +2735,8 @@ public static partial class CavalierChassisProbe
         string[] orderNames = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Dictionary<string, StatType[]> expectedSkills = new Dictionary<string, StatType[]>
         {
-            { "Sword", new[] { StatType.SkillLoreReligion } }, { "Lion", new[] { StatType.SkillKnowledgeWorld } }, { "Cockatrice", new StatType[0] },
-            { "Shroud", new[] { StatType.SkillLoreReligion } }, { "Paw", new[] { StatType.SkillLoreNature } }, { "Flame", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreNature } }
+            { "Sword", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreReligion } }, { "Lion", new[] { StatType.SkillKnowledgeWorld } }, { "Cockatrice", new StatType[0] },
+            { "Shroud", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreReligion } }, { "Paw", new[] { StatType.SkillLoreNature } }, { "Flame", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreNature } }
         };
         Dictionary<string, BlueprintProgression> byName = new Dictionary<string, BlueprintProgression>();
         foreach (DictionaryEntry entry in orders) byName[entry.Key.ToString()] = (BlueprintProgression)entry.Value;

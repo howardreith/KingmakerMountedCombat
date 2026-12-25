@@ -89,14 +89,16 @@ namespace KingmakerMountedCombat.Domain
         // Challenge uses per day: 1 + floor((L - 1) / 3), seven at 19.
         internal static int ChallengeUsesPerDay(int level) { RequireLevel(level); return 1 + (level - 1) / 3; }
 
+        // The printed skills of each order that the game has: its Knowledge (World) covers Knowledge (local) and Knowledge (nobility), its
+        // Lore (Religion) Knowledge (religion), its Lore (Nature) Knowledge (nature) and Survival.
         internal static IReadOnlyList<CavalierSkill> OrderClassSkills(CavalierOrder order)
         {
             switch (order)
             {
-                case CavalierOrder.Sword: return new[] { CavalierSkill.LoreReligion };
+                case CavalierOrder.Sword: return new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion };
                 case CavalierOrder.Lion: return new[] { CavalierSkill.KnowledgeWorld };
                 case CavalierOrder.Cockatrice: return new CavalierSkill[0];
-                case CavalierOrder.Shroud: return new[] { CavalierSkill.LoreReligion };
+                case CavalierOrder.Shroud: return new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion };
                 case CavalierOrder.Paw: return new[] { CavalierSkill.LoreNature };
                 case CavalierOrder.Flame: return new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreNature };
                 default: throw new ArgumentOutOfRangeException(nameof(order), order, "Unknown Cavalier order.");

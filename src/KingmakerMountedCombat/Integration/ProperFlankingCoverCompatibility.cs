@@ -508,6 +508,7 @@ namespace KingmakerMountedCombat.Integration
             bool withTarget, withAttacker;
             try
             {
+                if (CavalierLiegeRedirect.Exposes(target, attacker)) return MountedCoverPartnerPolicy.None;
                 withTarget = samePair(provider, target);
                 withAttacker = !withTarget && samePair(provider, attacker);
             }

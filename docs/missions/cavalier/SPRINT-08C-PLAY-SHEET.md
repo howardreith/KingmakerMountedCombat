@@ -71,7 +71,7 @@ animal companion the Cavalier cannot advance. (c) A pair whose animal has a leve
 
 | Must be seen | Name in the record |
 | --- | --- |
-| Both sheets list Athletics, Mobility and Persuasion as class skills. The Sword adds Lore (Religion), the Paw adds Lore (Nature), and neither adds anything else | the skills of both |
+| Both sheets list Athletics, Mobility and Persuasion as class skills. The Sword adds Knowledge (World) and Lore (Religion), the Paw adds Lore (Nature), and neither adds anything else | the skills of both |
 | The hired halfling joins the human in one party, with his own order and his one dog, and nobody has a second animal | the other one hired |
 | On the animal's screen the Cavalier cannot be chosen. It may be missing from the list or be there and grey | the animal cannot take the Cavalier |
 | The class or the order is refused, and the reason names the companion | the occupied pet explained |

@@ -103,7 +103,7 @@ rejoin, restored fight, combat end and retraining.
 
 ## C05B-3: Shield of the Liege
 
-**Behaviour**: level 15. While the cavalier is conscious and awake, an adjacent ally has +3 shield bonus to Armor Class. Not the cavalier.
+**Behaviour**: level 15. While the cavalier is conscious and awake, an adjacent ally has +2 shield bonus to Armor Class. Not the cavalier.
 His mount is an ally and is adjacent.
 
 **How**: the level 15 feature itself handles each `RuleCalculateAC` (a global rulebook handler) and adds a temporary
@@ -113,8 +113,8 @@ movement, collapse, death, an area change or retraining. The cost: allies show n
 **Adjacent**: `CombatMountDismountPolicy.IsAdjacent`, the pair's existing rule: centre distance within both footprints plus 1.5 metres, in
 line of sight. A rider is measured as its mount, on either side.
 
-**Only what it adds is on the stat** (review r02). Shield bonuses do not stack, so the component puts on the stat only what +3 adds beyond the
-ally's best other non-stacking shield modifier, nothing when that is +3 or more, as a modifier that adds to it (`StackMode.ForceStack`). An
+**Only what it adds is on the stat** (review r02). Shield bonuses do not stack, so the component puts on the stat only what +2 adds beyond the
+ally's best other non-stacking shield modifier, nothing when that is +2 or more, as a modifier that adds to it (`StackMode.ForceStack`). An
 equipped shield is one Shield modifier that already includes its enhancement (`ItemEntityArmor.RecalculateStats`). A second Lion finds the
 first one's and gives nothing. Nothing is added for a touch attack, which passes every shield; flat-footed attacks meet it.
 - The reason: native Brilliant Energy, and Call of the Wild's shielded spell combat and Irresistible Dance penalties, take a shield away by
@@ -137,6 +137,41 @@ itself is counted once, whichever is asked first.
 
 **Only the game can show**: real footprints and a real mounted pair, an actually equipped shield, the armor class in the combat log.
 
+### The redirect (owner decision of 25 December 2026: the printed rule, not +3)
+
+**Printed** (Advanced Player's Guide): as an immediate action, declared before the attack roll, the cavalier redirects to himself an attack made
+at a creature adjacent to him by a creature within his reach. It is made against his Armor Class and defenses; he loses cover and concealment.
+
+**Behaviour**: a toggle, Redirect Attack, off until the player turns it on, as Danger Ward's. While it is on, the next attack that qualifies
+is made against the cavalier and pays his immediate action (`MountedCombatDefenseService.TrySpendImmediate`, the native swift action and
+its debt). One attack for each immediate action; the toggle stays on. It qualifies when:
+- a unit's own attack command makes it with a weapon: melee, ranged, natural, a touch weapon, one of a full attack, a charge or an
+  attack of opportunity;
+- the attacker is the cavalier's enemy and in his reach, with the melee weapon he threatens with, else his natural reach, from his mount's
+  footprint while he rides, with a clear line;
+- the target is another living creature adjacent to him (the rule above), his mount included, and not his enemy;
+- he is in the fight, has had his initiative, can act and has an immediate action left.
+
+**How** (`CavalierLiegeRedirect`): `RulebookTargetEvent.Target` is read-only and every listener reads it, so nothing is swapped inside a rule.
+`UnitAttack.TriggerAttackRule` and `UnitAttackOfOpportunity.OnAction` each make one `new RuleAttackWithWeapon`. A transpiler puts one call in
+its place, which returns that same rule, or one aimed at the cavalier. Mirror Image, damage reduction, saves, Challenge and Mounted Combat
+then all see one attack at one target. The first method's later reads of its target (the hit and its animation) follow the attack. The
+attacker's order keeps its own target for the next attack. A redirected roll ignores the cavalier's concealment (`IgnoreConcealment`),
+gets no cover from the optional cover mod, and does not rend; nor does the claw after it on the ally (`UnitAttack.IsRend`), because rending
+needs both on one creature. The rule is made before the payment, and a fault gives back the engine's own attack.
+
+**Left out**
+- Rays, touch spells and every other spell: they roll without an attack rule and keep their target apart from the roll, so the damage would
+  land on the ally.
+- Attacks an ability makes (Cleave, Vital Strike, a spell that carries a weapon attack) and scripted scenes: they give their other effects to
+  the target they were cast on.
+- Combat maneuvers.
+
+**Offline evidence** (`scripts/cavalier/CavalierLiegeProbe.cs`, on both native methods as rewritten): each kind of attack; every refusal at no
+cost; two Lions; riding; reach; both clocks; a fault.
+
+**Only the game can show**: a real full attack, bow shot and charge that change target in the middle, the animations, a real cover bridge.
+
 ## Gates
 Review r01 (Codex): four findings. Review r02: three P2 (an inactive sibling trigger, substitution and the easiest difficulty, raw shield
 penalties) and one P3 (custom properties). Review r03: two P2 (a replacement die, native suppression) and one
@@ -156,6 +191,7 @@ Both patches of this order go through `CavalierPatchPolicy` (Sprint 04 exit revi
 
 | Patch | Rule |
 | --- | --- |
+| `UnitAttack.TriggerAttackRule`, `UnitAttackOfOpportunity.OnAction`, `UnitAttack.IsRend` | One group (Shield of the Liege): without all three no attack is redirected. The +2 needs no patch. |
 | `ContextActionSavingThrow.RunAction`, `AbilityEffectRunAction.Apply` | Independent: each names only the saves it makes itself. Without it those saves name no list and earn no second die; the native save is untouched, and the saves of the other place still count. |
 
 `SaveActionsTranspiler` no longer logs on its own. If the one `new RuleSavingThrow` is not there, the policy returns the body unchanged, writes the one log line and makes the hidden class unavailable. `Test-CavalierSupreme.ps1` shows both places beside a mod that makes the save through its own method, and with each patch made impossible: only that one hook is missing.

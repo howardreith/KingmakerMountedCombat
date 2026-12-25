@@ -56,7 +56,7 @@ public static partial class CavalierChassisProbe
     };
     static readonly Dictionary<string, StatType[]> CatalogSkills = new Dictionary<string, StatType[]>
     {
-        { "Sword", new[] { StatType.SkillLoreReligion } }, { "Lion", new[] { StatType.SkillKnowledgeWorld } }, { "Cockatrice", new StatType[0] }, { "Shroud", new[] { StatType.SkillLoreReligion } },
+        { "Sword", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreReligion } }, { "Lion", new[] { StatType.SkillKnowledgeWorld } }, { "Cockatrice", new StatType[0] }, { "Shroud", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreReligion } },
         { "Paw", new[] { StatType.SkillLoreNature } }, { "Flame", new[] { StatType.SkillKnowledgeWorld, StatType.SkillLoreNature } }
     };
     // Limited uses the charter gives an order: level, the ability's name, how many pools of one use.

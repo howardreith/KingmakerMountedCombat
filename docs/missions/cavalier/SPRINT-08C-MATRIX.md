@@ -176,7 +176,7 @@ The [private qualification record](SPRINT-08C-QUALIFICATION.md) reports what was
   - Run `plan/lion-edge` and require the following observations.
     - case Q06 Lion's Call reaches the visible ally just inside 60 feet and leaves the visible ally just outside untouched
 - **Q06.adjacent** (base Lion, real time): Shield of the Liege beside him and away.
-  - plan `lion-shield`: case C05B-3 an adjacent ally has 3 more armor class and a distant one has not; case C05B-3 a stronger real shield keeps its own value
+  - plan `lion-shield`: case C05B-3 an adjacent ally has 2 more armor class and a distant one has not; case C05B-3 a stronger real shield keeps its own value
 - **Q06.call** (base Lion, real time): each Lion's Call alone and both together, and the shorter one ends alone.
   - plan `lion-call`: case C05B-1 each Lion's Call reaches every ally in its range and sight once, and no enemy, for a round per level; case C05B-1 each Lion's call alone gives his own Charisma and the better of two dice to a save that could frighten; case C05B-1 under both calls such a save has the greater Charisma once and still two dice, and the shorter call ends alone
 - **Q06.other** (negative control, base Lion, real time): a save that cannot frighten, or an ally who cannot be frightened, rolls one die.

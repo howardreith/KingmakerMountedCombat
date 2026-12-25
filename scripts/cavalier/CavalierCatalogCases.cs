@@ -360,7 +360,7 @@ public static partial class CavalierChassisProbe
         level.UnselectFeature(Choice(level, "Order")); string none = CatalogState(level.Preview);
         Check(!none.Contains("Order of") && !none.Contains("Mount:") && !none.Contains("SkillLore") && Choice(level, PawMount) == null && level.State.RemainingSelections() == 1, "C08A-2 back on the order takes its mount choice, mount, skill and abilities with it");
         done = Choose(level, "Order", "Order of the Sword") && Choose(level, "Mount", null); string sword = CatalogState(level.Preview);
-        Check(done && level.State.RemainingSelections() == 0 && sword.Contains("Mount: Horse") && !sword.Contains("Paw") && !sword.Contains("Dog") && sword.Contains("SkillLoreReligion") && !sword.Contains("SkillLoreNature"), "C08A-2 Order of the Sword instead: its own mount and skill, nothing of the Paw");
+        Check(done && level.State.RemainingSelections() == 0 && sword.Contains("Mount: Horse") && !sword.Contains("Paw") && !sword.Contains("Dog") && sword.Contains("SkillLoreReligion") && sword.Contains("SkillKnowledgeWorld") && !sword.Contains("SkillLoreNature"), "C08A-2 Order of the Sword instead: its own mount and skill, nothing of the Paw");
         level.UnselectFeature(Choice(level, "Order")); done = Choose(level, "Order", "Order of the Paw") && Choose(level, PawMount, null);
         Check(done && CatalogState(level.Preview) == paw, "C08A-2 and back to the Paw: exactly the first state");
         done = level.AddArchetype(gendarme); string armed = CatalogState(level.Preview);
