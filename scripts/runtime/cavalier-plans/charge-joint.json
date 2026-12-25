@@ -9,7 +9,7 @@
     {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "arena", "do": "arena", "actor": "rider"},
-    {"id": "mount-aside", "do": "place", "unit": "riderMount", "of": "main", "min": 2.0, "max": 4.0},
+    {"id": "mount-aside", "do": "place", "unit": "riderMount", "of": "main", "min": 1.5, "max": 2.0},
     {"id": "home-foot-running", "do": "move", "actor": "rider", "lane": 0},
     {"id": "ready-foot-running", "do": "wait", "for": "ready", "unit": "rider", "within": 40},
     {"id": "spawn-foot-running", "do": "spawn", "target": "plain", "as": "t-foot-running", "actor": "rider", "lane": 9},
