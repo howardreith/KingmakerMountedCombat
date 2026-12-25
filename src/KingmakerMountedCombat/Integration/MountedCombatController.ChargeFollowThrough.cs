@@ -121,6 +121,7 @@ namespace KingmakerMountedCombat.Integration
 
         // The mount's strike beside the rider's charge strike, while it is live. The rider's stays the pair's active command.
         private MountedPairAttackCommand chargeMountStrike;
+        internal MountedPairAttackCommand ChargeMountStrike => chargeMountStrike;
 
         // From the start of the rider's strike, at the end of the ride.
         private void StrikeWithRider(ChargeOwner owner)
