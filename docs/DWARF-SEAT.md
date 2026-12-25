@@ -69,6 +69,19 @@ foot, human on the new seat, wrong hand, boot too deep in the strike) each faile
 on the final source. All of them are repeated on one final build at the top of the stack; those runs are listed in `docs/LEFT-HANDED-RIDERS.md` on the
 left-handed riders' branch.
 
+### On DATA, with Mounted Combat alone and with the owner's mods
+
+| Run | Commit | Mods | Result | Deepest boot, at rest / riding or striking |
+| --- | --- | --- | --- | --- |
+| `cav08-plan-dwarf-horse-04` | `b0da3c37` (before 0.2.28) | Mounted Combat alone | **PASS** | 0 / 0.042 |
+| `cav08-plan-dwarf-mammoth-03` | `fa89b8ef` | Mounted Combat alone | **PASS** | 0.035 / 0.081 |
+| `cav07-plan-dwarf-horse-04` | `fa89b8ef` | the owner's 17, this one included | **PASS** | 0.014 / 0.046 |
+| `cav07-plan-dwarf-mammoth-04` | `fa89b8ef` | the owner's | **FAIL, no game started** | A remote desktop session closed in the seconds before the launch and the launcher found no screen. Nothing was changed |
+| `cav07-plan-dwarf-mammoth-03` | `fa89b8ef` | the owner's 17, this one included | **PASS** | 0.037 / 0.081 |
+
+Mods, saves, preferences and display were read back equal after each run. The mod lists come from the game's own loader record. I looked at the pictures of
+the two runs with the owner's mods: hips on the back, boots outside, either hand, also at the end of the strike.
+
 Pictures: `C:\Dev\KingmakerMountedCombatLab\analysis-cache\dwarf-seat-20261225\pictures\before-after.jpg`, and the left-handed human beside it.
 
 ## Review
@@ -84,7 +97,8 @@ Pictures: `C:\Dev\KingmakerMountedCombatLab\analysis-cache\dwarf-seat-20261225\p
 - The real attach code in a stand-in scene, 26 of 26: two new cases seat a dwarf and a human on each animal, compare the human's seat with
   and without the new bone, keep the rule position equal, and let the skeleton grow longer during a ride.
 - Unit tests: the limit at three scales; hips above, feet outside and within reach for four dwarf bodies on both animals at three sizes.
-- Plan reader suite 1151 of 1151 on `253ca901`, 1159 of 1159 on `09b8b289` (plans, readers and the run profile changed, not the mod's behaviour).
+- Plan reader suite 1151 of 1151 on `253ca901`, 1159 of 1159 on `09b8b289` (plans, readers and the run profile changed, not the mod's behaviour),
+  and on `4d980bc9`, with 0.2.28 merged in.
 
 ## Open
 
@@ -95,5 +109,5 @@ Pictures: `C:\Dev\KingmakerMountedCombatLab\analysis-cache\dwarf-seat-20261225\p
 - On the Mammoth a dwarf's hips are lower than before, about 9 cm above the fur instead of 26: it sits now, where it stood in
   the back before. At the end of a sword swing the hand passes into the shoulder hump in front of it.
 - Skirt flaps, the scabbard and carried gear still pass through the animals, as they do for a human.
-- On DATA the dwarf plans are to run once with Mounted Combat alone and once with the owner's mods; not finished here. All runs above are OLD LAPTOP's. Not played by anybody. Races added by mods are judged by their
+- Not played by anybody. Races added by mods are judged by their
   leg length alone.
