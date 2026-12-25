@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening" }, { "move", "actor lane step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }, { "save", "" }
         };
@@ -88,7 +88,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
                 case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
                 case "stop": return PlanStop(actor, result);
-                case "charge": return PlanCharge(actor, target, refuse, result, (string)step["opening"]);
+                case "charge": return PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"]);
                 case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, result) :
                     PlanLeave(actor, PlanOnSurface(PlanLanePoint((float?)step["lane"] ?? 0f)), (bool)step["step"], result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
@@ -1451,16 +1451,112 @@ namespace KingmakerMountedCombat.Diagnostics
             };
         }
 
+        // "during": "stop-then-move". Once the mount has carried the charge a metre the player's Stop is pressed, and when the ride is seen to go on in
+        // two later frames one ground order is clicked, back to where the ride began. What the pair does with the two is recorded, not judged.
+        private sealed class PlanRideOrders
+        {
+            private readonly MountedCombatController pair;
+            private readonly UnitEntityData rider, mount;
+            private readonly Vector3 from;
+            private readonly JObject into = new JObject();
+            private readonly JArray ride = new JArray();
+            private readonly List<UnitMoveTo> moves = new List<UnitMoveTo>();
+            private JObject click;
+            private int stopped, waited;
+
+            internal PlanRideOrders(MountedCombatController pair, UnitEntityData rider, UnitEntityData mount, JObject result)
+            {
+                this.pair = pair;
+                this.rider = rider;
+                this.mount = mount;
+                from = mount.Position;
+                into["from"] = StrikeXYZ(from);
+                into["ride"] = ride;
+                result["during"] = into;
+            }
+
+            private float Away => BannerDistance(from, mount.Position);
+            private bool UnderWay(MountedPairAttackCommand order) => order != null && !order.IsFinished && pair.ChargeUnderWay && ReferenceEquals(pair.OwnedChargeCommand, order);
+            private bool Moving => mount.View.AgentASP.IsReallyMoving;
+            private bool Idle => rider.Commands.Empty && mount.Commands.Empty && !pair.HasActiveCommand;
+
+            internal bool Given => into["given"] != null;
+            // Without the click the charge ended before it, and the verdict names that.
+            internal bool Done => click == null ? !pair.ChargeUnderWay && Idle : Given && moves.Count != 0 && moves.All(move => move.IsFinished) && Idle;
+
+            private void Select() => SelectionManager.Instance.SelectUnit(rider.View, true, true, false);
+
+            // Every walk of the pair that is not the charge's own.
+            private void See(MountedPairAttackCommand order)
+            {
+                foreach (var container in new[] { rider.Commands, mount.Commands })
+                    foreach (var move in container.Raw.Concat(container.Queue).OfType<UnitMoveTo>())
+                        if (!move.IsFinished && order?.OwnsChargeCarrier(move) != true && !moves.Contains(move)) moves.Add(move);
+            }
+
+            // Once a frame.
+            internal void Sample(MountedPairAttackCommand order)
+            {
+                var frame = Time.frameCount;
+                var under = UnderWay(order);
+                if (into["stop"] == null)
+                {
+                    if (!under || order.LastAttackRule != null || !mount.View.AgentASP.IsCharging || !Moving || Away < 1f) return;
+                    var stop = new JObject { ["frame"] = frame, ["order"] = CavalierPlanTrace.Id(order), ["ridden"] = Away, ["charging"] = true, ["moving"] = true };
+                    into["stop"] = stop;
+                    stopped = frame;
+                    Select();
+                    SelectionManager.Instance.Stop();
+                    stop["underWay"] = UnderWay(order);
+                    return;
+                }
+                if (click == null)
+                {
+                    if (frame <= stopped || !under || order.LastAttackRule != null) return;
+                    ride.Add(new JArray(frame, Away, Moving));
+                    if (ride.Count < 2 || !Moving) return;
+                    click = new JObject { ["frame"] = frame, ["goal"] = StrikeXYZ(from), ["order"] = CavalierPlanTrace.Id(order), ["ridden"] = Away };
+                    into["click"] = click;
+                    Select();
+                    ClickGroundHandler.MoveSelectedUnitsToPoint(from, false);
+                    click["waits"] = pair.HasHeldChargeOrder;
+                    click["feedback"] = pair.LastFeedback;
+                    click["underWay"] = UnderWay(order);
+                    click["struck"] = order.LastAttackRule != null;
+                    See(order);
+                    click["moves"] = moves.Count;
+                    return;
+                }
+                See(order);
+                if (Given) return;
+                if (pair.HasHeldChargeOrder)
+                {
+                    into["waited"] = ++waited;
+                    // Not one walk before the order that waits is given.
+                    into["early"] = moves.Count;
+                    return;
+                }
+                var beside = pair.ChargeMountStrike;
+                into["given"] = new JObject { ["frame"] = frame, ["underWay"] = under, ["finished"] = order.IsFinished, ["struck"] = order.LastAttackRule != null,
+                    ["mountStriking"] = beside != null && !beside.IsFinished, ["gap"] = Away };
+            }
+
+            internal void Settle() => into["settled"] = new JObject { ["frame"] = Time.frameCount, ["gap"] = Away, ["owned"] = pair.HasChargeOwnership, ["waits"] = pair.HasHeldChargeOrder,
+                ["moves"] = new JArray(moves.Select(move => new JObject { ["command"] = CavalierPlanTrace.Id(move), ["unit"] = move.Executor?.UniqueId,
+                    ["off"] = BannerDistance(from, move.Target), ["result"] = move.Result.ToString() })) };
+        }
+
         // The mounted pair's own charge, or the stock charge of a unit on foot. A hostile the charge policy refuses is moved along the
         // arena's lane to the first accepted distance (recorded); the pair itself is never moved.
         private bool OpeningChargePlan => (string)planDocument["name"] == "opening-rt" ||
             (string)planDocument["name"] == "opening-paused";
 
-        private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result, string opens)
+        private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result, string opens, string during)
         {
             yield return PlanReady(actor, true);
             var since = planTrace.Events.Count;
             result["mounted"] = PlanMounted(actor);
+            if (during != null && (during != "stop-then-move" || refuse || !(bool)result["mounted"])) throw new InvalidOperationException("Only a delivered mounted charge has orders during its ride");
             if (!(bool)result["mounted"])
             {
                 yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result, true, opens);
@@ -1537,6 +1633,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("The opening hostile's combat memory was refused");
                 var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
                 var join = PlanJoin(opens, actor, target, () => shell);
+                var riding = during == null ? null : new PlanRideOrders(pair, actor, mount, result);
                 float? beside = null;
                 yield return PlanWait(() =>
                 {
@@ -1544,8 +1641,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     // The distance of a strike beside the rider's is taken while it runs: a bull rush may follow it.
                     if (pair.ChargeMountStrike?.StrikeReleased == false) beside = GeometryUtils.SqrMechanicsDistance(mount.Position, target.Position);
                     if (!join()) return false;
-                    watch.Sample(pair.HasChargeOwnership);
+                    // The walk that waited is no part of the charge's run.
+                    if (riding?.Given != true) watch.Sample(pair.HasChargeOwnership);
                     order = pair.OwnedChargeCommand ?? order;
+                    riding?.Sample(order);
                     return shell.IsFinished && !pair.HasChargeOwnership && (order == null || order.IsFinished) && actor.Commands.Empty && mount.Commands.Empty;
                 }, 40, "the mounted charge");
                 result["order"] = CavalierPlanTrace.Id(order);
@@ -1556,7 +1655,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 // Whether it reaches the target from where the charge ended is measured here from the native bodies and its native weapon.
                 var gap = beside ?? GeometryUtils.SqrMechanicsDistance(mount.Position, target.Position);
                 var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f);
-                yield return PlanWait(() => !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty, 12, "the mount's attack after the charge");
+                yield return PlanWait(() => { riding?.Sample(order); return !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty; }, 12, "the mount's attack after the charge");
+                if (riding != null)
+                {
+                    yield return PlanWait(() => { riding.Sample(order); return riding.Done; }, 20, "the order that waited behind the charge");
+                    // The product's ordinary pass, which sees the move end, comes after this one in the same update.
+                    yield return PlanFrames(1);
+                    riding.Settle();
+                }
                 result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
                     ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach };
                 PlanSettleOrder(actor, result);
