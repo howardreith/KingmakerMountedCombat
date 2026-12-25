@@ -1,6 +1,7 @@
 param($Run)
 # Alpha.2, A1 and A2 (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). The clock of a charge runs from its order, or from the end of the pause it was ordered in,
-# to the first frame in which the one who carries it (the rider on foot, the mount) has moved.
+# to the first frame in which the one who carries it (the rider on foot, the mount) has moved. A foe who sees the party begins the fight before the order
+# starts; native then holds everyone, on foot too, for a second and more by the rank of the initiative. So the rider is always first here and the horse last.
 function Get-Begin([string]$Step) {
     $row = (Get-KmcPlanRow $Run $Step).result; $s = Get-KmcPlanField $row 'start'; $from = if ($Step -clike '*paused') { $s.resume } else { $s.click }
     if (@($from).Count -ne 3 -or @($s.move).Count -ne 3 -or $s.move[0] -lt $from[0] -or $s.move[1] -lt $from[1]) { throw "$Step does not time its start." }
@@ -13,6 +14,8 @@ Case 'A1 on foot and mounted the charge starts at once: outside combat, outside 
             if ($kind -ceq 'combat') { if ($null -ne (Get-KmcPlanField $s.row 'opening')) { throw 'A fight that had begun was opened again.' } }
             else { Assert-KmcPlanEqual $s.row.opening $true "$kind outside combat"; Assert-KmcPlanEqual $s.row.pausedInput ($kind -ceq 'paused') "$kind pause at the order" }
         }
+        # The horse carries the charge although its own initiative has not come up.
+        if ($kind -cne 'combat') { Assert-KmcPlanEqual (Get-KmcPlanField $ride.row.start 'initiative') $false "$kind the mount's initiative when it moved" }
         # A few frames. How long a frame lasts differs from PC to PC, so more than a few must also be a noticeable time.
         if ($ride.seconds -gt $foot.seconds + 0.25 -or ($ride.frames -gt $foot.frames + 5 -and $ride.seconds -gt $foot.seconds + 0.1)) { throw "The mounted charge ($kind) moved after $($ride.frames) frames and $($ride.seconds) s, on foot after $($foot.frames) and $($foot.seconds) s." }
     }

@@ -650,7 +650,7 @@ Refuse $barrier 'under the same Blaze' 'a charge outside the activated buff' { p
 function Test-Joint([scriptblock]$Edit) {
     $steps = @(); $events = @(); $n = 0
     foreach ($id in 'charge-foot-running','charge-foot-paused','charge-foot-combat','charge-running','charge-paused','charge-combat','charge-rush','charge-turn') {
-        $n += 10; $r = [ordered]@{ command = $n; order = $n + 1; alsoOrder = $n + 2; follow = [pscustomobject]@{ together = $true }; start = [pscustomobject]@{ click = @(100, 10.0, 5.0); resume = @(200, 12.0, 5.0); move = @(203, 12.05, 5.05) } }
+        $n += 10; $r = [ordered]@{ command = $n; order = $n + 1; alsoOrder = $n + 2; follow = [pscustomobject]@{ together = $true }; start = [pscustomobject]@{ click = @(100, 10.0, 5.0); resume = @(200, 12.0, 5.0); move = @(203, 12.05, 5.05); initiative = $id -clike 'charge-foot*' } }
         if ($id -cnotlike '*paused') { $r.start.move = @(103, 10.05, 5.05) }; if ($id -clike '*running' -or $id -clike '*paused') { $r.opening = $true; $r.pausedInput = $id -clike '*paused' }
         $steps += [pscustomobject]@{ id = $id; result = [pscustomobject]$r }
         if ($id -clike 'charge-foot*') { continue }
@@ -672,6 +672,7 @@ $why = Test-Joint $null; Check ($null -eq $why -and $script:jointCases -eq 3) "c
 foreach ($case in @(
     @('moved after', 'a mounted charge that starts late', { param($r) (Get-KmcPlanRow $r 'charge-combat').result.start.move = @(250, 12.5, 7.5) }),
     @('moved after', 'one that starts a dozen frames late', { param($r) (Get-KmcPlanRow $r 'charge-paused').result.start.move = @(215, 12.25, 5.25) }),
+    @('initiative when it moved', 'a pair that waits for the mount''s initiative', { param($r) (Get-KmcPlanRow $r 'charge-running').result.start.initiative = $true }),
     @('does not time its start', 'a start without its end of the pause', { param($r) (Get-KmcPlanRow $r 'charge-paused').result.start.resume = $null }),
     @('struck together', 'an attack after the charge', { param($r) (Get-KmcPlanRow $r 'charge-turn').result.follow.together = $false }),
     @('The rider paid', 'a rider who pays twice', { param($r) @(Get-KmcPlanEvents $r 'charge-combat' 'command' @{ command = 60; phase = 'act' })[0].paid = @(12.0, 3.0, 0.0) }),
