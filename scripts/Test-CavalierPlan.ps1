@@ -683,6 +683,23 @@ foreach ($case in @(
     $why = Test-Joint $case[2]; Check ($why -and $why -clike "*$($case[0])*") "charge-joint refuses $($case[1])$(if (-not $why) { ' -- ACCEPTED' } elseif ($why -cnotlike "*$($case[0])*") { ' -- ' + $why })"
 }
 
+# The mount's standard action at the rider's first swing of a charge: untouched before its own act, exactly that act's payment after it.
+function Test-MountPaid([double]$Left, [int]$ActAt, [double]$Paid, [bool]$Turns, [scriptblock]$Edit) {
+    $act = [ordered]@{ n = $ActAt; t = 10.0; step = 'charge'; k = 'command'; unit = 'riderMount'; command = 3; phase = 'act'; paid = @($Paid, 0.0, 0.0) }; if ($Turns) { $act.turn = @(1, 'rider', 0) }
+    $made = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'charge'; result = [pscustomobject]@{ order = 2; alsoOrder = 3 } }); events = @([pscustomobject]$act) }
+    $swing = [pscustomobject]@{ n = 5; t = 10.1; by = 'rider'; standing = [pscustomobject]@{ rider = @(0.0, 0.0, 6.0); riderMount = @(0.0, 0.0, $Left, 0.0, 0.0, 1) } }
+    if ($Edit) { & $Edit $made $swing }
+    return Reason { Assert-KmcPlanMountPaid $made 'charge' $swing }
+}
+foreach ($case in @(@('a mount that strikes later', 0, 7, 5.9, $false), @('a mount that struck first in real time', 5.4, 3, 5.5, $false), @('a mount that struck first in turn-based combat', 6, 3, 6, $true))) {
+    $why = Test-MountPaid $case[1] $case[2] $case[3] $case[4]; Check ($null -eq $why) "the payment at the rider's swing accepts $($case[0])$(if ($why) { ' -- ' + $why })"
+}
+foreach ($case in @(@('a mount that paid before its own attack', 5.5, 7, 5.5, $false, $null), @('a mount that paid twice', 11.0, 3, 5.5, $false, $null), @('a payment given back', 0, 3, 5.5, $false, $null),
+    @('a payment that runs off in turn-based combat', 5.4, 3, 6, $true, $null), @('an attack that cost nothing', 0, 3, 0, $false, $null), @('no order of the mount', 0, 7, 5.5, $false, { param($r) $r.steps[0].result.alsoOrder = $null }),
+    @('an act of somebody else', 5.4, 3, 5.5, $false, { param($r) $r.events[0].unit = 'other' }), @('two acts', 5.4, 3, 5.5, $false, { param($r) $r.events += $r.events[0] }))) {
+    Check ($null -ne (Test-MountPaid $case[1] $case[2] $case[3] $case[4] $case[5])) "the payment at the rider's swing refuses $($case[0])"
+}
+
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($temp); $optimized = $env:COMPLUS_JITMinOpts

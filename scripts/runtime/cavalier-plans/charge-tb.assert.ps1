@@ -30,9 +30,9 @@ function Once([string]$Step) {
         $act = $order[$i + 1]; if ($swings[$i].order -ne $r.order -or $swings[$i].n -gt $act.n -or ($i -and $swings[$i].n -lt $order[$i].n) -or $act.n -lt $shell[2].n -or $act.result -cne $(if ($i -eq $swings.Count - 1) { 'Success' } else { 'None' })) { throw "Act $i of $Step is not its own swing's." }
         $gone = [double]$act.t - [double]$shell[1].t; $now = @($act.paid); if ([Math]::Abs([double]$now[0] - $(if ($turns) { 6 } else { [Math]::Max(0.0, [double]$paid[0] - $gone) })) -gt 0.15 -or [double]$now[1] -ne [double]$paid[1]) { throw "Act $i of $Step left $($now -join '/') $gone s after $($paid -join '/')." }
     }
-    if (@(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' } | Where-Object { $_.command -notin @($r.command, $r.order) -and $_.type -cne 'UnitAttackOfOpportunity' }).Count -or @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity }).Count -ne 1) { throw "$Step holds an act beside the charge and the mount's one attack after it." }
+    if (@(Get-KmcPlanEvents $Run $Step 'command' @{ unit = 'rider'; phase = 'act' } | Where-Object { $_.command -notin @($r.command, $r.order) -and $_.type -cne 'UnitAttackOfOpportunity' }).Count -or @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity }).Count -ne 1) { throw "$Step holds an act beside the charge and the mount's one attack." }
     $ridden = Moved $Step 'riderMount'; Assert-KmcPlanTrue ($ridden -gt 3 -and $ridden -le [double]$r.distance + 0.5) "The mount moved $ridden m in $Step."
-    $at = $swings[0].standing; Assert-KmcPlanTrue ([Math]::Abs($at.rider[0] - $at.riderMount[0]) + [Math]::Abs($at.rider[1] - $at.riderMount[1]) -lt 1.5) "He was not on his mount at the strike of $Step."; Assert-KmcPlanEqual ([double]$at.riderMount[2]) 0 "$Step standard action of the mount"
+    $at = $swings[0].standing; Assert-KmcPlanTrue ([Math]::Abs($at.rider[0] - $at.riderMount[0]) + [Math]::Abs($at.rider[1] - $at.riderMount[1]) -lt 1.5) "He was not on his mount at the strike of $Step."; Assert-KmcPlanMountPaid $Run $Step $swings[0]
 }
 function Order([string]$Spawn, [string]$First, [string]$Last) { $r = @{}; foreach ($u in $First,$Last) { $i = @(Get-KmcPlanEvents $Run $Spawn 'init' @{ by = $u }); Assert-KmcPlanEqual $i.Count 1 "initiative rolls of $u"; $r[$u] = [int]$i[0].result }; Assert-KmcPlanTrue ($r[$First] -gt $r[$Last]) "$First was not before $Last." }
 # The spent turn survives exploration. Only a fresh native encounter can prepare
@@ -79,7 +79,7 @@ function Recovery {
         Actions $before @(0,0,0) "$step after recovery"
     }
 }
-# The charge in his own turn: the whole of it, and the mount's standard action untouched until its own one attack after it.
+# The charge in his own turn: the whole of it, and the mount's standard action spent by its own one attack alone.
 function Whole([string]$Step) {
     Once $Step; $s = Get-KmcPlanStrike $Run $Step; Assert-KmcPlanEqual $s.roll.hit $true "$Step hit"; Assert-KmcPlanEqual (Turn $s.attack) 'rider' "the turn of $Step"; $b = @((Get-KmcPlanState $Run $Step 'rider').actions)
     Assert-KmcPlanEqual ([double]$b[0]) 6 "$Step standard action after"; Assert-KmcPlanEqual ([double]$b[1]) 3 "$Step move action after"; Assert-KmcPlanEqual ([double](Get-KmcPlanState $Run $Step 'riderMount').actions[0]) 6 "$Step standard action of the mount after its attack"; return $s

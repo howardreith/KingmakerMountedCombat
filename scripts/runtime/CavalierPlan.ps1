@@ -427,6 +427,20 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     if ($roll.Count -ne 1 -or $seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
 }
 
+# The mount's standard action at the rider's first swing of a charge (standing [x, z, standard, ...] in that attack's event). Rider and mount strike together,
+# so either may land first: before the mount's own act it is untouched, after it exactly that act's payment is left, less the time since (in turn-based combat
+# nothing runs off). No other payment of the mount is known here, so any other value is refused.
+function Assert-KmcPlanMountPaid($Run, [string]$Step, $Swing) {
+    $order = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'alsoOrder'; if ($null -eq $order) { throw "$Step names no order of the mount." }
+    $acts = @(Get-KmcPlanEvents $Run $Step 'command' | Where-Object { $_.command -eq $order -and $_.phase -ceq 'act' })
+    if ($acts.Count -ne 1 -or $acts[0].unit -cne ([string]$Swing.by + 'Mount')) { throw "$Step has no single act of its mount's own order." }
+    $left = [double]@($Swing.standing.([string]$Swing.by + 'Mount'))[2]
+    if ($acts[0].n -gt $Swing.n) { Assert-KmcPlanEqual $left 0 "$Step standard action of the mount before its own attack"; return }
+    $paid = [double]@($acts[0].paid)[0]; $gone = [double]$Swing.t - [double]$acts[0].t; $turns = $null -ne (Get-KmcPlanField $acts[0] 'turn')
+    $want = if ($turns) { 6.0 } else { [Math]::Max(0.0, $paid - $gone) }
+    if ($paid -le 0 -or $gone -lt 0 -or [Math]::Abs($left - $want) -gt 0.15) { throw "$Step standard action of the mount is '$left' $gone s after its own attack paid '$paid'." }
+}
+
 # The end of an attack order that never began: finished by the game without a start event. Native does that in turn-based combat when the standard action is
 # used up or the unit cannot act, or when the approach stands still (UnitActionController.TickCommandTurnBased).
 function Get-KmcPlanUnstarted($Events, [string]$Step, [string]$By) {
