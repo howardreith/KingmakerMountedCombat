@@ -2621,6 +2621,54 @@ public static partial class CavalierChassisProbe
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 
+    // The class's own clothes: the owner's outfit B, or the Fighter's clothes when the game lacks one of its parts.
+    static void OutfitChecks()
+    {
+        string[] man = { "551682302c6f9b146b7657c52b5cabac", "ee223a40b07047d49af833d7b37fa1a5", "8fb44557ca06c51449fbcd3ba57f9f6e", "535419869ab5ff2448556c6bf320cc6a", "cd93b3f182d542d4d8a4b46a7da87e4f" };
+        string[] woman = { "d771acb96d986484dbd006a78a65cdba", "3375e29a9cb86694ab03ec85d6f980f7", "c4bebdc17f1fa9f4b969e90565941e8f", "b6ddd325cc180834e91007d8f6f0b07e", "c54f49e75f8c9a34891349b2761ce701" };
+        FieldInfo library = typeof(ResourcesLibrary).GetField("s_LibraryObject", F); object heldLibrary = library.GetValue(null);
+        Func<string, EquipmentEntityLink> link = id => new EquipmentEntityLink { AssetId = id };
+        Func<string, object[]> register = absent =>
+        {
+            LibraryScriptableObject books = (LibraryScriptableObject)FormatterServices.GetUninitializedObject(typeof(LibraryScriptableObject));
+            typeof(LibraryScriptableObject).GetProperty("ResourceNamesByAssetId").GetSetMethod(true).Invoke(books, new object[] { man.Concat(woman).Where(id => id != absent).ToDictionary(id => id, id => "resource_" + id) });
+            library.SetValue(null, books);
+            Natives n = NativeLibrary();
+            // The Fighter as in 2.1.7b: the tunic and his own belts. Another class holds one more part of the outfit; the animal class holds no lists at all.
+            n.Fighter.EquipmentEntities = new Kingmaker.Visual.CharacterSystem.KingmakerEquipmentEntity[1];
+            n.Fighter.MaleEquipmentEntities = new[] { link(man[0]), link("67b5adfbb99269b43bb3ca00438626c8") }; n.Fighter.FemaleEquipmentEntities = new[] { link(woman[0]), link("8061ab0f406f7f84e8d36eada05f97a7") };
+            n.Wizard.MaleEquipmentEntities = new[] { null, link(man[4]) }; n.Wizard.FemaleEquipmentEntities = new EquipmentEntityLink[0];
+            n.Animal.MaleEquipmentEntities = null; n.Animal.FemaleEquipmentEntities = null;
+            if (!n.ById.Values.Contains(n.Wizard)) n.Add("0000000000000000000000000000a0f1", n.Wizard);
+            object[] before = Links(n);
+            object graph = Register(n.ById, n.All);
+            Check(Links(n).SequenceEqual(before) && n.Fighter.PrimaryColor == 7 && n.Fighter.SecondaryColor == 9, "C08A outfit: every other class keeps its own lists, link objects and colors");
+            return new object[] { n, Get(graph, "Class"), string.Join("; ", ((IEnumerable<string>)Get(graph, "NativeInputs")).ToArray()) };
+        };
+        try
+        {
+            object[] row = register(null); Natives all = (Natives)row[0]; BlueprintCharacterClass c = (BlueprintCharacterClass)row[1];
+            Check(c.GetClothesLinks(Gender.Male, Race.Human).Select(x => x.AssetId).SequenceEqual(man) && c.GetClothesLinks(Gender.Female, Race.Human).Select(x => x.AssetId).SequenceEqual(woman) &&
+                c.PrimaryColor == 22 && c.SecondaryColor == 18 && c.EquipmentEntities.Length == 0 && c.HasEquipmentEntities(), "C08A outfit: the class wears exactly outfit B, as a man and as a woman, in 22 / 18, without the Fighter's shared pieces");
+            Check(Enum.GetValues(typeof(Race)).Cast<Race>().All(race => c.GetClothesLinks(Gender.Male, race).Count == 5 && c.GetClothesLinks(Gender.Female, race).Count == 5), "C08A outfit: every race gets the same five parts");
+            Check(ReferenceEquals(c.MaleEquipmentEntities[0], all.Fighter.MaleEquipmentEntities[0]) && ReferenceEquals(c.FemaleEquipmentEntities[0], all.Fighter.FemaleEquipmentEntities[0]) &&
+                ReferenceEquals(c.MaleEquipmentEntities[4], all.Wizard.MaleEquipmentEntities[1]), "C08A outfit: a part that a class already holds is that class's own link object");
+            Check(((string)row[2]).Contains("; outfit=B harness;"), "C08A outfit: the registration log names the outfit");
+            foreach (string absent in new[] { man[2], woman[4] })
+            {
+                row = register(absent); all = (Natives)row[0]; c = (BlueprintCharacterClass)row[1];
+                Check(c.MaleEquipmentEntities.SequenceEqual(all.Fighter.MaleEquipmentEntities) && c.FemaleEquipmentEntities.SequenceEqual(all.Fighter.FemaleEquipmentEntities) && !ReferenceEquals(c.MaleEquipmentEntities, all.Fighter.MaleEquipmentEntities) &&
+                    c.EquipmentEntities.Length == 1 && c.PrimaryColor == 7 && c.SecondaryColor == 9 && ((string)row[2]).Contains("the game has no equipment entity " + absent), "C08A outfit: without part " + absent + " the class keeps all of the Fighter's clothes and colors, and the log says why");
+            }
+        }
+        finally { library.SetValue(null, heldLibrary); }
+    }
+    static object[] Links(Natives n)
+    {
+        return new[] { n.Fighter, n.Wizard, n.Animal }.SelectMany(item => new object[] { item.EquipmentEntities, item.MaleEquipmentEntities, item.FemaleEquipmentEntities }
+            .Concat((item.MaleEquipmentEntities ?? new EquipmentEntityLink[0]).Concat(item.FemaleEquipmentEntities ?? new EquipmentEntityLink[0]).Cast<object>())).ToArray();
+    }
+
     public static int RunChassis(Assembly product, string[] writers, string[] publicationCallers, int serviceCalls, int classAssignments, bool updateTouchesClasses)
     {
         kmc = product;
@@ -2647,7 +2695,7 @@ public static partial class CavalierChassisProbe
         Check(c.ClassSkills.SequenceEqual(new[] { StatType.SkillAthletics, StatType.SkillMobility, StatType.SkillPersuasion }), "C01A-1 class skills Athletics, Mobility, Persuasion");
         BlueprintUnitFact[] granted = proficiencies.ComponentsArray.OfType<AddFacts>().Single().Facts;
         Check(granted.Length == 6 && granted.SequenceEqual(new BlueprintUnitFact[] { a.Simple, a.Martial, a.Light, a.Medium, a.Heavy, a.Shields }), "C01A-1 simple and martial weapons, light, medium and heavy armor, shields (no tower shield)");
-        Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
+        Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched), and his colors while no game library is there");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
         Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierMountFeature+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:CavalierCombatFeatSelection" &&
@@ -2662,6 +2710,7 @@ public static partial class CavalierChassisProbe
         Check(orderSelection.Obligatory && orderSelection.AllFeatures.Length == 6 && orderSelection.AllFeatures.Distinct().Count() == 6 && orders.Count == 6 &&
             progression.LevelEntries.Sum(e => e.Features.Count(f => ReferenceEquals(f, orderSelection))) == 1, "C01A-1 six orders, offered once, one pick at level 1");
         Check(c.ComponentsArray.Length == 3 && c.ComponentsArray[2].GetType().Name == "CavalierExistingPetPrerequisite" && c.ComponentsArray[0] is PrerequisiteNoClassLevel && ReferenceEquals(((PrerequisiteNoClassLevel)c.ComponentsArray[0]).CharacterClass, a.Animal), "C01A-1 the vanilla player-class animal exclusion (with the bond's order-path rule third)");
+        OutfitChecks();
         // The second inspection: a fresh library gives the same identities and the same layout.
         Natives b = NativeLibrary();
         object graph2 = Register(b.ById, b.All);

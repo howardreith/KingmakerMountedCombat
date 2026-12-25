@@ -12,9 +12,9 @@ using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // The three outfits the owner chooses from (docs/missions/cavalier/OUTFIT-CANDIDATES.md), for the lead's pictures on the creation
-    // screen only. The guarded run cavalier-outfit-photo dresses them itself and gives the present clothes back. With the switch off
-    // nothing else here runs and the class keeps the clothes its builder gives it. In the photo build
+    // The three outfits the owner chose from (docs/missions/cavalier/OUTFIT-CANDIDATES.md). The class builder reads only the chosen one;
+    // the rest is for the lead's pictures on the creation screen. The guarded run cavalier-outfit-photo dresses all three itself and gives
+    // the present clothes back. With the switch off nothing else here runs and the class keeps its builder's clothes. In the photo build
     // Ctrl+Shift+1, 2 and 3 put candidate A, B or C on the Cavalier shown, and Ctrl+Shift+0 the present clothes.
     internal static class CavalierOutfitPhoto
     {
@@ -45,6 +45,9 @@ namespace KingmakerMountedCombat.Integration
                 Male = new[] { "ee8526aaec30e2b40b4b9b5d5328958b", "b02bf2e6ccda54e428b8cb09ae9a74d2", "72d1be932ef5e504ca23d046599d4881", "81ee997389d3ae248b26558dd195fe26", "cd93b3f182d542d4d8a4b46a7da87e4f" },
                 Female = new[] { "f367c278f5c707e4bb05586ec1fe7e04", "e5467dad62c7ca045828895459216328", "8ac9a0cc7434a1142a3fb3eaef99642e", "ec661cb9255cd4d469f641e736af1f7a", "c54f49e75f8c9a34891349b2761ce701" } }
         };
+
+        // The owner's choice: the class's own clothes (CavalierClassBlueprints.Clothe).
+        internal static Outfit Chosen => Candidates[1];
 
         private static readonly KeyCode[] Keys = { KeyCode.Alpha0, KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3 };
         private static readonly Dictionary<string, EquipmentEntityLink> Links = new Dictionary<string, EquipmentEntityLink>(StringComparer.Ordinal);

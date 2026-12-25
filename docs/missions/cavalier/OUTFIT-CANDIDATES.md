@@ -1,7 +1,22 @@
 # Cavalier outfit candidates (E1)
 
-Three kitbashes from the game's own parts, for pictures on the creation screen. None is chosen or built in: the class keeps the
-Fighter's clothes until the owner picks one. No candidate has been seen in the game yet.
+Three kitbashes from the game's own parts, photographed on the creation screen. **The owner chose B** on 2026-12-25, and B is now the
+class's own outfit. A and C stay only for the pictures.
+
+## The class's outfit
+
+`CavalierClassBlueprints.Clothe` gives the class B's parts and colors 22 / 18 from the table below, at character creation, at level-up and
+in the game, for men and women. When the game does not know one of the ten parts, the class keeps all of the Fighter's clothes and colors,
+as before. The registration log says which: `outfit=B harness`, or the Fighter's and the missing part.
+
+- **Loading.** The builder looks the parts up and never loads one. The Fighter's own link object is used for the tunic. No game class holds
+  the other parts, so the Cavalier has its own link objects for them. No list or link of another class is changed.
+- **Races.** Every race gets the same five parts on its own skeleton, as with the Fighter's tunic.
+- **Colors.** The parts use the Fighter's 35 colors, so the color pickers offer the same choice as before; only the default changed.
+- **Saved Cavaliers.** A save holds the two color numbers of the clothes, not the clothes. An older Cavalier loads in the new outfit with
+  the colors saved with that character (the Fighter's old default, if none was picked).
+- **Multiclass.** The game's own rule stands: the class with the most levels gives the clothes, unless one is marked as preferred.
+- **Class not offered.** The outfit is only on the Cavalier class itself, so nothing shows while the class is not on the list.
 
 Colors are `PrimaryColor / SecondaryColor`, the ramp numbers of the garment's own color profile. Plate has no profile and stays steel.
 The shared `EquipmentEntities` list is empty in all three, which drops the Fighter's backpack and bedroll.
@@ -58,7 +73,7 @@ lighter than A and B.
 - Worn body armor has the same layer (200) as the plate pieces, so greaves or pauldrons can stay visible with light armor.
 - Two item gloves in the game use the holy gauntlets. Taking such gloves off can also take the outfit's gauntlets off until the
   character is drawn again (A and C).
-- Only humans were previewed. Dwarves, gnomes, halflings and half-orcs use the same meshes on their own skeletons, and a tiefling's tail
+- Only humans were previewed or photographed. Dwarves, gnomes, halflings and half-orcs use the same meshes on their own skeletons, and a tiefling's tail
   may cut a long skirt. Riding, walking and fighting were not looked at. The full matrix is for later, as the owner said.
 
 ## How the ids were checked
@@ -69,13 +84,14 @@ All 22 different ids were checked against the installed game's files, without st
 2. The bundle opens and holds an equipment entity of that name; its layer and color profile were read from it.
 3. The id is in the `BlueprintLibrary` table in `sharedassets1.assets`, through which the game finds a resource.
 
-The photo build checks again: an id the game does not know is logged, and the clothes stay as they were.
+The class builder checks again at every start (see above). So does the photo build: an id the game does not know is logged, and the clothes
+stay as they were.
 A still preview was drawn from the same meshes, textures and ramps for a human man and woman. It is a drawing, not the game's picture,
 and it is not in the repository because it holds the game's art.
 
 ## The photo build
 
-`CavalierOutfitPhoto.PhotoBuild` is `false`: nothing of it runs and the class wears what it wears today. A photo build needs, on a branch
+`CavalierOutfitPhoto.PhotoBuild` is `false`: nothing of it runs and the class wears its own outfit, B. A photo build needs, on a branch
 that is never merged:
 
 1. a commit that sets `CavalierOutfitPhoto.PhotoBuild` to `true`;
@@ -89,7 +105,7 @@ In the game: New Game, go on to character creation, choose a human, and take the
 | Ctrl+Shift+1 | A |
 | Ctrl+Shift+2 | B |
 | Ctrl+Shift+3 | C |
-| Ctrl+Shift+0 | the present clothes |
+| Ctrl+Shift+0 | the class's own clothes (B) |
 
 Use the digits above the letters, not the number pad. Man or woman is the screen's own gender choice on the race page; the outfit stays.
 The mod's log names each outfit shown. Wait until the figure has been drawn again, then take the picture: A, B and C as a man, then as a
@@ -101,6 +117,8 @@ A color picked by hand on the screen is replaced by the next key.
 
 `cavalier-outfit-photo` takes the six pictures itself from an ordinary build: neither `PhotoBuild` nor `OfferedInOrdinaryPlay` is changed.
 The photo build above stays as the way by hand.
+
+Since B is the class's own outfit, the pictures of B show what a player gets: the same parts, link objects and colors.
 
 Its first run (`cav08-outfit-photo-01`) showed the men right and the women flat brown. That was a fault of the photo code, not of the
 outfits: it loaded every part of a candidate itself, the woman's too, while the man was shown. A man's part and a woman's share their

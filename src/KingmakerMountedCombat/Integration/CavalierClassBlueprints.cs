@@ -21,6 +21,7 @@ using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.Designers.Mechanics.Facts;
+using Kingmaker.Visual.CharacterSystem;
 using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
@@ -443,11 +444,7 @@ namespace KingmakerMountedCombat.Integration
             characterClass.IsArcaneCaster = false;
             characterClass.StartingGold = fighter.StartingGold;
             characterClass.StartingItems = Clone(fighter.StartingItems);
-            characterClass.PrimaryColor = fighter.PrimaryColor;
-            characterClass.SecondaryColor = fighter.SecondaryColor;
-            characterClass.EquipmentEntities = Clone(fighter.EquipmentEntities);
-            characterClass.MaleEquipmentEntities = Clone(fighter.MaleEquipmentEntities);
-            characterClass.FemaleEquipmentEntities = Clone(fighter.FemaleEquipmentEntities);
+            Clothe(graph, characterClass, fighter, byId);
             characterClass.RecommendedAttributes = new[] { StatType.Strength, StatType.Constitution, StatType.Charisma };
             characterClass.NotRecommendedAttributes = new StatType[0];
             characterClass.DefaultBuild = null;
@@ -905,6 +902,33 @@ namespace KingmakerMountedCombat.Integration
         private static bool Matches(BlueprintStatProgression table, Func<int, int> expected) =>
             table?.Bonuses != null && table.Bonuses.Length > CavalierProgressionTable.MaximumLevel &&
             Enumerable.Range(1, CavalierProgressionTable.MaximumLevel).All(level => table.Bonuses[level] == expected(level));
+
+        // The outfit the owner chose, or the Fighter's clothes and colors, all of them, when the game does not know one of its parts. A part
+        // is only looked up here, never loaded, and a link that a class already holds is used itself (CavalierOutfitPhoto.Link says why).
+        private static void Clothe(CavalierClassGraph graph, BlueprintCharacterClass characterClass, BlueprintCharacterClass fighter, IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            var outfit = CavalierOutfitPhoto.Chosen;
+            var known = ResourcesLibrary.LibraryObject?.ResourceNamesByAssetId;
+            var missing = outfit.Male.Concat(outfit.Female).FirstOrDefault(id => known == null || !known.ContainsKey(id));
+            if (missing != null)
+            {
+                characterClass.PrimaryColor = fighter.PrimaryColor;
+                characterClass.SecondaryColor = fighter.SecondaryColor;
+                characterClass.EquipmentEntities = Clone(fighter.EquipmentEntities);
+                characterClass.MaleEquipmentEntities = Clone(fighter.MaleEquipmentEntities);
+                characterClass.FemaleEquipmentEntities = Clone(fighter.FemaleEquipmentEntities);
+                graph.NativeInputs.Add("outfit=the Fighter's (the game has no equipment entity " + missing + ")");
+                return;
+            }
+            var held = byId.Values.OfType<BlueprintCharacterClass>().SelectMany(item => Clone(item.MaleEquipmentEntities).Concat(Clone(item.FemaleEquipmentEntities))).Where(link => link != null).ToArray();
+            Func<string, EquipmentEntityLink> part = id => held.FirstOrDefault(link => link.AssetId == id) ?? new EquipmentEntityLink { AssetId = id };
+            characterClass.PrimaryColor = outfit.Primary;
+            characterClass.SecondaryColor = outfit.Secondary;
+            characterClass.EquipmentEntities = new KingmakerEquipmentEntity[0];
+            characterClass.MaleEquipmentEntities = outfit.Male.Select(part).ToArray();
+            characterClass.FemaleEquipmentEntities = outfit.Female.Select(part).ToArray();
+            graph.NativeInputs.Add("outfit=" + outfit.Name);
+        }
 
         private static T[] Clone<T>(T[] value) => value == null ? new T[0] : (T[])value.Clone();
 
