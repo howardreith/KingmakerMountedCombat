@@ -627,7 +627,7 @@ namespace KingmakerMountedCombat.Integration
         {
             barebackTop = ToPose(saddleMountRoot.InverseTransformPoint(source.TransformPoint(ToUnity(back.SeatTopInAnchorBone))));
             return saddleMountRoot.TransformPoint(ToUnity(back == bareback && saddleSize > 0f
-                ? SaddleSeat.HipCentre(barebackTop, barebackUp, saddleSize / mountScale, ThighLength() / mountScale)
+                ? SaddleSeat.HipCentre(barebackTop, barebackUp, barebackForward, saddleSize / mountScale, ThighLength() / mountScale)
                 : BarebackSeatSolver.HipCentre(back, barebackTop, ThighLength() / mountScale)));
         }
 
@@ -648,7 +648,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var mountScale = MountScale();
                 SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, ToPose(saddleMountRoot.InverseTransformPoint(root)),
-                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, out var knee, out var foot);
+                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
                 bendHint = saddleMountRoot.TransformPoint(ToUnity(knee));
             }

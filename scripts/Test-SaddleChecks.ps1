@@ -37,9 +37,9 @@ $r = New-Row; $r.companion.saddle.drawn.seatHeight = 0.02; Check 'a sunken saddl
 $r = New-Row; $r.companion.saddle.drawn.askewDegrees = -5.8; Check 'a saddle turned by the Boar''s 7 degrees' $r $true 'askew'
 # The same seat on level ground and on a slope: the rise follows the back, the rider's own clearance does not.
 function New-Seat([double]$Tilt, [double]$Slip = 0) {
-    $sin = [Math]::Sin($Tilt * [Math]::PI / 180); $cos = [Math]::Cos($Tilt * [Math]::PI / 180); $rise = 0.30 * 0.90 / 1.515
-    return ConvertFrom-Json (@{ saddleSize = 0.90; seat = @{ riderRoot = @{ x = 0; y = 1; z = -0.3 }; mountWorldScale = @{ x = 1.515; y = 1.515; z = 1.515 }; backUp = @{ x = 0; y = $cos; z = $sin }
-        declaredSeatTop = @{ x = 0; y = 1.25; z = -0.74 }; hips = @{ x = $Slip; y = 1.25 + $rise * $cos + 0.085; z = -0.74 + $rise * $sin } } } | ConvertTo-Json -Depth 5)
+    $sin = [Math]::Sin($Tilt * [Math]::PI / 180); $cos = [Math]::Cos($Tilt * [Math]::PI / 180); $rise = 0.30 * 0.90 / 1.515; $behind = 0.06 * 0.90 / 1.515
+    return ConvertFrom-Json (@{ saddleSize = 0.90; seat = @{ riderRoot = @{ x = 0; y = 1; z = -0.3 }; mountWorldScale = @{ x = 1.515; y = 1.515; z = 1.515 }; backUp = @{ x = 0; y = $cos; z = $sin }; backForward = @{ x = 0; y = -$sin; z = $cos }
+        declaredSeatTop = @{ x = 0; y = 1.25; z = -0.74 }; hips = @{ x = $Slip; y = 1.25 + $rise * $cos + $behind * $sin + 0.085; z = -0.74 + $rise * $sin - $behind * $cos } } } | ConvertTo-Json -Depth 5)
 }
 foreach ($case in @(@('one seat on two slopes', 9, 28, 0, $false), @('a seat that slipped 2 cm', 9, 28, 0.02, $true))) {
     $said = $null; try { Assert-BarebackSameSeat (New-Seat $case[1]) (New-Seat $case[2] $case[3]) } catch { $said = $_.Exception.Message }

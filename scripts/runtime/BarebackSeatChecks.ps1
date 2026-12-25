@@ -149,8 +149,8 @@ function Assert-BarebackSameSeat {
     param($First, $Second)
     foreach ($axis in 'x','y','z') {
         if ([Math]::Abs([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis) -gt 0.005) { throw "The second rule position differs from the first by $([Math]::Round([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis, 4)) on $axis." }
-        # A saddle is raised along the back, which the ground tilts, and the rider's own clearance over it is upright: the rise is taken off first.
-        $offsets = foreach ($row in $First, $Second) { [double]$row.seat.hips.$axis - [double]$row.seat.declaredSeatTop.$axis - 0.30 * [double]$row.saddleSize / [double]$row.seat.mountWorldScale.y * [double]$row.seat.backUp.$axis }
+        # A saddle is raised along the back, which the ground tilts, and the hips sit 0.06 of its size behind its dip; the rider's own clearance over it is upright. The first two are taken off.
+        $offsets = foreach ($row in $First, $Second) { [double]$row.seat.hips.$axis - [double]$row.seat.declaredSeatTop.$axis - [double]$row.saddleSize / [double]$row.seat.mountWorldScale.y * (0.30 * [double]$row.seat.backUp.$axis - 0.06 * [double]$row.seat.backForward.$axis) }
         $one = $offsets[0]; $two = $offsets[1]
         if ([Math]::Abs($two - $one) -gt 0.01) { throw "The second seat sits $([Math]::Round($two - $one, 4)) away from the first on $axis, measured from the back." }
     }

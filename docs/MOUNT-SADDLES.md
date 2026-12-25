@@ -3,7 +3,7 @@
 Owner's order of 25 December 2026, after playing the alpha: the riders' split legs look too silly to release; once a companion is large enough
 for its owner to ride, it wears a saddle and the rider sits in it. The Riding Dog's older pad is to be improved as well.
 
-State: built, tested offline and reviewed; the review's findings are corrected. **Not yet run in the game.** Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
+State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 December: two plans, both refused by their readers for one fault, since corrected (below). Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
 
 ## What changes
 
@@ -39,20 +39,23 @@ State: built, tested offline and reviewed; the review's findings are corrected. 
 | Saddle size, of the Horse's | 0.90 | 0.55 | 0.50 |
 | Seat above the back | 0.30 of the size | 0.30 of the size | 0.05 |
 | Hips above the seat | 0.30 of a thigh | 0.30 of a thigh | declared seat, unchanged |
+| Hips behind the seat's dip | 0.06 of the size | 0.06 of the size | |
 
-Thighs 30 degrees out and 35 down, shins 12 degrees back; a shin swings outward only as far as the measured coat needs.
+Thighs 30 degrees out and 35 down, shins 12 degrees back; a shin swings outward only as far as the measured coat needs, counted at the ankle, the middle of the
+shin and the sole. A rider whose bent leg ends near the top of the back (dwarf, Halfling, Gnome) lifts its knees first, up to level, and its boots stand on the coat.
 
 Spread of the legs (angle between the lines from hip to foot, seen from ahead), from the measured rigs and coats:
 
 | Pair | Bareback | In the saddle |
 |---|---|---|
-| Human on a Large Bear / Boar | 105 / 92 | 76 / 68 |
-| Elf on a Large Bear / Boar | 101 / 89 | 80 / 73 |
-| Dwarf on a Large Bear / Boar | 143 / 119 | 31 / 31 |
-| Halfling on a Medium Bear / Boar | 137 / 119 | 56 / 42 |
-| Gnome on a Medium Bear / Boar | 117 / 105 | 73 / 65 |
+| Human on a Large Bear / Boar | 105 / 92 | 80 / 69 |
+| Elf on a Large Bear / Boar | 101 / 89 | 79 / 72 |
+| Dwarf on a Large Bear / Boar | 143 / 119 | 66 / 41 |
+| Halfling on a Medium Bear / Boar | 137 / 119 | 61 / 43 |
+| Gnome on a Medium Bear / Boar | 117 / 105 | 79 / 58 |
+| Gnome on a Large Bear / Boar | 145 / 124 | 86 / 55 |
 
-These are computed, not seen in the game.
+These are computed from the rigs and the coats.
 
 ## Checks
 
@@ -73,9 +76,23 @@ An independent Claude review of `e2b33c14` (25 December) found it safe for a fir
 refused a rightly seated Boar rider, the 7 degree turn, checks that read the service's own numbers instead of the drawn mesh, a saddle left at the wrong size after a
 failure, rider and saddle apart during growth, and the texture copy. Recorded above: the mod switched off, the unmeasured Small bodies.
 
+## In the game
+
+OLD LAPTOP, `98089b44`, both runs with Mounted Combat's test fixture:
+
+| Run | What | Result |
+|---|---|---|
+| 51857187260 `bearboar-bear-bodies` | Five dwarf bodies and two humans on the Large Bear | **FAIL (checks)**, game PASS |
+| 51857206067 `bearboar-boar-small` | Halflings and a Gnome on the Boar, Medium and Large | **FAIL (checks)**, game PASS |
+
+- The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
+  with the Boar's size and was there on foot. The humans and the Gnome sit well: no point of leg or boot in the coat.
+- **The fault:** a dwarf's boots lay 8 to 13 cm in the Bear's back and a Halfling's 6 to 12 cm in the Boar's; it looked like standing on the animal. The legs were placed
+  by the ankle, and the boot reaches further down. Corrected as described under Numbers, with the hips also moved back from the pommel. The readers' limits were not touched.
+
 ## Open
 
-- Everything in the game: how it looks, movement, growth and loss, save and load, area change, left-handed riders, other mods.
+- In the game: the corrected legs, movement, fights, growth and loss, save and load, area change, the Riding Dog, other mods.
 - A saddle for the Mammoth, after a look at its human rider in the game.
 - Whether the owner wants the saddlebags and the bedroll. They come with the Horse's tack and are kept for now.
 - Between a change of size and the next check (half a second) the saddle is the old one, grown or shrunk with the animal.

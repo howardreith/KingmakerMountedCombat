@@ -683,6 +683,11 @@ internal static class Program
         SmallRiderBody = small ? new KingmakerMountedCombat.Integration.DeclaredSmallRiderBody() : null
     };
 
+    private static PoseVector3 HarnessAhead(BarebackSeatProfile back)
+    {
+        PoseVector3 right, up, forward; BarebackSeatSolver.BackFrame(back.UpInAnchorBone, back.ForwardInAnchorBone, out right, out up, out forward); return forward;
+    }
+
     // A rider whose hip joints are on opposite sides of its pelvis, as a real rig's are (the bareback seat centres their midpoint).
     private const float BarebackThigh = 0.45f, BarebackShin = 0.40f, BarebackHipDrop = 0.10f;
     private static Rider NewStraddlingRider(string id, MountedRiderPoseProfile profile, Vector3 root, float pelvisHeight)
@@ -1530,7 +1535,7 @@ internal static class Program
                 var place = bear.Root.position + ChestLocal + U(back.SeatTopInAnchorBone);
                 var hips = Frames(runtime, rider.Pelvis, Hold(0.95f, 2)) - new Vector3(0f, BarebackHipDrop, 0f);
                 // This harness turns no bone, so the back's upright is the bone's own axis: the saddle's lift follows it, the rider's own thickness does not.
-                ok &= Near(hips, place + U(back.UpInAnchorBone.Normalized) * (0.30f * worn) + new Vector3(0f, 0.30f * BarebackThigh, 0f)) && ReferenceEquals(asked, bear.Root) && runtime.PoseAdapter.SaddleSize == worn && runtime.PoseAdapter.IsHealthy;
+                ok &= Near(hips, place + U(back.UpInAnchorBone.Normalized) * (0.30f * worn) - U(HarnessAhead(back)) * (0.06f * worn) + new Vector3(0f, 0.30f * BarebackThigh, 0f)) && ReferenceEquals(asked, bear.Root) && runtime.PoseAdapter.SaddleSize == worn && runtime.PoseAdapter.IsHealthy;
                 // The saddle goes, as for a companion that shrank or an installation whose tack cannot be read: the older seat, at once and exactly.
                 worn = 0f;
                 hips = Frames(runtime, rider.Pelvis, Hold(0.95f, 1)) - new Vector3(0f, BarebackHipDrop, 0f);

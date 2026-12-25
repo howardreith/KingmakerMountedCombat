@@ -300,7 +300,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 // How far the back under the seat is tilted from the mount's own upright (the legs follow it, the torso does not).
                 seat["backTiltDegrees"] = Math.Round(Vector3.Angle(root.up, bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))), 1);
                 seat["declaredSeatTop"] = PlanVector(top);
-                // The direction a saddle is raised in; the hips' own clearance over it is upright.
+                // The directions a saddle is raised in and the hips sit behind its dip in; the hips' own clearance over it is upright.
+                seat["backForward"] = PlanVector(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.ForwardInAnchorBone.X, back.ForwardInAnchorBone.Y, back.ForwardInAnchorBone.Z))).normalized);
                 seat["backUp"] = PlanVector(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))).normalized);
                 // The declared seat point against the live coat under it, and the declared outline against the live one.
                 var own = new PlanSurfaceCut(surface, top.z, 0.08f);

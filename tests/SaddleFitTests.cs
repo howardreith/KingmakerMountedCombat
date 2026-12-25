@@ -16,6 +16,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a saddle lies along the back it is given, not along the model's own axes", Turned);
             runner.Run("a saddle is refused on bodies it cannot read, never half built", Refuses);
             runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
+            runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider in a saddle spreads its legs far less than the same rider bareback", LessSpread);
         }
 
@@ -143,17 +144,36 @@ namespace KingmakerMountedCombat.Tests
             foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++) foreach (var scale in new[] { 1f, 1f / 0.66f, 1f / 0.4356f })
             {
                 var small = rig > 2; float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale; var top = new PoseVector3(0.01f, 1.2f, -0.3f);
-                var hips = SaddleSeat.HipCentre(top, Up, SaddleSeat.WorldScale(small) / scale, thigh);
+                var hips = SaddleSeat.HipCentre(top, Up, Ahead, SaddleSeat.WorldScale(small) / scale, thigh);
                 TestRunner.True(Math.Abs((hips.Y - top.Y) * scale - 0.3f * SaddleSeat.WorldScale(small) - 0.3f * Rigs[rig][0]) < 0.0001f, "The seat's height changed with the animal's size.");
                 PoseVector3 knee, foot, otherKnee, otherFoot;
-                SaddleSeat.Leg(back, top, Right, Up, Ahead, new PoseVector3(hips.X + half, hips.Y, hips.Z), thigh, shin, out knee, out foot);
-                SaddleSeat.Leg(back, top, Right, Up, Ahead, new PoseVector3(hips.X - half, hips.Y, hips.Z), thigh, shin, out otherKnee, out otherFoot);
+                SaddleSeat.Leg(back, top, Right, Up, Ahead, new PoseVector3(hips.X + half, hips.Y, hips.Z), thigh, shin, 2f * half, out knee, out foot);
+                SaddleSeat.Leg(back, top, Right, Up, Ahead, new PoseVector3(hips.X - half, hips.Y, hips.Z), thigh, shin, 2f * half, out otherKnee, out otherFoot);
                 var hip = new PoseVector3(hips.X + half, hips.Y, hips.Z);
                 TestRunner.True(Math.Abs((knee - hip).Magnitude - thigh) < 0.001f * thigh && Math.Abs((foot - knee).Magnitude - shin) < 0.001f * shin, "A limb changed its length.");
-                TestRunner.True(knee.Z - hip.Z > 0.6f * thigh && knee.Y < hip.Y && foot.Y < knee.Y, "The knee is not forward or the foot not below it.");
-                var depth = top.Y - foot.Y;
-                TestRunner.True(depth < 0f || foot.X - top.X >= back.HalfWidthAt(depth), "A foot lies in the coat: rig " + rig + " scale " + scale + ".");
+                TestRunner.True(knee.Z - hip.Z > 0.6f * thigh && knee.Y <= hip.Y + 0.0001f && foot.Y < knee.Y, "The knee is not forward or the foot not below it.");
+                // The boot reaches below the ankle: the first dwarf in a saddle stood 13 cm deep in the Bear's back because only the ankle was kept out.
+                var depth = top.Y - foot.Y + back.SoleDropFraction * 2f * half;
+                TestRunner.True(depth < 0f || foot.X - top.X >= back.HalfWidthAt(depth), "A boot lies in the coat: rig " + rig + " scale " + scale + ".");
                 TestRunner.True(Math.Abs(foot.X - top.X + (otherFoot.X - top.X)) < 0.0001f && Math.Abs(foot.Y - otherFoot.Y) < 0.0001f && Math.Abs(knee.Z - otherKnee.Z) < 0.0001f, "The legs are not mirror images.");
+            }
+        }
+
+        private static void SmoothLegs()
+        {
+            // A back sways by some degrees as the animal breathes and walks. The boots must follow without jumps.
+            foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++)
+            {
+                var small = rig > 2; var scale = small ? 1f : 1f / 0.66f; float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale; var last = new PoseVector3();
+                for (var step = -300; step <= 300; step++)
+                {
+                    var tilt = step * 0.1 * Math.PI / 180.0; PoseVector3 right, up, ahead, knee, foot;
+                    BarebackSeatSolver.BackFrame(new PoseVector3((float)Math.Sin(tilt), (float)Math.Cos(tilt), 0f), Ahead, out right, out up, out ahead);
+                    var hips = SaddleSeat.HipCentre(new PoseVector3(), up, ahead, SaddleSeat.WorldScale(small) / scale, thigh);
+                    SaddleSeat.Leg(back, new PoseVector3(), right, up, ahead, new PoseVector3(hips.X + half, hips.Y, hips.Z), thigh, shin, 2f * half, out knee, out foot);
+                    if (step > -300) TestRunner.True((foot - last).Magnitude * scale < 0.02f, "The boot jumps " + (foot - last).Magnitude * scale + " m in a tenth of a degree at " + step * 0.1 + ": rig " + rig + ".");
+                    last = foot;
+                }
             }
         }
 
@@ -167,10 +187,10 @@ namespace KingmakerMountedCombat.Tests
                 float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale; var top = new PoseVector3(0f, 1.2f, 0f);
                 var bare = BarebackSeatSolver.HipCentre(back, top, thigh);
                 var before = Spread(new PoseVector3(half, bare.Y, bare.Z), BarebackSeatSolver.FootTarget(back, top, new PoseVector3(half, bare.Y, bare.Z), 1f, thigh + shin, 2f * half));
-                var hips = SaddleSeat.HipCentre(top, Up, SaddleSeat.WorldScale(small) / scale, thigh); var hip = new PoseVector3(half, hips.Y, hips.Z); PoseVector3 knee, foot;
-                SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, thigh, shin, out knee, out foot);
+                var hips = SaddleSeat.HipCentre(top, Up, Ahead, SaddleSeat.WorldScale(small) / scale, thigh); var hip = new PoseVector3(half, hips.Y, hips.Z); PoseVector3 knee, foot;
+                SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, thigh, shin, 2f * half, out knee, out foot);
                 var after = Spread(hip, foot);
-                TestRunner.True(after < 82.0 && after < before - 15.0, "Rig " + rig + " at scale " + scale + " spreads " + after + " degrees, bareback " + before + ".");
+                TestRunner.True(after < 88.0 && after < before - 15.0, "Rig " + rig + " at scale " + scale + " spreads " + after + " degrees, bareback " + before + ".");
             }
         }
 
