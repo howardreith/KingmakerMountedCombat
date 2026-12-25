@@ -2400,11 +2400,13 @@ namespace Harness
             FinishDrainedCharge(owner, trigger);
         }
         internal MountedPairAttackCommand JointStrike => chargeMountStrike;
-        // The bull rush that waits for the mount's blow has its own probe (CavalierChargeProbe).
-        private readonly Action pendingChargePush = null;
+        // What the bull rush itself then does has its own probe (CavalierChargeProbe).
+        internal bool HoldPush(Action push) => AfterMountStrike(chargeOwner, push);
+        internal bool PushWaiting => pendingChargePush != null;
+        private bool IsCurrentChargePair(HarnessChargeOwner owner) => ReferenceEquals(owner.Rider, relationship.Rider) && ReferenceEquals(owner.Mount, relationship.Mount);
         internal bool HandOverPending => drainedCharge != null;
         // The charge steps of the production Update, in its order.
-        internal void UpdateWithCharge() { HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
+        internal void UpdateWithCharge() { SettleChargePush(); HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
         internal string LoggedOrder => DescribeOrder(true, null);
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;
         internal string LastGroundMoveResult { get; private set; }
@@ -6575,10 +6577,14 @@ namespace Harness
                 NativeTick(world, world.Rider); NativeTick(world, world.Horse);
                 var strike = controller.JointStrike;
                 var beside = strike != null && strike.IsStarted && !strike.IsActed;
+                // The rider's bull rush waits beside the mount's windup, once and only while the pair is mounted.
+                var pushes = 0; var struckAtPush = -1;
+                var held = controller.HoldPush(() => { pushes++; struckAtPush = UnitAttack.Acts(world.Horse); });
+                controller.UpdateWithCharge(); held &= pushes == 0 && controller.PushWaiting;
                 if (beside && (kase == "mount's blow fells the target first" || kase == "newer order after the mount's blow")) { strike.ActEventDue = true; NativeTick(world, world.Horse); world.Horse.HasStandard = false; }
                 var trigger = MountedChargeFollowThroughPolicy.OverNewRequest;
                 if (kase == "mount's blow fells the target first") { Fall(world.Target); trigger = MountedChargeFollowThroughPolicy.OrdinaryUpdate; }
-                else if (kase == "dismount in the windup") { controller.FullCancel("Dismount", false); trigger = "Dismount"; }
+                else if (kase == "dismount in the windup") { controller.HandleDismountingForHarness(CleanupTrigger.Manual); trigger = "Dismount"; held &= !controller.PushWaiting && !controller.HasRetainedPairCommands; }
                 else controller.FullCancel(trigger, true);
                 for (var tick = 0; tick < 4 && !charge.IsFinished; tick++) NativeTick(world, world.Rider);
                 if (!charge.IsFinished) charge.Interrupt();
@@ -6590,9 +6596,9 @@ namespace Harness
                 var strikes = kase == "mount's blow fells the target first" || kase == "newer order after the mount's blow" ? 1 : 0;
                 var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
                 var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
-                Check(beside && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && wrappers.Count == 1 && controller.JointStrike == null &&
+                Check(beside && held && pushes == (kase == "dismount in the windup" ? 0 : 1) && (pushes == 0 || struckAtPush == strikes) && !controller.PushWaiting && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && wrappers.Count == 1 && controller.JointStrike == null &&
                     !controller.HandOverPending && !controller.HasStockAttackIntent && summaries.Count == 1 && summaries[0].Contains("together=" + (strikes == 1) + ";"),
-                    "charge strikes interrupted " + (turnBased ? "TB " : "RT ") + kase + ": beside " + beside + ", strikes " + struck.Count + ", commands " + wrappers.Count + ", live " + (controller.JointStrike != null) +
+                    "charge strikes interrupted " + (turnBased ? "TB " : "RT ") + kase + ": beside " + beside + ", held " + held + ", pushes " + pushes + " after " + struckAtPush + " acts, strikes " + struck.Count + ", commands " + wrappers.Count + ", live " + (controller.JointStrike != null) +
                     ", pending " + controller.HandOverPending + ", intent " + controller.HasStockAttackIntent + "; " + string.Join(" | ", summaries));
             }
         }

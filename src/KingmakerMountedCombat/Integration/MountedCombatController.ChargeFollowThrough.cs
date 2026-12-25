@@ -200,6 +200,27 @@ namespace KingmakerMountedCombat.Integration
             InterruptOwnedCommand(strike, MountedAttackEndCause.Cancelled, reason);
         }
 
+        // A bull rush that lands between the rider's blow and the mount's would carry the target out of the mount's reach and so take its
+        // attack away. While the mount's strike beside the rider's is under way, the push waits for its blow.
+        private Action pendingChargePush;
+
+        private bool AfterMountStrike(ChargeOwner owner, Action push)
+        {
+            var strike = chargeMountStrike;
+            if (strike == null || !strike.IsStarted || strike.IsFinished || strike.StrikeReleased) return false;
+            pendingChargePush = () => { if (!disposed && relationship.State == RelationshipState.Mounted && IsCurrentChargePair(owner)) push(); };
+            return true;
+        }
+
+        private void SettleChargePush()
+        {
+            var push = pendingChargePush;
+            var strike = chargeMountStrike;
+            if (push == null || strike != null && !strike.IsFinished && !strike.StrikeReleased) return;
+            pendingChargePush = null;
+            TryContain("Charge bull rush", push);
+        }
+
         private ChargeOwner drainedCharge;
         private string drainedChargeTrigger;
 

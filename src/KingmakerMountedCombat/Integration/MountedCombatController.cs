@@ -4876,6 +4876,7 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             Cancel("controller disposal");
+            pendingChargePush = null;
             entranceCarrier.Clear();
             if (ChargeAdmissionFenced) throw new InvalidOperationException("Controller teardown retained a native boundary or serialization fence.");
             // R12-F4 (round 13): owned cleanup (including work the cancellation created) is settled or keeps this controller alive.
@@ -5005,6 +5006,8 @@ namespace KingmakerMountedCombat.Integration
             // cursor) while it ends the pair's own work; every other cleanup keeps the hard cancellation.
             if (trigger == CleanupTrigger.ModDisabled) CancelCore("relationship cleanup " + trigger, false, true);
             else Cancel("relationship cleanup " + trigger);
+            // It needs the mounted pair. Left waiting it would hold the detached owner, and a load would be refused.
+            pendingChargePush = null;
         }
 
         // alpha.8 playtest (section 5): the order handoff past a fallen target (MountedOrderHandoffPolicy).
