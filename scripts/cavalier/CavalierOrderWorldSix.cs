@@ -264,7 +264,8 @@ public static partial class CavalierChassisProbe
         }
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
-        // A retraining: all equipment is removed, every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.
+        // A retraining: all equipment is removed, every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1. Every new companion is another one.
+        int retrainings;
         void Retrain(JObject step, JObject result)
         {
             string name = (string)step["actor"]; var unit = units[name]; var d = unit.Descriptor; var old = units[name + "Mount"]; int to = d.Progression.CharacterLevel;
@@ -272,7 +273,7 @@ public static partial class CavalierChassisProbe
             foreach (var resource in d.Resources.PersistantResources.ToArray()) d.Resources.Remove(resource.Blueprint);
             foreach (var worn in unit.Stats.AC.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
             field.Remove(old); game.State.Units.All.Remove(old); SetMember(old, "HoldingState", null); units.Remove(name + "Mount");
-            var race = plan["actors"][name]["race"]; var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = race; var stood = unit.Position; Add(name + "Mount", 0.9f, 0f, 0, 9000 + units.Count); Put(name + "Mount", stood); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
+            var race = plan["actors"][name]["race"]; var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = race; var stood = unit.Position; Add(name + "Mount", 0.9f, 0f, 0, 9000 + units.Count + 100 * retrainings++); Put(name + "Mount", stood); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
             result["mount"] = new JArray(old.UniqueId, units[name + "Mount"].UniqueId);
         }
     }

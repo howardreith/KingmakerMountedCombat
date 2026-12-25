@@ -1,4 +1,4 @@
-# The six pictures of cavalier-outfit-photo: the three outfits the owner chooses from, each on a man and on a woman, taken from the game's own
+# The six pictures of cavalier-outfit-photo: the three outfits the owner chose from, each on a man and on a woman, taken from the game's own
 # creation screen. The table repeats src/KingmakerMountedCombat/Integration/CavalierOutfitPhoto.cs; Test-CavalierPublicationScenario.ps1 compares them.
 $KmcCavalierOutfits = @(
     [pscustomobject]@{ name = 'A surcoat'; primary = 18; secondary = 22
@@ -11,20 +11,29 @@ $KmcCavalierOutfits = @(
         Male = @('ee8526aaec30e2b40b4b9b5d5328958b','b02bf2e6ccda54e428b8cb09ae9a74d2','72d1be932ef5e504ca23d046599d4881','81ee997389d3ae248b26558dd195fe26','cd93b3f182d542d4d8a4b46a7da87e4f')
         Female = @('f367c278f5c707e4bb05586ec1fe7e04','e5467dad62c7ca045828895459216328','8ac9a0cc7434a1142a3fb3eaef99642e','ec661cb9255cd4d469f641e736af1f7a','c54f49e75f8c9a34891349b2761ce701') }
 )
+# The owner's choice: what the class itself wears before the run dresses it.
+$KmcCavalierOutfitChosen = 'B harness'
 
 # What the run says it photographed, against the table and against the files in its own evidence folder. The game has already compared each figure
 # with the table before it took the picture; here its record of that, and the pictures themselves, are read again.
 function Assert-KmcCavalierOutfit($Outfit, [string]$ClassGuid, [string]$EvidenceRoot) {
     if ($null -eq $Outfit) { throw 'The outfit run carries no record of its pictures.' }
-    Assert-KmcExactProperties $Outfit @('step','pictures','cancelled','restored') 'Cavalier outfit record'
+    Assert-KmcExactProperties $Outfit @('step','own','pictures','cancelled','restored') 'Cavalier outfit record'
     if ($Outfit.cancelled -isnot [bool] -or -not $Outfit.cancelled) { throw 'The creation screen was not cancelled natively.' }
     if ($Outfit.restored -isnot [bool] -or -not $Outfit.restored) { throw 'The clothes, the screen or the main menu did not go back.' }
+    $own = $Outfit.own
+    if ($null -eq $own) { throw 'The run did not record what the class itself wears.' }
+    Assert-KmcExactProperties $own @('gender','classGuid','parts','primary','secondary','textures','frame') 'Cavalier own outfit'
+    $chosen = @($KmcCavalierOutfits | Where-Object { $_.name -ceq $KmcCavalierOutfitChosen })[0]
+    foreach ($name in 'primary','secondary','textures','frame') { if (-not (Test-KmcManifestJsonInteger $own.$name)) { throw "The class's own outfit has no whole number $name." } }
+    if ([string]$own.gender -cne 'Male' -or -not $ClassGuid -or [string]$own.classGuid -cne $ClassGuid -or (@($own.parts) -join ',') -cne ($chosen.Male -join ',') -or
+        [long]$own.primary -ne $chosen.primary -or [long]$own.secondary -ne $chosen.secondary -or [long]$own.textures -lt 1) { throw "The class itself does not wear $($chosen.name)." }
     $pictures = @($Outfit.pictures)
     if ($pictures.Count -ne 6) { throw "Six outfit pictures are needed, not $($pictures.Count)." }
     $folder = Join-Path ([IO.Path]::GetFullPath($EvidenceRoot)) 'outfit'
     $files = @(Get-ChildItem -LiteralPath $folder -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
     if ($files.Count -ne 6) { throw "The outfit folder must hold exactly the six pictures, not $($files.Count) entries." }
-    $seen = @{}; $lastFrame = [long]-1
+    $seen = @{}; $lastFrame = [long]$own.frame
     for ($index = 0; $index -lt 6; $index++) {
         $row = $pictures[$index]
         $wanted = $KmcCavalierOutfits[$index % 3]

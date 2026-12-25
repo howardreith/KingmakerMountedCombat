@@ -1125,8 +1125,10 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             $at = $row.done.events; $frame = $row.done.f
             $refuse = [bool](Get-KmcPlanField $want 'refuse')
             if ($want.do -ceq 'mount') {
-                $rider = [string]$want.actor; $pet = $rider + 'Mount'
-                Assert-KmcPlanMountRecord $row.result.pair $p.units.$rider.id $p.units.$pet.id
+                # The named mount is the rider's last one. Before a later retraining he had the animal that this retraining took away.
+                $rider = [string]$want.actor; $pet = $p.units.($rider + 'Mount').id
+                for ($k = $i + 1; $k -lt $plan.steps.Count; $k++) { if ($plan.steps[$k].do -ceq 'retrain' -and $plan.steps[$k].actor -ceq $rider) { $pet = @($run.steps[$k].result.mount)[0]; break } }
+                Assert-KmcPlanMountRecord $row.result.pair $p.units.$rider.id $pet
             }
             if ($want.do -cin @('cast','attack','charge','toggle') -and ($row.result.acted -isnot [bool] -or $row.result.acted -eq $refuse)) { throw "Step $($row.id) did not end as declared." }
             if ($want.do -ceq 'charge') { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') (Test-KmcPlanRidden $plan $row.id) "Step $($row.id) mounted charge" }

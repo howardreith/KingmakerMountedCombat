@@ -793,6 +793,7 @@
         "scripts/cavalier/CavalierBreadthWorld.cs",
         "scripts/cavalier/Test-BreadthPlans.ps1",
         "scripts/cavalier/Test-ActionPlans.ps1",
+        "scripts/cavalier/Test-RetrainPlan.ps1",
         "scripts/cavalier/CavalierFlameWorld.cs",
         "scripts/cavalier/CavalierFlamePlanCases.ps1",
         "scripts/cavalier/Start-CavalierGate.ps1",

@@ -1777,6 +1777,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 var ready = cavalier ? linked != null && linked.IsInState : linked == null;
                 if (observe != null && (++polls == 1 || (polls & (polls - 1)) == 0 || ready))
                     observe(ready ? "returned" : "waiting", null, linked);
+                // If the wait ends the run, the step keeps every animal whose master is the rider: a missing link differs from a missing animal.
+                if (ready) result.Remove("waiting");
+                else result["waiting"] = new JObject { ["linked"] = actor.Descriptor.PetUniqueId, ["animals"] = new JArray(game.State.Units.All.Where(unit => unit.Descriptor?.Master.UniqueId == actor.UniqueId)
+                    .Select(unit => new JArray(unit.UniqueId, CavalierPlanTrace.Of(unit.Blueprint), unit.IsInGame, unit.IsInState, unit.Destroyed || unit.ShouldBeDestroyed))) };
                 return ready;
             }, 20, "the companion after retraining");
             var pet = actor.Descriptor.Pet;

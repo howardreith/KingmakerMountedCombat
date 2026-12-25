@@ -125,8 +125,15 @@ outfits: it loaded every part of a candidate itself, the woman's too, while the 
 textures. When the creation screen drops the man's part it unloads its textures, except those of parts the screen loaded itself, so the
 woman's parts lost theirs. The photo code now leaves the loading to the screen, and a picture is refused when a part has lost a texture.
 
+Its second run (`cav08-outfit-photo-02`, on DATA, commit `6c3566b7`, 2026-12-25) passed: six pictures, men and women right, everything given
+back. The owner chose from these pictures. The class still wore the Fighter's clothes then, so that run does not show the class's own outfit.
+
+A run now also records, before it dresses anything, what the class itself wears on the man (`own`): it must be exactly B, drawn, with every
+texture and in 22 / 18. The reader requires that record, so it no longer accepts the results of the two runs above; their verdicts stand
+with the reader of their own commits. No run with this check has been made yet.
+
 It is the main menu run `cavalier-private-publication` with the class kept listed for longer. It opens the game's own New Game creation
-screen from the main menu, takes the default portrait and a human, clicks the Cavalier on the class page, and dresses the figure in A, B
+screen from the main menu, takes the default portrait and a human, clicks the Cavalier on the class page, reads the class's own outfit, and dresses the figure in A, B
 and C as a man and then as a woman. A picture is taken only when the figure on the screen has exactly the candidate's parts and colors, every
 texture of its parts is loaded, its mesh and its texture have been rebuilt, and that has stood for 30 drawn frames and a second. Then the present clothes go back, the screen
 is cancelled as a player cancels it, and the class is taken off the list. No game starts, no character is finished, nothing is saved or
