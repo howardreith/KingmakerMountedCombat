@@ -294,7 +294,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 if (!service.PublishPrivately(out var error, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot)) ||
-                    !classes.CharacterClasses.SequenceEqual(original.Concat(new[] { graph.Class })))
+                    !CavalierPublicSteps.InPlace(classes.CharacterClasses, original, graph.Class))
                     throw new InvalidOperationException("Guarded Tactician publication failed: " + error);
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 // A native plan (RuntimeAutomationHost.CavalierPlan) hires or retrains in its own sequence, under this same publication.

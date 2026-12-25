@@ -75,8 +75,10 @@ namespace KingmakerMountedCombat.Integration
         // Sprint 01 bond (CavalierBondBlueprints).
         internal CavalierBondInputs Bond;
         internal BlueprintProgression BondProgression;
-        internal BlueprintFeature BondHorse, BondRidingDog, BondContinue, BondContinueDog;
+        internal BlueprintFeature BondFeature, BondHorse, BondRidingDog, BondContinue, BondContinueDog;
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
+        // The entry in another mod's favored class lists and the fighter's entry it follows; none without that mod (CavalierFavoredClass).
+        internal BlueprintProgression FavoredClass, FavoredClassDonor;
         internal BlueprintFeature Challenge;
         internal BlueprintFeature DemandingChallenge;
         internal BlueprintFeature Charge;
@@ -255,6 +257,7 @@ namespace KingmakerMountedCombat.Integration
             Build(graph, fighter, bab, good, poor, proficiencies, bond?.HorseIcon, byId, host);
             CavalierBondBlueprints.Build(graph, bond, host);
             CavalierOrderBlueprints.Build(graph, byId, host);
+            CavalierFavoredClass.Build(graph, byId, host);
             PresentPools(graph);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
@@ -399,11 +402,17 @@ namespace KingmakerMountedCombat.Integration
 
             graph.CombatSelection = CavalierCombatSelection.Build(graph, byId, host);
 
+            // The class shows its mount as other classes show their companion. The choice itself stays with the order, which decides what can
+            // be chosen; this feature only names it and gives nothing.
+            graph.BondFeature = host.Create<BlueprintFeature>("CavalierMountFeature");
+            InitializeFeature(graph.BondFeature, "Bond.Feature", "KMC.Cavalier.Bond", icon, host);
+            graph.BondFeature.ComponentsArray = new BlueprintComponent[0];
+
             InitializeFeature(progression, "Progression", "KMC.Cavalier", icon, host);
             progression.Classes = new[] { characterClass };
             progression.Archetypes = new BlueprintArchetype[0];
-            // As native classes: proficiencies and the order beside the class, each growing ability in one row.
-            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[] { graph.Proficiencies, graph.OrderSelection };
+            // As native classes: proficiencies, the order and the mount beside the class, each growing ability in one row.
+            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[] { graph.Proficiencies, graph.OrderSelection, graph.BondFeature };
             progression.UIGroups = new[] { Row(graph.Challenge, graph.DemandingChallenge), Row(graph.Tactician, graph.GreaterTactician, graph.MasterTactician), Row(graph.Banner, graph.GreaterBanner),
                 Row(graph.Charge, graph.MightyCharge, graph.SupremeCharge, graph.TransfixingCharge) };
             progression.ExclusiveProgression = null;
@@ -454,6 +463,7 @@ namespace KingmakerMountedCombat.Integration
             graph.Registered.Add(progression);
             graph.Registered.Add(graph.Proficiencies);
             graph.Registered.Add(graph.OrderSelection);
+            graph.Registered.Add(graph.BondFeature);
             foreach (var order in CavalierProgressionTable.Orders) graph.Registered.Add(graph.Orders[order]);
         }
 
@@ -478,6 +488,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 case CavalierGrant.Proficiencies: return graph.Proficiencies;
                 case CavalierGrant.OrderSelection: return graph.OrderSelection;
+                case CavalierGrant.MountBond: return graph.BondFeature;
                 case CavalierGrant.BaseCombatPick: return graph.CombatSelection;
                 case CavalierGrant.Challenge: return graph.Challenge;
                 case CavalierGrant.CavaliersCharge: return graph.Charge;
@@ -525,6 +536,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static void SetIcon(BlueprintUnitFact fact, UnityEngine.Sprite icon) => IconField.SetValue(fact, icon);
+
+        internal static void Rename(BlueprintUnitFact fact, LocalizedString name) => DisplayNameField.SetValue(fact, name);
 
         // Name, description and icon of a Cavalier fact that is not a feature (the Challenge ability and mark).
         internal static void Present(BlueprintUnitFact fact, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
@@ -676,8 +689,10 @@ namespace KingmakerMountedCombat.Integration
             var dog = CavalierBlueprintIds.Guid("Bond.RidingDog");
             var horse = CavalierBlueprintIds.Guid("Bond.Horse");
             var bonded = graph != null && graph.Bond != null;
+            var favored = new[] { CavalierBlueprintIds.Guid("FavoredClass.Progression"), CavalierBlueprintIds.Guid("FavoredClass.Selection") };
             return CavalierBlueprintIds.Active.Select(identity => identity.Guid).Where(guid =>
-                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)));
+                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)) &&
+                (Array.IndexOf(favored, guid) < 0 || graph == null || !ReferenceEquals(graph.FavoredClass, null)));
         }
 
         // One pass over the canonical list: for each registered identity, how many entries are that very object and how many carry

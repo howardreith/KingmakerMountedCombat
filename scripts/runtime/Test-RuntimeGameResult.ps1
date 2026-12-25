@@ -524,7 +524,8 @@ if ($schemaVersion -eq 1) {
             if ([string]$cp.classGuid -cne 'a6e90935699aeabbd4a3f3b15fe9f5f0') { throw 'Cavalier publication PASS published another class than the Cavalier.' }
             if ([string]$game.currentGameMode -cne 'None') { throw 'Cavalier publication PASS was not observed at the idle main menu (game mode None).' }
             if ($null -eq $before -or @($before).Count -eq 0 -or @($before) -ccontains [string]$cp.classGuid) { throw 'Cavalier publication PASS does not show the class hidden before publication.' }
-            if (-not (Test-SameList $published (@($before) + @([string]$cp.classGuid)))) { throw 'Cavalier publication PASS does not show exactly the original classes followed by the Cavalier while published.' }
+            $place = if ($null -eq $published -or $null -eq $cp.PSObject.Properties['classesListed']) { 'the listed classes were not recorded' } else { Get-KmcCavalierPlaceProblem $before $published $cp.classesListed }
+            if ($place -cne '') { throw ('Cavalier publication PASS does not show exactly the original classes with the Cavalier in its place among them while published: ' + $place + '.') }
             if (-not (Test-SameList $after $before)) { throw 'Cavalier publication PASS does not show the exact original class list after withdrawal.' }
         }
         elseif ($cpStatus -cne 'FAIL' -or @($cpErrors).Count -eq 0) { throw 'Cavalier publication FAIL does not carry its own failure.' }

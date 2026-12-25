@@ -268,6 +268,49 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool Clickable(CharBuildSelectorItem row) => Active(Toggle(row));
         internal static void Click(CharBuildSelectorItem row) => PointerClick(Toggle(row));
 
+        // The list the game had, and the class in its place among the base classes (or last of them, when the game has no text for its name).
+        internal static bool InPlace(BlueprintCharacterClass[] offered, BlueprintCharacterClass[] before, BlueprintCharacterClass own)
+        {
+            var at = Array.IndexOf(offered, own);
+            if (at < 0 || !offered.Where(item => !ReferenceEquals(item, own)).SequenceEqual(before)) return false;
+            Func<BlueprintCharacterClass, bool> follows = item => !string.IsNullOrEmpty(own.Name) && string.Compare(item.Name, own.Name, StringComparison.CurrentCulture) > 0;
+            var next = offered.Skip(at + 1).FirstOrDefault();
+            return offered.Take(at).All(item => item.PrestigeClass || !follows(item)) &&
+                (next != null && !next.PrestigeClass && follows(next) || offered.Skip(at + 1).All(item => item.PrestigeClass));
+        }
+
+        // Each class as the game lists it, for a reader that checks the order itself.
+        internal static JArray Listed(IEnumerable<BlueprintCharacterClass> classes) => new JArray(classes.Select(item =>
+            new JObject { ["id"] = item.AssetGuid, ["name"] = item.Name, ["prestige"] = item.PrestigeClass }).ToArray());
+
+        // The lists of another mod that offer the Cavalier as a favored class now, each as the player reads it; nothing without such a mod.
+        internal static JToken Favored(CavalierClassGraph graph) => ReferenceEquals(graph.FavoredClass, null) ? JValue.CreateNull() : (JToken)new JArray(FavoredLists(graph).Select(list =>
+            (object)new JObject { ["id"] = list.AssetGuid, ["name"] = list.name, ["listed"] = new JArray(list.AllFeatures.Select(item => new JObject { ["id"] = item.AssetGuid, ["name"] = item.Name, ["prestige"] = false }).ToArray()) }).ToArray());
+
+        internal static BlueprintFeatureSelection[] FavoredLists(CavalierClassGraph graph) => ReferenceEquals(graph.FavoredClass, null) ? new BlueprintFeatureSelection[0] :
+            ResourcesLibrary.LibraryObject.GetAllBlueprints().OfType<BlueprintFeatureSelection>().Where(list => list.AllFeatures != null && list.AllFeatures.Contains(graph.FavoredClass)).ToArray();
+
+        // The player makes the Cavalier his favored class in a complete level, takes the first general reward, and goes back to the class he had.
+        internal static JToken TakeFavored(LevelUpController controller, CavalierClassGraph graph)
+        {
+            if (ReferenceEquals(graph.FavoredClass, null)) return JValue.CreateNull();
+            var list = (BlueprintFeatureSelection)controller.State.Selections.Single(state => state.Selection is BlueprintFeatureSelection from && from.AllFeatures.Contains(graph.FavoredClass)).Selection;
+            var former = Open(controller, list).SelectedItem.Feature;
+            var bonus = (BlueprintFeatureSelection)graph.FavoredClass.LevelEntries[0].Features[0];
+            var row = new JObject { ["former"] = former.name, ["before"] = Preview(controller, graph) };
+            Choose(controller, list, graph.FavoredClass);
+            row["offered"] = Offered(controller, Open(controller, bonus));
+            row["hitPoints"] = controller.Preview.Stats.HitPoints.ModifiedValue;
+            Choose(controller, bonus, bonus.AllFeatures[0]);
+            row["reward"] = bonus.AllFeatures[0].AssetGuid;
+            row["rank"] = controller.Preview.Progression.Features.GetRank(bonus.AllFeatures[0]);
+            row["hitPointsAfter"] = controller.Preview.Stats.HitPoints.ModifiedValue;
+            row["during"] = Preview(controller, graph);
+            Choose(controller, list, former);
+            row["after"] = Preview(controller, graph);
+            return row;
+        }
+
         internal static JArray Ids(IEnumerable<BlueprintCharacterClass> classes) => new JArray(classes.Select(item => ReferenceEquals(item, null) ? null : item.AssetGuid).ToArray());
     }
 }

@@ -84,7 +84,8 @@ try {
     function New-GameResult([string]$Scenario) {
         $before = @('0937bec61c0dabc468428f496580c721', '17844e8d4e7e46c4bac4a1a1a7b8ec5e')
         $guid = 'a6e90935699aeabbd4a3f3b15fe9f5f0'
-        $cp = [ordered]@{ classGuid = $guid; classListBefore = $before; publishError = $null; classListPublished = @($before + $guid)
+        $cp = [ordered]@{ classGuid = $guid; classListBefore = $before; publishError = $null; classListPublished = @($before[0], $guid, $before[1])
+            classesListed = @(@{ id = $before[0]; name = 'Alchemist'; prestige = $false }, @{ id = $guid; name = 'Cavalier'; prestige = $false }, @{ id = $before[1]; name = 'Fighter'; prestige = $false })
             withdrawError = $null; withdrawAttempts = 1; classListAfter = $before; assertionPassCount = 5; assertionFailCount = 0; errors = @(); status = 'PASS' }
         [ordered]@{
             schemaVersion = 1; runId = 'cavalier-test'; scenario = $Scenario; status = 'PASS'; branch = 'codex/mounted-combat-cavalier-bond'
@@ -132,6 +133,10 @@ try {
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose published list lacks the Cavalier"
         $g = New-GameResult $scenario; $g.cavalierPublication.classListAfter = $g.cavalierPublication.classListPublished
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS that was not restored exactly"
+        $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $cpg.classListPublished = @($cpg.classListBefore + $cpg.classGuid); $cpg.classesListed = @($cpg.classesListed[0], $cpg.classesListed[2], $cpg.classesListed[1])
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose Cavalier stands last instead of in its place by name"
+        $g = New-GameResult $scenario; $g.cavalierPublication.Remove('classesListed')
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS that does not record the listed classes by name"
         $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $cpg.classListBefore = @($cpg.classListBefore + $cpg.classGuid)
         $cpg.classListPublished = @($cpg.classListBefore + $cpg.classGuid); $cpg.classListAfter = $cpg.classListBefore
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose class was already listed before publication (lists otherwise consistent)"
@@ -223,7 +228,7 @@ try {
     Check ($rootText -match 'if \(root\.cavalierClass\.PrivatelyPublished\)\s*\{[\s\S]{0,300}?return false;\s*\}\s*return root\.horseCompanion\.SetSelectionEnabled\(false\);' ) 'a disable refuses while the publication could not be withdrawn'
     Check ($launcher.Contains('$ownCavalierAuthorization=($null-ne$lock-and[string]$existingAuthorization.runId-ceq[string]$actualRunId-and[string]$existingAuthorization.token-ceq[string]$lock.Token-and[int]$existingAuthorization.launcherProcessId-eq$PID)') -and
         $launcher.Contains('if($ownCavalierAuthorization){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}')) 'settlement removes only the launcher''s own authorization (its run, token and process)'
-    Check ($scenarioText -match 'while published the native class list is exactly the original classes followed by the Cavalier"\);\s*FinishCavalierPublication\(service\);\s*\}\s*catch' -and
+    Check ($scenarioText -match 'while published the native class list is exactly the original classes, with the Cavalier in its place among them"\);\s*FinishCavalierPublication\(service\);\s*\}\s*catch' -and
         $scenarioText -match 'var authorization = OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\);\s*cavalierAuthorizationInUse = authorization;\s*if \(authorization == null\)\s*\{[^{}]*\}\s*try \{ PublishVerifyAndWithdraw\(service, authorization\); \}\s*finally\s*\{\s*//[^\n]*\n\s*if \(service\.PrivatelyPublished\) cavalierHeldAuthorization = authorization; else authorization\.Dispose\(\);') 'the success path withdraws in the same call while the authorization is held; it is released only once nothing is published'
     Check ($hostText -match 'CurrentGameMode = smoke\.CurrentGameMode \?\? SafeCurrentGameMode\(\),\s*LoadedAreaPresent = smoke\.CurrentGameMode != null \? smoke\.LoadedAreaPresent : SafeLoadedAreaPresent\(\),') 'the no-save result publishes the validated snapshot''s game mode and loaded area'
     Check ($scenarioText -match 'SceneManager\.GetSceneByName\(SceneName\.MainMenu\)\.isLoaded' -and $scenarioText -match 'LoadingProcess\.Instance\.IsLoadingInProcess\) return;') 'the scenario waits for the exact loaded, idle main menu before publishing'

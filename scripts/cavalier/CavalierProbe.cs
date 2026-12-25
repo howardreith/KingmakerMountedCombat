@@ -472,8 +472,16 @@ public static partial class CavalierChassisProbe
         return inputs;
     }
     static bool loggerThrew;
+    // The game reads a name through its engine, which is not here: the pack's text for the name's key, a gate's own name, or none.
+    static Func<BlueprintCharacterClass, string> classNames = null; static bool classNamed;
+    public static bool ClassName(BlueprintCharacterClass __instance, ref string __result)
+    {
+        string key = __instance.LocalizedName == null ? null : __instance.LocalizedName.Key, text; var pack = Kingmaker.Localization.LocalizationManager.CurrentPack;
+        __result = classNames != null ? classNames(__instance) : pack != null && key != null && pack.Strings.TryGetValue(key, out text) ? text : ""; return false;
+    }
     static object NewService(bool throwingReport)
     {
+        if (!classNamed) { Harmony12.HarmonyInstance.Create("probe.cavalier.names").Patch(typeof(BlueprintCharacterClass).GetMethod("get_Name", F), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ClassName", F)), null, null); classNamed = true; }
         object companions = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         object created = K("KingmakerMountedCombat.Integration.CavalierClassService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder(throwingReport), companions });
         // No engine here: the service's destruction of a failed attempt's objects is recorded, not performed.
@@ -498,6 +506,8 @@ public static partial class CavalierChassisProbe
         try { Register(byId, all); return null; } catch (InvalidOperationException error) { return error.Message; }
     }
 
+    // The active identities a library without another mod's favored classes gets: those two entries stand only beside that mod.
+    static string[] AloneIds() { return Ids(true).Where(g => !new[] { "FavoredClass.Progression", "FavoredClass.Selection" }.Any(k => g == (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", k))).ToArray(); }
     static string[] Ids(bool? active)
     {
         IEnumerable all = (IEnumerable)Get(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "All");
@@ -2499,10 +2509,10 @@ public static partial class CavalierChassisProbe
         foreach (string gone in new[] { "CavalierTacticianFeature", "CavalierGreaterTacticianFeature", "CavalierMasterTacticianFeature", "CavalierTacticianSelection", "CavalierSupremeChargeFeature" })
             Check(before(gone).Length > 0 && levels(gone).Length == 0, "C04C-1 the gendarme never gains " + gone + " (its resource, commands and choices come only with it)");
         Check(levels("CavalierTransfixingChargeFeature").SequenceEqual(new[] { 20 }) && before("CavalierTransfixingChargeFeature").Length == 0, "C04C-3 Transfixing Charge at 20, on the gendarme path only");
-        foreach (var kept in new Dictionary<string, int> { { "CavalierProficiencies", 1 }, { "CavalierOrderSelection", 1 }, { "CavalierChallengeFeature", 1 }, { "CavalierChargeFeature", 3 }, { "CavalierBannerFeature", 5 }, { "CavalierMightyChargeFeature", 11 }, { "CavalierDemandingChallengeFeature", 12 }, { "CavalierGreaterBannerFeature", 14 } })
+        foreach (var kept in new Dictionary<string, int> { { "CavalierProficiencies", 1 }, { "CavalierOrderSelection", 1 }, { "CavalierMountFeature", 1 }, { "CavalierChallengeFeature", 1 }, { "CavalierChargeFeature", 3 }, { "CavalierBannerFeature", 5 }, { "CavalierMightyChargeFeature", 11 }, { "CavalierDemandingChallengeFeature", 12 }, { "CavalierGreaterBannerFeature", 14 } })
             Check(levels(kept.Key).SequenceEqual(new[] { kept.Value }), "C04C-2 the gendarme keeps " + kept.Key + " at " + kept.Value + ", once");
-        Check(applied.LevelEntries.Sum(e => e.Features.Count) == 8 + 8 + 1, "C04C-1 nothing else is added or left over");
-        Check(ReferenceEquals(progression.LevelEntries[0], plain[0]) && progression.LevelEntries[0].Features.Count == 5, "C04C-2 the base path's own entries are untouched");
+        Check(applied.LevelEntries.Sum(e => e.Features.Count) == 8 + 9 + 1, "C04C-1 nothing else is added or left over");
+        Check(ReferenceEquals(progression.LevelEntries[0], plain[0]) && progression.LevelEntries[0].Features.Count == 6, "C04C-2 the base path's own entries are untouched");
         var orders = (IDictionary)Get(graph, "Orders");
         Check(orders.Values.Cast<BlueprintProgression>().All(o => o.Classes.Single() == c && o.Archetypes.Length == 0) && ((BlueprintProgression)Get(graph, "BondProgression")).Archetypes.Length == 0,
             "C04C-2 all six orders and the mount progression follow the class, so both paths keep them");
@@ -2609,8 +2619,8 @@ public static partial class CavalierChassisProbe
         BlueprintFeatureSelection orderSelection = (BlueprintFeatureSelection)Get(graph, "OrderSelection");
         BlueprintFeature proficiencies = (BlueprintFeature)Get(graph, "Proficiencies");
         IDictionary orders = (IDictionary)Get(graph, "Orders");
-        Check(a.All.Count == before + Ids(true).Length && Ids(true).All(g => a.ById.ContainsKey(g)) && Ids(false).All(g => !a.ById.ContainsKey(g)), "C01A-1 registration adds the " + Ids(true).Length + " active identities and no reserved one");
-        Check(Ids(true).Count(g => ReferenceEquals(a.ById[g], c)) == 1 && a.All.Count(x => ReferenceEquals(x, c)) == 1, "C01A-1 one class");
+        Check(a.All.Count == before + AloneIds().Length && AloneIds().All(g => a.ById.ContainsKey(g)) && Ids(false).All(g => !a.ById.ContainsKey(g)), "C01A-1 registration adds the " + AloneIds().Length + " active identities and no reserved one");
+        Check(AloneIds().Count(g => ReferenceEquals(a.ById[g], c)) == 1 && a.All.Count(x => ReferenceEquals(x, c)) == 1, "C01A-1 one class");
         Check(c.HitDie == DiceType.D10 && c.SkillPoints == 4 && !c.PrestigeClass && !c.HideIfRestricted && c.Spellbook == null && !c.IsArcaneCaster && !c.IsDivineCaster, "C01A-1 d10, 4 + Int ranks, no spellbook");
         Check(ReferenceEquals(c.BaseAttackBonus, a.Bab) && ReferenceEquals(c.FortitudeSave, a.Good) && ReferenceEquals(c.ReflexSave, a.Poor) && ReferenceEquals(c.WillSave, a.Poor), "C01A-1 full BAB, good Fortitude, poor Reflex and Will (native tables)");
         bool tables = true;
@@ -2622,11 +2632,11 @@ public static partial class CavalierChassisProbe
         Check(c.StartingGold == 411 && c.StartingItems.Length == 1 && ReferenceEquals(c.StartingItems[0], a.Longsword) && !ReferenceEquals(c.StartingItems, a.Fighter.StartingItems) && c.PrimaryColor == 7, "C01A-1 the fighter's ordinary melee kit and gold, copied (the fighter's arrays untouched)");
         Check(progression.LevelEntries.Length == 20 && ReferenceEquals(progression.Classes.Single(), c), "C01A-1 a twenty-level progression of this class");
         string[] layout = progression.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:CavalierCombatFeatSelection" &&
+        Check(layout[0] == "1:CavalierProficiencies+CavalierOrderSelection+CavalierMountFeature+CavalierChallengeFeature+CavalierTacticianFeature+CavalierTacticianSelection" && layout[2] == "3:CavalierChargeFeature" && layout[5] == "6:CavalierCombatFeatSelection" &&
             layout[8] == "9:CavalierGreaterTacticianFeature+CavalierTacticianSelection" && layout[11] == "12:CavalierDemandingChallengeFeature+CavalierCombatFeatSelection" &&
             layout[16] == "17:CavalierMasterTacticianFeature+CavalierTacticianSelection" && layout[17] == "18:CavalierCombatFeatSelection" &&
             layout[4] == "5:CavalierBannerFeature" && layout[13] == "14:CavalierGreaterBannerFeature" && layout[10] == "11:CavalierMightyChargeFeature" && layout[19] == "20:CavalierSupremeChargeFeature" &&
-            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 10 && i != 11 && i != 13 && i != 16 && i != 17 && i != 19).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
+            layout.Where((x, i) => i != 0 && i != 2 && i != 4 && i != 5 && i != 8 && i != 10 && i != 11 && i != 13 && i != 16 && i != 17 && i != 19).All(x => x.EndsWith(":")), "C01A-1 L1 proficiencies, one order choice, the mount, Challenge and Tactician with its pick (bound once: later Challenge rows are resource increases); Cavalier’s Charge at 3, Greater Tactician and a pick at 9, Demanding Challenge at 12, Master Tactician and a pick at 17, base combat picks at 6, 12, 18; no inert entry (" + string.Join(" ", layout) + ")");
         ChallengeChecks(graph, c, blueprints);
         string[] menuOrder = { "Sword", "Lion", "Cockatrice", "Shroud", "Paw", "Flame" };
         Check(orderSelection.AllFeatures.Select((f, i) => ReferenceEquals(f, orders[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), menuOrder[i])])).All(x => x) &&
@@ -2641,7 +2651,7 @@ public static partial class CavalierChassisProbe
         Invoke(blueprints, "Validate", graph, a.ById, a.All);
         BlueprintProgression progression2 = (BlueprintProgression)Get(graph2, "Progression");
         string[] layout2 = progression2.LevelEntries.Select(entry => entry.Level + ":" + string.Join("+", entry.Features.Select(f => names.ContainsKey(f) ? names[f] : "?").ToArray())).ToArray();
-        Check(layout.SequenceEqual(layout2) && Ids(true).All(g => b.ById.ContainsKey(g)) && ((BlueprintCharacterClass)Get(graph2, "Class")).AssetGuid == c.AssetGuid, "C01A-1 second inspection: same identities and layout in a fresh library, both graphs self-validate");
+        Check(layout.SequenceEqual(layout2) && AloneIds().All(g => b.ById.ContainsKey(g)) && ((BlueprintCharacterClass)Get(graph2, "Class")).AssetGuid == c.AssetGuid, "C01A-1 second inspection: same identities and layout in a fresh library, both graphs self-validate");
 
         // The documented native identities, pinned literally (the fixture keys its stand-ins by the product's constants).
         string[][] pins = {
@@ -2759,7 +2769,7 @@ public static partial class CavalierChassisProbe
             string s = Snapshot(m); string message = Refusal(m.ById, m.All);
             Check(message != null && message.Contains(guid) && message.Contains("missing") && Snapshot(m) == s && Ids(null).All(g => !m.ById.ContainsKey(g)), "C01A-3 missing " + missing + ": refused, nothing published: " + message);
         }
-        foreach (string active in new[] { Ids(true).First(), Ids(true).Last() })
+        foreach (string active in new[] { AloneIds().First(), AloneIds().Last() })
         {
             Natives p = NativeLibrary(); string guid = active;
             BlueprintFeature foreign = New<BlueprintFeature>("ForeignModFeature"); p.Add(guid, foreign);
@@ -2769,7 +2779,7 @@ public static partial class CavalierChassisProbe
         }
         Natives r = NativeLibrary(); string reservedGuid = Ids(false).Last(); BlueprintFeature squatter = New<BlueprintFeature>("ForeignModFeature"); r.Add(reservedGuid, squatter);
         object reservedGraph = Register(r.ById, r.All);
-        Check(ReferenceEquals(r.ById[reservedGuid], squatter) && Ids(true).All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
+        Check(ReferenceEquals(r.ById[reservedGuid], squatter) && AloneIds().All(g => r.ById.ContainsKey(g)) && ((List<string>)Get(reservedGraph, "Warnings")).Single().Contains(reservedGuid),
             "C01A-3 a reserved identity held by another mod is reported, never fatal: the active graph (and the identities saves name) stays registered (registration evidence, not a load)");
         foreach (string[] corrupt in new[] { new[] { "donorSkill", "a shield donor that also grants a class skill" }, new[] { "pickIgnores", "a combat pick that ignores feat prerequisites" }, new[] { "pickDlc", "a combat pick whose only combat feat needs a DLC" }, new[] { "armorWeapon", "a shield donor that also grants an exotic weapon" }, new[] { "extraFact", "a shield donor that also grants another fact (tower shield proficiency)" }, new[] { "pickUnresolved", "a combat pick option that does not resolve in the library" }, new[] { "kitItem", "a starting item that does not resolve in the library" }, new[] { "identity", "a donor carrying another identity than the one it is found under" }, new[] { "animal", "the animal GUID resolves to another class than the root's companion class" },
             new[] { "kit", "a fighter donor with an empty starting kit" }, new[] { "pickNull", "a combat selection holding a null entry" },
@@ -2805,7 +2815,7 @@ public static partial class CavalierChassisProbe
             {
                 // Content problems never stop registration (a saved Cavalier must still load); they refuse the offer.
                 string offer = OfferRefusal(x);
-                Check(xm == null && Ids(true).All(g => x.ById.ContainsKey(g)) && offer != null && offer.StartsWith("The Cavalier class is not offered") && offer.Contains("do not fit"),
+                Check(xm == null && AloneIds().All(g => x.ById.ContainsKey(g)) && offer != null && offer.StartsWith("The Cavalier class is not offered") && offer.Contains("do not fit"),
                     "C01A-3 a native donor that does not fit is registered (registration evidence, not a load) but the class is not offered (" + corrupt[1] + "): " + offer);
             }
         }
@@ -2816,7 +2826,7 @@ public static partial class CavalierChassisProbe
         Natives empty = NativeLibrary(); AddFacts emptyGrant = New<AddFacts>("$EmptyGrant"); emptyGrant.Facts = new BlueprintUnitFact[0];
         empty.Shields.ComponentsArray = empty.Shields.ComponentsArray.Concat(new BlueprintComponent[] { emptyGrant }).ToArray();
         string emptyMessage = Refusal(empty.ById, empty.All);
-        Check(emptyMessage == null && Ids(true).All(g => empty.ById.ContainsKey(g)), "C01A-3 a donor carrying an AddFacts that grants nothing still registers: " + emptyMessage);
+        Check(emptyMessage == null && AloneIds().All(g => empty.ById.ContainsKey(g)), "C01A-3 a donor carrying an AddFacts that grants nothing still registers: " + emptyMessage);
         if (ForeignStubs != null)
         {
             // The owner's 2026-12-13 run: the shared martial proficiency carried TweakOrTreat's and Call of the Wild's extensions and
@@ -3209,7 +3219,7 @@ public static partial class CavalierChassisProbe
         string noDogRegistration = Refusal(noDog.ById, noDog.All);
         string noDogOffer = OfferRefusal(noDog);
         object noDogGraph = lastOfferGraph;
-        Check(noDogRegistration == null && Ids(true).Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
+        Check(noDogRegistration == null && AloneIds().Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
             noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (registration evidence: the identities a saved Cavalier names stay registered), Paw offers no new dog and the class is not offered: " + noDogOffer);
         // Round 10 corrections.

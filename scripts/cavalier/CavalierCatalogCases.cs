@@ -11,6 +11,7 @@ using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Localization;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UI.Common;
@@ -40,6 +41,103 @@ public static partial class CavalierChassisProbe
         int from = logged.Count; breaks(); CatalogOffer(service); CatalogOffer(service);
         bool clean = ReferenceEquals(catalogRoot.Progression.CharacterClasses, original) && !(bool)Get(service, "PrivatelyPublished") && Logged(from, "not offered") == 1 && Logged(from, word) == 1; mends();
         Check(clean, "C08A-2 " + name + " refuses the offer: the game's list is the same array, and one log line names the cause");
+    }
+    // The place among named classes: by name among the base classes, before every prestige class, whatever the game's list holds then.
+    static void CatalogPlaces(object service, BlueprintCharacterClass c, ProgressionRoot root)
+    {
+        FieldInfo packField = typeof(LocalizationManager).GetField("CurrentPack", F); object heldPack = packField.GetValue(null); var held = root.CharacterClasses;
+        Func<string, bool, BlueprintCharacterClass> named = (name, prestige) => { var item = New<BlueprintCharacterClass>(name + "Class"); item.PrestigeClass = prestige; item.ComponentsArray = new BlueprintComponent[0]; item.LocalizedName = (LocalizedString)Invoke(K("KingmakerMountedCombat.Integration.CavalierClassService"), "NewText", name); return item; };
+        Func<string> listed = () => string.Join(" ", root.CharacterClasses.Select(item => item.Name).ToArray());
+        try
+        {
+            var pack = new LocalizationPack(); foreach (string name in new[] { "Alchemist", "Bard", "Brawler", "Cleric", "Wizard", "Arcane", "Duelist" }) pack.Strings.Add(name, name);
+            pack.Strings.Add("KMC.Cavalier.Name", "Cavalier"); packField.SetValue(null, pack);
+            BlueprintCharacterClass alchemist = named("Alchemist", false), bard = named("Bard", false), brawler = named("Brawler", false), cleric = named("Cleric", false), wizard = named("Wizard", false), arcane = named("Arcane", true), duelist = named("Duelist", true);
+            Func<BlueprintCharacterClass[], string, bool> stands = (classes, expected) =>
+            {
+                root.CharacterClasses = classes; CatalogOffer(service); string seen = listed(); bool back = Withdraw(service) == null && root.CharacterClasses.SequenceEqual(classes);
+                if (seen != expected || !back) Console.WriteLine("LOG listed " + seen + "; restored " + back); return seen == expected && back;
+            };
+            Check(stands(new[] { alchemist, bard, cleric, wizard, duelist, arcane }, "Alchemist Bard Cavalier Cleric Wizard Duelist Arcane") && stands(new[] { alchemist, bard, brawler, cleric, wizard, arcane, duelist }, "Alchemist Bard Brawler Cavalier Cleric Wizard Arcane Duelist"),
+                "B1 the class stands by name among the base classes, with the game's classes alone and with another mod's among them, and the prestige classes keep their order after it");
+            Check(stands(new[] { alchemist, bard, arcane }, "Alchemist Bard Cavalier Arcane") && stands(new[] { cleric, wizard }, "Cavalier Cleric Wizard") && stands(new[] { arcane }, "Cavalier Arcane"),
+                "B1 the last base class by name stands before the first prestige class, and the first one at the top");
+            root.CharacterClasses = new[] { alchemist, cleric, arcane }; CatalogOffer(service); root.CharacterClasses = new[] { alchemist, bard, c, cleric, duelist, arcane }; InvokeOn(service, "Offer"); bool kept = listed() == "Alchemist Bard Cavalier Cleric Duelist Arcane";
+            string said = Withdraw(service);
+            Check(kept && said != null && said.Contains("only the Cavalier entry") && listed() == "Alchemist Bard Cleric Duelist Arcane", "B1 a list another mod changed after the offer stays as it made it; the withdrawal takes out only the Cavalier: " + said);
+        }
+        finally { packField.SetValue(null, heldPack); root.CharacterClasses = held; }
+    }
+    // ---- The favored class (B2): the lists another mod adds, as it makes them, with an entry of its own for each base class.
+    public static bool FavoredName(BlueprintUnitFact __instance, ref string __result) { __result = Shown(__instance); return false; }
+    static BlueprintFeatureSelection[] FavoredMod(Natives f)
+    {
+        Func<string, string, int, BlueprintFeature> reward = (name, guid, ranks) => { var item = New<BlueprintFeature>(name); item.Ranks = ranks; item.Groups = new FeatureGroup[0]; item.ComponentsArray = new BlueprintComponent[0]; f.Add(guid, item); return item; };
+        var rewards = new[] { reward("Racial Speed", new string('8', 31) + "1", 20), reward("Bonus Hit Point", "c16eded5cc1948faab43177135fc7845", 20), reward("Bonus Skill Rank (Partial)", "e2aa9c64c4a20ac03e39e52e2c4897d3", 10), reward("Bonus Skill Rank", "c89e40e58ef24c59af77c50eff6dbc1b", 10) };
+        int made = 0;
+        Func<string, BlueprintCharacterClass, BlueprintFeature> entry = (name, taken) =>
+        {
+            var bonus = New<BlueprintFeatureSelection>("Favored Class - " + name); bonus.Groups = new[] { FeatureGroup.AasimarHeritage }; bonus.Group = FeatureGroup.AasimarHeritage; bonus.Ranks = 1; bonus.ComponentsArray = new BlueprintComponent[0];
+            bonus.HideInUI = bonus.HideInCharacterSheetAndLevelUp = true; bonus.AllFeatures = rewards; bonus.Features = new BlueprintFeature[0];
+            var own = New<BlueprintProgression>("Favored Class - " + name); own.Groups = new FeatureGroup[0]; own.Ranks = 1; own.ComponentsArray = new BlueprintComponent[0]; own.Classes = new[] { taken }; own.Archetypes = new BlueprintArchetype[0]; own.UIGroups = new UIGroup[0]; own.UIDeterminatorsGroup = new BlueprintFeatureBase[0];
+            own.LevelEntries = Enumerable.Range(1, 20).Select(level => new LevelEntry { Level = level, Features = new List<BlueprintFeatureBase> { bonus } }).ToArray();
+            f.Add(name == "Fighter" ? "28822bba616fa53cf8859f5f2969e11c" : new string('8', 30) + (10 + made), own); f.Add(new string('8', 30) + (20 + made++), bonus); return own;
+        };
+        var entries = new[] { entry("Bard", New<BlueprintCharacterClass>("BardClass")), entry("Fighter", f.Fighter), entry("Wizard", f.Wizard) };
+        return new[] { "FavoredClassSelection", "Multitalented", "SomebodyElsesList" }.Select((name, index) =>
+        {
+            var list = New<BlueprintFeatureSelection>(name); list.Ranks = 1; list.Groups = new FeatureGroup[0]; list.ComponentsArray = new BlueprintComponent[0]; list.Features = new BlueprintFeature[0];
+            list.AllFeatures = index < 2 ? entries.ToArray() : new[] { entries[0], entries[2] }; f.Add(new string('8', 30) + (30 + index), list); return list;
+        }).ToArray();
+    }
+    static void CatalogFavored()
+    {
+        Natives held = current; var progression = catalogRoot.Progression; object books = typeof(ResourcesLibrary).GetField("s_LibraryObject", F).GetValue(null), byId = Get(books, "BlueprintsByAssetId"), all = Get(books, "m_AllBlueprints"), animal = rootAnimalOverride;
+        var naming = new HarmonyLib.Harmony("probe.favored"); naming.Patch(typeof(BlueprintUnitFact).GetMethod("get_Name", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("FavoredName", F)));
+        Func<Natives, object> world = f =>
+        {
+            current = f; rootAnimalOverride = f.Animal; catalogRoot.Progression = Blank<ProgressionRoot>(); catalogRoot.Progression.CharacterClasses = new[] { f.Fighter, f.Wizard }; catalogRoot.Progression.AnimalCompanion = f.Animal; catalogRoot.Progression.XPTable = progression.XPTable;
+            Put(books, "BlueprintsByAssetId", f.ById); Put(books, "m_AllBlueprints", f.All); return CatalogService(f);
+        };
+        Func<BlueprintFeatureSelection, string> listed = list => string.Join(" ", list.AllFeatures.Select(item => Shown(item).Replace("Favored Class - ", "")).ToArray());
+        try
+        {
+            Natives f = CatalogNatives(); var lists = FavoredMod(f); var before = lists.Select(list => list.AllFeatures).ToArray(); object service = world(f), graph = Get(service, "Graph");
+            var own = graph == null ? null : (BlueprintProgression)Get(graph, "FavoredClass"); var c = graph == null ? null : (BlueprintCharacterClass)Get(graph, "Class");
+            if (own == null) { Check(false, "B2 the entry was not made: " + Get(service, "Failure")); return; }
+            var bonus = own.LevelEntries[0].Features.Single() as BlueprintFeatureSelection; var donor = (BlueprintFeatureSelection)((BlueprintProgression)f.ById["28822bba616fa53cf8859f5f2969e11c"]).LevelEntries[0].Features[0];
+            Check(CatalogGraph(graph).Select(b => b.AssetGuid).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(Ids(true).OrderBy(x => x, StringComparer.Ordinal)) && lists.Select((list, i) => ReferenceEquals(list.AllFeatures, before[i])).All(x => x),
+                "B2 beside the mod with favored classes every active identity is registered for saves, and a class that is not offered adds nothing to its lists");
+            Check(own.Classes.Single() == c && own.LevelEntries.Select(e => e.Level).SequenceEqual(Enumerable.Range(1, 20)) && own.LevelEntries.All(e => ReferenceEquals(e.Features.Single(), bonus)) && Shown(own) == "Favored Class - Cavalier" && Shown(bonus) == "Favored Class - Cavalier" &&
+                string.Join("+", bonus.AllFeatures.Select(Shown).ToArray()) == "Bonus Hit Point+Bonus Skill Rank (Partial)+Bonus Skill Rank" && bonus.HideInUI && bonus.HideInCharacterSheetAndLevelUp && !own.HideInUI && bonus.Group == donor.Group && donor.AllFeatures.Length == 4,
+                "B2 the entry offers the general rewards and no racial one at each of the twenty levels, and looks as the fighter's own");
+            CatalogOffer(service);
+            Check(catalogRoot.Progression.CharacterClasses.Contains(c) && listed(lists[0]) == "Bard Cavalier Fighter Wizard" && listed(lists[1]) == "Bard Cavalier Fighter Wizard" && ReferenceEquals(lists[2].AllFeatures, before[2]), "B2 with the class offered, every list that offers the fighter offers the Cavalier in its place by name; no other list does");
+            // The mod's own choice at the first level, then two levels: one reward of the player's choice at each.
+            var unit = CatalogUnit(f.Human, "favored"); var asked = new List<string>();
+            for (int level = 1; level <= 3; level++)
+            {
+                var controller = CatalogLevel(unit, LevelUpState.CharBuildMode.LevelUp); if (!controller.SelectClass(c, false)) throw new InvalidOperationException("refused"); controller.ApplyClassMechanics();
+                if (level == 1) Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper.AddFeatures(controller.State, unit, new BlueprintFeatureBase[] { lists[0] }, own, 1);
+                for (FeatureSelectionState open; (open = controller.State.Selections.FirstOrDefault(s => !s.Selected && s.CanSelectAnything(controller.State, unit))) != null;)
+                {
+                    string wanted = ReferenceEquals(open.Selection, lists[0]) ? "Favored Class - Cavalier" : ReferenceEquals(open.Selection, bonus) ? "Bonus Hit Point" : null; if (wanted != null) asked.Add(level + ":" + wanted);
+                    if (!controller.SelectFeature(open, open.Selection.Items.First(i => (wanted == null || Shown(i.Feature) == wanted) && open.Selection.CanSelect(unit, controller.State, open, i)))) throw new InvalidOperationException("stuck at " + Title(open));
+                }
+            }
+            Check(string.Join(" ", asked.ToArray()) == "1:Favored Class - Cavalier 1:Bonus Hit Point 2:Bonus Hit Point 3:Bonus Hit Point" && unit.Progression.Features.GetRank(bonus.AllFeatures[0]) == 3, "B2 a favored Cavalier takes one general reward at each Cavalier level: " + string.Join(" ", asked.ToArray()));
+            Check(Names(CatalogReferences(unit), own), "B2 the removal check names the favored Cavalier");
+            var late = New<BlueprintProgression>("Favored Class - Late"); lists[1].AllFeatures = lists[1].AllFeatures.Concat(new[] { late }).ToArray();
+            Check(Withdraw(service) == null && listed(lists[0]) == "Bard Fighter Wizard" && listed(lists[1]) == "Bard Fighter Wizard Late", "B2 the withdrawal takes out only the Cavalier's entry; an entry another mod added meanwhile stays");
+            CatalogOffer(service); Check(listed(lists[0]) == "Bard Cavalier Fighter Wizard" && listed(lists[1]) == "Bard Cavalier Fighter Wizard Late", "B2 a second offer lists it again, once"); ((IDisposable)service).Dispose();
+
+            // A mod of another shape: no entry, one warning, and the class is offered as without it.
+            f = CatalogNatives(); lists = FavoredMod(f); donor = (BlueprintFeatureSelection)((BlueprintProgression)f.ById["28822bba616fa53cf8859f5f2969e11c"]).LevelEntries[0].Features[0]; donor.AllFeatures = donor.AllFeatures.Skip(2).ToArray();
+            service = world(f); graph = Get(service, "Graph"); CatalogOffer(service);
+            Check(graph != null && Get(graph, "FavoredClass") == null && ((IEnumerable<string>)Get(graph, "Warnings")).Any(w => w.Contains("unknown shape")) && catalogRoot.Progression.CharacterClasses.Contains((BlueprintCharacterClass)Get(graph, "Class")) && listed(lists[0]) == "Bard Fighter Wizard",
+                "B2 favored classes of an unknown shape get no entry, with one warning, and the class is offered all the same"); ((IDisposable)service).Dispose();
+        }
+        finally { naming.UnpatchAll("probe.favored"); current = held; rootAnimalOverride = animal; catalogRoot.Progression = progression; Put(books, "BlueprintsByAssetId", byId); Put(books, "m_AllBlueprints", all); }
     }
     static void CatalogOffers(Natives n, object service, object graph, Harmony12.HarmonyInstance harmony)
     {
@@ -73,6 +171,7 @@ public static partial class CavalierChassisProbe
         root = catalogRoot.Progression;
         Check(Withdraw(service) == null && root.CharacterClasses.SequenceEqual(original) && !(bool)Get(service, "PrivatelyPublished"), "C08A-2 switching the mod off gives the game its exact list back");
         InvokeOn(service, "Offer"); Check(offered(root.CharacterClasses), "C08A-2 switching it on again offers the class at once");
+        Withdraw(service); CatalogPlaces(service, c, root); CatalogOffer(service);
         ((IDisposable)service).Dispose(); Check(root.CharacterClasses.SequenceEqual(original), "C08A-2 an unload gives the list back too");
         object second = CatalogService(n); CatalogOffer(second); Check(ReferenceEquals(Get(second, "Graph"), graph) && offered(root.CharacterClasses), "C08A-2 a new service of the same process adopts the registered class and offers it again");
         current = n; CatalogPatches(second, graph); CatalogRewrites(n, second, graph); second = catalogOffered; CatalogOffer(second); CatalogFighter(n); CatalogSessions(n, second, graph); CatalogRows(n, second, graph); CatalogForeign(n, second, graph); CatalogDisable(n, second, graph); CatalogGroups(n, graph); CatalogBoon(n, graph);
@@ -231,6 +330,18 @@ public static partial class CavalierChassisProbe
         done = multi.SelectClass(n.Fighter) && Choose(multi, "FighterFeatSelection", null) && multi.SelectClass(c);
         Check(done && CatalogState(multi.Preview).EndsWith("CavalierClass2") && CatalogFacts(multi.Preview).Contains("Lion's Call") && Choice(multi, "Order") == null && multi.Preview.Progression.Features.GetRank(n.LevelRank) == 2,
             "C08A-2 a Cavalier looks at fighter and returns: level 2 of the same order, no second order choice, mount rank 2");
+
+        // A Cavalier saved before the class named its mount: the next level asks for no mount and gives none, and his mount advances as before.
+        var mount = (BlueprintFeature)Get(graph, "BondFeature"); var choices = new[] { "BondSelection", "BondPawSelection" }.Select(name => (BlueprintFeatureSelection)Get(graph, name)).ToArray();
+        Func<UnitDescriptor> older = () => { var unit = sworn(); unit.Progression.Features.RemoveFact(mount); return unit; };
+        multi = CatalogScreen(older, LevelUpState.CharBuildMode.LevelUp); done = !multi.Unit.Progression.Features.HasFact(mount) && multi.SelectClass(c);
+        Check(done && Choice(multi, "Mount") == null && multi.State.RemainingSelections() == 0 && !multi.Preview.Progression.Features.HasFact(mount) && multi.Preview.Progression.Features.GetRank(n.LevelRank) == 2 &&
+            CatalogFacts(multi.Preview).Count(name => name == "Mount: Horse") == 1, "B3 a Cavalier from an older save takes level 2: no mount choice, no second mount, rank 2");
+        // What the class page and the character sheet list, and what they leave out: the class names its mount once, among its other features of level 1.
+        Func<BlueprintFeatureBase, bool> listed1 = f => !f.HideInUI && !f.HideInCharacterSheetAndLevelUp;
+        string page = string.Join(" > ", c.Progression.LevelEntries[0].Features.Where(listed1).Select(f => Shown((BlueprintFeature)f)).ToArray());
+        Check(page == "Cavalier Proficiencies > Order > Mount > Challenge > Tactician > Tactician Teamwork Feat" && choices.All(s => !s.HideInUI && !listed1(s)) && c.Progression.LevelEntries.Skip(1).All(e => !e.Features.Contains(mount)) &&
+            mount.ComponentsArray.Length == 0 && c.Progression.UIDeterminatorsGroup.Contains(mount), "B3 the class page names the mount once, at level 1, and the choice keeps its own page: " + page);
     }
 
     // ---- The class tabs of the character sheet, as the native progression layout and feat lookup build them (the display defect).
