@@ -1,11 +1,12 @@
 param($Run)
 # Alpha.2, A1 and A2 (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md). The clock of a charge runs from its order, or from the end of the pause it was ordered in,
-# to the first frame in which the one who carries it (the rider on foot, the mount) has moved. A foe who sees the party begins the fight before the order
+# to the first frame in which the one who carries it (the rider on foot, the mount) has moved, in the game's own time: the PC's ran up to half a second
+# ahead of it. A foe who sees the party begins the fight before the order
 # starts; native then holds everyone, on foot too, for a second and more by the rank of the initiative. So the rider is always first here and the horse last.
 function Get-Begin([string]$Step) {
     $row = (Get-KmcPlanRow $Run $Step).result; $s = Get-KmcPlanField $row 'start'; $from = if ($Step -clike '*paused') { $s.resume } else { $s.click }
-    if (@($from).Count -ne 3 -or @($s.move).Count -ne 3 -or $s.move[0] -lt $from[0] -or $s.move[1] -lt $from[1]) { throw "$Step does not time its start." }
-    return [pscustomobject]@{ frames = [int]$s.move[0] - [int]$from[0]; seconds = [double]$s.move[1] - [double]$from[1]; row = $row }
+    if (@($from).Count -ne 3 -or @($s.move).Count -ne 3 -or $s.move[0] -lt $from[0] -or $s.move[2] -lt $from[2]) { throw "$Step does not time its start." }
+    return [pscustomobject]@{ frames = [int]$s.move[0] - [int]$from[0]; seconds = [double]$s.move[2] - [double]$from[2]; row = $row }
 }
 Case 'A1 on foot and mounted the charge starts at once: outside combat, outside combat from a pause, and in combat with the actions free' {
     foreach ($kind in 'running','paused','combat') {
