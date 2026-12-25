@@ -1361,6 +1361,85 @@ public static class KmcPersistenceContractProbe
             Check(readsQueue && !readsCurrent && selectorCalls!=null && RouteIndex(selectorCalls,m=>m.Name=="GetType")>=0 &&
                 RouteIndex(selectorCalls,m=>m.Name=="get_Name")>RouteIndex(selectorCalls,m=>m.Name=="GetType"),
                 "LoadingProcess.QueuedNames lists only queued processes (never the current one) by coroutine type name");
+            // First World fog repair: the only two raisers of OnAreaBeginUnloading, and the in-place mechanics reload between them.
+            var reload=native.ManifestModule.ResolveMethod(0x06000CD4);
+            var unloading=native.ManifestModule.ResolveMethod(0x060074E2);
+            Check(reload.DeclaringType.FullName=="Kingmaker.Game" && reload.Name=="ReloadAreaMechanic" && reload.GetParameters().Length==1 &&
+                reload.GetParameters()[0].ParameterType==typeof(bool) &&
+                unloading.DeclaringType.FullName=="Kingmaker.PubSubSystem.ISceneHandler" && unloading.Name=="OnAreaBeginUnloading",
+                "exact native area mechanics reload and unload event contracts");
+            var unloadRaisers=RouteCallers(native,0x060074E2);
+            Check(unloadRaisers.Count==2 && unloadRaisers.Exists(n=>n.Contains("<HandleAreaBeginUnloading>")) &&
+                unloadRaisers.Exists(n=>n.Contains("<ReloadAreaMechanic>")) && unloadRaisers.TrueForAll(n=>n.StartsWith("Kingmaker.Game+<>c::")),
+                "OnAreaBeginUnloading is raised only by Game.HandleAreaBeginUnloading and Game.ReloadAreaMechanic");
+            var reloadCallers=RouteCallers(native,0x06000CD4);
+            Check(reloadCallers.Count==1 && reloadCallers[0]=="Kingmaker.Designers.EventConditionActionSystem.Actions.ReloadMechanic::RunAction",
+                "the ReloadMechanic action is the only native caller of ReloadAreaMechanic");
+            var reloadCalls=RouteCalls(read,reload);
+            var reloadRaise=RouteIndex(reloadCalls,RouteRaise("Kingmaker.PubSubSystem.ISceneHandler"));
+            Check(reloadRaise>=0 && RouteIndex(reloadCalls,m=>m.Name=="ReloadAreaMechanicsCoroutine")>reloadRaise &&
+                RouteIndex(reloadCalls,RouteToken(native,0x06007FC4))>reloadRaise &&
+                RouteIndex(reloadCalls,RouteToken(native,0x06000CD5))<0 && RouteIndex(reloadCalls,RouteToken(native,0x06000CCB))<0 &&
+                RouteIndex(reloadCalls,RouteToken(native,0x06000CD7))<0 && RouteIndex(reloadCalls,m=>m.Name=="StopAllModes")<0,
+                "ReloadAreaMechanic raises the unload inside the call, then queues its coroutine; no full load, teleport, OnAreaLoaded or mode change");
+            var reloadBody=native.ManifestModule.ResolveMethod(0x0600BF68);
+            var reloadBodyCalls=RouteCalls(read,reloadBody);
+            Check(reloadBody.Name=="MoveNext" && reloadBody.DeclaringType.Name.StartsWith("<ReloadAreaMechanicsCoroutine>") &&
+                RouteIndex(reloadBodyCalls,m=>m.Name=="MatchAreaStaticAndDynamicScenesCoroutine")>=0 &&
+                RouteIndex(reloadBodyCalls,RouteToken(native,0x06000DCC))<0 &&
+                RouteIndex(reloadBodyCalls,m=>m.Name=="get_CrossSceneState" || m.Name=="get_CrossSceneRoot" || m.Name=="UnloadEntitiesCoroutine")<0,
+                "the reload coroutine itself neither places the party nor touches the cross-scene state that holds it");
+            // What the pair is made of survives: only dynamic views without a game state are destroyed, neither root of the party's views is
+            // replaced, and the unit and pet handlers of the two events keep a living party member's view.
+            Check(RouteIndex(reloadBodyCalls,m=>m.Name=="get_DynamicRoot")>=0 &&
+                RouteIndex(reloadBodyCalls,m=>m.Name=="get_IsInState")>RouteIndex(reloadBodyCalls,m=>m.Name=="get_DynamicRoot") &&
+                RouteIndex(reloadBodyCalls,m=>m.Name=="Destroy")>RouteIndex(reloadBodyCalls,m=>m.Name=="get_IsInState") &&
+                reloadBodyCalls.FindAll(m=>m.Name=="Destroy").Count==1 &&
+                RouteIndex(reloadBodyCalls,m=>m.Name=="set_DynamicRoot" || m.Name=="set_CrossSceneRoot" || m.Name=="DetachView" || m.Name=="AttachToViewOnLoad")<0,
+                "the reload destroys only dynamic views that belong to no game state and replaces neither native root");
+            var viewUnload=RouteCalls(read,native.GetType("Kingmaker.View.UnitEntityView",true).GetMethod("OnAreaBeginUnloading"));
+            Check(RouteIndex(viewUnload,m=>m.Name=="get_IsFinallyDead")>=0 && RouteIndex(viewUnload,m=>m.Name=="get_IsPlayerFaction")>=0 &&
+                RouteIndex(viewUnload,m=>m.Name=="Destroy")>RouteIndex(viewUnload,m=>m.Name=="get_IsPlayerFaction"),
+                "a unit view destroys itself at the unload event only for a finally dead unit outside the player's faction");
+            var modeRepeat=RouteCalls(read,native.GetType("TurnBased.Controllers.CombatController",true).GetMethod("OnAreaDidLoad"));
+            var modeOff=RouteCalls(read,native.GetType("TurnBased.Controllers.CombatController",true).GetMethod("OnAreaBeginUnloading"));
+            Check(RouteIndex(modeOff,RouteToken(native,0x06000BEA))>=0 && RouteIndex(modeRepeat,RouteRaise("Kingmaker.PubSubSystem.ITurnBasedModeEnabledHandler"))>=0,
+                "the turn-based controller switches itself off at the unload event and repeats the setting at OnAreaDidLoad");
+            var gameTick=RouteCalls(read,native.ManifestModule.ResolveMethod(0x06000CBA));
+            Check(RouteIndex(gameTick,RouteToken(native,0x06007FBC))>=0 &&
+                RouteIndex(gameTick,RouteToken(native,0x06007FBC))<RouteIndex(gameTick,m=>m.Name=="TickRealTime"),
+                "Game.Tick asks the loading process before it ticks a game mode");
+            const BindingFlags productFlags=BindingFlags.Instance|BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public;
+            var lifecycleType=candidate.GetType("KingmakerMountedCombat.Integration.MountedLifecycleSubscriber",true);
+            // Straight order of the handler's body: decide; kept or nothing mounted -> observe and return; refused -> clean up and return; else the transfer.
+            var unloadIl=RouteInstructions(read,lifecycleType.GetMethod("OnAreaBeginUnloading",productFlags));
+            var unloadSteps=new System.Collections.Generic.List<string>();
+            foreach(var ins in unloadIl)
+            {
+                var stepCall=ins[1] as MethodBase;
+                if(stepCall!=null && (stepCall.Name=="ClassifyMechanicsReload"||stepCall.Name=="Observe"||stepCall.Name=="Cleanup"||stepCall.Name=="SuspendArea")) unloadSteps.Add(stepCall.Name);
+                else if((System.Reflection.Emit.FlowControl)ins[0]==System.Reflection.Emit.FlowControl.Return) unloadSteps.Add("return");
+            }
+            Check(string.Join(",",unloadSteps.ToArray())=="ClassifyMechanicsReload,Observe,return,Cleanup,return,SuspendArea,return",
+                "product: the unload handler observes a reload that detaches nothing, cleans up a refused one, and leaves every other unload to the area transfer; steps="+string.Join(",",unloadSteps.ToArray()));
+            var persistenceType=candidate.GetType("KingmakerMountedCombat.Integration.MountedPersistenceService",true);
+            var reloadEntry=RouteCalls(read,persistenceType.GetMethod("ObserveMechanicsReload",productFlags));
+            Check(RouteIndex(reloadEntry,m=>m.Name=="Decide" && m.DeclaringType.Name=="MountedMechanicsReloadPolicy")>=0 &&
+                RouteIndex(reloadEntry,m=>m.Name=="ReleaseAtWorldBoundary")>=0 &&
+                RouteIndex(reloadEntry,m=>m.Name=="SuspendPairs" || m.Name=="GuardWorldBoundary" || m.Name=="GuardBoundary" || m.Name=="Dismount" || m.Name=="Cancel")<0,
+                "product: a reload is decided by MountedMechanicsReloadPolicy, releases the UI scene's presentation and detaches or cancels nothing");
+            var modeRepeatIl=RouteCalls(read,lifecycleType.GetMethod("CompleteNativeModeObservation",productFlags));
+            var modeGuard=RouteIndex(modeRepeatIl,m=>m.Name=="get_MechanicsReloadReannouncesMode");
+            Check(modeGuard>=0 && RouteIndex(modeRepeatIl,m=>m.Name=="VisitCombatOwners")>modeGuard &&
+                RouteIndex(modeRepeatIl,m=>m.Name=="ClearPendingRangedTravel")>modeGuard &&
+                RouteIndex(RouteCalls(read,lifecycleType.GetMethod("OnAreaDidLoad",productFlags)),m=>m.Name=="ObserveAreaDidLoad")>=0 &&
+                RouteIndex(RouteCalls(read,persistenceType.GetMethod("Update",productFlags)),m=>m.Name=="ObserveMechanicsReloadLoader")>=0,
+                "product: the mode a reload repeats is told apart before anything of the pair is cancelled, and that scope closes");
+            var reloadPatches=candidate.GetType("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods",true);
+            Check(RouteIndex(RouteCalls(read,reloadPatches.GetMethod("MechanicsReloadPrefix",productFlags)),m=>m.Name=="BeginMechanicsReload")>=0 &&
+                RouteIndex(RouteCalls(read,reloadPatches.GetMethod("MechanicsReloadPostfix",productFlags)),m=>m.Name=="EndMechanicsReload")>=0 &&
+                reloadPatches.GetMethod("MechanicsReloadPrefix",productFlags).ReturnType==typeof(void),
+                "product: the reload patch only opens and closes its scope; native ReloadAreaMechanic always runs");
             // Save/load and entrance repair (2026-11-12).
             var loadGame=native.ManifestModule.ResolveMethod(0x06000CE0);
             var loadGameCalls=RouteCalls(read,loadGame);

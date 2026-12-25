@@ -69,6 +69,9 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **[Release 0.2.28](RELEASE-NOTES-0.2.28.md)** corrects riders being dismounted by every walk through the First World's fog, up to
+  and including 0.2.27 ([cause and checklist](FIRST-WORLD-MECHANICS-RELOAD.md)). Released by owner order; not run in the game. In older
+  releases, mount again after each pass.
 - **[Release 0.2.27](RELEASE-NOTES-0.2.27.md)** corrects the rider's missing full attack (next entry), lets Mounted Charge open a
   turn-based fight, and keeps the mount's attack when the rider makes an attack of opportunity at the end of a charge
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game.

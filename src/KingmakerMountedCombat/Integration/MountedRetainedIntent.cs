@@ -61,6 +61,44 @@ namespace KingmakerMountedCombat.Integration
             return !failed;
         }
 
+        private readonly MountedMechanicsReloadScope mechanicsReload = new MountedMechanicsReloadScope();
+        internal int MechanicsReloadKeptCount { get; private set; }
+        internal bool MechanicsReloadReannouncesMode => mechanicsReload.ReannouncesMode(UnityEngine.Time.frameCount);
+
+        // Prefix and postfix of the exact native Game.ReloadAreaMechanic (06000CD4).
+        internal void BeginMechanicsReload() => mechanicsReload.Enter(UnityEngine.Time.frameCount);
+        internal void EndMechanicsReload() => mechanicsReload.Exit();
+        internal void ObserveAreaDidLoad() => mechanicsReload.ObserveAreaDidLoad(UnityEngine.Time.frameCount);
+
+        private void ObserveMechanicsReloadLoader()
+        {
+            if (LoadingProcess.Instance != null && !LoadingProcess.Instance.IsLoadingInProcess) mechanicsReload.ObserveLoaderIdle();
+        }
+
+        // First World fog repair: ISceneHandler.OnAreaBeginUnloading, raised synchronously by native ReloadAreaMechanic. The
+        // party stays where it is with its own views, so a mounted pair stays attached. One line per reload.
+        internal MountedMechanicsReloadDisposition ObserveMechanicsReload()
+        {
+            if (!mechanicsReload.IsLive(UnityEngine.Time.frameCount)) return MountedMechanicsReloadDisposition.NotReload;
+            var world = Game.Instance?.Player;
+            var mounted = WorldRelationships.Where(r => r.State == RelationshipState.Mounted && r.Rider != null && r.Mount != null).ToArray();
+            var disposition = MountedMechanicsReloadPolicy.Decide(true, areaTransfer != null && !areaTransfer.Lifecycle.ResumeAttempted,
+                mounted.Length, Enabled && world != null,
+                world != null && world.IsInCombat || mounted.Any(r => r.Rider.IsInCombat || r.Mount.IsInCombat));
+            if (disposition == MountedMechanicsReloadDisposition.KeepAttached)
+            {
+                mechanicsReload.ObserveKeptAttached();
+                MechanicsReloadKeptCount++;
+                // Native unloads and reloads the UI scene that holds the pair's portrait presentation; the new portraits draw it again.
+                relationship?.World?.Presentation?.ReleaseAtWorldBoundary("area-mechanics-reload");
+            }
+            TraceBoundary("Mounted area mechanics reload " + mechanicsReload.Sequence + ": outcome=" + disposition + "; pairs=" +
+                (mounted.Length == 0 ? "none" : string.Join(", ", mounted.Select(r => r.Rider.UniqueId + "/" + r.Mount.UniqueId).ToArray())) +
+                "; area=" + (Game.Instance?.CurrentlyLoadedArea?.AssetGuidThreadSafe ?? "none") +
+                "; retained=" + RetainedIntentPairCount + "; " + BoundaryStateDetail() + ".");
+            return disposition;
+        }
+
         // The world-wide owned boundaries no suspension may cross. An area arrival that already restored (an arrival
         // cutscene follows OnAreaLoaded) no longer owns the pairs.
         private string SuspensionRefusal(string purpose)

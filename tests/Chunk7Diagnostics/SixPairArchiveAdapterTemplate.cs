@@ -189,6 +189,8 @@ namespace KingmakerMountedCombat.Integration
         private void Report(string message, bool routine = false) { Reports.Add(message); }
         // Later Update steps (scene placement attribution, retained remount) are outside this fixture's archive loop.
         private void ObserveScenePlacements() { } private void TryRestoreRetainedIntent() { }
+        // First World fog repair: the reload scope lives in a part this fixture does not compile. A case sets the answer.
+        internal bool MechanicsReloadReannouncesMode; private void ObserveMechanicsReloadLoader() { }
         private SavedNativeActor CaptureActor(UnitEntityData actor) => actor.Native;
         private SavedCombatData CaptureCombat(bool archive) => new SavedCombatData {
             Actors = Game.Instance.State.Units.Select(a => new SavedCombatActor { Native = a.Native, InCombat = true,
@@ -309,6 +311,12 @@ internal static class Program
         Verify("leaving and rejoining combat before attachment clears both travel rows", 0, 0, ExitAndRejoin);
         Verify("switching to turn-based and back before attachment clears both travel rows", 0, 0,
             (game, events) => { events.ModeChanged(true); events.ModeChanged(false); });
+        Verify("the turn-based setting native repeats around an area mechanics reload preserves both travel rows", 4, 2, (game, events) =>
+        {
+            PatchBridge.Persistence.MechanicsReloadReannouncesMode = true;
+            events.ModeChanged(false); events.ModeChanged(true);
+            PatchBridge.Persistence.MechanicsReloadReannouncesMode = false;
+        });
         Verify("disabling before combat restoration prevents replay after re-enabling", 0, 0,
             (game, events) => { PatchBridge.Persistence.Enabled = false; PatchBridge.Persistence.Enabled = true; }, combatRestored: false);
     }
