@@ -271,7 +271,12 @@ class Controller
     bool LastChargeCompensationComplete, LastChargeCompensationCommandResident, LastChargeCompensationLeaseRestored, LastChargeCompensationActiveCommandCleared;
     public string LastFeedback; string LastChargeCompensation, LastChargeCompensationUnmet;
     object LastDrainedChargeOwnership;
-    MountedPairAttackCommand activeCommand, finishedCommandPendingSweep;
+    // Which orders wait is the engine-bound classification; when one does is the production decision.
+    bool playersOrder; readonly List<UnitCommand> held = new List<UnitCommand>();
+    bool WaitsForCharge(UnitCommands container, UnitCommand command, MountedChargeRequestRoute route, bool attackWaiting) =>
+        MountedChargeRequestPolicy.WaitsForCharge(route, playersOrder ? MountedChargeOrderKind.Order : MountedChargeOrderKind.Passing, true, attackWaiting);
+    void HoldForCharge(UnitCommands container, UnitCommand command, bool mountContainer) { held.Add(command); }
+    MountedPairAttackCommand activeCommand, finishedCommandPendingSweep, chargeMountStrike;
     public readonly List<string> Logs = new List<string>();
     void TryLog(Func<string> message) { Logs.Add(message()); }
     static string DescribeOpening(ChargeOwner owner) => "facts";
@@ -447,7 +452,19 @@ class Controller
         }
         Check((which == "idle" ? admitted && OwnedChargeShell == shell : clean) &&
             (!which.Contains("older") || prior.IsStarted), "queue " + which + " first=" + first + " predecessor=" + prior.IsStarted);
-        if (which == "idle") Check(AdmitChargeCommand(commands, new UnitCommand()), "replacement before commitment");
+        if (which == "idle")
+        {
+            playersOrder = true;
+            Check(AdmitChargeCommand(commands, new UnitCommand()) && held.Count == 0, "replacement before commitment");
+            var order = new UnitCommand();
+            shell.IsActed = true;
+            Check(!AdmitChargeCommand(commands, order) && held.Single() == order && HasChargeOwnership && !shell.IsFinished, "an order after commitment waits and leaves the charge");
+            chargeOwner.Opening = chargeOwner.Opening ?? new MountedChargeOpening(this, shell);
+            chargeOwner.WaitStarted = 0;
+            AdmitChargeCommand(commands, new UnitCommand());
+            Check(held.Count == 1, "an opener that still waits for its initiative holds no order");
+            chargeOwner.WaitStarted = null; shell.IsActed = false; playersOrder = false;
+        }
         Check(TryDrainChargeOwnership("stop") && !HasChargeOwnership && !shell.IsActed, "unstarted retirement");
     }
     void DeliveryCase(string which)

@@ -208,7 +208,7 @@ $members=[ordered]@{
  'CONTROLLER_FOREIGN_QUEUED'=(Extract $controller 'private static int CountForeignQueued(UnitEntityData unit, bool reactionMayWait)')
  'CONTROLLER_PLAYER_OPERATION'=((Extract $controller 'private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool reactionsMayWait = false)').Replace('HasRiderPlayerOperation(','ReadPlayerOperation('))
  'CONTROLLER_CHARGE_SLOT'=($followThrough.Substring($followThrough.IndexOf('        private string lastStockChargeSlot, lastMountedChargeSlot;')) -replace '\r?\n    }\r?\n}\s*$','')
- 'CONTROLLER_CHARGE_FOLLOW_THROUGH'=((ExtractRegion $followThrough '        private long orderSequence;' '        private string lastRejectedChargeClick;') -replace '\bChargeOwner\b','HarnessChargeOwner' -replace '\bCultureInfo\b','System.Globalization.CultureInfo')
+ 'CONTROLLER_CHARGE_FOLLOW_THROUGH'=((ExtractRegion $followThrough '        private long orderSequence;' '        private string lastRejectedChargeClick;') -creplace '\bChargeOwner\b','HarnessChargeOwner' -replace '\bCultureInfo\b','System.Globalization.CultureInfo')
  'CONTROLLER_COMMIT_PROVISIONAL'=(Extract $controller 'private bool CommitAcceptedProvisional(')
  'PAIR_ELIGIBLE'=(Extract $lifecycle 'internal bool NativeActorEligibleForCommand(UnitEntityData actor, UnitCommand command)')
  'ADAPTER_PHYSICAL_SPEED'=(Extract $adapter 'internal static float PhysicalSpeedOf(UnitEntityData actor)')

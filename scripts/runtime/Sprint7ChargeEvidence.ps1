@@ -49,6 +49,10 @@ function Assert-KmcSprint7Cancelled($Terminal,$Before,[string]$What){
  if([string]$Terminal.result -cne 'Interrupt' -or [int]$Terminal.rules -gt 0 -and $Terminal.lease.buffHandedToNative -eq $true){ throw ('Sprint 7 '+$What+': an interrupted charge kept delivering') }
  if($Terminal.lease.buffHandedToNative -ne $false -or $Terminal.lease.buffOutstanding -ne $false -or $Terminal.state.buff -ne $false -or [double]$Terminal.state.riderAc -ne [double]$Before.riderAc){ throw ('Sprint 7 '+$What+': the undelivered charge left its effect') }
 }
+function Assert-KmcSprint7RanOn($Terminal,[string]$What){
+ Assert-KmcSprint7Lease $Terminal $What
+ if([string]$Terminal.result -cne 'Success' -or [int]$Terminal.rules -lt 1 -or $Terminal.lease.buffHandedToNative -ne $true){ throw ('Sprint 7 '+$What+': the running charge did not deliver') }
+}
 function Assert-KmcSprint7ChargeEvidence {
  param([Parameter(Mandatory=$true)]$Request,[Parameter(Mandatory=$true)]$Artifact,[AllowNull()][string]$Status,[string]$EvidenceRoot)
  if($Request.scenario -cnotin @('sprint7-charge-rt','sprint7-charge-tb','sprint7-charge-tb-mount-first','sprint7-charge-pounce-rt','sprint7-charge-queue-rt','sprint7-charge-reforce-tb') -or $Artifact.schemaVersion -ne 51){ throw 'Sprint 7 scenario/schema mismatch' }
@@ -74,8 +78,13 @@ function Assert-KmcSprint7ChargeEvidence {
   if([string]$q.followTerminal.result -cne 'Success' -or [int]$q.followTerminal.rules -lt 1 -or $q.followTerminal.lease.buffHandedToNative -ne $true){ throw 'Sprint 7 the follow-up cost the charge its delivery' }
   if($q.followUpRan.promoted -ne $true -or $q.followUpRan.inQueue -ne $false){ throw 'Sprint 7 the follow-up did not become active after the charge' }
   Assert-KmcSprint7Admitted $q.steps.replaceCharge 'charge with a replacement'
-  Assert-KmcSprint7Cancelled $q.replaceTerminal $q.steps.replaceCharge.before 'replaced charge'
-  if([double]$q.replaceTerminal.state.riderStandard -le 0 -or [int]$q.replaceTerminal.rules -ne 0){ throw 'Sprint 7 the replacement refunded or delivered' }
+  # From 2026-12-25 an order given during the run waits behind it, as on foot. Evidence without the mark is from a build whose order replaced the charge.
+  if($null -ne $q.PSObject.Properties['orderWaits']){ Assert-KmcSprint7RanOn $q.replaceTerminal 'charge with a waiting order' }
+  else {
+   Assert-KmcSprint7Cancelled $q.replaceTerminal $q.steps.replaceCharge.before 'replaced charge'
+   if([int]$q.replaceTerminal.rules -ne 0){ throw 'Sprint 7 the replacement delivered' }
+  }
+  if([double]$q.replaceTerminal.state.riderStandard -le 0){ throw 'Sprint 7 the later order refunded the charge' }
   if([double]$q.successorMetres -lt 1.0){ throw 'Sprint 7 cleanup stopped the order that replaced the charge' }
   $l=$rows['S7-lane'].evidence
   Assert-KmcSprint7Lease $l.validTerminal 'charge with a moved target'
@@ -131,7 +140,7 @@ function Assert-KmcSprint7ChargeEvidence {
   if(([int]$rules[0].bonus-[int]$ordinary.bonus) -ne 2){ throw ('Sprint 7 the charge bonus is not +2 against the ordinary attack: '+$rules[0].bonus+' versus '+$ordinary.bonus) }
   $c=$rows['S7-rt-cancel'].evidence; $s=$c.steps
   Assert-KmcSprint7Admitted $s.stopCharge 'Stop control'
-  Assert-KmcSprint7Cancelled $c.stopTerminal $s.stopCharge.before 'Stop control'
+  if($null -ne $c.PSObject.Properties['stopLeavesCharge']){ Assert-KmcSprint7RanOn $c.stopTerminal 'charge after Stop' } else { Assert-KmcSprint7Cancelled $c.stopTerminal $s.stopCharge.before 'Stop control' }
   if([double]$c.stopTerminal.state.riderStandard -le 0){ throw 'Sprint 7 Stop refunded the committed action' }
   Assert-KmcSprint7Admitted $s.deathCharge 'target-loss control'
   # The native life controller settles the flags after the rule; the command's own terminal names the loss.

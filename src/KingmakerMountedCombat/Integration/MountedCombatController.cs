@@ -115,7 +115,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool MountMovementOpportunityRecently => mountMovementOpportunityFrame >= 0 && Time.frameCount - mountMovementOpportunityFrame <= 2;
 
-        internal bool HasRetainedPairCommands => HasChargeOwnership || activeCommand != null ||
+        internal bool HasRetainedPairCommands => HasChargeOwnership || activeCommand != null || chargeMountStrike != null || pendingChargePush != null ||
             finishedCommandPendingSweep != null || activeDoorInteraction != null || pendingDoorSettlement != null || activeRiderTurnGroundMove != null ||
             riderTurnGroundMoveAdmissionPending || HasStockAttackIntent || HasLiveCarriedApproach || HasOutstandingCleanup;
 
@@ -211,9 +211,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool OwnsExactUnifiedMountCommand(UnitCommand command)
         {
-            return command != null && ReferenceEquals(activeCommand, command) &&
+            return command != null && (ReferenceEquals(chargeMountStrike, command) || ReferenceEquals(activeCommand, command) &&
                 activeCommand.Action == MountedCombatActionKind.MountPrimaryNatural &&
-                activeCommand.ActionActor == relationship.Mount;
+                activeCommand.ActionActor == relationship.Mount);
         }
 
         internal bool OwnsExactPairedNativeCommand(UnitCommand command)
@@ -354,7 +354,8 @@ namespace KingmakerMountedCombat.Integration
             out MountedPairAttackCommand command,
             out UnitEntityData horse)
         {
-            command = activeCommand;
+            // A newer command of the mount can begin while a landed strike beside the rider's still ends.
+            command = chargeMountStrike != null && !ReferenceEquals(activeCommand?.ChildAttack?.PlannedAttack, attack) ? chargeMountStrike : activeCommand;
             horse = relationship.Mount;
             return !disposed && relationship.State == RelationshipState.Mounted &&
                 command != null && !command.IsFinished &&
@@ -1070,7 +1071,9 @@ namespace KingmakerMountedCombat.Integration
             }
 
             ObserveEngagementProgress();
+            SettleChargePush();
             HandOverDrainedCharge();
+            GiveHeldOrder();
             TryDriveStockAttackIntent();
             SettleChargeRecord();
             SettleObservedInteractions();
@@ -2786,9 +2789,11 @@ namespace KingmakerMountedCombat.Integration
             {
                 return;
             }
+            EndChargeMountStrike(reason, ordinaryRetarget);
             if (chargeOwner != null && !TryDrainChargeOwnership(reason))
                 throw new InvalidOperationException("Mounted charge cleanup remains owned: " + ChargeCleanupStatus);
             AbandonDrainedCharge(reason);
+            ForgetHeldOrder(reason);
             // PR #70 R1-F6 (rounds 6-9): a pending provisional order ends refused with its exact command and carrier (a commit never runs
             // CancelCore since round 9).
             RetireFirstTickProposal("cancelled: " + reason);
@@ -2908,7 +2913,8 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
 
-            var exactRiderSelected = UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selection, principal);
+            // An attack that waited for a charge was ordered with the rider selected; the player may have selected somebody else since.
+            var exactRiderSelected = givingHeldOrder || UnifiedMountedStockAttackPolicy.ContainsExactPrincipal(selection, principal);
             var target = stockAttack.Target;
             var playerCommand = observedStockRequest.IsPlayerCommand(command);
             var exactObservedRequest = playerCommand && UnifiedMountedStockAttackPolicy.IsExactObservedPlayerRequest(
@@ -4052,7 +4058,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 ExactPair = relationship.State == RelationshipState.Mounted && rider != null && mount != null,
                 TargetValid = targetValid,
-                PairCommandActive = HasActiveCommand,
+                PairCommandActive = HasActiveCommand || chargeMountStrike != null && !chargeMountStrike.IsFinished,
                 TurnBased = turnBased,
                 RiderEligible = riderEligible,
                 MountEligible = mountEligible,
@@ -4873,6 +4879,7 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
             Cancel("controller disposal");
+            pendingChargePush = null;
             entranceCarrier.Clear();
             if (ChargeAdmissionFenced) throw new InvalidOperationException("Controller teardown retained a native boundary or serialization fence.");
             // R12-F4 (round 13): owned cleanup (including work the cancellation created) is settled or keeps this controller alive.
@@ -5002,6 +5009,8 @@ namespace KingmakerMountedCombat.Integration
             // cursor) while it ends the pair's own work; every other cleanup keeps the hard cancellation.
             if (trigger == CleanupTrigger.ModDisabled) CancelCore("relationship cleanup " + trigger, false, true);
             else Cancel("relationship cleanup " + trigger);
+            // It needs the mounted pair. Left waiting it would hold the detached owner, and a load would be refused.
+            pendingChargePush = null;
         }
 
         // alpha.8 playtest (section 5): the order handoff past a fallen target (MountedOrderHandoffPolicy).

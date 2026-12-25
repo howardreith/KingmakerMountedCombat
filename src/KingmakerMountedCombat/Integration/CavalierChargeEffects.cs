@@ -31,7 +31,8 @@ namespace KingmakerMountedCombat.Integration
                     ReferenceEquals(owner.Rider, relationship.Rider) && ReferenceEquals(owner.Mount, relationship.Mount) &&
                     ReferenceEquals(owner.Target, owner.Shell.Target?.Unit) && IsCurrentChargePair(owner) &&
                     owner.Generation == relationship.MountedPairGeneration &&
-                    owner.AdmittedTurnBased == TurnBased.Controllers.CombatController.IsInTurnBasedCombat());
+                    owner.AdmittedTurnBased == TurnBased.Controllers.CombatController.IsInTurnBasedCombat(),
+                push => AfterMountStrike(owner, push));
         }
     }
 
@@ -54,6 +55,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly UnitEntityData rider, mount;
         private readonly long generation;
         private readonly Func<bool> live;
+        private readonly Func<Action, bool> afterMountStrike;
         private readonly Fact source;
         private Buff root;
         // No reference from a handed-off buff back to a command, controller or old relationship.
@@ -63,7 +65,7 @@ namespace KingmakerMountedCombat.Integration
         [ThreadStatic] internal static CavalierChargeEffects Delivering;
 
         internal CavalierChargeEffects(MountedPairAttackCommand order, UnitEntityData rider, UnitEntityData mount,
-            UnitEntityData target, long generation, Fact source, Func<bool> live)
+            UnitEntityData target, long generation, Fact source, Func<bool> live, Func<Action, bool> afterMountStrike)
         {
             command = order;
             this.rider = rider;
@@ -71,6 +73,7 @@ namespace KingmakerMountedCombat.Integration
             this.generation = generation;
             this.source = source;
             this.live = live;
+            this.afterMountStrike = afterMountStrike;
             strike = new CavalierStrike(rider, mount, target, order, generation);
         }
 
@@ -240,14 +243,22 @@ namespace KingmakerMountedCombat.Integration
             if (attack?.AttackRoll == null || !attack.AttackRoll.IsHit) return;
             try
             {
-                if (Standing(attack.Target)) CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
+                if (Standing(attack.Target) && !(CavalierMightyCharge.Preference(rider) == CavalierManeuver.BullRush && afterMountStrike(() => Push(attack))))
+                    CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
                 if (Standing(attack.Target)) CavalierCapstoneCharge.ResolveCritical(rider, Qualifying(attack, rider), attack.Target);
             }
             catch (Exception error) { CavalierChallengeService.Report("The charge strike's follow-up failed for " + rider.UniqueId + ": " + error); }
         }
 
-        private bool Standing(UnitEntityData target) =>
-            live() && StaysConscious(rider) && StaysConscious(mount) && target != null && target.IsInGame && !target.Destroyed && !target.ShouldBeDestroyed &&
+        // The charge's own command has ended by now, so only the pair and the target are asked again.
+        private void Push(RuleAttackWithWeapon attack)
+        {
+            if (Able(attack.Target)) CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
+        }
+
+        private bool Standing(UnitEntityData target) => live() && Able(target);
+
+        private bool Able(UnitEntityData target) => StaysConscious(rider) && StaysConscious(mount) && target != null && target.IsInGame && !target.Destroyed && !target.ShouldBeDestroyed &&
             StaysConscious(target) && rider.IsEnemy(target);
 
         // The components of every active fact of a unit, whatever gave it: a feature, a buff or an item's enchantment.

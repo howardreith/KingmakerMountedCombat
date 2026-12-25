@@ -746,7 +746,9 @@ namespace Kingmaker.UnitLogic.Commands.Base
         public virtual void Init(UnitEntityData executor) { Executor = executor; }
         public virtual bool CanMoveAfterStart => false;
         public virtual bool MarkManualTarget => false;
-        public virtual bool IsIgnoreCooldown => false;
+        private TimeSpan cooldownExemptUntil = TimeSpan.MinValue;
+        public void IgnoreCooldown(TimeSpan? beforeTime = null) { cooldownExemptUntil = beforeTime ?? TimeSpan.MaxValue; }
+        public virtual bool IsIgnoreCooldown => cooldownExemptUntil >= Kingmaker.Game.Instance.TimeController.GameTime;
         public AiActionFacade AiAction;
         // Native UnitCommand.IsMoveUnit (set by TickApproaching while the command approaches).
         public bool IsMoveUnit;
@@ -981,6 +983,15 @@ namespace Kingmaker.UnitLogic.Commands
         public UnitCommand[] Raw => raw;
         public bool Empty => raw.All(command => command == null) && Queue.Count == 0;
         public UnitCommand Standard => raw[(int)UnitCommand.CommandType.Standard];
+        public void InterruptAll(Func<UnitCommand, bool> which)
+        {
+            foreach (var command in raw.Concat(Queue).Where(command => command != null && which(command)).ToList())
+            {
+                command.Interrupt();
+                Queue.Remove(command);
+                if (raw[(int)command.Type] == command) raw[(int)command.Type] = null;
+            }
+        }
         public UnitCommand GetCommand(UnitCommand.CommandType type) => raw[(int)type];
         public bool Contains(UnitCommand command) => command != null && raw[(int)command.Type] == command;
         // The pair's native seams (InternalRunPrefix for a promotion, the Run postfix, AddToQueueInternal's postfix).
@@ -2005,6 +2016,7 @@ namespace KingmakerMountedCombat.Integration
         internal MountedCombatActionKind Action => action;
         internal UnitEntityData ActionActor => actionActor;
         internal CavalierChargeEffects Strike;
+        internal Action ChargeStrikeStarted;
         /* ON_ACTION */
         // PR-6 integration: the spliced OnAction and ReportTerminalOnce call PR-5's (MMR-07) Horse Bite observation. In production it is
         // read-only and total: ObserveHorseStrike returns unless the command is the exact KMC Horse's and never throws, and
@@ -2370,9 +2382,33 @@ namespace Harness
             ObserveChargeStrike(charge, false, cause);
             FinishDrainedCharge(owner, trigger);
         }
+        // The charge as its admission leaves it, up to the start of the rider's strike; EndBegunCharge is its drain.
+        internal void BeginCharge(MountedPairAttackCommand charge, UnitEntityData target)
+        {
+            activeCommand = charge;
+            chargeOwner = new HarnessChargeOwner { Command = charge, Rider = relationship.Rider, Mount = relationship.Mount, Target = target,
+                Generation = relationship.MountedPairGeneration, AdmittedTurnBased = TurnBased.Controllers.CombatController.IsInTurnBasedCombat() };
+            BeginChargeRecord(charge, chargeOwner.Rider, chargeOwner.Mount, target);
+            var owner = chargeOwner;
+            charge.ChargeStrikeStarted = () => StrikeWithRider(owner);
+        }
+        internal void EndBegunCharge(string trigger)
+        {
+            var owner = chargeOwner;
+            ObserveChargeStrike(owner.Command, false, MountedAttackEndCause.Unrecorded);
+            chargeOwner = null; activeCommand = null;
+            FinishDrainedCharge(owner, trigger);
+        }
+        internal MountedPairAttackCommand JointStrike => chargeMountStrike;
+        // What the bull rush itself then does has its own probe (CavalierChargeProbe).
+        internal bool HoldPush(Action push) => AfterMountStrike(chargeOwner, push);
+        internal bool PushWaiting => pendingChargePush != null;
+        private bool IsCurrentChargePair(HarnessChargeOwner owner) => ReferenceEquals(owner.Rider, relationship.Rider) && ReferenceEquals(owner.Mount, relationship.Mount);
         internal bool HandOverPending => drainedCharge != null;
         // The charge steps of the production Update, in its order.
-        internal void UpdateWithCharge() { HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
+        // An order that waits for the charge is engine-bound; no case here gives one.
+        private bool HasHeldChargeOrder => false; private readonly bool givingHeldOrder = false; private void ForgetHeldOrder(string reason) { }
+        internal void UpdateWithCharge() { SettleChargePush(); HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
         internal string LoggedOrder => DescribeOrder(true, null);
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;
         internal string LastGroundMoveResult { get; private set; }
@@ -2711,7 +2747,7 @@ namespace Harness
                 if (!command.IsStarted)
                 {
                     if (PatchMethods.MountedAttackApproachPrefix(command)) { command.IsMoveUnit = true; NativeApproach(world, command); }
-                    if (!command.IsFinished && world.Ready[command.Executor] && command.Result == UnitCommand.ResultType.None && command.IsUnitEnoughClose)
+                    if (!command.IsFinished && (world.Ready[command.Executor] || command.IsIgnoreCooldown) && command.Result == UnitCommand.ResultType.None && command.IsUnitEnoughClose)
                         command.Start();
                 }
                 else command.Tick();
@@ -6454,6 +6490,121 @@ namespace Harness
             }
         }
 
+        // Both strike at the end of the charge: the mount's own command starts with the rider's strike, ignores only its initiative, pays its own
+        // Standard when it lands, and is the mount's one attack. Where it cannot begin or loses its target, the attack after the charge remains.
+        private static void ChargeStrikesTogether()
+        {
+            foreach (var turnBased in new[] { true, false })
+            foreach (var kase in new[] { "both ready", "horse waits for initiative", "horse spent", "horse busy", "rider's blow fells the target, B in reach", "rider's blow fells the target, nobody in reach",
+                "Stop during the windup", "horse cannot begin", "horse still striking when the rider is done", "save during the windup" })
+            {
+                if (turnBased && (kase == "horse waits for initiative" || kase == "horse cannot begin")) continue;
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, turnBased);
+                world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
+                world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+                var b = kase.EndsWith("B in reach") ? HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f)) : null;
+                var controller = Controller7(world, turnBased);
+                if (turnBased) Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Acting;
+                var wrappers = RecordHorseWrappers(world);
+                var charge = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                controller.BeginCharge(charge, world.Target);
+                if (kase == "horse waits for initiative") { world.Horse.CombatState.CanActInCombat = false; world.Ready[world.Horse] = false; }
+                if (kase == "horse spent") world.Horse.HasStandard = false;
+                if (kase == "horse cannot begin") world.Ready[world.Horse] = false;
+                UnitCommand busy = null;
+                if (kase == "horse busy") { busy = new UnitAttack(world.Target); busy.Init(world.Horse); world.Horse.Commands.Run(busy); }
+                var beforeStart = wrappers.Count;
+                NativeTick(world, world.Rider);
+                var strike = controller.JointStrike;
+                var issued = beforeStart == 0 && charge.IsStarted && wrappers.Count == (strike == null ? 0 : 1) && (strike == null || ReferenceEquals(wrappers[0], strike));
+                NativeTick(world, world.Horse);
+                var beside = strike != null && strike.IsStarted && !strike.IsActed && !charge.IsActed;
+                // The initiative exemption is over before the strike can land, so native charges the mount's own Standard for it.
+                var paid = strike == null || !strike.IsStarted || !strike.IsIgnoreCooldown;
+                if (kase == "Stop during the windup") controller.FullCancel("Stop", false);
+                charge.ActEventDue = true; NativeTick(world, world.Rider);
+                if (!charge.IsFinished) charge.FinishSuccess();
+                world.Rider.HasStandard = false;
+                if (kase.StartsWith("rider's blow")) Fall(world.Target);
+                controller.EndBegunCharge(kase == "Stop during the windup" ? "Stop" : kase == "save during the windup" ? "deferred save" : MountedChargeFollowThroughPolicy.OrdinaryUpdate);
+                var held = true;
+                if (kase == "horse still striking when the rider is done")
+                    for (var tick = 0; tick < 3; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Horse); held &= controller.HandOverPending && !controller.HasStockAttackIntent && wrappers.Count == 1; }
+                Action<int> drive = ticks =>
+                {
+                    for (var tick = 0; tick < ticks; tick++)
+                    {
+                        controller.UpdateWithCharge();
+                        var horse = world.Horse.Commands.Standard as MountedPairAttackCommand;
+                        if (horse != null && horse.IsStarted && !horse.IsActed) horse.ActEventDue = true;
+                        NativeTick(world, world.Horse);
+                        if (UnitAttack.Acts(world.Horse) != 0) world.Horse.HasStandard = false;
+                    }
+                    controller.UpdateWithCharge();
+                };
+                drive(6);
+                if (busy != null) { busy.Interrupt(); world.Horse.Commands.RemoveFinishedAndUpdateQueue(); drive(6); }
+                if (kase == "horse cannot begin" || kase == "horse spent" && !turnBased) { world.Horse.HasStandard = true; world.Ready[world.Horse] = true; drive(6); }
+                var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
+                // Once more everything is ready: nothing of the charge is left to strike again.
+                world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Horse] = true;
+                for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                var together = kase == "both ready" || kase == "horse waits for initiative" || kase == "horse still striking when the rider is done" || kase == "save during the windup";
+                var begun = together || kase.StartsWith("rider's blow") || kase == "Stop during the windup";
+                var strikes = kase == "Stop during the windup" || kase.EndsWith("nobody in reach") || turnBased && (kase == "horse spent") ? 0 : 1;
+                var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
+                Check(issued && beside == begun && paid && held && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && struck.TrueForAll(t => t == (b ?? world.Target)) &&
+                    controller.JointStrike == null && !controller.HandOverPending && !controller.HasStockAttackIntent && summaries.Count == 1 &&
+                    summaries[0].Contains("together=" + together + ";") && summaries[0].Contains(strikes == 1 ? "mountStrike=issued(hit)" : "mountStrike=skipped"),
+                    "charge strikes together " + (turnBased ? "TB " : "RT ") + kase + ": issued " + issued + ", beside " + beside + ", paid " + paid + ", held " + held + ", strikes " + struck.Count +
+                    ", horse acts " + UnitAttack.Acts(world.Horse) + ", intent " + controller.HasStockAttackIntent + "; " + string.Join(" | ", summaries));
+            }
+        }
+
+        // The order in which the two blows land is native's: either may be first, and a new order or a dismount may come between them.
+        // An actor that falls goes the way of the dismount: MountedLifecycleSubscriber cleans the pair up, which cancels the strike.
+        private static void ChargeStrikesInterrupted()
+        {
+            foreach (var turnBased in new[] { true, false })
+            foreach (var kase in new[] { "mount's blow fells the target first", "newer order in the windup", "newer order after the mount's blow", "dismount in the windup" })
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, turnBased);
+                world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
+                world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
+                var controller = Controller7(world, turnBased);
+                if (turnBased) Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn.Status = TurnBased.Controllers.TurnController.TurnStatus.Acting;
+                var wrappers = RecordHorseWrappers(world);
+                var charge = Wrapper(world, controller, MountedCombatActionKind.RiderMelee);
+                controller.BeginCharge(charge, world.Target);
+                NativeTick(world, world.Rider); NativeTick(world, world.Horse);
+                var strike = controller.JointStrike;
+                var beside = strike != null && strike.IsStarted && !strike.IsActed;
+                // The rider's bull rush waits beside the mount's windup, once and only while the pair is mounted.
+                var pushes = 0; var struckAtPush = -1;
+                var held = controller.HoldPush(() => { pushes++; struckAtPush = UnitAttack.Acts(world.Horse); });
+                controller.UpdateWithCharge(); held &= pushes == 0 && controller.PushWaiting;
+                if (beside && (kase == "mount's blow fells the target first" || kase == "newer order after the mount's blow")) { strike.ActEventDue = true; NativeTick(world, world.Horse); world.Horse.HasStandard = false; }
+                var trigger = MountedChargeFollowThroughPolicy.OverNewRequest;
+                if (kase == "mount's blow fells the target first") { Fall(world.Target); trigger = MountedChargeFollowThroughPolicy.OrdinaryUpdate; }
+                else if (kase == "dismount in the windup") { controller.HandleDismountingForHarness(CleanupTrigger.Manual); trigger = "Dismount"; held &= !controller.PushWaiting && !controller.HasRetainedPairCommands; }
+                else controller.FullCancel(trigger, true);
+                for (var tick = 0; tick < 4 && !charge.IsFinished; tick++) NativeTick(world, world.Rider);
+                if (!charge.IsFinished) charge.Interrupt();
+                controller.EndBegunCharge(trigger);
+                world.Rider.HasStandard = false;
+                for (var tick = 0; tick < 8; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Horse); }
+                world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Horse] = true;
+                for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
+                var strikes = kase == "mount's blow fells the target first" || kase == "newer order after the mount's blow" ? 1 : 0;
+                var struck = wrappers.SelectMany(wrapper => wrapper.StruckTargets).ToList();
+                var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
+                Check(beside && held && pushes == (kase == "dismount in the windup" ? 0 : 1) && (pushes == 0 || struckAtPush == strikes) && !controller.PushWaiting && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && wrappers.Count == 1 && controller.JointStrike == null &&
+                    !controller.HandOverPending && !controller.HasStockAttackIntent && summaries.Count == 1 && summaries[0].Contains("together=" + (strikes == 1) + ";"),
+                    "charge strikes interrupted " + (turnBased ? "TB " : "RT ") + kase + ": beside " + beside + ", held " + held + ", pushes " + pushes + " after " + struckAtPush + " acts, strikes " + struck.Count + ", commands " + wrappers.Count + ", live " + (controller.JointStrike != null) +
+                    ", pending " + controller.HandOverPending + ", intent " + controller.HasStockAttackIntent + "; " + string.Join(" | ", summaries));
+            }
+        }
+
         // The mount's attack after a delivered Mounted Charge: the production record, drain hand-over, drive, dispatch plan, submission,
         // wrapper, terminal settlement and summary. The rider's strike is spent; the horse has a two-attack routine and makes exactly one attack.
         private static void ChargeFollowThrough()
@@ -6559,7 +6710,7 @@ namespace Harness
                 };
                 var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
                 var summary = summaries.Count == 1 ? summaries[0] : "<" + summaries.Count + " summaries>";
-                var summaryRight = strikes ? summary.Contains("riderStrike=hit; mountStrike=issued(hit); reason=<none>;") : summary.Contains("mountStrike=skipped; reason=" + reasons[kase]);
+                var summaryRight = strikes ? summary.Contains("riderStrike=hit; mountStrike=issued(hit); together=False; reason=<none>;") : summary.Contains("mountStrike=skipped; together=False; reason=" + reasons[kase]);
                 Check(nothingInsideTheDrain && keptWaiting && ended && wrappers.Count == (strikes ? 1 : 0) && struck.Count == (strikes ? 1 : 0) && struck.TrueForAll(t => t == (b ?? world.Target)) &&
                     UnitAttack.Acts(world.Rider) == riderActs && world.Horse.Position.Equals(start) && summaryRight &&
                     // Only a mount left out of its own reach is explained on screen, once.
@@ -6592,7 +6743,7 @@ namespace Harness
                 controller.EndCharge(charge, world.Target, MountedChargeFollowThroughPolicy.OrdinaryUpdate, MountedAttackEndCause.Unrecorded);
                 controller.RiderPlayerOperation = true;
                 DriveHorse(world, controller, 1); controller.UpdateWithCharge();
-                Check(UnitAttack.Acts(world.Horse) == 0 && !controller.HasStockAttackIntent && controller.Log.Any(line => line.Contains("mountStrike=skipped; reason=a newer order;")),
+                Check(UnitAttack.Acts(world.Horse) == 0 && !controller.HasStockAttackIntent && controller.Log.Any(line => line.Contains("mountStrike=skipped; together=False; reason=a newer order;")),
                     "charge follow-through RT the rider casts instead: " + string.Join(" | ", controller.Log));
             }
         }
@@ -21365,6 +21516,8 @@ namespace Harness
             try { MountedRangedProvocation(); } catch (Exception exception) { Check(false, "mounted ranged provocation threw " + exception); }
             try { RiderRefusalWhereTheHorseCannotFollow(); } catch (Exception exception) { Check(false, "rider refusal where the horse cannot follow threw " + exception); }
             var chargeClock = Kingmaker.Game.Instance.TimeController.GameTime; var chargeTurn = Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn;
+            try { ChargeStrikesTogether(); } catch (Exception exception) { Check(false, "charge strikes together threw " + exception); }
+            try { ChargeStrikesInterrupted(); } catch (Exception exception) { Check(false, "charge strikes interrupted threw " + exception); }
             try { ChargeFollowThrough(); } catch (Exception exception) { Check(false, "charge follow-through threw " + exception); }
             Kingmaker.Game.Instance.TimeController.GameTime = chargeClock; Kingmaker.Game.Instance.TurnBasedCombatController.CurrentTurn = chargeTurn;
             try { Alpha8OrderHandoff(); } catch (Exception exception) { Check(false, "PR #75 order handoff threw " + exception); }

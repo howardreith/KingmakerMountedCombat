@@ -109,7 +109,7 @@ namespace KingmakerMountedCombat.Integration
                 { "KMC.Native.Empty", "" },
                 // The hidden delivery shell of the ordinary Charge while mounted: logs and target selection read "Charge".
                 { "KMC.Native.MountedCharge.Name", "Charge" },
-                { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line. While mounted, your mount carries the charge and you make the charge attack; this takes a full-round action." },
+                { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line as a full-round action. While mounted, your mount carries the charge, and you both attack when you reach the target. The mount's attack uses its own standard action and does not gain the charge bonus." },
                 { "KMC.Native.MountState.Name", "Mount / Dismount" },
                 { "KMC.Native.MountState.Description", "Mount your eligible companion, or dismount if you are already riding. Outside combat this is free. In combat it costs a Move action." },
                 { "KMC.Native.Mount.Description", "Select your active Horse or Mammoth. Walk into reach and mount. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order. You can queue this order while gameplay is paused; it executes after unpausing." },
@@ -1599,14 +1599,15 @@ namespace KingmakerMountedCombat.Integration
         // The fifth original KMC ability: the rider's native full-round Standard charge shell. It differs from
         // the four controls in exactly the ways the stock charge differs from an ordinary ability: a Standard
         // full-round action, an enemy target, equipped weapons required, and a component that also provides the
-        // stock minimum charge range. The range enum stays Unlimited so the native shell never asks the rider
-        // to approach; the authoritative gate is the component's CanTarget, read from the mount.
+        // stock minimum charge range. The range is the stock charge's, which is what draws its circle; MountedChargeAim reads
+        // it from the mount and keeps the native shell from ever asking the rider to approach. The authoritative gate
+        // is the component's CanTarget, read from the mount.
         private BlueprintAbility CreateMountedChargeAbility(Sprite icon)
         {
             var ability = CreateOwned<BlueprintAbility>("KMC_MountedChargeAbility");
             ability.AssetGuid = MountedChargeAbilityGuid;
             ability.Type = AbilityType.Extraordinary;
-            ability.Range = AbilityRange.Unlimited;
+            ability.Range = AbilityRange.DoubleMove;
             ability.CanTargetPoint = false;
             ability.CanTargetEnemies = true;
             ability.CanTargetFriends = false;

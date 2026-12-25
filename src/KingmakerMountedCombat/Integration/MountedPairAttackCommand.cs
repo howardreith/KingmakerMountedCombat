@@ -1173,6 +1173,7 @@ namespace KingmakerMountedCombat.Integration
                 LaneClear = phase == MountedChargeRevalidationPhase.BeforeRepath && (!readLane || MountedChargeGeometry.FootprintClear(mount, rider, attackTarget)),
                 MountCanMove = mount?.Descriptor?.State != null && mount.Descriptor.State.CanMove,
                 LandingBlocked = MountedChargeGeometry.LandingBlocked(mount, rider, attackTarget),
+                TargetInReach = MountedChargeGeometry.WithinRiderReach(mount, rider, attackTarget),
                 MountAvoidanceDisabled = MountedChargeGeometry.MountAvoidanceDisabled(mount),
                 Distance = mount == null || attackTarget == null
                     ? float.MaxValue
@@ -1602,6 +1603,9 @@ namespace KingmakerMountedCombat.Integration
                 (transaction.State == MountedCombatTransactionState.Approaching ||
                  transaction.State == MountedCombatTransactionState.Attacking);
         }
+
+        // Set by the controller for the two strikes at the end of a charge: this command's native attack has just started.
+        internal Action ChargeStrikeStarted;
 
         protected override void OnStart()
         {
@@ -2964,6 +2968,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new InvalidOperationException("Native child attack did not start exactly once.");
             }
+            try { ChargeStrikeStarted?.Invoke(); }
+            catch (Exception exception) { TryLogException("Charge strike start", exception); }
         }
 
         private void LogNativePlan()
