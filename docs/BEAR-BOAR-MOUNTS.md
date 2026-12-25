@@ -415,7 +415,8 @@ then found Mods, saves, preferences and the loader's settings equal to the state
 
 | Run | Machine, commit, mods | Verdict | What it ran |
 |---|---|---|---|
-| `small-saddles` | see [the handoff of the whole stack](#runs-after-the-review-of-a03952a5) | pending | A Halfling on the Riding Dog, the Horse and an already grown Horse |
+| 51808901861 `small-saddles` | OLD LAPTOP, `e01c6e74`, all its mods | **FAIL (plan)** | Nothing of the seat: my plan hired an Order of the Sword with a Riding Dog, which only the Order of the Paw offers. The game refused the choice before the first step |
+| `small-saddles`, corrected | the top of the stack | pending | A Halfling on the Riding Dog, the Horse and an already grown Horse |
 
 ### Where the pictures are
 

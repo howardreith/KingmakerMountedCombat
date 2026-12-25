@@ -10,7 +10,7 @@
   "actors": {
     "rider": {
       "level": 1,
-      "order": "Sword",
+      "order": "Paw",
       "mount": "RidingDog",
       "race": "halfling"
     }
