@@ -506,9 +506,11 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
 For the owner to decide:
 
 - **A dwarf sits too low on the Horse and the Mammoth** in the released mod: 33 cm lower than a human on the Horse, boots up to 27 cm
-  inside it, one leg not visible; up to 25 cm inside the Mammoth. Not touched here.
-- **OLD LAPTOP cannot run Mounted Combat tests at present.** Steam's `cloud_log.txt` rolled over; the safety check reads only that file and
-  its last "offline" line is now in `cloud_log.previous.txt`. The check is unchanged.
+  inside it, one leg not visible; up to 25 cm inside the Mammoth. Not touched in #130; corrected in the branch
+  on top of it by the owner's order of 25 December ([DWARF-SEAT.md](DWARF-SEAT.md)).
+- **OLD LAPTOP cannot run Mounted Combat tests of #130's own commits.** Steam's `cloud_log.txt` rolled over; the safety check reads only that file and
+  its last "offline" line is now in `cloud_log.previous.txt`. The check is unchanged in #130; #135
+  corrects it, and the laptop runs again on commits that hold it.
 
 Not seen in the game:
 
