@@ -441,7 +441,10 @@ namespace KingmakerMountedCombat.Integration
             value.name = objectName;
             value.hideFlags = HideFlags.HideAndDontSave;
             return value;
-        }, value => value == null ? "<destroyed>" : value.name, NewText);
+        }, value => value == null ? "<destroyed>" : value.name, NewText)
+        {
+            OwnPicture = resource => HorseCompanionBlueprintService.CreateEmbeddedSprite(resource, "KMC_" + resource, ownedObjects)
+        };
     }
 
     // Only publication and withdrawal change the global list. HP and dungeon

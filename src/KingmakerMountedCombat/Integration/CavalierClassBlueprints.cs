@@ -33,6 +33,8 @@ namespace KingmakerMountedCombat.Integration
         private readonly Func<Type, string, UnityEngine.ScriptableObject> create;
         private readonly Func<UnityEngine.Object, string> nameOf;
         private readonly Func<string, LocalizedString> text;
+        // The mod's own picture of a resource name, or an exception that says why there is none. Without it (the detached gate) no picture is asked for.
+        internal Func<string, UnityEngine.Sprite> OwnPicture;
 
         internal CavalierBlueprintHost(Func<Type, string, UnityEngine.ScriptableObject> create, Func<UnityEngine.Object, string> nameOf, Func<string, LocalizedString> text)
         {
@@ -52,7 +54,7 @@ namespace KingmakerMountedCombat.Integration
 
         // The same host with every created object also handed to a tracker (the service's ownership list).
         internal CavalierBlueprintHost Tracking(Action<UnityEngine.Object> tracker) =>
-            new CavalierBlueprintHost((type, objectName) => { var value = create(type, objectName); if (!ReferenceEquals(value, null)) tracker(value); return value; }, nameOf, text);
+            new CavalierBlueprintHost((type, objectName) => { var value = create(type, objectName); if (!ReferenceEquals(value, null)) tracker(value); return value; }, nameOf, text) { OwnPicture = OwnPicture };
         internal LocalizedString Text(string key) => text(key);
     }
 

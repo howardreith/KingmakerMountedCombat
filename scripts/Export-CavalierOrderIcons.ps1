@@ -1,5 +1,6 @@
 # Original editable KMC vector compositions for the six Cavalier orders. Offline authoring only; it does not run
-# during a build and nothing consumes the exports yet. One ink on transparency, as MountedShieldFeat.
+# during a build. The 64 px exports are embedded in the DLL (CavalierOrderBlueprints.IconResource); after a change, renew the hashes in
+# the manifest. One ink on transparency, as MountedShieldFeat.
 #
 # Shapes are drawn in a 64-unit square. Each line is an operation and a path:
 #   fill|cut <path>      ink or remove an area;   line|cutline <width> <path>   ink or remove a round-ended stroke
@@ -143,12 +144,12 @@ function Save-Inked($mask,[int]$size,[string]$file) {
 foreach($order in $orders.Keys) {
     $mask=New-Mask ($ring+"`n"+$orders[$order])
     Save-Inked $mask 512 (Join-Path $source ('CavalierOrder'+$order+'.512.png'))
-    Save-Inked $mask 64 (Join-Path $source ('CavalierOrder'+$order+'.png'))
+    Save-Inked $mask 64 (Join-Path $assets ('CavalierOrder'+$order+'.png'))
     $mask.Dispose()
 }
 
 # Review sheet: 256 px and 64 px on the game's dark ground, 64 px on its parchment, beside the two existing emblems.
-$cells=@($orders.Keys | ForEach-Object { @{label="Order of the $_"; small=(Join-Path $source "CavalierOrder$_.png"); large=(Join-Path $source "CavalierOrder$_.512.png")} })
+$cells=@($orders.Keys | ForEach-Object { @{label="Order of the $_"; small=(Join-Path $assets "CavalierOrder$_.png"); large=(Join-Path $source "CavalierOrder$_.512.png")} })
 $cells+=@{label='Mounted Combat (existing)'; small=(Join-Path $assets 'MountedCombatFeat.png'); large=(Join-Path $repo 'assets-source\finalize-f1\MountedCombatFeat.512.png')}
 $cells+=@{label='Mounted Shield (existing)'; small=(Join-Path $assets 'MountedShieldFeat.png'); large=(Join-Path $repo 'docs\missions\mounted-shield\assets\MountedShieldFeat.512.png')}
 $sheet=[Drawing.Bitmap]::new(1200,1000,[Drawing.Imaging.PixelFormat]::Format24bppRgb)

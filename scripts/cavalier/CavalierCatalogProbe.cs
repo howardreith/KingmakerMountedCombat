@@ -486,6 +486,40 @@ public static partial class CavalierChassisProbe
         Check(ReferenceEquals(again, graph) && Snapshot(probe) == same, "C08A-2 a repeated load adopts the same graph and changes nothing");
     }
 
+    // ---- Each order shows its own picture (alpha.4), and the icon of its Challenge when the picture cannot be had.
+    static void CatalogPictures()
+    {
+        var made = new Dictionary<string, UnityEngine.Sprite>(); var embedded = kmc.GetManifestResourceNames();
+        Func<object, Dictionary<string, BlueprintProgression>> orders = graph => CatalogOrders.ToDictionary(o => o, o => (BlueprintProgression)((IDictionary)Get(graph, "Orders"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), o)]);
+        Func<object, string, UnityEngine.Sprite> challenge = (graph, order) => ((BlueprintFeature)Get(((IDictionary)Get(graph, "OrderContents"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), order)], "Challenge")).Icon;
+        Func<Func<string, UnityEngine.Sprite>, object> register = picture =>
+        {
+            Natives n = CatalogNatives(); object host = Host(), service = NewService(false); SetMember(host, "OwnPicture", picture);
+            InvokeOn(service, "TryRegister", n.ById, n.All, host, n.Animal, BondInputs(n));
+            if (Get(service, "State").ToString() != "Registered") throw new InvalidOperationException("not registered: " + Get(service, "Failure"));
+            return Get(service, "Graph");
+        };
+        Func<object, string[]> told = graph => ((List<string>)Get(graph, "Warnings")).Where(w => w.Contains("its own picture")).ToArray();
+
+        object full = register(resource => made[resource] = NewIcon());
+        var shown = orders(full);
+        Check(made.Count == 6 && made.Keys.All(embedded.Contains) && CatalogOrders.All(o => ReferenceEquals(shown[o].Icon, made["KingmakerMountedCombat.Assets.CavalierOrder" + o + ".png"])) && told(full).Length == 0,
+            "alpha.4 each of the six orders shows its own embedded picture");
+        var pictures = new HashSet<object>(made.Values);
+        string[] others = CatalogGraph(full).Where(b => pictures.Contains(b is BlueprintUnitFact ? ((BlueprintUnitFact)b).Icon : b is BlueprintAbilityResource ? Get(b, "m_Icon") : null) && !shown.Values.Contains(b)).Select(b => names[b]).ToArray();
+        Check(others.Length == 0 && CatalogOrders.All(o => !ReferenceEquals(challenge(full, o), null)), "alpha.4 no other feature, ability, buff, choice or pool changes its icon" + (others.Length == 0 ? "" : ": " + string.Join(", ", others)));
+
+        object part = register(resource => { if (resource.Contains("Paw")) throw new InvalidOperationException("unreadable"); return resource.Contains("Lion") ? null : NewIcon(); });
+        var left = orders(part);
+        Check(CatalogOrders.All(o => ReferenceEquals(left[o].Icon, challenge(part, o)) == (o == "Paw" || o == "Lion")) && told(part).Length == 2 && told(part).Any(w => w.Contains("Paw") && w.Contains("unreadable")) && told(part).Any(w => w.Contains("Lion")),
+            "alpha.4 an order whose picture is missing or unreadable shows the icon of its Challenge and is named in the log; the class and the other orders stand");
+
+        // The product's own loader, without the engine that decodes a picture: it fails, and the class registers with the borrowed icons.
+        var loader = (Func<string, UnityEngine.Sprite>)Get(InvokeOn(NewService(false), "ProductionHost"), "OwnPicture");
+        object bare = register(loader); var plain = orders(bare);
+        Check(told(bare).Length == 6 && CatalogOrders.All(o => ReferenceEquals(plain[o].Icon, challenge(bare, o))), "alpha.4 a failure of the product's own loader never stops the class: all six orders keep the borrowed icons");
+    }
+
     static Natives CatalogNatives()
     {
         Natives n = NativeLibrary();
@@ -552,6 +586,7 @@ public static partial class CavalierChassisProbe
             CatalogIdentities(graph, priorIdentities);
             CatalogPresentation(n, graph, dump);
             CatalogLooks(graph);
+            CatalogPictures();
             CatalogRefusals();
             CatalogOffers(n, service, graph, harmony);
             int records = 0;

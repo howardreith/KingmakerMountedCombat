@@ -82,7 +82,9 @@ reason. Saved Cavaliers load with what remains. When the method fits again, the 
 
 - Icons are borrowed from native facts, as the orders do: Smite Evil for Challenge and its mark, the Vanguard's Tactician for both Tactician
   forms, the martial weapon proficiency, Burst of Glory for the order choice, the Basic Feat selection for the combat feats, Charge for
-  Cavalier's Charge and the Gendarme. An order shows the icon of its own Challenge modifier, Flame's included. The class shows the mod's horse.
+  Cavalier's Charge and the Gendarme. Since alpha.4 each order shows its own embedded picture
+  (`assets-source/cavalier-orders/manifest.json`); a picture that is missing or cannot be read is named in the log, and that order shows the icon of its own
+  Challenge modifier, as all six did before. The class shows the mod's horse.
 - Every pool has the name and icon of the ability that spends it, or of the feature that holds it.
 - The class and order descriptions are final, Flame's too. They say nothing about later versions.
 - The character sheet keeps what grows in one row (Challenge, Tactician, Banner, the charge) and shows proficiencies, order and mount beside the
