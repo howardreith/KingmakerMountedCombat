@@ -186,8 +186,9 @@ namespace KingmakerMountedCombat.Integration
             if (ReferenceEquals(ability, null) || !ability.HasFastAnimation || !command.IsOneFrameCommand ||
                 CavalierChallengeService.ActiveGraph?.Registered.Any(own => ReferenceEquals(own, ability)) != true) return;
             if (style != null) { style.SetValue(command, ability.Animation); return; }
-            if (!reported) CavalierChallengeService.Report("The native gesture of a swift ability was not found; the Cavalier's swift and free abilities show the game's own.");
+            if (reported) return;
             reported = true;
+            CavalierChallengeService.Report("The native gesture of a swift ability was not found; the Cavalier's swift and free abilities show the game's own.");
         }
     }
 }
