@@ -152,6 +152,7 @@
     <Compile Include="ScenePlacementAttributionTests.cs" />
     <Compile Include="CombatHoldNoticeTests.cs" />
     <Compile Include="RatnookDoorRepairTests.cs" />
+    <Compile Include="FirstWorldReloadTests.cs" />
     <Compile Include="PostLoadViewReadinessTests.cs" />
     <Compile Include="DeferredArrivalSaveLoadTests.cs" />
     <Compile Include="TravelEncounterArrivalTests.cs" />

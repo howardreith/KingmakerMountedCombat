@@ -122,4 +122,79 @@ namespace KingmakerMountedCombat.Domain
             "route=" + Route + "; suspended=" + Suspended + "; placed=" + Placed + "; resumeAttempted=" + ResumeAttempted +
             (RefusedBeforeDispatch ? "; refusedBeforeDispatch=True" : "");
     }
+
+    // First World fog repair (2026-12-25): an in-place reload of the loaded area's mechanics, which is no area change.
+    //
+    // Exact installed contracts (same assembly): Game.ReloadAreaMechanic (06000CD4), called only by the ReloadMechanic
+    // action, raises ISceneHandler.OnAreaBeginUnloading synchronously and then queues SceneLoader.
+    // ReloadAreaMechanicsCoroutine, whose callback raises OnAreaDidLoad. It never reaches LoadArea (06000CD5),
+    // Game.Teleport (06000CCB) or OnAreaLoaded (06000CD7) and changes no game mode. It exchanges the area's dynamic scenes
+    // and the UI scene; the party lives in the cross-scene state, is not moved and keeps its views, and both native roots
+    // those views stand under survive. The only other raiser of OnAreaBeginUnloading is Game.HandleAreaBeginUnloading (a
+    // full load, a loaded save, the main menu).
+    //
+    // Nothing a mounted pair is made of is exchanged, so the pair stays attached, as it does through Dialog and Cutscene.
+    public enum MountedMechanicsReloadDisposition
+    {
+        // Not a reload: the unload keeps its established handling (an area transfer, or the hard cleanup).
+        NotReload,
+        // An unfinished area transfer owns the pairs; its own suspension and placement stand.
+        LeaveToTransfer,
+        // No pair is attached. Custody held for a pair that a scene, camp or travel set down is not touched.
+        NothingMounted,
+        // Every mounted pair stays attached; only what belongs to the exchanged UI scene is released.
+        KeepAttached,
+        // An encounter (native ends and rebuilds it around the reload) or disabled services: dismounted for good, as before.
+        HardCleanup
+    }
+
+    public static class MountedMechanicsReloadPolicy
+    {
+        public static MountedMechanicsReloadDisposition Decide(bool raisedByReload, bool unfinishedTransfer, int mountedPairs,
+            bool servicesEnabled, bool encounter)
+        {
+            if (!raisedByReload) return MountedMechanicsReloadDisposition.NotReload;
+            if (unfinishedTransfer) return MountedMechanicsReloadDisposition.LeaveToTransfer;
+            if (mountedPairs == 0) return MountedMechanicsReloadDisposition.NothingMounted;
+            return !servicesEnabled || encounter ? MountedMechanicsReloadDisposition.HardCleanup : MountedMechanicsReloadDisposition.KeepAttached;
+        }
+    }
+
+    // The extent of a native mechanics reload. The call (its prefix and postfix): Harmony runs no postfix after a throw, so
+    // it is live only in the frame that opened it and a later unload is never mistaken for a reload. The reload of attached
+    // pairs: from that call to the frame of its OnAreaDidLoad, in which native CombatController, which switched itself off
+    // at the unload, switches turn-based mode on again. For the pairs that is no change of mode.
+    public sealed class MountedMechanicsReloadScope
+    {
+        private int openedFrame = -1;
+        private int completedFrame = -1;
+        private int unfinished;
+
+        public long Sequence { get; private set; }
+
+        public void Enter(int frame)
+        {
+            openedFrame = frame;
+            Sequence++;
+        }
+
+        public void Exit() => openedFrame = -1;
+
+        public bool IsLive(int frame) => openedFrame >= 0 && openedFrame == frame;
+
+        public void ObserveKeptAttached() => unfinished++;
+
+        // Subscriber order is native's: the mode notification may come before or after this one, in the same frame.
+        public void ObserveAreaDidLoad(int frame)
+        {
+            if (unfinished == 0) return;
+            unfinished--;
+            completedFrame = frame;
+        }
+
+        // A reload whose loading process was abandoned never completes.
+        public void ObserveLoaderIdle() => unfinished = 0;
+
+        public bool ReannouncesMode(int frame) => unfinished > 0 || completedFrame >= 0 && completedFrame == frame;
+    }
 }
