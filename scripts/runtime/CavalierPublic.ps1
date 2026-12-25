@@ -321,7 +321,7 @@ function Get-KmcPublicFeatures([string]$Order, [bool]$Gendarme, [int]$Level, [st
     if ($Level -ge 2) { $names += if ($Order -ceq 'Paw') { @('CavalierPawWardFeature') } else { @('CavalierByMyHonorFeature','CavalierHonorAlignmentSelection','CavalierHonorSaveSelection') + $Honor } }
     $rows = [string[]]@($names | ForEach-Object { $_ + ':1' }); [Array]::Sort($rows, [StringComparer]::Ordinal); return $rows
 }
-$KmcPublicSkills = @{ Base = @('SkillAthletics','SkillMobility','SkillPersuasion'); Sword = 'SkillLoreReligion'; Paw = 'SkillLoreNature' }
+$KmcPublicSkills = @{ Base = @('SkillAthletics','SkillMobility','SkillPersuasion'); Sword = @('SkillKnowledgeWorld','SkillLoreReligion'); Paw = @('SkillLoreNature') }
 
 # One Cavalier of the two, at one level, as the charter describes it (class and archetype, order, bond, skills, pools, abilities, pet and
 # companion rank). The mount has exactly the levels of its native companion class and has none left to take.
@@ -553,7 +553,7 @@ function Assert-KmcPublicSkills($Public) {
             $grant = $grants.PSObject.Properties[$name]
             Assert-KmcPublic ($null -ne $grant -and $grant.Name -ceq $name -and (Test-KmcManifestJsonInteger $grant.Value) -and
                 $grant.Value -ge 0 -and (($grant.Value -gt 0) -eq ($expected -ccontains $name))) ($path + ' has an inconsistent class skill grant for ' + $name)
-            if ($name -ceq $KmcPublicSkills[$order]) {
+            if ($KmcPublicSkills[$order] -ccontains $name) {
                 Assert-KmcPublic ($grant.Value -eq 1) ($path + ' must have a single order class skill grant')
             }
             if ($path -clike 'saved.*') {
@@ -600,8 +600,8 @@ function Assert-KmcPublicCreated($Request, $Holder) {
         Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $state 'ofMod') @(Get-KmcPublicFeatures $order $true 1)) ('state ' + ($index + 1) + ' of the changed order has something missing or twice')
         Assert-KmcPublicChosen $state $order $feat ('state ' + ($index + 1) + ' of the changed order') @() $true
     }
-    # The order's skill goes and comes with it, whatever else gives the same skill.
-    foreach ($row in @(@('SkillLoreReligion',1),@('SkillLoreNature',-1))) { Assert-KmcPublic ([long](Read-KmcPublic $states[1] ('skillGrants.' + $row[0])) -eq [long](Read-KmcPublic $states[0] ('skillGrants.' + $row[0])) + $row[1]) ('the class skill ' + $row[0] + ' does not follow the order') }
+    # The order's skills go and come with it, whatever else gives the same skill.
+    foreach ($row in @(@('SkillKnowledgeWorld',1),@('SkillLoreReligion',1),@('SkillLoreNature',-1))) { Assert-KmcPublic ([long](Read-KmcPublic $states[1] ('skillGrants.' + $row[0])) -eq [long](Read-KmcPublic $states[0] ('skillGrants.' + $row[0])) + $row[1]) ('the class skill ' + $row[0] + ' does not follow the order') }
     foreach ($pair in @(@('sword','created'),@('paw','advanced'))) {
         $grown = Read-KmcPublic $public ($pair[0] + '.' + $pair[1]); $saved = Read-KmcPublic $public ('saved.' + $pair[0])
         foreach ($name in @('id','classIds','orders','bonds','ofMod','selections','pools','abilities')) { Assert-KmcPublic (Test-KmcPublicSame (Read-KmcPublic $grown $name) (Read-KmcPublic $saved $name)) ('the saved ' + $pair[0] + ' is not the one that was built: ' + $name) }

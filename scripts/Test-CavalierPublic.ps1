@@ -185,6 +185,7 @@ Refuse 'PUB' 'chosen feat' 'the feat chosen and not there, also in the save' { p
 Refuse 'PUB' 'class skill' 'the skill of the order missing, also in the save' { param($p) foreach ($row in @($p.paw.created,$p.paw.advanced,$p.saved.paw)) { $row.skills = @($row.skills | Where-Object { $_ -cne 'SkillLoreNature' }) } }
 Refuse 'PUB' 'does not follow the order' 'a skill of the Paw that stays with the Sword' { param($p) $p.paw.switch[1].skillGrants.SkillLoreNature = 1 }
 Refuse 'PUB' 'does not follow the order' 'a Sword without his skill in the preview' { param($p) $p.paw.switch[1].skillGrants.SkillLoreReligion = 0 }
+Refuse 'PUB' 'does not follow the order' 'a Sword without Knowledge (World) in the preview' { param($p) $p.paw.switch[1].skillGrants.SkillKnowledgeWorld = 0 }
 $samples['SKILL'] = (ConvertTo-Json -InputObject $samples.PUB -Depth 30 -Compress).Replace('cav08-public-create-01','cav08-public-create-04') | ConvertFrom-Json
 $producers['SKILL'] = $null
 $why = Why { Assert-KmcPublicGame $samples.SKILL.request $samples.SKILL.game $null }

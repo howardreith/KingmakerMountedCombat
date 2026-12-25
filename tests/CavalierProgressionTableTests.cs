@@ -309,10 +309,10 @@ namespace KingmakerMountedCombat.Tests
         private static void OrderRules()
         {
             TestRunner.Equal(6, CavalierProgressionTable.Orders.Distinct().Count(), "six orders");
-            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Sword).SequenceEqual(new[] { CavalierSkill.LoreReligion }), "Sword skills");
+            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Sword).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion }), "Sword skills");
             TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Lion).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld }), "Lion skills");
             TestRunner.Equal(0, CavalierProgressionTable.OrderClassSkills(CavalierOrder.Cockatrice).Count, "Cockatrice has none");
-            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Shroud).SequenceEqual(new[] { CavalierSkill.LoreReligion }), "Shroud skills");
+            TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Shroud).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion }), "Shroud skills");
             TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Paw).SequenceEqual(new[] { CavalierSkill.LoreNature }), "Paw skills");
             TestRunner.True(CavalierProgressionTable.OrderClassSkills(CavalierOrder.Flame).SequenceEqual(new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreNature }), "Flame skills");
             foreach (var order in CavalierProgressionTable.Orders)

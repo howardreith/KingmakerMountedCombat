@@ -83,13 +83,14 @@ A dash leaves ordinary advancement intact. Pet rank increases once per contribut
 
 | Order | Additional class skills | Challenge modifier | 2 / 8 / 15 |
 |---|---|---|---|
-| Sword | Lore (Religion) | Mounted +B morale to attacks vs mark | By My Honor / Mounted Mastery / Knight’s Challenge |
+| Sword | Knowledge (World), Lore (Religion) | Mounted +B morale to attacks vs mark | By My Honor / Mounted Mastery / Knight’s Challenge |
 | Lion | Knowledge (World) | +B dodge AC against mark | Lion’s Call / For the King / Shield of the Liege |
 | Cockatrice | None | +B morale melee damage if sole threat, ignore own mount | Braggart / Steal Glory / Moment of Triumph |
-| Shroud | Lore (Religion) | +B morale attacks against marked undead, up to one minute | Spiritual Shield / Destroyer of the Undead / Stand Against Darkness |
+| Shroud | Knowledge (World), Lore (Religion) | +B morale attacks against marked undead, up to one minute | Spiritual Shield / Destroyer of the Undead / Stand Against Darkness |
 | Paw | Lore (Nature) | +B dodge AC for ridden dog threatening mark | Danger Ward / Canine Ferocity / Giant Slayer |
 | Flame | Knowledge (World), Lore (Nature) | Paid opener, then optional personal-kill chain | Foolhardy Rush / Daunting Success / Blaze of Glory |
 
+- **Class skills.** Owner decision of 25 December 2026: what the printed order asks of Knowledge (local) or Knowledge (nobility) is Knowledge (World) in Kingmaker. So the Sword and the Shroud have it beside Lore (Religion). The Lion (local, nobility), the Flame (local, Survival), the Paw (nature, Survival) and the Cockatrice (Appraise, Perform: not in Kingmaker) already follow the rule.
 - **Eligibility and range.** Use a stable race fact for Paw. Check rideability separately. Ranges are inclusive using the game's distance helper and actual unit footprints. Use the same native adjacent definition throughout. Party buffs include the source and allied companions where native ally targeting includes them. "Adjacent allies" in defensive abilities excludes self. Snapshot recipients at cast for timed calls and shares. Re-evaluate auras, mark, threat, type and mount conditions when used. No new team, reach or visibility model.
 - **Ownership.** Associate a grant with its source, recipient and originating fact or cast. Keep independent sources independent. Same named aura/penalty does not add to itself, including two Demanding Challenges. Resolve typed bonuses using the native descriptor rules. Revoke only what this source supplied. Remove stale effects on invalidation, respec, death, area exit, combat end or duration expiry as appropriate. Persistent selections and daily budgets survive reload. No inferred new grant on reattachment.
 - **Actions.** Native rules own swift, standard, free, opportunity and maneuver resolution. A reaction consuming an immediate action uses the existing Mounted Combat accounting for that reacting unit, including an off-turn swift debt or real-time cooldown. Share that budget with the existing defense. An attack of opportunity (AoO) uses the actual AoO allowance separately. No cost when an event is ineligible. No double spend, repeated save event, synthetic initiative, hidden extra movement or reentrant attack loop.
