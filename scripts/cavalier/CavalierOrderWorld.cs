@@ -107,6 +107,8 @@ public static partial class CavalierChassisProbe
         public static bool MountFor(ref UnitEntityData __result) { __result = Mount; return false; }
         public static bool AtOnce(ref IEnumerator __result) { __result = new object[0].GetEnumerator(); return false; }
         public static bool Ordered(UnityEngine.Vector3 __0) { Goal = OnGround(__0); GroundOrders++; foreach (var unit in Walkers) Busy.Add(unit.Commands); return false; }
+        // An order of this world is the unit's own, though none ever stands in its native slot.
+        public static bool OwnOrder(UnitCommand command, ref bool __result) { if (!(command is UnitAttack)) return true; __result = true; return false; }
         public static bool NoneLeft(UnitCommands __instance, ref bool __result) { if (!Busy.Contains(__instance)) return true; __result = false; return false; }
         public static bool Friendly(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = Party.Contains(__instance) == Party.Contains(unit); return false; }
         public static bool Ours(UnitDescriptor __instance, ref bool __result) { __result = false; return false; }
@@ -598,11 +600,12 @@ public static partial class CavalierChassisProbe
             }
             FlameWorld.Walking.Remove(mover); Ground.Moving.Remove(mover); Ground.Moving.Remove(actor); FlameWorld.Follow();
         }
-        // One native act: every swing of a full attack raises one, on the same command, and only its last ends in a success.
+        // One native act: every swing of a full attack raises one, on the same command, and only its last ends in a success. Its attack rule is made as
+        // the product's patch of UnitAttack.TriggerAttackRule has it made.
         void Strike(Order order)
         {
             int index = order.Index; UnitAttack command = order.Command; order.Actor.CombatState.Cooldown.StandardAction = Math.Max(order.Actor.CombatState.Cooldown.StandardAction, 0f); delivering = command;
-            command.OverrideAction = () => { var rule = new RuleAttackWithWeapon(order.Actor, order.Target, order.Weapon, 5 * index) { IsFirstAttack = index == 0, IsFullAttack = order.Count > 1, IsCharge = order.Charge || command.IsCharge, AttackNumber = index, AttacksCount = order.Count }; CavalierChassisProbe.Put(command, "LastAttackRule", rule); MountedChargePlay.Before(command, rule); Rulebook.Trigger(rule); };
+            command.OverrideAction = () => { var rule = (RuleAttackWithWeapon)Invoke(K("KingmakerMountedCombat.Integration.CavalierLiegeRedirect"), "Make", order.Actor, order.Target, order.Weapon, 5 * index, command); rule.IsFirstAttack = index == 0; rule.IsFullAttack = order.Count > 1; rule.IsCharge = order.Charge || command.IsCharge; rule.AttackNumber = index; rule.AttacksCount = order.Count; CavalierChassisProbe.Put(command, "LastAttackRule", rule); MountedChargePlay.Before(command, rule); Rulebook.Trigger(rule); };
             object acted; try { acted = order.Action.Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             // The native action controller charges the action at the first act of a command only.
             command.SetTimeSinceStart((float)(game.Player.GameTime - order.Started).TotalSeconds);
@@ -752,7 +755,7 @@ public static partial class CavalierChassisProbe
                 {
                     string kind = (string)step["do"], id = (string)step["id"]; starts[id] = Events.Count; var result = new JObject(); string on = (string)step["unit"], actor = (string)step["actor"], target = (string)step["target"];
                     traceType.GetMethod("BeginStep", F).Invoke(trace, new object[] { step, result });
-                    string[] seen = new[] { "actor", "target", "unit" }.Select(k => (string)step[k]).Where(n => n != null && units.ContainsKey(n)).SelectMany(n => Mover(n) != n ? new[] { n, n + "Mount" } : Riding && n == "riderMount" ? new[] { n, "rider" } : new[] { n }).Distinct().ToArray();
+                    string[] seen = new[] { "actor", "target", "unit", "taker" }.Select(k => (string)step[k]).Where(n => n != null && units.ContainsKey(n)).SelectMany(n => Mover(n) != n ? new[] { n, n + "Mount" } : Riding && n == "riderMount" ? new[] { n, "rider" } : new[] { n }).Distinct().ToArray();
                     Func<double> now = () => Math.Round(game.Player.GameTime.TotalSeconds, 3);
                     var row = new JObject { { "id", id }, { "do", kind }, { "f", frame }, { "t", now() }, { "events", Events.Count } }; rows.Add(row); row["before"] = new JArray(seen.Select(State).ToArray()); row["result"] = result; if (owed) { owed = false; FlameWorld.Follow(); } Pass(0.1);
                     foreach (var dice in step["dice"] as JArray ?? new JArray()) traceType.GetMethod("Declare", F).Invoke(trace, new object[] { (string)dice["unit"] == "*" ? null : units[(string)dice["unit"]], (string)dice["roll"], (string)dice["die"], dice["values"].Select(v => (int)v).ToArray() });
@@ -993,7 +996,7 @@ public static partial class CavalierChassisProbe
             own(Native(typeof(CombatController), "IsInTurnBasedCombat"), "Mode"); own(Native(typeof(CombatController), "get_CurrentUnit"), "Turn"); own(Native(typeof(CombatController), "get_TurnStartTime"), "Start"); stub(typeof(Fact).GetMethod("get_Name", F), typeof(CavalierChassisProbe), "SixthFactName");
             old(Native(typeof(UnitEngagementExtension), "GetThreatHand"), "Threat"); old(Native(typeof(BlueprintAbility), "get_IsFullRoundAction"), "False"); stub(Native(typeof(UnitCombatState), "ShouldAttackOnDisengage"), typeof(CavalierChassisProbe), "Leaves");
 
-            Type engine = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost"); own(engine.GetMethod("PlanLanePoint", F), "LanePoint"); own(engine.GetMethod("PlanMountOf", F), "MountFor"); own(engine.GetMethod("PlanOnSurface", F), "Height"); own(engine.GetMethod("PlanReady", F), "AtOnce"); own(Native(typeof(UnitCommands), "get_Empty"), "NoneLeft");
+            Type engine = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost"); own(engine.GetMethod("PlanLanePoint", F), "LanePoint"); own(engine.GetMethod("PlanMountOf", F), "MountFor"); own(engine.GetMethod("PlanOnSurface", F), "Height"); own(engine.GetMethod("PlanReady", F), "AtOnce"); own(Native(typeof(UnitCommands), "get_Empty"), "NoneLeft"); own(typeof(UnitCommands).GetMethod("Contains", new[] { typeof(UnitCommand) }), "OwnOrder");
             old(typeof(Kingmaker.UI.Selection.SelectionManager).GetMethod("SelectUnit", F), "Skip"); own(typeof(Kingmaker.Controllers.Clicks.Handlers.ClickGroundHandler).GetMethod("MoveSelectedUnitsToPoint", new[] { typeof(UnityEngine.Vector3), typeof(bool) }), "Ordered");
             chosen.GetSetMethod(true).Invoke(null, new[] { System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.UI.Selection.SelectionManager)) });
 
@@ -1017,6 +1020,7 @@ public static partial class CavalierChassisProbe
             foreach (var method in new[] { typeof(ContextActionSavingThrow).GetMethod("RunAction", F), typeof(AbilityEffectRunAction).GetMethod("Apply", F) }) harmony.Patch(method, null, null, hook("SaveActionsTranspiler"));
             harmony.Patch(typeof(Demoralize).GetMethod("RunAction", F), null, new HarmonyMethod(patches.GetMethod("CavalierDemoralizePostfix", F)), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("OrderCalls", F)));
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);
+            harmony.Patch(Native(typeof(UnitAttackOfOpportunity), "OnAction"), null, null, hook("LiegeAttackTranspiler"));
             if (orderFault == "request-suppressed") old(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), "Skip");
             harmony.Patch(Native(typeof(UnitCombatEngagementController), "TickUnit"), new HarmonyMethod(patches.GetMethod("EngagementRefreshingPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementRefreshedPostfix", F)), null); harmony.Patch(typeof(UnitCombatState).GetMethod("AttackOfOpportunity", F), null, new HarmonyMethod(patches.GetMethod("OpportunityRequestPostfix", F)), null);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
