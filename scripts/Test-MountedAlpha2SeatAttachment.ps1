@@ -20,6 +20,8 @@ $profilePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/S
 $domain=@('ScopedTransformAttachmentLease.cs','ScopedPoseBaselineLease.cs','AnimatedSaddlePosition.cs','AnimatedSaddleCalibration.cs','MountedRiderPoseProfile.cs','PoseVector3.cs')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_)}
 $members=[ordered]@{
  'HORSE_GUID'=(ExtractExpression $profile 'internal const string HorseBlueprintGuid =')
+ 'MAMMOTH_GUID'=(ExtractExpression $profile 'internal const string MammothBlueprintGuid =')
+ 'SHORT_LEG_SEAT'=(ExtractExpression $profile 'public BarebackSeatProfile ShortLegSeat =>')
  'SETTLED_SEAT'=(ExtractExpression $profile 'public bool SettlesSeatFromIdlePose =>')
  'ADAPTER_STATE'=(ExtractRegion $adapter 'private ScopedPoseBaselineLease<Transform, Vector3, Quaternion, Vector3> baselineLease;' 'internal double? ObserveCurrentAnimatedSeatResidual()')
  'ADAPTER_RESTORE_STATE'=(ExtractRegion $adapter 'public bool BaselineRestoreVerified =>' 'public string BoneInventory =>')
@@ -43,6 +45,11 @@ $members=[ordered]@{
  'ADAPTER_BAREBACK_ANCHOR'=(Extract $adapter 'private void PlaceBarebackAnchor(float mountScale)')
  'ADAPTER_BAREBACK_FIRST_ANCHOR'=(Extract $adapter 'internal static bool TryPlaceBarebackAnchor(')
  'ADAPTER_BAREBACK_SEAT'=(Extract $adapter 'private void ApplyBarebackSeat()')
+ 'ADAPTER_SHORT_LEG_CONFIGURE'=(Extract $adapter 'internal void ConfigureShortLegSeat(')
+ 'ADAPTER_SHORT_LEGS'=(ExtractExpression $adapter 'private bool HasShortLegs() =>')
+ 'ADAPTER_SEAT_HIPS'=(Extract $adapter 'private void SeatHipsOn(')
+ 'ADAPTER_HIP_CENTRE'=(Extract $adapter 'private Vector3 HipCentreOn(')
+ 'ADAPTER_RESIDUAL'=(Extract $adapter 'internal double? ObserveCurrentAnimatedSeatResidual()')
  'ADAPTER_DECONFIGURE'=(Extract $adapter 'public void Deconfigure()')
  'ADAPTER_UPDATE'=(Extract $adapter 'private void Update()')
  'ADAPTER_LATE_UPDATE'=(Extract $adapter 'private void LateUpdate()')

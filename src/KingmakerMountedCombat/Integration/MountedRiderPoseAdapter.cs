@@ -33,6 +33,10 @@ namespace KingmakerMountedCombat.Integration
         private BarebackSeatProfile bareback;
         private PoseVector3 barebackTop, barebackRight, barebackUp, barebackForward;
         private float barebackAnchorScale, barebackAnchorLeg;
+        // Horse and Mammoth: the measured back for a rider with short legs, and the back this frame's rider sits on, if any.
+        private BarebackSeatProfile shortLegSeat, seatedBack;
+        private Transform shortLegSource;
+        internal BarebackSeatProfile SeatedBack => seatedBack;
 
         public bool IsConfigured => configured;
 
@@ -96,6 +100,8 @@ namespace KingmakerMountedCombat.Integration
         internal double? ObserveCurrentAnimatedSeatResidual()
         {
             if (!animatedSaddleRequired || !IsHealthy || pelvis == null) { return null; }
+            if (seatedBack != null)
+                return Vector3.Distance(0.5f * (leftLeg.Thigh.position + rightLeg.Thigh.position), HipCentreOn(seatedBack, shortLegSource, MountScale()));
             var seat = animatedSaddle.Project(ToPose(saddleMountRoot.InverseTransformPoint(saddleSource.position)));
             return Vector3.Distance(pelvis.position, saddleMountRoot.TransformPoint(ToUnity(seat)));
         }
@@ -402,6 +408,22 @@ namespace KingmakerMountedCombat.Integration
             baselineLease.PrimeFrame(ApplyPose);
         }
 
+        // Horse and Mammoth: after the ordinary seat is set up. It moves no anchor, so the rider's place for the rules stays.
+        internal void ConfigureShortLegSeat(Transform exactMountRoot, Transform exactSource, BarebackSeatProfile exactProfile)
+        {
+            if (!configured || bareback != null || shortLegSeat != null || exactProfile == null || exactMountRoot == null || exactSource == null ||
+                !exactSource.IsChildOf(exactMountRoot) || saddleMountRoot != null && saddleMountRoot != exactMountRoot)
+            {
+                throw new InvalidOperationException("A short-legged rider's seat requires the exact live mount rig.");
+            }
+            saddleMountRoot = exactMountRoot;
+            shortLegSource = exactSource;
+            shortLegSeat = exactProfile;
+        }
+
+        private bool HasShortLegs() => shortLegSeat != null && saddleMountRoot != null && shortLegSource != null &&
+            MountedRiderPoseProfiles.HasShortLegs(LegLength(), Math.Abs(riderView.transform.lossyScale.y));
+
         private float MountScale()
         {
             var scale = saddleMountRoot.lossyScale.y;
@@ -474,6 +496,9 @@ namespace KingmakerMountedCombat.Integration
             scaleCompensatedAnchor = null;
             fixedLegTargetsFollowMirror = false;
             bareback = null;
+            shortLegSeat = null;
+            seatedBack = null;
+            shortLegSource = null;
             saddleMountRoot = null;
             saddleSource = null;
             riderView = null;
@@ -545,6 +570,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 ApplyBarebackSeat();
             }
+            seatedBack = bareback ?? (HasShortLegs() ? shortLegSeat : null);
+            if (bareback == null && seatedBack != null) SeatHipsOn(seatedBack, shortLegSource, MountScale());
 
             ApplyLeg(leftLeg, profile.LeftLeg);
             ApplyLeg(rightLeg, profile.RightLeg);
@@ -572,16 +599,26 @@ namespace KingmakerMountedCombat.Integration
             if (!IsHealthy) { throw new InvalidOperationException("Owned bareback seat frame changed."); }
             var mountScale = MountScale();
             if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f || Math.Abs(LegLength() - barebackAnchorLeg) > 0.002f) PlaceBarebackAnchor(mountScale);
-            barebackTop = ToPose(saddleMountRoot.InverseTransformPoint(saddleSource.TransformPoint(ToUnity(bareback.SeatTopInAnchorBone))));
-            // The tilt of the back under the seat, for the legs alone (ApplyLeg). The hips below stay upright over the seat's top.
+            SeatHipsOn(bareback, saddleSource, mountScale);
+            AnimatedSaddleSampleCount++;
+        }
+
+        private void SeatHipsOn(BarebackSeatProfile back, Transform source, float mountScale)
+        {
+            var hipCentre = HipCentreOn(back, source, mountScale);
+            // The tilt of the back under the seat, for the legs alone (ApplyLeg). The hips stay upright over the seat's top.
             BarebackSeatSolver.BackFrame(
-                ToPose(saddleMountRoot.InverseTransformDirection(saddleSource.TransformDirection(ToUnity(bareback.UpInAnchorBone)))),
-                ToPose(saddleMountRoot.InverseTransformDirection(saddleSource.TransformDirection(ToUnity(bareback.ForwardInAnchorBone)))),
+                ToPose(saddleMountRoot.InverseTransformDirection(source.TransformDirection(ToUnity(back.UpInAnchorBone)))),
+                ToPose(saddleMountRoot.InverseTransformDirection(source.TransformDirection(ToUnity(back.ForwardInAnchorBone)))),
                 out barebackRight, out barebackUp, out barebackForward);
-            var hipCentre = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.HipCentre(bareback, barebackTop, ThighLength() / mountScale)));
             pelvis.position += hipCentre - 0.5f * (leftLeg.Thigh.position + rightLeg.Thigh.position);
             LastAnimatedSeatPosition = pelvis.position;
-            AnimatedSaddleSampleCount++;
+        }
+
+        private Vector3 HipCentreOn(BarebackSeatProfile back, Transform source, float mountScale)
+        {
+            barebackTop = ToPose(saddleMountRoot.InverseTransformPoint(source.TransformPoint(ToUnity(back.SeatTopInAnchorBone))));
+            return saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.HipCentre(back, barebackTop, ThighLength() / mountScale)));
         }
 
         private void ApplyLeg(LegBinding binding, MountedRiderLegPoseProfile legProfile)
@@ -602,16 +639,16 @@ namespace KingmakerMountedCombat.Integration
             var kneeHint = ToUnity(legProfile.KneeHintFromThigh); kneeHint.x *= side;
             var requestedTarget = root + riderView.transform.TransformVector(footTarget);
             var bendHint = root + riderView.transform.TransformVector(kneeHint);
-            if (bareback != null)
+            if (seatedBack != null)
             {
                 // The leg is on whichever side of the back its hip joint really is, so a mirrored avatar needs no special
                 // case, and it lies on the back as the back is tilted now.
                 var mountScale = MountScale();
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 var legLength = (firstLengthBefore + secondLengthBefore) / mountScale;
-                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.FootTarget(bareback, barebackTop,
+                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.FootTarget(seatedBack, barebackTop,
                     barebackRight, barebackUp, barebackForward, hip, legLength, HipWidth() / mountScale)));
-                bendHint = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.KneeHint(bareback, barebackTop,
+                bendHint = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.KneeHint(seatedBack, barebackTop,
                     barebackRight, barebackUp, barebackForward, hip, legLength)));
             }
             var solution = TwoBonePoseSolver.Solve(

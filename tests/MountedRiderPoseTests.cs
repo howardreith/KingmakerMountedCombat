@@ -33,6 +33,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a bareback rider keeps its own height for the rules while the mount grows", BarebackAnchorKeepsRiderHeight);
             runner.Run("the bareback rule position stays inside the mounted reach allowance", BarebackRulePositionWithinReachAllowance);
             runner.Run("a bareback profile refuses unbounded or malformed measurements", BarebackProfileRefusesMalformedValues);
+            runner.Run("only a rider with short legs leaves the fixed Horse and Mammoth pose", ShortLegsAlone);
+            runner.Run("the Horse's saddle and the Mammoth's back keep a dwarf's hips above and its feet outside", DwarfSitsAstride);
             runner.Run("pose cost evidence retains the latest cumulative average", PoseCostEvidenceRetainsLatestCumulativeAverage);
             runner.Run("stationary presentation phase coverage accepts LateUpdate only", StationaryPresentationPhaseCoverageAcceptsLateUpdateOnly);
             runner.Run("moving presentation phase coverage requires Update and LateUpdate", MovingPresentationPhaseCoverageRequiresBothPhases);
@@ -373,6 +375,36 @@ namespace KingmakerMountedCombat.Tests
         // Thigh plus shin in metres: Halfling, Gnome, a short Medium rig and a tall one. The model's own scale, then one and two size steps.
         private static readonly float[] RiderLegs = { 0.324f, 0.465f, 0.62f, 0.90f };
         private static readonly float[] MountScales = { 1f, 1f / 0.66f, 1f / (0.66f * 0.66f) };
+
+        private static void ShortLegsAlone()
+        {
+            // Live rigs of the installed game, metres: every dwarf body, then both humans.
+            foreach (var leg in new[] { 0.502f, 0.520f, 0.487f, 0.485f }) foreach (var scale in new[] { 0.66f, 1f, 1.5152f })
+                TestRunner.True(MountedRiderPoseProfiles.HasShortLegs(leg * scale, scale), "A dwarf keeps the human's seat at scale " + scale);
+            foreach (var leg in new[] { 0.835f, 0.843f }) foreach (var scale in new[] { 0.66f, 1f, 1.5152f })
+                TestRunner.True(!MountedRiderPoseProfiles.HasShortLegs(leg * scale, scale), "A human left the accepted seat at scale " + scale);
+            TestRunner.True(!MountedRiderPoseProfiles.HasShortLegs(0f, 1f) && !MountedRiderPoseProfiles.HasShortLegs(0.5f, 0f), "An unmeasured leg changed the seat.");
+        }
+
+        private static void DwarfSitsAstride()
+        {
+            TestRunner.Equal("UpperTorso", MountedRiderPoseProfiles.HorseSaddle.AnchorBoneName, "The dwarf's Horse seat bone moved.");
+            TestRunner.Equal("Spine", MountedRiderPoseProfiles.MammothBack.AnchorBoneName, "The dwarf's Mammoth seat bone moved.");
+            foreach (var back in new[] { MountedRiderPoseProfiles.HorseSaddle, MountedRiderPoseProfiles.MammothBack })
+            {
+                foreach (var scale in new[] { 0.66f, 1f, 1.5152f }) foreach (var rig in new[] { new[] { 0.251f, 0.251f, 0.275f }, new[] { 0.249f, 0.271f, 0.252f }, new[] { 0.243f, 0.244f, 0.300f }, new[] { 0.242f, 0.243f, 0.259f } })
+                {
+                    var leg = (rig[0] + rig[1]) / scale; var top = new PoseVector3(0f, 1.5f, 0f);
+                    var centre = BarebackSeatSolver.HipCentre(back, top, rig[0] / scale);
+                    TestRunner.True((centre.Y - top.Y) * scale > 0.08f, "The hips sink into the seat.");
+                    var hip = new PoseVector3(0.5f * rig[2] / scale, centre.Y, centre.Z);
+                    var foot = BarebackSeatSolver.FootTarget(back, top, hip, 1f, leg, rig[2] / scale);
+                    TestRunner.True((foot - hip).Magnitude < 0.99f * leg, "A dwarf's foot is out of reach.");
+                    TestRunner.True((hip.Y - foot.Y) > 0.2f * leg, "A dwarf's foot does not hang below its hip.");
+                    TestRunner.True(foot.X >= back.HalfWidthAt(top.Y - foot.Y) + 0.03f / scale, "A dwarf's foot is inside the animal.");
+                }
+            }
+        }
 
         private static void BarebackPoseProfilesValidate()
         {

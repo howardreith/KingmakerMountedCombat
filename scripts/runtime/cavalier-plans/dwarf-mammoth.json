@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "name": "dwarf-mammoth",
+  "purpose": "Riders with short legs on the Mammoth: every dwarf body sits on the animal's measured back with both drawn legs outside it, at rest, through a ride and through a mounted attack. A right-handed human keeps the seat it always had, and a left-handed one is measured.",
+  "cases": [
+    "dwarf male preset 0",
+    "the seat through a ride",
+    "the seat through an attack",
+    "dwarf female preset 0",
+    "dwarf male preset 1",
+    "dwarf male preset 2",
+    "dwarf male preset 0 left-handed",
+    "human male preset 0",
+    "human male preset 0 left-handed"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "6adc3aab7cde56b40aa189a797254271"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "6a23d16a4476af644af89d91f9f96790"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on-dwarf-male-0", "do": "mount", "actor": "rider"},
+    {"id": "settle-dwarf-male-0", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-dwarf-male-0", "do": "observe", "units": ["rider"], "seat": "short-mammoth-dwarf-male-0"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "rode", "do": "observe", "units": ["rider"], "seat": "short-mammoth-rode-quick"},
+    {"id": "spawn-pair", "do": "spawn", "target": "foe", "as": "t-pair", "actor": "rider", "lane": 7},
+    {"id": "hit-pair", "do": "attack", "actor": "rider", "target": "t-pair"},
+    {"id": "fought", "do": "observe", "units": ["rider"], "seat": "short-mammoth-fought-quick"},
+    {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
+    {"id": "off-dwarf-male-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-female-0", "do": "inject", "unit": "rider", "body": "dwarf:Female"},
+    {"id": "on-dwarf-female-0", "do": "mount", "actor": "rider"},
+    {"id": "settle-dwarf-female-0", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-dwarf-female-0", "do": "observe", "units": ["rider"], "seat": "short-mammoth-dwarf-female-0-quick"},
+    {"id": "off-dwarf-female-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-male-1", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "on-dwarf-male-1", "do": "mount", "actor": "rider"},
+    {"id": "settle-dwarf-male-1", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-dwarf-male-1", "do": "observe", "units": ["rider"], "seat": "short-mammoth-dwarf-male-1-quick"},
+    {"id": "off-dwarf-male-1", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-male-2", "do": "inject", "unit": "rider", "body": "dwarf:Male:2"},
+    {"id": "on-dwarf-male-2", "do": "mount", "actor": "rider"},
+    {"id": "settle-dwarf-male-2", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-dwarf-male-2", "do": "observe", "units": ["rider"], "seat": "short-mammoth-dwarf-male-2-quick"},
+    {"id": "off-dwarf-male-2", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-male-0-left", "do": "inject", "unit": "rider", "body": "dwarf:Male:left"},
+    {"id": "on-dwarf-male-0-left", "do": "mount", "actor": "rider"},
+    {"id": "settle-dwarf-male-0-left", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-dwarf-male-0-left", "do": "observe", "units": ["rider"], "seat": "short-mammoth-dwarf-male-0-left-quick"},
+    {"id": "off-dwarf-male-0-left", "do": "dismount", "actor": "rider"},
+    {"id": "body-human-male-0", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "on-human-male-0", "do": "mount", "actor": "rider"},
+    {"id": "settle-human-male-0", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-human-male-0", "do": "observe", "units": ["rider"], "seat": "short-mammoth-human-male-0-quick"},
+    {"id": "off-human-male-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-human-male-0-left", "do": "inject", "unit": "rider", "body": "human:Male:left"},
+    {"id": "on-human-male-0-left", "do": "mount", "actor": "rider"},
+    {"id": "settle-human-male-0-left", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seat-human-male-0-left", "do": "observe", "units": ["rider"], "seat": "short-mammoth-human-male-0-left-quick"},
+    {"id": "off-human-male-0-left", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "6adc3aab7cde56b40aa189a797254271"}
+  ]
+}

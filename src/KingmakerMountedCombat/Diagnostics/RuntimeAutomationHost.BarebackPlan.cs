@@ -76,7 +76,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("An injected companion needs a named owner whose companion name is free");
             yield return PlanWait(() => pet.IsInState && pet.View != null && pet.View.AgentASP != null && owner.Commands.Empty, 30, "the injected companion");
             PlanBind(key + "Mount", pet);
-            planSeatArmed = SupportedMountedProfiles.Resolve(pet)?.Bareback != null;
+            planSeatArmed = SupportedMountedProfiles.Resolve(pet)?.Bareback != null || SupportedMountedProfiles.Resolve(pet)?.ShortLegSeat != null;
             result["companion"] = new JObject { ["id"] = pet.UniqueId, ["blueprint"] = pet.Blueprint.AssetGuid, ["name"] = pet.Blueprint.name,
                 ["size"] = pet.Descriptor.State.Size.ToString(), ["originalSize"] = pet.Descriptor.OriginalSize.ToString(),
                 ["level"] = pet.Descriptor.Progression.CharacterLevel, ["master"] = pet.Descriptor.Master.Value?.UniqueId };
@@ -254,7 +254,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["leftKneeBendDegrees"] = Math.Round(Vector3.Angle(leftHip - leftKnee, leftFoot - leftKnee), 1),
                 ["rightKneeBendDegrees"] = Math.Round(Vector3.Angle(rightHip - rightKnee, rightFoot - rightKnee), 1)
             };
-            var back = SupportedMountedProfiles.Resolve(mount)?.Bareback;
+            var back = PlanSeatedBack(rider, mount);
             var bone = back == null ? null : Sprint5Fixture.Bone(root, back.AnchorBoneName);
             if (bone != null)
             {
@@ -359,6 +359,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
 
+        // The measured back under this rider: the Bear's and the Boar's always, the Horse's and the Mammoth's only while the seat uses it.
+        private static BarebackSeatProfile PlanSeatedBack(UnitEntityData rider, UnitEntityData mount) =>
+            SupportedMountedProfiles.Resolve(mount)?.Bareback ?? rider?.View?.GetComponent<MountedRiderPoseAdapter>()?.SeatedBack;
+
         // Called from every waiting frame of the plan. It never orders anything and never fails the plan: a fault is recorded.
         private void PlanSeatTick()
         {
@@ -367,7 +371,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var rider = PlanMountedRider();
                 var mount = rider == null ? null : PlanMountOf(rider);
-                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || SupportedMountedProfiles.Resolve(mount)?.Bareback == null) return;
+                if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || PlanSeatedBack(rider, mount) == null) return;
                 var watch = planSeatWatch ?? (planSeatWatch = new PlanSeatWatch());
                 var step = planTrace.Step;
                 if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; }
@@ -515,6 +519,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
             yield return PlanWait(() => !planSeatCaptureActive, 20, "the last seat render");
+            // A dwarf on its own Horse: no companion was injected here, so the first look at its seat starts the sampling between steps.
+            if (units.Any(unit => PlanMounted(unit) && PlanSeatedBack(unit, PlanMountOf(unit)) != null)) planSeatArmed = true;
             result["sinceLast"] = planSeatWatch?.Report();
             result["sharpRenders"] = planSeatSharpRenders;
             planSeatWatch = null;

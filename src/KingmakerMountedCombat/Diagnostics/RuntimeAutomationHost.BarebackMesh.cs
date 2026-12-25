@@ -162,7 +162,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
                 // Self-check of the skin test: the spine bone the seat rides on lies inside the animal; a point under the belly, between
                 // the legs and inside the animal's bounds, does not.
-                var back = SupportedMountedProfiles.Resolve(mount)?.Bareback;
+                var back = PlanSeatedBack(rider, mount);
                 var spine = back == null ? null : Sprint5Fixture.Bone(root, back.AnchorBoneName);
                 if (spine != null)
                 {
