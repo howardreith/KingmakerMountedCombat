@@ -1361,6 +1361,49 @@ public static class KmcPersistenceContractProbe
             Check(readsQueue && !readsCurrent && selectorCalls!=null && RouteIndex(selectorCalls,m=>m.Name=="GetType")>=0 &&
                 RouteIndex(selectorCalls,m=>m.Name=="get_Name")>RouteIndex(selectorCalls,m=>m.Name=="GetType"),
                 "LoadingProcess.QueuedNames lists only queued processes (never the current one) by coroutine type name");
+            // First World fog repair: the only two raisers of OnAreaBeginUnloading, and the in-place mechanics reload between them.
+            var reload=native.ManifestModule.ResolveMethod(0x06000CD4);
+            var unloading=native.ManifestModule.ResolveMethod(0x060074E2);
+            Check(reload.DeclaringType.FullName=="Kingmaker.Game" && reload.Name=="ReloadAreaMechanic" && reload.GetParameters().Length==1 &&
+                reload.GetParameters()[0].ParameterType==typeof(bool) &&
+                unloading.DeclaringType.FullName=="Kingmaker.PubSubSystem.ISceneHandler" && unloading.Name=="OnAreaBeginUnloading",
+                "exact native area mechanics reload and unload event contracts");
+            var unloadRaisers=RouteCallers(native,0x060074E2);
+            Check(unloadRaisers.Count==2 && unloadRaisers.Exists(n=>n.Contains("<HandleAreaBeginUnloading>")) &&
+                unloadRaisers.Exists(n=>n.Contains("<ReloadAreaMechanic>")) && unloadRaisers.TrueForAll(n=>n.StartsWith("Kingmaker.Game+<>c::")),
+                "OnAreaBeginUnloading is raised only by Game.HandleAreaBeginUnloading and Game.ReloadAreaMechanic");
+            var reloadCallers=RouteCallers(native,0x06000CD4);
+            Check(reloadCallers.Count==1 && reloadCallers[0]=="Kingmaker.Designers.EventConditionActionSystem.Actions.ReloadMechanic::RunAction",
+                "the ReloadMechanic action is the only native caller of ReloadAreaMechanic");
+            var reloadCalls=RouteCalls(read,reload);
+            var reloadRaise=RouteIndex(reloadCalls,RouteRaise("Kingmaker.PubSubSystem.ISceneHandler"));
+            Check(reloadRaise>=0 && RouteIndex(reloadCalls,m=>m.Name=="ReloadAreaMechanicsCoroutine")>reloadRaise &&
+                RouteIndex(reloadCalls,RouteToken(native,0x06007FC4))>reloadRaise &&
+                RouteIndex(reloadCalls,RouteToken(native,0x06000CD5))<0 && RouteIndex(reloadCalls,RouteToken(native,0x06000CCB))<0 &&
+                RouteIndex(reloadCalls,RouteToken(native,0x06000CD7))<0 && RouteIndex(reloadCalls,m=>m.Name=="StopAllModes")<0,
+                "ReloadAreaMechanic raises the unload inside the call, then queues its coroutine; no full load, teleport, OnAreaLoaded or mode change");
+            var reloadBody=native.ManifestModule.ResolveMethod(0x0600BF68);
+            var reloadBodyCalls=RouteCalls(read,reloadBody);
+            Check(reloadBody.Name=="MoveNext" && reloadBody.DeclaringType.Name.StartsWith("<ReloadAreaMechanicsCoroutine>") &&
+                RouteIndex(reloadBodyCalls,m=>m.Name=="MatchAreaStaticAndDynamicScenesCoroutine")>=0 &&
+                RouteIndex(reloadBodyCalls,RouteToken(native,0x06000DCC))<0 &&
+                RouteIndex(reloadBodyCalls,m=>m.Name=="get_CrossSceneState" || m.Name=="get_CrossSceneRoot" || m.Name=="UnloadEntitiesCoroutine")<0,
+                "the reload exchanges scenes only: it neither places the party nor touches the cross-scene state that holds it");
+            var gameTick=RouteCalls(read,native.ManifestModule.ResolveMethod(0x06000CBA));
+            Check(RouteIndex(gameTick,RouteToken(native,0x06007FBC))>=0 &&
+                RouteIndex(gameTick,RouteToken(native,0x06007FBC))<RouteIndex(gameTick,m=>m.Name=="TickRealTime"),
+                "Game.Tick asks the loading process before it ticks a game mode");
+            const BindingFlags productFlags=BindingFlags.Instance|BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public;
+            var lifecycleType=candidate.GetType("KingmakerMountedCombat.Integration.MountedLifecycleSubscriber",true);
+            var unloadHandler=RouteCalls(read,lifecycleType.GetMethod("OnAreaBeginUnloading",productFlags));
+            Check(RouteIndex(unloadHandler,m=>m.Name=="SuspendForMechanicsReload")>=0 &&
+                RouteIndex(unloadHandler,m=>m.Name=="SuspendArea")>RouteIndex(unloadHandler,m=>m.Name=="SuspendForMechanicsReload"),
+                "product: the unload handler asks for a mechanics reload before the area transfer and its hard cleanup");
+            var reloadPatches=candidate.GetType("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods",true);
+            Check(RouteIndex(RouteCalls(read,reloadPatches.GetMethod("MechanicsReloadPrefix",productFlags)),m=>m.Name=="BeginMechanicsReload")>=0 &&
+                RouteIndex(RouteCalls(read,reloadPatches.GetMethod("MechanicsReloadPostfix",productFlags)),m=>m.Name=="EndMechanicsReload")>=0 &&
+                reloadPatches.GetMethod("MechanicsReloadPrefix",productFlags).ReturnType==typeof(void),
+                "product: the reload patch only opens and closes its scope; native ReloadAreaMechanic always runs");
             // Save/load and entrance repair (2026-11-12).
             var loadGame=native.ManifestModule.ResolveMethod(0x06000CE0);
             var loadGameCalls=RouteCalls(read,loadGame);

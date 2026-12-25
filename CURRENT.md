@@ -1,3 +1,9 @@
+# First World fog and mounted riders, 25 December 2026
+
+**Corrected in code and proven offline, not run in the game.** In the First World the walk through the fog reloads the area in
+place. KMC took that for leaving the area and dismounted the rider for good. The pair is now suspended for the reload and seated
+again when control returns, without a Mount action. [Cause, rules, limits and checklist](docs/FIRST-WORLD-MECHANICS-RELOAD.md).
+
 # Cavalier runs on the owner's second PC, 24 December 2026
 
 **In review.** By owner request the guarded launcher also starts Cavalier runs on a PC whose own saved screen settings already fit its

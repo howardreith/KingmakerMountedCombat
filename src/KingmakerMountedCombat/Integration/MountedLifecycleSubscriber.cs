@@ -153,7 +153,18 @@ namespace KingmakerMountedCombat.Integration
         public void OnAreaBeginUnloading()
         {
             CavalierOpportunity.Clear();
-            SuspendArea("ISceneHandler.OnAreaBeginUnloading");
+            const string source = "ISceneHandler.OnAreaBeginUnloading";
+            // First World fog repair: a reload of the loaded area's mechanics raises this event without any area change.
+            switch (persistence.SuspendForMechanicsReload())
+            {
+                case MountedMechanicsReloadSuspension.Retained:
+                    Observe(NativeLifecycleBoundary.AreaBeginUnload, source + "(area mechanics reload: mounted intent retained)");
+                    return;
+                case MountedMechanicsReloadSuspension.HardCleanup:
+                    Cleanup(NativeLifecycleBoundary.AreaBeginUnload, source, CleanupTrigger.AreaUnloading);
+                    return;
+            }
+            SuspendArea(source);
         }
 
         public void OnAreaDidLoad()

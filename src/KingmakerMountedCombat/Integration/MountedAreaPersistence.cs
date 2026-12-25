@@ -828,8 +828,9 @@ namespace KingmakerMountedCombat.Integration
             internal int RegroupAttempts;
             internal string StagingBoundary;
             // Known issues S02: this pair was eligible at its arrival placement but its views were not active; where
-            // native arrival placed its rider and mount (null for every other row). Written only by MarkArrivalDeferred
-            // and by the adoption of a saved record that holds it; every copy of a row into a newer transfer or a
+            // native arrival placed its rider and mount (null for every other row). Written only by MarkArrivalDeferred,
+            // by the suspension for an area mechanics reload (where that suspension left the two, which native then never
+            // moves) and by the adoption of a saved record that holds it; every copy of a row into a newer transfer or a
             // world-map custody leaves it out, so it never outlives the arrival it describes.
             internal MountedRetainedArrivalPlacement Arrival;
             // Travel-encounter repair, transient (never saved, never copied): the transfer and area of this row's own fresh

@@ -122,4 +122,58 @@ namespace KingmakerMountedCombat.Domain
             "route=" + Route + "; suspended=" + Suspended + "; placed=" + Placed + "; resumeAttempted=" + ResumeAttempted +
             (RefusedBeforeDispatch ? "; refusedBeforeDispatch=True" : "");
     }
+
+    // First World fog repair (2026-12-25): the fourth native route, an in-place reload of the loaded area's mechanics.
+    //
+    // Exact installed contracts (same assembly): Game.ReloadAreaMechanic (06000CD4), called only by the ReloadMechanic
+    // action, raises ISceneHandler.OnAreaBeginUnloading synchronously and then queues SceneLoader.
+    // ReloadAreaMechanicsCoroutine, whose callback raises OnAreaDidLoad. It never reaches LoadArea (06000CD5),
+    // Game.Teleport (06000CCB) or OnAreaLoaded (06000CD7), changes no game mode, and neither moves the party nor replaces
+    // its views: the party lives in the cross-scene state, and only dynamic scenes and the UI scene are exchanged. The only other
+    // raiser of OnAreaBeginUnloading is Game.HandleAreaBeginUnloading (a full load, a loaded save, the main menu).
+    //
+    // The reload usually runs inside a cutscene, where no pair may be attached (Default mode only), so the pairs are not
+    // restored at OnAreaDidLoad. They join the retained custody and remount once ordinary play has settled.
+    public enum MountedMechanicsReloadSuspension
+    {
+        // Not a reload: the unload keeps its established handling (an area transfer, or the hard cleanup).
+        NotReload,
+        // Every mounted pair is suspended with its intent retained (or an earlier suspension already holds it).
+        Retained,
+        // An unfinished area transfer owns the pairs; its own suspension and placement stand.
+        LeaveToTransfer,
+        // Nothing may be retained (combat, an owned save, unsettled participation, a failed suspension): the pairs are
+        // dismounted for good, as at every unload before this repair.
+        HardCleanup
+    }
+
+    public static class MountedMechanicsReloadPolicy
+    {
+        // The suspension is attempted only for a reload that no unfinished transfer owns.
+        public static MountedMechanicsReloadSuspension Decide(bool raisedByReload, bool unfinishedTransfer, Func<bool> suspend)
+        {
+            if (!raisedByReload) return MountedMechanicsReloadSuspension.NotReload;
+            if (unfinishedTransfer) return MountedMechanicsReloadSuspension.LeaveToTransfer;
+            return suspend() ? MountedMechanicsReloadSuspension.Retained : MountedMechanicsReloadSuspension.HardCleanup;
+        }
+    }
+
+    // The synchronous extent of one native ReloadAreaMechanic call (its prefix and postfix). Harmony runs no postfix after a
+    // throw, so the scope is live only in the frame that opened it: a later unload is never mistaken for a reload.
+    public sealed class MountedMechanicsReloadScope
+    {
+        private int openedFrame = -1;
+
+        public long Sequence { get; private set; }
+
+        public void Enter(int frame)
+        {
+            openedFrame = frame;
+            Sequence++;
+        }
+
+        public void Exit() => openedFrame = -1;
+
+        public bool IsLive(int frame) => openedFrame >= 0 && openedFrame == frame;
+    }
 }
