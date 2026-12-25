@@ -74,42 +74,46 @@ namespace KingmakerMountedCombat.Integration
         // the loader is idle and ordinary play has settled (never inside the cutscene that reloaded the area). One line per reload.
         internal MountedMechanicsReloadSuspension SuspendForMechanicsReload()
         {
-            string detail = null;
-            var outcome = MountedMechanicsReloadPolicy.Decide(mechanicsReload.IsLive(UnityEngine.Time.frameCount),
-                areaTransfer != null && !areaTransfer.Lifecycle.ResumeAttempted, () =>
-                {
-                    try { return TrySuspendForMechanicsReload(out detail); }
-                    catch (Exception error)
-                    {
-                        // Undecided custody never leaves a pair attached: the caller's hard cleanup follows.
-                        logger.Exception("Mounted suspension for the area mechanics reload failed", error);
-                        detail = "the suspension failed";
-                        return false;
-                    }
-                });
-            if (outcome != MountedMechanicsReloadSuspension.NotReload)
-                TraceBoundary("Mounted area mechanics reload " + mechanicsReload.Sequence + ": outcome=" + outcome + "; " +
-                    (detail ?? "an area transfer owns the pairs") + "; area=" + (Game.Instance?.CurrentlyLoadedArea?.AssetGuidThreadSafe ?? "none") +
-                    "; retained=" + RetainedIntentPairCount + "; " + BoundaryStateDetail() + ".");
+            if (!mechanicsReload.IsLive(UnityEngine.Time.frameCount)) return MountedMechanicsReloadSuspension.NotReload;
+            var world = Game.Instance?.Player;
+            var captured = new List<AreaPair>();
+            string reason;
+            MountedMechanicsReloadSuspension outcome;
+            try
+            {
+                outcome = MountedMechanicsReloadPolicy.Run(true, areaTransfer != null && !areaTransfer.Lifecycle.ResumeAttempted,
+                    () => MountedForReload().Length,
+                    () => world != null && retainedIntent != null && ReferenceEquals(retainedIntent.World.Target, world),
+                    () => !Enabled || world == null ? "mounted services are off"
+                        : world.IsInCombat || MountedForReload().Any(r => r.Rider.IsInCombat || r.Mount.IsInCombat) ? "an encounter is active"
+                        : SuspensionRefusal("area mechanics reload"),
+                    ObserveScenePlacements, () => TrySuspendForMechanicsReload(world, captured), out reason);
+            }
+            catch (Exception error)
+            {
+                // Undecided custody never leaves a pair attached: the caller's hard cleanup follows.
+                logger.Exception("Mounted suspension for the area mechanics reload failed", error);
+                outcome = MountedMechanicsReloadSuspension.HardCleanup;
+                reason = "the suspension failed";
+            }
+            TraceBoundary("Mounted area mechanics reload " + mechanicsReload.Sequence + ": outcome=" + outcome + "; " + reason + "; pairs=" +
+                (captured.Count == 0 ? "none" : string.Join(", ", captured.Select(p => p.RiderId + "/" + p.MountId + "@" + (p.OwnerId ?? "none") + "/" +
+                    p.Generation).ToArray())) + "; area=" + (Game.Instance?.CurrentlyLoadedArea?.AssetGuidThreadSafe ?? "none") +
+                "; retained=" + RetainedIntentPairCount + "; " + BoundaryStateDetail() + ".");
             return outcome;
         }
 
-        private bool TrySuspendForMechanicsReload(out string detail)
+        private GameMountedRelationshipService[] MountedForReload() =>
+            WorldRelationships.Where(r => r.State == RelationshipState.Mounted && r.Rider != null && r.Mount != null).ToArray();
+
+        // Custody that camp or world-map travel already holds keeps its own kind and rules; the pair still joins it, since the
+        // alternative here is the permanent dismount.
+        private bool TrySuspendForMechanicsReload(Player world, List<AreaPair> captured)
         {
-            var world = Game.Instance?.Player;
-            if (!Enabled || world == null) { detail = "mounted services are off"; return false; }
-            var mounted = WorldRelationships.Where(r => r.State == RelationshipState.Mounted && r.Rider != null && r.Mount != null).ToArray();
-            if (mounted.Length == 0)
-            {
-                detail = "nothing is mounted";
-                return retainedIntent != null && ReferenceEquals(retainedIntent.World.Target, world);
-            }
-            detail = world.IsInCombat || mounted.Any(r => r.Rider.IsInCombat || r.Mount.IsInCombat) ? "an encounter is active"
-                : SuspensionRefusal("area mechanics reload");
-            if (detail != null) return false;
+            var mounted = MountedForReload();
             // A completed suspension clears each relationship's rider and mount; the placement below reads these.
             var actors = mounted.Select(r => new { r.Rider, r.Mount }).ToArray();
-            var captured = SuspendPairs(world, MountedRetainedIntentKind.ScriptedEvent, mounted, out var failed, MechanicsReloadBoundary);
+            captured.AddRange(SuspendPairs(world, MountedRetainedIntentKind.ScriptedEvent, mounted, out var failed, MechanicsReloadBoundary));
             // Native unloads and reloads the UI scene that holds the pair's portrait presentation.
             relationship?.World?.Presentation?.ReleaseAtWorldBoundary("area-mechanics-reload");
             // The suspension set the rider down beside its mount, possibly farther away than a scene-staged pair may stand. While
@@ -121,8 +125,6 @@ namespace KingmakerMountedCombat.Integration
                 pair.Arrival = new MountedRetainedArrivalPlacement(areaId, stood.Rider.Position.x, stood.Rider.Position.y, stood.Rider.Position.z,
                     stood.Mount.Position.x, stood.Mount.Position.y, stood.Mount.Position.z);
             }
-            detail = "suspended=" + string.Join(", ", captured.Select(p => p.RiderId + "/" + p.MountId + "@" + (p.OwnerId ?? "none") + "/" + p.Generation).ToArray()) +
-                (failed ? "; a pair could not be suspended cleanly" : "");
             if (captured.Count != 0)
             {
                 MechanicsReloadSuspensionCount++;

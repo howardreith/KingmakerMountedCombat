@@ -1388,17 +1388,32 @@ public static class KmcPersistenceContractProbe
                 RouteIndex(reloadBodyCalls,m=>m.Name=="MatchAreaStaticAndDynamicScenesCoroutine")>=0 &&
                 RouteIndex(reloadBodyCalls,RouteToken(native,0x06000DCC))<0 &&
                 RouteIndex(reloadBodyCalls,m=>m.Name=="get_CrossSceneState" || m.Name=="get_CrossSceneRoot" || m.Name=="UnloadEntitiesCoroutine")<0,
-                "the reload exchanges scenes only: it neither places the party nor touches the cross-scene state that holds it");
+                "the reload coroutine itself neither places the party nor touches the cross-scene state that holds it");
             var gameTick=RouteCalls(read,native.ManifestModule.ResolveMethod(0x06000CBA));
             Check(RouteIndex(gameTick,RouteToken(native,0x06007FBC))>=0 &&
                 RouteIndex(gameTick,RouteToken(native,0x06007FBC))<RouteIndex(gameTick,m=>m.Name=="TickRealTime"),
                 "Game.Tick asks the loading process before it ticks a game mode");
             const BindingFlags productFlags=BindingFlags.Instance|BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public;
             var lifecycleType=candidate.GetType("KingmakerMountedCombat.Integration.MountedLifecycleSubscriber",true);
-            var unloadHandler=RouteCalls(read,lifecycleType.GetMethod("OnAreaBeginUnloading",productFlags));
-            Check(RouteIndex(unloadHandler,m=>m.Name=="SuspendForMechanicsReload")>=0 &&
-                RouteIndex(unloadHandler,m=>m.Name=="SuspendArea")>RouteIndex(unloadHandler,m=>m.Name=="SuspendForMechanicsReload"),
-                "product: the unload handler asks for a mechanics reload before the area transfer and its hard cleanup");
+            // Straight order of the handler's body: suspend; kept -> observe and return; refused -> clean up and return; else the transfer.
+            var unloadIl=RouteInstructions(read,lifecycleType.GetMethod("OnAreaBeginUnloading",productFlags));
+            var unloadSteps=new System.Collections.Generic.List<string>();
+            foreach(var ins in unloadIl)
+            {
+                var stepCall=ins[1] as MethodBase;
+                if(stepCall!=null && (stepCall.Name=="SuspendForMechanicsReload"||stepCall.Name=="Observe"||stepCall.Name=="Cleanup"||stepCall.Name=="SuspendArea")) unloadSteps.Add(stepCall.Name);
+                else if((System.Reflection.Emit.FlowControl)ins[0]==System.Reflection.Emit.FlowControl.Return) unloadSteps.Add("return");
+            }
+            Check(string.Join(",",unloadSteps.ToArray())=="SuspendForMechanicsReload,Observe,return,Cleanup,return,SuspendArea,return",
+                "product: the unload handler keeps a retained reload, cleans up a refused one, and leaves every other unload to the area transfer; steps="+string.Join(",",unloadSteps.ToArray()));
+            var persistenceType=candidate.GetType("KingmakerMountedCombat.Integration.MountedPersistenceService",true);
+            var reloadSuspend=RouteCalls(read,persistenceType.GetMethod("TrySuspendForMechanicsReload",productFlags));
+            Check(RouteIndex(reloadSuspend,m=>m.Name=="SuspendPairs")>=0 &&
+                RouteIndex(reloadSuspend,m=>m.IsConstructor && m.DeclaringType.Name=="MountedRetainedArrivalPlacement")>RouteIndex(reloadSuspend,m=>m.Name=="SuspendPairs"),
+                "product: the suspension for a reload records where it left the rider and the mount");
+            var reloadEntry=RouteCalls(read,persistenceType.GetMethod("SuspendForMechanicsReload",productFlags));
+            Check(RouteIndex(reloadEntry,m=>m.Name=="ObserveScenePlacements")>=0 && RouteIndex(reloadEntry,m=>m.Name=="Run" && m.DeclaringType.Name=="MountedMechanicsReloadPolicy")>=0,
+                "product: the reload is decided by MountedMechanicsReloadPolicy and hands scene placements over first");
             var reloadPatches=candidate.GetType("KingmakerMountedCombat.Integration.MountedPatchController+PatchMethods",true);
             Check(RouteIndex(RouteCalls(read,reloadPatches.GetMethod("MechanicsReloadPrefix",productFlags)),m=>m.Name=="BeginMechanicsReload")>=0 &&
                 RouteIndex(RouteCalls(read,reloadPatches.GetMethod("MechanicsReloadPostfix",productFlags)),m=>m.Name=="EndMechanicsReload")>=0 &&

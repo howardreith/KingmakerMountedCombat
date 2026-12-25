@@ -38,11 +38,14 @@ way to raise the event without a full load, and none of a full load's lines are 
 |---|---|
 | Mounted pairs, no combat, nothing else owns them | Suspended into the existing retained custody, kind `ScriptedEvent` |
 | Nothing mounted, custody already held (a second reload, a staged pair) | Custody is kept |
+| A scene placed the rider in the same tick, before KMC's poll saw it | That pair is handed to the scene first, so the placement stands |
 | An unfinished door or area transfer owns the pairs | The transfer keeps them |
 | Combat, a save in progress, unsettled participation, or a failed suspension | Hard cleanup, as before |
 
 - Restoration is the existing retained-intent restore. It waits until the loader is idle and Default play has held for the settle
   time, so following scenes (Nyrissa_Trial, Nyrissa_Curse) are waited out. It uses no Mount action, preparation, refund or turn.
+- If camp or world-map custody is still pending for another pair, the pair joins it under those rules (combat then cancels it).
+  Refusing would always dismount it.
 - `RestoreAreaPair` at `OnAreaDidLoad` was rejected: attachment is refused in Cutscene mode, and a refused arrival locks the party's
   commands and saving.
 - The suspension sets the rider down beside the mount, which can be farther than the 2 m allowed after scene staging. The two
@@ -51,11 +54,13 @@ way to raise the event without a full load, and none of a full load's lines are 
 
 ## Checks
 
-Component tests `first world reload: ...` (8) drive the real scope, policy, coordinator and retained-intent decisions through a
+Component tests `first world reload: ...` (9) drive the real scope, policy, coordinator and retained-intent decisions through a
 model of the integration; the Unity-side wiring itself needs the game. `Test-PersistenceContracts.ps1` proves the native facts
 above from the installed IL and the product's own order of calls. `Test-AssemblyContracts.ps1` pins the two tokens.
 
-On DATA, before the gate: component tests 1728/1728, persistence contracts 272/272, assembly contracts (Kingmaker) 850/850.
+On DATA, before the gate: component tests 1729/1729, persistence contracts 274/274, assembly contracts (Kingmaker) 850/850. Four
+deliberate defects were each caught: no recorded placement, a second reload dropping custody, a retained reload cleaned up anyway,
+and a skipped scene handoff. An independent review of `7676b680` found the same-tick scene placement; it is corrected here.
 
 ## Limits
 
@@ -70,5 +75,5 @@ On DATA, before the gate: component tests 1728/1728, persistence contracts 272/2
 3. Walk through once with nobody mounted: nobody should be mounted afterwards.
 4. Save and load after a pass, and check that the party still takes orders.
 
-Log lines to look for: `Mounted area mechanics reload N: outcome=Retained; suspended=...`, then
+Log lines to look for: `Mounted area mechanics reload N: outcome=Retained; suspended; pairs=...`, then
 `1 mounted relationship suspended while the area changes; ...`, then the usual remount line. `outcome=HardCleanup` names its reason.

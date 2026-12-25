@@ -138,24 +138,42 @@ namespace KingmakerMountedCombat.Domain
     {
         // Not a reload: the unload keeps its established handling (an area transfer, or the hard cleanup).
         NotReload,
-        // Every mounted pair is suspended with its intent retained (or an earlier suspension already holds it).
+        // No pair is attached any longer and this world's custody holds their intent.
         Retained,
         // An unfinished area transfer owns the pairs; its own suspension and placement stand.
         LeaveToTransfer,
-        // Nothing may be retained (combat, an owned save, unsettled participation, a failed suspension): the pairs are
-        // dismounted for good, as at every unload before this repair.
+        // Combat, an owned save, unsettled participation, a failed suspension, or nothing to retain: every pair still
+        // attached is dismounted for good, as at every unload before this repair. Custody already held is not touched.
         HardCleanup
     }
 
     public static class MountedMechanicsReloadPolicy
     {
-        // The suspension is attempted only for a reload that no unfinished transfer owns.
-        public static MountedMechanicsReloadSuspension Decide(bool raisedByReload, bool unfinishedTransfer, Func<bool> suspend)
+        // The order of one reload. handOffScenePlacements comes first: a scene may have placed a rider in this very tick,
+        // before the poll that hands that pair to the scene, and the suspension would set the rider down beside the mount
+        // instead. refusal and handOffScenePlacements are asked only for a reload that owns mounted pairs.
+        public static MountedMechanicsReloadSuspension Run(bool raisedByReload, bool unfinishedTransfer, Func<int> mountedPairs,
+            Func<bool> custodyHeld, Func<string> refusal, Action handOffScenePlacements, Func<bool> suspend, out string reason)
         {
+            reason = null;
             if (!raisedByReload) return MountedMechanicsReloadSuspension.NotReload;
+            reason = "an area transfer owns the pairs";
             if (unfinishedTransfer) return MountedMechanicsReloadSuspension.LeaveToTransfer;
-            return suspend() ? MountedMechanicsReloadSuspension.Retained : MountedMechanicsReloadSuspension.HardCleanup;
+            reason = "nothing is mounted";
+            if (mountedPairs() == 0) return Held(custodyHeld());
+            reason = refusal();
+            if (reason != null) return MountedMechanicsReloadSuspension.HardCleanup;
+            handOffScenePlacements();
+            reason = "every pair was handed to the scene that placed its rider";
+            if (mountedPairs() == 0) return Held(custodyHeld());
+            reason = "a pair could not be suspended cleanly";
+            if (!suspend()) return MountedMechanicsReloadSuspension.HardCleanup;
+            reason = "suspended";
+            return MountedMechanicsReloadSuspension.Retained;
         }
+
+        private static MountedMechanicsReloadSuspension Held(bool custody) =>
+            custody ? MountedMechanicsReloadSuspension.Retained : MountedMechanicsReloadSuspension.HardCleanup;
     }
 
     // The synchronous extent of one native ReloadAreaMechanic call (its prefix and postfix). Harmony runs no postfix after a
