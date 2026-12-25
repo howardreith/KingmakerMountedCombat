@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'CavalierCombatFixture.ps1')
+. (Join-Path $PSScriptRoot 'CavalierOutfit.ps1')
 . (Join-Path $PSScriptRoot 'Chunk7SmallFixtureColdSource.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceSaveFixtures.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceValidationFixtures.ps1')
@@ -185,10 +186,15 @@ if ($schemaVersion -eq 1) {
         Assert-KmcMammothLoad $request $prior $observed $proof
     }
     # A Cavalier publication PASS keeps its game evidence: the preserved runtime-game-result.json must match the recorded digest.
-    if ([string]$request.scenario -ceq 'cavalier-private-publication' -and [string]$result.status -ceq 'PASS') {
+    if ([string]$request.scenario -cin @('cavalier-private-publication','cavalier-outfit-photo') -and [string]$result.status -ceq 'PASS') {
         $publicationGameResult = Join-Path ([IO.Path]::GetFullPath([string]$request.evidenceRoot)) 'runtime-game-result.json'
         if (-not (Test-Path -LiteralPath $publicationGameResult -PathType Leaf) -or (Get-KmcSha256 $publicationGameResult) -cne [string]$result.gameResultSha256) {
             throw 'Cavalier publication PASS lacks its preserved game result matching gameResultSha256.'
+        }
+        # The pictures are still the ones the game took.
+        if ([string]$request.scenario -ceq 'cavalier-outfit-photo') {
+            $outfitGame = Read-KmcJson $publicationGameResult
+            Assert-KmcCavalierOutfit $outfitGame.cavalierPublication.outfit ([string]$outfitGame.cavalierPublication.classGuid) ([string]$request.evidenceRoot)
         }
     }
     # A Cavalier isolated-create PASS keeps its game evidence, and the isolated root holds exactly the two declared leaves, the

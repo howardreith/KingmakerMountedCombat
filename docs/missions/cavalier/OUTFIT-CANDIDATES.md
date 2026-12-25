@@ -97,10 +97,17 @@ woman. Leave the screen without finishing the character, so no game starts and n
 
 A color picked by hand on the screen is replaced by the next key.
 
-## What the guarded runtime tools lack
+## The guarded run
 
-No scenario opens the creation screen with this class. `cavalier-private-publication` stays at the main menu.
-`cavalier-isolated-create`, `cavalier-isolated-paw`, `cavalier-public-create` and `cavalier-public-create-base` start a new game from a
-preset and build the characters in code; the window they open later is the level-up one, which has no figure to dress.
-`manual-visual-review` loads the Working fixture and is not made for a new game. To automate the six pictures a scenario would have to
-open the creation window, choose race, gender and class, dress each candidate, wait for the figure and capture the screen.
+`cavalier-outfit-photo` takes the six pictures itself from an ordinary build: neither `PhotoBuild` nor `OfferedInOrdinaryPlay` is changed.
+It has not been run yet, and the photo build above stays as the way by hand.
+
+It is the main menu run `cavalier-private-publication` with the class kept listed for longer. It opens the game's own New Game creation
+screen from the main menu, takes the default portrait and a human, clicks the Cavalier on the class page, and dresses the figure in A, B
+and C as a man and then as a woman. A picture is taken only when the figure on the screen has exactly the candidate's parts and colors, its
+mesh and its texture have been rebuilt, and that has stood for 30 drawn frames and a second. Then the present clothes go back, the screen
+is cancelled as a player cancels it, and the class is taken off the list. No game starts, no character is finished, nothing is saved or
+loaded. The New Game pages before character creation are left out because they write the player's difficulty settings.
+
+The pictures are `outfit/A-man.png` to `outfit/C-woman.png` in the run's own evidence folder. `scripts/runtime/CavalierOutfit.ps1` reads them
+again and refuses a missing, changed, repeated, wrongly sized or wrongly named one.

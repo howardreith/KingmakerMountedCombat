@@ -814,7 +814,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
         // Cavalier Sprint 01 bond: the lab-only private publication scenario is a schema-v1 no-save request only (the withdrawn held variant is refused).
         private static void RequestAdmitsCavalierPublicationOnlyNoSave()
         {
-            foreach (var scenario in new[] { "cavalier-private-publication", "cavalier-isolated-create" })
+            foreach (var scenario in new[] { "cavalier-private-publication", "cavalier-outfit-photo", "cavalier-isolated-create" })
             {
                 var request = ValidRequest();
                 request.Scenario = scenario;

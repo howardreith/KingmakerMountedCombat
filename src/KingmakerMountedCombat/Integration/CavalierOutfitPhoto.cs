@@ -13,21 +13,22 @@ using UnityEngine;
 namespace KingmakerMountedCombat.Integration
 {
     // The three outfits the owner chooses from (docs/missions/cavalier/OUTFIT-CANDIDATES.md), for the lead's pictures on the creation
-    // screen only. With the switch off nothing here runs and the class keeps the clothes its builder gives it. In the photo build
+    // screen only. The guarded run cavalier-outfit-photo dresses them itself and gives the present clothes back. With the switch off
+    // nothing else here runs and the class keeps the clothes its builder gives it. In the photo build
     // Ctrl+Shift+1, 2 and 3 put candidate A, B or C on the Cavalier shown, and Ctrl+Shift+0 the present clothes.
     internal static class CavalierOutfitPhoto
     {
         // THE PHOTO SWITCH: true only in the lead's private photo build, never on main.
         internal static readonly bool PhotoBuild = false;
 
-        private sealed class Outfit
+        internal sealed class Outfit
         {
             internal string Name;
             internal string[] Male, Female;
             internal int Primary, Secondary;
         }
 
-        private static readonly Outfit[] Candidates =
+        internal static readonly Outfit[] Candidates =
         {
             new Outfit { Name = "A surcoat", Primary = 18, Secondary = 22,
                 // Paladin garment, Paladin belt, holy plate pauldrons, holy plate gauntlets, knight's greaves
@@ -62,7 +63,14 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception exception) { logger.Exception("Cavalier outfit photo", exception); }
         }
 
-        private static void Dress(BlueprintCharacterClass cavalier, Outfit outfit)
+        // What the class wears now, in one text to compare.
+        internal static string Worn(BlueprintCharacterClass cavalier) => string.Join("|", (cavalier.EquipmentEntities ?? new KingmakerEquipmentEntity[0]).Select(part => part == null ? "" : part.name)
+            .Concat(new[] { "man" }).Concat((cavalier.MaleEquipmentEntities ?? new EquipmentEntityLink[0]).Select(link => link?.AssetId))
+            .Concat(new[] { "woman" }).Concat((cavalier.FemaleEquipmentEntities ?? new EquipmentEntityLink[0]).Select(link => link?.AssetId))
+            .Concat(new[] { cavalier.PrimaryColor.ToString(), cavalier.SecondaryColor.ToString() }).ToArray());
+
+        // Puts a candidate on the class and on the doll that shows it; without one, the present clothes again.
+        internal static void Dress(BlueprintCharacterClass cavalier, Outfit outfit)
         {
             if (!ReferenceEquals(dressed, cavalier))
             {
