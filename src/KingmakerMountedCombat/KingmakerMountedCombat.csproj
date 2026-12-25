@@ -187,6 +187,24 @@
     <EmbeddedResource Include="Assets\MountStateControl.png">
       <LogicalName>KingmakerMountedCombat.Assets.MountStateControl.png</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderSword.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderSword.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderLion.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderLion.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderCockatrice.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderCockatrice.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderShroud.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderShroud.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderPaw.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderPaw.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderFlame.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderFlame.png</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="BuildIdentity.cs" />

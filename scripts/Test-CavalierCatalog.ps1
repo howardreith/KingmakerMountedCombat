@@ -33,6 +33,21 @@ if ($groups.Tactician -ne 8 -or $groups.BonusFeat -ne 2 -or $groups.ChargeDamage
 $root = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs')); $unload = $root.IndexOf('public void Dispose()')
 $open = $root.IndexOf('if (CavalierLevelSessions.Pending())', $unload); if ($open -lt 0 -or $open -gt $root.IndexOf('cavalierClass.WithdrawPrivatePublication', $unload)) { throw 'An unload does not wait for an open level.' }
 . (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCatalogProbe.cs, CavalierCatalogCases.cs, CavalierCatalogSafety.cs
+# The product holds the six order pictures of the art manifest, byte for byte, each a readable 64 pixel picture on transparency, and no master.
+Add-Type -AssemblyName System.Drawing
+$art = @(([IO.File]::ReadAllText((Join-Path $repoRoot 'assets-source\cavalier-orders\manifest.json')) | ConvertFrom-Json).files | Where-Object { $_.path -like 'src/*' })
+$held = @($kmc.GetManifestResourceNames() | Where-Object { $_ -match 'CavalierOrder' })
+if ($art.Count -ne 6 -or $held.Count -ne 6) { throw ('Not six order pictures: ' + $art.Count + ' in the manifest, ' + $held.Count + ' in the product.') }
+foreach ($file in $art) {
+    $buffer = New-Object IO.MemoryStream; $stream = $kmc.GetManifestResourceStream('KingmakerMountedCombat.Assets.' + ($file.path -split '/')[-1])
+    if ($null -eq $stream) { throw ('The product lacks ' + $file.path) }
+    $stream.CopyTo($buffer); $sha = [Security.Cryptography.SHA256]::Create().ComputeHash($buffer.ToArray())
+    if (([BitConverter]::ToString($sha) -replace '-').ToLowerInvariant() -cne $file.sha256) { throw ('Not the picture of the manifest: ' + $file.path) }
+    $picture = New-Object Drawing.Bitmap $buffer
+    if ($picture.Width -ne 64 -or $picture.Height -ne 64 -or $picture.GetPixel(0, 0).A -ne 0 -or $picture.GetPixel(32, 4).A -ne 255) { throw ('Not a 64 pixel ring on transparency: ' + $file.path) }
+    $picture.Dispose()
+}
+Write-Output '  The product embeds the six order pictures of the art manifest.'
 Write-Output ('  The public switch is ' + $(if ($switch[0].Groups[1].Value -ceq 'true') { 'ON: ordinary play offers the class once it validates' } else { 'OFF: ordinary play never offers the class' }))
 try { exit ([CavalierChassisProbe]::RunCatalog($kmc, $dump, $prior)) }
 catch { Write-Output $_.Exception.ToString(); exit 1 }
