@@ -54,6 +54,17 @@ function Assert-BarebackSizeRefusal($Row, [string]$Step, [string]$Species, [bool
     if (($reason -clike '*once it is*') -ne $Promise) { throw "$Step promise of growth is wrong: $reason" }
     if ([string]$Row.companion.pairRefusal -cne $reason -or $null -ne $Row.companion.pairProfile) { throw "$Step names a profile or another refusal." }
 }
+# The middle of the rider's hip joints has one place on the drawn saddle: its seat's height along the back, 0.06 of its size behind the dip and 0.30 of a
+# thigh straight up. Every recorded seat, on backs from level to 35 degrees, lay within 0.002 m of it.
+function Assert-BarebackSaddleSeat($Row, [string]$Step) {
+    $s = $Row.seat; $off = 0.0
+    foreach ($field in 'hips','declaredSeatTop','backUp','backForward','backTiltDegrees') { if ($null -eq (Get-KmcPlanField $s $field)) { throw "$Step does not say where the hips are on the saddle ($field)." } }
+    foreach ($axis in 'x','y','z') {
+        $place = [double]$Row.companion.saddle.drawn.seatHeight * [double]$s.backUp.$axis - 0.06 * [double]$Row.saddleSize * [double]$s.backForward.$axis + $(if ($axis -ceq 'y') { 0.30 * [double]$Row.rig.thigh } else { 0 })
+        $off += [Math]::Pow(([double]$s.hips.$axis - [double]$s.declaredSeatTop.$axis) * [double]$s.mountWorldScale.y - $place, 2)
+    }
+    $off = [Math]::Sqrt($off); if (-not ($off -le 0.01)) { throw "$Step hips are $off m off their place on the saddle." }
+}
 function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Profile -or $Row.companion.pairProfile -cne $Profile -or
         [string]$Row.presentation -cnotlike '*seatCalibration=bareback;*' -or $Row.footClamps -ne 0) { throw "$Step is not a healthy bareback seat on $Profile (pose $($Row.poseProfile), failure '$($Row.poseFailure)')." }
@@ -70,6 +81,10 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     Assert-BarebackSaddle $Row $Step $true
     if ([Math]::Abs([double]$Row.saddleSize - [double]$Row.companion.saddle.size) -gt 0.005) { throw "$Step rider is seated for a saddle of size $($Row.saddleSize), its companion wears $($Row.companion.saddle.size)." }
     $over = ([double]$Row.companion.saddle.drawn.seatHeight + 0.30 * [double]$Row.rig.thigh) / [double]$s.mountWorldScale.y; $least = $over - 0.10; $most = $over + 0.06
+    Assert-BarebackSaddleSeat $Row $Step
+    # That place is over the declared seat point, which the check above holds to the live coat. The coat straight below the hips says the same on a level
+    # back only: on a Boar running uphill, 35 degrees, it is the lower coat behind the saddle. There only the least height is asked.
+    if ([double]$s.backTiltDegrees -gt 20) { $most = [double]::PositiveInfinity }
     if ([double]$s.hipsAboveSurface -lt $least -or [double]$s.hipsAboveSurface -gt $most) { throw "$Step hips are $($s.hipsAboveSurface) above the coat, not between $least and $most." }
     # Both legs straddle: one foot on each side, a bent knee, and no joint or limb middle under the live skin (0.03 is the
     # coat's own depth: light contact with fur).

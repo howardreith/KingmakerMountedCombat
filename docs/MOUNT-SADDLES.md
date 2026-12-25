@@ -3,7 +3,7 @@
 Owner's order of 25 December 2026, after playing the alpha: the riders' split legs look too silly to release; once a companion is large enough
 for its owner to ride, it wears a saddle and the rider sits in it. The Riding Dog's older pad is to be improved as well.
 
-State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 December: the riders sit in it, at rest, walking and running (runs below). The legs changed once more after a second review; that change has not been run yet. Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
+State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 December: the riders sit in it, at rest, walking and running (runs below). Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
 
 ## What changes
 
@@ -90,6 +90,7 @@ A second independent Claude review, of `e2b33c14..7cf22115`, found no crash, no 
   and rises again. Left as it is; saddle and rider stay together.
 
 Offline checks of `7cf22115`: build 161/0, unit tests 1,760/0, Fast 4/4, the native plan suite 1,175/0 (7.8 minutes, run by itself and so not in the work ledger).
+Of `803ffcba`: unit tests 1,760/0, Candidate 9/9 (5.3 minutes), the native plan suite 1,175/0 (8.1 minutes, likewise outside the ledger).
 
 ## In the game
 
@@ -104,16 +105,23 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 | 51859570851 `small-saddles`, `904315ff` | A Halfling on the Riding Dog in the Horse's saddle, at rest and riding; on the Horse, Large and Huge | **PASS** |
 | 51860848509 `bearboar-boar-small`, `7cf22115` | The same Halflings and Gnome | **PASS**; toes at most 1.1 cm deep standing, 1.5 walking, 7.2 while the Boar grew |
 | 51860866003 `bearboar-bear`, `7cf22115` | A dwarf on the Bear: rest, walk, run, turn, the Bear small again and large again | **PASS**; nothing in the Bear in any frame |
+| 51861901465 `bearboar-boar`, `7cf22115` | A dwarf on the Boar: the same | **FAIL (checks)**, game PASS: the hips "too high" over the coat while the Boar ran uphill, its back at 35 degrees |
+| 51863321385 `bearboar-bear-rigs`, `803ffcba` | Halfling and Gnome, ten bodies, on the Bear | **PASS**; nothing in the Bear |
+| 51863339212 `bearboar-boar-rigs`, `803ffcba` | The same on the Boar | **PASS** |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
   with the Boar's size and was there on foot. The humans and the Gnome sit well: no point of leg or boot in the coat.
 - **The fault:** a dwarf's boots lay 8 to 13 cm in the Bear's back and a Halfling's 6 to 12 cm in the Boar's; it looked like standing on the animal. The legs were placed
   by the ankle, and the boot reaches further down. Corrected as described under Numbers, with the hips also moved back from the pommel. The readers' limits were not touched.
 - What was left after that were a Halfling's toes in the Boar's rising back; corrected in `7cf22115` and seen to be right.
+- **The check of the seat's height was wrong, not the seat.** It measured straight down from the hips, and on a back at 35 degrees that meets the lower coat behind the
+  saddle. The reader now asks for the hips' exact place on the drawn saddle, in all three directions and within 1 cm (every recorded seat is within 0.2 cm); the old
+  upper bound, about 6 cm above the calculated height, is dropped only on backs steeper than 20 degrees. Read again, 51861901465 is accepted and the five passed
+  runs above it from `904315ff` on stay accepted; copies with the hips raised by 2 cm are refused, all of them. The recorded verdicts stand as they are.
 
 ## Open
 
-- In the game: the legs after the second review, fights, a charge, save and load, area change, other mods.
+- In the game: fights, a charge, save and load, area change, other mods.
 - A saddle for the Mammoth, after a look at its human rider in the game.
 - Whether the owner wants the saddlebags and the bedroll. They come with the Horse's tack and are kept for now.
 - Between a change of size and the next check (half a second) the saddle is the old one, grown or shrunk with the animal.

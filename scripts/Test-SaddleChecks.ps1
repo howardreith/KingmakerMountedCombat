@@ -45,5 +45,19 @@ foreach ($case in @(@('one seat on two slopes', 9, 28, 0, $false), @('a seat tha
     $said = $null; try { Assert-BarebackSameSeat (New-Seat $case[1]) (New-Seat $case[2] $case[3]) } catch { $said = $_.Exception.Message }
     if (($null -ne $said) -eq $case[4]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
 }
+# The hips on the drawn saddle, on a level back and on one as steep as a Boar's running uphill.
+function New-Hips([double]$Tilt, [double]$Up = 0, [double]$Ahead = 0, [double]$Aside = 0) {
+    $sin = [Math]::Sin($Tilt * [Math]::PI / 180); $cos = [Math]::Cos($Tilt * [Math]::PI / 180); $h = 0.2694 + $Up; $f = -0.054 + $Ahead; $k = 1.515
+    return ConvertFrom-Json (@{ saddleSize = 0.90; rig = @{ thigh = 0.251 }; companion = @{ saddle = @{ drawn = @{ seatHeight = 0.2694 } } }; seat = @{ backTiltDegrees = $Tilt; mountWorldScale = @{ x = $k; y = $k; z = $k }
+        backUp = @{ x = 0; y = $cos; z = -$sin }; backForward = @{ x = 0; y = $sin; z = $cos }; declaredSeatTop = @{ x = 0; y = 1.25; z = -0.74 }
+        hips = @{ x = $Aside / $k; y = 1.25 + ($h * $cos + $f * $sin + 0.0753) / $k; z = -0.74 + (-$h * $sin + $f * $cos) / $k } } } | ConvertTo-Json -Depth 6)
+}
+foreach ($case in @(@('hips in the saddle on a level back', 0, 0, 0, 0, $false), @('hips in the saddle on a back at 35 degrees', 35, 0, 0, 0, $false), @('hips 2 cm too high', 35, 0.02, 0, 0, $true), @('hips 2 cm too low', 0, -0.02, 0, 0, $true),
+    @('hips against the pommel', 10, 0, 0.108, 0, $true), @('hips 2 cm to one side', 5, 0, 0, 0.02, $true))) {
+    $said = $null; try { Assert-BarebackSaddleSeat (New-Hips $case[1] $case[2] $case[3] $case[4]) 'step' } catch { $said = $_.Exception.Message }
+    if ($(if ($case[5]) { $said -clike '*off their place on the saddle*' } else { $null -eq $said })) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
+}
+$r = New-Hips 0; $r.seat.PSObject.Properties.Remove('backForward'); $said = $null; try { Assert-BarebackSaddleSeat $r 'step' } catch { $said = $_.Exception.Message }
+if ($said -clike '*does not say where the hips are*') { $script:pass++; 'PASS a row without the back''s direction' } else { $script:fail++; "FAIL a row without the back's direction: said '$said'" }
 "SADDLE READER PASS=$($script:pass) FAIL=$($script:fail) (offline)"
 if ($script:fail) { exit 1 }
