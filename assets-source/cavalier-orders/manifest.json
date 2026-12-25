@@ -1,0 +1,75 @@
+{
+  "contract": "kmc-original-cavalier-order-icons-v1",
+  "authoring": "Original offline vector compositions; no imported pixels, game assets or fonts in the icons",
+  "ink": "#9B4D3A, as MountedShieldFeat",
+  "emblems": {
+    "Sword": "upright sword between two laurel sprays",
+    "Lion": "maned lion's head, front view",
+    "Cockatrice": "cockerel with raised wing and barbed serpent tail",
+    "Shroud": "hooded figure, empty face, eight-rayed star on the breast",
+    "Paw": "hound's paw print with claws",
+    "Flame": "two-tongued flame"
+  },
+  "consumers": "none; the owner judges the sheet first",
+  "files": [
+    {
+      "path": "scripts/Export-CavalierOrderIcons.ps1",
+      "sha256": "892249a6865670db3a5c1f604e5f94975e5579a61d7c3a5cd95fccb2eba5fc4e",
+      "hashFormat": "SHA-256 of LF-normalized UTF-8 without BOM (Git text source)"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderCockatrice.512.png",
+      "sha256": "52d5949bb21b96eed7b8a0772ea0f569009ae110f6ba72e30970a1ace4cf9f6f"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderCockatrice.png",
+      "sha256": "6485667ccfd3f85047593fc68374ad964d06980df2a50f028137f3bfd9f1ee6d"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderFlame.512.png",
+      "sha256": "8b660746c894b9460ad15d95d00113dda38ce0fe5f1120d795dff2b1cf9dbd40"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderFlame.png",
+      "sha256": "e04c5484362e9db235e300a5cf8dc72e97e9606dddc9d39fdc8dd07f5166c0c8"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderLion.512.png",
+      "sha256": "79db485bf696d93a80a370f60937ea1e065264cf4a4bba1a5da9ef78b2cc74fb"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderLion.png",
+      "sha256": "9ae7259250bb39df3669708be154d1bcc4be3b8ac650a9dd951ddd1ddc51ec14"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderPaw.512.png",
+      "sha256": "f33ce5add20eda063f9678f71fb479092012f5973d303bded0ba2904bcc6df81"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderPaw.png",
+      "sha256": "30662df4156bb21824ec2740dd86a5e7d42bfefc7c668b17349b955d9cda7a05"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderShroud.512.png",
+      "sha256": "db342c956933630a77c8d516d03bc0425a8a2ccbdd4ed531a07bc3fb6981d95e"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderShroud.png",
+      "sha256": "190f7614a5a47c3e5ddb6b026627d7732c7cd43ab60959de7022a8d023f58e8c"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderSword.512.png",
+      "sha256": "6afe79c13dd8b8b4b613d3c9ddd83e86d91be91f0d2b396aefbf6ac5b8fe6601"
+    },
+    {
+      "path": "assets-source/cavalier-orders/CavalierOrderSword.png",
+      "sha256": "ab8de0482d37ccfb2153893d040a60931bee6a41d910b2a689419d8b347cc474"
+    },
+    {
+      "path": "assets-source/cavalier-orders/order-icons-sheet.png",
+      "sha256": "91a70ff9a40a0a32c94ae812d10e2770e56b7ee823f67c2f2c2f47463307b6d4"
+    }
+  ],
+  "ownerArtApproval": "TODO",
+  "nativeVisualAcceptance": "TODO"
+}
