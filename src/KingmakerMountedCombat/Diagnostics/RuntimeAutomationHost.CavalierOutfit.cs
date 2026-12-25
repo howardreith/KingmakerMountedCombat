@@ -20,7 +20,7 @@ using UnityModManagerNet;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
-    // The three outfits the owner chooses from (Integration/CavalierOutfitPhoto.cs), photographed on the game's own creation screen as a man and
+    // The three outfits the owner chose from (Integration/CavalierOutfitPhoto.cs), photographed on the game's own creation screen as a man and
     // as a woman by one guarded run, cavalier-outfit-photo. It is a publication run (RuntimeAutomationHost.CavalierPublication.cs: the same
     // authorization, result, deadline and finish) that keeps the class listed over many updates, while the screen is open. The whole screen
     // belongs to the main menu: no game starts, no character is finished, nothing is saved or loaded. The class is listed by the private lease,
@@ -44,7 +44,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 if (outfitRun == null)
                 {
-                    cavalierEvidence["outfit"] = outfitEvidence = new JObject { ["step"] = null, ["pictures"] = new JArray(), ["cancelled"] = false, ["restored"] = false };
+                    cavalierEvidence["outfit"] = outfitEvidence = new JObject { ["step"] = null, ["own"] = null, ["pictures"] = new JArray(), ["cancelled"] = false, ["restored"] = false };
                     outfitRun = CavalierOutfitRun();
                 }
                 if (Game.Instance?.CurrentlyLoadedArea != null) throw new InvalidOperationException("An area loaded; the run must stay at the main menu.");
@@ -121,6 +121,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 rows().Length == 1 && CavalierPublicSteps.Clickable(rows()[0])))) yield return null;
             CavalierPublicSteps.Click(rows()[0]);
             foreach (var _ in OutfitWait("the chosen Cavalier", 30f, () => ReferenceEquals(session.State.SelectedClass, cavalier) && ReferenceEquals(session.Doll.CharacterClass, cavalier))) yield return null;
+
+            // Nothing has dressed the class yet: what the figure wears now is what the class builder gave it, as a player sees it.
+            foreach (var _ in OutfitWait("the class's own outfit", 60f, OutfitStands(() => OutfitDrawn(cavalier, CavalierOutfitPhoto.Chosen, Gender.Male)))) yield return null;
+            outfitEvidence["own"] = OutfitShown();
 
             var pictures = (JArray)outfitEvidence["pictures"];
             foreach (var gender in new[] { Gender.Male, Gender.Female })
@@ -243,6 +247,23 @@ namespace KingmakerMountedCombat.Diagnostics
             return part.PrimaryRamps.Concat(part.SecondaryRamps).Any(gone) ? part.name + " has lost a color." : null;
         }
 
+        // What the game says its figure wears in this frame.
+        private JObject OutfitShown()
+        {
+            var doll = outfitSession.Doll;
+            return new JObject
+            {
+                ["gender"] = doll.Gender.ToString(),
+                ["classGuid"] = outfitSession.State.SelectedClass.AssetGuid,
+                ["parts"] = new JArray(doll.Clothes.Select(link => link.AssetId).ToArray()),
+                ["primary"] = doll.EquipmentRampIndex,
+                ["secondary"] = doll.EquipmentRampIndexSecondary,
+                // All of them were there (OutfitDrawn).
+                ["textures"] = doll.Clothes.Sum(link => link.Load().BodyParts.Sum(body => body.Textures.Count)),
+                ["frame"] = Time.frameCount
+            };
+        }
+
         // The whole screen at the end of a drawn frame, and what the game says it shows in that very frame. "file" comes last: it ends the wait.
         private IEnumerator OutfitCapture(JObject row, Func<bool> drawn)
         {
@@ -252,14 +273,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 outfitOverlay.VerifyCaptureReady();
                 if (!drawn()) throw new InvalidOperationException("The figure changed before its picture was taken.");
                 var doll = outfitSession.Doll;
-                row["gender"] = doll.Gender.ToString();
-                row["classGuid"] = outfitSession.State.SelectedClass.AssetGuid;
-                row["parts"] = new JArray(doll.Clothes.Select(link => link.AssetId).ToArray());
-                row["primary"] = doll.EquipmentRampIndex;
-                row["secondary"] = doll.EquipmentRampIndexSecondary;
-                // All of them were there (OutfitDrawn).
-                row["textures"] = doll.Clothes.Sum(link => link.Load().BodyParts.Sum(body => body.Textures.Count));
-                row["frame"] = Time.frameCount;
+                row.Merge(OutfitShown());
                 byte[] bytes;
                 var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
                 try

@@ -199,6 +199,7 @@ try {
         $_.Groups[1].Value + '|' + $_.Groups[2].Value + '|' + $_.Groups[3].Value + '|' + ($_.Groups[4].Value -replace '[" ]', '') + '|' + ($_.Groups[5].Value -replace '[" ]', '') })
     $readerRows = @($KmcCavalierOutfits | ForEach-Object { $_.name + '|' + $_.primary + '|' + $_.secondary + '|' + ($_.Male -join ',') + '|' + ($_.Female -join ',') })
     Check ($sourceRows.Count -eq 3 -and ($sourceRows -join "`n") -ceq ($readerRows -join "`n")) 'the picture reader names the same three outfits, parts and colors as the game code'
+    Check (@([regex]::Matches($outfitSource, 'Chosen => Candidates\[(\d)\];')).Count -eq 1 -and $KmcCavalierOutfits[[int][regex]::Match($outfitSource, 'Chosen => Candidates\[(\d)\];').Groups[1].Value].name -ceq $KmcCavalierOutfitChosen) 'the picture reader names the same chosen outfit as the game code'
     $outfitRoot = Assert-KmcChildPath (Join-Path $evidenceParent ('cavalier-outfit-' + [Guid]::NewGuid().ToString('N'))) $evidenceParent 'Cavalier outfit evidence test root'
     [void][IO.Directory]::CreateDirectory((Join-Path $outfitRoot 'outfit'))
     try {
@@ -221,7 +222,9 @@ try {
                 $row
             })
             $game = New-GameResult 'cavalier-outfit-photo'
-            $game.cavalierPublication.outfit = [ordered]@{ step = 'the closed screen'; pictures = $pictures; cancelled = $true; restored = $true }
+            $chosen = $KmcCavalierOutfits[1]
+            $own = [ordered]@{ gender = 'Male'; classGuid = 'a6e90935699aeabbd4a3f3b15fe9f5f0'; parts = @($chosen.Male); primary = $chosen.primary; secondary = $chosen.secondary; textures = 38; frame = 900 }
+            $game.cavalierPublication.outfit = [ordered]@{ step = 'the closed screen'; own = $own; pictures = $pictures; cancelled = $true; restored = $true }
             return $game
         }
         function Test-OutfitResult($Game) {
@@ -238,6 +241,12 @@ try {
             'whose Cavalier stands last instead of in its place' = @('not in its place by name', { param($g) $p = $g.cavalierPublication; $p.classListPublished = @($p.classListBefore + $p.classGuid); $p.classesListed = @($p.classesListed[0], $p.classesListed[2], $p.classesListed[1]) })
             'without the listed classes by name' = @('were not recorded', { param($g) $g.cavalierPublication.Remove('classesListed') })
             'without its record' = @('no record', { param($g) $g.cavalierPublication.Remove('outfit') })
+            'without what the class itself wears' = @('what the class itself wears', { param($g, $o) $o.own = $null })
+            'from before the class had an own outfit' = @('property set is not exact', { param($g, $o) $o.Remove('own') })
+            'whose class itself wears other parts' = @('does not wear B harness', { param($g, $o) $o.own.parts = @($o.pictures[0].parts) })
+            'whose class itself wears other colors' = @('does not wear B harness', { param($g, $o) $o.own.primary = 7 })
+            'whose own outfit is another class''s' = @('does not wear B harness', { param($g, $o) $o.own.classGuid = '0937bec61c0dabc468428f496580c721' })
+            'whose own outfit was read after a picture' = @('not taken after', { param($g, $o) $o.own.frame = 1000 })
             'with five pictures' = @('Six outfit pictures', { param($g, $o) $o.pictures = @($o.pictures[0..4]) })
             'with a missing picture file' = @('exactly the six pictures', { param($g, $o) Remove-Item -LiteralPath (Join-Path $outfitRoot 'outfit/B-man.png') -Force })
             'with a picture file under another name' = @('on the man is missing', { param($g, $o) Move-Item -LiteralPath (Join-Path $outfitRoot 'outfit/B-man.png') -Destination (Join-Path $outfitRoot 'outfit/D-man.png') })
@@ -315,6 +324,7 @@ try {
     Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedColdScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
     Check ($hostText.Contains('if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) hostDeadline = 480.0;')) 'host gives the outfit pictures alone their own 480-second deadline'
     Check (-not [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierOutfitPhoto.cs')).Contains('TryGetResource')) 'an outfit loads no part itself: the creation screen would unload its textures'
+    Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')) -match '(?s)^(?:(?!CavalierOutfitPhoto\.Dress\().)*OutfitDrawn\(cavalier, CavalierOutfitPhoto\.Chosen, Gender\.Male\)(?:(?!CavalierOutfitPhoto\.Dress\().)*outfitEvidence\["own"\] = OutfitShown\(\);') 'the class''s own outfit is read before the run dresses it'
     Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierClassBlueprints.cs')) -notmatch 'TryGetResource|PreloadResource|\.Load\(|\.Preload\(') 'the class builder loads no part of its outfit either'
     Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')).Contains('outfitMissing = parts.Select(OutfitLost)')) 'an outfit counts as drawn only if its parts have every texture'
     Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')).Contains('garment.PrimaryRamps.Count > outfit.Primary && garment.SecondaryRamps.Count > outfit.Secondary')) 'an outfit counts as drawn only if its main garment has both chosen colors'
