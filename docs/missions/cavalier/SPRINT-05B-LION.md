@@ -168,8 +168,11 @@ needs both on one creature. The rule is made before the payment, and a fault giv
 - Combat maneuvers.
 
 **Offline evidence** (`scripts/cavalier/CavalierLiegeProbe.cs`, on both native methods as rewritten): each kind of attack; every refusal at no
-cost; two Lions; riding; reach; both clocks; both claws of a creature that rends; a fault. The native plan `lion-liege` is played offline
-(`scripts/cavalier/Test-LiegePlan.ps1`) and has not run in the game.
+cost; two Lions; riding; reach; both clocks; both claws of a creature that rends; a fault. The native plan `lion-liege` is also played offline
+(`scripts/cavalier/Test-LiegePlan.ps1`).
+
+**Native evidence**: `cav08-plan-lion-liege-02` passed in the game on DATA on 25 December 2026 (build `c32bcc6a`, made from `34c8bf42`): on foot
+and in real time, one ordinary attack and one attack of opportunity.
 
 **Only the game can show**: a real full attack, bow shot and charge that change target in the middle, the animations, a real cover bridge.
 

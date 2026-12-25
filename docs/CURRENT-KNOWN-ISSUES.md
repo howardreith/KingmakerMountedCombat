@@ -87,8 +87,11 @@ Current material comes first; the detail and the reconciliation history follow i
   approached objects are carried. This ends the 0.2.22 limit that kept scripted skill checks native. Open for the owner:
   a mount outside its own reach skips its strike, and the surprise-round charge keeps the game's full distance.
 - **Up to 0.2.29 the mount's strike gets no charge bonus.** The owner decided on 25 December 2026 that the mount charges too. In
-  the source since then, not run in the game: its strike gets +2, and it takes the charge's -2 to Armor Class
-  ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). The mount's character sheet does not show that -2; the combat log does.
+  the source since then: its strike gets +2, and it takes the charge's -2 to Armor Class
+  ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Run in the game on DATA on 25 December 2026: `cav08-plan-charge-joint-04` and
+  `cav08-plan-charge-tb-09` failed on the build before (`77801c77`), where the strike lacked its +2; `cav08-plan-charge-joint-05` and
+  `cav08-plan-charge-tb-10` passed on build `c32bcc6a`, made from `34c8bf42`. The mount's character sheet does not show that -2; the
+  combat log does.
 - **[Release 0.2.25](RELEASE-NOTES-0.2.25.md)** corrects the most likely cause of the save, door and combat lock (X05) and the
   return to the main menu when a switched-off mod refuses a save (X06). Released by owner order; neither has been run in the
   game, so X05 stays open. Opening attacks that are still held during a wait are listed in the
