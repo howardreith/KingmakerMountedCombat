@@ -1,7 +1,7 @@
 # First World fog: mounted riders and the in-place area reload (2026-12-25)
 
 **Status: 0.2.28 repaired only half of this. The owner played it on 25 December and the rider still came off and mounted again.** The
-second half is [below](#the-second-half-the-scene-places-the-party): corrected in code, not released, not run in the game.
+second half is [below](#the-second-half-the-scene-places-the-party): from #141, released in 0.2.29 by owner order, not run in the game.
 The first half is from #136, released in 0.2.28 by owner order.
 Branch `codex/kmc-first-world-reload`, from main `cbe93ba5` (0.2.27).
 
@@ -105,7 +105,7 @@ The version before the review, `e8fa623a`: Candidate **34/34 in 13.38 minutes** 
 0.2.28 release; DLL SHA-256 `f52dbc789a1a9c7eca5878a0f1b70119af6ec4d1d1cac6b4c2e72f4caa8092b7`. (`cb5fb649` recorded this as "9/9 in 0.04
 minutes": that line belongs to a test of the gate's own script inside the same log.) It does not apply to the present code.
 
-Not done: packaging, the startup dry run and any run in the game.
+Packaging and the startup dry run: see the [0.2.29 release checks](evidence/release-0.2.29/INDEX.md). Not done: any run in the game.
 
 First half:
 
