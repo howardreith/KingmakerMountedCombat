@@ -454,13 +454,18 @@ public static partial class CavalierChassisProbe
         ShroudEnd(renewed); ShroudEnd(rivalMark);
         ShroudClock(400); var saved = ShroudMark(knight, ghoul); ShroudClock(410); int beforeLoad = ShroudBonus(knight, ghoul);
         InvokeOn(saved, "PostLoad");
-        Check(beforeLoad == 3 && ShroudBonus(knight, ghoul) == 0 && !ShroudLive(knight, ghoul), "C06A-1 a load ends the restored mark (its existing contract), and the bonus with it");
+        Check(beforeLoad == 3 && ShroudBonus(knight, ghoul) == 0 && !ShroudLive(knight, ghoul), "C06A-1 a legacy mark without a matching save record ends and the bonus goes with it");
         // A load also rebuilds the feature's component: a new instance of the same type on the same fact, which never saw the mark start.
         var standing = ShroudMark(knight, ghoul); knight.Challenge.StopListenEvents();
         var rebuilt = (GameLogicComponent)NewNative(knight.Challenge.GetType(), names[knight.Challenge]);
         foreach (FieldInfo field in rebuilt.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public)) field.SetValue(rebuilt, field.GetValue(knight.Challenge));
         rebuilt.Fact = knight.Challenge.Fact; ShroudPut(rebuilt, "Owner", knight.D); rebuilt.StartListenEvents(); shroudListeners.Add(rebuilt);
-        Check(ShroudLive(knight, ghoul) && ShroudBonus(knight, ghoul) == 0, "C06A-1 even if a mark were live, a component rebuilt by a load has no start and gives nothing, never a fresh minute");
+        Check(ShroudLive(knight, ghoul) && ShroudBonus(knight, ghoul) == 0, "C06A-1 a component rebuilt without a validated start gives nothing");
+        ShroudPut(standing, "RestoredStart", shroudGame.Player.GameTime);
+        ShroudClock(469.999); int beforeExpiry = ShroudBonus(knight, ghoul);
+        ShroudClock(470);
+        Check(beforeExpiry == 3 && ShroudBonus(knight, ghoul) == 0 && ShroudLive(knight, ghoul),
+            "Q11.mark a restored Shroud source grants only the balance of its original minute");
         ShroudEnd(standing);
     }
 

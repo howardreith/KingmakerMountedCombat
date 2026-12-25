@@ -25,7 +25,10 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OverlapSelection => request.Scenario == RuntimeRequest.CavalierDemandingOverlapScenario;
         internal bool Dual => request.Scenario == "cavalier-strike-dual";
         internal bool Company => request.Scenario == "cavalier-strike-company";
-        internal bool HasRanger => Ranger || Company;
+        internal bool CotwComparison => Plan && request.CavalierPlan?.Name == "cotw-charge" &&
+            (RunId == "cav08-plan-cotw-charge-01" || RunId == "cav08-plan-cotw-charge-02" ||
+             RunId == "cav08-plan-cotw-charge-03" || RunId == "cav08-plan-cotw-charge-04");
+        internal bool HasRanger => Ranger || Company || CotwComparison;
         internal bool SecondCavalier => OverlapSelection || Dual;
         internal bool OtherOwner => Dual || HasRanger;
         internal bool OnFoot => request.Scenario == "cavalier-strike-foot";
@@ -56,7 +59,9 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool ChargeSave => request.Scenario == RuntimeRequest.StrikeSave;
         // Sprint 03: the party save run writes its one guarded Manual through the same checkpoint path.
         internal bool PartySave => request.Scenario == RuntimeRequest.PartySave;
-        internal bool Checkpoint => ChargeSave || PartySave;
+        // Sprint 08: the one plan with a save step, the same way.
+        internal bool OwnSave => request.OwnSave;
+        internal bool Checkpoint => ChargeSave || PartySave || OwnSave;
         private string committedCharge;
         internal void ConfirmChargeSave(string hash)
         {
@@ -99,10 +104,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var source = request.CavalierCold;
             var game = Game.Instance;
             if (!RuntimeRequest.IsDeclaredCavalierCombat(request.Scenario, RunId) ||
-                !RuntimeRequest.AttackFoundation(RunId, source) ||
+                !RuntimeRequest.Foundation(RunId, source) ||
                 !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
                 !NativePersistenceIsolation.IsExactAuthority(isolation.Authority) || game.SaveManager.SavePath != isolation.Authority.Root ||
-                ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint ||
+                ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint || OwnSave != isolation.Authority.OwnCheckpoint ||
                 !(Checkpoint && committedCharge != null ? isolation.Authority.MatchesCompletedCharge(source.Manual.GameId, source.Manual.Sha256, committedCharge)
                     : SpentSelection || Checkpoint ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
                     : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
@@ -131,7 +136,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 (string)owner["producerRunId"] != source.ProducerRunId || (string)owner["sourceSha256"] != source.Manual.Sha256 ||
                 (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection || Checkpoint ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
                 SpentSelection && (string)operations[1] != "spent-manual-save" ||
-                ChargeSave && (string)operations[1] != "charge-manual-save" || PartySave && (string)operations[1] != "party-manual-save" ||
+                ChargeSave && (string)operations[1] != "charge-manual-save" || PartySave && (string)operations[1] != "party-manual-save" || OwnSave && (string)operations[1] != "own-manual-save" ||
                 (string)state["runId"] != RunId || (string)state["token"] != request.TransactionToken ||
                 (string)state["phase"] != "prepared" || (string)state["mode"] != "no-save-v1" || (string)state["startupSmokeScenario"] != request.Scenario ||
                 (string)launch["runId"] != RunId || (string)launch["scenario"] != request.Scenario || (string)launch["stage"] != "waiting-for-game-result" ||

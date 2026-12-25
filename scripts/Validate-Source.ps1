@@ -1192,7 +1192,7 @@ $resultBlock = [Regex]::Match($automationText, '(?s)private sealed class Runtime
 $noSaveBlock = [Regex]::Match($automationText, '(?s)private RuntimeGameResult CreateNoSaveResult\(.*?\n        \}\r?\n')
 $bootstrapBlock = [Regex]::Match($automationText, '(?s)var result = new RuntimeGameResult\r?\n                \{(.*?)\n                \};')
 $missingFromDto = @($publishedFields | Where-Object {
-    $resultBlock.Groups[1].Value -notmatch ('public [\w\?<>\[\]]+ ' + [Regex]::Escape(($_.Substring(0,1).ToUpperInvariant() + $_.Substring(1))) + ' \{ get; set; \}') })
+    $resultBlock.Groups[1].Value -cnotmatch ('(?m)^            public [\w\?<>\[\]]+ ' + [Regex]::Escape(($_.Substring(0,1).ToUpperInvariant() + $_.Substring(1))) + ';\r?$') })
 $missingFromEmit = @($publishedFields | Where-Object {
     $noSaveBlock.Value -notmatch ([Regex]::Escape(($_.Substring(0,1).ToUpperInvariant() + $_.Substring(1))) + ' =') })
 $missingFromBootstrap = @($publishedFields | Where-Object {

@@ -19,7 +19,7 @@ namespace KingmakerMountedCombat.Diagnostics
     // (charter safety rule 4), as one schema-v1 no-save scenario, cavalier-private-publication, reachable only through a
     // guarded runtime request while the launcher's transaction lock is live. Ordinary play never publishes the class. The run
     // is automatic and stays at the main menu (no area, no save, no load, no person at the controls). Publication, the check of
-    // the native class list (exactly the original classes followed by the Cavalier), the withdrawal (retried within the same
+    // the native class list (exactly the original classes, with the Cavalier in its place among them), the withdrawal (retried within the same
     // call if it fails) and the check of the exact restoration all happen synchronously in one update call on the main thread,
     // right after the launcher's authorization is checked: no UMM toggle, unload or other update interleaves. Only a withdrawal
     // that kept failing outlives the call: the result is then a failure and the host keeps withdrawing on every update.
@@ -117,6 +117,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void UpdateCavalierPublication()
         {
+            if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) { UpdateCavalierOutfit(); return; }
             var service = CavalierClass;
             try
             {
@@ -195,9 +196,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 cavalierEvidence["publishError"] = publishError;
                 var during = (root?.CharacterClasses ?? new BlueprintCharacterClass[0]).ToArray();
                 cavalierEvidence["classListPublished"] = new JArray(ClassIds(during));
+                cavalierEvidence["classesListed"] = CavalierPublicSteps.Listed(during);
                 CavalierAssert(published && service.PrivatelyPublished, "the private publication succeeds: " + publishError);
-                CavalierAssert(during.SequenceEqual(cavalierBefore.Concat(new[] { cavalier })),
-                    "while published the native class list is exactly the original classes followed by the Cavalier");
+                CavalierAssert(CavalierPublicSteps.InPlace(during, cavalierBefore, cavalier),
+                    "while published the native class list is exactly the original classes, with the Cavalier in its place among them");
                 FinishCavalierPublication(service);
             }
             catch (Exception exception)
@@ -213,6 +215,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void FinishCavalierPublication(CavalierClassService service)
         {
             if (cavalierFinished) return;
+            EndCavalierOutfit();
             while (service != null && service.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts)
             {
                 cavalierWithdrawTries++;

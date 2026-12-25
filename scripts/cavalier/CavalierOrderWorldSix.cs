@@ -220,13 +220,15 @@ public static partial class CavalierChassisProbe
             var blueprint = (BlueprintActivatableAbility)Print(step["ability"]); var own = units[(string)step["actor"]].Descriptor.ActivatableAbilities.Enumerable.SingleOrDefault(a => ReferenceEquals(a.Blueprint, blueprint)); bool on = (bool)step["on"];
             result["ability"] = blueprint.AssetGuid; result["held"] = own != null;
             if (own != null) { result["was"] = own.IsOn; own.IsOn = on; if (own.IsRunning != on) CavalierChassisProbe.Put(own, "IsRunning", on); var kept = units[(string)step["actor"]].Descriptor.Buffs; bool there = kept.RawFacts.Any(b => ReferenceEquals(b.Blueprint, blueprint.Buff)); if (on && !there) kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); else if (!on && there) kept.RemoveFact(blueprint.Buff); if (!on && orderFault == "preference-ignored") kept.AddBuff(blueprint.Buff, units[(string)step["actor"]], null); }
+            if (orderFault == "toggle-costs" && (string)step["id"] == unseenAt) units[(string)step["actor"]].CombatState.Cooldown.SwiftAction = 6f;
             result["acted"] = own != null && own.IsOn == on;
         }
-        // An ordinary opportunity attack of the unit's own, outside any ability of this mod.
         void Opportunity(string by, string at, JObject result)
         {
-            int since = Events.Count; Frame(); if (!units[by].CombatState.IsEngage(units[at])) throw new InvalidOperationException("waited 20 s for the threatened target: " + at + " is " + Ground.Apart(units[by], units[at]) + " m from " + by); result["reactions"] = units[by].CombatState.AttackOfOpportunityCount; bool asked = units[by].CombatState.AttackOfOpportunity(units[at], false); Pass(0.5);
-            result["attacks"] = Events.Skip(since).Count(e => (string)e["k"] == "attack" && (string)e["by"] == by); result["acted"] = asked && (int)result["attacks"] != 0;
+            Frame(); if (!units[by].CombatState.IsEngage(units[at])) throw new InvalidOperationException("waited 20 s for the threatened target: " + at + " is " + Ground.Apart(units[by], units[at]) + " m from " + by); result["reactions"] = units[by].CombatState.AttackOfOpportunityCount;
+            bool asked = (bool)InvokeOn(trace, "AskOpportunity", units[by], units[at]);
+            Pass(0.5);
+            result["attacks"] = PlanAttacks; result["acted"] = asked && PlanAttacks != 0;
         }
         // The companion's own part of a maintained order, after its rider's full attack.
         Order biting;
@@ -260,7 +262,6 @@ public static partial class CavalierChassisProbe
             if (!AllyLast || OrderStubs.TurnBased) return; units["main"].CombatState.Cooldown.Initiative = 5.2f;
             foreach (var foe in units.Where(u => u.Key.StartsWith("t-") && !gone.Contains(u.Key)).Select(u => u.Value.CombatState.Cooldown)) foe.Initiative = Math.Min(foe.Initiative, 0.3f);
         }
-
         // The native preparation of a turn: cooldowns cleared, then everyone who waits for a new round is told.
         void Prepare(UnitEntityData unit) { if (orderFault == "debt-kept") return; if (orderFault == "debt-twice" && unit.Descriptor.Buffs.RawFacts.Any(b => names[b.Blueprint] == "MountedCombatOwedBuff")) unit.CombatState.Cooldown.SwiftAction = 6f; EventBus.RaiseEvent<IUnitNewCombatRoundHandler>(h => h.HandleNewCombatRound(unit)); }
         // A retraining: all equipment is removed, every feature, ability and toggle of the class goes, the companion leaves, and the new build is learned from level 1.
@@ -271,7 +272,7 @@ public static partial class CavalierChassisProbe
             foreach (var resource in d.Resources.PersistantResources.ToArray()) d.Resources.Remove(resource.Blueprint);
             foreach (var worn in unit.Stats.AC.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
             field.Remove(old); game.State.Units.All.Remove(old); SetMember(old, "HoldingState", null); units.Remove(name + "Mount");
-            var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = "halfling"; Add(name + "Mount", 0.9f, unit.Position.x, 0, 9000 + units.Count); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
+            var race = plan["actors"][name]["race"]; var rebuilt = (JObject)step.DeepClone(); plan["actors"][name] = rebuilt; rebuilt["race"] = race; var stood = unit.Position; Add(name + "Mount", 0.9f, 0f, 0, 9000 + units.Count); Put(name + "Mount", stood); units[name + "Mount"].Stats.Strength.BaseValue = 18; Breed(name, rebuilt); Grow(name, 0, 1); Rest(name); Grow(name, 1, to);
             result["mount"] = new JArray(old.UniqueId, units[name + "Mount"].UniqueId);
         }
     }

@@ -35,7 +35,10 @@ namespace KingmakerMountedCombat.Diagnostics
                     var enabled = ReadMember(entry.GetType(), entry, "Enabled");
                     if (string.IsNullOrEmpty(id) || !(active is bool) || !(enabled is bool))
                         throw new InvalidOperationException("UMM entry identity/Active/Enabled contract is incomplete.");
-                    mods.Add(new JObject { ["id"] = id, ["active"] = (bool)active, ["enabled"] = (bool)enabled });
+                    var row = new JObject { ["id"] = id, ["active"] = (bool)active, ["enabled"] = (bool)enabled };
+                    if ((bool)active && (request.Scenario == "cavalier-public-create" || request.Scenario == "cavalier-public-base"))
+                        row["version"] = ReadMember(info.GetType(), info, "Version") as string;
+                    mods.Add(row);
                 }
             }
             catch (Exception error) { errors.Add("Loaded UMM entry observation: " + error); }

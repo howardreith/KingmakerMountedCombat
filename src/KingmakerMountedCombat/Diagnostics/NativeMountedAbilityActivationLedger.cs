@@ -18,71 +18,71 @@ namespace KingmakerMountedCombat.Diagnostics
 
     public sealed class NativeMountedAbilityActivationRecord
     {
-        public long Sequence { get; set; }
+        public long Sequence;
 
-        public long ActivationId { get; set; }
+        public long ActivationId;
 
-        public NativeMountedAbilityActivationPhase Phase { get; set; }
+        public NativeMountedAbilityActivationPhase Phase;
 
-        public NativeMountedControlKind Kind { get; set; }
+        public NativeMountedControlKind Kind;
 
-        public string AbilityGuid { get; set; }
+        public string AbilityGuid;
 
-        public int Frame { get; set; }
+        public int Frame;
 
-        public string CasterId { get; set; }
+        public string CasterId;
 
-        public string ActiveSelectedUnitIds { get; set; }
+        public string ActiveSelectedUnitIds;
 
-        public string TargetId { get; set; }
+        public string TargetId;
 
-        public bool TargetSelectionMode { get; set; }
+        public bool TargetSelectionMode;
 
-        public RelationshipState RelationshipStateAtStart { get; set; }
+        public RelationshipState RelationshipStateAtStart;
 
-        public RelationshipState RelationshipStateObserved { get; set; }
+        public RelationshipState RelationshipStateObserved;
 
-        public string RiderIdAtStart { get; set; }
+        public string RiderIdAtStart;
 
-        public string MountIdAtStart { get; set; }
+        public string MountIdAtStart;
 
-        public string RiderViewAtStart { get; set; }
+        public string RiderViewAtStart;
 
-        public string MountViewAtStart { get; set; }
+        public string MountViewAtStart;
 
-        public string RiderViewObserved { get; set; }
+        public string RiderViewObserved;
 
-        public string MountViewObserved { get; set; }
+        public string MountViewObserved;
 
-        public bool RiderViewChanged { get; set; }
+        public bool RiderViewChanged;
 
-        public bool MountViewChanged { get; set; }
+        public bool MountViewChanged;
 
-        public bool InCombat { get; set; }
+        public bool InCombat;
 
-        public bool TurnBased { get; set; }
+        public bool TurnBased;
 
-        public string GameMode { get; set; }
+        public string GameMode;
 
-        public string CurrentTurnUnitId { get; set; }
+        public string CurrentTurnUnitId;
 
-        public long LifecycleSequenceAtStart { get; set; }
+        public long LifecycleSequenceAtStart;
 
-        public long LifecycleSequenceObserved { get; set; }
+        public long LifecycleSequenceObserved;
 
-        public string LifecycleDeliveries { get; set; }
+        public string LifecycleDeliveries;
 
-        public CleanupTrigger? CleanupTrigger { get; set; }
+        public CleanupTrigger? CleanupTrigger;
 
-        public bool? DispatchAccepted { get; set; }
+        public bool? DispatchAccepted;
 
-        public bool RelationshipEnded { get; set; }
+        public bool RelationshipEnded;
 
-        public bool RelationshipTransitionChanged { get; set; }
+        public bool RelationshipTransitionChanged;
 
-        public string RelationshipTransitionResult { get; set; }
+        public string RelationshipTransitionResult;
 
-        public string TerminalResult { get; set; }
+        public string TerminalResult;
     }
 
     public sealed class NativeMountedAbilityActivationLedger

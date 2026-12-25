@@ -28,12 +28,27 @@ $lock = Open-KmcRuntimeLock -StateRoot $state -RunId $RunId
 $snapshot = New-KmcPersistenceProfileSnapshot -Lock $lock -SaveRoot $L.kingmakerSaveRoot -GameRoot $L.kingmakerInstallDir -BackupRoot (Join-Path $lab 'runtime-backups')
 $mods = Get-KmcDirectoryManifest $L.kingmakerModsRoot; $saves = Get-KmcSaveMetadataInventory $L.kingmakerSaveRoot
 $binding = @{}; if ($Scenario) { $binding = @{ StartupSmoke = $true; StartupSmokeScenario = $Scenario } }
+if ($RunId -ceq 'cav08-minimal-horse-01') {
+    $binding.StartupSmoke = Test-KmcCavalierMinimalCreate $Scenario $RunId $true
+    if ((Test-KmcCavalierMinimalCreate $Scenario $RunId $false) -or
+        (Test-KmcCavalierMinimalCreate 'mod-load-smoke' $RunId $true) -or
+        (Test-KmcCavalierMinimalCreate $Scenario 'cav02-foundation-horse-01' $true)) { throw 'Unexpected minimal scenario marker.' }
+}
 $path = New-KmcRunTransactionState -Lock $lock -Mode $Mode -LiveModsRoot $L.kingmakerModsRoot -SaveRoot $L.kingmakerSaveRoot -StateRoot $state -ModsBefore $mods -SavesBefore $saves @binding
 $combined = Get-Content -Raw $path | ConvertFrom-Json
+if ($RunId -ceq 'cav08-minimal-horse-01' -and ($combined.phase -cne 'prepared' -or $combined.mode -cne 'no-save-v1' -or
+    $combined.startupSmokeScenario -cne 'cavalier-isolated-create')) { throw 'Missing minimal creation recovery binding.' }
 foreach ($pair in @(@('phase','restored'),@('restoreAttemptedAtUtc',[DateTimeOffset]::UtcNow.ToString('o')),@('modsRestored',$true),@('saveProtectionPassed',$true),@('baselineImmutable',$true),@('workingRestored',$true),@('saveWriteAllowlistPassed',$true),@('restoredModsDigest',$mods.digest),@('restoredSaveInventoryDigest',$saves.digest),@('restorationErrors',@()),@('restoredAtUtc',[DateTimeOffset]::UtcNow.ToString('o')))) {
     $combined | Add-Member -NotePropertyName $pair[0] -NotePropertyValue $pair[1] -Force
 }
 Write-KmcJsonAtomic $path $combined
+if ($RunId -ceq 'cav08-minimal-horse-01') {
+    # Model a completed transaction in a second sandbox without the stale lock.
+    $done = Join-Path $lab 'completed-state'
+    Write-KmcJsonAtomic (Get-KmcRunTransactionStatePath $done $RunId) $combined
+    Write-KmcJsonAtomic (Get-KmcTransactionStatePath $done $RunId) ([ordered]@{runId=$RunId; token=$combined.token; phase='restored'})
+    [void](Assert-KmcCompletedTransactionRecovery -StateRoot $done -EvidenceRoot (Join-Path $lab 'runtime-evidence') -RunId $RunId -Snapshot $snapshot)
+}
 if ($Marked) { Write-KmcJsonAtomic (Join-Path $lab ('runtime-evidence\' + $RunId + '\cavalier-profile-settled.json')) ([ordered]@{ schemaVersion = 1; runId = $RunId; profileRestoredAndVerified = $true }) }
 Abandon-KmcRuntimeLock $lock
 [ordered]@{ snapshot = (Get-KmcSha256 (Join-Path $lab ('runtime-backups\profile-' + $RunId + '\snapshot.json'))); params = (Get-KmcSha256 $snapshot.paramsPath); prefs = (Get-KmcTextSha256 (Get-KmcPersistencePlayerPrefs)) } | ConvertTo-Json -Compress
@@ -59,7 +74,8 @@ function Invoke-Case([string]$Name, [string]$Mode, [string]$Scenario, [switch]$M
     $ErrorActionPreference = 'Continue'
     $box = New-Lab $Name
     $setupPath = Join-Path $root ($Name + '-setup.ps1'); [IO.File]::WriteAllText($setupPath, $setup)
-    $arguments = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $setupPath, '-Repo', $box.Repo, '-RunId', ('entry-' + $Name), '-Mode', $Mode)
+    $id = if ($Name -ceq 'minimal') { 'cav08-minimal-horse-01' } else { 'entry-' + $Name }
+    $arguments = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $setupPath, '-Repo', $box.Repo, '-RunId', $id, '-Mode', $Mode)
     if ($Scenario) { $arguments += @('-Scenario', $Scenario) }
     if ($Marked) { $arguments += '-Marked' }
     $setupOut = @(& $powershell @arguments 2>&1)
@@ -69,9 +85,9 @@ function Invoke-Case([string]$Name, [string]$Mode, [string]$Scenario, [switch]$M
     }
     $lockBefore = Get-FileHash -LiteralPath (Join-Path $box.Lab 'runtime-state\active-transaction.lock')
     $entry = Join-Path $box.Repo 'scripts\runtime\Recover-KmcPersistenceProfile.ps1'
-    $out = @(& $powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $entry -RunId ('entry-' + $Name) -SnapshotSha256 $pins.snapshot -CurrentParamsSha256 $pins.params -CurrentPrefsSha256 $pins.prefs -WhatIf 2>&1 | ForEach-Object { [string]$_ })
+    $out = @(& $powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File $entry -RunId $id -SnapshotSha256 $pins.snapshot -CurrentParamsSha256 $pins.params -CurrentPrefsSha256 $pins.prefs -WhatIf 2>&1 | ForEach-Object { [string]$_ })
     $lockAfter = Get-FileHash -LiteralPath (Join-Path $box.Lab 'runtime-state\active-transaction.lock')
-    return [pscustomobject]@{ Text = (($out -join ' ') -replace '\s+', ' '); LockUnchanged = ($lockBefore.Hash -eq $lockAfter.Hash); Receipt = (Test-Path (Join-Path $box.Lab ('runtime-evidence\entry-' + $Name + '\profile-recovery.json'))); SetupOk = $true }
+    return [pscustomobject]@{ Text = (($out -join ' ') -replace '\s+', ' '); LockUnchanged = ($lockBefore.Hash -eq $lockAfter.Hash); Receipt = (Test-Path (Join-Path $box.Lab ('runtime-evidence\' + $id + '\profile-recovery.json'))); SetupOk = $true }
 }
 function Get-Tail([string]$Text) { if ($Text.Length -gt 200) { return $Text.Substring($Text.Length - 200) }; return $Text }
 try {
@@ -82,6 +98,8 @@ try {
     Check ($marked.SetupOk -and $marked.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $marked.LockUnchanged -and -not $marked.Receipt) ('the default entry refuses a settled (marked) stale Cavalier transaction before any change: ' + (Get-Tail $marked.Text))
     $create = Invoke-Case 'create-unmarked' 'no-save-v1' 'cavalier-isolated-create'
     Check ($create.SetupOk -and $create.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $create.LockUnchanged -and -not $create.Receipt) ('the default entry refuses a stale isolated-create transaction before any change: ' + (Get-Tail $create.Text))
+    $minimal = Invoke-Case 'minimal' 'no-save-v1' 'cavalier-isolated-create'
+    Check ($minimal.SetupOk -and $minimal.Text.Replace(' ', '').Contains($refusal.Replace(' ', '')) -and $minimal.LockUnchanged -and -not $minimal.Receipt) ('the exact minimal foundation prepares its marker, admits completed recovery without a save receipt and refuses a stale lock: ' + (Get-Tail $minimal.Text))
     $control = Invoke-Case 'save-backed' 'save-backed-v2' ''
     Check ($control.SetupOk -and $control.Text.Contains('PROFILE RECOVERY WHATIF PASS') -and $control.LockUnchanged -and -not $control.Receipt) ('an otherwise-restored save-backed stale transaction (control) still passes the default entry''s dry run: ' + (Get-Tail $control.Text))
     $smoke = Invoke-Case 'smoke' 'no-save-v1' 'mod-load-smoke'

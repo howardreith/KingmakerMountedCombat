@@ -366,13 +366,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private void RequireNoEffects() => Require(persistence.SemanticRestoreCount == 0 && persistence.PresentationRestoreCount == 0 &&
             persistence.SnapshotCount <= (saveRequested ? 1 : 0) && persistence.CompletedSaveCount <= (saveRequested ? 1 : 0) &&
             authority.AdmittedNativeWriteRequests <= (saveRequested ? 1 : 0), "F09 observed an unselected write, snapshot or mounted restore.");
-        private JObject AuthoritySnapshot() => new JObject { ["root"] = authority.Root, ["generation"] = generation,
-            ["maximumNativeLoads"] = authority.MaximumNativeLoadRequests, ["maximumNativeWrites"] = authority.MaximumNativeWriteRequests,
-            ["admittedNativeLoads"] = authority.AdmittedNativeLoadRequests, ["admittedNativeWrites"] = authority.AdmittedNativeWriteRequests,
-            ["authorizedLoads"] = authorization.AuthorizedLoadCount, ["authorizedWrites"] = authorization.AuthorizedWriteCount,
-            ["unauthorizedLoads"] = authorization.UnauthorizedLoadCount, ["unauthorizedWrites"] = authorization.UnauthorizedWriteCount,
-            ["fatalViolations"] = authorization.FatalViolationCount, ["suppressedWrites"] = authorization.SuppressedWorkingWriteCount,
-            ["reservations"] = authority.SmallFixtureReservations, ["manualNumber"] = authority.SmallFixtureNumber, ["outputLeaf"] = authority.SmallFixtureOutputLeaf };
+        private JObject AuthoritySnapshot() => Chunk7ScenarioEvidence.Authority(new JObject { ["root"] = authority.Root, ["generation"] = generation },
+            authority, authorization, new JObject { ["reservations"] = authority.SmallFixtureReservations, ["manualNumber"] = authority.SmallFixtureNumber, ["outputLeaf"] = authority.SmallFixtureOutputLeaf });
         private static RuntimeSaveTarget Target(SaveInfo save) => new RuntimeSaveTarget { InternalName = save.Name, FileName = save.FileName,
             FullPath = save.FolderName, SaveType = save.Type.ToString(), GameId = save.GameId, GameName = save.GameName, Area = save.Area?.AssetGuidThreadSafe };
         private void Pass(string row) { if (results.All(value => value.Name != row)) results.Add(new RuntimeSubscenarioResult { Name = row, Status = "PASS", AssertionPassCount = 1, Errors = Array.Empty<string>() }); }

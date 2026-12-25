@@ -381,61 +381,61 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class ManualReviewReadyEvidence
         {
-            public int SchemaVersion { get; set; }
-            public string EvidenceKind { get; set; }
-            public string RunId { get; set; }
-            public string Scenario { get; set; }
-            public string Status { get; set; }
-            public string Branch { get; set; }
-            public string Commit { get; set; }
-            public string ProductVersion { get; set; }
-            public string DllSha256 { get; set; }
-            public string DllMvid { get; set; }
-            public string TransactionToken { get; set; }
-            public string ReadyAtUtc { get; set; }
-            public string LoadedModId { get; set; }
-            public string GameVersion { get; set; }
-            public int ProcessId { get; set; }
-            public string CurrentGameMode { get; set; }
-            public string LoadedAreaGuid { get; set; }
-            public bool FixtureIdentityVerified { get; set; }
-            public string WorkingInternalName { get; set; }
-            public string WorkingFileName { get; set; }
-            public string SaveWriteMode { get; set; }
-            public int LoadRequestCount { get; set; }
-            public int SaveRequestCount { get; set; }
-            public int AuthorizedLoadCount { get; set; }
-            public int AuthorizedWriteCount { get; set; }
-            public int UnauthorizedLoadCount { get; set; }
-            public int UnauthorizedWriteCount { get; set; }
-            public string RelationshipState { get; set; }
-            public bool MovementExperimentEnabled { get; set; }
-            public string RiderId { get; set; }
-            public string MountId { get; set; }
-            public string MountBlueprintGuid { get; set; }
-            public IReadOnlyList<string> SelectedUnitIds { get; set; }
-            public string ActionLabel { get; set; }
-            public bool ActionVisible { get; set; }
-            public bool ActionEnabled { get; set; }
-            public string PoseProfileId { get; set; }
-            public bool PoseHealthy { get; set; }
-            public bool PoseFrameApplied { get; set; }
-            public int PoseBoneCount { get; set; }
-            public int PoseComponentCount { get; set; }
-            public string VisualAcceptance { get; set; }
+            public int SchemaVersion;
+            public string EvidenceKind;
+            public string RunId;
+            public string Scenario;
+            public string Status;
+            public string Branch;
+            public string Commit;
+            public string ProductVersion;
+            public string DllSha256;
+            public string DllMvid;
+            public string TransactionToken;
+            public string ReadyAtUtc;
+            public string LoadedModId;
+            public string GameVersion;
+            public int ProcessId;
+            public string CurrentGameMode;
+            public string LoadedAreaGuid;
+            public bool FixtureIdentityVerified;
+            public string WorkingInternalName;
+            public string WorkingFileName;
+            public string SaveWriteMode;
+            public int LoadRequestCount;
+            public int SaveRequestCount;
+            public int AuthorizedLoadCount;
+            public int AuthorizedWriteCount;
+            public int UnauthorizedLoadCount;
+            public int UnauthorizedWriteCount;
+            public string RelationshipState;
+            public bool MovementExperimentEnabled;
+            public string RiderId;
+            public string MountId;
+            public string MountBlueprintGuid;
+            public IReadOnlyList<string> SelectedUnitIds;
+            public string ActionLabel;
+            public bool ActionVisible;
+            public bool ActionEnabled;
+            public string PoseProfileId;
+            public bool PoseHealthy;
+            public bool PoseFrameApplied;
+            public int PoseBoneCount;
+            public int PoseComponentCount;
+            public string VisualAcceptance;
         }
 
         private sealed class ManualReviewFailureEvidence
         {
-            public int SchemaVersion { get; set; }
-            public string EvidenceKind { get; set; }
-            public string RunId { get; set; }
-            public string Scenario { get; set; }
-            public string Status { get; set; }
-            public string TransactionToken { get; set; }
-            public string FailedAtUtc { get; set; }
-            public int ProcessId { get; set; }
-            public string Reason { get; set; }
+            public int SchemaVersion;
+            public string EvidenceKind;
+            public string RunId;
+            public string Scenario;
+            public string Status;
+            public string TransactionToken;
+            public string FailedAtUtc;
+            public int ProcessId;
+            public string Reason;
         }
     }
 }

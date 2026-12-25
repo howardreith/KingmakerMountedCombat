@@ -189,8 +189,10 @@ public static partial class CavalierChassisProbe
         var component = ChallengeMarkInstance(mark, caster, target);
         Put(component.Fact, "m_Context", new MechanicsContext(caster, caster.Descriptor, ability).CloneFor(mark, target.Descriptor));
         Put(component.Fact, "m_Components", new List<GameLogicComponent> { component });
-        SourceState(component.Fact, true, false, true);
+        // In native Fact.Activate, the flag becomes true after OnFactActivate.
+        SourceState(component.Fact, false, false, false);
         component.OnFactActivate();
+        SourceState(component.Fact, true, false, true);
         return (Buff)component.Fact;
     }
     static void Unmark(Buff mark) { foreach (var component in mark.Components) component.OnFactDeactivate(); mark.Owner.Buffs.RawFacts.Remove(mark); }
@@ -364,7 +366,7 @@ public static partial class CavalierChassisProbe
             "C05A-1 nine alignments and three saves; one of each must be chosen");
         Check(((List<string>)Get(graph, "Warnings")).Count == 0, "the order registers without a warning " + string.Join("; ", ((List<string>)Get(graph, "Warnings")).ToArray()));
         Check(ability.ActionType == UnitCommand.CommandType.Swift && ability.CanTargetEnemies && !ability.CanTargetFriends && !ability.CanTargetSelf && !ability.CanTargetPoint &&
-            ability.ComponentsArray.Length == 2 && !ReferenceEquals(ability, Get(graph, "ChallengeAbility")), "C05A-3 Knight's Challenge is its own swift, enemies-only ability");
+            ability.ComponentsArray.Length == 3 && !ReferenceEquals(ability, Get(graph, "ChallengeAbility")), "C05A-3 Knight's Challenge is its own swift, enemies-only ability");
 
         Natives none = NativeLibrary(); var held = none.MountedFeats; none.MountedFeats = new BlueprintFeature[3];
         // The companion service registered none of them, yet other objects carry their identities in the library (another mod's, say).
@@ -609,6 +611,7 @@ public static partial class CavalierChassisProbe
         public string Commit() { typeof(LevelUpController).GetMethod("ApplyLevelup", F).Invoke(Controller, new object[] { Unit }); return Known(Unit); }
     }
 
+    static BlueprintScriptableObject ordinarySource;
     public static string EngineName(UnityEngine.Object value) { string name; return names.TryGetValue(value, out name) ? name : "unnamed"; }
     static IEnumerable<Harmony12.CodeInstruction> EngineNames(IEnumerable<Harmony12.CodeInstruction> instructions)
     {
@@ -665,7 +668,7 @@ public static partial class CavalierChassisProbe
             Put(controller, "Unit", level.Unit); Put(controller, "Preview", make()); Put(controller, "LevelUpActions", new List<ILevelUpAction>()); Put(controller, "m_ApplyingPlan", new Kingmaker.Utility.CountingGuard());
             FieldInfo late = typeof(LevelUpController).GetField("<UpdateCommandOnLateUpdate>k__BackingField", F); late.SetValue(controller, Activator.CreateInstance(late.FieldType, true));
             controller.State = new LevelUpState(controller.Preview, LevelUpState.CharBuildMode.LevelUp); level.Controller = controller;
-            typeof(LevelUpController).GetMethod("AddAction", F).Invoke(controller, new object[] { new OpenSlots { Source = order, Slots = new[] { slot, ordinary } }, false });
+            typeof(LevelUpController).GetMethod("AddAction", F).Invoke(controller, new object[] { new OpenSlots { Source = ordinarySource ?? order, Slots = new[] { slot, ordinary } }, false });
             return level;
         };
         Action<string, int, BlueprintFeature[], string> offers = (expected, mobility, known, text) => { string got = start(mobility, known).Offers; Check(got == expected, "C05A-2 " + text + " (" + got + ")"); };
@@ -755,6 +758,21 @@ public static partial class CavalierChassisProbe
         LevelUp empty = start(0, used); empty.Take(ordinary, power);
         Check(empty.Offers == "" && empty.Complete, "C05A-2 when the whole list holds only such a feat there is nothing to take, and the level-up completes");
         n.CombatPick.AllFeatures = all;
+
+        // Review r02 of 08A: the class's ordinary combat feat, one selection for the base class and the gendarme, keeps both rules. The slot
+        // is opened under each path's own source.
+        foreach (var path in new[] { new { Name = "the base class", Source = (BlueprintScriptableObject)Get(graph, "Progression") }, new { Name = "a gendarme", Source = (BlueprintScriptableObject)Get(graph, "Gendarme") } })
+        {
+            var held = slot; slot = (BlueprintFeatureSelection)Get(graph, "CombatSelection"); ordinarySource = path.Source;
+            LevelUp done = start(0, used); string knows = done.Feats; bool closed = !done.Offers.Contains("FencingGrace") && done.Offers.Contains("WeaponFocus") && !done.Take(slot, grace) && !done.Complete;
+            Check(closed && done.Take(slot, power) && done.Take(ordinary, n.ShieldFocus) && done.Complete && done.Commit() == knows + "+PowerAttackFeature+ShieldFocus", "C08A-1 the bonus combat feat of " + path.Name + ": Fencing Grace with no weapon left is not offered, and another feat is learned");
+            LevelUp fits = start(0, able); knows = fits.Feats;
+            Check(fits.Take(slot, grace) && !fits.Complete && fits.Second(rapierGrace) && fits.Take(ordinary, power) && fits.Complete && fits.Commit() == knows + "+FencingGrace+PowerAttackFeature", "C08A-1 the same of " + path.Name + " with a weapon left: offered, and learned with that weapon");
+            LevelUp race = start(0, able); knows = race.Feats; race.Take(slot, grace); race.Take(ordinary, grace); bool stolen = race.Controller.SelectFeature(race.Open(ordinary).Next, rapierGrace) && !race.Second(rapierGrace) && !race.Complete;
+            race.Back(slot); if (!race.Open(ordinary).Next.Selected) race.Controller.SelectFeature(race.Open(ordinary).Next, rapierGrace);
+            Check(stolen && !race.Take(slot, grace) && race.Take(slot, power) && race.Complete && race.Commit() == race.Feats && race.Feats.Split('+').Length == knows.Split('+').Length + 2, "C08A-1 the same of " + path.Name + " when another choice takes the last weapon first: the level stays open, Back closes Fencing Grace, and both feats of the level are learned");
+            slot = held; ordinarySource = null;
+        }
 
         // A Mobility rank is replayed before every feat, so a combat feat taken without one is judged again.
         LevelUp rank = start(0, new BlueprintFeature[0]); bool first = rank.Take(slot, power);

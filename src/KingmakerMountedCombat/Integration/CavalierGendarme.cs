@@ -19,7 +19,7 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Gendarme.Name", "Gendarme" },
-            { "KMC.Cavalier.Gendarme.Description", "Gendarmes are the heavy shock cavalry of their orders. They leave leadership to others and train only to break the enemy with a charge. A gendarme gains a bonus combat feat at 1st, 3rd, 6th, 9th, 12th, 15th, 18th and 20th level, and transfixing charge at 20th level. He does not gain tactician, greater tactician, master tactician or supreme charge." },
+            { "KMC.Cavalier.Gendarme.Description", "Gendarmes are heavy cavalry who train for the charge. A gendarme gains a bonus combat feat at 1st, 3rd, 6th, 9th, 12th, 15th, 18th and 20th level, and Transfixing Charge at 20th level. He must meet the prerequisites of each feat.\nThese replace Tactician, Greater Tactician, Master Tactician, Supreme Charge and the bonus combat feats of other cavaliers." },
         };
 
         internal static void Build(CavalierClassGraph graph, CavalierBlueprintHost host)
@@ -29,6 +29,7 @@ namespace KingmakerMountedCombat.Integration
             archetype.ComponentsArray = new BlueprintComponent[0];
             archetype.LocalizedName = host.Text("KMC.Cavalier.Gendarme.Name");
             archetype.LocalizedDescription = host.Text("KMC.Cavalier.Gendarme.Description");
+            IconField.SetValue(archetype, graph.Charge.Icon);
             archetype.StartingItems = new BlueprintItem[0];
             archetype.ClassSkills = new StatType[0];
             archetype.RecommendedAttributes = new StatType[0];
@@ -43,6 +44,7 @@ namespace KingmakerMountedCombat.Integration
             graph.Registered.Add(archetype);
         }
 
+        private static FieldInfo IconField => typeof(BlueprintArchetype).GetField("m_Icon", BindingFlags.Instance | BindingFlags.NonPublic);
         private static FieldInfo ParentClass => CavalierClassBlueprints.ResolveField(typeof(BlueprintArchetype), "m_ParentClass", ParentClassFieldToken, typeof(BlueprintCharacterClass));
 
         // What one path binds at each level beyond the other, counting repeats.

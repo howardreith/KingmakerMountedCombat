@@ -216,7 +216,11 @@ namespace Kingmaker
         public GameModeFacade CurrentMode = new GameModeFacade("Default");
         public PlayerFacade Player = new PlayerFacade();
         public SelectedAbilityHandlerFacade SelectedAbilityHandler = new SelectedAbilityHandlerFacade();
+        // Native Game.State.Units, as the leaving answer reads it (the case supplies the list).
+        public GameStateFacade State = new GameStateFacade();
     }
+
+    public sealed class GameStateFacade { public List<Kingmaker.EntitySystem.Entities.UnitEntityData> Units = new List<Kingmaker.EntitySystem.Entities.UnitEntityData>(); }
 
     public sealed class SelectedAbilityHandlerFacade { public object Ability; }
 
@@ -517,7 +521,8 @@ namespace Kingmaker.Controllers.Combat
         public Dictionary<UnitEntityData, TimeSpan>.KeyCollection EngagedBy => EngagedByReplacement == null ? m_EngagedBy.Keys : EngagedByReplacement(this, m_EngagedBy);
         public bool IsEngaged => m_EngagedBy.Count > 0;
         public bool IsEngage(UnitEntityData target) => m_EngagedUnits.ContainsKey(target);
-        // Installed Engage/Disengage keep both dictionaries symmetric (the disengagement attack is not modelled: no case moves a unit away).
+        // Installed Engage/Disengage keep both dictionaries symmetric. The disengagement attack is modelled only where a case asks for it
+        // (LeavingAttacks; no other case moves a unit away).
         // Another mod's prefix on Engage that skips it (null: none). Call of the Wild 1.14.4c-2.1 skips Engage for a unit that
         // carries its "does not engage" part.
         public static Func<UnitCombatState, UnitEntityData, bool> EngageVeto;
@@ -528,7 +533,23 @@ namespace Kingmaker.Controllers.Combat
             var time = Kingmaker.Game.Instance.TimeController.GameTime;
             m_EngagedUnits.Add(target, time); target.CombatState.m_EngagedBy.Add(Unit, time);
         }
-        public void Disengage(UnitEntityData target) { m_EngagedUnits.Remove(target); target.CombatState.m_EngagedBy.Remove(Unit); }
+        public void Disengage(UnitEntityData target)
+        {
+            if (LeavingAttacks && ShouldAttackOnDisengage(target)) AttackOfOpportunity(target);
+            m_EngagedUnits.Remove(target); target.CombatState.m_EngagedBy.Remove(Unit);
+        }
+        public static bool LeavingAttacks;
+        public delegate void LeavingAnswer(UnitCombatState state, UnitEntityData target, bool simulate, ref bool result);
+        // The product's postfix on ShouldAttackOnDisengage (null: the installed method unpatched).
+        public static LeavingAnswer ShouldAttackOnDisengagePostfix;
+        // Installed ShouldAttackOnDisengage (060093A2) for one engaged foe in plain sight: refused to an attacker that moved, otherwise given.
+        // It never asks whether the target moved.
+        public bool ShouldAttackOnDisengage(UnitEntityData target, bool simulate = false)
+        {
+            var result = simulate || !Unit.HasMotionThisTick;
+            ShouldAttackOnDisengagePostfix?.Invoke(this, target, simulate, ref result);
+            return result;
+        }
         // Installed UnitCombatState.Clear (060093A4), its engagement part: each side is removed from the other's dictionary and both are
         // emptied. Installed LeaveCombat calls it (the only caller besides the constructor); native calls LeaveCombat when a unit dies
         // or combat ends. ClearPostfix is the product's observer on Clear (null: unpatched).
@@ -1092,6 +1113,7 @@ namespace KingmakerMountedCombat.Integration
     /* RANGED_PROVOCATION_PAIR */
 
     /* RANGED_PROVOCATION_BRIDGE */
+    /* LEAVING_ADAPTER */
 }
 #endif
 
@@ -1498,6 +1520,20 @@ namespace KingmakerMountedCombat.Integration
     {
         /* BEGIN_SCOPED_DISPATCH */
         /* END_SCOPED_DISPATCH */
+        // The pair the leaving answer reads (production: PatchBridge.Owner and the world's roster); null: nobody is mounted.
+        internal static UnitEntityData LeavingRider, LeavingMount;
+        internal static bool LeavingFault;
+        internal static UnitEntityData MountOf(UnitEntityData rider)
+        {
+            if (LeavingFault) throw new InvalidOperationException("simulated pair lookup failure");
+            return rider != null && ReferenceEquals(rider, LeavingRider) ? LeavingMount : null;
+        }
+        internal static UnitEntityData RiderOf(UnitEntityData mount) => mount != null && ReferenceEquals(mount, LeavingMount) ? LeavingRider : null;
+        // The pair's five-foot step and a push nobody may answer, as the case sets them (production: the pair's turn coordinator, the unit's part).
+        internal static bool LeavingStep, LeavingPush;
+        internal static bool StepsWithoutProvoking(UnitEntityData mount) => LeavingStep;
+        internal static bool PushedWithoutProvoking(UnitEntityData unit) => LeavingPush;
+        internal static void CollectMountedRiders(List<UnitEntityData> into) { if (LeavingRider != null) into.Add(LeavingRider); }
     }
 }
 
@@ -2411,6 +2447,7 @@ namespace Harness
         internal void UpdateWithCharge() { SettleChargePush(); HandOverDrainedCharge(); TryDriveStockAttackIntent(); SettleChargeRecord(); }
         internal string LoggedOrder => DescribeOrder(true, null);
         private int activeGroundMoveDriveCount; private float groundMoveRiderMoveBefore, groundMoveMountMoveBefore;
+        private string groundMoveGrantBefore; internal string LastPairedMovementObservation = "not-observed";
         internal string LastGroundMoveResult { get; private set; }
         internal string LastGroundMoveExecutorId { get; private set; }
         internal bool LastGroundMoveUsedRiderTurnAdapter { get; private set; }
@@ -7759,8 +7796,94 @@ namespace Harness
                     CavalierChallengeService.Reports.TrueForAll(line => line.Contains("simulated order reaction failure")),
                     "Cavalier reactions" + (fails ? " that fail: the native engagement tick is whole and one line reports it" : ": weighed before the native engagement tick, asked for after it, once each"));
             }
+            LeavingReach();
 #endif
         }
+
+#if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
+        // Leaving reach when a seated rider is one of the two (owner decision 2026-12-24): the ACTUAL adapter, tick postfix and answer postfix
+        // over the installed engagement controller's facade. The seat is 0.4 m ahead of the horse; a turn on the spot takes it back.
+        private static void LeavingReach()
+        {
+            // The case, whether the product's postfix is on, and who is asked to strike whom ("rider>foe", "foe>rider").
+            foreach (var row in new[]
+            {
+                new[] { "the mount turns on the spot, installed game", "off", "rider>foe,foe>rider" },
+                new[] { "the mount turns on the spot", "on", "" },
+                new[] { "the pair rides away, installed game", "off", "rider>foe,foe>rider" },
+                new[] { "the pair rides away", "on", "foe>rider" },
+                new[] { "the pair rides away and the seat arrives a tick later", "on", "foe>rider" },
+                new[] { "the pair takes its five-foot step", "on", "" },
+                new[] { "the pair is pushed and nobody may answer", "on", "" },
+                new[] { "just mounted, the pair rides away", "on", "foe>rider" },
+                new[] { "just mounted, the foe walks away", "on", "rider>foe" },
+                new[] { "the foe walks away after a tick that threw", "on", "rider>foe" },
+                new[] { "the foe walks away", "on", "rider>foe" },
+                new[] { "the foe walks away while the mount turns", "on", "rider>foe" },
+                // The rider did not move, so the pushed foe gets none; the installed game gives it one.
+                new[] { "the foe is pushed away", "on", "rider>foe" },
+                new[] { "on foot, set back without a step of its own", "on", "rider>foe,foe>rider" },
+                new[] { "the answer fails", "on", "rider>foe,foe>rider" }
+            })
+            {
+                var t = MountedThreat(false, 1, Beside(HorseBody, 0.2f));
+                UnitEntityData rider = t.World.Rider, horse = t.World.Horse, foe = t.Enemies[0];
+                var kase = row[0]; var fails = kase == "the answer fails"; var log = new List<string>();
+                rider.FirstWeapon.Blueprint.IsRanged = false;
+                horse.Position = new Vector3(0f, 0f, 0f); rider.Position = new Vector3(0.4f, 0f, 0f);
+                var reach = rider.View.Corpulence + foe.View.Corpulence + Math.Min(rider.ThreatReach, foe.ThreatReach);
+                foe.Position = new Vector3(0.4f + reach - 0.1f, 0f, 0f);
+                foreach (var unit in new[] { rider, horse, foe }) if (!t.Engagement.Units.Contains(unit)) t.Engagement.Units.Add(unit);
+                foreach (var enemy in t.Enemies) if (!rider.Group.Memory.Contains(enemy)) rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = enemy });
+                Kingmaker.Game.Instance.State.Units = t.Engagement.Units;
+                if (!kase.StartsWith("on foot")) { MountedPatchController.LeavingRider = rider; MountedPatchController.LeavingMount = horse; }
+                Kingmaker.Controllers.Combat.UnitCombatState.LeavingAttacks = true;
+                if (row[1] == "on") Kingmaker.Controllers.Combat.UnitCombatState.ShouldAttackOnDisengagePostfix = PatchMethods.LeavingAnswerPostfix;
+                try
+                {
+                    t.Engagement.Tick(); t.Engagement.Tick();
+                    var held = rider.CombatState.IsEngage(foe) && foe.CombatState.IsEngage(rider);
+                    Kingmaker.Controllers.Combat.UnitCombatState.Requests.Clear();
+                    if (kase.Contains("turns") || kase.StartsWith("on foot")) rider.Position = new Vector3(0f, 0f, 0f);
+                    if (kase.StartsWith("just mounted")) { MountedLeavingAdapter.Forget(); kase = kase.Substring(14); }
+                    MountedPatchController.LeavingStep = kase.EndsWith("step"); MountedPatchController.LeavingPush = kase.EndsWith("answer");
+                    if (kase.EndsWith("step") || kase.EndsWith("answer") || kase.EndsWith("later"))
+                    {
+                        // The horse goes first; the engagement is still whole at that check.
+                        horse.Position = new Vector3(-0.4f, 0f, 0f); t.Engagement.Tick();
+                        held &= rider.CombatState.IsEngage(foe) && foe.CombatState.IsEngage(rider);
+                        MountedPatchController.LeavingStep = MountedPatchController.LeavingPush = false; rider.Position = new Vector3(0f, 0f, 0f);
+                    }
+                    if (kase.EndsWith("threw"))
+                    {
+                        // The horse moved, a native tick threw before the places were kept again, and the horse has stood since.
+                        horse.Position = new Vector3(-0.05f, 0f, 0f); t.Engagement.Units.Clear(); t.Engagement.Units.AddRange(new[] { rider, horse, foe });
+                        t.Engagement.AfterRefresh = () => { throw new InvalidOperationException("simulated native engagement tick failure"); };
+                        try { t.Engagement.Tick(); held = false; } catch (InvalidOperationException) { }
+                    }
+                    if (kase.StartsWith("the pair rides away") && !kase.EndsWith("later")) { horse.Position = new Vector3(-0.4f, 0f, 0f); horse.HasMotionThisTick = true; rider.Position = new Vector3(0f, 0f, 0f); }
+                    if (kase.StartsWith("the foe walks away")) { foe.Position = new Vector3(foe.Position.x + 0.4f, 0f, 0f); foe.HasMotionThisTick = true; }
+                    if (kase == "the foe is pushed away") foe.Position = new Vector3(foe.Position.x + 0.4f, 0f, 0f);
+                    if (fails) { rider.Position = new Vector3(0f, 0f, 0f); MountedPatchController.LeavingFault = true; }
+                    t.Engagement.Tick();
+                    MountedPatchController.LeavingFault = false;
+                    foreach (var asked in Kingmaker.Controllers.Combat.UnitCombatState.Requests)
+                        if (ReferenceEquals(asked.Key, rider) && ReferenceEquals(asked.Value, foe)) log.Add("rider>foe");
+                        else if (ReferenceEquals(asked.Key, foe) && ReferenceEquals(asked.Value, rider)) log.Add("foe>rider");
+                    log.Sort(); log.Reverse();
+                    Check(held && !rider.CombatState.IsEngage(foe) && !foe.CombatState.IsEngage(rider) && string.Join(",", log.ToArray()) == row[2],
+                        "leaving reach, " + row[0] + ": the engagement ended as in the installed game and the attacks asked for were [" + string.Join(",", log.ToArray()) + "]");
+                }
+                finally
+                {
+                    MountedPatchController.LeavingStep = MountedPatchController.LeavingPush = false; MountedLeavingAdapter.Forget();
+                    MountedPatchController.LeavingFault = false; MountedPatchController.LeavingRider = MountedPatchController.LeavingMount = null;
+                    Kingmaker.Controllers.Combat.UnitCombatState.LeavingAttacks = false; Kingmaker.Controllers.Combat.UnitCombatState.ShouldAttackOnDisengagePostfix = null;
+                    Kingmaker.Game.Instance.State.Units = new List<UnitEntityData>();
+                }
+            }
+        }
+#endif
 
         private static void Round7RemainingRoutine()
         {

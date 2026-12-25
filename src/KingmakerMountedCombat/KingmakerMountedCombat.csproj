@@ -27,6 +27,12 @@
     <Compile Include="Diagnostics\CavalierCreationProbe.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs" />
+    <Compile Include="Diagnostics\CavalierPublic.cs" />
+    <Compile Include="Diagnostics\CavalierPublicSteps.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublic.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublicCold.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublicCustody.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.SaveDrain.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierIsolatedCold.cs" />
     <Compile Include="Diagnostics\IsolatedCampaignColdIsolation.cs" />
     <Compile Include="Diagnostics\Chunk7SmallFixtureScenario.cs" />
@@ -181,6 +187,24 @@
     <EmbeddedResource Include="Assets\MountStateControl.png">
       <LogicalName>KingmakerMountedCombat.Assets.MountStateControl.png</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderSword.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderSword.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderLion.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderLion.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderCockatrice.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderCockatrice.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderShroud.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderShroud.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderPaw.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderPaw.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierOrderFlame.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderFlame.png</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="BuildIdentity.cs" />
@@ -268,13 +292,20 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTactician.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBanner.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBannerCharge.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierOwn.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPassage.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPaidMarks.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierComparison.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierParty.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianCombat.cs" />
     <Compile Include="Diagnostics\CavalierPlanTrace.cs" />
     <Compile Include="Diagnostics\CrowdedMoveEnd.cs" />
     <Compile Include="Diagnostics\CrowdedEncounterObserver.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBondAfter.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />
@@ -370,6 +401,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.FinalizeF1.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPublication.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs" />
     <Compile Include="Diagnostics\RuntimeStartupTrace.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.WorkingLoadObservation.cs" />
     <Compile Include="Diagnostics\WorkingLoadObservation.cs" />
@@ -618,6 +650,7 @@
     <Compile Include="Domain\AnimatedSaddleCalibration.cs" />
     <Compile Include="Domain\HorseInheritedFactRepairPolicy.cs" />
     <Compile Include="Domain\HorseTripRepairPolicy.cs" />
+    <Compile Include="Domain\GuardedFailureCleanup.cs" />
     <Compile Include="Domain\ServiceLifecycleSequence.cs" />
     <Compile Include="Domain\MountedWorldWriteGate.cs" />
     <Compile Include="Domain\HorseStrikeDiagnostic.cs" />
@@ -654,6 +687,8 @@
     <Compile Include="Domain\MountedContinuousDrivePolicy.cs" />
     <Compile Include="Domain\MountedCleanupCompletionPolicy.cs" />
     <Compile Include="Domain\MountedScriptZonePolicy.cs" />
+    <Compile Include="Domain\MountedLeavingPolicy.cs" />
+    <Compile Include="Integration\MountedLeavingAdapter.cs" />
     <Compile Include="Domain\MountedScenePlacementHold.cs" />
     <Compile Include="Domain\MountedScenePlacementAttributionCore.cs" />
     <Compile Include="Integration\MountedScriptZoneAdapter.cs" />
@@ -689,17 +724,20 @@
     <Compile Include="Integration\HorseCompanionBlueprintService.cs" />
     <Compile Include="Integration\CavalierChallengeBlueprints.cs" />
     <Compile Include="Integration\CavalierChallengeComponents.cs" />
+    <Compile Include="Integration\CavalierChallengePersistence.cs" />
     <Compile Include="Integration\CavalierTacticianBlueprints.cs" />
     <Compile Include="Integration\CavalierTacticianComponents.cs" />
     <Compile Include="Integration\CavalierBanner.cs" />
     <Compile Include="Integration\CavalierChargeEffects.cs" />
     <Compile Include="Integration\CavalierMightyCharge.cs" />
     <Compile Include="Integration\CavalierOrderBlueprints.cs" />
+    <Compile Include="Integration\CavalierCombatSelection.cs" />
+    <Compile Include="Integration\CavalierPatchPolicy.cs" />
     <Compile Include="Integration\CavalierOrderBonusFeat.cs" />
     <Compile Include="Integration\CavalierPaw.cs" />
     <Compile Include="Integration\CavalierCapstones.cs" />
-    <Compile Include="Integration\CavalierPatchPolicy.cs" />
     <Compile Include="Integration\CavalierCombatLog.cs" />
+    <Compile Include="Integration\CavalierFavoredClass.cs" />
     <Compile Include="Integration\CavalierGendarme.cs" />
     <Compile Include="Integration\CavalierSword.cs" />
     <Compile Include="Integration\CavalierLion.cs" />
@@ -710,9 +748,12 @@
     <Compile Include="Integration\CavalierBlaze.cs" />
     <Compile Include="Integration\CavalierOpportunity.cs" />
     <Compile Include="Integration\CavalierClassBlueprints.cs" />
+    <Compile Include="Integration\CavalierOutfitPhoto.cs" />
     <Compile Include="Integration\CavalierProficiencyExtensions.cs" />
     <Compile Include="Integration\CavalierClassService.cs" />
+    <Compile Include="Integration\CavalierLevelSessions.cs" />
     <Compile Include="Integration\CavalierBondBlueprints.cs" />
+    <Compile Include="Integration\CavalierHorseRetraining.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.CavalierBond.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedCombatFeat.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedArcheryFeat.cs" />

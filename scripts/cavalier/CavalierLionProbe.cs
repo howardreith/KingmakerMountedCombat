@@ -336,7 +336,7 @@ public static class CavalierLionProbe
             foreach (MethodInfo method in rolls) native.Patch(method, null, null, origin);
             foreach (MethodInfo method in rolls.Concat(new[] { typeof(ContextActionConditionalSaved).GetMethod("RunAction", F), typeof(Conditional).GetMethod("RunAction", F), typeof(Buff).GetMethod("RunActionInContext", F) })) native.Patch(method, null, null, lists);
 
-            string[] names = { "Lion's Challenge", "Lion's Call", "For the King", "Shield of the Liege" };
+            string[] names = { "Challenge: Order of the Lion", "Lion's Call", "For the King", "Shield of the Liege" };
             Func<object, int> iconless = made => ((List<string>)Get(made, "Warnings")).Count(w => names.Any(name => w.Contains("no icon to borrow; " + name)));
             var bare = Chassis("NativeLibrary");
             foreach (string name in new[] { "ChallengeIconGuid", "CallIconGuid", "KingIconGuid", "LiegeIconGuid" })

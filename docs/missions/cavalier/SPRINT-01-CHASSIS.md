@@ -108,7 +108,8 @@ real types; their names and table values are the probe's own (what the real blue
   private publication (L1 order choice, preview switching between orders and cancelling with no lingering class skill or
   free pick, Paw refused to a non-halfling with its tooltip); the absence of the class from character creation, mercenary
   hire and level-up without it; a companion's level-up under Call of the Wild.
-- The class uses the Fighter's icon and appearance as placeholders (charter 08A owns presentation).
+- The class uses the Fighter's icon and appearance as placeholders (charter 08A owns presentation). Since 2026-12-25 the class has its own
+  outfit (OUTFIT-CANDIDATES.md); the Fighter's clothes are only the fallback.
 
 ## Reviews
 

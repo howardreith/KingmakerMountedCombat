@@ -66,7 +66,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PlanLive()
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
-            fixtureAdmission.AssertLive();
+            if (!PlanWriting()) fixtureAdmission.AssertLive();
             if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }
 
@@ -75,7 +75,6 @@ namespace KingmakerMountedCombat.Diagnostics
         private UnitCommand PlanOrderOf(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon attack)
         {
             var pair = relationship.World.ForActor(attack.Initiator)?.Combat;
-            if (attack.IsAttackOfOpportunity) return attack.Initiator.Commands.Free as UnitAttackOfOpportunity;
             return new UnitAttack[] { pair?.OwnedChargeCommand, pair?.CurrentPairCommand }.Concat(attack.Initiator.Commands.Raw.OfType<UnitAttack>())
                 .FirstOrDefault(command => command != null && ReferenceEquals(command.LastAttackRule, attack));
         }
@@ -111,6 +110,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             fixtureStepStarted = elapsedSeconds;
             if (elapsedSeconds - started > limit) throw new InvalidOperationException("Plan step " + planTrace?.Step + " waited " + limit + " s for " + what);
+            // The save's worker reads the living world: it is only watched.
+            if (planSaving) return;
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
@@ -142,6 +143,10 @@ namespace KingmakerMountedCombat.Diagnostics
             var rows = document == null ? null : JObject.Parse(selected.Manifest)["plans"].Where(row => (string)row["name"] == selected.Name).ToArray();
             if (rows == null || rows.Length != 1 || (string)rows[0]["sha256"] != selected.Sha256 || (string)document["name"] != selected.Name || rows[0]["runs"].Count(id => (string)id == run) != 1)
                 throw new InvalidOperationException("The reviewed manifest does not list this exact plan for run " + run);
+            // The declared writer, its declared leaf and one save step belong together; each alone is refused.
+            var writes = RuntimeRequest.OwnWriter(run);
+            if (writes && selected.Name != (RuntimeRequest.QuietMark(run) ? "peace-mark" : RuntimeRequest.MarkWriter(run) ? "mark-save" : RuntimeRequest.KeepsLion(run) ? "lion-keep" : "own-save") || (string)rows[0]["save"] != (writes ? CavalierColdSource.OwnLeaf : null) || document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0))
+                throw new InvalidOperationException("The plan's save step, its declared leaf and the run do not belong together");
             return document;
         }
 
@@ -162,6 +167,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var publication = new JObject();
             plan["publication"] = publication;
             yield return PlanPublished(game, graph, publication, PlanFlatten(PlanHires(game, graph, actors), PlanLive));
+            if (fixtureAdmission.CotwComparison) yield return PlanRanger(game, graph, actors);
             PlanBind("owner", fixtureAdmission.Rider);
             PlanBind("ownerMount", fixtureAdmission.Horse);
             PlanBind("main", game.Player.MainCharacter.Value);
@@ -169,6 +175,7 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanLease(planUnits.Values.ToArray());
 
             planTrace = new CavalierPlanTrace(CavalierPlanTrace.NativeDie, PlanName, () => Time.frameCount, PlanHeld, planUnits.Values, PlanOrderOf);
+            if (fixtureAdmission.CotwComparison) planTrace.ChargeObservation = ObserveCotwCharge;
             plan["events"] = planTrace.Events;
             plan["forced"] = planTrace.Forced;
             plan["errors"] = planTrace.Errors;
@@ -180,12 +187,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                     rows.Add(row);
-                    planTrace.Step = (string)step["id"];
+                    var result = new JObject();
+                    planTrace.BeginStep(step, result);
                     var observed = new[] { "actor", "target", "unit" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
                         .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
                     row["before"] = PlanStates(observed);
-                    var result = new JObject();
                     row["result"] = result;
+                    var foot = selected.Name == "marks-l12" && (string)step["actor"] == "main" && (string)step["do"] == "attack";
+                    if (foot) result["footBefore"] = PlanFootControl(graph, PlanUnit(step["actor"]));
                     // Any step may declare its own dice: the roller ("*" for any), the roll, its exact formula and the values in order.
                     foreach (var dice in step["dice"] ?? new JArray())
                         planTrace.Declare((string)dice["unit"] == "*" ? null : PlanUnit(dice["unit"]), (string)dice["roll"], (string)dice["die"], dice["values"].Select(value => (int)value).ToArray());
@@ -194,6 +203,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     // A value the step did not use would steer a later case.
                     if (planTrace.Unused != 0) throw new InvalidOperationException("Plan step " + step["id"] + " left " + planTrace.Unused + " declared dice unused");
                     row["after"] = PlanStates(observed);
+                    if (foot) result["footAfter"] = PlanFootControl(graph, PlanUnit(step["actor"]));
+                    if (selected.Name == "partner-cover") PlanPartnerCover(graph, (string)step["id"], result);
+                    // Ask only for the native permission at this frame. No write or save override.
+                    if (selected.Name == "own-save" && (string)step["id"] == "challenge")
+                        result["markPermission"] = new JObject {
+                            ["frame"] = Time.frameCount, ["inCombat"] = game.Player.IsInCombat,
+                            ["allowed"] = game.SaveManager.IsSaveAllowed()
+                        };
                     row["done"] = new JObject { ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                 }
                 planTrace.Step = "finish";
@@ -214,6 +231,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             foreach (var actor in ((JObject)planDocument["actors"]).Properties())
             {
+                // The ordinary Ranger is built after the private class offer has closed.
+                if (fixtureAdmission.CotwComparison && actor.Name == "second") continue;
                 var spec = (JObject)actor.Value;
                 var record = new JObject();
                 into[actor.Name] = record;
@@ -226,6 +245,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 Sprint8Build.BringToField(unit, game.Player.MainCharacter.Value.Position);
                 yield return PlanWait(() => unit.Descriptor.Pet != null && unit.Descriptor.Pet.IsInState, 20, "the hire's companion");
                 fixtureAdmission.AdmitPlanHire(unit, prior, PlanCeiling(actor.Name), (string)spec["mount"] == "RidingDog");
+                PlanChosen(unit, spec, 1);
                 planBuilds.Add(actor.Name, build);
                 PlanBind(actor.Name, unit);
                 PlanBind(actor.Name + "Mount", unit.Descriptor.Pet);
@@ -268,9 +288,62 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanWait(() => ChallengePetSettled(unit, pet, petLevels), 30, "the companion's native level");
                 if (unit.Descriptor.Progression.CharacterLevel >= to) yield break;
                 PlanChoices(build, spec, unit.Descriptor.Progression.CharacterLevel + 1);
-                CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
+                if (request.CavalierPlan.Name == "marks-l12")
+                    PlanObservedLevel(game, graph, unit, build, into);
+                else CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
+                PlanChosen(unit, spec, unit.Descriptor.Progression.CharacterLevel);
                 yield return null;
             }
+        }
+
+        // A declared choice whose selection this level does not have would otherwise be passed over in silence.
+        private static void PlanChosen(UnitEntityData unit, JObject spec, int level)
+        {
+            foreach (var choice in (spec["choices"]?[level.ToString()] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>())
+                if (!unit.Descriptor.Progression.Features.HasFact(PlanBlueprint<BlueprintFeature>(choice.Value)))
+                    throw new InvalidOperationException("Level " + level + " did not take the declared " + choice.Value + " in " + choice.Name);
+        }
+
+        // The same native builder both under the hire offer and for the later
+        // level 13 choice. Keep each entry when a subsequent call fails.
+        private void PlanObservedLevel(Game game, CavalierClassGraph graph, UnitEntityData unit, Sprint8Build build, JObject into)
+        {
+            if (CavalierLevelSessions.CheckObserved != null) throw new InvalidOperationException("Another class observer is active");
+            var levels = into["admission"] as JArray;
+            if (levels == null) into["admission"] = levels = new JArray();
+            var calls = new JArray();
+            var initial = unit.Descriptor.Progression.CharacterLevel;
+            var row = new JObject { ["actor"] = unit.UniqueId, ["from"] = initial, ["checks"] = calls };
+            levels.Add(row);
+            var choices = new List<object>();
+            bool observed = false, fault = false;
+            try
+            {
+                CavalierLevelSessions.CheckObserved = (action, prior, result) =>
+                {
+                    try
+                    {
+                        if (!ReferenceEquals(action.CharacterClass, graph.Class)) return;
+                        if (calls.Count >= 128) { fault = true; return; }
+                        var index = choices.FindIndex(item => ReferenceEquals(item, action));
+                        if (index < 0) { index = choices.Count; choices.Add(action); }
+                        var offered = CavalierLevelSessions.Offered;
+                        calls.Add(new JObject { ["action"] = index, ["class"] = graph.Class.AssetGuid,
+                            ["beforeAdmission"] = prior, ["offered"] = offered, ["admitted"] = result,
+                            ["autoLevel"] = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutoLevelup.CurrentValue.ToString() });
+                        observed |= prior && offered && result;
+                    }
+                    catch (Exception) { fault = true; }
+                };
+                CommitChallengeFixtureLevel(game, graph, unit, build, new JArray());
+            }
+            finally
+            {
+                CavalierLevelSessions.CheckObserved = null;
+                row["committed"] = unit.Descriptor.Progression.GetClassLevel(graph.Class);
+                row["fault"] = fault;
+            }
+            if (fault || !observed) throw new InvalidOperationException("No intact native class admission trace");
         }
 
         private static JObject PlanSheet(UnitEntityData unit, CavalierClassGraph graph)
@@ -308,6 +381,12 @@ namespace KingmakerMountedCombat.Diagnostics
             return owner == null ? null : ReferenceEquals(owner.Rider, unit) ? owner.Mount : owner.Rider;
         }
 
+        private JObject PlanFootControl(CavalierClassGraph graph, UnitEntityData actor) => new JObject {
+            ["id"] = actor.UniqueId, ["blueprint"] = actor.Blueprint.AssetGuid, ["frame"] = Time.frameCount,
+            ["cavalier"] = actor.Descriptor.Progression.GetClassLevel(graph.Class),
+            ["paired"] = relationship.World.Registry.FindActive(actor) != null
+        };
+
         private bool PlanMounted(UnitEntityData unit) => relationship.World.Registry.FindActive(unit)?.Boundary.State == RelationshipState.Mounted;
 
         private UnitEntityData PlanMountedRider() => planUnits.Values.FirstOrDefault(unit => PlanMounted(unit) && ReferenceEquals(relationship.World.Registry.FindActive(unit).Rider, unit));
@@ -342,6 +421,11 @@ namespace KingmakerMountedCombat.Diagnostics
             finish["drained"] = PlanDrained();
             for (var rider = PlanMountedRider(); rider != null; rider = PlanMountedRider()) yield return PlanDismount(rider, new JObject());
             yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls");
+            if (fixtureAdmission.CotwComparison)
+            {
+                yield return PlanWait(RestoreRangerHands, 20, "the Ranger's initial weapon set");
+                finish["companions"] = ObserveCotwPets(game);
+            }
             if (planMode != null) finish["mode"] = PlanEndMode();
             yield return PlanFrames(10);
             finish["selection"] = PlanReselect();
@@ -389,7 +473,30 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["lane"] = planHome == null ? null : new JArray(StrikeXYZ(planHome.Value), StrikeXYZ(planLaneEnd)), ["units"] = PlanStates(live),
                 ["commands"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Concat(unit.Commands.Queue).Where(command => command != null).Select(command => (object)new JArray(PlanName(unit), command.GetType().Name,
                     PlanName(command.TargetUnit), command.IsStarted, command.IsActed, command.IsFinished, command.Result.ToString()))).ToArray()),
+                ["walks"] = new JArray(live.SelectMany(unit => unit.Commands.Raw.Where(command => command != null && !command.IsFinished).Select(command => (object)PlanOpenOrder(unit, command))).ToArray()),
                 ["pair"] = rider == null ? null : relationship.World.ForActor(rider).Combat.LastStockAttackObservation };
+        }
+
+        // A fault in one order's row costs that row, never the rest of the record.
+        private JObject PlanOpenOrder(UnitEntityData unit, UnitCommand command)
+        {
+            try { return PlanWalk(unit, command); }
+            catch (Exception error) { return new JObject { ["command"] = command.GetType().Name, ["fault"] = error.GetType().Name + ": " + error.Message }; }
+        }
+
+        // Why an open order has not reached its target: how near it has to come, what the unit's feet follow, and who stands around it.
+        private JObject PlanWalk(UnitEntityData unit, UnitCommand command)
+        {
+            var feet = PlanFeet(unit);
+            var agent = feet.View?.AgentASP;
+            if (agent == null) return new JObject { ["unit"] = PlanName(unit), ["command"] = command.GetType().Name, ["feet"] = false };
+            var goal = command.ApproachPoint;
+            return new JObject { ["unit"] = PlanName(unit), ["command"] = command.GetType().Name, ["to"] = StrikeXYZ(goal), ["distance"] = Kingmaker.Utility.GeometryUtils.MechanicsDistance(goal, unit.Position),
+                ["feetAt"] = StrikeXYZ(feet.Position), ["radius"] = command.ApproachRadius, ["maxRadius"] = command.MaxApproachRadius, ["needLoS"] = command.NeedLoS, ["sight"] = Kingmaker.Designers.GameHelper.CheckLOS(unit.Position, goal),
+                ["near"] = command.IsUnitEnoughClose, ["joined"] = PlanJoined(feet.Position, goal), ["moving"] = agent.IsReallyMoving, ["wants"] = agent.WantsToMove,
+                ["path"] = new JArray((agent.Path?.vectorPath ?? new List<Vector3>()).Select(point => (object)StrikeXYZ(point)).ToArray()),
+                ["around"] = new JArray(Game.Instance.State.Units.Where(other => other != unit && other.IsInGame && other.View != null && BannerDistance(other.Position, unit.Position) <= 6f)
+                    .Select(other => (object)new JArray(PlanName(other), other.Blueprint.name, StrikeXYZ(other.Position), other.View.Corpulence, other.Descriptor.State.LifeState.ToString())).ToArray()) };
         }
 
         // On every path out of the steps: the dice patch and the observers go, the turn-based preference returns.

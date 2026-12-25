@@ -17,8 +17,11 @@ namespace KingmakerMountedCombat.Diagnostics
         // The Cavalier's lab-only private publication scenario (Cavalier Sprint 01 bond): a schema-v1 no-save main-menu run.
         public const string CavalierPublicationScenario = "cavalier-private-publication";
 
+        // The same run with the class kept listed while the native creation screen is open, for the pictures of the three outfits.
+        public const string CavalierOutfitScenario = "cavalier-outfit-photo";
+
         public static bool IsCavalierPublicationScenario(string scenario) =>
-            string.Equals(scenario, CavalierPublicationScenario, StringComparison.Ordinal);
+            string.Equals(scenario, CavalierPublicationScenario, StringComparison.Ordinal) || string.Equals(scenario, CavalierOutfitScenario, StringComparison.Ordinal);
         // Cavalier native milestone: the lab-only creation of one disposable native campaign with zero input saves, isolated in the
         // run's own root (a no-save request: it carries no fixture, archive or save access; its isolation is its own).
         public const string CavalierIsolatedCreateScenario = "cavalier-isolated-create";
@@ -29,7 +32,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public const string CavalierIsolatedPaladinScenario = "cavalier-isolated-paladin";
         public static bool IsCavalierIsolatedCreateScenario(string scenario) =>
             string.Equals(scenario, CavalierIsolatedCreateScenario, StringComparison.Ordinal) || IsCavalierIsolatedPawScenario(scenario) ||
-            IsCavalierIsolatedPaladinScenario(scenario);
+            IsCavalierIsolatedPaladinScenario(scenario) || CavalierPublic.IsCreate(scenario);
         public static bool IsCavalierIsolatedPaladinScenario(string scenario) =>
             string.Equals(scenario, CavalierIsolatedPaladinScenario, StringComparison.Ordinal);
         public static bool IsCavalierIsolatedPawScenario(string scenario) =>
@@ -73,7 +76,7 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool UnpausedChargeLoad(string run) => run != StrikeColdId && ChargeProducer(run) != null;
         internal static bool ChargeWriter(string run) => run == StrikeSaveId || run == StrikeSaveRetryId || run == StrikeSaveThirdId || run == StrikeSaveFourthId ||
             run == StrikeSaveFifthId || run == StrikeSaveSixthId;
-        internal static bool RangerFlanks(string run) => run == "cav02-strike-ranger-07" || run == "cav02-strike-ranger-08";
+        internal static bool RangerFlanks(string run) => run == "cav02-strike-ranger-07" || run == "cav02-strike-ranger-08" || run == "cav08-strike-ranger-01";
         internal static bool RangerGround(string run) => run == GroundRangerId || RangerFlanks(run);
         internal static bool RangerCorridor(string run) => run == "cav02-strike-ranger-05" || RangerGround(run);
         // Sprint 03A Tactician observations on the same read-only foundation (fresh hires through the real level-up path).
@@ -95,22 +98,96 @@ namespace KingmakerMountedCombat.Diagnostics
         // Sprints 04 to 08: one compiled engine executes a reviewed plan delivered in the request (docs/missions/cavalier/NATIVE-PLAN-ENGINE.md).
         // The exact run IDs stand in the reviewed manifest beside the plan; this pattern only bounds their shape.
         public const string CavalierPlanScenario = "cavalier-plan";
-        internal static bool IsPlanRun(string run) => run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]$", RegexOptions.CultureInvariant);
+        internal static bool IsPlanRun(string run) => OwnWriter(run) ||
+            run == "cav08-plan-marks-l12-05" || run == "cav08-plan-marks-l12-06" || run == "cav08-plan-marks-l12-07" || run == "cav08-plan-marks-l12-08" || run == "cav08-plan-marks-l12-09" || run == "cav08-plan-marks-l12-10" || run == "cav08-plan-marks-l12-11" || run == "cav08-plan-charge-tb-05" ||
+            run == "cav08-plan-lion-share-05" || run == "cav08-plan-lion-share-06" || run == "cav08-plan-lion-share-07" ||
+            run != null && Regex.IsMatch(run, "^cav0[4-8]-plan-[a-z0-9]+(-[a-z0-9]+)*-0[1-4]\\z", RegexOptions.CultureInvariant) ||
+            run != null && Regex.IsMatch(run, "^cav08-plan-(marks-l12-1[2-4]|charge-tb-0[6-9]|shroud-l15-0[5-9]|(step-tb|flame-l5)-0[5-8]|(orders-gendarme|cockatrice-l8|paw-l15|flame-pair|sword-l20|flame-kills)-0[56])\\z", RegexOptions.CultureInvariant);
         internal const string PartyCold = "cavalier-party-cold";
         internal static bool PartyWriter(string run) => run == "cav03-party-save-01" || run == "cav03-party-save-02";
         // Turn-based cold runs (a second pairing, the real-time pair unchanged): cold-03 reads save-01 and cold-04 reads save-02.
         internal static bool PartyTurns(string run) => run == "cav03-party-cold-03" || run == "cav03-party-cold-04";
         internal static string PartyProducer(string run) => run == "cav03-party-cold-01" || run == "cav03-party-cold-03" ? "cav03-party-save-01" :
             run == "cav03-party-cold-02" || run == "cav03-party-cold-04" ? "cav03-party-save-02" : null;
+        // The OWN and retraining writers each own one guarded Manual. Each reload reads only its declared producer,
+        // cold-01 and cold-02 in real time, cold-03 and cold-04 turn by turn.
+        internal const string OwnCold = "cavalier-own-cold";
+        private const string MinimalWriter = "cav08-plan-own-save-03";
+        private const string NextWriter = "cav08-plan-own-save-04", NextMinimal = "cav08-plan-own-save-05";
+        internal const string LionWriter = "cav08-plan-lion-keep-01", LionCold = "cav08-lion-cold-01";
+        private const string PresentLion = "cav08-plan-lion-keep-03", PresentLionCold = "cav08-lion-cold-03";
+        private const string ReviewMinimal = "cav08-plan-own-save-10", ReviewPresent = "cav08-plan-own-save-11";
+        private const string ReviewLionMinimal = "cav08-plan-lion-keep-04", ReviewLionPresent = "cav08-plan-lion-keep-05";
+        private const string SkillsMinimal = "cav08-plan-own-save-12", SkillsPresent = "cav08-plan-own-save-13";
+        private const string DonorMinimal = "cav08-plan-lion-keep-06", DonorPresent = "cav08-plan-lion-keep-07";
+        private const string R5Minimal = "cav08-plan-own-save-14", R5Present = "cav08-plan-own-save-15";
+        private const string R5MinimalRetry = "cav08-plan-own-save-16", R5PresentRetry = "cav08-plan-own-save-17";
+        private const string R5LionMinimal = "cav08-plan-lion-keep-08", R5LionPresent = "cav08-plan-lion-keep-09";
+        private const string R5LionMinimalRetry = "cav08-plan-lion-keep-10", R5LionPresentRetry = "cav08-plan-lion-keep-11";
+        internal static bool KeepsLion(string run) => run == LionWriter || run == PresentLion || run == ReviewLionMinimal || run == ReviewLionPresent ||
+            run == DonorMinimal || run == DonorPresent || run == R5LionMinimal || run == R5LionPresent || run == R5LionMinimalRetry || run == R5LionPresentRetry;
+        internal static bool LoadsLion(string run) => KeepsLion(OwnProducer(run));
+        internal static bool MarkWriter(string run) => run == "cav08-plan-mark-save-01" || run == "cav08-plan-mark-save-02" || run == "cav08-plan-mark-save-03" || run == "cav08-plan-mark-save-04" || QuietMark(run);
+        // The same two paid Challenges, but paid, saved and loaded at peace; the fight starts only after the load.
+        internal static bool QuietMark(string run) => run == "cav08-plan-peace-mark-01" || run == "cav08-plan-peace-mark-02";
+        internal static bool LoadsMark(string run) => MarkWriter(OwnProducer(run));
+        internal static string Passage(string run)
+        {
+            switch (run)
+            {
+                case "cav08-transfer-cold-01": case "cav08-transfer-cold-02": return "transfer";
+                default: return null;
+            }
+        }
+        private static bool CleanWriter(string run) => run == MinimalWriter || run == NextMinimal || run == LionWriter || run == ReviewMinimal || run == ReviewLionMinimal ||
+            run == SkillsMinimal || run == DonorMinimal || run == R5Minimal || run == R5MinimalRetry || run == R5LionMinimal || run == R5LionMinimalRetry;
+        internal static bool OwnWriter(string run) => run == "cav08-plan-own-save-01" || run == "cav08-plan-own-save-02" || run == NextWriter || run == ReviewPresent ||
+            run == SkillsPresent || run == R5Present || run == R5PresentRetry || KeepsLion(run) || CleanWriter(run) || MarkWriter(run);
+        internal static bool OwnTurns(string run) => run == "cav08-own-cold-03" || run == "cav08-own-cold-04" || run == "cav08-own-cold-06" || run == "cav08-own-cold-08" || run == "cav08-own-cold-10" ||
+            run == "cav08-own-cold-20" || run == "cav08-own-cold-22" || run == "cav08-own-cold-24" || run == "cav08-own-cold-26" ||
+            run == "cav08-own-cold-28" || run == "cav08-own-cold-30" || run == "cav08-own-cold-32" || run == "cav08-own-cold-34";
+        internal static string OwnProducer(string run) => run == "cav08-own-cold-01" || run == "cav08-own-cold-03" ? "cav08-plan-own-save-01" :
+            run == "cav08-own-cold-02" || run == "cav08-own-cold-04" ? "cav08-plan-own-save-02" :
+            run == "cav08-own-cold-05" || run == "cav08-own-cold-06" ? MinimalWriter :
+            run == "cav08-own-cold-07" || run == "cav08-own-cold-08" ? NextWriter :
+            run == "cav08-own-cold-09" || run == "cav08-own-cold-10" ? NextMinimal :
+            run == "cav08-own-cold-19" || run == "cav08-own-cold-20" ? ReviewMinimal :
+            run == "cav08-own-cold-21" || run == "cav08-own-cold-22" ? ReviewPresent :
+            run == "cav08-lion-cold-04" ? ReviewLionMinimal : run == "cav08-lion-cold-05" ? ReviewLionPresent :
+            run == "cav08-own-cold-23" || run == "cav08-own-cold-24" ? SkillsMinimal :
+            run == "cav08-own-cold-25" || run == "cav08-own-cold-26" ? SkillsPresent :
+            run == "cav08-lion-cold-06" ? DonorMinimal : run == "cav08-lion-cold-07" ? DonorPresent :
+            run == "cav08-mark-cold-01" ? "cav08-plan-mark-save-01" :
+            run == "cav08-mark-cold-02" ? "cav08-plan-mark-save-02" :
+            run == "cav08-mark-cold-03" ? "cav08-plan-mark-save-03" :
+            run == "cav08-mark-cold-04" ? "cav08-plan-mark-save-04" :
+            run == "cav08-peace-cold-01" ? "cav08-plan-peace-mark-01" :
+            run == "cav08-peace-cold-02" ? "cav08-plan-peace-mark-02" :
+            run == "cav08-own-cold-27" || run == "cav08-own-cold-28" ? R5Minimal :
+            run == "cav08-own-cold-29" || run == "cav08-own-cold-30" ? R5Present :
+            run == "cav08-lion-cold-08" ? R5LionMinimal : run == "cav08-lion-cold-09" ? R5LionPresent :
+            run == "cav08-own-cold-31" || run == "cav08-own-cold-32" ? R5MinimalRetry :
+            run == "cav08-own-cold-33" || run == "cav08-own-cold-34" ? R5PresentRetry :
+            run == "cav08-lion-cold-10" ? R5LionMinimalRetry : run == "cav08-lion-cold-11" ? R5LionPresentRetry :
+            Passage(run) != null ? (run.EndsWith("-01", StringComparison.Ordinal) ? R5Present : R5PresentRetry) :
+            run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
+        internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
+            "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
+        // The four ordinary attack controls keep their own reviewed foundation rule. No other run inherits it.
+        internal static bool Foundation(string run, CavalierColdSource cold) => OrdinaryRun(run) ? AttackFoundation(run, cold) :
+            cold?.ProducerRunId == (CleanWriter(run) ? "cav08-minimal-horse-02" : "cav02-foundation-horse-01") &&
+            cold.Manual?.Sha256 == FoundationHash(run);
+        internal bool OwnSave => Scenario == CavalierPlanScenario && OwnWriter(RunId);
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
+        internal static bool OrdinaryRun(string run) => run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
+            run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02";
         internal static bool AttackFoundation(string run, CavalierColdSource source)
         {
-            if (run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
-                run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02")
+            if (OrdinaryRun(run))
                 return source?.ProducerRunId == "cav08-minimal-horse-02" &&
                     source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
             return source?.ProducerRunId == "cav02-foundation-horse-01" &&
@@ -123,15 +200,15 @@ namespace KingmakerMountedCombat.Diagnostics
             if (scenario == CavalierChallengeTypesScenario) return run == "cav02-challenge-types-01" || run == "cav02-challenge-types-02" || run == "cav02-challenge-types-03" || run == "cav02-challenge-types-04" || run == "cav02-challenge-types-05" || run == "cav02-challenge-types-06" || run == "cav02-challenge-types-07";
             if (scenario == CavalierTacticianShareScenario) return run == "cav03-tactician-share-01" || run == "cav03-tactician-share-02" || run == "cav03-tactician-share-03" || run == "cav03-tactician-share-04";
             if (scenario == CavalierTacticianSwiftScenario) return run == "cav03-tactician-swift-01" || run == "cav03-tactician-swift-02";
-            if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";
+            if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02" || run == "cav08-tactician-life-01" || run == "cav08-tactician-life-02" || run == "cav08-tactician-life-03" || run == "cav08-tactician-life-04";
             if (scenario == CavalierTacticianCombatScenario) return run == "cav03-tactician-combat-01" || run == "cav03-tactician-combat-02";
-            if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02";
+            if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02" || run == "cav08-banner-aura-01" || run == "cav08-banner-aura-02" || run == "cav08-banner-aura-03";
             if (scenario == CavalierBannerChargeScenario) return run == "cav03-banner-charge-01" || run == "cav03-banner-charge-02";
-            if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01";
+            if (scenario == "cavalier-strike-low") return run == "cav02-strike-low-01" || run == "cav08-strike-low-01" || run == "cav08-strike-low-02";
             if (scenario == "cavalier-strike-base") return run == "cav02-strike-base-01";
             if (scenario == "cavalier-strike-high") return run == "cav02-strike-high-01";
             if (scenario == "cavalier-strike-rider") return run == "cav02-strike-rider-01" || run == "cav02-strike-rider-02";
-            if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01";
+            if (scenario == "cavalier-strike-stop") return run == "cav02-strike-stop-01" || run == "cav08-strike-stop-01" || run == "cav08-strike-stop-02";
             if (scenario == "cavalier-strike-pounce") return run == "cav02-strike-pounce-01";
             if (scenario == StrikeSave) return ChargeWriter(run);
             if (scenario == PartySave) return PartyWriter(run);
@@ -151,7 +228,8 @@ namespace KingmakerMountedCombat.Diagnostics
             return scenario == CavalierChallengeRulesScenario && (run == "cav02-challenge-rules-01" || run == "cav02-challenge-rules-02");
         }
         public static bool IsCavalierIsolatedColdScenario(string scenario) =>
-            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || scenario == PartyCold || IsCavalierCombatScenario(scenario);
+            string.Equals(scenario, CavalierIsolatedColdScenario, StringComparison.Ordinal) || scenario == CavalierChallengeReloadScenario || scenario == StrikeCold || scenario == PartyCold || scenario == OwnCold || IsCavalierCombatScenario(scenario) ||
+            CavalierPublic.IsCold(scenario);
 
         private static readonly HashSet<string> SaveBackedScenarios = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -735,7 +813,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (IsCavalierCombatScenario(Scenario) &&
                 (!IsDeclaredCavalierCombat(Scenario, RunId) ||
-                !AttackFoundation(RunId, CavalierCold)))
+                !Foundation(RunId, CavalierCold)))
                 errors.Add("The combat fixture requires the declared run and verified foundation Manual.");
             if ((Scenario == CavalierPlanScenario) != (CavalierPlan != null) || CavalierPlan != null && !CavalierPlan.Exact)
                 errors.Add("The plan scenario, and only it, carries one reviewed plan and its manifest, each exactly its declared hash.");
@@ -749,7 +827,17 @@ namespace KingmakerMountedCombat.Diagnostics
             var partyReload = Scenario == PartyCold;
             if (partyReload && (PartyProducer(RunId) == null || CavalierCold?.ProducerRunId != PartyProducer(RunId)))
                 errors.Add("Party cold source");
-            if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload));
+            var ownReload = Scenario == OwnCold;
+            if (ownReload && (OwnProducer(RunId) == null || CavalierCold?.ProducerRunId != OwnProducer(RunId)))
+                errors.Add("Own cold source");
+            if (CavalierPublic.Is(Scenario) && !CavalierPublic.Declared(Scenario, RunId)) errors.Add("A public Cavalier run needs its declared run id.");
+            if (CavalierPublic.IsCold(Scenario))
+            {
+                errors.AddRange(CavalierPublic.SourceErrors(Scenario, RunId, CavalierCold));
+                if (Scenario == CavalierPublic.CompareCold && (RunId == null || CavalierCold?.ProducerRunId != RunId.Replace("mammoth-cold", "mammoth-save")))
+                    errors.Add("The comparison needs its own matching Mammoth writer.");
+            }
+            else if (IsCavalierIsolatedColdScenario(Scenario)) errors.AddRange(CavalierColdSource.Errors(CavalierCold, spentReload, chargeReload, partyReload, ownReload));
             else if (CavalierCold != null) errors.Add("Only the Cavalier isolated-cold scenario carries a cold source.");
         }
 
@@ -1585,6 +1673,8 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string ChargeLeaf = "Manual_2_KMC_CAV_CHARGE.zks";
         internal const string PartyName = "KMC_CAV_PARTY";
         internal const string PartyLeaf = "Manual_2_KMC_CAV_PARTY.zks";
+        internal const string OwnName = "KMC_CAV_OWN";
+        internal const string OwnLeaf = "Manual_2_KMC_CAV_OWN.zks";
         public string ChargeTargetId { get; set; }
         public const string SpentLeaf = "Manual_2_KMC_CAV_SPENT.zks";
         public const string SpentName = "KMC_CAV_SPENT";
@@ -1593,8 +1683,11 @@ namespace KingmakerMountedCombat.Diagnostics
         public string MainId { get; set; }
         public string OwnerId { get; set; }
         public string PetId { get; set; }
+        // Only for the public cold runs: the second pair of the PUB campaign.
+        public string PawOwnerId { get; set; }
+        public string PawPetId { get; set; }
 
-        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false, bool partyReload = false)
+        internal static List<string> Errors(CavalierColdSource source, bool spentReload = false, bool chargeReload = false, bool partyReload = false, bool ownReload = false)
         {
             var errors = new List<string>();
             if (source == null) { errors.Add("The Cavalier isolated-cold scenario requires its cold source."); return errors; }
@@ -1602,14 +1695,14 @@ namespace KingmakerMountedCombat.Diagnostics
             Guid minted;
             if (source.ProducerRunId == null || !System.Text.RegularExpressions.Regex.IsMatch(source.ProducerRunId, "^[A-Za-z0-9._-]{1,120}$"))
                 errors.Add("The cold source names no exact producer run.");
-            if (manual == null || manual.FileName != (chargeReload ? ChargeLeaf : partyReload ? PartyLeaf : spentReload ? SpentLeaf : ManualLeaf) ||
-                manual.InternalName != (chargeReload ? ChargeName : partyReload ? PartyName : spentReload ? SpentName : ManualName) || manual.Length <= 0 ||
+            if (manual == null || manual.FileName != (chargeReload ? ChargeLeaf : partyReload ? PartyLeaf : ownReload ? OwnLeaf : spentReload ? SpentLeaf : ManualLeaf) ||
+                manual.InternalName != (chargeReload ? ChargeName : partyReload ? PartyName : ownReload ? OwnName : spentReload ? SpentName : ManualName) || manual.Length <= 0 ||
                 manual.Sha256 == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Sha256, "^[0-9a-f]{64}$") ||
                 !Guid.TryParse(manual.GameId ?? "", out minted) || minted == Guid.Empty || string.IsNullOrWhiteSpace(manual.GameName) ||
                 manual.Area == null || !System.Text.RegularExpressions.Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))
                 errors.Add("The cold source Manual is not the exact declared Manual of a real created campaign.");
             var ids = new[] { source.MainId, source.OwnerId, source.PetId };
-            if (chargeReload || partyReload ? !Guid.TryParse(source.ChargeTargetId, out var target) || target == Guid.Empty ||
+            if (chargeReload || partyReload || ownReload ? !Guid.TryParse(source.ChargeTargetId, out var target) || target == Guid.Empty ||
                 ids.Contains(source.ChargeTargetId) : source.ChargeTargetId != null) errors.Add("Charge target identity");
             if (ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 3)
                 errors.Add("The cold source does not name three distinct main, owner and pet identities.");

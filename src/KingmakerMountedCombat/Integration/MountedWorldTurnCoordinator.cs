@@ -263,6 +263,7 @@ namespace KingmakerMountedCombat.Integration
         internal void AdmitExactMountCommand(UnitCommand command, ref bool result)
         { Find(command?.Executor)?.AdmitExactMountCommand(command, ref result); }
         internal bool ShouldSuppressStepOpportunity(UnitEntityData target) => Find(target)?.ShouldSuppressStepOpportunity(target) ?? false;
+        internal bool StepsWithoutProvoking(UnitEntityData mount) => Find(mount)?.StepsWithoutProvoking(mount) ?? false;
         internal bool IsPartnerTurn(UnitEntityData actor, TurnController turn) => Find(actor)?.IsPartnerTurn(actor, turn) ?? false;
         internal bool MaySelectPairedPartner(UnitEntityData actor) => Find(actor)?.MaySelectPairedPartner(actor) ?? false;
         internal bool PreservePartnerSelection(TurnController turn) => Find(turn)?.PreservePartnerSelection(turn) ?? false;

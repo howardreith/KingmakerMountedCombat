@@ -36,6 +36,10 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Order.Shroud", "d1f59166a242ab7c9145040bf5e32593", true),
             new CavalierBlueprintId("Order.Paw", "0d0cbac4f09f70ecf4c9a4d8ba2dec59", true),
             new CavalierBlueprintId("Order.Flame", "b121ac0331893ac7902ecac5c3be1855", true),
+            // The entry in another mod's favored class lists, registered only beside that mod.
+            new CavalierBlueprintId("FavoredClass.Progression", "4fc48e144cf79bfdec28bf48203bf084", true),
+            new CavalierBlueprintId("FavoredClass.Selection", "873dc872d763c8791703b831d51ddd02", true),
+            new CavalierBlueprintId("Bond.Feature", "e7ba6ce3eee7d3f2d65060db323101ed", true),
             new CavalierBlueprintId("Bond.PawSelection", "89cf56b0a158b32424dbc8fcf6f23a66", true),
             new CavalierBlueprintId("Bond.Continue", "f2aaea75daf1bcd68c69f976f08dd83c", true),
             new CavalierBlueprintId("Bond.ContinueDog", "de66ab8ed7f6dfeb170258c51682ffc6", true),
@@ -112,7 +116,8 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Banner.AuraBuff", "40c9c4727d931698bf3d8cc8ee17d4fa", true),
             new CavalierBlueprintId("Banner.Area", "ca135e087483d3fd527b0b74e4f88976", true),
             new CavalierBlueprintId("Banner.EffectBuff", "07304bf9dd716aab1da05007b40d4803", true),
-            new CavalierBlueprintId("Gendarme.CombatSelection", "af40636dca86e435b03900a3c4d4b67c", false),
+            // Sprint 08A: the class's own bonus combat feat choice. One character follows one path, so the base path uses it too.
+            new CavalierBlueprintId("Gendarme.CombatSelection", "af40636dca86e435b03900a3c4d4b67c", true),
             new CavalierBlueprintId("Order.BonusMountedFeatSelection", "40763b49f5f96a76c8f9a632d0836614", true),
             new CavalierBlueprintId("Order.Sword.Ability2", "b0a50be9f9dc1b1a3e470aa59831ae6e", true),
             new CavalierBlueprintId("Order.Sword.Ability8", "736c725e71be0b2aa099faf413b5fc9c", true),

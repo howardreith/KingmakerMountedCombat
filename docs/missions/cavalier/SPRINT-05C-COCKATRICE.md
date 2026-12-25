@@ -4,7 +4,7 @@ Branch `codex/kmc-cav-05-cockatrice`, on the Sword and Lion stack. Offline only:
 
 ## What was added
 
-- **Level 1, Cockatrice's Challenge** (`CavalierSoleThreatDamage`): +B morale on melee weapon damage against the live mark while the Cavalier alone threatens it.
+- **Level 1, Challenge: Order of the Cockatrice** (`CavalierSoleThreatDamage`): +B morale on melee weapon damage against the live mark while the Cavalier alone threatens it.
 - **Level 2, Braggart**: the native Dazzling Display feat without its prerequisites (`CavalierSuppliedFeat`), the Cavalier's own standard-action display without a weapon, and +2 morale on melee attack rolls against demoralized creatures (`CavalierBraggartBonus`).
 - **Level 8, Steal Glory** (`CavalierStealGlory`): another creature's confirmed critical hit gives one native attack of opportunity, delivered by `CavalierOpportunity`.
 - **Level 15, Moment of Triumph** (`CavalierTriumphBonus`): a free daily ability and a one-round buff.

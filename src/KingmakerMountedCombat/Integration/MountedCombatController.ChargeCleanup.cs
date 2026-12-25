@@ -353,7 +353,7 @@ namespace KingmakerMountedCombat.Integration
                 var request = CaptureMountedChargeRequest(owner.Rider, owner.Target, startingChild: true);
                 var eligibility = EvaluateMountedChargeRequest(request, owner.Rider);
                 if (eligibility.IsAllowed) { owner.WaitStarted = null; return true; }
-                if (!eligibility.WaitForInitiative) owner.Ownership.Retire();
+                if (!eligibility.WaitForResume) owner.Ownership.Retire();
                 else if (!owner.WaitStarted.HasValue) owner.WaitStarted = owner.LastWaitSample = Kingmaker.Game.Instance.TimeController.GameTime.TotalSeconds;
                 return false;
             }

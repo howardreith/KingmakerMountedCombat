@@ -237,16 +237,24 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // A plan's hostile (RuntimeAutomationHost.CavalierPlan): every party member is the plan's own actor under its one AI lease, so none is leased here.
         internal UnitEntityData SpawnForPlan(CavalierCombatFixtureAdmission admission, UnitEntityData rider, UnitEntityData mount, UnitEntityData[] others,
-            Vector3 position, bool bystander)
+            Vector3 position, bool bystander, bool kept)
         {
-            if (admission?.Plan != true) throw new InvalidOperationException("No plan admission.");
+            // The hostile that goes into a save needs a faction the library has; only the plan with a save step gets one.
+            if (admission?.Plan != true || kept && (bystander || !admission.OwnSave)) throw new InvalidOperationException("No plan admission.");
             admission.AssertLive();
-            return SpawnCore(rider, mount, position, admission.TargetGroupKey(bystander), false, false, false, others, admission);
+            return SpawnCore(rider, mount, position, admission.TargetGroupKey(bystander), false, false, kept, others, admission);
+        }
+
+        internal UnitEntityData SpawnComparison(RuntimeAutomationHost host, UnitEntityData rider, UnitEntityData mount,
+            Vector3 position, string runId, UnitEntityData[] others)
+        {
+            if (host == null) throw new InvalidOperationException("Missing comparison owner");
+            return SpawnCore(rider, mount, position, runId, false, false, true, others, null, host);
         }
 
         private UnitEntityData SpawnCore(UnitEntityData rider, UnitEntityData mount, Vector3 position, string runId,
             bool exactWorkingAuthorized, bool requireDurabilityLease, bool persistenceFixture, UnitEntityData[] otherPairActors,
-            CavalierCombatFixtureAdmission cavalier)
+            CavalierCombatFixtureAdmission cavalier, RuntimeAutomationHost comparison = null)
         {
             ThrowIfDisposed();
             var mountGuid = mount?.Blueprint?.AssetGuid;
@@ -258,7 +266,9 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 throw new InvalidOperationException("Diagnostic target requires an exact live KMC rider/animal pair and run ID.");
             }
-            var began = cavalier == null
+            var began = comparison != null
+                ? comparison.BeginComparisonTarget(this, lifecycle, runId, rider, mount)
+                : cavalier == null
                 ? lifecycle.BeginCreate("pending:" + runId, exactWorkingAuthorized)
                 : cavalier.BeginTarget(lifecycle, runId);
             if (!began)
@@ -1099,6 +1109,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 target.IsDirectlyControllable || !target.IsInState || !target.Descriptor.State.IsConscious)
                 throw new InvalidOperationException("Failed typed faction switch");
         }
+
+        internal bool OwnsPersistentTarget(UnitEntityData unit) =>
+            unit != null && ReferenceEquals(unit, target) && borrowedNativeFaction && !TargetDurabilityLeaseAcquired &&
+            ReferenceEquals(unit.Faction, runtimeFaction) && runtimeFaction.AlwaysEnemy && OwnsWithdrawalGroup() &&
+            ReferenceEquals(ResourcesLibrary.TryGetBlueprint<BlueprintFaction>(runtimeFaction.AssetGuid), runtimeFaction) &&
+            ReferenceEquals(ResourcesLibrary.TryGetBlueprint<BlueprintUnit>(unit.Blueprint.AssetGuid), unit.Blueprint);
 
         private bool OwnsWithdrawalGroup() =>
             runtimeGroup != null && !runtimeGroup.Disposed && !runtimeGroup.IsPlayerParty &&

@@ -156,12 +156,21 @@ namespace KingmakerMountedCombat.Tests
                     Refuses(r => { deliver(r); r.MountHasMoved = true; }, MountedCombatRejectionCode.WrongActionState, "mount spent across entry");
                     Refuses(r => { deliver(r); r.OpeningReady = false; }, MountedCombatRejectionCode.NotInCombat, "unrelated world");
                     Refuses(r => { deliver(r); r.InCombat = true; r.RiderCanActInCombat = false; },
-                        MountedCombatRejectionCode.WrongActionState, "native initiative pending");
-                    var pending = Evaluate(r => { deliver(r); r.OpeningInitiativePending = true; });
-                    TestRunner.True(!pending.IsAllowed && pending.WaitForInitiative, "Pending initiative consumed the opening.");
-                    var invalid = Evaluate(r => { deliver(r); r.OpeningInitiativePending = true; r.StraightRoute = false; });
-                    TestRunner.True(!invalid.IsAllowed && !invalid.WaitForInitiative, "Invalidated path kept a paid opening.");
+                        MountedCombatRejectionCode.WrongActionState, "a rider who cannot act for another reason");
+                    TestRunner.True(Evaluate(r => { deliver(r); r.InCombat = true; r.RiderCanActInCombat = false; r.OpeningInitiativePending = true; }).IsAllowed,
+                        "A real-time opener waited for initiative, which the ordinary Charge does not.");
+                    var paused = Evaluate(r => { deliver(r); r.OpeningPaused = true; });
+                    TestRunner.True(!paused.IsAllowed && paused.WaitForResume, "A pause consumed the opening.");
+                    var invalid = Evaluate(r => { deliver(r); r.OpeningPaused = true; r.StraightRoute = false; });
+                    TestRunner.True(!invalid.IsAllowed && !invalid.WaitForResume, "Invalidated path kept a paid opening.");
                 }
+                System.Action<MountedChargeRequest> beforeInitiative = r =>
+                {
+                    r.InCombat = r.OpeningInitiativePending = r.OpeningReady = true;
+                    r.RiderCanActInCombat = false;
+                };
+                Refuses(r => { beforeInitiative(r); r.DeliveringOwnShell = true; }, MountedCombatRejectionCode.WrongActionState, "a charge ordered inside combat before initiative");
+                Refuses(r => { beforeInitiative(r); r.OpeningDelivery = true; }, MountedCombatRejectionCode.NotInCombat, "an opener delivered by anything but its paid ability");
                 Refuses(r => { open(r); r.DeliveringOwnShell = true; r.TargetValid = false; },
                     MountedCombatRejectionCode.TargetInvalid, "lost target after payment");
             });

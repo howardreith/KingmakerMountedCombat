@@ -231,6 +231,13 @@ public static partial class CavalierChassisProbe
             // Order of the Paw: Danger Ward's two places in the saving throw, both or neither.
             MethodInfo saving = typeof(RuleSavingThrow).GetMethod("OnTrigger", F);
             stepsBack("the saving throw's die", saving, "SomebodyElsesSave", "Roll+Settled"); impossible("Danger Ward's patch", saving, new[] { "RuleSavingThrow.OnTrigger|CavalierSaveTranspiler" });
+            // Publication: the class list while a level is applied and for the dungeon's boon, a new choice of the class, its rows with mouse and gamepad.
+            foreach (var method in new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics).GetMethod("ApplyHitPoints", F), typeof(Kingmaker.Dungeon.Blueprints.Boons.BoonLogicPartyBuff).GetMethod("GetCharacterClass", F),
+                typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass).GetMethod("Check", F), typeof(Kingmaker.UI.LevelUp.CharacterBuildController).GetMethod("SetClass", F),
+                typeof(Kingmaker.UI._ConsoleUI.CharGen.Phases.Class.CharGenClassPhaseVM).GetMethod("OnSelectorClassChanged", F) })
+                impossible("the class's patch", method, hooks(method.DeclaringType.Name + "." + method.Name + "|CavalierClass"));
+            Check(hooks("|CavalierClass").Length == 5 && hooks("ApplyClassMechanics.ApplyHitPoints|CavalierClassLevelTranspiler").Length == 1 &&
+                hooks("BoonLogicPartyBuff.GetCharacterClass|CavalierClassBoonTranspiler").Length == 1, "F1 the publication has one hook on each of five methods including both class-list transpilers");
             // The private members of the native list, which no patch would miss: the same group, whichever of them is gone.
             lab.Patch(K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetMethod("Require", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PolicyOtherController", F)));
             foreach (Type shape in new[] { typeof(NoForcedList), typeof(OtherForcedList), typeof(NoForcedPair), typeof(OtherForcedPair) })

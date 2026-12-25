@@ -558,15 +558,36 @@ try {
     # The launcher (source patterns, read through the PowerShell parser where order matters).
     $launcherPath = Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'
     $launcher = [IO.File]::ReadAllText($launcherPath)
-    Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin') -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview -or `$SaveAccessAllowed)){throw")) 'the launcher refuses isolated-create with base-game, observer, manual review or save access'
+    . (Join-Path $PSScriptRoot 'runtime\CavalierDisplay.ps1')
+    Check ($launcher.Contains('Assert-KmcCavalierCreateMode $Scenario $RunId ([bool]$BaseGameOnly) ([bool]$isObserver) ([bool]$isManualReview) ([bool]$SaveAccessAllowed)')) 'the launcher checks the declared creation mode'
+    foreach ($minimalId in 'cav08-minimal-horse-01','cav08-minimal-horse-02') {
+    $create = 'cavalier-isolated-create'
+    Check ((Get-KmcCavalierPlannedScenario $minimalId) -ceq $create) 'the minimal horse requires the declared display and scenario'
+    Check (!(Refused { Assert-KmcCavalierCreateMode $create $minimalId $true $false $false $false $false $false $false })) 'minimal creation has no inherited save or optional mod'
+    foreach ($id in 'cav02-foundation-horse-01','cav02-foundation-horse-02','CAV08-MINIMAL-HORSE-01','CAV08-MINIMAL-HORSE-02','cav08-minimal-horse-03','') {
+        Check (Refused { Assert-KmcCavalierCreateMode $create $id $true $false $false $false $false $false $false }) "no other id may request minimal creation [$id]"
+    }
+    foreach ($scenarioName in $create,'cavalier-isolated-paw','cavalier-isolated-paladin') {
+        Check (!(Refused { Assert-KmcCavalierCreateMode $scenarioName 'ordinary' $false $false $false $false $false $false $false })) "$scenarioName still uses the ordinary overlay"
+        if ($scenarioName -cne $create) { Check (Refused { Assert-KmcCavalierCreateMode $scenarioName $minimalId $true $false $false $false $false $false $false }) "minimal id cannot change to $scenarioName" }
+        foreach ($i in 2..5) {
+            $v = @($scenarioName,'ordinary',$false,$false,$false,$false,$false,$false,$false); $v[$i] = $true
+            Check (Refused { Assert-KmcCavalierCreateMode @v }) "$scenarioName refused mode flag $i"
+        }
+    }
+    foreach ($i in 2..8) {
+        $v = @($create,$minimalId,$true,$false,$false,$false,$false,$false,$false); $v[$i] = !$v[$i]
+        Check (Refused { Assert-KmcCavalierCreateMode @v }) "minimal creation refused altered flag $i"
+    }
+    }
     $tokens = $null; $parseErrors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($launcherPath, [ref]$tokens, [ref]$parseErrors)
     $rootBlock = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')" -and $n.Extent.Text.Contains("'owned isolated campaign root'") -and $n.Extent.Text.Contains('owner.json') }, $true)
     $launchCall = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Invoke-KmcFinalizeF1GameStart' }, $true)
     Check ($null -ne $rootBlock -and $null -ne $launchCall -and $rootBlock.Extent.StartOffset -lt $launchCall.Extent.StartOffset -and
         $rootBlock.Extent.Text.Contains("throw 'The isolated campaign root already exists; refusing ambiguous ownership.'") -and $rootBlock.Extent.Text.Contains("'Areas'")) 'the launcher makes the run''s own empty root (refusing an existing one) before the game starts'
-    Check ($launcher.Contains("if([string]`$Scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or (`$Scenario -ceq 'cavalier-strike-dual' -and `$actualRunId -ceq 'cav02-strike-dual-01')){") -and
-        $launcher.Contains("-or`$Scenario-cin@('cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold')){")) 'the launcher issues the publication authorization for isolated-create and the profile snapshot for both isolated scenarios'
+    Check ($launcher.Contains("if(`$isCavalierPublic-or[string]`$Scenario -cin @('cavalier-private-publication','cavalier-outfit-photo','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-demanding-overlap','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or (`$Scenario -ceq 'cavalier-strike-dual' -and `$actualRunId -ceq 'cav02-strike-dual-01')){") -and
+        $launcher.Contains("-or`$Scenario-cin@('cavalier-private-publication','cavalier-outfit-photo','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','cavalier-isolated-cold')){")) 'the launcher issues the publication authorization for isolated-create and the profile snapshot for both isolated scenarios'
     $inventory = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq "`$Scenario-cin@('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')-and`$processExited" }, $true)
     Check ($null -ne $inventory -and $inventory.Extent.Text.Contains('isolated-campaign-root.json') -and $inventory.Extent.Text.Contains("@('Auto_1.zks','Manual_1_KMC_CAV.zks')") -and
         $inventory.Extent.Text.Contains("`$errors.Add('The isolated campaign root holds an undeclared save leaf: '")) 'after exit the launcher hashes the isolated root and fails on any undeclared leaf'

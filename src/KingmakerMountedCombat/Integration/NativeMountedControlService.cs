@@ -1238,6 +1238,8 @@ namespace KingmakerMountedCombat.Integration
         // Diagnostics only, read-only: per candidate unit (the population CaptureSnapshot counts), every managed control ability
         // the lease policy wants or the unit holds, with the policy's own decision and the unit's fact count, and its managed
         // hotbar slots. Lets a reader check each owner's facts against the production policy instead of an aggregate bound.
+        internal IList<UnitEntityData> CandidateUnits() => CollectCandidateUnits();
+
         internal List<NativeMountedControlOwnerObservation> CaptureOwnerObservations()
         {
             var rows = new List<NativeMountedControlOwnerObservation>();
@@ -1550,7 +1552,10 @@ namespace KingmakerMountedCombat.Integration
                 UnitCommand.CommandType.Free,
                 horseIcon);
 
-            mountedChargeAbility = CreateMountedChargeAbility(horseIcon);
+            // The player reads this as the ordinary Charge, so it wears the ordinary Charge's own icon wherever it is shown.
+            library.BlueprintsByAssetId.TryGetValue(MountedChargeSafetyPolicy.ChargeBlueprintId, out var stockCharge);
+            var chargeIcon = (stockCharge as BlueprintAbility)?.Icon;
+            mountedChargeAbility = CreateMountedChargeAbility(chargeIcon == null ? horseIcon : chargeIcon);
             // F2: one public control. It never executes itself: a click runs the current Mount or Dismount shell.
             mountStateAbility = CreateAbility(
                 "KMC_MountStateAbility",

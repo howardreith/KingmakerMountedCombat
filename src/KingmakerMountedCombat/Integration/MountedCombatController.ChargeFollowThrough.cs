@@ -369,6 +369,12 @@ namespace KingmakerMountedCombat.Integration
                 : HasStockAttackIntent ? "a newer order" : LastStockAttackObservation);
         }
 
+        // For the test engine only, read-only: whether a charge still owes its mount's attack, and how the last one ended.
+        internal bool ChargeFollowThroughPending => drainedCharge != null || chargeRecord != null;
+        internal string LastChargeMountStrike { get; private set; }
+        internal string LastChargeMountReason { get; private set; }
+        internal bool LastChargeMountTogether { get; private set; }
+
         private void FlushChargeRecord(string reason)
         {
             var record = chargeRecord;
@@ -377,6 +383,9 @@ namespace KingmakerMountedCombat.Integration
             var together = record.MountCommand != null && record.MountCommand.StrikeReleased;
             if (together) record.MountStrike = DescribeStrike(record.MountCommand);
             var issued = (record.Issued || together) && record.MountStrike != null;
+            LastChargeMountStrike = issued ? record.MountStrike : "skipped";
+            LastChargeMountTogether = together;
+            LastChargeMountReason = reason;
             TryLog(() => "Mounted charge summary: orderId=" + record.OrderId + "; riderId=" + (record.Rider?.UniqueId ?? "<none>") +
                 "; mountId=" + (record.Mount?.UniqueId ?? "<none>") + "; targetId=" + (record.Target?.UniqueId ?? "<none>") +
                 "; turnBased=" + record.TurnBased + "; restrictedTurn=" + record.Restricted + "; riderStrike=" + record.RiderStrike +

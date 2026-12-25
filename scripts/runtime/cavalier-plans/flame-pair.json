@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "name": "flame-pair",
+  "purpose": "Q10 in turn-based combat with a mounted Gendarme of the Flame at 15 and Charisma 18: Foolhardy Rush on a natural 11 for the mount's first move and no second one, Blaze of Glory once in the fight, and the mounted charge through difficult terrain with it, refused while another creature stands where it would end.",
+  "cases": [
+    "C12 the hire is a Gendarme of the Flame without Tactician",
+    "Q10 a natural 11 gives the mount 10 feet for its first move of his first turn; its second move in that turn has not",
+    "Q10 the Rush comes once: in the next turn no move has it and no roll gives it again",
+    "Q10 the pair has one turn a round in the whole fight, his, and the mount none of its own",
+    "Q10 Blaze of Glory takes the standard action and the fight's one use, and a second use with the action free is refused",
+    "Q10 a creature on the landing point stops the mounted charge with Blaze of Glory and without it, and costs him nothing",
+    "Q10 in the same turn, with the point free, the charge goes through the difficult terrain at the mount's whole range"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Flame", "mount": "Horse", "archetype": "Archetype.Gendarme"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Initiative": 200}, "fit": {"AC": -2}}
+  },
+  "steps": [
+    {"id": "turns-on", "do": "mode", "turnBased": true},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "charisma", "do": "inject", "unit": "rider", "stat": "Charisma", "set": 18},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "roll", "do": "spawn", "target": "foe", "actor": "rider", "lane": 10.5, "dice": [{"unit": "rider", "roll": "initiative", "die": "1d20", "values": [11]}], "as": "t-foe"},
+    {"id": "turn-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "walk-one", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "walk-two", "do": "move", "actor": "rider"},
+    {"id": "turn-two", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "walk-three", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "home", "do": "move", "actor": "rider"},
+    {"id": "turn-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "terrain", "do": "inject", "unit": "riderMount", "condition": "DifficultTerrain", "on": true},
+    {"id": "main-blocks", "do": "place", "unit": "main", "lane": 7.5},
+    {"id": "wall-plain", "do": "charge", "actor": "rider", "target": "t-foe", "refuse": true},
+    {"id": "blaze", "do": "cast", "actor": "rider", "ability": "Order.Flame.BlazeAbility"},
+    {"id": "turn-four", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "wall-blaze", "do": "charge", "actor": "rider", "target": "t-foe", "refuse": true},
+    {"id": "main-aside", "do": "place", "unit": "main", "of": "t-foe", "min": 3.5, "max": 7, "beside": "riderMount", "least": 12, "most": 18},
+    {"id": "charge-terrain", "do": "charge", "actor": "rider", "target": "t-foe", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
+    {"id": "turn-five", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "blaze-again", "do": "cast", "actor": "rider", "ability": "Order.Flame.BlazeAbility", "refuse": true},
+    {"id": "clear", "do": "remove", "unit": "t-foe"}
+  ]
+}

@@ -5228,9 +5228,21 @@ try {
         Assert-Test (-not $productionSource.Contains('new UnitAttackOfOpportunity') -and
             -not $productionSource.Contains('IsAttackOfOpportunity = true') -and
             -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Engage"') -and
-            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Disengage"') -and
-            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "ShouldAttackOnDisengage"')) `
+            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Disengage"')) `
             'production synthesizes mounted opportunities or patches broad engagement ownership despite the default-off stretch disposition'
+    }
+
+    # Owner decision 2026-12-24 lifted the earlier pin on ShouldAttackOnDisengage for this one use: a seated rider neither gets nor
+    # gives an attack of opportunity because its own mount turned, and gets none because its own mount moved.
+    Invoke-HarnessTest 'the leaving answer is only ever turned from yes to no, only for a seated rider, and a fault leaves it native' {
+        $patchSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs')).Replace("`r`n","`n")
+        $adapterSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedLeavingAdapter.cs'))
+        $policySource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\MountedLeavingPolicy.cs'))
+        Assert-Test (([regex]::Matches($patchSource,'"ShouldAttackOnDisengage"')).Count -eq 1 -and
+            $patchSource.Contains("PatchExact(typeof(UnitCombatState), `"ShouldAttackOnDisengage`", 0x060093A2, new[] { typeof(UnitEntityData), typeof(bool) },`n                    null, nameof(PatchMethods.LeavingAnswerPostfix));")) 'the leaving answer is not one postfix on the exact native method'
+        Assert-Test ($patchSource.Contains("if (!__result || simulate) return;`n                try { if (MountedLeavingAdapter.Refuses(__instance?.Unit, target, PatchBridge.Logger)) __result = false; }`n                catch (Exception error) { ReportLeavingFault(")) 'the leaving answer can be granted, changes the game''s own preview, or a fault is not contained'
+        Assert-Test ($adapterSource.Contains('if (attackerMount == null && targetMount == null) return false;') -and
+            $policySource.Contains('if (!attackerSeated && !targetSeated) return false;')) 'the leaving answer reaches units that are not a seated rider'
     }
 
     Invoke-HarnessTest 'mounted charge remains scoped and on by default with retained cleanup ownership' {
@@ -5311,7 +5323,16 @@ try {
         Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('AssetGuid !=', 'AssetGuid =='))) 'inverted root identity accepted'
         Assert-Test (-not (Test-CavalierChargeRootGuard ($effects + ' BlueprintRoot.Instance.SystemMechanics.ChargeBuff'))) 'extra root read accepted'
         Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('RootGuid) return null;', 'RootGuid) return rider;'))) 'wrong fallback accepted'
-        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
+        # The Call of the Wild comparison only asks the surface adapter which graph the rider's own charge used.
+        function Test-CavalierCotwChargeRead([string]$Source) {
+            $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
+            return $references.Count -eq 1 -and $references[0].Trim() -ceq 'var path = MountedChargeBuffSurface.Read(buff?.Blueprint);'
+        }
+        $cotw = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs'))
+        Assert-Test (Test-CavalierCotwChargeRead $cotw) 'the Call of the Wild comparison must only read the charge surface'
+        Assert-Test (-not (Test-CavalierCotwChargeRead ($cotw + "`n BlueprintRoot.Instance.SystemMechanics.ChargeBuff"))) 'extra Call of the Wild charge reference accepted'
+        Assert-Test (-not (Test-CavalierCotwChargeRead $cotw.Replace('MountedChargeBuffSurface.Read(buff?.Blueprint)', 'MountedChargeBuffSurface.Other(buff?.Blueprint)'))) 'another charge surface access accepted'
+        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierPlan.Cotw.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and
             ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 3 -and # the mount's agent, the rider's state and the mount's state
             ([regex]::Matches($pathSource, 'IsCharging = true')).Count -eq 1) `
@@ -10782,7 +10803,9 @@ try {
             $nativeControlSource.Contains('"KMC_MountCompanionAbility"') -and
             $nativeControlSource.Contains('"KMC_DismountAbility"') -and
             $nativeControlSource.Contains('saddleIcon);') -and
-            $nativeControlSource.Contains('horseIcon);')) `
+            $nativeControlSource.Contains('horseIcon);') -and
+            $nativeControlSource.Contains('library.BlueprintsByAssetId.TryGetValue(MountedChargeSafetyPolicy.ChargeBlueprintId, out var stockCharge);') -and
+            $nativeControlSource.Contains('CreateMountedChargeAbility(chargeIcon == null ? horseIcon : chargeIcon);')) `
             'Horse portrait/identity art and the original saddle-oriented Mount/Dismount art are not segregated on exact embedded KMC surfaces'
 
         Assert-Test ($horseScenarioSource.Contains('Game.Instance?.SelectedAbilityHandler') -and

@@ -1195,7 +1195,10 @@ namespace KingmakerMountedCombat.Integration
             return portrait;
         }
 
-        private Sprite CreateEmbeddedSprite(string resourceName, string objectName)
+        private Sprite CreateEmbeddedSprite(string resourceName, string objectName) => CreateEmbeddedSprite(resourceName, objectName, ownedObjects);
+
+        // Throws when the picture is missing or cannot be read. The caller's list owns the texture and the sprite.
+        internal static Sprite CreateEmbeddedSprite(string resourceName, string objectName, ICollection<UnityEngine.Object> owned)
         {
             byte[] bytes;
             var assembly = typeof(HorseCompanionBlueprintService).Assembly;
@@ -1203,7 +1206,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (stream == null)
                 {
-                    throw new InvalidOperationException("Embedded original Horse art is missing: " + resourceName + ".");
+                    throw new InvalidOperationException("Embedded original art is missing: " + resourceName + ".");
                 }
                 using (var buffer = new MemoryStream())
                 {
@@ -1220,10 +1223,10 @@ namespace KingmakerMountedCombat.Integration
                 filterMode = FilterMode.Bilinear,
                 anisoLevel = 1
             };
-            ownedObjects.Add(texture);
+            owned.Add(texture);
             if (!ImageConversion.LoadImage(texture, bytes, true) || texture.width <= 0 || texture.height <= 0)
             {
-                throw new InvalidOperationException("Embedded original Horse art could not be decoded: " + resourceName + ".");
+                throw new InvalidOperationException("Embedded original art could not be decoded: " + resourceName + ".");
             }
             var sprite = Sprite.Create(
                 texture,
@@ -1234,7 +1237,7 @@ namespace KingmakerMountedCombat.Integration
                 SpriteMeshType.FullRect);
             sprite.name = objectName;
             sprite.hideFlags = HideFlags.HideAndDontSave;
-            ownedObjects.Add(sprite);
+            owned.Add(sprite);
             return sprite;
         }
 

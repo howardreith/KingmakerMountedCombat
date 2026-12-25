@@ -111,21 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             catch (Exception error) { Fail("C7-assisted-preflight", error.ToString()); BeginCleanup(); PollCleanup(); }
         }
-        private JObject CapturePreflight()
-        {
-            var library = ResourcesLibrary.LibraryObject; BlueprintScriptableObject value = null;
-            library?.BlueprintsByAssetId.TryGetValue(HorseCompanionBlueprintService.RangerSelectionGuid, out value);
-            var ranger = value as BlueprintFeatureSelection; var features = ranger?.AllFeatures;
-            return new JObject { ["horseState"] = horses.State.ToString(), ["horseFailure"] = horses.Failure,
-                ["libraryReady"] = library != null && library.BlueprintsByAssetId.Count > 0,
-                ["rangerSelectionGuid"] = HorseCompanionBlueprintService.RangerSelectionGuid,
-                ["rangerSelectionPresent"] = ranger != null, ["rangerAllFeaturesCount"] = features == null ? -1 : features.Length,
-                ["rangerFirst32Guids"] = features == null ? new JArray() : new JArray(features.Take(32).Select(feature => feature?.AssetGuid)),
-                ["horseFeatureGuid"] = horses.HorseFeature?.AssetGuid, ["horseUnitGuid"] = horses.HorseUnit?.AssetGuid,
-                ["loadedAreaPresent"] = game.CurrentlyLoadedArea != null, ["mainActorPresent"] = player?.MainCharacter.Value != null,
-                ["authorizedLoads"] = authorization.AuthorizedLoadCount, ["authorizedWrites"] = authorization.AuthorizedWriteCount,
-                ["nativeNewGameDispatched"] = dispatched };
-        }
+        private JObject CapturePreflight() => Chunk7ScenarioEvidence.Preflight(horses, game, player, authorization, dispatched);
         private void RequireNativeRangerSelection()
         {
             Require(horses.State == HorseCompanionBlueprintState.Registered,

@@ -294,7 +294,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 if (!service.PublishPrivately(out var error, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot)) ||
-                    !classes.CharacterClasses.SequenceEqual(original.Concat(new[] { graph.Class })))
+                    !CavalierPublicSteps.InPlace(classes.CharacterClasses, original, graph.Class))
                     throw new InvalidOperationException("Guarded Tactician publication failed: " + error);
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;
                 // A native plan (RuntimeAutomationHost.CavalierPlan) hires or retrains in its own sequence, under this same publication.
@@ -382,8 +382,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var units = Game.Instance.State.Units.Where(u => u?.Descriptor != null).ToArray();
             var end = units.SelectMany(u => u.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => b.SelectComponents<CavalierTacticianShare>().Any()))
                 .Select(b => b.EndTime.TotalSeconds).DefaultIfEmpty(game.TimeController.GameTime.TotalSeconds).Max() + 3;
+            if (OwnReload) end = ownUntil;
             var started = elapsedSeconds;
-            var seen = TacticianSignature(all, graph);
+            var seen = OwnReload ? OwnPicture(all) : TacticianSignature(all, graph);
             // Record version 2: the game time and frame of the last sample before each change that still showed the earlier picture
             // (the reader requires it to be the frame just before the observation).
             var previous = game.TimeController.GameTime.TotalSeconds;
@@ -392,14 +393,14 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 fixtureStepStarted = elapsedSeconds;
                 yield return null;
-                var now = TacticianSignature(all, graph);
+                var now = OwnReload ? OwnPicture(all) : TacticianSignature(all, graph);
                 if (now == seen) { previous = game.TimeController.GameTime.TotalSeconds; previousFrame = Time.frameCount; continue; }
                 seen = now;
                 into.Add(new JObject { ["frame"] = Time.frameCount, ["previousFrame"] = previousFrame, ["previousGameSeconds"] = previous,
                     ["gameSeconds"] = game.TimeController.GameTime.TotalSeconds, ["world"] = world(all) });
                 previous = game.TimeController.GameTime.TotalSeconds;
                 previousFrame = Time.frameCount;
-                if (TacticianEveryShare().Count == 0) break;
+                if (!PartyEffects(all)) break;
             }
         }
 

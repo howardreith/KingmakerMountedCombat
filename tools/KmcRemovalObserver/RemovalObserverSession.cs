@@ -61,6 +61,8 @@ namespace KmcRemovalObserver
         private Vector3 origin, destination;
         private string archivePath, archiveSha256Before;
         private ChargeAbsenceProbe chargeProbe;
+        private CavalierAbsence cavalier;
+        private string ending;
 
         private RemovalObserverSession(UnityModManager.ModEntry modEntry, ObserverRequest request, string requestSha256, string evidenceRoot)
         {
@@ -135,6 +137,7 @@ namespace KmcRemovalObserver
             // process lands inside the owned profile, before any menu exists.
             NativeSaveRouting.Install(request.ProfileRoot);
             if (request.ChargeSource != null) chargeProbe = new ChargeAbsenceProbe(request.ChargeSource, request.KmcBlueprintGuids);
+            if (request.Cavalier != null) (cavalier = new CavalierAbsence(request.Cavalier, request.KmcBlueprintGuids)).Install();
             Application.logMessageReceived += HandleLog;
             observations["routing"] = new JObject { ["savePath"] = NativeSaveRouting.SavesRoot, ["stashFolder"] = NativeSaveRouting.StashFolder };
             Write("armed", new JObject { ["savePath"] = NativeSaveRouting.SavesRoot, ["stashFolder"] = NativeSaveRouting.StashFolder,
@@ -144,6 +147,8 @@ namespace KmcRemovalObserver
         public void Update()
         {
             if (completed) return;
+            if (ending != null) { if (!cavalier.Working()) { errors.Add(ending); Complete("FAIL"); } return; }
+            if (cavalier?.Lost() is string lost) { Fail("The run may not go on at stage " + stage + ": " + lost + "."); return; }
             if (clock.Elapsed.TotalSeconds > request.TimeoutSeconds) { Fail("Observer timed out at stage " + stage + " after " + frames + " frames."); return; }
             var game = Game.Instance;
             switch (stage)
@@ -226,9 +231,19 @@ namespace KmcRemovalObserver
             if (errors.Count != 0) { Complete("FAIL"); return; }
             game.SaveManager.AddCallbackAfterLoad(() => loadCallback = true);
             loadWindow = true;
-            game.UI.MainMenu.LoadGame(descriptor);
+            if (cavalier == null) game.UI.MainMenu.LoadGame(descriptor);
+            else game.UI.MainMenu.EnterGame(() => CavalierLoad(game, descriptor));
             Write("load-requested", new JObject { ["archive"] = archivePath, ["sha256"] = archiveSha256Before, ["seconds"] = clock.Elapsed.TotalSeconds });
             frames = 0; stage = 1;
+        }
+
+        // The native menu loads in this callback a few frames after it was asked; the run asks for its right to go on once more right here.
+        private void CavalierLoad(Game game, SaveInfo descriptor)
+        {
+            if (completed || ending != null) return;
+            if (cavalier.Lost() is string lost) { Fail("The run may not go on before the load: " + lost + "."); return; }
+            cavalier.Loading = true;
+            game.LoadGameFromMainMenu(descriptor);
         }
 
         private void ObserveLoadedWorld(Game game)
@@ -251,6 +266,12 @@ namespace KmcRemovalObserver
             Check(loadWindowExceptions == 0, "the-engine-raised-no-exception-while-loading-without-KMC");
             Check(kmcRelatedLog.Count == 0, "the-engine-logged-nothing-about-KMC-or-its-save-member");
             if (chargeProbe != null) observations["chargeLoaded"] = chargeProbe.Capture();
+            if (cavalier != null)
+            {
+                var people = cavalier.People(game);
+                observations["people"] = people;
+                Check(cavalier.AsRetrained(people), "both-retrained-characters-are-Fighters-and-no-companion-of-KMC-is-left");
+            }
             Write("loaded", new JObject { ["world"] = observations["world"].DeepClone(), ["loadWindowErrors"] = loadWindowErrors, ["loadWindowExceptions"] = loadWindowExceptions });
             if (errors.Count != 0) { Complete("FAIL"); return; }
             if (game.IsPaused) game.IsPaused = false;
@@ -274,6 +295,11 @@ namespace KmcRemovalObserver
                 ["origin"] = new JArray(origin.x, origin.y, origin.z), ["destination"] = new JArray(destination.x, destination.y, destination.z),
                 ["inCombat"] = game.Player.IsInCombat, ["mode"] = game.CurrentMode.ToString() };
             Check(moved >= 1.5f && !game.Player.IsInCombat && game.CurrentMode == GameModeType.Default, "the-main-character-moved-through-ordinary-native-input-without-KMC");
+            if (cavalier != null)
+            {
+                Check(cavalier.Missed.Length == 0 && cavalier.Found.Length == 0, "the-game-looked-for-no-identity-of-KMC");
+                Check(cavalier.RefusedSaves.Length == 0, "the-game-asked-for-no-save");
+            }
             var after = Sha256File(archivePath);
             observations["archive"] = new JObject { ["path"] = archivePath, ["fileName"] = request.Archive.FileName, ["sha256Before"] = archiveSha256Before,
                 ["sha256After"] = after, ["changedOnDisk"] = !string.Equals(after, archiveSha256Before, StringComparison.Ordinal),
@@ -284,7 +310,9 @@ namespace KmcRemovalObserver
 
         public void Fail(string reason)
         {
-            if (completed) return;
+            if (completed || ending != null) return;
+            // While the game still loads or writes, the result and the end of the game wait for it; nothing more is asked of it.
+            if (cavalier != null && cavalier.Working()) { ending = reason; return; }
             errors.Add(reason);
             Complete("FAIL");
         }
@@ -295,6 +323,7 @@ namespace KmcRemovalObserver
             completed = true;
             Application.logMessageReceived -= HandleLog;
             chargeProbe?.Dispose();
+            if (cavalier != null) observations["absent"] = new JObject { ["missed"] = new JArray(cavalier.Missed), ["found"] = new JArray(cavalier.Found), ["lookedBeforeLoad"] = new JArray(cavalier.Before), ["registry"] = cavalier.Registry, ["refusedSaves"] = new JArray(cavalier.RefusedSaves), ["identities"] = request.KmcBlueprintGuids.Length };
             observations["log"] = new JObject { ["errors"] = logErrors, ["exceptions"] = logExceptions, ["loadWindowErrors"] = loadWindowErrors,
                 ["loadWindowExceptions"] = loadWindowExceptions, ["first"] = new JArray(firstLogErrors), ["kmcRelated"] = new JArray(kmcRelatedLog) };
             var passed = checks.Count(c => (bool)c["passed"]);
@@ -319,6 +348,7 @@ namespace KmcRemovalObserver
 
         private void HandleLog(string condition, string stackTrace, LogType type)
         {
+            if (type == LogType.Warning && cavalier != null && cavalier.Names(condition) && kmcRelatedLog.Count < 10) kmcRelatedLog.Add("Warning: " + condition);
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
             logErrors++;
             if (type == LogType.Exception) logExceptions++;
@@ -328,7 +358,7 @@ namespace KmcRemovalObserver
             if (firstLogErrors.Count < 10) firstLogErrors.Add(text);
             var haystack = (condition ?? string.Empty) + "\n" + (stackTrace ?? string.Empty);
             if (haystack.IndexOf("KingmakerMountedCombat", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                haystack.IndexOf("kmc-mounted-state", StringComparison.OrdinalIgnoreCase) >= 0)
+                haystack.IndexOf("kmc-mounted-state", StringComparison.OrdinalIgnoreCase) >= 0 || cavalier != null && cavalier.Names(haystack))
             { if (kmcRelatedLog.Count < 10) kmcRelatedLog.Add(text); }
         }
 
