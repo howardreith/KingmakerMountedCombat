@@ -46,8 +46,12 @@ namespace KingmakerMountedCombat.Integration
             foreach (var cavalier in CavalierChallengeService.Units.ToArray())
             {
                 if (cavalier?.Descriptor == null || !cavalier.IsInGame || ReferenceEquals(cavalier, attacker) || ReferenceEquals(cavalier, target)) continue;
+                // The cheap questions come before the search of his features.
+                var fighting = cavalier.IsInCombat;
+                var hostile = fighting && cavalier.IsEnemy(attacker);
+                if (!hostile) continue;
                 var shield = cavalier.Descriptor.Progression.Features.SelectFactComponents<CavalierLionLiege>().FirstOrDefault();
-                if (ReferenceEquals(shield, null) || !shield.Chosen || !CavalierLionRules.Redirects(true, cavalier.IsInCombat, cavalier.IsEnemy(attacker), cavalier.IsEnemy(target),
+                if (ReferenceEquals(shield, null) || !shield.Chosen || !CavalierLionRules.Redirects(true, fighting, hostile, cavalier.IsEnemy(target),
                     CavalierLionLiege.Adjacent(cavalier, target), InReach(cavalier, attacker))) continue;
                 var attack = new RuleAttackWithWeapon(attacker, cavalier, weapon, penalty);
                 var names = new object[] { cavalier.CharacterName, attacker.CharacterName, target.CharacterName };

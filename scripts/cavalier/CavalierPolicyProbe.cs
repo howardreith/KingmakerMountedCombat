@@ -234,13 +234,13 @@ public static partial class CavalierChassisProbe
             MethodInfo action = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow).GetMethod("RunAction", F), effect = typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction).GetMethod("Apply", F);
             stepsBack("the save an action makes", action, "SomebodyElsesSaves", "From"); stepsBack("the save an ability makes", effect, "SomebodyElsesSaves", "From");
             impossible("the Lion's patch of the action", action, new[] { "ContextActionSavingThrow.RunAction|SaveActionsTranspiler" }); impossible("the Lion's patch of the ability", effect, new[] { "AbilityEffectRunAction.Apply|SaveActionsTranspiler" });
-            // Shield of the Liege: the ordinary attack and the attack of opportunity, both or neither.
+            // Shield of the Liege: the ordinary attack, the attack of opportunity and the rend after it, all or none.
             MethodInfo strike = typeof(Kingmaker.UnitLogic.Commands.UnitAttack).GetMethod("TriggerAttackRule", F), answer = typeof(Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity).GetMethod("OnAction", F);
             stop(); theirs.Patch(answer, null, null, foreign("SomebodyElsesAttacks")); string[] apart = start();
-            Check(failure == null && whole.Except(apart).OrderBy(x => x).SequenceEqual(hooks("|LiegeAttackTranspiler").OrderBy(x => x)) && apart.Except(whole).Count() == 0 && theirs.GetPatchInfo(answer).Owners.SequenceEqual(new[] { "somebody.else" }) && lines.Count == 1 && problem().Contains("UnitAttackOfOpportunity.OnAction"),
+            Check(failure == null && whole.Except(apart).OrderBy(x => x).SequenceEqual(hooks("|Liege").OrderBy(x => x)) && apart.Except(whole).Count() == 0 && theirs.GetPatchInfo(answer).Owners.SequenceEqual(new[] { "somebody.else" }) && lines.Count == 1 && problem().Contains("UnitAttackOfOpportunity.OnAction"),
                 "F1 the attack of opportunity made by another mod's own method: that mod's call stays and no attack is redirected, one log line");
-            impossible("the ordinary attack", strike, hooks("|LiegeAttackTranspiler")); impossible("the attack of opportunity", answer, hooks("|LiegeAttackTranspiler"));
-            Check(hooks("|LiegeAttackTranspiler").Length == 2, "F1 Shield of the Liege's two hooks are one group");
+            impossible("the ordinary attack", strike, hooks("|Liege")); impossible("the attack of opportunity", answer, hooks("|Liege")); impossible("the rend after a redirected claw", typeof(Kingmaker.UnitLogic.Commands.UnitAttack).GetMethod("IsRend", F), hooks("|Liege"));
+            Check(hooks("|LiegeAttackTranspiler").Length == 2 && hooks("|Liege").Length == 3, "F1 Shield of the Liege's three hooks are one group");
             // Order of the Cockatrice: the record of a demoralization, and the one answer of Steal Glory.
             impossible("the demoralization record", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction", F), new[] { "Demoralize.RunAction|CavalierDemoralizePostfix" });
             impossible("Steal Glory's one answer", typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" });

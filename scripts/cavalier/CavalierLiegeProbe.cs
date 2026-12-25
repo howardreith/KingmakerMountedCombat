@@ -103,12 +103,13 @@ public static partial class CavalierPawProbe
         object owner = ((IDictionary)Get(graph, "OrderContents"))[Enum.Parse(K("Domain.CavalierOrder"), "Lion")];
         liegeFeature = ((IEnumerable)owner.GetType().GetMethod("At", F).Invoke(owner, new object[] { 15 })).Cast<BlueprintFeature>().Single();
         var stubs = new HarmonyLib.Harmony("kmc.test.cavalier.paw"); Action<MethodBase, string> stub = (method, name) => stubs.Patch(method, new HarmonyLib.HarmonyMethod(typeof(CavalierPawProbe).GetMethod(name, F)));
-        stub(typeof(UnitEngagementExtension).GetMethod("GetThreatHand", F), "ThreatHand"); stub(typeof(WeaponSlot).GetMethod("get_MaybeWeapon", F), "HeldWeapon"); stub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "Sight"); stub(typeof(UnitHitFxManager).GetMethod("HandleAttackHit", F), "Shaken");
+        stub(typeof(UnitEngagementExtension).GetMethod("GetThreatHand", F), "ThreatHand"); stub(typeof(WeaponSlot).GetMethod("get_MaybeWeapon", F), "HeldWeapon"); stub(typeof(HandSlot).GetMethod("get_MaybeWeapon", F), "HeldWeapon"); stub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "Sight"); stub(typeof(UnitHitFxManager).GetMethod("HandleAttackHit", F), "Shaken");
         stubs.Patch(K("Integration.CavalierLionLiege").GetMethod("Give", F), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierPawProbe).GetMethod("Calls", F)));
         // As MountedPatchController installs it, on both native methods; Harmony 12 tells how often the hooks stand in each.
         var product = KingmakerHarmony.Create("kmc.test.cavalier.paw.attack"); var hooks = new Harmony12.HarmonyMethod(patches.GetMethod("LiegeAttackTranspiler", F)); var read = new Harmony12.HarmonyMethod(typeof(CavalierPawProbe).GetMethod("Hooks", F)) { prioritiy = 0 };
         var found = new List<string>();
         foreach (MethodInfo method in new[] { typeof(UnitAttack).GetMethod("TriggerAttackRule", F), typeof(UnitAttackOfOpportunity).GetMethod("OnAction", F) }) { product.Patch(method, null, null, hooks); product.Patch(method, null, null, read); found.Add(hookNames); }
+        product.Patch(typeof(UnitAttack).GetMethod("IsRend", F), null, new Harmony12.HarmonyMethod(patches.GetMethod("LiegeRendPostfix", F)), null);
         Check(found[0].StartsWith("Make+Struck+Struck") && found[1] == "Make" && K("Integration.CavalierPatchPolicy").GetProperty("Problem", F).GetValue(null, null) == null, "the product's transpiler fits both native methods: " + string.Join(", ", found.ToArray()));
         Check(new[] { "Make", "Struck" }.All(name => !type.GetMethod(name, F).ToString().Contains("Trigger")), "neither hook can be taken for the engine's own trigger by a mod that looks for that word");
         // An active cover bridge whose mod answers partial cover from everybody.
@@ -137,6 +138,22 @@ public static partial class CavalierPawProbe
         object component = lion.Descriptor.Progression.Features.Enumerable.Single(f => ReferenceEquals(f.Blueprint, liegeFeature)).Components.Single(c => c.GetType().Name == "CavalierLionLiege"); MethodInfo handler = component.GetType().GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleAttackWithWeapon) });
         var plain = new RuleAttackWithWeapon(foe, lion, claw, 0) { IsRend = true }; missed.IsRend = true; handler.Invoke(component, new object[] { missed }); handler.Invoke(component, new object[] { plain });
         Check(!missed.IsRend && plain.IsRend && !((bool)type.GetMethod("Redirected", F).Invoke(null, new object[] { plain })), "C05B-3 a redirected claw does not rend; an attack made at him does");
+        foreach (bool on in new[] { true, false })
+        {
+            Meet("claws-" + on, on); var claws = Claws(foe, ally); bool struck = claws.All(c => c.AttackRoll.IsHit) && ReferenceEquals(claws[1].Target, ally);
+            if (on) Check(struck && ReferenceEquals(claws[0].Target, lion) && !claws[1].IsRend, "C05B-3 after a redirected claw that hit, the second claw on the ally does not rend");
+            else Check(struck && ReferenceEquals(claws[0].Target, ally) && claws[1].IsRend, "C05B-3 with both claws on the ally the second one rends");
+        }
+    }
+    // Both claws of one native attack command, by a creature that rends.
+    static RuleAttackWithWeapon[] Claws(UnitEntityData attacker, UnitEntityData target)
+    {
+        Func<HandSlot> paw = () => { var slot = Blank<HandSlot>(); held[slot] = claw; return slot; }; Func<HandSlot, int, AttackHandInfo> swing = (slot, number) => { var hand = Blank<AttackHandInfo>(); Set(hand, "Hand", slot); Set(hand, "AttackNumber", number); return hand; };
+        var hands = Blank<HandsEquipmentSet>(); Set(hands, "PrimaryHand", paw()); Set(hands, "SecondaryHand", paw()); var body = Blank<UnitBody>(); Set(body, "m_HandsEquipmentSets", new[] { hands }); Set(attacker.Descriptor, "Body", body); attacker.Descriptor.State.HasRend.Retain();
+        dice.Clear(); dice.Enqueue(15); dice.Enqueue(15); watcher.Seen.Clear(); watcher.Open.Clear(); watcher.Cover.Clear(); lines.Clear();
+        var command = new UnitAttack(target); Set(command, "Executor", attacker); Set(attacker, "Commands", new UnitCommands(attacker)); attacker.Commands.Raw[(int)command.Type] = command;
+        Set(command, "m_AllAttacks", new List<AttackHandInfo> { swing(hands.PrimaryHand, 0), swing(hands.SecondaryHand, 1) }); var act = typeof(UnitAttack).GetMethod("OnAction", F); act.Invoke(command, null); act.Invoke(command, null);
+        if (watcher.Seen.Count != 2) throw new InvalidOperationException("claws " + watcher.Seen.Count); return watcher.Seen.ToArray();
     }
     static string hookNames;
     public static IEnumerable<Harmony12.CodeInstruction> Hooks(IEnumerable<Harmony12.CodeInstruction> instructions)

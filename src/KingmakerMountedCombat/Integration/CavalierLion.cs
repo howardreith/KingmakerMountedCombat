@@ -623,7 +623,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool Chosen => Owner.ActivatableAbilities.Enumerable.Any(ability => ReferenceEquals(ability.Blueprint, Toggle) && ability.IsOn);
 
-        // Rending needs both claws on one creature.
+        // Rending needs both claws on one creature. The claw that follows a redirected one: PatchMethods.LiegeRendPostfix.
         public void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { if (CavalierLiegeRedirect.Redirected(evt)) evt.IsRend = false; }
         public void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
         public void OnEventAboutToTrigger(RuleAttackRoll evt) { if (CavalierLiegeRedirect.Redirected(evt.RuleAttackWithWeapon)) evt.IgnoreConcealment = true; }

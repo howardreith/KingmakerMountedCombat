@@ -157,7 +157,8 @@ its debt). One attack for each immediate action; the toggle stays on. It qualifi
 its place, which returns that same rule, or one aimed at the cavalier. Mirror Image, damage reduction, saves, Challenge and Mounted Combat
 then all see one attack at one target. The first method's later reads of its target (the hit and its animation) follow the attack. The
 attacker's order keeps its own target for the next attack. A redirected roll ignores the cavalier's concealment (`IgnoreConcealment`),
-gets no cover from the optional cover mod, and does not rend. The rule is made before the payment, and a fault gives back the engine's own attack.
+gets no cover from the optional cover mod, and does not rend; nor does the claw after it on the ally (`UnitAttack.IsRend`), because rending
+needs both on one creature. The rule is made before the payment, and a fault gives back the engine's own attack.
 
 **Left out**
 - Rays, touch spells and every other spell: they roll without an attack rule and keep their target apart from the roll, so the damage would
@@ -190,7 +191,7 @@ Both patches of this order go through `CavalierPatchPolicy` (Sprint 04 exit revi
 
 | Patch | Rule |
 | --- | --- |
-| `UnitAttack.TriggerAttackRule`, `UnitAttackOfOpportunity.OnAction` | One group (Shield of the Liege): without both no attack is redirected. The +2 needs no patch. |
+| `UnitAttack.TriggerAttackRule`, `UnitAttackOfOpportunity.OnAction`, `UnitAttack.IsRend` | One group (Shield of the Liege): without all three no attack is redirected. The +2 needs no patch. |
 | `ContextActionSavingThrow.RunAction`, `AbilityEffectRunAction.Apply` | Independent: each names only the saves it makes itself. Without it those saves name no list and earn no second die; the native save is untouched, and the saves of the other place still count. |
 
 `SaveActionsTranspiler` no longer logs on its own. If the one `new RuleSavingThrow` is not there, the policy returns the body unchanged, writes the one log line and makes the hidden class unavailable. `Test-CavalierSupreme.ps1` shows both places beside a mod that makes the save through its own method, and with each patch made impossible: only that one hook is missing.

@@ -145,6 +145,7 @@ namespace KingmakerMountedCombat.Integration
                 // Shield of the Liege: the two places that make a unit's own weapon attack ask first whether a cavalier takes it.
                 PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttack), "TriggerAttackRule", 0x06002686, new[] { typeof(AttackHandInfo) }, null, null, nameof(PatchMethods.LiegeAttackTranspiler));
                 PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttackOfOpportunity), "OnAction", 0x06002699, Type.EmptyTypes, null, null, nameof(PatchMethods.LiegeAttackTranspiler));
+                PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttack), "IsRend", 0x0600267A, new[] { typeof(AttackHandInfo) }, null, nameof(PatchMethods.LiegeRendPostfix));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 // Its own registration after the defense, so that a transpiler of another mod which the Cavalier's change upsets costs only that change.
                 PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.CavalierRollTranspiler));
@@ -1037,6 +1038,12 @@ namespace KingmakerMountedCombat.Integration
                 }
                 list.Insert(at, new CodeInstruction(OpCodes.Ldarg_0));
                 return list;
+            }
+
+            // Rending needs both claws on one creature: the first one, which hit, had struck the cavalier.
+            internal static void LiegeRendPostfix(UnitAttack __instance, ref bool __result)
+            {
+                if (__result && CavalierLiegeRedirect.Redirected(__instance.LastAttackRule)) __result = false;
             }
 
             internal static IEnumerable<CodeInstruction> BadSlotCleanupWritesTranspiler(IEnumerable<CodeInstruction> instructions)
