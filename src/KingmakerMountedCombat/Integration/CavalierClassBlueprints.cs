@@ -77,8 +77,11 @@ namespace KingmakerMountedCombat.Integration
         // Sprint 01 bond (CavalierBondBlueprints).
         internal CavalierBondInputs Bond;
         internal BlueprintProgression BondProgression;
-        internal BlueprintFeature BondHorse, BondRidingDog, BondContinue, BondContinueDog;
+        internal BlueprintFeature BondFeature, BondHorse, BondRidingDog, BondContinue, BondContinueDog;
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
+        // The entry in another mod's favored class lists and the fighter's entry it follows (CavalierFavoredClass). Without that mod
+        // neither; beside one of an unknown shape only the first, which then stands in no list.
+        internal BlueprintProgression FavoredClass, FavoredClassDonor;
         internal BlueprintFeature Challenge;
         internal BlueprintFeature DemandingChallenge;
         internal BlueprintFeature Charge;
@@ -164,15 +167,15 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Order.Sword.Name", "Order of the Sword" },
             { "KMC.Cavalier.Order.Sword.Description", "<b>Class skill:</b> Lore (Religion).\n<b>Challenge:</b> While riding his mount, the cavalier gains a +1 morale bonus on attack rolls against the target of his challenge. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>By My Honor (2nd level):</b> The cavalier selects one alignment and one saving throw. He gains a +2 morale bonus on that saving throw while his alignment is the selected one.\n<b>Mounted Mastery (8th level):</b> When he charges while mounted, he adds his mount's Strength modifier to the damage of his first melee attack against the target of the charge. He also gains a bonus mounted feat.\n<b>Knight's Challenge (15th level):</b> Once per day as a swift action, he can issue a challenge without expending a daily use. He also adds his Charisma bonus on attack and weapon damage rolls against the target and gains a +4 circumstance bonus on attack rolls to confirm critical hits against it." },
             { "KMC.Cavalier.Order.Lion.Name", "Order of the Lion" },
-            { "KMC.Cavalier.Order.Lion.Description", "<b>Class skill:</b> Knowledge (World).\n<b>Challenge:</b> The cavalier gains a +1 dodge bonus to Armor Class against attacks made by the target of his challenge. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>Lion's Call (2nd level):</b> As a standard action, he grants himself and all allies within 60 feet a +1 competence bonus on attack rolls and a competence bonus equal to his Charisma modifier on saving throws against fear for 1 round per cavalier level.\n<b>For the King (8th level):</b> Once per combat as a swift action, he grants himself and all allies within 30 feet a competence bonus equal to his Charisma modifier on attack and damage rolls for 1 round.\n<b>Shield of the Liege (15th level):</b> Allies adjacent to him or his mount gain a +3 shield bonus to Armor Class." },
+            { "KMC.Cavalier.Order.Lion.Description", "<b>Class skill:</b> Knowledge (World).\n<b>Challenge:</b> The cavalier gains a +1 dodge bonus to Armor Class against attacks made by the target of his challenge. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>Lion's Call (2nd level):</b> As a standard action, he grants himself and all allies within 60 feet a +1 competence bonus on attack rolls and a competence bonus equal to his Charisma modifier on saving throws against fear for 1 round per cavalier level. On saving throws against effects that would make them frightened or panicked, they roll twice and take the better result.\n<b>For the King (8th level):</b> Once per combat as a swift action, he grants himself and all allies within 30 feet a competence bonus equal to his Charisma modifier on attack and damage rolls for 1 round.\n<b>Shield of the Liege (15th level):</b> Allies adjacent to him or his mount gain a +3 shield bonus to Armor Class." },
             { "KMC.Cavalier.Order.Cockatrice.Name", "Order of the Cockatrice" },
             { "KMC.Cavalier.Order.Cockatrice.Description", "<b>Class skills:</b> None.\n<b>Challenge:</b> The cavalier gains a +1 morale bonus on melee damage rolls against the target of his challenge while he threatens it and no other creature except his mount threatens it. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>Braggart (2nd level):</b> The cavalier gains Dazzling Display as a bonus feat and can use it as a standard action without a weapon. He gains a +2 morale bonus on melee attack rolls against demoralized creatures.\n<b>Steal Glory (8th level):</b> When another creature confirms a critical hit against a foe he threatens, he can make an attack of opportunity against that foe.\n<b>Moment of Triumph (15th level):</b> Once per day as a free action, he gains a competence bonus equal to his Charisma modifier on ability checks, skill checks, attack rolls, damage rolls and saving throws and to Armor Class for 1 round. His critical threats are automatically confirmed during this round." },
             { "KMC.Cavalier.Order.Shroud.Name", "Order of the Shroud" },
-            { "KMC.Cavalier.Order.Shroud.Description", "<b>Class skill:</b> Lore (Religion).\n<b>Challenge:</b> When the cavalier challenges an undead creature, he gains a +1 morale bonus on attack rolls against it for up to 1 minute. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>Spiritual Shield (2nd level):</b> The cavalier adds his Charisma bonus as a deflection bonus to Armor Class against attacks made by an undead target of his challenge.\n<b>Destroyer of the Undead (8th level):</b> His weapon attacks count as having his alignment for overcoming the damage reduction of undead creatures, and ignore all damage reduction of an undead target of his challenge.\n<b>Stand Against Darkness (15th level):</b> When an undead target of his challenge hits him or an adjacent ally with a melee attack, he can make an attack of opportunity against it with a +2 morale bonus on the attack roll." },
+            { "KMC.Cavalier.Order.Shroud.Description", "<b>Class skill:</b> Lore (Religion).\n<b>Challenge:</b> When the cavalier challenges an undead creature, he gains a +1 morale bonus on attack rolls against it for up to 1 minute. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>Spiritual Shield (2nd level):</b> The cavalier adds his Charisma bonus as a deflection bonus to Armor Class against attacks made by an undead target of his challenge.\n<b>Destroyer of the Undead (8th level):</b> His weapon attacks count as having his alignment for overcoming the damage reduction of undead creatures, and ignore all damage reduction of an undead target of his challenge.\n<b>Stand Against Darkness (15th level):</b> When an undead target of his challenge hits him or an adjacent ally with a melee attack, he can make an attack of opportunity against it with a +2 morale bonus on the attack roll if he threatens it. He also adds his Charisma bonus as a deflection bonus to Armor Class against its rolls to confirm critical hits against him. This does not stack with Spiritual Shield." },
             { "KMC.Cavalier.Order.Paw.Name", "Order of the Paw" },
-            { "KMC.Cavalier.Order.Paw.Description", "Only halflings can join this order.\n<b>Class skill:</b> Lore (Nature).\n<b>Challenge:</b> While the cavalier rides his riding dog and the dog threatens the target of his challenge, the dog gains a +1 dodge bonus to Armor Class. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>Danger Ward (2nd level):</b> As a standard action, the cavalier selects Fortitude, Reflex or Will. For 1 minute, he and all allies within 30 feet can reroll the first failed saving throw of that type with a +4 competence bonus as an immediate action. He can select each saving throw once per day.\n<b>Canine Ferocity (8th level):</b> While he rides his riding dog, the dog gains a +4 bonus on trip combat maneuver checks. He also gains a bonus mounted feat.\n<b>Giant Slayer (15th level):</b> He adds half his cavalier level on melee damage rolls against the target of his challenge if it is at least two size categories larger than he is." },
+            { "KMC.Cavalier.Order.Paw.Description", "Only halflings can join this order.\n<b>Class skill:</b> Lore (Nature).\n<b>Challenge:</b> While the cavalier rides his riding dog and the dog threatens the target of his challenge, the dog gains a +1 dodge bonus to Armor Class. This bonus increases by 1 at 4th level and every four levels thereafter.\n<b>Danger Ward (2nd level):</b> As a standard action, the cavalier selects Fortitude, Reflex or Will. For 1 minute, he and all allies within 30 feet can reroll the first failed saving throw of that type with a +4 competence bonus as an immediate action. He can select each saving throw once per day. Characters you control use the reroll only while their Danger Ward Reaction, which is off at first, is on.\n<b>Canine Ferocity (8th level):</b> While he rides his riding dog, the dog gains a +4 bonus on trip combat maneuver checks. He also gains a bonus mounted feat.\n<b>Giant Slayer (15th level):</b> He adds half his cavalier level on melee damage rolls against the target of his challenge if it is at least two size categories larger than he is." },
             { "KMC.Cavalier.Order.Flame.Name", "Order of the Flame" },
-            { "KMC.Cavalier.Order.Flame.Description", "<b>Class skills:</b> Knowledge (World) and Lore (Nature).\n<b>Challenge:</b> When the cavalier brings down the target of his challenge, he can challenge another foe within 15 feet as a swift action without expending a daily use. For each such challenge in a row, he gains a cumulative +2 morale bonus on melee damage rolls against the new target and takes a cumulative -2 penalty to Armor Class.\n<b>Foolhardy Rush (2nd level):</b> When the cavalier rolls a natural 11 or higher on an initiative check, he is not flat-footed before his first action. His speed, or his mount's speed while he is riding, increases by 10 feet for his first move.\n<b>Daunting Success (8th level):</b> Once per combat when he confirms a critical hit with a melee attack, he can attempt to demoralize each enemy within 15 feet as an immediate action.\n<b>Blaze of Glory (15th level):</b> Once per combat as a standard action, his speed, or his mount's speed while he is riding, increases by 10 feet, and he gains a +4 bonus instead of +2 on the first melee attack roll of a charge. This lasts for a number of rounds equal to his Charisma modifier (minimum 1)." }
+            { "KMC.Cavalier.Order.Flame.Description", "<b>Class skills:</b> Knowledge (World) and Lore (Nature).\n<b>Challenge:</b> When the cavalier brings down the target of his challenge, he can challenge another foe within 15 feet as a swift action without expending a daily use. For each such challenge in a row, he gains a cumulative +2 morale bonus on melee damage rolls against the new target and takes a cumulative -2 penalty to Armor Class.\n<b>Foolhardy Rush (2nd level):</b> When the cavalier rolls a natural 11 or higher on an initiative check, he is not flat-footed before his first action. His speed, or his mount's speed while he is riding, increases by 10 feet for his first move.\n<b>Daunting Success (8th level):</b> Once per combat when he confirms a critical hit with a melee attack, he can attempt to demoralize each enemy within 15 feet that can see him as an immediate action. He does so while the Daunting Success toggle, which is off at first, is on.\n<b>Blaze of Glory (15th level):</b> Once per combat as a standard action, his speed, or his mount's speed while he is riding, increases by 10 feet, and his mount is not slowed by difficult terrain when it charges. Mounted or on foot, he gains a +4 bonus instead of +2 on the first melee attack roll of a charge, which does not stack with Cavalier's Charge. This lasts for a number of rounds equal to his Charisma modifier (minimum 1)." }
         };
 
         internal static StatType ToStat(CavalierSkill skill)
@@ -257,6 +260,7 @@ namespace KingmakerMountedCombat.Integration
             Build(graph, fighter, bab, good, poor, proficiencies, bond?.HorseIcon, byId, host);
             CavalierBondBlueprints.Build(graph, bond, host);
             CavalierOrderBlueprints.Build(graph, byId, host);
+            CavalierFavoredClass.Build(graph, byId, host);
             PresentPools(graph);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
@@ -401,11 +405,17 @@ namespace KingmakerMountedCombat.Integration
 
             graph.CombatSelection = CavalierCombatSelection.Build(graph, byId, host);
 
+            // The class shows its mount as other classes show their companion. The choice itself stays with the order, which decides what can
+            // be chosen; this feature only names it and gives nothing.
+            graph.BondFeature = host.Create<BlueprintFeature>("CavalierMountFeature");
+            InitializeFeature(graph.BondFeature, "Bond.Feature", "KMC.Cavalier.Bond", icon, host);
+            graph.BondFeature.ComponentsArray = new BlueprintComponent[0];
+
             InitializeFeature(progression, "Progression", "KMC.Cavalier", icon, host);
             progression.Classes = new[] { characterClass };
             progression.Archetypes = new BlueprintArchetype[0];
-            // As native classes: proficiencies and the order beside the class, each growing ability in one row.
-            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[] { graph.Proficiencies, graph.OrderSelection };
+            // As native classes: proficiencies, the order and the mount beside the class, each growing ability in one row.
+            progression.UIDeterminatorsGroup = new BlueprintFeatureBase[] { graph.Proficiencies, graph.OrderSelection, graph.BondFeature };
             progression.UIGroups = new[] { Row(graph.Challenge, graph.DemandingChallenge), Row(graph.Tactician, graph.GreaterTactician, graph.MasterTactician), Row(graph.Banner, graph.GreaterBanner),
                 Row(graph.Charge, graph.MightyCharge, graph.SupremeCharge, graph.TransfixingCharge) };
             progression.ExclusiveProgression = null;
@@ -456,6 +466,7 @@ namespace KingmakerMountedCombat.Integration
             graph.Registered.Add(progression);
             graph.Registered.Add(graph.Proficiencies);
             graph.Registered.Add(graph.OrderSelection);
+            graph.Registered.Add(graph.BondFeature);
             foreach (var order in CavalierProgressionTable.Orders) graph.Registered.Add(graph.Orders[order]);
         }
 
@@ -480,6 +491,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 case CavalierGrant.Proficiencies: return graph.Proficiencies;
                 case CavalierGrant.OrderSelection: return graph.OrderSelection;
+                case CavalierGrant.MountBond: return graph.BondFeature;
                 case CavalierGrant.BaseCombatPick: return graph.CombatSelection;
                 case CavalierGrant.Challenge: return graph.Challenge;
                 case CavalierGrant.CavaliersCharge: return graph.Charge;
@@ -527,6 +539,10 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static void SetIcon(BlueprintUnitFact fact, UnityEngine.Sprite icon) => IconField.SetValue(fact, icon);
+
+        internal static void Rename(BlueprintUnitFact fact, LocalizedString name) => DisplayNameField.SetValue(fact, name);
+
+        internal static void Describe(BlueprintUnitFact fact, LocalizedString description) => DescriptionField.SetValue(fact, description);
 
         // Name, description and icon of a Cavalier fact that is not a feature (the Challenge ability and mark).
         internal static void Present(BlueprintUnitFact fact, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
@@ -712,8 +728,10 @@ namespace KingmakerMountedCombat.Integration
             var dog = CavalierBlueprintIds.Guid("Bond.RidingDog");
             var horse = CavalierBlueprintIds.Guid("Bond.Horse");
             var bonded = graph != null && graph.Bond != null;
+            var favored = new[] { CavalierBlueprintIds.Guid("FavoredClass.Progression"), CavalierBlueprintIds.Guid("FavoredClass.Selection") };
             return CavalierBlueprintIds.Active.Select(identity => identity.Guid).Where(guid =>
-                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)));
+                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)) &&
+                (Array.IndexOf(favored, guid) < 0 || graph == null || !ReferenceEquals(graph.FavoredClass, null)));
         }
 
         // One pass over the canonical list: for each registered identity, how many entries are that very object and how many carry

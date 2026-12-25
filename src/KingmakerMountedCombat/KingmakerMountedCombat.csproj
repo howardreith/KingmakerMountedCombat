@@ -718,6 +718,7 @@
     <Compile Include="Integration\CavalierPaw.cs" />
     <Compile Include="Integration\CavalierCapstones.cs" />
     <Compile Include="Integration\CavalierCombatLog.cs" />
+    <Compile Include="Integration\CavalierFavoredClass.cs" />
     <Compile Include="Integration\CavalierGendarme.cs" />
     <Compile Include="Integration\CavalierSword.cs" />
     <Compile Include="Integration\CavalierLion.cs" />
