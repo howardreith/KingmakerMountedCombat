@@ -1,0 +1,26 @@
+{
+    "schemaVersion":  2,
+    "generator":  "scripts/Package.ps1",
+    "generatedAtUtc":  "2026-12-25T16:35:07.0794779Z",
+    "branch":  "codex/kmc-release-0.2.28",
+    "commit":  "1c837811e9775f3f04afbadffd9b86a0f2efaef9",
+    "worktreeClean":  true,
+    "qualificationEligible":  true,
+    "version":  "0.2.28",
+    "packagePath":  "<lab>\\artifacts\\KingmakerMountedCombat-0.2.28-release-diagnostic.zip",
+    "packageSha256":  "db3c0ff99c3acc09b14bbd8acbee34bcbf9a4bdce7758fa43dcff1e9e2105f97",
+    "dllSha256":  "4417dfb0b444c0d52d86b288d367c763d206bd28d64e35851fb67e9c50ce5565",
+    "dllMvid":  "334b9ebb-783b-41c3-81b1-c79c3265cd52",
+    "entries":  [
+                    {
+                        "path":  "KingmakerMountedCombat/Info.json",
+                        "length":  333,
+                        "sha256":  "1cb2375709e3e41589b2ef58eaf6654e529eab53de43122df0fbc98a6d286a43"
+                    },
+                    {
+                        "path":  "KingmakerMountedCombat/KingmakerMountedCombat.dll",
+                        "length":  10568704,
+                        "sha256":  "4417dfb0b444c0d52d86b288d367c763d206bd28d64e35851fb67e9c50ce5565"
+                    }
+                ]
+}
