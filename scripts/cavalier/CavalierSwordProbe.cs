@@ -366,7 +366,7 @@ public static partial class CavalierChassisProbe
             "C05A-1 nine alignments and three saves; one of each must be chosen");
         Check(((List<string>)Get(graph, "Warnings")).Count == 0, "the order registers without a warning " + string.Join("; ", ((List<string>)Get(graph, "Warnings")).ToArray()));
         Check(ability.ActionType == UnitCommand.CommandType.Swift && ability.CanTargetEnemies && !ability.CanTargetFriends && !ability.CanTargetSelf && !ability.CanTargetPoint &&
-            ability.ComponentsArray.Length == 2 && !ReferenceEquals(ability, Get(graph, "ChallengeAbility")), "C05A-3 Knight's Challenge is its own swift, enemies-only ability");
+            ability.ComponentsArray.Length == 3 && !ReferenceEquals(ability, Get(graph, "ChallengeAbility")), "C05A-3 Knight's Challenge is its own swift, enemies-only ability");
 
         Natives none = NativeLibrary(); var held = none.MountedFeats; none.MountedFeats = new BlueprintFeature[3];
         // The companion service registered none of them, yet other objects carry their identities in the library (another mod's, say).

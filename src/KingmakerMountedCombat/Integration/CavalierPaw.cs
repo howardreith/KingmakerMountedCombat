@@ -50,6 +50,8 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly string[] SaveIconGuids = { "79042cb55f030614ea29956177977c52", "15e7da6645a7f3d41bdad7c8c4b9de1e", "175d1577bb6c9a04baf88eec99c66334" };
         internal const string FerocityIconGuid = "0f15c6f70d8fb2b49aa6cc24239cc5fa";
         internal const string SlayerIconGuid = "c60969e7f264e6d4b84a1499fdcf9039";
+        // Protection from Evil, Communal, on each warded ally.
+        internal const string WardFxGuid = "93f391b0c5a99e04e83bbfbe3bb6db64";
 
         private static Dictionary<string, string> Text()
         {
@@ -98,6 +100,8 @@ namespace KingmakerMountedCombat.Integration
             var ward = Feature("Ward", "Order.Paw.Ability2", WardIconGuid);
             var toggle = Reaction(graph, host, ward.Icon);
             var parent = Ability(graph, host, "Ward", "Order.Paw.Ward.Ability", ward.Icon);
+            var shield = CavalierClassBlueprints.BorrowedFx(graph, byId, WardFxGuid, "Danger Ward", true);
+            parent.ResourceAssetIds = CavalierClassBlueprints.FxIds(shield);
             var variants = new BlueprintAbility[CavalierPawRules.Wards.Length];
             var pools = new BlueprintComponent[variants.Length];
             for (var i = 0; i < variants.Length; i++)
@@ -108,6 +112,7 @@ namespace KingmakerMountedCombat.Integration
                 var resource = CavalierChallengeBlueprints.DailyResource(host, "CavalierPawWard" + save + "Resource", key + ".Resource", CavalierPawRules.WardDailyUses);
                 graph.Registered.Add(resource);
                 var buff = Buff(graph, host, "Ward." + save, key + ".Buff", icon, StackingType.Stack);
+                CavalierClassBlueprints.ShowOn(buff, shield);
                 var effect = host.Create<CavalierDangerWard>("$KMC_Cavalier_Paw_Ward");
                 effect.Save = (SavingThrowType)Enum.Parse(typeof(SavingThrowType), save);
                 effect.Toggle = toggle;
@@ -174,7 +179,7 @@ namespace KingmakerMountedCombat.Integration
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Paw.Ward.Duration");
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Paw.Ward.SavingThrow");
             ability.ActionType = UnitCommand.CommandType.Standard;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
             ability.HasFastAnimation = true;
             ability.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Paw." + kind, icon, host);

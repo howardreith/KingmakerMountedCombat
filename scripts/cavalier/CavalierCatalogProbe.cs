@@ -23,6 +23,8 @@ using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
+using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Alignments;
 using Kingmaker.UnitLogic.Buffs;
@@ -338,16 +340,75 @@ public static partial class CavalierChassisProbe
         if (string.IsNullOrEmpty(dump) || !System.IO.Directory.Exists(dump)) Console.WriteLine("NOT CHECKED the icon donors against the native blueprint dump: no dump on this machine");
         else
         {
-            var files = new HashSet<string>(donors); var found = new Dictionary<string, bool>();
+            string[] effects = CatalogFxDonors(); var files = new HashSet<string>(donors.Concat(effects)); var found = new Dictionary<string, bool>(); var showing = new HashSet<string>();
             foreach (string path in System.IO.Directory.EnumerateFiles(dump, "*.json", System.IO.SearchOption.AllDirectories))
             {
                 string[] parts = System.IO.Path.GetFileName(path).Split('.'); string guid = parts.Length > 2 ? parts[parts.Length - 2] : "";
-                if (files.Contains(guid)) found[guid] = System.IO.File.ReadAllText(path).Contains("\"m_Icon\": {");
+                if (!files.Contains(guid)) continue;
+                string made = System.IO.File.ReadAllText(path); found[guid] = made.Contains("\"m_Icon\": {");
+                if (System.Text.RegularExpressions.Regex.IsMatch(made, "\"(FxOnStart|PrefabLink)\": \"Resource:[0-9a-f]{32}:")) showing.Add(guid);
             }
+            string[] dark = effects.Where(d => !showing.Contains(d)).ToArray();
+            Check(effects.Length == 8 && dark.Length == 0, "alpha.3 D2 all " + effects.Length + " native effect donors exist in 2.1.7b and show an effect" + (dark.Length == 0 ? "" : ", except " + string.Join(", ", dark)));
             string[] none = donors.Where(d => !found.ContainsKey(d) || !found[d]).ToArray();
             Check(donors.Length > 15 && none.Length == 0, "C08A-1 all " + donors.Length + " native icon donors exist in 2.1.7b and have an icon" + (none.Length == 0 ? "" : ", except " + string.Join(", ", none)));
         }
     }
+    // ---- What the player sees of each active ability: a gesture, and effects borrowed from native facts.
+    static void CatalogLooks(object graph)
+    {
+        Type ids = K("KingmakerMountedCombat.Domain.CavalierBlueprintIds");
+        Func<PrefabLink, string> fx = link => ReferenceEquals(link, null) || string.IsNullOrEmpty(link.AssetId) ? "none" : link.AssetId;
+        Func<BlueprintScriptableObject, string> look = made =>
+        {
+            var buff = made as BlueprintBuff; if (!ReferenceEquals(buff, null)) return fx(buff.FxOnStart) + (fx(buff.FxOnRemove) == "none" ? "" : " and an end");
+            var ability = (BlueprintAbility)made; var spawns = ability.ComponentsArray.OfType<AbilitySpawnFx>().ToArray();
+            // A swift or free action acts in its first frame; only the fast gesture shows beside it.
+            return (ability.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard || ability.HasFastAnimation ? "" : "unseen ") + ability.Animation + string.Join("", spawns.Select(s => " " + s.Time + " " + s.Anchor + " " + fx(s.PrefabLink)).ToArray());
+        };
+        var expected = new Dictionary<string, string>();
+        foreach (string key in new[] { "Challenge.Ability", "Order.Sword.KnightsAbility", "Order.Flame.ContinueAbility" }) expected[key] = "Point OnStart ClickedTarget fx-Challenge/FlashFxGuid";
+        expected["Challenge.Buff"] = "fx-Challenge/MarkFxGuid";
+        foreach (string key in (string[])Get(K("KingmakerMountedCombat.Domain.CavalierTacticianFeats"), "Keys"))
+        {
+            expected["Tactician." + key + ".Standard"] = expected["Tactician." + key + ".Swift"] = "Omni OnStart Caster fx-Tactician/ShareFxGuid-Caster";
+            expected["Tactician." + key + ".Buff"] = "fx-Tactician/ShareFxGuid-SelectedTarget";
+        }
+        expected["Tactician.Ability"] = expected["Tactician.SwiftAbility"] = expected["Order.Paw.Ward.Ability"] = expected["Order.Flame.BlazeAbility"] = expected["Order.Cockatrice.TriumphAbility"] = "Omni";
+        expected["Order.Lion.Call.Ability"] = "Omni OnStart Caster fx-Lion/CallFxGuid-Caster"; expected["Order.Lion.Call.Buff"] = "fx-Lion/CallFxGuid-SelectedTarget";
+        expected["Order.Lion.King.Ability"] = "Self"; expected["Order.Lion.King.Buff"] = "fx-Lion/KingFxGuid";
+        expected["Order.Cockatrice.TriumphBuff"] = "fx-Cockatrice/TriumphFxGuid"; expected["Order.Flame.BlazeBuff"] = "fx-Flame/BlazeFxGuid";
+        foreach (string save in new[] { "Fortitude", "Reflex", "Will" }) { expected["Order.Paw.Ward." + save + ".Ability"] = "Omni"; expected["Order.Paw.Ward." + save + ".Buff"] = "fx-Paw/WardFxGuid-SelectedTarget"; }
+        var byGuid = expected.ToDictionary(p => (string)Invoke(ids, "Guid", p.Key), p => p);
+        Func<object, string[]> wrong = made => byGuid.Where(p => look(CatalogGraph(made).Single(b => b.AssetGuid == p.Key)) != p.Value.Value).Select(p => p.Value.Key + " shows " + look(CatalogGraph(made).Single(b => b.AssetGuid == p.Key))).ToArray();
+        string display = (string)Invoke(ids, "Guid", "Order.Cockatrice.DisplayAbility"); string[] differ = wrong(graph);
+        var others = CatalogGraph(graph).Where(b => b is BlueprintAbility && b.AssetGuid != display && !byGuid.ContainsKey(b.AssetGuid)).Select(b => names[b]).ToArray();
+        Check(differ.Length == 0 && others.Length == 0, "alpha.3 D2 each active ability has its gesture and its borrowed effect (Dazzling Display keeps the native one's)" + (differ.Length + others.Length == 0 ? "" : ": " + string.Join("; ", differ.Concat(others).ToArray())));
+        string[] unloaded = CatalogGraph(graph).OfType<BlueprintBuff>().Where(b => fx(b.FxOnStart) != "none" && !b.ResourceAssetIds.SequenceEqual(new[] { b.FxOnStart.AssetId })).Select(b => names[b]).ToArray();
+        Check(unloaded.Length == 0, "alpha.3 D2 each shown buff names its effect for the engine to load ahead" + (unloaded.Length == 0 ? "" : ": " + string.Join("; ", unloaded)));
+
+        // The game without any of the donors, and one whose donors show nothing.
+        string[] donors = CatalogFxDonors();
+        foreach (bool gone in new[] { true, false })
+        {
+            Natives bare = CatalogNatives(); object heldAnimal = rootAnimalOverride; rootAnimalOverride = bare.Animal;
+            foreach (string donor in donors)
+                if (gone) { bare.All.Remove(bare.ById[donor]); bare.ById.Remove(donor); }
+                else { var buff = bare.ById[donor] as BlueprintBuff; if (ReferenceEquals(buff, null)) bare.ById[donor].ComponentsArray = new BlueprintComponent[0]; else buff.FxOnStart = null; }
+            object plain = Register(bare.ById, bare.All); rootAnimalOverride = heldAnimal;
+            var warnings = (List<string>)Get(plain, "Warnings"); var left = CatalogGraph(plain).ToArray();
+            string[] shown = left.Where(b => b.AssetGuid != display && (b is BlueprintAbility && (((BlueprintAbility)b).ResourceAssetIds.Length > 0 || b.ComponentsArray.OfType<AbilitySpawnFx>().Any(s => fx(s.PrefabLink) != "none")) ||
+                b is BlueprintBuff && (fx(((BlueprintBuff)b).FxOnStart) != "none" || ((BlueprintBuff)b).ResourceAssetIds.Length > 0))).Select(b => names[b]).ToArray();
+            Check(donors.Length == 8 && left.Length == CatalogGraph(graph).Count() && shown.Length == 0 && donors.All(d => warnings.Any(w => w.Contains(d) && w.Contains("no effect to borrow"))),
+                "alpha.3 D2 with every effect donor " + (gone ? "missing" : "empty") + " the whole class registers without the effects and reports each" + (shown.Length == 0 ? "" : ": " + string.Join("; ", shown)));
+        }
+    }
+    static string[] CatalogFxDonors()
+    {
+        return kmc.GetTypes().Where(t => t.Namespace == "KingmakerMountedCombat.Integration" && t.Name.StartsWith("Cavalier")).SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public))
+            .Where(f => f.Name.EndsWith("FxGuid")).Select(f => (string)f.GetValue(null)).Distinct().ToArray();
+    }
+
     // Everything the class refers to, through fields, components, level entries and actions; who refers to what; and every text key on the way.
     static void CatalogReach(object node, object from, HashSet<object> reached, HashSet<string> keys, Dictionary<object, List<object>> uses)
     {
@@ -451,6 +512,7 @@ public static partial class CavalierChassisProbe
             if (publicCases != null) { publicCases(n, service, graph); Console.WriteLine("CAVALIER PUBLIC RUNS PASS=" + passed + " FAIL=" + failures.Count); return failures.Count > 0 || passed == 0 ? 1 : 0; }
             CatalogIdentities(graph, priorIdentities);
             CatalogPresentation(n, graph, dump);
+            CatalogLooks(graph);
             CatalogRefusals();
             CatalogOffers(n, service, graph, harmony);
             int records = 0;

@@ -67,6 +67,8 @@ namespace KingmakerMountedCombat.Integration
         internal const string DemoralizedIconGuid = "ceea53555d83f2547ae5fc47e0399e14";
         internal const string StealGloryIconGuid = "1191ef3065e6f8e4f9fbe1b7e3c0f760";
         internal const string TriumphIconGuid = "9ae0f32c72f8df84dab023d1b34641dc";
+        // Inspire Greatness, on its hearers.
+        internal const string TriumphFxGuid = "ec38c2e60d738584983415cb8a4f508d";
 
         internal static CavalierOrderContent Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
@@ -110,13 +112,15 @@ namespace KingmakerMountedCombat.Integration
             var triumph = Feature(graph, "Ability15", "Triumph", TriumphIconGuid, byId, host);
             var burst = Buff(graph, "Triumph", triumph.Icon, host);
             burst.Stacking = StackingType.Replace;
+            CavalierClassBlueprints.ShowOn(burst, CavalierClassBlueprints.BorrowedFx(graph, byId, TriumphFxGuid, "Moment of Triumph"));
             burst.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierTriumphBonus>("$KMC_Cavalier_Triumph_Bonus") };
             var resource = DailyUse(graph, host);
             var declare = Ability(graph, "Triumph", triumph.Icon, host);
             declare.ActionType = UnitCommand.CommandType.Free;
-            declare.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
+            // The gesture plays beside the free action, which still acts at once.
+            declare.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
             declare.HasFastAnimation = true;
-            declare.ResourceAssetIds = new string[0];
+            declare.ResourceAssetIds = CavalierClassBlueprints.FxIds(burst.FxOnStart);
             var apply = host.Create<ContextActionApplyBuff>("$KMC_Cavalier_Triumph_Apply");
             apply.Buff = burst;
             apply.DurationValue = new ContextDurationValue { Rate = DurationRate.Rounds, DiceType = DiceType.Zero, DiceCountValue = 0, BonusValue = CavalierCockatriceRules.TriumphRounds };

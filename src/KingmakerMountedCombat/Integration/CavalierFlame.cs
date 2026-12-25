@@ -9,6 +9,7 @@ using Kingmaker.ElementsSystem;
 using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -49,6 +50,8 @@ namespace KingmakerMountedCombat.Integration
         internal const string RushIconGuid = "4f8181e7a7f1d904fbaea64220e83379";
         internal const string BlazeIconGuid = "e3d0dfe1c8527934294f241e0ae96a8d";
         internal const string DemoralizeGuid = "7d2233c3b7a0b984ba058a83b736e6ac";
+        // The fire of the Rage spell, on the raging unit.
+        internal const string BlazeFxGuid = "6928adfa56f0dcc468162efde545786b";
 
         internal static CavalierOrderContent Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
@@ -67,6 +70,7 @@ namespace KingmakerMountedCombat.Integration
             var logic = host.Create<CavalierGloriousLogic>("$KMC_Cavalier_Flame_Continue");
             logic.Mark = graph.ChallengeMark; logic.Offer = offer; logic.Spree = spree;
             next.ComponentsArray = new BlueprintComponent[] { logic };
+            CavalierChallengeBlueprints.Look(graph, byId, next, graph.ChallengeMark, "Glorious Challenge", host);
 
             var chain = host.Create<CavalierGloriousChain>("$KMC_Cavalier_Flame_Chain");
             chain.Mark = graph.ChallengeMark; chain.Offer = offer; chain.Spree = spree;
@@ -115,10 +119,13 @@ namespace KingmakerMountedCombat.Integration
             var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, BlazeIconGuid, "Blaze of Glory");
             var buff = NewBuff(graph, "Blaze", "Order.Flame.BlazeBuff", "Blaze", icon, host);
             buff.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierBlaze>("$KMC_Cavalier_Flame_Blaze") };
+            CavalierClassBlueprints.ShowOn(buff, CavalierClassBlueprints.BorrowedFx(graph, byId, BlazeFxGuid, "Blaze of Glory"));
             var ability = NewAbility(graph, "Blaze", "Order.Flame.BlazeAbility", "Blaze", icon, UnitCommand.CommandType.Standard, host);
             ability.Range = AbilityRange.Personal;
             ability.CanTargetSelf = true;
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Flame.Blaze.Duration");
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
+            ability.ResourceAssetIds = CavalierClassBlueprints.FxIds(buff.FxOnStart);
             var logic = host.Create<CavalierBlazeLogic>("$KMC_Cavalier_Flame_BlazeLogic");
             logic.Blaze = buff;
             var spend = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Flame_BlazeUse");
@@ -194,9 +201,6 @@ namespace KingmakerMountedCombat.Integration
             ability.CanTargetPoint = ability.CanTargetEnemies = ability.CanTargetFriends = ability.CanTargetSelf = ability.SpellResistance = false;
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Challenge.SavingThrow");
             ability.ActionType = action;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
-            ability.HasFastAnimation = true;
-            ability.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Flame." + text, icon, host);
             graph.Registered.Add(ability);
             return ability;
@@ -214,7 +218,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var parts = content.Challenge.ComponentsArray;
             var next = parts.Length == 2 ? (parts[0] as AddFacts)?.Facts.Single() as BlueprintAbility : null;
-            var logic = next?.ComponentsArray.Single() as CavalierGloriousLogic;
+            var logic = next?.ComponentsArray.Length == 2 && next.ComponentsArray[1] is AbilitySpawnFx ? next.ComponentsArray[0] as CavalierGloriousLogic : null;
             var rush = Once<CavalierFoolhardyRush>(content.Level2, 3, part => part.Use);
             var react = Once<CavalierDauntingSuccess>(content.Level8, 4, part => part.Use);
             var toggle = react == null ? null : (content.Level8[0].ComponentsArray[3] as AddFacts)?.Facts.Single() as BlueprintActivatableAbility;

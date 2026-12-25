@@ -183,7 +183,7 @@ public static partial class CavalierChassisProbe
         flameContent = ((IDictionary)Get(flameGraph, "OrderContents"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Flame")];
         flameGlorious = (BlueprintFeature)Get(flameContent, "Challenge");
         flameContinue = (BlueprintAbility)flameGlorious.ComponentsArray.OfType<AddFacts>().Single().Facts.Single();
-        object logic = flameContinue.ComponentsArray.Single();
+        object logic = flameContinue.ComponentsArray[0];
         flameOffer = (BlueprintBuff)Get(logic, "Offer"); flameSpree = (BlueprintBuff)Get(logic, "Spree");
         flameBow = New<BlueprintItemWeapon>("Longbow");
 
@@ -510,7 +510,7 @@ public static partial class CavalierChassisProbe
         var progression = (BlueprintProgression)((IDictionary)Get(flameGraph, "Orders"))[Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierOrder"), "Flame")];
         Check(progression.LevelEntries[0].Level == 1 && progression.LevelEntries[0].Features.Count == 2 && ReferenceEquals(progression.LevelEntries[0].Features[1], flameGlorious), "C07A-2 the Flame progression grants Glorious Challenge at level 1, after the mount choice");
         Check(flameGlorious.AssetGuid == id("Order.Flame.Challenge") && flameContinue.AssetGuid == id("Order.Flame.ContinueAbility") && flameOffer.AssetGuid == id("Order.Flame.OfferBuff") && flameSpree.AssetGuid == id("Order.Flame.GloriousBuff"), "every blueprint carries its own stable identity");
-        Check(flameContinue.ActionType == UnitCommand.CommandType.Swift && flameContinue.ComponentsArray.Length == 1 && !flameContinue.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Any() &&
+        Check(flameContinue.ActionType == UnitCommand.CommandType.Swift && flameContinue.ComponentsArray.Length == 2 && flameContinue.ComponentsArray[1].GetType().Name == "AbilitySpawnFx" && !flameContinue.ComponentsArray.OfType<Kingmaker.UnitLogic.Abilities.Components.AbilityResourceLogic>().Any() &&
             flameContinue.CanTargetEnemies && !flameContinue.CanTargetFriends && !flameContinue.CanTargetSelf, "C07A-2 the continuation is a native swift ability against one enemy, with no daily resource");
         FlamePresented(flameGlorious, flameContinue, flameOffer, flameSpree);
     }

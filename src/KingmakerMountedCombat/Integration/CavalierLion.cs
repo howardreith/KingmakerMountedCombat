@@ -67,6 +67,10 @@ namespace KingmakerMountedCombat.Integration
         internal const string KingIconGuid = "9ae0f32c72f8df84dab023d1b34641dc";
         internal const string LiegeIconGuid = "8976de442862f82488a4b138a0a89907";
 
+        // The effects are those of Good Hope (Lion's Call) and the Glory domain's Heroism aura (For the King).
+        internal const string CallFxGuid = "a5e23522eda32dc45801e32c05dc9f96";
+        internal const string KingFxGuid = "ad66d8c8e4d6e314c8f2f1f41efeee64";
+
         private const int ResourceMaxAmountFieldToken = 0x04005FA3;
 
         internal static CavalierOrderContent Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
@@ -85,6 +89,11 @@ namespace KingmakerMountedCombat.Integration
             attack.Value = CavalierLionRules.CallAttackBonus;
             rally.ComponentsArray = new BlueprintComponent[] { attack, host.Create<CavalierLionCourage>("$KMC_Cavalier_Lion_Call_Courage") };
             var callAbility = Ability(graph, host, "Call", "Order.Lion.Call.Ability", call.Icon, UnitCommand.CommandType.Standard, rally, CavalierLionRules.CallRangeFeet, graph.Class);
+            var roar = CavalierClassBlueprints.BorrowedFx(graph, byId, CallFxGuid, "Lion's Call");
+            CavalierClassBlueprints.ShowOn(rally, CavalierClassBlueprints.BorrowedFx(graph, byId, CallFxGuid, "Lion's Call on an ally", true));
+            CavalierClassBlueprints.ShowOnUse(callAbility, "$KMC_Cavalier_Lion_Call_Fx", roar, AbilitySpawnFxAnchor.Caster, host);
+            callAbility.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
+            callAbility.ResourceAssetIds = CavalierClassBlueprints.FxIds(roar, rally.FxOnStart);
             call.ComponentsArray = new BlueprintComponent[] { Grant(host, "Call", callAbility) };
 
             var king = Feature(graph, byId, host, "King", "Order.Lion.Ability8", KingIconGuid);
@@ -96,6 +105,11 @@ namespace KingmakerMountedCombat.Integration
             SingleUse(resource);
             graph.Registered.Add(resource);
             var kingAbility = Ability(graph, host, "King", "Order.Lion.King.Ability", king.Icon, UnitCommand.CommandType.Swift, cry, CavalierLionRules.KingRangeFeet, null);
+            CavalierClassBlueprints.ShowOn(cry, CavalierClassBlueprints.BorrowedFx(graph, byId, KingFxGuid, "For the King"));
+            kingAbility.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Self;
+            // The gesture plays beside the swift action, which still acts at once.
+            kingAbility.HasFastAnimation = true;
+            kingAbility.ResourceAssetIds = CavalierClassBlueprints.FxIds(cry.FxOnStart);
             var uses = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Lion_King_Uses");
             uses.RequiredResource = resource;
             uses.IsSpendResource = true;
@@ -131,9 +145,7 @@ namespace KingmakerMountedCombat.Integration
             buff.AssetGuid = CavalierBlueprintIds.Guid(key);
             buff.Stacking = StackingType.Stack;
             buff.IsClassFeature = true;
-            buff.FxOnStart = new PrefabLink();
             buff.FxOnRemove = new PrefabLink();
-            buff.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(buff, "KMC.Cavalier.Lion." + kind, icon, host);
             graph.Registered.Add(buff);
             return buff;
@@ -152,9 +164,6 @@ namespace KingmakerMountedCombat.Integration
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Lion." + kind + ".Duration");
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Lion.SavingThrow");
             ability.ActionType = action;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
-            ability.HasFastAnimation = true;
-            ability.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Lion." + kind, icon, host);
             var rally = host.Create<CavalierLionRally>("$KMC_Cavalier_Lion_" + kind + "_Rally");
             rally.Buff = buff;
@@ -216,7 +225,8 @@ namespace KingmakerMountedCombat.Integration
             var king = content.Level8[0]; var kingAbility = Granted(king, 3);
             var dodge = Only<CavalierLionDodge>(content.Challenge, 1);
             if (ReferenceEquals(dodge, null) || !ReferenceEquals(dodge.Mark, graph.ChallengeMark) || !ReferenceEquals(dodge.CavalierClass, graph.Class) ||
-                !Rally(Granted(content.Level2[0], 1), 1, UnitCommand.CommandType.Standard, CavalierLionRules.CallRangeFeet, graph.Class, out var call) ||
+                !Rally(Granted(content.Level2[0], 1), 2, UnitCommand.CommandType.Standard, CavalierLionRules.CallRangeFeet, graph.Class, out var call) ||
+                !Granted(content.Level2[0], 1).ComponentsArray.OfType<AbilitySpawnFx>().Any() ||
                 !Rally(kingAbility, 3, UnitCommand.CommandType.Swift, CavalierLionRules.KingRangeFeet, null, out var cry) ||
                 ReferenceEquals(Only<CavalierLionLiege>(content.Level15[0], 1), null)) return false;
             var attack = Only<AddStatBonus>(call, 2);

@@ -119,6 +119,7 @@ namespace KingmakerMountedCombat.Integration
             var knightsIcon = Icon(KnightsIconGuid, "Knight's Challenge");
             var resource = CavalierChallengeBlueprints.DailyResource(host, "CavalierKnightsChallengeResource", "Order.Sword.KnightsResource", CavalierSwordRules.KnightsDailyUses);
             var ability = CavalierChallengeBlueprints.MarkAbility(host, "CavalierKnightsChallengeAbility", "Order.Sword.KnightsAbility", "KMC.Cavalier.Sword.Knights", knightsIcon, graph.ChallengeMark, resource);
+            CavalierChallengeBlueprints.Look(graph, byId, ability, graph.ChallengeMark, "Knight's Challenge", host);
             graph.Registered.Add(ability);
             graph.Registered.Add(resource);
             var facts = host.Create<AddFacts>("$KMC_Cavalier_Sword_Knights_Facts");

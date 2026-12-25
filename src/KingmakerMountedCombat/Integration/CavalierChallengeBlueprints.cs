@@ -8,6 +8,7 @@ using Kingmaker.Designers.Mechanics.Facts;
 using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
@@ -37,6 +38,9 @@ namespace KingmakerMountedCombat.Integration
 
         // Native Smite Evil.
         internal const string IconGuid = "7bb9eb2042e67bf489ccd1374423cdec";
+        // The Slayer's Studied Target flashes on its target; the effect ends within two seconds. The Smite Evil mark stays while its buff does.
+        internal const string FlashFxGuid = "45548967b714e254aa83f23354f174b0";
+        internal const string MarkFxGuid = "b6570b8cbb32eaf4ca8255d0ec3310b0";
 
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
@@ -50,9 +54,8 @@ namespace KingmakerMountedCombat.Integration
             // One buff per source: two cavaliers mark one target independently, and one never replaces the other's.
             mark.Stacking = StackingType.Stack;
             mark.IsClassFeature = true;
-            mark.FxOnStart = new PrefabLink();
+            CavalierClassBlueprints.ShowOn(mark, CavalierClassBlueprints.BorrowedFx(graph, byId, MarkFxGuid, "the Challenge mark"));
             mark.FxOnRemove = new PrefabLink();
-            mark.ResourceAssetIds = new string[0];
             graph.Charge = host.Create<BlueprintFeature>("CavalierChargeFeature");
             CavalierClassBlueprints.InitializeFeature(graph.Charge, "Charge.Feature", "KMC.Cavalier.Charge", CavalierClassBlueprints.BorrowedIcon(graph, byId, CavalierMightyBlueprints.ChargeIconGuid, "Cavalier's Charge"), host);
             graph.Charge.ComponentsArray = new BlueprintComponent[0];
@@ -67,6 +70,7 @@ namespace KingmakerMountedCombat.Integration
             CavalierClassBlueprints.Present(mark, "KMC.Cavalier.Challenge", icon, host);
 
             var ability = MarkAbility(host, "CavalierChallengeAbility", "Challenge.Ability", "KMC.Cavalier.Challenge", icon, mark, resource);
+            Look(graph, byId, ability, mark, "Challenge", host);
 
             var feature = host.Create<BlueprintFeature>("CavalierChallengeFeature");
             CavalierClassBlueprints.InitializeFeature(feature, "Challenge.Feature", "KMC.Cavalier.Challenge", icon, host);
@@ -136,9 +140,6 @@ namespace KingmakerMountedCombat.Integration
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Challenge.Duration");
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Challenge.SavingThrow");
             ability.ActionType = UnitCommand.CommandType.Swift;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
-            ability.HasFastAnimation = true;
-            ability.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(ability, textKey, icon, host);
             var logic = host.Create<CavalierChallengeLogic>("$KMC_Cavalier_Challenge_Logic");
             logic.Mark = mark;
@@ -150,6 +151,17 @@ namespace KingmakerMountedCombat.Integration
             uses.ResourceCostIncreasingFacts = new List<BlueprintUnitFact>();
             ability.ComponentsArray = new BlueprintComponent[] { logic, uses };
             return ability;
+        }
+
+        // Every challenge reads like the Slayer's Studied Target: the cavalier points and the target flashes, then the mark stays on it.
+        // The fast gesture plays beside a swift action, which still acts at once.
+        internal static void Look(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, BlueprintAbility ability, BlueprintBuff mark, string what, CavalierBlueprintHost host)
+        {
+            var flash = CavalierClassBlueprints.BorrowedFx(graph, byId, FlashFxGuid, what);
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Point;
+            ability.HasFastAnimation = true;
+            ability.ResourceAssetIds = CavalierClassBlueprints.FxIds(flash, mark.FxOnStart);
+            CavalierClassBlueprints.ShowOnUse(ability, "$KMC_Cavalier_Challenge_Flash", flash, AbilitySpawnFxAnchor.ClickedTarget, host);
         }
     }
 }

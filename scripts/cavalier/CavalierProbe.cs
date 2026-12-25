@@ -32,6 +32,8 @@ using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.Controllers.Combat;
 using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
+using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Mechanics;
@@ -361,6 +363,22 @@ public static partial class CavalierChassisProbe
         AbilityVariants listed = New<AbilityVariants>("$VanguardVariants"); listed.Variants = n.VanguardVariants;
         n.Vanguard.ComponentsArray = new BlueprintComponent[] { listed };
         n.Add((string)Get(tactician, "VanguardBaseGuid"), n.Vanguard);
+        // The effect donors: each buff shows one effect on its bearer; each ability one on its caster and one on each unit it reaches.
+        foreach (string donor in new[] { "Challenge/FlashFxGuid", "Challenge/MarkFxGuid", "Lion/KingFxGuid", "Cockatrice/TriumphFxGuid", "Flame/BlazeFxGuid", "Tactician/ShareFxGuid", "Lion/CallFxGuid", "Paw/WardFxGuid" })
+        {
+            string fxGuid = (string)Get(K("KingmakerMountedCombat.Integration.Cavalier" + donor.Split('/')[0] + "Blueprints"), donor.Split('/')[1]);
+            if (donor == "Tactician/ShareFxGuid" || donor == "Lion/CallFxGuid" || donor == "Paw/WardFxGuid")
+            {
+                BlueprintAbility shows = New<BlueprintAbility>(donor);
+                shows.ComponentsArray = new[] { AbilitySpawnFxAnchor.SelectedTarget, AbilitySpawnFxAnchor.Caster }.Select(anchor =>
+                {
+                    AbilitySpawnFx spawn = New<AbilitySpawnFx>("$" + donor + anchor); spawn.Anchor = anchor; spawn.PositionAnchor = spawn.OrientationAnchor = AbilitySpawnFxAnchor.None;
+                    spawn.PrefabLink = new PrefabLink { AssetId = "fx-" + donor + "-" + anchor }; return (BlueprintComponent)spawn;
+                }).ToArray();
+                n.Add(fxGuid, shows);
+            }
+            else { BlueprintBuff shows = New<BlueprintBuff>(donor); shows.FxOnStart = new PrefabLink { AssetId = "fx-" + donor }; n.Add(fxGuid, shows); }
+        }
         // Sprint 05B: the Order of the Lion's icon donors.
         foreach (string donor in new[] { "ChallengeIconGuid", "CallIconGuid", "KingIconGuid", "LiegeIconGuid" })
         {

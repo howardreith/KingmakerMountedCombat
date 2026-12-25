@@ -11,12 +11,14 @@ using Kingmaker.Blueprints.Items;
 using Kingmaker.Blueprints.Items.Armors;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Localization;
+using Kingmaker.ResourceLinks;
 using Kingmaker.RuleSystem;
 using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Class.LevelUp;
 using Kingmaker.UnitLogic.FactLogic;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.Designers.Mechanics.Facts;
 using KingmakerMountedCombat.Domain;
@@ -544,6 +546,40 @@ namespace KingmakerMountedCombat.Integration
             return icon;
         }
 
+        // The effect a native buff shows on its bearer, or a native ability shows on its caster (or on each unit it reaches), in a link of our
+        // own. A missing donor or effect leaves an empty link and is reported; never a registration refusal.
+        internal static PrefabLink BorrowedFx(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, string guid, string what, bool onTargets = false)
+        {
+            byId.TryGetValue(guid, out var donor);
+            var link = (donor as BlueprintBuff)?.FxOnStart ??
+                (donor as BlueprintAbility)?.ComponentsArray?.OfType<AbilitySpawnFx>().FirstOrDefault(part => part.UsesSelectedTarget == onTargets)?.PrefabLink;
+            if (string.IsNullOrEmpty(link?.AssetId)) graph.Warnings.Add("the native fact " + guid + " has no effect to borrow; " + what + " shows none");
+            return new PrefabLink { AssetId = link?.AssetId };
+        }
+
+        // The effect stays on the buff's bearer for as long as its asset plays, at most until the buff ends.
+        internal static void ShowOn(BlueprintBuff buff, PrefabLink fx)
+        {
+            buff.FxOnStart = fx;
+            buff.ResourceAssetIds = FxIds(fx);
+        }
+
+        // Shown once, as the ability takes effect. The anchor is the caster or the chosen target: these abilities apply their effect
+        // themselves, so the native spawn on each reached unit never runs for them.
+        internal static void ShowOnUse(BlueprintAbility ability, string name, PrefabLink fx, AbilitySpawnFxAnchor anchor, CavalierBlueprintHost host)
+        {
+            var spawn = host.Create<AbilitySpawnFx>(name);
+            spawn.PrefabLink = fx;
+            spawn.Time = AbilitySpawnFxTime.OnStart;
+            spawn.Anchor = anchor;
+            spawn.PositionAnchor = AbilitySpawnFxAnchor.None;
+            spawn.OrientationAnchor = AbilitySpawnFxAnchor.None;
+            ability.ComponentsArray = ability.ComponentsArray.Concat(new BlueprintComponent[] { spawn }).ToArray();
+        }
+
+        // What the engine loads ahead of use.
+        internal static string[] FxIds(params PrefabLink[] effects) => effects.Select(fx => fx.AssetId).Where(id => !string.IsNullOrEmpty(id)).ToArray();
+
         // Hides a buff the player already sees through its toggle or effect. False when the native flag is unavailable.
         internal static bool Hide(BlueprintBuff buff)
         {
@@ -658,7 +694,7 @@ namespace KingmakerMountedCombat.Integration
             return components.Length == 3 && facts.Length == 1 && facts[0].Facts.Length == 1 && ReferenceEquals(facts[0].Facts[0], ability) &&
                 restores.Length == 1 && ReferenceEquals(restores[0].Resource, resource) && restores[0].RestoreAmount &&
                 bonuses.Length == 1 && ReferenceEquals(bonuses[0].Mark, mark) && ReferenceEquals(bonuses[0].CavalierClass, graph.Class) &&
-                ability.ComponentsArray.Length == 2 && logic.Length == 1 && ReferenceEquals(logic[0].Mark, mark) &&
+                ability.ComponentsArray.Length == 3 && ability.ComponentsArray.OfType<AbilitySpawnFx>().Count() == 1 && logic.Length == 1 && ReferenceEquals(logic[0].Mark, mark) &&
                 spends.Length == 1 && ReferenceEquals(spends[0].RequiredResource, resource) && spends[0].IsSpendResource && spends[0].Amount == 1 &&
                 !spends[0].CostIsCustom && (spends[0].ResourceCostIncreasingFacts == null || spends[0].ResourceCostIncreasingFacts.Count == 0) &&
                 ability.ActionType == Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift && ability.CanTargetEnemies && !ability.CanTargetFriends &&
