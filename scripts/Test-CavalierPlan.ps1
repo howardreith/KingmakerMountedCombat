@@ -696,7 +696,7 @@ function Test-MountPaid([double]$Left, [int]$ActAt, [double]$Paid, [bool]$Turns,
 foreach ($case in @(@('a mount that strikes later', 0, 7, 5.9, $false), @('a mount that struck first in real time', 5.4, 3, 5.5, $false), @('a mount that struck first in turn-based combat', 6, 3, 6, $true))) {
     $why = Test-MountPaid $case[1] $case[2] $case[3] $case[4]; Check ($null -eq $why) "the payment at the rider's swing accepts $($case[0])$(if ($why) { ' -- ' + $why })"
 }
-foreach ($case in @(@('a mount that paid before its own attack', 5.5, 7, 5.5, $false, $null), @('a mount that paid twice', 11.0, 3, 5.5, $false, $null), @('a payment given back', 0, 3, 5.5, $false, $null),
+foreach ($case in @(@('a mount that paid before its own attack', 5.5, 7, 5.5, $false, $null), @('a mount that paid twice', 11.0, 3, 5.5, $false, $null), @('a payment given back', 0, 3, 5.5, $false, $null), @('two actions in one act', 11.0, 3, 11.0, $false, $null), @('two actions in one later act', 0, 7, 11.0, $false, $null), @('a third of an action', 2.0, 3, 2.0, $false, $null),
     @('a payment that runs off in turn-based combat', 5.4, 3, 6, $true, $null), @('an attack that cost nothing', 0, 3, 0, $false, $null), @('no order of the mount', 0, 7, 5.5, $false, { param($r) $r.steps[0].result.alsoOrder = $null }),
     @('an act of somebody else', 5.4, 3, 5.5, $false, { param($r) $r.events[0].unit = 'other' }), @('two acts', 5.4, 3, 5.5, $false, { param($r) $r.events += $r.events[0] }))) {
     Check ($null -ne (Test-MountPaid $case[1] $case[2] $case[3] $case[4] $case[5])) "the payment at the rider's swing refuses $($case[0])"

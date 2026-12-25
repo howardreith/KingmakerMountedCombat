@@ -435,10 +435,12 @@ function Assert-KmcPlanMountPaid($Run, [string]$Step, $Swing) {
     $acts = @(Get-KmcPlanEvents $Run $Step 'command' | Where-Object { $_.command -eq $order -and $_.phase -ceq 'act' })
     if ($acts.Count -ne 1 -or $acts[0].unit -cne ([string]$Swing.by + 'Mount')) { throw "$Step has no single act of its mount's own order." }
     $left = [double]@($Swing.standing.([string]$Swing.by + 'Mount'))[2]
+    # One standard action is 6 seconds; in real time the act event stands up to half a second after the attack began.
+    $paid = [double]@($acts[0].paid)[0]; if ($paid -lt 5 -or $paid -gt 6.01) { throw "$Step mount's own attack paid '$paid', not one standard action." }
     if ($acts[0].n -gt $Swing.n) { Assert-KmcPlanEqual $left 0 "$Step standard action of the mount before its own attack"; return }
-    $paid = [double]@($acts[0].paid)[0]; $gone = [double]$Swing.t - [double]$acts[0].t; $turns = $null -ne (Get-KmcPlanField $acts[0] 'turn')
+    $gone = [double]$Swing.t - [double]$acts[0].t; $turns = $null -ne (Get-KmcPlanField $acts[0] 'turn')
     $want = if ($turns) { 6.0 } else { [Math]::Max(0.0, $paid - $gone) }
-    if ($paid -le 0 -or $gone -lt 0 -or [Math]::Abs($left - $want) -gt 0.15) { throw "$Step standard action of the mount is '$left' $gone s after its own attack paid '$paid'." }
+    if ($gone -lt 0 -or [Math]::Abs($left - $want) -gt 0.15) { throw "$Step standard action of the mount is '$left' $gone s after its own attack paid '$paid'." }
 }
 
 # The end of an attack order that never began: finished by the game without a start event. Native does that in turn-based combat when the standard action is
