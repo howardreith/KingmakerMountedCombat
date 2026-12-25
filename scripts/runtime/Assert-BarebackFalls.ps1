@@ -12,9 +12,11 @@ function Assert-BarebackOneFall($Run, [string]$Step, [string]$Seen, [string]$Lif
     $mount = Get-BarebackFallState $Run $Step 'riderMount'
     # What the trace saw in the step decides. Out of combat the game wakes every unconscious unit on its next tick
     # (UnitReturnToConsciousController), at one hit point or its level, so the state after the step may already be the woken one.
+    # The same tick wakes one that died into Death's Door, which is not yet finally dead: only where the trace shows that condition.
     $lives = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'life' -and [string]$_.unit -ceq 'riderMount' })
     if ($lives.Count -lt 1 -or [string]$lives[0].state -cne $Life -or [int]$lives[0].hp -ge 0) { throw "$Step did not bring the companion down as $Life`: $(@($lives | ForEach-Object { "$($_.state) at $($_.hp)" }) -join ', ')." }
-    $woken = $Life -ceq 'Unconscious' -and $lives.Count -eq 2 -and [string]$lives[1].state -ceq 'Conscious' -and [int]$lives[1].hp -ge 1 -and $mount.combat -ne $true
+    $door = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'cond' -and [string]$_.unit -ceq 'riderMount' -and [string]$_.condition -ceq 'DeathDoor' -and $_.on -eq $true }).Count -eq 1
+    $woken = ($Life -ceq 'Unconscious' -or $door) -and $lives.Count -eq 2 -and [string]$lives[1].state -ceq 'Conscious' -and [int]$lives[1].hp -ge 1 -and $mount.combat -ne $true
     if (-not $woken -and ($lives.Count -ne 1 -or [string]$mount.life -cne $Life)) { throw "$Step left the companion $($mount.life), not $Life." }
     # One landing check of the rider for this fall and no second one afterwards; it landed safely, so nothing was dealt to it.
     $checks = @($Run.events | Where-Object { [string]$_.step -cin @($Step, $Seen) -and [string]$_.k -ceq 'skill' -and [string]$_.by -ceq 'rider' })
