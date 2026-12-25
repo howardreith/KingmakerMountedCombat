@@ -348,6 +348,11 @@ namespace KingmakerMountedCombat.Integration
                 // route; ITeleportHandler.HandlePartyTeleport (MountedLifecycleSubscriber) is that route's placement.
                 PatchExact(typeof(Kingmaker.Game), "Teleport", 0x06000CCB, new[] { typeof(Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint) },
                     nameof(PatchMethods.LocalTeleportDispatchPrefix));
+                // First World fog repair: the ReloadMechanic action reloads the loaded area's mechanics in place. It raises
+                // OnAreaBeginUnloading inside this call and reaches none of the area routes above, so the call itself is the
+                // evidence that the unload is a reload (MountedMechanicsReloadPolicy).
+                PatchExact(typeof(Kingmaker.Game), "ReloadAreaMechanic", 0x06000CD4, new[] { typeof(bool) },
+                    nameof(PatchMethods.MechanicsReloadPrefix), nameof(PatchMethods.MechanicsReloadPostfix));
                 // Known issues C04: native ScriptZoneController.Tick (internal) rechecks only units with native motion this
                 // tick; a seated rider's carried motion is checked after it.
                 PatchExact(typeof(Kingmaker.Game).Assembly.GetType("Kingmaker.Controllers.MapObjects.ScriptZoneController", true), "Tick",
@@ -3223,6 +3228,17 @@ namespace KingmakerMountedCombat.Integration
                 // Observation only: the native teleport always runs. A fault here must never stop the party's move.
                 try { PatchBridge.Persistence?.ObserveLocalTeleportDispatch(areaEnterPoint); }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Mounted local teleport dispatch was not observed", error); }
+            }
+            // Observation only: the native reload always runs, and a fault never stops it.
+            internal static void MechanicsReloadPrefix()
+            {
+                try { PatchBridge.Persistence?.BeginMechanicsReload(); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Mounted area mechanics reload was not observed", error); }
+            }
+            internal static void MechanicsReloadPostfix()
+            {
+                try { PatchBridge.Persistence?.EndMechanicsReload(); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Mounted area mechanics reload end was not observed", error); }
             }
             // Observation and restoration only: the native combat join always runs, and a fault never stops it.
             internal static void CombatJoinTickPrefix()
