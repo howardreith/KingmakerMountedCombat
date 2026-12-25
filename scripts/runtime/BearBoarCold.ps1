@@ -167,12 +167,14 @@ function Assert-KmcBearBoarColdRequest($Request) {
 
 # ---- the cold run's readers
 
-# The mounted-control owners at the finish (Test-RuntimeGameResult): the foundation owner, and the saved rider while its pair is
-# still one the product supports. After a growth that ran out the rider owns nothing.
+# The mounted-control owners at the finish (Test-RuntimeGameResult): the foundation owner, and the saved rider beside its
+# companion, whether its pair is supported or, after a growth that ran out, refused for its size.
 function Get-KmcBearBoarColdControlOwners($Holder) {
     $ids = @([string]$Holder.owner.id)
     $last = $Holder.bearBoarCold.final.state
-    if ($null -ne $last -and -not [string]::IsNullOrEmpty([string]$last.profile)) { $ids += [string]$last.rider.id }
+    # The stock Bear or Boar keeps its rider's controls at any size: one too small leaves Mount visible, disabled and explained.
+    if ($null -ne $last -and [string]$last.petOfRider -ceq [string]$last.mount.id -and
+        [string]$last.mount.blueprint -cin @('a207eff7953731b44acf1a3fa4354c2d','3eb6ad60c8b9fe34fafa32e1f429ff5b')) { $ids += [string]$last.rider.id }
     if (@($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -or @($ids | Select-Object -Unique).Count -ne $ids.Count) { throw 'The Bear and Boar cold run''s control owners are not distinct native identities.' }
     $ids
 }
