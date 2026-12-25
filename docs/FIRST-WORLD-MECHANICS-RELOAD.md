@@ -98,7 +98,8 @@ A rider placed alone, or beside a mount that is still moving, is handed to the s
 Second half, after the review of `cb5fb649`: component tests 1728/1728 on DATA. They drive the compiled hold, placement rule and
 script-zone observations through all six orders of the move tick, the scene's placement and the zone tick, and reproduce both the
 reported dismount and the reviewed zone entry. Scene placement contracts 28/28, persistence 277/277, post-load view 43/43.
-Candidate on this code: pending.
+Candidate on this code: **34/34 on `e5fb6c67` in 10.82 minutes** on DATA, offline, with the same 28 focused scripts; DLL SHA-256
+`7182e3593b1fd6e1f35d0efcdafa1323a3bd7abcfad08e165019fc4db4f2d316`. Later commits of #141 change documents only.
 
 The version before the review, `e8fa623a`: Candidate **34/34 in 13.38 minutes** on DATA, offline, with the 28 focused scripts of the
 0.2.28 release; DLL SHA-256 `f52dbc789a1a9c7eca5878a0f1b70119af6ec4d1d1cac6b4c2e72f4caa8092b7`. (`cb5fb649` recorded this as "9/9 in 0.04
