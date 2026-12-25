@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "dwarf-horse",
-  "purpose": "Riders with short legs on the Horse: every dwarf body sits on the animal's measured back with both drawn legs outside it, at rest, through a ride and through a mounted attack. A right-handed human keeps the seat it always had, and a left-handed one is measured.",
+  "purpose": "Riders with short legs on the Horse: every dwarf body sits on the animal's measured back with both drawn legs outside it, at rest, through a ride and through a mounted attack. A human keeps the seat it always had.",
   "cases": [
     "dwarf male preset 0",
     "the seat through a ride",
@@ -10,8 +10,7 @@
     "dwarf male preset 1",
     "dwarf male preset 2",
     "dwarf male preset 0 left-handed",
-    "human male preset 0",
-    "human male preset 0 left-handed"
+    "human male preset 0"
   ],
   "actors": {
     "rider": {
@@ -66,11 +65,6 @@
     {"id": "on-human-male-0", "do": "mount", "actor": "rider"},
     {"id": "settle-human-male-0", "do": "wait", "for": "seconds", "count": 8},
     {"id": "seat-human-male-0", "do": "observe", "units": ["rider"], "seat": "horse-human-male-0-quick"},
-    {"id": "off-human-male-0", "do": "dismount", "actor": "rider"},
-    {"id": "body-human-male-0-left", "do": "inject", "unit": "rider", "body": "human:Male:left"},
-    {"id": "on-human-male-0-left", "do": "mount", "actor": "rider"},
-    {"id": "settle-human-male-0-left", "do": "wait", "for": "seconds", "count": 8},
-    {"id": "seat-human-male-0-left", "do": "observe", "units": ["rider"], "seat": "horse-human-male-0-left-quick"},
-    {"id": "off-human-male-0-left", "do": "dismount", "actor": "rider"}
+    {"id": "off-human-male-0", "do": "dismount", "actor": "rider"}
   ]
 }

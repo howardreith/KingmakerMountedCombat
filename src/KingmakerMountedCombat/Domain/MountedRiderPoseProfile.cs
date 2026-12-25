@@ -413,8 +413,8 @@ namespace KingmakerMountedCombat.Domain
             new PoseVector3(-0.1563f, -0.7487f, 0f), new PoseVector3(-0.3274f, -0.9449f, 0f), new PoseVector3(-0.9459f, 0.3245f, 0f),
             new PoseVector3(0f, 1.28f, -0.18f),
             new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
-            new[] { 0f, 0.11f, 0.19f, 0.24f, 0.32f, 0.37f, 0.42f, 0.44f, 0.48f, 0.54f },
-            0.35f, 0.93f, 0.05f, 0.08f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
+            new[] { 0f, 0.18f, 0.20f, 0.26f, 0.33f, 0.37f, 0.42f, 0.44f, 0.48f, 0.54f },
+            0.55f, 0.93f, 0.05f, 0.11f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
 
         public static readonly MountedRiderPoseProfile MediumHumanoidOnMammoth = new MountedRiderPoseProfile(
             "medium-humanoid-mammoth-v1",

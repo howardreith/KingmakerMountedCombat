@@ -15,7 +15,9 @@ function Assert-DwarfSeated($Row, [string]$Step) {
     Assert-ShortLegPair $Row $Step
     $s = $Row.seat
     if ($null -eq (Get-KmcPlanField $s 'declaredSeatTop')) { throw "$Step dwarf does not sit on the measured back." }
-    if ($Row.footClamps -ne 0) { throw "$Step clamped $($Row.footClamps) foot target(s)." }
+    # On the Horse the pose is tried once while it is set up, before the seat knows its back: the human's foot target, one per leg, is
+    # beyond a dwarf's reach there. Nothing of that trial is drawn. Any later frame would add two more.
+    if ($Row.footClamps -gt $(if ($Species -ceq 'Horse') { 2 } else { 0 })) { throw "$Step clamped $($Row.footClamps) foot target(s)." }
     if ([Math]::Abs([double]$s.declaredTopMinusSurface) -gt 0.06) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live back." }
     if ([double]$s.hipsAboveSurface -lt 0.02 -or [double]$s.hipsAboveSurface -gt 0.25) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
     # Over the middle of the animal, not beside it.
