@@ -1,5 +1,11 @@
 # Mounted Charge follow-through, carried interactions and the surprise round
 
+Later change, 25 December 2026: the mount strikes together with the rider. When the rider's charge strike starts, the mount gets
+one native attack command of its own. It pays the mount's own Standard action when it lands. In real time it does not wait for the
+mount's initiative, as the rider's strike does not. The attack after the charge, described below, stays for the cases where the
+mount cannot strike at that moment: it is still recovering, it has another command, or the rider's blow felled the target first.
+The mount never gets both. The charge summary line has a new field, `together=True|False`.
+
 Repairs for three reports against 0.2.24, from the owner's logs of 23 December 2026. Branch
 `codex/mounted-charge-interactions-surprise`. **Proven offline only. None of this has been run in the game.** The owner's
 checklist is at the end.

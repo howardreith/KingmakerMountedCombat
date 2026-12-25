@@ -448,6 +448,11 @@ namespace KingmakerMountedCombat.Diagnostics
             var roll = rule as RuleAttackRoll ?? calc?.ParentRule?.AttackRoll;
             if (!(rule is RuleAttackRoll) && calc == null)
             {
+                // The bull rush of a charge waits for the blow of the mount that struck beside the rider.
+                if (rule is RuleCombatManeuver push && push.Type == CombatManeuver.BullRush && primary.Charge && primary.Acted && companion?.Attacks == 1)
+                    return ReferenceEquals(push.Initiator, primary.Actor) && ReferenceEquals(push.Target, primary.Target) &&
+                        swings.Any(s => ReferenceEquals(s.Command, primary.Command)) &&
+                        !Rulebook.CurrentContext.EventStack.OfType<RuleAttackWithWeapon>().Any();
                 // A trip, defense check, save or duration can run in the first weapon rule
                 // or immediately after it, still within the same command's first act.
                 if (primary.Acted || !swings.Any(s => ReferenceEquals(s.Command, primary.Command))) return false;

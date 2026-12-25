@@ -511,6 +511,8 @@ namespace KingmakerMountedCombat.Integration
                     !relationship.Rider.Descriptor.State.Features.Pounce,
                     true);
                 command.NativePartnerMovement = settings.EnablePairedActivation;
+                var charge = chargeOwner;
+                command.ChargeStrikeStarted = () => StrikeWithRider(charge);
                 chargeOwner.Command = command;
                 // The enclosing full-round shell owns the cost; the queued transaction must not be refused for
                 // the action the shell has already spent, and must never be given an action of its own.

@@ -1164,7 +1164,7 @@ public static class CavalierPawProbe
             var command = Blank(K("Integration.MountedPairAttackCommand"));
             Set(command, "Executor", attacker); Set(command, "Target", new TargetWrapper(target)); Set(command, "LastAttackRule", rule);
             var source = (Fact)effects.GetMethod("Source", F).Invoke(null, new object[] { attacker, null });
-            object scope = Activator.CreateInstance(effects, F, null, new object[] { command, attacker, chargeMount, target, 1L, source, (Func<bool>)(() => true) }, null);
+            object scope = Activator.CreateInstance(effects, F, null, new object[] { command, attacker, chargeMount, target, 1L, source, (Func<bool>)(() => true), (Func<Action, bool>)(push => false) }, null);
             var root = Blank<Buff>(); Set(root, "Owner", attacker.Descriptor); Set(root, "Active", true);
             effects.GetMethod("Capture", F).Invoke(scope, new object[] { root });
             effects.GetField("Delivering", F).SetValue(null, scope);

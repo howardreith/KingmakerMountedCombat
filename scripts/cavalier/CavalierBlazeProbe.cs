@@ -577,7 +577,7 @@ public static partial class CavalierChassisProbe
         var command = (UnitAttack)FormatterServicesBlank(K("KingmakerMountedCombat.Integration.MountedPairAttackCommand"));
         FlameField(command, "Target", new Kingmaker.Utility.TargetWrapper(foe)); FlameField(command, "Executor", rider); FlameField(command, "LastAttackRule", attack); FlameField(attack, "Weapon", roll.Weapon);
         object source = rider.Descriptor.Progression.Features.RawFacts.Single(f => ReferenceEquals(f.Blueprint, Get(flameGraph, "Charge")));
-        object scope = Activator.CreateInstance(effects, F, null, new object[] { command, rider, flameMount, foe, 7L, source, new Func<bool>(() => true) }, null);
+        object scope = Activator.CreateInstance(effects, F, null, new object[] { command, rider, flameMount, foe, 7L, source, new Func<bool>(() => true), (Func<Action, bool>)(push => false) }, null);
         Buff root = FlameBlank<Buff>(); FlameField(root, "Owner", rider.Descriptor); FlameField(root, "Active", true);
         InvokeOn(scope, "Capture", root);
         effects.GetField("Delivering", F).SetValue(null, scope);

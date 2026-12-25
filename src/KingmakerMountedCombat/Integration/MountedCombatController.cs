@@ -117,7 +117,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool MountMovementOpportunityRecently => mountMovementOpportunityFrame >= 0 && Time.frameCount - mountMovementOpportunityFrame <= 2;
 
-        internal bool HasRetainedPairCommands => HasChargeOwnership || activeCommand != null ||
+        internal bool HasRetainedPairCommands => HasChargeOwnership || activeCommand != null || chargeMountStrike != null || pendingChargePush != null ||
             finishedCommandPendingSweep != null || activeDoorInteraction != null || pendingDoorSettlement != null || activeRiderTurnGroundMove != null ||
             riderTurnGroundMoveAdmissionPending || HasStockAttackIntent || HasLiveCarriedApproach || HasOutstandingCleanup;
 
@@ -213,9 +213,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal bool OwnsExactUnifiedMountCommand(UnitCommand command)
         {
-            return command != null && ReferenceEquals(activeCommand, command) &&
+            return command != null && (ReferenceEquals(chargeMountStrike, command) || ReferenceEquals(activeCommand, command) &&
                 activeCommand.Action == MountedCombatActionKind.MountPrimaryNatural &&
-                activeCommand.ActionActor == relationship.Mount;
+                activeCommand.ActionActor == relationship.Mount);
         }
 
         internal bool OwnsExactPairedNativeCommand(UnitCommand command)
@@ -356,7 +356,7 @@ namespace KingmakerMountedCombat.Integration
             out MountedPairAttackCommand command,
             out UnitEntityData horse)
         {
-            command = activeCommand;
+            command = chargeMountStrike ?? activeCommand;
             horse = relationship.Mount;
             return !disposed && relationship.State == RelationshipState.Mounted &&
                 command != null && !command.IsFinished &&
@@ -1072,6 +1072,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             ObserveEngagementProgress();
+            SettleChargePush();
             HandOverDrainedCharge();
             TryDriveStockAttackIntent();
             SettleChargeRecord();
@@ -2788,6 +2789,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 return;
             }
+            EndChargeMountStrike(reason, ordinaryRetarget);
             if (chargeOwner != null && !TryDrainChargeOwnership(reason))
                 throw new InvalidOperationException("Mounted charge cleanup remains owned: " + ChargeCleanupStatus);
             AbandonDrainedCharge(reason);

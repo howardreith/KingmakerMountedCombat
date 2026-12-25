@@ -1603,6 +1603,9 @@ namespace KingmakerMountedCombat.Integration
                  transaction.State == MountedCombatTransactionState.Attacking);
         }
 
+        // Set by the controller for the two strikes at the end of a charge: this command's native attack has just started.
+        internal Action ChargeStrikeStarted;
+
         protected override void OnStart()
         {
             if (chargeCleanupRequested) { Interrupt(false); return; }
@@ -2964,6 +2967,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new InvalidOperationException("Native child attack did not start exactly once.");
             }
+            try { ChargeStrikeStarted?.Invoke(); }
+            catch (Exception exception) { TryLogException("Charge strike start", exception); }
         }
 
         private void LogNativePlan()
