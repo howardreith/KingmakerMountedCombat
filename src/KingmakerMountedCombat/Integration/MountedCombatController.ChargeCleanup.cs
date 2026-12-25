@@ -153,7 +153,7 @@ namespace KingmakerMountedCombat.Integration
                 (ReferenceEquals(container, current.RiderCommands) || ReferenceEquals(container, current.MountCommands)))
             {
                 var ownedRequest = ReferenceEquals(command, current.Shell) || ReferenceEquals(command, current.Command) ||
-                    current.Command?.OwnsChargeCarrier(command) == true;
+                    ReferenceEquals(command, chargeMountStrike) || current.Command?.OwnsChargeCarrier(command) == true;
                 // The mount is also spoken for from the shell's admission: delivery's carrier would end whatever it was just given.
                 var mountContainer = ReferenceEquals(container, current.MountCommands);
                 // A finished shell can still own a paid process. Preserve queued
