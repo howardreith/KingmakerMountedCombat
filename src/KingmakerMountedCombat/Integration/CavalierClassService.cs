@@ -251,6 +251,9 @@ namespace KingmakerMountedCombat.Integration
         private void Changed(bool offered)
         {
             CavalierLevelSessions.Offered = offered;
+            // The favored class follows the class into the game's own lists and out of them. It is not worth an offer or a withdrawal.
+            try { if (activeRoot != null) CavalierFavoredClass.Offer(Graph, libraryAll, offered); }
+            catch (Exception exception) { try { logger.Exception("Cavalier favored class entry", exception); } catch { } }
             // Only the game's own list fills its screens.
             if (activeRoot != null) CavalierLevelSessions.RefreshRows();
         }
@@ -359,7 +362,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal static IEnumerable<KeyValuePair<string, string>> EnglishText => CavalierClassBlueprints.EnglishText.Concat(CavalierBondBlueprints.EnglishText).Concat(CavalierChallengeBlueprints.EnglishText)
             .Concat(CavalierTacticianBlueprints.EnglishText).Concat(CavalierBannerBlueprints.EnglishText).Concat(CavalierMightyBlueprints.EnglishText).Concat(CavalierCapstoneBlueprints.EnglishText)
-            .Concat(CavalierGendarmeBlueprints.EnglishText).Concat(CavalierOrderBlueprints.EnglishText);
+            .Concat(CavalierGendarmeBlueprints.EnglishText).Concat(CavalierFavoredClass.EnglishText).Concat(CavalierOrderBlueprints.EnglishText);
 
         private bool EnsureLocalization()
         {
@@ -428,13 +431,18 @@ namespace KingmakerMountedCombat.Integration
         // The game shows the list as it stands: base classes by name, then the prestige classes. Mods that add classes sort it the same way, so
         // the class goes before the first base class whose name follows its own, and after the last base class when none does (or when the
         // game has no text for its name yet).
-        internal static int Place(BlueprintCharacterClass[] classes, BlueprintCharacterClass own)
+        internal static int Place(BlueprintCharacterClass[] classes, BlueprintCharacterClass own) =>
+            PlaceByName(classes, own.Name, item => ReferenceEquals(item, null) || item.PrestigeClass ? null : item.Name);
+
+        // Items without a name of their own (null) are passed over.
+        internal static int PlaceByName<T>(T[] items, string name, Func<T, string> nameOf)
         {
-            var name = own.Name; var place = 0;
-            for (var index = 0; index < classes.Length; index++)
+            var place = 0;
+            for (var index = 0; index < items.Length; index++)
             {
-                if (ReferenceEquals(classes[index], null) || classes[index].PrestigeClass) continue;
-                if (!string.IsNullOrEmpty(name) && string.Compare(classes[index].Name, name, StringComparison.CurrentCulture) > 0) return index;
+                var other = nameOf(items[index]);
+                if (other == null) continue;
+                if (!string.IsNullOrEmpty(name) && string.Compare(other, name, StringComparison.CurrentCulture) > 0) return index;
                 place = index + 1;
             }
             return place;

@@ -77,6 +77,8 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintProgression BondProgression;
         internal BlueprintFeature BondFeature, BondHorse, BondRidingDog, BondContinue, BondContinueDog;
         internal BlueprintFeatureSelection BondSelection, BondPawSelection;
+        // The entry in another mod's favored class lists and the fighter's entry it follows; none without that mod (CavalierFavoredClass).
+        internal BlueprintProgression FavoredClass, FavoredClassDonor;
         internal BlueprintFeature Challenge;
         internal BlueprintFeature DemandingChallenge;
         internal BlueprintFeature Charge;
@@ -255,6 +257,7 @@ namespace KingmakerMountedCombat.Integration
             Build(graph, fighter, bab, good, poor, proficiencies, bond?.HorseIcon, byId, host);
             CavalierBondBlueprints.Build(graph, bond, host);
             CavalierOrderBlueprints.Build(graph, byId, host);
+            CavalierFavoredClass.Build(graph, byId, host);
             PresentPools(graph);
             Validate(graph, byId: null, all: null);
             // What the borrowed blueprints contain decides whether the class may be offered, never whether it is registered:
@@ -534,6 +537,8 @@ namespace KingmakerMountedCombat.Integration
 
         internal static void SetIcon(BlueprintUnitFact fact, UnityEngine.Sprite icon) => IconField.SetValue(fact, icon);
 
+        internal static void Rename(BlueprintUnitFact fact, LocalizedString name) => DisplayNameField.SetValue(fact, name);
+
         // Name, description and icon of a Cavalier fact that is not a feature (the Challenge ability and mark).
         internal static void Present(BlueprintUnitFact fact, string textKey, UnityEngine.Sprite icon, CavalierBlueprintHost host)
         {
@@ -684,8 +689,10 @@ namespace KingmakerMountedCombat.Integration
             var dog = CavalierBlueprintIds.Guid("Bond.RidingDog");
             var horse = CavalierBlueprintIds.Guid("Bond.Horse");
             var bonded = graph != null && graph.Bond != null;
+            var favored = new[] { CavalierBlueprintIds.Guid("FavoredClass.Progression"), CavalierBlueprintIds.Guid("FavoredClass.Selection") };
             return CavalierBlueprintIds.Active.Select(identity => identity.Guid).Where(guid =>
-                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)));
+                (guid != dog || !bonded || !ReferenceEquals(graph.BondRidingDog, null)) && (guid != horse || !bonded || !ReferenceEquals(graph.BondHorse, null)) &&
+                (Array.IndexOf(favored, guid) < 0 || graph == null || !ReferenceEquals(graph.FavoredClass, null)));
         }
 
         // One pass over the canonical list: for each registered identity, how many entries are that very object and how many carry
