@@ -18,11 +18,10 @@ namespace KingmakerMountedCombat.Integration
         private const string FighterEntryGuid = "28822bba616fa53cf8859f5f2969e11c";
         // One hit point; half a skill rank, and the whole one that follows it.
         private static readonly string[] GeneralRewards = { "c16eded5cc1948faab43177135fc7845", "e2aa9c64c4a20ac03e39e52e2c4897d3", "c89e40e58ef24c59af77c50eff6dbc1b" };
-        private const string TextKey = "KMC.Cavalier.FavoredClass.Name";
 
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { TextKey, "Favored Class - Cavalier" }
+            { "KMC.Cavalier.FavoredClass.Name", "Favored Class - Cavalier" }
         };
 
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
@@ -68,7 +67,7 @@ namespace KingmakerMountedCombat.Integration
         private static void Present(BlueprintFeature feature, BlueprintFeature donor, string key, CavalierBlueprintHost host)
         {
             CavalierClassBlueprints.PresentAs(feature, donor);
-            CavalierClassBlueprints.Rename(feature, host.Text(TextKey));
+            CavalierClassBlueprints.Rename(feature, host.Text("KMC.Cavalier.FavoredClass.Name"));
             feature.AssetGuid = CavalierBlueprintIds.Guid(key);
             feature.Groups = donor.Groups?.ToArray() ?? new FeatureGroup[0];
             feature.Ranks = donor.Ranks;
