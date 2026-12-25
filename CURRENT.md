@@ -10,7 +10,8 @@ merge, release or installation.
 **Draft, on top of #130. Passed in the game on OLD LAPTOP through the test fixture; nobody has played it.** In the released mod a dwarf sinks up to
 27 cm into the Horse and one leg disappears; on the Mammoth it stands in the back. By owner order a Medium rider with short legs now sits on the
 animal's measured back with a leg on each side. Only the drawing changes; every rider with longer legs keeps the older seat.
-**Found:** a left-handed human hangs beside the Horse with both legs on one side; corrected in the draft above. [Measurements, runs and open
+Pro reviewed it: no behaviour defect. A dwarf on the Horse through a save, a fresh load and an area change was not seen. A left-handed human's
+fault on both animals is corrected in the draft above. [Measurements, runs and open
 points](docs/DWARF-SEAT.md). No merge, release or installation.
 
 # Riding the stock Bear and Boar, 25 December 2026

@@ -89,7 +89,25 @@ A second look at the corrected readers and samplers (`b0da3c37`) ended with "may
 | 51812530731 `small-saddles` | OLD LAPTOP | `4214aa7b` | all mods | **PASS**, 3 cases: a Halfling on the Riding Dog, on the Horse, and mounting an already enlarged Horse |
 | 51814416115 `dwarf-horse` | OLD LAPTOP | `4214aa7b` | alone | **PASS** |
 | 51815642087 `dwarf-mammoth` | OLD LAPTOP | `4214aa7b` | alone | **PASS** |
+| 51818231031 `medium-legs` | OLD LAPTOP | `4214aa7b` | all mods | **PASS** |
+| 51818248864 `saddle-legs` | OLD LAPTOP | `4214aa7b` | all mods | **PASS**: humans and dwarves on both animals |
+| 51819406399 `bearboar-bear-bodies` | OLD LAPTOP | `4214aa7b` | alone | **PASS**: seven Medium bodies on the Bear |
+| 51820370249 `bearboar-boar` | OLD LAPTOP | `4214aa7b` | alone | **PASS**: the ride on the Boar |
 | `cav08-plan-dwarf-horse-04` | DATA | `b0da3c37` | alone | **PASS**, 11 cases |
+
+Every run's mod list was read from the game's own loader record. "All mods" on OLD LAPTOP is Mounted Combat and eleven more, Call of the Wild and
+Races Unleashed among them.
+
+## Pictures
+
+In `C:\Dev\KingmakerMountedCombatLab\analysis-cache\dwarf-seat-20261225\pictures\`, beside the dwarf's `before-after.jpg`:
+
+- `left-handed-horse.jpg`: the left-handed human before and after, and the right-handed one, from both sides.
+- `left-handed-mammoth.jpg`: the left-handed human and elf after, and the right-handed human. **There is no "before" picture for the Mammoth:** the laptop
+  returned a part of that run's pictures, without this rider, and later runs replaced the rest. Its measurements are kept (run 51758767354).
+- `left-horse\`, `left-mammoth\`, `small-saddles\`: all close views.
+
+I looked at both sheets: one leg on each side, nothing crossed, the same picture as the right-handed twin's.
 
 ## Open
 
