@@ -72,8 +72,12 @@ foreach ($s in @('PUB','COLD','PRE','REM')) {
     Refuse $s 'public offer' 'a private publication' { param($p) $p.route = 'Private' }
     Refuse $s 'privateAuthorization' 'a private authorization in use' { param($p) $p.privateAuthorization = $true }
     Refuse $s 'switchOn' 'a build with the switch off' { param($p) $p.switchOn = $false }
-    Refuse $s 'class last' 'the class first in the list' { param($p) $p.classesOffered = @($p.classesOffered[-1]) + @($p.classesOffered[0..($p.classesOffered.Count - 2)]) }
-    Refuse $s 'class last' 'the class twice' { param($p) $p.classesOffered = @($p.classesOffered) + $cavalier }
+    Refuse $s 'class in it once' 'the class twice' { param($p) $p.classesOffered = @($p.classesOffered) + $cavalier }
+    Refuse $s 'by name and kind' 'a class without its name' { param($p) $p.classesListed[0].name = '' }
+    # The class after the last base class (as the first alpha had it), before the class it follows, and among the prestige classes.
+    foreach ($to in @(4, 0, 3)) { Refuse $s 'in its place by name' ("the class at place $to") { param($p)
+        foreach ($list in @('classesOffered','classesListed')) { $own = @($p.$list | Where-Object { $_ -ceq $cavalier -or $_.id -ceq $cavalier }); $rest = @($p.$list | Where-Object { $_ -cne $cavalier -and $_.id -cne $cavalier })
+            $p.$list = @($rest | Select-Object -First $to) + $own + @($rest | Select-Object -Skip $to) } }.GetNewClosure() }
     Refuse $s 'without the class' 'the class there before the offer' { param($p) $p.classesBefore = @($p.classesBefore) + $cavalier }
     Refuse $s 'not restored' 'the class left behind' { param($p) $p.classesAfter = @($p.classesOffered) }
     Refuse $s 'not restored' 'a foreign class lost' { param($p) $p.classesAfter = @($p.classesAfter[0]) }

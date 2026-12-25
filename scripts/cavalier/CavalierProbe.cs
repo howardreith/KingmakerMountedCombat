@@ -472,8 +472,16 @@ public static partial class CavalierChassisProbe
         return inputs;
     }
     static bool loggerThrew;
+    // The game reads a name through its engine, which is not here: the pack's text for the name's key, a gate's own name, or none.
+    static Func<BlueprintCharacterClass, string> classNames = null; static bool classNamed;
+    public static bool ClassName(BlueprintCharacterClass __instance, ref string __result)
+    {
+        string key = __instance.LocalizedName == null ? null : __instance.LocalizedName.Key, text; var pack = Kingmaker.Localization.LocalizationManager.CurrentPack;
+        __result = classNames != null ? classNames(__instance) : pack != null && key != null && pack.Strings.TryGetValue(key, out text) ? text : ""; return false;
+    }
     static object NewService(bool throwingReport)
     {
+        if (!classNamed) { Harmony12.HarmonyInstance.Create("probe.cavalier.names").Patch(typeof(BlueprintCharacterClass).GetMethod("get_Name", F), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("ClassName", F)), null, null); classNamed = true; }
         object companions = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         object created = K("KingmakerMountedCombat.Integration.CavalierClassService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder(throwingReport), companions });
         // No engine here: the service's destruction of a failed attempt's objects is recorded, not performed.

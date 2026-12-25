@@ -268,6 +268,21 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static bool Clickable(CharBuildSelectorItem row) => Active(Toggle(row));
         internal static void Click(CharBuildSelectorItem row) => PointerClick(Toggle(row));
 
+        // The list the game had, and the class in its place among the base classes (or last of them, when the game has no text for its name).
+        internal static bool InPlace(BlueprintCharacterClass[] offered, BlueprintCharacterClass[] before, BlueprintCharacterClass own)
+        {
+            var at = Array.IndexOf(offered, own);
+            if (at < 0 || !offered.Where(item => !ReferenceEquals(item, own)).SequenceEqual(before)) return false;
+            Func<BlueprintCharacterClass, bool> follows = item => !string.IsNullOrEmpty(own.Name) && string.Compare(item.Name, own.Name, StringComparison.CurrentCulture) > 0;
+            var next = offered.Skip(at + 1).FirstOrDefault();
+            return offered.Take(at).All(item => item.PrestigeClass || !follows(item)) &&
+                (next != null && !next.PrestigeClass && follows(next) || offered.Skip(at + 1).All(item => item.PrestigeClass));
+        }
+
+        // Each class as the game lists it, for a reader that checks the order itself.
+        internal static JArray Listed(IEnumerable<BlueprintCharacterClass> classes) => new JArray(classes.Select(item =>
+            new JObject { ["id"] = item.AssetGuid, ["name"] = item.Name, ["prestige"] = item.PrestigeClass }).ToArray());
+
         internal static JArray Ids(IEnumerable<BlueprintCharacterClass> classes) => new JArray(classes.Select(item => ReferenceEquals(item, null) ? null : item.AssetGuid).ToArray());
     }
 }

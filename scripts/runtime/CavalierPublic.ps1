@@ -266,13 +266,29 @@ function Test-KmcPublicList($Value, [string[]]$Expected) { return $Value -is [ar
 function Read-KmcPublicFlag($Record, [string]$Path, [bool]$Expected) { $value = Read-KmcPublic $Record $Path; Assert-KmcPublic ($value -is [bool] -and $value -eq $Expected) ($Path + ' is not ' + $Expected) }
 function Read-KmcPublicNumber($Record, [string]$Path, [long]$Expected) { $value = Read-KmcPublic $Record $Path; Assert-KmcPublic ((Test-KmcManifestJsonInteger $value) -and [long]$value -eq $Expected) ($Path + ' is not ' + $Expected) }
 
+# The game shows its class list as it stands: the base classes by name, then the prestige classes. The class stands in its place among the base
+# classes, and every other entry is where it was. A problem in words, or nothing.
+function Get-KmcCavalierPlaceProblem($Before, $Offered, $Listed) {
+    $own = 'a6e90935699aeabbd4a3f3b15fe9f5f0'
+    $before = @($Before); $offered = @($Offered); $rows = @($Listed); $others = @($offered | Where-Object { $_ -cne $own })
+    if ($offered.Count -ne $before.Count + 1 -or ($others -join '|') -cne ($before -join '|')) { return 'the offered list is not the native one with the class in it once' }
+    if ((@($rows | ForEach-Object { [string]$_.id }) -join '|') -cne ($offered -join '|') -or @($rows | Where-Object { $_.name -isnot [string] -or $_.name -ceq '' -or $_.prestige -isnot [bool] }).Count) { return 'the listed classes are not the offered ones by name and kind' }
+    $at = [Array]::IndexOf($offered, $own); $name = $rows[$at].name
+    if ($rows[$at].prestige) { return 'the class is listed as a prestige class' }
+    $first = @($rows | Select-Object -First $at); $rest = @($rows | Select-Object -Skip ($at + 1))
+    if (@($first | Where-Object { $_.prestige -or [string]::Compare($_.name, $name, [StringComparison]::CurrentCulture) -gt 0 }).Count -or
+        @($rest | Where-Object { -not $_.prestige -and [string]::Compare($_.name, $name, [StringComparison]::CurrentCulture) -lt 0 }).Count) { return 'the class is not in its place by name among the base classes' }
+    return ''
+}
+
 function Assert-KmcPublicOffer($Public) {
     Assert-KmcPublic ((Read-KmcPublic $Public 'route') -ceq 'Offer') 'the class did not come by the public offer'
     Read-KmcPublicFlag $Public 'switchOn' $true
     Read-KmcPublicFlag $Public 'privateAuthorization' $false
     $before = Read-KmcPublic $Public 'classesBefore'; $offered = Read-KmcPublic $Public 'classesOffered'; $after = Read-KmcPublic $Public 'classesAfter'
     Assert-KmcPublic ($before -is [array] -and @($before).Count -ge 2 -and @($before | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[0-9a-f]{32}$' }).Count -eq 0 -and @($before) -cnotcontains $KmcPublicCavalier) 'the native class list before the offer is not a list without the class'
-    Assert-KmcPublic (Test-KmcPublicList $offered (@($before) + $KmcPublicCavalier)) 'the offered list is not the native one with the class last'
+    $listed = Read-KmcPublic $Public 'classesListed'; $place = if ($offered -is [array] -and $listed -is [array]) { Get-KmcCavalierPlaceProblem $before $offered $listed } else { 'the offered classes are not lists' }
+    Assert-KmcPublic ($place -ceq '') $place
     Assert-KmcPublic (Test-KmcPublicList $after @($before)) 'the native class list is not restored'
 }
 

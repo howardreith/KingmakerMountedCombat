@@ -11,6 +11,7 @@ using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Localization;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UI.Common;
@@ -40,6 +41,32 @@ public static partial class CavalierChassisProbe
         int from = logged.Count; breaks(); CatalogOffer(service); CatalogOffer(service);
         bool clean = ReferenceEquals(catalogRoot.Progression.CharacterClasses, original) && !(bool)Get(service, "PrivatelyPublished") && Logged(from, "not offered") == 1 && Logged(from, word) == 1; mends();
         Check(clean, "C08A-2 " + name + " refuses the offer: the game's list is the same array, and one log line names the cause");
+    }
+    // The place among named classes: by name among the base classes, before every prestige class, whatever the game's list holds then.
+    static void CatalogPlaces(object service, BlueprintCharacterClass c, ProgressionRoot root)
+    {
+        FieldInfo packField = typeof(LocalizationManager).GetField("CurrentPack", F); object heldPack = packField.GetValue(null); var held = root.CharacterClasses;
+        Func<string, bool, BlueprintCharacterClass> named = (name, prestige) => { var item = New<BlueprintCharacterClass>(name + "Class"); item.PrestigeClass = prestige; item.ComponentsArray = new BlueprintComponent[0]; item.LocalizedName = (LocalizedString)Invoke(K("KingmakerMountedCombat.Integration.CavalierClassService"), "NewText", name); return item; };
+        Func<string> listed = () => string.Join(" ", root.CharacterClasses.Select(item => item.Name).ToArray());
+        try
+        {
+            var pack = new LocalizationPack(); foreach (string name in new[] { "Alchemist", "Bard", "Brawler", "Cleric", "Wizard", "Arcane", "Duelist" }) pack.Strings.Add(name, name);
+            pack.Strings.Add("KMC.Cavalier.Name", "Cavalier"); packField.SetValue(null, pack);
+            BlueprintCharacterClass alchemist = named("Alchemist", false), bard = named("Bard", false), brawler = named("Brawler", false), cleric = named("Cleric", false), wizard = named("Wizard", false), arcane = named("Arcane", true), duelist = named("Duelist", true);
+            Func<BlueprintCharacterClass[], string, bool> stands = (classes, expected) =>
+            {
+                root.CharacterClasses = classes; CatalogOffer(service); string seen = listed(); bool back = Withdraw(service) == null && root.CharacterClasses.SequenceEqual(classes);
+                if (seen != expected || !back) Console.WriteLine("LOG listed " + seen + "; restored " + back); return seen == expected && back;
+            };
+            Check(stands(new[] { alchemist, bard, cleric, wizard, duelist, arcane }, "Alchemist Bard Cavalier Cleric Wizard Duelist Arcane") && stands(new[] { alchemist, bard, brawler, cleric, wizard, arcane, duelist }, "Alchemist Bard Brawler Cavalier Cleric Wizard Arcane Duelist"),
+                "B1 the class stands by name among the base classes, with the game's classes alone and with another mod's among them, and the prestige classes keep their order after it");
+            Check(stands(new[] { alchemist, bard, arcane }, "Alchemist Bard Cavalier Arcane") && stands(new[] { cleric, wizard }, "Cavalier Cleric Wizard") && stands(new[] { arcane }, "Cavalier Arcane"),
+                "B1 the last base class by name stands before the first prestige class, and the first one at the top");
+            root.CharacterClasses = new[] { alchemist, cleric, arcane }; CatalogOffer(service); root.CharacterClasses = new[] { alchemist, bard, c, cleric, duelist, arcane }; InvokeOn(service, "Offer"); bool kept = listed() == "Alchemist Bard Cavalier Cleric Duelist Arcane";
+            string said = Withdraw(service);
+            Check(kept && said != null && said.Contains("only the Cavalier entry") && listed() == "Alchemist Bard Cleric Duelist Arcane", "B1 a list another mod changed after the offer stays as it made it; the withdrawal takes out only the Cavalier: " + said);
+        }
+        finally { packField.SetValue(null, heldPack); root.CharacterClasses = held; }
     }
     static void CatalogOffers(Natives n, object service, object graph, Harmony12.HarmonyInstance harmony)
     {
@@ -73,6 +100,7 @@ public static partial class CavalierChassisProbe
         root = catalogRoot.Progression;
         Check(Withdraw(service) == null && root.CharacterClasses.SequenceEqual(original) && !(bool)Get(service, "PrivatelyPublished"), "C08A-2 switching the mod off gives the game its exact list back");
         InvokeOn(service, "Offer"); Check(offered(root.CharacterClasses), "C08A-2 switching it on again offers the class at once");
+        Withdraw(service); CatalogPlaces(service, c, root); CatalogOffer(service);
         ((IDisposable)service).Dispose(); Check(root.CharacterClasses.SequenceEqual(original), "C08A-2 an unload gives the list back too");
         object second = CatalogService(n); CatalogOffer(second); Check(ReferenceEquals(Get(second, "Graph"), graph) && offered(root.CharacterClasses), "C08A-2 a new service of the same process adopts the registered class and offers it again");
         current = n; CatalogPatches(second, graph); CatalogRewrites(n, second, graph); second = catalogOffered; CatalogOffer(second); CatalogFighter(n); CatalogSessions(n, second, graph); CatalogRows(n, second, graph); CatalogForeign(n, second, graph); CatalogDisable(n, second, graph); CatalogGroups(n, graph); CatalogBoon(n, graph);

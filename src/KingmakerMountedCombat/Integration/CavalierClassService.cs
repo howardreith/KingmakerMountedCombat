@@ -186,7 +186,7 @@ namespace KingmakerMountedCombat.Integration
         internal void AttachBond(IDictionary<string, BlueprintScriptableObject> byId = null) =>
             companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }, byId, Graph.BondProgression, Graph.Bond?.LevelRank);
 
-        // The isolated test registration (charter safety rule 4): appends the class to the native class list by an exact lease.
+        // The isolated test registration (charter safety rule 4): puts the class into the native class list by an exact lease.
         // The list's accessors are bound here; withdrawal uses only those, so it always acts on the list that was published into.
         // beforeWrite (optional): asked after every check, immediately before the lease is taken and the list is written; false
         // refuses the publication (the lab-only scenario re-checks the launcher's transaction there).
@@ -232,7 +232,7 @@ namespace KingmakerMountedCombat.Integration
             if (current == null || current.Any(item => ReferenceEquals(item, Graph.Class) || item != null && string.Equals(item.AssetGuid, Graph.Class.AssetGuid, StringComparison.Ordinal)))
             { error = "The native class list already holds the Cavalier, or a class with its identity, outside the private lease."; return false; }
             if (beforeWrite != null && !beforeWrite()) { error = "The publication's write guard refused the write."; return false; }
-            publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, Graph.Class);
+            publication = new ExactAppendOnlyArrayLease<BlueprintCharacterClass>(current, new[] { Graph.Class }, CavalierClassList.Place(current, Graph.Class));
             readClasses = read; writeClasses = write; publishedTarget = target;
             // The lease is held before the write, so even a write that fails after assigning can be withdrawn.
             try { write(publication.CreateAppendedValue()); }
@@ -424,6 +424,21 @@ namespace KingmakerMountedCombat.Integration
 
         // The one place that writes the native list.
         internal static void Write(Kingmaker.Blueprints.Root.ProgressionRoot root, BlueprintCharacterClass[] classes) => root.CharacterClasses = classes;
+
+        // The game shows the list as it stands: base classes by name, then the prestige classes. Mods that add classes sort it the same way, so
+        // the class goes before the first base class whose name follows its own, and after the last base class when none does (or when the
+        // game has no text for its name yet).
+        internal static int Place(BlueprintCharacterClass[] classes, BlueprintCharacterClass own)
+        {
+            var name = own.Name; var place = 0;
+            for (var index = 0; index < classes.Length; index++)
+            {
+                if (ReferenceEquals(classes[index], null) || classes[index].PrestigeClass) continue;
+                if (!string.IsNullOrEmpty(name) && string.Compare(classes[index].Name, name, StringComparison.CurrentCulture) > 0) return index;
+                place = index + 1;
+            }
+            return place;
+        }
 
         // The class object this mod registered (or adopted from its own earlier service), never a foreign class that has its identity.
         internal static bool IsOwn(BlueprintCharacterClass item)

@@ -79,9 +79,10 @@ namespace KingmakerMountedCombat.Diagnostics
             publicPublished = true;
             publicWithdrawals = service.WithdrawCalls;
             publicEvidence["classesOffered"] = CavalierPublicSteps.Ids(root.CharacterClasses);
+            publicEvidence["classesListed"] = CavalierPublicSteps.Listed(root.CharacterClasses);
             publicEvidence["privateAuthorization"] = createHeldAuthorization != null || cavalierHeldAuthorization != null || cavalierAuthorizationInUse != null;
             if (root.CharacterClasses.Except(publicClassesBefore).Any(item => !ReferenceEquals(item, service.Graph.Class))) throw new InvalidOperationException(PublicInconclusive + "another mod added to the class list while the class was offered.");
-            PublicAssert(root.CharacterClasses.SequenceEqual(publicClassesBefore.Concat(new[] { service.Graph.Class })) && CavalierLevelSessions.Offered, "the Cavalier is offered, last");
+            PublicAssert(CavalierPublicSteps.InPlace(root.CharacterClasses, publicClassesBefore, service.Graph.Class) && CavalierLevelSessions.Offered, "the Cavalier is offered, in its place among the base classes");
             return true;
         }
 
