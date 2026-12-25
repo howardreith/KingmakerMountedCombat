@@ -332,6 +332,17 @@ the restoration all pass. Evidence: `C:\Users\howar\AppData\Local\kmtest\results
 | `cav08-plan-bearboar-boar-falls-04` | `6602b43b` | 51702395782 | **PASS** | Ridden on below zero by its own Ferocity, healed under its rider, killed with one rider fall |
 | `cav08-bearboar-cold-bear-savetimed-04-wait100-on-foot-none` | `d645f298` | 51703858448 | **PASS** | The growth that runs out after the load, run again with the corrected helper |
 | `cav08-bearboar-cold-bear-savetimed-04b-wait0-on-foot-expire` | `d645f298` | 51706108897 | **PASS** | The growth runs out on the way to another area (the clock moved 80 seconds on by the game's own method): the pair is retired once by the arrival's size check, none failed; the rider stands beside a Medium Bear, unhurt |
+| `cav08-bearboar-cold-boar-save-04` | `d645f298` | 51707438523 | **PASS** | The mounted Boar saved and loaded in a fresh process: the same pair, boot 0 in the coat, the ordinary Dismount afterwards. Seen from both sides and the front |
+| `cav08-plan-bearboar-bear-party-04` | `d645f298` | 51710210190 | **PASS** | A dwarf on the Bear beside a Cavalier on their own Horse |
+| `cav08-plan-bearboar-boar-turns-04` | `d645f298` | 51711770104 | **PASS** | The Boar on foot on its own turn, the rider from the saddle, then the carried Boar. Boot 0. Seen from both sides; the scabbard goes through the flank |
+| `cav08-plan-bearboar-boar-arms-04` | `d645f298` | 51713049601 | **PASS** | Rider in plate; boot 0, thigh at most 0.050 |
+| `cav08-plan-bearboar-boar-charge-04` | `d645f298` | 51714240996 | **PASS** | Back tilted 38 degrees at the end; boot at most 0.005, thigh 0.087, the deepest thigh of these runs |
+| `cav08-plan-bearboar-boar-ranged-04` | `d645f298` | 51716572479 | **PASS** | A longbow shot and a spell from the saddle |
+| `cav08-plan-bearboar-boar-bodies-04` | `d645f298` | 51717481809 | **PASS** | Seven riders: 312 and 308 leg points each, boot 0, thigh at most 0.066. Seen from both sides |
+| `cav08-plan-bearboar-boar-party-04` | `d645f298` | 51718382177 | **PASS** | A dwarf on the Boar beside a dwarf on a Bear |
+| `cav08-plan-bearboar-bear-04` | `d645f298` | 51719006711 | **PASS** | The whole ride with the leg repair for every rider: boot at most 0.030, calf 0.029, thigh 0.052, as before it |
+| `cav08-plan-bearboar-bear-fight-04` | `d645f298` | 51720034284 | **FAIL (Steam check)**, game PASS | Steam's `cloud_log.txt` reached 1 MiB and rolled over between two lines of this game exit; the last `offlineMode=true` line is in `cloud_log.previous.txt`, which the check does not read. Steam stayed logged off. The check is unchanged |
+| `cav08-plan-bearboar-boar-fight-04` | `d645f298` | 51720840192 | **refused** (infrastructure) | The same check, before the game started. No further run was submitted to the laptop |
 
 Seen in the same pictures, not changed here: **a dwarf sits too low on the Horse.** That seat takes the height of the rider's
 own standing pelvis; a dwarf's is 0.33 m lower than a human's, so the boots lie up to 27 cm inside the horse and one leg does
