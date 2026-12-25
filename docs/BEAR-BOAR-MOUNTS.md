@@ -18,7 +18,8 @@ Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then B
 source has not changed since `af546665`; every commit after it changes documents, test plans or their readers. DATA's final runs
 use exactly this package, except the last seven with Call of the Wild (the `-huge`, `-stacked` and Boar runs), which use later packages with the same DLL. OLD LAPTOP builds each commit itself: from `af546665` on always the same DLL
 `0cbaf2ae1d8da8f91b971207db0b7ece2745f9a5f6c93c394f72a860582efe9d`, the same source but
-not the same bytes as DATA's. One frozen file for both machines was not possible this way.
+not the same bytes as DATA's. One frozen file for both machines was not possible this way. So each plan has passed on one machine or
+the other, never on both with one file: DATA and OLD LAPTOP run different DLL bytes of the same source.
 
 **Result.** On this source fourteen plans have passed for each animal, the save has been loaded again in four ways for each, and the leg test
 has passed on Horse and Mammoth. With Call of the Wild both animals have been seen at every size they take there, and ridden at the largest.
@@ -410,6 +411,12 @@ were already back and equal. With the owner's approval the two stock recovery sc
 second needed an exception for this one run and this one value, kept in a local worktree and not part of this branch. A fresh reading
 then found Mods, saves, preferences and the loader's settings equal to the state before the run.
 
+### Runs after the review of `a03952a5`
+
+| Run | Machine, commit, mods | Verdict | What it ran |
+|---|---|---|---|
+| `small-saddles` | see [the handoff of the whole stack](#runs-after-the-review-of-a03952a5) | pending | A Halfling on the Riding Dog, the Horse and an already grown Horse |
+
 ### Where the pictures are
 
 Every file name starts with `sprint5-bareback-` and ends with `.png`; `*` stands for the views `side`, `other` (the far side), `front`,
@@ -460,7 +467,10 @@ Some close pictures of the far side are cut open by the camera and show no leg; 
 - **Rigs.** One profile each, no ambiguity: the twelve Small rigs on each animal (one of them left-handed), male and
   female dwarves, two more dwarf builds, a left-handed dwarf, a male and a female human.
 
-### Seat measurements
+### Seat measurements (superseded)
+
+*Superseded on 24 December: this table measures the centres of the bones. The drawn legs lay up to 12 cm deep while it read zero. The
+measure that counts is the drawn rider against the drawn animal, in the run tables above. Kept as history.*
 
 At every observation, and on every sixth frame of a mounted pair in between, the rider's hip, knee and foot joints and
 the middle of each thigh and shin were tested against the animal's live skinned triangles in that frame.
@@ -503,12 +513,17 @@ I looked at the renders myself (`runtime-evidence\<run>\movement-visuals\sprint5
 
 ## Open
 
-For the owner to decide:
+Answered by the owner on 25 December, each in its own draft: a dwarf sits too low on the Horse and the Mammoth in the released mod (#137),
+and the Steam check stopped at a rolled-over log on OLD LAPTOP (#135).
 
-- **A dwarf sits too low on the Horse and the Mammoth** in the released mod: 33 cm lower than a human on the Horse, boots up to 27 cm
-  inside it, one leg not visible; up to 25 cm inside the Mammoth. Not touched here.
-- **OLD LAPTOP cannot run Mounted Combat tests at present.** Steam's `cloud_log.txt` rolled over; the safety check reads only that file and
-  its last "offline" line is now in `cloud_log.previous.txt`. The check is unchanged.
+Acceptance cases of the mission that no run has exercised in the game, and what stands for them until then:
+
+- A queued Mount order whose pair loses its eligibility before it is carried out (unit tests of the rule only).
+- A renamed pet (the profile is found by the unit's blueprint, never by its name; unit tests only).
+- Both initiative orders of rider and animal, and the Bear's Rend. The turn-based plans took the order the game rolled.
+- Rider or animal prone while mounted. The falls plans cover collapse and death, not a trip.
+- A random encounter met on the world map with a mounted pair.
+- Someone else's pet, and a large creature the mod does not support: both refused in unit tests, neither tried in the game.
 
 Not seen in the game:
 
@@ -530,7 +545,7 @@ Known and left as they are:
 
 ## Reviews and what they changed
 
-Independent reviews were made by Claude reviewer agents (Codex was out of quota) and one by the owner's reviewer.
+Independent reviews were made by Claude reviewer agents (Codex was out of quota) and two by the owner's reviewer (the fourth, and one of `a03952a5` on 25 December).
 
 1. **Of `a9d50cbf`, before any native run.** Fixed: the rules position was placed after the rider had been moved onto
    it, and was not re-placed when the measured legs changed; growth was promised where no seat follows; a rider left
@@ -555,6 +570,17 @@ Independent reviews were made by Claude reviewer agents (Codex was out of quota)
    measured lane. The reader rule was tightened as the reviewer proposed (`e5d995bb`): several act records are admitted
    only when the step itself orders a full attack and every swing is the step's actor's, in the step, on its target.
 
+6. **Of the save and reload route (`fe01810d..`, then `78dd7239`), before it ran; a safety review.** No way found for the write to leave
+   the run's own folder, touch a protected save or happen twice. Fixed: a load that had lost the pair passed as an ended growth, and a pair
+   restored under a new id passed (both outcomes must now begin with the saved pair, its id and its sizes); the engine ties the save
+   step to the plan's name as well as to the run id; an abort is recorded once.
+7. **Of the area change and the seat tuning (`4f173adc..6a6e7a8b`), before they ran.** One blocker, fixed in `5501f133`: the game uploads its
+   merged body without readable bone weights, so every seated check would have failed; the drawn body now comes from its source parts.
+   Also fixed: a slope allowance wider than its reason, and a remount after the arrival that was not counted.
+8. **Of the anchor scale and the sole (`e6678a09`).** No blocker. Fixed in `bb5b19f7`: Medium women's right leg was drawn inside the animal
+   and the reader could not see it (both legs are now counted); no test guarded the anchor scale of an already enlarged animal. Left as
+   they are: a Medium rider on an already enlarged Horse or Mammoth keeps the released anchor.
+
 **What the review of `1e98ebf8` asked for, and where it stands (25 December).**
 
 | Asked | Answer |
@@ -574,11 +600,22 @@ straight out would have passed (the feet must now hang below the hips by 6 % of 
 parents first, because Medium riders in armour and cloaks now use that repair. Known and accepted: a fat male dwarf on a
 Huge Bear is close to full reach, and a strong sideways roll of the back could clamp the foot there.
 
+**Tenth review** (a Claude reviewer, of `b3e8bc73` and `af546665`, the leg repair for every rider): no blocking defect. Corrected in
+`aef33201`: the `saddle-legs` plan did not ask that the Horse's seat had settled, and statements in this document contradicted the change.
+
+**Review of `a03952a5`** (the owner's reviewer, 25 December): the code holds up; draft until these are done and the owner has played it.
+
+| Asked | Answer |
+|---|---|
+| The Small seat record no longer matched the hash its seats declare | The edited line is back to the released one. Fast now hashes both seat records against their constants (`scripts/Validate-Source.ps1`); an altered record fails it |
+| A Small rider on the released mounts since the anchor-scale rule | Plan `small-saddles`: a Halfling on the Riding Dog, on the Horse, and mounting a Horse that had already grown. Its runs are in [the table below](#runs-after-the-review-of-a03952a5) |
+| Cases not exercised, the superseded table, reviews 6 to 8, what each machine shows | Corrected in this document |
+| Candidate on the final head | In [the same section](#runs-after-the-review-of-a03952a5) |
+
 ## Process
 
-- Three independent reviews (Claude reviewer agents; Codex was out of quota): before the first native run, after the
-  plan engine changes, and of the tuned seat. Every finding with a failure scenario was fixed; the last one (growth
-  promised to a Small body with no declared rig) after the runs above.
+- Ten independent reviews by Claude reviewer agents and the owner's reviewer (Codex was out of quota), and the owner's reviewer again on
+  `a03952a5`; see [Reviews](#reviews-and-what-they-changed).
 - Workflow budget `bear-boar-20261224`, at first 90 minutes, about 80 spent by then. Three native batches: the first held five plans; the
   second (Boar rigs, both fights, both body sweeps) was declared when the first was full; the third held the fight
   plans' third attempts, a changed experiment after two differently diagnosed failures each.

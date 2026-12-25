@@ -1,7 +1,7 @@
 # Riding the stock Bear and Boar, 25 December 2026
 
 **Draft #130, ready for a second review. Fourteen test plans passed in the game for each animal, on DATA and OLD LAPTOP, through the
-test fixture only; nobody has played it.** Seen: the size refusal, mounting, growth and its loss, real-time and turn-based fights, the
+test fixture only, each plan on one machine (the two build different DLL bytes of one source); nobody has played it.** Seen: the size refusal, mounting, growth and its loss, real-time and turn-based fights, the
 carried animal's own attack, charge, bow and spell, collapse and death, a save loaded in a fresh game and carried to another area, all
 declared rider bodies from both sides, and a Bear ride with the owner's mod list. A character whose own companion is the stock Bear or
 Boar gets the ordinary Mount / Dismount control when the animal is at least one size category larger than the rider. The leg repair serves
