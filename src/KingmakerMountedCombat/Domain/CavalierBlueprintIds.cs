@@ -36,6 +36,10 @@ namespace KingmakerMountedCombat.Domain
             new CavalierBlueprintId("Order.Shroud", "d1f59166a242ab7c9145040bf5e32593", true),
             new CavalierBlueprintId("Order.Paw", "0d0cbac4f09f70ecf4c9a4d8ba2dec59", true),
             new CavalierBlueprintId("Order.Flame", "b121ac0331893ac7902ecac5c3be1855", true),
+            // The entry in another mod's favored class lists, registered only beside that mod.
+            new CavalierBlueprintId("FavoredClass.Progression", "4fc48e144cf79bfdec28bf48203bf084", true),
+            new CavalierBlueprintId("FavoredClass.Selection", "873dc872d763c8791703b831d51ddd02", true),
+            new CavalierBlueprintId("Bond.Feature", "e7ba6ce3eee7d3f2d65060db323101ed", true),
             new CavalierBlueprintId("Bond.PawSelection", "89cf56b0a158b32424dbc8fcf6f23a66", true),
             new CavalierBlueprintId("Bond.Continue", "f2aaea75daf1bcd68c69f976f08dd83c", true),
             new CavalierBlueprintId("Bond.ContinueDog", "de66ab8ed7f6dfeb170258c51682ffc6", true),

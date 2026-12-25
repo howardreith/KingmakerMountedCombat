@@ -466,6 +466,11 @@ if($DevelopmentScopedAudit){
 if($BaseGameOnly-and($isObserver-or$isManualReview)){throw 'Base-game compatibility is a separate automated selection, not a removal-observer or human-review mode.'}
 if([string]$Scenario -ceq 'cavalier-private-publication' -and ($BaseGameOnly -or $isObserver -or $isManualReview)){throw 'The Cavalier publication scenario needs the KMC product: no base-game, observer or human-review mode.'}
 if([string]$Scenario -ceq 'cavalier-outfit-photo' -and ($BaseGameOnly -or $isObserver -or $isManualReview)){throw 'The Cavalier outfit pictures need the KMC product: no base-game, observer or human-review mode.'}
+# Six pictures inside a 480-second host deadline, plus startup and restoration: a declared outer budget too.
+if([string]$Scenario -ceq 'cavalier-outfit-photo'){
+    if(-not$PSBoundParameters.ContainsKey('TimeoutSeconds')){$TimeoutSeconds=720}
+    elseif($TimeoutSeconds-lt720){throw 'The Cavalier outfit pictures require their declared 720-second outer budget.'}
+}
 # The isolated-create run starts a native campaign, builds and saves inside a 540-second host deadline, plus startup and restoration:
 # its outer budget is declared, never the generic 360-second default.
 if([string]$Scenario -cin @('cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin')){

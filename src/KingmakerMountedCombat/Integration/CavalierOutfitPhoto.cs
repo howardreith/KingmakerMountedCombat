@@ -26,6 +26,8 @@ namespace KingmakerMountedCombat.Integration
             internal string Name;
             internal string[] Male, Female;
             internal int Primary, Secondary;
+            // Which part is the main garment, the one that wears the two colors.
+            internal int Garment;
         }
 
         internal static readonly Outfit[] Candidates =
@@ -38,7 +40,7 @@ namespace KingmakerMountedCombat.Integration
                 // Fighter tunic, Fighter belts and sash, knight's breastplate with pauldrons, knight's gauntlets, knight's greaves
                 Male = new[] { "551682302c6f9b146b7657c52b5cabac", "ee223a40b07047d49af833d7b37fa1a5", "8fb44557ca06c51449fbcd3ba57f9f6e", "535419869ab5ff2448556c6bf320cc6a", "cd93b3f182d542d4d8a4b46a7da87e4f" },
                 Female = new[] { "d771acb96d986484dbd006a78a65cdba", "3375e29a9cb86694ab03ec85d6f980f7", "c4bebdc17f1fa9f4b969e90565941e8f", "b6ddd325cc180834e91007d8f6f0b07e", "c54f49e75f8c9a34891349b2761ce701" } },
-            new Outfit { Name = "C lion coat", Primary = 6, Secondary = 0,
+            new Outfit { Name = "C lion coat", Primary = 6, Secondary = 0, Garment = 1,
                 // plain clothes (for the trousers), quilted coat with the lion shield, holy plate pauldrons, holy plate gauntlets, knight's greaves
                 Male = new[] { "ee8526aaec30e2b40b4b9b5d5328958b", "b02bf2e6ccda54e428b8cb09ae9a74d2", "72d1be932ef5e504ca23d046599d4881", "81ee997389d3ae248b26558dd195fe26", "cd93b3f182d542d4d8a4b46a7da87e4f" },
                 Female = new[] { "f367c278f5c707e4bb05586ec1fe7e04", "e5467dad62c7ca045828895459216328", "8ac9a0cc7434a1142a3fb3eaef99642e", "ec661cb9255cd4d469f641e736af1f7a", "c54f49e75f8c9a34891349b2761ce701" } }

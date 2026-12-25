@@ -46,24 +46,24 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Bond.Name", "Mount" },
-            { "KMC.Cavalier.Bond.Description", "A cavalier gains the service of a loyal mount: an animal companion using the cavalier level as the effective druid level. A cavalier who already has an animal companion keeps it, and the cavalier's levels advance it; no second companion is gained. Without one, the cavalier gains a horse." },
+            { "KMC.Cavalier.Bond.Description", "At 1st level, a cavalier gains a mount: a horse, or a riding dog in the Order of the Paw. The mount is an animal companion, and the cavalier's level counts as his effective druid level.\nA cavalier who already has an animal companion does not gain a second one. His cavalier levels advance the companion he has." },
             { "KMC.Cavalier.PawBond.Name", "Mount (Order of the Paw)" },
-            { "KMC.Cavalier.PawBond.Description", "A cavalier of the paw rides a riding dog: an animal companion using the cavalier level as the effective druid level. A cavalier who already has the riding dog keeps it, and the cavalier's levels advance it." },
+            { "KMC.Cavalier.PawBond.Description", "At 1st level, a cavalier of the paw gains a riding dog as his mount. The riding dog is an animal companion, and the cavalier's level counts as his effective druid level.\nA character who already has a riding dog keeps it, and his cavalier levels advance it. A character with any other animal companion cannot join this order." },
             { "KMC.Cavalier.Bond.Horse.Name", "Mount: Horse" },
-            { "KMC.Cavalier.Bond.Horse.Description", "Your mount is a Large horse. Medium riders, and halfling or gnome Small riders, can ride it." },
+            { "KMC.Cavalier.Bond.Horse.Description", "The cavalier gains a Large horse as his mount. Medium riders and halfling or gnome riders can ride it." },
             { "KMC.Cavalier.Bond.RidingDog.Name", "Mount: Riding Dog" },
-            { "KMC.Cavalier.Bond.RidingDog.Description", "Your mount is a Medium riding dog. It can carry a Small rider such as a halfling." },
+            { "KMC.Cavalier.Bond.RidingDog.Description", "The cavalier gains a Medium riding dog as his mount. Halfling and gnome riders can ride it." },
             { "KMC.Cavalier.Bond.Continue.Name", "Mount: Your Current Companion" },
-            { "KMC.Cavalier.Bond.Continue.Description", "Your existing animal companion becomes your mount, and your cavalier levels advance it. Mounted Combat can seat a rider only on its horse (Medium riders, or halfling and gnome Small riders), on its riding dog (halfling and gnome Small riders) or on a supported mammoth (Medium riders, once it has grown larger than its rider): any other companion still advances, but you cannot ride it." },
+            { "KMC.Cavalier.Bond.Continue.Description", "The cavalier keeps his animal companion, and his cavalier levels advance it. He can ride it if it is a horse (Medium riders and halfling or gnome riders), a riding dog (halfling or gnome riders) or a mammoth that has grown larger than its rider (Medium riders). He cannot ride any other companion." },
             { "KMC.Cavalier.Bond.ContinueDog.Name", "Mount: Your Riding Dog" },
-            { "KMC.Cavalier.Bond.ContinueDog.Description", "Your existing riding dog becomes your mount, and your cavalier levels advance it." },
+            { "KMC.Cavalier.Bond.ContinueDog.Description", "The cavalier keeps his riding dog as his mount, and his cavalier levels advance it." },
             { "KMC.Cavalier.Bond.Progression.Name", "Mount Advancement" },
-            { "KMC.Cavalier.Bond.Progression.Description", "Each cavalier level advances your mount as one druid level would." },
-            { "KMC.Cavalier.PawCompanion", "No animal companion, or the riding dog" },
-            { "KMC.Cavalier.ExistingRidingDog", "Has the riding dog as animal companion" },
-            { "KMC.Cavalier.ExistingCompanion", "Has an animal companion that cavalier levels can advance" },
+            { "KMC.Cavalier.Bond.Progression.Description", "Each cavalier level counts as one druid level for the mount." },
+            { "KMC.Cavalier.PawCompanion", "No animal companion, or a riding dog" },
+            { "KMC.Cavalier.ExistingRidingDog", "Has a riding dog as an animal companion" },
+            { "KMC.Cavalier.ExistingCompanion", "Has an animal companion that also advances with cavalier levels (such as a druid's or ranger's)" },
             { "KMC.Cavalier.NoCompanion", "No animal companion" },
-            { "KMC.Cavalier.OrderCompanion", "No animal companion, or one cavalier levels can advance" }
+            { "KMC.Cavalier.OrderCompanion", "No animal companion, or one that also advances with cavalier levels (such as a druid's or ranger's)" }
         };
 
         internal static void Build(CavalierClassGraph graph, CavalierBondInputs bond, CavalierBlueprintHost host)
@@ -263,6 +263,8 @@ namespace KingmakerMountedCombat.Integration
         {
             var selection = host.Create<BlueprintFeatureSelection>(objectName);
             Initialize(selection, key, textKey, icon, host, shown: true);
+            // The character sheet lists the mount once: the class's own Mount feature.
+            selection.HideInCharacterSheetAndLevelUp = true;
             selection.IgnorePrerequisites = false;
             selection.Obligatory = true;
             selection.Mode = bond.StockSelection.Mode;

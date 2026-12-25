@@ -26,11 +26,11 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.MightyCharge.Name", "Mighty Charge" },
-            { "KMC.Cavalier.MightyCharge.Description", "At 11th level, when charging while mounted, the cavalier doubles the threat range of the first melee attack roll against the charge target. Effects that double a threat range do not stack. If that attack hits, he can also attempt a free trip or bull rush that does not provoke attacks of opportunity. Choose one with the Mighty Charge toggles, or leave both off to attempt neither." },
+            { "KMC.Cavalier.MightyCharge.Description", "At 11th level, when the cavalier charges while mounted, the threat range of his first melee attack against the target of the charge is doubled. This does not stack with other effects that double the threat range. If the attack hits, he can make a free trip or bull rush combat maneuver against the target. This does not provoke attacks of opportunity.\nThe Mighty Charge toggles select the maneuver. While both are off, he makes neither." },
             { "KMC.Cavalier.MightyCharge.Trip.Name", "Mighty Charge: Trip" },
-            { "KMC.Cavalier.MightyCharge.Trip.Description", "When the cavalier's mounted charge attack hits, he attempts a free trip against that target. Turning this on turns off Mighty Charge: Bull Rush." },
+            { "KMC.Cavalier.MightyCharge.Trip.Description", "When the first melee attack of the cavalier's mounted charge hits, he makes a free trip combat maneuver against the target. Turning this on turns off Mighty Charge: Bull Rush." },
             { "KMC.Cavalier.MightyCharge.BullRush.Name", "Mighty Charge: Bull Rush" },
-            { "KMC.Cavalier.MightyCharge.BullRush.Description", "When the cavalier's mounted charge attack hits, he attempts a free bull rush against that target. The cavalier and his mount do not move with it. Turning this on turns off Mighty Charge: Trip." },
+            { "KMC.Cavalier.MightyCharge.BullRush.Description", "When the first melee attack of the cavalier's mounted charge hits, he makes a free bull rush combat maneuver against the target. He and his mount do not move with the target. Turning this on turns off Mighty Charge: Trip." },
         };
 
         // Native abilities whose icons are borrowed: Charge, Trip and Bull Rush (no native class or class feature slot supplies one).

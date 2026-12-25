@@ -219,6 +219,8 @@ public static partial class CavalierChargeProbe
     {
         public UnitEntityData Rider, Mount, Target;
         public object Scope; public UnitAttack Command; public bool Live = true; public Action WhileLive;
+        // The mount strikes beside the rider: the push is kept until its blow has landed.
+        public bool MountStrikes; public Action Push;
         public readonly List<Blow> Blows = new List<Blow>();
         public Blow First { get { return Blows[0]; } }
         // Mount 0.9, rider and target 0.5 and a 5-foot weapon, with the target 1.3 m beyond the weapon's reach of the mount's centre: inside the mounted
@@ -237,7 +239,8 @@ public static partial class CavalierChargeProbe
             for (int i = 0; i < 2; i++) planned.Add(Blank(attacks.FieldType.GetGenericArguments()[0]));
             attacks.SetValue(Command, planned);
             chargeFeature = chargeFeature ?? Blank<Feature>();
-            Scope = Activator.CreateInstance(effects, F, null, new object[] { Command, Rider, Mount, Target, 7L, chargeFeature, (Func<bool>)(() => { if (WhileLive != null) WhileLive(); return Live; }) }, null);
+            Scope = Activator.CreateInstance(effects, F, null, new object[] { Command, Rider, Mount, Target, 7L, chargeFeature, (Func<bool>)(() => { if (WhileLive != null) WhileLive(); return Live; }),
+                (Func<Action, bool>)(push => { if (!MountStrikes) return false; Push = push; return true; }) }, null);
             var root = Blank<Buff>(); Set(root, "Owner", Rider.Descriptor); Set(root, "Active", true);
             effects.GetMethod("Capture", F).Invoke(Scope, new object[] { root });
             Set(Command, "Strike", Scope);
@@ -411,6 +414,20 @@ public static partial class CavalierChargeProbe
                 expect("reaches a target immune to another maneuver, or whose immunity is not active", 1, s => { Facts(s.Target).Add(Immunity(CombatManeuver.Disarm, true)); Facts(s.Target).Add(Immunity((CombatManeuver)Enum.Parse(typeof(CombatManeuver), kind), false)); });
             }
             Check(Run("Trip", AttackResult.Hit, s => cannotFall.Add(s.Target)).Count == 0 && Run("BullRush", AttackResult.Hit, s => cannotFall.Add(s.Target)).Count == 1, "C04A-2 a target that cannot be knocked prone is not tripped and can still be pushed");
+            // Alpha.2: while the mount strikes beside the rider, a bull rush waits for its blow. A trip moves nobody and does not wait.
+            foreach (var late in new[] { new { name = "comes once when the mount's blow has landed, the charge's own command over", count = 1, change = (Action<Strike>)(s => s.Live = false) },
+                new { name = "never comes on a target that fell to the mount's blow", count = 0, change = (Action<Strike>)(s => Harm(s.Target, 34)) },
+                new { name = "never comes on a target that is out of reach by then", count = 0, change = (Action<Strike>)(s => Set(s.Target, "m_Position", new UnityEngine.Vector3(Reach + 1.6f, 0f, 0f))) },
+                new { name = "never comes after the mount fell", count = 0, change = (Action<Strike>)(s => Harm(s.Mount, 25)) } })
+            {
+                Reset("BullRush"); var beside = new Strike { MountStrikes = true }; beside.Act(AttackResult.Hit, 19, true, false, false, null);
+                bool waits = maneuvers.Count == 0 && beside.Push != null; late.change(beside); if (beside.Push != null) beside.Push();
+                Check(waits && maneuvers.Count == late.count && maneuvers.All(m => m.Type == CombatManeuver.BullRush), "A2 a bull rush beside the mount's strike waits and " + late.name);
+            }
+            Reset("Trip"); var tripped = new Strike { MountStrikes = true }; tripped.Act(AttackResult.Hit, 19, true, false, false, null);
+            Check(maneuvers.Count == 1 && tripped.Push == null, "A2 a trip beside the mount's strike comes at once");
+            Reset("BullRush"); var missed = new Strike { MountStrikes = true }; missed.Act(AttackResult.Miss, 19, true, false, false, null);
+            Check(maneuvers.Count == 0 && missed.Push == null, "A2 a miss leaves no bull rush waiting");
             Reset("Trip"); var outer = new Strike(); int nested = 0;
             during = rule => { nested++; effects.GetMethod("Resolve", F).Invoke(outer.Scope, null); };
             outer.Act(AttackResult.Hit, 19, true, false, false, null);

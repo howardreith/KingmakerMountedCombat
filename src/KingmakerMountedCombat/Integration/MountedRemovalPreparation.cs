@@ -148,7 +148,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     facts.PartyInCombat = game.Player.IsInCombat;
                     facts.AnyPartyMemberInCombat = game.Player.Party.Any(u => u != null && u.IsInCombat);
-                    facts.ActiveMountedCommand = CombatOwners.Any(c => c.HasActiveCommand || c.HasChargeOwnership);
+                    facts.ActiveMountedCommand = CombatOwners.Any(c => c.HasActiveCommand || c.HasChargeOwnership || c.ChargeMountStrike != null);
                     facts.StockAttackIntent = CombatOwners.Any(c => c.HasStockAttackIntent);
                     facts.PairedActivation = CombatOwners.Any(c => !string.IsNullOrEmpty(c.PairedActivationIdentity));
                     facts.CombatRestorationPending = persistence.CombatRestorationPending;

@@ -172,8 +172,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot));
             cavalierEvidence["publishError"] = publishError;
             cavalierEvidence["classListPublished"] = new JArray(ClassIds(root.CharacterClasses));
+            cavalierEvidence["classesListed"] = CavalierPublicSteps.Listed(root.CharacterClasses);
             CavalierAssert(published && service.PrivatelyPublished, "the private publication succeeds: " + publishError);
-            CavalierAssert(root.CharacterClasses.SequenceEqual(cavalierBefore.Concat(new[] { cavalier })), "while published the native class list is exactly the original classes followed by the Cavalier");
+            CavalierAssert(CavalierPublicSteps.InPlace(root.CharacterClasses, cavalierBefore, cavalier), "while published the native class list is exactly the original classes, with the Cavalier in its place among them");
         }
 
         // What the menu itself does when New Game reaches character creation, without the pages before it: those write the player's difficulty.
@@ -213,7 +214,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 !doll.Clothes.Select(link => link.AssetId).SequenceEqual(gender == Gender.Male ? outfit.Male : outfit.Female)) return false;
             var parts = doll.CollectEntitiesLinks().Select(link => link.Load()).Where(part => part != null).Distinct().ToArray();
             var colored = doll.Clothes.Select(link => link.Load()).Where(part => part != null && part.PrimaryRamps.Count != 0).ToArray();
-            return figure.EquipmentEntities.Count == parts.Length && parts.All(figure.EquipmentEntities.Contains) && colored.Length != 0 &&
+            // A color beyond the garment's own list is silently not painted, and its index still reads as set.
+            var garment = doll.Clothes[outfit.Garment].Load();
+            return garment != null && garment.PrimaryRamps.Count > outfit.Primary && garment.SecondaryRamps.Count > outfit.Secondary &&
+                figure.EquipmentEntities.Count == parts.Length && parts.All(figure.EquipmentEntities.Contains) &&
                 colored.All(part => figure.GetPrimaryRampIndex(part) == outfit.Primary && figure.GetSecondaryRampIndex(part) == outfit.Secondary);
         }
 

@@ -292,8 +292,13 @@ public static partial class CavalierChassisProbe
         PublicTeamwork(n); var world = new HarmonyLib.Harmony("probe.public"); Type host = HostType, steps = K("KingmakerMountedCombat.Diagnostics.CavalierPublicSteps"), build = K("KingmakerMountedCombat.Diagnostics.Sprint8Build"), facts = K("KingmakerMountedCombat.Diagnostics.Sprint8Facts"), isolation = K("KingmakerMountedCombat.Integration.NativePersistenceIsolation");
         var ui = Blank<Kingmaker.UI.UIAccess>(); var window = New<CharacterBuildController>("Window"); ui.CharacterBuildController = window; ui.MainMenu = Blank<Kingmaker.MainMenu>(); object heldUi = Game.Instance.UI; Put(Game.Instance, "UI", ui); publicNow["window"] = window;
         var opened = new PublicWindow(); Kingmaker.PubSubSystem.EventBus.Subscribe(opened); Put(Game.Instance.Player, "ExperienceRatePercent", 100); Put(Game.Instance, "SaveManager", Blank<SaveManager>()); var listed = catalogRoot.Progression.CharacterClasses;
+        // A list in the game's own order, with names, a class before the Cavalier's place and a prestige class.
+        var first = New<BlueprintCharacterClass>("BardClass"); var prestige = New<BlueprintCharacterClass>("DuelistClass"); prestige.PrestigeClass = true;
+        Put(first, "m_AssetGuid", new string('b', 32)); Put(prestige, "m_AssetGuid", new string('d', 32)); foreach (var extra in new[] { first, prestige }) extra.ComponentsArray = new BlueprintComponent[0];
         try
         {
+            catalogRoot.Progression.CharacterClasses = new[] { first }.Concat(listed).Concat(new[] { prestige }).ToArray();
+            classNames = item => PublicNameOf(item).Replace("Class", "");
             publicAct = (name, args) => PublicActs(n, name, args);
             foreach (string method in new[] { "PublicCloseBuilder", "PublicQuietLevels", "CreateControlFacts", "PublicSettled", "PublicUnits", "PublicSelect", "PublicClick", "PublicCast", "PublicLent", "PublicWards", "PublicWardedNoAlly", "PublicMounted", "PublicWindowShown", "PublicBelongings", "PublicBarFilling", "ChallengeControlCounters", "CaptureControlOwners" }) PublicStandIn(world, host.GetMethod(method, F)); PublicStandIn(world, K("KingmakerMountedCombat.Integration.NativeMountedControlService").GetMethod("CandidateUnits", F));
             foreach (string method in new[] { "StartHire", "StartRespec", "CommitOwnLevel", "BringToField" }) PublicStandIn(world, build.GetMethod(method, F));
@@ -314,7 +319,7 @@ public static partial class CavalierChassisProbe
                 PublicSafety(n, service, graph);
             }
         }
-        finally { Kingmaker.PubSubSystem.EventBus.Unsubscribe(opened); world.UnpatchAll("probe.public"); Put(Game.Instance, "UI", heldUi); catalogRoot.Progression.CharacterClasses = listed; }
+        finally { classNames = null; Kingmaker.PubSubSystem.EventBus.Unsubscribe(opened); world.UnpatchAll("probe.public"); Put(Game.Instance, "UI", heldUi); catalogRoot.Progression.CharacterClasses = listed; }
         Check(reported.Count == 0, "no native or product fault was logged" + (reported.Count == 0 ? "" : ": " + reported[0]));
     }
 

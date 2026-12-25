@@ -10802,7 +10802,9 @@ try {
             $nativeControlSource.Contains('"KMC_MountCompanionAbility"') -and
             $nativeControlSource.Contains('"KMC_DismountAbility"') -and
             $nativeControlSource.Contains('saddleIcon);') -and
-            $nativeControlSource.Contains('horseIcon);')) `
+            $nativeControlSource.Contains('horseIcon);') -and
+            $nativeControlSource.Contains('library.BlueprintsByAssetId.TryGetValue(MountedChargeSafetyPolicy.ChargeBlueprintId, out var stockCharge);') -and
+            $nativeControlSource.Contains('CreateMountedChargeAbility(chargeIcon == null ? horseIcon : chargeIcon);')) `
             'Horse portrait/identity art and the original saddle-oriented Mount/Dismount art are not segregated on exact embedded KMC surfaces'
 
         Assert-Test ($horseScenarioSource.Contains('Game.Instance?.SelectedAbilityHandler') -and

@@ -58,7 +58,7 @@
     {"id": "home-tripmiss", "do": "move", "actor": "rider"},
     {"id": "rush-on", "do": "toggle", "actor": "rider", "ability": "MightyCharge.BullRushToggle", "on": true},
     {"id": "spawn-rush", "do": "spawn", "target": "steady", "as": "t-rush", "actor": "rider", "lane": 9},
-    {"id": "charge-rush", "do": "charge", "actor": "rider", "target": "t-rush", "follow": "the target is out of the mount's reach", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "maneuver", "die": "1d20", "values": [14]}]},
+    {"id": "charge-rush", "do": "charge", "actor": "rider", "target": "t-rush", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "maneuver", "die": "1d20", "values": [14]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
     {"id": "settle-rush", "do": "wait", "for": "seconds", "count": 2},
     {"id": "seen-rush", "do": "observe", "units": ["rider", "riderMount", "t-rush"]},
     {"id": "clear-rush", "do": "remove", "unit": "t-rush"},

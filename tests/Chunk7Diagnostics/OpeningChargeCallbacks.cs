@@ -271,7 +271,7 @@ class Controller
     bool LastChargeCompensationComplete, LastChargeCompensationCommandResident, LastChargeCompensationLeaseRestored, LastChargeCompensationActiveCommandCleared;
     public string LastFeedback; string LastChargeCompensation, LastChargeCompensationUnmet;
     object LastDrainedChargeOwnership;
-    MountedPairAttackCommand activeCommand, finishedCommandPendingSweep;
+    MountedPairAttackCommand activeCommand, finishedCommandPendingSweep, chargeMountStrike;
     public readonly List<string> Logs = new List<string>();
     void TryLog(Func<string> message) { Logs.Add(message()); }
     static string DescribeOpening(ChargeOwner owner) => "facts";
@@ -476,7 +476,9 @@ class Controller
         if (!before && !earlyEntry && !KeepOpeningCharge(false)) throw new Exception("Entry lost exact shell");
         Rider.IsInCombat = !before && !party && which != "mount" && which != "pause";
         Horse.IsInCombat = !before && !party && which != "rider" && which != "pause";
-        if (which == "pause") Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Pause;
+        // Real time holds a paid opener only while the game is paused. Initiative that has not come up holds nothing.
+        var initiativeOnly = which == "rider" || which == "mount" || which == "both";
+        if (!before && !party && !initiativeOnly) Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Pause;
         Protected("before delivery, shell present " + which);
         if (which == "successor" || which == "stop-before")
         {
@@ -497,6 +499,7 @@ class Controller
         bool valid = before || party || which == "rider" || which == "mount" || which == "both" || which == "pause" ||
             which == "just-in-time" || following;
         bool waited = pending && iterator.Current == null && service.Attempts == 0 && activeCommand == null;
+        Check(waited == !(before || party || initiativeOnly), "only a pause holds a real-time opener " + which + " waited=" + waited);
         var follower = new OrdinaryFollowUp { Target = enemy };
         if (which == "started")
         {
@@ -516,9 +519,11 @@ class Controller
         {
             if (!KeepOpeningCharge(false)) throw new Exception("Entry lost resident follow-up");
             Horse.IsInCombat = true;
-            Check(!AllowChargeExecution(activeCommand) && !activeCommand.IsStarted && service.Delivered == 1,
-                "pre-entry child cannot start a forced path while the mount waits");
-            Horse.CombatState.CanActInCombat = true;
+            Check(AllowChargeExecution(activeCommand) && !Horse.CombatState.CanActInCombat && service.Delivered == 1,
+                "the queued charge starts although the mount's initiative has not come up");
+            Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Pause;
+            Check(!AllowChargeExecution(activeCommand) && HasChargeOwnership && !chargeOwner.Ownership.CleanupRequested, "a pause holds the queued charge and keeps it");
+            Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Default;
             if (which == "too-close") distance = 3f;
             Check(AllowChargeExecution(activeCommand) == (which != "too-close") && service.Delivered == 1,
                 "rechecked child distance " + distance);
@@ -527,11 +532,6 @@ class Controller
         {
             UpdateChargeCleanup();
             Protected("after wait " + which);
-            if (which == "both")
-            {
-                Rider.CombatState.CanActInCombat = true;
-                Check(iterator.MoveNext() && iterator.Current == null && service.Attempts == 0, "still waiting on mount");
-            }
             if (which == "pause")
                 Check(iterator.MoveNext() && iterator.Current == null && service.Attempts == 0, "paused simulation does not advance deadline");
             if (following)
@@ -551,7 +551,7 @@ class Controller
             if (which == "interrupt") shell.Interrupt(false);
             if (which == "route") routeClear = false;
             if (which == "incapable") Horse.IsConscious = false;
-            Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Default;
+            if (which != "partial-reversal") Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Default;
             if (which == "just-in-time") Game.Instance.GameTime = TimeSpan.FromMilliseconds(11999);
             if (which == "deadline") Game.Instance.GameTime = TimeSpan.FromSeconds(12);
             if (which == "reversal") Game.Instance.GameTime = TimeSpan.FromSeconds(-1);
@@ -561,12 +561,13 @@ class Controller
                 Check(iterator.MoveNext() && iterator.Current == null && service.Attempts == 0,
                     "still waiting at 9 s");
                 Game.Instance.GameTime = TimeSpan.FromSeconds(2);
+                Game.Instance.CurrentMode = Kingmaker.GameModes.GameModeType.Default;
             }
             if (which == "timeout") Game.Instance.GameTime = TimeSpan.FromSeconds(13);
             else Rider.CombatState.CanActInCombat = Horse.CombatState.CanActInCombat = true;
             pending = iterator.MoveNext();
         }
-        Check((before || party || waited) && (valid ? pending && iterator.Current != null && service.Delivered == 1 :
+        Check((before || party || initiativeOnly || waited) && (valid ? pending && iterator.Current != null && service.Delivered == 1 :
             !pending && service.Delivered == 0) && !iterator.MoveNext() && service.Attempts <= 1 && shell.IsActed,
             "paid " + which + " waited=" + waited + " attempts=" + service.Attempts + " delivered=" + service.Delivered);
         var said = which == "timeout" || which == "deadline" || which == "reversal" || which == "partial-reversal" ? MountedChargeOpening.NotReadyInTime :

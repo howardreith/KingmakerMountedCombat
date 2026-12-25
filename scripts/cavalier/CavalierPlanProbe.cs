@@ -260,9 +260,12 @@ public static class CavalierPlanProbe
     public static bool Withdraw(ref bool __result) { withdrawals++; classList.CharacterClasses = classList.CharacterClasses.Where(c => !ReferenceEquals(c, published)).ToArray(); __result = true; return false; }
     static AutolevelupState prefers; public static bool Preferred(ref AutolevelupState __result) { __result = prefers; return false; } public static bool Prefer(AutolevelupState value) { prefers = value; return false; }
     static System.IO.FileStream authority; public static bool Authorize(ref System.IO.FileStream __result) { __result = authority; return false; }
+    // The two classes of this part, by name: the one offered here stands after the native one.
+    public static bool ClassName(Kingmaker.Blueprints.Classes.BlueprintCharacterClass __instance, ref string __result) { __result = ReferenceEquals(__instance, published) ? "Cavalier" : "Barbarian"; return false; }
     static void Publication(Harmony12.HarmonyInstance harmony, Game game)
     {
         Type type = K("Diagnostics.RuntimeAutomationHost"), service = K("Integration.CavalierClassService"), build = K("Diagnostics.Sprint8Build"); Action<MethodInfo, string> stub = (method, with) => harmony.Patch(method, new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod(with, F)), null, null);
+        stub(typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass).GetMethod("get_Name", F), "ClassName");
         stub(service.GetMethods(F).Single(m => m.Name == "PublishPrivately" && m.GetParameters().Length == 2), "Publish"); stub(type.GetMethod("WithdrawCreatePublication", F), "Withdraw"); stub(type.GetMethod("OpenGuardedAuthorization", F), "Authorize");
         classList = Blank<Kingmaker.Blueprints.Root.ProgressionRoot>(); published = Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>(); var native = Blank<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>(); classList.CharacterClasses = new[] { native }; Set(blueprintRoot, "Progression", classList);
         FieldInfo level = typeof(Kingmaker.UI.SettingsUI.SettingsRoot.SettingsListScreen).GetField("AutoLevelup", F); object auto = Blank(level.FieldType); level.SetValue(Kingmaker.UI.SettingsUI.SettingsRoot.Instance, auto); PropertyInfo value = level.FieldType.GetProperty("CurrentValue", F); stub(value.GetGetMethod(), "Preferred"); stub(value.GetSetMethod(), "Prefer"); prefers = (AutolevelupState)2;

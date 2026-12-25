@@ -9,6 +9,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 # An order without its abilities is reported as INCOMPLETE, apart from failures, and the gate then exits with 3: it never passes without all six.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# The table of old and new texts is written from the source and must match it.
+& (Join-Path $PSScriptRoot 'New-CavalierTextTable.ps1') -Check
 . (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 # The identities of main at the start of Sprint 04: a save or another mod can name any of them.

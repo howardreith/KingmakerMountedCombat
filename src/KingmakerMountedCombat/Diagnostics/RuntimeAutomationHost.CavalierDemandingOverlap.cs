@@ -146,7 +146,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 if (!service.PublishPrivately(out var error, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot)) ||
-                    !classes.CharacterClasses.SequenceEqual(original.Concat(new[] { graph.Class })))
+                    !CavalierPublicSteps.InPlace(classes.CharacterClasses, original, graph.Class))
                     throw new InvalidOperationException("Guarded second-hire publication failed: " + error);
                 overlap["publishedExact"] = true;
                 SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;

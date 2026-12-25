@@ -11,7 +11,7 @@ $script:KmcPlanShapes = [ordered]@{
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
-    charge = @('actor','target'),@('refuse','follow'); move = @('actor'),@('lane','step'); mode = @('turnBased'),@(); end = @('actor'),@()
+    charge = @('actor','target'),@('refuse','follow','opening'); move = @('actor'),@('lane','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability'); save = @(),@()
@@ -176,6 +176,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'mount' { $ridden[[string]$step.actor] = $true }
             'dismount' { $ridden[[string]$step.actor] = $false; if ($held) { Fail "$where leaves the held order of $held." } }
             'charge' {
+                $opening = Get-KmcPlanField $step 'opening'
+                if ($null -ne $opening -and ($opening -cnotin @('running','paused') -or $turns -or (Get-KmcPlanField $step 'refuse') -or $live.Count -ne 1)) { Fail "$where cannot open a fight in real time." }
                 # What the mount does after a delivered mounted charge: its one attack, or the product's own reason for none.
                 $follow = Get-KmcPlanField $step 'follow'; $owes = $ridden[[string]$step.actor] -and -not (Get-KmcPlanField $step 'refuse')
                 if ($owes -ne ($null -ne $follow)) { Fail "$where must say what the mount does after a mounted charge, and only then." }
@@ -414,7 +416,11 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     if ($a.charge -or $a.to -cne $Want.target -or $a.order -ne $order -or $order -eq $Row.result.order) { throw "The mount's attack after $step is not its own ordinary one." }
     $commands = @($Run.events | Where-Object { $_.k -ceq 'command' }); $ended = @($commands | Where-Object { $_.command -eq $Row.result.order -and $_.phase -ceq 'end' })
     $phases = @{}; foreach ($phase in 'start','act','end') { $phases[$phase] = @($commands | Where-Object { $_.command -eq $order -and $_.phase -ceq $phase }); if ($phases[$phase].Count -ne 1) { throw "The mount's attack after $step has no single $phase." } }
-    if ($ended.Count -ne 1 -or $phases.start[0].n -le $ended[0].n) { throw "The mount's attack began before the charge of $step had ended." }
+    # Beside the rider: after the rider's strike began and before it ended. Otherwise only after the charge.
+    if ((Get-KmcPlanField $seen 'together') -eq $true) {
+        $began = @($commands | Where-Object { $_.command -eq $Row.result.order -and $_.phase -ceq 'start' })
+        if ($ended.Count -ne 1 -or $began.Count -ne 1 -or $phases.start[0].n -le $began[0].n -or $phases.start[0].n -ge $ended[0].n) { throw "The mount did not strike beside the rider in $step." }
+    } elseif ($ended.Count -ne 1 -or $phases.start[0].n -le $ended[0].n) { throw "The mount's attack began before the charge of $step had ended." }
     if ($phases.end[0].result -cne 'Success') { throw "The mount's attack after $step ended as $($phases.end[0].result)." }
     $paid = Get-KmcPlanField $phases.act[0] 'paid'; if ($null -eq $paid -or [double]@($paid)[0] -le 0) { throw "The mount's attack after $step cost no standard action." }
     $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })

@@ -72,8 +72,12 @@ foreach ($s in @('PUB','COLD','PRE','REM')) {
     Refuse $s 'public offer' 'a private publication' { param($p) $p.route = 'Private' }
     Refuse $s 'privateAuthorization' 'a private authorization in use' { param($p) $p.privateAuthorization = $true }
     Refuse $s 'switchOn' 'a build with the switch off' { param($p) $p.switchOn = $false }
-    Refuse $s 'class last' 'the class first in the list' { param($p) $p.classesOffered = @($p.classesOffered[-1]) + @($p.classesOffered[0..($p.classesOffered.Count - 2)]) }
-    Refuse $s 'class last' 'the class twice' { param($p) $p.classesOffered = @($p.classesOffered) + $cavalier }
+    Refuse $s 'class in it once' 'the class twice' { param($p) $p.classesOffered = @($p.classesOffered) + $cavalier }
+    Refuse $s 'by name and kind' 'a class without its name' { param($p) $p.classesListed[0].name = '' }
+    # The class after the last base class (as the first alpha had it), before the class it follows, and among the prestige classes.
+    foreach ($to in @(4, 0, 3)) { Refuse $s 'in its place by name' ("the class at place $to") { param($p)
+        foreach ($list in @('classesOffered','classesListed')) { $own = @($p.$list | Where-Object { $_ -ceq $cavalier -or $_.id -ceq $cavalier }); $rest = @($p.$list | Where-Object { $_ -cne $cavalier -and $_.id -cne $cavalier })
+            $p.$list = @($rest | Select-Object -First $to) + $own + @($rest | Select-Object -Skip $to) } }.GetNewClosure() }
     Refuse $s 'without the class' 'the class there before the offer' { param($p) $p.classesBefore = @($p.classesBefore) + $cavalier }
     Refuse $s 'not restored' 'the class left behind' { param($p) $p.classesAfter = @($p.classesOffered) }
     Refuse $s 'not restored' 'a foreign class lost' { param($p) $p.classesAfter = @($p.classesAfter[0]) }
@@ -467,6 +471,27 @@ Accept 'REM' 'automatic filling off' 'a bar that takes nothing by itself' { para
 Accept 'REM' '' 'an allied stranger of the map within the ward' { param($p) $p.removal.wards = @($p.removal.wards) + 'townsman:CavalierPawWardWillBuff'; $p.removal.worldWithWard.units = @($p.removal.worldWithWard.units) + 'townsman'; $p.removal.worldWithWard.held = @($p.removal.worldWithWard.held) + [pscustomobject]@{ id = 'townsman'; has = @('buff:' + $KmcPublicIds['Order.Paw.Ward.Will.Buff']) } }
 Accept 'REM' '' 'bars read in another order, with an ability placed during the save' { param($p) $later = @($p.removal.memoryAfter); [Array]::Reverse($later); $later[0][1][0] = @($later[0][1][0]) + ('9' * 32); $p.removal.memoryAfter = $later }
 Accept 'PUB' '' 'an unproved window that is still open with the level of the human in it' { param($p, $g) $stuck = $script:stuck; foreach ($name in @('problem','stillOpen')) { $p.classRows | Add-Member $name $stuck.$name -Force }; $g.currentGameMode = 'FullScreenUi' }
+# The favored class beside the mod that has them (the offline world has none): the record of a run with it, then altered.
+$favored = {
+    param($p) $p.mods = @($p.mods) + 'ZFavoredClass'; $state = Copy-Record $p.paw.switch[2]; $during = Copy-Record $state; $during.ofMod = @($during.ofMod) + 'CavalierFavoredClassProgression:1' + 'CavalierFavoredClassSelection:1'
+    $names = @(@('1','Favored Class - Alchemist'),@('own','Favored Class - Cavalier'),@('2','Favored Class - Fighter')); $listed = @($names | ForEach-Object { [pscustomobject]@{ id = $(if ($_[0] -ceq 'own') { $KmcPublicFavored.entry } else { $_[0] * 32 }); name = $_[1]; prestige = $false } })
+    $p | Add-Member favoredLists @(@('list','halfElf','eclectic') | ForEach-Object { [pscustomobject]@{ id = $KmcPublicFavored[$_]; name = $_; listed = @(Copy-Record $listed) } }) -Force
+    $p.paw | Add-Member favored ([pscustomobject]@{ former = 'FavoredClassAlchemistClassProgression'; before = $state; after = (Copy-Record $state); during = $during; offered = @([pscustomobject]@{ feature = $KmcPublicFavored.hitPoint; name = 'hp' },[pscustomobject]@{ feature = $KmcPublicFavored.partialRank; name = 'half' }); hitPoints = 11; reward = $KmcPublicFavored.hitPoint; rank = 1; hitPointsAfter = 12 }) -Force
+}
+Accept 'PUB' '' 'the Cavalier taken as a favored class and given back' $favored
+foreach ($row in @(@('without the mod','an entry without the mod that has the lists',{ param($p) $p.mods = @($p.mods | Where-Object { $_ -cne 'ZFavoredClass' }) }),
+        @('not recorded: list','no list',{ param($p) $p.favoredLists = @() }),
+        @('not recorded: halfElf','no second list of the half-elf',{ param($p) $p.favoredLists = @($p.favoredLists[0],$p.favoredLists[2]) }),
+        @('not recorded: eclectic','no list of the eclectic trait',{ param($p) $p.favoredLists = @($p.favoredLists[0],$p.favoredLists[1]) }),
+        @('list halfElf .* not the native one with the class in it once','the second list of the half-elf with the fighter and without the Cavalier',{ param($p) $l = $p.favoredLists[1]; $l.listed = @($l.listed[0],$l.listed[2]) }),
+        @('list eclectic .* not the native one with the class in it once','another list with the Cavalier twice',{ param($p) $l = $p.favoredLists[2]; $l.listed = @($l.listed[0],$l.listed[1],$l.listed[1],$l.listed[2]) }),
+        @('in its place by name','the entry at the end of the list',{ param($p) $l = $p.favoredLists[0]; $l.listed = @($l.listed[0],$l.listed[2],$l.listed[1]) }),
+        @('exactly the general rewards','a racial reward offered',{ param($p) $p.paw.favored.offered = @($p.paw.favored.offered) + [pscustomobject]@{ feature = '9' * 32; name = 'speed' } }),
+        @('did not arrive','no hit point',{ param($p) $p.paw.favored.hitPointsAfter = 11 }),
+        @('something else of the mod','the order gone with it',{ param($p) $p.paw.favored.during.ofMod = @($p.paw.favored.during.ofMod | Where-Object { $_ -cne 'CavalierOrderPawProgression:1' }) }),
+        @('does not end where it began','the reward kept',{ param($p) $p.paw.favored.after = Copy-Record $p.paw.favored.during }))) {
+    $change = $row[2]; Refuse 'PUB' $row[0] $row[1] { param($p) & $favored $p; & $change $p }.GetNewClosure()
+}
 Accept 'PUB' '' 'an unproved window that closed' { param($p) $p.classRows | Add-Member problem 'window rows: x' -Force }
 Accept 'PUB' '' 'creation remains qualified when the stock row was missing' { param($p) $p.classRows.PSObject.Properties.Remove('stock') }
 # Every alignment and every save, put in everywhere the choice shows.

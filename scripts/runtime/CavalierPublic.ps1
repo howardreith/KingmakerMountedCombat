@@ -266,20 +266,56 @@ function Test-KmcPublicList($Value, [string[]]$Expected) { return $Value -is [ar
 function Read-KmcPublicFlag($Record, [string]$Path, [bool]$Expected) { $value = Read-KmcPublic $Record $Path; Assert-KmcPublic ($value -is [bool] -and $value -eq $Expected) ($Path + ' is not ' + $Expected) }
 function Read-KmcPublicNumber($Record, [string]$Path, [long]$Expected) { $value = Read-KmcPublic $Record $Path; Assert-KmcPublic ((Test-KmcManifestJsonInteger $value) -and [long]$value -eq $Expected) ($Path + ' is not ' + $Expected) }
 
+# The game shows its class list as it stands: the base classes by name, then the prestige classes. The class stands in its place among the base
+# classes, and every other entry is where it was. A problem in words, or nothing.
+function Get-KmcCavalierPlaceProblem($Before, $Offered, $Listed, [string]$own = 'a6e90935699aeabbd4a3f3b15fe9f5f0') {
+    $before = @($Before); $offered = @($Offered); $rows = @($Listed); $others = @($offered | Where-Object { $_ -cne $own })
+    if ($offered.Count -ne $before.Count + 1 -or ($others -join '|') -cne ($before -join '|')) { return 'the offered list is not the native one with the class in it once' }
+    if ((@($rows | ForEach-Object { [string]$_.id }) -join '|') -cne ($offered -join '|') -or @($rows | Where-Object { $_.name -isnot [string] -or $_.name -ceq '' -or $_.prestige -isnot [bool] }).Count) { return 'the listed classes are not the offered ones by name and kind' }
+    $at = [Array]::IndexOf($offered, $own); $name = $rows[$at].name
+    if ($rows[$at].prestige) { return 'the class is listed as a prestige class' }
+    $first = @($rows | Select-Object -First $at); $rest = @($rows | Select-Object -Skip ($at + 1))
+    if (@($first | Where-Object { $_.prestige -or [string]::Compare($_.name, $name, [StringComparison]::CurrentCulture) -gt 0 }).Count -or
+        @($rest | Where-Object { -not $_.prestige -and [string]::Compare($_.name, $name, [StringComparison]::CurrentCulture) -lt 0 }).Count) { return 'the class is not in its place by name among the base classes' }
+    return ''
+}
+
 function Assert-KmcPublicOffer($Public) {
     Assert-KmcPublic ((Read-KmcPublic $Public 'route') -ceq 'Offer') 'the class did not come by the public offer'
     Read-KmcPublicFlag $Public 'switchOn' $true
     Read-KmcPublicFlag $Public 'privateAuthorization' $false
     $before = Read-KmcPublic $Public 'classesBefore'; $offered = Read-KmcPublic $Public 'classesOffered'; $after = Read-KmcPublic $Public 'classesAfter'
     Assert-KmcPublic ($before -is [array] -and @($before).Count -ge 2 -and @($before | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[0-9a-f]{32}$' }).Count -eq 0 -and @($before) -cnotcontains $KmcPublicCavalier) 'the native class list before the offer is not a list without the class'
-    Assert-KmcPublic (Test-KmcPublicList $offered (@($before) + $KmcPublicCavalier)) 'the offered list is not the native one with the class last'
+    $listed = Read-KmcPublic $Public 'classesListed'; $place = if ($offered -is [array] -and $listed -is [array]) { Get-KmcCavalierPlaceProblem $before $offered $listed } else { 'the offered classes are not lists' }
+    Assert-KmcPublic ($place -ceq '') $place
     Assert-KmcPublic (Test-KmcPublicList $after @($before)) 'the native class list is not restored'
+}
+
+# The favored class. Beside the mod that has them, every list of it that offers the fighter (the run records them all: everybody's own, the
+# half-elf's second and the eclectic trait's among them) offers the Cavalier in its place by name; a new Cavalier can take it, is
+# offered the general rewards and gains the one he takes, and going back leaves no trace. Without that mod: nothing.
+# The three ids are those of its version 1.3.1, the one installed here; a version without one of these lists needs this reader changed.
+$KmcPublicFavored = @{ list = '27947ef789544982a437200c3189c59a'; halfElf = 'e6a72a23e75545bc9a57a6b94ffc8b69'; eclectic = 'a331e9bb4906406da1888b4d4e6a2254'; entry = '4fc48e144cf79bfdec28bf48203bf084'; hitPoint = 'c16eded5cc1948faab43177135fc7845'; partialRank = 'e2aa9c64c4a20ac03e39e52e2c4897d3' }
+function Assert-KmcPublicFavored($Public, [bool]$Beside) {
+    $lists = Read-KmcPublic $Public 'favoredLists'; $row = Read-KmcPublic $Public 'paw.favored'
+    if (-not $Beside) { Assert-KmcPublic ($null -eq $lists -and $null -eq $row) 'a favored class entry without the mod that has them'; return }
+    foreach ($name in @('list','halfElf','eclectic')) { Assert-KmcPublic ($lists -is [array] -and @($lists | Where-Object { $_.id -ceq $KmcPublicFavored[$name] }).Count -eq 1) ('a list of favored classes was not recorded: ' + $name) }
+    foreach ($list in @($lists)) {
+        $ids = @($list.listed | ForEach-Object { [string]$_.id }); $place = Get-KmcCavalierPlaceProblem @($ids | Where-Object { $_ -cne $KmcPublicFavored.entry }) $ids $list.listed $KmcPublicFavored.entry
+        Assert-KmcPublic ($place -ceq '') ('the list ' + $list.name + ' of favored classes: ' + $place)
+    }
+    # The whole skill rank follows two halves, so a first level is offered the hit point and the half.
+    Assert-KmcPublic ((@($row.offered | ForEach-Object { [string]$_.feature } | Sort-Object) -join '|') -ceq ($KmcPublicFavored.hitPoint + '|' + $KmcPublicFavored.partialRank)) 'a favored Cavalier is not offered exactly the general rewards'
+    Assert-KmcPublic ($row.reward -ceq $KmcPublicFavored.hitPoint -and (Test-KmcManifestJsonInteger $row.rank) -and [long]$row.rank -eq 1 -and (Test-KmcManifestJsonInteger $row.hitPoints) -and (Test-KmcManifestJsonInteger $row.hitPointsAfter) -and [long]$row.hitPointsAfter -eq [long]$row.hitPoints + 1) 'the bonus hit point of a favored Cavalier did not arrive'
+    $added = @(@($row.during.ofMod) | Where-Object { @($row.before.ofMod) -cnotcontains $_ })
+    Assert-KmcPublic (($added -join '|') -ceq 'CavalierFavoredClassProgression:1|CavalierFavoredClassSelection:1' -and @($row.during.ofMod).Count -eq @($row.before.ofMod).Count + 2) 'the favored class changed something else of the mod'
+    Assert-KmcPublic (Test-KmcPublicSame $row.before $row.after) 'the favored class changed and changed back does not end where it began'
 }
 
 # What the charter gives a Cavalier of these two orders at levels 1 and 2, each thing once: the class and its choices, and nothing else of the
 # mod. The choices of By My Honor are the player's own and come from the builder's record.
 function Get-KmcPublicFeatures([string]$Order, [bool]$Gendarme, [int]$Level, [string[]]$Honor = @()) {
-    $names = @('CavalierChallengeFeature','CavalierMountProgression','CavalierOrderSelection','CavalierProficiencies','CavalierProgression',"CavalierOrder$($Order)Progression","Cavalier$($Order)ChallengeFeature")
+    $names = @('CavalierChallengeFeature','CavalierMountFeature','CavalierMountProgression','CavalierOrderSelection','CavalierProficiencies','CavalierProgression',"CavalierOrder$($Order)Progression","Cavalier$($Order)ChallengeFeature")
     $names += if ($Order -ceq 'Paw') { @('CavalierPawMountSelection','CavalierMountRidingDog') } else { @('CavalierMountSelection','CavalierMountHorse') }
     $names += if ($Gendarme) { @('CavalierCombatFeatSelection') } else { @('CavalierTacticianFeature','CavalierTacticianSelection') }
     if ($Level -ge 2) { $names += if ($Order -ceq 'Paw') { @('CavalierPawWardFeature') } else { @('CavalierByMyHonorFeature','CavalierHonorAlignmentSelection','CavalierHonorSaveSelection') + $Honor } }
@@ -367,7 +403,7 @@ $KmcPublicHonor = [ordered]@{ CavalierHonorLawfulGood = '8f2dd3b21869b8876685eb7
 $KmcPublicHonorSave = [ordered]@{ CavalierHonorFortitude = 'a4591ccb2c194181ed982a7f776d4f73'; CavalierHonorReflex = '2fd555bd47aa5717a77208f8482167d4'; CavalierHonorWill = '697fb24ca65502ce3f53a70916019f13' }
 
 # The other identities the readers judge by (Domain/CavalierBlueprintIds.cs and the companion service); the gate compares all of them with the product.
-$KmcPublicIds = @{ 'Class' = 'a6e90935699aeabbd4a3f3b15fe9f5f0'; 'Archetype.Gendarme' = '25d03c8015ffc2c5485ec5a7251a176b'; 'Progression' = '61b188a84459c0b2da215abe64d116bf'; 'Proficiencies' = 'd5c8e0ca898382ba8f1015019d2bec25'; 'OrderSelection' = 'e693019104b2ceeed95524e6c57757be'
+$KmcPublicIds = @{ 'Class' = 'a6e90935699aeabbd4a3f3b15fe9f5f0'; 'Archetype.Gendarme' = '25d03c8015ffc2c5485ec5a7251a176b'; 'Progression' = '61b188a84459c0b2da215abe64d116bf'; 'Proficiencies' = 'd5c8e0ca898382ba8f1015019d2bec25'; 'OrderSelection' = 'e693019104b2ceeed95524e6c57757be'; 'Bond.Feature' = 'e7ba6ce3eee7d3f2d65060db323101ed'; 'FavoredClass.Progression' = '4fc48e144cf79bfdec28bf48203bf084'
     'Challenge.Feature' = '9fbfdc4497a6bfc289c20381bf90dd31'; 'Challenge.Ability' = 'baafaf605cf7ae6d09d4f054690406c5'; 'Challenge.Resource' = '41793a4d36279bbceeca0b2d0a3eaa6f'
     'Tactician.Feature' = '7f5fd6c77bd7ac53d3446e43acb9f243'; 'Tactician.Selection' = '0067e86b72d5971a30deeedbd6229b4e'; 'Tactician.Ability' = 'f7b00160924a01a3b4abe63e91a3b2d4'; 'Tactician.Resource' = '6fcc16a6de4db5a16f804dfad3dcc7d8'
     'Gendarme.CombatSelection' = 'af40636dca86e435b03900a3c4d4b67c'; 'Bond.Selection' = 'ae01aac3ed65d90e7acc46b66356e0cd'; 'Bond.PawSelection' = '89cf56b0a158b32424dbc8fcf6f23a66'; 'Bond.Progression' = 'a1762daa510ac89e28120399e864437e'; 'Bond.Horse' = 'b9cfcda10883b8e6a33f85f7ba829127'; 'Bond.RidingDog' = 'ddc68d9a8dd9645929f41037a8efdb9d'
@@ -535,6 +571,7 @@ function Assert-KmcPublicCreated($Request, $Holder) {
     $base = [string]$Request.scenario -ceq 'cavalier-public-base'; $mods = @(Read-KmcPublicRows $public 'mods')
     if ($base) { Assert-KmcPublic (Test-KmcPublicList (Read-KmcPublic $public 'mods') @('KingmakerMountedCombat')) ('another mod was active: ' + ($mods -join ', ')) }
     else { foreach ($mod in @('CallOfTheWild','KingmakerGunslinger','KingmakerMountedCombat','ProperFlanking2')) { Assert-KmcPublic ($mods -ccontains $mod) ($mod + ' was not active') } }
+    Assert-KmcPublicFavored $public ($mods -ccontains 'ZFavoredClass')
     Assert-KmcPublicLadder (Read-KmcPublic $public 'sword.ladder') $false
     Assert-KmcPublicLadder (Read-KmcPublic $public 'paw.ladder') $true
     Assert-KmcPublicPair (Read-KmcPublic $public 'sword.created') 'Sword' 1 'the human'
@@ -718,9 +755,9 @@ function Assert-KmcPublicRemoval($Request, $Public, $Five, $Teamwork, $Feat) {
 # The identities of the mod that a Cavalier of the two holds, as the charter gives them: the human Sword of level 1 and the halfling Gendarme of the
 # Paw of level 2.
 $KmcPublicHeld = @{
-    Sword = @{ fact = @('Progression','Proficiencies','OrderSelection','Challenge.Feature','Tactician.Feature','Tactician.Selection','Order.Sword','Order.Sword.Challenge','Bond.Selection','Bond.Progression','Bond.Horse')
+    Sword = @{ fact = @('Progression','Proficiencies','OrderSelection','Bond.Feature','Challenge.Feature','Tactician.Feature','Tactician.Selection','Order.Sword','Order.Sword.Challenge','Bond.Selection','Bond.Progression','Bond.Horse')
         ability = @('Challenge.Ability','Tactician.Ability'); pool = @('Challenge.Resource','Tactician.Resource') }
-    Paw = @{ fact = @('Progression','Proficiencies','OrderSelection','Challenge.Feature','Gendarme.CombatSelection','Order.Paw','Order.Paw.Challenge','Order.Paw.Ability2','Bond.PawSelection','Bond.Progression','Bond.RidingDog')
+    Paw = @{ fact = @('Progression','Proficiencies','OrderSelection','Bond.Feature','Challenge.Feature','Gendarme.CombatSelection','Order.Paw','Order.Paw.Challenge','Order.Paw.Ability2','Bond.PawSelection','Bond.Progression','Bond.RidingDog')
         ability = @('Challenge.Ability','Order.Paw.Ward.Ability'); pool = @('Challenge.Resource','Order.Paw.Ward.Fortitude.Resource','Order.Paw.Ward.Reflex.Resource','Order.Paw.Ward.Will.Resource') }
 }
 function Get-KmcPublicFive($Public, [string]$Path) {
@@ -827,7 +864,7 @@ function Assert-KmcPublicMemory($Before, $After) {
 # The identities the mod registers: the start without the mod looks for each of them. The candidate's own list is pinned here by its digest, in the
 # commit the candidate is built from; Test-CavalierPublic.ps1 compares the pin with the compiled product. The removal run, the observer's request
 # and the set the observer really used all have to be this list.
-$KmcPublicRegistry = 'b0b3e5e5bd6f23a092a788faf60e83f4cfc844c55eb75487655d60876c9607fb'
+$KmcPublicRegistry = 'cc7d3ea0277090a362767fde1b518a0a53b8c3884a275e2553f7a0a2328c2366'
 function Get-KmcPublicRegistry($Ids) {
     $sorted = [string[]]@($Ids); [Array]::Sort($sorted, [StringComparer]::Ordinal); $sha = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes(($sorted -join "`n")))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }

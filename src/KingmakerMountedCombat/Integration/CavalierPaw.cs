@@ -56,24 +56,24 @@ namespace KingmakerMountedCombat.Integration
             var text = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 { "KMC.Cavalier.Paw.Challenge.Name", "Challenge: Order of the Paw" },
-                { "KMC.Cavalier.Paw.Challenge.Description", "While the cavalier is riding his riding dog and the dog threatens the target of his challenge, the dog receives a +1 dodge bonus to Armor Class. This bonus increases by 1 for every four cavalier levels he possesses." },
+                { "KMC.Cavalier.Paw.Challenge.Description", "While the cavalier rides his riding dog and the dog threatens the target of his challenge, the dog gains a +1 dodge bonus to Armor Class. This bonus increases by 1 at 4th level and every four levels thereafter." },
                 { "KMC.Cavalier.Paw.Ward.Name", "Danger Ward" },
-                { "KMC.Cavalier.Paw.Ward.Description", "At 2nd level, the cavalier can warn his allies of danger as a standard action. He selects Fortitude, Reflex or Will; each can be selected once per day. For 1 minute, he and each ally who was within 30 feet can reroll the first failed saving throw of that type as an immediate action, with a +4 competence bonus on the reroll. The result of the reroll counts, even if it is worse. A saving throw that was already rerolled cannot be rerolled again. Characters you control use the ward only while their Danger Ward Reaction is turned on; other allies always use it." },
+                { "KMC.Cavalier.Paw.Ward.Description", "At 2nd level, as a standard action, the cavalier can warn himself and all allies within 30 feet of danger. He selects Fortitude, Reflex or Will. He can select each saving throw once per day. For 1 minute, each of them can reroll the first failed saving throw of that type as an immediate action, with a +4 competence bonus. The result of the reroll counts, even if it is worse. A saving throw that was already rerolled cannot be rerolled again.\nCharacters you control use the reroll only while their Danger Ward Reaction, which is off at first, is on. Other allies always use it." },
                 { "KMC.Cavalier.Paw.Ward.Duration", "1 minute" },
                 { "KMC.Cavalier.Paw.Ward.SavingThrow", "None" },
                 { "KMC.Cavalier.Paw.Ward.Passed", "{0} uses Danger Ward and rerolls the failed saving throw: {1} against DC {2}. The saving throw succeeds." },
                 { "KMC.Cavalier.Paw.Ward.Failed", "{0} uses Danger Ward and rerolls the failed saving throw: {1} against DC {2}. The saving throw still fails." },
                 { "KMC.Cavalier.Paw.Reaction.Name", "Danger Ward Reaction" },
-                { "KMC.Cavalier.Paw.Reaction.Description", "While this is on, the character automatically spends an immediate action to reroll the first failed saving throw that Danger Ward protects. It is off until you turn it on. The choice is remembered for later wards from the same cavalier." },
+                { "KMC.Cavalier.Paw.Reaction.Description", "While this is on, the character uses an immediate action to reroll the first failed saving throw protected by Danger Ward. It is off until you turn it on. The setting also applies to later wards from the same cavalier." },
                 { "KMC.Cavalier.Paw.Ferocity.Name", "Canine Ferocity" },
-                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier is riding his riding dog, the dog receives a +4 bonus on combat maneuver checks made to trip, such as the free trip attempt when its bite hits. He also gains a bonus mounted feat." },
+                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier rides his riding dog, the dog gains a +4 bonus on trip combat maneuver checks, including the free trip attempt when its bite hits. The cavalier also gains a bonus mounted feat." },
                 { "KMC.Cavalier.Paw.Slayer.Name", "Giant Slayer" },
-                { "KMC.Cavalier.Paw.Slayer.Description", "At 15th level, the cavalier adds half his cavalier level to melee damage rolls made against the target of his challenge if the target is at least two size categories larger than he is. This damage is multiplied with the weapon damage on a critical hit." },
+                { "KMC.Cavalier.Paw.Slayer.Description", "At 15th level, the cavalier adds half his cavalier level on melee damage rolls against the target of his challenge if it is at least two size categories larger than he is. This damage is multiplied on a critical hit." },
             };
             foreach (var save in CavalierPawRules.Wards)
             {
                 text.Add("KMC.Cavalier.Paw.Ward." + save + ".Name", "Danger Ward: " + save);
-                text.Add("KMC.Cavalier.Paw.Ward." + save + ".Description", "For 1 minute, the first failed " + save + " saving throw can be rerolled as an immediate action with a +4 competence bonus. The result of the reroll counts, even if it is worse. Characters you control use the ward only while their Danger Ward Reaction is turned on.");
+                text.Add("KMC.Cavalier.Paw.Ward." + save + ".Description", "Once per day as a standard action, the cavalier wards himself and all allies within 30 feet for 1 minute. Each of them can reroll the first failed " + save + " saving throw as an immediate action, with a +4 competence bonus. The result of the reroll counts, even if it is worse.\nCharacters you control use the reroll only while their Danger Ward Reaction, which is off at first, is on.");
             }
             return text;
         }

@@ -672,6 +672,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     hostDeadline = request.OwnedPairs?.OwnerSeedSetup == true || request.OwnedPairs?.SmallThirdHorseSetup == true ||
                         request.OwnedPairs?.IsFourthHorse == true ? 780.0 : 420.0; // Native fixture setup adds bounded ordinary level-up choices.
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
+                if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) hostDeadline = 480.0;
                 if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
                 if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = request.Scenario == RuntimeRequest.CavalierPlanScenario ? 480.0 : 360.0;
                 if (CavalierPublic.Is(request.Scenario)) hostDeadline = 600.0;

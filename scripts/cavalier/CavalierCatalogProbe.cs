@@ -201,7 +201,7 @@ public static partial class CavalierChassisProbe
             var expected = new List<string>(); string feature;
             if (CatalogBoth.TryGetValue(level, out feature)) expected.Add(feature);
             if ((walk.Gendarme ? CatalogGendarme : CatalogBase).TryGetValue(level, out feature)) expected.Add(feature);
-            if (level == 1) { expected.Add("Cavalier"); expected.Add("Cavalier Proficiencies"); expected.AddRange(new[] { n.Simple, n.Martial, n.Light, n.Medium, n.Heavy, n.Shields }.Select(Shown)); expected.Add("Order of the " + walk.Order); expected.Add(walk.Order == "Paw" ? "Mount: Riding Dog" : "Mount: Horse"); }
+            if (level == 1) { expected.Add("Cavalier"); expected.Add("Cavalier Proficiencies"); expected.AddRange(new[] { n.Simple, n.Martial, n.Light, n.Medium, n.Heavy, n.Shields }.Select(Shown)); expected.Add("Order of the " + walk.Order); expected.Add("Mount"); expected.Add(walk.Order == "Paw" ? "Mount: Riding Dog" : "Mount: Horse"); }
             if (!walk.Unfinished && (level == 2 || level == 8 || level == 15)) expected.Add(CatalogAbilities[walk.Order][level == 2 ? 0 : level == 8 ? 1 : 2]);
             foreach (string name in expected) need(gained.Remove(name), name + " is not gained");
             for (int i = 0; i < combat + bonus; i++) { string feat = gained.FirstOrDefault(g => feats.Contains(g) && (i < combat || mounted.Contains(g))); need(feat != null, "no combat feat gained"); if (feat != null) gained.Remove(feat); }
@@ -254,8 +254,8 @@ public static partial class CavalierChassisProbe
         }
         Check(prior.Length > 150 && wrong.Count == 0, "C08A-2 all " + prior.Length + " earlier Mounted Combat identities are unchanged" + (wrong.Count == 0 ? "" : ": " + string.Join("; ", wrong.ToArray())));
         var registered = CatalogGraph(graph).Select(b => b.AssetGuid).ToArray(); var guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
-        Check(registered.Distinct().Count() == registered.Length && registered.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(rows.Where(x => x.Active).Select(x => x.Guid).OrderBy(x => x, StringComparer.Ordinal)) && registered.All(guarded.Contains) && guarded.Distinct().Count() == guarded.Length,
-            "C08A-2 the graph registers exactly the active identities, each once, and the removal guard's archive scan knows every one");
+        Check(registered.Distinct().Count() == registered.Length && registered.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(rows.Where(x => x.Active && !x.Key.StartsWith("FavoredClass.")).Select(x => x.Guid).OrderBy(x => x, StringComparer.Ordinal)) && registered.All(guarded.Contains) && guarded.Distinct().Count() == guarded.Length,
+            "C08A-2 the graph registers exactly the active identities (without another mod's favored classes, neither of theirs), each once, and the removal guard's archive scan knows every one");
         string[] own = { "KingmakerMountedCombat", "Assembly-CSharp", "Assembly-CSharp-firstpass", "0Harmony12", "UnityModManager", "mscorlib", "netstandard", "Newtonsoft.Json" };
         string[] foreign = kmc.GetReferencedAssemblies().Select(a => a.Name).Where(a => !own.Contains(a) && !a.StartsWith("System") && !a.StartsWith("UnityEngine")).ToArray();
         Check(foreign.Length == 0, "C08A-2 no reference to an optional mod; this library holds none and the class registers" + (foreign.Length == 0 ? "" : ": " + string.Join(", ", foreign)));
@@ -310,7 +310,8 @@ public static partial class CavalierChassisProbe
             if (System.Text.RegularExpressions.Regex.IsMatch(pair.Value, @"armour|honour|colour|favour|defence|manoeuvre|centre\b|\w+ise\b(?<!otherwise|raise|exercise|rise|wise|noise|surprise|promise|premise|precise|advise)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) bad.Add(pair.Key + " is not American spelling");
             if (pair.Value.Any(x => x > 126)) bad.Add(pair.Key + " is not plain text");
             if (pair.Key.EndsWith(".Description") && !pair.Value.EndsWith(".")) bad.Add(pair.Key + " is not a sentence");
-            if (!keys.Contains(pair.Key) && !unfinished.Any(order => pair.Key.Contains("." + order + "."))) bad.Add(pair.Key + " is shown nowhere");
+            // The favored class entry is shown only beside the mod whose lists it stands in (CatalogFavored).
+            if (!keys.Contains(pair.Key) && pair.Key != "KMC.Cavalier.FavoredClass.Name" && !unfinished.Any(order => pair.Key.Contains("." + order + "."))) bad.Add(pair.Key + " is shown nowhere");
             // Every localized text with a brace goes through the game's template engine first.
             if (Kingmaker.TextTools.TextTemplateEngine.Process(pair.Value) != pair.Value) bad.Add(pair.Key + " is changed by the game's text templates");
         }
@@ -468,6 +469,7 @@ public static partial class CavalierChassisProbe
             CatalogTabs(n, graph);
             CatalogRemoval(n, graph);
             CatalogBars(n, graph);
+            CatalogFavored();
             Check(reported.Count == 0, "no native or product fault was logged" + (reported.Count == 0 ? "" : ": " + reported[0]));
         }
         finally { instance.SetValue(null, held); library.SetValue(null, heldLibrary); harmony.UnpatchAll("probe.cavalier.catalog"); }
