@@ -470,6 +470,7 @@ if($Target-eq'Kingmaker'){
         @('Kingmaker.Game',0x06000C9B,'set_IsPaused'),@('Kingmaker.Game',0x06000CD6,'ReloadArea'),
         @('Kingmaker.Game',0x06000CC9,'LoadArea'),@('Kingmaker.Game',0x06000CD5,'LoadArea'),
         @('Kingmaker.Game',0x06000CCB,'Teleport'),@('Kingmaker.PubSubSystem.ITeleportHandler',0x06007512,'HandlePartyTeleport'),
+        @('Kingmaker.Game',0x06000CD4,'ReloadAreaMechanic'),@('Kingmaker.PubSubSystem.ISceneHandler',0x060074E2,'OnAreaBeginUnloading'),
         @('Kingmaker.UnitLogic.Commands.AreaTransitionGroupCommand',0x0600263E,'ExecuteTransition'),
         @('Kingmaker.UnitLogic.Commands.UnitAreaTransition',0x0600264D,'.ctor'),
         @('Kingmaker.Blueprints.Area.BlueprintAreaEnterPoint',0x06009C5E,'get_Area'),
