@@ -88,7 +88,9 @@ A rider placed alone, or beside a mount that is still moving, is handed to the s
 ## Checks
 
 Second half: component tests 1728/1728 on DATA, including the native order of position, sample and view, and the reported dismount
-reproduced without the new check. Candidate: pending.
+reproduced without the new check; scene placement contracts 28/28. Candidate on DATA, offline: **9/9 on `e8fa623a`** in 0.04 minutes, with the
+28 focused scripts of the 0.2.28 release. DLL SHA-256 `f52dbc789a1a9c7eca5878a0f1b70119af6ec4d1d1cac6b4c2e72f4caa8092b7`.
+Later commits on the branch change documents only. Not done: packaging, the startup dry run and any run in the game.
 
 First half:
 
