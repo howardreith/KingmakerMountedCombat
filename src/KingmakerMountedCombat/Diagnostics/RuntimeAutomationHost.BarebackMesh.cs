@@ -161,9 +161,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var toeAt = feet.Select((foot, side) => foot.childCount > 0 ? local(foot.GetChild(0)) : footAt[side] + root.InverseTransformDirection(mount.View.transform.forward) * (kneeAt[side] - footAt[side]).magnitude / 6f).ToArray();
 
                 // Self-check of the skin test: the spine bone the seat rides on lies inside the animal; a point under the belly, between
-                // the legs and inside the animal's bounds, does not.
-                var back = PlanSeatedBack(rider, mount);
-                var spine = back == null ? null : Sprint5Fixture.Bone(root, back.AnchorBoneName);
+                // the legs and inside the animal's bounds, does not. A fixed seat has no measured back: there it is the bone the seat hangs from.
+                var spine = Sprint5Fixture.Bone(root, PlanSeatedBack(rider, mount)?.AnchorBoneName ?? SupportedMountedProfiles.Resolve(rider, mount)?.SourceAnchorName ?? "none");
                 if (spine != null)
                 {
                     var spineAt = root.InverseTransformPoint(spine.position);

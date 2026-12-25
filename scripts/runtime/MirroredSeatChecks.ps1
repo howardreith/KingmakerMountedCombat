@@ -16,34 +16,47 @@ function Get-MirrorPlaces($Row, [string]$Species, [string]$Step) {
         $at = $Row.seat.$part; if ($null -eq $at) { throw "$Step has no $part." }
         $places[$part] = @(([double]$at.x - $base[0]), ([double]$at.y - $base[1]), ([double]$at.z - $base[2]))
     }
+    # The Horse's seat settles once per mounting on the standing pose of that moment. For one and the same right-handed human it settled
+    # between 0.014 and 0.025 m behind the Chest in fifteen stored mountings; sideways it never varied by more than 0.0003 m.
+    $places['settled'] = 0.0
+    if ($Species -ceq 'Horse') {
+        if ([string]$Row.presentation -cnotmatch 'appliedSeatFromSource=\((-?[0-9.]+),(-?[0-9.]+),(-?[0-9.]+)\)') { throw "$Step names no settled seat." }
+        $places['settled'] = [double]$Matches[3]
+    }
     return $places
 }
+# One centimetre, sideways, up and along the animal. Along the animal the two mountings' own settling difference is taken out first, and
+# is itself bounded: with it the two may lie 2 cm apart there, never more.
 # Side: -1 where the second rider must be the first one's mirror image, 1 where it must be the same.
 function Assert-SamePlaces($First, $Second, [double]$Side, [string]$What) {
+    $settled = $Second['settled'] - $First['settled']
     foreach ($part in $script:MirrorParts) {
         $off = @(($Second[$part][0] - $Side * $First[$part][0]), ($Second[$part][1] - $First[$part][1]), ($Second[$part][2] - $First[$part][2]))
+        if ([Math]::Abs($off[2]) -gt 0.02) { throw "$What $part is $([Math]::Round($off[2], 4)) m off on z, settling included." }
+        $off[2] -= $settled
         for ($axis = 0; $axis -lt 3; $axis++) { if ([Math]::Abs($off[$axis]) -gt 0.01) { throw "$What $part is $([Math]::Round($off[$axis], 4)) m off on $('xyz'[$axis])." } }
     }
 }
-function Assert-Astride($Row, [string]$Step) {
+function Assert-Astride($Row, [string]$Species, [string]$Step) {
     $s = $Row.seat
     foreach ($limb in 'Knee','Foot') { if ([double]$s."left$limb".x * [double]$s."right$limb".x -ge 0) { throw "$Step has both legs on one side." } }
     # A mirrored body's L_ bones are on the right, an ordinary one's on the left: crossed legs would also be one on each side.
     $side = if ([bool]$Row.rig.mirror) { 1 } else { -1 }
     if ($side * [double]$s.leftFoot.x -le 0) { throw "$Step has its legs crossed." }
-    if ([Math]::Abs([double]$s.hips.x) -gt 0.06) { throw "$Step hips are $($s.hips.x) beside the middle." }
+    $beside = [double]$s.hips.x - (Get-MirrorBase $Row $Species $Step)[0]
+    if ([Math]::Abs($beside) -gt 0.06) { throw "$Step hips are $([Math]::Round($beside, 4)) beside the middle." }
 }
 function Assert-MirrorOf($Right, $Left, [string]$Species, [string]$Step) {
     if ([bool]$Right.rig.mirror -or -not [bool]$Left.rig.mirror) { throw "$Step does not compare a right-handed with a left-handed body." }
-    Assert-Astride $Left $Step
+    Assert-Astride $Left $Species $Step
     Assert-SamePlaces (Get-MirrorPlaces $Right $Species $Step) (Get-MirrorPlaces $Left $Species $Step) -1 "$Step, mirrored,"
 }
 # Where the released seat holds a right-handed male human (runs 51758744157 and 51758767354, build c464c06a, whose seat is the released one).
 $script:ReleasedHuman = @{
-    Horse = @{ pelvis = @(0.0201, 0.7105, -0.1945); hips = @(0.0202, 0.6708, -0.1930); leftKnee = @(-0.3368, 0.4521, 0.0569); rightKnee = @(0.3773, 0.4521, 0.0391); leftFoot = @(-0.2476, 0.0508, -0.0741); rightFoot = @(0.2881, 0.0508, -0.0919) }
-    Mammoth = @{ pelvis = @(0.0264, 0.6283, -0.0325); hips = @(0.0264, 0.6021, -0.0326); leftKnee = @(-0.2414, 0.5345, 0.1476); rightKnee = @(0.2942, 0.5345, 0.1359); leftFoot = @(-0.2626, 0.2721, 0.0393); rightFoot = @(0.3154, 0.2721, 0.0275) }
+    Horse = @{ settled = -0.0144; pelvis = @(0.0201, 0.7105, -0.1945); hips = @(0.0202, 0.6708, -0.1930); leftKnee = @(-0.3368, 0.4521, 0.0569); rightKnee = @(0.3773, 0.4521, 0.0391); leftFoot = @(-0.2476, 0.0508, -0.0741); rightFoot = @(0.2881, 0.0508, -0.0919) }
+    Mammoth = @{ settled = 0.0; pelvis = @(0.0264, 0.6283, -0.0325); hips = @(0.0264, 0.6021, -0.0326); leftKnee = @(-0.2414, 0.5345, 0.1476); rightKnee = @(0.2942, 0.5345, 0.1359); leftFoot = @(-0.2626, 0.2721, 0.0393); rightFoot = @(0.3154, 0.2721, 0.0275) }
 }
 function Assert-ReleasedHuman($Row, [string]$Species, [string]$Step) {
-    Assert-Astride $Row $Step
+    Assert-Astride $Row $Species $Step
     Assert-SamePlaces $script:ReleasedHuman[$Species] (Get-MirrorPlaces $Row $Species $Step) 1 "$Step, against the released seat,"
 }

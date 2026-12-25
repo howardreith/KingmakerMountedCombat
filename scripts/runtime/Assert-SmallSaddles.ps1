@@ -5,8 +5,8 @@ param($Run)
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 $dog = 'RidingDog'; $horse = '4016c7db400ab721ff125aef9e65e202'
 function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
-    if ($Mount -ceq $dog) { if ([string]$Row.companion.pairProfile -cnotlike 'small-halfling-*-ridingdog-v1') { throw "$Step rides $($Row.companion.blueprintName) on $($Row.companion.pairProfile)." } }
-    else { Assert-KmcPlanEqual $Row.companion.blueprint $horse "$Step mount"; if ([string]$Row.companion.pairProfile -cnotlike 'small-halfling-*-horse-v1') { throw "$Step has the profile $($Row.companion.pairProfile)." } }
+    if ($Mount -ceq $dog) { if ([string]$Row.companion.pairProfile -cnotmatch '^small-halfling-(male|female)(-fat|-thin)?-ridingdog-v1$') { throw "$Step rides $($Row.companion.blueprintName) on $($Row.companion.pairProfile)." } }
+    else { Assert-KmcPlanEqual $Row.companion.blueprint $horse "$Step mount"; if ([string]$Row.companion.pairProfile -cnotmatch '^small-(default-halfling|halfling-(male|female)(-fat|-thin)?)-horse-v1$') { throw "$Step has the profile $($Row.companion.pairProfile)." } }
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Row.companion.pairProfile -or $Row.footClamps -ne 0) { throw "$Step is not a healthy seat (mounted $($Row.mounted), pose $($Row.poseProfile), failure '$($Row.poseFailure)', clamps $($Row.footClamps))." }
     Assert-KmcPlanEqual $Row.riderSize 'Small' "$Step rider size"; Assert-KmcPlanEqual $Row.riderOriginalSize 'Small' "$Step rider's own size"
     $s = $Row.seat

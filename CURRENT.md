@@ -1,9 +1,16 @@
+# Left-handed riders on the Horse and the Mammoth, 25 December 2026
+
+**Draft, on top of #137. Proven offline and reviewed, not run in the game yet.** In the released mod a left-handed rider with long legs hangs 0.36 m
+beside the Horse with both legs on one side, and its legs cross on the Mammoth. By owner decision it now sits as the mirror image of the
+same body right-handed. Drawing only; right-handed riders keep every number. [Cause, checks and limits](docs/LEFT-HANDED-RIDERS.md). No
+merge, release or installation.
+
 # A dwarf's seat on the Horse and the Mammoth, 25 December 2026
 
 **Draft, on top of #130. Passed in the game on OLD LAPTOP through the test fixture; nobody has played it.** In the released mod a dwarf sinks up to
 27 cm into the Horse and one leg disappears; on the Mammoth it stands in the back. By owner order a Medium rider with short legs now sits on the
 animal's measured back with a leg on each side. Only the drawing changes; every rider with longer legs keeps the older seat.
-**Found, not changed:** a left-handed human hangs beside the Horse with both legs on one side. [Measurements, runs and open
+**Found:** a left-handed human hangs beside the Horse with both legs on one side; corrected in the draft above. [Measurements, runs and open
 points](docs/DWARF-SEAT.md). No merge, release or installation.
 
 # Riding the stock Bear and Boar, 25 December 2026

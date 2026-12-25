@@ -276,6 +276,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     outline.Add(new JArray(depth, Math.Round(back.HalfWidthAt(depth), 3), Math.Round(own.HalfWidthAt(own.Top - depth), 3)));
                 seat["outlineDepthDeclaredLive"] = outline;
             }
+            // How far the hips are beside what the seat hangs from: the live source bone of an animated seat (the Horse's whole back sways by
+            // some centimetres while it idles, and the seat with it), else the rider's own root.
+            var profile = SupportedMountedProfiles.Resolve(rider, mount);
+            var source = profile != null && profile.UsesAnimatedSaddle ? Sprint5Fixture.Bone(root, profile.SourceAnchorName) : null;
+            seat["hipsBesideSeat"] = Math.Round(hips.x - root.InverseTransformPoint(source != null ? source.position : rider.View.transform.position).x, 4);
             // The drawn rider against the drawn mount: the bones above only say where the skeleton is.
             seat["riderMesh"] = PlanRiderMesh(rider, mount);
             return seat;
@@ -392,7 +397,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "");
                     watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++;
                     if ((float)seat["leftFoot"]["x"] * (float)seat["rightFoot"]["x"] >= 0f || (float)seat["leftKnee"]["x"] * (float)seat["rightKnee"]["x"] >= 0f) watch.LegsOnOneSide++;
-                    watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hips"]["x"]));
+                    watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }
                     watch.MaximumHipsAboveSurface = Math.Max(watch.MaximumHipsAboveSurface, hips);

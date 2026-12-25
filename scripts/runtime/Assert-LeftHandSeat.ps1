@@ -13,8 +13,10 @@ function Get-Deepest([string]$Key, [string[]]$Rows, [string[]]$Watched) {
     }
     return $most
 }
-function Assert-NoDeeper([string]$Race, $Mine, $Theirs, [string]$When) {
-    foreach ($part in 'shin','boot') { if ($Mine[$part] -gt $Theirs[$part] + 0.01) { throw "$Race left-handed $When has its $part $($Mine[$part]) m deep, right-handed $($Theirs[$part]) m." } }
+# Both hands are watched over many frames of the same length: one frame says little, because the animal breathes (the same right-handed
+# human's boot was read 0 to 0.049 m deep in the Mammoth at rest). A ride and an attack are sampled in other places of each stride: 2 cm there.
+function Assert-NoDeeper([string]$Race, $Mine, $Theirs, [double]$Margin, [string]$When) {
+    foreach ($part in 'shin','boot') { if ($Mine[$part] -gt $Theirs[$part] + $Margin) { throw "$Race left-handed $When has its $part $($Mine[$part]) m deep, right-handed $($Theirs[$part]) m." } }
 }
 foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' -and [string]$_.id -clike 'seat-*' })) {
     $key = ([string]$step.id).Substring(5); $race, $hand = $key.Split('-'); $left = $hand -ceq 'left'; $rides = $race -cin 'human','elf'
@@ -24,36 +26,41 @@ foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' -and [
         if ([string]$row.rig.race -notlike "*$race*" -or [bool]$row.rig.mirror -ne $left) { throw "$($step.id) seats $($row.rig.race), mirror $($row.rig.mirror)." }
         if ($race -ceq 'dwarf') { Assert-DwarfSeated $row $step.id }
         elseif ($race -ceq 'halfling') {
-            if ($row.mounted -ne $true -or $row.poseHealthy -ne $true -or $row.poseFailure -or [string]$row.poseProfile -cnotlike 'small-halfling-male*-horse-v1' -or $row.footClamps -ne 0) { throw "$($step.id) is not a healthy Small seat: $($row.poseProfile), '$($row.poseFailure)'." }
-            Assert-BarebackMesh $row $step.id; Assert-Astride $row $step.id
+            if ($row.mounted -ne $true -or $row.poseHealthy -ne $true -or $row.poseFailure -or [string]$row.poseProfile -cnotmatch '^small-(default-halfling|halfling-male(-fat|-thin)?)-horse-v1$' -or $row.footClamps -ne 0) { throw "$($step.id) is not a healthy Small seat: $($row.poseProfile), '$($row.poseFailure)'." }
+            Assert-BarebackMesh $row $step.id; Assert-Astride $row $Species $step.id
         }
         else {
             Assert-ShortLegPair $row $step.id
             if ($null -ne (Get-KmcPlanField $row.seat 'declaredSeatTop')) { throw "$($step.id) left the older seat." }
-            Assert-Astride $row $step.id
+            Assert-Astride $row $Species $step.id
             if ($key -ceq 'human-right') { Assert-ReleasedHuman $row $Species $step.id }
         }
         if ($left -and $right.ContainsKey($race)) {
             Assert-MirrorOf $right[$race] $row $Species $step.id
-            Assert-NoDeeper $race (Get-Deepest $key @($step.id) @()) (Get-Deepest "$race-right" @("seat-$race-right") @()) 'at rest'
         }
         if (-not $left) { $right[$race] = $row }
+        if ($rides) {
+            $still = Get-BarebackSeat $Run "still-$key"; Assert-ShortLegPair $still "still-$key"; Assert-Astride $still $Species "still-$key"
+            $w = (Get-KmcPlanRow $Run "still-$key").result.sinceLast
+            if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt 30 -or $w.meshFrames -lt 30 -or $w.moving -ne 0) { throw "still-$key was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault) $($w.meshFault)" }
+            if ($left) { Assert-NoDeeper $race (Get-Deepest $key @($step.id, "still-$key") @("still-$key")) (Get-Deepest "$race-right" @("seat-$race-right", "still-$race-right") @("still-$race-right")) 0.01 'at rest' }
+        }
         [void](Get-BarebackShots $Run $step.id 4)
         if ((Get-KmcPlanRow $Run ('off-' + $key)).result.dismounted -ne $true) { throw "$($step.id) did not dismount by the ordinary control." }
     }
     if (-not $rides) { continue }
     Case "$race $hand-handed through a ride and an attack" {
         foreach ($part in @('rode', 8, 5), @('fought', 5, 0)) {
-            $id = "$($part[0])-$key"; $row = Get-BarebackSeat $Run $id; Assert-ShortLegPair $row $id; Assert-Astride $row $id
+            $id = "$($part[0])-$key"; $row = Get-BarebackSeat $Run $id; Assert-ShortLegPair $row $id; Assert-Astride $row $Species $id
             $w = (Get-KmcPlanRow $Run $id).result.sinceLast
             if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt $part[1] -or $w.moving -lt $part[2] -or $w.meshFrames -lt 1) { throw "$id was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault) $($w.meshFault)" }
             if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $id both legs were on one side in $($w.framesLegsOnOneSide) frames." }
-            if ([double]$w.maximumHipsBesideCentre -gt 0.10) { throw "Before $id the hips were $($w.maximumHipsBesideCentre) beside the middle." }
+            if ([double]$w.maximumHipsBesideCentre -gt 0.10) { throw "Before $id the hips were $($w.maximumHipsBesideCentre) beside the seat's own middle." }
         }
         $swings = @($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and [string]$_.step -ceq "hit-$key" -and [string]$_.by -ceq 'rider' -and [string]$_.to -ceq "t-$key" })
         if ((Get-KmcPlanRow $Run "hit-$key").result.acted -ne $true -or $swings.Count -lt 1) { throw "Mounted, $key made $($swings.Count) attack(s)." }
         $deepest[$key] = Get-Deepest $key @("rode-$key", "fought-$key") @("rode-$key", "fought-$key")
-        if ($left) { Assert-NoDeeper $race $deepest[$key] $deepest["$race-right"] 'in the ride and the attack' }
+        if ($left) { Assert-NoDeeper $race $deepest[$key] $deepest["$race-right"] 0.02 'in the ride and the attack' }
     }
 }
 if ($Run.finish.mounted -ne 0) { throw 'The rider was still mounted at the end.' }

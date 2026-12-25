@@ -76,11 +76,12 @@ function Assert-BarebackBothLegs($m, [string]$Step) {
 # the rider's own bones. A vertex counts with the bone that moves it, so a leg is held to a bound and gear that hangs beside
 # it (a scabbard, the flaps of a mail skirt) is recorded under its own bone for judgement. The seat of the trousers rests
 # in the coat by design, so only the legs below the knee are bounded.
-function Assert-BarebackMesh($Row, [string]$Step) {
+function Assert-BarebackMesh($Row, [string]$Step, [switch]$FixedSeat) {
     $m = Get-KmcPlanField $Row.seat 'riderMesh'; $fault = Get-KmcPlanField $m 'fault'
     if ($null -eq $m -or $fault -or [int](Get-KmcPlanField $m 'vertices') -lt 2000 -or [int]$m.mountTriangles -lt 1000) { throw "$Step holds no measurement of the drawn rider: $fault" }
     $skin = Get-KmcPlanField $m 'skinCheck'
-    if ($null -eq $skin -or [double]$skin.spineBoneDepth -lt 0.05 -or [double]$skin.underBellyDepth -ne 0) { throw "$Step skin test is unsound: spine bone $(Get-KmcPlanField $skin 'spineBoneDepth') deep, under the belly $(Get-KmcPlanField $skin 'underBellyDepth')." }
+    # The skin test's own proof needs the measured back's bone. A released fixed seat names none; its row then has no such proof.
+    if (-not ($FixedSeat -and $null -eq $skin) -and ($null -eq $skin -or [double]$skin.spineBoneDepth -lt 0.05 -or [double]$skin.underBellyDepth -ne 0)) { throw "$Step skin test is unsound: spine bone $(Get-KmcPlanField $skin 'spineBoneDepth') deep, under the belly $(Get-KmcPlanField $skin 'underBellyDepth')." }
     foreach ($near in 'nearestToHead','nearestToKnee','nearestToFoot') { $far = Get-KmcPlanField $m.bakeCheck $near; if ($null -eq $far -or [double]$far -gt 0.20) { throw "$Step baked rider is $far m from its own bones ($near)." } }
     $body = Get-KmcPlanField $m 'bodyCheck'
     if ($null -eq $body -or $body.skinned -ne $true -or $null -eq $body.farthestFromBaked -or [double]$body.farthestFromBaked -gt 0.02) { throw "$Step drawn body is not the merged one: $($body.points) of $($body.merged) points, $($body.farthestFromBaked) m apart." }
