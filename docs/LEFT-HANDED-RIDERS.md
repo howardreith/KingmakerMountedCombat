@@ -38,6 +38,23 @@ Code: `MountedRiderLegPoseProfile.On` and `Mirror`; `MountedRiderPoseAdapter.IsM
 - The reader's own test, 48 of 48 (`scripts/Test-LeftHandSeatReader.ps1`): it refuses both stored measurements of the released seat, accepts
   the right-handed twin and a true mirror image, and refuses each bone moved by 1.2 cm on each axis.
 
+## Measured in the game, after the correction
+
+OLD LAPTOP, runs 51810963076 (Horse) and 51810998025 (Mammoth). Metres; "in" is how far the drawn boot lay under the animal's drawn skin.
+
+| | Hips beside the middle, right / left | Boot in, 8 s standing, right / left | Boot in, ride and sword strike, right / left |
+| --- | --- | --- | --- |
+| Horse, human | 0.020 / -0.020 | 0.130 / 0.132 | 0.140 / 0.147 |
+| Horse, elf | -0.003 / 0.003 | 0.079 / 0.069 | 0.112 / 0.122 |
+| Mammoth, human | 0.026 / -0.026 | 0.017 / 0.017 | 0.177 / 0.180 |
+| Mammoth, elf | 0.030 / -0.030 | 0 / 0 | 0.143 / 0.139 |
+
+Every bone lay within 1 cm of the mirrored place, both legs were drawn, and in none of the sampled frames were both legs on one side. The
+right-handed human sits where the released mod puts it, within 1 cm; the elf has no stored released seat, and is covered by the unchanged numbers offline. A left-handed dwarf on both animals and a left-handed Halfling on the Horse sit as before.
+
+**The deep boots are the released seat's, on both hands.** It leaves a human's boot 13 cm in the Horse at rest and up to 18 cm in the Mammoth at
+the end of a sword strike. That had not been sampled before. It is not part of this correction and is not changed.
+
 ## How the two hands are compared
 
 Every named bone (pelvis, hips, knees, feet) of the left-handed rider against the mirrored place of the same bone of the same body
@@ -58,3 +75,23 @@ mirroring, no other offset that would need a mirror, no change for right-handed,
 **The readers: not fit to run.** Corrected since: the default Halfling's own profile name; a skin proof asked where none was recorded (it
 now is); single-frame boot depths; the Horse's settling; the hips measured from the seat, not from the swaying root. The corrected checks accept
 all 16 right-handed male humans of the stored runs and refuse both left-handed ones.
+A second look at the corrected readers and samplers (`b0da3c37`) ended with "may run in the game". The first run of this build came after it.
+
+## Runs on the final build
+
+"Alone" is the base game with Mounted Combat as the only mod. "All mods" is that machine's whole mod folder. The mod's source is the same in
+`b0da3c37` and `4214aa7b`; the second changed one plan, its reader and records. Each machine compiles its own DLL.
+
+| Run | Machine | Commit | Mods | Result |
+| --- | --- | --- | --- | --- |
+| 51810963076 `left-horse` | OLD LAPTOP | `b0da3c37` | all mods | **PASS**, 11 cases |
+| 51810998025 `left-mammoth` | OLD LAPTOP | `b0da3c37` | all mods | **PASS**, 9 cases |
+| 51812530731 `small-saddles` | OLD LAPTOP | `4214aa7b` | all mods | **PASS**, 3 cases: a Halfling on the Riding Dog, on the Horse, and mounting an already enlarged Horse |
+| 51814416115 `dwarf-horse` | OLD LAPTOP | `4214aa7b` | alone | **PASS** |
+| 51815642087 `dwarf-mammoth` | OLD LAPTOP | `4214aa7b` | alone | **PASS** |
+| `cav08-plan-dwarf-horse-04` | DATA | `b0da3c37` | alone | **PASS**, 11 cases |
+
+## Open
+
+- Aasimar, tiefling, half-elf and half-orc were not seated left-handed in the game. They use the same seat and the same code as the human and the elf.
+- Nobody has played it. All runs use the test fixture.

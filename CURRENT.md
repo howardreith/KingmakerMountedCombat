@@ -1,6 +1,6 @@
 # Left-handed riders on the Horse and the Mammoth, 25 December 2026
 
-**Draft, on top of #137. Proven offline and reviewed, not run in the game yet.** In the released mod a left-handed rider with long legs hangs 0.36 m
+**Draft #138, on top of #137. Reviewed, then passed in the game on OLD LAPTOP through the test fixture; nobody has played it.** In the released mod a left-handed rider with long legs hangs 0.36 m
 beside the Horse with both legs on one side, and its legs cross on the Mammoth. By owner decision it now sits as the mirror image of the
 same body right-handed. Drawing only; right-handed riders keep every number. [Cause, checks and limits](docs/LEFT-HANDED-RIDERS.md). No
 merge, release or installation.
