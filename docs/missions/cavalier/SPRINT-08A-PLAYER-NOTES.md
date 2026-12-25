@@ -33,7 +33,7 @@ These differ from the printed rules on purpose:
 - Charge abilities count for the first melee attack against the charge target only, not for a whole full attack.
 - Mighty Charge offers trip or bull rush. Choose one with a toggle before you charge, or leave both off. Rider and mount
   strike together at the end of the charge. The bull rush comes after the mount's blow, so it does not cost the mount its attack.
-  If the mount has no action left when you strike, the bull rush comes at once.
+  If the mount cannot strike together with you, the bull rush comes at once and can cost the mount its attack.
 - You can use Challenge before a fight begins. The mark survives saving and loading, in a fight and before one. If you then avoid that foe,
   the mark and its penalty stay until you leave the area or any fight of your party ends.
 - Danger Ward (Order of the Paw) rerolls a failed save by itself, but only for characters whose Danger Ward Reaction is turned on.
