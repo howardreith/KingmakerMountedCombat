@@ -16,14 +16,17 @@ Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then B
 `7de2a487a96ef8bd48fb2cf565e2f6e7be88b3fff534b5b27e93c04ee16b6f4b`; its DLL
 `42aa31254a291457f82c4b7c6d67092cdbdeaf9cab85be1916aae4059ac543dd`, module id `41f0867d-40ea-4afb-b800-ca22975fe066`. The mod's
 source has not changed since `af546665`; every commit after it changes documents, test plans or their readers. DATA's final runs
-use exactly this package. OLD LAPTOP builds each commit itself: from `af546665` on always the same DLL
+use exactly this package, except the last seven with Call of the Wild (the `-huge`, `-stacked` and Boar runs), which use later packages with the same DLL. OLD LAPTOP builds each commit itself: from `af546665` on always the same DLL
 `0cbaf2ae1d8da8f91b971207db0b7ece2745f9a5f6c93c394f72a860582efe9d`, the same source but
 not the same bytes as DATA's. One frozen file for both machines was not possible this way.
 
 **Result.** On this source fourteen plans have passed for each animal, the save has been loaded again in four ways for each, and the leg test
-has passed on Horse and Mammoth. The size plan has passed for the Bear with Call of the Wild; the Boar's was not run. (The `tune` plans
-served the choice of the leg setting and were not repeated.) Of seventeen launches of the final package on DATA sixteen passed; one was
-blocked by a changed screen and repeated. Which machine ran what is in the two tables below.
+has passed on Horse and Mammoth. With Call of the Wild both animals have been seen at every size they take there, and ridden at the largest.
+(The `tune` plans served the choice of the leg setting and were not repeated.) The runs that failed are listed with their reasons below: on this
+source they were faults of my plans, readers or the machines, except one boot tip 0.7 cm over the limit just after mounting a Huge Bear.
+Later packages (`120a7b65`, `a5170071`, `52e45a57`) hold the same DLL; the last one is
+`KingmakerMountedCombat-0.2.27-bearboar-52e45a57-diagnostic.zip`, SHA-256
+`e6d992854195c48b439a92b5547209643323d3b4541fe88654bf46f8d4338dbc`.
 
 All in-game evidence comes from the plan fixture; **nobody has played it**. The animals and their sizes are the game's own, but the
 fixture hands them to a hired character: no companion was raised by playing. Anything not listed under [In the game](#in-the-game)
@@ -38,6 +41,14 @@ has not been observed there. What is still missing is under [Open](#open).
   (a dwarf, a human) needs a Large Bear or Boar; a Halfling or Gnome can ride a Medium one. Only the two creatures'
   current size categories decide: not the class level, not which mods are installed, not how large the model is drawn.
   A temporary size effect counts while it lasts.
+- **Who can ride when** (measured in the game):
+
+  | | Bear, base game | Bear, Call of the Wild | Boar, base game | Boar, Call of the Wild |
+  |---|---|---|---|---|
+  | At first | Medium: Small riders | Medium: Small riders | Medium: Small riders | Small: nobody |
+  | With its lasting growth | Large: everyone | Large: everyone | Large: everyone | **Medium: Small riders only** |
+  | A growth spell on top | Large | Huge: everyone | Large | Large: everyone, while the spell lasts |
+
 - **Too small.** The control stays where it is and says why: *"This Boar is Medium now. The mount must be at least one
   size category larger than its rider. It can carry this Medium rider once it is Large or larger."* Nothing is spent
   and no move is made. When the companion grows, the same control works at once.
@@ -211,7 +222,8 @@ the hire's own Horse in the same build, and add an eleven-metre ride and a turn 
 | `bearboar-*-ranged` | A longbow shot and a spell from the saddle |
 | `bearboar-*-charge` | A mounted charge from nine metres |
 | `bearboar-*-turns` | Turn-based: the animal's full attack on its own turn, the rider's attack on its turn, a kept order on the next turn |
-| `bearboar-*-huge` | Only with Call of the Wild (`cav07`): the animal grows to Huge under a dwarf, is ridden, mounted again, then carries a stout dwarf and a Halfling and shrinks to Large under the last one |
+| `bearboar-bear-huge` | Only with Call of the Wild (`cav07`): the Bear grows to Huge under a dwarf, is ridden, mounted again, then carries a stout dwarf and a Halfling and shrinks to Large under the last one |
+| `bearboar-boar-stacked` | Only with Call of the Wild (`cav07`): the Boar refuses a dwarf at Medium, carries one at Large, then a Halfling, and shrinks to Medium under the last one |
 | `bearboar-*-sizes` | The size rule and its wording at every size the installation gives the animal, for a dwarf and a Halfling; nobody mounts. The same plan reads the base game and the Call of the Wild profile |
 
 **The drawn rider against the drawn mount.** A joint or the middle of a bone can lie outside a coat while the boot around
@@ -375,6 +387,13 @@ owner's whole mod list, with Call of the Wild 1.14.4c-2.1. Evidence: `runtime-ev
 | `cav07-plan-bearboar-bear-sizes-04` | **FAIL (settlement)**, game PASS | See "The blocked run" below |
 | `cav07-plan-bearboar-bear-sizes-03` | **PASS** | **Call of the Wild adds growth up.** The Bear was Medium, Large with its lasting growth, **Huge** with a growth spell on top, Large with the spell alone, Medium after it. The Mount control answered by the rule each time, for a dwarf and a Halfling. Nobody rode the Huge Bear |
 | `cav07-plan-bearboar-bear-04` | **PASS** | The dwarf's whole ride with the owner's mod list: boot at most 0.026 in the coat, calf 0.019, thigh 0.044 |
+| `cav07-plan-bearboar-bear-huge-01` | **FAIL (plan)** | A dwarf, a stout dwarf and a Halfling rode the Huge Bear with the boot at most 0.034 in the coat; then my plan waited 60 seconds and the plan engine ends a wait at 40 |
+| `cav07-plan-bearboar-boar-huge-01` | **FAIL (plan)** | The Mount control rightly refused a dwarf: the Boar was Medium with its lasting growth. The plan was withdrawn |
+| `cav07-plan-bearboar-boar-sizes-01` | **PASS** | With Call of the Wild the Boar is born Small, Medium with its lasting growth, Large only with a growth spell on top; the control answered by the rule each time |
+| `cav07-plan-bearboar-boar-savetimed-01` | **FAIL (plan)** | The spell alone leaves that Boar Medium, so the dwarf was rightly refused and nothing was saved. Not a plan for this mod list |
+| `cav07-plan-bearboar-boar-stacked-01` | **PASS** | The Medium Boar refuses the dwarf; made Large it carries the dwarf through a ride and then a Halfling, who stays seated when it shrinks to Medium. Boot at most 0.005, thigh 0.040. Nine altered copies are refused |
+| `cav07-plan-bearboar-bear-huge-02` | **FAIL (fit)**, game PASS | The whole ride went through and the Halfling stayed seated when the Bear shrank to Large. One reading 0.47 seconds after mounting had the boot tip 0.087 in the coat (limit 0.08); over the next 36 seconds at most 0.021 |
+| `cav07-plan-bearboar-bear-huge-03` | **PASS** | A dwarf, a stout dwarf and a Halfling on the Huge Bear, measured two seconds after each mounting; the Halfling stays seated when the Bear shrinks to Large. At rest every boot is clear and the thigh at most 0.045 in the coat; between the readings the boot at most 0.044. Seven altered copies are refused |
 | `cav08-plan-saddle-legs-03` | not launched | Refused at the dry run: this plan has no base-game profile on DATA. It ran as `cav07` below |
 | `cav08-plan-bearboar-boar-savetimed-04` | **PASS** | The mounted Boar saved with a growth that is running out |
 | `cav08-bearboar-cold-boar-savetimed-04` | **PASS** | It ran out after the load: rider on foot, once. (First try refused by the budget ledger: a sixth kind of run in one batch. Nothing was launched) |
@@ -411,6 +430,7 @@ Every file name starts with `sprint5-bareback-` and ends with `.png`; `*` stands
 | Seven Medium bodies | L 51693442136: `bear-<body>-quick-rider-*` | L 51717481809: `boar-<body>-quick-rider-*` |
 | Save and load | L 51697124476: `bear-saved-rig-rider-*` before, `cold-*` after | L 51707438523: `boar-saved-rig-rider-*` before, `cold-first-rig-rider-*` after |
 | Mixed party | L 51710210190: `bear-party-*` | L 51718382177: `boar-party-*` |
+| Call of the Wild, largest size | D `cav07-plan-bearboar-bear-huge-03`: `bear-huge-*`; D `cav07-plan-bearboar-bear-huge-02`: `bear-huge-*` | D `cav07-plan-bearboar-boar-stacked-01`: `boar-stacked-*` |
 | Small riders, already grown animal | D `cav08-plan-bearboar-bear-small-04`, `-bear-rigs-04`, `-bear-grown-04` | D the same with `boar` |
 | Women's legs on Horse and Mammoth | L 51685005557: `legs-horse-*`, `legs-mammoth-*` (repaired); L 51683550438: the released fault | |
 
@@ -492,19 +512,18 @@ For the owner to decide:
 
 Not seen in the game:
 
-- **Any ride on a Huge animal.** With Call of the Wild the lasting growth and a growth spell add up and the Bear becomes Huge (the base
-  game stops at Large). The control offers the ride; the seat at that size is only calculated. A fat male dwarf there is near full reach.
 - A companion gained and grown by playing, and an existing campaign's companion.
 - A growth that is already gone when a save is loaded, or that ends on the world map (unit tests only).
 - A rider in a cloak; a seat with the hips turned far from the spine; an order given while another is running; doors and the world map
   with a mounted pair; a save taken in combat with a Bear or Boar pair (strict by the owner's decision, unit tests only).
-- The Boar with Call of the Wild: neither its sizes nor a ride.
+- With Call of the Wild: fights, a charge, falls and a save on either animal (these ran on the base game).
 
 Known and left as they are:
 
 - The scabbard goes through the animal's flank, and mail skirts and flaps hang through it, as they do on the accepted Horse seat.
 - Deepest moments of a leg in the coat: a boot 9.5 cm for a moment while the Bear closes in a fight (limit 10 in motion), a thigh
-  8.7 cm at the end of the Boar's charge. At rest every boot is clear.
+  8.7 cm at the end of the Boar's charge.
+- In the first half second after mounting a Huge Bear a boot tip can lie up to 9 cm in the coat while the mounting movement ends.
 - After an unseat the rider can stand overlapping the Boar's hindquarters while it is still Large: the placement works from the unit's
   root and the Boar's model stands well behind its own.
 - An older build refuses a save that holds a mounted Bear or Boar pair (see [Saves](#saves)).
@@ -544,8 +563,8 @@ Independent reviews were made by Claude reviewer agents (Codex was out of quota)
 | Load in a fresh game and travel with a mounted pair; growth running out after a load and on the way | Done for both animals |
 | The four size-expiry branches | One seen in the game, on both animals: the growth is gone on arrival in another area. A growth gone at the moment of loading, world-map travel and the strict combat case have unit tests only. (A growth that ends some time after a load was also seen; that is the ordinary rule in play) |
 | One frozen binary | Yes on DATA. OLD LAPTOP compiles the same source itself, to other bytes |
-| Call of the Wild | The Bear: all its sizes and a whole ride. The Boar: not run |
-| The plan suite on the reader change | Being repeated on the final readers and plans; the result follows |
+| Call of the Wild | Both animals: all their sizes and a ride at the largest one; the Bear also the whole ordinary ride |
+| The plan suite on the reader change | `Test-CavalierPlan.ps1` on `52e45a57` (the final readers and plans): 1127/0; its log is `analysis-cache/bear-boar-20261224/Test-CavalierPlan-074116.log` in the lab folder |
 | Paths of the renders, package and hash | Under [State](#state) and [the pictures](#where-the-pictures-are) |
 | The Boar's overlap on dismount; an order given while another is running | Unchanged and not tried; see [Open](#open) |
 

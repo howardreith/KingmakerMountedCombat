@@ -5,8 +5,8 @@ test fixture only; nobody has played it.** Seen: the size refusal, mounting, gro
 carried animal's own attack, charge, bow and spell, collapse and death, a save loaded in a fresh game and carried to another area, all
 declared rider bodies from both sides, and a Bear ride with the owner's mod list. A character whose own companion is the stock Bear or
 Boar gets the ordinary Mount / Dismount control when the animal is at least one size category larger than the rider. The leg repair serves
-every rider on every mount: a Medium woman's missing leg on the released Horse and Mammoth is corrected too. Not seen: a ride on a Huge
-animal, a companion raised by playing. The tested package, its hash, the picture paths and the open points are in
+every rider on every mount: a Medium woman's missing leg on the released Horse and Mammoth is corrected too. With Call of the Wild the Boar is
+born Small and carries a Medium rider only while a growth spell lasts. Not seen: a companion raised by playing. The tested package, its hash, the picture paths and the open points are in
 [the handoff](docs/BEAR-BOAR-MOUNTS.md). No merge, release or installation.
 
 # X05 save, door and combat lock, 23 December 2026
