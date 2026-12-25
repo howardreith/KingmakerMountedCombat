@@ -2,9 +2,9 @@
 # Dot-sourced by Assert-BarebackSeat.ps1, Assert-BarebackSmall.ps1 and Assert-BarebackSweep.ps1 inside the plan reader.
 # Lengths are in the mount's own frame (metres at the model's scale) unless a name says world.
 $script:BarebackSizes = @{ Fine = 0; Diminutive = 1; Tiny = 2; Small = 3; Medium = 4; Large = 5; Huge = 6; Gargantuan = 7; Colossal = 8 }
-function Get-BarebackSeat($Run, [string]$Step) {
+function Get-BarebackSeat($Run, [string]$Step, [string]$Unit = 'rider') {
     $rows = @((Get-KmcPlanRow $Run $Step).result.seat)
-    if ($rows.Count -ne 1 -or $rows[0].unit -cne 'rider') { throw "$Step holds no single seat row of the rider." }
+    if ($rows.Count -ne 1 -or $rows[0].unit -cne $Unit) { throw "$Step holds no single seat row of the $Unit." }
     return $rows[0]
 }
 function Get-BarebackShots($Run, [string]$Step, [int]$Least) {

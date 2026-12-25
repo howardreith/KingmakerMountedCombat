@@ -18,11 +18,11 @@ function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
     Assert-BarebackMesh $Row $Step
 }
 foreach ($where in @(@('dog', $dog, 'a Halfling on the Riding Dog'), @('horse', $horse, 'a Halfling on the Horse'), @('grown', $horse, 'a Halfling mounts a Horse that had already grown'))) {
-    $key = $where[0]; $mount = $where[1]
+    $key = $where[0]; $mount = $where[1]; $who = if ($key -ceq 'dog') { 'rider' } else { 'second' }
     Case $where[2] {
-        $row = Get-BarebackSeat $Run "seat-$key"; Assert-SmallSaddle $row "seat-$key" $mount
+        $row = Get-BarebackSeat $Run "seat-$key" $who; Assert-SmallSaddle $row "seat-$key" $mount
         [void](Get-BarebackShots $Run "seat-$key" 8)
-        $rode = Get-BarebackSeat $Run "rode-$key"; Assert-SmallSaddle $rode "rode-$key" $mount
+        $rode = Get-BarebackSeat $Run "rode-$key" $who; Assert-SmallSaddle $rode "rode-$key" $mount
         # And in between: this seat is a fixed one, sampled while it is ridden since the left-handed riders' correction.
         $w = (Get-KmcPlanRow $Run "rode-$key").result.sinceLast
         if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt 8 -or $w.moving -lt 5 -or $w.meshFrames -lt 1) { throw "The ride on $key was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault) $($w.meshFault)" }
@@ -32,7 +32,7 @@ foreach ($where in @(@('dog', $dog, 'a Halfling on the Riding Dog'), @('horse', 
         if ($rode.pair.id -cne $row.pair.id -or $rode.pair.generation -ne $row.pair.generation) { throw "The pair on $key was replaced during its ride." }
         if ((Get-KmcPlanRow $Run "off-$key").result.dismounted -ne $true) { throw "$key did not dismount by the ordinary control." }
         if ($key -ceq 'grown') {
-            $before = Get-BarebackSeat $Run 'seat-horse'
+            $before = Get-BarebackSeat $Run 'seat-horse' $who
             if ($script:BarebackSizes[[string]$row.companion.size] -ne $script:BarebackSizes[[string]$before.companion.size] + 1 -or [double]$row.seat.mountWorldScale.y -le [double]$before.seat.mountWorldScale.y * 1.2) { throw "The Horse did not grow: $($before.companion.size) to $($row.companion.size)." }
         }
     }
