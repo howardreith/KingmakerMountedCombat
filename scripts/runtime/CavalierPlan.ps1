@@ -457,24 +457,29 @@ function Assert-KmcPlanDuring($Run, $Row, $Want) {
     if ((Whole $click.frame 'The frame of the ground order') -ne $at -or $click.order -ne $order -or (Flat (Point $click.goal 'The goal of the ground order') $from) -gt 0.01) { throw "The ground order was not given during the ride in $step." }
     Flag $click 'struck' $false 'The ground order came after the strike'; Flag $click 'underWay' $true 'The ground order ended the charge'; Flag $click 'waits' $true 'The ground order did not wait'
     if ($click.feedback -cne 'The pair does this after the charge.' -or (Whole $d.waited 'The wait') -lt 1 -or (Whole $click.moves 'The walks at the click') -ne 0 -or (Whole $d.early 'The walks before the order was given') -ne 0) { throw "The ground order did not wait in $step." }
-    # One payment, one strike of the rider and one of his mount, and nothing else of theirs, all between the click and the giving.
+    $moves = @($d.settled.moves); $walk = if ($moves.Count -eq 1) { Get-KmcPlanField $moves[0] 'command' }
+    if ($d.settled.moves -isnot [array] -or !(Test-KmcPlanInteger $walk) -or $walk -le 0) { throw "The order that waited was not done once in $step." }
+    # One payment, one strike of the rider and one of his mount, all between the click and the giving, then the walk's own act, and nothing else of theirs.
     Assert-KmcPlanEqual $Row.result.admissions 1 "$step admissions"
     $acts = @(Get-KmcPlanEvents $Run $step 'command' @{ phase = 'act' } | Where-Object { $_.unit -cin @([string]$Want.actor, $mount) -and $_.type -cne 'UnitAttackOfOpportunity' })
-    if ((@($acts | ForEach-Object { [long]$_.command } | Sort-Object) -join ',') -cne (@($Row.result.command, $order, $Row.result.alsoOrder | ForEach-Object { [long]$_ } | Sort-Object) -join ',')) { throw "$step holds other acts than the one charge, its strike and the mount's." }
-    $until = Whole $given.frame 'The frame in which the order was given'
+    if ((@($acts | ForEach-Object { [long]$_.command } | Sort-Object) -join ',') -cne (@($Row.result.command, $order, $Row.result.alsoOrder, $walk | ForEach-Object { [long]$_ } | Sort-Object) -join ',')) { throw "$step holds other acts than the one charge, its strike, the mount's and the one walk." }
+    $until = Whole $given.frame 'The frame in which the order was given'; $struck = 0L
     foreach ($command in $order, $Row.result.alsoOrder) {
         $act = @($acts | Where-Object { $_.command -eq $command })[0]; $end = @(Get-KmcPlanEvents $Run $step 'command' @{ phase = 'end'; command = $command })
         if ($act.f -le $at -or $end.Count -ne 1 -or $end[0].f -gt $until) { throw "The ground order did not wait for the strikes in $step." }
+        $struck = [Math]::Max([long]$struck, [long]$end[0].n)
     }
+    # The game reports a walk when it arrives: its start, its act and its end, in success, one after the other.
+    $ran = @(Get-KmcPlanEvents $Run $step 'command' @{ command = $walk } | Sort-Object n)
+    if ((@($ran | ForEach-Object { "$($_.phase) $($_.result)" }) -join ',') -cne 'start None,act Success,end Success' -or @($ran | Where-Object { $_.type -cne 'UnitMoveTo' -or $_.unit -cne $mount }).Count) { throw "The walk did not run once in $step." }
+    if ($ran[0].n -le $struck -or $ran[2].f -lt $until) { throw "The walk began before both strikes had ended in $step." }
     Flag $given 'underWay' $false 'The order was given during the charge'; Flag $given 'finished' $true 'The order was given during the charge'
     Flag $given 'struck' $true 'The order was given before the strike'; Flag $given 'mountStriking' $false 'The order was given before the mount had struck'
     # One walk of the mount, to that point, and there the pair is, by the step's own last state too.
     $done = Whole $settled.frame 'The end of the order'
-    if ($done -le $until -or $done -gt $Row.done.f) { throw "The order that waited has no end in $step." }
+    if ($done -le $until -or $done -lt $ran[2].f -or $done -gt $Row.done.f) { throw "The order that waited has no end in $step." }
     Flag $settled 'owned' $false 'The charge still owned the pair at the end'; Flag $settled 'waits' $false 'An order still waited at the end'
-    $moves = @($settled.moves)
-    if ($settled.moves -isnot [array] -or $moves.Count -ne 1 -or $moves[0].unit -cne $pet -or $moves[0].result -cne 'Success' -or (Whole $moves[0].command 'The walk') -le 0 -or
-        $moves[0].command -in @($Row.result.command, $order, $Row.result.alsoOrder) -or (Length $moves[0].off 'The goal of the walk') -gt 1) { throw "The order that waited was not done once in $step." }
+    if ($moves[0].unit -cne $pet -or $moves[0].result -cne 'Success' -or (Length $moves[0].off 'The goal of the walk') -gt 1) { throw "The order that waited was not done once in $step." }
     $left = Length $settled.gap 'The end of the walk'; $last = Flat (Get-KmcPlanState $Run $step $mount).at $from
     if ($left -gt 1.5 -or [Math]::Abs($last - $left) -gt 0.1 -or (Length $given.gap 'The start of the walk') - $left -lt 1) { throw "The pair did not go back to where its ride began in $step." }
 }

@@ -1,6 +1,8 @@
 # Dot-sourced by Test-CavalierPlan.ps1, whose helpers it uses: the plan charge-hold played offline, records altered in one way, and its vocabulary.
 $hold = New-KmcPlanSample $kmc 'cav08-plan-charge-hold-01'; Accept $hold 'charge-hold'
 function During($Plan) { return (Row $Plan 'charge-hold').result.during }
+function Walk($Plan, [string]$Phase) { return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.type -ceq 'UnitMoveTo' -and $_.step -ceq 'charge-hold' -and $_.phase -ceq $Phase })[0] }
+Check (@('start','act','end' | Where-Object { $null -ne (Walk (ConvertFrom-Json $hold).game.cavalierIsolatedCold.combatFixture.plan $_) }).Count -eq 3) 'the offline walk is reported as the game reports one'
 foreach ($case in @(
     @('does not hold the orders','a charge without its orders during the ride',{ param($p) (Row $p 'charge-hold').result.PSObject.Properties.Remove('during') }),
     @('does not show the orders','no Stop',{ param($p) (During $p).PSObject.Properties.Remove('stop') }),
@@ -23,6 +25,18 @@ foreach ($case in @(
     @('did not wait for the strikes','an order given before the strikes ended',{ param($p) $d = During $p; $d.given.frame = $d.click.frame + 1 }),
     @('given before the strike','an order given before the strike',{ param($p) (During $p).given.struck = $false }),
     @('before the mount had struck','an order given into the mount''s blow',{ param($p) (During $p).given.mountStriking = $true }),
+    @('holds other acts','a walk without its act',{ param($p) (Walk $p 'act').phase = 'end' }),
+    @('acted 2 times','a second act of the walk',{ param($p) (Walk $p 'end').phase = 'act' }),
+    @('holds other acts','a second walk',{ param($p) $e = Walk $p 'end'; $e.phase = 'act'; $e.command = 999 }),
+    @('holds other acts','the act of another command',{ param($p) (Walk $p 'act').command = 999 }),
+    @('did not run once','a walk without its end',{ param($p) (Walk $p 'end').command = 999 }),
+    @('did not run once','a walk of the rider in the trace',{ param($p) (Walk $p 'start').unit = 'rider' }),
+    @('did not run once','a walk that failed',{ param($p) (Walk $p 'end').result = 'Interrupt' }),
+    @('began before both strikes had ended','a walk that starts before the last strike''s end',{ param($p) $r = (Row $p 'charge-hold').result; $s = Walk $p 'start'
+        $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'end' -and $_.command -eq $r.alsoOrder })[0]
+        # The two change places: the walk's start stands where the mount's strike ended.
+        foreach ($f in 'unit','type','action','command','phase','result','to') { $was = $s.$f; $s.$f = $e.$f; $e.$f = $was }; $r.during.given.frame = $s.f; $r.during.settled.frame = $s.f + 1 }),
+    @('began before both strikes had ended','an order given after its walk had ended',{ param($p) $d = During $p; $d.given.frame = (Walk $p 'end').f + 1; $d.settled.frame = $d.given.frame + 1 }),
     @('not done once','no walk',{ param($p) (During $p).settled.moves = @() }),
     @('not done once','two walks',{ param($p) $s = (During $p).settled; $s.moves = @($s.moves[0], $s.moves[0]) }),
     @('not done once','a walk of the rider',{ param($p) (During $p).settled.moves[0].unit = $p.units.rider.id }),

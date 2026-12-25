@@ -565,8 +565,13 @@ public static partial class CavalierChassisProbe
         {
             var mover = units[Mover(by)]; foreach (string part in new[] { "stop", "click" }) during[part]["order"] = result["order"];
             Pass(0.05); during["given"] = new JObject { { "frame", frame }, { "underWay", false }, { "finished", true }, { "struck", true }, { "mountStriking", false }, { "gap", Ground.Apart(rideFrom, mover.Position) } };
-            Move(by, 0f, new JObject()); Pass(0.05);
-            during["settled"] = new JObject { { "frame", frame }, { "gap", Ground.Apart(rideFrom, mover.Position) }, { "owned", false }, { "waits", false }, { "moves", new JArray(new JObject { { "command", Id(new object()) }, { "unit", mover.UniqueId }, { "off", Ground.Apart(rideFrom, Lane(0f)) }, { "result", "Success" } }) } };
+            Move(by, 0f, new JObject());
+            // As the records show it, the game reports a walk when it arrives: start, act and end at once.
+            var walk = (UnitMoveTo)Blank(typeof(UnitMoveTo)); CavalierChassisProbe.Put(walk, "Executor", mover); CavalierChassisProbe.Put(walk, "Type", UnitCommand.CommandType.Move);
+            CavalierChassisProbe.Put(walk, "Result", UnitCommand.ResultType.None); ((IUnitCommandStartHandler)trace).HandleUnitCommandDidStart(walk);
+            CavalierChassisProbe.Put(walk, "Result", UnitCommand.ResultType.Success); ((IUnitCommandActHandler)trace).HandleUnitCommandDidAct(walk); ((IUnitCommandEndHandler)trace).HandleUnitCommandDidEnd(walk);
+            Pass(0.05);
+            during["settled"] = new JObject { { "frame", frame }, { "gap", Ground.Apart(rideFrom, mover.Position) }, { "owned", false }, { "waits", false }, { "moves", new JArray(new JObject { { "command", Id(walk) }, { "unit", mover.UniqueId }, { "off", Ground.Apart(rideFrom, Lane(0f)) }, { "result", "Success" } }) } };
             during = null;
         }
         void Stride(string by, UnitEntityData target, float step) { string mover = Mover(by); var from = units[mover].Position; Face(mover, target.Position); var face = faces[mover]; Put(by, new UnityEngine.Vector3(from.x + face.x * step, 0f, from.z + face.z * step)); }
