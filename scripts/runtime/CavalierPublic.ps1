@@ -294,6 +294,7 @@ function Assert-KmcPublicOffer($Public) {
 # The favored class. Beside the mod that has them, every list of it that offers the fighter (the run records them all: everybody's own, the
 # half-elf's second and the eclectic trait's among them) offers the Cavalier in its place by name; a new Cavalier can take it, is
 # offered the general rewards and gains the one he takes, and going back leaves no trace. Without that mod: nothing.
+# The three ids are those of its version 1.3.1, the one installed here; a version without one of these lists needs this reader changed.
 $KmcPublicFavored = @{ list = '27947ef789544982a437200c3189c59a'; halfElf = 'e6a72a23e75545bc9a57a6b94ffc8b69'; eclectic = 'a331e9bb4906406da1888b4d4e6a2254'; entry = '4fc48e144cf79bfdec28bf48203bf084'; hitPoint = 'c16eded5cc1948faab43177135fc7845'; partialRank = 'e2aa9c64c4a20ac03e39e52e2c4897d3' }
 function Assert-KmcPublicFavored($Public, [bool]$Beside) {
     $lists = Read-KmcPublic $Public 'favoredLists'; $row = Read-KmcPublic $Public 'paw.favored'
