@@ -28,6 +28,10 @@
   "targets": {},
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on", "do": "mount", "actor": "rider"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "off", "do": "dismount", "actor": "rider"},
     {"id": "body-dwarf-male", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
     {"id": "legs-dwarf-male", "do": "observe", "units": ["rider"], "seat": "medium-dwarf-male-quick"},
     {"id": "body-dwarf-female", "do": "inject", "unit": "rider", "body": "dwarf:Female"},
