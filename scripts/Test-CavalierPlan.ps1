@@ -646,6 +646,41 @@ Refuse $barrier 'under the same Blaze' 'a charge outside the activated buff' { p
 . (Join-Path $PSScriptRoot 'cavalier/CavalierFlamePlanCases.ps1')
 }
 
+# ---- the assertions of charge-joint on a small record made by hand: no offline world plays its two openings. The generic reader is not in it.
+function Test-Joint([scriptblock]$Edit) {
+    $steps = @(); $events = @(); $n = 0
+    foreach ($id in 'charge-foot-running','charge-foot-paused','charge-foot-combat','charge-running','charge-paused','charge-combat','charge-rush','charge-turn') {
+        $n += 10; $r = [ordered]@{ command = $n; order = $n + 1; alsoOrder = $n + 2; follow = [pscustomobject]@{ together = $true }; start = [pscustomobject]@{ click = @(100, 10.0, 5.0); resume = @(200, 12.0, 5.0); move = @(203, 12.05, 5.05) } }
+        if ($id -cnotlike '*paused') { $r.start.move = @(103, 10.05, 5.05) }; if ($id -clike '*running' -or $id -clike '*paused') { $r.opening = $true; $r.pausedInput = $id -clike '*paused' }
+        $steps += [pscustomobject]@{ id = $id; result = [pscustomobject]$r }
+        if ($id -clike 'charge-foot*') { continue }
+        $e = { param($at, $k, $with) $with.n = $n * 10 + $at; $with.k = $k; $with.step = $id; $with.t = 5.0 + $at / 10; [pscustomobject]$with }; $pair = 'MountedPairAttackCommand'; $turn = if ($id -ceq 'charge-turn') { @{ turn = @(1, 'rider', 'x') } } else { @{} }
+        $events += & $e 1 'command' @{ command = $n; phase = 'act'; paid = @(6.0, 3.0, 0.0) }
+        $events += & $e 2 'command' (@{ command = $n + 2; phase = 'start'; type = $pair } + $turn)
+        $events += & $e 3 'attack' @{ by = 'rider' }; $events += & $e 4 'command' @{ command = $n + 1; phase = 'act'; paid = @(5.5, 3.0, 0.0) }
+        $events += & $e 7 'attack' @{ by = 'riderMount' }; $events += & $e 8 'command' (@{ command = $n + 2; phase = 'act'; type = $pair; attackAge = 0.5; paid = @(5.5, 0.0, 0.0) } + $turn)
+        if ($id -ceq 'charge-rush') { $events += & $e 9 'maneuver' @{ type = 'BullRush'; to = 't-rush'; success = $true; before = [pscustomobject]@{ 't-rush' = @(9.0, 0.0) } } }
+    }
+    $steps += [pscustomobject]@{ id = 'seen-rush'; after = @([pscustomobject]@{ unit = 't-rush'; at = @(10.6, 0.0, 0.0) }); result = [pscustomobject]@{} }
+    $made = [pscustomobject]@{ steps = $steps; events = $events }; if ($Edit) { $null = & $Edit $made }
+    # Of the bound strike these assertions read its step, its attack and its maneuvers.
+    function Get-KmcPlanStrike($Run, [string]$Step) { [pscustomobject]@{ step = Get-KmcPlanRow $Run $Step; attack = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'rider' })[0]; maneuvers = @(Get-KmcPlanEvents $Run $Step 'maneuver') } }
+    $script:jointCases = 0; function Case([string]$Name, [scriptblock]$Body) { $script:jointCases++; & $Body }
+    return Reason { . (Join-Path $plans 'charge-joint.assert.ps1') $made }
+}
+$why = Test-Joint $null; Check ($null -eq $why -and $script:jointCases -eq 3) "charge-joint: its assertions accept a right record$(if ($why) { ' -- ' + $why })"
+foreach ($case in @(
+    @('moved after', 'a mounted charge that starts late', { param($r) (Get-KmcPlanRow $r 'charge-combat').result.start.move = @(250, 12.5, 7.5) }),
+    @('moved after', 'one that starts a dozen frames late', { param($r) (Get-KmcPlanRow $r 'charge-paused').result.start.move = @(215, 12.25, 5.25) }),
+    @('does not time its start', 'a start without its end of the pause', { param($r) (Get-KmcPlanRow $r 'charge-paused').result.start.resume = $null }),
+    @('struck together', 'an attack after the charge', { param($r) (Get-KmcPlanRow $r 'charge-turn').result.follow.together = $false }),
+    @('The rider paid', 'a rider who pays twice', { param($r) @(Get-KmcPlanEvents $r 'charge-combat' 'command' @{ command = 60; phase = 'act' })[0].paid = @(12.0, 3.0, 0.0) }),
+    @('The mount paid', 'a mount that pays twice', { param($r) @(Get-KmcPlanEvents $r 'charge-turn' 'command' @{ command = 82; phase = 'act' })[0].paid = @(12.0, 0.0, 0.0) }),
+    @('The mount paid', 'a mount that pays nothing', { param($r) @(Get-KmcPlanEvents $r 'charge-rush' 'command' @{ command = 72; phase = 'act' })[0].paid = @(0.0, 0.0, 0.0) }),
+    @('came before one of the two blows', 'a bull rush between the two blows', { param($r) @(Get-KmcPlanEvents $r 'charge-rush' 'maneuver')[0].n = 705 }))) {
+    $why = Test-Joint $case[2]; Check ($why -and $why -clike "*$($case[0])*") "charge-joint refuses $($case[1])$(if (-not $why) { ' -- ACCEPTED' } elseif ($why -cnotlike "*$($case[0])*") { ' -- ' + $why })"
+}
+
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('kmc-plan-' + [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($temp); $optimized = $env:COMPLUS_JITMinOpts
