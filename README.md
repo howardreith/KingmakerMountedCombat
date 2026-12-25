@@ -4,7 +4,7 @@ A Unity Mod Manager (UMM) mod for Pathfinder: Kingmaker (engine build 2.1.7b) th
 companion: a Horse or Riding Dog added by the mod, or a supported stock Mammoth. Rider and mount keep their own actions,
 health and defenses. No other mod is required.
 
-Release notes: [0.2.28](docs/RELEASE-NOTES-0.2.28.md) (current), [0.2.27](docs/RELEASE-NOTES-0.2.27.md), [0.2.26](docs/RELEASE-NOTES-0.2.26.md), [0.2.25](docs/RELEASE-NOTES-0.2.25.md), [0.2.24](docs/RELEASE-NOTES-0.2.24.md), [0.2.23](docs/RELEASE-NOTES-0.2.23.md), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
+Release notes: [0.2.29](docs/RELEASE-NOTES-0.2.29.md) (current), [0.2.28](docs/RELEASE-NOTES-0.2.28.md), [0.2.27](docs/RELEASE-NOTES-0.2.27.md), [0.2.26](docs/RELEASE-NOTES-0.2.26.md), [0.2.25](docs/RELEASE-NOTES-0.2.25.md), [0.2.24](docs/RELEASE-NOTES-0.2.24.md), [0.2.23](docs/RELEASE-NOTES-0.2.23.md), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
 prereleases [0.2.16-alpha.9](docs/RELEASE-NOTES-0.2.16-alpha.9.md), [0.2.16-alpha.8](docs/RELEASE-NOTES-0.2.16-alpha.8.md),
 [0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) and [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
 [0.2.14](docs/RELEASE-NOTES-0.2.14.md),
@@ -19,8 +19,10 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
-- **[0.2.28](docs/RELEASE-NOTES-0.2.28.md)** keeps riders mounted when they walk through the First World's fog. Tested offline only,
-  not in the game.
+- **[0.2.29](docs/RELEASE-NOTES-0.2.29.md)** keeps riders in the saddle when a scene moves the whole party, as after the First World's
+  fog. Tested offline only, not in the game.
+- **[0.2.28](docs/RELEASE-NOTES-0.2.28.md)** no longer leaves riders on foot after the First World's fog. Played: the rider still comes
+  off for a moment and mounts again.
 - **[0.2.27](docs/RELEASE-NOTES-0.2.27.md)** gives a mounted melee rider their full attack by default when the mount moves no
   farther than a five-foot step, and lets Mounted Charge open a turn-based fight. Tested offline only, not in the game.
 - **[0.2.26](docs/RELEASE-NOTES-0.2.26.md)** gives the mount its attack after a Mounted Charge, allows Mounted Charge in

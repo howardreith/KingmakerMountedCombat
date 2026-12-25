@@ -122,6 +122,18 @@ namespace KingmakerMountedCombat.Domain
             hasLastWrite && deviationFromSaddleMetres > ScenePlacementMinimumMetres && moveFromLastWriteMetres > ScenePlacementMinimumMetres &&
             IsScenePlacement(sceneActive, deviationFromSaddleMetres);
 
+        // Whole-party placement repair (2026-12-25). Native UnitEntityData.Position (its setter moves no view) is followed by the
+        // view only in the next UnitMoveController.Tick (06009183), after the rider's synchronizer has sampled. So a scene that
+        // placed the whole party (CommandTeleportParty, AreaEnterPoint.PositionCharacters) shows the rider far from a saddle
+        // that has not moved yet. A standing mount whose own position is this far from its view was placed too: the pair was
+        // placed together and the rider follows the saddle. A moving mount's position is written from its view instead.
+        // 1 m is where that same native tick treats a standing unit's gap as a teleport.
+        public const float MountPlacementMinimumMetres = 1f;
+
+        public static bool MountPlacementPending(bool mountMoving, float positionFromViewMetres) =>
+            !mountMoving && !float.IsNaN(positionFromViewMetres) && !float.IsInfinity(positionFromViewMetres) &&
+            positionFromViewMetres >= MountPlacementMinimumMetres;
+
         // Unity's Vector3 equality, as native compares positions: closer than this squared distance is the same position.
         public const float SamePositionSquaredDistance = 9.99999944E-11f;
 
