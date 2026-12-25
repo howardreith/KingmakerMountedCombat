@@ -43,8 +43,8 @@ State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 Dec
 
 Thighs 30 degrees out and 35 down, shins 12 degrees back; a shin swings outward only as far as the measured coat needs, counted at the ankle, the middle of the
 shin and the sole. A rider whose bent leg ends near the top of the back (dwarf, Halfling, Gnome) has its knees higher, at most level with the hip, and its boots
-stand on the coat, its shins 26 degrees back. How high is worked out from its lengths on a level back and stays the same while the animal sways.
-Boots lie along the back when it tilts. For these short riders the climb of the Boar's back toward its crest is counted as well, and half as much for the Bear's shoulders, which rise in a claw swing.
+stand on the coat, its shins 32 degrees back. How high is worked out from its lengths on a level back and stays the same while the animal sways.
+Boots lie along the back when it tilts. For these short riders the climb of the Boar's back toward its crest is counted as well, and a quarter as much for the Bear's shoulders, which rise in a claw swing.
 
 Spread of the legs (angle between the lines from hip to foot, seen from ahead), from the measured rigs and coats:
 
@@ -53,11 +53,11 @@ Spread of the legs (angle between the lines from hip to foot, seen from ahead), 
 | Human on a Large Bear / Boar | 106 / 93 | 81 / 71 |
 | Elf on a Large Bear / Boar | 99 / 86 | 79 / 74 |
 | Half-orc on a Large Bear / Boar | 99 / 85 | 76 / 71 |
-| Dwarf on a Large Bear / Boar | 143 / 119 | 64 / 51 |
-| Halfling on a Medium Bear / Boar | 137 / 119 | 60 / 53 |
-| Gnome on a Medium Bear / Boar | 119 / 107 | 67 / 64 |
-| Gnome on a Large Bear / Boar | 146 / 124 | 73 / 61 |
-| Gnome woman on a Medium / Large Bear | 120 / 148 | 74 / 80 |
+| Dwarf on a Large Bear / Boar | 143 / 119 | 66 / 49 |
+| Halfling on a Medium Bear / Boar | 137 / 119 | 62 / 50 |
+| Gnome on a Medium Bear / Boar | 119 / 107 | 69 / 62 |
+| Gnome on a Large Bear / Boar | 146 / 124 | 73 / 59 |
+| Gnome woman on a Medium / Large Bear | 120 / 148 | 75 / 81 |
 
 These are computed from the rigs and the coats.
 
@@ -120,7 +120,8 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
   saddle. The reader now asks for the hips' exact place on the drawn saddle, in all three directions and within 1 cm (every recorded seat is within 0.2 cm); the old
   upper bound, about 6 cm above the calculated height, is dropped only on backs steeper than 20 degrees. Read again, 51861901465 is accepted and the five passed
   runs above it from `904315ff` on stay accepted; copies with the hips raised by 2 cm are refused, all of them. The recorded verdicts stand as they are.
-- **The boot in the claw swing** was the toes, far forward under upright shins, in the Bear's rising shoulders. Short riders now draw their feet back. Not yet run.
+- **The boot in the claw swing** was the toes, far forward under upright shins, in the Bear's rising shoulders. Short riders now draw their feet back. (The commit `013a00cf` holds a first try
+  that failed a unit test, a Gnome's spread of 90 degrees; the one after it is right.) Not yet run.
 - **The damage without an attack** was the Bear's own Rend, on foot, the first any run has met: both claws hit. The reader now admits exactly that, one delivery under
   the second hitting claw of one full attack, and refuses six falsified copies of it.
 

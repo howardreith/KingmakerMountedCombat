@@ -372,13 +372,13 @@ namespace KingmakerMountedCombat.Domain
         // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
         // its legs beside the back, the second lifts its knees until it stands on the coat with its shins at most so far out, and draws its feet back:
         // under upright shins its toes lay 12 cm in the Bear's shoulders as they rose in a claw swing.
-        private const float LongLegReach = 0.595f, ShortLegReach = 0.625f, ShortShinOut = 8f, ShortShinBack = 26f;
+        private const float LongLegReach = 0.595f, ShortLegReach = 0.625f, ShortShinOut = 8f, ShortShinBack = 32f;
         private const int WidestShin = 75;
 
         // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of
         // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's back
         // stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models), but its shoulders come up when it swings a claw.
-        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0.10f;
+        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0.05f;
 
         public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
 
