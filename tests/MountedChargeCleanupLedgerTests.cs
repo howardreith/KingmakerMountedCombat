@@ -20,6 +20,7 @@ namespace KingmakerMountedCombat.Tests
             internal bool Charging = true;
             internal bool Speed = true;
             internal bool RiderState = true;
+            internal bool Gait = true;
             internal bool ForcedPath = true;
 
             internal string Faulting = string.Empty;
@@ -49,6 +50,8 @@ namespace KingmakerMountedCombat.Tests
                 {
                     new MountedChargeCleanupStep("forced-path", () => ForcedPath,
                         () => Undo("forced-path", () => ForcedPath = false)),
+                    new MountedChargeCleanupStep("mount-gait", () => Gait,
+                        () => Undo("mount-gait", () => Gait = false)),
                     new MountedChargeCleanupStep("rider-charging-state", () => RiderState,
                         () => Undo("rider-charging-state", () => RiderState = false)),
                     new MountedChargeCleanupStep("mount-speed-override", () => Speed,
@@ -89,10 +92,10 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(ledger.Complete, "Clean cleanup was not complete: " + ledger.Describe());
                 TestRunner.True(ledger.Unresolved.Count == 0, "Clean cleanup left debt: " + Join(ledger.Unresolved));
                 TestRunner.True(Join(ledger.Resolved) ==
-                    "forced-path|rider-charging-state|mount-speed-override|mount-charging|charge-buff",
+                    "forced-path|mount-gait|rider-charging-state|mount-speed-override|mount-charging|charge-buff",
                     "The cleanup order differs: " + Join(ledger.Resolved));
                 TestRunner.True(!mutations.Buff && !mutations.Charging && !mutations.Speed &&
-                    !mutations.RiderState && !mutations.ForcedPath,
+                    !mutations.RiderState && !mutations.Gait && !mutations.ForcedPath,
                     "A mutation survived a complete cleanup.");
             });
 
@@ -116,6 +119,7 @@ namespace KingmakerMountedCombat.Tests
             {
                 RetainsOwnership(string.Empty, "rider-charging-state", "rider-charging-state",
                     "an unavailable rider descriptor");
+                RetainsOwnership(string.Empty, "mount-gait", "mount-gait", "an unavailable mount descriptor");
             });
 
             runner.Run("a throwing charging or speed restore retains its own debt only", () =>

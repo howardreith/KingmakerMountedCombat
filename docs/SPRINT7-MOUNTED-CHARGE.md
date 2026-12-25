@@ -162,6 +162,7 @@ The owner's ruling: the mounted Charge behaves as closely to the ordinary Charge
 - **A new order during the run waits.** The last one is kept by the pair (`MountedCombatController.ChargeHeldOrder.cs`), not by the native queue, and is given again whole after the strikes, or after a charge that failed. An attack so given goes through the pair's own route and can close the distance, which a raw queued attack could not (q01). Turn-based it is given only on the same turn, and the ordinary checks answer it. A quick ability that needs no step still goes beside the charge.
 - **Stop and Hold** drop the waiting order and leave the charge alone. A charge that is not paid yet, or an opener that waits for its turn or initiative, is still called off. Dismount, death, area change, mode change and disabling the mod end a charge as before and drop the order.
 - **While aiming,** the native range circle shows the mount's charge distance and the native charge line runs from the mount to the enemy under the cursor (`MountedChargeAim.cs`). Presentation only.
+- **The mount charges to the eye too:** the native charging state is set on the mount as well as on the rider, so native picks its charge gait where the model has one. The charge lease owns and returns it as its sixth change. It carries no bonus.
 - An attack put on the rider's native queue by code, not by a click, is still promoted natively and still cannot close the distance. Ordinary play does not do this.
 
 ## Owner play checklist
