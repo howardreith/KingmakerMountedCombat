@@ -71,11 +71,11 @@ left-handed riders' branch.
 
 ### On DATA, with Mounted Combat alone and with the owner's mods
 
-| Run | Commit | Mods | Result | Deepest boot, at rest / riding or striking |
+| Run | Commit | Mods | Result | Deepest boot of any sampled frame, seated / riding or striking |
 | --- | --- | --- | --- | --- |
-| `cav08-plan-dwarf-horse-04` | `b0da3c37` (before 0.2.28) | Mounted Combat alone | **PASS** | 0 / 0.042 |
+| `cav08-plan-dwarf-horse-04` | `b0da3c37` (before 0.2.28) | Mounted Combat alone | **PASS** | 0.014 / 0.042 |
 | `cav08-plan-dwarf-mammoth-03` | `fa89b8ef` | Mounted Combat alone | **PASS** | 0.035 / 0.081 |
-| `cav07-plan-dwarf-horse-04` | `fa89b8ef` | the owner's 17, this one included | **PASS** | 0.014 / 0.046 |
+| `cav07-plan-dwarf-horse-04` | `fa89b8ef` | the owner's 17, this one included | **PASS** | 0.013 / 0.046 |
 | `cav07-plan-dwarf-mammoth-04` | `fa89b8ef` | the owner's | **FAIL, no game started** | A remote desktop session closed in the seconds before the launch and the launcher found no screen. Nothing was changed |
 | `cav07-plan-dwarf-mammoth-03` | `fa89b8ef` | the owner's 17, this one included | **PASS** | 0.037 / 0.081 |
 
