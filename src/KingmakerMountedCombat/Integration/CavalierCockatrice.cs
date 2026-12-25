@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Integration
             { Text + "Braggart.Name", "Braggart" },
             { Text + "Braggart.Description", "At 2nd level, the cavalier gains Dazzling Display as a bonus feat, even if he does not meet the prerequisites. He can use it as a standard action without a weapon in hand. He gains a +2 morale bonus on melee attack rolls against demoralized creatures." },
             { Text + "Display.Name", "Braggart: Dazzling Display" },
-            { Text + "Display.Description", "As a standard action, the cavalier makes a Persuasion (intimidate) check to demoralize each foe within 30 feet who can see him. The DC is 10 + the foe's Hit Dice + its Wisdom modifier. A demoralized foe is shaken for 1 round, plus 1 round for every 5 by which the check exceeds the DC. The cavalier does not need a weapon." },
+            { Text + "Display.Description", "As a standard action, the cavalier makes a Persuasion (intimidate) check to demoralize each foe within 30 feet in line of sight. The DC is 10 + the foe's Hit Dice + its Wisdom modifier. A demoralized foe is shaken for 1 round, plus 1 round for every 5 by which the check exceeds the DC. The cavalier does not need a weapon." },
             { Text + "Display.Duration", "1 round + 1 round for every 5 by which you beat the DC" },
             { Text + "Demoralized.Name", "Demoralized" },
             { Text + "Demoralized.Description", "This creature has been demoralized." },
