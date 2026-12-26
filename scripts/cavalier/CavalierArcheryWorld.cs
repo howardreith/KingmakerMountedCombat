@@ -30,7 +30,7 @@ public static partial class CavalierChassisProbe
     {
         public const string Bow = "201f6150321e09048bd59e9b7f558cb0"; const float Range = 50 * 0.3048f;
         const string Product = "KingmakerMountedCombat.Integration.";
-        static object service, world; static object travel; static UnitEntityData mount;
+        static object service, world; static object travel; static UnitEntityData mount; static UnityEngine.Vector3 last;
         public static bool On { get { return service != null; } }
 
         sealed class Log : System.Runtime.Remoting.Proxies.RealProxy
@@ -74,14 +74,17 @@ public static partial class CavalierChassisProbe
         {
             if (!On) return;
             object pair = K("KingmakerMountedCombat.Integration.MountedPatchController").GetNestedType("PatchBridge", F).GetField("Service", F).GetValue(null);
-            object own = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.MountedPair"), new object[] { "rider", "mount" }); Field(swordCoordinator, "pair", own); travel = Get(own, "RealTimeTravel"); mount = horse;
+            object own = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.MountedPair"), new object[] { "rider", "mount" }); Field(swordCoordinator, "pair", own); travel = Get(own, "RealTimeTravel"); mount = horse; last = horse.Position;
             CavalierChassisProbe.Put(world, "Registry", Get(pair, "Ownership")); object services = Raw("MountedPairServices"); CavalierChassisProbe.Put(services, "Relationship", pair); ((IList)Get(world, "pairs")).Add(services);
         }
-        // One movement frame of the real-time window: it advances in combat only, whether the mount moves or not.
+        // One movement frame of the real-time window: it advances in combat only, whether the mount moves or not. The way the mount has gone since the
+        // frame before is its movement, so the frame of its arrival counts too.
         public static void Tick(int frame, double seconds)
         {
+            if (mount == null) return;
+            var at = mount.Position; float dx = at.x - last.x, dz = at.z - last.z; last = at;
             if (travel == null || OrderStubs.TurnBased || !OrderStubs.Fighting) return;
-            InvokeOn(travel, "BeginFrame", frame, (float)seconds); if (Ground.Moving.Contains(mount)) InvokeOn(travel, "RecordMovement", frame, 1f, 0f);
+            InvokeOn(travel, "BeginFrame", frame, (float)seconds); InvokeOn(travel, "RecordMovement", frame, dx, dz);
         }
         // Native prepares the ridden mount inside its rider's turn, and charges it the time it moves.
         public static void Prepare(UnitEntityData unit) { if (mount == null || unit == mount) return; var c = mount.CombatState.Cooldown; c.StandardAction = c.MoveAction = c.SwiftAction = 0f; }

@@ -1,9 +1,10 @@
 {
   "schema": 1,
   "name": "mounted-archery",
-  "purpose": "The mounted movement penalty of -4 on a shot after the mount's second move must be in the attack roll itself, in both combat modes, with Proper Flanking 2 loaded. One rider with a longbow, one still foe at the end of the lane. Every shot is a declared natural 1: a certain miss, so that no projectile, damage or confirmation is part of the proof. Nothing here is the feat Mounted Archery.",
+  "purpose": "The mounted movement penalty of -4 on a shot after the mount's second move must be in the attack roll itself, in both combat modes, with Proper Flanking 2 loaded. One rider with a longbow, one still foe at the end of the lane. Every shot is a declared natural 1: a certain miss, so that no projectile, damage or confirmation is part of the proof. The rider does not have the feat Mounted Archery.",
   "cases": [
     "Proper Flanking 2 is active in this game",
+    "The rider does not have the feat Mounted Archery",
     "D a shot on foot has no movement penalty",
     "C real time, a shot right after a long ride has -4 once",
     "A turn-based, a shot after one move has no movement penalty",
@@ -29,6 +30,8 @@
     {"id": "ride-out", "do": "move", "actor": "rider", "lane": 6.5},
     {"id": "ride-back", "do": "move", "actor": "rider", "lane": 0},
     {"id": "ride-again", "do": "move", "actor": "rider", "lane": 6.5},
+    {"id": "ride-return", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ride-last", "do": "move", "actor": "rider", "lane": 6.5},
     {"id": "shot-ride", "do": "attack", "actor": "rider", "target": "t-ride", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [1]}]},
     {"id": "clear-ride", "do": "remove", "unit": "t-ride"},
     {"id": "turns", "do": "mode", "turnBased": true},

@@ -1,6 +1,7 @@
 param($Run)
 # The penalty is judged by the entries the attack roll itself holds (event 'sources'), never by the product's log line or by the total.
 # "UNQUALIFIED" is a fault of the setup and says nothing about the rule; "row ..." is a fault of the rule.
+# No row is judged when anything common to the run failed: a general check of the reader, the list of mods, or the rider's feats.
 $label = 'KMC_MountedRangedMovement_'; $bow = 'StandardLongbow:201f6150321e09048bd59e9b7f558cb0'; $threshold = 3.25; $margin = 0.1
 
 # The one bow shot of a step: one attack of the rider, its one roll with the declared natural 1, and no other attack by anyone.
@@ -14,20 +15,35 @@ function Get-Shot([string]$Step, [string]$Target) {
 }
 # The product's own entries in the roll: exactly one of Value from the full penalty's source, or with 0 none.
 function Assert-Penalty($Roll, [int]$Value, [string]$Row) {
+    if (@($failures | Where-Object { $_ -cnotmatch '^case [ABCD] ' }).Count) { throw 'UNQUALIFIED not judged, because a check common to the whole run failed.' }
     $own = @($Roll.sources | Where-Object { [string]$_.s -clike "${label}*" }); $have = @($own | ForEach-Object { "$($_.v)" }) -join ', '
     if ($Value -eq 0) { if ($own.Count) { throw "row ${Row}: the attack roll holds the mounted movement penalty ($have), and none is due." }; return }
     if ($own.Count -ne 1) { throw "row ${Row}: the attack roll holds the mounted movement penalty $($own.Count) times, not once ($Value)." }
     if ($own[0].v -ne $Value -or [string]$own[0].s -cnotlike "${label}Label:*") { throw "row ${Row}: the attack roll holds $have of $($own[0].s), not $Value." }
 }
-# The mount's rides of the named steps, each at least five metres long: metres, seconds, speed in feet.
+# The mount's rides of the named steps, each at least five metres long: its start, metres, seconds and frames on the move.
 function Get-Rides([string[]]$Steps) {
     foreach ($id in $Steps) { $row = Get-KmcPlanRow $Run $id; $parts = @($row.result.walks | ForEach-Object { $_ } | Where-Object { $null -ne $_ })
-        $metres = 0.0; $seconds = 0.0; $least = 0.0
-        foreach ($part in $parts) { $metres += [double]$part[0]; $seconds += [double]$part[1]; $least += [double]$part[0] / ([double]$part[2] * 0.3048 / 3) }
+        $metres = 0.0; $seconds = 0.0; $least = 0.0; $frames = 0
+        foreach ($part in $parts) { $metres += [double]$part[0]; $seconds += [double]$part[1]; $frames += [int]$part[3]; $least += [double]$part[0] / ([double]$part[2] * 0.3048 / 3) }
         if ($parts.Count -eq 0 -or $metres -lt 5) { throw "UNQUALIFIED $id is no ride of five metres or more." }
-        [pscustomobject]@{ id = $id; t = [double]$row.t; seconds = $seconds; metres = $metres; least = $least } }
+        if ($frames -lt 1 -or $frames -gt $row.done.f - $row.f -or $seconds -gt $row.done.t - $row.t + 0.001) { throw "UNQUALIFIED $id does not hold the $frames frames and $seconds s of its ride." }
+        [pscustomobject]@{ id = $id; t = [double]$row.t; f = [int]$row.f; frames = $frames; seconds = $seconds; metres = $metres; least = $least } }
 }
-function Assert-Mounted([string]$Step) { if (-not (Test-KmcPlanRidden $Run.plan $Step) -or @((Get-KmcPlanRow $Run $Step).before | Where-Object { $_.unit -ceq 'riderMount' }).Count -ne 1) { throw "UNQUALIFIED the rider does not ride in $Step." } }
+# The least time on the move in the last six seconds before the roll. The product adds the exact length of each frame; the record's clock rounds each
+# to a millisecond, so it is wrong by at most half of one for each frame. Counted from the start of a ride: all the time on the move since then, or six
+# seconds without the time that the mount stood, whichever is less. Each start gives a true lower bound, so the best one holds.
+function Get-LeastTravel($Rides, $Roll) {
+    $half = 0.0005; $best = 0.0
+    for ($i = 0; $i -lt $Rides.Count; $i++) {
+        $moved = 0.0; $frames = 0; for ($j = $i; $j -lt $Rides.Count; $j++) { $moved += $Rides[$j].seconds; $frames += $Rides[$j].frames }
+        $stood = [double]$Roll.t - $Rides[$i].t - $moved + $half * ([int]$Roll.f - $Rides[$i].f - $frames)
+        $best = [Math]::Max($best, [Math]::Min($moved - $half * $frames, 6 - $stood))
+    }
+    return $best
+}
+function Assert-Mounted([string]$Step) { if (-not (Test-KmcPlanRidden $Run.plan $Step) -or @((Get-KmcPlanRow $Run $Step).before | Where-Object { $_.unit -ceq 'riderMount' }).Count -ne 1) { throw "UNQUALIFIED the rider does not ride in $Step." }
+    if ((Get-KmcPlanState $Run $Step 'riderMount' -Before).combat -ne $true) { throw "UNQUALIFIED the mount is not in combat in $Step." } }
 # Turn-based: the rides and the shot belong to one turn of the rider, and native charged the mount this much movement in it.
 function Get-TurnTravel([string]$Wait, [string]$Shot, $Roll) {
     $turn = @(Get-KmcPlanField $Roll 'turn'); $start = @(Get-KmcPlanTurns $Run | Where-Object { $_.step -ceq $Wait -and $_.unit -ceq 'rider' } | Select-Object -Last 1)
@@ -50,6 +66,13 @@ Case 'Proper Flanking 2 is active in this game' {
     if ($mods.status -cne 'PASS' -or $entry.Count -ne 1 -or $entry[0].active -ne $true -or $entry[0].enabled -ne $true -or $loaded.Count -ne 1) { throw 'UNQUALIFIED Proper Flanking 2 is not active in this game.' }
 }
 
+Case 'The rider does not have the feat Mounted Archery' {
+    # With it the penalty is -2, and an entry of -4 would be the fault.
+    $known = @($Run.actors.rider.sheet.features | ForEach-Object { ([string]$_).Split(':')[1] })
+    if ($known.Count -eq 0) { throw 'UNQUALIFIED the rider''s sheet lists no features.' }
+    if ($known -ccontains 'b81926bca1d24a3997cdc8471a84014b') { throw 'UNQUALIFIED the rider has the feat Mounted Archery.' }
+}
+
 Case 'D a shot on foot has no movement penalty' {
     $roll = Get-Shot 'shot-foot' 't-foot'
     if (Test-KmcPlanRidden $Run.plan 'shot-foot') { throw 'UNQUALIFIED the rider is not on foot in shot-foot.' }
@@ -58,9 +81,9 @@ Case 'D a shot on foot has no movement penalty' {
 
 Case 'C real time, a shot right after a long ride has -4 once' {
     $roll = Get-Shot 'shot-ride' 't-ride'; Assert-Mounted 'shot-ride'
-    # The time on the move inside the six seconds before the roll: a ride began no earlier than its step, so at most what lies before the window is lost.
-    $moved = 0.0; foreach ($ride in @(Get-Rides 'ride-out','ride-back','ride-again')) { $moved += [Math]::Max(0.0, $ride.seconds - [Math]::Max(0.0, [double]$roll.t - 6 - $ride.t)) }
-    if ($moved -lt $threshold + $margin) { throw "UNQUALIFIED the mount moved for only $([Math]::Round($moved, 2)) s in the six seconds before shot-ride, and more than $threshold s are needed." }
+    $names = 'ride-out','ride-back','ride-again','ride-return','ride-last'; foreach ($id in $names) { Assert-Mounted $id }
+    $moved = Get-LeastTravel @(Get-Rides $names) $roll
+    if ($moved -lt $threshold + $margin) { throw "UNQUALIFIED the mount surely moved for only $([Math]::Round($moved, 2)) s in the six seconds before shot-ride, and more than $threshold s are needed." }
     Assert-Penalty $roll -4 'C (real time, after the ride)'
 }
 
