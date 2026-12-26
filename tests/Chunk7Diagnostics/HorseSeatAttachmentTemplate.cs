@@ -44,6 +44,7 @@ namespace UnityEngine
         public float yaw;
         public static Quaternion identity => new Quaternion();
         public static Quaternion Euler(Vector3 euler) => new Quaternion { yaw = euler.y };
+        public static Quaternion AngleAxis(float angle, Vector3 axis) => new Quaternion { yaw = angle * axis.y };
         public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion { yaw = a.yaw + b.yaw };
         public static float Angle(Quaternion a, Quaternion b) => Math.Abs(a.yaw - b.yaw);
     }

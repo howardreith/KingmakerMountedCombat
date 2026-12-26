@@ -43,6 +43,13 @@ function Assert-KmcFinalize5Tack($Tack,[string]$Label){
     if([double]$Tack.minClearance-le-0.005-or[double]$Tack.maxClearance-ge0.08-or[int]$Tack.unsupported-ne0){
         throw ('The tack leaves or enters the body (clearance '+([double]$Tack.minClearance).ToString('F3')+' .. '+([double]$Tack.maxClearance).ToString('F3')+' m, '+[int]$Tack.unsupported+' unsupported): '+$Label)
     }
+    # Those figures are the older pad's. Where the same renderer shows the Horse's saddle (since 25 December 2026), that one is measured as drawn.
+    if($null-ne$Tack.PSObject.Properties['horseSaddle']-and$Tack.horseSaddle-eq$true){
+        $drawn=if($null-ne$Tack.PSObject.Properties['drawnSaddle']){$Tack.drawnSaddle}else{$null}
+        if($null-eq$drawn-or$null-ne$drawn.PSObject.Properties['fault']-or$null-eq$drawn.coat-or-not([double]$drawn.mountScale-gt0)){throw ('The drawn Horse saddle of the dog was not measured: '+$Label)}
+        $over=([double]$drawn.seatHeight-[double]$drawn.coat)/[double]$drawn.mountScale
+        if($over-le0-or$over-gt0.08-or[Math]::Abs([double]$drawn.length/[double]$drawn.mountScale-0.403)-gt0.02){throw ('The drawn Horse saddle of the dog is buried, floats or has a wrong size (seat '+$over.ToString('F3')+' m over the coat): '+$Label)}
+    }
 }
 
 # The same dog keeps its statistics across tack, mount, motion and reload.

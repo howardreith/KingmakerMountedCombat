@@ -111,7 +111,8 @@ namespace KingmakerMountedCombat.Integration
             if (worn != null && worn.Key == key) return;
             if (!EnsurePattern()) return;
             var source = RidingDogTackService.BodyRenderer(view);
-            if (source == null) return;
+            // An older saddle at the wrong size would stay on a view that shows no body to fit another one to.
+            if (source == null) { if (worn != null) Remove(worn); return; }
             var fit = Fit(pet, source, key, SaddleSeat.WorldScale(small), viewScale);
             if (fit == null) return;
             if (worn != null) Remove(worn);
@@ -171,7 +172,8 @@ namespace KingmakerMountedCombat.Integration
         // Fitted on the animal's stored pose, never on the pose of the moment, so every view of one animal gets the same saddle.
         private WornSaddle Fit(UnitEntityData pet, SkinnedMeshRenderer source, string key, float worldScale, float viewScale)
         {
-            if (fits.TryGetValue(key, out var known) && known.Mesh != null) return known;
+            // The weights of a fitted saddle mean the bones of the model it was fitted to, one by one: a view that shows another model gets none.
+            if (fits.TryGetValue(key, out var known) && known.Mesh != null) return known.Body == source.sharedMesh && known.Bones.SequenceEqual(source.bones.Select(b => b?.name)) ? known : Refuse(pet, "its view shows another model than before");
             var back = MountedRiderProfileCatalog.BarebackSeat(pet.Blueprint.AssetGuid); var dog = RidingDogTackService.IsRidingDog(pet);
             var prefab = pet.Blueprint.Prefab?.Load();
             var stored = prefab == null ? null : prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(item => item.sharedMesh == source.sharedMesh);
@@ -196,7 +198,7 @@ namespace KingmakerMountedCombat.Integration
             var mesh = RidingDogTackService.ToMesh(data, skin, stored.sharedMesh.bindposes);
             mesh.name = ObjectName;
             MeshBuilds++;
-            var fit = new WornSaddle { Mesh = mesh, Data = data };
+            var fit = new WornSaddle { Mesh = mesh, Data = data, Body = source.sharedMesh, Bones = source.bones.Select(b => b?.name).ToArray() };
             fits[key] = fit;
             logger?.Info("Saddle fitted for " + pet.Blueprint.name + ": " + data.VertexCount + " vertices, size " + scale.ToString("F3") + " in the animal's units, seat " +
                 data.SeatTopAtSeat.ToString("F3") + " over a back at " + data.BackHeightAtSeat.ToString("F3") + ", " + clock.Elapsed.TotalMilliseconds.ToString("F0") + " ms.");
@@ -230,7 +232,9 @@ namespace KingmakerMountedCombat.Integration
                 for (var i = 0; i < uv.Length; i++) { uvs[i * 2] = uv[i].x; uvs[i * 2 + 1] = uv[i].y; }
                 pattern = SaddlePattern.Cut(body, new SaddleSourceMesh { Positions = tack.Positions, Uvs = uvs, Triangles = tack.Triangles }, new PoseVector3(place.x, place.y, place.z), out failure);
                 if (pattern == null) return SourceFailed(failure);
-                material = OwnMaterial(tackPart.sharedMaterial);
+                // Known to the service before its textures are copied, so a failure there takes it away again.
+                material = new Material(tackPart.sharedMaterial) { name = ObjectName };
+                OwnTextures(material);
                 logger?.Info("Saddle cut from the installed Horse's tack: " + pattern.TriangleCount + " triangles, " + textures.Count + " textures.");
                 return true;
             }
@@ -239,7 +243,8 @@ namespace KingmakerMountedCombat.Integration
 
         private bool SourceFailed(string reason)
         {
-            sourceFailed = true; pattern = null; material = null;
+            sourceFailed = true; pattern = null;
+            DestroyMaterial();
             logger?.Warning("No saddles this session: " + reason + ". Bear and Boar riders keep the bareback seat.");
             return false;
         }
@@ -272,9 +277,8 @@ namespace KingmakerMountedCombat.Integration
         // The tack's own material and shader, with textures of our own that stay when the game unloads the Horse's bundle. The game's cannot be read
         // directly, so each is drawn once into a target and read back. That also holds under a reduced texture quality, where a copy inside the
         // graphics card would miss the finest levels, and Unity can load it again when the player changes the quality.
-        private Material OwnMaterial(Material tack)
+        private void OwnTextures(Material own)
         {
-            var own = new Material(tack) { name = ObjectName };
             foreach (var property in own.GetTexturePropertyNames())
             {
                 var texture = own.GetTexture(property) as Texture2D;
@@ -303,7 +307,14 @@ namespace KingmakerMountedCombat.Integration
                 copy.Compress(false);
                 own.SetTexture(property, copy);
             }
-            return own;
+        }
+
+        private void DestroyMaterial()
+        {
+            if (material != null) Object.Destroy(material);
+            material = null;
+            foreach (var texture in textures) if (texture != null) Object.Destroy(texture);
+            textures.Clear();
         }
 
         public void Dispose()
@@ -314,13 +325,11 @@ namespace KingmakerMountedCombat.Integration
             live.Clear();
             foreach (var fit in fits.Values) if (fit.Mesh != null) Object.Destroy(fit.Mesh);
             fits.Clear();
-            if (material != null) Object.Destroy(material);
-            foreach (var texture in textures) if (texture != null) Object.Destroy(texture);
-            textures.Clear();
+            DestroyMaterial();
             if (ReferenceEquals(Current, this)) { Current = null; MountedRiderPoseAdapter.SaddleWorn = null; }
         }
 
-        private sealed class WornSaddle { internal Mesh Mesh; internal TackMeshData Data; }
+        private sealed class WornSaddle { internal Mesh Mesh, Body; internal string[] Bones; internal TackMeshData Data; }
     }
 
     // Marks the one saddle object of a view; Unity destroys it with the view.

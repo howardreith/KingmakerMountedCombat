@@ -12,7 +12,7 @@ function New-Row([string]$Rider = 'Medium') {
     $size = $(if ($Rider -ceq 'Small') { 0.55 } else { 0.90 })
     return ConvertFrom-Json (@{ riderOriginalSize = $Rider; saddleWaitSeconds = 0.31; saddleSize = $size
         companion = @{ size = 'Large'; saddle = @{ worn = $true; settled = $true; size = $size; vertices = 750; brightness = 61.2; drawnWithAnimal = $true; enabled = $true
-            drawn = @{ length = 0.8065 * $size; seatHeight = 0.2993 * $size; askewDegrees = 0.0; width = 0.8 } } } } | ConvertTo-Json -Depth 6)
+            drawn = @{ length = 0.8065 * $size; seatHeight = 0.2993 * $size; askewDegrees = 0.0; width = 0.8; coat = 0.01; mountScale = 1.515 } } } } | ConvertTo-Json -Depth 6)
 }
 function Check([string]$Name, $Row, [bool]$Due, [string]$Refusal) {
     $said = $null; try { Assert-BarebackSaddle $Row 'step' $Due } catch { $said = $_.Exception.Message }
@@ -35,6 +35,14 @@ $r = New-Row; $r.companion.saddle.drawn.length = 0.8065 * 0.90 * 1.515; Check 'a
 $r = New-Row 'Small'; $r.companion.saddle.drawn.length = 0.8065 * 0.90; Check 'a Medium saddle under a Small rider' $r $true 'm long'
 $r = New-Row; $r.companion.saddle.drawn.seatHeight = 0.02; Check 'a sunken saddle' $r $true 'over the back'
 $r = New-Row; $r.companion.saddle.drawn.askewDegrees = -5.8; Check 'a saddle turned by the Boar''s 7 degrees' $r $true 'askew'
+$r = New-Row; $r.companion.saddle.drawn.coat = -0.055 * 1.515 - 0.02; Check 'saddle and rider floating together' $r $true 'from the place the saddle was made for'
+$r = New-Row; $r.companion.saddle.drawn.coat = 0.12; Check 'a saddle sunk into the live coat' $r $true 'from the place the saddle was made for'
+$r = New-Row; $r.companion.saddle.drawn.coat = $null; Check 'a coat nobody measured' $r $true 'coat under the saddle was not measured'
+foreach ($case in @(@('a Riding Dog''s saddle', 0.025, 0.0, 0.403, $false), @('a dog''s saddle buried in its coat', 0.025, 0.04, 0.403, $true), @('a dog''s saddle floating', 0.025, -0.07, 0.403, $true), @('a dog''s saddle of a wrong size', 0.025, 0.0, 0.61, $true), @('a dog''s older pad', $null, 0, 0, $true))) {
+    $said = $null; $drawn = $(if ($null -eq $case[1]) { $null } else { ConvertFrom-Json (@{ length = $case[3]; seatHeight = $case[1]; coat = $case[2]; askewDegrees = 0.1; mountScale = 1.0 } | ConvertTo-Json) })
+    try { Assert-DogSaddle $drawn 'step' } catch { $said = $_.Exception.Message }
+    if (($null -ne $said) -eq $case[4]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
+}
 # The same seat on level ground and on a slope: the rise follows the back, the rider's own clearance does not.
 function New-Seat([double]$Tilt, [double]$Slip = 0) {
     $sin = [Math]::Sin($Tilt * [Math]::PI / 180); $cos = [Math]::Cos($Tilt * [Math]::PI / 180); $rise = 0.30 * 0.90 / 1.515; $behind = 0.06 * 0.90 / 1.515

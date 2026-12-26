@@ -29,7 +29,9 @@ State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 Dec
   animal size.
 - If the Horse's tack or the animal cannot be read (another mod replaced the model, for example), one warning is logged, there is no saddle, and the
   rider keeps the older bareback seat, until the game is restarted. The Riding Dog then keeps its pad.
-- The rider sits on the saddle as it is drawn in each frame, so the two stay together while an animal grows.
+- The rider sits on the saddle as it is drawn in each frame, so the two stay together while an animal grows. When another saddle replaces it, the rider moves over
+  within about half a second (0.5 of the Horse's saddle per second), not in one frame.
+- A view that shows another model than the one the saddle was fitted to gets no saddle, and an older one goes when a view shows no body to fit a new one to.
 - Switching the mod off in the mod manager does not take saddles off animals already on the map, as before with the Riding Dog's pad. A restart does.
 
 ## Numbers
@@ -44,7 +46,8 @@ State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 Dec
 Thighs 30 degrees out and 35 down, shins 12 degrees back; a shin swings outward only as far as the measured coat needs, counted at the ankle, the middle of the
 shin and the sole. A rider whose bent leg ends near the top of the back (dwarf, Halfling, Gnome) has its knees higher, at most level with the hip, and its boots
 stand on the coat, its shins 32 degrees back. How high is worked out from its lengths on a level back and stays the same while the animal sways.
-Boots lie along the back when it tilts. For these short riders the climb of the Boar's back toward its crest is counted as well, and a quarter as much for the Bear's shoulders, which rise in a claw swing.
+Boots lie along the back when it tilts, their soles flat on it, except for any roll the animation itself gives a foot. Left and right are told by the two hip joints, not by the back.
+Outward a boot points at most 35 degrees; one that points behind its leg fades to straight ahead, without a jump. For these short riders the climb of the Boar's back toward its crest is counted as well, and a quarter as much for the Bear's shoulders, which rise in a claw swing.
 
 Spread of the legs (angle between the lines from hip to foot, seen from ahead), from the measured rigs and coats:
 
@@ -59,7 +62,8 @@ Spread of the legs (angle between the lines from hip to foot, seen from ahead), 
 | Gnome on a Large Bear / Boar | 146 / 124 | 73 / 59 |
 | Gnome woman on a Medium / Large Bear | 120 / 148 | 75 / 81 |
 
-These are computed from the rigs and the coats.
+These are computed from the rigs and the coats. On a **Huge** Bear, which needs a mod whose growth adds up (Call of the Wild), the back is so broad that a human still spreads
+98 degrees and an elf 96; bareback it was more than 10 degrees wider.
 
 ## Checks
 
@@ -67,8 +71,10 @@ These are computed from the rigs and the coats.
 - The committed fitting code was run on the installed Horse, Bear, Boar and Riding Dog models: no refusal, 750 vertices each, seat height and length exact, 0.0 degrees askew.
 - Seat harness: a rider follows the saddle's height and returns to the bareback seat when the saddle goes.
 - Every `observe seat` row of a Bear or Boar now measures the drawn saddle itself: length, height of its seat over the back and direction. `BarebackSeatChecks.ps1`
-  requires it exactly when the size rule allows the owner, on every seated row and every row on foot that tests the rule, within 0.75 s of a change of size,
-  and the hips at the drawn seat's height. The bounds on feet, knees, shins, skin depth and symmetry are the older ones, unchanged. Two seats of one pair are
+  requires it exactly when the size rule allows the owner, on every seated row and every row on foot that tests the rule, within 0.75 s of the moment it looks,
+  and the hips at the drawn seat's height. (How soon after a change of size is not measured: the plans wait some seconds first. By the code it is half a second.)
+  Since the Codex review it also reads the live coat under the seat along the back's own upright, within 6 cm, so saddle and rider cannot float or sink together on a slope,
+  and it measures the Riding Dog's saddle as drawn, where only its older pad had been measured. The bounds on feet, knees, shins, skin depth and symmetry are the older ones, unchanged. Two seats of one pair are
   still compared within 1 cm, after taking off the saddle's rise along the tilted back.
 - These readers no longer accept evidence from before the saddle; that belongs to the readers of its own commit.
 - Measurements of an animal's coat leave the saddle out, also on the Riding Dog, whose older figures included its pad. **Leg against leather is measured
@@ -92,6 +98,21 @@ A second independent Claude review, of `e2b33c14..7cf22115`, found no crash, no 
 Offline checks of `7cf22115`: build 161/0, unit tests 1,760/0, Fast 4/4, the native plan suite 1,175/0 (7.8 minutes, run by itself and so not in the work ledger).
 Of `803ffcba`: unit tests 1,760/0, Candidate 9/9 (5.3 minutes), the native plan suite 1,175/0 (8.1 minutes, likewise outside the ledger).
 
+Codex (Astra) reviewed `7ac10357..157f6848` on the same day and named ten points, all accepted:
+
+1. *The Rend rule of the reader accepted other damage.* It now asks for the Bear itself, 1d6 Physical as the game's own RendFeature has it, and two hits on two rolls linked both
+   ways. Nine falsified copies of a recorded fight are refused.
+2. *The new saddle of a growing animal moved the legs in one frame*, a Gnome's by 18 cm; the worst is a human's, 34. The rider now moves over: at most 6.4 cm in a frame, within a
+   sixth of a second. The test sweeps every body.
+3. *A boot could snap by 30 degrees, and its sole end 11 degrees askew.* Two turns instead of one, and the turn fades out; tested around the whole circle.
+4. *On a back rolled by 40 degrees both legs of a Gnome went to one side.* Each leg has its own side now; tested to 50 degrees.
+5. *A replaced view could keep or get a saddle of another model's bones.* Checked at every fitting now. By code only, not tried.
+6. *The spread of the legs was not tested on Huge animals.* It is now, with its own limit, see the table's note.
+7. *The Riding Dog's saddle was never measured, only the pad it replaced.* Measured as drawn now, in `small-saddles` and in the companion-name evidence.
+8. *Saddle and rider could float together on a steep back.* See Checks.
+9. *The 0.75 seconds were claimed from the change of size.* Corrected under Checks.
+10. *A texture that failed to copy left its material behind.* It is destroyed now.
+
 ## In the game
 
 OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
@@ -112,6 +133,10 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 | 51864808964 `bearboar-bear-fight`, `803ffcba` | The Bear's attack on foot, then a dwarf's ordinary mounted attack | **FAIL (checks)**, game PASS: a boot 12.2 cm deep in one claw swing (limit 10, bareback 9.5), and a damage "without an attack" |
 | 51865293922 `bearboar-boar-charge`, `803ffcba` | A dwarf's mounted charge on the Boar | **PASS**; a boot 9.6 cm deep at the impact |
 | 51866201288 `bearboar-bear-fight`, `bddf762a` | The Bear fight again | **FAIL (checks)**, game PASS: a boot 11.7 cm deep in one moment of the attack |
+| 51867660732 `bearboar-bear-fight`, `157f6848` | The Bear fight, boots flat | **PASS**; no boot in the Bear in any of 45 frames |
+| 51867945878 `bearboar-boar-charge`, `157f6848` | The dwarf's charge on the Boar | **PASS**; a boot 1.9 cm deep at most |
+| 51869188295 `bearboar-bear-rigs`, `157f6848` | Halfling and Gnome, ten bodies, on the Bear | **PASS** |
+| 51869632965 `bearboar-boar-small`, `157f6848` | Halflings and a Gnome on the Boar, Medium and Large | **PASS** |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
   with the Boar's size and was there on foot. The humans and the Gnome sit well: no point of leg or boot in the coat.
@@ -127,11 +152,11 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
   lifts and the toes point down. In the saddle a boot now keeps its sole along the back and points ahead or up to 35 degrees outward. (The commit `013a00cf` holds a
   first try that failed a unit test, a Gnome's spread of 90 degrees.)
 - **The damage without an attack** was the Bear's own Rend, on foot, the first any run has met: both claws hit. The reader now admits exactly that, one delivery under
-  the second hitting claw of one full attack, and refuses six falsified copies of it.
+  the second hitting claw of one full attack (narrowed further after the Codex review).
 
 ## Open
 
-- In the game: fights, a charge, save and load, area change, other mods.
+- In the game: the changes after the Codex review, save and load, area change, other mods.
 - A saddle for the Mammoth, after a look at its human rider in the game.
 - Whether the owner wants the saddlebags and the bedroll. They come with the Horse's tack and are kept for now.
 - Between a change of size and the next check (half a second) the saddle is the old one, grown or shrunk with the animal.

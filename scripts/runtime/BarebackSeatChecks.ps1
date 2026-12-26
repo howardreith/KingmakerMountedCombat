@@ -45,6 +45,16 @@ function Assert-BarebackSaddle($Row, [string]$Step, [bool]$Due) {
     if ([Math]::Abs([double]$drawn.length / $size - 0.806) -gt 0.03) { throw "$Step drawn saddle is $($drawn.length) m long, not $([Math]::Round(0.806 * $size, 3)) m." }
     if ([double]$drawn.seatHeight -lt 0.28 * $size -or [double]$drawn.seatHeight -gt 0.32 * $size) { throw "$Step drawn seat stands $($drawn.seatHeight) m over the back for a saddle of size $size." }
     if ([Math]::Abs([double]$drawn.askewDegrees) -gt 2) { throw "$Step drawn saddle lies $($drawn.askewDegrees) degrees askew." }
+    # The live coat under the seat, along the back's own upright and in the animal's metres: a slope excuses nothing, so saddle and rider cannot float or sink together.
+    if ($null -eq (Get-KmcPlanField $drawn 'coat') -or -not ([double]$drawn.mountScale -gt 0)) { throw "$Step coat under the saddle was not measured." }
+    $coat = [double]$drawn.coat / [double]$drawn.mountScale; if ([Math]::Abs($coat) -gt 0.06) { throw "$Step coat under the saddle is $coat m from the place the saddle was made for." }
+}
+# The Riding Dog's saddle, as drawn. It lies low, for the dog's riders keep their older seat close over the coat.
+function Assert-DogSaddle($Drawn, [string]$Step) {
+    if ($null -eq $Drawn -or (Get-KmcPlanField $Drawn 'fault') -or $null -eq (Get-KmcPlanField $Drawn 'coat') -or -not ([double]$Drawn.mountScale -gt 0)) { throw "$Step dog's saddle was not measured: $(Get-KmcPlanField $Drawn 'fault')" }
+    $k = [double]$Drawn.mountScale; $seat = [double]$Drawn.seatHeight / $k; $over = $seat - [double]$Drawn.coat / $k
+    if ([Math]::Abs([double]$Drawn.length / $k - 0.403) -gt 0.02 -or $seat -lt 0.015 -or $seat -gt 0.04 -or [Math]::Abs([double]$Drawn.askewDegrees) -gt 2) { throw "$Step dog's saddle is $($Drawn.length / $k) m long, its seat $seat m up and $($Drawn.askewDegrees) degrees askew." }
+    if ($over -le 0 -or $over -gt 0.08) { throw "$Step dog's saddle has its seat $over m over the live coat." }
 }
 # A refusal by size alone: the sizes and the rule, never ownership, the body or a polymorph.
 function Assert-BarebackSizeRefusal($Row, [string]$Step, [string]$Species, [bool]$Promise) {
@@ -83,7 +93,8 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     $over = ([double]$Row.companion.saddle.drawn.seatHeight + 0.30 * [double]$Row.rig.thigh) / [double]$s.mountWorldScale.y; $least = $over - 0.10; $most = $over + 0.06
     Assert-BarebackSaddleSeat $Row $Step
     # That place is over the declared seat point, which the check above holds to the live coat. The coat straight below the hips says the same on a level
-    # back only: on a Boar running uphill, 35 degrees, it is the lower coat behind the saddle. There only the least height is asked.
+    # back only: on a Boar running uphill, 35 degrees, it is the lower coat behind the saddle. There only the least height is asked, and the coat along the
+    # back's own upright (Assert-BarebackSaddle) holds the saddle down.
     if ([double]$s.backTiltDegrees -gt 20) { $most = [double]::PositiveInfinity }
     if ([double]$s.hipsAboveSurface -lt $least -or [double]$s.hipsAboveSurface -gt $most) { throw "$Step hips are $($s.hipsAboveSurface) above the coat, not between $least and $most." }
     # Both legs straddle: one foot on each side, a bent knee, and no joint or limb middle under the live skin (0.03 is the

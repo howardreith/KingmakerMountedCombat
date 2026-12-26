@@ -293,6 +293,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["failure"] = binding?.Tack?.Failure, ["fitMilliseconds"] = binding?.Tack?.FitMilliseconds ?? 0.0,
                 ["attachments"] = RidingDogTackService.Current.Attachments, ["meshBuilds"] = RidingDogTackService.Current.MeshBuilds,
                 ["horseSaddle"] = binding?.WearsHorseSaddle ?? false, ["drawnVertices"] = binding?.Renderer?.sharedMesh?.vertexCount ?? 0,
+                // The figures above are the older pad's; this is what the dog is drawn with.
+                ["drawnSaddle"] = binding == null ? null : RuntimeAutomationHost.PlanDrawnDogSaddle(secondMount, null),
                 ["dogStats"] = Identity(secondMount)
             };
         }
