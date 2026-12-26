@@ -101,6 +101,11 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. **Moved 15 cm forward since; that place is not run yet.** A Halfling, refused while both are Small |
 | `bearboar-elk` | `379eba63` | KMC alone | 51921504239 | passed: a dwarf on the Large Elk. Hips 0.23 m over the coat, shins never in it, boots at most 3.9 cm |
 | `bearboar-wolf` | `26b146bc` | KMC alone | 51923570009 | passed: a dwarf on the Large Wolf. Hips 0.21 to 0.24 m over the coat, no leg in it |
+| `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since, not run again yet |
+
+The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
+rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
+pose, and each point's bones from how far it follows when a bone is moved (`SkinWeights`); if that does not add up, the rider still sits bareback.
 
 The Elk's saddle sits fairly far back. Drawn offline at six places along its back, only 3 cm further forward stays clean: from there on the
 front flaps meet the rise of the shoulders and flare out sideways. It stays where it is until the pictures are judged.
