@@ -113,6 +113,9 @@ Refused 'two frames between two looks' 'has holes' { Read-Load { $b.ordered.gap 
 Refused 'fewer looks than frames' 'has holes' { Read-Load { $b.spent.mount.looks = 899 } }
 Refused 'nobody watching at the first order' 'has holes' { Read-Load { $b.ordered.from = 1001; foreach ($u in $b.ordered.rider, $b.ordered.mount) { $u.looks = 898 } } }
 Refused 'a watch that stopped before the end' 'made outside its watch' { Read-Load { $b.ordered.until = 1250; foreach ($u in $b.ordered.rider, $b.ordered.mount) { $u.looks = 252 } } }
+Refused 'the last record nine frames after the drawn seat' 'only 9 frames after' { Read-Load { $b.again.final.state.frame = 1229 } }
+Refused 'the record on foot in the very frame of the drawn seat' 'only 0 frames after' { Read-Load { $b.final.state.frame = 420 } }
+Good 'the last record ten frames after the drawn seat' { Read-Load { $b.again.final.state.frame = 1230 } }
 Refused 'nine milliseconds of a move action' 'less of its actions' { Read-Load { $b.ordered.rider.most = @(0.0, 0.009, 0.0, 0.0) } }
 Refused 'nine milliseconds in one record' 'less of its actions left than the saved one (again)' { Read-Load { $b.again.state.rider.actions = @(0.0, 0.009, 0.0) } }
 Refused 'an end on foot before its own mounting' 'last record was made before the again, drawn one' { Read-Load { $b.again.final.state.frame = 1000 } }

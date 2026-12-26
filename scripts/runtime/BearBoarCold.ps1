@@ -433,6 +433,8 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     foreach ($watch in 'spent','ordered') { foreach ($unit in 'rider','mount') { if ($b.$watch.$unit.looks -ne $b.$watch.until - $b.$watch.from + 1) { throw "The watch has holes: $($b.$watch.$unit.looks) looks at the $unit from $($b.$watch.from) to $($b.$watch.until) ($watch)." } } }
     # One after the other, as they were made; the pictures' bounds rest on it.
     for ($i = 1; $i -lt $records.Count; $i++) { if ($records[$i][2].frame -lt $records[$i - 1][2].frame) { throw "The $($records[$i][0]) record was made before the $($records[$i - 1][0]) one." } }
+    # The two on foot come after the ten frames the run waits for once the pair is off again.
+    for ($i = 1; $i -lt $records.Count; $i++) { if ($records[$i][0] -cin 'final','last' -and $records[$i][2].frame -lt $records[$i - 1][2].frame + 10) { throw "The $($records[$i][0]) record was made only $($records[$i][2].frame - $records[$i - 1][2].frame) frames after the one before it." } }
     foreach ($entry in $records) { if ($null -eq (Get-KmcPlanField $entry[2] 'frame') -or $entry[2].frame -lt $b.($entry[1]).from -or $entry[2].frame -gt $b.($entry[1]).until) { throw "The $($entry[0]) record was made outside its watch." } }
     foreach ($unit in 'rider','mount') {
         # Nothing is spent that was not spent when it was saved: neither by the load, watched from the frame after the product gave both back their state,
