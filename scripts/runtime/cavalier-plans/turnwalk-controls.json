@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "name": "turnwalk-controls",
+  "purpose": "What the repair of rides in turns must leave alone (docs/TURN-WALK-HOOK.md): walks on foot and rides in real time, a walk on foot in turns, and the refusal once the mount's movement is spent. Mounted Combat is the only mod.",
+  "cases": [
+    "a rider on foot in real time",
+    "a ride in real time",
+    "a rider on foot in turns",
+    "a ride once the movement is spent"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 300},
+    {"id": "hale", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 300},
+    {"id": "foot-1", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "foot-2", "do": "move", "actor": "rider", "lane": 2},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "seen", "do": "observe", "units": ["rider"], "seat": "horse-walks-quick"},
+    {"id": "real-1", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "real-2", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "down", "do": "dismount", "actor": "rider"},
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "spawn-foot", "do": "spawn", "target": "foe", "as": "t-foot", "actor": "rider", "lane": 11},
+    {"id": "turn-foot", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "foot-3", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "end-foot", "do": "end", "actor": "rider"},
+    {"id": "clear-foot", "do": "remove", "unit": "t-foot"},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 60},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "home", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "spawn-pair", "do": "spawn", "target": "foe", "as": "t-pair", "actor": "rider", "lane": 11},
+    {"id": "turn-1", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-1", "do": "place", "unit": "t-pair", "lane": 1.65},
+    {"id": "hit-1", "do": "attack", "actor": "rider", "target": "t-pair", "hold": true},
+    {"id": "own-1", "do": "wait", "for": "event", "event": "attack", "unit": "riderMount", "since": "hit-1", "within": 40},
+    {"id": "stop-1", "do": "stop", "actor": "rider"},
+    {"id": "clear-1", "do": "place", "unit": "t-pair", "lane": 11},
+    {"id": "step-1", "do": "move", "actor": "rider", "lane": 2.6},
+    {"id": "spent-1", "do": "move", "actor": "rider", "lane": 6, "refuse": true},
+    {"id": "end-1", "do": "end", "actor": "rider"},
+    {"id": "turn-2", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "fresh-2", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "end-2", "do": "end", "actor": "rider"},
+    {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
+    {"id": "off", "do": "dismount", "actor": "rider"}
+  ]
+}
