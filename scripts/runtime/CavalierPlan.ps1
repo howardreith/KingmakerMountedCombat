@@ -13,7 +13,7 @@ $script:KmcPlanShapes = [ordered]@{
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker'); stop = @('actor'),@()
-    charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','step'); mode = @('turnBased'),@(); end = @('actor'),@()
+    charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@()
@@ -193,6 +193,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'move' {
                 if (-not $arena) { Fail "$where needs an arena." }
                 if ($null -ne (Get-KmcPlanField $step 'step') -and (-not $turns -or -not $ridden[[string]$step.actor] -or $live.Count -ne 1)) { Fail "$where leaves no hostile on a mounted pair's turn." }
+                if ($null -ne (Get-KmcPlanField $step 'step') -and $null -ne (Get-KmcPlanField $step 'refuse')) { Fail "$where cannot both leave a hostile and be refused." }
             }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
             'spawn' {
