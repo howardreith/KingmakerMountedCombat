@@ -73,7 +73,7 @@ foreach ($mount in 'horse','mammoth') {
 # The product keeps the same pattern: a run must not be admitted by one side alone.
 $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs'))
 $route = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/OrdinaryAttackFoundation.ps1'))
-$shared = '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
+$shared = '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth))-0[1-4]$'
 if (!$protocol.Contains('"' + $shared + '"') -or !$route.Contains("'" + $shared + "'")) { throw 'The two minimal profile patterns differ.' }
 foreach ($other in 'cav07-plan-dwarf-horse-02','cav08-plan-dwarf-horse-05','cav08-plan-dwarf-pony-01','cav08-plan-bearboar-centipede-01','cav08-plan-bearboar-ridingdog-01','cav08-plan-bearboar-dog-arms-05','cav08-plan-bearboar-monitor-01','cav08-plan-saddle-legs-01','cav08-plan-crowded-rt-03','cav08-plan-reach-tb-01','cav08-plan-ordinary-rt-03','CAV08-PLAN-ORDINARY-TB-01') {
     if ((Test-KmcOrdinaryRun $other) -or (Test-KmcAttackFoundation $other $producer $pin) -or

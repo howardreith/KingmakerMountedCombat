@@ -124,6 +124,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!planUnits.TryGetValue("rider", out rider) || rider.Descriptor.Pet == null || !ReferenceEquals(PlanUnit("riderMount"), rider.Descriptor.Pet))
                 throw new InvalidOperationException("The save needs the rider and its kept companion");
             var mount = rider.Descriptor.Pet;
+            BearBoarRoute(rider, mount);
             yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();
             var clear = PlanSaveConditions(game);
@@ -151,6 +152,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.CurrentMode == GameModeType.Default, fixtureTargets == null && challengeBystander == null && !partyPeaceHeld,
                 CavalierChallengeService.Current.Count == 0, !LoadingProcess.Instance.IsLoadingInProcess, !NativePersistenceIsolation.HasPendingWrites, checkpointDescriptor == null, game.SaveManager.IsSaveAllowed(),
                 persistence.SaveEffectsReady(), SavesOutstanding(out working) == null };
+        }
+
+        // A run saves and loads only the pair its name says: the Horse's route a dwarf on the Horse, every other run never a Horse.
+        private void BearBoarRoute(UnitEntityData rider, UnitEntityData mount)
+        {
+            var horse = string.Equals(mount.Blueprint.AssetGuid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal);
+            var route = RuntimeRequest.DwarfHorseSave(request.RunId);
+            if (horse != route || route && !string.Equals(rider.Descriptor.Progression.Race?.AssetGuid, "c4faf439f0e70bd40b5e36ee80d06be7", StringComparison.Ordinal))
+                throw new InvalidOperationException("This run's saved pair is not the one it is named for");
         }
 
         private bool PlanSaveEnded(Game game, CavalierClassGraph graph)
@@ -182,7 +192,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (unit == null) return null;
             var state = unit.Descriptor.State;
-            return new JObject { ["id"] = unit.UniqueId, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
+            var cooldown = unit.CombatState.Cooldown;
+            return new JObject { ["id"] = unit.UniqueId, ["name"] = unit.CharacterName,
+                ["actions"] = new JArray(Math.Round(cooldown.StandardAction, 3), Math.Round(cooldown.MoveAction, 3), Math.Round(cooldown.SwiftAction, 3)), ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
                 ["level"] = unit.Descriptor.Progression.CharacterLevel, ["hp"] = unit.HPLeft, ["conscious"] = state.IsConscious, ["dead"] = state.IsDead,
                 ["inGame"] = unit.IsInGame, ["inState"] = unit.IsInState, ["commands"] = unit.Commands.Raw.Count(command => command != null),
                 ["position"] = PlanVector(unit.Position) };

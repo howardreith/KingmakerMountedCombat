@@ -250,13 +250,13 @@ if ($schemaVersion -eq 1) {
         $spentProducer = $request.scenario -cin @('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save')
         $expectedInput = if ($chargeReload) { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($partyReload) { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
         # Bear and Boar: the cold run's input is its own leaf, and a plan that ended in save holds its one output beside the foundation.
-        if ($bearBoarReload) { $expectedInput = $script:KmcBearBoarLeaf }
+        if ($bearBoarReload) { $expectedInput = Get-KmcPlanSaveLeaf $request.runId }
         $bearBoarSave = $request.scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $request.runId)
         if ($bearBoarSave) { $spentProducer = $true }
         $inputLeaf = @($coldLeaves | Where-Object name -ceq $expectedInput)
         if ($spentProducer) {
             $outputName = if ($request.scenario -ceq 'cavalier-strike-save') {'Manual_2_KMC_CAV_CHARGE.zks'} elseif ($request.scenario -ceq 'cavalier-party-save') {'Manual_2_KMC_CAV_PARTY.zks'} else {'Manual_2_KMC_CAV_SPENT.zks'}
-            if ($bearBoarSave) { $outputName = $script:KmcBearBoarLeaf }
+            if ($bearBoarSave) { $outputName = Get-KmcPlanSaveLeaf $request.runId }
         $outputLeaf = @($coldLeaves | Where-Object name -ceq $outputName)
             $native = $coldGame.cavalierIsolatedCold.combatFixture.checkpoint.manual
             if ($outputLeaf.Count -ne 1 -or $outputLeaf[0].directory -ne $false -or

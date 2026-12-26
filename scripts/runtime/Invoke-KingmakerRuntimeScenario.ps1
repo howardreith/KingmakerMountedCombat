@@ -1034,7 +1034,7 @@ try{
         [void][IO.Directory]::CreateDirectory((Join-Path $coldRoot 'Areas'))
         Assert-KmcNotReparsePoint $coldRoot 'owned isolated cold root'
         $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = $script:KmcBearBoarLeaf }
+        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
         if ($currentColdSource.request.manual.fileName -cne $inputLeaf) { throw 'Wrong verified Manual for locked staging.' }
         $coldCopy=Join-Path (Join-Path $coldRoot 'Saved Games') $inputLeaf
         Copy-Item -LiteralPath $currentColdSource.path -Destination $coldCopy
@@ -1899,7 +1899,7 @@ finally{
                 [ordered]@{name=$_.Name;directory=[bool]$_.PSIsContainer;length=$(if($_.PSIsContainer){0}else{[long]$_.Length});sha256=$(if($_.PSIsContainer){$null}else{Get-KmcSha256 $_.FullName})} })
             $expectedLeaves = @{}
             $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = $script:KmcBearBoarLeaf }
+            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
             $expectedLeaves[$inputLeaf] = $ExpectedPersistenceSourceSha256
             # Bear and Boar: a plan that ended in save leaves its one declared Manual beside its input.
             if ($Scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $actualRunId)) {
@@ -1907,7 +1907,7 @@ finally{
                 try { $bearBoarHash = [string](Read-KmcJson (Join-Path $evidenceRoot 'runtime-game-result.json')).cavalierIsolatedCold.combatFixture.checkpoint.manual.sha256 }
                 catch { $errors.Add('Bear and Boar Manual receipt unavailable: ' + $_.Exception.Message) }
                 if ($bearBoarHash -cnotmatch '^[0-9a-f]{64}$') { $errors.Add('Missing native Bear and Boar Manual digest.') }
-                $expectedLeaves[$script:KmcBearBoarLeaf] = $bearBoarHash
+                $expectedLeaves[(Get-KmcPlanSaveLeaf $actualRunId)] = $bearBoarHash
             }
             if ($Scenario -cin @('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save')) {
                 $spentHash = ''

@@ -179,7 +179,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             # Bear and Boar: the one guarded write of a plan named bearboar-<animal>-save..., in real time, with the rider's companion
             # kept (the pair may be mounted) and with no hostile ever made, so that nothing with a runtime faction is saved.
             'save' {
-                if ([string]$Plan.name -cnotmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where belongs only to a plan named bearboar-<animal>-save...." }
+                if ([string]$Plan.name -cnotmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where belongs only to a plan named bearboar-<animal>-save... or dwarf-horse-save." }
                 if ($turns -ne $false -or $held -or @($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
                 $saved = $true
             }
@@ -229,7 +229,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         }
     }
     if ($held) { Fail "it never stops the held order of $held." }
-    if (([string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) -and -not $saved) { Fail 'a plan named bearboar-<animal>-save... ends in the step save.' }
+    if (([string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) -and -not $saved) { Fail 'a plan named bearboar-<animal>-save... or dwarf-horse-save ends in the step save.' }
 }
 
 # ---- the generic reader

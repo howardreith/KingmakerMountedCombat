@@ -37,6 +37,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("an isolated campaign admits only its exact zero-load plan from an empty owned root", IsolatedCampaignPlan);
             runner.Run("an isolated campaign writes only the one engine-minted campaign and never loads", IsolatedCampaignWrites);
             runner.Run("a spent Challenge checkpoint loads once and admits one fresh reserved Manual only after native authorization", CavalierSpentCheckpoint);
+            runner.Run("a dwarf on the Horse is saved and loaded under its own names alone", DwarfHorseRoute);
             runner.Run("an isolated cold reload loads only its one pinned copy of a real campaign, once, and writes nothing", IsolatedCampaignCold);
         }
 
@@ -158,6 +159,30 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Delete, output, run.Root) != null &&
                     guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, output, run.Root) != null && Hash(inputPath) == input.Sha256 &&
                     guard.AdmittedNativeLoadRequests == 1 && guard.AdmittedNativeWriteRequests == 1, "Checkpoint changed its source, output, or count.");
+            }
+        }
+
+        private static void DwarfHorseRoute()
+        {
+            Func<string, string, string, string, int> errors = (run, producer, leaf, name) => BearBoarColdSelection.Errors(new RuntimeRequest { RunId = run,
+                BearBoarCold = new BearBoarColdSelection { RiderId = "r", MountId = "h", ProfileId = "medium-humanoid-horse-v1", Expect = "restored", Transfer = "carry" },
+                CavalierCold = new CavalierColdSource { ProducerRunId = producer, MainId = "m", OwnerId = "o", PetId = "p", Manual = new RuntimeSaveDescriptor { FileName = leaf, InternalName = name,
+                    Length = 1, Sha256 = new string('a', 64), GameId = Guid.NewGuid().ToString(), GameName = "Native Hero", Area = Area } } }).Count;
+            const string load = "cav08-dwarfhorse-cold-02b", save = "cav08-plan-dwarf-horse-save-02", leafOwn = "Manual_2_KMC_DWARFHORSE.zks", nameOwn = "KMC_DWARFHORSE";
+            const string bear = "cav08-bearboar-cold-bear-save-02", bearSave = "cav08-plan-bearboar-bear-save-02", bearLeaf = "Manual_2_KMC_BEARBOAR.zks", bearName = "KMC_BEARBOAR";
+            TestRunner.True(errors(load, save, leafOwn, nameOwn) == 0 && errors(bear, bearSave, bearLeaf, bearName) == 0, "A declared save was refused.");
+            TestRunner.True(errors(load, save, bearLeaf, bearName) != 0 && errors(bear, bearSave, leafOwn, nameOwn) != 0 && errors(load, bearSave, leafOwn, nameOwn) != 0 &&
+                errors(load, "cav08-plan-dwarf-horse-save-03", leafOwn, nameOwn) != 0 && errors(load, save, leafOwn, bearName) != 0, "One route's save was taken by the other, or by another run.");
+            TestRunner.True(RuntimeRequest.BearBoarWriter(save) && !RuntimeRequest.BearBoarWriter("cav07-plan-dwarf-horse-save-02") && !RuntimeRequest.BearBoarWriter("cav08-plan-dwarf-horse-02") &&
+                !RuntimeRequest.BearBoarWriter("cav08-plan-dwarf-mammoth-save-02") && !RuntimeRequest.BearBoarWriter(load), "Another run may write.");
+            // The write's authority takes no other foundation than the pinned one, and no other run.
+            using (var run = new IsolatedRun(save))
+            {
+                var input = new RuntimeSaveDescriptor { GameName = "Native Hero", GameId = Guid.NewGuid().ToString(), Area = Area, FileName = CavalierColdSource.ManualLeaf, InternalName = CavalierColdSource.ManualName };
+                File.WriteAllText(Path.Combine(run.Root, input.FileName), "another foundation"); input.Sha256 = Hash(Path.Combine(run.Root, input.FileName));
+                MustThrow(() => PersistenceSaveAuthorization.ForBearBoarCheckpoint(run.RunRoot, run.RunId, input));
+                input.Sha256 = "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
+                MustThrow(() => PersistenceSaveAuthorization.ForBearBoarCheckpoint(run.RunRoot, "cav08-plan-dwarf-horse-02", input));
             }
         }
 
