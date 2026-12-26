@@ -1,7 +1,7 @@
 # Riding in turns when another mod patches the turn's start
 
-**Repair of a fault in 0.2.30 and earlier releases. Seen repaired in the game, with Mounted Combat alone and beside Tabletop Expansion.** It does not contain
-or need the new companions.
+**Released in 0.3.1. Repair of a fault in 0.3.0, 0.2.30 and probably earlier releases. Seen repaired in the game, with Mounted Combat alone and beside Tabletop
+Expansion.** It does not contain or need the new companions.
 
 ## What a player sees
 

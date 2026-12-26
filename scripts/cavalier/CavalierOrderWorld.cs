@@ -465,7 +465,7 @@ public static partial class CavalierChassisProbe
         {
             string mover = Mover(name); var actor = units[name]; var unit = units[mover]; Type engine = K("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost"); object host = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(engine);
             OrderStubs.Mount = unit != actor ? unit : null; OrderStubs.Goal = null; OrderStubs.GroundOrders = 0; OrderStubs.Busy.Clear(); OrderStubs.Walkers.Clear(); OrderStubs.Walkers.AddRange(new[] { actor, unit }); double haste = FlameWorld.Haste(orderFault, ++moves), elapsed = 0; int shifts = 0; bool more = true;
-            var step = (IEnumerator)engine.GetMethod("PlanFlatten", F).Invoke(null, new object[] { engine.GetMethod("PlanMove", F).Invoke(host, new object[] { actor, lane, result }), (Action)(() => { }) });
+            var step = (IEnumerator)engine.GetMethod("PlanFlatten", F).Invoke(null, new object[] { engine.GetMethod("PlanMove", F).Invoke(host, new object[] { actor, lane, false, result }), (Action)(() => { }) });
             Vector3 to = unit.Position; bool under = false, late = false; Action<float> pushed = metres => { var at = unit.Position; var along = Lane(metres); Put(mover, new Vector3(at.x + along.x, 0f, at.z + along.z)); };
             while (more)
             {

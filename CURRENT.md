@@ -99,6 +99,11 @@ for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
 
+# Release 0.3.1 · 26 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.1.md): one repair, riding in turn-based combat (#150, [cause, runs and check](docs/TURN-WALK-HOOK.md)), on top of 0.3.0. The owner ordered it on
+26 December 2026. Tag `v0.3.1` identifies the release source. [Checks and hashes](docs/evidence/release-0.3.1/INDEX.md). Not included: the six companions (#147).
+
 # Release 0.3.0 · 26 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.0.md) cover the Cavalier class (#116) with the Mounted Charge changes (#132, #133, #134, #140, #143) and the ranged penalty with
