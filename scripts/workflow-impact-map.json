@@ -639,6 +639,7 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlan.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs",
         "scripts/runtime/CavalierPlan.ps1",
+        "scripts/runtime/Read-CavalierPlanRun.ps1",
         "scripts/runtime/cavalier-plans/*",
         "scripts/cavalier/CavalierPlanProbe.cs",
         "scripts/cavalier/CavalierPlanWorld.cs",

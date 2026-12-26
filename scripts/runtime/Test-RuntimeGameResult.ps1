@@ -270,7 +270,7 @@ if ($schemaVersion -eq 1) {
             # The party pair (Sprint 03): the save run and the cold run each have their own reader.
             if ($request.scenario -ceq 'cavalier-party-save') { Assert-KmcCavalierPartySaveEvidence $request $co }
             # A native plan (Sprints 04 to 08): the generic plan reader, then the plan's own assertions.
-            if ($request.scenario -ceq 'cavalier-plan') { Assert-KmcCavalierPlanEvidence $request $co }
+            if ($request.scenario -ceq 'cavalier-plan') { Assert-KmcCavalierPlanEvidence $request $co -Game $game }
             if ($request.scenario -ceq 'cavalier-party-cold') { Assert-KmcCavalierPartyColdEvidence $request $co }
             if (-not (Test-KmcManifestJsonInteger $game.saveRequestCount) -or [long]$game.saveRequestCount -ne [int]($request.scenario -cin @('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save')) -or -not (Test-KmcManifestJsonInteger $game.loadRequestCount) -or
                 [long]$game.loadRequestCount -ne 1 -or $game.loadedAreaPresent -ne $true) { throw 'Cavalier isolated-cold PASS did not make the declared native load and write count in its loaded world.' }

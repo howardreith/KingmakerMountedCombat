@@ -22,18 +22,24 @@ function Set-Mods([scriptblock]$Edit, [switch]$Unbound) {
     $sha = if ($Unbound) { 'c' * 64 } else { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() }
     [IO.File]::WriteAllText((Join-Path $folder 'runtime-artifacts.json'), (ConvertTo-Json @{ artifacts = @(@{ relativePath = 'runtime-loader-inventory.json'; sha256 = $sha }) } -Depth 4))
 }
+# The game's mod log of the run, as UMM writes it: the acceptance of the request, the rule's registration, and what the product wrote of its shots.
+$enabled = 'Mounted Archery feat contract: groups=[CombatFeat,Feat] ranks=1.'
+function Set-Log([string[]]$Lines, [string]$Run = $script:run) {
+    [IO.File]::WriteAllText((Join-Path $folder 'umm-log.txt'), ((@('[Manager] Version: 0.33.0.0.') + @(@("Runtime automation request accepted: $Run / cavalier-plan") + $Lines | ForEach-Object { '[KingmakerMountedCombat] ' + $_ })) -join "`r`n"))
+}
+function No-Log { [IO.File]::Delete((Join-Path $folder 'umm-log.txt')) }
 # Every failed check of one record; none when the reader accepts it.
 function Read-Record([string]$Json, [scriptblock]$Edit) {
     $o = ConvertFrom-Json -InputObject $Json; $o.request | Add-Member -NotePropertyName evidenceRoot -NotePropertyValue $folder; $p = $o.game.cavalierIsolatedCold.combatFixture.plan
     if ($Edit) { $null = & $Edit $p }
-    try { $null = Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $o.game $o.request; return } catch { return @($_.Exception.Message.Substring($_.Exception.Message.IndexOf(': ') + 2) -split ' \|\| ') }
+    try { $null = Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold -Game $o.game; Assert-KmcPlanFinalControls $o.game $o.request; return } catch { return @($_.Exception.Message.Substring($_.Exception.Message.IndexOf(': ') + 2) -split ' \|\| ') }
 }
 function Refused([string]$Json, [string[]]$Why, [string]$Name, [scriptblock]$Edit) {
     $got = @(Read-Record $Json $Edit); $wrong = @($got | Where-Object { $line = $_; @($Why | Where-Object { $line -clike "*$_*" }).Count -eq 0 })
     Check ($got.Count -eq $Why.Count -and $wrong.Count -eq 0) ("refused: $Name" + $(if ($got.Count -ne $Why.Count -or $wrong.Count) { ' -- ' + $(if ($got.Count) { $got -join ' || ' } else { 'ACCEPTED' }) }))
 }
 # A fault common to the run: named, and no row judged.
-$unjudged = @('D','C','A','B' | ForEach-Object { "case $_ *UNQUALIFIED not judged" })
+$unjudged = @('D','C','A','B' | ForEach-Object { "case $_ *UNQUALIFIED" })
 function Unjudged([string]$Json, [string]$Why, [string]$Name, [scriptblock]$Edit) { Refused $Json (@($Why) + $unjudged) $Name $Edit; Check (@(Read-Record $Json $Edit | Where-Object { $_ -clike '*: row *' }).Count -eq 0) 'and no row is judged' }
 # Everything from a step on happens later: by this much time and this many frames.
 function Delay($Plan, [string]$From, [double]$Seconds, [int]$Frames) {
@@ -65,15 +71,17 @@ function Entries($Json, [string]$Step) { return @((At (ConvertFrom-Json -InputOb
 try {
     Set-Mods
     # One calculation for each roll: the penalty is in the roll, and the reader accepts it.
-    $once = New-KmcPlanSample $kmc $run ''; $lines = @([CavalierChassisProbe]::ArcheryLines)
+    $once = New-KmcPlanSample $kmc $run ''; $lines = @([CavalierChassisProbe]::ArcheryLines); $soundLog = $lines; $way = @([CavalierChassisProbe]::ArcheryWay | ForEach-Object { , @($_) })
     $why = @(Read-Record $once $null); $reports = @((ConvertFrom-Json -InputObject $once).reports)
     Check ($why.Count -eq 0 -and $reports.Count -eq 0) ('with one calculation for each roll the reader accepts the run' + $(if ($why.Count) { ' -- ' + ($why -join ' || ') } elseif ($reports.Count) { ' -- ' + ($reports -join ' || ') }))
     Check ((@('shot-foot','shot-ride','shot-one','shot-two' | ForEach-Object { $_ + '=' + (Entries $once $_) }) -join ' ') -ceq 'shot-foot= shot-ride=-4 shot-one= shot-two=-4') 'and the four rolls hold: none on foot, -4, none after one move, -4'
     $ride = @($lines)[0]; Check ($lines.Count -eq 3 -and @($lines | Where-Object { $_ -clike '*;contribution=-4;*' }).Count -eq 2) 'the product''s service itself judged the three mounted shots'
     # A calculation before the roll's body too: whatever the product build does with it, the reader judges the roll. 0.2.29 loses the penalty.
-    $early = New-KmcPlanSample $kmc $run 'bonus-early'; $lines = @([CavalierChassisProbe]::ArcheryLines)
+    $early = New-KmcPlanSample $kmc $run 'bonus-early'; $lines = @([CavalierChassisProbe]::ArcheryLines); $earlyLog = $lines
+    Set-Log (@($enabled) + $earlyLog)
     Refused $early @('row C (real time, after the ride): the attack roll holds the mounted movement penalty 0 times, not once (-4).','row B (turn-based, more than one move): the attack roll holds the mounted movement penalty 0 times, not once (-4).') 'with an early calculation the product of 0.2.29 loses both penalties, and the reader names the two rows'
     Check (@($lines | Where-Object { $_ -clike '*;contribution=-4;*' }).Count -eq 2) 'while the product''s own log line still claims -4 for both'
+    No-Log
     # The rule on altered records.
     foreach ($bad in @(@('shot-ride','C'),@('shot-two','B'))) {
         Refused $once @("row $($bad[1]) (*2 times, not once (-4).") "the penalty of $($bad[0]) entered twice" { param($p) $r = At $p $bad[0] 'roll'; $r.sources = @($r.sources) + @($r.sources) }
@@ -84,16 +92,18 @@ try {
     Refused $once @('UNQUALIFIED the mount surely moved for only*shot-ride') 'rides too short in time' { param($p) foreach ($id in 'ride-out','ride-back','ride-again','ride-return','ride-last') { (Row $p $id).result.walks[0][0][1] = 0.5 } }
     Refused $once @('UNQUALIFIED the mount surely moved for only*shot-ride') 'rides that ended long before the shot' { param($p) Delay $p 'shot-ride' 6 180 }
     Refused $once @('UNQUALIFIED ride-back does not hold the 9999 frames') 'more frames on the move than the ride had' { param($p) (Row $p 'ride-back').result.walks[0][0][3] = 9999 }
-    Refused $once @('UNQUALIFIED the mount is not in combat in ride-again') 'a ride out of combat' { param($p) @((Row $p 'ride-again').before | Where-Object { $_.unit -ceq 'riderMount' })[0].combat = $false }
+    Refused $once @('UNQUALIFIED riderMount is not in combat in ride-again') 'a ride out of combat' { param($p) @((Row $p 'ride-again').before | Where-Object { $_.unit -ceq 'riderMount' })[0].combat = $false }
     Refused $once @('UNQUALIFIED ride-back is no ride') 'a ride that never happened' { param($p) (Row $p 'ride-back').result.walks[0][0][0] = 0.2 }
     Refused $once @('UNQUALIFIED the mount used 3.2 s*shot-two') 'a second move of the mount that was too short' { param($p) @((Row $p 'shot-two').before | Where-Object { $_.unit -ceq 'riderMount' })[0].actions[1] = 3.2 }
     Refused $once @('UNQUALIFIED the mount used 3.4 s*shot-one') 'more than one move before the shot of row A' { param($p) @((Row $p 'shot-one').before | Where-Object { $_.unit -ceq 'riderMount' })[0].actions[1] = 3.4 }
     Refused $once @('UNQUALIFIED shot-two is not in the turn') 'the ride and the shot in two turns' { param($p) $e = At $p 'shot-two' 'roll'; $e.turn = @(($e.turn[0] + 1), 'rider', $e.turn[2]) }
     Refused $once @('UNQUALIFIED shot-one is not the rider''s own shot') 'another weapon' { param($p) (At $p 'shot-one' 'attack').weapon = 'StandardLongsword:6fd0a849531617844b195f452661b2cd' }
-    # The world's window holds every frame on the move, each ride's arrival too: the last three rides whole, and of the one before what the window reaches.
-    $first = (ConvertFrom-Json -InputObject $once).game.cavalierIsolatedCold.combatFixture.plan; $rides = @('ride-again','ride-return','ride-last' | ForEach-Object { (Row $first $_).result.walks[0][0][1] })
-    $whole = ($rides | Measure-Object -Sum).Sum; $edge = (Row $first 'ride-again').t - (At $first 'shot-ride' 'roll').t + 6; $travel = [double]([regex]::Match($ride, 'normalTravel=([0-9.]+)').Groups[1].Value)
-    Check ($edge -gt 0 -and $travel -ge $whole - 0.001 -and $travel -le $whole + $edge + 0.001) "the product's window holds the rides whole, arrivals included ($travel s)"
+    # The world's window against the walk's own list of the stretches in which it moved the mount, arrivals included: the same travel, but for the
+    # clock's milliseconds, and one lost frame would be 0.05 s.
+    $at = (At (ConvertFrom-Json -InputObject $once).game.cavalierIsolatedCold.combatFixture.plan 'shot-ride' 'roll').t; $exact = 0.0
+    foreach ($part in $way) { $exact += [Math]::Max(0.0, [Math]::Min($part[1], $at) - [Math]::Max($part[0], $at - 6)) }
+    $travel = [double]([regex]::Match($ride, 'normalTravel=([0-9.]+)').Groups[1].Value)
+    Check ($way.Count -eq 130 -and $exact -gt 3.35 -and [Math]::Abs($travel - $exact) -lt 0.01) "the product's window holds the travel of the walks, no frame lost ($travel s, $([Math]::Round($exact, 4)) s)"
     # The record's clock rounds each frame to a millisecond and the product's does not. Frames of 8.49 ms, which that clock takes for 8, and a longer and
     # longer wait before the shot; the product's own window says whether the penalty is due, and the roll holds what is due. The reader may leave the ride
     # unproven, but it never calls that roll wrong. At 150 frames of waiting the record's own six seconds would still show more than 3.35 s of travel.
@@ -105,6 +115,38 @@ try {
         $told += $(if ($why.Count -eq 0) { 'accepted' } elseif ($why.Count -eq 1 -and $why[0] -clike '*UNQUALIFIED the mount surely moved for only*') { 'unproven' } else { $why -join ' || ' })
     }
     Check ($trap -and ($told -join ',') -ceq 'accepted,accepted,accepted,unproven,unproven') "a clock that drifts across the window's edge never reads as a fault of the rule ($($told -join ','))"
+    # With the log the product's own window decides whether the ride was long enough, whatever the record's clock leaves open; never what the roll holds.
+    Set-Log (@($enabled) + $soundLog); Check ($null -eq (Read-Record $once $null)) 'the sound run with its log is accepted'
+    Check ($null -eq (Read-Record $once { param($p) Drift $p 200; (At $p 'shot-ride' 'roll').sources = @([pscustomobject]@{ v = -4; s = 'KMC_MountedRangedMovement_Label:' }) })) 'a ride that only the log proves is judged'
+    Refused $once @('case C*UNQUALIFIED the product''s log has 4 s of travel before shot-ride, and the record only') 'a log that the record contradicts' { param($p) foreach ($id in 'ride-out','ride-back','ride-again','ride-return','ride-last') { (Row $p $id).result.walks[0][0][1] = 0.5 } }
+    $short = @($soundLog | ForEach-Object { if ($_ -clike '*mode=RT;*') { $_ -creplace 'normalTravel=[0-9.]+', 'normalTravel=1.3' -creplace 'outcome=Applied;contribution=-4', 'outcome=WithinFirstMove;contribution=0' } else { $_ } })
+    Set-Log (@($enabled) + $short); Refused $once @('case C*UNQUALIFIED the product saw the mount travel for 1.3 s before shot-ride') 'a ride the product did not see, though the roll holds the penalty'
+    Set-Log (@($enabled) + @($soundLog | Where-Object { $_ -cnotlike '*mode=RT;*' })); Refused $once @('case C*UNQUALIFIED the product''s log holds 0 lines for shot-ride') 'a shot the log does not mention'
+    Set-Log (@($enabled) + @($soundLog | ForEach-Object { $_ -creplace 'round=2', 'round=3' })); Refused $once @('case B*UNQUALIFIED the product''s log holds 0 lines for shot-two') 'a judgement of another round'
+    # Combat that ends and begins again between two rides: the product forgets the travel and rightly adds nothing in real time. No sampled state shows it.
+    foreach ($fault in 'combat-renewed') {
+        $again = New-KmcPlanSample $kmc $run $fault; $lines = @([CavalierChassisProbe]::ArcheryLines); No-Log
+        Check ((Entries $again 'shot-ride') -ceq '' -and (Entries $again 'shot-two') -ceq '-4') 'in combat that began anew the product adds no penalty to the shot after the ride'
+        Refused $again @('case C*UNQUALIFIED combat began anew for rider between ride-out and the roll of shot-ride') 'combat that began anew, by the record alone'
+        Set-Log (@($enabled) + $lines); Refused $again @('case C*UNQUALIFIED combat began anew for rider between ride-out and the roll of shot-ride') 'combat that began anew, with the log'
+    }
+    Refused $once @('case C*UNQUALIFIED the initiative of rider before ride-out is not in the record') 'a start of combat that is not in the record' { param($p) foreach ($e in @($p.events | Where-Object { $_.k -ceq 'init' -and $_.step -ceq 'spawn-ride' -and $_.by -ceq 'rider' })) { $e.by = 'main' } }
+    # The proof that the product's rule was on. A penalty in some roll proves it; where none is, only the log can.
+    No-Log; Unjudged $early 'case The rider does not have the feat*UNQUALIFIED no roll holds the penalty, and without the mod log' 'both penalties missing, and no log'
+    Set-Log (@($enabled) + $earlyLog) 'cav08-plan-mounted-archery-02'; Unjudged $early 'case The rider does not have the feat*UNQUALIFIED no roll holds the penalty, and without the mod log' 'both penalties missing, and the log of another run'
+    Set-Log @(); Unjudged $early 'case The rider does not have the feat*UNQUALIFIED the log does not show that the rule was on' 'a log in which the rule never registered'
+    $off = '[Warning] Mounted Archery withdrawn for this session: a required feat selection no longer offers it (x).'
+    foreach ($world in @($once,$soundLog),@($early,$earlyLog)) { Set-Log (@($enabled) + $world[1] + $off); Unjudged $world[0] 'case The rider does not have the feat*UNQUALIFIED the product switched the rule off' 'a rule that another mod switched off' }
+    Set-Log (@($enabled) + $earlyLog)
+    # The reader of a recorded run (Read-CavalierPlanRun.ps1), on a folder of this kind and with the log kept elsewhere.
+    No-Log; $kept = Join-Path $folder 'kept'; [void][IO.Directory]::CreateDirectory($kept); $o = ConvertFrom-Json -InputObject $early; $o.request | Add-Member -NotePropertyName evidenceRoot -NotePropertyValue 'C:\elsewhere'
+    $o.game | Add-Member -NotePropertyMembers ([ordered]@{ status = 'FAIL'; commit = 'a' * 40; dllSha256 = 'b' * 64 }); foreach ($part in @('runtime-request',$o.request),@('runtime-game-result',$o.game)) { [IO.File]::WriteAllText((Join-Path $folder ($part[0] + '.json')), (ConvertTo-Json $part[1] -Depth 40 -Compress)) }
+    Set-Log (@($enabled) + $earlyLog); [IO.File]::Move((Join-Path $folder 'umm-log.txt'), (Join-Path $kept 'Log-01.txt')); $again = Join-Path $PSScriptRoot 'runtime/Read-CavalierPlanRun.ps1'
+    $bare = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $again -RunFolder $folder); $bareExit = $LASTEXITCODE; $told = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $again -RunFolder $folder -SessionLog (Join-Path $kept 'Log-01.txt')); $exit = $LASTEXITCODE
+    Check ($bareExit -eq 1 -and $exit -eq 1 -and @($bare | Where-Object { $_ -clike '*: row *' }).Count -eq 0 -and @($told | Where-Object { $_ -clike '  FAIL case * row *' }).Count -eq 2 -and @($told | Where-Object { $_ -clike '  FAIL *' }).Count -eq 2) ('a recorded run is read again: unproven without its log, the two rows with it' + $(if ($exit -ne 1 -or $told.Count -ne 3) { ' -- ' + ($told -join ' || ') }))
+    Set-Log (@($enabled) + $earlyLog)
+    # The process counters are a common check too.
+    foreach ($world in $once,$early) { Unjudged $world 'native controls: native control count requests' 'one request too many in the counters' { param($p) $p.finish.controls.requests++ } }
     # What is common to the run: with a fault there no row is judged, in the sound world and in the one that loses the penalty.
     foreach ($world in $once,$early) {
         Unjudged $world 'case The rider does not have the feat*UNQUALIFIED the rider has the feat' 'a rider with Mounted Archery' { param($p) $p.actors.rider.sheet.features = @($p.actors.rider.sheet.features) + 'MountedArcheryFeature:b81926bca1d24a3997cdc8471a84014b:1' }

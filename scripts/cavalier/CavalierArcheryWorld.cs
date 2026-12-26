@@ -26,6 +26,9 @@ public static partial class CavalierChassisProbe
     // The product's log lines of the last such plan, each with what it says it added.
     public static readonly List<string> ArcheryLines = new List<string>();
 
+    // Every stretch of game time in which a plan's walk moved the mount in real time, kept by the walk itself and not by the product.
+    public static readonly List<double[]> ArcheryWay = new List<double[]>();
+
     static class Archery
     {
         public const string Bow = "201f6150321e09048bd59e9b7f558cb0"; const float Range = 50 * 0.3048f;
@@ -50,7 +53,7 @@ public static partial class CavalierChassisProbe
 
         public static void Start(string text, HarmonyInstance harmony, Game game)
         {
-            Stop(); ArcheryLines.Clear(); if (!text.Contains(Bow)) return;
+            Stop(); ArcheryLines.Clear(); ArcheryWay.Clear(); if (!text.Contains(Bow)) return;
             Field(game, "m_GameModes", new Stack<GameMode>());
             var blueprints = Raw("HorseCompanionBlueprintService"); CavalierChassisProbe.Put(blueprints, "mountedRangedMovementSource", Source("KMC_MountedRangedMovement_Label")); CavalierChassisProbe.Put(blueprints, "mountedRangedMovementReducedSource", Source("KMC_MountedRangedMovement_ReducedLabel"));
             world = Raw("MountedWorldService"); FieldInfo pairs = world.GetType().GetField("pairs", F); pairs.SetValue(world, Activator.CreateInstance(pairs.FieldType, true)); CavalierChassisProbe.Put(world, "UnifiedTurn", Raw("UnifiedMountedTurnCoordinator"));
@@ -86,6 +89,9 @@ public static partial class CavalierChassisProbe
             if (travel == null || OrderStubs.TurnBased || !OrderStubs.Fighting) return;
             InvokeOn(travel, "BeginFrame", frame, (float)seconds); InvokeOn(travel, "RecordMovement", frame, dx, dz);
         }
+        public static void Went(UnitEntityData mover, double from, double seconds) { if (On && mover == mount && !OrderStubs.TurnBased) ArcheryWay.Add(new[] { from, from + seconds }); }
+        // The party's combat ended: the product forgets the travel (MountedLifecycleSubscriber.HandlePartyCombatStateChanged).
+        public static void Ended() { if (On) InvokeOn(service, "ResetRealTime"); }
         // Native prepares the ridden mount inside its rider's turn, and charges it the time it moves.
         public static void Prepare(UnitEntityData unit) { if (mount == null || unit == mount) return; var c = mount.CombatState.Cooldown; c.StandardAction = c.MoveAction = c.SwiftAction = 0f; }
         public static void Spend(UnitEntityData mover, float seconds) { if (On && OrderStubs.TurnBased && OrderStubs.Fighting) mover.CombatState.Cooldown.MoveAction += seconds; }

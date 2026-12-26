@@ -352,7 +352,7 @@ public static partial class CavalierChassisProbe
         }
         void Fight(bool on)
         {
-            if (OrderStubs.Fighting == on) return;
+            if (OrderStubs.Fighting == on) return; if (!on) Archery.Ended();
             OrderStubs.Fighting = on; if (!on) SetMember(game.Player, "IsInCombat", false);
             foreach (var unit in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, on); unit.CombatState.Prepared = false; if (on) EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); else EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitLeaveCombat(unit)); }
             SetMember(game.Player, "IsInCombat", on); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(on));
@@ -379,7 +379,7 @@ public static partial class CavalierChassisProbe
                     var from = mover.Position; if (!under) { under = true; FlameWorld.Walking.Add(mover); Ground.Moving.Add(mover); Ground.Moving.Add(actor); to = OrderStubs.Goal.Value; if (orderFault == "stops-short" && OrderStubs.GroundOrders == 1) to = new UnityEngine.Vector3((from.x + to.x) / 2f, 0f, (from.z + to.z) / 2f); }
                     float way = (float)(mover.Stats.Speed.ModifiedValue * 0.3048 / 3 * haste * 0.05); var next = Round(mover, from, to); float far = Ground.Apart(from, next); bool turns = Ground.Apart(next, to) > 0.001f, there = !turns && far <= way; Face(Mover(name), next);
                     Put(name, far <= way ? next : new UnityEngine.Vector3(from.x + (next.x - from.x) / far * way, 0f, from.z + (next.z - from.z) / far * way));
-                    Archery.Spend(mover, 0.05f); if (there) { OrderStubs.Goal = null; under = false; FlameWorld.Walking.Remove(mover); Ground.Moving.Remove(mover); Ground.Moving.Remove(actor); if (orderFault == "shifts-after") shifts = 3; else OrderStubs.Busy.Clear(); late = orderFault == "shifts-late"; }
+                    Archery.Spend(mover, 0.05f); Archery.Went(mover, game.Player.GameTime.TotalSeconds, 0.05); if (there) { OrderStubs.Goal = null; under = false; FlameWorld.Walking.Remove(mover); Ground.Moving.Remove(mover); Ground.Moving.Remove(actor); if (orderFault == "shifts-after") shifts = 3; else OrderStubs.Busy.Clear(); late = orderFault == "shifts-late"; }
                 }
                 // The order is gone with the path, and the unit is pushed in the very next update.
                 else if (late) { late = false; push(0.2f); }
@@ -595,7 +595,7 @@ public static partial class CavalierChassisProbe
                         case "retrain": Retrain(step, result); break;
                         case "spawn": Spawn(step, result); break;
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.Where(b => !OrderStubs.Markers.ContainsValue(b.Blueprint as BlueprintBuff)).ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
-                        case "move": Ready(actor, false, false); Move(actor, (float?)step["lane"] ?? 0f, result); break;
+                        case "move": if (orderFault == "combat-renewed" && (string)step["id"] == "ride-last") { Fight(false); Fight(true); } Ready(actor, false, false); Move(actor, (float?)step["lane"] ?? 0f, result); break;
 
                         case "cast": CastAbility(step, result); break;
                         case "charge": Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Pass(0.3); break;

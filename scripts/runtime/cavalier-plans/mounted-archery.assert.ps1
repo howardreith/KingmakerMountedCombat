@@ -1,8 +1,50 @@
 param($Run)
 # The penalty is judged by the entries the attack roll itself holds (event 'sources'), never by the product's log line or by the total.
 # "UNQUALIFIED" is a fault of the setup and says nothing about the rule; "row ..." is a fault of the rule.
-# No row is judged when anything common to the run failed: a general check of the reader, the list of mods, or the rider's feats.
+# No row is judged when anything common to the run failed: a general check of the reader, the list of mods, the rider's feats, or the proof that the
+# product's rule was on. A missing penalty needs that proof from the game's mod log of this run (Read-CavalierPlanRun.ps1 -SessionLog, or a copy of the
+# log in the run's folder); the log also tells how far the product itself saw the mount travel. It never decides whether the roll holds the penalty.
 $label = 'KMC_MountedRangedMovement_'; $bow = 'StandardLongbow:201f6150321e09048bd59e9b7f558cb0'; $threshold = 3.25; $margin = 0.1
+
+# The lines of this product in the game's mod log, or nothing without a log. A log is this run's when it holds the acceptance of this run's request.
+function Get-SessionLines {
+    $given = [string](Get-KmcPlanField $Request 'sessionLog'); $folder = [string](Get-KmcPlanField $Request 'evidenceRoot'); $files = @($given)
+    if (-not $given) { $files = @(if ($folder -and (Test-Path -LiteralPath $folder)) { Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -in '.txt','.log' } | ForEach-Object { $_.FullName } }) }
+    $found = @(foreach ($file in $files) {
+        $lines = @([IO.File]::ReadAllText($file) -split "`r?`n" | Where-Object { $_.StartsWith('[KingmakerMountedCombat] ', [StringComparison]::Ordinal) } | ForEach-Object { $_.Substring(25) })
+        if (@($lines | Where-Object { $_ -ceq "Runtime automation request accepted: $($Request.runId) / cavalier-plan" }).Count -eq 1) { [pscustomobject]@{ lines = $lines } } })
+    if ($found.Count -gt 1 -or ($given -and $found.Count -eq 0)) { throw "UNQUALIFIED $($found.Count) of the $($files.Count) mod logs are this run's, not one." }
+    if ($found.Count) { return $found[0].lines }
+}
+# What the product itself wrote about the shots of this pair: mode, round, travel, outcome, contribution.
+function Get-Judgements($Lines) {
+    foreach ($line in @($Lines | Where-Object { $_ -clike 'Mounted ranged movement: *' })) {
+        $of = @{}; foreach ($part in $line.Substring(25).TrimEnd('.').Split(';')) { $at = $part.IndexOf('='); if ($at -gt 0) { $of[$part.Substring(0, $at)] = $part.Substring($at + 1) } }
+        if ($of.rider -cne $Run.units.rider.id -or $of.mount -cne $Run.units.riderMount.id -or $of.weapon -cne 'StandardLongbow') { continue }
+        if ($of.normalTravel -cnotmatch '^\d+(\.\d+)?(E-\d+)?$') { throw "UNQUALIFIED the product's line has no readable travel: $line" }
+        [pscustomobject]@{ mode = $of.mode; round = $of.round; travel = [double]::Parse($of.normalTravel, [Globalization.CultureInfo]::InvariantCulture); outcome = $of.outcome; contribution = $of.contribution }
+    }
+}
+# The travel that the product saw for one shot, from the log, or nothing without a log. A shot of which the log is silent was never judged.
+function Get-Seen([string]$Shot, $Roll) {
+    $lines = @(Get-SessionLines); if ($lines.Count -eq 0) { return }
+    $turn = Get-KmcPlanField $Roll 'turn'; $mode = $(if ($null -eq $turn) { 'RT' } else { 'TB' })
+    $own = @(Get-Judgements $lines | Where-Object { $_.mode -ceq $mode } | Where-Object { $mode -ceq 'RT' -or $_.round -ceq [string]@($turn)[0] })
+    if (@($own | ForEach-Object { "$($_.travel) $($_.outcome)" } | Select-Object -Unique).Count -ne 1) { throw "UNQUALIFIED the product's log holds $($own.Count) lines for $Shot, not one judgement." }
+    return $own[0]
+}
+function Assert-Seen([string]$Shot, $Seen) { if ($null -ne $Seen -and ($Seen.travel -le $threshold -or $Seen.outcome -cne 'Applied')) { throw "UNQUALIFIED the product saw the mount travel for $($Seen.travel) s before $Shot ($($Seen.outcome)), and more than $threshold s are needed." } }
+# One fight from the first ride to the roll. When the party's combat ends, the product forgets the travel, and native rolls the initiative of the pair
+# anew when it begins again: that roll must stand before the first ride, and never after it.
+function Assert-OneFight([string]$Spawn, [string[]]$Rides, [string]$Shot, $Roll) {
+    $from = (Get-KmcPlanRow $Run $Rides[0]).events; $begun = (Get-KmcPlanRow $Run $Spawn).events; $rolled = @($Run.events | Where-Object { $_.k -ceq 'init' -and $_.n -gt $begun -and $_.n -lt $Roll.n })
+    foreach ($unit in 'rider','riderMount') {
+        if (@($rolled | Where-Object { $_.by -ceq $unit -and $_.n -le $from }).Count -eq 0) { throw "UNQUALIFIED the initiative of $unit before $($Rides[0]) is not in the record." }
+        if (@($rolled | Where-Object { $_.by -ceq $unit -and $_.n -gt $from }).Count) { throw "UNQUALIFIED combat began anew for $unit between $($Rides[0]) and the roll of $Shot." }
+        foreach ($id in $Rides) { foreach ($state in @((Get-KmcPlanState $Run $id $unit -Before), (Get-KmcPlanState $Run $id $unit))) { if ($state.combat -ne $true) { throw "UNQUALIFIED $unit is not in combat in $id." } } }
+        if ((Get-KmcPlanState $Run $Shot $unit -Before).combat -ne $true) { throw "UNQUALIFIED $unit is not in combat in $Shot." }
+    }
+}
 
 # The one bow shot of a step: one attack of the rider, its one roll with the declared natural 1, and no other attack by anyone.
 function Get-Shot([string]$Step, [string]$Target) {
@@ -42,8 +84,7 @@ function Get-LeastTravel($Rides, $Roll) {
     }
     return $best
 }
-function Assert-Mounted([string]$Step) { if (-not (Test-KmcPlanRidden $Run.plan $Step) -or @((Get-KmcPlanRow $Run $Step).before | Where-Object { $_.unit -ceq 'riderMount' }).Count -ne 1) { throw "UNQUALIFIED the rider does not ride in $Step." }
-    if ((Get-KmcPlanState $Run $Step 'riderMount' -Before).combat -ne $true) { throw "UNQUALIFIED the mount is not in combat in $Step." } }
+function Assert-Mounted([string]$Step) { if (-not (Test-KmcPlanRidden $Run.plan $Step) -or @((Get-KmcPlanRow $Run $Step).before | Where-Object { $_.unit -ceq 'riderMount' }).Count -ne 1) { throw "UNQUALIFIED the rider does not ride in $Step." } }
 # Turn-based: the rides and the shot belong to one turn of the rider, and native charged the mount this much movement in it.
 function Get-TurnTravel([string]$Wait, [string]$Shot, $Roll) {
     $turn = @(Get-KmcPlanField $Roll 'turn'); $start = @(Get-KmcPlanTurns $Run | Where-Object { $_.step -ceq $Wait -and $_.unit -ceq 'rider' } | Select-Object -Last 1)
@@ -71,6 +112,14 @@ Case 'The rider does not have the feat Mounted Archery' {
     $known = @($Run.actors.rider.sheet.features | ForEach-Object { ([string]$_).Split(':')[1] })
     if ($known.Count -eq 0) { throw 'UNQUALIFIED the rider''s sheet lists no features.' }
     if ($known -ccontains 'b81926bca1d24a3997cdc8471a84014b') { throw 'UNQUALIFIED the rider has the feat Mounted Archery.' }
+    # The product switches the whole rule off on purpose when the feat did not register or another mod withdrew it.
+    $lines = @(Get-SessionLines)
+    if ($lines.Count) {
+        if (@($lines | Where-Object { $_ -clike '*Mounted Archery withdrawn for this session*' -or $_ -clike '*Mounted Archery feat blueprint registration*' }).Count) { throw 'UNQUALIFIED the product switched the rule off in this game.' }
+        if (@($lines | Where-Object { $_ -clike 'Mounted Archery feat contract: *' }).Count -eq 0 -and @(Get-Judgements $lines | Where-Object { [string]$_.contribution -cne '0' }).Count -eq 0) { throw 'UNQUALIFIED the log does not show that the rule was on in this game.' }
+    }
+    elseif (@($Run.events | Where-Object { $_.k -ceq 'roll' } | ForEach-Object { $_.sources } | Where-Object { [string]$_.s -clike "${label}*" }).Count -eq 0) {
+        throw 'UNQUALIFIED no roll holds the penalty, and without the mod log of this run nothing shows that the rule was on.' }
 }
 
 Case 'D a shot on foot has no movement penalty' {
@@ -82,14 +131,18 @@ Case 'D a shot on foot has no movement penalty' {
 Case 'C real time, a shot right after a long ride has -4 once' {
     $roll = Get-Shot 'shot-ride' 't-ride'; Assert-Mounted 'shot-ride'
     $names = 'ride-out','ride-back','ride-again','ride-return','ride-last'; foreach ($id in $names) { Assert-Mounted $id }
-    $moved = Get-LeastTravel @(Get-Rides $names) $roll
-    if ($moved -lt $threshold + $margin) { throw "UNQUALIFIED the mount surely moved for only $([Math]::Round($moved, 2)) s in the six seconds before shot-ride, and more than $threshold s are needed." }
+    Assert-OneFight 'spawn-ride' $names 'shot-ride' $roll
+    # The product's own window where the log holds it, if the record allows that figure; without the log only the travel that is certain by the record.
+    $rides = @(Get-Rides $names); $moved = Get-LeastTravel $rides $roll; $most = 0.0; foreach ($ride in $rides) { $most += $ride.seconds + 0.0005 * $ride.frames }; $seen = Get-Seen 'shot-ride' $roll; Assert-Seen 'shot-ride' $seen
+    if ($null -ne $seen -and ($seen.travel -lt $moved - $margin -or $seen.travel -gt $most + $margin)) { throw "UNQUALIFIED the product's log has $($seen.travel) s of travel before shot-ride, and the record only $([Math]::Round($moved, 2)) to $([Math]::Round($most, 2)) s." }
+    if ($null -eq $seen -and $moved -lt $threshold + $margin) { throw "UNQUALIFIED the mount surely moved for only $([Math]::Round($moved, 2)) s in the six seconds before shot-ride, and more than $threshold s are needed." }
     Assert-Penalty $roll -4 'C (real time, after the ride)'
 }
 
 Case 'A turn-based, a shot after one move has no movement penalty' {
     $roll = Get-Shot 'shot-one' 't-turns'; $used = Get-TurnTravel 'turn-one' 'shot-one' $roll; [void]@(Get-Rides 'one-back')
     if ($used -le 0 -or $used -gt 3) { throw "UNQUALIFIED the mount used $used s of movement before shot-one, not one move of up to 3 s." }
+    $seen = Get-Seen 'shot-one' $roll; if ($null -ne $seen -and $seen.travel -gt $threshold) { throw "UNQUALIFIED the product saw the mount travel for $($seen.travel) s before shot-one, more than one move." }
     Assert-Penalty $roll 0 'A (turn-based, one move)'
 }
 
@@ -98,5 +151,6 @@ Case 'B turn-based, a shot after more than one move has -4 once' {
     foreach ($ride in @(Get-Rides 'two-out','two-back','two-again')) { $least += $ride.least }
     # Twice: the time native charged the mount, and the least time the metres take at its full speed.
     if ($used -lt $threshold + $margin -or $least -lt $threshold + $margin) { throw "UNQUALIFIED the mount used $used s of movement before shot-two (at least $([Math]::Round($least, 2)) s by its metres), and more than $threshold s are needed." }
+    Assert-Seen 'shot-two' (Get-Seen 'shot-two' $roll)
     Assert-Penalty $roll -4 'B (turn-based, more than one move)'
 }
