@@ -1,5 +1,5 @@
 param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
-# The stock Bear or Boar in a fight (cavalier-plans/bearboar-*-arms, -ranged, -charge and -turns.json): its own attacks on foot,
+# The stock Bear or Boar in a fight (cavalier-plans/bearboar-*-arms, -ranged, -charge, -turns and -strikes.json): its own attacks on foot,
 # and an armoured dwarf fighting from its back. The generic reader already binds every command, attack rule and delivery;
 # these cases say which attacks each plan must show and that the seat held through them.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
@@ -92,6 +92,28 @@ switch -Regex ([string]$Run.plan.name) {
             $mount = Get-BarebackSwings $Run $span 'riderMount' 't-pair'
             if ($mount.Count -lt 1) { throw "The carried $Species made no attack of its own in the kept order." }; Assert-BarebackTrips $Run $span $Species
             $row = Assert-BarebackFought $Run 'kept' $Species $PetUnit $Profile
+            Assert-BarebackReleased $Run $row
+        }
+    }
+    '-strikes$' {
+        # Base game only: no stock companion has Pounce there, so nothing but standing beside the enemy earns the full attack.
+        Case 'every natural weapon once beside the enemy' { Assert-BarebackOwnAttack $Run 'hit-beside' $Species }
+        Case 'one attack after walking up' {
+            $swings = @(Get-KmcPlanEvents $Run 'hit-moved' 'attack' @{ by = 'riderMount' })
+            if ((Get-KmcPlanRow $Run 'hit-moved').result.acted -ne $true -or $swings.Count -ne 1 -or $swings[0].to -cne 't-own' -or $swings[0].full -or $swings[0].charge) { throw "After walking up the $Species made $($swings.Count) attack(s), full $(@($swings | ForEach-Object { $_.full }) -join ',')." }
+            Assert-BarebackTrips $Run @('hit-moved') $Species
+        }
+        Case 'one attack in its own charge' {
+            $swings = @(Get-KmcPlanEvents $Run 'rush' 'attack' @{ by = 'riderMount' })
+            if ((Get-KmcPlanRow $Run 'rush').result.acted -ne $true -or $swings.Count -ne 1 -or $swings[0].to -cne 't-own' -or $swings[0].full -or -not $swings[0].charge) { throw "Its own charge brought the $Species $($swings.Count) attack(s), full $(@($swings | ForEach-Object { $_.full }) -join ',')." }
+            Assert-BarebackTrips $Run @('rush') $Species
+        }
+        Case 'no free full attack behind a Mounted Charge' {
+            $span = @('charge','after','charged'); $rider = Get-BarebackSwings $Run $span 'rider' 't-pair'; $mount = Get-BarebackSwings $Run $span 'riderMount' 't-pair'
+            if ((Get-KmcPlanRow $Run 'charge').result.acted -ne $true -or $rider.Count -ne 1 -or -not $rider[0].charge) { throw "The Mounted Charge brought the rider $($rider.Count) attack(s)." }
+            if ($mount.Count -gt 1 -or @($mount | Where-Object { $_.full -or $_.charge }).Count) { throw "Behind the Mounted Charge the $Species made $($mount.Count) attack(s), full $(@($mount | ForEach-Object { $_.full }) -join ',')." }
+            Assert-BarebackTrips $Run $span $Species
+            $row = Assert-BarebackFought $Run 'charged' $Species $PetUnit $Profile
             Assert-BarebackReleased $Run $row
         }
     }

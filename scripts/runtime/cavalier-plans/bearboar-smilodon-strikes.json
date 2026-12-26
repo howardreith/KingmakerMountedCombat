@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "name": "bearboar-smilodon-strikes",
+  "purpose": "The stock Smilodon reaches its enemy in four ways in turn-based combat: beside it (every natural weapon once), after walking up (one attack), by its own charge (one attack), and under an armoured dwarf by a Mounted Charge (the rider's one charging attack and at most one ordinary attack of the Smilodon, never a free full attack).",
+  "cases": [
+    "every natural weapon once beside the enemy",
+    "one attack after walking up",
+    "one attack in its own charge",
+    "no free full attack behind a Mounted Charge"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": true},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "126712ef923ab204983d6f107629c895"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "spawn-own", "do": "spawn", "target": "foe", "as": "t-own", "actor": "rider", "lane": 5},
+    {"id": "turn-beside", "do": "wait", "for": "turn", "unit": "riderMount", "within": 120},
+    {"id": "beside", "do": "place", "unit": "riderMount", "of": "t-own", "min": 1.6, "max": 2.2},
+    {"id": "hit-beside", "do": "attack", "actor": "riderMount", "target": "t-own", "full": true},
+    {"id": "end-beside", "do": "end", "actor": "riderMount"},
+    {"id": "turn-moved", "do": "wait", "for": "turn", "unit": "riderMount", "within": 120},
+    {"id": "apart", "do": "place", "unit": "riderMount", "of": "t-own", "min": 5.5, "max": 6.5},
+    {"id": "hit-moved", "do": "attack", "actor": "riderMount", "target": "t-own"},
+    {"id": "end-moved", "do": "end", "actor": "riderMount"},
+    {"id": "turn-rush", "do": "wait", "for": "turn", "unit": "riderMount", "within": 120},
+    {"id": "far", "do": "place", "unit": "riderMount", "of": "t-own", "min": 8, "max": 9.5},
+    {"id": "rush", "do": "charge", "actor": "riderMount", "target": "t-own"},
+    {"id": "end-rush", "do": "end", "actor": "riderMount"},
+    {"id": "clear-own", "do": "remove", "unit": "t-own"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "home", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "spawn-pair", "do": "spawn", "target": "foe", "as": "t-pair", "actor": "rider", "lane": 9},
+    {"id": "turn-charge", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "charge", "do": "charge", "actor": "rider", "target": "t-pair"},
+    {"id": "after", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "charged", "do": "observe", "units": ["rider"], "seat": "smilodon-strikes-charged-quick"},
+    {"id": "end-charge", "do": "end", "actor": "rider"},
+    {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}
+  ]
+}

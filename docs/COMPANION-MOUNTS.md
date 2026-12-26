@@ -84,6 +84,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `save` | mounted save, loaded in a fresh game, carried to another area | all seven; the Dog also with a timed growth |
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
 | `ranged` | bow and spell from the saddle | Wolf |
+| `strikes` | base game, turn-based: full attack beside the enemy, one attack after walking, one in its own charge, and no free full attack behind a Mounted Charge (no stock companion has Pounce) | Smilodon |
 | `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
 
 ## Runs
@@ -94,5 +95,4 @@ None finished yet.
 
 - Everything marked pending above.
 - Taking each animal by a real level-up as a Druid and as a Ranger.
-- The Smilodon's full attack, attack after moving, own charge and Mounted Charge side by side.
 - A Mount order that is queued and becomes illegal before it starts.
