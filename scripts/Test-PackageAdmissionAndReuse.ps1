@@ -210,6 +210,17 @@ try {
         Add-Case "reuse-after-$($change.Name)-change-rejected" ($r.ExitCode -ne 0 -and $r.Output -match 'cannot reuse these outputs') (Get-Reason $r.Output)
         & $change.Undo
     }
+    # The same sources under another commit: a fresh build would stamp that one. A commit of documents alone changes nothing.
+    $product = Join-Path $clone 'src\KingmakerMountedCombat\CompositionRoot.cs'; $productOriginal = [IO.File]::ReadAllBytes($product); $built = ([string](& git -C $clone rev-parse HEAD)).Trim()
+    $author = @('-c', 'user.name=kmc-test', '-c', 'user.email=kmc-test@localhost', '-c', 'core.hooksPath=')
+    [IO.File]::WriteAllText((Join-Path $clone 'docs\KMC-TEST.md'), 'test'); & git -C $clone add docs/KMC-TEST.md; & git -C $clone @author commit -q -m 'documents alone'
+    $r = & $stampCheck
+    Add-Case 'reuse-after-a-commit-of-documents-accepted' ($r.ExitCode -eq 0 -and $r.Output -match 'REUSABLE') (Get-Reason $r.Output)
+    [IO.File]::AppendAllText($product, "`r`n// changed`r`n"); & git -C $clone @author commit -q -a -m 'a source change'
+    [IO.File]::WriteAllBytes($product, $productOriginal); & git -C $clone @author commit -q -a -m 'and back'
+    $r = & $stampCheck
+    Add-Case 'reuse-of-the-same-sources-under-another-commit-rejected' ($r.ExitCode -ne 0 -and $r.Output -match 'cannot reuse these outputs') (Get-Reason $r.Output)
+    & git -C $clone reset -q --hard $built
     # Output bytes, the component runner and compiled sources are part of the receipt.
     $shipping = Join-Path $clone 'bin\Release\KingmakerMountedCombat.dll'
     $runner = Join-Path $clone 'bin\Tests\Release\KingmakerMountedCombat.Tests.exe'

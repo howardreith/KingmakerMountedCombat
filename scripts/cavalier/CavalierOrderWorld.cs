@@ -900,16 +900,31 @@ public static partial class CavalierChassisProbe
             var service = MountedChargePlay.Start(kmc, true);
             try
             {
-                Action<string> read = when => rows[when] = string.Join(",", MountedChargePlay.Defense(kmc, foe, mount, true, 0)["armor"].Where(row => ((string)row["s"]).Contains(print.AssetGuid)).Select(row => (string)row["v"]));
+                // The armor class and the maneuver defense: one value where both hold the same.
+                Action<string> read = when =>
+                {
+                    var defense = MountedChargePlay.Defense(kmc, foe, mount, true, 0); Func<string, string> held = of => string.Join(",", defense[of].Where(row => ((string)row["s"]).Contains(print.AssetGuid)).Select(row => (string)row["v"]));
+                    rows[when] = held("armor") == held("maneuver") ? held("armor") : held("armor") + " and " + held("maneuver");
+                };
+                Func<string, Buff> charged = origin => rider.Descriptor.AddBuff(print, new MechanicsContext(rider, rider.Descriptor, origin == "mounted" ? (BlueprintScriptableObject)print : (BlueprintAbility)Print("c78506dd0e14f7c45a599990e4e65038")), TimeSpan.FromSeconds(6));
+                Action over = () => { foreach (var old in rider.Descriptor.Buffs.RawFacts.Where(f => ReferenceEquals(f.Blueprint, print)).ToArray()) CavalierChassisProbe.Put(old, "Active", false); };
                 // The product adopts a saved pair where it mounts again; the last two read no defense before the dismount.
                 foreach (string row in new[] { "mounted", "foot", "mounted adopted", "foot adopted" })
                 {
                     string origin = row.Split(' ')[0], when = row.EndsWith(" adopted") ? "adopted" : "";
-                    foreach (var old in rider.Descriptor.Buffs.RawFacts.Where(f => ReferenceEquals(f.Blueprint, print)).ToArray()) CavalierChassisProbe.Put(old, "Active", false);
-                    var effect = rider.Descriptor.AddBuff(print, new MechanicsContext(rider, rider.Descriptor, origin == "mounted" ? (BlueprintScriptableObject)print : (BlueprintAbility)Print("fbdd8c455ac4cde4a9a3e18c84af9485")), TimeSpan.FromSeconds(6));
+                    over(); var effect = charged(origin);
                     if (when == "adopted") { MountedChargePlay.Adopt(kmc, rider, mount); Ride(false); read(origin + " adopted"); continue; }
                     Ride(true); read(origin + " ridden"); Ride(false); read(origin + " dismounted"); CavalierChassisProbe.Put(effect, "Active", false); read(origin + " over");
                 }
+                // An effect of a charge on foot beside it, in both orders.
+                foreach (string first in new[] { "foot", "mounted" })
+                    foreach (bool adopted in new[] { true, false })
+                    {
+                        over(); Buff own = charged("mounted"), other = charged("foot"); var facts = rider.Descriptor.Buffs.RawFacts; facts.Remove(own); facts.Remove(other);
+                        foreach (var effect in first == "foot" ? new[] { other, own } : new[] { own, other }) { facts.Add(effect); CavalierChassisProbe.Put(effect, "Active", true); }
+                        if (adopted) { MountedChargePlay.Adopt(kmc, rider, mount); Ride(false); } else Ride(true);
+                        read(first + " first " + (adopted ? "adopted" : "ridden"));
+                    }
             }
             finally { MountedChargePlay.Stop(service); CavalierChassisProbe.Ride(null, null, null); }
             return new JObject { { "saved", rows } };

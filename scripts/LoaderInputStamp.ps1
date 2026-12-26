@@ -3,7 +3,7 @@
 # Directory.Build.props and Directory.Build.targets and the removal observer's inherited tools/Directory.Build.props and
 # tools/Directory.Build.targets, whether or not Git tracks them, every project file, the build
 # bootstrap Build-Local.ps1, the local LocalGamePaths.props the projects import, the shipping manifests Info.json and
-# version.json, every compiled source under src/, tools/KmcRemovalObserver/ and tests/, the cached loader bytes) and the bytes of the outputs it
+# version.json, the last source commit that the build stamps, every compiled source under src/, tools/KmcRemovalObserver/ and tests/, the cached loader bytes) and the bytes of the outputs it
 # produced (both shipping DLLs and the component runner). Reuse is refused when the receipt is missing or any of them
 # differs, so a replaced or removed output, a replaced runner or a changed source cannot be reused.
 Set-StrictMode -Version Latest
@@ -33,6 +33,9 @@ function Get-KmcLoaderInputStamp([string]$RepositoryRoot, [string]$Configuration
     foreach ($output in (Get-KmcBuildOutputPaths $root $Configuration)) {
         $lines += 'output/' + $output.Substring($root.Length + 1) + "`t" + $(if (Test-Path -LiteralPath $output -PathType Leaf) { (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() } else { 'absent' })
     }
+    # The build writes the last commit of the product's folder into the DLL (StampBuildCommit in KingmakerMountedCombat.csproj): an input too.
+    $commit = & { $ErrorActionPreference = 'Continue'; & git -C $root rev-list -1 HEAD -- src/KingmakerMountedCombat 2>$null }
+    $lines += "build-commit`t" + $(if ([string]$commit -cmatch '^[0-9a-f]{40}$') { [string]$commit } else { 'unknown' })
     $bytes = [Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))
     $sha = [Security.Cryptography.SHA256]::Create()
     try { return ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }

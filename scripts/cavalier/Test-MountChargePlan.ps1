@@ -32,8 +32,9 @@ $stray = @((ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan
 Check ($stray.Count -eq 1 -and $stray[0].to -ceq 't-other' -and -not $stray[0].charge -and @($stray[0].sources | Where-Object { $_.s -ceq $effect }).Count -eq 0) "a mount's strike turned on another creature is an ordinary attack: $($stray.Count) to=$($stray[0].to) charge=$($stray[0].charge)"
 # An effect from a save: it stays with its mount after a dismount, ends with itself, and one of a charge on foot is never the mount's.
 $saved = (ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($kmc, (Get-KmcCavalierPlanSelection 'cav08-plan-charge-tb-01').text, 'charge-saved', '', $true))).saved
-foreach ($case in @(@('mounted ridden','-2'), @('mounted dismounted','-2'), @('mounted over',''), @('foot ridden',''), @('foot dismounted',''), @('foot over',''), @('mounted adopted','-2'), @('foot adopted',''))) {
-    Check ([string]$saved.($case[0]) -ceq $case[1]) "the mount's armor from a saved charge effect, $($case[0]): '$($saved.($case[0]))', expected '$($case[1])'"
+foreach ($case in @(@('mounted ridden','-2'), @('mounted dismounted','-2'), @('mounted over',''), @('foot ridden',''), @('foot dismounted',''), @('foot over',''), @('mounted adopted','-2'), @('foot adopted',''),
+    @('foot first adopted','-2'), @('foot first ridden','-2'), @('mounted first adopted','-2'), @('mounted first ridden','-2'))) {
+    Check ([string]$saved.($case[0]) -ceq $case[1]) "the mount's armor and maneuver defense from a saved charge effect, $($case[0]): '$($saved.($case[0]))', expected '$($case[1])'"
 }
 foreach ($case in @(
     @('holds the mount''s charge bonus 0 times, not 1','a charge strike of the mount without its +2',{ param($p) (Roll $p 'charge-low' 'riderMount').sources = @() }),

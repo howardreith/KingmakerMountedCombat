@@ -5343,6 +5343,18 @@ try {
         Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('ReferenceEquals(evt, command.LastAttackRule) && ', ''))) 'a charge mark on another rule accepted'
         Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('ReferenceEquals(evt.Target, command.MountChargeTarget) && ', ''))) 'a charge mark on a strike at another creature accepted'
         Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n command.IsCharge = true;"))) 'a charge mark on the mount''s command accepted'
+        # Where the product runs it: a saved pair takes its effect up once it is committed, and every stop switches the service off.
+        function Test-MountChargeWiring([string]$Relationship, [string]$Root) {
+            $restore = [regex]::Match($Relationship, '(?s)internal TransitionResult RestoreSavedPair\(.*?\n        \}').Value
+            $stop = [regex]::Match($Root, '(?s)public void StopRepair\(\)\s*\{.*?\n            \}').Value
+            return $restore -cmatch '(?s)if \(result\.Succeeded\)\s*\{\s*CommitSavedOwnership\(\);\s*ResetNativeTurnBasedExitAiLeaseEvidence\(\);\s*MountedChargeMountService\.Adopt\(rider, mount\);\s*\}' -and
+                $stop.Contains('root.mountedChargeMount.Enabled = false;')
+        }
+        $relationshipSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\GameMountedRelationshipService.cs'))
+        $rootSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs'))
+        Assert-Test (Test-MountChargeWiring $relationshipSource $rootSource) 'a restored pair must take up its saved charge effect, and every stop must switch the mount''s part off'
+        Assert-Test (-not (Test-MountChargeWiring $relationshipSource.Replace('MountedChargeMountService.Adopt(rider, mount);', '') $rootSource)) 'a restoration that forgets the saved charge effect accepted'
+        Assert-Test (-not (Test-MountChargeWiring $relationshipSource $rootSource.Replace('root.mountedChargeMount.Enabled = false;', 'root.mountedChargeMount.Enabled = true;'))) 'a stop that leaves the mount''s part on accepted'
         # The Call of the Wild comparison only asks the surface adapter which graph the rider's own charge used.
         function Test-CavalierCotwChargeRead([string]$Source) {
             $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
