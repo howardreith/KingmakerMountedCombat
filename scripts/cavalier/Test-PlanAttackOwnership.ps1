@@ -125,6 +125,14 @@
         $second = $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0]
         $second.by = 'rider'; $second.opportunity = $true
     } 'beside his charge''s own order'
+    foreach ($wrong in 'unit','to') {
+        RefuseOrder $pounce 'charge-pounce' "a second attack of the rider under a reaction with another $wrong" {
+            param($run,$row,$events)
+            $second = $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0]; $second.by = 'rider'; $second.opportunity = $true
+            $act = $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $second.order })[0]
+            $act.type = 'UnitAttackOfOpportunity'; $act.unit = 'rider'; $act.$wrong = 'main'
+        } 'beside his charge''s own order'
+    }
     RefuseOrder $pounce 'charge-guarded' 'a full attack after Pounce was taken away again' {
         param($run,$row,$events)
         $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0].count = 3

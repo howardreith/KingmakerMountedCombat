@@ -166,6 +166,17 @@ Refused 'a boot 9 cm in the Horse' 'drawn boot' { Read-Load { $b.later.seat[0].s
 Refused 'a Mount control that is off at the end' 'could not mount again' { Read-Load { $b.final.row.mountControl.enabled = $false } }
 Refused 'a Mount control that is gone at the end' 'Mount control is gone' { Read-Load { $b.final.row.mountControl.visible = $false } }
 Refused 'no profile beside the rider at the end' 'could not mount again' { Read-Load { $b.final.row.companion.pairProfile = $null } }
+Refused 'a Mount control that is off at the very end' 'On foot at the end the rider could not mount again' { Read-Load { $b.again.final.row.mountControl.enabled = $false } }
+Refused 'a Mount control that is gone at the very end' 'On foot at the end the rider could not mount again' { Read-Load { $b.again.final.row.mountControl.visible = $false } }
+Refused 'somebody else''s row at the very end' 'On foot at the end the seat row is not the rider''s' { Read-Load { $b.again.final.row.unit = 'main' } }
+Refused 'a pair no longer supported at the very end' 'On foot at the end the product no longer supports the pair' { Read-Load { $b.again.final.state.profile = $null } }
+Refused 'a dressed animal bare at the very end' 'On foot at the end the companion does not wear its settled saddle' { Read-Load { foreach ($r in $b.first.seat[0], $b.final.row) { $r.companion | Add-Member saddle ([pscustomobject]@{ worn = $true; settled = $true }) } } }
+# The names a save recorded, in every one of the eight states: named here on the saved pair and all of them, then lost in one.
+$named = { foreach ($s in $f.plan.steps[1].result.atSave, $b.first.state, $b.first.stateAfterRenders, $b.later.state, $b.later.stateAfterRenders, $b.final.state, $b.again.state, $b.again.stateAfterRenders, $b.again.final.state) { $s.rider | Add-Member customName $null; $s.mount | Add-Member customName 'Biscuit' } }
+Good 'a named Horse that kept its name throughout' { Read-Load $named }
+foreach ($lost in @(@('first', { $b.first.state }), @('first, drawn', { $b.first.stateAfterRenders }), @('later', { $b.later.state }), @('later, drawn', { $b.later.stateAfterRenders }), @('final', { $b.final.state }), @('again', { $b.again.state }), @('again, drawn', { $b.again.stateAfterRenders }), @('last', { $b.again.final.state }))) {
+    Refused "a given name lost in the $($lost[0]) record" "In the $($lost[0]) record the mount has the customName" { Read-Load { . $named; (& $lost[1]).mount.customName = $null } }
+}
 Refused 'no second mounting' 'did not get on again' { Read-Load { $b.again = $null } }
 Refused 'a second mounting 3 cm further back' 'The again record against the save run' { Read-Load { $b.again.seat[0].seat.hips.z -= 0.03 } }
 Refused 'left mounted at the end' 'The second mounting did not end with the rider on foot' { Read-Load { $s = $b.again.final.state; $s.mounted = $true; $s.activePair = $true; $s.pairId = $pair2; $s.pairRider = $rider; $s.pairMount = $horse } }

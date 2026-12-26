@@ -714,9 +714,9 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         }
         # The ability has paid for the rider's part of a mounted charge: his strike is free, leaves no more to wait than the ability did, and is his only one.
         if ($charge -and $ridden -and $unit -ceq $actor) {
-            # Only the game's own command for it makes an attack a reaction.
-            $reactions = @($commands.Where({ $_.type -ceq 'UnitAttackOfOpportunity' }) | ForEach-Object { $_.command })
-            if ($attacks.Where({ $_.by -ceq $actor -and $_.order -ne $order -and -not ($_.opportunity -and $reactions -contains $_.order) }).Count) { throw "$step holds an attack of $actor beside his charge's own order." }
+            # Only the game's own command for it, the actor's own and on the same target, makes an attack a reaction.
+            $reactions = @($commands.Where({ $_.type -ceq 'UnitAttackOfOpportunity' -and $_.phase -ceq 'act' -and $_.unit -ceq $actor }) | ForEach-Object { "$($_.command)>$($_.to)" })
+            if ($attacks.Where({ $_.by -ceq $actor -and $_.order -ne $order -and -not ($_.opportunity -and $reactions -ccontains "$($_.order)>$($_.to)") }).Count) { throw "$step holds an attack of $actor beside his charge's own order." }
             foreach ($act in $acts) {
                 # Recordings of before 19 December say of no command whether it was free; what each left to wait they do say.
                 $told = $null -ne $cast[0].PSObject.Properties['free'] -or $null -ne $act.PSObject.Properties['free']
