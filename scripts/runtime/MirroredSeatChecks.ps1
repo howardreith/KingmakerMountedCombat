@@ -32,6 +32,13 @@ function Get-MirrorPlaces($Row, [string]$Species, [string]$Step) {
     }
     return $places
 }
+# The place of one look. A rider at rest has rare idle moments that lean him (Human_Idles_1: 2.3 cm back on the Mammoth), and a look may fall into one. A rider who
+# is looked at twice at rest may therefore be judged by the second pair of looks. A seat that is off is off in both, and every frame between them is compared as well.
+function Assert-MirrorAtRest($Looks, [string]$Species, [string]$Step) {
+    try { return Assert-MirrorOf $Looks[0][0] $Looks[0][1] $Species $Step } catch { if ($Looks.Count -lt 2) { throw }; $first = $_.Exception.Message }
+    try { $said = Assert-MirrorOf $Looks[1][0] $Looks[1][1] $Species $Step } catch { throw "$first And in the second look: $($_.Exception.Message)" }
+    "    ${Step}: the first look fell into another idle moment ($first); judged by the second."; $said
+}
 # One centimetre, sideways, up and along the animal. Along the animal the two mountings' own settling difference is taken out first, and
 # is itself bounded: with it the two may lie 2 cm apart there, never more.
 # Side: -1 where the second rider must be the first one's mirror image, 1 where it must be the same.
@@ -173,11 +180,12 @@ function Get-PoseOff([double[]]$One, [double[]]$Two, [double]$Enough) {
     for ($n = 0; $n -lt 21; $n++) { $off = [Math]::Round([Math]::Abs($One[$n] - $Two[$n]), 4) / $script:MirrorLegLimit[$n]; if ($off -gt $worst) { $worst = $off; $where = $n; if ($worst -gt $Enough) { break } } }
     return @($worst, $where)
 }
-# The blows among the poses: one unbroken play each of a clip named for an attack.
+# The blows among the poses: one unbroken play each of a clip named for an attack (Human_1HSlashing_MainHand_Attack_01, Human_2H_slashing_sword_attack).
+function Test-BlowClip([string]$Clip) { return $Clip -like '*_attack' -or $Clip -like '*_attack_*' }
 function Get-Blows($Poses) {
     $blow = $null
     foreach ($pose in @($Poses | Sort-Object frame)) {
-        if ($pose.clip -cnotlike '*_Attack_*') { if ($null -ne $blow) { ,$blow.ToArray(); $blow = $null }; continue }
+        if (-not (Test-BlowClip $pose.clip)) { if ($null -ne $blow) { ,$blow.ToArray(); $blow = $null }; continue }
         if ($null -ne $blow -and ($blow[$blow.Count - 1].clip -cne $pose.clip -or $pose.time -lt $blow[$blow.Count - 1].time -or $pose.frame - $blow[$blow.Count - 1].frame -gt 6)) { ,$blow.ToArray(); $blow = $null }
         if ($null -eq $blow) { $blow = New-Object Collections.ArrayList }; [void]$blow.Add($pose)
     }
@@ -220,7 +228,7 @@ function Assert-PosesIn($Poses, $Twin, [string]$What) {
     $by = @{}; foreach ($pose in @($Twin | Sort-Object frame)) { if (-not $by.ContainsKey($pose.clip)) { $by[$pose.clip] = New-Object Collections.ArrayList }; [void]$by[$pose.clip].Add($pose) }
     $last = 0; $lone = @{}; $alone = 0; $seen = 0
     foreach ($pose in $Poses) {
-        if ($pose.clip -clike '*_Attack_*') { continue }
+        if (Test-BlowClip $pose.clip) { continue }
         $seen++
         if (-not $by.ContainsKey($pose.clip)) { $alone++; $lone[$pose.clip] = 1 + $lone[$pose.clip]; continue }
         $among = $by[$pose.clip]

@@ -62,7 +62,11 @@ foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' -and [
             Assert-Astride $row $Species $step.id
             if ($race -ceq 'human' -and -not $left) { Assert-ReleasedHuman $row $Species $step.id }
         }
-        if ($null -ne $pair) { Assert-MirrorOf (Get-BarebackSeat $Run "seat-$($pair.right)") (Get-BarebackSeat $Run "seat-$($pair.left)") $Species $step.id }
+        if ($null -ne $pair) {
+            $looks = @(, @((Get-BarebackSeat $Run "seat-$($pair.right)"), (Get-BarebackSeat $Run "seat-$($pair.left)")))
+            if ($rides) { $looks += , @((Get-BarebackSeat $Run "still-$($pair.right)"), (Get-BarebackSeat $Run "still-$($pair.left)")) }
+            Assert-MirrorAtRest $looks $Species $step.id
+        }
         if ($rides) {
             $still = Get-BarebackSeat $Run "still-$key"; Assert-ShortLegPair $still "still-$key"; Assert-SameRider $row $still "still-$key"; Assert-Astride $still $Species "still-$key"
             $w = (Get-KmcPlanRow $Run "still-$key").result.sinceLast

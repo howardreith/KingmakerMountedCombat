@@ -57,6 +57,11 @@ Expect 'another body for a twin' '*two different bodies*' { Assert-MirrorOf $rig
 $other = Mirrored $right; $other.rig.thigh = 0.465
 Expect 'a longer leg for a twin' '*two different bodies*' { Assert-MirrorOf $right $other 'Mammoth' 'leg' }
 $other = Mirrored $right; $other.rig.thigh = 0.406
+# Two looks at rest, the first of one rider in a leaning idle (run 51947860519). A seat that is off stays off.
+$lean = Mirrored $right; $lean.seat.pelvis.z -= 0.03; $twin = Mirrored $right
+Expect 'one look in a leaning idle, the next beside it' 'accepted' { Assert-MirrorAtRest @(@($right, $lean), @($right, $twin)) 'Mammoth' 'looks' }
+Expect 'both looks off' '*And in the second look:*' { Assert-MirrorAtRest @(@($right, $lean), @($right, $lean)) 'Mammoth' 'looks' }
+Expect 'the only look off' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(, @($right, $lean)) 'Mammoth' 'looks' }
 Expect 'a leg exactly 2 mm longer' 'accepted' { Assert-MirrorOf $right $other 'Mammoth' 'limit' }
 $other = Mirrored $right; $other.rig.PSObject.Properties.Remove('race')
 Expect 'a body without its race' '*whose body it is (race)*' { Assert-MirrorOf $right $other 'Mammoth' 'nameless' }
@@ -209,6 +214,8 @@ Expect 'a blow of another kind' '*made a blow its twin never made*' { Alike (Blo
 Expect 'a blow of which little was seen' '*too short to compare*' { $l = Blows $true @(0.03); $l.hands.poses = @($l.hands.poses | Where-Object { $_[2] -cnotlike '*_Attack_*' -or $_[3] -lt 0.6 }); Alike (Blows $false @(0.03)) $l }
 function Swing($Watch, [string]$Step, [long]$At) { Assert-SwingSeen @(Get-LegPoses $Watch $false 'right' $spans @()) $Step $At 'The attack' }
 Expect 'an attack that was watched' 'accepted' { Swing (Blows $false @(0.03)) 'still-human' 1034 }
+Expect 'an attack with a two-handed sword' 'accepted' { Swing (Blows $false @(0.03) 0 'Human_2H_slashing_sword_attack') 'still-human' 1034 }
+Expect 'a two-handed foot that stays behind in one blow of three' '*in the blow at still-human@1420*' { Alike (Blows $false @(0.03, 0.03, 0.03) 0 'Human_2H_slashing_sword_attack') (Blows $true @(0.0, 0.03, 0.03) 0 'Human_2H_slashing_sword_attack') }
 Expect 'an attack while the rider only stood' '*no blow of still-human was playing at frame 1030*' { Swing (Poses $false 20) 'still-human' 1030 }
 Expect 'an attack after its blow' '*was not watched*' { Swing (Blows $false @(0.03)) 'still-human' 1050 }
 Expect 'an attack at the very beginning of a blow' '*was not watched*' { Swing (Blows $false @(0.03)) 'still-human' 1021 }

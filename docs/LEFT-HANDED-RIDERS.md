@@ -163,7 +163,7 @@ What this cannot show: a leg whose bones are right and whose drawn skin alone is
 - Shorter plans, far from the game's 480 seconds: `left-horse` and `left-mammoth` (the human pair, the dwarf, the Halflings),
   `left-horse-elf` and `left-mammoth-elf`, and `left-horse-order` and `left-mammoth-order` with the **left-handed human first**.
 
-`scripts/Test-LeftHandSeatReader.ps1` holds 150 made-up cases. Three independent reviews found the holes this closes. 
+`scripts/Test-LeftHandSeatReader.ps1` holds 155 made-up cases. Three independent reviews found the holes this closes. 
 
 ### First run of the comparison: the Horse, left-handed human first
 
@@ -182,8 +182,59 @@ OLD LAPTOP, 51927239705 `left-horse-order` on `6d6804cf`, all mods: **FAIL (chec
 - The other refusal was the check's own: a toe that moves 14 cm between two samples was compared with samples only. Under the present rules every pose and all six
   blows of this run have their counterpart.
 
-The next runs also measure, in the same frames, how deep a left-handed body would lie at the right-handed one's own place, not the mirrored one. Only if that is
-plainly better is a change of the seat worth proposing.
+### Second run, with the question about the place: no change of the Horse's seat
+
+OLD LAPTOP, 51945301534 `left-horse-order` on `f365e4fe`, all mods: **FAIL (checks)**, game PASS. The difference at rest is there again, in the same size. Every
+frame of both riders now also says how deep a left-handed body would lie at the right-handed one's own place, not the mirrored one. Centimetres; the two
+numbers of a cell are the middle and the deepest of all frames of the left-handed rider.
+
+| Horse, human | Left-handed now | Right-handed | Left-handed at the right-handed place |
+| --- | --- | --- | --- |
+| Boot, standing | 10.8, 13.4 | 9.2, 10.0 | 9.7, 10.1 |
+| Shin, standing | 7.7, 9.5 | 6.8, 7.9 | 6.8, 7.7 |
+| Boot, riding | 10.5, 12.1 | 10.6, 13.9 | 11.6, **14.6** |
+| Shin, riding | 7.1, 9.7 | 7.3, 9.6 | 6.9, 10.8 |
+| Boot, fighting | 10.7, 14.0 | 9.9, 14.0 | **14.5, 15.8** |
+| Shin, fighting | 7.7, 9.7 | 7.6, 9.6 | **11.2, 12.8** |
+
+The right-handed rider's frames say the same. **Moving the left-handed seat to that place would take 3 cm from the deepest moment at rest and put 3.5 cm on every
+middle frame of a fight.** That is not better, so the seat stays as released. The animal differs from side to side by its pose, not by one constant offset.
+
+What is left is a known, small difference: standing still, a left-handed human's boot lies up to 13.4 cm in the Horse and a right-handed one's up to 10.2. Riding and
+fighting show none. Taking it away needs new leg targets for both hands, seen in every motion again; that is a change of the released right-handed picture and the
+owner's to decide.
+
+The run's second refusal: in one of the 13 sampled moments of a blow the left-handed toe lay 2.6 cm from its twin's nearest pose, where 2 are allowed. The first run had none
+like it. Not explained.
+
+### The Mammoth, left-handed human first: both hands lie equally deep
+
+OLD LAPTOP, 51947860519 `left-mammoth-order` on `f365e4fe`, all mods: **FAIL (checks)**, game PASS. Deepest moment in centimetres, the same frames for both hands:
+
+| Mammoth, human | Frames of | Left-handed | Right-handed | Left-handed at the right-handed place |
+| --- | --- | --- | --- | --- |
+| Boot, standing | left, right | 1.8, 0.9 | 1.7, 5.6 | 3.1, 6.1 |
+| Boot, riding | left, right | 0, 0 | 3.8, 2.2 | 4.1, 2.6 |
+| Boot, fighting | left, right | 21.5, 20.9 | 21.1, 20.5 | 19.0, 18.4 |
+| Shin, fighting | left, right | 11.8, 10.2 | 11.9, 10.2 | 14.1, 12.3 |
+
+The shins are clear of the skin while standing and riding. **The earlier "left-handed shin deeper in the strike" is gone once the same moments are compared**: it was one strike held against another. No
+change of the Mammoth's seat. The 21 cm at the end of a strike are the released seat's on both hands, as before.
+
+What the check refused:
+
+- *Not watched*: it knew only the one-handed sword's animation. This rider swings a two-handed one, `Human_2H_slashing_sword_attack`. Corrected; both blows were watched.
+- *Hips 2.9 cm apart in the first look*: that look fell into a rare leaning idle of one rider. The second look of the same mounting agrees within 1 mm. A rider looked at twice may now be
+  judged by the second pair of looks; a seat that is off is off in both.
+- Read again with these corrections, the run is still **not a pass, but unproven**: 34 of 265 standing poses are of that rare idle, which the twin never played, and one pose between two
+  animations in the fight has no counterpart within 2 cm. Neither says that a leg lies deeper. The check is not loosened for them.
+
+### Verdict
+
+| | Standing | Riding | Fighting | Change |
+| --- | --- | --- | --- | --- |
+| Horse, human | left-handed boot 3.2 cm, shin 1.5 cm deeper, twice | equal | equal | none: the only simple one is worse in a fight |
+| Mammoth, human | equal | equal | equal | none |
 
 ## Pictures
 
