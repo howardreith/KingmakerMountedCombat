@@ -229,6 +229,9 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     Step 'units' {
         foreach ($name in 'first','later','final') {
             $state = (Get-KmcPlanField $b $name).state
+            # The pair's state and the seat observed beside it are of one moment: they cannot tell two sizes.
+            $seen = $(if ($name -ceq 'final') { $b.final.row } else { Get-KmcBearBoarColdSeat $b.$name "The $name record" })
+            if ([string]$state.rider.size -cne [string]$seen.riderSize -or [string]$state.mount.size -cne [string]$seen.companion.size) { throw "The $name record shows a $($state.rider.size) rider and $($state.mount.size) mount beside a seat of $($seen.riderSize) on $($seen.companion.size)." }
             Assert-KmcBearBoarPairRecord $state "The $name record"
             if ([string]$state.rider.id -cne [string]$pick.riderId -or [string]$state.mount.id -cne [string]$pick.mountId) { throw "The $name record is not of the saved rider and mount." }
             if ($state.rider.conscious -ne $true -or $state.rider.dead -ne $false -or $state.rider.inGame -ne $true) { throw "The rider is not alive and present in the $name record." }
@@ -277,7 +280,9 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         }
         else {
             if ($later.mounted -ne $false -or ($later.activePair -eq $true -and [string]$later.pairState -cne 'Unmounted')) { throw 'The pair is still mounted after the wait.' }
-            if ((Get-KmcBearBoarColdSeat $b.later 'The later record').mounted -ne $false) { throw 'The later seat row is still mounted.' }
+            $foot = Get-KmcBearBoarColdSeat $b.later 'The later record'
+            if ($foot.mounted -ne $false) { throw 'The later seat row is still mounted.' }
+            if ($foot.mountControl.enabled -ne $false -or $null -ne $foot.companion.pairProfile) { throw 'The pair is refused for its size, yet its Mount control is ready.' }
             if ($b.dismountOrdered -ne $false) { throw 'A Dismount was ordered: the pair did not come off by itself.' }
             # The reason has to be the size: the product no longer supports the pair, and says so.
             if (-not [string]::IsNullOrEmpty([string]$later.profile)) { throw "The pair is on foot although the product still supports it ($($later.profile))." }

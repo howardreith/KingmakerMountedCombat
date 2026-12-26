@@ -170,7 +170,8 @@ namespace KingmakerMountedCombat.Integration
         private static bool SmallRigDeclared(UnitEntityData rider, SupportedMountedProfile mountProfile)
         {
             var skeleton = rider.View?.CharacterAvatar?.Skeleton?.name;
-            return skeleton != null && small.Any(profile => profile.BlueprintGuid == mountProfile.BlueprintGuid && profile.SmallRiderBody.SkeletonName == skeleton);
+            SupportedMountedProfile[] declared;
+            return skeleton != null && smallByMount.TryGetValue(mountProfile.BlueprintGuid, out declared) && declared.Any(profile => profile.SmallRiderBody.SkeletonName == skeleton);
         }
 
         private static SupportedMountedProfile ResolveExplained(UnitEntityData rider, UnitEntityData mount, out string refusal)
@@ -235,7 +236,8 @@ namespace KingmakerMountedCombat.Integration
             var riderState = rider?.Descriptor?.State; var mountState = mount?.Descriptor?.State;
             if (riderState == null || mountState == null) return null;
             var saved = ResolveProfileId(savedProfileId);
-            if (saved != null && !MountedSizeExpiryPolicy.FitsRider(saved.SmallRiderBody?.RaceGuid, (int)rider.Descriptor.OriginalSize, rider.Descriptor.Progression.Race?.AssetGuid)) return null;
+            if (saved != null && !MountedSizeExpiryPolicy.FitsRider(saved.SmallRiderBody, (int)rider.Descriptor.OriginalSize, rider.Descriptor.Progression.Race?.AssetGuid,
+                rider.Descriptor.Doll?.Gender.ToString(), rider.View?.CharacterAvatar?.Skeleton?.name)) return null;
             return MountedSizeExpiryPolicy.Describe(saved != null,
                 saved != null && string.Equals(saved.BlueprintGuid, mount.Blueprint?.AssetGuid, StringComparison.Ordinal),
                 ReferenceEquals(rider.Descriptor.Pet, mount) && ReferenceEquals(mount.Descriptor.Master.Value, rider) && mount.Descriptor.IsPet,

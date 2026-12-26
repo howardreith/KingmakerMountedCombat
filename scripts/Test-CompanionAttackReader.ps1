@@ -10,17 +10,16 @@ function New-Run([string]$Id, [string[]]$Bears, $Swings, $Trips, [bool]$Full = $
     [void]$events.Add([pscustomobject]@{ k = 'command'; id = 1; step = 'hit-own'; unit = 'riderMount'; phase = 'act' })   # a command names no attacker
     foreach ($s in $Swings) {
         $n++; [void]$events.Add([pscustomobject]@{ k = 'attack'; id = 100 + $n; step = 'hit-own'; by = 'riderMount'; to = 't-own'; weapon = $s[0]; category = $(if ($s[0] -clike '*Bite*') { 'Bite' } else { 'Claw' }); count = @($Swings).Count; full = $Full; roll = 200 + $n; opportunity = $false })
-        [void]$events.Add([pscustomobject]@{ k = 'roll'; id = 200 + $n; step = 'hit-own'; hit = [bool]$s[1] })
+        [void]$events.Add([pscustomobject]@{ k = 'roll'; id = 200 + $n; step = 'hit-own'; hit = [bool]$s[1]; attack = 100 + $n })
     }
     foreach ($t in $Trips) { [void]$events.Add([pscustomobject]@{ k = 'maneuver'; id = 300 + $events.Count; step = 'hit-own'; by = 'riderMount'; to = $t[1]; type = 'Trip'; parent = 100 + $t[0] }) }
-    $seat = [pscustomobject]@{ unit = 'rider'; companion = [pscustomobject]@{ naturalWeapons = $Bears } }
     return [pscustomobject]@{ id = $Id; plan = [pscustomobject]@{ name = 'bearboar-made-up-turns' }; events = @($events)
-        steps = @([pscustomobject]@{ id = 'foot'; do = 'observe'; result = [pscustomobject]@{ seat = @($seat) } }, [pscustomobject]@{ id = 'hit-own'; do = 'attack'; result = [pscustomobject]@{ acted = $true } }) }
+        steps = @([pscustomobject]@{ id = 'hit-own'; do = 'attack'; result = [pscustomobject]@{ acted = $true; weapons = $Bears } }) }
 }
 . (Join-Path $PSScriptRoot 'runtime/Assert-BarebackArms.ps1') (New-Run 'cav08-plan-x-01' @($bite) @() @()) 'Dog' 'x' 'medium-humanoid-dog-v1'
 $passed = 0
-function Test-Run([string]$What, $Made, [string]$Species, [string]$Refusal, [switch]$Approach) {
-    $said = $null; try { Assert-BarebackOwnAttack $Made 'hit-own' $Species -Approach:$Approach } catch { $said = $_.Exception.Message }
+function Test-Run([string]$What, $Made, [string]$Species, [string]$Refusal, [switch]$One) {
+    $said = $null; try { Assert-BarebackOwnAttack $Made 'hit-own' $Species -One:$One } catch { $said = $_.Exception.Message }
     if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
     $script:passed++; Write-Output "PASS $What"
 }
@@ -39,5 +38,11 @@ Test-Run 'a base-game Elk that bears claws' (New-Run $base @($gore, $claw, $claw
 Test-Run 'the same Elk where a mod armed it' (New-Run $mods @($gore, $claw, $claw) @(@($gore, $true), @($claw, $true), @($claw, $true)) @()) 'Elk'
 Test-Run 'a Smilodon short of one claw' (New-Run $base @($bite, $claw, $claw, $claw, $claw) @(@($bite, $false), @($claw, $true), @($claw, $true), @($claw, $true)) @()) 'Smilodon' 'not one full attack with'
 Test-Run 'all swings, but no full attack' (New-Run $base @($bite) @(,@($bite, $false)) @() $false) 'Dog' 'not one full attack with'
-Test-Run 'one attack after walking up' (New-Run $base @($gore, $hoof, $hoof) @(,@($gore, $true)) @() $false) 'Elk' -Approach
+Test-Run 'one attack where one was ordered' (New-Run $base @($gore, $hoof, $hoof) @(,@($gore, $true)) @() $false) 'Elk' -One
+Test-Run 'one attack where all were ordered' (New-Run $base @($gore, $hoof, $hoof) @(,@($gore, $true)) @() $false) 'Elk' 'not one full attack with'
+Test-Run 'two attacks where one was ordered' (New-Run $base @($gore, $hoof, $hoof) @(@($gore, $true), @($hoof, $true)) @() $false) 'Elk' 'Ordered to attack once' -One
+$foreign = New-Run $base @($bite, $claw, $claw) @(@($claw, $false), @($bite, $true), @($claw, $false)) @(); @($foreign.events | Where-Object { $_.k -ceq 'attack' -and $_.category -ceq 'Bite' })[0].roll = 201
+Test-Run 'a landed bite that points at a missed claw''s roll' $foreign 'Leopard' 'no single attack roll of its own'
+$silent = New-Run $base @($bite) @(,@($bite, $false)) @(); $silent.steps[0].result.weapons = $null
+Test-Run 'an order that does not say what the animal bears' $silent 'Dog' 'does not say which natural weapons'
 Write-Output "Companion attack reader: $passed passed"

@@ -244,10 +244,12 @@ namespace KingmakerMountedCombat.Domain
     {
         public const string RiderResizedRefusal = "A rider must currently be its own native Small or Medium size to have a supported seat.";
 
-        // The part of a rider's body that no size effect changes: its own native size and, for a Small profile, its race. The saved profile must be of
-        // this rider before anything can be an expiry; a Small seat saved for a dwarf is damage. smallRaceGuid: null for a Medium profile.
-        public static bool FitsRider(string smallRaceGuid, int riderOriginalSizeOrdinal, string riderRaceGuid) =>
-            smallRaceGuid == null ? riderOriginalSizeOrdinal == 4 : riderOriginalSizeOrdinal == 3 && string.Equals(smallRaceGuid, riderRaceGuid, StringComparison.Ordinal);
+        // The part of a rider's body that no size effect changes: its own native size and, for a Small profile, its race, sex and build. The saved
+        // profile must be of this rider before anything can be an expiry; a Small seat saved for another body is damage. small: null for a Medium
+        // profile. riderSkeleton: null while the rider's view is not there yet; the rest is known without it.
+        public static bool FitsRider(DeclaredSmallRiderBody small, int riderOriginalSizeOrdinal, string riderRaceGuid, string riderGender, string riderSkeleton) =>
+            small == null ? riderOriginalSizeOrdinal == 4 : riderOriginalSizeOrdinal == 3 && string.Equals(small.RaceGuid, riderRaceGuid, StringComparison.Ordinal) &&
+                string.Equals(small.Gender, riderGender, StringComparison.Ordinal) && (riderSkeleton == null || string.Equals(small.SkeletonName, riderSkeleton, StringComparison.Ordinal));
 
         // Null when this is not an ordinary size expiry; otherwise the size reason, worded for the player.
         public static string Describe(bool savedProfileKnown, bool savedProfileNamesThisMountSpecies, bool exactReciprocalOwnership,
