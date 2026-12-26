@@ -12,7 +12,7 @@
     {"id": "ride", "do": "mount", "actor": "rider"},
     {"id": "ready", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
     {"id": "fresh", "do": "spawn", "actor": "rider", "target": "foe", "as": "enemy", "lane": 9},
-    {"id": "open", "do": "charge", "actor": "rider", "target": "enemy"},
+    {"id": "open", "do": "charge", "actor": "rider", "target": "enemy", "follow": "attack"},
     {"id": "clear", "do": "remove", "unit": "enemy"}
   ]
 }

@@ -350,7 +350,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // Stop after commitment, then the target's death mid-charge. Each keeps the cost, delivers nothing and leaves no effect.
+        // Stop after commitment, which leaves the charge alone, then the target's death mid-charge, which keeps the cost, delivers nothing and leaves no effect.
         private void TickSprint7Cancel()
         {
             switch (s7Step)
@@ -367,8 +367,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 3:
                     Sprint7ObserveTravel();
                     if (!Sprint7ChargeTerminal()) return;
-                    Sprint7RecordTerminal("stopTerminal"); s7Step = 4; return;
+                    Sprint7RecordTerminal("stopTerminal"); s7Facts["stopLeavesCharge"] = true; s7Step = 4; return;
                 case 4:
+                    if (Sprint7Buff() != null) return;
                     if (Sprint7ChargeOnLane("deathCharge", new[] { 14f, 12f, 16f, 10f })) s7Step = 6;
                     return;
                 case 6:
@@ -426,7 +427,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private JObject Sprint7ChargeIdentity() => new JObject { ["sameCommand"] = ReferenceEquals(combat.OwnedChargeCommand, s7Command), ["finished"] = s7Command?.IsFinished, ["cleanupAttempts"] = combat.ChargeCleanupAttemptCount,
             ["forcedPaths"] = s7Command?.CaptureChargeLeaseEvidence()?["forcedPathCount"], ["riderStandard"] = rider.CombatState.Cooldown.StandardAction, ["riderQueue"] = rider.Commands.Queue.Count, ["mountQueue"] = horse.Commands.Queue.Count, ["feedback"] = combat.LastFeedback };
 
-        // A live charge meets a refused order, a refused mount enqueue and a pending follow-up, then delivers. Then a real replacement ends the next one.
+        // A live charge meets a refused order, a refused mount enqueue and a pending follow-up, then delivers. Then a ground order waits for the next one.
         private void TickSprint7Queue()
         {
             switch (s7Step)
@@ -477,7 +478,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     Sprint7RecordTerminal("replaceTerminal"); s7Facts["successorAtTerminal"] = horse.Commands.Move != null && !horse.Commands.Move.IsFinished;
                     s7Frames = 0; s7Step = 8; return;
                 case 8:
-                    if (++s7Frames < 45) return;
+                    // The order waits for the mount's strike too.
+                    if (combat.HasHeldChargeOrder || ++s7Frames < 45) return;
+                    s7Facts["orderWaits"] = true;
                     s7Facts["successorMetres"] = HorizontalDistance(horse.Position, new Vector3((float)s7Facts["replaceFrom"]["x"], (float)s7Facts["replaceFrom"]["y"], (float)s7Facts["replaceFrom"]["z"]));
                     FinishSprint7Row(true, "Queue and replacement observations recorded."); return;
             }

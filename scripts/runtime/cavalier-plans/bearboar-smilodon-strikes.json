@@ -5,7 +5,7 @@
   "cases": [
     "every natural weapon once beside the enemy",
     "every natural weapon once after walking up",
-    "one attack in its own charge"
+    "every natural weapon once in its own charge, by Pounce"
   ],
   "actors": {
     "rider": {

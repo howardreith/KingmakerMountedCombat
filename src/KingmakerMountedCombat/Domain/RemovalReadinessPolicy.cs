@@ -27,6 +27,7 @@ namespace KingmakerMountedCombat.Domain
         public bool ResetToMainMenuPending { get; set; }
         public bool DefaultMode { get; set; }
         public bool SaveAllowed { get; set; }
+        public bool OnlyOneSave { get; set; }
         public bool InspectionFailed { get; set; }
         public string InspectionFailure { get; set; }
     }
@@ -87,6 +88,8 @@ namespace KingmakerMountedCombat.Domain
                 reasons.Add("The game is not in its default mode (dialog, cutscene, rest, kingdom or pause); retry from ordinary play.");
             if (!facts.SaveAllowed)
                 reasons.Add("Saving is not allowed right now; retry when the game allows a manual save.");
+            if (facts.OnlyOneSave)
+                reasons.Add("The campaign keeps one save only (Last Azlanti), so no separate cleanup save can be written and it cannot be prepared.");
             if (facts.InspectionFailed)
                 reasons.Add("The loaded world could not be inspected for KMC references (" + (facts.InspectionFailure ?? "unknown failure") +
                     "); removal cannot be established and nothing was changed.");

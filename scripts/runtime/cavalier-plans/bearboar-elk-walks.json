@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "name": "bearboar-elk-walks",
-  "purpose": "A mounted pair on the Elk rides by one ordinary ground order inside its own turn: on a fresh turn, on the next one, and after rider and mount have both attacked. No spell is involved: this is the ground on which a foreign hold (Black Tentacles) can be judged.",
+  "purpose": "A mounted pair on the Elk rides by one ordinary ground order inside its own turn: on a fresh turn, on the next one, and one step after rider and mount have both attacked: the mount's full attack takes its move action. No spell is involved: this is the ground on which a foreign hold (Black Tentacles) can be judged.",
   "cases": [
     "a ride on a fresh turn",
     "a ride on the next turn",
-    "a ride after rider and mount have attacked"
+    "a step after rider and mount have attacked"
   ],
   "actors": {
     "rider": {
@@ -48,7 +48,7 @@
     {"id": "own-3", "do": "wait", "for": "event", "event": "attack", "unit": "riderMount", "since": "hit-3", "within": 40},
     {"id": "stop-3", "do": "stop", "actor": "rider"},
     {"id": "clear-3", "do": "place", "unit": "t-pair", "lane": 11},
-    {"id": "walk-3", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "walk-3", "do": "move", "actor": "rider", "lane": 2},
     {"id": "end-3", "do": "end", "actor": "rider"},
     {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
     {"id": "off", "do": "dismount", "actor": "rider"},

@@ -208,7 +208,7 @@ $members=[ordered]@{
  'CONTROLLER_FOREIGN_QUEUED'=(Extract $controller 'private static int CountForeignQueued(UnitEntityData unit, bool reactionMayWait)')
  'CONTROLLER_PLAYER_OPERATION'=((Extract $controller 'private bool HasRiderPlayerOperation(UnitEntityData rider, UnitEntityData mount, bool reactionsMayWait = false)').Replace('HasRiderPlayerOperation(','ReadPlayerOperation('))
  'CONTROLLER_CHARGE_SLOT'=($followThrough.Substring($followThrough.IndexOf('        private string lastStockChargeSlot, lastMountedChargeSlot;')) -replace '\r?\n    }\r?\n}\s*$','')
- 'CONTROLLER_CHARGE_FOLLOW_THROUGH'=((ExtractRegion $followThrough '        private long orderSequence;' '        private string lastRejectedChargeClick;') -replace '\bChargeOwner\b','HarnessChargeOwner' -replace '\bCultureInfo\b','System.Globalization.CultureInfo')
+ 'CONTROLLER_CHARGE_FOLLOW_THROUGH'=((ExtractRegion $followThrough '        private long orderSequence;' '        private string lastRejectedChargeClick;') -creplace '\bChargeOwner\b','HarnessChargeOwner' -replace '\bCultureInfo\b','System.Globalization.CultureInfo')
  'CONTROLLER_COMMIT_PROVISIONAL'=(Extract $controller 'private bool CommitAcceptedProvisional(')
  'PAIR_ELIGIBLE'=(Extract $lifecycle 'internal bool NativeActorEligibleForCommand(UnitEntityData actor, UnitCommand command)')
  'ADAPTER_PHYSICAL_SPEED'=(Extract $adapter 'internal static float PhysicalSpeedOf(UnitEntityData actor)')
@@ -278,6 +278,8 @@ if(-not$WithoutRangedProvocationBridge){
  $bridgeText=[IO.File]::ReadAllText($bridgePath)
  $members['RANGED_PROVOCATION_PAIR']=(Extract $bridgeText 'internal struct MountedProvocationPair')
  $members['RANGED_PROVOCATION_BRIDGE']=(Extract $bridgeText 'internal sealed class MountedRangedProvocationBridge')
+ # Leaving reach (owner decision 2026-12-24): the whole production adapter; its two postfixes are in the hooks' region.
+ $members['LEAVING_ADAPTER']=(Extract ([IO.File]::ReadAllText((Join-Path $integration 'MountedLeavingAdapter.cs'))) 'internal static class MountedLeavingAdapter')
  $members['RANGED_PROVOCATION_HOOKS']=(ExtractRegion $patch '            // Mounted ranged provocation: the helpers the three bound call sites call' '            // (end of the mounted ranged provocation helpers)')
 }
 $text=[IO.File]::ReadAllText($TemplatePath);foreach($entry in $members.GetEnumerator()){$marker='/* '+$entry.Key+' */';if(-not$text.Contains($marker)){throw ('Template lacks '+$marker)};$text=$text.Replace($marker,$entry.Value)}

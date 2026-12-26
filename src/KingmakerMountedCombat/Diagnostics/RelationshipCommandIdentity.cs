@@ -13,15 +13,15 @@ namespace KingmakerMountedCombat.Diagnostics
             Command = command; Control = control; Process = process; Context = context;
             Caster = caster; Target = target; Generation = generation; Action = action; Ability = ability;
         }
-        internal object Command { get; }
-        internal string Control { get; }
-        internal object Process { get; }
-        internal object Context { get; }
-        internal string Caster { get; }
-        internal string Target { get; }
-        internal long Generation { get; }
-        internal string Action { get; }
-        internal string Ability { get; }
+        internal readonly object Command;
+        internal readonly string Control;
+        internal readonly object Process;
+        internal readonly object Context;
+        internal readonly string Caster;
+        internal readonly string Target;
+        internal readonly long Generation;
+        internal readonly string Action;
+        internal readonly string Ability;
         internal bool Complete => Command != null && Process != null && Context != null &&
             !string.IsNullOrEmpty(Control) && !string.IsNullOrEmpty(Caster) &&
             !string.IsNullOrEmpty(Target) && Action == "Move" && !string.IsNullOrEmpty(Ability);
@@ -87,10 +87,10 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         internal NativeReactionResources(int allowance, double cooldown, double initiativeCooldown, int initiativeOrder)
         { Allowance = allowance; Cooldown = cooldown; InitiativeCooldown = initiativeCooldown; InitiativeOrder = initiativeOrder; }
-        internal int Allowance { get; }
-        internal double Cooldown { get; }
-        internal double InitiativeCooldown { get; }
-        internal int InitiativeOrder { get; }
+        internal readonly int Allowance;
+        internal readonly double Cooldown;
+        internal readonly double InitiativeCooldown;
+        internal readonly int InitiativeOrder;
         internal bool Matches(NativeReactionResources other) => other != null && Allowance == other.Allowance &&
             InitiativeOrder == other.InitiativeOrder && Math.Abs(Cooldown - other.Cooldown) <= 0.0001 &&
             Math.Abs(InitiativeCooldown - other.InitiativeCooldown) <= 0.0001;

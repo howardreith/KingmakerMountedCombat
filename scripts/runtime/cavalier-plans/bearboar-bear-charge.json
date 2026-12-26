@@ -32,7 +32,7 @@
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "ready", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
     {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-charge", "actor": "rider", "lane": 9},
-    {"id": "charge", "do": "charge", "actor": "rider", "target": "t-charge"},
+    {"id": "charge", "do": "charge", "actor": "rider", "target": "t-charge", "follow": "as its reach allows"},
     {"id": "charged", "do": "observe", "units": ["rider"], "seat": "bear-charged"},
     {"id": "clear", "do": "remove", "unit": "t-charge"},
     {"id": "off", "do": "dismount", "actor": "rider"},

@@ -206,7 +206,7 @@ namespace KingmakerMountedCombat.Tests
                 var inputPath = Path.Combine(run.Root, input.FileName); File.WriteAllText(inputPath, "foundation"); input.Sha256 = Hash(inputPath);
                 const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
                 var type = typeof(PersistenceSaveAuthorization);
-                var guard = (PersistenceSaveAuthorization)type.GetMethod("CreateColdAuthority", hidden).Invoke(null, new object[] { run.RunRoot, run.RunId, input.FileName, input.InternalName, input.Area, input.Sha256, input.GameId, input.GameName, true });
+                var guard = (PersistenceSaveAuthorization)type.GetMethod("CreateColdAuthority", hidden).Invoke(null, new object[] { run.RunRoot, run.RunId, input.FileName, input.InternalName, input.Area, input.Sha256, input.GameId, input.GameName, true, "Manual" });
                 type.GetProperty("BearBoarCheckpoint", hidden).SetValue(guard, true); type.GetField("planSaveRun", hidden).SetValue(guard, save);
                 Func<string, string, string, RuntimeSaveTarget> at = (root, name, leaf) => new RuntimeSaveTarget { GameId = input.GameId, GameName = input.GameName, Area = Area, SaveType = "Manual", InternalName = name, FileName = leaf, FullPath = Path.Combine(root, leaf) };
                 var load = at(run.Root, input.InternalName, input.FileName); var output = at(run.Root, "KMC_DWARFHORSE", "Manual_2_KMC_DWARFHORSE.zks");

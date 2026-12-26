@@ -36,6 +36,9 @@ namespace KingmakerMountedCombat.Diagnostics
             this.request = request; this.runtime = runtime;
         }
 
+        // Only the save of an earlier build is the first autosave of its campaign.
+        private static SaveInfo.SaveType ExpectedType(RuntimeRequest request) => request.Scenario == CavalierPublic.Older ? SaveInfo.SaveType.Auto : SaveInfo.SaveType.Manual;
+
         internal bool TryPrepare()
         {
             if (Ready) return true;
@@ -53,14 +56,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("A save authority is already active in this process.");
                 var lab = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(request.EvidenceRoot)));
                 var runRoot = Path.Combine(lab, "runtime-staging", "persistence-" + request.RunId);
-                var charge = request.Scenario == RuntimeRequest.StrikeSave || request.Scenario == RuntimeRequest.PartySave;
+                var charge = request.Scenario == RuntimeRequest.StrikeSave || request.Scenario == RuntimeRequest.PartySave || request.OwnSave;
+                var removal = request.Scenario == CavalierPublic.Removal;
                 // Bear and Boar: a plan that ends in save has the same one-load one-write plan under its own leaf.
-                var checkpoint = charge || request.BearBoarSave || request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
-                authority = request.BearBoarSave ? PersistenceSaveAuthorization.ForBearBoarCheckpoint(runRoot, request.RunId, manual)
+                var checkpoint = charge || removal || request.BearBoarSave || request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
+                authority = removal ? PersistenceSaveAuthorization.ForRemovalCleanup(runRoot, request.RunId, manual)
+                    : request.BearBoarSave ? PersistenceSaveAuthorization.ForBearBoarCheckpoint(runRoot, request.RunId, manual)
                     : charge ? PersistenceSaveAuthorization.ForChargeCheckpoint(runRoot, request.RunId, manual)
                     : checkpoint ? PersistenceSaveAuthorization.ForCavalierSpentProducer(runRoot, request.RunId, manual)
                     : PersistenceSaveAuthorization.ForIsolatedCampaignCold(runRoot, request.RunId, manual.FileName, manual.InternalName, manual.Area,
-                        manual.Sha256, manual.GameId, manual.GameName);
+                        manual.Sha256, manual.GameId, manual.GameName, ExpectedType(request).ToString());
                 if (!(checkpoint ? authority.MatchesCavalierSpentInput(manual.FileName, manual.Sha256, manual.GameId, 0)
                     : authority.MatchesIsolatedCampaignColdPlan(manual.FileName, manual.Sha256, manual.GameId)))
                     throw new InvalidOperationException("The isolated cold reload's authority is not its exact one-load plan.");
@@ -79,7 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!game.SaveManager.AreSavesUpToDate) return false;
             var saves = game.SaveManager.ToArray();
             if (game.SaveManager.SavePath != authority.Root || saves.Length != 1 || saves[0].FileName != manual.FileName || saves[0].GameId != manual.GameId ||
-                saves[0].Name != manual.InternalName || saves[0].Type != SaveInfo.SaveType.Manual || !saves[0].HasFileOnDisk ||
+                saves[0].Name != manual.InternalName || saves[0].Type != ExpectedType(request) || !saves[0].HasFileOnDisk ||
                 !runtime.IsExactPersistenceScope(authority) || !NativePersistenceIsolation.IsExactAuthority(authority))
                 throw new InvalidOperationException("The redirected native save list is not exactly the run's one copied Manual.");
             Source = saves[0];

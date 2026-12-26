@@ -36,7 +36,22 @@ public static class KmcCavalierDisplay {
 }
 
 function Test-KmcCavalierFoundationRun([string]$RunId) {
-    return $RunId -cin @('cav02-foundation-horse-01','cav02-foundation-horse-02')
+    return $RunId -cin @('cav02-foundation-horse-01','cav02-foundation-horse-02','cav08-minimal-horse-01','cav08-minimal-horse-02')
+}
+
+# An empty campaign created under the existing base-game-only transaction.
+# A new producer is needed because the old horse Manual has optional mod dependencies.
+function Test-KmcCavalierMinimalCreate([string]$Scenario, [string]$Id, [bool]$Base) {
+    return $Base -and $Id -cin 'cav08-minimal-horse-01','cav08-minimal-horse-02' -and $Scenario -ceq 'cavalier-isolated-create'
+}
+
+function Assert-KmcCavalierCreateMode([string]$Scenario, [string]$Id, [bool]$Base, [bool]$Observer,
+    [bool]$Manual, [bool]$SaveAccess, [bool]$Retained, [bool]$Source, [bool]$Frozen) {
+    $minimal = Test-KmcCavalierMinimalCreate $Scenario $Id $Base
+    if ($Observer -or $Manual -or $SaveAccess -or $Base -ne $minimal -or
+        (($Id -cin 'cav08-minimal-horse-01','cav08-minimal-horse-02') -ne $minimal) -or ($minimal -and ($Retained -or $Source -or $Frozen))) {
+        throw 'The isolated-create mode needs KMC, no save access, and minimal staging only on its declared empty-root horse run.'
+    }
 }
 
 function Get-KmcCavalierPlannedScenario([string]$RunId) {
@@ -46,11 +61,11 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav02-demanding-l11-01','cav02-demanding-l11-02')) { return 'cavalier-demanding-eleven' }
     if ($RunId -cin @('cav02-demanding-l12-01','cav02-demanding-l12-02')) { return 'cavalier-demanding-twelve' }
     if ($RunId -cin @('cav02-demanding-overlap-01','cav02-demanding-overlap-02','cav02-demanding-overlap-03','cav02-demanding-overlap-04')) { return 'cavalier-demanding-overlap' }
-    if ($RunId -ceq 'cav02-strike-low-01') { return 'cavalier-strike-low' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Low)) { return 'cavalier-strike-low' }
     if ($RunId -ceq 'cav02-strike-base-01') { return 'cavalier-strike-base' }
     if ($RunId -ceq 'cav02-strike-high-01') { return 'cavalier-strike-high' }
     if ($RunId -cin @('cav02-strike-rider-01','cav02-strike-rider-02')) { return 'cavalier-strike-rider' }
-    if ($RunId -ceq 'cav02-strike-stop-01') { return 'cavalier-strike-stop' }
+    if ($RunId -cin (Get-KmcStrikeAttempts Stop)) { return 'cavalier-strike-stop' }
     if ($RunId -ceq 'cav02-strike-pounce-01') { return 'cavalier-strike-pounce' }
     if ($RunId -cin (Get-KmcStrikeAttempts Save)) { return 'cavalier-strike-save' }
     if ($RunId -cin (Get-KmcStrikeAttempts Cold)) { return 'cavalier-strike-cold' }
@@ -64,19 +79,21 @@ function Get-KmcCavalierPlannedScenario([string]$RunId) {
     if ($RunId -cin @('cav02-challenge-types-01','cav02-challenge-types-02','cav02-challenge-types-03','cav02-challenge-types-04','cav02-challenge-types-05','cav02-challenge-types-06','cav02-challenge-types-07')) { return 'cavalier-challenge-types' }
     if ($RunId -cin @('cav03-tactician-share-01','cav03-tactician-share-02','cav03-tactician-share-03','cav03-tactician-share-04')) { return 'cavalier-tactician-share' }
     if ($RunId -cin @('cav03-tactician-swift-01','cav03-tactician-swift-02')) { return 'cavalier-tactician-swift' }
-    if ($RunId -cin @('cav03-tactician-life-01','cav03-tactician-life-02')) { return 'cavalier-tactician-life' }
+    if ($RunId -cin @('cav03-tactician-life-01','cav03-tactician-life-02','cav08-tactician-life-01','cav08-tactician-life-02','cav08-tactician-life-03','cav08-tactician-life-04')) { return 'cavalier-tactician-life' }
     if ($RunId -cin @('cav03-tactician-combat-01','cav03-tactician-combat-02')) { return 'cavalier-tactician-combat' }
-    if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02')) { return 'cavalier-banner-aura' }
+    if ($RunId -cin @('cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01','cav08-banner-aura-02','cav08-banner-aura-03')) { return 'cavalier-banner-aura' }
     if ($RunId -cin @('cav03-banner-charge-01','cav03-banner-charge-02')) { return 'cavalier-banner-charge' }
     if ($RunId -cin @('cav03-party-save-01','cav03-party-save-02')) { return 'cavalier-party-save' }
     if ($RunId -cin @(Get-KmcCavalierPlanRuns)) { return 'cavalier-plan' }
     if ($RunId -cin @('cav03-party-cold-01','cav03-party-cold-02','cav03-party-cold-03','cav03-party-cold-04')) { return 'cavalier-party-cold' }
+    if ($RunId -cin @(Get-KmcOwnColdAttempts)) { return 'cavalier-own-cold' }
     # Bear and Boar: each cold run of a plan that ended in save (scripts/runtime/BearBoarCold.ps1).
     if (Get-KmcBearBoarProducer $RunId) { return 'bearboar-cold' }
     if ($RunId -cin @('cav02-challenge-life-01','cav02-challenge-life-02','cav02-challenge-life-03','cav02-challenge-life-04')) { return 'cavalier-challenge-life' }
     if ($RunId -cin @('cav02-challenge-spent-01','cav02-challenge-spent-02')) { return 'cavalier-challenge-spent' }
     if ($RunId -cin @('cav02-challenge-rules-01','cav02-challenge-rules-02')) { return 'cavalier-challenge-rules' }
-    return ''
+    if ($RunId -cin @('cav08-outfit-photo-01','cav08-outfit-photo-02','cav08-outfit-photo-03','cav08-outfit-photo-04')) { return 'cavalier-outfit-photo' }
+    return (Get-KmcPublicPlannedScenario $RunId)
 }
 
 # Compute this pin at batch declaration from the frozen package. The launcher compares it using its verified manifest.
@@ -141,7 +158,7 @@ function Test-KmcCavalierOwnDisplay([string]$Json, [string]$Pixels, $Remote) {
 }
 
 function Get-KmcCavalierDisplayMode($Request, [string]$PlanHash, [string]$Prefs, $Display = (Get-KmcCavalierDisplay)) {
-    if (-not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','bearboar-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
+    if (-not (Test-KmcPublicScenario ([string]$Request.scenario)) -and -not ([string]$Request.scenario -cin @('cavalier-private-publication','cavalier-outfit-photo','cavalier-isolated-create','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','bearboar-cold','cavalier-isolated-cold','cavalier-isolated-paw','cavalier-isolated-paladin'))) {
         throw 'The display admission requires a Cavalier scenario.'
     }
     $declared = Get-KmcCavalierPlannedScenario $Request.runId
@@ -172,7 +189,7 @@ function Get-KmcStrikeStableStamp([int]$Session,[long]$Record,[datetime]$Changed
 }
 
 function Get-KmcStrikeSession([string]$RunId) {
-    if ($RunId -cnotin (Get-KmcStrikeAttempts Stable) -and $RunId -cnotin (Get-KmcSprint03StableAttempts) -and $RunId -cnotin @(Get-KmcCavalierPlanRuns) -and -not (Get-KmcBearBoarProducer $RunId)) { return }
+    if ($RunId -cne 'cav08-minimal-horse-02' -and $RunId -cnotin (Get-KmcStrikeAttempts Stable) -and $RunId -cnotin (Get-KmcSprint03StableAttempts) -and $RunId -cnotin @(Get-KmcCavalierPlanRuns) -and $RunId -cnotin @(Get-KmcOwnColdAttempts) -and -not (Get-KmcBearBoarProducer $RunId)) { return }
     $eventRecord=Get-WinEvent -FilterHashtable @{
         LogName='Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
         Id=21,23,24,25,39,40
@@ -228,13 +245,23 @@ function Invoke-KmcCavalierDisplayStart($Preflight, $Lock, $Snapshot, [string]$S
     return $receiptHash
 }
 
-# A session transition between the preflight and the launch is not an impediment: the stale preflight is still refused by
-# Invoke-KmcCavalierDisplayStart, the readings are refreshed at once, and the launch proceeds on the fresh preflight when nothing
-# but the session stamp changed. Any other change (display, plan, prefs, snapshot, request) is refused as before.
+# The first clean campaign lost the primary display during a console-to-RDP transition.
+# Bind the next experiment across admission, package validation and locked preflight.
+function Get-KmcMinimalWindow([string]$RunId) {
+    if ($RunId -cne 'cav08-minimal-horse-02') { throw 'No minimal session binding for this run.' }
+    $before = Get-KmcStrikeSession $RunId
+    $view = Get-KmcCavalierDisplay
+    if (!$before -or $before -cne (Get-KmcStrikeSession $RunId) -or $view.remote -isnot [bool] -or
+        !$view.pixels -or !$view.logicalPixels) { throw 'Minimal session changed while reading the display.' }
+    return "$before/$($view.pixels)/$($view.logicalPixels)/$($view.remote)"
+}
+
+# Ordinary attempts may refresh a stamp with identical inputs. The second minimal campaign
+# binds the original session throughout, including the last read before launch.
 function Invoke-KmcCavalierDisplayStartRefreshed($Preflight, $Lock, $Snapshot, [string]$SnapshotPath, [string]$RequestPath,
     [string]$RequestHash, [scriptblock]$StartGame) {
     try { return (Invoke-KmcCavalierDisplayStart $Preflight $Lock $Snapshot $SnapshotPath $RequestPath $RequestHash $StartGame) }
-    catch { if ($_.Exception.Message -cne 'Cavalier display preflight changed before launch.') { throw } }
+    catch { if ($Lock.RunId -ceq 'cav08-minimal-horse-02' -or $_.Exception.Message -cne 'Cavalier display preflight changed before launch.') { throw } }
     $request = Read-KmcJson $RequestPath
     $fresh = New-KmcCavalierDisplayPreflight $Lock $request $Snapshot $SnapshotPath $Preflight.planHash
     if (-not $Preflight.Contains('sessionStamp') -or -not $fresh.Contains('sessionStamp')) { throw 'Cavalier display preflight changed before launch.' }

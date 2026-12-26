@@ -16,6 +16,7 @@ using Kingmaker.ElementsSystem;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Enums;
+using Kingmaker.Localization;
 using Kingmaker.PubSubSystem;
 using Kingmaker.ResourceLinks;
 using Kingmaker.RuleSystem;
@@ -27,6 +28,7 @@ using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Abilities.Components.CasterCheckers;
+using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs.Components;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -48,16 +50,19 @@ namespace KingmakerMountedCombat.Integration
     {
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "KMC.Cavalier.Lion.Challenge.Name", "Lion's Challenge" },
-            { "KMC.Cavalier.Lion.Challenge.Description", "The cavalier gains a +1 dodge bonus to Armor Class against attacks made by the target of his challenge. This bonus increases by 1 for every four cavalier levels." },
+            { "KMC.Cavalier.Lion.Challenge.Name", "Challenge: Order of the Lion" },
+            { "KMC.Cavalier.Lion.Challenge.Description", "The cavalier gains a +1 dodge bonus to Armor Class against attacks made by the target of his challenge. This bonus increases by 1 at 4th level and every four levels thereafter." },
             { "KMC.Cavalier.Lion.Call.Name", "Lion's Call" },
-            { "KMC.Cavalier.Lion.Call.Description", "At 2nd level, the cavalier can rally his allies as a standard action. He and all allies within 60 feet receive a +1 competence bonus on attack rolls and a competence bonus equal to his Charisma modifier (minimum 0) on saving throws against fear for a number of rounds equal to his cavalier level. While the call lasts, when they attempt a saving throw against an effect that would make them frightened or panicked, they roll twice and take the better result. Using the ability again renews the call." },
-            { "KMC.Cavalier.Lion.Call.Duration", "1 round/cavalier level" },
+            { "KMC.Cavalier.Lion.Call.Description", "At 2nd level, as a standard action, the cavalier can rally his allies for 1 round per cavalier level. He and all allies within 60 feet gain a +1 competence bonus on attack rolls and a competence bonus equal to his Charisma modifier (minimum 0) on saving throws against fear. On saving throws against effects that would make them frightened or panicked, they roll twice and take the better result. A new call replaces the previous one." },
+            { "KMC.Cavalier.Lion.Call.Duration", "1 round per cavalier level" },
             { "KMC.Cavalier.Lion.King.Name", "For the King" },
-            { "KMC.Cavalier.Lion.King.Description", "At 8th level, once per combat as a swift action, the cavalier can call out to his allies. He and all allies within 30 feet receive a competence bonus equal to his Charisma modifier (minimum 0) on attack rolls and damage rolls for 1 round." },
+            { "KMC.Cavalier.Lion.King.Description", "At 8th level, once per combat as a swift action, the cavalier can inspire his allies for 1 round. He and all allies within 30 feet gain a competence bonus equal to his Charisma modifier (minimum 0) on attack and damage rolls." },
             { "KMC.Cavalier.Lion.King.Duration", "1 round" },
             { "KMC.Cavalier.Lion.Liege.Name", "Shield of the Liege" },
-            { "KMC.Cavalier.Lion.Liege.Description", "At 15th level, while the cavalier is conscious, allies adjacent to him (or to his mount, while he is riding) receive a +3 shield bonus to Armor Class. This bonus does not stack with a shield or another shield bonus, and the cavalier does not receive it himself." },
+            { "KMC.Cavalier.Lion.Liege.Description", "At 15th level, while the cavalier is conscious, allies adjacent to him gain a +2 shield bonus to Armor Class. While he is riding, allies adjacent to his mount also gain it. This does not stack with other shield bonuses. The cavalier does not gain this bonus himself.\nWhile Redirect Attack is on, he uses an immediate action to redirect to himself a weapon attack made by an enemy within his reach against another creature adjacent to him." },
+            { "KMC.Cavalier.Lion.Redirect.Name", "Redirect Attack" },
+            { "KMC.Cavalier.Lion.Redirect.Description", "While this is on, the cavalier uses an immediate action to redirect to himself the next weapon attack that an enemy within his reach makes against another creature adjacent to him, his mount included. This happens before the attack roll. The attack is made against the cavalier's Armor Class and defenses, without his cover or concealment. Spells, combat maneuvers and attacks made as part of an ability are not redirected. It is off until you turn it on." },
+            { "KMC.Cavalier.Lion.Redirect.Taken", "{0} uses Shield of the Liege and redirects the attack of {1} on {2} to himself." },
             { "KMC.Cavalier.Lion.SavingThrow", "None" },
         };
 
@@ -66,6 +71,10 @@ namespace KingmakerMountedCombat.Integration
         internal const string CallIconGuid = "87fda237f2f0efa4db9d9c0cf0c2779f";
         internal const string KingIconGuid = "9ae0f32c72f8df84dab023d1b34641dc";
         internal const string LiegeIconGuid = "8976de442862f82488a4b138a0a89907";
+
+        // The effects are those of Good Hope (Lion's Call) and the Glory domain's Heroism aura (For the King).
+        internal const string CallFxGuid = "a5e23522eda32dc45801e32c05dc9f96";
+        internal const string KingFxGuid = "ad66d8c8e4d6e314c8f2f1f41efeee64";
 
         private const int ResourceMaxAmountFieldToken = 0x04005FA3;
 
@@ -85,6 +94,11 @@ namespace KingmakerMountedCombat.Integration
             attack.Value = CavalierLionRules.CallAttackBonus;
             rally.ComponentsArray = new BlueprintComponent[] { attack, host.Create<CavalierLionCourage>("$KMC_Cavalier_Lion_Call_Courage") };
             var callAbility = Ability(graph, host, "Call", "Order.Lion.Call.Ability", call.Icon, UnitCommand.CommandType.Standard, rally, CavalierLionRules.CallRangeFeet, graph.Class);
+            var roar = CavalierClassBlueprints.BorrowedFx(graph, byId, CallFxGuid, "Lion's Call");
+            CavalierClassBlueprints.ShowOn(rally, CavalierClassBlueprints.BorrowedFx(graph, byId, CallFxGuid, "Lion's Call on an ally", true));
+            CavalierClassBlueprints.ShowOnUse(callAbility, "$KMC_Cavalier_Lion_Call_Fx", roar, AbilitySpawnFxAnchor.Caster, host);
+            callAbility.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
+            callAbility.ResourceAssetIds = CavalierClassBlueprints.FxIds(roar, rally.FxOnStart);
             call.ComponentsArray = new BlueprintComponent[] { Grant(host, "Call", callAbility) };
 
             var king = Feature(graph, byId, host, "King", "Order.Lion.Ability8", KingIconGuid);
@@ -96,6 +110,11 @@ namespace KingmakerMountedCombat.Integration
             SingleUse(resource);
             graph.Registered.Add(resource);
             var kingAbility = Ability(graph, host, "King", "Order.Lion.King.Ability", king.Icon, UnitCommand.CommandType.Swift, cry, CavalierLionRules.KingRangeFeet, null);
+            CavalierClassBlueprints.ShowOn(cry, CavalierClassBlueprints.BorrowedFx(graph, byId, KingFxGuid, "For the King"));
+            kingAbility.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Self;
+            // The gesture plays beside the swift action, which still acts at once.
+            kingAbility.HasFastAnimation = true;
+            kingAbility.ResourceAssetIds = CavalierClassBlueprints.FxIds(cry.FxOnStart);
             var uses = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Lion_King_Uses");
             uses.RequiredResource = resource;
             uses.IsSpendResource = true;
@@ -110,9 +129,34 @@ namespace KingmakerMountedCombat.Integration
             king.ComponentsArray = new BlueprintComponent[] { Grant(host, "King", kingAbility), hold, renew };
 
             var liege = Feature(graph, byId, host, "Liege", "Order.Lion.Ability15", LiegeIconGuid);
-            liege.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierLionLiege>(CavalierLionLiege.ComponentName) };
+            var shield = host.Create<CavalierLionLiege>(CavalierLionLiege.ComponentName);
+            shield.Toggle = Redirect(graph, host, liege.Icon);
+            shield.Taken = host.Text("KMC.Cavalier.Lion.Redirect.Taken");
+            liege.ComponentsArray = new BlueprintComponent[] { shield, Grant(host, "Liege", shield.Toggle) };
 
             return new CavalierOrderContent(challenge, new BlueprintFeatureBase[] { call }, new BlueprintFeatureBase[] { king }, new BlueprintFeatureBase[] { liege });
+        }
+
+        // Free, immediate and off until the player turns it on, as the Danger Ward reaction; its hidden buff does nothing.
+        private static BlueprintActivatableAbility Redirect(CavalierClassGraph graph, CavalierBlueprintHost host, UnityEngine.Sprite icon)
+        {
+            var toggle = host.Create<BlueprintActivatableAbility>("CavalierLionLiegeRedirectToggle");
+            toggle.AssetGuid = CavalierBlueprintIds.Guid("Order.Lion.Liege.Toggle");
+            toggle.Buff = Buff(graph, host, "Redirect", "Order.Lion.Liege.ToggleBuff", icon);
+            toggle.Buff.Stacking = StackingType.Replace;
+            toggle.Buff.FxOnStart = new PrefabLink();
+            toggle.Buff.ResourceAssetIds = new string[0];
+            toggle.Buff.ComponentsArray = new BlueprintComponent[0];
+            if (!CavalierClassBlueprints.Hide(toggle.Buff)) graph.Warnings.Add("the Shield of the Liege redirect buff could not be hidden; it shows beside its toggle");
+            toggle.Group = ActivatableAbilityGroup.None;
+            toggle.IsOnByDefault = false;
+            toggle.DeactivateImmediately = true;
+            toggle.ActivationType = AbilityActivationType.Immediately;
+            toggle.ResourceAssetIds = new string[0];
+            toggle.ComponentsArray = new BlueprintComponent[0];
+            CavalierClassBlueprints.Present(toggle, "KMC.Cavalier.Lion.Redirect", icon, host);
+            graph.Registered.Add(toggle);
+            return toggle;
         }
 
         private static BlueprintFeature Feature(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host, string kind, string key, string iconGuid)
@@ -131,9 +175,7 @@ namespace KingmakerMountedCombat.Integration
             buff.AssetGuid = CavalierBlueprintIds.Guid(key);
             buff.Stacking = StackingType.Stack;
             buff.IsClassFeature = true;
-            buff.FxOnStart = new PrefabLink();
             buff.FxOnRemove = new PrefabLink();
-            buff.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(buff, "KMC.Cavalier.Lion." + kind, icon, host);
             graph.Registered.Add(buff);
             return buff;
@@ -152,9 +194,6 @@ namespace KingmakerMountedCombat.Integration
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Lion." + kind + ".Duration");
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Lion.SavingThrow");
             ability.ActionType = action;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
-            ability.HasFastAnimation = true;
-            ability.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Lion." + kind, icon, host);
             var rally = host.Create<CavalierLionRally>("$KMC_Cavalier_Lion_" + kind + "_Rally");
             rally.Buff = buff;
@@ -165,10 +204,10 @@ namespace KingmakerMountedCombat.Integration
             return ability;
         }
 
-        private static AddFacts Grant(CavalierBlueprintHost host, string kind, BlueprintAbility ability)
+        private static AddFacts Grant(CavalierBlueprintHost host, string kind, BlueprintUnitFact fact)
         {
             var facts = host.Create<AddFacts>("$KMC_Cavalier_Lion_" + kind + "_Facts");
-            facts.Facts = new BlueprintUnitFact[] { ability };
+            facts.Facts = new[] { fact };
             return facts;
         }
 
@@ -215,10 +254,14 @@ namespace KingmakerMountedCombat.Integration
             }
             var king = content.Level8[0]; var kingAbility = Granted(king, 3);
             var dodge = Only<CavalierLionDodge>(content.Challenge, 1);
+            var liege = Only<CavalierLionLiege>(content.Level15[0], 2);
+            var redirect = ReferenceEquals(liege, null) ? null : liege.Toggle;
+            if (ReferenceEquals(redirect, null) || redirect.IsOnByDefault || ReferenceEquals(redirect.Buff, null) || ReferenceEquals(liege.Taken, null) ||
+                Only<AddFacts>(content.Level15[0], 2)?.Facts?.Length != 1 || !ReferenceEquals(Only<AddFacts>(content.Level15[0], 2).Facts[0], redirect)) return false;
             if (ReferenceEquals(dodge, null) || !ReferenceEquals(dodge.Mark, graph.ChallengeMark) || !ReferenceEquals(dodge.CavalierClass, graph.Class) ||
-                !Rally(Granted(content.Level2[0], 1), 1, UnitCommand.CommandType.Standard, CavalierLionRules.CallRangeFeet, graph.Class, out var call) ||
-                !Rally(kingAbility, 3, UnitCommand.CommandType.Swift, CavalierLionRules.KingRangeFeet, null, out var cry) ||
-                ReferenceEquals(Only<CavalierLionLiege>(content.Level15[0], 1), null)) return false;
+                !Rally(Granted(content.Level2[0], 1), 2, UnitCommand.CommandType.Standard, CavalierLionRules.CallRangeFeet, graph.Class, out var call) ||
+                !Granted(content.Level2[0], 1).ComponentsArray.OfType<AbilitySpawnFx>().Any() ||
+                !Rally(kingAbility, 3, UnitCommand.CommandType.Swift, CavalierLionRules.KingRangeFeet, null, out var cry)) return false;
             var attack = Only<AddStatBonus>(call, 2);
             var bonuses = cry.ComponentsArray.OfType<AddContextStatBonus>().ToArray();
             var uses = Only<AbilityResourceLogic>(kingAbility, 3); var resource = Only<AddAbilityResources>(king, 3); var renew = Only<CavalierCombatUse>(king, 3);
@@ -570,9 +613,22 @@ namespace KingmakerMountedCombat.Integration
     }
 
     // C05B-3, on the source's level 15 feature: each armor class calculation of an adjacent ally reads the adjacency at that moment, so
-    // nothing is left on anyone when the source moves, falls, leaves or retrains.
-    internal sealed class CavalierLionLiege : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleCalculateAC>
+    // nothing is left on anyone when the source moves, falls, leaves or retrains. An attack he redirected to himself (CavalierLiegeRedirect)
+    // meets no concealment of his.
+    internal sealed class CavalierLionLiege : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleCalculateAC>,
+        ITargetRulebookHandler<RuleAttackWithWeapon>, ITargetRulebookHandler<RuleAttackRoll>
     {
+        public BlueprintActivatableAbility Toggle;
+        public LocalizedString Taken;
+
+        internal bool Chosen => Owner.ActivatableAbilities.Enumerable.Any(ability => ReferenceEquals(ability.Blueprint, Toggle) && ability.IsOn);
+
+        // Rending needs both claws on one creature. The claw that follows a redirected one: PatchMethods.LiegeRendPostfix.
+        public void OnEventAboutToTrigger(RuleAttackWithWeapon evt) { if (CavalierLiegeRedirect.Redirected(evt)) evt.IsRend = false; }
+        public void OnEventDidTrigger(RuleAttackWithWeapon evt) { }
+        public void OnEventAboutToTrigger(RuleAttackRoll evt) { if (CavalierLiegeRedirect.Redirected(evt.RuleAttackWithWeapon)) evt.IgnoreConcealment = true; }
+        public void OnEventDidTrigger(RuleAttackRoll evt) { }
+
         // The mount a unit is riding now, or null; replaced only by the detached gate, which has no pairs.
         internal static Func<UnitEntityData, UnitEntityData> MountOf = MountedPatchController.MountOf;
 

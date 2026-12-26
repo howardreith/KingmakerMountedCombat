@@ -91,7 +91,9 @@ namespace KingmakerMountedCombat.Domain
         public bool InCombat;
         public bool OpeningReady;
         public bool OpeningDelivery;
+        // The order was accepted before the battle and the pair's initiative has not come up yet. Like the ordinary Charge on foot, it moves now.
         public bool OpeningInitiativePending;
+        public bool OpeningPaused;
         public bool TurnBasedSetting;
         // Read for an order that would open a turn-based battle. Native gives the opening turn to one unit, and only while no
         // other unit is selected; the mount can ride in it only when the pair shares its turn.
@@ -120,6 +122,12 @@ namespace KingmakerMountedCombat.Domain
         // deliver, so the spent action must stop disqualifying the very action that spent it. Nothing is
         // written, cleared or refunded; absent proof of the executing shell the strict requirement stands.
         public bool DeliveringOwnShell;
+        // The states in which the ordinary Charge cannot be ordered, read from both bodies that charge.
+        public bool RiderFatigued;
+        public bool MountFatigued;
+        public bool RiderEntangled;
+        public bool MountEntangled;
+        public bool DifficultGround;
         public bool WeaponPresent;
         public bool WeaponIsRanged;
         public bool TargetValid;
@@ -159,7 +167,7 @@ namespace KingmakerMountedCombat.Domain
         public string Reason { get; }
 
         public MountedCombatRejectionCode? RejectionCode { get; }
-        public bool WaitForInitiative { get; internal set; }
+        public bool WaitForResume { get; internal set; }
     }
 
     public static class MountedChargePolicy
@@ -268,13 +276,23 @@ namespace KingmakerMountedCombat.Domain
                 return Refuse("Mounted Charge requires a melee weapon.", MountedCombatRejectionCode.MountedRangedUnsupported);
             }
 
+            // What refuses the ordinary Charge: read when it is ordered, never again once it is paid. The rider and the mount both charge.
+            if (!request.DeliveringOwnShell)
+            {
+                if (request.RiderFatigued) return Refuse("A fatigued or exhausted rider cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.MountFatigued) return Refuse("A fatigued or exhausted mount cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.RiderEntangled) return Refuse("An entangled rider cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.MountEntangled) return Refuse("An entangled mount cannot charge.", MountedCombatRejectionCode.WrongActionState);
+                if (request.DifficultGround) return Refuse("Mounted Charge is not possible on difficult terrain.", MountedCombatRejectionCode.WrongActionState);
+            }
+
             if (request.AlreadyActiveCommand || !request.MountCommandsIdle)
             {
                 return Refuse("Mounted Charge requires an idle pair.", MountedCombatRejectionCode.AlreadyActiveCommand);
             }
 
-            var pending = request.OpeningDelivery && request.DeliveringOwnShell && request.OpeningInitiativePending;
-            if (request.InCombat && !request.RiderCanActInCombat && !pending)
+            var ownOpening = request.OpeningDelivery && request.DeliveringOwnShell;
+            if (request.InCombat && !request.RiderCanActInCombat && !(ownOpening && request.OpeningInitiativePending))
             {
                 return Refuse("Mounted Charge requires a rider who can act.", MountedCombatRejectionCode.WrongActionState);
             }
@@ -347,9 +365,9 @@ namespace KingmakerMountedCombat.Domain
 
             // Still a refusal at the dispatch boundary. Only the original paid
             // iterator may wait, after every other admission check passed.
-            if (pending)
-                return new MountedChargeAvailability(false, "Waiting for mounted initiative.", MountedCombatRejectionCode.WrongActionState)
-                    { WaitForInitiative = true };
+            if (ownOpening && request.OpeningPaused)
+                return new MountedChargeAvailability(false, "Waiting for the game to resume.", MountedCombatRejectionCode.WrongActionState)
+                    { WaitForResume = true };
             return new MountedChargeAvailability(true, AllowedReason, null);
         }
     }

@@ -16,7 +16,7 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 | Elk | passed | riding passed, attacks pending | pending | pending |
 | Smilodon | passed | riding passed, attacks pending | pending | pending |
 | Leopard | passed | pending | pending | pending |
-| Monitor Lizard | passed | pending | pending | pending |
+| Monitor Lizard | passed | riding passed, attacks pending | pending | pending |
 
 ## What the player gets
 
@@ -94,7 +94,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `save` | mounted save, loaded in a fresh game, carried to another area | all seven; the Dog also with a timed growth |
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
 | `ranged` | bow and spell from the saddle | Wolf |
-| `strikes` | base game, real time, on foot: every weapon beside the enemy, the same after walking up (an ordinary walk restricts nothing in real time), one attack in its own charge (no stock companion has Pounce) | Smilodon |
+| `strikes` | base game, real time, on foot: every weapon beside the enemy, the same after walking up (an ordinary walk restricts nothing in real time), and every weapon once more in its own charge: the grown Smilodon and Leopard have Pounce. In a Mounted Charge of 0.3.0 rider and mount strike once each. The mount's Pounce does not count there: its strike is a single order, and only its roll is marked as a charge | Smilodon |
 | `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
 | `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
 | `forms` | the owner enlarged for a while, the owner in a wolf's body, the animal in a leopard's: each ends the ride at once and costs nothing, the control says why, and the same pair rides again in the same seat | Bear |
@@ -110,10 +110,18 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 |---|---|---|---|---|
 | `bearboar-dog` | `07054a43` | KMC alone | 51915161844 | passed: a dwarf on the Large Dog at rest, walking, running, turning and mounted again; refused at Medium. Deepest boot 4.4 cm, on the way out; hips 0.23 to 0.24 m over the coat |
 | `bearboar-smilodon` | `07054a43` | KMC alone | 51918631526 | passed: the same with a dwarf on the Large Smilodon. Hips 0.23 m over the coat, boots never in it |
-| `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. **Moved 15 cm forward since; that place is not run yet.** A Halfling, refused while both are Small |
+| `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. Moved 15 cm forward since, see the next row. A Halfling, refused while both are Small |
+| `bearboar-leopard` | `4a4d130a` | KMC alone | 51944339817 | **passed at the new place.** Hips 0.12 to 0.14 above the back, shins and boots 0 in rest, walk, run and turn; both mountings within 1 mm. In the pictures the saddle lies in the hollow of the back |
 | `bearboar-elk` | `379eba63` | KMC alone | 51921504239 | passed: a dwarf on the Large Elk. Hips 0.23 m over the coat, shins never in it, boots at most 3.9 cm |
 | `bearboar-wolf` | `26b146bc` | KMC alone | 51923570009 | passed: a dwarf on the Large Wolf. Hips 0.21 to 0.24 m over the coat, no leg in it |
-| `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since, not run again yet |
+| `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since: see the last row |
+| `bearboar-monitorlizard` | `cb8816b8` | KMC alone | 51930865509 | **failed: a fault of the test code**, before the first picture. It says nothing about the saddle. Repaired in `c4a20068` |
+| `bearboar-monitorlizard` | `c4a20068` | KMC alone | 51935896947 | passed: a dwarf on the Large Monitor Lizard, now with a saddle, at rest, walking, running, turning and mounted again; refused at Medium. Hips 0.20 to 0.23 m over the coat, shins never in it, boots at most 5.1 cm (while turning). From the front the plain pad under the raised saddle shows, as on the Bear and Boar |
+| `bearboar-elk-walks` | `95468443` | KMC alone | 51940871902 | **failed: a fault of the released mod.** The mounted pair could not walk at all in its own turn, though nothing had been spent. Not the Elk's fault: [TURN-WALK-HOOK.md](TURN-WALK-HOOK.md). The repair is merged into this branch since |
+| `bearboar-elk-walks` | `cdfe146d` | KMC alone | 51952023618 | **PASS**, with the repair of [the walk in turns](TURN-WALK-HOOK.md): the pair walked 4.0 and 4.0 m in its own turns, and 2.0 m after the Elk's own full attack |
+| `cav08-bearboar-cold-dog-save-04b-wait0-restored-carry` | `b5abc903` | KMC alone | 51954300269 | **PASS**, both parts. The mounted Dog was saved, the save loaded in a fresh game and carried into another area with the same pair |
+| `taken-druid-smilodon` | `4a4d130a` | all mods | 51948761308 | **game PASS, reader FAIL.** A real Druid was offered eleven animals (the game's ten and the Riding Dog), took the Smilodon at level 1, was refused at level 6, took level 7, and rode and fought from the grown animal: hips 0.26 above the back, shins and boots 0. The reader counted a later level twice, and refused a paw that touched the point under the belly by 4 mm. Both corrected; every case of this run passes with them |
+| `bearboar-smilodon-strikes` | `4a4d130a` | KMC alone | 51949595644 | **game PASS, reader FAIL.** On foot the grown Smilodon bit once and clawed four times beside its enemy, after walking up, and in its own charge. My reader wanted one attack in the charge: wrong, the stock upgrade gives it Pounce (the Leopard's too). The action was paid once, by the charge. Corrected; to be run again |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored

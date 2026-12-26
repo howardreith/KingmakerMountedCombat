@@ -44,7 +44,7 @@ $serviceCalls = [regex]::Matches($serviceText, 'PublishPrivately\(').Count
 $classAssignments = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | ForEach-Object { [regex]::Matches((Get-Content -Raw -LiteralPath $_.FullName), 'CharacterClasses\s*(\[[^\]]*\]\s*)?=(?!=)|CharacterClasses\s*\.\s*SetValue') }).Count
 $updateBody = [regex]::Match($serviceText, 'internal void Update\(\)[\s\S]*?internal bool PublishPrivately').Value
 $updateTouchesClasses = [string]::IsNullOrEmpty($updateBody) -or $updateBody -match 'PublishPrivately\(|CharacterClasses'
-$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierDemandingOverlap.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierTactician.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
+$publicationCallers = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CavalierClassService.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierPublication.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierOutfit.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierIsolatedCreate.Paladin.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierDemandingOverlap.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierChallengeFixture.cs' -and $_.Name -ne 'RuntimeAutomationHost.CavalierTactician.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'PublishPrivately' } | ForEach-Object { $_.Name })
 
 # The probe (shared with Test-CavalierBond.ps1): scripts/cavalier/CavalierProbe.cs.
 
@@ -60,6 +60,23 @@ if (Test-Path -LiteralPath $scenarioFile) {
     if ($rootText -notmatch 'if \(runtimeAutomation != null\) runtimeAutomation\.CavalierClass = cavalierClass;') { $publicationCallers += 'MISSING: the class service is bound to the runtime host outside a runtime request' }
     if ($protocolText -notmatch 'ValidateLegacyNoSaveRequest[\s\S]*!IsCavalierPublicationScenario\(Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(Scenario\) && !IsCavalierIsolatedColdScenario\(Scenario\)\)') { $publicationCallers += 'MISSING: the Cavalier publication scenarios are not admitted only as schema-v1 no-save requests' }
 }
+# The outfit pictures (cavalier-outfit-photo): a publication run that keeps the class listed while the creation screen is open. Reached only
+# from the publication's own update for its own scenario name; one guarded publication; every finish gives the screen and the clothes back
+# before it withdraws the class. The photo switch of the private build stays off.
+$outfitText = [IO.File]::ReadAllText((Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs'))
+$scenarioText = [IO.File]::ReadAllText($scenarioFile)
+if ([regex]::Matches($outfitText, 'PublishPrivately\(').Count -ne 1 -or
+    $outfitText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
+    [regex]::Matches($hostText + $scenarioText, 'UpdateCavalierOutfit\(').Count -ne 1 -or !$scenarioText.Contains('if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) { UpdateCavalierOutfit(); return; }') -or
+    $scenarioText -notmatch 'if \(cavalierFinished\) return;\s*EndCavalierOutfit\(\);\s*while \(service != null && service\.PrivatelyPublished') { $publicationCallers += 'MISSING: the outfit pictures publish other than once inside the guarded authorization of their own scenario' }
+if (![IO.File]::ReadAllText((Join-Path $sourceRoot 'Integration\CavalierOutfitPhoto.cs')).Contains('internal static readonly bool PhotoBuild = false;')) { $publicationCallers += 'MISSING: the photo switch is on' }
+# The public offer (08A): one caller, behind the one switch, only while the services run, and in a guarded automation run only while the
+# Sprint 08 admission stands (CavalierPublicOffer; Test-CavalierPublic.ps1 plays every way it can fall).
+if ([regex]::Matches($rootText, 'cavalierClass\.Offer\(').Count -ne 1 -or $rootText -notmatch 'if \(!IsEnabled\)\s*\{\s*return;\s*\}\s*(//[^\n]*\n\s*)+if \(CavalierClassService\.OfferedInOrdinaryPlay && \(runtimeAutomation == null \|\| runtimeAutomation\.IsManualReview \|\| runtimeAutomation\.AdmitsPublicOffer\)\) cavalierClass\.Offer\(\);' -or
+    @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'CompositionRoot.cs' -and (Get-Content -Raw -LiteralPath $_.FullName) -match 'avalierClass\.Offer\(|service\.Offer\(' }).Count -ne 0) { $publicationCallers += 'MISSING: the public offer is made other than once, behind its switch, with the services on, outside a guarded run or under the Sprint 08 admission' }
+$admission = Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierPublic.cs')
+if ([regex]::Matches($admission, 'PublishPrivately').Count -ne 0 -or $admission -notmatch 'internal bool AdmitsPublicOffer => publicOffer != null && publicOffer\.Admits\(\);' -or
+    @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Filter *.cs | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match 'publicOffer\.Open\(\)' }).Count -ne 1 -or [regex]::Matches($admission, 'publicOffer\.Open\(\)').Count -ne 1) { $publicationCallers += 'MISSING: the Sprint 08 runs do more than open their one admission' }
 # The second diagnostic caller (Cavalier native milestone): the isolated-create scenario, dispatched once from the same schema-v1
 # no-save branch for its own scenario name, and publishing only inside its guarded builder operation.
 $createFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.cs'
@@ -73,8 +90,16 @@ if (Test-Path -LiteralPath $createFile) {
 $pawFile = Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierIsolatedCreate.Paw.cs'
 if (Test-Path -LiteralPath $pawFile) {
     $pawText = Get-Content -Raw -LiteralPath $pawFile
+    # The comparison has its own guarded Paladin stages and ordinary class offer.
+    $comparison = Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Diagnostics\RuntimeAutomationHost.CavalierComparison.cs')
+    if ($comparison -cmatch 'PublishPrivately' -or
+        !$comparison.Contains('private bool MammothComparison => request?.Scenario == CavalierPublic.Comparison || request?.Scenario == CavalierPublic.CompareCold;') -or
+        [regex]::Matches($hostText + $createText, 'UpdateComparison\(').Count -ne 2 -or
+        $createText -cnotmatch 'case 40: case 41: case 60:\s*if \(MammothComparison\) UpdateComparison\(service, game\);\s*else UpdateCavalierPublicCreate\(service, game\);\s*return;') {
+        $publicationCallers += 'MISSING: the Mammoth comparison dispatch is not confined to its public case'
+    }
     if ([regex]::Matches($pawText, 'PublishPrivately\(').Count -ne 1 -or $pawText -notmatch 'OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\)[\s\S]*PublishPrivately\(out var publishError, \(\) => LockStillHeld\(request\.EvidenceRoot\) && LaunchPhaseHeld\(request\.EvidenceRoot\)\)' -or
-        $createText -notmatch 'default:\s*if \(CreatePaladinCase && createStage >= 20\) \{ UpdateCavalierPaladin\(service, game\); return; \}\s*if \(!CreatePawCase\) \{ createFailures\.Add\("Unknown isolated create stage " \+ createStage \+ "\."\); return; \}\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
+        $createText -cnotmatch 'default:\s*if \(MammothComparison && createStage >= 20 && createStage <= 28\) \{ UpdateComparison\(service, game\); return; \}\s*if \(CreatePaladinCase && createStage >= 20\) \{ UpdateCavalierPaladin\(service, game\); return; \}\s*if \(!CreatePawCase\) \{ createFailures\.Add\("Unknown isolated create stage " \+ createStage \+ "\."\); return; \}\s*UpdateCavalierPaw\(service, game\);' -or [regex]::Matches($hostText + $createText, 'UpdateCavalierPaw\(').Count -ne 1) {
         $publicationCallers += 'MISSING: the Paw stages publish other than once inside the guarded authorization of the isolated-create scenario'
     }
 }
@@ -99,6 +124,13 @@ if ([regex]::Matches($overlapText, 'PublishPrivately\(').Count -ne 1 -or
     !(Get-Content -LiteralPath (Join-Path $sourceRoot 'Diagnostics\CavalierCombatFixtureAdmission.cs') -Raw).Contains('internal bool Dual => request.Scenario == "cavalier-strike-dual";') -or
     $fixtureText -notmatch 'if \(fixtureAdmission\.SecondCavalier && !overlapPrepared\)\s*\{\s*challengeRulesSequence = PrepareDemandingSecondPair\(game, graph\);') {
     $publicationCallers += 'MISSING: the second Cavalier hire is not bounded by its two-caster selection and held publication authorization'
+}
+# A fixture's level gets the same guarded offer, for that one call, and only where none is open.
+$levelOffer = [regex]::Match($fixtureText, 'private JObject WhileOffered\([\s\S]*?\n        \}').Value -replace '\s+', ' '
+$levelBody = 'private JObject WhileOffered(CavalierClassGraph graph, Func<JObject> level) { var service = CavalierClass; if (service.PrivatelyPublished) return level(); var classes = BlueprintRoot.Instance.Progression; var original = classes.CharacterClasses.ToArray(); if (original.Contains(graph.Class)) throw new InvalidOperationException("The class is listed without an offer"); var authorization = OpenGuardedAuthorization(request.EvidenceRoot, request.RunId, request.TransactionToken); if (authorization == null) throw new InvalidOperationException("Missing private level authority"); try { if (!service.PublishPrivately(out var error, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot)) || !CavalierPublicSteps.InPlace(classes.CharacterClasses, original, graph.Class)) throw new InvalidOperationException("Guarded level publication failed: " + error); return level(); } finally { var withdrawn = WithdrawCreatePublication(service); if (withdrawn) authorization.Dispose(); else cavalierHeldAuthorization = authorization; if (!withdrawn || !classes.CharacterClasses.SequenceEqual(original)) throw new InvalidOperationException("Level visibility leak"); } }'
+if ($levelOffer -cne $levelBody -or [regex]::Matches($fixtureText, 'PublishPrivately\(').Count -ne 1 -or [regex]::Matches($fixtureText, 'WhileOffered\(').Count -ne 2 -or
+    [regex]::Matches($fixtureText, 'CommitOwnLevel\(').Count -ne 1 -or -not $fixtureText.Contains('row["builder"] = WhileOffered(graph, () => builder.CommitOwnLevel(unit));')) {
+    $publicationCallers += 'MISSING: a fixture level is not bounded by its guarded, withdrawn publication'
 }
 # Other mods' proficiency extensions: stub assemblies with the installed mods' assembly names, type names and field shapes only
 # (TweakOrTreat, CallOfTheWild) and an impostor carrying a TweakOrTreat type name, compiled fresh for this run. No mod code.

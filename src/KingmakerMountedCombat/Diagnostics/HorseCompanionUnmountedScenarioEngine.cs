@@ -4001,11 +4001,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class NativeHorseLifeStateObservation
         {
-            internal string ActorId { get; set; }
+            internal string ActorId;
 
-            internal string PreviousLifeState { get; set; }
+            internal string PreviousLifeState;
 
-            internal string CurrentLifeState { get; set; }
+            internal string CurrentLifeState;
         }
 
         private enum EngineStep

@@ -156,12 +156,21 @@ namespace KingmakerMountedCombat.Tests
                     Refuses(r => { deliver(r); r.MountHasMoved = true; }, MountedCombatRejectionCode.WrongActionState, "mount spent across entry");
                     Refuses(r => { deliver(r); r.OpeningReady = false; }, MountedCombatRejectionCode.NotInCombat, "unrelated world");
                     Refuses(r => { deliver(r); r.InCombat = true; r.RiderCanActInCombat = false; },
-                        MountedCombatRejectionCode.WrongActionState, "native initiative pending");
-                    var pending = Evaluate(r => { deliver(r); r.OpeningInitiativePending = true; });
-                    TestRunner.True(!pending.IsAllowed && pending.WaitForInitiative, "Pending initiative consumed the opening.");
-                    var invalid = Evaluate(r => { deliver(r); r.OpeningInitiativePending = true; r.StraightRoute = false; });
-                    TestRunner.True(!invalid.IsAllowed && !invalid.WaitForInitiative, "Invalidated path kept a paid opening.");
+                        MountedCombatRejectionCode.WrongActionState, "a rider who cannot act for another reason");
+                    TestRunner.True(Evaluate(r => { deliver(r); r.InCombat = true; r.RiderCanActInCombat = false; r.OpeningInitiativePending = true; }).IsAllowed,
+                        "A real-time opener waited for initiative, which the ordinary Charge does not.");
+                    var paused = Evaluate(r => { deliver(r); r.OpeningPaused = true; });
+                    TestRunner.True(!paused.IsAllowed && paused.WaitForResume, "A pause consumed the opening.");
+                    var invalid = Evaluate(r => { deliver(r); r.OpeningPaused = true; r.StraightRoute = false; });
+                    TestRunner.True(!invalid.IsAllowed && !invalid.WaitForResume, "Invalidated path kept a paid opening.");
                 }
+                System.Action<MountedChargeRequest> beforeInitiative = r =>
+                {
+                    r.InCombat = r.OpeningInitiativePending = r.OpeningReady = true;
+                    r.RiderCanActInCombat = false;
+                };
+                Refuses(r => { beforeInitiative(r); r.DeliveringOwnShell = true; }, MountedCombatRejectionCode.WrongActionState, "a charge ordered inside combat before initiative");
+                Refuses(r => { beforeInitiative(r); r.OpeningDelivery = true; }, MountedCombatRejectionCode.NotInCombat, "an opener delivered by anything but its paid ability");
                 Refuses(r => { open(r); r.DeliveringOwnShell = true; r.TargetValid = false; },
                     MountedCombatRejectionCode.TargetInvalid, "lost target after payment");
             });
@@ -280,6 +289,22 @@ namespace KingmakerMountedCombat.Tests
                 // Without the proof of an executing shell the strict requirement still stands.
                 Refuses(request => request.RiderStandardCooldown = 6f, MountedCombatRejectionCode.WrongActionState,
                     "a spent standard action outside its own shell");
+            });
+
+            runner.Run("a tired, entangled or slowed pair cannot order a charge, and a paid one is not refused for it", () =>
+            {
+                var states = new System.Action<MountedChargeRequest>[]
+                {
+                    r => r.RiderFatigued = true, r => r.MountFatigued = true, r => r.RiderEntangled = true, r => r.MountEntangled = true, r => r.DifficultGround = true
+                };
+                var reasons = new System.Collections.Generic.HashSet<string>();
+                foreach (var state in states)
+                {
+                    Refuses(state, MountedCombatRejectionCode.WrongActionState, "a state that refuses the ordinary Charge");
+                    TestRunner.True(reasons.Add(Evaluate(state).Reason), "Two states gave the player the same reason.");
+                    TestRunner.True(Evaluate(r => { state(r); r.DeliveringOwnShell = true; r.RiderStandardCooldown = 6f; }).IsAllowed, "A paid charge was refused for a state that is asked when it is ordered.");
+                    TestRunner.True(Obstacle(state) == null, "A paid opener lost its turn for a state that is asked when it is ordered.");
+                }
             });
 
             runner.Run("mounted charge reads the stock charge geometry from the mount", () =>

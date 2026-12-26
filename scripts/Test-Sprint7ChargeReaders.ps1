@@ -76,6 +76,13 @@ foreach($mut in @(
  @{n='a flank-blocked lane ended for another reason';f={param($r) $r.rows[1].evidence.blockedTerminal.revalidationReason='other'}},
  @{n='a moved target not followed';f={param($r) $r.rows[1].evidence.validTerminal.lease.forcedPathCount=1}}
 )){ $r=Copy-S7 $qu; & $mut.f $r; Reject $r 'sprint7-charge-queue-rt' ($mut.n+' refuses') }
+$ran=(New-S7Queue).rows[0].evidence.followTerminal
+$wq=New-S7Queue; $wq.rows[0].evidence | Add-Member orderWaits $true; $r=Copy-S7 $wq; Reject $r 'sprint7-charge-queue-rt' 'an order that ended the running charge refuses'
+$wq.rows[0].evidence.replaceTerminal=$ran; Check (Accept $wq 'sprint7-charge-queue-rt') 'an order that waited for the charge accepted'
+$r=Copy-S7 $wq; $r.rows[0].evidence.successorMetres=0.1; Reject $r 'sprint7-charge-queue-rt' 'a waiting order that was never given refuses'
+$r=Copy-S7 $wq; $r.rows[0].evidence.replaceTerminal.state.riderStandard=0.0; Reject $r 'sprint7-charge-queue-rt' 'a waiting order that refunded the charge refuses'
+$ws=New-S7Rt; $ws.rows[1].evidence | Add-Member stopLeavesCharge $true; $r=Copy-S7 $ws; Reject $r 'sprint7-charge-rt' 'Stop that ended the running charge refuses'
+$ws.rows[1].evidence.stopTerminal=$ran; Check (Accept $ws 'sprint7-charge-rt') 'Stop that left the running charge alone accepted'
 foreach($s in 'sprint7-charge-queue-rt','sprint7-charge-reforce-tb'){ Check (Test-KmcPhase3dSchemaRegistration 51 $s) ($s+' registers schema 51'); Check (Test-KmcCompoundRuntimeScenario $s) ($s+' reports case rows') }
 function Facts($Artifact,[string]$Row){ @($Artifact.rows | Where-Object name -CEQ $Row)[0].evidence }
 $r=Copy-S7 $rt; $r.observations.sprint7Charge.defaultFeatureEnabled=$false; Reject $r 'sprint7-charge-rt' 'a row not under the ordinary default refuses'

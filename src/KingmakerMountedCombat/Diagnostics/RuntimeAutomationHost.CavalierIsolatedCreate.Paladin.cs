@@ -234,8 +234,8 @@ namespace KingmakerMountedCombat.Diagnostics
             createClassesBefore = root.CharacterClasses.ToArray();
             if (!LockStillHeld(request.EvidenceRoot)) { createFailures.Add("The launcher's lock was released before the Paladin publication."); return; }
             var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot));
-            CreateAssert(published && root.CharacterClasses.SequenceEqual(createClassesBefore.Concat(new[] { graph.Class })),
-                "the private publication appends exactly the Cavalier for the Paladin cases: " + publishError);
+            CreateAssert(published && CavalierPublicSteps.InPlace(root.CharacterClasses, createClassesBefore, graph.Class),
+                "the private publication adds exactly the Cavalier for the Paladin cases: " + publishError);
         }
 
         private void EndPaladinPublication(CavalierClassService service, Game game)

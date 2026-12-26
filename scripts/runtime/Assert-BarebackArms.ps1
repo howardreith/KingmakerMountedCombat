@@ -53,6 +53,16 @@ function Assert-BarebackOwnAttack($Run, [string]$Step, [string]$Species, [switch
     Assert-BarebackTrips $Run @($Step) $Species
     if (@(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'rider' } | Where-Object { -not $_.opportunity }).Count) { throw 'The rider on foot attacked in the companion''s own order.' }
 }
+# The game's own charge of the companion on foot, in real time. The grown Smilodon and Leopard have Pounce (AddMechanicsFeature 11 in
+# AnimalCompanionUpgradeSmilodon and -Leopard), so theirs brings every natural weapon once; any other animal's brings one attack.
+$pounces = 'Smilodon','Leopard'
+function Assert-BarebackRush($Run, [string]$Step, [string]$Species, [string[]]$Has) {
+    $swings = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity }); $swung = @($swings | ForEach-Object { [string]$_.weapon })
+    if (@($swung | Where-Object { $Has -cnotcontains $_ }).Count) { throw "In its charge the $Species attacked with $($swung -join ', '), but it bears $($Has -join ', ')." }
+    $all = $pounces -ccontains $Species; $said = "Its own charge brought the $Species $($swings.Count) attack(s), full $(@($swings | ForEach-Object { $_.full }) -join ',')."
+    if ((Get-KmcPlanRow $Run $Step).result.acted -ne $true -or $swings.Count -ne $(if ($all) { $Has.Count } else { 1 }) -or @($swings | Where-Object { $_.to -cne 't-own' -or [bool]$_.full -ne $all -or -not $_.charge }).Count) { throw $said }
+    if ($all -and (@($swung | Sort-Object) -join '|') -cne (@($Has | Sort-Object) -join '|')) { throw "$said It swung $($swung -join ', '), not each weapon once." }
+}
 # The one turn the ordered attacks of a step were made in, and whose it was: by the game's own round, turn owner and start.
 function Get-BarebackTurn($Run, [string[]]$Steps, [string]$By, [string[]]$Owners) {
     $turns = @(Get-BarebackSwings $Run $Steps $By 't-own') + @(Get-BarebackSwings $Run $Steps $By 't-pair')
@@ -149,7 +159,6 @@ switch -Regex ([string]$Run.plan.name) {
     '-strikes$' {
         # Base game only, in real time, each order asking for as much as the game will give. Walking up costs nothing there: the game holds a full attack
         # back only for three seconds after a move action that is not an ordinary walk (UnitCombatState.HandleUnitCommandDidAct leaves UnitMoveTo out).
-        # Its own charge brings one attack, because no stock companion has Pounce.
         Case 'every natural weapon once beside the enemy' {
             Assert-BarebackOwnAttack $Run 'hit-beside' $Species
             $far = Get-BarebackGap $Run 'hit-beside'; if ($far -gt 3) { throw "The $Species began $([Math]::Round($far, 2)) m from its enemy, not beside it." }
@@ -159,10 +168,8 @@ switch -Regex ([string]$Run.plan.name) {
             Assert-BarebackOwnAttack $Run 'hit-moved' $Species
             $way = Get-BarebackWay $Run 'hit-moved'; if ($way -lt 2) { throw "The $Species went only $([Math]::Round($way, 2)) m before its attack: nothing here shows a walk." }
         }
-        Case 'one attack in its own charge' {
-            $swings = @(Get-KmcPlanEvents $Run 'rush' 'attack' @{ by = 'riderMount' } | Where-Object { -not $_.opportunity }); $has = @(Get-BarebackWeapons $Run 'hit-moved')
-            if (@($swings | Where-Object { $has -cnotcontains [string]$_.weapon }).Count) { throw "In its charge the $Species attacked with $(@($swings | ForEach-Object { $_.weapon }) -join ', '), but it bears $($has -join ', ')." }
-            if ((Get-KmcPlanRow $Run 'rush').result.acted -ne $true -or $swings.Count -ne 1 -or $swings[0].to -cne 't-own' -or $swings[0].full -or -not $swings[0].charge) { throw "Its own charge brought the $Species $($swings.Count) attack(s), full $(@($swings | ForEach-Object { $_.full }) -join ',')." }
+        Case 'every natural weapon once in its own charge, by Pounce' {
+            Assert-BarebackRush $Run 'rush' $Species @(Get-BarebackWeapons $Run 'hit-moved')
             $way = Get-BarebackWay $Run 'rush'; if ($way -lt 3) { throw "The $Species went only $([Math]::Round($way, 2)) m in its charge." }
             Assert-BarebackTrips $Run @('rush') $Species
             $first = Get-KmcPlanState $Run 'hit-beside' 'riderMount'; if ((Get-KmcPlanRow $Run 'release').result.released -cne (Get-BarebackSeat $Run 'end').companion.id -or $Run.finish.mounted -ne 0 -or $first.life -cne 'Conscious') { throw 'The disposable companion was not released at the end.' }
