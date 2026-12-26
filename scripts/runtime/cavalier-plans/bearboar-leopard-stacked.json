@@ -36,7 +36,7 @@
     {"id": "body-small", "do": "inject", "unit": "rider", "body": "halfling:Male"},
     {"id": "on-small", "do": "mount", "actor": "rider"},
     {"id": "small", "do": "observe", "units": ["rider"], "seat": "leopard-stacked-small-quick"},
-    {"id": "expired", "do": "wait", "for": "seconds", "count": 36},
+    {"id": "expired", "do": "wait", "for": "seconds", "count": 36, "within": 120},
     {"id": "shrunk", "do": "observe", "units": ["rider"], "seat": "leopard-stacked-shrunk-quick"},
     {"id": "off-small", "do": "dismount", "actor": "rider"},
     {"id": "release", "do": "inject", "unit": "rider", "remove": "2ee2ba60850dd064e8b98bf5c2c946ba"}

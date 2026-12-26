@@ -10,13 +10,13 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
 | | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
 |---|---|---|---|---|
-| Dog | passed | riding and biting passed, its trip pending | passed for a dwarf, others pending | passed (before 0.3.0) |
-| Wolf | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
-| Ekundayo's own companion | passed | pending | pending | pending |
-| Elk | passed | riding, walking in turns and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | pending |
-| Smilodon | passed | riding and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | passed |
-| Leopard | passed | riding passed, attacks pending | passed for Halflings and Gnomes, others pending | pending |
-| Monitor Lizard | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
+| Dog | passed | riding, bites, trip and Mounted Charge passed; turn-based combat pending | passed for a dwarf, others pending | passed, also with a given name |
+| Wolf | passed | riding, bites, trip and Mounted Charge passed; turn-based combat pending | passed for a dwarf, others pending | passed |
+| Ekundayo's own companion | passed | pending: no permitted save holds Ekundayo; as a plain companion it rides like the Wolf | pending | passed as a plain companion |
+| Elk | passed | riding, gore and hooves, walking in turns and Mounted Charge passed; the rest of turn-based combat pending | passed for a dwarf, others pending | passed |
+| Smilodon | passed | riding, bite and claws, Pounce on foot and Mounted Charge passed; turn-based combat pending | passed for a dwarf, others pending | passed |
+| Leopard | passed | riding, bite and claws and Mounted Charge passed; turn-based combat pending | passed for Halflings and Gnomes, others pending | passed |
+| Monitor Lizard | passed | riding, bite with trip and poison and Mounted Charge passed; turn-based combat pending | passed for a dwarf, others pending | passed |
 
 ## What the player gets
 
@@ -152,6 +152,14 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-monitorlizard-charge` | `f5d5558e` | KMC alone | 52000669154 | **PASS.** The sword hit, the Monitor's bite beside it missed. Seat 0.227 m, legs never in the coat |
 | `bearboar-bear-forms` | `f5d5558e` | KMC alone | 52002115915 | **PASS.** A pause changes nothing; an enlarged owner and an owner in a wolf's body are each set down and ride again afterwards; a Bear turned into another animal cannot be mounted. All four seats 0.231 m, legs never in the coat |
 | `cav08-bearboar-cold-dog-savenamed-04b-wait0-restored-carry` | `f5d5558e` | KMC alone | 52003564274 | **PASS.** A Dog with a name given by the player: saved while ridden, the game restarted, the same pair, name, saddle and seat |
+| `bearboar-dog-charge` | `61bcc244` | KMC alone | 52004889355 | **PASS.** Sword and bite together. The run ended 2.355 m away, inside the ordinary reach, so it does not show the repair of the last 5 cm |
+| `bearboar-elk-charge` | `61bcc244` | KMC alone | 52006533460 | **PASS.** Sword and gore together, both hit. Seat 0.229 m, legs never in the coat, boots at most 2.3 cm on the way. The head and antlers, measured in every frame, stayed 0.47 m or more from the middle of the rider's body. The pictures again show the Elk standing, not running |
+| `bearboar-smilodon-strikes` | `61bcc244` | KMC alone | 52008288081 | **PASS.** On foot the grown Smilodon used its bite and four claws three times: beside the enemy, after walking up, and in its own charge (Pounce) |
+| `bearboar-dog-charge` | `c9c4d1a1` | KMC alone | 52009700072 | **PASS.** Sword and bite together, from 2.320 m. Seat 0.229 m, legs never in the coat |
+| `bearboar-bear-charges` | `ccf67a35` | KMC alone (the repair on 0.3.1, without the companions) | 52010881794 | **PASS.** Eight Mounted Charges on the released Bear. The Bear struck beside its rider every time, three times from inside the repaired 5 cm (2.377, 2.387 and 2.402 m; ordinary reach 2.370 m) |
+| `cav08-bearboar-cold-bear-savenamed-04b-wait0-restored-carry` | `b7195f9c` | KMC alone | 52012169195 | **PASS.** A Bear with a name given by the player: saved while ridden, the game restarted, the same pair, name, saddle and seat |
+| `bearboar-boar-prone` | `b7195f9c` | KMC alone | 52013535827 | **PASS.** A wolf tripped the Boar: the rider came off once, both stood up, and the same pair rode again in the same seat (0.229 m before, 0.227 m after) |
+| `bearboar-bear-huge` | `f84d1442` (0.2.30) | all mods of the laptop, Call of the Wild among them | 52014643178 | **FAIL, fault of the test plan.** A dwarf and a Halfling rode the Bear at Huge size, no leg in the coat in any seat. The run then stopped: the plan allowed 40 real seconds for 36 seconds of game time, and the laptop runs slower than that with all mods. The limit is now 120 seconds in all twelve plans with such a wait. The shrinking back to Large has not been seen; to be repeated |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
