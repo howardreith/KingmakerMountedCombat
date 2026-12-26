@@ -10,8 +10,8 @@ In turn-based combat a mounted pair could be refused every walk, with "The mount
 
 ## What we verified
 
-- **Run in the game** on a second PC, before 0.3.0 was merged in: the old version refused the walks and the repaired one made them, with Mounted Combat alone and beside Tabletop Expansion. Walking on foot, riding in real time and the refusal after the movement is spent behaved as they should.
-- **This release:** see [its checks](evidence/release-0.3.1/INDEX.md).
+- **Run in the game** on a second PC, built from exactly this release's source: three automatic games passed. A mounted pair walked in turns with Mounted Combat alone and beside Tabletop Expansion. Walking on foot, riding in real time and the refusal after the movement is spent behaved as they should. The old version had refused the same walks.
+- **All offline checks passed**, one of them after its own test setup was completed ([details](evidence/release-0.3.1/INDEX.md)). The exact file in the ZIP was not started in the game.
 
 **Not tried in the game:** switching the mod off and on in one session.
 

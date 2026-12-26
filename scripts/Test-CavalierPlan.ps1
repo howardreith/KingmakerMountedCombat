@@ -44,7 +44,7 @@ $paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a4
 function Get-StrayChoices($Plan) {
     foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
         $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }
-        $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ($(if ($null -ne $class) { [string]$class.Value })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
+        $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ([string]$(if ($null -ne $class) { $class.Value } else { 'none' })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
         foreach ($level in $held.Value.PSObject.Properties) { foreach ($choice in $level.Value.PSObject.Properties) { if (($level.Name + ' ' + $choice.Name) -cnotmatch $lists) { $level.Name + ' ' + $choice.Name } } }
     }
 }
@@ -93,7 +93,7 @@ foreach ($row in $manifest.plans) {
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
-        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','turnwalk-horse' } { @(); break }   # only with the machine's own mods (cav07)
+        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse' } { @(); break }   # only with the machine's own mods (cav07)
         { $_ -cmatch '^(bearboar|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs)$' } { '01','02','03','04' }
         default { '01','02' }
     }
@@ -125,7 +125,8 @@ foreach ($id in @($manifest.runs.Keys)) {
 Check ($apart.Count -eq 0 -and $minimal -gt 136) ("the launcher and the product bind each of the $($manifest.runs.Count) declared runs to the same foundation, $minimal of them to the minimal one" + $(if ($apart.Count) { ': not ' + (@($apart | Select-Object -Unique -First 4) -join ', ') }))
 Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-01' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-unlisted-l1-01') -ceq '') 'an unlisted run has no plan and no scenario'
 
-Check ($null -eq (Reason { & (Join-Path $PSScriptRoot 'Test-PlanStepUnits.ps1') })) 'every step of every plan says whom it is about, a seat''s picture label included'
+# In its own process: beside the product loaded here, it cannot compile the one file it tests.
+Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-PlanStepUnits.ps1'); if ($LASTEXITCODE -ne 0) { throw 'failed' } })) 'every step of every plan says whom it is about, a seat''s picture label included'
 # The engine and this validator share one vocabulary.
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
@@ -373,6 +374,9 @@ Refuse $mighty 'was free of charge' 'a free strike of the mount' { param($p) (Mo
 Refuse $mighty 'that debt is not its own' 'a debt the mount had before its strike' { param($p) (MountAct $p).paid[0] = 2.0 }
 Refuse $mighty 'not a whole standard action' 'a charge ability that cost nothing' { param($p) (ShellAct $p).paid[0] = 0.0 }
 Refuse $mighty 'not a whole standard action' 'a free charge ability' { param($p) (ShellAct $p).free = $true }
+function RiderAct($Plan) { $o = (Row $Plan 'charge-trip').result.order; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
+Refuse $mighty 'charged rider a second time' 'a rider''s strike that is charged as well' { param($p) (RiderAct $p).free = $false }
+Refuse $mighty 'charged rider a second time' 'a rider who waits as long after his strike as after a new action' { param($p) (RiderAct $p).paid[0] = 6.0; (ShellAct $p).paid[0] = 5.6 }
 Refuse $mighty 'who has no Pounce' 'a charging rider with a full attack and no Pounce' { param($p) (At $p 'charge-trip' 'attack').count = 2 }
 Accept (New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01' 'spear-far') 'gendarme-l20 with the longspear''s charges ending out of the mount''s reach'
 Defect 'mighty-l11' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'

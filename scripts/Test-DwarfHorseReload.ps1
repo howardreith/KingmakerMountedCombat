@@ -45,7 +45,7 @@ function New-State([string]$Pair) {
 function New-Seat([bool]$Mounted) {
     $row = @{ unit = 'rider'; riderSize = 'Medium'; riderOriginalSize = 'Medium'; mounted = $Mounted; rig = @{ race = 'DwarfRace'; thigh = 0.25; shin = 0.25; worldScale = (V 1 1 1) }
         companion = @{ id = $horse; blueprint = $unit; species = 'Horse'; size = 'Large'; originalSize = 'Large'; level = 1; pairProfile = $profileId } }
-    if (-not $Mounted) { return $row }
+    if (-not $Mounted) { $row.mountControl = @{ visible = $true; enabled = $true }; return $row }
     $row.poseHealthy = $true; $row.poseFailure = $null; $row.poseProfile = $profileId; $row.footClamps = 2; $row.presentation = 'x;seatCalibration=settled;y'; $row.riderEntityDistance = 0.47
     $none = @{ deepest = 0.0; over5cm = 0 }
     $row.seat = @{ hips = (V 0 1.90 0.25); leftKnee = (V -0.36 1.80 0.31); rightKnee = (V 0.36 1.80 0.30); leftFoot = (V -0.47 1.58 0.26); rightFoot = (V 0.47 1.58 0.25); riderRoot = (V 0 1.44 0.47); riderWorldScale = (V 1 1 1); mountWorldScale = (V 1 1 1)
@@ -163,6 +163,9 @@ Refused 'the same gap on a level back' 'declared seat point' { Read-Load { $s = 
 Refused 'a seat 8 cm over a tilted back' 'declared seat point' { Read-Load { $s = $b.later.seat[0].seat; $s | Add-Member backTiltDegrees 35.0; $s.declaredTopMinusSurface = 0.08 } }
 Refused 'hips 2 cm off the saved seat' 'away from the first seat' { Read-Load { $b.later.seat[0].seat.hips.y += 0.02 } }
 Refused 'a boot 9 cm in the Horse' 'drawn boot' { Read-Load { $b.later.seat[0].seat.riderMesh.boot.deepest = 0.09 } }
+Refused 'a Mount control that is off at the end' 'could not mount again' { Read-Load { $b.final.row.mountControl.enabled = $false } }
+Refused 'a Mount control that is gone at the end' 'Mount control is gone' { Read-Load { $b.final.row.mountControl.visible = $false } }
+Refused 'no profile beside the rider at the end' 'could not mount again' { Read-Load { $b.final.row.companion.pairProfile = $null } }
 Refused 'no second mounting' 'did not get on again' { Read-Load { $b.again = $null } }
 Refused 'a second mounting 3 cm further back' 'The again record against the save run' { Read-Load { $b.again.seat[0].seat.hips.z -= 0.03 } }
 Refused 'left mounted at the end' 'The second mounting did not end with the rider on foot' { Read-Load { $s = $b.again.final.state; $s.mounted = $true; $s.activePair = $true; $s.pairId = $pair2; $s.pairRider = $rider; $s.pairMount = $horse } }
@@ -170,7 +173,7 @@ Refused 'an extra order' 'native control count requests' { Read-Load { $b.contro
 
 # ---- a stock companion that lost its size: refused to the end, not only when it is first looked at
 function New-Refused([scriptblock]$Change = { }) {
-    $s = New-State ''; $s.profile = $null; $s.refusal = 'The size of the rider is not below the size of the mount.'; $r = New-Seat $false; $r.companion.pairProfile = $null; $r.mountControl = @{ enabled = $false }
+    $s = New-State ''; $s.profile = $null; $s.refusal = 'The size of the rider is not below the size of the mount.'; $r = New-Seat $false; $r.companion.pairProfile = $null; $r.mountControl = @{ visible = $true; enabled = $false }
     $s = Copy-Json $s; $r = Copy-Json $r; & $Change; Assert-KmcRefusedForSize $s $r $horse 'final'
 }
 Good 'refused for its size at the end' { New-Refused }
@@ -184,7 +187,7 @@ function Read-Ended([scriptblock]$Change = { }) {
     $q = Copy-Json $request; $c = Copy-Json $cold; $b = $c.bearBoarCold; $q.bearBoarCold.expect = $b.expect = 'on-foot'; $q.bearBoarCold.transfer = $b.transferMode = 'expire'
     $b.transfer.resumes = 0; $b.transfer.retiredPairs = 1; $b.transfer.forced = Copy-Json @{ sizeBefore = 'Large'; sizeAfter = 'Medium' }; $b.dismountOrdered = $false; $b.again = $null
     foreach ($s in $b.later.state, $b.later.stateAfterRenders, $b.final.state) { $was = $s.frame; $n = Copy-Json (New-State ''); foreach ($p in $n.PSObject.Properties) { $s.($p.Name) = $p.Value }; $s.frame = $was; $s.profile = $null; $s.refusal = 'Wrong size.'; $s.mount.size = 'Medium' }
-    foreach ($look in 'later','final') { $r = New-Seat $false; $r.companion.pairProfile = $null; $r.companion.size = 'Medium'; $r.mountControl = @{ enabled = $false }; $r = Copy-Json $r; if ($look -ceq 'later') { $b.later.seat = @($r) } else { $b.final.row = $r } }
+    foreach ($look in 'later','final') { $r = New-Seat $false; $r.companion.pairProfile = $null; $r.companion.size = 'Medium'; $r.mountControl = @{ visible = $true; enabled = $false }; $r = Copy-Json $r; if ($look -ceq 'later') { $b.later.seat = @($r) } else { $b.final.row = $r } }
     $b.later.shots = @($b.later.shots | Where-Object { $_.file -cnotlike '*-close-*' })
     & $Change; [void](Assert-KmcBearBoarColdEvidence $q $c -PassThru)
 }

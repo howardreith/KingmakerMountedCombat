@@ -116,6 +116,14 @@
         param($run,$row,$events)
         $events.Where({ $_.k -ceq 'die' -and $_.roll -ceq 'confirm' })[0].rule = $events.Where({ $_.k -ceq 'attack' -and $_.number -eq 1 })[0].roll
     } 'owner of the declared confirm die'
+    RefuseOrder $pounce 'charge-pounce' 'an attack of the rider beside his charge''s own order' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0].by = 'rider'
+    } 'beside his charge''s own order'
+    RefuseOrder $pounce 'charge-guarded' 'a full attack after Pounce was taken away again' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0].count = 3
+    } 'who has no Pounce'
     RefuseOrder $pounce 'charge-pounce' 'a stock attack in place of the paired charge' {
         param($run,$row,$events)
         foreach ($cmd in $events.Where({ $_.k -ceq 'command' -and $_.command -eq $row.result.order })) { $cmd.type = 'UnitAttack' }

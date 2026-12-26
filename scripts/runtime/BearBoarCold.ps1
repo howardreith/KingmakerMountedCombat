@@ -357,6 +357,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         $first = $b.first.state; $later = $b.later.state; $last = $b.final.state
         Assert-KmcOnFoot $last $b.final.row 'The run'
         if ([string]$b.final.row.companion.id -cne [string]$pick.mountId) { throw 'The last seat row is beside another animal.' }
+        if ($b.final.row.mountControl.visible -ne $true) { throw 'At the end the Mount control is gone.' }
         # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.
         $seated = if ($expect -ceq 'restored') { 'first','later' } else { 'first' }
         foreach ($name in @($seated)) {
@@ -383,6 +384,13 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             Assert-KmcSavedSeat (Get-KmcBearBoarColdSeat $again 'The second mounting') 'The second mounting' ([string]$pick.profileId)
             if ($again.dismount.dismounted -ne $true) { throw 'The second mounting was not ended by the ordinary order.' }
             Assert-KmcOnFoot $again.final.state $again.final.row 'The second mounting'
+            if ([string]$last.profile -cne [string]$pick.profileId) { throw "On foot at the end the product no longer supports the pair ('$($last.profile)', $($last.refusal))." }
+            # The last record measures no wait for its saddle, so the full seat rule of the first two is not read here.
+            $row = $b.final.row; $worn = Get-KmcPlanField $row.companion 'saddle'
+            if ($row.mountControl.enabled -ne $true -or [string]$row.companion.pairProfile -cne [string]$pick.profileId) { throw 'On foot at the end the rider could not mount again.' }
+            # A Horse and a Mammoth wear their own tack, and their rows say nothing of a saddle.
+            $bare = $null -eq $worn -and $null -eq (Get-KmcPlanField (Get-KmcBearBoarColdSeat $b.first 'The first record').companion 'saddle')
+            if (-not $bare -and ($null -eq $worn -or $worn.worn -ne $true -or $worn.settled -ne $true)) { throw 'On foot at the end the companion does not wear its settled saddle.' }
         }
         else {
             $foot = Get-KmcBearBoarColdSeat $b.later 'The later record'
