@@ -127,6 +127,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return root.InverseTransformPoint(source.position).x;
         }
 
+        // Only the left-handed riders' own plans measure both hands (cavalier-plans/left-*.json); every other plan's evidence and work stay as they are.
+        private bool PlanComparesHands => ((string)planDocument?["name"])?.StartsWith("left-", StringComparison.Ordinal) == true;
+
         private static float PlanSegmentDistance(Vector3 point, Vector3 from, Vector3 to)
         {
             var along = to - from; var length = along.sqrMagnitude;
@@ -188,7 +191,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         ["underBellyDepth"] = Math.Round(skins.Max(skin => skin.Depth(new Vector3(spineAt.x, floor + 0.05f, spineAt.z))) * scale, 4) };
                 }
 
-                var otherHand = PlanSeatedBack(rider, mount) == null ? new Dictionary<string, float> { { "shin", 0f }, { "boot", 0f } } : null;
+                var otherHand = PlanComparesHands && PlanSeatedBack(rider, mount) == null ? new Dictionary<string, float> { { "shin", 0f }, { "boot", 0f } } : null;
                 var middle = otherHand == null ? 0f : PlanSeatMiddle(rider, mount);
                 var parts = new Dictionary<string, PlanMeshPart> { { "thigh", new PlanMeshPart() }, { "shin", new PlanMeshPart() }, { "boot", new PlanMeshPart() },
                     { "upper", new PlanMeshPart() }, { "carried", new PlanMeshPart() } };
@@ -321,7 +324,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["nearestToFoot"] = PlanMeasure((float)Math.Sqrt(nearFoot) * scale) };
                 foreach (var part in parts) result[part.Key] = part.Value.Report();
                 if (otherHand != null)
-                    result["otherHand"] = new JObject { ["middle"] = Math.Round(middle, 4), ["shin"] = Math.Round(otherHand["shin"], 4), ["boot"] = Math.Round(otherHand["boot"], 4) };
+                {
+                    // Where this rider's own leg bones are, apart from every depth: the hips from the seat's middle (x), then each named knee, foot and
+                    // toe, left and right, from the middle of the hips. A leg bent on one hand only shows here, whatever its mirror image would do.
+                    var between = 0.5f * (hipAt[0] + hipAt[1]);
+                    var places = new List<float> { between.x - middle };
+                    foreach (var joint in new[] { kneeAt[0], kneeAt[1], footAt[0], footAt[1], toeAt[0], toeAt[1] }) { var off = joint - between; places.Add(off.x); places.Add(off.y); places.Add(off.z); }
+                    // whole: every skinned vertex was classed by the bone that moves it. Otherwise the two hands' depths are not of the same vertices.
+                    result["otherHand"] = new JObject { ["middle"] = Math.Round(middle, 4), ["whole"] = byNearest == 0 && bodySkinned, ["shin"] = Math.Round(otherHand["shin"], 4), ["boot"] = Math.Round(otherHand["boot"], 4),
+                        ["legs"] = new JArray(places.Select(value => (object)Math.Round(value, 4)).ToArray()) };
+                }
                 result["pointsBelowKnee"] = new JArray(below[0], below[1]);
                 result["legThickness"] = new JObject(thickness.Select(entry =>
                 {
