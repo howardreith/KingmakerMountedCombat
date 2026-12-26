@@ -107,6 +107,7 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     if ($leg -le 0 -or $drop -lt 0.06 * $leg) { throw "$Step feet hang $drop m below the hips on a leg of $leg m: the legs are not astride." }
     # The rider's place for the rules stays within the mounted reach allowance of its mount's own place.
     if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$Step rule position is $($Row.riderEntityDistance) m from the mount's." }
+    Assert-BarebackHeadPosed $s $Step
     Assert-BarebackMesh $Row $Step
 }
 # Both legs are drawn where they are posed. The game's female doll once left the right one hanging inside the animal.
@@ -140,6 +141,12 @@ function Test-BarebackOneSide($Seat) {
     return [double]$Seat.leftFoot.x * [double]$Seat.rightFoot.x -ge 0 -or [double]$Seat.leftKnee.x * [double]$Seat.rightKnee.x -ge 0
 }
 # The animal's own head and antlers against the line from the rider's hips to their head (world metres). A body is some 15 cm thick about that line.
+# One posed measurement counts like a watched frame: a sweep of poses has no watch of its own. Both read the animal's corner points, not its faces: the
+# 0.17 m to the middle of the body leave the depth of the rider's own body and a little more.
+function Assert-BarebackHeadPosed($Seat, [string]$Step) {
+    $head = Get-KmcPlanField $Seat 'headToTrunk'
+    if ($null -ne $head -and [double]$head -lt 0.17) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body." }
+}
 function Assert-BarebackHeadClear($Watch, [string]$Step, [bool]$Antlers) {
     $frames = Get-KmcPlanField $Watch 'headFrames'
     if ($null -eq $frames) { throw "Before $Step nothing says how near the animal's head came to the rider." }

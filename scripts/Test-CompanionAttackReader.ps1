@@ -14,7 +14,7 @@ function New-Run([string]$Id, [string[]]$Bears, $Swings, $Trips, [bool]$Full = $
     }
     foreach ($t in $Trips) { [void]$events.Add([pscustomobject]@{ k = 'maneuver'; id = 300 + $events.Count; step = 'hit-own'; by = 'riderMount'; to = $t[1]; type = 'Trip'; parent = 100 + $t[0] }) }
     return [pscustomobject]@{ id = $Id; plan = [pscustomobject]@{ name = 'bearboar-made-up-turns' }; events = @($events)
-        steps = @([pscustomobject]@{ id = 'hit-own'; do = 'attack'; result = [pscustomobject]@{ acted = $true; weapons = $Bears; command = 1 } }) }
+        steps = @([pscustomobject]@{ id = 'hit-own'; do = 'attack'; result = [pscustomobject]@{ acted = $true; weapons = $Bears; command = 1; order = 1 } }) }
 }
 . (Join-Path $PSScriptRoot 'runtime/Assert-BarebackArms.ps1') (New-Run 'cav08-plan-x-01' @($bite) @() @()) 'Dog' 'x' 'medium-humanoid-dog-v1'
 $passed = 0
@@ -94,6 +94,10 @@ Test-Strike 'an Elk that bites in its rider''s charge' (New-Run $base @($gore, $
 function New-Skip([double]$Distance) { $made = New-Run $base @($gore, $hoof, $hoof) @() @() $false; $made.steps[0].result | Add-Member -NotePropertyName follow -NotePropertyValue ([pscustomobject]@{ strike = 'skipped'; distance = $Distance; reach = 2.37 }); return $made }
 Test-Strike 'a mount left 5 cm short by its rider''s charge' (New-Skip 2.418) 'Elk' 'just short of its reach'
 Test-Strike 'a mount left far short by a reach weapon' (New-Skip 3.6) 'Elk'
+# Since the repair the recorded reach holds the 5 cm: short of it no strike may be missing, beyond it none is owed.
+function New-Allowed([double]$Distance) { $made = New-Skip $Distance; $made.steps[0].result.follow.reach = 2.42; $made.steps[0].result.follow | Add-Member -NotePropertyName allowance -NotePropertyValue 0.05; return $made }
+Test-Strike 'a mount inside its allowance without a strike' (New-Allowed 2.41) 'Elk' 'just short of its reach'
+Test-Strike 'a mount a centimetre beyond its allowance' (New-Allowed 2.43) 'Elk'
 foreach ($case in @(@('legs astride a back that sways far aside', $false, 0.05, $false), @('both legs on one side of the back', $true, -0.2, $true), @('an older record, astride', $null, -0.2, $false), @('an older record, one side', $null, 0.05, $true))) {
     $seat = [pscustomobject]@{ leftFoot = [pscustomobject]@{ x = $case[2] }; rightFoot = [pscustomobject]@{ x = 0.3 }; leftKnee = [pscustomobject]@{ x = $case[2] }; rightKnee = [pscustomobject]@{ x = 0.3 } }
     if ($null -ne $case[1]) { $seat | Add-Member -NotePropertyName legsOnOneSide -NotePropertyValue $case[1] }
@@ -111,6 +115,10 @@ foreach ($case in @(@('a Dog that tripped', @(,@($bite, $true)), @(,@(1, 't-own'
 }
 $answer = Add-Reaction (New-Run $base @($bite) @(,@($bite, $false)) @()) 'riderMount'; @($answer.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq 290 })[0].hit = $true
 $answer.events = @($answer.events) + @([pscustomobject]@{ k = 'maneuver'; id = 390; step = 'hit-own'; by = 'riderMount'; to = 't-own'; type = 'Trip'; parent = 190 })
+# Nor does another ordinary bite of the same span, which the step never ordered.
+$second = New-Run $base @($bite) @(,@($bite, $true)) @(,@(1, 't-own')); @($second.events | Where-Object { $_.k -ceq 'attack' })[0].order = 7
+$said = $null; try { Assert-BarebackTripShown $second @('hit-own') 'Dog' } catch { $said = $_.Exception.Message }
+if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip of another order stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip of another order does not stand for the ordered bite'
 $said = $null; try { Assert-BarebackTripShown $answer @('hit-own') 'Dog' } catch { $said = $_.Exception.Message }
 if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip of a reaction stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip of a reaction does not stand for the ordered bite'
 # The Elk throws its head back while it waits: the antlers pass before the rider, never through them, and are measured in every frame.
@@ -119,5 +127,9 @@ foreach ($case in @(@('antlers a hand before the rider', 35, 0.23, $true, ''), @
     $watch = [pscustomobject]@{ frames = 35; headFrames = $case[1]; minimumHeadToTrunk = $case[2]; worstHead = 'charge@4410' }
     $said = $null; try { Assert-BarebackHeadClear $watch 'charged' $case[3] } catch { $said = $_.Exception.Message }
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS the head and the rider: $($case[0])"
+}
+foreach ($case in @(@('a posed head a hand away', 0.23, ''), @('a posed head in the rider', 0.05, 'are 0.05 m'), @('a pose without a readable mesh', $null, ''))) {
+    $said = $null; try { Assert-BarebackHeadPosed ([pscustomobject]@{ headToTrunk = $case[1] }) 'pose' } catch { $said = $_.Exception.Message }
+    if (($case[2] -and [string]$said -cnotlike "*$($case[2])*") -or (-not $case[2] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS one pose: $($case[0])"
 }
 Write-Output "Companion attack reader: $passed passed"
