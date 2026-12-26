@@ -132,7 +132,7 @@ function Labels { [pscustomobject]@{dog=[pscustomobject]@{id=$dogId;characterNam
 function Overtip([string]$Id){ [pscustomobject]@{id=$Id;controllerUnit=$Id;characterName=$shared;text=('<font="Saber_Dist32">'+$shared[0]+'</font>'+$shared.Substring(1))} }
 function Overtips { [pscustomobject]@{dog=(Overtip $dogId);mammoth=(Overtip $mammothId);writes=0;lastOutcome=$null} }
 $tack=[pscustomobject]@{dogBindings=1;mammothBindings=0;adopted=$true;rendererEnabled=$true;sameBones=$true;vertices=600;triangles=900;casts=410;misses=3;meshBuilds=1;attachments=1;backAtSeat=0.89;seatTop=0.913;cantleTop=0.95;pommelTop=0.94
-    maxRise=0.05;minClearance=-0.003;maxClearance=0.05;unsupported=0;dogStats=[pscustomobject]@{id=$dogId;size='Medium';armorClass=19;speed=40}}
+    maxRise=0.05;minClearance=-0.003;maxClearance=0.05;unsupported=0;horseSaddle=$true;drawnSaddle=[pscustomobject]@{length=0.403;seatHeight=0.025;askewDegrees=0.1;coat=0.002;blanket=-0.04;mountScale=1.0};dogStats=[pscustomobject]@{id=$dogId;size='Medium';armorClass=19;speed=40}}
 function PShots($Names){ @($Names|ForEach-Object{ [pscustomobject]@{name=$_;file=('movement-visuals/finalize5-'+$_+'.png');bytes=10;sha256=('0'*64)} }) }
 function FUnit([string]$Id,[int]$Damage=0,[bool]$Prone=$false){ [pscustomobject]@{id=$Id;name=$shared;damage=$Damage;life='Conscious';prone=$Prone} }
 function FPair([bool]$Mounted,[string]$Owner,$Generation,$RelGen){ [pscustomobject]@{mounted=$Mounted;ownerId=$Owner;generation=$Generation;state=$(if($Mounted){'Mounted'}else{'None'});relationshipGeneration=$RelGen} }

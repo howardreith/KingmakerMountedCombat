@@ -44,6 +44,7 @@ namespace UnityEngine
         public float yaw;
         public static Quaternion identity => new Quaternion();
         public static Quaternion Euler(Vector3 euler) => new Quaternion { yaw = euler.y };
+        public static Quaternion AngleAxis(float angle, Vector3 axis) => new Quaternion { yaw = angle * axis.y };
         public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion { yaw = a.yaw + b.yaw };
         public static float Angle(Quaternion a, Quaternion b) => Math.Abs(a.yaw - b.yaw);
     }
@@ -122,6 +123,7 @@ namespace UnityEngine
     public static class Time
     {
         public static float deltaTime = 1f / 60f;
+        public static float unscaledDeltaTime = 1f / 60f;
     }
 
     // The installed Unity enum the adapter compares (Kingmaker sets AlwaysAnimate for every unit view).
@@ -682,6 +684,11 @@ internal static class Program
         RiderPoseProfile = small ? MountedRiderPoseProfiles.BarebackPose("small-halfling-male-bear-v1") : MountedRiderPoseProfiles.MediumHumanoidOnBear,
         SmallRiderBody = small ? new KingmakerMountedCombat.Integration.DeclaredSmallRiderBody() : null
     };
+
+    private static PoseVector3 HarnessAhead(BarebackSeatProfile back)
+    {
+        PoseVector3 right, up, forward; BarebackSeatSolver.BackFrame(back.UpInAnchorBone, back.ForwardInAnchorBone, out right, out up, out forward); return forward;
+    }
 
     // A rider whose hip joints are on opposite sides of its pelvis, as a real rig's are (the bareback seat centres their midpoint).
     private const float BarebackThigh = 0.45f, BarebackShin = 0.40f, BarebackHipDrop = 0.10f;
@@ -1514,6 +1521,32 @@ internal static class Program
             }
             Console.WriteLine("  anchors=" + string.Join(" ", anchors) + " expected=" + expectedAnchor + " seats=" + string.Join(" ", seats));
             return ok && anchors.All(anchor => Near(anchor, expectedAnchor)) && seats.All(seat => Near(seat, seats[0]));
+        });
+
+        Check("saddled Bear: the hips stand at the saddle's own height on every size of animal, and without a saddle the rider sits bareback", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack; var ok = true; var worn = 0.9f; Transform asked = null;
+            KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = root => { asked = root; return worn; };
+            try
+            {
+                var bear = NewMount("bear-saddled", back.AnchorBoneName, mountRoot);
+                var rider = NewStraddlingRider("rider-bear-saddled", MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), 0.95f);
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, bear.Unit, Bear());
+                runtime.AttachPresentation(PairOf(rider, bear));
+                var place = bear.Root.position + ChestLocal + U(back.SeatTopInAnchorBone);
+                var hips = Frames(runtime, rider.Pelvis, Hold(0.95f, 2)) - new Vector3(0f, BarebackHipDrop, 0f);
+                // This harness turns no bone, so the back's upright is the bone's own axis: the saddle's lift follows it, the rider's own thickness does not.
+                ok &= Near(hips, place + U(back.UpInAnchorBone.Normalized) * (0.30f * worn) - U(HarnessAhead(back)) * (0.06f * worn) + new Vector3(0f, 0.30f * BarebackThigh, 0f)) && ReferenceEquals(asked, bear.Root) && runtime.PoseAdapter.SaddleSize == worn && runtime.PoseAdapter.IsHealthy;
+                // The saddle goes, as for a companion that shrank or an installation whose tack cannot be read: the older seat, at once and exactly.
+                worn = 0f;
+                hips = Frames(runtime, rider.Pelvis, Hold(0.95f, 1)) - new Vector3(0f, BarebackHipDrop, 0f);
+                ok &= Near(hips, place + new Vector3(0f, back.SeatPadFraction * BarebackThigh, 0f)) && runtime.PoseAdapter.SaddleSize == 0f && runtime.PoseAdapter.IsHealthy;
+                runtime.RestorePresentation(PairOf(rider, bear));
+                Engine.EndOfFrame();
+                return ok && Adapters(rider.Unit.View.gameObject) == 0 && Near(rider.Pelvis.localPosition, new Vector3(0f, 0.95f, 0f));
+            }
+            finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
         });
 
         Check("bareback Bear: a grown mount keeps the rider's own size, clearance and height, and a Small rig gets its merge repair", () =>

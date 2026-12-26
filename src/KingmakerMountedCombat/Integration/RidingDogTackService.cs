@@ -99,13 +99,13 @@ namespace KingmakerMountedCombat.Integration
 
         // The dog's main body: the readable skinned renderer with the most vertices, from the finest LOD when there is a group.
         // Only the view's own parts: a mounted rider's whole view hangs under the mount's and must never be fitted.
-        private static SkinnedMeshRenderer BodyRenderer(UnitEntityView view)
+        internal static SkinnedMeshRenderer BodyRenderer(UnitEntityView view)
         {
             IEnumerable<SkinnedMeshRenderer> candidates = view.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(item => OwnedBy(item, view));
             var group = view.GetComponentsInChildren<LODGroup>(true).FirstOrDefault(item => OwnedBy(item, view));
             var lods = group == null ? null : group.GetLODs();
             if (lods != null && lods.Length > 0) candidates = lods[0].renderers.OfType<SkinnedMeshRenderer>().Where(item => OwnedBy(item, view));
-            return candidates.Where(item => item != null && item.GetComponent<RidingDogTackBinding>() == null && item.sharedMesh != null &&
+            return candidates.Where(item => item != null && item.GetComponent<RidingDogTackBinding>() == null && item.GetComponent<MountSaddleBinding>() == null && item.sharedMesh != null &&
                     item.sharedMesh.isReadable && item.bones != null && item.bones.Length > 0)
                 .OrderByDescending(item => item.sharedMesh.vertexCount).FirstOrDefault();
         }
@@ -192,7 +192,7 @@ namespace KingmakerMountedCombat.Integration
 
         }
 
-        private static Mesh ToMesh(TackMeshData fit, Matrix4x4[] skin, Matrix4x4[] bindposes)
+        internal static Mesh ToMesh(TackMeshData fit, Matrix4x4[] skin, Matrix4x4[] bindposes)
         {
             var count = fit.VertexCount;
             var vertices = new Vector3[count];
@@ -220,7 +220,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Linear blend skinning's own matrix for one vertex.
-        private static Matrix4x4 Blend(Matrix4x4[] skin, int b0, float w0, int b1, float w1, int b2, float w2, int b3, float w3)
+        internal static Matrix4x4 Blend(Matrix4x4[] skin, int b0, float w0, int b1, float w1, int b2, float w2, int b3, float w3)
         {
             var result = new Matrix4x4();
             for (var e = 0; e < 16; e++)
@@ -312,6 +312,18 @@ namespace KingmakerMountedCombat.Integration
         internal void Bind(string unitId, UnitEntityView view, SkinnedMeshRenderer source, SkinnedMeshRenderer renderer, SharedTack tack)
         {
             UnitId = unitId; View = view; Source = source; Renderer = renderer; Tack = tack;
+        }
+
+        // The saddle cut from the Horse's tack, in place of the pad this renderer started with (Integration/MountSaddleService).
+        internal bool WearsHorseSaddle { get; private set; }
+        // Its blanket's first vertex: the blanket reaches farther back than forward, which tells its front from its rear.
+        internal int SaddlePadStart { get; private set; }
+        internal void Wear(Mesh saddle, Material material, int padStart)
+        {
+            Renderer.sharedMesh = saddle; Renderer.sharedMaterial = material;
+            // The saddle was fitted to the bones the body has now.
+            Renderer.bones = Source.bones; Renderer.rootBone = Source.rootBone;
+            SaddlePadStart = padStart; WearsHorseSaddle = true;
         }
 
         internal bool AdoptedByView => View != null && View.Renderers != null && View.Renderers.Contains(Renderer);

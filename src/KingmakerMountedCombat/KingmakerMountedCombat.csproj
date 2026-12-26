@@ -668,6 +668,7 @@
     <Compile Include="Domain\PoseVector3.cs" />
     <Compile Include="Domain\CompanionNamePolicy.cs" />
     <Compile Include="Domain\RidingDogTackGeometry.cs" />
+    <Compile Include="Domain\SaddleFit.cs" />
     <Compile Include="Domain\RelationshipState.cs" />
     <Compile Include="Domain\ScopedPoseBaselineLease.cs" />
     <Compile Include="Domain\ScopedDiagnosticAiLease.cs" />
@@ -791,6 +792,7 @@
     <Compile Include="Integration\CompanionNameService.cs" />
     <Compile Include="Integration\CompanionRenameSheetControl.cs" />
     <Compile Include="Integration\RidingDogTackService.cs" />
+    <Compile Include="Integration\MountSaddleService.cs" />
     <Compile Include="Integration\RidingDogTackTexture.cs" />
     <Compile Include="Integration\RiderMovementAgent.cs" />
     <Compile Include="Logging\IModLogger.cs" />

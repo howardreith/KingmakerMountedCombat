@@ -352,6 +352,122 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // The rider in that saddle. A saddle is made for its rider, so its size and height follow the rider's body and not the animal's: on a
+    // large animal it is simply a small saddle on a broad back. The thighs go forward over the flaps, the knees bend and the lower legs
+    // hang down beside the saddle, on the coat. All values are in the mount root's frame; rider lengths arrive divided by its scale.
+    public static class SaddleSeat
+    {
+        // Of the horse's saddle: what fits a Medium and a Small rider, in world units.
+        public const float MediumScale = 0.90f, SmallScale = 0.55f;
+        // How far the seat's dip stands above the back, and the hip joints above the dip and behind it, clear of the pommel.
+        public const float LiftPerScale = 0.30f, HipPadPerThigh = 0.30f, HipsBehindPerScale = 0.06f;
+        // The Riding Dog: its riders keep their own declared seat, close above the coat, so the saddle lies low. Its place is measured
+        // on the stored pose, its directions in the three idle clips, which agree.
+        public const string RidingDogAnchor = "UpperTorso";
+        public const float RidingDogScale = 0.50f, RidingDogLiftPerScale = 0.05f;
+        public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f),
+            RidingDogUp = new PoseVector3(-0.0855f, -0.9963f, 0f), RidingDogForward = new PoseVector3(-0.9963f, 0.0855f, 0f);
+        private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f, SoleFlat = 31f, WidestToes = 35f;
+        // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
+        // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
+        // its legs beside the back, the second lifts its knees until it stands on the coat with its shins at most so far out, and draws its feet back:
+        // under upright shins its toes lay 12 cm in the Bear's shoulders as they rose in a claw swing.
+        private const float LongLegReach = 0.595f, ShortLegReach = 0.625f, ShortShinOut = 8f, ShortShinBack = 32f;
+        private const int WidestShin = 75;
+
+        // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of
+        // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's back
+        // stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models), but its shoulders come up when it swings a claw.
+        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0.05f;
+
+        public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
+
+        public static PoseVector3 HipCentre(PoseVector3 backTop, PoseVector3 up, PoseVector3 forward, float saddleScale, float thighLength) =>
+            backTop + up * (LiftPerScale * saddleScale) - forward * (HipsBehindPerScale * saddleScale) + new PoseVector3(0f, HipPadPerThigh * thighLength, 0f);
+
+        // Knee and foot of one leg, on its own side of the back: 1 for the hip joint that lies to the right of the other, -1 for the left one. Told by the joint's
+        // place over the back instead, a back rolled by 40 degrees sent both legs of a Gnome to one side. The thigh lies forward over the flap and the shin swings outward only as
+        // far as the coat needs. A leg so short that its boot would end in the top of the back has its knee higher, at most level with the hip, and stands on the coat:
+        // swinging out instead would be the split legs again. How high the knees are depends on the rider's own lengths and saddle on a level back, never on the moment:
+        // with the hip's present height in it, a rolling back drove the two knees of a Gnome in opposite directions.
+        public static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
+            PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot)
+        {
+            if (back == null) throw new ArgumentNullException(nameof(back));
+            if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f || !(hipWidth >= 0f) || hipWidth > 10f || !(saddleScale > 0f) || saddleScale > 10f)
+                throw new ArgumentException("A saddle leg needs finite joints, a finite back frame and bounded lengths.");
+            if (side != 1f && side != -1f) throw new ArgumentException("A saddle leg needs a side.");
+            var offset = hip - backTop;
+            float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward);
+            var reach = (LiftPerScale * saddleScale + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
+            var onTop = Math.Max(0f, Math.Min(1f, (reach - LongLegReach) / (ShortLegReach - LongLegReach)));
+            float shinBack = ShinBack + (ShortShinBack - ShinBack) * onTop, down = ThighDown, rise = RiseAhead(back) * onTop;
+            float kx = 0f, ky = 0f, kz = 0f, fx = 0f, fy = 0f, fz = 0f;
+            Func<float, bool> place = angle =>
+            {
+                kx = x + side * thighLength * Sin(ThighOut) * Cos(down); ky = y - thighLength * Sin(down); kz = z + thighLength * Cos(ThighOut) * Cos(down);
+                fx = kx + side * shinLength * Sin(angle) * Cos(shinBack); fy = ky - shinLength * Cos(angle) * Cos(shinBack); fz = kz - shinLength * Sin(shinBack);
+                return Clear(back, fx, fy, side, ShinClearance * shinLength) && Clear(back, 0.5f * (kx + fx), 0.5f * (ky + fy), side, ShinClearance * shinLength) &&
+                    Clear(back, fx, fy - back.SoleDropFraction * hipWidth - rise * Math.Max(0f, fz + ToeAhead * shinLength), side, SoleClearance * shinLength);
+            };
+            if (onTop > 0f)
+            {
+                // The lowest thigh with which this rider's boot clears a level back.
+                float px = x, py = y, pz = z, level = 0f, steep = ThighDown;
+                x = side * 0.5f * hipWidth; y = LiftPerScale * saddleScale + HipPadPerThigh * thighLength; z = -HipsBehindPerScale * saddleScale;
+                if (!place(ShortShinOut)) for (var step = 0; step < 10; step++) { down = 0.5f * (level + steep); if (place(ShortShinOut)) level = down; else steep = down; }
+                else level = ThighDown;
+                x = px; y = py; z = pz; down = ThighDown + onTop * (level - ThighDown);
+            }
+            var least = 0;
+            while (!place(least) && least < WidestShin) least++;
+            if (least > 0 && least < WidestShin)
+            {
+                // Between the two whole degrees, so a breathing back moves the boot smoothly.
+                float low = least - 1, high = least;
+                for (var step = 0; step < 5; step++) { var middle = 0.5f * (low + high); if (place(middle)) high = middle; else low = middle; }
+                place(high);
+            }
+            knee = backTop + right * kx + up * ky + forward * kz;
+            foot = backTop + right * fx + up * fy + forward * fz;
+        }
+
+        // Where a boot points in the saddle: its own heading, never inward and at most so far outward, its sole along the back. The game's animations are made for
+        // a standing body: in a sword stroke the heel lifts, and the toes went 12 cm into the Bear. On every playable body of the game the line from the
+        // ankle to the toe joint drops by 30 to 32 degrees when the foot stands flat. All directions are in one frame; the result has length one.
+        // The way there has two turns, so that a flat sole stays flat: first the lifted heel comes down with the heading kept (toes to level), then the boot
+        // turns about the back's upright by so many degrees, toward the right (level to the result). One direct turn left a sole 11 degrees askew.
+        public static PoseVector3 ToesAlong(PoseVector3 toes, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side, out PoseVector3 level, out float turn)
+        {
+            if (!toes.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f) throw new ArgumentException("A boot needs a finite direction, a finite back frame and a side.");
+            float outward = PoseVector3.Dot(toes, right) * side, ahead = PoseVector3.Dot(toes, forward), flat = (float)Math.Sqrt(outward * outward + ahead * ahead), length = toes.Magnitude;
+            var heading = flat > 0.0001f * length ? (float)(Math.Atan2(outward, ahead) / Degrees) : 0f;
+            // Toes lifted past straight down point back under the foot, but the boot still faces ahead: read the other way it would be rolled over onto its instep.
+            if (flat < 0.5f * length && PoseVector3.Dot(toes, up) < 0f && Math.Abs(heading) > 90f) heading += heading > 0f ? -180f : 180f;
+            // From sideways to straight back the turn fades out again, and so it does when the toes point nearly straight down and have hardly a heading: no jump anywhere.
+            var turned = heading <= 0f ? 0f : heading <= 90f ? Math.Min(WidestToes, heading) : WidestToes * (180f - heading) / 90f;
+            turned *= Math.Min(1f, length > 0f ? flat / (0.25f * length) : 0f);
+            turn = (turned - heading) * side;
+            level = right * (side * Sin(heading) * Cos(SoleFlat)) + forward * (Cos(heading) * Cos(SoleFlat)) - up * Sin(SoleFlat);
+            return right * (side * Sin(turned) * Cos(SoleFlat)) + forward * (Cos(turned) * Cos(SoleFlat)) - up * Sin(SoleFlat);
+        }
+
+        // The saddle size the rider sits by. An animal that changes its size gets another saddle within half a second, in one frame and while it is still growing; the rider
+        // moves over to it at this pace, faster than any animal grows. At once, a human's feet went 34 cm in one frame and a Gnome's 18. A first saddle, and none, count at once.
+        public const float ChangePerSecond = 0.5f;
+        public static float Ease(float seated, float worn, float seconds)
+        {
+            if (!(seated > 0f) || !(worn > 0f)) return worn;
+            var most = ChangePerSecond * Math.Max(0f, seconds);
+            return Math.Abs(worn - seated) <= most ? worn : seated + Math.Sign(worn - seated) * most;
+        }
+
+        private static bool Clear(BarebackSeatProfile back, float x, float y, float side, float clearance) =>
+            y > 0f || x * side >= back.HalfWidthAt(-y) + clearance;
+        private static float Sin(float degrees) => (float)Math.Sin(degrees * Degrees);
+        private static float Cos(float degrees) => (float)Math.Cos(degrees * Degrees);
+    }
+
     public static class MountedRiderPoseProfiles
     {
         public static readonly PoseVector3 MediumHumanoidOnMammothMountRootPositionOffset =

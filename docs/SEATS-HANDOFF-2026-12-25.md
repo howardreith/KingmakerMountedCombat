@@ -27,6 +27,8 @@ Order: #135, #130, #137, #138. #137 already contains #135. Cavalier's alpha.5 ch
 
 The riders' split legs on the Bear and the Boar look too silly to release. Both animals get a saddle the rider sits in, and the Riding Dog's pad is replaced by it: branch
 `codex/mounted-combat-saddles`, on top of this stack. **#130 is not to be released without it.** So the Bear and Boar points of the playtest list below are out of date.
+It is done and published as https://github.com/howardreith/KingmakerMountedCombat/releases/tag/v0.2.29-mounts-alpha.2 (pre-release, 25 December), whose notes hold the present
+playtest list; `docs/MOUNT-SADDLES.md` holds its design, reviews and runs.
 
 ## Per pull request
 

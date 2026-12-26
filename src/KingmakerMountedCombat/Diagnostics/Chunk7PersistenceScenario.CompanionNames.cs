@@ -268,7 +268,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool TackAdopted(UnitEntityData unit)
         {
             var bindings = RidingDogTackService.Bindings(unit.View);
-            return bindings.Length == 1 && bindings[0].AdoptedByView && Settled(15);
+            return bindings.Length == 1 && bindings[0].AdoptedByView && bindings[0].WearsHorseSaddle && Settled(15);
         }
 
         private static JToken Finite(float? value) => value == null || float.IsNaN(value.Value) || float.IsInfinity(value.Value) ? JValue.CreateNull() : new JValue(value.Value);
@@ -292,6 +292,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["maxRise"] = fit?.MaxRiseAboveBack ?? 0f, ["minClearance"] = Finite(fit?.MinClearance), ["maxClearance"] = Finite(fit?.MaxClearance), ["unsupported"] = fit?.Unsupported ?? -1,
                 ["failure"] = binding?.Tack?.Failure, ["fitMilliseconds"] = binding?.Tack?.FitMilliseconds ?? 0.0,
                 ["attachments"] = RidingDogTackService.Current.Attachments, ["meshBuilds"] = RidingDogTackService.Current.MeshBuilds,
+                ["horseSaddle"] = binding?.WearsHorseSaddle ?? false, ["drawnVertices"] = binding?.Renderer?.sharedMesh?.vertexCount ?? 0,
+                // The figures above are the older pad's; this is what the dog is drawn with.
+                ["drawnSaddle"] = binding == null ? null : RuntimeAutomationHost.PlanDrawnDogSaddle(secondMount, null),
                 ["dogStats"] = Identity(secondMount)
             };
         }

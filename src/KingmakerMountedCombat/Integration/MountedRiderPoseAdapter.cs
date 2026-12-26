@@ -34,6 +34,11 @@ namespace KingmakerMountedCombat.Integration
         private BarebackSeatProfile shortLegSeat, seatedBack;
         private Transform shortLegSource;
         internal BarebackSeatProfile SeatedBack => seatedBack;
+        // Bear and Boar: the saddle this mount wears now, as its size in world units, or 0 for none (Integration/MountSaddleService). A rider on
+        // a mount without one, because the installation's own saddle could not be read, keeps the bareback seat.
+        internal static Func<Transform, float> SaddleWorn;
+        private float saddleSize;
+        internal float SaddleSize => saddleSize;
 
         public bool IsConfigured => configured;
 
@@ -601,18 +606,20 @@ namespace KingmakerMountedCombat.Integration
             if (!IsHealthy) { throw new InvalidOperationException("Owned bareback seat frame changed."); }
             var mountScale = MountScale();
             if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f || Math.Abs(LegLength() - barebackAnchorLeg) > 0.002f) PlaceBarebackAnchor(mountScale);
+            // By the clock the saddles are changed by, which runs on while the game is paused.
+            saddleSize = SaddleSeat.Ease(saddleSize, SaddleWorn == null ? 0f : SaddleWorn(saddleMountRoot), Time.unscaledDeltaTime);
             SeatHipsOn(bareback, saddleSource, mountScale);
             AnimatedSaddleSampleCount++;
         }
 
         private void SeatHipsOn(BarebackSeatProfile back, Transform source, float mountScale)
         {
-            var hipCentre = HipCentreOn(back, source, mountScale);
-            // The tilt of the back under the seat, for the legs alone (ApplyLeg). The hips stay upright over the seat's top.
+            // The tilt of the back under the seat, for the legs (ApplyLeg) and for a saddle, which is rigid on the back. The hips stay upright.
             BarebackSeatSolver.BackFrame(
                 ToPose(saddleMountRoot.InverseTransformDirection(source.TransformDirection(ToUnity(back.UpInAnchorBone)))),
                 ToPose(saddleMountRoot.InverseTransformDirection(source.TransformDirection(ToUnity(back.ForwardInAnchorBone)))),
                 out barebackRight, out barebackUp, out barebackForward);
+            var hipCentre = HipCentreOn(back, source, mountScale);
             pelvis.position += hipCentre - 0.5f * (leftLeg.Thigh.position + rightLeg.Thigh.position);
             LastAnimatedSeatPosition = pelvis.position;
         }
@@ -620,7 +627,9 @@ namespace KingmakerMountedCombat.Integration
         private Vector3 HipCentreOn(BarebackSeatProfile back, Transform source, float mountScale)
         {
             barebackTop = ToPose(saddleMountRoot.InverseTransformPoint(source.TransformPoint(ToUnity(back.SeatTopInAnchorBone))));
-            return saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.HipCentre(back, barebackTop, ThighLength() / mountScale)));
+            return saddleMountRoot.TransformPoint(ToUnity(back == bareback && saddleSize > 0f
+                ? SaddleSeat.HipCentre(barebackTop, barebackUp, barebackForward, saddleSize / mountScale, ThighLength() / mountScale)
+                : BarebackSeatSolver.HipCentre(back, barebackTop, ThighLength() / mountScale)));
         }
 
         private void ApplyLeg(LegBinding binding, MountedRiderLegPoseProfile legProfile)
@@ -636,7 +645,21 @@ namespace KingmakerMountedCombat.Integration
             var root = binding.Thigh.position;
             var requestedTarget = root + riderView.transform.TransformVector(ToUnity(legProfile.FootTargetFromThigh));
             var bendHint = root + riderView.transform.TransformVector(ToUnity(legProfile.KneeHintFromThigh));
-            if (seatedBack != null)
+            var side = 1f;
+            if (seatedBack != null && seatedBack == bareback && saddleSize > 0f)
+            {
+                var mountScale = MountScale();
+                // Left or right by the two hip joints, so a mirrored avatar needs no special case and a rolling back changes nothing.
+                var hip = ToPose(saddleMountRoot.InverseTransformPoint(root)); var other = ReferenceEquals(binding, leftLeg) ? rightLeg : leftLeg;
+                side = PoseVector3.Dot(hip - ToPose(saddleMountRoot.InverseTransformPoint(other.Thigh.position)), barebackRight) >= 0f ? 1f : -1f;
+                SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, hip, side, saddleSize / mountScale,
+                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
+                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
+                bendHint = saddleMountRoot.TransformPoint(ToUnity(knee));
+                // The boots lie along the back; level ones would dig their toes into a back that slopes up ahead of them.
+                evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
+            }
+            else if (seatedBack != null)
             {
                 // The leg is on whichever side of the back its hip joint really is, so a mirrored avatar needs no special
                 // case, and it lies on the back as the back is tilted now.
@@ -669,6 +692,13 @@ namespace KingmakerMountedCombat.Integration
             var desiredLowerDirection = desiredTarget - binding.LowerLeg.position;
             binding.LowerLeg.rotation = Quaternion.FromToRotation(currentLowerDirection, desiredLowerDirection) * binding.LowerLeg.rotation;
             binding.Foot.rotation = evaluatedFootRotation * Quaternion.Euler(ToUnity(legProfile.FootEulerOffset));
+            if (seatedBack != null && seatedBack == bareback && saddleSize > 0f && binding.Toe != null)
+            {
+                var toes = binding.Toe.position - binding.Foot.position;
+                SaddleSeat.ToesAlong(ToPose(saddleMountRoot.InverseTransformDirection(toes)), barebackRight, barebackUp, barebackForward, side, out var level, out var turn);
+                binding.Foot.rotation = Quaternion.AngleAxis(turn, saddleMountRoot.TransformDirection(ToUnity(barebackUp))) *
+                    Quaternion.FromToRotation(toes, saddleMountRoot.TransformDirection(ToUnity(level))) * binding.Foot.rotation;
+            }
 
             var footResidual = Vector3.Distance(binding.Foot.position, desiredTarget);
             var kneeResidual = Vector3.Distance(binding.LowerLeg.position, desiredJoint);
@@ -782,7 +812,9 @@ namespace KingmakerMountedCombat.Integration
             var thigh = FindUniqueTransform(searchRoot, leg.ThighBoneName);
             var lowerLeg = FindUniqueTransform(searchRoot, leg.LowerLegBoneName);
             var foot = FindUniqueTransform(searchRoot, leg.FootBoneName);
-            var binding = new LegBinding(thigh, lowerLeg, foot);
+            var toeName = leg.FootBoneName.Replace("foot", "toe");
+            var toe = foot == null || toeName == leg.FootBoneName ? null : FindUniqueTransform(foot, toeName);
+            var binding = new LegBinding(thigh, lowerLeg, foot, toe);
             return binding.IsHierarchyValid(exactPelvis) ? binding : null;
         }
 
@@ -843,11 +875,12 @@ namespace KingmakerMountedCombat.Integration
 
         private sealed class LegBinding
         {
-            public LegBinding(Transform thigh, Transform lowerLeg, Transform foot)
+            public LegBinding(Transform thigh, Transform lowerLeg, Transform foot, Transform toe)
             {
                 Thigh = thigh;
                 LowerLeg = lowerLeg;
                 Foot = foot;
+                Toe = toe;
             }
 
             public Transform Thigh { get; }
@@ -855,6 +888,9 @@ namespace KingmakerMountedCombat.Integration
             public Transform LowerLeg { get; }
 
             public Transform Foot { get; }
+
+            // The toe joint, only read. A body without one keeps its foot as the animation turns it.
+            public Transform Toe { get; }
 
             public bool IsHierarchyValid(Transform exactPelvis)
             {

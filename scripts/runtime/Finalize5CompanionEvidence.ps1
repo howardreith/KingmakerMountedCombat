@@ -10,6 +10,7 @@ $script:KmcF5ProducerShots = @('f5-dog-unmounted-side','f5-dog-unmounted-other',
     'f5-dog-mounted-side','f5-dog-mounted-other','f5-dog-mounted-cast','f5-dog-mounted-bite','f5-dog-mounted-turn')
 $script:KmcF5ConsumerShots = @('f5-cold-sheet-dog','f5-cold-sheet-mammoth')
 
+. (Join-Path $PSScriptRoot 'DogSaddle.ps1')
 function Assert-KmcFinalize5Shot($Shots,[string]$Name,[string]$Root){
     $found=@($Shots|Where-Object{[string]$_.name-ceq$Name})
     if($found.Count-ne1){throw ('F5 view missing or duplicated: '+$Name)}
@@ -43,6 +44,9 @@ function Assert-KmcFinalize5Tack($Tack,[string]$Label){
     if([double]$Tack.minClearance-le-0.005-or[double]$Tack.maxClearance-ge0.08-or[int]$Tack.unsupported-ne0){
         throw ('The tack leaves or enters the body (clearance '+([double]$Tack.minClearance).ToString('F3')+' .. '+([double]$Tack.maxClearance).ToString('F3')+' m, '+[int]$Tack.unsupported+' unsupported): '+$Label)
     }
+    # Those figures are the older pad's, with which the renderer starts. It must show the Horse's saddle by now (since 25 December 2026), measured as drawn.
+    if($null-eq$Tack.PSObject.Properties['horseSaddle']-or$Tack.horseSaddle-ne$true-or$null-eq$Tack.PSObject.Properties['drawnSaddle']){throw ('The dog wears its older pad: '+$Label)}
+    Assert-DogSaddle $Tack.drawnSaddle $Label
 }
 
 # The same dog keeps its statistics across tack, mount, motion and reload.
