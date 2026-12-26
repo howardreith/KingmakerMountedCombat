@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "bearboar-dog-late",
+  "purpose": "A Medium dwarf orders the Mount control on the larger Dog from six metres away, and the Dog loses its growth while its rider is still on the way: nobody is mounted, the refusal is the size, and the same order works once the growth is back.",
+  "cases": [
+    "the order is given while it is legal",
+    "nobody is mounted once the size is gone",
+    "the same companion is mounted once it is larger again"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f894e003d31461f48a02f5caec4e3359"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "apart", "do": "place", "unit": "riderMount", "of": "rider", "min": 6, "max": 7},
+    {"id": "ready", "do": "observe", "units": ["rider"], "seat": "dog-late-ready-quick"},
+    {"id": "late", "do": "mount", "actor": "rider", "loses": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "lost", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "late-seen", "do": "observe", "units": ["rider"], "seat": "dog-late-seen-quick"},
+    {"id": "regrow", "do": "inject", "unit": "riderMount", "fact": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "regrown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "again", "do": "observe", "units": ["rider"], "seat": "dog-late-again-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f894e003d31461f48a02f5caec4e3359"}
+  ]
+}

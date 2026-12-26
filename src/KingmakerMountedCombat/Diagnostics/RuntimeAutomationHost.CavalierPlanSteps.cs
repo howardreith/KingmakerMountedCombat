@@ -45,7 +45,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
-            { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" },
@@ -82,7 +82,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "inject": return PlanInject(step, unit, result);
                 case "spawn": return PlanSpawn(game, step, actor, result);
                 case "remove": return PlanWithdraw(game, unit, result);
-                case "mount": return PlanMount(actor, result);
+                case "mount": return step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
@@ -614,6 +614,31 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 30, "the mounted pair");
             var owner = relationship.World.Registry.FindActive(rider);
             result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
+        }
+
+        // An ordinary mount order that is legal when given and no longer when it would begin: while the rider is still on the way, the companion loses
+        // the declared growth. What the game and the mod then do is recorded; a mounted pair fails the step.
+        private IEnumerator PlanLateMount(UnitEntityData rider, BlueprintUnitFact growth, JObject result)
+        {
+            var mount = rider.Descriptor.Pet;
+            yield return PlanReady(rider, false);
+            if (!mount.Descriptor.HasFact(growth)) throw new InvalidOperationException("The companion does not have " + growth.name);
+            var earlier = nativeControls.LastDispatchRefusal; var before = ChallengeControlCounters();
+            if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
+            yield return PlanFrames(6);
+            var order = rider.Commands.Raw.FirstOrDefault(command => command != null && !command.IsFinished);
+            result["pending"] = new JObject { ["type"] = order?.GetType().Name, ["acted"] = order?.IsActed, ["apart"] = Math.Round((rider.Position - mount.Position).magnitude, 3), ["size"] = mount.Descriptor.State.Size.ToString(), ["mounted"] = PlanMounted(rider) };
+            if (order == null || order.IsActed || PlanMounted(rider)) throw new InvalidOperationException("The mount order was over before the size could change");
+            mount.Descriptor.RemoveFact(growth);
+            result["size"] = mount.Descriptor.State.Size.ToString();
+            yield return PlanWait(() => rider.Commands.Empty && mount.Commands.Empty && PlanControlsSettled(), 30, "the end of the late mount order");
+            yield return PlanFrames(10);
+            var refusal = nativeControls.LastDispatchRefusal; var after = ChallengeControlCounters();
+            result["orderResult"] = order.Result.ToString(); result["orderActed"] = order.IsActed;
+            result["refusal"] = ReferenceEquals(refusal, earlier) ? null : refusal.Reason;
+            result["counted"] = new JObject(after.Properties().Select(value => new JProperty(value.Name, (long)value.Value - (long)before[value.Name])));
+            result["mounted"] = PlanMounted(rider) || relationship.World.Registry.FindActive(rider) != null;
+            if ((bool)result["mounted"]) throw new InvalidOperationException("The order mounted a companion of the wrong size");
         }
 
         private IEnumerator PlanDismount(UnitEntityData rider, JObject result)
