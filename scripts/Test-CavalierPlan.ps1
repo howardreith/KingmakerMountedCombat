@@ -91,7 +91,7 @@ foreach ($row in $manifest.plans) {
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
-        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','turnwalk-horse' } { @(); break }   # only with the machine's own mods (cav07)
+        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse' } { @(); break }   # only with the machine's own mods (cav07)
         { $_ -cmatch '^(bearboar|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs)$' } { '01','02','03','04' }
         default { '01','02' }
     }
@@ -123,7 +123,8 @@ foreach ($id in @($manifest.runs.Keys)) {
 Check ($apart.Count -eq 0 -and $minimal -gt 136) ("the launcher and the product bind each of the $($manifest.runs.Count) declared runs to the same foundation, $minimal of them to the minimal one" + $(if ($apart.Count) { ': not ' + (@($apart | Select-Object -Unique -First 4) -join ', ') }))
 Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-01' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-unlisted-l1-01') -ceq '') 'an unlisted run has no plan and no scenario'
 
-Check ($null -eq (Reason { & (Join-Path $PSScriptRoot 'Test-PlanStepUnits.ps1') })) 'every step of every plan says whom it is about, a seat''s picture label included'
+# In its own process: beside the product loaded here, it cannot compile the one file it tests.
+Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-PlanStepUnits.ps1'); if ($LASTEXITCODE -ne 0) { throw 'failed' } })) 'every step of every plan says whom it is about, a seat''s picture label included'
 # The engine and this validator share one vocabulary.
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)

@@ -311,7 +311,10 @@ public static partial class CavalierChargeProbe
                 object scope = Activator.CreateInstance(effects, F, null, new object[] { command, rider, mount, victim, 7L, chargeFeature, (Func<bool>)(() => true), (Func<Action, bool>)(push => { if (!beside) return false; heldPush = push; return true; }) }, null);
                 var root = Blank<Buff>(); Set(root, "Blueprint", Called<BlueprintBuff>("ChargeBuff", "f36da144a379d534cad8e21667079066")); Set(root, "Owner", rider.Descriptor); Set(root, "Active", true); MountedChargePlay.Carry(kmc, root, mount); effect = root; effects.GetMethod("Capture", F).Invoke(scope, new object[] { root }); Set(command, "Strike", scope);
                 var spell = Blank<AbilityData>(); Set(spell, "Blueprint", Called<BlueprintAbility>("KMC_MountedChargeAbility", "d79eaec224a7a832e738eb81baef9d49")); Set(spell, "Caster", rider.Descriptor);
-                var shell = Blank<UnitUseAbility>(); Set(shell, "Executor", rider); Set(shell, "Target", wrapper); Set(shell, "Spell", spell); Act(shell); result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true;
+                var shell = Blank<UnitUseAbility>(); Set(shell, "Executor", rider); Set(shell, "Target", wrapper); Set(shell, "Spell", spell); Act(shell);
+                // The ability is what a charge costs: native charges it in the same frame, before anything else happens.
+                rider.CombatState.Cooldown.StandardAction = planFault == "charge-free" ? 0f : 6f; traceType.GetMethod("Flush", F).Invoke(trace, null);
+                result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true;
             }
             // A preference that is no longer what the player set when the strike lands.
             var toggles = ((FactCollection)rider.Descriptor.ActivatableAbilities).RawFacts.Cast<ActivatableAbility>().Where(a => a.IsOn).ToArray(); bool control = new[] { "t-tripimmune", "t-tripmiss", "t-rushimmune", "t-rushmiss", "t-tripfails" }.Contains(target) && (target != "t-tripfails" || !charge);
