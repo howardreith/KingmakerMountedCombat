@@ -88,6 +88,7 @@ foreach ($row in $manifest.plans) {
         'lion-liege' { '01','02','03','04' }
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }
+        'mounted-archery' { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"

@@ -15,7 +15,7 @@ function Check([bool]$Condition, [string]$Name) { if ($Condition) { $script:pass
 function Reason([scriptblock]$Body) { try { $null = & $Body 6>$null; return '' } catch { return $_.Exception.Message } }
 foreach ($file in 'RuntimeHarness.Common.ps1','RuntimeArtifactManifestEvidence.ps1','CavalierCombatFixture.ps1','CavalierDisplay.ps1','CavalierColdSource.ps1') { . (Join-Path $PSScriptRoot "runtime/$file") }
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierOrderGround.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierOwnWorld.cs, CavalierOwnProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierOrderGround.cs, CavalierArcheryWorld.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierOwnWorld.cs, CavalierOwnProbe.cs
 $writer = 'cav08-plan-own-save-01'
 
 # ---- 1. the compiled guard
