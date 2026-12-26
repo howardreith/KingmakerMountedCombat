@@ -95,7 +95,9 @@ installation. Next: the owner plays section 6 of the handoff on a copy of the sa
 # Release 0.2.30 · 25 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.2.30.md) cover riding the Bear and the Boar (#130), saddles (#144), the seats of dwarves (#137) and left-handed riders
-(#138), and the Steam log check of the test tools (#135). Tag `v0.2.30` identifies the release source. [Checks and hashes](docs/evidence/release-0.2.30/INDEX.md).
+(#138), and the Steam log check of the test tools (#135). Tag `v0.2.30` identifies
+`a1fa0c25`. [Checks and hashes](docs/evidence/release-0.2.30/INDEX.md) record Candidate 42/42, the plan suite 1175/1175, the identical packaged DLL, validation 12/12 and the startup
+dry run at its second attempt. This exact file was not started in the game; the same mod code was, on OLD LAPTOP, and the owner accepted the look in alpha 2.
 
 # Release 0.2.29 · 25 December 2026
 
