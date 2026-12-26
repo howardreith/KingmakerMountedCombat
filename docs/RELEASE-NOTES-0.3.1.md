@@ -25,4 +25,4 @@ The [known issues of 0.3.0](RELEASE-NOTES-0.3.0.md#known-issues) still apply, ex
 2. With Unity Mod Manager 0.31.1 or later installed, extract the `KingmakerMountedCombat` folder from `KingmakerMountedCombat-0.3.1-release-diagnostic.zip` into the game's `Mods` folder, replacing the previous copy.
 3. Start the game and confirm that Unity Mod Manager shows version 0.3.1.
 
-The mounted save format remains at schema 4. To roll back, close the game, restore 0.3.0 and load your save from before the upgrade. **A campaign with a Cavalier cannot go back further than 0.3.0.** See [current support](CURRENT-SUPPORT.md) and [known issues](CURRENT-KNOWN-ISSUES.md).
+The mounted save format remains at schema 4. To roll back, close the game, restore 0.3.0 and load your save from before the upgrade. **A campaign with a Cavalier, or where a character has chosen Cavalier as the favored class, cannot go back further than 0.3.0.** See [current support](CURRENT-SUPPORT.md) and [known issues](CURRENT-KNOWN-ISSUES.md).
