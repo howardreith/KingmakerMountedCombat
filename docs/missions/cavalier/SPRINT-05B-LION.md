@@ -170,7 +170,7 @@ needs both on one creature. The rule is made before the payment, and a fault giv
 **All three patches or none, also later.** The ordinary attack, the attack of opportunity and the Rend are one group. When a mod that comes after
 the start takes away one hook, `Redirect` asks the patch policy first and leaves every attack alone: the ally keeps it with his +2, and the Lion
 pays and owes nothing. Without that mod it works again. Until 26 December 2026 the other kind of attack was still redirected and paid for; the
-probe's `LateConflict` fails on the build before (`193a12d5`) in both directions and passes on the repair.
+probe's `LateConflict` fails on the build before (`193a12d5`) in both directions and passes on the repair. Not covered: a mod that removes this mod's own patch by name.
 
 **Offline evidence** (`scripts/cavalier/CavalierLiegeProbe.cs`, on both native methods as rewritten): each kind of attack; every refusal at no
 cost; two Lions; riding; reach; both clocks; both claws of a creature that rends; a fault. The native plan `lion-liege` is also played offline

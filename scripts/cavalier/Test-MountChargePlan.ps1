@@ -76,7 +76,9 @@ foreach ($case in @(
     @('without its one +2','a charged attack whose roll is no charge and lacks the +2',{ param($a, $r) $r.charge = $false; $r.sources = @() }),
     @('without its one +2','a roll that is no charge but holds the +2',{ param($a, $r) $r.charge = $false }),
     @('without its one +2','a charged roll without the +2',{ param($a, $r) $r.sources = @() }), @('without its one +2','the +2 twice',{ param($a, $r) $r.sources = @((Term 2), (Term 2)) }),
-    @('belongs to another attack','a roll of another step',{ param($a, $r) $r.step = 'charge-first' }), @('belongs to another attack','a roll of another attacker',{ param($a, $r) $r.by = 'rider' }),
+    @('without its one +2','a +2 that is no number',{ param($a, $r) $r.sources[0].v = $true }), @('belongs to another attack','an attack id that is no number',{ param($a, $r) $r.attack = $true }),
+    @('belongs to another attack','a parent that is no number',{ param($a, $r) $r.parent = $true }), @('belongs to another attack','an attacker that is no name',{ param($a, $r) $r.by = $true }),
+    @('belongs to another attack','a target that is no name',{ param($a, $r) $r.to = $true }), @('belongs to another attack','a roll of another step',{ param($a, $r) $r.step = 'charge-first' }), @('belongs to another attack','a roll of another attacker',{ param($a, $r) $r.by = 'rider' }),
     @('belongs to another attack','a roll at another target',{ param($a, $r) $r.to = 't-first' }), @('belongs to another attack','a roll that names another attack',{ param($a, $r) $r.attack = $a.id + 1000 }),
     @('belongs to another attack','a roll inside another rule',{ param($a, $r) $r.parent = $a.id + 1000 }))) { Refused (Follow $case[2]) $case[0] "the mount's strike with natural dice, $($case[1])" }
 # The recorded runs before that decision hold a mount that strikes an ordinary blow: their own writers are read so, and no other.

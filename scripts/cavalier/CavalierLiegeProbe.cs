@@ -86,7 +86,12 @@ public static partial class CavalierPawProbe
     public static int RunLiege(Assembly product)
     {
         instead = new Action[] { Redirected, Refusals, TwoLions, Riding, LateConflict, FaultsLeaveIt };
-        try { return Run(product); } finally { instead = null; }
+        try { return Run(product); }
+        finally
+        {
+            instead = null; string id = (string)K("Integration.MountedPatchController").GetField("HarmonyId", F).GetRawConstantValue();
+            KingmakerHarmony.Create(id).UnpatchAll(id); K("Integration.CavalierPatchPolicy").GetMethod("Start", F).Invoke(null, new object[] { null, null });
+        }
     }
 
     static UnitEntityData lion, ally, foe;
