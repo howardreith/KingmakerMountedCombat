@@ -204,7 +204,7 @@ Its reader judges the roll's own entries (`sources`), never the product's log li
 
 The game's mod log of the run (`UnityModManager/Log.txt`) is not part of a run's evidence, and the next launch overwrites it, so keep a copy. When no roll holds the penalty, only that log can show that the rule was on, and without it the reader says `UNQUALIFIED`. The log also gives the travel that the product itself counted. `scripts/runtime/Read-CavalierPlanRun.ps1 -RunFolder <run> -SessionLog <copy>` reads a recorded run of any plan again without a game.
 
-`scripts/Test-MountedArcheryPlan.ps1` plays it offline with the product's own service, with one attack bonus calculation for each roll and with a second, earlier one. Native run 01 (25 December 2026, DATA, the code of 0.2.29): gameplay PASS, reader FAIL. The log claims -4 for both shots after the long rides, and neither roll holds it; the shots on foot and after one move are right. The product is corrected since, and the offline world with the earlier calculation is accepted; the corrected product has not run natively yet.
+`scripts/Test-MountedArcheryPlan.ps1` plays it offline with the product's own service, with one attack bonus calculation for each roll and with a second, earlier one. Native run 01 (25 December 2026, DATA, the code of 0.2.29): gameplay PASS, reader FAIL. The log claims -4 for both shots after the long rides, and neither roll holds it; the shots on foot and after one move are right. Native run 02 (the same day, DATA, the corrected product, commit 15497af3): gameplay PASS, reader PASS. Both rolls after the long rides hold -4 once, and the attack bonus is -1 instead of 3.
 
 ## Places
 
