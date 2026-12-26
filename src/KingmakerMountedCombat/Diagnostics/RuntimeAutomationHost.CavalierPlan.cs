@@ -436,11 +436,16 @@ namespace KingmakerMountedCombat.Diagnostics
             var last = (plan["steps"] as JArray)?.LastOrDefault();
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
             // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
-            try { if (planTextures != null) PlanTexturesBack(); if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
+            // Each of the three is put back whatever became of the ones before it.
+            try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally
             {
-                planTrace.Dispose();
-                plan["diceReleased"] = planTrace.DiceReleased;
+                try { if (planTextures != null) PlanTexturesBack(); }
+                finally
+                {
+                    planTrace.Dispose();
+                    plan["diceReleased"] = planTrace.DiceReleased;
+                }
             }
         }
 

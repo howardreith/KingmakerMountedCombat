@@ -885,6 +885,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var actors = also == null ? new[] { actor } : new[] { actor, also };
                 foreach (var one in actors) yield return PlanReady(one, full);
+                // An animal's own weapons at this very order: a mod may give or take one between two steps.
+                if (actor.Descriptor.IsPet) result["weapons"] = PlanNaturalWeapons(actor);
                 var commands = actors.Select(_ => new UnitAttack(target) { CreatedByPlayer = true, IsSingleAttack = !full }).ToArray();
                 result["command"] = CavalierPlanTrace.Id(commands[0]);
                 for (var i = 0; i < actors.Length; i++) actors[i].Commands.Run(commands[i]);

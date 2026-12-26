@@ -15,17 +15,30 @@ function Assert-TurnWalk([string]$Step, [double]$Least) {
     # The way is the mount's own move action: standard, move, swift.
     if ([double]$way.riderMount.to.actions[1] -le [double]$way.riderMount.from.actions[1]) { throw "$Step cost the mount no move action: $($way.riderMount.from.actions -join '/') to $($way.riderMount.to.actions -join '/')." }
     if ([double]$way.riderMount.to.actions[0] -gt [double]$way.riderMount.from.actions[0] -or [double]$way.rider.to.actions[0] -gt [double]$way.rider.from.actions[0]) { throw "$Step cost a standard action." }
-    if (@($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'turn' -and [string]$_.phase -ceq 'start' }).Count) { throw "$Step ran into another turn." }
+    # One ground order, carried out by the mount's own native move, along a path that was measured, in one turn of the pair.
+    $moves = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.type -ceq 'UnitMoveTo' })
+    if (@($moves | Where-Object { [string]$_.unit -ceq 'riderMount' -and [string]$_.phase -ceq 'end' -and [string]$_.result -ceq 'Success' }).Count -ne 1 -or @($moves | Where-Object { [string]$_.unit -cne 'riderMount' }).Count) { throw "$Step shows no single completed move of the mount: $(@($moves | ForEach-Object { "$($_.unit) $($_.phase) $($_.result)" }) -join ', ')." }
+    $parts = @($row.result.walks); $length = 0.0; foreach ($order in $parts) { foreach ($part in @($order)) { $length += [double]@($part)[0] } }
+    if ($parts.Count -ne 1 -or $length -lt $Least -or $length -gt 3 * $way.riderMount.ridden) { throw "$Step measured a path of $([Math]::Round($length, 2)) m in $($parts.Count) order(s)." }
+    return Get-TurnOf $Step
 }
+# The turn a step took place in, from every event of it: one, and the pair's own.
+function Get-TurnOf([string]$Step) {
+    $turns = @($Run.events | Where-Object { [string]$_.step -ceq $Step } | ForEach-Object { $t = Get-KmcPlanField $_ 'turn'; if ($null -eq $t) { 'none' } else { @($t) -join '/' } } | Select-Object -Unique)
+    if ($turns.Count -ne 1 -or $turns[0] -cnotmatch '^\d+/(rider|riderMount)/') { throw "$Step did not take place in one turn of the pair: $($turns -join ', ')." }
+    return $turns[0]
+}
+$rides = @{}
 Case 'a ride on a fresh turn' {
     $seen = @((Get-KmcPlanRow $Run 'seen').result.seat)
     if ($seen.Count -ne 1 -or $seen[0].mounted -ne $true -or $seen[0].companion.species -cne $Species -or $seen[0].companion.blueprint -cne $PetUnit -or $seen[0].companion.pairProfile -cne $Profile) { throw "The plan did not seat its rider on the $Species." }
-    Assert-TurnWalk 'walk-1' 3
+    $rides.first = Assert-TurnWalk 'walk-1' 3
 }
-Case 'a ride on the next turn' { Assert-TurnWalk 'walk-2' 3 }
+Case 'a ride on the next turn' { if ((Assert-TurnWalk 'walk-2' 3) -ceq $rides.first) { throw 'Both rides were in one turn.' } }
 Case 'a ride after rider and mount have attacked' {
     $span = @('hit-3','own-3','stop-3')
     foreach ($by in 'rider','riderMount') { if (@($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and $span -ccontains [string]$_.step -and [string]$_.by -ceq $by -and [string]$_.to -ceq 't-pair' -and -not $_.opportunity }).Count -lt 1) { throw "The $by made no attack before the ride." } }
-    Assert-TurnWalk 'walk-3' 3
+    # The attacks and the ride after them belong to one turn.
+    $ride = Assert-TurnWalk 'walk-3' 3; foreach ($step in 'hit-3','own-3') { if (@($Run.events | Where-Object { [string]$_.step -ceq $step }).Count -and (Get-TurnOf $step) -cne $ride) { throw "$step was in another turn than the ride." } }
 }
 if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true -or $Run.finish.mounted -ne 0) { throw 'The pair did not dismount at the end.' }

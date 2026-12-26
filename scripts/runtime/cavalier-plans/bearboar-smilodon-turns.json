@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "bearboar-smilodon-turns",
-  "purpose": "Turn-based combat with the stock Smilodon: its own full attack on foot on its own turn, then the same Smilodon carrying an armoured dwarf: the rider's attack on its turn, and on the next turn a kept order in which the carried Smilodon makes its own attack.",
+  "purpose": "Turn-based combat with the stock Smilodon: its own attack on foot on its own turn, then the same Smilodon carrying an armoured dwarf: the rider's attack on its turn, and on the next turn a kept order in which the carried Smilodon makes its own attack.",
   "cases": [
     "the companion attacks on foot on its own turn",
     "the rider attacks from the saddle on its turn",
@@ -33,7 +33,7 @@
     {"id": "spawn-own", "do": "spawn", "target": "foe", "as": "t-own", "actor": "rider", "lane": 5},
     {"id": "turn-own", "do": "wait", "for": "turn", "unit": "riderMount", "within": 120},
     {"id": "near-own", "do": "place", "unit": "riderMount", "of": "t-own", "min": 1.6, "max": 2.2},
-    {"id": "hit-own", "do": "attack", "actor": "riderMount", "target": "t-own", "full": true},
+    {"id": "hit-own", "do": "attack", "actor": "riderMount", "target": "t-own"},
     {"id": "end-own", "do": "end", "actor": "riderMount"},
     {"id": "clear-own", "do": "remove", "unit": "t-own"},
     {"id": "mount", "do": "mount", "actor": "rider"},

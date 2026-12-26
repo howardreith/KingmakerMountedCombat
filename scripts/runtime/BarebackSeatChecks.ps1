@@ -172,6 +172,10 @@ function Assert-BarebackSameSeat {
     # The game pitches the animal's model to the ground it stands on, so the same seat is a different place over the
     # unit's root on a different slope. What must repeat is the rule position and where the hips sit over the back.
     param($First, $Second)
+    # A rider's seat is worked out from its legs at the animal's drawn size: after a growth it is another place in the animal's own frame, and each seat
+    # is then held to the fit itself (Assert-BarebackSeated), not to the other one.
+    if ([Math]::Abs([double]$Second.seat.mountWorldScale.y / [double]$First.seat.mountWorldScale.y - 1) -gt 0.005) {
+        if ([string]$First.companion.size -ceq [string]$Second.companion.size) { throw 'The animal is drawn at another scale without another size.' }; return }
     foreach ($axis in 'x','y','z') {
         if ([Math]::Abs([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis) -gt 0.005) { throw "The second rule position differs from the first by $([Math]::Round([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis, 4)) on $axis." }
         # A saddle is raised along the back, which the ground tilts, and the hips sit 0.06 of its size behind its dip; the rider's own clearance over it is upright. The first two are taken off.

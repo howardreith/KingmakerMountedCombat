@@ -345,6 +345,10 @@ namespace KingmakerMountedCombat.Diagnostics
             return seat;
         }
 
+        private static JArray PlanNaturalWeapons(UnitEntityData animal) =>
+            new JArray(new[] { animal.Body.PrimaryHand.MaybeWeapon, animal.Body.SecondaryHand.MaybeWeapon }.Concat(animal.Body.AdditionalLimbs.Select(limb => limb.MaybeWeapon))
+                .Where(weapon => weapon != null && weapon.Blueprint.Category != Kingmaker.Enums.WeaponCategory.UnarmedStrike).Select(weapon => (object)CavalierPlanTrace.Of(weapon.Blueprint)).ToArray());
+
         private JObject PlanSeatRow(UnitEntityData rider, bool wholeRig)
         {
             var row = new JObject { ["unit"] = PlanName(rider), ["riderSize"] = rider.Descriptor.State.Size.ToString(), ["riderOriginalSize"] = rider.Descriptor.OriginalSize.ToString() };
@@ -365,8 +369,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["species"] = SupportedMountedProfiles.Resolve(mount)?.DisplayName, ["pairProfile"] = profile?.Id,
                 ["pairRefusal"] = SupportedMountedProfiles.DescribeRefusal(rider, mount),
                 // The animal's own weapons as the game holds them now: what one full attack on foot has to swing, whatever a mod gave it.
-                ["naturalWeapons"] = new JArray(new[] { mount.Body.PrimaryHand.MaybeWeapon, mount.Body.SecondaryHand.MaybeWeapon }.Concat(mount.Body.AdditionalLimbs.Select(limb => limb.MaybeWeapon))
-                    .Where(weapon => weapon != null && weapon.Blueprint.Category != Kingmaker.Enums.WeaponCategory.UnarmedStrike).Select(weapon => (object)CavalierPlanTrace.Of(weapon.Blueprint)).ToArray()) };
+                ["naturalWeapons"] = PlanNaturalWeapons(mount) };
             if (MountSaddleService.WearsSaddles(mount))
             {
                 var saddle = MountSaddleService.On(mount.View);
@@ -374,7 +377,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["companion"]["saddle"] = new JObject { ["worn"] = saddle != null, ["size"] = saddle == null ? 0.0 : Math.Round(saddle.FitScale * mount.View.transform.lossyScale.y, 4), ["key"] = saddle?.Key,
                     ["settled"] = MountSaddleService.IsSettled(mount), ["brightness"] = Math.Round(MountSaddleService.Current?.Brightness ?? 0f, 1), ["drawn"] = PlanDrawnSaddle(mount, rider, saddle), ["vertices"] = saddle?.Renderer.sharedMesh?.vertexCount,
                     ["drawnWithAnimal"] = saddle != null && mount.View.Renderers != null && mount.View.Renderers.Contains(saddle.Renderer), ["enabled"] = saddle?.Renderer.enabled,
-                    ["material"] = saddle?.Renderer.sharedMaterial?.shader?.name, ["texture"] = saddle?.Renderer.sharedMaterial?.mainTexture?.width };
+                    ["material"] = saddle?.Renderer.sharedMaterial?.shader?.name, ["texture"] = saddle?.Renderer.sharedMaterial?.mainTexture?.width,
+                    ["made"] = saddle?.Renderer.GetInstanceID(), ["textureMade"] = saddle?.Renderer.sharedMaterial?.mainTexture?.GetInstanceID() };
             }
             if (RidingDogTackService.IsRidingDog(mount))
             {

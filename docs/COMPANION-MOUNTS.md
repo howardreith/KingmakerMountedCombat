@@ -80,11 +80,11 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | (none) | equal sizes refused, growth, mounting, seat, ride, fight, dismount | all seven |
 | `small`, `rigs`, `bodies` | Small riders through growth; the Small rigs beside those two (the Leopard has all twelve in `rigs`); Medium men and women, dwarf presets, both hands | all but Ekundayo's; Leopard has no `small`, its `bodies` need all mods |
 | `arms` | the animal's own attacks on foot against its real weapons, then ridden; one free trip for each bite that lands (Dog, Wolf, Leopard, Monitor Lizard) | all but Ekundayo's |
-| `charge`, `turns`, `falls`, `sizes` | mounted charge; turn-based full attack; wound and collapse; every size | all but Ekundayo's |
+| `charge`, `turns`, `falls`, `sizes` | mounted charge; turn-based attacks on foot and ridden; wound and collapse; every size | all but Ekundayo's |
 | `save` | mounted save, loaded in a fresh game, carried to another area | all seven; the Dog also with a timed growth |
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
 | `ranged` | bow and spell from the saddle | Wolf |
-| `strikes` | base game, turn-based: full attack beside the enemy, one attack after walking, one in its own charge, and no free full attack behind a Mounted Charge (no stock companion has Pounce) | Smilodon |
+| `strikes` | base game, real time, on foot: every weapon beside the enemy, one attack after walking, one in its own charge (no stock companion has Pounce) | Smilodon |
 | `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
 | `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
 
@@ -95,16 +95,31 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | Plan | Commit | Mods | Run | Result |
 |---|---|---|---|---|
 | `bearboar-dog` | `07054a43` | KMC alone | 51915161844 | passed: a dwarf on the Large Dog at rest, walking, running, turning and mounted again; refused at Medium. Deepest boot 4.4 cm, on the way out; hips 0.23 to 0.24 m over the coat |
+| `bearboar-smilodon` | `07054a43` | KMC alone | 51918631526 | passed: the same with a dwarf on the Large Smilodon. Hips 0.23 m over the coat, boots never in it |
+| `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. **Moved 15 cm forward since; that place is not run yet.** A Halfling, refused while both are Small |
 
 ## Checks of the readers
 
 An independent review of `3dc29886` found that the readers let several faults through. Since then:
 
 - the attack reader compares each full attack with the weapons the game says the animal bears, and each trip with the bite that caused it
-  (`scripts/Test-CompanionAttackReader.ps1`, 15 made-up attacks);
+  (`scripts/Test-CompanionAttackReader.ps1`, 19 made-up attacks);
 - a loaded pair must be the saved animal in every record, in the saved seat, also after a change of area;
 - beside a second pair, that pair's own seat is checked too;
 - schema 3 saves never name these animals, and a saved seat of another body is refused, never excused as an ended growth.
+
+A second review, of `17712583`, found ten more. The main ones:
+
+- the plan suite did not pass at that commit (the texture step), and the Smilodon's `strikes` plan could not end in turn-based combat;
+- **a single attack on foot in turn-based combat is not "after walking"**, as the reader said. The stored Bear and Boar runs did not walk at
+  all. The game makes a full attack in turn-based combat only in the attack mode the player's cursor chose, which no plan touches. The plans now
+  order one attack there and prove the full attack in real time;
+- a plain ride must be the mount's own completed move, on a measured path, in one turn of the pair (`scripts/Test-TurnWalkReader.ps1`);
+- weapons are read at the order itself; a trip needs the bite's own roll; two pairs are compared by their places in the world as well;
+- a saved Small seat belongs to one sex and build, not only to one race.
+
+Not covered here: the mount's own strike right after a Mounted Charge. The Cavalier branch has the means to declare it; a plan that meets one
+here fails instead of passing it.
 
 ## Open
 
