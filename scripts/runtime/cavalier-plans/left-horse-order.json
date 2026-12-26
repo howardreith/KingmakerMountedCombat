@@ -1,17 +1,33 @@
 {
   "schema": 1,
   "name": "left-horse-order",
-  "purpose": "The same human left- and right-handed on the Horse, the left hand first and then the other way round, with three strikes in each turn: both hands lie equally deep in the same frames, whichever comes first.",
-  "cases": ["human left-handed at rest", "human left-handed through a ride and an attack", "human right-handed at rest", "human right-handed through a ride and an attack", "human right-handed at rest, turn 2", "human right-handed through a ride and an attack, turn 2", "human left-handed at rest, turn 2", "human left-handed through a ride and an attack, turn 2"],
-  "actors": {"rider": {"level": 1, "order": "Sword", "mount": "Horse"}},
-  "targets": {"foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}},
+  "purpose": "Left-handed riders on the Horse, the left-handed human first and the same body right-handed after it, three mounted attacks each: which hand sat first must not decide.",
+  "cases": [
+    "human left-handed at rest",
+    "human left-handed through a ride and an attack",
+    "human right-handed at rest",
+    "human right-handed through a ride and an attack"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "body-human-left", "do": "inject", "unit": "rider", "body": "human:Male:left"},
     {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "lane", "do": "arena", "actor": "rider"},
     {"id": "on-human-left", "do": "mount", "actor": "rider"},
-    {"id": "settle-human-left", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "settle-human-left", "do": "wait", "for": "seconds", "count": 12},
     {"id": "seat-human-left", "do": "observe", "units": ["rider"], "seat": "horse-human-left-quick"},
     {"id": "rest-human-left", "do": "wait", "for": "seconds", "count": 16},
     {"id": "still-human-left", "do": "observe", "units": ["rider"], "seat": "horse-human-left-still-quick"},
@@ -30,7 +46,7 @@
     {"id": "off-human-left", "do": "dismount", "actor": "rider"},
     {"id": "body-human-right", "do": "inject", "unit": "rider", "body": "human:Male"},
     {"id": "on-human-right", "do": "mount", "actor": "rider"},
-    {"id": "settle-human-right", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "settle-human-right", "do": "wait", "for": "seconds", "count": 12},
     {"id": "seat-human-right", "do": "observe", "units": ["rider"], "seat": "horse-human-right-quick"},
     {"id": "rest-human-right", "do": "wait", "for": "seconds", "count": 16},
     {"id": "still-human-right", "do": "observe", "units": ["rider"], "seat": "horse-human-right-still-quick"},
@@ -46,43 +62,6 @@
     {"id": "after-human-right", "do": "wait", "for": "seconds", "count": 6},
     {"id": "fought-human-right", "do": "observe", "units": ["rider"], "seat": "horse-human-right-fought-quick"},
     {"id": "clear-human-right", "do": "remove", "unit": "t-human-right"},
-    {"id": "off-human-right", "do": "dismount", "actor": "rider"},
-    {"id": "on-human-right-2", "do": "mount", "actor": "rider"},
-    {"id": "settle-human-right-2", "do": "wait", "for": "seconds", "count": 8},
-    {"id": "seat-human-right-2", "do": "observe", "units": ["rider"], "seat": "horse-human-right-2-quick"},
-    {"id": "rest-human-right-2", "do": "wait", "for": "seconds", "count": 16},
-    {"id": "still-human-right-2", "do": "observe", "units": ["rider"], "seat": "horse-human-right-2-still-quick"},
-    {"id": "ride-human-right-2", "do": "move", "actor": "rider", "lane": 8},
-    {"id": "back-human-right-2", "do": "move", "actor": "rider", "lane": 1},
-    {"id": "rode-human-right-2", "do": "observe", "units": ["rider"], "seat": "horse-human-right-2-rode-quick"},
-    {"id": "spawn-human-right-2", "do": "spawn", "target": "foe", "as": "t-human-right-2", "actor": "rider", "lane": 7},
-    {"id": "hit-human-right-2", "do": "attack", "actor": "rider", "target": "t-human-right-2"},
-    {"id": "pause2-human-right-2", "do": "wait", "for": "seconds", "count": 3},
-    {"id": "hit2-human-right-2", "do": "attack", "actor": "rider", "target": "t-human-right-2"},
-    {"id": "pause3-human-right-2", "do": "wait", "for": "seconds", "count": 3},
-    {"id": "hit3-human-right-2", "do": "attack", "actor": "rider", "target": "t-human-right-2"},
-    {"id": "after-human-right-2", "do": "wait", "for": "seconds", "count": 6},
-    {"id": "fought-human-right-2", "do": "observe", "units": ["rider"], "seat": "horse-human-right-2-fought-quick"},
-    {"id": "clear-human-right-2", "do": "remove", "unit": "t-human-right-2"},
-    {"id": "off-human-right-2", "do": "dismount", "actor": "rider"},
-    {"id": "body-human-left-2", "do": "inject", "unit": "rider", "body": "human:Male:left"},
-    {"id": "on-human-left-2", "do": "mount", "actor": "rider"},
-    {"id": "settle-human-left-2", "do": "wait", "for": "seconds", "count": 8},
-    {"id": "seat-human-left-2", "do": "observe", "units": ["rider"], "seat": "horse-human-left-2-quick"},
-    {"id": "rest-human-left-2", "do": "wait", "for": "seconds", "count": 16},
-    {"id": "still-human-left-2", "do": "observe", "units": ["rider"], "seat": "horse-human-left-2-still-quick"},
-    {"id": "ride-human-left-2", "do": "move", "actor": "rider", "lane": 8},
-    {"id": "back-human-left-2", "do": "move", "actor": "rider", "lane": 1},
-    {"id": "rode-human-left-2", "do": "observe", "units": ["rider"], "seat": "horse-human-left-2-rode-quick"},
-    {"id": "spawn-human-left-2", "do": "spawn", "target": "foe", "as": "t-human-left-2", "actor": "rider", "lane": 7},
-    {"id": "hit-human-left-2", "do": "attack", "actor": "rider", "target": "t-human-left-2"},
-    {"id": "pause2-human-left-2", "do": "wait", "for": "seconds", "count": 3},
-    {"id": "hit2-human-left-2", "do": "attack", "actor": "rider", "target": "t-human-left-2"},
-    {"id": "pause3-human-left-2", "do": "wait", "for": "seconds", "count": 3},
-    {"id": "hit3-human-left-2", "do": "attack", "actor": "rider", "target": "t-human-left-2"},
-    {"id": "after-human-left-2", "do": "wait", "for": "seconds", "count": 6},
-    {"id": "fought-human-left-2", "do": "observe", "units": ["rider"], "seat": "horse-human-left-2-fought-quick"},
-    {"id": "clear-human-left-2", "do": "remove", "unit": "t-human-left-2"},
-    {"id": "off-human-left-2", "do": "dismount", "actor": "rider"}
+    {"id": "off-human-right", "do": "dismount", "actor": "rider"}
   ]
 }

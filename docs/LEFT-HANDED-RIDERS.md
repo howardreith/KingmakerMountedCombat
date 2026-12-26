@@ -141,6 +141,22 @@ The Bear's reload was sent once and never started (GitHub Actions was off at tha
 | 51819406399 `bearboar-bear-bodies`, 51820370249 `bearboar-boar` | OLD LAPTOP | `4214aa7b` | alone | **PASS**, both |
 | `cav08-plan-dwarf-horse-04` | DATA | `b0da3c37` | alone | **PASS**, 11 cases |
 
+## The comparison since 26 December
+
+The mixed results above compared the deepest moment of one watch with the deepest moment of another. The animal's idle and one strike are never the
+same twice, so either hand could "fail". Released 0.2.30 has the seat unchanged; only the measurement is new:
+
+- **Depth**: in every measured frame the rider's own legs and the same legs mirrored are held against the same drawn skin. Both riders' frames count
+  for both hands. Limits as before: 1 cm at rest, 2 cm in motion, and never deeper than the released seat ever was.
+- **Bones**: on every second frame the hips (from the place the seat hangs from), knees, feet and toes. Each pose of one rider must be the mirror image
+  of a pose its twin had in the same animation: 1 cm, toes 2 cm, hips 2 cm up and along the animal. A leg wrong on one hand alone shows here,
+  whatever its own mirror image does.
+- Every mounted attack must have been watched up to its roll.
+- Shorter plans, far from the game's 480 seconds: `left-horse` and `left-mammoth` (the human pair, the dwarf, the Halflings),
+  `left-horse-elf` and `left-mammoth-elf`, and `left-horse-order` and `left-mammoth-order` with the **left-handed human first**.
+
+`scripts/Test-LeftHandSeatReader.ps1` holds 134 made-up cases. Two independent reviews found the holes this closes. **No game run of this version yet.**
+
 ## Pictures
 
 In `C:\Dev\KingmakerMountedCombatLab\analysis-cache\dwarf-seat-20261225\pictures\`, beside the dwarf's `before-after.jpg`:

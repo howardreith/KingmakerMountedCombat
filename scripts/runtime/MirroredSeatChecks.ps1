@@ -6,7 +6,7 @@ $script:MirrorParts = 'pelvis','hips','leftKnee','rightKnee','leftFoot','rightFo
 # The point the seat hangs from. The Horse's idle moves its whole back by several centimetres, and the seat with it: there it is the live
 # Chest bone of the same frame. On the Mammoth a rider hangs from its own root.
 function Get-MirrorBase($Row, [string]$Species, [string]$Step) {
-    if ($Species -cne 'Horse') { return @([double]$Row.seat.riderRoot.x, [double]$Row.seat.riderRoot.y, [double]$Row.seat.riderRoot.z) }
+    if ($Species -cne 'Horse') { return @(foreach ($axis in 'x','y','z') { Get-MirrorNumber $Row.seat.riderRoot.$axis "$Step riderRoot $axis" }) }
     if ([string]$Row.presentation -cnotmatch 'chestMountLocal=\((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)') { throw "$Step names no Chest place." }
     return @([double]$Matches[1], [double]$Matches[2], [double]$Matches[3])
 }
@@ -14,7 +14,7 @@ function Get-MirrorPlaces($Row, [string]$Species, [string]$Step) {
     $base = Get-MirrorBase $Row $Species $Step; $places = @{}
     foreach ($part in $script:MirrorParts) {
         $at = $Row.seat.$part; if ($null -eq $at) { throw "$Step has no $part." }
-        $places[$part] = @(([double]$at.x - $base[0]), ([double]$at.y - $base[1]), ([double]$at.z - $base[2]))
+        $places[$part] = @(((Get-MirrorNumber $at.x "$Step $part x") - $base[0]), ((Get-MirrorNumber $at.y "$Step $part y") - $base[1]), ((Get-MirrorNumber $at.z "$Step $part z") - $base[2]))
     }
     # The Horse's seat settles once per mounting on the standing pose of that moment. For one and the same right-handed human it settled
     # between 0.014 and 0.025 m behind the Chest in fifteen stored mountings; sideways it never varied by more than 0.0003 m.
@@ -44,7 +44,7 @@ function Assert-Astride($Row, [string]$Species, [string]$Step) {
     $side = if (Get-MirrorHand $Row $Step) { 1 } else { -1 }
     if ($side * [double]$s.leftFoot.x -le 0) { throw "$Step has its legs crossed." }
     $beside = [double]$s.hips.x - (Get-MirrorBase $Row $Species $Step)[0]
-    if ([Math]::Abs($beside) -gt 0.06) { throw "$Step hips are $([Math]::Round($beside, 4)) beside the middle." }
+    if (Test-MirrorOver ([Math]::Abs($beside)) 0.06) { throw "$Step hips are $([Math]::Round($beside, 4)) beside the middle." }
 }
 # Strict values: PowerShell would turn '', $false and $null into 0, and the text 'false' into true.
 function Get-MirrorNumber($Value, [string]$What) {
@@ -54,7 +54,7 @@ function Get-MirrorNumber($Value, [string]$What) {
 }
 # The observer writes four decimals: a difference is compared at that precision, so that a value exactly on its limit is within it.
 function Test-MirrorOver([double]$Value, [double]$Limit) { return [Math]::Round($Value, 4) -gt $Limit }
-function Get-MirrorHand($Row, [string]$Step) { $mirror = Get-MirrorField $Row.rig 'mirror'; if ($mirror -isnot [bool]) { throw "$Step does not say which hand it is." }; return $mirror }
+function Get-MirrorHand($Row, [string]$Step) { $mirror = $Row.rig.PSObject.Properties['mirror']; if ($null -ne $mirror) { $mirror = $mirror.Value }; if ($mirror -isnot [bool]) { throw "$Step does not say which hand it is." }; return $mirror }
 # The body a row seats: everything that decides its shape, but the hand.
 function Assert-SameBody($First, $Second, [string]$Step) {
     foreach ($field in 'race','gender','skeleton','preset','originalSize') {
@@ -93,7 +93,7 @@ function Assert-ReleasedHuman($Row, [string]$Species, [string]$Step) {
 # same legs mirrored to the other side, against the same drawn skin (riderMesh.otherHand). A left-handed body is the exact mirror image, so each
 # frame of either rider's watch is a frame of both hands, and what the animal happened to do in one watch and not in the other cannot decide.
 # That holds only while the two riders really are each other's mirror image: the places above prove it at rest, and Assert-LegsAlike through every
-# measured frame, by the leg bones and not by any depth. A leg bent on one hand alone would otherwise bring its own bent mirror image along.
+# recorded pose, by the leg bones and not by any depth. A leg bent on one hand alone would otherwise bring its own bent mirror image along.
 # Rows: step, frame, animal clip, its time, rider clip, its time, own shin, own boot, other shin, other boot (metres).
 # Spans: the steps this watch may hold and the first and last frame of each. Seen: the frames of the whole run counted so far.
 function Get-HandFrames($Watch, [bool]$Left, [int]$Least, [string]$What, [hashtable]$Spans, [hashtable]$Seen) {
@@ -112,47 +112,79 @@ function Get-HandFrames($Watch, [bool]$Left, [int]$Least, [string]$What, [hashta
         if ($row[0] -isnot [string] -or -not $Spans.ContainsKey($row[0]) -or $frame -lt $Spans[$row[0]][0] -or $frame -gt $Spans[$row[0]][1]) { throw "$What has a frame outside its own steps ($($row -join ','))." }
         $depths = @(6..9 | ForEach-Object { Get-MirrorNumber $row[$_] "$What, a depth of frame $frame," })
         if (@($depths | Where-Object { -not ($_ -ge 0 -and $_ -lt 1) }).Count) { throw "$What has an impossible depth ($($row -join ','))." }
-        Get-HandFrame $Left $depths "$($row[0])@$frame $($row[2])/$($row[4])"
+        Get-HandFrame $Left $depths "$($row[0])@$frame $($row[2])/$($row[4])" $frame
     }
 }
-function Get-HandFrame([bool]$Left, [double[]]$Depths, [string]$Where) {
+function Get-HandFrame([bool]$Left, [double[]]$Depths, [string]$Where, [long]$Frame) {
     $own = @{ shin = $Depths[0]; boot = $Depths[1] }; $other = @{ shin = $Depths[2]; boot = $Depths[3] }
-    return [pscustomobject]@{ where = $Where; left = $(if ($Left) { $own } else { $other }); right = $(if ($Left) { $other } else { $own }) }
+    return [pscustomobject]@{ where = $Where; frame = $Frame; left = $(if ($Left) { $own } else { $other }); right = $(if ($Left) { $other } else { $own }) }
 }
-# The one frame an observation itself measured: it is not one of the watch's.
-function Get-HandLook($Row, [string]$What) {
+# The one frame an observation itself measured. The watch before it may hold the same one: the count below takes it once.
+function Get-HandLook($Row, [string]$What, [long]$Frame) {
     $mesh = Get-MirrorField $Row.seat 'riderMesh'; $other = Get-MirrorField $mesh 'otherHand'
     if ($null -eq $other -or (Get-MirrorField $mesh 'fault')) { throw "$What measured no second hand: $(Get-MirrorField $mesh 'fault')" }
     if ((Get-MirrorField $other 'whole') -isnot [bool] -or -not $other.whole) { throw "$What measured its two hands on different vertices." }
     $depths = @((Get-MirrorNumber $mesh.shin.deepest "$What shin"), (Get-MirrorNumber $mesh.boot.deepest "$What boot"), (Get-MirrorNumber $other.shin "$What other shin"), (Get-MirrorNumber $other.boot "$What other boot"))
     if (@($depths | Where-Object { -not ($_ -ge 0 -and $_ -lt 1) }).Count) { throw "$What has an impossible depth ($($depths -join ','))." }
-    return Get-HandFrame (Get-MirrorHand $Row $What) $depths $What
+    return Get-HandFrame (Get-MirrorHand $Row $What) $depths $What $Frame
 }
-# The leg bones of both riders over whole watches, each apart from every depth: the hips' place beside the seat's middle, then left and right knee,
-# foot and toe from the middle of the hips (x, y, z). The least and the greatest of each must be the mirror image of the twin's: 1 cm for hips,
-# knees and feet, 2 cm for the toes, which the rider's own animation turns. In ten stored runs knees and feet never moved by 0.0002 m at rest or in
-# a ride, and after a fight by 0.028 m on the Horse and 0.041 m on the Mammoth, for either hand alike to 0.002 m.
-$script:MirrorLegs = @('hips x') + @(foreach ($joint in 'left knee','right knee','left foot','right foot','left toe','right toe') { foreach ($axis in 'x','y','z') { "$joint $axis" } })
-function Get-LegRange($Watch, [string]$What) {
-    $hands = Get-MirrorField $Watch 'hands'; $range = @{}
-    foreach ($end in 'legsLeast','legsMost') {
-        $values = @(Get-MirrorField $hands $end); if ($values.Count -ne 19) { throw "$What does not say where its rider's legs were." }
-        $range[$end] = @($values | ForEach-Object { Get-MirrorNumber $_ "$What $end" })
+# The leg bones of both riders, apart from every depth, on every second frame and in every observation: the middle of the hips from the place the seat
+# hangs from, then left and right knee, foot and toe from the middle of the hips (x, y, z). Each pose of either rider must be the mirror image of a
+# pose its twin had in the same animation of the rider. The least and the greatest of a whole watch would hide a leg that is wrong at one
+# moment and within the range of another, and would call two sound watches unlike when only one of them met the deepest moment.
+# Knees and feet 1 cm; the toes, which the rider's own animation turns, 2 cm; the hips 2 cm up and along the animal, where the seat settles once
+# per mounting (see above), and 1 cm sideways.
+$script:MirrorLegs = @(foreach ($joint in 'hips','left knee','right knee','left foot','right foot','left toe','right toe') { foreach ($axis in 'x','y','z') { "$joint $axis" } })
+$script:MirrorLegLimit = @(foreach ($name in $script:MirrorLegs) { if ($name -cin 'hips y','hips z' -or $name -clike '*toe*') { 0.02 } else { 0.01 } })
+function New-LegPose($Legs, [bool]$Left, [string]$Clip, [string]$Step, [long]$Frame, [string]$What) {
+    $values = @($Legs); if ($values.Count -ne 21) { throw "$What does not say where its rider's legs were ($Step@$Frame)." }
+    $places = New-Object 'double[]' 21
+    for ($n = 0; $n -lt 21; $n++) { $places[$n] = Get-MirrorNumber $values[$n] "$What, a leg of $Step@$Frame,"; if ($Left -and $n % 3 -eq 0) { $places[$n] = -$places[$n] } }
+    return [pscustomobject]@{ places = $places; clip = $Clip; step = $Step; frame = $Frame }
+}
+# Every recorded pose of a watch. Measured: the frames whose depths were taken; each must have its pose.
+function Get-LegPoses($Watch, [bool]$Left, [string]$What, [hashtable]$Spans, $Measured) {
+    $hands = Get-MirrorField $Watch 'hands'; $rows = @(Get-MirrorField $hands 'poses'); $seen = @{}
+    if ((Get-MirrorNumber (Get-MirrorField $hands 'posesLost') "$What posesLost") -ne 0) { throw "$What has $($hands.posesLost) frames without its rider's legs." }
+    foreach ($row in $rows) {
+        if (@($row).Count -ne 5 -or $row[0] -isnot [string] -or -not ($row[1] -is [int] -or $row[1] -is [long]) -or $row[2] -isnot [string]) { throw "$What has a broken pose." }
+        $frame = [long]$row[1]
+        if ($seen.ContainsKey($frame)) { throw "$What has a pose twice ($frame)." }; $seen[$frame] = $true
+        if (-not $Spans.ContainsKey($row[0]) -or $frame -lt $Spans[$row[0]][0] -or $frame -gt $Spans[$row[0]][1]) { throw "$What has a pose outside its own steps ($($row[0])@$frame)." }
+        New-LegPose $row[4] $Left $row[2] $row[0] $frame $What
     }
-    for ($n = 0; $n -lt 19; $n++) { if ($range.legsLeast[$n] -gt $range.legsMost[$n]) { throw "$What has a broken range of its rider's legs." } }
-    return $range
+    foreach ($frame in $Measured) { if (-not $seen.ContainsKey([long]$frame)) { throw "$What does not say where its rider's legs were in frame $frame." } }
 }
-function Assert-LegsAlike($RightWatch, $LeftWatch, [string]$What) {
-    $right = Get-LegRange $RightWatch "$What, right-handed,"; $left = Get-LegRange $LeftWatch "$What, left-handed,"; $worst = 0.0; $where = 'none'
-    for ($n = 0; $n -lt 19; $n++) {
-        $name = $script:MirrorLegs[$n]; $limit = $(if ($name -clike '*toe*') { 0.02 } else { 0.01 })
-        $least = $left.legsLeast[$n]; $most = $left.legsMost[$n]; if ($name -clike '* x') { $least, $most = (-$most), (-$least) }
-        foreach ($off in @([Math]::Abs($least - $right.legsLeast[$n]), [Math]::Abs($most - $right.legsMost[$n]))) {
-            if ($off -gt $worst) { $worst = $off; $where = $name }
-            if (Test-MirrorOver $off $limit) { throw "$What moves the $name to $least .. $most left-handed, mirrored, and to $($right.legsLeast[$n]) .. $($right.legsMost[$n]) right-handed." }
+# How far apart two poses are at the worst place, as a share of that place's own limit.
+function Get-PoseOff([double[]]$One, [double[]]$Two, [double]$Enough) {
+    $worst = 0.0; $where = 0
+    for ($n = 0; $n -lt 21; $n++) { $off = [Math]::Round([Math]::Abs($One[$n] - $Two[$n]), 4) / $script:MirrorLegLimit[$n]; if ($off -gt $worst) { $worst = $off; $where = $n; if ($worst -gt $Enough) { break } } }
+    return @($worst, $where)
+}
+function Assert-PosesIn($Poses, $Twin, [string]$What) {
+    $by = @{}; foreach ($pose in $Twin) { if (-not $by.ContainsKey($pose.clip)) { $by[$pose.clip] = New-Object Collections.ArrayList }; [void]$by[$pose.clip].Add($pose) }
+    $all = @($Twin); $last = 0; $lone = @{}
+    foreach ($pose in $Poses) {
+        # A clip the twin never played is compared with all its poses: a flinch only one of them made may not carry a leg elsewhere either.
+        if ($pose.clip -and $by.ContainsKey($pose.clip)) { $among = $by[$pose.clip] } else { $among = $all; if ($pose.clip) { $lone[$pose.clip] = $true } }
+        $found = $false; $count = $among.Count
+        for ($k = 0; $k -lt $count; $k++) { $at = ($last + $k) % $count; if ((Get-PoseOff $pose.places $among[$at].places 1.0)[0] -le 1.0) { $found = $true; $last = $at; break } }
+        if (-not $found) {
+            $best = @(1e9, 0); $mate = $null; foreach ($other in $among) { $off = Get-PoseOff $pose.places $other.places $best[0]; if ($off[0] -lt $best[0]) { $best = $off; $mate = $other } }
+            $n = $best[1]; throw "$What at $($pose.step)@$($pose.frame) ($($pose.clip)) has the $($script:MirrorLegs[$n]) at $($pose.places[$n]), mirrored; the nearest of the twin's $count poses has $($mate.places[$n]) ($($mate.step)@$($mate.frame))."
         }
     }
-    "    $What legs: mirror images to $([Math]::Round(100 * $worst, 1)) cm ($where)"
+    if ($lone.Count) { "    $What alone played $(@($lone.Keys | Sort-Object) -join ', ')" }
+}
+function Assert-LegsAlike($RightPoses, $LeftPoses, [string]$What) {
+    if (@($RightPoses).Count -eq 0 -or @($LeftPoses).Count -eq 0) { throw "$What lacks one rider's poses." }
+    Assert-PosesIn @($LeftPoses) @($RightPoses) "$What, left-handed,"; Assert-PosesIn @($RightPoses) @($LeftPoses) "$What, right-handed,"
+    "    $What legs: $(@($LeftPoses).Count) left-handed and $(@($RightPoses).Count) right-handed poses, each the mirror image of one of the other's"
+}
+# A swing is seen: poses of its own step, up to the very moment the attack was rolled.
+function Assert-SwingSeen($Poses, [string]$Step, [long]$At, [string]$What) {
+    $own = @($Poses | Where-Object { $_.step -ceq $Step })
+    if ($own.Count -lt 6 -or @($own | Where-Object { $_.frame -le $At -and $_.frame -ge $At - 4 }).Count -eq 0) { throw "$What was not watched: $($own.Count) poses in $Step, none just before frame $At." }
 }
 function Get-MirrorField($Of, [string]$Name) { if ($null -eq $Of -or $null -eq $Of.PSObject.Properties[$Name]) { return $null }; return $Of.PSObject.Properties[$Name].Value }
 # The deepest any hand of the released seat was ever measured (ten runs, 51810963076 to 51850507070), rounded up to a centimetre: no rider may lie
@@ -167,7 +199,7 @@ function Assert-HandsAlike($RightRider, $LeftRider, [string]$Species, [string]$P
     foreach ($part in 'shin','boot') {
         $most = @{}; $at = @{}
         foreach ($hand in 'left','right') { $most[$hand] = 0.0; foreach ($frame in $frames) { if ($frame.$hand[$part] -ge $most[$hand]) { $most[$hand] = $frame.$hand[$part]; $at[$hand] = $frame.where } } }
-        "    $What ${part}: left-handed $([Math]::Round(100 * $most.left, 1)) cm ($($at.left)), right-handed $([Math]::Round(100 * $most.right, 1)) cm ($($at.right)), same $($frames.Count) frames"
+        "    $What ${part}: left-handed $([Math]::Round(100 * $most.left, 1)) cm ($($at.left)), right-handed $([Math]::Round(100 * $most.right, 1)) cm ($($at.right)), same $(@($frames | ForEach-Object { $_.frame } | Select-Object -Unique).Count) frames"
         if (Test-MirrorOver ($most.left - $most.right) $margin) { throw "$What has the left-handed $part $($most.left) m deep, the right-handed one $($most.right) m, in the same frames ($($at.left))." }
         foreach ($hand in 'left','right') { if (Test-MirrorOver ($most[$hand] - $script:ReleasedDepth[$Species][$Phase][$part]) $margin) { throw "$What has the $hand-handed $part $($most[$hand]) m deep, more than the released seat ever had ($($at[$hand]))." } }
     }
