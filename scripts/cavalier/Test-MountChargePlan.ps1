@@ -27,9 +27,9 @@ $taken = ''; try { $null = New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 'mou
 Check ($taken.Contains('a maneuver took the place of the mount''s strike')) "a mount's command marked as a charge loses its strike to a maneuver: $($taken.Split("`n")[0])"
 # Something turns the mount's strike on another creature: neither a charge attack nor its +2 (review of 25 December 2026). The trace refuses such a record.
 $rerouted = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans 'charge-tb.json')))
-$rerouted.steps = @($rerouted.steps | Select-Object -First ([array]::IndexOf(@($rerouted.steps | ForEach-Object { $_.id }), 'charge-low') + 1))
+$rerouted.steps = @($rerouted.steps | Select-Object -First ([array]::IndexOf(@($rerouted.steps | ForEach-Object { $_.id }), 'charge-low') + 1)) | ForEach-Object { if ($_.id -ceq 'spawn-low') { $_; [pscustomobject]@{ id = 'spawn-other'; do = 'spawn'; target = 'foe'; as = 't-other'; actor = 'rider'; lane = 11 } } else { $_ } }
 $stray = @((ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($kmc, (ConvertTo-Json $rerouted -Depth 20), 'mount-rerouted'))).events | Where-Object { $_.k -ceq 'roll' -and $_.by -ceq 'riderMount' })
-Check ($stray.Count -eq 1 -and $stray[0].to -ceq 't-pounce' -and -not $stray[0].charge -and @($stray[0].sources | Where-Object { $_.s -ceq $effect }).Count -eq 0) "a mount's strike turned on another creature is an ordinary attack: $($stray.Count) to=$($stray[0].to) charge=$($stray[0].charge)"
+Check ($stray.Count -eq 1 -and $stray[0].to -ceq 't-other' -and -not $stray[0].charge -and @($stray[0].sources | Where-Object { $_.s -ceq $effect }).Count -eq 0) "a mount's strike turned on another creature is an ordinary attack: $($stray.Count) to=$($stray[0].to) charge=$($stray[0].charge)"
 # An effect from a save: it stays with its mount after a dismount, ends with itself, and one of a charge on foot is never the mount's.
 $saved = (ConvertFrom-Json -InputObject ([CavalierChassisProbe]::PlayOrderPlan($kmc, (Get-KmcCavalierPlanSelection 'cav08-plan-charge-tb-01').text, 'charge-saved', '', $true))).saved
 foreach ($case in @(@('mounted ridden','-2'), @('mounted dismounted','-2'), @('mounted over',''), @('foot ridden',''), @('foot dismounted',''), @('foot over',''), @('mounted adopted','-2'), @('foot adopted',''))) {
