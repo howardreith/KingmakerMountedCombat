@@ -194,6 +194,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     CommitSavedOwnership();
                     ResetNativeTurnBasedExitAiLeaseEvidence();
+                    MountedChargeMountService.Adopt(rider, mount);
                 }
                 else runtime.ClearPreparedPairWhenUnmounted();
                 return Record(result);

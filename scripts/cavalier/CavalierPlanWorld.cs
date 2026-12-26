@@ -477,6 +477,7 @@ static class MountedChargePlay
     // A fault the product would only report is one of this world.
     internal static void Stop(IDisposable service) { service.Dispose(); if (Fault != null) { var fault = Fault; Fault = null; throw new InvalidOperationException("the mount's part in the charge", fault); } }
     internal static void Carry(Assembly kmc, Buff buff, UnitEntityData mount) { Service(kmc).GetMethod("Observe", F).Invoke(null, new object[] { buff, mount }); }
+    internal static void Adopt(Assembly kmc, UnitEntityData rider, UnitEntityData mount) { Service(kmc).GetMethod("Adopt", F).Invoke(null, new object[] { rider, mount }); }
     internal static void Order(UnitCommand strike, UnitEntityData charged) { strike.GetType().GetField("MountChargeTarget", F).SetValue(strike, charged); }
     // Stands in for a mod that decides where the game triggers the rule whether a maneuver takes the place of a charge's attack: the mount's strike
     // is no charge attack yet, so it stays an attack.

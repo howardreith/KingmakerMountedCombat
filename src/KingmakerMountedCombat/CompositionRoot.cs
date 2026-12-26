@@ -308,6 +308,8 @@ namespace KingmakerMountedCombat
             // Every stop (a disable, a session stop, an update-failure cleanup) withdraws the Cavalier's private publication.
             public void StopRepair()
             {
+                // An update-failure cleanup ends here, without DisableServices: a charge effect that still lasts then costs the mount nothing more.
+                root.mountedChargeMount.Enabled = false;
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
                 catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
                 CavalierChallengeService.Stop(root.cavalierClass.Graph?.ChallengeMark);

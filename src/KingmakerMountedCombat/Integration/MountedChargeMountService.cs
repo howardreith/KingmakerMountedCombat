@@ -80,11 +80,22 @@ namespace KingmakerMountedCombat.Integration
                 (ReferenceEquals(origin, buff.Blueprint) || ReferenceEquals(origin, CavalierChallengeService.ActiveGraph?.Charge));
         }
 
-        // Native makes the rule, keeps it as the command's last one and then triggers it (UnitAttack.TriggerAttackRule).
+        // A saved pair rides again: an effect of its charge belongs to this mount from now on, whether or not anything reads its defense before
+        // a dismount.
+        internal static void Adopt(UnitEntityData rider, UnitEntityData mount)
+        {
+            if (rider?.Descriptor == null || mount == null) return;
+            var buff = Own(rider);
+            if (buff != null && SavedByMountedCharge(buff)) Observe(buff, mount);   // one made since the load keeps the mount it has
+        }
+
+        // Native makes the rule, keeps it as the command's last one and then triggers it (UnitAttack.TriggerAttackRule). A strike that something
+        // turned on another creature than the one the pair charged is an ordinary attack.
         public void OnEventAboutToTrigger(RuleAttackWithWeapon evt)
         {
             var command = MountedPairAttackCommand.DeliveringMountCharge;
-            if (command != null && Enabled && !disposed && ReferenceEquals(evt, command.LastAttackRule) && ReferenceEquals(evt.Initiator, command.Executor)) evt.IsCharge = true;
+            if (command != null && Enabled && !disposed && ReferenceEquals(evt, command.LastAttackRule) && ReferenceEquals(evt.Initiator, command.Executor) &&
+                ReferenceEquals(evt.Target, command.MountChargeTarget) && !evt.IsAttackOfOpportunity) evt.IsCharge = true;
         }
 
         public void OnEventAboutToTrigger(RuleCalculateAttackBonus evt)
@@ -98,6 +109,7 @@ namespace KingmakerMountedCombat.Integration
                 var roll = Rulebook.CurrentContext?.PreviousEvent as RuleAttackRoll;
                 var attack = roll?.RuleAttackWithWeapon;
                 if (attack == null || !ReferenceEquals(attack, command.LastAttackRule) || !ReferenceEquals(evt.Initiator, command.Executor) ||
+                    !ReferenceEquals(evt.Target, command.MountChargeTarget) || !ReferenceEquals(attack.Target, evt.Target) || !ReferenceEquals(attack.Weapon, evt.Weapon) ||
                     !ReferenceEquals(roll.Initiator, evt.Initiator) || !ReferenceEquals(roll.Target, evt.Target) || !ReferenceEquals(roll.Weapon, evt.Weapon)) return;
                 carried.TryGetValue(evt.Initiator, out var source);
                 var bonus = MountedChargeMountRules.Attack(attack.IsCharge, attack.IsAttackOfOpportunity, Own(evt.Initiator) != null,

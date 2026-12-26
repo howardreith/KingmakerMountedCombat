@@ -1218,7 +1218,7 @@ public static partial class CavalierPawProbe
         Learn(rider, Granted(8)); Learn(rider, (BlueprintFeature)Get(graph, "MightyCharge")); log.Seen.Clear();
         rider.Descriptor.ActivatableAbilities.Enumerable.Single(a => ReferenceEquals(a.Blueprint, Get(graph, "MightyTrip"))).IsOn = true;
         falls = true; dice.Clear(); dice.Enqueue(6);
-        var mighty = (RuleCombatManeuver)K("Integration.CavalierMightyCharge").GetMethod("Attempt", F).Invoke(null, new object[] { rider, dog, foe, bite }); falls = false;
+        var mighty = (RuleCombatManeuver)K("Integration.CavalierMightyCharge").GetMethod("Attempt", F).Invoke(null, new object[] { rider, dog, foe, bite, K("Integration.CavalierMightyCharge").GetMethod("Preference", F).Invoke(null, new object[] { rider }) }); falls = false;
         Check(mighty != null && ReferenceEquals(mighty.Initiator, rider) && mighty.Type == CombatManeuver.Trip && mighty.InitiatorCMB == 0 && !mighty.Success && cmb(dog, CombatManeuver.Trip) == 4, "C06B-4 Mighty Charge's own free trip, by the rider of that dog, gets nothing: 6 + 0");
         EventBus.Unsubscribe(log);
     }

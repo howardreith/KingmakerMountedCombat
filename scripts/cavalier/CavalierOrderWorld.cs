@@ -511,7 +511,7 @@ public static partial class CavalierChassisProbe
             for (int n = 0; strikes && n < (orderFault == "follow-twice" ? 2 : 1); n++)
             {
                 Ready(mount, false, false); Order order; following = true; try { order = Begin(mount, at, false, new JObject()); } finally { following = false; }
-                if (orderFault != "follow-uncharged") MountedChargePlay.Order(order.Command, units[at]); if (orderFault == "mount-marked-command") order.Command.IsCharge = true; own = order.Command; Pass(Strikes); Strike(order);
+                if (orderFault != "follow-uncharged") MountedChargePlay.Order(order.Command, units[at]); if (orderFault == "mount-marked-command") order.Command.IsCharge = true; own = order.Command; Pass(Strikes); following = orderFault == "mount-rerouted"; try { Strike(order); } finally { following = false; }
                 if (orderFault == "follow-unpaid") order.Actor.CombatState.Cooldown.StandardAction = 0f;
                 Phase(order.Command, false, UnitCommand.ResultType.Success);
             }
@@ -607,7 +607,7 @@ public static partial class CavalierChassisProbe
         void Strike(Order order)
         {
             int index = order.Index; UnitAttack command = order.Command; order.Actor.CombatState.Cooldown.StandardAction = Math.Max(order.Actor.CombatState.Cooldown.StandardAction, 0f); delivering = command;
-            command.OverrideAction = () => { var rule = (RuleAttackWithWeapon)Invoke(K("KingmakerMountedCombat.Integration.CavalierLiegeRedirect"), "Make", order.Actor, order.Target, order.Weapon, 5 * index, command); rule.IsFirstAttack = index == 0; rule.IsFullAttack = order.Count > 1; rule.IsCharge = order.Charge || command.IsCharge; rule.AttackNumber = index; rule.AttacksCount = order.Count; CavalierChassisProbe.Put(command, "LastAttackRule", rule); MountedChargePlay.Before(command, rule); Rulebook.Trigger(rule); };
+            command.OverrideAction = () => { var rule = (RuleAttackWithWeapon)Invoke(K("KingmakerMountedCombat.Integration.CavalierLiegeRedirect"), "Make", order.Actor, following && orderFault == "mount-rerouted" ? units["t-pounce"] : order.Target, order.Weapon, 5 * index, command); rule.IsFirstAttack = index == 0; rule.IsFullAttack = order.Count > 1; rule.IsCharge = order.Charge || command.IsCharge; rule.AttackNumber = index; rule.AttacksCount = order.Count; CavalierChassisProbe.Put(command, "LastAttackRule", rule); MountedChargePlay.Before(command, rule); Rulebook.Trigger(rule); };
             object acted; try { acted = order.Action.Invoke(command, null); } catch (TargetInvocationException error) { throw new InvalidOperationException("the paired action", error.InnerException); }
             // The native action controller charges the action at the first act of a command only.
             command.SetTimeSinceStart((float)(game.Player.GameTime - order.Started).TotalSeconds);
@@ -901,10 +901,13 @@ public static partial class CavalierChassisProbe
             try
             {
                 Action<string> read = when => rows[when] = string.Join(",", MountedChargePlay.Defense(kmc, foe, mount, true, 0)["armor"].Where(row => ((string)row["s"]).Contains(print.AssetGuid)).Select(row => (string)row["v"]));
-                foreach (string origin in new[] { "mounted", "foot" })
+                // The product adopts a saved pair where it mounts again; the last two read no defense before the dismount.
+                foreach (string row in new[] { "mounted", "foot", "mounted adopted", "foot adopted" })
                 {
+                    string origin = row.Split(' ')[0], when = row.EndsWith(" adopted") ? "adopted" : "";
                     foreach (var old in rider.Descriptor.Buffs.RawFacts.Where(f => ReferenceEquals(f.Blueprint, print)).ToArray()) CavalierChassisProbe.Put(old, "Active", false);
                     var effect = rider.Descriptor.AddBuff(print, new MechanicsContext(rider, rider.Descriptor, origin == "mounted" ? (BlueprintScriptableObject)print : (BlueprintAbility)Print("fbdd8c455ac4cde4a9a3e18c84af9485")), TimeSpan.FromSeconds(6));
+                    if (when == "adopted") { MountedChargePlay.Adopt(kmc, rider, mount); Ride(false); read(origin + " adopted"); continue; }
                     Ride(true); read(origin + " ridden"); Ride(false); read(origin + " dismounted"); CavalierChassisProbe.Put(effect, "Active", false); read(origin + " over");
                 }
             }

@@ -253,6 +253,8 @@ public static partial class CavalierChargeProbe
                 var ability = Blank<ActivatableAbility>(); Set(ability, "Blueprint", toggle); Set(ability, "Owner", Rider.Descriptor); Set(ability, "m_IsOn", on); Set(ability, "IsRunning", on); toggles.RawFacts.Add(ability);
             }
         }
+        // The player's click on a toggle: On of that one alone, or with null of none.
+        public void Choose(BlueprintActivatableAbility chosen) { foreach (var ability in Rider.Descriptor.ActivatableAbilities.Enumerable) { bool on = ReferenceEquals(ability.Blueprint, chosen); Set(ability, "m_IsOn", on); Set(ability, "IsRunning", on); } }
         // The native action of the command, which delivers one attack rule through the product's call site. Anything the hit does to anyone
         // happens inside it, before any native life tick.
         public void Act(AttackResult result, int edge, bool isCharge, bool opportunity, bool keen, Action<Strike> outcome, ItemEntityWeapon held = null)
@@ -416,6 +418,8 @@ public static partial class CavalierChargeProbe
             Check(Run("Trip", AttackResult.Hit, s => cannotFall.Add(s.Target)).Count == 0 && Run("BullRush", AttackResult.Hit, s => cannotFall.Add(s.Target)).Count == 1, "C04A-2 a target that cannot be knocked prone is not tripped and can still be pushed");
             // Alpha.2: while the mount strikes beside the rider, a bull rush waits for its blow. A trip moves nobody and does not wait.
             foreach (var late in new[] { new { name = "comes once when the mount's blow has landed, the charge's own command over", count = 1, change = (Action<Strike>)(s => s.Live = false) },
+                new { name = "stays a bull rush when the player chooses Trip meanwhile", count = 1, change = (Action<Strike>)(s => s.Choose(tripToggle)) },
+                new { name = "still comes when the player switches it off meanwhile", count = 1, change = (Action<Strike>)(s => s.Choose(null)) },
                 new { name = "never comes on a target that fell to the mount's blow", count = 0, change = (Action<Strike>)(s => Harm(s.Target, 34)) },
                 new { name = "never comes on a target that is out of reach by then", count = 0, change = (Action<Strike>)(s => Set(s.Target, "m_Position", new UnityEngine.Vector3(Reach + 1.6f, 0f, 0f))) },
                 new { name = "never comes after the mount fell", count = 0, change = (Action<Strike>)(s => Harm(s.Mount, 25)) } })
