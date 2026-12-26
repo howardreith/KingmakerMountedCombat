@@ -15,9 +15,9 @@ $script:KmcPlanShapes = [ordered]@{
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse'); move = @('actor'),@('lane'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('choices')
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@(); textures = @('limit'),@()
 }
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','turn','speed','command','die')
 
@@ -161,6 +161,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'dismount' { $ridden[[string]$step.actor] = $false; if ($held) { Fail "$where leaves the held order of $held." } }
             'move' { if (-not $arena) { Fail "$where needs an arena." } }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
+            'textures' { if (-not (Test-KmcPlanInteger $step.limit) -or $step.limit -lt 0 -or $step.limit -gt 2) { Fail "$where knows no such quality." } }
             'spawn' {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
@@ -679,7 +680,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     if ($null -eq $p) { throw 'Native plan evidence is missing.' }
     $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)
     $riders = @(Get-KmcPlanNames $plan.actors); $party = @('owner','ownerMount','main') + $riders + @($riders | ForEach-Object { $_ + 'Mount' })
-    $run = [pscustomobject]@{ plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = Get-KmcPlanField $p 'finish' }
+    $run = [pscustomobject]@{ id = [string]$Request.runId; plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = Get-KmcPlanField $p 'finish' }
 
     # A rule's outcome as the game left it: a later native change (a reroll) replaces the one first recorded.
     foreach ($e in $run.events) { $final = Get-KmcPlanField $e 'final'; if ($null -ne $final) { foreach ($field in $final.PSObject.Properties) { $e.($field.Name) = $field.Value } } }
@@ -851,6 +852,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         if ($null -eq $run.finish -or $run.finish.peace -ne $true -or $run.finish.selection -ne $true -or $run.finish.mounted -ne 0 -or $run.finish.marks -ne 0) { throw 'The plan did not finish at peace, dismounted, unmarked and with its selection returned.' }
         if ([string]$Request.runId -cnotlike 'cav04-*' -and (@($run.finish.drained) -join ',') -cne '0,0,0,0') { throw 'The plan ended with an order, a queue or a reaction still open.' }
         if ($p.diceReleased -ne $true -or $null -ne (Get-KmcPlanField $p 'abortedMode')) { throw 'The dice patch or the mode was not released in order.' }
+        if (@($plan.steps | Where-Object { $_.do -ceq 'textures' }).Count -and (Get-KmcPlanField (Get-KmcPlanField $p 'textures') 'restored') -ne $true) { throw 'The texture quality was not returned.' }
         # Each mode step returns the one before it, and the finish the last: every one the plan set, in order.
         $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' }); $ends = @(@($modes | Select-Object -Skip 1 | ForEach-Object { Get-KmcPlanField (Get-KmcPlanRow $run $_.id).result 'restored' }) + @(Get-KmcPlanField $run.finish 'mode') | Where-Object { $null -ne $_ })
         if ($ends.Count -ne $modes.Count -or @($ends | Where-Object { $_.modeRestored -ne $true -or $_.autoEndRestored -ne $true }).Count -or

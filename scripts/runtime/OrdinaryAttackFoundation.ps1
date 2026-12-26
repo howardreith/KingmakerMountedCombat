@@ -1,10 +1,10 @@
-# Four reviewed disposable attempts, and the Bear and Boar plans' base-game attempts (cav08-plan-bearboar-*: the stock
+# Four reviewed disposable attempts, and the Bear and Boar plans (since the other stock companions became mounts, theirs too, under the same family name)' base-game attempts (cav08-plan-bearboar-*: the stock
 # companions at their own sizes, without a mod that changes them; their cav07 attempts use the full profile instead). The two
 # dwarf seat plans are split the same way: cav08-plan-dwarf-* with Mounted Combat alone, cav07-plan-dwarf-* with the machine's own mods.
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
-        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
+        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
 }
 function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
     # A Bear and Boar cold run of a base-game save run keeps that run's minimal profile.
@@ -28,10 +28,10 @@ function Test-KmcAttackFoundation([string]$Id, [string]$Producer, [string]$Sha) 
 # further load of the same Manual). The product keeps the same two patterns (RuntimeProtocol.cs: BearBoarWriter, BearBoarProducer).
 $script:KmcBearBoarLeaf = 'Manual_2_KMC_BEARBOAR.zks'
 $script:KmcBearBoarName = 'KMC_BEARBOAR'
-$script:KmcBearBoarSavePlanPattern = '^bearboar-(bear|boar)-save[a-z]*$'
-function Test-KmcBearBoarWriter([string]$RunId) { return $RunId -cmatch '^cav0[78]-plan-bearboar-(bear|boar)-save[a-z]*-0[1-4]$' }
+$script:KmcBearBoarSavePlanPattern = '^bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*$'
+function Test-KmcBearBoarWriter([string]$RunId) { return $RunId -cmatch '^cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4]$' }
 function Get-KmcBearBoarProducer([string]$RunId) {
-    if ($RunId -cmatch '^(cav0[78])-bearboar-cold-((bear|boar)-save[a-z]*-0[1-4])[b-d]?$') { return $Matches[1] + '-plan-bearboar-' + $Matches[2] }
+    if ($RunId -cmatch '^(cav0[78])-bearboar-cold-((bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4])[b-d]?$') { return $Matches[1] + '-plan-bearboar-' + $Matches[2] }
     return $null
 }
 

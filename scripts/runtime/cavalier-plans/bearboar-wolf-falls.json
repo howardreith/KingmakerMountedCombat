@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "bearboar-wolf-falls",
+  "purpose": "The stock Wolf brought down under its Medium dwarf rider in real time by a wound below zero hit points: one existing rider fall with a declared landing check of 20, the recovered companion ridden again, then its death with one more fall.",
+  "cases": [
+    "the collapse of the ridden companion throws the rider once",
+    "the recovered companion is ridden again",
+    "its death throws the rider once"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "67a9dc42b15d0954ca4689b13e8dedea"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "fb27e69b4ca4e904bac8e97833c4a12c"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 40},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "collapse", "do": "inject", "unit": "riderMount", "damage": 43, "unseats": true, "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "collapsed", "do": "observe", "units": ["rider"], "seat": "wolf-collapsed-quick"},
+    {"id": "healed", "do": "inject", "unit": "riderMount", "damage": 0},
+    {"id": "recovered", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "wolf-recovered-quick"},
+    {"id": "death", "do": "inject", "unit": "riderMount", "kill": true, "unseats": true, "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "dead", "do": "observe", "units": ["rider"], "seat": "wolf-dead-quick"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "67a9dc42b15d0954ca4689b13e8dedea"}
+  ]
+}

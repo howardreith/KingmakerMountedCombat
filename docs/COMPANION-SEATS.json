@@ -1,0 +1,2812 @@
+{
+ "contract": "stock-companion-seat-record-v1",
+ "status": "The seat numbers of the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard and where each came from. What has been run in the game with them, and what is still unobserved, is kept in docs/COMPANION-MOUNTS.md: this file is pinned by hash in the build and holds no run results.",
+ "source": {
+  "game": "Pathfinder: Kingmaker 2.1.7b, installed data, read only",
+  "method": "Each companion's own prefab bundle was read; its skeleton was posed from its own animation clips (twenty-four samples per clip) and its skinned mesh was evaluated in each pose. The same reader reproduces the recorded seat point of the stock Bear to 0.001. No asset is stored in this repository.",
+  "coordinateConvention": "native Unity, mount-root local at the model's own scale, metres, +x right, +y up, +z forward; seatTopInAnchorBone in the bone's own units, which are centimetres on the Dog",
+  "clipRoots": "The Wolf's and the Monitor Lizard's Animator stands on a FakePivot above the node their clips are bound from.",
+  "sizeRule": "UnitEntityView.GetSizeScale multiplies the whole view by 1/0.66 per size category above the unit's original size. Mount-local values are unchanged by it."
+ },
+ "crossSectionMeaning": "The widest the coat is at or above each depth over 0.2 to either side of the seat, through idle, walk, run and combat walk, without head, neck, antlers, tongue and tail; set wider at the depth a long leg hangs at where the animal's own limbs swing past it (Dog, Smilodon, Monitor Lizard).",
+ "offlineLegClearanceMeaning": "The shipped saddle leg solver run over six samples of every listed clip, for the measured rider bodies: [deepest point of the shin's and boot's centre line, median boot], in world centimetres; negative is outside the coat. The accepted Bear and Boar give -0.7 to -12.5 in motion by the same measure. The Dog's _idle02 lifts a hind leg to scratch and is its worst clip.",
+ "mounts": {
+  "Dog": {
+   "slug": "dog",
+   "petUnit": "918939943bf32ba4a95470ea696c2ba5",
+   "petUnitName": "AnimalCompanionUnitDog",
+   "selectionFeature": "f894e003d31461f48a02f5caec4e3359",
+   "upgradeFeature": "9763e77bfdcd32541848a9095ac53455",
+   "nativeSize": "Medium",
+   "growthSteps": 1,
+   "prefabBundle": "resource_10bce772f3563b046b07514393e8d79e",
+   "prefabBundleSha256": "8fd11c560df81bd45371a9ca353eb8d8787a461ea0b08105e1cf72e35c3f467b",
+   "prefabRoot": "Dog",
+   "bodyMesh": "dog3",
+   "modelStandsFromTo": [
+    -0.73,
+    1.06
+   ],
+   "anchorBone": "LowerTorso",
+   "seatTopInAnchorBone": [
+    -13.159,
+    -11.2924,
+    0.0
+   ],
+   "upInAnchorBone": [
+    -0.2084,
+    -0.978,
+    0.0
+   ],
+   "forwardInAnchorBone": [
+    -0.978,
+    0.2084,
+    0.0
+   ],
+   "seatTopMountLocalAtIdle": [
+    0.0,
+    0.847,
+    -0.05
+   ],
+   "mechanicsSeat": [
+    0.0,
+    0.85,
+    -0.05
+   ],
+   "legs": {
+    "legExtension": 0.93,
+    "bootClearanceFraction": 0.08,
+    "soleDropFractionOfHipWidth": 0.55,
+    "riseAheadOfTheSeat": 0.2
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.12,
+     0.15,
+     0.2,
+     0.25,
+     0.29,
+     0.36,
+     0.39,
+     0.41,
+     0.42
+    ]
+   },
+   "backTopAlongSpine": {
+    "z-0.45": 0.757,
+    "z-0.25": 0.813,
+    "z-0.05": 0.847,
+    "z+0.15": 0.873,
+    "z+0.35": 0.935,
+    "z+0.55": 0.953
+   },
+   "seatPointMinusSkinTopByClip": {
+    "_idle00": [
+     -0.004,
+     0.002
+    ],
+    "_idle02": [
+     -0.012,
+     0.008
+    ],
+    "_idle03": [
+     -0.018,
+     0.009
+    ],
+    "_alert": [
+     -0.02,
+     0.007
+    ],
+    "_slow_walk_222": [
+     0.0,
+     0.009
+    ],
+    "_run_444": [
+     0.005,
+     0.01
+    ],
+    "_into_run_444": [
+     -0.007,
+     0.003
+    ],
+    "_attack01": [
+     -0.03,
+     0.008
+    ],
+    "_attack02": [
+     -0.039,
+     0.007
+    ]
+   },
+   "seatPointTravelByClip": {
+    "_idle00": {
+     "x": [
+      -0.02,
+      0.0
+     ],
+     "y": [
+      0.84,
+      0.86
+     ],
+     "z": [
+      -0.08,
+      -0.05
+     ]
+    },
+    "_idle02": {
+     "x": [
+      -0.01,
+      0.1
+     ],
+     "y": [
+      0.73,
+      0.85
+     ],
+     "z": [
+      -0.2,
+      0.03
+     ]
+    },
+    "_idle03": {
+     "x": [
+      -0.05,
+      0.02
+     ],
+     "y": [
+      0.76,
+      0.89
+     ],
+     "z": [
+      -0.31,
+      0.05
+     ]
+    },
+    "_alert": {
+     "x": [
+      -0.12,
+      0.07
+     ],
+     "y": [
+      0.7,
+      0.93
+     ],
+     "z": [
+      -0.42,
+      0.04
+     ]
+    },
+    "_slow_walk_222": {
+     "x": [
+      -0.03,
+      0.03
+     ],
+     "y": [
+      0.91,
+      0.93
+     ],
+     "z": [
+      -0.04,
+      -0.01
+     ]
+    },
+    "_run_444": {
+     "x": [
+      0.01,
+      0.05
+     ],
+     "y": [
+      0.8,
+      0.89
+     ],
+     "z": [
+      -0.12,
+      -0.03
+     ]
+    },
+    "_into_run_444": {
+     "x": [
+      0.0,
+      0.04
+     ],
+     "y": [
+      0.81,
+      0.89
+     ],
+     "z": [
+      -0.06,
+      -0.03
+     ]
+    },
+    "_attack01": {
+     "x": [
+      0.0,
+      0.13
+     ],
+     "y": [
+      0.67,
+      0.94
+     ],
+     "z": [
+      -0.4,
+      1.16
+     ]
+    },
+    "_attack02": {
+     "x": [
+      -0.24,
+      0.04
+     ],
+     "y": [
+      0.67,
+      0.87
+     ],
+     "z": [
+      -0.3,
+      1.02
+     ]
+    }
+   },
+   "backPitchAndRollByClip": {
+    "_idle00": [
+     -2,
+     3,
+     -2,
+     2
+    ],
+    "_idle02": [
+     -30,
+     2,
+     -6,
+     19
+    ],
+    "_idle03": [
+     -15,
+     18,
+     -5,
+     8
+    ],
+    "_alert": [
+     -18,
+     22,
+     -15,
+     0
+    ],
+    "_slow_walk_222": [
+     -19,
+     -1,
+     -9,
+     9
+    ],
+    "_run_444": [
+     -14,
+     -1,
+     -1,
+     1
+    ],
+    "_into_run_444": [
+     -4,
+     5,
+     0,
+     1
+    ],
+    "_attack01": [
+     -15,
+     31,
+     -11,
+     13
+    ],
+    "_attack02": [
+     -30,
+     33,
+     -11,
+     12
+    ]
+   },
+   "offlineLegClearanceCentimetres": {
+    "human": {
+     "Large": {
+      "move": [
+       0.5,
+       -15.7
+      ],
+      "attack": [
+       -3.4,
+       -15.7
+      ]
+     },
+     "Huge": {
+      "move": [
+       -5.9,
+       -15.8
+      ],
+      "attack": [
+       -9.9,
+       -15.9
+      ]
+     }
+    },
+    "elf": {
+     "Large": {
+      "move": [
+       5.9,
+       -18.9
+      ],
+      "attack": [
+       -1.2,
+       -17.9
+      ]
+     },
+     "Huge": {
+      "move": [
+       -4.6,
+       -18.5
+      ],
+      "attack": [
+       -11.2,
+       -18.5
+      ]
+     }
+    },
+    "dwarf": {
+     "Large": {
+      "move": [
+       -11.7,
+       -13.5
+      ],
+      "attack": [
+       -11.6,
+       -13.5
+      ]
+     },
+     "Huge": {
+      "move": [
+       -12.5,
+       -14.5
+      ],
+      "attack": [
+       -12.2,
+       -14.1
+      ]
+     }
+    },
+    "halfling": {
+     "Medium": {
+      "move": [
+       -5.0,
+       -6.7
+      ],
+      "attack": [
+       -6.1,
+       -6.7
+      ]
+     },
+     "Large": {
+      "move": [
+       -5.0,
+       -6.6
+      ],
+      "attack": [
+       -4.9,
+       -6.6
+      ]
+     }
+    },
+    "halfl-w": {
+     "Medium": {
+      "move": [
+       -6.2,
+       -6.9
+      ],
+      "attack": [
+       -6.3,
+       -6.9
+      ]
+     },
+     "Large": {
+      "move": [
+       -5.3,
+       -6.6
+      ],
+      "attack": [
+       -5.0,
+       -6.7
+      ]
+     }
+    },
+    "gnome": {
+     "Medium": {
+      "move": [
+       -3.8,
+       -7.4
+      ],
+      "attack": [
+       -4.8,
+       -7.6
+      ]
+     },
+     "Large": {
+      "move": [
+       -5.3,
+       -7.6
+      ],
+      "attack": [
+       -7.1,
+       -7.6
+      ]
+     }
+    },
+    "gnome-w": {
+     "Medium": {
+      "move": [
+       -5.1,
+       -8.4
+      ],
+      "attack": [
+       -6.0,
+       -8.6
+      ]
+     },
+     "Large": {
+      "move": [
+       -6.9,
+       -8.5
+      ],
+      "attack": [
+       -7.8,
+       -8.6
+      ]
+     }
+    }
+   }
+  },
+  "Wolf": {
+   "slug": "wolf",
+   "petUnit": "eab864d9ca3415644a792792fd81bf87",
+   "petUnitName": "AnimalCompanionUnitWolf",
+   "selectionFeature": "67a9dc42b15d0954ca4689b13e8dedea",
+   "upgradeFeature": "fb27e69b4ca4e904bac8e97833c4a12c",
+   "nativeSize": "Medium",
+   "growthSteps": 1,
+   "prefabBundle": "resource_a001e1b222dd2c2439445a1db0b77948",
+   "prefabBundleSha256": "f00f090ec9eb73cd032e91cd8913d4aa5ca5841c5855d9ab4dfb36b79763c5aa",
+   "prefabRoot": "WolfEkun",
+   "bodyMesh": "wolf3",
+   "modelStandsFromTo": [
+    -1.2,
+    1.11
+   ],
+   "anchorBone": "spine_0",
+   "seatTopInAnchorBone": [
+    0.0,
+    0.174,
+    0.0639
+   ],
+   "upInAnchorBone": [
+    0.0,
+    0.9999,
+    -0.0148
+   ],
+   "forwardInAnchorBone": [
+    0.0,
+    0.0148,
+    0.9999
+   ],
+   "seatTopMountLocalAtIdle": [
+    -0.002,
+    0.9,
+    -0.25
+   ],
+   "mechanicsSeat": [
+    0.0,
+    0.9,
+    -0.25
+   ],
+   "legs": {
+    "legExtension": 0.93,
+    "bootClearanceFraction": 0.08,
+    "soleDropFractionOfHipWidth": 0.55,
+    "riseAheadOfTheSeat": 0.2
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.13,
+     0.18,
+     0.24,
+     0.29,
+     0.32,
+     0.39,
+     0.42,
+     0.43,
+     0.44
+    ]
+   },
+   "backTopAlongSpine": {
+    "z-0.65": 0.819,
+    "z-0.45": 0.888,
+    "z-0.25": 0.9,
+    "z-0.05": 0.922,
+    "z+0.15": 0.999,
+    "z+0.35": 0.983
+   },
+   "seatPointMinusSkinTopByClip": {
+    "Wolf_idle": [
+     -0.002,
+     0.0
+    ],
+    "Wolf_idle_2": [
+     -0.007,
+     0.0
+    ],
+    "Wolf_idle_alert": [
+     -0.002,
+     0.001
+    ],
+    "Wolf_moving_slow": [
+     -0.003,
+     0.0
+    ],
+    "Wolf_run": [
+     -0.014,
+     0.004
+    ],
+    "Wolf_run_fast": [
+     -0.011,
+     0.006
+    ],
+    "Wolf_into_run": [
+     -0.013,
+     0.0
+    ],
+    "Wolf_attack_01": [
+     -0.012,
+     0.002
+    ],
+    "Wolf_attack_02": [
+     -0.03,
+     0.0
+    ],
+    "Wolf_howl": [
+     -0.006,
+     0.004
+    ]
+   },
+   "seatPointTravelByClip": {
+    "Wolf_idle": {
+     "x": [
+      -0.01,
+      0.01
+     ],
+     "y": [
+      0.9,
+      0.9
+     ],
+     "z": [
+      -0.25,
+      -0.25
+     ]
+    },
+    "Wolf_idle_2": {
+     "x": [
+      -0.01,
+      0.03
+     ],
+     "y": [
+      0.9,
+      0.92
+     ],
+     "z": [
+      -0.27,
+      -0.25
+     ]
+    },
+    "Wolf_idle_alert": {
+     "x": [
+      -0.02,
+      0.16
+     ],
+     "y": [
+      0.83,
+      0.9
+     ],
+     "z": [
+      -0.26,
+      -0.21
+     ]
+    },
+    "Wolf_moving_slow": {
+     "x": [
+      -0.03,
+      0.03
+     ],
+     "y": [
+      0.88,
+      0.91
+     ],
+     "z": [
+      -0.23,
+      -0.2
+     ]
+    },
+    "Wolf_run": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.93,
+      1.03
+     ],
+     "z": [
+      -0.07,
+      0.06
+     ]
+    },
+    "Wolf_run_fast": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.94,
+      1.07
+     ],
+     "z": [
+      0.03,
+      0.19
+     ]
+    },
+    "Wolf_into_run": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.91,
+      1.01
+     ],
+     "z": [
+      -0.22,
+      -0.04
+     ]
+    },
+    "Wolf_attack_01": {
+     "x": [
+      -0.03,
+      0.0
+     ],
+     "y": [
+      0.82,
+      0.9
+     ],
+     "z": [
+      -0.64,
+      0.12
+     ]
+    },
+    "Wolf_attack_02": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.75,
+      0.9
+     ],
+     "z": [
+      -0.7,
+      0.16
+     ]
+    },
+    "Wolf_howl": {
+     "x": [
+      0.02,
+      0.02
+     ],
+     "y": [
+      0.74,
+      0.92
+     ],
+     "z": [
+      -0.3,
+      -0.13
+     ]
+    }
+   },
+   "backPitchAndRollByClip": {
+    "Wolf_idle": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "Wolf_idle_2": [
+     -6,
+     2,
+     -1,
+     0
+    ],
+    "Wolf_idle_alert": [
+     -1,
+     9,
+     -1,
+     2
+    ],
+    "Wolf_moving_slow": [
+     -6,
+     0,
+     0,
+     0
+    ],
+    "Wolf_run": [
+     -12,
+     15,
+     0,
+     0
+    ],
+    "Wolf_run_fast": [
+     -16,
+     15,
+     0,
+     0
+    ],
+    "Wolf_into_run": [
+     0,
+     10,
+     0,
+     0
+    ],
+    "Wolf_attack_01": [
+     -1,
+     12,
+     0,
+     1
+    ],
+    "Wolf_attack_02": [
+     -6,
+     28,
+     0,
+     0
+    ],
+    "Wolf_howl": [
+     0,
+     22,
+     0,
+     0
+    ]
+   },
+   "offlineLegClearanceCentimetres": {
+    "human": {
+     "Large": {
+      "move": [
+       -0.6,
+       -13.5
+      ],
+      "attack": [
+       -8.5,
+       -13.2
+      ]
+     },
+     "Huge": {
+      "move": [
+       -5.5,
+       -16.7
+      ],
+      "attack": [
+       -7.8,
+       -16.2
+      ]
+     }
+    },
+    "elf": {
+     "Large": {
+      "move": [
+       -2.0,
+       -16.3
+      ],
+      "attack": [
+       -11.2,
+       -15.5
+      ]
+     },
+     "Huge": {
+      "move": [
+       -2.1,
+       -14.2
+      ],
+      "attack": [
+       -4.3,
+       -13.8
+      ]
+     }
+    },
+    "dwarf": {
+     "Large": {
+      "move": [
+       -12.8,
+       -16.0
+      ],
+      "attack": [
+       -12.8,
+       -15.5
+      ]
+     },
+     "Huge": {
+      "move": [
+       -11.5,
+       -15.1
+      ],
+      "attack": [
+       -12.6,
+       -15.0
+      ]
+     }
+    },
+    "halfling": {
+     "Medium": {
+      "move": [
+       -6.1,
+       -8.3
+      ],
+      "attack": [
+       -6.3,
+       -7.8
+      ]
+     },
+     "Large": {
+      "move": [
+       -4.7,
+       -6.8
+      ],
+      "attack": [
+       -5.2,
+       -6.7
+      ]
+     }
+    },
+    "halfl-w": {
+     "Medium": {
+      "move": [
+       -6.4,
+       -8.4
+      ],
+      "attack": [
+       -6.7,
+       -8.0
+      ]
+     },
+     "Large": {
+      "move": [
+       -5.0,
+       -6.9
+      ],
+      "attack": [
+       -5.4,
+       -6.8
+      ]
+     }
+    },
+    "gnome": {
+     "Medium": {
+      "move": [
+       -5.6,
+       -8.3
+      ],
+      "attack": [
+       -5.2,
+       -8.1
+      ]
+     },
+     "Large": {
+      "move": [
+       -6.6,
+       -9.7
+      ],
+      "attack": [
+       -6.9,
+       -9.0
+      ]
+     }
+    },
+    "gnome-w": {
+     "Medium": {
+      "move": [
+       -6.8,
+       -9.7
+      ],
+      "attack": [
+       -6.5,
+       -9.5
+      ]
+     },
+     "Large": {
+      "move": [
+       -8.0,
+       -11.0
+      ],
+      "attack": [
+       -8.1,
+       -10.3
+      ]
+     }
+    }
+   },
+   "storyVariant": {
+    "slug": "ekunwolf",
+    "petUnit": "ef4e6551044872b4cb99dff10f707971",
+    "petUnitName": "AnimalCompanionUnitWolfEkun",
+    "selectionFeature": "e992949eba096644784592dc7f51a5c7",
+    "meaning": "Ekundayo's own pet: a separate unit with the same prefab bundle and the same growth feature. Its selection asks for a story feature (AnimalCompanionFeatureEkunPrerequisite), so it carries Medium riders only."
+   }
+  },
+  "Elk": {
+   "slug": "elk",
+   "petUnit": "8e43d402ca1a2ad44ac9d2c9fe99f32c",
+   "petUnitName": "AnimalCompanionUnitElk",
+   "selectionFeature": "aa92fea676be33d4dafd176d699d7996",
+   "upgradeFeature": "70206f918cecc9440925dad944760928",
+   "nativeSize": "Medium",
+   "growthSteps": 1,
+   "prefabBundle": "resource_30a6be43917a7014f9a1d1c2f82b9564",
+   "prefabBundleSha256": "7997b0aa21dfac935bb291abe5ee966a911f039be1ac997127019fa5bbe0078c",
+   "prefabRoot": "ElkPet",
+   "bodyMesh": "Deer1",
+   "modelStandsFromTo": [
+    -0.69,
+    0.94
+   ],
+   "anchorBone": "cent_back1_jnt",
+   "seatTopInAnchorBone": [
+    -0.1036,
+    0.1749,
+    0.0
+   ],
+   "upInAnchorBone": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "forwardInAnchorBone": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "seatTopMountLocalAtIdle": [
+    0.0,
+    0.987,
+    -0.1
+   ],
+   "mechanicsSeat": [
+    0.0,
+    0.99,
+    -0.1
+   ],
+   "legs": {
+    "legExtension": 0.93,
+    "bootClearanceFraction": 0.08,
+    "soleDropFractionOfHipWidth": 0.55,
+    "riseAheadOfTheSeat": 0.15
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.1,
+     0.13,
+     0.16,
+     0.19,
+     0.2,
+     0.23,
+     0.24,
+     0.24,
+     0.24
+    ]
+   },
+   "backTopAlongSpine": {
+    "z-0.50": 0.952,
+    "z-0.30": 0.991,
+    "z-0.10": 0.987,
+    "z+0.10": 1.03,
+    "z+0.30": 1.046,
+    "z+0.50": 1.199
+   },
+   "seatPointMinusSkinTopByClip": {
+    "idle_1": [
+     0.0,
+     0.0
+    ],
+    "idle_2": [
+     -0.007,
+     0.0
+    ],
+    "idle_onthe_alert": [
+     -0.001,
+     0.0
+    ],
+    "slowwalk": [
+     0.0,
+     0.0
+    ],
+    "walk": [
+     -0.003,
+     -0.003
+    ],
+    "fastrun": [
+     -0.008,
+     -0.002
+    ],
+    "intofastrun": [
+     -0.006,
+     0.0
+    ],
+    "intowalk": [
+     -0.003,
+     0.0
+    ],
+    "Gore_attack": [
+     -0.009,
+     0.0
+    ],
+    "attack_L": [
+     -0.002,
+     0.003
+    ],
+    "attack_R": [
+     -0.002,
+     0.003
+    ]
+   },
+   "seatPointTravelByClip": {
+    "idle_1": {
+     "x": [
+      -0.01,
+      0.0
+     ],
+     "y": [
+      0.99,
+      1.0
+     ],
+     "z": [
+      -0.11,
+      -0.09
+     ]
+    },
+    "idle_2": {
+     "x": [
+      -0.01,
+      0.02
+     ],
+     "y": [
+      0.98,
+      0.99
+     ],
+     "z": [
+      -0.16,
+      -0.04
+     ]
+    },
+    "idle_onthe_alert": {
+     "x": [
+      -0.01,
+      0.0
+     ],
+     "y": [
+      0.99,
+      0.99
+     ],
+     "z": [
+      -0.14,
+      -0.08
+     ]
+    },
+    "slowwalk": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      1.0,
+      1.01
+     ],
+     "z": [
+      -0.09,
+      -0.07
+     ]
+    },
+    "walk": {
+     "x": [
+      0.0,
+      0.01
+     ],
+     "y": [
+      1.01,
+      1.04
+     ],
+     "z": [
+      -0.02,
+      -0.01
+     ]
+    },
+    "fastrun": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      1.02,
+      1.05
+     ],
+     "z": [
+      -0.15,
+      -0.04
+     ]
+    },
+    "intofastrun": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.99,
+      1.05
+     ],
+     "z": [
+      -0.1,
+      -0.1
+     ]
+    },
+    "intowalk": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.99,
+      1.04
+     ],
+     "z": [
+      -0.1,
+      -0.02
+     ]
+    },
+    "Gore_attack": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.89,
+      0.99
+     ],
+     "z": [
+      -0.18,
+      0.15
+     ]
+    },
+    "attack_L": {
+     "x": [
+      -0.02,
+      0.01
+     ],
+     "y": [
+      0.94,
+      0.99
+     ],
+     "z": [
+      -0.24,
+      0.02
+     ]
+    },
+    "attack_R": {
+     "x": [
+      -0.02,
+      0.01
+     ],
+     "y": [
+      0.94,
+      0.99
+     ],
+     "z": [
+      -0.26,
+      0.02
+     ]
+    }
+   },
+   "backPitchAndRollByClip": {
+    "idle_1": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "idle_2": [
+     -3,
+     2,
+     0,
+     0
+    ],
+    "idle_onthe_alert": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "slowwalk": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "walk": [
+     -6,
+     -4,
+     0,
+     0
+    ],
+    "fastrun": [
+     -12,
+     10,
+     0,
+     0
+    ],
+    "intofastrun": [
+     -8,
+     0,
+     0,
+     0
+    ],
+    "intowalk": [
+     -6,
+     0,
+     0,
+     0
+    ],
+    "Gore_attack": [
+     0,
+     9,
+     0,
+     0
+    ],
+    "attack_L": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "attack_R": [
+     0,
+     0,
+     0,
+     0
+    ]
+   },
+   "offlineLegClearanceCentimetres": {
+    "human": {
+     "Large": {
+      "move": [
+       -2.4,
+       -13.5
+      ],
+      "attack": [
+       -12.2,
+       -12.9
+      ]
+     },
+     "Huge": {
+      "move": [
+       -6.4,
+       -12.4
+      ],
+      "attack": [
+       -11.8,
+       -12.4
+      ]
+     }
+    },
+    "elf": {
+     "Large": {
+      "move": [
+       -3.2,
+       -15.1
+      ],
+      "attack": [
+       -14.7,
+       -15.0
+      ]
+     },
+     "Huge": {
+      "move": [
+       -6.0,
+       -15.3
+      ],
+      "attack": [
+       -14.7,
+       -15.1
+      ]
+     }
+    },
+    "dwarf": {
+     "Large": {
+      "move": [
+       -9.1,
+       -10.1
+      ],
+      "attack": [
+       -9.6,
+       -10.1
+      ]
+     },
+     "Huge": {
+      "move": [
+       -12.6,
+       -14.2
+      ],
+      "attack": [
+       -13.0,
+       -14.2
+      ]
+     }
+    },
+    "halfling": {
+     "Medium": {
+      "move": [
+       -5.3,
+       -5.9
+      ],
+      "attack": [
+       -5.5,
+       -5.8
+      ]
+     },
+     "Large": {
+      "move": [
+       -6.9,
+       -8.0
+      ],
+      "attack": [
+       -7.2,
+       -7.9
+      ]
+     }
+    },
+    "halfl-w": {
+     "Medium": {
+      "move": [
+       -5.8,
+       -6.4
+      ],
+      "attack": [
+       -5.9,
+       -6.3
+      ]
+     },
+     "Large": {
+      "move": [
+       -7.1,
+       -8.1
+      ],
+      "attack": [
+       -7.5,
+       -8.1
+      ]
+     }
+    },
+    "gnome": {
+     "Medium": {
+      "move": [
+       -2.5,
+       -5.2
+      ],
+      "attack": [
+       -4.8,
+       -5.2
+      ]
+     },
+     "Large": {
+      "move": [
+       -6.3,
+       -7.4
+      ],
+      "attack": [
+       -6.4,
+       -7.2
+      ]
+     }
+    },
+    "gnome-w": {
+     "Medium": {
+      "move": [
+       -3.4,
+       -5.8
+      ],
+      "attack": [
+       -5.4,
+       -5.7
+      ]
+     },
+     "Large": {
+      "move": [
+       -7.4,
+       -8.3
+      ],
+      "attack": [
+       -7.5,
+       -8.2
+      ]
+     }
+    }
+   }
+  },
+  "Smilodon": {
+   "slug": "smilodon",
+   "petUnit": "8a6986e17799d7d4b90f0c158b31c5b9",
+   "petUnitName": "AnimalCompanionUnitSmilodon",
+   "selectionFeature": "126712ef923ab204983d6f107629c895",
+   "upgradeFeature": "f1e949c3d93fc234da255b94629c5b3a",
+   "nativeSize": "Medium",
+   "growthSteps": 1,
+   "prefabBundle": "resource_fab2f65ceb662cd4c972b76ec52fefde",
+   "prefabBundleSha256": "97433cba21e281d4858228e47e8129af12146e245a7b4cd5d14f9dcb603045d5",
+   "prefabRoot": "SmilodonPet",
+   "bodyMesh": "Smilodon",
+   "modelStandsFromTo": [
+    -0.74,
+    1.17
+   ],
+   "anchorBone": "LowerTorso",
+   "seatTopInAnchorBone": [
+    0.0,
+    0.1765,
+    0.1283
+   ],
+   "upInAnchorBone": [
+    0.0,
+    0.9998,
+    -0.0193
+   ],
+   "forwardInAnchorBone": [
+    0.0,
+    0.0193,
+    0.9998
+   ],
+   "seatTopMountLocalAtIdle": [
+    0.0,
+    1.049,
+    -0.15
+   ],
+   "mechanicsSeat": [
+    0.0,
+    1.05,
+    -0.15
+   ],
+   "legs": {
+    "legExtension": 0.93,
+    "bootClearanceFraction": 0.08,
+    "soleDropFractionOfHipWidth": 0.55,
+    "riseAheadOfTheSeat": 0.2
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.09,
+     0.13,
+     0.18,
+     0.24,
+     0.28,
+     0.33,
+     0.36,
+     0.38,
+     0.4
+    ]
+   },
+   "backTopAlongSpine": {
+    "z-0.55": 0.923,
+    "z-0.35": 1.003,
+    "z-0.15": 1.049,
+    "z+0.05": 1.053,
+    "z+0.25": 1.14,
+    "z+0.45": 1.148
+   },
+   "seatPointMinusSkinTopByClip": {
+    "Idle": [
+     -0.001,
+     0.001
+    ],
+    "Idle on the alert": [
+     -0.003,
+     0.028
+    ],
+    "Moving_in_the_battle_near_enemy_2": [
+     -0.003,
+     0.003
+    ],
+    "Walking_cycle_2": [
+     0.0,
+     0.003
+    ],
+    "Running cycle_2": [
+     -0.003,
+     0.035
+    ],
+    "Attack with claw (Left)": [
+     -0.008,
+     0.011
+    ],
+    "Attack with claw (right)": [
+     -0.008,
+     0.006
+    ],
+    "Bite_attack": [
+     -0.013,
+     0.017
+    ],
+    "Cast": [
+     0.0,
+     0.027
+    ]
+   },
+   "seatPointTravelByClip": {
+    "Idle": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      1.03,
+      1.07
+     ],
+     "z": [
+      -0.16,
+      -0.14
+     ]
+    },
+    "Idle on the alert": {
+     "x": [
+      -0.03,
+      0.01
+     ],
+     "y": [
+      1.04,
+      1.08
+     ],
+     "z": [
+      -0.36,
+      -0.15
+     ]
+    },
+    "Moving_in_the_battle_near_enemy_2": {
+     "x": [
+      -0.05,
+      -0.01
+     ],
+     "y": [
+      0.99,
+      1.02
+     ],
+     "z": [
+      -0.15,
+      -0.15
+     ]
+    },
+    "Walking_cycle_2": {
+     "x": [
+      -0.02,
+      0.02
+     ],
+     "y": [
+      0.95,
+      1.01
+     ],
+     "z": [
+      -0.16,
+      -0.15
+     ]
+    },
+    "Running cycle_2": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      1.01,
+      1.12
+     ],
+     "z": [
+      -0.25,
+      -0.2
+     ]
+    },
+    "Attack with claw (Left)": {
+     "x": [
+      0.0,
+      0.07
+     ],
+     "y": [
+      0.91,
+      1.05
+     ],
+     "z": [
+      -0.42,
+      0.18
+     ]
+    },
+    "Attack with claw (right)": {
+     "x": [
+      -0.07,
+      0.0
+     ],
+     "y": [
+      0.84,
+      1.05
+     ],
+     "z": [
+      -0.36,
+      0.19
+     ]
+    },
+    "Bite_attack": {
+     "x": [
+      -0.02,
+      0.01
+     ],
+     "y": [
+      0.87,
+      1.05
+     ],
+     "z": [
+      -0.34,
+      0.2
+     ]
+    },
+    "Cast": {
+     "x": [
+      0.0,
+      0.06
+     ],
+     "y": [
+      0.86,
+      1.05
+     ],
+     "z": [
+      -0.42,
+      0.04
+     ]
+    }
+   },
+   "backPitchAndRollByClip": {
+    "Idle": [
+     -3,
+     4,
+     0,
+     0
+    ],
+    "Idle on the alert": [
+     0,
+     27,
+     -5,
+     6
+    ],
+    "Moving_in_the_battle_near_enemy_2": [
+     0,
+     0,
+     -9,
+     6
+    ],
+    "Walking_cycle_2": [
+     0,
+     4,
+     -7,
+     7
+    ],
+    "Running cycle_2": [
+     -2,
+     16,
+     0,
+     0
+    ],
+    "Attack with claw (Left)": [
+     -1,
+     10,
+     0,
+     24
+    ],
+    "Attack with claw (right)": [
+     -2,
+     9,
+     -25,
+     0
+    ],
+    "Bite_attack": [
+     -7,
+     10,
+     -1,
+     0
+    ],
+    "Cast": [
+     -2,
+     10,
+     0,
+     25
+    ]
+   },
+   "offlineLegClearanceCentimetres": {
+    "human": {
+     "Large": {
+      "move": [
+       -11.3,
+       -19.4
+      ],
+      "attack": [
+       -2.5,
+       -17.2
+      ]
+     },
+     "Huge": {
+      "move": [
+       -12.9,
+       -18.1
+      ],
+      "attack": [
+       -9.9,
+       -17.9
+      ]
+     }
+    },
+    "elf": {
+     "Large": {
+      "move": [
+       -10.7,
+       -21.4
+      ],
+      "attack": [
+       0.9,
+       -20.8
+      ]
+     },
+     "Huge": {
+      "move": [
+       -14.3,
+       -21.4
+      ],
+      "attack": [
+       -7.2,
+       -19.9
+      ]
+     }
+    },
+    "dwarf": {
+     "Large": {
+      "move": [
+       -11.2,
+       -13.8
+      ],
+      "attack": [
+       -10.1,
+       -13.2
+      ]
+     },
+     "Huge": {
+      "move": [
+       -14.3,
+       -16.9
+      ],
+      "attack": [
+       -13.1,
+       -16.5
+      ]
+     }
+    },
+    "halfling": {
+     "Medium": {
+      "move": [
+       -6.3,
+       -7.8
+      ],
+      "attack": [
+       -5.7,
+       -7.3
+      ]
+     },
+     "Large": {
+      "move": [
+       -8.0,
+       -9.8
+      ],
+      "attack": [
+       -7.2,
+       -9.3
+      ]
+     }
+    },
+    "halfl-w": {
+     "Medium": {
+      "move": [
+       -6.7,
+       -8.0
+      ],
+      "attack": [
+       -6.0,
+       -7.7
+      ]
+     },
+     "Large": {
+      "move": [
+       -8.4,
+       -10.2
+      ],
+      "attack": [
+       -7.7,
+       -9.7
+      ]
+     }
+    },
+    "gnome": {
+     "Medium": {
+      "move": [
+       -6.5,
+       -7.8
+      ],
+      "attack": [
+       -5.7,
+       -7.2
+      ]
+     },
+     "Large": {
+      "move": [
+       -7.7,
+       -9.6
+      ],
+      "attack": [
+       -6.6,
+       -9.0
+      ]
+     }
+    },
+    "gnome-w": {
+     "Medium": {
+      "move": [
+       -7.2,
+       -8.6
+      ],
+      "attack": [
+       -6.9,
+       -8.0
+      ]
+     },
+     "Large": {
+      "move": [
+       -8.7,
+       -10.5
+      ],
+      "attack": [
+       -7.7,
+       -10.0
+      ]
+     }
+    }
+   }
+  },
+  "Leopard": {
+   "slug": "leopard",
+   "petUnit": "54cf380dee486ff42b803174d1b9da1b",
+   "petUnitName": "AnimalCompanionUnitLeopard",
+   "selectionFeature": "2ee2ba60850dd064e8b98bf5c2c946ba",
+   "upgradeFeature": "b8c98af302ee334499d30a926306327d",
+   "nativeSize": "Small",
+   "growthSteps": 1,
+   "prefabBundle": "resource_14b0730dd2c0a684f89f2982bf1035cd",
+   "prefabBundleSha256": "2cb262ef1723622c5c6f1a6f408e19b0e8af954e64c11b47d80bbe11506356e5",
+   "prefabRoot": "LeopardPet",
+   "bodyMesh": "leopard3",
+   "modelStandsFromTo": [
+    -0.77,
+    0.76
+   ],
+   "anchorBone": "cent_main1_jnt",
+   "seatTopInAnchorBone": [
+    0.1728,
+    0.1097,
+    0.0
+   ],
+   "upInAnchorBone": [
+    0.0003,
+    1.0,
+    0.0
+   ],
+   "forwardInAnchorBone": [
+    -1.0,
+    0.0003,
+    0.0
+   ],
+   "seatTopMountLocalAtIdle": [
+    0.0,
+    0.675,
+    -0.05
+   ],
+   "mechanicsSeat": [
+    0.0,
+    0.68,
+    -0.05
+   ],
+   "legs": {
+    "legExtension": 0.93,
+    "bootClearanceFraction": 0.08,
+    "soleDropFractionOfHipWidth": 0.55,
+    "riseAheadOfTheSeat": 0.25
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.1,
+     0.12,
+     0.14,
+     0.17,
+     0.18,
+     0.21,
+     0.22,
+     0.23,
+     0.24
+    ]
+   },
+   "backTopAlongSpine": {
+    "z-0.45": 0.217,
+    "z-0.25": 0.653,
+    "z-0.05": 0.675,
+    "z+0.15": 0.664,
+    "z+0.35": 0.718,
+    "z+0.55": 0.756
+   },
+   "seatPointMinusSkinTopByClip": {
+    "idle": [
+     -0.001,
+     0.002
+    ],
+    "slow_walk_2.22": [
+     -0.01,
+     -0.001
+    ],
+    "walk_4.44": [
+     -0.009,
+     0.003
+    ],
+    "run_8.88": [
+     -0.026,
+     0.009
+    ],
+    "attackL": [
+     -0.018,
+     0.006
+    ],
+    "attackR": [
+     -0.021,
+     0.004
+    ],
+    "bite_attack": [
+     0.0,
+     0.005
+    ],
+    "spellcasting": [
+     -0.029,
+     0.004
+    ]
+   },
+   "seatPointTravelByClip": {
+    "idle": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.68,
+      0.68
+     ],
+     "z": [
+      -0.05,
+      -0.04
+     ]
+    },
+    "slow_walk_2.22": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.61,
+      0.62
+     ],
+     "z": [
+      -0.05,
+      -0.05
+     ]
+    },
+    "walk_4.44": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.6,
+      0.68
+     ],
+     "z": [
+      -0.06,
+      -0.05
+     ]
+    },
+    "run_8.88": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.62,
+      0.7
+     ],
+     "z": [
+      -0.09,
+      -0.08
+     ]
+    },
+    "attackL": {
+     "x": [
+      0.0,
+      0.07
+     ],
+     "y": [
+      0.54,
+      0.67
+     ],
+     "z": [
+      -0.26,
+      0.09
+     ]
+    },
+    "attackR": {
+     "x": [
+      -0.07,
+      0.0
+     ],
+     "y": [
+      0.54,
+      0.67
+     ],
+     "z": [
+      -0.26,
+      0.09
+     ]
+    },
+    "bite_attack": {
+     "x": [
+      0.0,
+      0.01
+     ],
+     "y": [
+      0.52,
+      0.68
+     ],
+     "z": [
+      -0.31,
+      0.09
+     ]
+    },
+    "spellcasting": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.45,
+      0.68
+     ],
+     "z": [
+      -0.44,
+      -0.03
+     ]
+    }
+   },
+   "backPitchAndRollByClip": {
+    "idle": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "slow_walk_2.22": [
+     -1,
+     -1,
+     0,
+     0
+    ],
+    "walk_4.44": [
+     3,
+     11,
+     0,
+     0
+    ],
+    "run_8.88": [
+     -6,
+     7,
+     0,
+     0
+    ],
+    "attackL": [
+     -3,
+     15,
+     0,
+     12
+    ],
+    "attackR": [
+     -3,
+     15,
+     -12,
+     0
+    ],
+    "bite_attack": [
+     0,
+     7,
+     0,
+     0
+    ],
+    "spellcasting": [
+     0,
+     48,
+     0,
+     0
+    ]
+   },
+   "offlineLegClearanceCentimetres": {
+    "human": {
+     "Large": {
+      "move": [
+       -10.9,
+       -19.4
+      ],
+      "attack": [
+       -11.6,
+       -18.7
+      ]
+     },
+     "Huge": {
+      "move": [
+       -16.9,
+       -22.9
+      ],
+      "attack": [
+       -16.1,
+       -21.4
+      ]
+     }
+    },
+    "elf": {
+     "Large": {
+      "move": [
+       -13.8,
+       -21.9
+      ],
+      "attack": [
+       -12.6,
+       -18.9
+      ]
+     },
+     "Huge": {
+      "move": [
+       -18.1,
+       -24.8
+      ],
+      "attack": [
+       -16.2,
+       -23.9
+      ]
+     }
+    },
+    "dwarf": {
+     "Large": {
+      "move": [
+       -11.1,
+       -13.6
+      ],
+      "attack": [
+       -10.3,
+       -14.1
+      ]
+     },
+     "Huge": {
+      "move": [
+       -12.9,
+       -17.1
+      ],
+      "attack": [
+       -14.4,
+       -18.1
+      ]
+     }
+    },
+    "halfling": {
+     "Medium": {
+      "move": [
+       -7.0,
+       -9.0
+      ],
+      "attack": [
+       -7.3,
+       -9.4
+      ]
+     },
+     "Large": {
+      "move": [
+       -6.0,
+       -8.7
+      ],
+      "attack": [
+       -7.0,
+       -9.4
+      ]
+     }
+    },
+    "halfl-w": {
+     "Medium": {
+      "move": [
+       -7.1,
+       -9.3
+      ],
+      "attack": [
+       -7.5,
+       -9.5
+      ]
+     },
+     "Large": {
+      "move": [
+       -5.9,
+       -8.6
+      ],
+      "attack": [
+       -6.8,
+       -9.3
+      ]
+     }
+    },
+    "gnome": {
+     "Medium": {
+      "move": [
+       -7.2,
+       -8.5
+      ],
+      "attack": [
+       -6.5,
+       -9.1
+      ]
+     },
+     "Large": {
+      "move": [
+       -8.1,
+       -11.1
+      ],
+      "attack": [
+       -9.2,
+       -11.7
+      ]
+     }
+    },
+    "gnome-w": {
+     "Medium": {
+      "move": [
+       -7.6,
+       -8.8
+      ],
+      "attack": [
+       -6.7,
+       -9.4
+      ]
+     },
+     "Large": {
+      "move": [
+       -8.9,
+       -11.8
+      ],
+      "attack": [
+       -9.4,
+       -12.3
+      ]
+     }
+    }
+   }
+  },
+  "Monitor Lizard": {
+   "slug": "monitorlizard",
+   "petUnit": "57381165c3f4b4740a872e54f62c3a14",
+   "petUnitName": "AnimalCompanionUnitMonitor",
+   "selectionFeature": "ece6bde3dfc76ba4791376428e70621a",
+   "upgradeFeature": "beb608c45bb2aef42802e2afdf018a32",
+   "nativeSize": "Medium",
+   "growthSteps": 1,
+   "prefabBundle": "resource_2310dff1067d2d34caa2015eb1edcaf0",
+   "prefabBundleSha256": "9d91a291c2a6ba54c030afad79e19ca68a709aebb0a5bc9de7a4d1999087f8ea",
+   "prefabRoot": "MonitorLizard",
+   "bodyMesh": "monitor_lizzard_monitor_lizzard",
+   "modelStandsFromTo": [
+    -2.06,
+    1.16
+   ],
+   "anchorBone": "cent_spine1_jnt",
+   "seatTopInAnchorBone": [
+    -0.1664,
+    0.2387,
+    0.0085
+   ],
+   "upInAnchorBone": [
+    0.1086,
+    0.9941,
+    -0.0056
+   ],
+   "forwardInAnchorBone": [
+    -0.9928,
+    0.1087,
+    0.051
+   ],
+   "seatTopMountLocalAtIdle": [
+    0.0,
+    0.712,
+    -0.15
+   ],
+   "mechanicsSeat": [
+    0.0,
+    0.71,
+    -0.15
+   ],
+   "legs": {
+    "legExtension": 0.93,
+    "bootClearanceFraction": 0.08,
+    "soleDropFractionOfHipWidth": 0.55,
+    "riseAheadOfTheSeat": 0.2
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.1,
+     0.16,
+     0.26,
+     0.38,
+     0.43,
+     0.49,
+     0.51,
+     0.53,
+     0.55
+    ]
+   },
+   "backTopAlongSpine": {
+    "z-0.55": 0.691,
+    "z-0.35": 0.725,
+    "z-0.15": 0.712,
+    "z+0.05": 0.717,
+    "z+0.25": 0.754,
+    "z+0.45": 0.749
+   },
+   "seatPointMinusSkinTopByClip": {
+    "Monitor_lizard_idle": [
+     -0.012,
+     0.001
+    ],
+    "Monitor_lizard_Idle_on_the_alert": [
+     -0.003,
+     0.032
+    ],
+    "Monitor_lizard_walking": [
+     -0.011,
+     0.011
+    ],
+    "Monitor_lizard_running": [
+     -0.009,
+     0.015
+    ],
+    "Monitor_lizard_moving_near_enemy": [
+     -0.013,
+     0.012
+    ],
+    "Monitor_lizard_into_running": [
+     0.0,
+     0.015
+    ],
+    "Monitor_lizard_into_walking": [
+     0.0,
+     0.008
+    ],
+    "Monitor_lizard_attack": [
+     0.0,
+     0.015
+    ]
+   },
+   "seatPointTravelByClip": {
+    "Monitor_lizard_idle": {
+     "x": [
+      0.0,
+      0.0
+     ],
+     "y": [
+      0.7,
+      0.71
+     ],
+     "z": [
+      -0.15,
+      -0.13
+     ]
+    },
+    "Monitor_lizard_Idle_on_the_alert": {
+     "x": [
+      -0.02,
+      0.02
+     ],
+     "y": [
+      0.67,
+      0.78
+     ],
+     "z": [
+      -0.21,
+      -0.12
+     ]
+    },
+    "Monitor_lizard_walking": {
+     "x": [
+      -0.03,
+      0.04
+     ],
+     "y": [
+      0.71,
+      0.73
+     ],
+     "z": [
+      -0.17,
+      -0.15
+     ]
+    },
+    "Monitor_lizard_running": {
+     "x": [
+      -0.03,
+      0.05
+     ],
+     "y": [
+      0.76,
+      0.77
+     ],
+     "z": [
+      -0.17,
+      -0.15
+     ]
+    },
+    "Monitor_lizard_moving_near_enemy": {
+     "x": [
+      -0.03,
+      0.05
+     ],
+     "y": [
+      0.71,
+      0.73
+     ],
+     "z": [
+      -0.17,
+      -0.15
+     ]
+    },
+    "Monitor_lizard_into_running": {
+     "x": [
+      -0.02,
+      0.0
+     ],
+     "y": [
+      0.71,
+      0.75
+     ],
+     "z": [
+      -0.15,
+      -0.15
+     ]
+    },
+    "Monitor_lizard_into_walking": {
+     "x": [
+      -0.02,
+      0.0
+     ],
+     "y": [
+      0.71,
+      0.71
+     ],
+     "z": [
+      -0.15,
+      -0.15
+     ]
+    },
+    "Monitor_lizard_attack": {
+     "x": [
+      -0.01,
+      0.0
+     ],
+     "y": [
+      0.65,
+      0.76
+     ],
+     "z": [
+      -0.43,
+      0.41
+     ]
+    }
+   },
+   "backPitchAndRollByClip": {
+    "Monitor_lizard_idle": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "Monitor_lizard_Idle_on_the_alert": [
+     -4,
+     8,
+     0,
+     0
+    ],
+    "Monitor_lizard_walking": [
+     0,
+     4,
+     -4,
+     3
+    ],
+    "Monitor_lizard_running": [
+     0,
+     4,
+     -4,
+     3
+    ],
+    "Monitor_lizard_moving_near_enemy": [
+     0,
+     4,
+     -4,
+     3
+    ],
+    "Monitor_lizard_into_running": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "Monitor_lizard_into_walking": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "Monitor_lizard_attack": [
+     -1,
+     12,
+     0,
+     1
+    ]
+   },
+   "offlineLegClearanceCentimetres": {
+    "human": {
+     "Large": {
+      "move": [
+       -3.1,
+       -21.7
+      ],
+      "attack": [
+       -16.9,
+       -23.4
+      ]
+     },
+     "Huge": {
+      "move": [
+       -10.1,
+       -17.6
+      ],
+      "attack": [
+       -13.9,
+       -17.4
+      ]
+     }
+    },
+    "elf": {
+     "Large": {
+      "move": [
+       -2.1,
+       -19.8
+      ],
+      "attack": [
+       -11.8,
+       -22.6
+      ]
+     },
+     "Huge": {
+      "move": [
+       -6.2,
+       -18.9
+      ],
+      "attack": [
+       -17.2,
+       -20.7
+      ]
+     }
+    },
+    "dwarf": {
+     "Large": {
+      "move": [
+       -13.3,
+       -15.6
+      ],
+      "attack": [
+       -14.4,
+       -16.2
+      ]
+     },
+     "Huge": {
+      "move": [
+       -12.7,
+       -16.9
+      ],
+      "attack": [
+       -15.4,
+       -17.7
+      ]
+     }
+    },
+    "halfling": {
+     "Medium": {
+      "move": [
+       -6.6,
+       -8.2
+      ],
+      "attack": [
+       -7.3,
+       -8.4
+      ]
+     },
+     "Large": {
+      "move": [
+       -6.2,
+       -9.3
+      ],
+      "attack": [
+       -8.4,
+       -9.9
+      ]
+     }
+    },
+    "halfl-w": {
+     "Medium": {
+      "move": [
+       -6.7,
+       -8.3
+      ],
+      "attack": [
+       -7.6,
+       -8.6
+      ]
+     },
+     "Large": {
+      "move": [
+       -6.1,
+       -9.5
+      ],
+      "attack": [
+       -8.6,
+       -10.1
+      ]
+     }
+    },
+    "gnome": {
+     "Medium": {
+      "move": [
+       -7.3,
+       -8.8
+      ],
+      "attack": [
+       -8.2,
+       -9.3
+      ]
+     },
+     "Large": {
+      "move": [
+       -7.2,
+       -9.5
+      ],
+      "attack": [
+       -8.4,
+       -9.8
+      ]
+     }
+    },
+    "gnome-w": {
+     "Medium": {
+      "move": [
+       -8.5,
+       -10.0
+      ],
+      "attack": [
+       -9.4,
+       -10.6
+      ]
+     },
+     "Large": {
+      "move": [
+       -8.1,
+       -10.5
+      ],
+      "attack": [
+       -9.3,
+       -10.8
+      ]
+     }
+    }
+   }
+  }
+ }
+}

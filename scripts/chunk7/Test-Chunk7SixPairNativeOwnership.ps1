@@ -9,7 +9,7 @@ if(Test-Path -LiteralPath $OutputDirectory){throw 'Preserve earlier six-pair own
 $integration=Join-Path $repo 'src/KingmakerMountedCombat/Integration';$domain=Join-Path $repo 'src/KingmakerMountedCombat/Domain'
 $sources=@((Join-Path $chunk7TestSource 'SixPairNativeOwnershipTests.cs'))
 $sources+=@('GameMountedRelationshipService.Ownership.cs','NativeMountedSaveFormat.cs','MountedSaveData.cs','SavedCombatData.cs','MountedArchiveData.cs','MountedArchiveCodec.cs')|ForEach-Object{Join-Path $integration $_}
-$sources+=@('MountedPairRegistry.cs','RelationshipState.cs','PairedActivationSnapshot.cs','DeclaredSmallRiderBody.cs','MountedRiderProfileCatalog.cs','MountedRiderPoseProfile.cs','PoseVector3.cs')|ForEach-Object{Join-Path $domain $_}
+$sources+=@('MountedPairRegistry.cs','RelationshipState.cs','PairedActivationSnapshot.cs','DeclaredSmallRiderBody.cs','MountedRiderProfileCatalog.cs','StockCompanionMounts.cs','MountedRiderPoseProfile.cs','PoseVector3.cs')|ForEach-Object{Join-Path $domain $_}
 $json='C:/Program Files (x86)/Steam/steamapps/common/Pathfinder Kingmaker/Kingmaker_Data/Managed/Newtonsoft.Json.dll'
 $compiler='C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe'
 $exe=Join-Path $OutputDirectory 'six-native-ownership.exe'

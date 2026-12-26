@@ -1,0 +1,43 @@
+# The reader of the companions' own attacks (runtime/Assert-BarebackArms.ps1) on made-up runs: a full attack swings every natural weapon the game says the
+# animal bears, and each bite that hit is followed by exactly one trip attempt that names it. Offline; needs no game.
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+function Case([string]$Name, [scriptblock]$Body) { }   # the reader's own cases are not run here, only its functions
+$bite = 'WolfBite1d6:aa'; $claw = 'Claw1d4:bb'; $gore = 'Gore1d6:cc'; $hoof = 'Hoof1d4:dd'
+# Swings: weapon, hit. Trips: the index of the swing it names, its target.
+function New-Run([string]$Id, [string[]]$Bears, $Swings, $Trips, [bool]$Full = $true) {
+    $events = New-Object System.Collections.ArrayList; $n = 0
+    [void]$events.Add([pscustomobject]@{ k = 'command'; id = 1; step = 'hit-own'; unit = 'riderMount'; phase = 'act' })   # a command names no attacker
+    foreach ($s in $Swings) {
+        $n++; [void]$events.Add([pscustomobject]@{ k = 'attack'; id = 100 + $n; step = 'hit-own'; by = 'riderMount'; to = 't-own'; weapon = $s[0]; category = $(if ($s[0] -clike '*Bite*') { 'Bite' } else { 'Claw' }); count = @($Swings).Count; full = $Full; roll = 200 + $n; opportunity = $false })
+        [void]$events.Add([pscustomobject]@{ k = 'roll'; id = 200 + $n; step = 'hit-own'; hit = [bool]$s[1] })
+    }
+    foreach ($t in $Trips) { [void]$events.Add([pscustomobject]@{ k = 'maneuver'; id = 300 + $events.Count; step = 'hit-own'; by = 'riderMount'; to = $t[1]; type = 'Trip'; parent = 100 + $t[0] }) }
+    $seat = [pscustomobject]@{ unit = 'rider'; companion = [pscustomobject]@{ naturalWeapons = $Bears } }
+    return [pscustomobject]@{ id = $Id; plan = [pscustomobject]@{ name = 'bearboar-made-up-turns' }; events = @($events)
+        steps = @([pscustomobject]@{ id = 'foot'; do = 'observe'; result = [pscustomobject]@{ seat = @($seat) } }, [pscustomobject]@{ id = 'hit-own'; do = 'attack'; result = [pscustomobject]@{ acted = $true } }) }
+}
+. (Join-Path $PSScriptRoot 'runtime/Assert-BarebackArms.ps1') (New-Run 'cav08-plan-x-01' @($bite) @() @()) 'Dog' 'x' 'medium-humanoid-dog-v1'
+$passed = 0
+function Test-Run([string]$What, $Made, [string]$Species, [string]$Refusal, [switch]$Approach) {
+    $said = $null; try { Assert-BarebackOwnAttack $Made 'hit-own' $Species -Approach:$Approach } catch { $said = $_.Exception.Message }
+    if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    $script:passed++; Write-Output "PASS $What"
+}
+$base = 'cav08-plan-x-01'; $mods = 'cav07-plan-x-01'
+Test-Run 'a Dog bites and trips once' (New-Run $base @($bite) @(,@($bite, $true)) @(,@(1, 't-own'))) 'Dog'
+Test-Run 'a Dog misses and trips nobody' (New-Run $base @($bite) @(,@($bite, $false)) @()) 'Dog'
+Test-Run 'a landed bite without its trip' (New-Run $base @($bite) @(,@($bite, $true)) @()) 'Dog' 'made 0 trip attempt(s), not 1'
+Test-Run 'two trips of one bite' (New-Run $base @($bite) @(,@($bite, $true)) @(@(1, 't-own'), @(1, 't-own'))) 'Dog' 'made 2 trip attempt(s), not 1'
+Test-Run 'a trip after a miss' (New-Run $base @($bite) @(,@($bite, $false)) @(,@(1, 't-own'))) 'Dog' 'made 1 trip attempt(s), not 0'
+Test-Run 'a trip of another target' (New-Run $base @($bite) @(,@($bite, $true)) @(,@(1, 't-pair'))) 'Dog' 'made 0 trip attempt(s), not 1'
+Test-Run 'a Leopard with bite and claws' (New-Run $base @($bite, $claw, $claw) @(@($claw, $true), @($bite, $true), @($claw, $false)) @(,@(2, 't-own'))) 'Leopard'
+Test-Run 'a claw that trips' (New-Run $base @($bite, $claw, $claw) @(@($claw, $true), @($bite, $false), @($claw, $false)) @(,@(1, 't-own'))) 'Leopard' 'made 1 trip attempt(s) for 0 landed bite(s)'
+Test-Run 'an Elk with gore and hooves' (New-Run $base @($gore, $hoof, $hoof) @(@($gore, $true), @($hoof, $true), @($hoof, $true)) @()) 'Elk'
+Test-Run 'the same number of other weapons' (New-Run $base @($gore, $hoof, $hoof) @(@($gore, $true), @($gore, $true), @($hoof, $true)) @()) 'Elk' 'not one full attack with'
+Test-Run 'a base-game Elk that bears claws' (New-Run $base @($gore, $claw, $claw) @(@($gore, $true), @($claw, $true), @($claw, $true)) @()) 'Elk' 'In the base game the Elk bears'
+Test-Run 'the same Elk where a mod armed it' (New-Run $mods @($gore, $claw, $claw) @(@($gore, $true), @($claw, $true), @($claw, $true)) @()) 'Elk'
+Test-Run 'a Smilodon short of one claw' (New-Run $base @($bite, $claw, $claw, $claw, $claw) @(@($bite, $false), @($claw, $true), @($claw, $true), @($claw, $true)) @()) 'Smilodon' 'not one full attack with'
+Test-Run 'all swings, but no full attack' (New-Run $base @($bite) @(,@($bite, $false)) @() $false) 'Dog' 'not one full attack with'
+Test-Run 'one attack after walking up' (New-Run $base @($gore, $hoof, $hoof) @(,@($gore, $true)) @() $false) 'Elk' -Approach
+Write-Output "Companion attack reader: $passed passed"

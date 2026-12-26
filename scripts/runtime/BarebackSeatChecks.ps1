@@ -136,6 +136,7 @@ function Assert-BarebackMesh($Row, [string]$Step, [switch]$FixedSeat) {
 function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
     $w = (Get-KmcPlanRow $Run $Step).result.sinceLast
     if ($null -eq $w -or $w.fault -or $w.frames -lt $Frames -or $w.moving -lt $Moving) { throw "$Step was measured on $($w.frames) frames, $($w.moving) moving: $($w.fault)" }
+    if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $Step both legs were on one side in $(Get-KmcPlanField $w 'framesLegsOnOneSide') frames." }
     # Measured against the live skin in each frame's own pose: the hips never under it, a limb at most in light contact.
     if ([double]$w.maximumHipsInside -gt 0.03 -or [double]$w.maximumHipsAboveSurface -gt 0.35) { throw "Before $Step the hips were up to $($w.maximumHipsInside) under the skin and $($w.maximumHipsAboveSurface) above the coat ($($w.worstHips))." }
     foreach ($part in 'maximumThighInside','maximumKneeInside','maximumShinInside','maximumFootInside') { if ([double]$w.$part -gt 0.06) { throw "Before $Step $part was $($w.$part) ($($w.worstLeg), back tilt up to $($w.maximumBackTiltDegrees) degrees)." } }
@@ -159,10 +160,12 @@ function Assert-BarebackUnseatCost($Run, [string]$Step) {
         for ($i = 0; $i -lt 3; $i++) { if ([double]$after[0].actions[$i] -gt [double]$before[0].actions[$i] + 0.01) { throw "$Step took an action from $name (cooldown $i went from $($before[0].actions[$i]) to $($after[0].actions[$i]))." } }
     }
 }
+# Whom a plan seats, from its declared profile: a dwarf, or a Halfling where the companion never grows enough for a Medium rider (the Leopard in the base game).
+function Get-BarebackRider([string]$Profile) { if ($Profile -clike 'small-halfling-*') { return [pscustomobject]@{ size = 'Small'; race = 'Halfling' } }; return [pscustomobject]@{ size = 'Medium'; race = 'Dwarf' } }
 # The Small rig's own profile on this species, from its native skeleton name.
 function Get-BarebackSmallProfile($Row, [string]$Species) {
     if ([string]$Row.rig.skeleton -cnotmatch '^(Male|Female)(Halfling|Gnome)(?:_(fat|thin))?$') { throw "Unknown Small skeleton $($Row.rig.skeleton)." }
-    return 'small-' + $Matches[2].ToLowerInvariant() + '-' + $Matches[1].ToLowerInvariant() + $(if ($Matches[3]) { '-' + $Matches[3] }) + '-' + $Species.ToLowerInvariant() + '-v1'
+    return 'small-' + $Matches[2].ToLowerInvariant() + '-' + $Matches[1].ToLowerInvariant() + $(if ($Matches[3]) { '-' + $Matches[3] }) + '-' + $Species.ToLowerInvariant().Replace(' ', '') + '-v1'
 }
 
 function Assert-BarebackSameSeat {

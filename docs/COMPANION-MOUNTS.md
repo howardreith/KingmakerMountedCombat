@@ -1,0 +1,113 @@
+# Riding the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard
+
+**In development, not released.** Branch `codex/mounted-combat-companions`, from the 0.2.30 release (`f84d1442`). Seat numbers and
+their sources: [COMPANION-SEATS.json](COMPANION-SEATS.json). The saddle itself: [MOUNT-SADDLES.md](MOUNT-SADDLES.md). The size rule and
+everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS.md](BEAR-BOAR-MOUNTS.md).
+
+## State
+
+"Passed" in the last three columns means seen in the game by a native run listed under [Runs](#runs). Nothing here has been played.
+
+| | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
+|---|---|---|---|---|
+| Dog | passed | pending | pending | pending |
+| Wolf | passed | pending | pending | pending |
+| Ekundayo's own companion | passed | pending | pending | pending |
+| Elk | passed | pending | pending | pending |
+| Smilodon | passed | pending | pending | pending |
+| Leopard | passed | pending | pending | pending |
+| Monitor Lizard | passed | pending | pending | pending |
+
+## What the player gets
+
+- A character whose own active animal companion is one of these gets the ordinary **Mount / Dismount** control and the fitted saddle, as
+  for the Bear and Boar. No new companion, class choice, feat or setting.
+- **The size rule is unchanged.** The mount must be larger than its rider *now*. Only the two creatures' current sizes decide, never the
+  species, the class level or which mods are installed.
+
+  | Base game | At first | With its lasting upgrade |
+  |---|---|---|
+  | Dog, Wolf, Elk, Smilodon, Monitor Lizard | Medium: Halflings and Gnomes | Large: everyone |
+  | Leopard | Small: nobody | **Medium: Halflings and Gnomes only** |
+
+  A timed growth counts while it lasts. The base game keeps only one size change at a time, counted from the animal's own size; Call of
+  the Wild lets them add up.
+- **When that is.** The upgrade comes at companion level 7 (Leopard 4). A Druid's companion has the Druid's level, a Ranger's is three
+  behind. So a Medium Druid can ride a Dog from level 7, a Medium Ranger from level 10. All classes that offer stock companions offer the
+  same animals: [CAVALIER-MOUNT-INVENTORY.md](CAVALIER-MOUNT-INVENTORY.md).
+- **Dog and Riding Dog stay two different animals.** The Dog is the game's own companion. The Riding Dog is this mod's, with its own body,
+  numbers and saddle. Neither replaces the other in a save.
+- **The Giant Centipede cannot be ridden** at any size (owner's decision).
+
+## Ekundayo's companion
+
+It is a creature of its own (`ef4e6551044872b4cb99dff10f707971`) with the Wolf's body and the Wolf's upgrade. It is recognised by that exact
+identity and wears the Wolf's seat. Its name is not used: the game calls it *Dog* first and renames it later. The mod reads the creature
+and changes nothing of the quest, the dialogue, its joining or its leaving. Its rider is Ekundayo, who is Medium, so there are no Small
+rider profiles for it.
+
+## Identity
+
+The pet unit decides, not the feature that grants it: a Ranger's and a Druid's Wolf are one creature.
+
+| | Pet unit | Granting feature | Upgrade | Seat bone |
+|---|---|---|---|---|
+| Dog | `918939943bf32ba4a95470ea696c2ba5` | `f894e003d31461f48a02f5caec4e3359` | `9763e77bfdcd32541848a9095ac53455` | `LowerTorso` |
+| Wolf | `eab864d9ca3415644a792792fd81bf87` | `67a9dc42b15d0954ca4689b13e8dedea` | `fb27e69b4ca4e904bac8e97833c4a12c` | `spine_0` |
+| Ekundayo's | `ef4e6551044872b4cb99dff10f707971` | `e992949eba096644784592dc7f51a5c7` | the Wolf's | `spine_0` |
+| Elk | `8e43d402ca1a2ad44ac9d2c9fe99f32c` | `aa92fea676be33d4dafd176d699d7996` | `70206f918cecc9440925dad944760928` | `cent_back1_jnt` |
+| Smilodon | `8a6986e17799d7d4b90f0c158b31c5b9` | `126712ef923ab204983d6f107629c895` | `f1e949c3d93fc234da255b94629c5b3a` | `LowerTorso` |
+| Leopard | `54cf380dee486ff42b803174d1b9da1b` | `2ee2ba60850dd064e8b98bf5c2c946ba` | `b8c98af302ee334499d30a926306327d` | `cent_main1_jnt` |
+| Monitor Lizard | `57381165c3f4b4740a872e54f62c3a14` | `ece6bde3dfc76ba4791376428e70621a` | `beb608c45bb2aef42802e2afdf018a32` | `cent_spine1_jnt` |
+
+Code: one table, `Domain/StockCompanionMounts.cs`. Everything else asks for a mount with a measured back and does not know the species.
+
+## Offline
+
+- Every seat was measured on the installed 2.1.7b model through its idle, walk, run and attack clips. The shipped leg solver was then run
+  over the same clips for the measured rider bodies.
+- By that measure all six stay within what the accepted Bear and Boar show, with two exceptions: a human's (0.5 cm) and an elf's (5.9 cm)
+  leg on a Large Dog while it scratches itself in one rare idle, and an elf's leg (0.9 cm) in the Smilodon's claw swing. The limits in the
+  game are 8 cm observed and 10 cm in motion.
+- Narrow backs (Elk, Leopard) leave little for the saddle to spread; the test for that asks for a natural spread there instead of a gain.
+
+## Plans
+
+Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All mods" means Call of the Wild is on.
+
+| Kind | What it shows | Which |
+|---|---|---|
+| (none) | equal sizes refused, growth, mounting, seat, ride, fight, dismount | all seven |
+| `small`, `rigs`, `bodies` | Small riders through growth; the Small rigs beside those two (the Leopard has all twelve in `rigs`); Medium men and women, dwarf presets, both hands | all but Ekundayo's; Leopard has no `small`, its `bodies` need all mods |
+| `arms` | the animal's own attacks on foot against its real weapons, then ridden; one free trip for each bite that lands (Dog, Wolf, Leopard, Monitor Lizard) | all but Ekundayo's |
+| `charge`, `turns`, `falls`, `sizes` | mounted charge; turn-based full attack; wound and collapse; every size | all but Ekundayo's |
+| `save` | mounted save, loaded in a fresh game, carried to another area | all seven; the Dog also with a timed growth |
+| `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
+| `ranged` | bow and spell from the saddle | Wolf |
+| `strikes` | base game, turn-based: full attack beside the enemy, one attack after walking, one in its own charge, and no free full attack behind a Mounted Charge (no stock companion has Pounce) | Smilodon |
+| `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
+| `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
+
+## Runs
+
+`kmtest` numbers; OLD LAPTOP unless another machine is named.
+
+| Plan | Commit | Mods | Run | Result |
+|---|---|---|---|---|
+| `bearboar-dog` | `07054a43` | KMC alone | 51915161844 | passed: a dwarf on the Large Dog at rest, walking, running, turning and mounted again; refused at Medium. Deepest boot 4.4 cm, on the way out; hips 0.23 to 0.24 m over the coat |
+
+## Checks of the readers
+
+An independent review of `3dc29886` found that the readers let several faults through. Since then:
+
+- the attack reader compares each full attack with the weapons the game says the animal bears, and each trip with the bite that caused it
+  (`scripts/Test-CompanionAttackReader.ps1`, 15 made-up attacks);
+- a loaded pair must be the saved animal in every record, in the saved seat, also after a change of area;
+- beside a second pair, that pair's own seat is checked too;
+- schema 3 saves never name these animals, and a saved seat of another body is refused, never excused as an ended growth.
+
+## Open
+
+- Everything marked pending above.
+- Taking each animal by a real level-up as a Druid and as a Ranger.
+- A Mount order that is queued and becomes illegal before it starts.

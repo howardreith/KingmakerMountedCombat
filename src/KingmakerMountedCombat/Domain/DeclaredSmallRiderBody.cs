@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Domain
         public const int NativeSmallOrdinal = 3;
         public const int NativeHorseOrdinal = 5;
         public const string HorseBlueprintGuid = "4016c7db400ab721ff125aef9e65e202";
-        private const string ProfileIdPattern = "^small-[a-z0-9]+(?:-[a-z0-9]+)*-(?:horse|ridingdog|bear|boar)-v[1-9][0-9]*$";
+        private const string ProfileIdPattern = "^small-[a-z0-9]+(?:-[a-z0-9]+)*-(?:horse|ridingdog|bear|boar|dog|wolf|elk|smilodon|leopard|monitorlizard)-v[1-9][0-9]*$";
         private readonly string[] dollEquipment, currentEquipment, visualEquipment;
 
         // The ordinary rig-family declaration.
@@ -243,6 +243,11 @@ namespace KingmakerMountedCombat.Domain
     public static class MountedSizeExpiryPolicy
     {
         public const string RiderResizedRefusal = "A rider must currently be its own native Small or Medium size to have a supported seat.";
+
+        // The part of a rider's body that no size effect changes: its own native size and, for a Small profile, its race. The saved profile must be of
+        // this rider before anything can be an expiry; a Small seat saved for a dwarf is damage. smallRaceGuid: null for a Medium profile.
+        public static bool FitsRider(string smallRaceGuid, int riderOriginalSizeOrdinal, string riderRaceGuid) =>
+            smallRaceGuid == null ? riderOriginalSizeOrdinal == 4 : riderOriginalSizeOrdinal == 3 && string.Equals(smallRaceGuid, riderRaceGuid, StringComparison.Ordinal);
 
         // Null when this is not an ordinary size expiry; otherwise the size reason, worded for the player.
         public static string Describe(bool savedProfileKnown, bool savedProfileNamesThisMountSpecies, bool exactReciprocalOwnership,

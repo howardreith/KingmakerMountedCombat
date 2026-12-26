@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "name": "bearboar-monitorlizard-sizes",
+  "purpose": "The size rule read from the two live units at every size the stock Monitor Lizard takes: its own size, with its lasting upgrade, with a timed growth on top, with the timed growth alone and after it has run out, for a Medium dwarf and then for a Halfling. Nobody mounts: the control's answer and its wording are compared with the two effective sizes, whatever this installation makes them.",
+  "cases": [
+    "the rule for a Medium rider at every size of the companion",
+    "the rule for a Small rider"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "ece6bde3dfc76ba4791376428e70621a"},
+    {"id": "base", "do": "observe", "units": ["rider"], "seat": "monitorlizard-size-base-quick"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "beb608c45bb2aef42802e2afdf018a32"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "upgraded", "do": "observe", "units": ["rider"], "seat": "monitorlizard-size-upgraded-quick"},
+    {"id": "timed", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 30},
+    {"id": "both-settled", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "both", "do": "observe", "units": ["rider"], "seat": "monitorlizard-size-both-quick"},
+    {"id": "less", "do": "inject", "unit": "riderMount", "remove": "beb608c45bb2aef42802e2afdf018a32"},
+    {"id": "less-settled", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "growth", "do": "observe", "units": ["rider"], "seat": "monitorlizard-size-growth-quick"},
+    {"id": "expired", "do": "wait", "for": "seconds", "count": 32},
+    {"id": "after", "do": "observe", "units": ["rider"], "seat": "monitorlizard-size-after-quick"},
+    {"id": "small", "do": "inject", "unit": "rider", "body": "halfling:Male"},
+    {"id": "small-base", "do": "observe", "units": ["rider"], "seat": "monitorlizard-size-small-base-quick"},
+    {"id": "regrow", "do": "inject", "unit": "riderMount", "fact": "beb608c45bb2aef42802e2afdf018a32"},
+    {"id": "regrown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "small-upgraded", "do": "observe", "units": ["rider"], "seat": "monitorlizard-size-small-upgraded-quick"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "ece6bde3dfc76ba4791376428e70621a"}
+  ]
+}

@@ -33,7 +33,7 @@ $exe = Join-Path $OutputDirectory 'AreaRestorePreflightAdapter.exe'
 $sources = @($actual,
     (Join-Path $domain 'MountedPairCandidate.cs'),
     (Join-Path $domain 'MountedRelationshipAdmission.cs'),
-    (Join-Path $domain 'MountedRiderProfileCatalog.cs'),
+    (Join-Path $domain 'MountedRiderProfileCatalog.cs'),(Join-Path $domain 'StockCompanionMounts.cs'),
     (Join-Path $domain 'DeclaredSmallRiderBody.cs'),
     (Join-Path $domain 'PoseVector3.cs'),
     (Join-Path $domain 'MountedRiderPoseProfile.cs'))

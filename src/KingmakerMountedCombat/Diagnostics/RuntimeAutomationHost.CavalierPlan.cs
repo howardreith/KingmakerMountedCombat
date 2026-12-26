@@ -371,6 +371,23 @@ namespace KingmakerMountedCombat.Diagnostics
             return manager.SelectedUnits.SequenceEqual(planSelection);
         }
 
+        // The game's texture quality is one engine value: High 0, Medium 1, Low 2 (its own graphics settings set the same). It is never written
+        // to the player's settings, and every path out of the plan returns it (PlanRelease).
+        private int? planTextures;
+
+        private IEnumerator PlanTextures(int limit, JObject result)
+        {
+            if (limit < 0 || limit > 2) throw new InvalidOperationException("Texture quality");
+            if (planTextures == null) planTextures = QualitySettings.masterTextureLimit;
+            result["injected"] = true;
+            result["before"] = QualitySettings.masterTextureLimit;
+            // Whether any saddle was made yet: its copy of the tack's texture is drawn once, at the quality of that moment.
+            result["saddleMade"] = (MountSaddleService.Current?.Brightness ?? 0f) > 0f;
+            QualitySettings.masterTextureLimit = limit;
+            result["limit"] = QualitySettings.masterTextureLimit;
+            return PlanFrames(5);
+        }
+
         private JObject PlanEndMode()
         {
             var row = new JObject();
@@ -408,6 +425,12 @@ namespace KingmakerMountedCombat.Diagnostics
             // The first failure has to say enough to change the experiment: what every unit was doing when its step stopped.
             var last = (plan["steps"] as JArray)?.LastOrDefault();
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
+            if (planTextures != null)
+            {
+                QualitySettings.masterTextureLimit = planTextures.Value;
+                plan["textures"] = new JObject { ["original"] = planTextures.Value, ["restored"] = QualitySettings.masterTextureLimit == planTextures.Value };
+                planTextures = null;
+            }
             // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
             try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally

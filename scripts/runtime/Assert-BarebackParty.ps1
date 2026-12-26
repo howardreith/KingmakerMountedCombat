@@ -6,22 +6,39 @@ function Get-BarebackPair($Run, [string]$Step, [string]$Unit) {
     if ($rows.Count -ne 1) { throw "$Step holds no single seat row of $Unit." }
     return $rows[0]
 }
-$legacy = $Species -ceq 'Bear'
+# The Boar rides beside a stock Bear; the Dog beside a Halfling's Riding Dog; every other animal beside a Cavalier's Horse.
+$legacy = $Species -cne 'Boar'; $partner = $(if ($Species -ceq 'Dog') { 'Riding Dog' } else { 'Horse' })
+# The partner on its released fixed seat: a healthy pose under its own profile, the rider over the middle with a leg on each side, drawn, and wearing its tack.
+function Assert-BarebackPartner($Row, [string]$Step) {
+    Assert-KmcPlanEqual $Row.companion.species $partner "$Step second mount"
+    if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or [string]::IsNullOrEmpty([string]$Row.poseProfile) -or $Row.poseProfile -cne $Row.companion.pairProfile -or $Row.footClamps -ne 0) { throw "$Step second pair is not a healthy seat (pose $($Row.poseProfile), failure '$($Row.poseFailure)', clamps $($Row.footClamps))." }
+    $s = $Row.seat; $dog = $partner -ceq 'Riding Dog'
+    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the second rider's size: $($s.riderWorldScale.$axis) on $axis." } }
+    if ($s.surfacePoints -lt 500 -or $null -eq $s.hipsAboveSurface -or [double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.30) { throw "$Step second rider's hips are $($s.hipsAboveSurface) above the back." }
+    $aside = $(if ($dog) { [double]$s.hips.x - [double]$s.surfaceCentre } else { [double]$s.hips.x }); if (-not ([Math]::Abs($aside) -le $(if ($dog) { 0.06 } else { 0.10 }))) { throw "$Step second rider's hips are $aside beside the middle." }
+    if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step second rider's legs are on one side." }
+    if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$Step second rider's rule position is $($Row.riderEntityDistance) m from its mount's." }
+    if ($dog) { $tack = Get-KmcPlanField $Row.companion 'tack'; if ($null -eq $tack -or $tack.worn -ne $true -or $tack.horseSaddle -ne $true -or $tack.drawnWithAnimal -ne $true -or [int]$tack.vertices -lt 500) { throw "$Step Riding Dog does not wear its saddle." }; Assert-DogSaddle (Get-KmcPlanField $tack 'drawn') $Step }
+}
+# The pair nothing happened to: one identity, one profile, and its rider at the same place of the rules on its mount.
+function Assert-BarebackKept($Before, $After, [string]$Step) {
+    if ([string]$Before.pair.id -cne [string]$After.pair.id -or $Before.pair.generation -ne $After.pair.generation -or [string]$Before.companion.id -cne [string]$After.companion.id -or
+        [string]$Before.companion.pairProfile -cne [string]$After.companion.pairProfile) { throw "The pair of $($Before.unit) changed its identity, mount or profile by $Step." }
+    foreach ($axis in 'x','y','z') { if ([Math]::Abs([double]$After.seat.riderRoot.$axis - [double]$Before.seat.riderRoot.$axis) -gt 0.005) { throw "The rider $($Before.unit) moved on its mount by ${Step}: $($Before.seat.riderRoot.$axis) to $($After.seat.riderRoot.$axis) on $axis." } }
+}
 function Assert-BarebackBoth($Run, [string]$Step) {
     $one = Get-BarebackPair $Run $Step 'rider'; $two = Get-BarebackPair $Run $Step 'second'
     [void](Test-BarebackRule $one $Step $Species $PetUnit 'Medium'); Assert-BarebackSeated $one $Step $Profile
-    if ($two.mounted -ne $true) { throw "$Step shows the second rider on foot." }
-    if (-not $legacy) { Assert-BarebackSeated $two $Step 'medium-humanoid-bear-v1' }
+    if ($legacy) { Assert-BarebackPartner $two $Step } else { Assert-BarebackSeated $two $Step 'medium-humanoid-bear-v1' }
     if ([string]$one.pair.id -ceq [string]$two.pair.id -or [string]$one.companion.id -ceq [string]$two.companion.id) { throw "$Step shows one pair or one mount twice." }
     return @($one, $two)
 }
 Case 'two pairs are mounted side by side' {
-    $both = Assert-BarebackBoth $Run 'together'
-    if ($legacy -and [string]$both[1].companion.species -cne 'Horse') { throw "The second rider is on a $($both[1].companion.species), not its Horse." }
+    [void](Assert-BarebackBoth $Run 'together')
 }
 Case 'one pair rides and the other keeps its place' {
     $before = Assert-BarebackBoth $Run 'together'; $after = Assert-BarebackBoth $Run 'rode'
-    foreach ($i in 0,1) { if ([string]$before[$i].pair.id -cne [string]$after[$i].pair.id -or $before[$i].pair.generation -ne $after[$i].pair.generation) { throw "Pair $i changed its identity during the ride." } }
+    foreach ($i in 0,1) { Assert-BarebackKept $before[$i] $after[$i] 'the ride' }
 }
 Case 'only the pair that lost its size ends' {
     $before = Assert-BarebackBoth $Run 'rode'
@@ -29,9 +46,9 @@ Case 'only the pair that lost its size ends' {
     $one = Get-BarebackPair $Run 'one-left' 'rider'; $two = Get-BarebackPair $Run 'one-left' 'second'
     if ($one.mounted -ne $false) { throw 'The first rider is still mounted.' }
     Assert-BarebackSizeRefusal $one 'one-left' $Species $true
-    if ($two.mounted -ne $true -or [string]$two.pair.id -cne [string]$before[1].pair.id -or $two.pair.generation -ne $before[1].pair.generation -or
-        [string]$two.companion.id -cne [string]$before[1].companion.id) { throw 'The other pair did not keep its identity and mount.' }
-    if (-not $legacy) { Assert-BarebackSeated $two 'one-left' 'medium-humanoid-bear-v1' }
+    if ($two.mounted -ne $true) { throw 'The other pair ended too.' }
+    Assert-BarebackKept $before[1] $two 'the first pair''s end'
+    if ($legacy) { Assert-BarebackPartner $two 'one-left' } else { Assert-BarebackSeated $two 'one-left' 'medium-humanoid-bear-v1' }
     Assert-BarebackNoRuleEvents $Run @('invalidate','one-left') 'Losing the size beside another pair'
     if ($Run.finish.mounted -ne 0) { throw 'The plan did not end with everybody on foot.' }
 }

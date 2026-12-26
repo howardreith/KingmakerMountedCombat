@@ -151,7 +151,7 @@ namespace KingmakerMountedCombat.Domain
 
         public BarebackSeatProfile(string anchorBoneName, PoseVector3 seatTopInAnchorBone, PoseVector3 upInAnchorBone,
             PoseVector3 forwardInAnchorBone, PoseVector3 mechanicsSeat, float[] crossSectionDepths, float[] crossSectionHalfWidths, float seatPadFraction, float legExtension,
-            float footForwardFraction, float bootClearanceFraction, float soleDropFraction, PoseVector3 kneeHintDirection)
+            float footForwardFraction, float bootClearanceFraction, float soleDropFraction, PoseVector3 kneeHintDirection, float riseAhead = 0.05f, float boneUnitsPerMetre = 1f)
         {
             if (string.IsNullOrWhiteSpace(anchorBoneName)) throw new ArgumentException("The back's anchor bone is required.");
             if (crossSectionDepths == null || crossSectionHalfWidths == null || crossSectionDepths.Length < 2 ||
@@ -167,7 +167,8 @@ namespace KingmakerMountedCombat.Domain
             if (!upInAnchorBone.IsFinite || !forwardInAnchorBone.IsFinite || Math.Abs(upInAnchorBone.Magnitude - 1f) > 0.05f ||
                 Math.Abs(forwardInAnchorBone.Magnitude - 1f) > 0.05f || Math.Abs(PoseVector3.Dot(upInAnchorBone, forwardInAnchorBone)) > 0.3f)
                 throw new ArgumentException("The back's up and forward in its anchor bone must be unit directions at a right angle.");
-            if (!seatTopInAnchorBone.IsFinite || seatTopInAnchorBone.Magnitude > 3f || !mechanicsSeat.IsFinite || mechanicsSeat.Magnitude > 6f ||
+            // The seat point is in the bone's own units: metres, but centimetres on the Dog's skeleton, which says so.
+            if (boneUnitsPerMetre != 1f && boneUnitsPerMetre != 100f || !seatTopInAnchorBone.IsFinite || seatTopInAnchorBone.Magnitude > 3f * boneUnitsPerMetre || !Bounded(riseAhead, 0f, 0.5f) || !mechanicsSeat.IsFinite || mechanicsSeat.Magnitude > 6f ||
                 !Bounded(seatPadFraction, 0f, 1f) || !Bounded(legExtension, 0.5f, 0.99f) || !Bounded(footForwardFraction, -1f, 1f) ||
                 !Bounded(bootClearanceFraction, 0f, 0.5f) || !Bounded(soleDropFraction, 0f, 1f) || !kneeHintDirection.IsFinite || kneeHintDirection.Magnitude < 0.1f ||
                 kneeHintDirection.Magnitude > 4f || kneeHintDirection.X <= 0f)
@@ -176,7 +177,7 @@ namespace KingmakerMountedCombat.Domain
             UpInAnchorBone = upInAnchorBone; ForwardInAnchorBone = forwardInAnchorBone;
             depths = (float[])crossSectionDepths.Clone(); halfWidths = (float[])crossSectionHalfWidths.Clone();
             SeatPadFraction = seatPadFraction; LegExtension = legExtension; FootForwardFraction = footForwardFraction;
-            BootClearanceFraction = bootClearanceFraction; SoleDropFraction = soleDropFraction; KneeHintDirection = kneeHintDirection;
+            BootClearanceFraction = bootClearanceFraction; SoleDropFraction = soleDropFraction; KneeHintDirection = kneeHintDirection; RiseAhead = riseAhead;
         }
 
         // The spine bone under the seat.
@@ -206,6 +207,8 @@ namespace KingmakerMountedCombat.Domain
         public float SoleDropFraction { get; }
         // Outward (X, away from the mount's centre line), up and forward, in leg lengths from the hip.
         public PoseVector3 KneeHintDirection { get; }
+        // How steeply the coat climbs ahead of the seat, where the toes of short legs are: height per length.
+        public float RiseAhead { get; }
         public int CrossSectionSampleCount => depths.Length;
         public float DeepestSample => depths[depths.Length - 1];
 
@@ -378,7 +381,8 @@ namespace KingmakerMountedCombat.Domain
         // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of
         // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's back
         // stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models), but its shoulders come up when it swings a claw.
-        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0.05f;
+        // Every back carries its own measured value.
+        public static float RiseAhead(BarebackSeatProfile back) => back.RiseAhead;
 
         public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
 
@@ -507,7 +511,7 @@ namespace KingmakerMountedCombat.Domain
             new PoseVector3(0f, 1.25f, -0.30f),
             new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
             new[] { 0f, 0.11f, 0.11f, 0.23f, 0.30f, 0.34f, 0.41f, 0.44f, 0.47f, 0.48f },
-            0.18f, 0.97f, 0.05f, 0.05f, 0.45f, new PoseVector3(1f, 0.30f, 0.55f));
+            0.18f, 0.97f, 0.05f, 0.05f, 0.45f, new PoseVector3(1f, 0.30f, 0.55f), 0.20f);
         // The bones a bareback seat poses. The leg targets written here are a placeholder for a 0.8 m leg: every frame's
         // real targets come from BarebackSeatSolver with the rider's own measured legs.
         public static MountedRiderPoseProfile BarebackPose(string id) => new MountedRiderPoseProfile(id, "Pelvis",

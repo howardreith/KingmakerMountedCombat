@@ -112,7 +112,7 @@ namespace KingmakerMountedCombat.Integration
                 { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line. While mounted, your mount carries the charge and you make the charge attack; this takes a full-round action." },
                 { "KMC.Native.MountState.Name", "Mount / Dismount" },
                 { "KMC.Native.MountState.Description", "Mount your eligible companion, or dismount if you are already riding. Outside combat this is free. In combat it costs a Move action." },
-                { "KMC.Native.Mount.Description", "Select your own active companion: a Horse, Riding Dog, Mammoth, Bear or Boar that is at least one size category larger than you. Walk into reach and mount. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order. You can queue this order while gameplay is paused; it executes after unpausing." },
+                { "KMC.Native.Mount.Description", "Select your own active companion: a Horse, Riding Dog, Mammoth, Bear, Boar, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard that is at least one size category larger than you. Walk into reach and mount. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order. You can queue this order while gameplay is paused; it executes after unpausing." },
                 { "KMC.Native.Dismount.Name", "Dismount" },
                 { "KMC.Native.Dismount.Description", "Get off your companion. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order." },
                 { "KMC.Native.RiderPrimary.Name", "Rider Primary" },

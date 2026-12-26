@@ -393,7 +393,8 @@ namespace KingmakerMountedCombat.Tests
                 (node, value) => node.Scale = value);
         }
 
-        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack };
+        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack, StockCompanionMounts.DogBack, StockCompanionMounts.WolfBack,
+            StockCompanionMounts.ElkBack, StockCompanionMounts.SmilodonBack, StockCompanionMounts.LeopardBack, StockCompanionMounts.MonitorLizardBack };
         // Thigh plus shin in metres: Halfling, Gnome, a short Medium rig and a tall one. The model's own scale, then one and two size steps.
         private static readonly float[] RiderLegs = { 0.324f, 0.465f, 0.62f, 0.90f };
         private static readonly float[] MountScales = { 1f, 1f / 0.66f, 1f / (0.66f * 0.66f) };
@@ -636,6 +637,11 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, float.NaN }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "A width that is not a number was accepted.");
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 1.2f, 0.1f, 0.08f, 0.4f, knee)), "A leg stretched past its length was accepted.");
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, new PoseVector3(-1f, 0f, 0f))), "A knee bending into the mount was accepted.");
+            var far = new PoseVector3(0f, 4f, 0f);
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", far, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)) &&
+                refused(() => new BarebackSeatProfile("Spine", new PoseVector3(0f, 301f, 0f), up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee, 0.05f, 100f)) &&
+                refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee, 0.05f, 50f)) &&
+                !refused(() => new BarebackSeatProfile("Spine", far, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee, 0.05f, 100f)), "A seat four metres from its bone was accepted, or one in centimetres refused.");
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", new PoseVector3(float.PositiveInfinity, 0f, 0f), up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "An unbounded seat point was accepted.");
             var back = MountedRiderPoseProfiles.BearBack;
             Func<Action, bool> throws = action => { try { action(); return false; } catch (ArgumentException) { return true; } };

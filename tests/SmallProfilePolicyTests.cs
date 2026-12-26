@@ -94,8 +94,10 @@ namespace KingmakerMountedCombat.Tests
             {
                 var races = new[] { "Halfling", "Gnome" }; var sexes = new[] { "Male", "Female" }; var builds = new[] { "", "_fat", "_thin" };
                 var mounts = new[] { DeclaredSmallRiderBody.HorseBlueprintGuid, MountedRiderProfileCatalog.RidingDogBlueprintGuid,
-                    MountedRiderProfileCatalog.BearBlueprintGuid, MountedRiderProfileCatalog.BoarBlueprintGuid };
-                TestRunner.True(MountedRiderProfileCatalog.Small.Count == 48, "The Small matrix is not twelve rigs on four mounts.");
+                    MountedRiderProfileCatalog.BearBlueprintGuid, MountedRiderProfileCatalog.BoarBlueprintGuid,
+                    StockCompanionMounts.DogBlueprintGuid, StockCompanionMounts.WolfBlueprintGuid, StockCompanionMounts.ElkBlueprintGuid,
+                    StockCompanionMounts.SmilodonBlueprintGuid, StockCompanionMounts.LeopardBlueprintGuid, StockCompanionMounts.MonitorLizardBlueprintGuid };
+                TestRunner.True(MountedRiderProfileCatalog.Small.Count == 120, "The Small matrix is not twelve rigs on ten mounts.");
                 foreach (var race in races) foreach (var sex in sexes) foreach (var build in builds) foreach (var mount in mounts)
                 {
                     var skeleton = sex + race + build;
@@ -140,6 +142,57 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(MountedRiderProfileCatalog.BarebackSeat(DeclaredSmallRiderBody.HorseBlueprintGuid) == null &&
                     MountedRiderProfileCatalog.BarebackSeat("e7aa96d15a45238438ae4cfb476f6bb9") == null && MountedRiderProfileCatalog.BarebackSeat(null) == null,
                     "A saddled or unknown mount was given a bareback seat.");
+            });
+            runner.Run("the forty-eight released Small declarations keep their order, IDs, mounts and numbers' record", () =>
+            {
+                var released = MountedRiderProfileCatalog.Small.Take(48).ToArray(); var order = new[] { "halfling-male", "halfling-female", "gnome-male", "gnome-female",
+                    "halfling-male-fat", "halfling-male-thin", "halfling-female-fat", "halfling-female-thin", "gnome-male-fat", "gnome-male-thin", "gnome-female-fat", "gnome-female-thin" };
+                TestRunner.True(released.Skip(24).Select(profile => profile.Body.ProfileId).SequenceEqual(order.Select(rig => "small-" + rig + "-bear-v1").Concat(order.Select(rig => "small-" + rig + "-boar-v1"))),
+                    "A released Bear or Boar declaration moved.");
+                TestRunner.True(released.Skip(24).Take(12).All(profile => profile.Body.MountBlueprintGuid == MountedRiderProfileCatalog.BearBlueprintGuid) &&
+                    released.Skip(36).All(profile => profile.Body.MountBlueprintGuid == MountedRiderProfileCatalog.BoarBlueprintGuid), "A released declaration changed its animal.");
+            });
+            runner.Run("each later companion has its exact unit, one Medium profile, twelve Small ones and its own measured back", () =>
+            {
+                // Unit, name, slug, seat bone, selection feature, whether Small riders have a seat.
+                var species = new[] {
+                    new[] { "918939943bf32ba4a95470ea696c2ba5", "Dog", "dog", "LowerTorso", "f894e003d31461f48a02f5caec4e3359", "small" },
+                    new[] { "eab864d9ca3415644a792792fd81bf87", "Wolf", "wolf", "spine_0", "67a9dc42b15d0954ca4689b13e8dedea", "small" },
+                    new[] { "8e43d402ca1a2ad44ac9d2c9fe99f32c", "Elk", "elk", "cent_back1_jnt", "aa92fea676be33d4dafd176d699d7996", "small" },
+                    new[] { "8a6986e17799d7d4b90f0c158b31c5b9", "Smilodon", "smilodon", "LowerTorso", "126712ef923ab204983d6f107629c895", "small" },
+                    new[] { "54cf380dee486ff42b803174d1b9da1b", "Leopard", "leopard", "cent_main1_jnt", "2ee2ba60850dd064e8b98bf5c2c946ba", "small" },
+                    new[] { "57381165c3f4b4740a872e54f62c3a14", "Monitor Lizard", "monitorlizard", "cent_spine1_jnt", "ece6bde3dfc76ba4791376428e70621a", "small" },
+                    new[] { "ef4e6551044872b4cb99dff10f707971", "Wolf", "ekunwolf", "spine_0", "e992949eba096644784592dc7f51a5c7", "" } };
+                TestRunner.True(StockCompanionMounts.All.Select(mount => mount.UnitBlueprintGuid).SequenceEqual(species.Select(row => row[0])), "The companion set or its order changed.");
+                TestRunner.Equal(7, StockCompanionMounts.All.Select(mount => mount.MediumProfileId).Distinct().Count(), "Two companions share a Medium identity.");
+                foreach (var row in species)
+                {
+                    var mount = StockCompanionMounts.ByUnit(row[0]); var own = MountedRiderProfileCatalog.Small.Where(profile => profile.Body.MountBlueprintGuid == row[0]).ToArray();
+                    TestRunner.True(mount != null && mount.DisplayName == row[1] && mount.Slug == row[2] && mount.Back.AnchorBoneName == row[3] &&
+                        ReferenceEquals(MountedRiderProfileCatalog.BarebackSeat(row[0]), mount.Back) && MountedRiderProfileCatalog.BarebackSeat(row[4]) == null, "A companion's identity or back differs: " + row[2]);
+                    TestRunner.True(mount.MediumProfileId == "medium-humanoid-" + row[2] + "-v1" && mount.MediumPose.Id == mount.MediumProfileId && mount.MediumPose.Validate() == null &&
+                        ReferenceEquals(StockCompanionMounts.ByMediumProfile(mount.MediumProfileId), mount) && MountedRiderProfileCatalog.IsSupportedArchiveProfile(mount.MediumProfileId), "A Medium identity differs: " + row[2]);
+                    TestRunner.True(own.Length == (row[5] == "small" ? 12 : 0) && own.Select(profile => profile.Body.SkeletonName).Distinct().Count() == own.Length &&
+                        own.All(profile => profile.MountDisplayName == row[1] && profile.MountAnchorName == row[3] && profile.Body.ProfileId.EndsWith("-" + row[2] + "-v1") &&
+                            profile.Pose.Id == profile.Body.ProfileId && profile.Pose.Validate() == null && MountedRiderProfileCatalog.IsSupportedArchiveProfile(profile.Body.ProfileId)), "A Small matrix differs: " + row[2]);
+                    foreach (var profile in own) foreach (var mountSize in new[] { 3, 4, 5, 6 })
+                    {
+                        var rig = Observation(); rig.RaceGuid = profile.Body.RaceGuid; rig.Gender = profile.Body.Gender; rig.SkeletonName = profile.Body.SkeletonName; rig.MountBlueprintGuid = row[0]; rig.MountSizeOrdinal = mountSize;
+                        TestRunner.True(MountedRiderProfileCatalog.Small.Count(other => other.Body.Refusal(rig) == null) == (mountSize > 3 ? 1 : 0), "A rig's claims differ at mount size " + mountSize + ": " + profile.Body.ProfileId);
+                    }
+                }
+                TestRunner.True(MountedRiderProfileCatalog.Small.Any(profile => profile.Body.ProfileId == "small-halfling-male-dog-v1") && MountedRiderProfileCatalog.Small.Any(profile => profile.Body.ProfileId == "small-gnome-female-thin-monitorlizard-v1"),
+                    "The Small identities are spelled differently.");
+                // Seat bones are read by name on the live model; no two different animals share one measured back.
+                var backs = StockCompanionMounts.All.Where(mount => mount.CarriesSmallRiders).Select(mount => mount.Back).Concat(new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }).ToArray();
+                TestRunner.Equal(8, backs.Distinct().Count(), "Two animals share a back.");
+                TestRunner.True(SaddleSeat.RiseAhead(MountedRiderPoseProfiles.BearBack) == 0.05f && SaddleSeat.RiseAhead(MountedRiderPoseProfiles.BoarBack) == 0.20f &&
+                    SaddleSeat.RiseAhead(MountedRiderPoseProfiles.HorseSaddle) == 0.05f && SaddleSeat.RiseAhead(MountedRiderPoseProfiles.MammothBack) == 0.05f, "An accepted back lost its rise.");
+            });
+            runner.Run("the Giant Centipede, its feature and the other dog are never one of the later companions", () =>
+            {
+                foreach (var other in new[] { "f9df16ffd0c8cec4d99a0ae6f025a3f8", "f9ef7717531f5914a9b6ecacfad63f46", MountedRiderProfileCatalog.RidingDogBlueprintGuid, DeclaredSmallRiderBody.HorseBlueprintGuid, "918939943BF32BA4A95470EA696C2BA5", "", null })
+                    TestRunner.True(StockCompanionMounts.ByUnit(other) == null && MountedRiderProfileCatalog.BarebackSeat(other) == null, "Taken for a stock companion: " + other);
             });
             runner.Run("the stock Bear and Boar are named by their exact pet units", () =>
             {
@@ -233,6 +286,11 @@ namespace KingmakerMountedCombat.Tests
                     MountedSizeExpiryPolicy.Describe(true, false, true, false, "Boar", 4, 4, 4) == null &&
                     MountedSizeExpiryPolicy.Describe(true, true, false, false, "Boar", 4, 4, 4) == null &&
                     MountedSizeExpiryPolicy.Describe(true, true, true, true, "Boar", 4, 4, 4) == null, "A changed identity was excused as a size expiry.");
+                // So does the saved profile itself: a Small seat belongs to a rider born Small and of its race, a Medium one to a rider born Medium.
+                const string halfling = "b0c3ef2729c498f47970bb50fa1acd30", gnome = "ef35a22c9a27da345a4528f0d5889157", dwarf = "c4faf439f0e70bd40b5e36ee80d06be7";
+                TestRunner.True(MountedSizeExpiryPolicy.FitsRider(null, 4, dwarf) && MountedSizeExpiryPolicy.FitsRider(halfling, 3, halfling), "A rider lost its own saved seat.");
+                TestRunner.True(!MountedSizeExpiryPolicy.FitsRider(halfling, 4, dwarf) && !MountedSizeExpiryPolicy.FitsRider(halfling, 3, gnome) &&
+                    !MountedSizeExpiryPolicy.FitsRider(null, 3, halfling) && !MountedSizeExpiryPolicy.FitsRider(halfling, 3, null), "Another body's saved seat was called this rider's.");
             });
             runner.Run("an unknown rig or a build suffix is never matched by a nearby declaration", () =>
             {
@@ -335,7 +393,10 @@ namespace KingmakerMountedCombat.Tests
                     MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-mammoth-v1") &&
                     MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-bear-v1") &&
                     MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-boar-v1") &&
-                    !MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-wolf-v1") &&
+                    MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-wolf-v1") &&
+                    new[] { "medium-humanoid-centipede-v1", "medium-humanoid-giantcentipede-v1", "small-halfling-male-centipede-v1", "medium-humanoid-wolf-v2", "medium-humanoid-wolf-v01", "medium-humanoid-wolf", "medium-humanoid-Wolf-v1",
+                        "medium-humanoid-wolf-v1 ", "medium-humanoid-monitor-v1", "medium-humanoid-monitor-lizard-v1", "medium-humanoid-ridingdog-v1", "small-halfling-male-ekunwolf-v1", "small-human-male-wolf-v1", "small-halfling-male-wolf-v2",
+                        "small-halfling-male-tall-wolf-v1", "medium-humanoid-lion-v1", "wolf", "" }.All(id => !MountedRiderProfileCatalog.IsSupportedArchiveProfile(id)) &&
                     !MountedRiderProfileCatalog.IsSupportedArchiveProfile("medium-humanoid-bear-v2") &&
                     !MountedRiderProfileCatalog.IsSupportedArchiveProfile("small-humanoid-horse-v1") &&
                     !MountedRiderProfileCatalog.IsSupportedArchiveProfile("MEDIUM-HUMANOID-HORSE-V1") &&

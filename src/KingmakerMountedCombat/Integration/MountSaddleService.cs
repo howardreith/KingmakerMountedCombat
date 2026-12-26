@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // A Bear or Boar companion that is large enough for its owner to ride wears a saddle; one that is not, does not. Cosmetic only:
+    // A Bear, Boar or other stock companion (Domain/StockCompanionMounts) that is large enough for its owner to ride wears a saddle; one that is not, does not. Cosmetic only:
     // nothing is saved, no fact or stat is written, and it goes with the view. The saddle is cut at run time out of the horse tack of
     // the player's own installation (Domain/SaddleFit), into a mesh, texture and material of our own, because the game unloads a model's
     // bundle, with everything in it, when an area no longer asks for it.
@@ -69,7 +69,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static bool WearsSaddles(UnitEntityData unit) =>
-            unit?.Blueprint?.AssetGuid == SupportedMountedProfiles.BearBlueprintGuid || unit?.Blueprint?.AssetGuid == SupportedMountedProfiles.BoarBlueprintGuid;
+            MountedRiderProfileCatalog.BarebackSeat(unit?.Blueprint?.AssetGuid) != null;
 
         // The size rule alone, against the owner's own size: a saddle does not vanish because its owner is a wolf for a minute.
         internal static bool IsLargeEnough(UnitEntityData pet)
@@ -249,7 +249,7 @@ namespace KingmakerMountedCombat.Integration
         {
             sourceFailed = true; pattern = null;
             DestroyMaterial();
-            logger?.Warning("No saddles this session: " + reason + ". Bear and Boar riders keep the bareback seat.");
+            logger?.Warning("No saddles this session: " + reason + ". Riders of every animal but the Horse and the Mammoth keep the bareback seat.");
             return false;
         }
 

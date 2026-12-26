@@ -85,6 +85,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\CompanionNamePolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\RidingDogTackGeometry.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\SaddleFit.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\StockCompanionMounts.cs" />
     <Compile Include="CompanionNamesAndTackTests.cs" />
     <Compile Include="SaddleFitTests.cs" />
     <Compile Include="MountedPresentationReadinessTests.cs" />

@@ -10,6 +10,9 @@
 # Assert-KmcNotHardLink, Assert-KmcExactProperties) and CavalierPlan.ps1, which loads this file.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 
+# The stock companions the product seats without a hand-made profile (Domain MountedRiderProfileCatalog.BarebackSeat): Bear, Boar, Dog, Wolf, Ekundayo's own Wolf, Elk, Smilodon, Leopard, Monitor Lizard.
+$script:KmcStockCompanionUnits = @('a207eff7953731b44acf1a3fa4354c2d','3eb6ad60c8b9fe34fafa32e1f429ff5b','918939943bf32ba4a95470ea696c2ba5','eab864d9ca3415644a792792fd81bf87','ef4e6551044872b4cb99dff10f707971','8e43d402ca1a2ad44ac9d2c9fe99f32c','8a6986e17799d7d4b90f0c158b31c5b9','54cf380dee486ff42b803174d1b9da1b','57381165c3f4b4740a872e54f62c3a14')
+
 # ---- the save step
 
 # The row of the plan's last step when that step is save, or nothing.
@@ -172,9 +175,9 @@ function Assert-KmcBearBoarColdRequest($Request) {
 function Get-KmcBearBoarColdControlOwners($Holder) {
     $ids = @([string]$Holder.owner.id)
     $last = $Holder.bearBoarCold.final.state
-    # The stock Bear or Boar keeps its rider's controls at any size: one too small leaves Mount visible, disabled and explained.
+    # A stock companion the product seats keeps its rider's controls at any size: one too small leaves Mount visible, disabled and explained.
     if ($null -ne $last -and [string]$last.petOfRider -ceq [string]$last.mount.id -and
-        [string]$last.mount.blueprint -cin @('a207eff7953731b44acf1a3fa4354c2d','3eb6ad60c8b9fe34fafa32e1f429ff5b')) { $ids += [string]$last.rider.id }
+        [string]$last.mount.blueprint -cin $script:KmcStockCompanionUnits) { $ids += [string]$last.rider.id }
     if (@($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -or @($ids | Select-Object -Unique).Count -ne $ids.Count) { throw 'The Bear and Boar cold run''s control owners are not distinct native identities.' }
     $ids
 }
@@ -297,6 +300,20 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     $first = $b.first.state
     foreach ($unit in 'rider','mount') { foreach ($field in 'id','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
+    # The same two units to the end, not only at the load: what they are by nature never changes, whatever the wait or the area change did.
+    foreach ($name in 'later','final') { $state = $b.$name.state; foreach ($unit in 'rider','mount') { foreach ($field in 'id','blueprint','originalSize','level') {
+        if ([string]$state.$unit.$field -cne [string]$at.$unit.$field) { throw "The $name record's $unit has another $field than the saved one." } } } }
+    # The seat the save run last observed, and each seat after the load: the same animal under the same size rule, and mounted the rider in the same place.
+    $rows = @(foreach ($step in $steps) { $row = @(Get-KmcPlanField $step.result 'seat')[0]; if ($null -ne $row -and [string]$row.unit -ceq 'rider' -and $row.mounted -eq $true) { $row } })
+    if ($rows.Count -eq 0) { throw 'The save run observed no mounted seat to compare the loaded one with.' }
+    $kept = $rows[-1]
+    if ([string]$kept.companion.id -cne [string]$at.mount.id -or [string]$kept.companion.blueprint -cne [string]$at.mount.blueprint -or [string]$kept.companion.size -cne [string]$at.mount.size) { throw 'The last seat the save run observed is not that of the saved mount at its saved size.' }
+    foreach ($name in 'first','later') {
+        $row = Get-KmcBearBoarColdSeat $b.$name "The $name record"
+        if ([string]$row.companion.id -cne [string]$at.mount.id) { throw "The $name record's seat is on another animal." }
+        [void](Test-BarebackRule $row "The $name record" ([string]$kept.companion.species) ([string]$at.mount.blueprint) ([string]$at.rider.originalSize))
+        if ($row.mounted -eq $true) { try { Assert-BarebackSameSeat $kept $row } catch { throw "The $name record against the save run: $($_.Exception.Message)" } }
+    }
     # The game clock does not run between the write and the load.
     if ([double]$b.loadedGameSeconds -lt [double]$saved.gameSeconds - 1 -or [double]$b.loadedGameSeconds -gt [double]$saved.gameSeconds + 30) { throw "The load arrived at game second $($b.loadedGameSeconds), the save was asked at $($saved.gameSeconds)." }
     # Whatever the wait then does, the load itself gives back the saved pair: mounted, under its own identity, at its saved sizes.
