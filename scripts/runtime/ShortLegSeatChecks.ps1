@@ -17,7 +17,9 @@ function Assert-DwarfSeated($Row, [string]$Step) {
     # On the Horse the pose is tried once while it is set up, before the seat knows its back: the human's foot target, one per leg, is
     # beyond a dwarf's reach there. Nothing of that trial is drawn. Any later frame would add two more.
     if ($Row.footClamps -gt $(if ($Species -ceq 'Horse') { 2 } else { 0 })) { throw "$Step clamped $($Row.footClamps) foot target(s)." }
-    if ([Math]::Abs([double]$s.declaredTopMinusSurface) -gt 0.06) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live back." }
+    # On a tilted back the highest coat beside the seat stands up to 0.08 x tan(tilt) over its own place (BarebackSeatChecks.ps1): only that side is excused.
+    $tilt = Get-KmcPlanField $s 'backTiltDegrees'; $low = 0.06 + $(if ($null -eq $tilt) { 0 } else { 0.08 * [Math]::Tan([Math]::Min(60, [double]$tilt) * [Math]::PI / 180) })
+    if ([double]$s.declaredTopMinusSurface -gt 0.06 -or [double]$s.declaredTopMinusSurface -lt -$low) { throw "$Step declared seat point is $($s.declaredTopMinusSurface) from the live back." }
     if ([double]$s.hipsAboveSurface -lt 0.02 -or [double]$s.hipsAboveSurface -gt 0.25) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
     # Over the middle of the animal, not beside it.
     if ([Math]::Abs([double]$s.hips.x - [double]$s.declaredSeatTop.x) -gt 0.01) { throw "$Step hips are $([double]$s.hips.x - [double]$s.declaredSeatTop.x) off the centre line." }

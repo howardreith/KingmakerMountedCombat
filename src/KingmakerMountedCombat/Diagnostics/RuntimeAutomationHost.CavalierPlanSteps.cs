@@ -598,6 +598,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (actor.CombatState.ManualTarget != null) throw new InvalidOperationException("The finished order did not stop");
         }
 
+        // The pair the last mount order made: what a save at the plan's end has to be of.
+        private string planPair;
         private IEnumerator PlanMount(UnitEntityData rider, JObject result)
         {
             var mount = rider.Descriptor.Pet;
@@ -614,6 +616,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 30, "the mounted pair");
             var owner = relationship.World.Registry.FindActive(rider);
             result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
+            planPair = owner.Id.ToString("D");
         }
 
         // An ordinary mount order that is legal when given and no longer when it would begin: while the rider is still on the way, the companion loses

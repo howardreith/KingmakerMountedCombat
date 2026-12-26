@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -175,6 +176,14 @@ namespace KingmakerMountedCombat.Tests
                 errors(load, "cav08-plan-dwarf-horse-save-03", leafOwn, nameOwn) != 0 && errors(load, save, leafOwn, bearName) != 0, "One route's save was taken by the other, or by another run.");
             TestRunner.True(RuntimeRequest.BearBoarWriter(save) && !RuntimeRequest.BearBoarWriter("cav07-plan-dwarf-horse-save-02") && !RuntimeRequest.BearBoarWriter("cav08-plan-dwarf-horse-02") &&
                 !RuntimeRequest.BearBoarWriter("cav08-plan-dwarf-mammoth-save-02") && !RuntimeRequest.BearBoarWriter(load), "Another run may write.");
+            Func<string, string, string, bool> goes = (run, transfer, expect) => BearBoarColdSelection.Errors(new RuntimeRequest { RunId = run,
+                BearBoarCold = new BearBoarColdSelection { RiderId = "r", MountId = "h", ProfileId = "p", Expect = expect, Transfer = transfer } }).Any(error => error.StartsWith("The dwarf's load", StringComparison.Ordinal));
+            TestRunner.True(goes(load, "none", "restored") && goes(load, "expire", "on-foot") && !goes(load, "carry", "restored") && !goes(bear, "none", "restored"), "The dwarf's load may leave out its area change.");
+            TestRunner.True(BearBoarColdSelection.SaveRefusal(true, "h", "h", "1", "1") == null && BearBoarColdSelection.SaveRefusal(false, null, "h", null, "1") != null &&
+                BearBoarColdSelection.SaveRefusal(true, "x", "h", "1", "1") != null && BearBoarColdSelection.SaveRefusal(true, "h", "h", "2", "1") != null &&
+                BearBoarColdSelection.SaveRefusal(true, "h", "h", "1", null) != null, "A save was let through without the pair it is for.");
+            ColdCustody(load, save, leafOwn);
+            DwarfHorseWriter(save);
             // The write's authority takes no other foundation than the pinned one, and no other run.
             using (var run = new IsolatedRun(save))
             {
@@ -184,6 +193,66 @@ namespace KingmakerMountedCombat.Tests
                 input.Sha256 = "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
                 MustThrow(() => PersistenceSaveAuthorization.ForBearBoarCheckpoint(run.RunRoot, "cav08-plan-dwarf-horse-02", input));
             }
+        }
+
+        // The dwarf's writer with its authority in hand: one load of the foundation, one write under its own name in its own root, and nothing else. The
+        // foundation's pinned bytes are not in the repository, so the authority is made the way ForBearBoarCheckpoint makes it, around a stand-in.
+        private static void DwarfHorseWriter(string save)
+        {
+            using (var run = new IsolatedRun(save))
+            using (var other = new IsolatedRun("cav08-plan-dwarf-horse-save-03"))
+            {
+                var input = new RuntimeSaveDescriptor { GameName = "Native Hero", GameId = Guid.NewGuid().ToString(), Area = Area, FileName = CavalierColdSource.ManualLeaf, InternalName = CavalierColdSource.ManualName };
+                var inputPath = Path.Combine(run.Root, input.FileName); File.WriteAllText(inputPath, "foundation"); input.Sha256 = Hash(inputPath);
+                const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+                var type = typeof(PersistenceSaveAuthorization);
+                var guard = (PersistenceSaveAuthorization)type.GetMethod("CreateColdAuthority", hidden).Invoke(null, new object[] { run.RunRoot, run.RunId, input.FileName, input.InternalName, input.Area, input.Sha256, input.GameId, input.GameName, true });
+                type.GetProperty("BearBoarCheckpoint", hidden).SetValue(guard, true); type.GetField("planSaveRun", hidden).SetValue(guard, save);
+                Func<string, string, string, RuntimeSaveTarget> at = (root, name, leaf) => new RuntimeSaveTarget { GameId = input.GameId, GameName = input.GameName, Area = Area, SaveType = "Manual", InternalName = name, FileName = leaf, FullPath = Path.Combine(root, leaf) };
+                var load = at(run.Root, input.InternalName, input.FileName); var output = at(run.Root, "KMC_DWARFHORSE", "Manual_2_KMC_DWARFHORSE.zks");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) != null && guard.AuthorizeNativeRequest(RuntimeSaveOperation.Load, load, run.Root) == null, "The save came before its load.");
+                guard.ReserveCavalierSpentManual(input, 2);
+                foreach (var wrong in new[] { load, at(run.Root, "KMC_BEARBOAR", "Manual_2_KMC_BEARBOAR.zks"), at(run.Root, "KMC_DWARFHORSE", "Manual_3_KMC_DWARFHORSE.zks"), at(run.Root, "KMC_AUTOMATION_BASELINE", "Manual_2_KMC_AUTOMATION_BASELINE.zks"), at(other.Root, "KMC_DWARFHORSE", "Manual_2_KMC_DWARFHORSE.zks") })
+                    TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, wrong, run.Root) != null, "The dwarf's writer may write " + wrong.FullPath + ".");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, other.Root) != null, "The dwarf's writer may write in another run's root.");
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) == null && guard.AuthorizeNativeRequest(RuntimeSaveOperation.Write, output, run.Root) != null, "The dwarf's writer does not write exactly once.");
+                using (var write = guard.BeginWrite(output, run.Root)) { File.WriteAllText(output.FullPath, "a dwarf on a horse"); write.Complete(); }
+                MustThrow(() => guard.BeginWrite(output, run.Root));
+                TestRunner.True(guard.AuthorizeNativeRequest(RuntimeSaveOperation.Delete, output, run.Root) != null && Hash(inputPath) == input.Sha256 && guard.AdmittedNativeWriteRequests == 1, "The dwarf's writer changed more than its one save.");
+
+                // The loading run: one load, no write at all, and no other root.
+                File.Copy(output.FullPath, Path.Combine(other.Root, output.FileName));
+                var cold = PersistenceSaveAuthorization.ForIsolatedCampaignCold(other.RunRoot, other.RunId, output.FileName, output.InternalName, Area, Hash(output.FullPath), input.GameId, input.GameName);
+                var again = at(other.Root, output.InternalName, output.FileName);
+                TestRunner.True(cold.AuthorizeNativeRequest(RuntimeSaveOperation.Load, output, other.Root) != null && cold.AuthorizeNativeRequest(RuntimeSaveOperation.Load, again, other.Root) == null &&
+                    cold.AuthorizeNativeRequest(RuntimeSaveOperation.Load, again, other.Root) != null && cold.AuthorizeNativeRequest(RuntimeSaveOperation.Write, again, other.Root) != null &&
+                    cold.AuthorizeNativeRequest(RuntimeSaveOperation.Write, at(other.Root, "KMC_DWARFHORSE", "Manual_3_KMC_DWARFHORSE.zks"), other.Root) != null && cold.AdmittedNativeWriteRequests == 0, "The loading run may do more than load once.");
+            }
+        }
+
+        // What the launcher left on disk has to be this run's own, field by field, before the game loads anything.
+        private static void ColdCustody(string load, string save, string leaf)
+        {
+            const string root = @"C:\lab\runtime-staging\persistence-x\Saved Games"; string token = new string('7', 64), sha = new string('a', 64), dll = new string('f', 64), commit = new string('e', 40);
+            var request = new RuntimeRequest { RunId = load, Scenario = RuntimeRequest.BearBoarColdScenario, TransactionToken = token, Commit = commit, DllSha256 = dll,
+                BearBoarCold = new BearBoarColdSelection { RiderId = "r", MountId = "h", ProfileId = "p", Expect = "restored", Transfer = "carry" },
+                CavalierCold = new CavalierColdSource { ProducerRunId = save, Manual = new RuntimeSaveDescriptor { FileName = leaf, Sha256 = sha } } };
+            var owner = new Dictionary<string, string> { ["runId"] = load, ["transactionToken"] = token, ["scenario"] = request.Scenario, ["saveRoot"] = root, ["producerRunId"] = save, ["sourceSha256"] = sha, ["commit"] = commit, ["dllSha256"] = dll,
+                ["declaredOperations"] = "[\"native-menu-load\"]", ["pair.riderId"] = "r", ["pair.mountId"] = "h", ["pair.profileId"] = "p" };
+            var state = new Dictionary<string, string> { ["runId"] = load, ["token"] = token, ["phase"] = "prepared", ["mode"] = "no-save-v1", ["startupSmokeScenario"] = request.Scenario };
+            var pinned = new Dictionary<string, string> { ["runId"] = load, ["transactionToken"] = token, ["scenario"] = request.Scenario, ["commit"] = commit, ["dllSha256"] = dll };
+            Func<Dictionary<string, string>, Func<string, string>> read = record => record == null ? (Func<string, string>)null : name => record.TryGetValue(name, out var value) ? value : null;
+            Func<Dictionary<string, string>, Dictionary<string, string>, Dictionary<string, string>, bool> taken = (a, b, c) => BearBoarColdCustody.Refusal(request, root, read(a), read(b), read(c)) == null;
+            TestRunner.True(taken(owner, state, pinned), "The run's own root was refused.");
+            TestRunner.True(!taken(null, state, pinned) && !taken(owner, null, pinned) && !taken(owner, state, null), "A root without its records was taken.");
+            foreach (var record in new[] { owner, state, pinned })
+                foreach (var name in record.Keys.ToArray())
+                    foreach (var other in new[] { "other", null })
+                    {
+                        var kept = record[name]; record[name] = other;
+                        TestRunner.True(!taken(owner, state, pinned), "Another " + name + " was taken.");
+                        record[name] = kept;
+                    }
         }
 
         private static void IsolatedCampaignCold()

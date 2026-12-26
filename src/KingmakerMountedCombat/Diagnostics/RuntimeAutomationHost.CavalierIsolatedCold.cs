@@ -172,6 +172,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             coldEvidence["chargeCold"] = chargeCold;
                         }
                         if (PartyReload) { coldEvidence["party"] = party; PartyPeace(true); }
+                        if (BearBoarReload) BearBoarAdmit(game);
                         game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:

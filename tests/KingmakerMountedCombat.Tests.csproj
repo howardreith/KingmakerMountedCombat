@@ -38,6 +38,7 @@
     <Compile Include="RelationshipCommandEvidenceTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk6bChargeCohorts.cs"><Link>Shared\Diagnostics\Chunk6bChargeCohorts.cs</Link></Compile>
     <Compile Include="ChargeCohortTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\BearBoarColdCustody.cs"><Link>Shared\Diagnostics\BearBoarColdCustody.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\CastingSummonResidue.cs"><Link>Shared\Diagnostics\CastingSummonResidue.cs</Link></Compile>
     <Compile Include="CastingSummonResidueTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\DeclaredMemberCommandPolicy.cs"><Link>Shared\Diagnostics\DeclaredMemberCommandPolicy.cs</Link></Compile>

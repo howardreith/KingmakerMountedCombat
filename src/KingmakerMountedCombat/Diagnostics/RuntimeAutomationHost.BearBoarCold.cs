@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Kingmaker;
@@ -39,7 +40,39 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Bear and Boar cold custody");
         }
 
-        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => BearBoarCustody(game));
+        // Before the one load: the launcher still holds this launch, and the root is this run's own, made for this producer, pair and build.
+        private void BearBoarAdmit(Game game)
+        {
+            var evidence = new DirectoryInfo(Path.GetFullPath(request.EvidenceRoot));
+            if (evidence.Name != request.RunId || evidence.Parent?.Name != "runtime-evidence" || !LockStillHeld(evidence.FullName)) throw new InvalidOperationException("Bear and Boar cold run without its transaction lock");
+            // A list, or a group asked for whole, reads as its JSON text.
+            Func<string, Func<string, string>> read = path =>
+            {
+                if (!File.Exists(path)) return null;
+                var record = JObject.Parse(File.ReadAllText(path));
+                return name => { var value = record.SelectToken(name); return value is JContainer ? value.ToString(Newtonsoft.Json.Formatting.None) : (string)value; };
+            };
+            var refusal = BearBoarColdCustody.Refusal(request, coldIsolation.Authority.Root, read(Path.Combine(Directory.GetParent(coldIsolation.Authority.Root).FullName, "owner.json")),
+                read(Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", request.RunId + ".json")), read(Path.Combine(evidence.FullName, "runtime-request.json")));
+            if (refusal != null) throw new InvalidOperationException("Bear and Boar cold custody before the load: " + refusal);
+            bearBoarCold["admitted"] = true;
+        }
+
+        // From the load to the first order: the most either has shown as spent, and the fewest reactions left, looked at every time the run goes on.
+        // A cost the restoration made and that ran off again before the first record is seen here.
+        private readonly Dictionary<UnitEntityData, JObject> bearBoarSpent = new Dictionary<UnitEntityData, JObject>();
+        private void BearBoarWatch()
+        {
+            foreach (var row in bearBoarSpent)
+            {
+                var c = row.Key.CombatState.Cooldown; var seen = new[] { c.StandardAction, c.MoveAction, c.SwiftAction }; var most = (JArray)row.Value["most"];
+                for (var i = 0; i < 3; i++) if (Math.Round(seen[i], 3) > (double)most[i]) most[i] = Math.Round(seen[i], 3);
+                if (row.Key.CombatState.AttackOfOpportunityCount < (int)row.Value["reactions"]) row.Value["reactions"] = row.Key.CombatState.AttackOfOpportunityCount;
+                row.Value["looks"] = (int)row.Value["looks"] + 1;
+            }
+        }
+
+        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => { BearBoarCustody(game); BearBoarWatch(); });
 
         // Nothing of the load or of the product's restoration is under way any more.
         private bool BearBoarSettled() => !IsLoadingProcessActive() && persistence.ControlPlacementSettled && !persistence.CombatRestorationPending &&
@@ -78,6 +111,14 @@ namespace KingmakerMountedCombat.Diagnostics
             planUnits["rider"] = rider; planNames[rider] = "rider";
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
 
+            var spent = new JObject(); bearBoarCold["spent"] = spent;
+            foreach (var pair in new[] { new KeyValuePair<string, UnitEntityData>("rider", rider), new KeyValuePair<string, UnitEntityData>("mount", mount) })
+            {
+                var row = new JObject { ["most"] = new JArray(0.0, 0.0, 0.0), ["reactionsAtFirst"] = pair.Value.CombatState.AttackOfOpportunityCount, ["reactions"] = pair.Value.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
+                spent[pair.Key] = row; bearBoarSpent[pair.Value] = row;
+            }
+            BearBoarWatch();
+
             var started = elapsedSeconds;
             var quiet = 0;
             yield return PlanWait(() => { quiet = BearBoarSettled() ? quiet + 1 : 0; return quiet >= 30; }, 60, "the settled restoration");
@@ -103,6 +144,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
             // The ordinary Dismount control, only for a pair that is still mounted.
             var ordered = PlanMounted(rider);
+            bearBoarSpent.Clear();
+            bearBoarCold["restorationLater"] = BearBoarRestoration();
             bearBoarCold["dismountOrdered"] = ordered;
             if (ordered)
             {

@@ -1618,8 +1618,16 @@ namespace KingmakerMountedCombat.Diagnostics
             if (selection == null || selection.Transfer != "none" && selection.Transfer != "carry" && selection.Transfer != "expire" ||
                 selection.Transfer == "carry" && selection.Expect != "restored" || selection.Transfer == "expire" && (selection.Expect != "on-foot" || selection.WaitSeconds != 0))
                 errors.Add("The Bear and Boar cold run carries a restored pair, or lets its growth run out on the way, or changes no area.");
+            // The dwarf's route exists for the restart followed by an area change: without the second it proves nothing it is named for.
+            if (RuntimeRequest.DwarfHorseSave(request.RunId) && (selection?.Transfer != "carry" || selection.Expect != "restored"))
+                errors.Add("The dwarf's load on the Horse carries its restored pair to another area.");
             return errors;
         }
+
+        // The pair a plan's save is for, asked in the frame of the write: still mounted, on the rider's own companion, and the very pair that got on.
+        internal static string SaveRefusal(bool mounted, string pairMount, string companion, string pair, string declaredPair) =>
+            !mounted ? "the rider is not mounted" : string.IsNullOrEmpty(companion) || pairMount != companion ? "the rider is on another animal" :
+            string.IsNullOrEmpty(declaredPair) || pair != declaredPair ? "it is another pair than the one that got on" : null;
     }
 
     // The reviewed plan of one cavalier-plan run, delivered whole: the plan and the manifest of reviewed plans as LF text, each with its hash.

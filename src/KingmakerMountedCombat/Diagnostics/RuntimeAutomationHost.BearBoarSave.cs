@@ -128,6 +128,9 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();
             var clear = PlanSaveConditions(game);
+            var pair = relationship.World.Registry.FindActive(rider);
+            var lost = BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPair);
+            if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);
             planSaving = true;
@@ -185,7 +188,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["pairRider"] = mounted ? owner.Rider.UniqueId : null, ["pairMount"] = mounted ? owner.Mount.UniqueId : null,
                 ["profile"] = both ? SupportedMountedProfiles.Resolve(rider, mount)?.Id : null,
                 ["refusal"] = both ? SupportedMountedProfiles.DescribeRefusal(rider, mount) : null,
+                ["residue"] = both ? BearBoarResidue(rider, mount) : null,
                 ["flatDistance"] = both ? (double?)Math.Round((PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude, 3) : null };
+        }
+
+        // What a mounting puts on the two views, read from the views themselves: the rider's pose component, its place under the animal, and the
+        // carrying points. On foot there is none of it.
+        private static JObject BearBoarResidue(UnitEntityData rider, UnitEntityData mount)
+        {
+            if (rider.View == null || mount.View == null) return new JObject { ["views"] = false };
+            return new JObject { ["views"] = true, ["poses"] = rider.View.GetComponents<MountedRiderPoseAdapter>().Length, ["carried"] = rider.View.transform.IsChildOf(mount.View.transform),
+                ["points"] = new[] { rider.View.transform, mount.View.transform }.SelectMany(view => view.GetComponentsInChildren<Transform>(true)).Distinct().Count(node => node.name.StartsWith("KMC_Rider", StringComparison.Ordinal)) };
         }
 
         private static JObject BearBoarUnit(UnitEntityData unit)
@@ -194,7 +207,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var state = unit.Descriptor.State;
             var cooldown = unit.CombatState.Cooldown;
             return new JObject { ["id"] = unit.UniqueId, ["name"] = unit.CharacterName,
-                ["actions"] = new JArray(Math.Round(cooldown.StandardAction, 3), Math.Round(cooldown.MoveAction, 3), Math.Round(cooldown.SwiftAction, 3)), ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
+                ["actions"] = new JArray(Math.Round(cooldown.StandardAction, 3), Math.Round(cooldown.MoveAction, 3), Math.Round(cooldown.SwiftAction, 3)), ["reactions"] = unit.CombatState.AttackOfOpportunityCount, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
                 ["level"] = unit.Descriptor.Progression.CharacterLevel, ["hp"] = unit.HPLeft, ["conscious"] = state.IsConscious, ["dead"] = state.IsDead,
                 ["inGame"] = unit.IsInGame, ["inState"] = unit.IsInState, ["commands"] = unit.Commands.Raw.Count(command => command != null),
                 ["position"] = PlanVector(unit.Position) };
