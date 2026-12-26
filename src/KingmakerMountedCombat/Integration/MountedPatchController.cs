@@ -98,10 +98,13 @@ namespace KingmakerMountedCombat.Integration
                     throw new InvalidOperationException("Exact Kingmaker Assembly-CSharp MVID mismatch: " + observedMvid + ".");
                 }
 
-                // Before every caller. The method is so short that the runtime copies it into whatever it compiles that calls it, and a copy does not know
-                // this prefix. Patching a method forbids further copies, so Prepare (below), which gets compiled when it is patched, then really calls it.
-                // With another mod that also patches Prepare loaded first, the mount got no movement in any turn. Test-PatchOrder.ps1 keeps the order.
+                // Two game methods so short (15 and 10 bytes) that the runtime may copy them into a caller it compiles; a copy does not know our patch. A
+                // patched caller is compiled when it is patched, and a patched method is not copied any more, so these two come before every caller below.
+                // Beside another mod that patches Prepare too, a mount got no movement in any turn: Prepare never reached this prefix. Test-PatchOrder.ps1.
                 PatchExact(typeof(UnitCombatState), "OnNewRound", 0x0600939D, Type.EmptyTypes, nameof(PatchMethods.NativeRoundStatePrefix));
+                // Known issues Sprint 6 (review of 2ae4cc8b, finding 4): its one internal Run call is scoped exception-safely.
+                PatchExact(typeof(UnitCommands), "Run", 0x060026B2, new[] { typeof(UnitCommand) }, nameof(PatchMethods.UnitCommandRunPrefix),
+                    nameof(PatchMethods.UnitCommandRunPostfix), nameof(PatchMethods.NativeRunScopeTranspiler));
 
                 PatchExact(typeof(Kingmaker.Assets.UI.LevelUp.CharBSelectorLayer), "FillFeatureDataLight", 0x06009F79,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), typeof(bool) },
@@ -149,9 +152,6 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.Game), "ResetToMainMenu", 0x06000CDD,
                     new[] { typeof(string), typeof(Kingmaker.Blueprints.Area.BlueprintAreaPreset) },
                     nameof(PatchMethods.ResetToMainMenuPrefix));
-                // Known issues Sprint 6 (review of 2ae4cc8b, finding 4): its one internal Run call is scoped exception-safely.
-                PatchExact(typeof(UnitCommands), "Run", 0x060026B2, new[] { typeof(UnitCommand) }, nameof(PatchMethods.UnitCommandRunPrefix),
-                    nameof(PatchMethods.UnitCommandRunPostfix), nameof(PatchMethods.NativeRunScopeTranspiler));
                 // Known issues Sprint 6, review of fa533e97 (R18): native's capability terminals are captured where native
                 // takes them. Each transpiler keeps native's own calls and values; it only records which branch ended a
                 // pair command.

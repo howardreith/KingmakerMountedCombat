@@ -1,40 +1,64 @@
-# Riding in turns beside Tabletop Expansion
+# Riding in turns when another mod patches the turn's start
 
-**Repair of 0.2.30, offline checks only. The repaired mod itself has not run in the game.** It does not contain or need the new companions.
+**Repair of 0.2.30. The repaired mod itself has not run in the game yet.** It does not contain or need the new companions.
 
 ## What a player sees
 
-With Mounted Combat 0.2.30 and Tabletop Expansion as the only mods, a mounted pair cannot walk in turn-based combat. Every ground order is refused with
-"The mount has no movement available in this paired activation." Real-time movement and fighting work. 0.2.22 and 0.2.23 showed the same in Tabletop's own
-tests. Whether it also happens with more mods is not known yet.
+In turn-based combat a mounted pair cannot walk: every ground order is refused with "The mount has no movement available in this paired activation." Real
+time is not affected.
+
+| Mods | Riding in turns with 0.2.30's order | Seen |
+| --- | --- | --- |
+| Mounted Combat and Tabletop Expansion | refused | DATA, public 0.2.30, sessions `20261226T104947Z` and Tabletop's records of 0.2.22 and 0.2.23 |
+| The owner's full set, with Bag of Tricks | works, 4.0 m and 3.8 m in two turns | OLD LAPTOP, run 51938189383 (`c4a20068`, a build with the same order) |
+| Mounted Combat alone | not known | earlier passes used test tools that patch `TurnController.Prepare` again, which hides the fault |
+
+Bag of Tricks patches `UnitCombatState.OnNewRound` itself and loads before both mods. That fits the cause below, but it is a reading of its code, not a test.
 
 ## Cause
 
-At the start of a turn the mount's movement is made ready in a patch on `UnitCombatState.OnNewRound`, which the game calls inside `TurnController.Prepare`.
-`OnNewRound` is 15 bytes long. The runtime copies such short methods into the callers it compiles, and a copy does not contain our patch. Patching a method
-forbids further copies. We patched `Prepare` first, so its patched version could be compiled with the copy inside. With Mounted Combat alone that does not
-happen; why it needs the other mod was not examined.
+At the start of a turn the mount's movement is made ready in our patch on `UnitCombatState.OnNewRound`, which the game calls inside
+`TurnController.Prepare`. Measured in the failing session: `Prepare` ran for rider and mount, and our patch was reached for neither.
+
+The likely reason, inferred and not observed directly: `OnNewRound` is 15 bytes long, and the runtime copies such short methods into the callers it compiles.
+A copy does not contain our patch. A patched caller is compiled when it is patched, and we patched `Prepare` first. Once a method is patched, it is not copied
+any more.
 
 ## Repair
 
-`OnNewRound` is patched before everything else. Nothing else changes: same patch, same methods, no rule, save or setting.
+The two short methods whose callers we also patch are now patched before everything else: `UnitCombatState.OnNewRound` (15 bytes) and
+`UnitCommands.Run(UnitCommand)` (10 bytes). The second one has shown no fault; in the sessions below other mods had patched it before us, so they do not show
+that the old order is safe. Same patches, same methods; no rule, save or setting changes.
 
-## What was seen in the game
+Another mod may have patched `Prepare` before us. Our own patch of `Prepare` then builds and compiles it again, after `OnNewRound` is patched.
 
-DATA, 2026-12-26, Tabletop's separate game copy, UMM 0.31.1, the exact public 0.2.30 (DLL `0476006a…`) and Tabletop's private build `bt-fix-321`. A private
-test helper logged the calls; in the second session it also logged `UnitCommands.Run`. The fresh turn, the 2 m ground order and both mods were the same.
+## Evidence so far
 
-| Session | `Prepare` | Our patch on `OnNewRound` | Ground order |
+DATA, 2026-12-26, Tabletop's separate game copy, UMM 0.31.1, the public 0.2.30 (DLL `0476006a…`) and Tabletop's private build `bt-fix-321`. In both sessions a
+private helper patched `OnNewRound` to count its calls; in the second it also patched `Prepare` and both `Run` methods.
+
+| Session | `Prepare` | Our patch on `OnNewRound` | 2 m ground order on a fresh turn |
 | --- | --- | --- | --- |
-| `20261226T104947Z` | as 0.2.30 leaves it | never called, for rider or mount | refused, 0 m |
-| `20261226T110111Z` | patched once more by the helper, so compiled again after `OnNewRound` | called for both | the pair walks 2.0 m |
+| `20261226T104947Z` | as 0.2.30 leaves it | never reached, for rider or mount | refused, 0 m |
+| `20261226T110111Z` | patched once more by the helper, so compiled again after `OnNewRound` | reached for both | the pair walks 2.0 m |
 
-The repair gives the first compilation by us the same order as the second session. It is an inference that the repaired mod behaves alike until it has run.
+Both sessions have the verdict PASS, because Tabletop's scene accepts this refusal as a known one. The table is the result, not the verdict.
 
-## Checks
+## Runs that decide it
 
-`scripts/Test-PatchOrder.ps1` reads the installed game and the order of our patches, and fails when a method of fewer than 20 bytes is patched after a caller
-we patch. It refuses the order of 0.2.30. One other pair has that order, `UnitCommands.Run` after `ClickGroundHandler.RunCommand`. Both sessions show our patch
-on `Run` being reached, so it stays as it is and the check names it as an exception.
+One plan in three surroundings: a ride on a fresh turn, one on the next turn, and one step after rider and mount have attacked. Its reader demands one ground
+order each, carried out by the mount's own move and paid with its move action. The plan's tools do not patch `Prepare`.
 
-The check cannot see a caller that only another mod patches.
+| Plan | Mods | 0.2.30's order | Repaired |
+| --- | --- | --- | --- |
+| `turnwalk-alone` | Mounted Combat alone | not run yet | not run yet |
+| `turnwalk-tabletop` | beside this PC's Tabletop Expansion only | not run yet | not run yet |
+| `turnwalk-horse` | the PC's full set | rides passed (run above; the plan then asked for more than the one step the game leaves) | not run yet |
+
+For `turnwalk-tabletop` the runner stages the one other mod from its own verified copy of the live Mods folder and puts it away again (`Get-KmcBesideMod`).
+
+## Check
+
+`scripts/Test-PatchOrder.ps1` reads the registrations from the built mod in the order its constructor makes them, and the method bodies from the installed game.
+It demands both patches exactly once, both before every caller we patch, and refuses 0.2.30's order and a missing patch. It cannot see callers that only
+other mods patch, or callers compiled before Mounted Combat loads.

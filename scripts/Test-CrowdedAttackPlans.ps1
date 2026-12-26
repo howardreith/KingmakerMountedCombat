@@ -70,10 +70,23 @@ foreach ($mount in 'horse','mammoth') {
         (Test-KmcAttackFoundation $id $old $oldPin) -or (Test-KmcBearBoarWriter $id) -or (Get-KmcBearBoarProducer $id)) { throw "Wrong source for $id" }
     Expect-ProfileRefusal { Test-KmcOrdinaryProfile $id cavalier-plan $false $false } 'Ordinary controls*'
 }
+# The rides in turns: Mounted Combat alone, or beside exactly one other mod of this PC.
+foreach ($who in 'alone','tabletop') {
+    $id = "cav08-plan-turnwalk-$who-02"
+    if (!(Test-KmcOrdinaryProfile $id cavalier-plan $true $false) -or !(Test-KmcAttackFoundation $id $producer $pin) -or
+        (Get-KmcBesideMod $id) -cne $(if ($who -ceq 'alone') { '' } else { 'KingmakerGunslinger' })) { throw "Wrong source for $id" }
+    Expect-ProfileRefusal { Test-KmcOrdinaryProfile $id cavalier-plan $false $false } 'Ordinary controls*'
+    Expect-ProfileRefusal { Test-KmcOrdinaryProfile $id cavalier-plan $true $true } 'Ordinary controls*'
+}
+foreach ($id in 'cav08-plan-turnwalk-alone-02','cav08-plan-dwarf-horse-02','cav07-plan-turnwalk-horse-02','cav08-plan-turnwalk-tabletop-05') {
+    if (Get-KmcBesideMod $id) { throw "Another mod leaked to $id" }
+    Expect-ProfileRefusal { New-KmcBesideDependency $id 'C:\none' 'C:\none' } "The run $id declares no*"
+}
+Expect-ProfileRefusal { New-KmcBesideDependency 'cav08-plan-turnwalk-tabletop-02' ([IO.Path]::GetTempPath() + [guid]::NewGuid()) 'C:\none' } '*needs the installed mod*'
 # The product keeps the same pattern: a run must not be admitted by one side alone.
 $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs'))
 $route = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/OrdinaryAttackFoundation.ps1'))
-$shared = '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
+$shared = '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth)|turnwalk-(alone|tabletop))-0[1-4]$'
 if (!$protocol.Contains('"' + $shared + '"') -or !$route.Contains("'" + $shared + "'")) { throw 'The two minimal profile patterns differ.' }
 foreach ($other in 'cav07-plan-dwarf-horse-02','cav08-plan-dwarf-horse-05','cav08-plan-dwarf-pony-01','cav08-plan-saddle-legs-01','cav08-plan-crowded-rt-03','cav08-plan-reach-tb-01','cav08-plan-ordinary-rt-03','CAV08-PLAN-ORDINARY-TB-01') {
     if ((Test-KmcOrdinaryRun $other) -or (Test-KmcAttackFoundation $other $producer $pin) -or

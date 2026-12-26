@@ -535,6 +535,11 @@ if(-not[string]::IsNullOrEmpty($RetainedDependencySelectionPath)){
     $retainedDependencies=@(Read-KmcRetainedDependencySelection $RetainedDependencySelectionPath)
     Write-Host ('Retained dependencies selected (never installed; staged beside KMC in the owned transaction): '+(($retainedDependencies|ForEach-Object{$_.id+' '+$_.version+' dll='+$_.dllSha256.Substring(0,8)+' digest='+$_.digest.Substring(0,8)})-join ', '))
 }
+if(Get-KmcBesideMod $RunId){
+    if(-not$BaseGameOnly-or$retainedDependencies.Count-ne0){throw 'A run beside one other mod needs base-game staging and no other selection.'}
+    $retainedDependencies=@(New-KmcBesideDependency $RunId $liveMods $runtimeStaging)
+    Write-Host ('Staged beside KMC from the run''s own copy of the live Mods: '+$retainedDependencies[0].id+' '+$retainedDependencies[0].version+' dll='+$retainedDependencies[0].dllSha256.Substring(0,8))
+}
 if($Scenario-ceq'finalize-f1-finish'-and($retainedDependencies.Count-ne1-or$retainedDependencies[0].id-cne'KingmakerLevelUpSelectionScrollFix'-or$retainedDependencies[0].dllSha256-cne'ca5c1cf454d1a66e44dc067dae2023c1d13cca3143730545e1ec5b317e440136')){throw 'F1 finish requires the exact supplied Scroll Fix input.'}
 $legacyContinuityPinNames=@(
     'ExpectedCurrentQualificationSha256','ExpectedSupersededWorkingSha256','PriorSaveTransactionStatePath',

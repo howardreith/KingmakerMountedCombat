@@ -1,10 +1,27 @@
 # Four reviewed disposable attempts, and the Bear and Boar plans' base-game attempts (cav08-plan-bearboar-*: the stock
 # companions at their own sizes, without a mod that changes them; their cav07 attempts use the full profile instead). The two
 # dwarf seat plans are split the same way: cav08-plan-dwarf-* with Mounted Combat alone, cav07-plan-dwarf-* with the machine's own mods.
+# The rides in turns too: cav08-plan-turnwalk-alone-* with Mounted Combat alone, cav08-plan-turnwalk-tabletop-* beside one other mod (Get-KmcBesideMod).
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
-        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
+        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth)|turnwalk-(alone|tabletop))-0[1-4]$'
+}
+# The one other installed mod that a run keeps beside Mounted Combat, or nothing. It is staged from the run's own verified copy of the live Mods folder, as
+# a retained dependency: never installed, and put away with everything else at the end.
+function Get-KmcBesideMod([string]$Id) { if ($Id -cmatch '^cav08-plan-turnwalk-tabletop-0[1-4]$') { return 'KingmakerGunslinger' }; return '' }
+function New-KmcBesideDependency([string]$Id, [string]$LiveMods, [string]$StagingRoot) {
+    $mod = Get-KmcBesideMod $Id
+    if (!$mod) { throw "The run $Id declares no other mod beside Mounted Combat." }
+    $live = Join-Path $LiveMods $mod
+    if (!(Test-Path -LiteralPath $live -PathType Container)) { throw "The run $Id needs the installed mod $mod, which this PC does not have." }
+    Assert-KmcNotReparsePoint $live 'mod beside Mounted Combat'
+    $meta = Read-KmcJson (Join-Path $live 'Info.json')
+    $dll = if ($null -ne $meta.PSObject.Properties['AssemblyName']) { [string]$meta.AssemblyName } else { "$mod.dll" }
+    if ([string]$meta.Id -cne $mod -or $dll -cnotmatch '^[A-Za-z0-9._-]{1,120}\.dll$') { throw "The installed mod $mod does not name itself and its assembly." }
+    $manifest = Get-KmcRetainedDependencyManifest $live
+    return [pscustomobject][ordered]@{ id = $mod; version = [string]$meta.Version; sourceRunId = $Id; sourcePath = (Join-Path (Join-Path $StagingRoot $Id) "Mods-live-clone\$mod"); dllName = $dll
+        dllSha256 = (Get-KmcSha256 (Join-Path $live $dll)); digest = [string]$manifest.digest; fileCount = [int]$manifest.fileCount; excludedCacheFiles = @($manifest.excludedCacheFiles) }
 }
 function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
     # A Bear and Boar cold run of a base-game save run keeps that run's minimal profile.
