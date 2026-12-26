@@ -1687,7 +1687,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // an earlier end would leave that attack to the next step, or take it away with the hostile.
                 // Whether it reaches the target from where the charge ended is measured here from the native bodies and its native weapon.
                 var gap = beside ?? GeometryUtils.SqrMechanicsDistance(mount.Position, target.Position);
-                var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f);
+                var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f) + MountedCombatSpatialPolicy.RangeTolerance;
                 yield return PlanWait(() => { riding?.Sample(order); return !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty; }, 12, "the mount's attack after the charge");
                 if (riding != null)
                 {
@@ -1697,7 +1697,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     riding.Settle();
                 }
                 result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
-                    ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach, ["defense"] = PlanChargeDefense(actor, mount, target) };
+                    ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach, ["allowance"] = MountedCombatSpatialPolicy.RangeTolerance, ["defense"] = PlanChargeDefense(actor, mount, target) };
                 PlanSettleOrder(actor, result);
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;
