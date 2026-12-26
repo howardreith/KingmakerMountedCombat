@@ -106,7 +106,7 @@ public static partial class CavalierChassisProbe
         public static bool Weapon(UnitEntityData __instance, ref ItemEntityWeapon __result) { __result = Hands[__instance]; return false; }
         public static bool Engages(UnitEntityData unit, UnitEntityData enemy, ref bool __result)
         {
-            __result = Hands.ContainsKey(unit) && unit.Descriptor.State.IsConscious && Ground.Apart(unit, enemy) < Ground.Reach(unit, enemy); return false;
+            __result = Hands.ContainsKey(unit) && unit.Descriptor.State.IsConscious && !Archery.Shoots(unit) && Ground.Apart(unit, enemy) < Ground.Reach(unit, enemy); return false;
         }
         public static bool Near(UnitEntityData unit, UnityEngine.Vector3 point, float radius, ref bool __result) { __result = Ground.Apart(unit.Position, point) <= radius + Bodies[unit.View]; return false; }
         // The native modifier carries its component's engine name, which the product's shield recognizes as its own.
@@ -126,11 +126,13 @@ public static partial class CavalierChassisProbe
             var again = new RuleAttackRoll(maneuver.Initiator, maneuver.Target, attack.Weapon, attack.AttackBonusPenalty) { IgnoreConcealment = true, AutoMiss = true, SuspendCombatLog = true }; Rulebook.Trigger(again);
             SetMember(__instance, "Result", again.AttackBonus + __instance.Initiator.Stats.AdditionalCMB.ModifiedValue + __instance.AdditionalBonus + (orderFault == "maneuver-odd" ? 1 : 0)); return false;
         }
-        // The same mod also works out the attack bonus of a certain miss, which native leaves at zero.
+        // The same mod also works out the attack bonus of a certain miss, which native leaves at zero. It does so for every other roll too, whose own body
+        // then does it once more: here in the variant "bonus-early" only.
         public static bool Bonus(RuleAttackRoll __instance)
         {
-            if (!__instance.AutoMiss) return true;
-            var rule = Rulebook.Trigger(new RuleCalculateAttackBonus(__instance.Initiator, __instance.Target, __instance.Weapon, __instance.AttackBonusPenalty)); SetMember(__instance, "AttackBonusRule", rule); SetMember(__instance, "AttackBonus", rule.Result); return true;
+            if (!__instance.AutoMiss && orderFault != "bonus-early") return true;
+            var rule = Rulebook.Trigger(new RuleCalculateAttackBonus(__instance.Initiator, __instance.Target, __instance.Weapon, __instance.AttackBonusPenalty)); SetMember(__instance, "AttackBonusRule", rule); SetMember(__instance, "AttackBonus", rule.Result);
+            if (orderFault == "bonus-early") EarlyRules.Add(new KeyValuePair<RuleAttackRoll, RuleCalculateAttackBonus>(__instance, rule)); return true;
         }
         public static bool NameOfFact(ref string __result) { __result = "fact"; return false; }
         // The cast itself (its rule, animation and delivery process) is not run: its native availability, target check, cost and effects are.
@@ -319,7 +321,7 @@ public static partial class CavalierChassisProbe
             int steps = Math.Max(1, (int)Math.Round(seconds / 0.1)); double each = seconds / steps;
             for (int i = 0; i < steps; i++)
             {
-                frame += 6; if (!OrderStubs.TurnBased) game.Player.GameTime += TimeSpan.FromSeconds(each);
+                frame += 6; if (!OrderStubs.TurnBased) game.Player.GameTime += TimeSpan.FromSeconds(each); Archery.Tick(frame, each);
                 if (flame != null) flame.Spoil();
                 foreach (var name in units.Keys.Where(n => !gone.Contains(n)).ToArray())
                 {
@@ -351,7 +353,7 @@ public static partial class CavalierChassisProbe
         }
         void Fight(bool on)
         {
-            if (OrderStubs.Fighting == on) return;
+            if (OrderStubs.Fighting == on) return; if (!on) Archery.Ended();
             OrderStubs.Fighting = on; if (!on) SetMember(game.Player, "IsInCombat", false);
             foreach (var unit in units.Where(u => !gone.Contains(u.Key)).Select(u => u.Value)) { typeof(UnitCombatState).GetField("m_InCombat", F).SetValue(unit.CombatState, on); unit.CombatState.Prepared = false; if (on) EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitJoinCombat(unit)); else EventBus.RaiseEvent<IUnitCombatHandler>(h => h.HandleUnitLeaveCombat(unit)); }
             SetMember(game.Player, "IsInCombat", on); EventBus.RaiseEvent<IPartyCombatHandler>(h => h.HandlePartyCombatStateChanged(on));
@@ -360,7 +362,7 @@ public static partial class CavalierChassisProbe
         }
         void Ride(bool on)
         {
-            ridingIt = on ? units["rider"] : null; ridden = on ? units["riderMount"] : null; CavalierChassisProbe.Ride(units["rider"], on ? units["riderMount"] : null, "Mounted");
+            ridingIt = on ? units["rider"] : null; ridden = on ? units["riderMount"] : null; CavalierChassisProbe.Ride(units["rider"], on ? units["riderMount"] : null, "Mounted"); if (on) Archery.Mounted(units["riderMount"]);
         }
 
         // A plan's walk on the engine's own step (PlanMove): its orders, its measuring and its end. The mover goes at its speed as it stands in each
@@ -378,7 +380,7 @@ public static partial class CavalierChassisProbe
                     var from = mover.Position; if (!under) { under = true; FlameWorld.Walking.Add(mover); Ground.Moving.Add(mover); Ground.Moving.Add(actor); to = OrderStubs.Goal.Value; if (orderFault == "stops-short" && OrderStubs.GroundOrders == 1) to = new UnityEngine.Vector3((from.x + to.x) / 2f, 0f, (from.z + to.z) / 2f); }
                     float way = (float)(mover.Stats.Speed.ModifiedValue * 0.3048 / 3 * haste * 0.05); var next = Round(mover, from, to); float far = Ground.Apart(from, next); bool turns = Ground.Apart(next, to) > 0.001f, there = !turns && far <= way; Face(Mover(name), next);
                     Put(name, far <= way ? next : new UnityEngine.Vector3(from.x + (next.x - from.x) / far * way, 0f, from.z + (next.z - from.z) / far * way));
-                    if (there) { OrderStubs.Goal = null; under = false; FlameWorld.Walking.Remove(mover); Ground.Moving.Remove(mover); Ground.Moving.Remove(actor); if (orderFault == "shifts-after") shifts = 3; else OrderStubs.Busy.Clear(); late = orderFault == "shifts-late"; }
+                    Archery.Spend(mover, 0.05f); Archery.Went(mover, game.Player.GameTime.TotalSeconds, 0.05); if (there) { OrderStubs.Goal = null; under = false; FlameWorld.Walking.Remove(mover); Ground.Moving.Remove(mover); Ground.Moving.Remove(actor); if (orderFault == "shifts-after") shifts = 3; else OrderStubs.Busy.Clear(); late = orderFault == "shifts-late"; }
                 }
                 // The order is gone with the path, and the unit is pushed in the very next update.
                 else if (late) { late = false; push(0.2f); }
@@ -546,7 +548,7 @@ public static partial class CavalierChassisProbe
             while (gone.Contains(Who(unit)) || !unit.Descriptor.State.IsConscious || Riding && ReferenceEquals(unit, units["riderMount"]));
             if (flame.Late) flame.Drop(); Over(); traceType.GetMethod("Flush", F).Invoke(trace, null); var start = opened + TimeSpan.FromSeconds(6.0 * slot / order.Count); if (start < game.Player.GameTime) start = game.Player.GameTime; game.Player.GameTime = start; OrderStubs.TurnStart = start; OrderStubs.Current = unit;
             var turn = (TurnController)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(TurnController)); Field(turn, "Unit", unit); SetMember(turn, "Status", TurnController.TurnStatus.Acting); Field(game.TurnBasedCombatController, "m_CurrentTurn", turn);
-            var state = unit.CombatState; state.Cooldown.Initiative = state.Cooldown.StandardAction = state.Cooldown.MoveAction = state.Cooldown.SwiftAction = 0f; state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; state.DisengageAttackTargets.Clear(); Prepare(unit); Pass(0.1); flame.Overlook(unit, true); FlameWorld.Begins(unit, Riding && ReferenceEquals(unit, units["rider"]) ? units["riderMount"] : null); flame.Overlook(unit, false);
+            var state = unit.CombatState; state.Cooldown.Initiative = state.Cooldown.StandardAction = state.Cooldown.MoveAction = state.Cooldown.SwiftAction = 0f; state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; state.DisengageAttackTargets.Clear(); if (Riding && ReferenceEquals(unit, units["rider"])) Archery.Prepare(unit); Prepare(unit); Pass(0.1); flame.Overlook(unit, true); FlameWorld.Begins(unit, Riding && ReferenceEquals(unit, units["rider"]) ? units["riderMount"] : null); flame.Overlook(unit, false);
 
         }
 
@@ -577,7 +579,7 @@ public static partial class CavalierChassisProbe
                         case "dismount": StepDown(); Pass(1); result["dismounted"] = true; break;
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
-                            string item = (string)step["item"]; var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649") || item.StartsWith("f4cef3ba"); if (shield && orderFault == "shield-slips") break;
+                            string item = (string)step["item"]; if (item == Archery.Bow) { Archery.Draw(units[actor]); break; } var armor = units[actor].Stats.AC; bool shield = item.StartsWith("d41ea649") || item.StartsWith("f4cef3ba"); if (shield && orderFault == "shield-slips") break;
                             if (shield || item.StartsWith("2fff2921")) foreach (var worn in armor.Modifiers.Where(a => a.SourceComponent == "shield").ToArray()) worn.Remove();
                             if (shield) armor.AddModifier(item.StartsWith("d41ea649") ? 4 : 2, (Fact)null, "shield", ModifierDescriptor.Shield); break;
                         case "levelUp": Grow("rider", level, (int)step["to"]); level = (int)step["to"]; break;
@@ -594,7 +596,7 @@ public static partial class CavalierChassisProbe
                         case "retrain": Retrain(step, result); break;
                         case "spawn": Spawn(step, result); break;
                         case "remove": foreach (var buff in units[on].Descriptor.Buffs.RawFacts.Where(b => !OrderStubs.Markers.ContainsValue(b.Blueprint as BlueprintBuff)).ToArray()) buff.Deactivate(); gone.Add(on); SetMember(units[on], "HoldingState", null); field.Remove(units[on]); game.State.Units.All.Remove(units[on]); result["removed"] = true; if (!units.Keys.Any(n => n.StartsWith("t-") && !gone.Contains(n))) Fight(false); break;
-                        case "move": Ready(actor, false, false); Move(actor, (float?)step["lane"] ?? 0f, result); break;
+                        case "move": if (orderFault == "combat-renewed" && (string)step["id"] == "ride-last") { Fight(false); Fight(true); } Ready(actor, false, false); Move(actor, (float?)step["lane"] ?? 0f, result); break;
 
                         case "cast": CastAbility(step, result); break;
                         case "charge": Ready(actor, false, true); Swing(actor, target, true, result); if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8))))); result["admissions"] = 1; result["attacks"] = 1; Pass(0.3); break;
@@ -733,7 +735,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
             harmony.Patch(typeof(UnitCommand).GetMethod("Start", F), new HarmonyMethod(patches.GetMethod("CommandStartPrefix", F)), null, null);
             harmony.Patch(K("KingmakerMountedCombat.Integration.CavalierLionCourage").GetMethod("OnEventAboutToTrigger", new[] { typeof(RuleRollD20) }), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("Silent", F)), null, null); silent = null;
-            SixthStart(game, harmony, calls, hook);
+            SixthStart(game, harmony, calls, hook); Archery.Start(text, harmony, game);
             var blade = SwordWeapon(false); Field(CockatriceStubs.Hand, "m_Item", blade); Field(CockatriceStubs.Hand, "m_Active", true);
 
             cockatriceNatives = NativeLibrary(); cockatriceGraph = Register(cockatriceNatives.ById, cockatriceNatives.All); NativeEffects(cockatriceNatives); Traits(); FlameWorld.Furnish(cockatriceNatives); SixthEffects(cockatriceNatives); SixthService(cockatriceNatives); mark = (BlueprintBuff)Get(cockatriceGraph, "ChallengeMark");
@@ -747,7 +749,7 @@ public static partial class CavalierChassisProbe
         finally
         {
             foreach (var unit in field.ToArray()) foreach (var fact in unit.Descriptor.Progression.Features.RawFacts.Concat(unit.Descriptor.Buffs.RawFacts).ToArray()) if (fact.Active) fact.Deactivate();
-            field.Clear(); SixthStop(); liege.GetField("MountOf", F).SetValue(null, liegeSeam); cockatrice.GetField("MountOf", F).SetValue(null, cockatriceSeam); Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); if (mark != null) Invoke(service, "Stop", mark);
+            field.Clear(); Archery.Stop(); SixthStop(); liege.GetField("MountOf", F).SetValue(null, liegeSeam); cockatrice.GetField("MountOf", F).SetValue(null, cockatriceSeam); Invoke(K("KingmakerMountedCombat.Integration.CavalierOpportunity"), "Clear"); if (mark != null) Invoke(service, "Stop", mark);
             FlameWorld.Remove(); harmony.UnpatchAll(owner); instance.SetValue(null, held); chosen.GetSetMethod(true).Invoke(null, new[] { manager }); orderFault = "";
         }
     }

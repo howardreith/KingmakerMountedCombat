@@ -60,12 +60,14 @@ namespace KingmakerMountedCombat.Domain
             wieldedByAttacker && rangedWeapon && !naturalWeapon && !spellProxyCategory;
 
         // A calculation that decides a committed roll: it is triggered while the attacker's RuleAttackRoll against the same
-        // target with the same weapon is on the rulebook stack and has not yet stored its attack-bonus rule. That is the
-        // native calculation inside RuleAttackRoll.OnTrigger, and a confirmation a mod makes for that roll before its body
-        // runs (Gunslinger's Dead Shot confirms an auto-hit delivery in an OnTrigger prefix). Character-sheet, tooltip and
-        // other previews are triggered with no enclosing roll; a parry is the defender's, after the roll resolved.
-        public static bool CommittedRollCalculation(bool enclosedByAttackRoll, bool sameAttackerTargetAndWeapon, bool rollAlreadyResolved) =>
-            enclosedByAttackRoll && sameAttackerTargetAndWeapon && !rollAlreadyResolved;
+        // target with the same weapon is on the rulebook stack. That is the native calculation inside RuleAttackRoll.OnTrigger,
+        // and one that a mod makes for that roll before its body runs (Gunslinger's Dead Shot confirms an auto-hit delivery in
+        // an OnTrigger prefix). A mod may also store its early calculation in the roll. The native one still follows and
+        // replaces it, so a stored rule does not mean that the roll is resolved: every calculation gets the penalty, and
+        // whichever the roll keeps last has it. Character-sheet, tooltip and other previews are triggered with no enclosing
+        // roll; a parry is the defender's.
+        public static bool CommittedRollCalculation(bool enclosedByAttackRoll, bool sameAttackerTargetAndWeapon) =>
+            enclosedByAttackRoll && sameAttackerTargetAndWeapon;
 
         public static bool EnteredSecondMove(float normalTravelSeconds) =>
             Finite(normalTravelSeconds) && normalTravelSeconds > SecondMoveThresholdSeconds;

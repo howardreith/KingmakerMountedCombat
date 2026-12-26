@@ -25,6 +25,7 @@
     { "name": "ordinary-tb", "sha256": "bf9ef5a560ee0aedc057ef3227f5973df671dae45555f6465390e189e8bd4d82", "runs": ["cav08-plan-ordinary-tb-01", "cav08-plan-ordinary-tb-02"] },
     { "name": "ordinary-rt", "sha256": "d413a365a3669836e39d9185f70fae4a2d4ff5386d8dcdb37de46dfbf5440679", "runs": ["cav08-plan-ordinary-rt-01", "cav08-plan-ordinary-rt-02"] },
     { "name": "reach-tb", "sha256": "b86a56bac7359fbd5c1370c99fe6aa4090bbb7214b981b65ee5008b91c39dfc7", "runs": ["cav08-plan-reach-tb-01", "cav08-plan-reach-tb-02"] },
-    { "name": "reach-rt", "sha256": "e0eb9fb9ce4e8a327ff2f9f63b7bc0651441070f0b2febaaa74b65be2b288437", "runs": ["cav08-plan-reach-rt-01", "cav08-plan-reach-rt-02"] }
+    { "name": "reach-rt", "sha256": "e0eb9fb9ce4e8a327ff2f9f63b7bc0651441070f0b2febaaa74b65be2b288437", "runs": ["cav08-plan-reach-rt-01", "cav08-plan-reach-rt-02"] },
+    { "name": "mounted-archery", "sha256": "4de93c93e34909074107d0b2f7c3a47de3a1da0dfa56537886745a03538f1770", "runs": ["cav08-plan-mounted-archery-01", "cav08-plan-mounted-archery-02", "cav08-plan-mounted-archery-03", "cav08-plan-mounted-archery-04"] }
   ]
 }

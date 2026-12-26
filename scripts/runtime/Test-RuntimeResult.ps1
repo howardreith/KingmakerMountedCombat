@@ -193,7 +193,7 @@ if ($schemaVersion -eq 1) {
         if ($request.scenario -ceq 'cavalier-banner-aura') { Assert-KmcCavalierBannerEvidence $request $coldGame.cavalierIsolatedCold }
         if ($request.scenario -ceq 'cavalier-banner-charge') { Assert-KmcCavalierBannerChargeEvidence $request $coldGame.cavalierIsolatedCold }
         if ($request.scenario -ceq 'cavalier-party-save') { Assert-KmcCavalierPartySaveEvidence $request $coldGame.cavalierIsolatedCold }
-        if ($request.scenario -ceq 'cavalier-plan') { Assert-KmcCavalierPlanEvidence $request $coldGame.cavalierIsolatedCold; Assert-KmcPlanFinalControls $coldGame $request }
+        if ($request.scenario -ceq 'cavalier-plan') { Assert-KmcCavalierPlanEvidence $request $coldGame.cavalierIsolatedCold -Game $coldGame; Assert-KmcPlanFinalControls $coldGame $request }
         if ($request.scenario -ceq 'cavalier-party-cold') { Assert-KmcCavalierPartyColdEvidence $request $coldGame.cavalierIsolatedCold }
         if ($request.scenario -cin @('cavalier-challenge-mounted','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-cold','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-banner-charge')) { Assert-KmcMountedChallengeFinalControls $coldGame }
         $chargeReload = $request.scenario -ceq 'cavalier-strike-cold'
