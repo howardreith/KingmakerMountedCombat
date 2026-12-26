@@ -32,22 +32,51 @@ function Assert-SamePlaces($First, $Second, [double]$Side, [string]$What) {
     $settled = $Second['settled'] - $First['settled']
     foreach ($part in $script:MirrorParts) {
         $off = @(($Second[$part][0] - $Side * $First[$part][0]), ($Second[$part][1] - $First[$part][1]), ($Second[$part][2] - $First[$part][2]))
-        if ([Math]::Abs($off[2]) -gt 0.02) { throw "$What $part is $([Math]::Round($off[2], 4)) m off on z, settling included." }
+        if (Test-MirrorOver ([Math]::Abs($off[2])) 0.02) { throw "$What $part is $([Math]::Round($off[2], 4)) m off on z, settling included." }
         $off[2] -= $settled
-        for ($axis = 0; $axis -lt 3; $axis++) { if ([Math]::Abs($off[$axis]) -gt 0.01) { throw "$What $part is $([Math]::Round($off[$axis], 4)) m off on $('xyz'[$axis])." } }
+        for ($axis = 0; $axis -lt 3; $axis++) { if (Test-MirrorOver ([Math]::Abs($off[$axis])) 0.01) { throw "$What $part is $([Math]::Round($off[$axis], 4)) m off on $('xyz'[$axis])." } }
     }
 }
 function Assert-Astride($Row, [string]$Species, [string]$Step) {
     $s = $Row.seat
     foreach ($limb in 'Knee','Foot') { if ([double]$s."left$limb".x * [double]$s."right$limb".x -ge 0) { throw "$Step has both legs on one side." } }
     # A mirrored body's L_ bones are on the right, an ordinary one's on the left: crossed legs would also be one on each side.
-    $side = if ([bool]$Row.rig.mirror) { 1 } else { -1 }
+    $side = if (Get-MirrorHand $Row $Step) { 1 } else { -1 }
     if ($side * [double]$s.leftFoot.x -le 0) { throw "$Step has its legs crossed." }
     $beside = [double]$s.hips.x - (Get-MirrorBase $Row $Species $Step)[0]
     if ([Math]::Abs($beside) -gt 0.06) { throw "$Step hips are $([Math]::Round($beside, 4)) beside the middle." }
 }
+# Strict values: PowerShell would turn '', $false and $null into 0, and the text 'false' into true.
+function Get-MirrorNumber($Value, [string]$What) {
+    if (-not ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single])) { throw "$What is no number." }
+    if ([double]::IsNaN([double]$Value) -or [double]::IsInfinity([double]$Value)) { throw "$What is no number." }
+    return [double]$Value
+}
+# The observer writes four decimals: a difference is compared at that precision, so that a value exactly on its limit is within it.
+function Test-MirrorOver([double]$Value, [double]$Limit) { return [Math]::Round($Value, 4) -gt $Limit }
+function Get-MirrorHand($Row, [string]$Step) { $mirror = Get-MirrorField $Row.rig 'mirror'; if ($mirror -isnot [bool]) { throw "$Step does not say which hand it is." }; return $mirror }
+# The body a row seats: everything that decides its shape, but the hand.
+function Assert-SameBody($First, $Second, [string]$Step) {
+    foreach ($field in 'race','gender','skeleton','preset','originalSize') {
+        $one = Get-MirrorField $First.rig $field; $two = Get-MirrorField $Second.rig $field
+        if ([string]::IsNullOrEmpty([string]$one) -or [string]::IsNullOrEmpty([string]$two)) { throw "$Step does not say whose body it is ($field)." }
+        if ([string]$one -cne [string]$two) { throw "$Step compares two different bodies ($field $one and $two)." }
+    }
+    foreach ($field in 'thigh','shin') {
+        $one = Get-MirrorNumber (Get-MirrorField $First.rig $field) "$Step $field"; $two = Get-MirrorNumber (Get-MirrorField $Second.rig $field) "$Step $field"
+        if (Test-MirrorOver ([Math]::Abs($one - $two)) 0.002) { throw "$Step compares two different bodies ($field $one and $two)." }
+    }
+}
+# A later look at the same mounting: the same body, the same hand and the same pair.
+function Assert-SameRider($First, $Later, [string]$Step) {
+    Assert-SameBody $First $Later $Step
+    if ((Get-MirrorHand $First $Step) -ne (Get-MirrorHand $Later $Step)) { throw "$Step changed its rider's hand." }
+    $one = [string](Get-MirrorField (Get-MirrorField $First 'pair') 'id'); $two = [string](Get-MirrorField (Get-MirrorField $Later 'pair') 'id')
+    if ($one -cnotmatch '^[0-9a-f-]{36}$' -or $one -cne $two) { throw "$Step is not the pair that was mounted ($one and $two)." }
+}
 function Assert-MirrorOf($Right, $Left, [string]$Species, [string]$Step) {
-    if ([bool]$Right.rig.mirror -or -not [bool]$Left.rig.mirror) { throw "$Step does not compare a right-handed with a left-handed body." }
+    if ((Get-MirrorHand $Right $Step) -or -not (Get-MirrorHand $Left $Step)) { throw "$Step does not compare a right-handed with a left-handed body." }
+    Assert-SameBody $Right $Left $Step
     Assert-Astride $Left $Species $Step
     Assert-SamePlaces (Get-MirrorPlaces $Right $Species $Step) (Get-MirrorPlaces $Left $Species $Step) -1 "$Step, mirrored,"
 }
@@ -59,4 +88,101 @@ $script:ReleasedHuman = @{
 function Assert-ReleasedHuman($Row, [string]$Species, [string]$Step) {
     Assert-Astride $Row $Species $Step
     Assert-SamePlaces $script:ReleasedHuman[$Species] (Get-MirrorPlaces $Row $Species $Step) 1 "$Step, against the released seat,"
+}
+# How deep both hands' legs lie, judged on the same instants. Every sampled frame of a watch holds the rider's own drawn shin and boot and the
+# same legs mirrored to the other side, against the same drawn skin (riderMesh.otherHand). A left-handed body is the exact mirror image, so each
+# frame of either rider's watch is a frame of both hands, and what the animal happened to do in one watch and not in the other cannot decide.
+# That holds only while the two riders really are each other's mirror image: the places above prove it at rest, and Assert-LegsAlike through every
+# measured frame, by the leg bones and not by any depth. A leg bent on one hand alone would otherwise bring its own bent mirror image along.
+# Rows: step, frame, animal clip, its time, rider clip, its time, own shin, own boot, other shin, other boot (metres).
+# Spans: the steps this watch may hold and the first and last frame of each. Seen: the frames of the whole run counted so far.
+function Get-HandFrames($Watch, [bool]$Left, [int]$Least, [string]$What, [hashtable]$Spans, [hashtable]$Seen) {
+    if ($null -eq $Watch -or (Get-MirrorField $Watch 'fault') -or (Get-MirrorField $Watch 'meshFault')) { throw "$What was not measured: $(Get-MirrorField $Watch 'fault') $(Get-MirrorField $Watch 'meshFault')" }
+    $hands = Get-MirrorField $Watch 'hands'; if ($null -eq $hands) { throw "$What has 0 frames of both hands." }
+    $rows = @(Get-MirrorField $hands 'rows'); if ($rows.Count -eq 1 -and $null -eq $rows[0]) { $rows = @() }
+    $measured = Get-MirrorNumber (Get-MirrorField $Watch 'meshFrames') "$What meshFrames"
+    if ((Get-MirrorNumber (Get-MirrorField $hands 'broken') "$What broken") -ne 0) { throw "$What has $($hands.broken) frames whose two hands were not measured on the same vertices." }
+    if ($rows.Count -lt $Least -or $rows.Count -ne $measured -or (Get-MirrorNumber (Get-MirrorField $hands 'dropped') "$What dropped") -ne 0) { throw "$What has $($rows.Count) frames of both hands, $measured measured, $Least wanted." }
+    foreach ($row in $rows) {
+        if (@($row).Count -ne 10) { throw "$What has a broken frame ($($row -join ','))." }
+        if (-not ($row[1] -is [int] -or $row[1] -is [long])) { throw "$What has a frame without its number ($($row -join ','))." }
+        $frame = [long]$row[1]
+        if ($Seen.ContainsKey($frame)) { throw "$What has a repeated frame ($($row -join ','))." }
+        $Seen[$frame] = $What
+        if ($row[0] -isnot [string] -or -not $Spans.ContainsKey($row[0]) -or $frame -lt $Spans[$row[0]][0] -or $frame -gt $Spans[$row[0]][1]) { throw "$What has a frame outside its own steps ($($row -join ','))." }
+        $depths = @(6..9 | ForEach-Object { Get-MirrorNumber $row[$_] "$What, a depth of frame $frame," })
+        if (@($depths | Where-Object { -not ($_ -ge 0 -and $_ -lt 1) }).Count) { throw "$What has an impossible depth ($($row -join ','))." }
+        Get-HandFrame $Left $depths "$($row[0])@$frame $($row[2])/$($row[4])"
+    }
+}
+function Get-HandFrame([bool]$Left, [double[]]$Depths, [string]$Where) {
+    $own = @{ shin = $Depths[0]; boot = $Depths[1] }; $other = @{ shin = $Depths[2]; boot = $Depths[3] }
+    return [pscustomobject]@{ where = $Where; left = $(if ($Left) { $own } else { $other }); right = $(if ($Left) { $other } else { $own }) }
+}
+# The one frame an observation itself measured: it is not one of the watch's.
+function Get-HandLook($Row, [string]$What) {
+    $mesh = Get-MirrorField $Row.seat 'riderMesh'; $other = Get-MirrorField $mesh 'otherHand'
+    if ($null -eq $other -or (Get-MirrorField $mesh 'fault')) { throw "$What measured no second hand: $(Get-MirrorField $mesh 'fault')" }
+    if ((Get-MirrorField $other 'whole') -isnot [bool] -or -not $other.whole) { throw "$What measured its two hands on different vertices." }
+    $depths = @((Get-MirrorNumber $mesh.shin.deepest "$What shin"), (Get-MirrorNumber $mesh.boot.deepest "$What boot"), (Get-MirrorNumber $other.shin "$What other shin"), (Get-MirrorNumber $other.boot "$What other boot"))
+    if (@($depths | Where-Object { -not ($_ -ge 0 -and $_ -lt 1) }).Count) { throw "$What has an impossible depth ($($depths -join ','))." }
+    return Get-HandFrame (Get-MirrorHand $Row $What) $depths $What
+}
+# The leg bones of both riders over whole watches, each apart from every depth: the hips' place beside the seat's middle, then left and right knee,
+# foot and toe from the middle of the hips (x, y, z). The least and the greatest of each must be the mirror image of the twin's: 1 cm for hips,
+# knees and feet, 2 cm for the toes, which the rider's own animation turns. In ten stored runs knees and feet never moved by 0.0002 m at rest or in
+# a ride, and after a fight by 0.028 m on the Horse and 0.041 m on the Mammoth, for either hand alike to 0.002 m.
+$script:MirrorLegs = @('hips x') + @(foreach ($joint in 'left knee','right knee','left foot','right foot','left toe','right toe') { foreach ($axis in 'x','y','z') { "$joint $axis" } })
+function Get-LegRange($Watch, [string]$What) {
+    $hands = Get-MirrorField $Watch 'hands'; $range = @{}
+    foreach ($end in 'legsLeast','legsMost') {
+        $values = @(Get-MirrorField $hands $end); if ($values.Count -ne 19) { throw "$What does not say where its rider's legs were." }
+        $range[$end] = @($values | ForEach-Object { Get-MirrorNumber $_ "$What $end" })
+    }
+    for ($n = 0; $n -lt 19; $n++) { if ($range.legsLeast[$n] -gt $range.legsMost[$n]) { throw "$What has a broken range of its rider's legs." } }
+    return $range
+}
+function Assert-LegsAlike($RightWatch, $LeftWatch, [string]$What) {
+    $right = Get-LegRange $RightWatch "$What, right-handed,"; $left = Get-LegRange $LeftWatch "$What, left-handed,"; $worst = 0.0; $where = 'none'
+    for ($n = 0; $n -lt 19; $n++) {
+        $name = $script:MirrorLegs[$n]; $limit = $(if ($name -clike '*toe*') { 0.02 } else { 0.01 })
+        $least = $left.legsLeast[$n]; $most = $left.legsMost[$n]; if ($name -clike '* x') { $least, $most = (-$most), (-$least) }
+        foreach ($off in @([Math]::Abs($least - $right.legsLeast[$n]), [Math]::Abs($most - $right.legsMost[$n]))) {
+            if ($off -gt $worst) { $worst = $off; $where = $name }
+            if (Test-MirrorOver $off $limit) { throw "$What moves the $name to $least .. $most left-handed, mirrored, and to $($right.legsLeast[$n]) .. $($right.legsMost[$n]) right-handed." }
+        }
+    }
+    "    $What legs: mirror images to $([Math]::Round(100 * $worst, 1)) cm ($where)"
+}
+function Get-MirrorField($Of, [string]$Name) { if ($null -eq $Of -or $null -eq $Of.PSObject.Properties[$Name]) { return $null }; return $Of.PSObject.Properties[$Name].Value }
+# The deepest any hand of the released seat was ever measured (ten runs, 51810963076 to 51850507070), rounded up to a centimetre: no rider may lie
+# deeper than that and the margin, so that two equally sunken riders do not pass as a pair.
+$script:ReleasedDepth = @{
+    Horse = @{ rest = @{ shin = 0.10; boot = 0.14 }; motion = @{ shin = 0.11; boot = 0.16 } }
+    Mammoth = @{ rest = @{ shin = 0.01; boot = 0.08 }; motion = @{ shin = 0.13; boot = 0.22 } }
+}
+function Assert-HandsAlike($RightRider, $LeftRider, [string]$Species, [string]$Phase, [string]$What) {
+    $margin = $(if ($Phase -ceq 'rest') { 0.01 } else { 0.02 }); $frames = @($RightRider) + @($LeftRider)
+    if (@($RightRider).Count -eq 0 -or @($LeftRider).Count -eq 0) { throw "$What lacks one rider's frames." }
+    foreach ($part in 'shin','boot') {
+        $most = @{}; $at = @{}
+        foreach ($hand in 'left','right') { $most[$hand] = 0.0; foreach ($frame in $frames) { if ($frame.$hand[$part] -ge $most[$hand]) { $most[$hand] = $frame.$hand[$part]; $at[$hand] = $frame.where } } }
+        "    $What ${part}: left-handed $([Math]::Round(100 * $most.left, 1)) cm ($($at.left)), right-handed $([Math]::Round(100 * $most.right, 1)) cm ($($at.right)), same $($frames.Count) frames"
+        if (Test-MirrorOver ($most.left - $most.right) $margin) { throw "$What has the left-handed $part $($most.left) m deep, the right-handed one $($most.right) m, in the same frames ($($at.left))." }
+        foreach ($hand in 'left','right') { if (Test-MirrorOver ($most[$hand] - $script:ReleasedDepth[$Species][$Phase][$part]) $margin) { throw "$What has the $hand-handed $part $($most[$hand]) m deep, more than the released seat ever had ($($at[$hand]))." } }
+    }
+}
+# Complete pairs only: each body once per hand and turn (human-right, human-left; with several turns human-right-2 and human-left-2).
+function Get-HandPairs([string[]]$Keys) {
+    $twins = @{}
+    foreach ($key in $Keys) {
+        if ($key -cnotmatch '^(human|elf|halfling)-(right|left)(-[1-9])?$') { continue }
+        $twin = $Matches[1] + [string]$Matches[3]; if (-not $twins.ContainsKey($twin)) { $twins[$twin] = @{} }
+        if ($twins[$twin].ContainsKey($Matches[2])) { throw "$key is there twice." }
+        $twins[$twin][$Matches[2]] = $key
+    }
+    foreach ($twin in @($twins.Keys | Sort-Object)) {
+        foreach ($hand in 'right','left') { if (-not $twins[$twin].ContainsKey($hand)) { throw "$twin has no $hand-handed twin." } }
+        [pscustomobject]@{ name = $twin; right = $twins[$twin].right; left = $twins[$twin].left }
+    }
 }
