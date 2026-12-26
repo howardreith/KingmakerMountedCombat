@@ -94,7 +94,7 @@ foreach ($selected in $requestedFocused) {
     $resolved = Resolve-FocusedScript $selected
     if (@($focusedScripts | Where-Object { $_.Path -ieq $resolved.Path }).Count -eq 0) { $focusedScripts += $resolved }
 }
-$tierBuiltIns = @('Validate-Source.ps1')
+$tierBuiltIns = @('Validate-Source.ps1','Test-PatchOrder.ps1')
 $candidateBuiltIns = @('Test-Harness.ps1','Test-PairedActivationContracts.ps1','Test-RuntimeArtifactManifestContract.ps1','Test-AssemblyContracts.ps1')
 $focusedScripts = @($focusedScripts | Where-Object {
     $_.Name -notin $tierBuiltIns -and -not ($Tier -eq 'Candidate' -and $_.Name -in $candidateBuiltIns) })

@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats" }, { "spawn", "target as actor lane of min max" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane refuse" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }
         };
@@ -88,7 +88,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result);
-                case "move": return PlanMove(actor, (float?)step["lane"] ?? 0f, result);
+                case "move": return PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
                 case "wait": return PlanAwait(game, step, unit, result);
@@ -372,8 +372,8 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The mounted pair (or one unit on foot) walks to a point of the arena's lane, by default its start, by the native ground order. Each
-        // order's movement is one entry of walks.
-        private IEnumerator PlanMove(UnitEntityData actor, float lane, JObject result)
+        // order's movement is one entry of walks. A declared refusal is one order after which nobody may have moved; what the player was told is recorded.
+        private IEnumerator PlanMove(UnitEntityData actor, float lane, bool refuse, JObject result)
         {
             var goal = PlanOnSurface(PlanLanePoint(lane));
             result["goal"] = StrikeXYZ(goal);
@@ -383,7 +383,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var shifts = new JArray();
             result["shifts"] = shifts;
             // An order that ends short of the point (a body in the way) is given again, three times at most.
-            for (var order = 1; order == 1 || order <= 3 && BannerDistance(mover.Position, goal) >= 1f; order++)
+            for (var order = 1; order == 1 || !refuse && order <= 3 && BannerDistance(mover.Position, goal) >= 1f; order++)
             {
                 yield return PlanReady(actor, false);
                 SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
@@ -398,6 +398,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var updates = 0;
                 yield return PlanWait(() => { pace.Rest(); return updates++ != 0; }, 5, "the update after the walk");
                 shifts.Add(pace.Shift);
+            }
+            if (refuse)
+            {
+                result["said"] = combat.LastFeedback;
+                PlanVerdict(((JArray)walks[0]).Count != 0, true, result, "The ground order");
+                yield break;
             }
             if (BannerDistance(mover.Position, goal) >= 1f) throw new InvalidOperationException("The ground order ended " + BannerDistance(mover.Position, goal) + " m from its point of the lane");
             result["gap"] = BannerDistance(mover.Position, goal);

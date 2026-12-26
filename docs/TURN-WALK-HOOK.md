@@ -6,13 +6,16 @@ or need the new companions.
 ## What a player sees
 
 In turn-based combat a mounted pair cannot walk: every ground order is refused with "The mount has no movement available in this paired activation." Real
-time is not affected, nor are attacks.
+time does not use this movement. Attacks on an enemy within reach work.
+
+With the repair the mount really has its movement, so more than plain rides can change: a melee click on an enemy out of reach, which Mounted Combat admits
+only if the mount can still walk there, may now lead to an approach that spends movement. That follows from the code; no run has shown it.
 
 | Mods | Riding in turns with 0.2.30's order | Repaired |
 | --- | --- | --- |
 | Mounted Combat alone | **refused** | **works** |
 | Mounted Combat and Tabletop Expansion | **refused** | **works** |
-| This PC's full set, with Bag of Tricks | works | not run yet |
+| This PC's full set, with Bag of Tricks | works | works |
 
 Bag of Tricks patches `UnitCombatState.OnNewRound` itself and loads before both mods. That fits the cause below, but it is a reading of its code, not a test.
 It would also explain why the fault was not noticed: the owner plays with Bag of Tricks, and the older automated tests either rode in real time or used tools
@@ -56,20 +59,27 @@ old order is this branch with only `MountedPatchController.cs` as in 0.2.30 (`dd
 | Plan | Mods | 0.2.30's order (`dd340fd8`) | Repaired (`85ceeb9b`) |
 | --- | --- | --- | --- |
 | `turnwalk-alone` | Mounted Combat alone | 51941902664 **failed**: three orders on a fresh turn, no movement | 51942560777 **passed**: 4.4 m, 4.0 m, then a step of 2.0 m |
-| `turnwalk-tabletop` | beside this PC's Tabletop Expansion only | 51941669218 **failed**: the same | 51943110628 **passed** |
-| `turnwalk-horse` | the PC's full set | 51938189383: both rides worked, 4.0 m and 3.8 m; the plan then asked for more than the one step the game leaves, corrected since | not run yet |
+| `turnwalk-tabletop` | beside this PC's Tabletop Expansion only | 51941669218 **failed**: the same | 51943110628 **passed**: 4.0 m, 4.0 m, then a step of 2.0 m |
+| `turnwalk-horse` | the PC's full set | 51938189383: both rides worked, 4.0 m and 3.8 m; the plan then asked for more than the one step the game leaves, corrected since | 51943806670 **passed**: 4.0 m, 4.0 m, then a step of 2.0 m |
 
 The Elk was refused in the same way on the companions branch (run 51940871902, Mounted Combat alone), before the repair was merged there.
 
 The plan does not record the refusal's text. It records that nothing had been spent, that the orders were given and that the mount never moved. The text is
 from the sessions above.
 
-Not run: the other order of initiative (the mount's turn first), and turning the mod off and on again in one session.
+The step of the third ride is free: rider and mount had spent the same before and after it.
+
+`turnwalk-controls` (Mounted Combat alone) holds what the repair must leave alone: walks on foot and rides in real time, a walk on foot in turns, and the
+refusal once the mount's movement is spent, which may neither move nor cost anything. Result: not run yet.
+
+In these runs each of the two rolled the higher initiative at least once, but every paired turn belonged to the rider. Not run: turning the mod off and on
+again in one session.
 
 For `turnwalk-tabletop` the runner stages the one other mod from its own verified copy of the live Mods folder and puts it away again (`Get-KmcBesideMod`).
 
 ## Check
 
 `scripts/Test-PatchOrder.ps1` reads the registrations from the built mod in the order its constructor makes them, and the method bodies from the installed game.
-It demands both patches exactly once, both before every caller we patch, and refuses 0.2.30's order and a missing patch. It cannot see callers that only
+It demands both patches exactly once, unconditionally and with all their hooks, both before every caller we patch, and refuses 0.2.30's order. It is part of
+the Fast tier and accepts only a file whose build receipt matches the sources. It cannot see callers that only
 other mods patch, or callers compiled before Mounted Combat loads.

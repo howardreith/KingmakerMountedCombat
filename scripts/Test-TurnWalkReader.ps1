@@ -5,7 +5,7 @@ function Case([string]$Name, [scriptblock]$Body) { & $Body }
 $reader = Join-Path $PSScriptRoot 'runtime/Assert-TurnWalk.ps1'
 function New-States([double]$X, [double]$Spent) { return @(foreach ($u in 'rider','riderMount') { @{ unit = $u; life = 'Conscious'; combat = $true; at = @($X, 0.0, $(if ($u -ceq 'rider') { 0.3 } else { 0.0 })); actions = @(0.0, $(if ($u -ceq 'rider') { 0.0 } else { $Spent }), 0.0, 1) } }) }
 function New-Ride([int]$N, [double]$From, [double]$To) {
-    return @{ id = "walk-$N"; do = 'move'; before = (New-States $From $(if ($N -eq 3) { 3 } else { 0 })); after = (New-States $To 3); result = @{ gap = 0.05; orders = 1; walks = @(, @(, @(4.1, 1.5, 40, 54, 53))); shifts = @(0.0) } }
+    return @{ id = "walk-$N"; do = 'move'; before = (New-States $From $(if ($N -eq 3) { 3 } else { 0 })); after = (New-States $To 3); result = @{ gap = 0.05; orders = 1; walks = @(, @(, @($(if ($N -eq 3) { 2.05 } else { 4.1 }), 1.5, 40, 54, 53))); shifts = @(0.0) } }
 }
 $script:n = 0
 function New-Event([string]$Step, [int]$Turn, $More) { $script:n++; return @{ n = $script:n; step = $Step; turn = @($Turn, 'rider', (100.5 + $Turn)) } + $More }
@@ -41,5 +41,8 @@ Test-Ride 'a ride while game time stands still' '' { $run.steps[1].result.walks 
 Test-Ride 'a ride that cost nothing' 'cost the mount no move action' { @($run.steps[1].after)[1].actions[1] = 0.0 }
 Test-Ride 'a long ride after a full attack' 'more than the one step left' { foreach ($s in @($run.steps[3].after)) { $s.at[0] = 4.0 } }
 Test-Ride 'a last ride with the move action still there' 'had not spent its move action' { @($run.steps[3].before)[1].actions[1] = 0.0 }
+Test-Ride 'a last step that cost movement' 'cost the mount movement' { @($run.steps[3].after)[1].actions[1] = 6.0 }
+Test-Ride 'a ride that the rider paid for' 'cost the rider a move action' { @($run.steps[1].after)[0].actions[1] = 3.0 }
+Test-Ride 'a last step along a far longer path' 'measured a path of 4.1 m' { $run.steps[3].result.walks = @(, @(, @(4.1, 1.5, 40, 54, 53))) }
 Test-Ride 'a rider left behind' 'stand' { @($run.steps[1].after)[0].at[2] = 1.4 }
 Write-Output "Turn walk reader: $passed passed"
