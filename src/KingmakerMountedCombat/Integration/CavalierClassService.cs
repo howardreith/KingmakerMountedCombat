@@ -71,6 +71,8 @@ namespace KingmakerMountedCombat.Integration
         // The boundary between the class and the update all of Mounted Combat shares: whatever another mod did to the class, a failure here ends
         // the offer, is logged once and goes no further. The class is not offered again until an update succeeds.
         private bool updateFailed;
+        // A withdrawal that failed: the lease is kept and tried again, no new choice of the class is admitted, and nothing is offered before it succeeds.
+        private bool withdrawalOwed;
 
         internal void Update()
         {
@@ -81,10 +83,17 @@ namespace KingmakerMountedCombat.Integration
                 var message = "Cavalier update failed; Mounted Combat continues and the class is not offered. " + exception.GetType().Name + ": " + exception.Message;
                 keepsOpenLevel = true;
                 try { if (PrivatelyPublished) WithdrawPrivatePublication(out _); }
-                catch (Exception withdrawal) { message += " Its withdrawal failed too: " + withdrawal.Message; }
+                catch (Exception withdrawal) { message += " Its withdrawal failed too: " + withdrawal.Message; CloseAdmission(); }
                 finally { keepsOpenLevel = false; }
                 if (!string.Equals(message, reportedFailure, StringComparison.Ordinal)) try { logger.Error(message); reportedFailure = message; } catch { }
             }
+        }
+
+        private void CloseAdmission()
+        {
+            if (publication == null) return;
+            withdrawalOwed = true;
+            CavalierLevelSessions.Offered = false;
         }
 
         private void UpdateState()
@@ -97,7 +106,7 @@ namespace KingmakerMountedCombat.Integration
                 var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
                 // The same library rebuilt in place no longer holds the class either (a constant-time check of one identity).
                 var rebuilt = active != null && ReferenceEquals(active, libraryById) && Graph != null &&
-                    (string.IsNullOrEmpty(Graph.Class.AssetGuid) || !active.TryGetValue(Graph.Class.AssetGuid, out var heldClass) || !ReferenceEquals(heldClass, Graph.Class));
+                    Graph.Class.AssetGuid is string own && (!active.TryGetValue(own, out var heldClass) || !ReferenceEquals(heldClass, Graph.Class));
                 if (active != null && active.Count > 0 && (!ReferenceEquals(active, libraryById) || rebuilt))
                 {
                     WithdrawPrivatePublication(out _);
@@ -108,12 +117,12 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
                     // A held offer is withdrawn when a patch the class needs is lost, or the mixed-class companion filter stops admitting the companions.
-                    if (PrivatelyPublished && (CavalierPatchPolicy.Problem ?? ListProblem()) is string listProblem)
+                    if (PrivatelyPublished && (Graph.Class.AssetGuid == null ? "the class has lost its identity" : CavalierPatchPolicy.Problem ?? ListProblem()) is string listProblem)
                     {
-                        logger.Warning("Cavalier offer withdrawn: " + listProblem);
                         keepsOpenLevel = true;
                         try { WithdrawPrivatePublication(out _); }
                         finally { keepsOpenLevel = false; }
+                        logger.Warning("Cavalier offer withdrawn: " + listProblem);
                     }
                     return;
                 }
@@ -338,7 +347,7 @@ namespace KingmakerMountedCombat.Integration
                     error = "The native class list changed after the private publication (" + leaseError + "); the other changes were kept and only the Cavalier entry was withdrawn.";
                     if (current != null && current.Any(item => ReferenceEquals(item, Graph.Class))) writeClasses(current.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
                 }
-                publication = null; readClasses = null; writeClasses = null; publishedTarget = null;
+                publication = null; readClasses = null; writeClasses = null; publishedTarget = null; withdrawalOwed = false;
             }
             // A root that was replaced by a copy holds the entry too.
             var root = activeRoot?.Invoke();
@@ -357,13 +366,14 @@ namespace KingmakerMountedCombat.Integration
         // the last. A refusal leaves the list as it was and is logged once per reason.
         internal void Offer()
         {
-            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
-            if (State != CavalierClassState.Registered || updateFailed || root?.CharacterClasses == null) return;
-            if (publication != null && ReferenceEquals(root, publishedTarget) && Sound(root.CharacterClasses)) return;
+            if (State != CavalierClassState.Registered || updateFailed) return;
             string problem;
             keepsOpenLevel = true;
             try
             {
+                var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
+                if (root?.CharacterClasses == null) return;
+                if (publication != null && !withdrawalOwed && ReferenceEquals(root, publishedTarget) && Sound(root.CharacterClasses)) return;
                 var next = nextOfferUtc;
                 activeRoot = GameRoot;
                 if (publication != null || Array.IndexOf(root.CharacterClasses, Graph.Class) >= 0) WithdrawPrivatePublication(out _);
@@ -371,7 +381,7 @@ namespace KingmakerMountedCombat.Integration
                 if (DateTime.UtcNow < next) return;
                 problem = CavalierOrderBlueprints.Unfinished() is string unfinished ? "The Cavalier class is not offered: " + unfinished + "." : PublishPrivately(out var refusal) ? null : refusal;
             }
-            catch (Exception exception) { problem = "The Cavalier class is not offered: " + exception.GetType().Name + ": " + exception.Message; }
+            catch (Exception exception) { problem = "The Cavalier class is not offered: " + exception.GetType().Name + ": " + exception.Message; CloseAdmission(); }
             finally { keepsOpenLevel = false; }
             nextOfferUtc = DateTime.UtcNow.AddSeconds(RetrySeconds);
             try

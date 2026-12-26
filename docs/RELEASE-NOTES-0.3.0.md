@@ -35,8 +35,8 @@ The texts in the game give the exact numbers.
 ## Mounted Charge, for every rider
 
 - In real time it starts as soon as the rider can act.
-- Rider and mount strike together if the mount is ready and can reach the target too. A mount that is still recovering strikes a moment later. With a reach weapon the rider may strike alone. Each pays its own action. **The mount charges too:** it gets the charge's +2 to hit and takes its -2 to Armor Class.
-- The last order you give during the charge waits until it is done. A quick ability can still be used at once. Stop and Hold no longer end a charge that has started.
+- Rider and mount strike together if the mount is ready and can reach the target too. In real time a mount that is still recovering can strike a little later. With a reach weapon the rider may strike alone. Each pays its own action. **The mount charges too:** it gets the charge's +2 to hit and takes its -2 to Armor Class.
+- Most orders you give during the charge wait until it is done. If you give several, the last one counts. Stop and Hold no longer end a charge that has started.
 - While you aim, you see the range circle and the charge line. The ability has the ordinary Charge icon.
 - A pair cannot charge while the rider or the mount is fatigued, exhausted or entangled, or on difficult ground. The ordinary Charge has the same limits. The Order of the Flame's Blaze of Glory (15th level) lifts the one for difficult ground.
 
