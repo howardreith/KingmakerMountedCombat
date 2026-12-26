@@ -22,6 +22,7 @@
     {"id": "first-rider", "do": "inject", "unit": "rider", "stat": "Initiative", "add": 120},
     {"id": "arena", "do": "arena", "actor": "rider"},
     {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "past-surprise", "do": "wait", "for": "seconds", "count": 10, "unit": "rider"},
     {"id": "spawn", "do": "spawn", "target": "guard", "as": "t-one", "actor": "rider", "lane": 6},
     {"id": "near-horse", "do": "place", "unit": "t-one", "of": "riderMount", "min": 1.65, "max": 2.15},
     {"id": "rider-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
