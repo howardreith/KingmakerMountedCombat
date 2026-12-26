@@ -27,7 +27,9 @@ function Get-Watched([string]$Key, [string]$From, [string]$To, [int]$Least) {
         $watch = (Get-KmcPlanRow $Run $id).result.sinceLast
         $spans = Get-Spans "$From-$Key" $id; $left = $Key -clike '*-left*'; $drawn = @(Get-HandFrames $watch $left $Least $id $spans $script:handSeen)
         $own = Get-Look $id; $script:handFrames[$id] = $drawn + @(if (@($drawn | Where-Object { $_.frame -eq $own.frame }).Count -eq 0) { $own })   # one drawn frame counts once
-        $script:legPoses[$id] = @(Get-LegPoses $watch $left $id $spans @($drawn | ForEach-Object { $_.frame })) + @(Get-LookPose $id) + $(if ($To -ceq 'still') { @(Get-LookPose "seat-$Key") } else { @() })
+        $poses = New-Object Collections.ArrayList; $poses.AddRange(@(Get-LegPoses $watch $left $id $spans @($drawn | ForEach-Object { $_.frame })))
+        foreach ($look in @($id) + $(if ($To -ceq 'still') { "seat-$Key" })) { if ($look) { $pose = Get-LookPose $look; if (@($poses | Where-Object { $_.frame -eq $pose.frame }).Count -eq 0) { [void]$poses.Add($pose) } } }
+        $script:legPoses[$id] = $poses.ToArray()
     }
     return $script:handFrames[$id]
 }

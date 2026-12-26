@@ -33,7 +33,7 @@ function Get-MirrorPlaces($Row, [string]$Species, [string]$Step) {
     return $places
 }
 # The place of one look. A rider at rest has rare idle moments that lean him (Human_Idles_1: 2.3 cm back on the Mammoth), and a look may fall into one. Only
-# when the two riders of the first look were seen in two different animations, by name, may a difference of place be judged by the second pair of looks.
+# when the two riders of the first look were seen in two different idle animations, by name, may a difference of place be judged by the second pair of looks.
 # Another body, legs that do not straddle and a missing number are refused in every look.
 function Assert-MirrorAtRest($Looks, [string]$Species, [string]$Step) {
     $right = $Looks[0][0]; $left = $Looks[0][1]
@@ -42,7 +42,7 @@ function Assert-MirrorAtRest($Looks, [string]$Species, [string]$Step) {
     $one = Get-MirrorPlaces $right $Species $Step; $two = Get-MirrorPlaces $left $Species $Step
     try { return Assert-SamePlaces $one $two -1 "$Step, mirrored," } catch { $first = $_.Exception.Message }
     $clips = @($right, $left | ForEach-Object { [string](Get-MirrorField (Get-MirrorField (Get-MirrorField $_.seat 'riderMesh') 'otherHand') 'clip') })
-    if ($Looks.Count -lt 2 -or -not $clips[0] -or -not $clips[1] -or $clips[0] -ceq $clips[1]) { throw $first }
+    if ($Looks.Count -lt 2 -or $clips[0] -ceq $clips[1] -or @($clips | Where-Object { $_ -cnotmatch '^\S*Idle\S*$' }).Count) { throw $first }
     try { $said = Assert-MirrorOf $Looks[1][0] $Looks[1][1] $Species $Step } catch { throw "$first And in the second look: $($_.Exception.Message)" }
     "    ${Step}: the first look caught $($clips[0]) beside $($clips[1]) ($first); judged by the second."; $said
 }
@@ -255,12 +255,13 @@ function Assert-PosesIn($Poses, $Twin, [string]$What) {
             $n = $best[1]; $off1 = "$What at $($pose.step)@$($pose.frame) ($($pose.clip)) has the $($script:MirrorLegs[$n]) at $($pose.places[$n]), mirrored; the nearest of the twin's $count poses has $($mate.places[$n]) ($($mate.step)@$($mate.frame))."
         }
     }
-    if ($null -ne $off1) { throw "$off1 In all $offs of its $seen poses have no counterpart." }
+    $lack = $null
     if ($lone.Count) {
         $names = @($lone.Keys | Sort-Object | ForEach-Object { "$(if ($_) { $_ } else { 'no clip' }) ($($lone[$_]))" }) -join ', '
-        if ($alone -gt 0.05 * $seen) { throw "$What is unproven: $alone of its $seen poses are of clips its twin never played: $names." }
-        "    $What unproven: $alone of $seen poses are of clips its twin never played: $names"
+        if ($alone -gt 0.05 * $seen) { $lack = "$What is unproven: $alone of its $seen poses are of clips its twin never played: $names." }
+        else { "    $What unproven: $alone of $seen poses are of clips its twin never played: $names" }
     }
+    $both = @($(if ($null -ne $off1) { "$off1 In all $offs of its $seen poses have no counterpart." }), $lack | Where-Object { $_ }); if ($both.Count) { throw ($both -join ' ') }
 }
 function Assert-LegsAlike($RightPoses, $LeftPoses, [string]$What) {
     if (@($RightPoses).Count -eq 0 -or @($LeftPoses).Count -eq 0) { throw "$What lacks one rider's poses." }

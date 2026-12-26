@@ -63,6 +63,7 @@ $calm = In-Clip $right 'Human_Idle'; $twin = In-Clip (Mirrored $right) 'Human_Id
 $same = In-Clip $lean 'Human_Idle'; $gone = In-Clip $lean 'Human_Idles_1'; $gone.seat.pelvis.z = $null; $alien = In-Clip $lean 'Human_Idles_1'; $alien.rig.race = 'ElfRace'
 Expect 'a place that is off in one and the same animation' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(@($calm, $same), @($calm, $twin)) 'Mammoth' 'looks' }
 Expect 'a place that is off in an animation nobody named' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(@($right, $lean), @($calm, $twin)) 'Mammoth' 'looks' }
+Expect 'a leaning rider beside one who walks' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(@((In-Clip $right 'Human_Walking'), $lean), @($calm, $twin)) 'Mammoth' 'looks' }
 Expect 'a missing number beside a clean second look' 'refused' { $got = $null; try { Assert-MirrorAtRest @(@($calm, $gone), @($calm, $twin)) 'Mammoth' 'looks' } catch { $got = $_.Exception.Message }; if ($null -eq $got) { throw 'accepted a missing number' }; if ($got -clike '*judged*') { throw 'judged by the second' }; throw 'refused' }
 Expect 'another body beside a clean second look' '*two different bodies*' { Assert-MirrorAtRest @(@($calm, $alien), @($calm, $twin)) 'Mammoth' 'looks' }
 Expect 'one look in a leaning idle, the next beside it' 'accepted' { Assert-MirrorAtRest @(@($calm, $lean), @($calm, $twin)) 'Mammoth' 'looks' }
