@@ -666,6 +666,15 @@ namespace KingmakerMountedCombat.Integration
                     poseAdapter.CompensateMountScale(positionAnchor);
                 }
             }
+            // A dwarf on the Horse or the Mammoth sits on the animal's measured back. Whether the rider has short legs is read from the
+            // live rig every frame, because the game can finish the skeleton after the attachment.
+            if (supportedProfile.ShortLegSeat != null)
+            {
+                var shortLegBone = FindTransform(mountView.transform, supportedProfile.ShortLegSeat.AnchorBoneName);
+                if (shortLegBone != null) poseAdapter.ConfigureShortLegSeat(mountView.transform, shortLegBone, supportedProfile.ShortLegSeat);
+                else logger.Warning("The " + supportedProfile.DisplayName + " view has no " + supportedProfile.ShortLegSeat.AnchorBoneName +
+                    " bone; a rider with short legs keeps the ordinary seat.");
+            }
             // Every seat poses the legs, so every rider on every mount needs the native merge repair: the female doll of any race
             // leaves its right leg on the first merged bone, hanging inside the animal. It finds nothing to do on a whole rig.
             smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);

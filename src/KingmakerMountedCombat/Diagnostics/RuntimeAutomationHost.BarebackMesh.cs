@@ -162,13 +162,16 @@ namespace KingmakerMountedCombat.Diagnostics
 
                 // Self-check of the skin test: the spine bone the seat rides on lies inside the animal; a point under the belly, between
                 // the legs and inside the animal's bounds, does not.
-                var back = SupportedMountedProfiles.Resolve(mount)?.Bareback;
+                var back = PlanSeatedBack(rider, mount);
                 var spine = back == null ? null : Sprint5Fixture.Bone(root, back.AnchorBoneName);
                 if (spine != null)
                 {
                     var spineAt = root.InverseTransformPoint(spine.position);
                     var floor = skins.Min(skin => skin.Minimum.y);
-                    result["skinCheck"] = new JObject { ["spineBoneDepth"] = Math.Round(skins.Max(skin => skin.Depth(spineAt)) * scale, 4),
+                    // A bone exactly on the middle seam of a mirrored mesh sends the test's upward line along the seam's own edges, which
+                    // miscounts the crossings; the same question a few millimetres beside the seam does not.
+                    var probes = new[] { spineAt, spineAt + new Vector3(0.004f, 0f, 0.003f), spineAt + new Vector3(-0.004f, 0f, -0.003f) };
+                    result["skinCheck"] = new JObject { ["spineBoneDepth"] = Math.Round(skins.Max(skin => probes.Max(probe => skin.Depth(probe))) * scale, 4),
                         ["underBellyDepth"] = Math.Round(skins.Max(skin => skin.Depth(new Vector3(spineAt.x, floor + 0.05f, spineAt.z))) * scale, 4) };
                 }
 

@@ -63,7 +63,19 @@ foreach ($mode in 'tb','rt') {
         Expect-ProfileRefusal { Assert-KmcCavalierCombatProducer $proof $id } 'Minimal combat*'
     }
 }
-foreach ($other in 'cav08-plan-crowded-rt-03','cav08-plan-reach-tb-01','cav08-plan-ordinary-rt-03','CAV08-PLAN-ORDINARY-TB-01') {
+# The dwarf seat plans: Mounted Combat alone under cav08, the machine's own mods under cav07. Never a save.
+foreach ($mount in 'horse','mammoth') {
+    $id = "cav08-plan-dwarf-$mount-02"
+    if (!(Test-KmcOrdinaryProfile $id cavalier-plan $true $false) -or !(Test-KmcAttackFoundation $id $producer $pin) -or
+        (Test-KmcAttackFoundation $id $old $oldPin) -or (Test-KmcBearBoarWriter $id) -or (Get-KmcBearBoarProducer $id)) { throw "Wrong source for $id" }
+    Expect-ProfileRefusal { Test-KmcOrdinaryProfile $id cavalier-plan $false $false } 'Ordinary controls*'
+}
+# The product keeps the same pattern: a run must not be admitted by one side alone.
+$protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs'))
+$route = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/OrdinaryAttackFoundation.ps1'))
+$shared = '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
+if (!$protocol.Contains('"' + $shared + '"') -or !$route.Contains("'" + $shared + "'")) { throw 'The two minimal profile patterns differ.' }
+foreach ($other in 'cav07-plan-dwarf-horse-02','cav08-plan-dwarf-horse-05','cav08-plan-dwarf-pony-01','cav08-plan-saddle-legs-01','cav08-plan-crowded-rt-03','cav08-plan-reach-tb-01','cav08-plan-ordinary-rt-03','CAV08-PLAN-ORDINARY-TB-01') {
     if ((Test-KmcOrdinaryRun $other) -or (Test-KmcAttackFoundation $other $producer $pin) -or
         !(Test-KmcAttackFoundation $other $old $oldPin)) { throw "Minimal route leaked to $other" }
     Expect-ProfileRefusal { Get-KmcCavalierColdSource '' $null $producer $pin -ConsumerRunId $other } 'Unbound minimal*'

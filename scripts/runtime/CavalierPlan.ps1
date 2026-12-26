@@ -186,7 +186,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $kinds = @('stat','fact','remove','condition','damage','kill','body' | Where-Object { $null -ne (Get-KmcPlanField $step $_) })
                 if ($kinds.Count -ne 1) { Fail "$where injects exactly one thing." }
                 # A disposable hire's body (Bear and Boar seats): race, sex, an optional preset index, an optional left hand.
-                if ($kinds[0] -ceq 'body' -and ([string]$step.body -cnotmatch '^(human|dwarf|halfling|gnome):(Male|Female)(:[0-2])?(:left)?$' -or $riders -cnotcontains [string]$step.unit)) { Fail "$where changes no rider's body to a known one." }
+                if ($kinds[0] -ceq 'body' -and ([string]$step.body -cnotmatch '^(human|dwarf|halfling|gnome|elf|halfelf|halforc|aasimar|tiefling):(Male|Female)(:[0-2])?(:left)?$' -or $riders -cnotcontains [string]$step.unit)) { Fail "$where changes no rider's body to a known one." }
                 if ($kinds[0] -ceq 'stat' -and @('set','add' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -ne 1) { Fail "$where sets or adds one value." }
                 if ($kinds[0] -ceq 'condition' -and $null -eq (Get-KmcPlanField $step 'on')) { Fail "$where needs on." }
                 # A change declared to end a mounted pair by its own invariants (a size lost while seated, or the ridden companion

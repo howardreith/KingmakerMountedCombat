@@ -391,6 +391,31 @@ namespace KingmakerMountedCombat.Domain
         public static readonly MountedRiderPoseProfile MediumHumanoidOnBear = BarebackPose("medium-humanoid-bear-v1");
         public static readonly MountedRiderPoseProfile MediumHumanoidOnBoar = BarebackPose("medium-humanoid-boar-v1");
 
+        // A rider with short legs (a dwarf) on the Horse and the Mammoth. The two fixed poses below were made for a human: they leave
+        // the hips at the rider's own standing height and ask for a foot 0.60 to 0.65 below them. A dwarf's leg is 0.49 to 0.52 long, so
+        // it sat a third of a metre lower than a human with both legs straight down inside the animal. Such a rider sits on the
+        // animal's measured back instead, as on the Bear and Boar. The draw alone changes: its place for the rules, the profile
+        // identity and every longer-legged rider stay as they are. Humans measure 0.84; no Medium body lies between.
+        public const float ShortLegMetres = 0.70f;
+        public static bool HasShortLegs(float legLength, float riderScale) =>
+            legLength > 0f && riderScale > 0.0001f && legLength / riderScale < ShortLegMetres;
+        // Measured on the installed 2.1.7b models through idle, walk, run and attack clips (docs/DWARF-SEAT.md). Horse: the dip of its
+        // own saddle between pommel and cantle; the point stays within 0.02 of the leather on UpperTorso, while the Chest bone of the
+        // other seats lets it drift by 0.06. The hips rest higher than on fur, for leather does not give. The outline is saddle and flank.
+        public static readonly BarebackSeatProfile HorseSaddle = new BarebackSeatProfile("UpperTorso",
+            new PoseVector3(0f, 0.3517f, -0.1862f), new PoseVector3(0f, 1f, 0.009f), new PoseVector3(0f, 0.009f, -1f),
+            new PoseVector3(0f, 1.78f, 0.22f),
+            new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0f, 0.13f, 0.18f, 0.20f, 0.33f, 0.33f, 0.40f, 0.46f, 0.46f, 0.46f },
+            0.55f, 0.93f, 0.05f, 0.08f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
+        // Mammoth: on Spine, just behind the shoulder hump, where every rider sits already.
+        public static readonly BarebackSeatProfile MammothBack = new BarebackSeatProfile("Spine",
+            new PoseVector3(-0.1563f, -0.7487f, 0f), new PoseVector3(-0.3274f, -0.9449f, 0f), new PoseVector3(-0.9459f, 0.3245f, 0f),
+            new PoseVector3(0f, 1.28f, -0.18f),
+            new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0f, 0.18f, 0.20f, 0.26f, 0.33f, 0.37f, 0.42f, 0.44f, 0.48f, 0.54f },
+            0.55f, 0.93f, 0.05f, 0.15f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
+
         public static readonly MountedRiderPoseProfile MediumHumanoidOnMammoth = new MountedRiderPoseProfile(
             "medium-humanoid-mammoth-v1",
             "Pelvis",

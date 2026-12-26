@@ -449,6 +449,7 @@ namespace KingmakerMountedCombat.Integration
     internal static class SupportedMountedProfiles
     {
         /* HORSE_GUID */
+        /* MAMMOTH_GUID */
     }
 
     // The fields AttachPresentation reads, with the production Horse/Mammoth/Small values supplied by the program; the
@@ -462,6 +463,7 @@ namespace KingmakerMountedCombat.Integration
         public DeclaredSmallRiderBody SmallRiderBody;
         public BarebackSeatProfile Bareback;
         /* SETTLED_SEAT */
+        /* SHORT_LEG_SEAT */
     }
 
     internal sealed class SmallRiderRigCompletion : IDisposable
@@ -510,6 +512,11 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_BAREBACK_ANCHOR */
         /* ADAPTER_BAREBACK_FIRST_ANCHOR */
         /* ADAPTER_BAREBACK_SEAT */
+        /* ADAPTER_SHORT_LEG_CONFIGURE */
+        /* ADAPTER_SHORT_LEGS */
+        /* ADAPTER_SEAT_HIPS */
+        /* ADAPTER_HIP_CENTRE */
+        /* ADAPTER_RESIDUAL */
         /* ADAPTER_DECONFIGURE */
         /* ADAPTER_UPDATE */
         /* ADAPTER_LATE_UPDATE */
@@ -1556,6 +1563,68 @@ internal static class Program
             Engine.EndOfFrame();
             return atOnce && kept && returned;
         });
+
+        foreach (var horse in new[] { true, false })
+        {
+            var where = horse ? "Horse" : "Mammoth";
+            Check("dwarf on the " + where + ": the hips rest on the measured back, a human keeps the old seat, and the rule position is the same for both", () =>
+            {
+                var profile = horse ? Horse() : Mammoth(); var back = horse ? MountedRiderPoseProfiles.HorseSaddle : MountedRiderPoseProfiles.MammothBack;
+                var ok = ReferenceEquals(profile.ShortLegSeat, back) && Small().ShortLegSeat == null && Bear().ShortLegSeat == null;
+                var anchors = new List<Vector3>(); var parts = new List<string>(); var human = Vector3.zero;
+                // The human with and without the measured back (a mount view without that bone): the same seat to the last digit.
+                foreach (var run in new[] { "human", "human-no-bone", "dwarf" })
+                {
+                    var mount = NewMount("short-" + where + run, horse ? "Chest" : run == "human-no-bone" ? "Spine" : back.AnchorBoneName, mountRoot);
+                    Transform bone = mount.Chest;
+                    if (horse && run != "human-no-bone")
+                    {
+                        var torso = new GameObject(back.AnchorBoneName); torso.transform.SetParent(mount.Root, false); torso.transform.localPosition = ChestLocal + new Vector3(0f, -0.1f, 0.1f);
+                        bone = torso.transform;
+                    }
+                    var rider = NewStraddlingRider("rider-short-" + where + run, profile.RiderPoseProfile, new Vector3(9f, 0f, 4f), run == "dwarf" ? 0.60f : 0.95f);
+                    if (run == "dwarf")
+                        for (var side = 0; side < 2; side++)
+                        {
+                            rider.Pelvis.GetChild(side).GetChild(0).localPosition = new Vector3(0f, -0.25f, 0f);
+                            rider.Pelvis.GetChild(side).GetChild(0).GetChild(0).localPosition = new Vector3(0f, -0.25f, 0f);
+                        }
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, profile);
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    anchors.Add(rider.Unit.View.transform.parent.localPosition);
+                    var pelvis = Frames(runtime, rider.Pelvis, Hold(run == "dwarf" ? 0.60f : 0.95f, 60));
+                    ok &= runtime.PoseAdapter.IsHealthy && runtime.PoseAdapter.HarnessLegWrites >= 6;
+                    parts.Add(run + ":healthy=" + runtime.PoseAdapter.IsHealthy + ",failure=" + runtime.PoseAdapter.LastFailure + ",legs=" + runtime.PoseAdapter.HarnessLegWrites + ",residual=" + runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual() +
+                        ",pelvis=" + pelvis + ",bone=" + bone.position + ",back=" + (runtime.PoseAdapter.SeatedBack != null));
+                    if (horse) ok &= runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual() < 0.0001;
+                    if (run == "dwarf")
+                    {
+                        var hips = pelvis - new Vector3(0f, BarebackHipDrop, 0f);
+                        ok &= ReferenceEquals(runtime.PoseAdapter.SeatedBack, back) &&
+                            Near(hips, bone.position + U(back.SeatTopInAnchorBone) + new Vector3(0f, back.SeatPadFraction * 0.25f, 0f));
+                        // The game finishes a longer skeleton after the attachment: the same ride goes back to the ordinary seat.
+                        runtime.PoseAdapter.HarnessFrame(() =>
+                        {
+                            rider.Pelvis.localPosition = new Vector3(0f, 0.60f, 0f);
+                            for (var side = 0; side < 2; side++) rider.Pelvis.GetChild(side).GetChild(0).localPosition = new Vector3(0f, -0.60f, 0f);
+                        });
+                        parts.Add("longer:" + (runtime.PoseAdapter.SeatedBack == null) + ",failure=" + runtime.PoseAdapter.LastFailure);
+                        ok &= runtime.PoseAdapter.SeatedBack == null;
+                    }
+                    else
+                    {
+                        ok &= runtime.PoseAdapter.SeatedBack == null;
+                        if (run == "human") human = pelvis; else ok &= Near(human, pelvis);
+                    }
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                    ok &= Adapters(rider.Unit.View.gameObject) == 0 && Near(rider.Pelvis.localPosition, new Vector3(0f, run == "dwarf" ? 0.60f : 0.95f, 0f));
+                }
+                Console.WriteLine("  anchors=" + string.Join(" ", anchors) + " human=" + human + " " + string.Join(" ", parts));
+                return ok && anchors.All(anchor => Near(anchor, anchors[0]));
+            });
+        }
 
         Console.WriteLine("TOTAL PASS=" + pass + " FAIL=" + fail);
         return fail == 0 ? 0 : 1;

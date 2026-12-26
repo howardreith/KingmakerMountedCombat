@@ -58,6 +58,11 @@ namespace KingmakerMountedCombat.Integration
         public DeclaredSmallRiderBody SmallRiderBody { get; }
         // Set for the stock Bear and Boar. Such a profile has no animated saddle and no Small fixed seat.
         public BarebackSeatProfile Bareback { get; }
+        // The Horse's and the Mammoth's measured back for a Medium rider with short legs (MountedRiderPoseProfiles.HasShortLegs). Every
+        // other rider keeps the fixed pose. Null for a declared Small seat and for a bareback mount.
+        public BarebackSeatProfile ShortLegSeat => SmallRiderBody != null || Bareback != null ? null :
+            BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseSaddle :
+            BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid ? MountedRiderPoseProfiles.MammothBack : null;
         // MMR-01 (review R1-F12): the Horse seat settles on the rider's own still pose instead of the attachment frame's
         // sample (Domain/AnimatedSaddleCalibration.cs). Other animated-saddle profiles keep the attachment sample.
         public bool SettlesSeatFromIdlePose =>
