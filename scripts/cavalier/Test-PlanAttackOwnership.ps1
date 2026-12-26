@@ -133,6 +133,14 @@
             $act.type = 'UnitAttackOfOpportunity'; $act.unit = 'rider'; $act.$wrong = 'main'
         } 'beside his charge''s own order'
     }
+    RefuseOrder $pounce 'charge-pounce' 'two attacks of the rider under one reaction' {
+        param($run,$row,$events)
+        $second = $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0]; $second.by = 'rider'; $second.opportunity = $true
+        $act = $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $second.order })[0]; $act.type = 'UnitAttackOfOpportunity'; $act.unit = 'rider'
+        # In the place of another record of the step: the reader takes the step's events by their places.
+        $place = [array]::IndexOf(@($run.events), $events.Where({ $_.k -cnotin 'attack','roll','deal','calc','die','command' })[0])
+        $third = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $second -Compress -Depth 9); $third.id = 987654; $third.n = $run.events[$place].n; $run.events[$place] = $third
+    } 'two attacks of rider on one reaction'
     RefuseOrder $pounce 'charge-guarded' 'a full attack after Pounce was taken away again' {
         param($run,$row,$events)
         $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0].count = 3

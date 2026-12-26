@@ -101,4 +101,8 @@ foreach ($case in @(@('a Dog that tripped', @(,@($bite, $true)), @(,@(1, 't-own'
     $said = $null; try { Assert-BarebackTripShown (New-Run $base @($bite) $case[1] $case[2]) @('hit-own') $case[3] } catch { $said = $_.Exception.Message }
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS the trip is shown: $($case[0])"
 }
+$answer = Add-Reaction (New-Run $base @($bite) @(,@($bite, $false)) @()) 'riderMount'; @($answer.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq 290 })[0].hit = $true
+$answer.events = @($answer.events) + @([pscustomobject]@{ k = 'maneuver'; id = 390; step = 'hit-own'; by = 'riderMount'; to = 't-own'; type = 'Trip'; parent = 190 })
+$said = $null; try { Assert-BarebackTripShown $answer @('hit-own') 'Dog' } catch { $said = $_.Exception.Message }
+if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip of a reaction stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip of a reaction does not stand for the ordered bite'
 Write-Output "Companion attack reader: $passed passed"
