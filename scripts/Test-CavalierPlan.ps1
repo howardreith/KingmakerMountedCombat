@@ -108,6 +108,9 @@ foreach ($row in $manifest.plans) {
         Check ($null -ne (Reason { Assert-KmcCavalierPlanRequest $bad })) "$($row.name): a request with an altered $field is refused"
     }
 }
+# With Call of the Wild the lasting upgrade leaves the Dog and the Monitor Lizard Medium (read from its code, not yet seen in the game): no plan that seats
+# a rider by it may claim the machine's own mods. What stays judges the live sizes alone, or seats Small riders on the animal as it is.
+Check ((@($manifest.runs.Keys | Where-Object { $_ -cmatch '^cav07-plan-(bearboar-(dog|monitorlizard).*)-0\d$' } | ForEach-Object { $_ -creplace '^cav07-plan-|-0\d$', '' } | Sort-Object -Unique) -join ',') -ceq 'bearboar-dog-sizes,bearboar-monitorlizard-rigs,bearboar-monitorlizard-sizes') 'only the plans that hold with Call of the Wild''s sizes claim it for the Dog and the Monitor Lizard'
 # The launcher and the product bind every declared run to the same one foundation.
 $protocol = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest', $true); $picks = $protocol.GetMethod('Foundation', [Reflection.BindingFlags]'Static,NonPublic'); $apart = @(); $minimal = 0
 foreach ($id in @($manifest.runs.Keys)) {
@@ -784,6 +787,19 @@ foreach ($case in @(@('a name lost by the load', { param($at, $cold) $cold.first
     @('a name gone at the end', { param($at, $cold) $cold.final.state.mount.name = 'Dog' }), @('a name that passed to the rider', { param($at, $cold) $cold.first.state.rider.customName = 'Biscuit' }), @('a cold record without names', { param($at, $cold) $cold.first.state.mount = [pscustomobject]@{ id = 'x' } }))) {
     Check ((Test-ReloadedNames $case[1]) -clike 'In the * record the * has the *') "a reload is refused for $($case[0])"
 }
+# The same name judged at the save, by the reader itself and under the real nesting of Case and Step, which have a parameter $Name of their own.
+function Test-SavedName([string]$Verdict, [string]$After) {
+    $said = New-Object System.Collections.ArrayList
+    function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body } catch { [void]$said.Add("${Name}: $($_.Exception.Message)") } }
+    function Case([string]$Name, [scriptblock]$Body) { if ($Name -clike 'the companion has the name*') { Step ('case ' + $Name) $Body } }
+    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'name'; result = [pscustomobject]@{ injected = $true; before = 'Dog'; verdict = $Verdict; refusal = $null; writes = 1; after = $After; customName = $After } },
+        [pscustomobject]@{ id = 'save'; result = [pscustomobject]@{ atSave = [pscustomobject]@{ rider = [pscustomobject]@{ name = 'Valeria' }; mount = [pscustomobject]@{ name = $After; customName = $After } } } }) }
+    . (Join-Path $PSScriptRoot 'runtime/Assert-BarebackSave.ps1') $run 'Dog' 'x' 'medium-humanoid-dog-v1' 'Biscuit'; return $said -join '; '
+}
+$why = Test-SavedName 'Accepted' 'Biscuit'; Check (!$why) "the save's name case accepts the name the player gave$(if ($why) { ' -- ' + $why })"
+Check ((Test-SavedName 'Accepted' 'Dog') -clike "*The companion was called*") 'the save''s name case refuses a companion that kept its old name'
+Check ((Test-SavedName 'Refused' 'Biscuit') -clike "*(Refused*") 'the save''s name case refuses a rename the product did not accept'
+Check ($steps -cmatch 'PlanRename\(UnitEntityData unit[^}]*result\["injected"\] = true') 'the engine marks a rename as the plan''s own doing'
 # The orders counted at the end of a plan with one mount order that outlived the animal's size: the mod is bound to it only once it acts.
 function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected) {
     $counted = [pscustomobject]@{ shells = $Shells; bindings = $Bindings; requests = 1; accepted = 0; rejected = $Rejected }

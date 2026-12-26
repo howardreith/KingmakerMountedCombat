@@ -837,6 +837,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator PlanRename(UnitEntityData unit, string name, JObject result)
         {
             var service = CompanionNameService.Current; var before = service.Writes;
+            result["injected"] = true;
             result["before"] = unit.CharacterName;
             result["verdict"] = service.Rename(unit, CompanionNameService.Subject(unit), name, out var refusal).ToString();
             result["refusal"] = refusal; result["writes"] = service.Writes - before;
@@ -1870,7 +1871,9 @@ namespace KingmakerMountedCombat.Diagnostics
                         unit.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, fact) && ReferenceEquals(b.Context?.MaybeCaster, caster)));
                     case "condition": return present == (condition == UnitCondition.Prone ? unit.Descriptor.State.Prone.Active : unit.Descriptor.State.HasCondition(condition));
                     case "combat": return present ? game.Player.IsInCombat : PlanPeace(game);
+                    // A die declared for the kept order's own attack: a reaction neither uses it nor ends the wait for it.
                     case "event": return planTrace.Events.Skip(since).Count(row => (string)row["k"] == (string)step["event"] &&
+                        (step["dice"] == null || (string)row["k"] != "attack" || (bool?)row["opportunity"] != true) &&
                         (unit == null || (string)row["by"] == PlanName(unit) || (string)row["unit"] == PlanName(unit))) >= count;
                 }
                 throw new InvalidOperationException("Nothing to wait for");

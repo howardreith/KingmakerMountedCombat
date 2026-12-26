@@ -101,6 +101,11 @@ function Assert-BarebackTrips($Run, [string[]]$Steps, [string]$Species) {
     }
     if ($made.Count -ne $landed) { throw "The $Species made $($made.Count) trip attempt(s) for $landed landed bite(s)." }
 }
+# A declared 19 can still miss: without a trip that followed a bite, the plan has not shown what it is for, however soundly the animal fought.
+function Assert-BarebackTripShown($Run, [string[]]$Steps, [string]$Species) {
+    if ($trips -cnotcontains $Species) { return }
+    if (@($Run.events | Where-Object { [string]$_.k -ceq 'maneuver' -and $Steps -ccontains [string]$_.step -and [string]$_.by -ceq 'riderMount' -and [string]$_.type -ceq 'Trip' }).Count -lt 1) { throw "Not exercised: no bite of the $Species landed on a standing target in $($Steps -join ', '), so nothing shows its trip." }
+}
 function Assert-BarebackFought($Run, [string]$Step, [string]$Species, [string]$PetUnit, [string]$Profile) {
     $row = Get-BarebackSeat $Run $Step; [void](Test-BarebackRule $row $Step $Species $PetUnit $own.size); Assert-BarebackSeated $row $Step $Profile
     if ([string]$row.rig.race -cnotlike "*$($own.race)*") { throw "The rider is not the plan's $($own.race)." }
@@ -115,12 +120,14 @@ function Assert-BarebackReleased($Run, $Row) {
 }
 switch -Regex ([string]$Run.plan.name) {
     '-arms$' {
-        Case 'the companion attacks on foot with its own natural weapons' { Assert-BarebackOwnAttack $Run 'hit-own' $Species }
+        Case 'the companion attacks on foot with its own natural weapons' { Assert-BarebackOwnAttack $Run 'hit-own' $Species; Assert-BarebackTripShown $Run @('hit-own') $Species }
         Case 'the rider and the carried companion both attack in one order' {
             $span = @('hit-pair','own-pair','stop-pair')
             $rider = Get-BarebackSwings $Run $span 'rider' 't-pair'; $mount = Get-BarebackSwings $Run $span 'riderMount' 't-pair'
             if ((Get-KmcPlanRow $Run 'hit-pair').result.acted -ne $true -or $rider.Count -lt 1) { throw "Mounted, the rider made $($rider.Count) attack(s) on its target." }
             if ($mount.Count -lt 1) { throw "The carried $Species made no attack of its own in the kept order." }; Assert-BarebackTrips $Run $span $Species
+            # The Leopard's first swing may be a claw: its plan declares no die here and shows the trip on foot only.
+            if ($Species -cne 'Leopard') { Assert-BarebackTripShown $Run $span $Species }
             if (@($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and $span -ccontains [string]$_.step -and [string]$_.by -cin @('rider','riderMount') -and [string]$_.to -cne 't-pair' -and -not $_.opportunity }).Count) { throw 'The pair attacked another target.' }
         }
         Case 'the seat through the approach and the attacks' {

@@ -135,6 +135,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-cold`: `bearboar-wolf-save` | `12dd87a8` | KMC alone | 51975380932 | **PASS.** A dwarf on the Large Wolf saved, the game started fresh, loaded, and the area changed; on foot at the end the rider could mount again. Seat 0.219 and 0.218 m over the Wolf's own back before and after, legs never in the coat |
 | `bearboar-cold`: `bearboar-elk-save` | `12dd87a8` | KMC alone | 51976651272 | **PASS.** The same for the Elk: seat 0.228 and 0.228 m over its own back before and after the area change, shins never in the coat, one boot 4.2 and 4.6 cm in it (limit 8) |
 | `bearboar-cold`: `bearboar-leopard-save` | `12dd87a8` | KMC alone | 51977938970 | **PASS.** A Halfling on the Medium Leopard: seat 0.142 m over its own back before and after the area change, legs never in the coat |
+| `bearboar-cold`: `bearboar-monitorlizard-save` | `12dd87a8` | KMC alone | 51979562455 | **PASS.** The hips are 22.7 cm from the seat point of its back after the load and 23.0 cm after the area change, with the back tilted by 16 and by 24 degrees; legs clear of the skin, one boot 4 mm in |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
