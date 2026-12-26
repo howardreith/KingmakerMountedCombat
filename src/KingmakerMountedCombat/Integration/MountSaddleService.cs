@@ -95,6 +95,9 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception exception)
                 {
                     if (refused.Add(pet.UniqueId)) logger?.Warning("Saddle failed on " + pet.UniqueId + ": " + exception.GetType().Name + ": " + exception.Message);
+                    // An older saddle goes at once, as after any refusal: it would give the rider's height at a size the animal no longer has.
+                    var worn = live.FirstOrDefault(item => item != null && item.View == pet.View);
+                    if (worn != null) try { Remove(worn); } catch (Exception second) { logger?.Warning("The older saddle of " + pet.UniqueId + " could not be taken off: " + second.Message); }
                 }
             }
         }
@@ -176,6 +179,7 @@ namespace KingmakerMountedCombat.Integration
             if (refused.Contains(model)) return null;
             key += "|" + model;
             if (fits.TryGetValue(key, out var known) && known.Mesh != null) return known;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var back = MountedRiderProfileCatalog.BarebackSeat(pet.Blueprint.AssetGuid); var dog = RidingDogTackService.IsRidingDog(pet);
             var prefab = pet.Blueprint.Prefab?.Load();
             var stored = prefab == null ? null : prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(item => item.sharedMesh == source.sharedMesh);
@@ -187,7 +191,6 @@ namespace KingmakerMountedCombat.Integration
             if (body == null || seatBone < 0) return Refuse(pet, model, failure ?? "its model has no " + anchorName + " bone");
             // The view's bones must be the stored model's, one by one, for the weights to mean the same.
             if (source.bones.Length != stored.bones.Length || !source.bones.Select(b => b?.name).SequenceEqual(stored.bones.Select(b => b?.name))) return Refuse(pet, model, "its bones differ from the stored model's");
-            var clock = System.Diagnostics.Stopwatch.StartNew();
             var local = dog ? SaddleSeat.RidingDogSeatTop : back.SeatTopInAnchorBone;
             var place = prefab.transform.InverseTransformPoint(stored.bones[seatBone].TransformPoint(new Vector3(local.X, local.Y, local.Z)));
             var scale = worldScale / viewScale;
@@ -300,11 +303,18 @@ namespace KingmakerMountedCombat.Integration
                     own[b].localScale = new Vector3(size.x / whole.x, size.y / whole.y, size.z / whole.z);
                     var made = own[b].localToWorldMatrix;
                     for (var e = 0; e < 16; e++) if (!(Math.Abs(made[e] - wanted[e]) <= 0.001f * Math.Max(1f, Math.Abs(wanted[e])))) { failure = part.name + " has a skewed bone"; return null; }
-                    skin[b] = Matrix4x4.identity; bindposes[b] = made.inverse;
+                    // A bone squeezed flat has no way back: Unity then hands out a matrix that is no inverse, and the saddle would hang on it.
+                    skin[b] = Matrix4x4.identity; bindposes[b] = made.inverse; var both = bindposes[b] * made;
+                    for (var e = 0; e < 16; e++) if (!(Math.Abs(both[e] - Matrix4x4.identity[e]) <= 0.001f)) { failure = part.name + " has a flattened bone"; return null; }
                 }
                 var renderer = holder.AddComponent<SkinnedMeshRenderer>();
                 renderer.sharedMesh = part.sharedMesh; renderer.bones = own; renderer.quality = SkinQuality.Bone4;
-                Func<float[]> bake = () => { renderer.BakeMesh(baked); return baked.vertices.SelectMany(p => new[] { p.x, p.y, p.z }).ToArray(); };
+                Func<float[]> bake = () =>
+                {
+                    renderer.BakeMesh(baked); var points = baked.vertices; var flat = new float[points.Length * 3];
+                    for (var i = 0; i < points.Length; i++) { flat[i * 3] = points[i].x; flat[i * 3 + 1] = points[i].y; flat[i * 3 + 2] = points[i].z; }
+                    return flat;
+                };
                 var result = new TackSourceMesh { Positions = bake(), Triangles = baked.triangles };
                 if (result.Positions.Length != count * 3 || result.Triangles.Length == 0) { failure = part.name + " cannot be read, nor drawn into a mesh"; return null; }
                 var moved = new float[(bones.Length + 2) / 3][];
