@@ -163,6 +163,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private void BeginCompanionNamesColdSheet()
         {
             var steps = new List<KeyValuePair<string, Func<bool>>>();
+            // The saddle comes within half a second of the view.
+            Step(steps, "tack-cold", () => TackAdopted(secondMount) && Record("tackCold", Tack()));
             Step(steps, "overtips-cold", () => OvertipsReady() && Record("overtipsCold", Overtips()));
             Step(steps, "specimen-cold", () => Specimen("cold-idle"));
             Step(steps, "tack-remounted", () => Mounted(secondRider, secondMount) && Record("tackRemounted", Tack()));
@@ -268,7 +270,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool TackAdopted(UnitEntityData unit)
         {
             var bindings = RidingDogTackService.Bindings(unit.View);
-            return bindings.Length == 1 && bindings[0].AdoptedByView && Settled(15);
+            return bindings.Length == 1 && bindings[0].AdoptedByView && bindings[0].WearsHorseSaddle && Settled(15);
         }
 
         private static JToken Finite(float? value) => value == null || float.IsNaN(value.Value) || float.IsInfinity(value.Value) ? JValue.CreateNull() : new JValue(value.Value);

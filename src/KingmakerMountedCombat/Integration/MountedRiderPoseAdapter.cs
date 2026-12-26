@@ -606,7 +606,8 @@ namespace KingmakerMountedCombat.Integration
             if (!IsHealthy) { throw new InvalidOperationException("Owned bareback seat frame changed."); }
             var mountScale = MountScale();
             if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f || Math.Abs(LegLength() - barebackAnchorLeg) > 0.002f) PlaceBarebackAnchor(mountScale);
-            saddleSize = SaddleSeat.Ease(saddleSize, SaddleWorn == null ? 0f : SaddleWorn(saddleMountRoot), Time.deltaTime);
+            // By the clock the saddles are changed by, which runs on while the game is paused.
+            saddleSize = SaddleSeat.Ease(saddleSize, SaddleWorn == null ? 0f : SaddleWorn(saddleMountRoot), Time.unscaledDeltaTime);
             SeatHipsOn(bareback, saddleSource, mountScale);
             AnimatedSaddleSampleCount++;
         }

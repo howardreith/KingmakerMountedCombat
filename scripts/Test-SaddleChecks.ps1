@@ -12,7 +12,7 @@ function New-Row([string]$Rider = 'Medium') {
     $size = $(if ($Rider -ceq 'Small') { 0.55 } else { 0.90 })
     return ConvertFrom-Json (@{ riderOriginalSize = $Rider; saddleWaitSeconds = 0.31; saddleSize = $size
         companion = @{ size = 'Large'; saddle = @{ worn = $true; settled = $true; size = $size; vertices = 750; brightness = 61.2; drawnWithAnimal = $true; enabled = $true
-            drawn = @{ length = 0.8065 * $size; seatHeight = 0.2993 * $size; askewDegrees = 0.0; width = 0.8; coat = 0.01; mountScale = 1.515 } } } } | ConvertTo-Json -Depth 6)
+            drawn = @{ length = 0.8065 * $size; seatHeight = 0.2993 * $size; askewDegrees = 0.0; width = 0.8; coat = 0.01; blanket = -0.08 * $size; mountScale = 1.515 } } } } | ConvertTo-Json -Depth 6)
 }
 function Check([string]$Name, $Row, [bool]$Due, [string]$Refusal) {
     $said = $null; try { Assert-BarebackSaddle $Row 'step' $Due } catch { $said = $_.Exception.Message }
@@ -38,8 +38,9 @@ $r = New-Row; $r.companion.saddle.drawn.askewDegrees = -5.8; Check 'a saddle tur
 $r = New-Row; $r.companion.saddle.drawn.coat = -0.055 * 1.515 - 0.02; Check 'saddle and rider floating together' $r $true 'from the place the saddle was made for'
 $r = New-Row; $r.companion.saddle.drawn.coat = 0.12; Check 'a saddle sunk into the live coat' $r $true 'from the place the saddle was made for'
 $r = New-Row; $r.companion.saddle.drawn.coat = $null; Check 'a coat nobody measured' $r $true 'coat under the saddle was not measured'
-foreach ($case in @(@('a Riding Dog''s saddle', 0.025, 0.0, 0.403, $false), @('a dog''s saddle buried in its coat', 0.025, 0.04, 0.403, $true), @('a dog''s saddle floating', 0.025, -0.07, 0.403, $true), @('a dog''s saddle of a wrong size', 0.025, 0.0, 0.61, $true), @('a dog''s older pad', $null, 0, 0, $true))) {
-    $said = $null; $drawn = $(if ($null -eq $case[1]) { $null } else { ConvertFrom-Json (@{ length = $case[3]; seatHeight = $case[1]; coat = $case[2]; askewDegrees = 0.1; mountScale = 1.0 } | ConvertTo-Json) })
+$r = New-Row; $r.companion.saddle.drawn.blanket = 0.08 * 0.90; Check 'a saddle put on back to front' $r $true 'back to front'
+foreach ($case in @(@('a Riding Dog''s saddle', 0.025, 0.0, 0.403, $false), @('a dog''s saddle buried in its coat', 0.025, 0.04, 0.403, $true), @('a dog''s saddle floating', 0.025, -0.07, 0.403, $true), @('a dog''s saddle of a wrong size', 0.025, 0.0, 0.61, $true), @('a dog''s saddle back to front', 0.025, 0.0, 0.403, $true, 0.04), @('a dog''s older pad', $null, 0, 0, $true))) {
+    $said = $null; $drawn = $(if ($null -eq $case[1]) { $null } else { ConvertFrom-Json (@{ length = $case[3]; seatHeight = $case[1]; coat = $case[2]; askewDegrees = 0.1; blanket = $(if ($case.Count -gt 5) { $case[5] } else { -0.04 }); mountScale = 1.0 } | ConvertTo-Json) })
     try { Assert-DogSaddle $drawn 'step' } catch { $said = $_.Exception.Message }
     if (($null -ne $said) -eq $case[4]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
 }
@@ -67,5 +68,24 @@ foreach ($case in @(@('hips in the saddle on a level back', 0, 0, 0, 0, $false),
 }
 $r = New-Hips 0; $r.seat.PSObject.Properties.Remove('backForward'); $said = $null; try { Assert-BarebackSaddleSeat $r 'step' } catch { $said = $_.Exception.Message }
 if ($said -clike '*does not say where the hips are*') { $script:pass++; 'PASS a row without the back''s direction' } else { $script:fail++; "FAIL a row without the back's direction: said '$said'" }
+# The Bear's Rend, the one delivery without an attack of its own (Test-KmcPlanRend in CavalierPlan.ps1), as recorded in run 51867660732, and falsified in every part.
+foreach ($name in 'Get-KmcPlanGuid','Test-KmcPlanRend') {
+    $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $RepositoryRoot 'scripts/runtime/CavalierPlan.ps1'), [ref]$null, [ref]$null)
+    . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
+}
+function New-Rend {
+    return ConvertFrom-Json (@{ units = @{ pet = @{ blueprint = 'AnimalCompanionUnitBear:a207eff7953731b44acf1a3fa4354c2d' } }; events = @(
+        @{ n = 1; k = 'roll'; id = 17; attack = 16; by = 'pet'; to = 'foe'; step = 'hit'; hit = $true }, @{ n = 2; k = 'attack'; id = 16; roll = 17; by = 'pet'; to = 'foe'; step = 'hit'; order = 14; full = $true; category = 'Claw'; number = 0 },
+        @{ n = 3; k = 'roll'; id = 23; attack = 22; by = 'pet'; to = 'foe'; step = 'hit'; hit = $true }, @{ n = 4; k = 'attack'; id = 22; roll = 23; by = 'pet'; to = 'foe'; step = 'hit'; order = 14; full = $true; category = 'Claw'; number = 1 },
+        @{ n = 5; k = 'calc'; id = 27; deal = 28; by = 'pet'; to = 'foe'; step = 'hit'; chunks = @(@{ dice = '1d6'; type = 'Physical'; weapon = $false; precision = $false }) },
+        @{ n = 6; k = 'deal'; id = 28; calc = 27; parent = 22; attack = 0; roll = 0; source = 'RuleAttackWithWeapon'; by = 'pet'; to = 'foe'; step = 'hit'; fake = $false }) } | ConvertTo-Json -Depth 6)
+}
+foreach ($case in @(@('the Bear''s own Rend', { }, $true), @('Rend of fire', { $e[4].chunks[0].type = 'Fire' }, $false), @('Rend with another die', { $e[4].chunks[0].dice = '1d8' }, $false), @('Rend with a weapon', { $e[4].chunks[0].weapon = $true }, $false),
+    @('Rend with precision', { $e[4].chunks[0].precision = $true }, $false), @('a Boar''s Rend', { $run.units.pet.blueprint = 'AnimalCompanionUnitBoar:3eb6ad60c8b9fe34fafa32e1f429ff5b' }, $false), @('Rend after a miss', { $e[0].hit = $false }, $false),
+    @('Rend with both claws on one roll', { $e[0].hit = $false; $e[1].roll = 23 }, $false), @('Rend with a bite', { $e[3].category = 'Bite' }, $false), @('Rend under the first claw', { $e[5].parent = 16 }, $false), @('Rend without a full attack', { $e[1].full = $false }, $false),
+    @('Rend on another target', { $e[1].to = 'other' }, $false), @('Rend before its second hit', { $e[2].n = 7 }, $false), @('Rend dealt before it was calculated', { $e[5].n = 4 }, $false), @('Rend with a hit of another step', { $e[0].step = 'earlier' }, $false))) {
+    $run = New-Rend; $e = $run.events; . $case[1]
+    if ((Test-KmcPlanRend $run $e[5]) -eq $case[2]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0])" }
+}
 "SADDLE READER PASS=$($script:pass) FAIL=$($script:fail) (offline)"
 if ($script:fail) { exit 1 }

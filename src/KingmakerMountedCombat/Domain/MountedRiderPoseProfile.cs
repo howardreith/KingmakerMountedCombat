@@ -442,6 +442,8 @@ namespace KingmakerMountedCombat.Domain
             if (!toes.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f) throw new ArgumentException("A boot needs a finite direction, a finite back frame and a side.");
             float outward = PoseVector3.Dot(toes, right) * side, ahead = PoseVector3.Dot(toes, forward), flat = (float)Math.Sqrt(outward * outward + ahead * ahead), length = toes.Magnitude;
             var heading = flat > 0.0001f * length ? (float)(Math.Atan2(outward, ahead) / Degrees) : 0f;
+            // Toes lifted past straight down point back under the foot, but the boot still faces ahead: read the other way it would be rolled over onto its instep.
+            if (flat < 0.5f * length && PoseVector3.Dot(toes, up) < 0f && Math.Abs(heading) > 90f) heading += heading > 0f ? -180f : 180f;
             // From sideways to straight back the turn fades out again, and so it does when the toes point nearly straight down and have hardly a heading: no jump anywhere.
             var turned = heading <= 0f ? 0f : heading <= 90f ? Math.Min(WidestToes, heading) : WidestToes * (180f - heading) / 90f;
             turned *= Math.Min(1f, length > 0f ? flat / (0.25f * length) : 0f);

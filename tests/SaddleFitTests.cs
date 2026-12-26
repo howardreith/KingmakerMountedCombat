@@ -102,6 +102,9 @@ namespace KingmakerMountedCombat.Tests
                 }
                 foreach (var value in fit.Positions.Concat(fit.Normals).Concat(fit.Uvs)) TestRunner.True(!float.IsNaN(value) && !float.IsInfinity(value), "A value is not finite.");
                 TestRunner.True(fit.SeatVertexEnd == fit.VertexCount && fit.PadVertexEnd < fit.VertexCount, "The pad is missing.");
+                // The evidence tells front from rear by it.
+                var blanket = Enumerable.Range(fit.PadVertexEnd, fit.VertexCount - fit.PadVertexEnd).Average(i => (double)fit.Positions[i * 3 + 2]) - seat.Z;
+                TestRunner.True(Math.Abs(blanket / scale + 0.08) < 0.005, "The blanket's middle is " + blanket / scale + " ahead of the seat.");
                 var again = pattern.Fit(body, seat, Up, Ahead, 1, scale, lift, out failure);
                 TestRunner.True(fit.Positions.SequenceEqual(again.Positions), "Two fits of one animal differ.");
             }
@@ -173,7 +176,7 @@ namespace KingmakerMountedCombat.Tests
             {
                 PoseVector3 right, up, ahead; var t = tilt * Math.PI / 180.0; BarebackSeatSolver.BackFrame(new PoseVector3(0f, (float)Math.Cos(t), (float)-Math.Sin(t)), Ahead, out right, out up, out ahead);
                 // Standing flat, on tiptoe in a sword stroke, toes in the air, turned in, turned far out, straight down, backward.
-                foreach (var toes in new[] { ahead - up * 0.6f, ahead * 0.3f - up, ahead + up * 0.5f, ahead - right * (side * 0.8f), ahead * 0.2f + right * side, up * -1f, ahead * -1f })
+                foreach (var toes in new[] { ahead - up * 0.6f, ahead * -0.2f - up, ahead * 0.3f - up, ahead + up * 0.5f, ahead - right * (side * 0.8f), ahead * 0.2f + right * side, up * -1f, ahead * -1f })
                 {
                     PoseVector3 level; float turn; var along = SaddleSeat.ToesAlong(toes, right, up, ahead, side, out level, out turn); var outward = Math.Atan2(PoseVector3.Dot(along, right) * side, PoseVector3.Dot(along, ahead)) * 180.0 / Math.PI;
                     TestRunner.True(Math.Abs(along.Magnitude - 1f) < 0.0001f && Math.Abs(PoseVector3.Dot(along, up) + sin) < 0.0001, "A sole does not lie along the back.");
@@ -184,19 +187,20 @@ namespace KingmakerMountedCombat.Tests
                 PoseVector3 same; float none;
                 TestRunner.True((SaddleSeat.ToesAlong(flat, right, up, ahead, side, out same, out none) - flat).Magnitude < 0.0001f && Math.Abs(none) < 0.01f, "A flat boot was turned.");
                 // Any heading with any lift of the heel: the two turns bring the toes where they are said to go, the sole ends flat, and nothing jumps on the way round.
-                foreach (var lift in new[] { -60, -31, 0, 20, 45, 58 })
+                // With the toes near straight down, and past it, a boot that points behind its leg cannot be told from one lifted over: there it faces ahead.
+                foreach (var lift in new[] { -60, -31, 0, 20, 28, 45, 58, 60, 75 })
                 {
-                    var last = new PoseVector3();
-                    for (var step = -1800; step <= 1800; step++)
+                    var last = new PoseVector3(); var widest = lift > 28 ? 800 : 1800;
+                    for (var step = -widest; step <= widest; step++)
                     {
                         double h = step * Math.PI / 1800.0, drop = (31.0 + lift) * Math.PI / 180.0; var heading = ahead * (float)Math.Cos(h) + right * (float)(side * Math.Sin(h));
                         PoseVector3 toes = heading * (float)Math.Cos(drop) - up * (float)Math.Sin(drop), sole = up * (float)Math.Cos(lift * Math.PI / 180.0) + heading * (float)Math.Sin(lift * Math.PI / 180.0), level; float turn;
                         var along = SaddleSeat.ToesAlong(toes, right, up, ahead, side, out level, out turn);
                         var across = PoseVector3.Cross(toes, level); var angle = Math.Atan2(across.Magnitude, PoseVector3.Dot(toes, level));
                         Func<PoseVector3, PoseVector3> both = v => Turned(across.Magnitude < 0.00001f ? v : Turned(v, across * (1f / across.Magnitude), angle), up, turn * Math.PI / 180.0);
-                        TestRunner.True((both(toes) - along).Magnitude < 0.001f, "The two turns do not end where the boot should point.");
+                        TestRunner.True((both(toes) - along).Magnitude < 0.001f, "The two turns do not end where the boot should point: heading " + step * 0.1 + ", lift " + lift + ".");
                         TestRunner.True((both(sole) - up).Magnitude < 0.001f, "A sole ends askew at heading " + step * 0.1 + " and lift " + lift + ".");
-                        TestRunner.True(step == -1800 || (along - last).Magnitude < 0.005f, "A boot jumps at heading " + step * 0.1 + ".");
+                        TestRunner.True(step == -widest || (along - last).Magnitude < 0.005f, "A boot jumps at heading " + step * 0.1 + ".");
                         last = along;
                     }
                 }

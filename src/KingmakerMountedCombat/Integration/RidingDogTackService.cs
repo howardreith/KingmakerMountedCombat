@@ -316,7 +316,9 @@ namespace KingmakerMountedCombat.Integration
 
         // The saddle cut from the Horse's tack, in place of the pad this renderer started with (Integration/MountSaddleService).
         internal bool WearsHorseSaddle { get; private set; }
-        internal void Wear(Mesh saddle, Material material) { Renderer.sharedMesh = saddle; Renderer.sharedMaterial = material; WearsHorseSaddle = true; }
+        // Its blanket's first vertex: the blanket reaches farther back than forward, which tells its front from its rear.
+        internal int SaddlePadStart { get; private set; }
+        internal void Wear(Mesh saddle, Material material, int padStart) { Renderer.sharedMesh = saddle; Renderer.sharedMaterial = material; SaddlePadStart = padStart; WearsHorseSaddle = true; }
 
         internal bool AdoptedByView => View != null && View.Renderers != null && View.Renderers.Contains(Renderer);
     }

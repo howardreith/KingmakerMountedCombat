@@ -1,6 +1,7 @@
 # Bear and Boar seats: what every plan of the family reads from an "observe seat" row (RuntimeAutomationHost.BarebackPlan.cs).
 # Dot-sourced by Assert-BarebackSeat.ps1, Assert-BarebackSmall.ps1 and Assert-BarebackSweep.ps1 inside the plan reader.
 # Lengths are in the mount's own frame (metres at the model's scale) unless a name says world.
+. (Join-Path $PSScriptRoot 'DogSaddle.ps1')
 $script:BarebackSizes = @{ Fine = 0; Diminutive = 1; Tiny = 2; Small = 3; Medium = 4; Large = 5; Huge = 6; Gargantuan = 7; Colossal = 8 }
 function Get-BarebackSeat($Run, [string]$Step, [string]$Unit = 'rider') {
     $rows = @((Get-KmcPlanRow $Run $Step).result.seat)
@@ -47,14 +48,9 @@ function Assert-BarebackSaddle($Row, [string]$Step, [bool]$Due) {
     if ([Math]::Abs([double]$drawn.askewDegrees) -gt 2) { throw "$Step drawn saddle lies $($drawn.askewDegrees) degrees askew." }
     # The live coat under the seat, along the back's own upright and in the animal's metres: a slope excuses nothing, so saddle and rider cannot float or sink together.
     if ($null -eq (Get-KmcPlanField $drawn 'coat') -or -not ([double]$drawn.mountScale -gt 0)) { throw "$Step coat under the saddle was not measured." }
+    # Its blanket reaches 0.40 of its size back from the seat and 0.24 ahead: the middle tells front from rear, which its length and direction do not.
+    if ($null -eq (Get-KmcPlanField $drawn 'blanket') -or [Math]::Abs([double]$drawn.blanket / $size + 0.08) -gt 0.04) { throw "$Step saddle lies back to front (its blanket's middle $(Get-KmcPlanField $drawn 'blanket') m ahead of the seat)." }
     $coat = [double]$drawn.coat / [double]$drawn.mountScale; if ([Math]::Abs($coat) -gt 0.06) { throw "$Step coat under the saddle is $coat m from the place the saddle was made for." }
-}
-# The Riding Dog's saddle, as drawn. It lies low, for the dog's riders keep their older seat close over the coat.
-function Assert-DogSaddle($Drawn, [string]$Step) {
-    if ($null -eq $Drawn -or (Get-KmcPlanField $Drawn 'fault') -or $null -eq (Get-KmcPlanField $Drawn 'coat') -or -not ([double]$Drawn.mountScale -gt 0)) { throw "$Step dog's saddle was not measured: $(Get-KmcPlanField $Drawn 'fault')" }
-    $k = [double]$Drawn.mountScale; $seat = [double]$Drawn.seatHeight / $k; $over = $seat - [double]$Drawn.coat / $k
-    if ([Math]::Abs([double]$Drawn.length / $k - 0.403) -gt 0.02 -or $seat -lt 0.015 -or $seat -gt 0.04 -or [Math]::Abs([double]$Drawn.askewDegrees) -gt 2) { throw "$Step dog's saddle is $($Drawn.length / $k) m long, its seat $seat m up and $($Drawn.askewDegrees) degrees askew." }
-    if ($over -le 0 -or $over -gt 0.08) { throw "$Step dog's saddle has its seat $over m over the live coat." }
 }
 # A refusal by size alone: the sizes and the rule, never ownership, the body or a polymorph.
 function Assert-BarebackSizeRefusal($Row, [string]$Step, [string]$Species, [bool]$Promise) {

@@ -30,8 +30,9 @@ State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 Dec
 - If the Horse's tack or the animal cannot be read (another mod replaced the model, for example), one warning is logged, there is no saddle, and the
   rider keeps the older bareback seat, until the game is restarted. The Riding Dog then keeps its pad.
 - The rider sits on the saddle as it is drawn in each frame, so the two stay together while an animal grows. When another saddle replaces it, the rider moves over
-  within about half a second (0.5 of the Horse's saddle per second), not in one frame.
-- A view that shows another model than the one the saddle was fitted to gets no saddle, and an older one goes when a view shows no body to fit a new one to.
+  at 0.5 of the Horse's saddle per second, not in one frame: over in half a second for a Small rider and three quarters for a Medium one, also while the game is paused.
+- Twice a second a Bear or Boar is looked at. One that shows another model gets a saddle fitted to that model, or none if there is no stored model to fit it to; other animals keep
+  theirs. The Riding Dog's saddle is fitted once, when its tack appears, and is not looked at again.
 - Switching the mod off in the mod manager does not take saddles off animals already on the map, as before with the Riding Dog's pad. A restart does.
 
 ## Numbers
@@ -39,7 +40,7 @@ State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 Dec
 | | Medium rider | Small rider | Riding Dog |
 |---|---|---|---|
 | Saddle size, of the Horse's | 0.90 | 0.55 | 0.50 |
-| Seat above the back | 0.30 of the size | 0.30 of the size | 0.05 |
+| Seat above the back | 0.30 of the size | 0.30 of the size | 0.05 of the size (2.5 cm) |
 | Hips above the seat | 0.30 of a thigh | 0.30 of a thigh | declared seat, unchanged |
 | Hips behind the seat's dip | 0.06 of the size | 0.06 of the size | |
 
@@ -73,7 +74,10 @@ These are computed from the rigs and the coats. On a **Huge** Bear, which needs 
 - Every `observe seat` row of a Bear or Boar now measures the drawn saddle itself: length, height of its seat over the back and direction. `BarebackSeatChecks.ps1`
   requires it exactly when the size rule allows the owner, on every seated row and every row on foot that tests the rule, within 0.75 s of the moment it looks,
   and the hips at the drawn seat's height. (How soon after a change of size is not measured: the plans wait some seconds first. By the code it is half a second.)
-  Since the Codex review it also reads the live coat under the seat along the back's own upright, within 6 cm, so saddle and rider cannot float or sink together on a slope,
+  Since the Codex reviews it also reads the live coat straight under the seat along the back's own upright, within 6 cm in the animal's own metres (9 on a Large, 14 on a Huge
+  one, as the older check of the seat's place), so saddle and rider cannot float or sink together on a slope; and the middle of the saddle's blanket, which tells front from rear.
+  Both are measured in observed rows only. In the frames between them the older bounds hold: hips at most 0.35 over the coat and the depth of legs and boots.
+  It does so,
   and it measures the Riding Dog's saddle as drawn, where only its older pad had been measured. The bounds on feet, knees, shins, skin depth and symmetry are the older ones, unchanged. Two seats of one pair are
   still compared within 1 cm, after taking off the saddle's rise along the tilted back.
 - These readers no longer accept evidence from before the saddle; that belongs to the readers of its own commit.
@@ -101,9 +105,9 @@ Of `803ffcba`: unit tests 1,760/0, Candidate 9/9 (5.3 minutes), the native plan 
 Codex (Astra) reviewed `7ac10357..157f6848` on the same day and named ten points, all accepted:
 
 1. *The Rend rule of the reader accepted other damage.* It now asks for the Bear itself, 1d6 Physical as the game's own RendFeature has it, and two hits on two rolls linked both
-   ways. Nine falsified copies of a recorded fight are refused.
-2. *The new saddle of a growing animal moved the legs in one frame*, a Gnome's by 18 cm; the worst is a human's, 34. The rider now moves over: at most 6.4 cm in a frame, within a
-   sixth of a second. The test sweeps every body.
+   ways. Falsified copies of a recorded fight are refused.
+2. *The new saddle of a growing animal moved the legs in one frame*, a Gnome's by 18 cm; the worst is a human's, 34. The rider now moves over: at most 6.4 cm in a frame at 60
+   frames a second, the legs' own part of it within a sixth of a second. The test sweeps every body.
 3. *A boot could snap by 30 degrees, and its sole end 11 degrees askew.* Two turns instead of one, and the turn fades out; tested around the whole circle.
 4. *On a back rolled by 40 degrees both legs of a Gnome went to one side.* Each leg has its own side now; tested to 50 degrees.
 5. *A replaced view could keep or get a saddle of another model's bones.* Checked at every fitting now. By code only, not tried.
@@ -112,6 +116,19 @@ Codex (Astra) reviewed `7ac10357..157f6848` on the same day and named ten points
 8. *Saddle and rider could float together on a steep back.* See Checks.
 9. *The 0.75 seconds were claimed from the change of size.* Corrected under Checks.
 10. *A texture that failed to copy left its material behind.* It is destroyed now.
+
+Its second look, at the corrections (`157f6848..ad83c2a3`), found no blocker and seven points, all accepted:
+
+1. One odd model would have taken the saddles off every animal of its kind, and a model changed in place was not noticed. Refusals now count for the model, or for the one animal.
+2. A boot whose toes passed straight down was rolled over. It keeps facing ahead; tested past that point.
+3. The saddle changed by a clock that runs on in a pause, the rider by one that stands still. One clock now.
+4. The dog's coat could have been measured on its rider. Only the animal's own meshes count now.
+5. The two readers of the dog's saddle had different limits. One rule for both (`scripts/runtime/DogSaddle.ps1`), and the older pad is refused.
+6. The coat was the highest vertex nearby, and a saddle back to front looked right. Now the skin's own height under the seat, and the blanket's middle.
+7. Rend was accepted before its hits. The order counts now, and fifteen cases stand in `Test-SaddleChecks.ps1`. Its bonus stays unchecked: the reader takes the recorded one.
+
+It also noted that the seat harness replaces the leg routine by a stand-in, so what turns the boots and tells left from right is covered by the unit tests of the
+calculation and by the game runs only. The companion-names scenario was changed with its reader and has not been run.
 
 ## In the game
 
@@ -136,7 +153,8 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 | 51867660732 `bearboar-bear-fight`, `157f6848` | The Bear fight, boots flat | **PASS**; no boot in the Bear in any of 45 frames |
 | 51867945878 `bearboar-boar-charge`, `157f6848` | The dwarf's charge on the Boar | **PASS**; a boot 1.9 cm deep at most |
 | 51869188295 `bearboar-bear-rigs`, `157f6848` | Halfling and Gnome, ten bodies, on the Bear | **PASS** |
-| 51869632965 `bearboar-boar-small`, `157f6848` | Halflings and a Gnome on the Boar, Medium and Large | **PASS** |
+| 51869632965 `bearboar-boar-small`, `157f6848` | Halflings and a Gnome on the Boar, Medium and Large | **PASS**; a boot 2.3 cm deep at most, while the Boar shrank |
+| 51870341780 `bearboar-cold` with `cav08-bearboar-cold-bear-save-04b`, `157f6848` | A mounted pair saved, then loaded in a fresh game | **PASS**, both steps |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
   with the Boar's size and was there on foot. The humans and the Gnome sit well: no point of leg or boot in the coat.
@@ -156,7 +174,7 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 
 ## Open
 
-- In the game: the changes after the Codex review, save and load, area change, other mods.
+- In the game: the changes after the Codex reviews, area change, other mods.
 - A saddle for the Mammoth, after a look at its human rider in the game.
 - Whether the owner wants the saddlebags and the bedroll. They come with the Horse's tack and are kept for now.
 - Between a change of size and the next check (half a second) the saddle is the old one, grown or shrunk with the animal.

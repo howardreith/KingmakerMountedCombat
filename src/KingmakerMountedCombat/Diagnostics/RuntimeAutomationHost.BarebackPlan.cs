@@ -180,7 +180,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var root = mount.View.transform;
             var points = new List<Vector3>(); var triangles = new List<int>();
             foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false)
-                .Where(value => value.sharedMesh != null && !MountSaddleService.IsSaddle(value) && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
+                .Where(value => value.sharedMesh != null && !MountSaddleService.IsSaddle(value) && value.GetComponentInParent<Kingmaker.View.UnitEntityView>() == mount.View && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
                 .OrderByDescending(value => value.sharedMesh.vertexCount).Take(2))
             {
                 var mesh = new Mesh();
@@ -229,17 +229,17 @@ namespace KingmakerMountedCombat.Diagnostics
         private static JObject PlanDrawnSaddle(UnitEntityData mount, UnitEntityData rider, MountSaddleBinding saddle)
         {
             var back = MountedRiderProfileCatalog.BarebackSeat(mount.Blueprint.AssetGuid);
-            return back == null ? null : PlanDrawnSaddle(mount, rider, saddle?.Renderer, back.AnchorBoneName, back.SeatTopInAnchorBone, back.UpInAnchorBone, back.ForwardInAnchorBone);
+            return back == null ? null : PlanDrawnSaddle(mount, rider, saddle?.Renderer, saddle?.Data.PadVertexEnd ?? 0, back.AnchorBoneName, back.SeatTopInAnchorBone, back.UpInAnchorBone, back.ForwardInAnchorBone);
         }
 
         // The Riding Dog's, worn by the renderer that held its older pad.
         internal static JObject PlanDrawnDogSaddle(UnitEntityData dog, UnitEntityData rider)
         {
             var tack = RidingDogTackService.Bindings(dog.View).FirstOrDefault();
-            return tack == null || !tack.WearsHorseSaddle ? null : PlanDrawnSaddle(dog, rider, tack.Renderer, SaddleSeat.RidingDogAnchor, SaddleSeat.RidingDogSeatTop, SaddleSeat.RidingDogUp, SaddleSeat.RidingDogForward);
+            return tack == null || !tack.WearsHorseSaddle ? null : PlanDrawnSaddle(dog, rider, tack.Renderer, tack.SaddlePadStart, SaddleSeat.RidingDogAnchor, SaddleSeat.RidingDogSeatTop, SaddleSeat.RidingDogUp, SaddleSeat.RidingDogForward);
         }
 
-        private static JObject PlanDrawnSaddle(UnitEntityData mount, UnitEntityData rider, SkinnedMeshRenderer drawn, string anchorName, PoseVector3 seatTop, PoseVector3 seatUp, PoseVector3 seatForward)
+        private static JObject PlanDrawnSaddle(UnitEntityData mount, UnitEntityData rider, SkinnedMeshRenderer drawn, int padStart, string anchorName, PoseVector3 seatTop, PoseVector3 seatUp, PoseVector3 seatForward)
         {
             var root = mount.View.transform;
             var bone = Sprint5Fixture.Bone(root, anchorName);
@@ -257,7 +257,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 var points = mesh.vertices.Select(vertex => inBack(toWorld.MultiplyPoint3x4(vertex))).ToArray();
                 // The live coat right under the seat, read along the back's own upright, so a slope changes nothing: near zero, or saddle and rider float or sink together.
                 var tall = root.lossyScale.y;
-                var coat = PlanMountSurface(mount, rider).Points.Select(point => inBack(root.TransformPoint(point))).Where(p => Math.Abs(p.z) < 0.08f * tall && Math.Abs(p.x) < 0.15f * tall).Select(p => p.y).DefaultIfEmpty(float.NaN).Max();
+                var skin = PlanMountSurface(mount, rider); var body = skin.Points.Select(point => inBack(root.TransformPoint(point))).ToArray(); var coat = float.NaN;
+                // Where that upright leaves the skin, on the triangle itself: a dog's back has too few vertices to stand for it.
+                for (var index = 0; index + 2 < skin.Triangles.Length; index += 3)
+                {
+                    Vector3 a = body[skin.Triangles[index]], b = body[skin.Triangles[index + 1]], c = body[skin.Triangles[index + 2]];
+                    var area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Math.Abs(area) < 1e-9f) continue;
+                    float u = (c.x * a.z - a.x * c.z) / area, v = (a.x * b.z - b.x * a.z) / area; if (u < 0f || v < 0f || u + v > 1f) continue;
+                    var height = a.y + u * (b.y - a.y) + v * (c.y - a.y); if (float.IsNaN(coat) || height > coat) coat = height;
+                }
                 float first = points.Min(p => p.z), last = points.Max(p => p.z), length = last - first;
                 var seat = points.Where(p => Math.Abs(p.x) < 0.08f * length && Math.Abs(p.z) < 0.08f * length).Select(p => p.y).DefaultIfEmpty(float.NaN).Max();
                 // Its direction, from the middles of the front and the rear of what stands above the seat: pommel, cantle and bedroll. The flaps are no
@@ -266,7 +274,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 Func<Vector3[], Vector2> middle = part => new Vector2(0.5f * (part.Min(p => p.x) + part.Max(p => p.x)), part.Average(p => p.z));
                 Vector2 front = middle(raised.Where(p => p.z > foremost - 0.15f * length).ToArray()), rear = middle(raised.Where(p => p.z < rearmost + 0.15f * length).ToArray());
                 return new JObject { ["length"] = PlanMeasure(length), ["seatHeight"] = PlanMeasure(seat), ["askewDegrees"] = Math.Round(Math.Atan2(front.x - rear.x, front.y - rear.y) * 180.0 / Math.PI, 2),
-                    ["width"] = PlanMeasure(points.Max(p => p.x) - points.Min(p => p.x)), ["coat"] = PlanMeasure(coat), ["mountScale"] = PlanMeasure(tall) };
+                    ["width"] = PlanMeasure(points.Max(p => p.x) - points.Min(p => p.x)), ["coat"] = PlanMeasure(coat), ["blanket"] = PlanMeasure(points.Skip(padStart).Select(p => p.z).DefaultIfEmpty(float.NaN).Average()), ["mountScale"] = PlanMeasure(tall) };
             }
             catch (Exception error) { return new JObject { ["fault"] = error.GetType().Name + ": " + error.Message }; }
             finally { UnityEngine.Object.Destroy(mesh); }
