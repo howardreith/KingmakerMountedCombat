@@ -1,12 +1,14 @@
 {
   "schema": 1,
   "name": "liege-turns",
-  "purpose": "C05B-3 in turn-based combat: a riding Lion of level 15 takes an attack on his horse in the enemy's turn. The immediate action is owed, refuses a second redirect in the same round, and is paid once with the swift action of his next turn.",
+  "purpose": "C05B-3 in turn-based combat: a riding Lion of level 15 takes an attack on his horse in the enemy's turn. The immediate action is owed, refuses a redirect of the enemy's attack of opportunity in the same round, and is paid once with the swift action of his next turn. A round without a debt later the same attack of opportunity is taken.",
   "cases": [
-    "C05B-3 turn-based, with the toggle off an attack on his horse stays on it, with 2 more armor class, and his next turn has its swift action",
+    "C05B-3 turn-based, the enemy acts after him and before the others, and the horse has only its place in his turn",
+    "C05B-3 with the toggle off an attack on his horse stays on it, with 2 more armor class, and his next turn has its swift action",
     "C05B-3 with it on he takes the attack on his horse in the enemy's turn, and only owes for it",
-    "C05B-3 the next attack in the same round stays on the horse while he owes",
-    "C05B-3 his next turn starts without its swift action, once, and the turn after it has it again"
+    "C05B-3 the next attack in the same round, an attack of opportunity, stays on the horse while he owes",
+    "C05B-3 his next turn starts without its swift action, once, and the turn after it has it again",
+    "C05B-3 owing nothing he takes the same attack of opportunity in the same place of the round, and pays for it in his next turn"
   ],
   "actors": {
     "rider": {"level": 15, "order": "Lion", "mount": "Horse"}
@@ -34,6 +36,9 @@
     {"id": "rider-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "main-three", "do": "wait", "for": "turn", "unit": "main", "within": 120},
     {"id": "rider-four", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "main-four", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "strike-again", "do": "attack", "actor": "t-one", "target": "riderMount", "taker": "rider", "opportunity": true, "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+    {"id": "rider-five", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "clear", "do": "remove", "unit": "t-one"}
   ]
 }

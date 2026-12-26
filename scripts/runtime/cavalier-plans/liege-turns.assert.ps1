@@ -2,29 +2,60 @@ param($Run)
 # Shield of the Liege in turn-based combat: the redirect on an enemy's turn borrows the swift action of his next turn (NATIVE-PLAN-ENGINE.md).
 . (Join-Path $PSScriptRoot 'LiegeRedirect.ps1') $Run
 $owed = 'MountedCombatOwedBuff'
-function Turn($Event) { $turn = @(Get-KmcPlanField $Event 'turn'); if ($turn.Count -ne 3) { throw "Event $($Event.n) was not in turn-based combat." }; return $turn }
+function Stamp($Event) { $turn = @(Get-KmcPlanField $Event 'turn'); if ($turn.Count -ne 3) { return 'none' }; return '{0}/{1}/{2}' -f $turn[0], $turn[1], [Math]::Round([double]$turn[2], 3) }
+# Every turn of the fight up to the enemy's removal, one at a time. The horse is prepared once inside each turn of its rider and has none of its own.
+$rounds = @(); $open = $null
+foreach ($event in @($Run.events | Where-Object { $_.k -ceq 'turn' -and $_.n -le (Get-KmcPlanRow $Run 'clear').events })) {
+    if ($event.phase -ceq 'end') { if ($null -eq $open -or $open.unit -cne $event.unit) { throw "Unmatched end of a turn of $($event.unit)." }; $open.end = $event.n; $open = $null; continue }
+    $stamp = Stamp $event
+    if ($event.unit -ceq 'riderMount') { if ($null -eq $open -or $open.unit -cne 'rider' -or $open.stamp -cne $stamp -or $open.mounts) { throw 'The horse had a turn or a preparation of its own.' }; $open.mounts = 1; $open.ready = $event.n; continue }
+    if ($null -ne $open -or $event.unit -cne @($event.turn)[1]) { throw "The turn of $($event.unit) in $($event.step) began inside another." }
+    $open = [pscustomobject]@{ unit = [string]$event.unit; round = [int]@($event.turn)[0]; time = [double]@($event.turn)[2]; stamp = $stamp; step = [string]$event.step; start = $event.n; ready = $event.n; end = [int]::MaxValue; mounts = 0 }; $rounds += $open
+}
+# The turn a step waited for is the one it ended in.
+function Turn([string]$Step, [string]$Unit) { $all = @($rounds | Where-Object { $_.step -ceq $Step }); if (-not $all.Count -or $all[-1].unit -cne $Unit) { throw "$Step did not end in a turn of $Unit." }; return $all[-1] }
+function During($Event, $Turn, [string]$What) { if ((Stamp $Event) -cne $Turn.stamp -or $Event.n -le $Turn.ready -or $Event.n -ge $Turn.end) { throw "$What was not in the turn of $($Turn.unit) begun in $($Turn.step)." } }
 function Held([string]$Step, [switch]$Before) { return (@(Uses (Get-KmcPlanState $Run $Step 'rider' -Before:$Before)) | ForEach-Object { '{0}/{1}' -f ([string]$_.buff).Split(':')[0], $_.instance }) -join ',' }
 # Neither he nor his horse pays anything at the blow itself.
 function Unpaid([string]$Step) { foreach ($unit in 'rider','riderMount') { Assert-KmcPlanEqual (Actions (Get-KmcPlanState $Run $Step $unit)) (Actions (Get-KmcPlanState $Run $Step $unit -Before)) "$Step actions of $unit" } }
-function Borrowed {
-    $it = Taken 'strike-on' 'riderMount' $owed; if ($null -ne $it.paid.seconds) { throw 'The debt has an end of its own.' }; Assert-KmcPlanEqual (Turn $it.strike.attack)[1] 't-one' 'the turn of strike-on'
-    Unpaid 'strike-on'; Assert-KmcPlanEqual (Held 'strike-on') "$owed/$($it.paid.instance)" 'his debt after strike-on'; return $it
+# An attack of opportunity takes one reaction of the enemy, his last.
+function Reacted([string]$Step) { Assert-KmcPlanEqual (Get-KmcPlanRow $Run $Step).result.reactions 1 "$Step reactions before"; Assert-KmcPlanEqual (Get-KmcPlanState $Run $Step 't-one').actions[3] 0 "$Step reactions after" }
+function Borrowed([string]$Step, $In, [switch]$Opportunity) {
+    $it = Taken $Step 'riderMount' $owed -Opportunity:$Opportunity; if ($null -ne $it.paid.seconds) { throw 'The debt has an end of its own.' }; foreach ($event in $it.strike.attack, $it.paid) { During $event $In $Step }
+    Assert-KmcPlanEqual (Held $Step -Before) '' "immediate actions before $Step"; Unpaid $Step; Assert-KmcPlanEqual (Held $Step) "$owed/$($it.paid.instance)" "his debt after $Step"; return $it
 }
 # The start of a turn of his: his own actions and the horse's, and no use of an immediate action left.
 function Starts([string]$Step, [string]$Actions) {
     Assert-KmcPlanEqual (Actions (Get-KmcPlanState $Run $Step 'rider')) $Actions "$Step actions"; Assert-KmcPlanEqual (Actions (Get-KmcPlanState $Run $Step 'riderMount')) '0/0/0' "$Step actions of the horse"; Assert-KmcPlanEqual (Held $Step) '' "$Step immediate actions"
 }
-Case 'C05B-3 turn-based, with the toggle off an attack on his horse stays on it, with 2 more armor class, and his next turn has its swift action' {
-    $s = Stays 'strike-off' 'riderMount'; Assert-KmcPlanEqual (Turn $s.attack)[1] 't-one' 'the turn of strike-off'; Unpaid 'strike-off'; Starts 'rider-two' '0/0/0'
+# The debt goes with the preparation of that very turn. The game clears it just before it tells of the turn (paw-reaction-01), so its stamp counts.
+function Pays($Debt, [string]$Step) {
+    $in = Turn $Step 'rider'; $gone = @($Run.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $Debt.instance }); $last = @($rounds | Where-Object { $_.start -lt $in.start })[-1]
+    if ($gone.Count -ne 1 -or $gone[0].unit -cne 'rider' -or (Stamp $gone[0]) -cne $in.stamp -or $gone[0].n -le $last.end -or $gone[0].n -gt $in.ready) { throw "The debt was not paid at the start of his turn in $Step." }; Starts $Step '0/0/6'
+}
+Case 'C05B-3 turn-based, the enemy acts after him and before the others, and the horse has only its place in his turn' {
+    $rolled = @{}; foreach ($unit in @($rounds | ForEach-Object { $_.unit } | Select-Object -Unique)) { $all = @($Run.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq $unit }); Assert-KmcPlanEqual $all.Count 1 "initiative rolls of $unit"; $rolled[$unit] = [int]$all[0].result }
+    if ($rolled['rider'] -le $rolled['t-one'] -or $rolled['t-one'] -le $rolled['main']) { throw "The initiative was $($rolled['rider']), $($rolled['t-one']) and $($rolled['main'])." }
+    $his = @($rounds | Where-Object { $_.unit -ceq 'rider' }); Assert-KmcPlanEqual (($his | ForEach-Object { $_.step }) -join ',') 'rider-one,rider-two,rider-three,rider-four,rider-five' 'the steps of his turns'
+    foreach ($turn in $his) {
+        Assert-KmcPlanEqual $turn.mounts 1 "preparations of the horse in $($turn.step)"; $k = $turn.round - $his[0].round; if ([Math]::Abs($turn.time - $his[0].time - 6 * $k) -gt 0.005 -or $k -ne [array]::IndexOf($his, $turn)) { throw "His turn in $($turn.step) is not a round after the last." }
+        if ($turn -ne $his[-1]) { $of = @($rounds | Where-Object { $_.round -eq $turn.round } | ForEach-Object { $_.unit }); if (($of[0..1] -join ',') -cne 'rider,t-one' -or $of -cnotcontains 'main' -or @($of | Select-Object -Unique).Count -ne $of.Count) { throw "The turns of round $($turn.round) were $($of -join ',')." }
+            for ($i = 1; $i -lt $of.Count; $i++) { if ($rolled[$of[$i]] -gt $rolled[$of[$i - 1]]) { throw "$($of[$i]) came after $($of[$i - 1]) against their initiative." } } }
+    }
+}
+Case 'C05B-3 with the toggle off an attack on his horse stays on it, with 2 more armor class, and his next turn has its swift action' {
+    During (Stays 'strike-off' 'riderMount').attack (Turn 'one-one' 't-one') 'strike-off'; Unpaid 'strike-off'; [void](Turn 'rider-two' 'rider'); Starts 'rider-two' '0/0/0'
     if ((On 'redirect-on' -Before) -or (Get-KmcPlanRow $Run 'redirect-on').result.was -ne $false) { throw 'The toggle was not off at first.' }; Assert-KmcPlanToggleFree $Run 'redirect-on'
 }
-Case 'C05B-3 with it on he takes the attack on his horse in the enemy''s turn, and only owes for it' { [void](Borrowed) }
-Case 'C05B-3 the next attack in the same round stays on the horse while he owes' {
-    $it = Borrowed; $s = Stays 'strike-next' 'riderMount' -Opportunity; Assert-KmcPlanEqual (Turn $s.attack)[0] (Turn $it.strike.attack)[0] 'the round of strike-next'; Assert-KmcPlanEqual (Turn $s.attack)[1] 'main' 'the turn of strike-next'
-    if (-not (On 'strike-next')) { throw 'The toggle did not stay on.' }; Unpaid 'strike-next'; foreach ($at in $true,$false) { Assert-KmcPlanEqual (Held 'strike-next' -Before:$at) "$owed/$($it.paid.instance)" 'his debt at strike-next' }
+Case 'C05B-3 with it on he takes the attack on his horse in the enemy''s turn, and only owes for it' { [void](Borrowed 'strike-on' (Turn 'one-two' 't-one')) }
+Case 'C05B-3 the next attack in the same round, an attack of opportunity, stays on the horse while he owes' {
+    $it = Borrowed 'strike-on' (Turn 'one-two' 't-one'); $in = Turn 'main-two' 'main'; Assert-KmcPlanEqual $in.round (Turn 'one-two' 't-one').round 'the round of strike-next'; During (Stays 'strike-next' 'riderMount' -Opportunity).attack $in 'strike-next'; Reacted 'strike-next'
+    foreach ($at in $true,$false) { if (-not (On 'strike-next' -Before:$at)) { throw 'The toggle did not stay on.' }; Assert-KmcPlanEqual (Held 'strike-next' -Before:$at) "$owed/$($it.paid.instance)" 'his debt at strike-next' }; Unpaid 'strike-next'
 }
 Case 'C05B-3 his next turn starts without its swift action, once, and the turn after it has it again' {
-    $it = Borrowed; $gone = @($Run.events | Where-Object { $_.k -ceq 'buff-' -and $_.instance -eq $it.paid.instance }); if ($gone.Count -ne 1 -or $gone[0].step -cne 'rider-three' -or (Turn $gone[0])[1] -cne 'rider') { throw 'The debt was not paid at the start of his next turn.' }
-    $turns = @(Get-KmcPlanTurns $Run | Where-Object { $_.unit -ceq 'rider' -and $_.n -gt $it.strike.attack.n } | ForEach-Object { '{0}+{1}' -f $_.step, ([int](Turn $_)[0] - [int](Turn $it.strike.attack)[0]) }) -join ','; Assert-KmcPlanEqual $turns 'rider-three+1,rider-four+2' 'his turns after the redirect'
-    Starts 'rider-three' '0/0/6'; Starts 'rider-four' '0/0/0'; Assert-KmcPlanEqual @($Run.events | Where-Object { $_.k -ceq 'buff+' -and [string]$_.buff -cmatch $uses }).Count 1 'immediate actions paid in the whole fight'
+    Pays (Borrowed 'strike-on' (Turn 'one-two' 't-one')).paid 'rider-three'; [void](Turn 'rider-four' 'rider'); Starts 'rider-four' '0/0/0'
+}
+Case 'C05B-3 owing nothing he takes the same attack of opportunity in the same place of the round, and pays for it in his next turn' {
+    $it = Borrowed 'strike-again' (Turn 'main-four' 'main') -Opportunity; Reacted 'strike-again'; Pays $it.paid 'rider-five'
+    Assert-KmcPlanEqual @($Run.events | Where-Object { $_.k -ceq 'buff+' -and [string]$_.buff -cmatch $uses }).Count 2 'immediate actions paid in the whole fight'
 }

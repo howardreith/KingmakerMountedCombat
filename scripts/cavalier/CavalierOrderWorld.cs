@@ -109,6 +109,8 @@ public static partial class CavalierChassisProbe
         public static bool Ordered(UnityEngine.Vector3 __0) { Goal = OnGround(__0); GroundOrders++; foreach (var unit in Walkers) Busy.Add(unit.Commands); return false; }
         // An order of this world is the unit's own, though none ever stands in its native slot.
         public static bool OwnOrder(UnitCommand command, ref bool __result) { if (!(command is UnitAttack)) return true; __result = true; return false; }
+        // A defect: an attack of opportunity in a third unit's turn never comes to the redirect.
+        public static bool Unheard(UnitEntityData attacker, UnitCommand command, ref RuleAttackWithWeapon __result) { if (!TurnBased || !(command is UnitAttackOfOpportunity) || ReferenceEquals(Current, attacker)) return true; __result = null; return false; }
         // Two defects of the product's payment for a redirect: it is free, or a debt that stands is forgotten.
         public static bool Unasked(ref bool __result) { if (orderFault != "liege-free") return true; __result = true; return false; }
         public static void Forgotten(UnitEntityData unit) { if (orderFault == "liege-forgets") foreach (var debt in unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => names[b.Blueprint] == "MountedCombatOwedBuff").ToArray()) unit.Descriptor.Buffs.RemoveFact(debt); }
@@ -1046,6 +1048,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(Demoralize).GetMethod("RunAction", F), null, new HarmonyMethod(patches.GetMethod("CavalierDemoralizePostfix", F)), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("OrderCalls", F)));
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);
             harmony.Patch(Native(typeof(UnitAttackOfOpportunity), "OnAction"), null, null, hook("LiegeAttackTranspiler"));
+            if (orderFault == "liege-deaf") own(K("KingmakerMountedCombat.Integration.CavalierLiegeRedirect").GetMethod("Redirect", F), "Unheard");
             if (orderFault.StartsWith("liege-f")) foreach (string defect in new[] { "Forgotten", "Unasked" }) own(K("KingmakerMountedCombat.Integration.MountedCombatDefenseService").GetMethod("TrySpendImmediate", F), defect);
             if (orderFault == "request-suppressed") old(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), "Skip");
             harmony.Patch(Native(typeof(UnitCombatEngagementController), "TickUnit"), new HarmonyMethod(patches.GetMethod("EngagementRefreshingPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementRefreshedPostfix", F)), null); harmony.Patch(typeof(UnitCombatState).GetMethod("AttackOfOpportunity", F), null, new HarmonyMethod(patches.GetMethod("OpportunityRequestPostfix", F)), null);
