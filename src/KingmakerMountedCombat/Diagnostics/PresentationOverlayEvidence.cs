@@ -26,23 +26,23 @@ namespace KingmakerMountedCombat.Diagnostics
             ButtonActivationCount = buttonActivationCount;
         }
 
-        public long RepaintCountBefore { get; }
+        public readonly long RepaintCountBefore;
 
-        public long RepaintCountAfter { get; }
+        public readonly long RepaintCountAfter;
 
-        public bool Present { get; }
+        public readonly bool Present;
 
-        public bool Visible { get; }
+        public readonly bool Visible;
 
-        public bool Enabled { get; }
+        public readonly bool Enabled;
 
-        public string Label { get; }
+        public readonly string Label;
 
-        public float Width { get; }
+        public readonly float Width;
 
-        public float Height { get; }
+        public readonly float Height;
 
-        public long ButtonActivationCount { get; }
+        public readonly long ButtonActivationCount;
 
         public bool IsQualifiedDismountOverlay
         {

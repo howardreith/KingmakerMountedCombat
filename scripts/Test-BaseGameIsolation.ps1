@@ -188,6 +188,7 @@ foreach($dir in @($stage,$backups,$state)){[void][IO.Directory]::CreateDirectory
 $packageSource=Join-Path $f.home 'package-source/KingmakerMountedCombat';[void][IO.Directory]::CreateDirectory($packageSource)
 [IO.File]::WriteAllText((Join-Path $packageSource 'Info.json'),'{"Id":"KingmakerMountedCombat"}')
 [IO.File]::WriteAllText((Join-Path $packageSource 'KingmakerMountedCombat.dll'),'original test-only product')
+[IO.File]::WriteAllText((Join-Path $packageSource 'OPEN-GAME-LICENSE.txt'),'original test-only notice')
 $package=Join-Path $f.home 'package.zip';New-KmcModFolderArchive -SourceFolder $packageSource -DestinationPath $package
 $before=Get-KmcDirectoryManifest $f.mods
 $preview=Join-Path $stage 'preview';[void][IO.Directory]::CreateDirectory($preview)
@@ -200,6 +201,10 @@ Check 'ready-tree WhatIf validates without mutating staging or actual fixture' {
     Assert-KmcDirectoryManifestsEqual $before (Get-KmcDirectoryManifest $f.mods) 'WhatIf original fixture purity'
 }
 Reject 'ready tree outside its owned staging run rejected before creation' {New-KmcBaseGameReadyTree -StagingRun $preview -CloneRoot $previewClone -ReadyRoot (Join-Path $f.home 'outside') -PackageModRoot $previewPackage -Before $before -Confirm:$false}
+# A name that only an ordinal comparison tells apart from the license notice's.
+$lookalike=Join-Path $previewPackage ('OPEN-GAME-LICENSE'+[char]0xAD+'.txt');[IO.File]::Move((Join-Path $previewPackage 'OPEN-GAME-LICENSE.txt'),$lookalike)
+Reject 'a license notice of another name rejected before ready-tree creation' {New-KmcBaseGameReadyTree -StagingRun $preview -CloneRoot $previewClone -ReadyRoot (Join-Path $preview 'Mods-ready') -PackageModRoot $previewPackage -Before $before -Confirm:$false}
+[IO.File]::Move($lookalike,(Join-Path $previewPackage 'OPEN-GAME-LICENSE.txt'))
 [IO.File]::WriteAllText((Join-Path $previewPackage 'Foreign.dll'),'foreign')
 Reject 'foreign package payload rejected before ready-tree creation' {New-KmcBaseGameReadyTree -StagingRun $preview -CloneRoot $previewClone -ReadyRoot (Join-Path $preview 'Mods-ready') -PackageModRoot $previewPackage -Before $before -Confirm:$false}
 # Sprint 1 UPG-01: retained foreign dependencies staged beside KMC in the ready tree.
@@ -249,7 +254,7 @@ try{
     }
     Check 'staged Mods contains only KMC and transaction sentinel' {
         $actual=@((Get-KmcDirectoryManifest $f.mods).entries|ForEach-Object {'{0}|{1}'-f$_.kind,$_.path}|Sort-Object)
-        $expected=@('directory|KingmakerMountedCombat','file|.kmc-runtime-sentinel.json','file|KingmakerMountedCombat/Info.json','file|KingmakerMountedCombat/KingmakerMountedCombat.dll')|Sort-Object
+        $expected=@('directory|KingmakerMountedCombat','file|.kmc-runtime-sentinel.json','file|KingmakerMountedCombat/Info.json','file|KingmakerMountedCombat/KingmakerMountedCombat.dll','file|KingmakerMountedCombat/OPEN-GAME-LICENSE.txt')|Sort-Object
         Need (($actual-join ';')-ceq($expected-join ';')) 'foreign content remains in ready tree'
         Assert-KmcDirectoryManifestsEqual $beforeDependencies (Get-KmcDirectoryManifest (Split-Path $f.loader)) 'installed loader unchanged'
     }
@@ -372,7 +377,7 @@ try{
     Check 'co-staged Mods contains exactly KMC, the observer and the sentinel' {
         $actual=@((Get-KmcDirectoryManifest $f.mods).entries|ForEach-Object {'{0}|{1}'-f$_.kind,$_.path}|Sort-Object)
         $expected=@('directory|KingmakerMountedCombat','directory|KmcRemovalObserver','file|.kmc-runtime-sentinel.json','file|KingmakerMountedCombat/Info.json',
-            'file|KingmakerMountedCombat/KingmakerMountedCombat.dll','file|KmcRemovalObserver/Info.json','file|KmcRemovalObserver/KmcRemovalObserver.dll')|Sort-Object
+            'file|KingmakerMountedCombat/KingmakerMountedCombat.dll','file|KingmakerMountedCombat/OPEN-GAME-LICENSE.txt','file|KmcRemovalObserver/Info.json','file|KmcRemovalObserver/KmcRemovalObserver.dll')|Sort-Object
         Need (($actual-join ';')-ceq($expected-join ';')) ('co-staged tree differs: '+($actual-join ';'))
     }
     $originalRecord=[IO.File]::ReadAllBytes($transaction)

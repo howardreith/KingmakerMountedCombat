@@ -43,9 +43,9 @@ namespace KingmakerMountedCombat.Integration { public static class NativePersist
 namespace KingmakerMountedCombat.Diagnostics {
  using KingmakerMountedCombat.Integration;
  internal sealed class LoadDescriptor { public string FileName="Auto_1.zks", InternalName="Autosave", GameId="22222222-1111-4111-8111-111111111111", GameName="Native", Area="33333333333333333333333333333333"; }
- internal sealed class Request { public LoadDescriptor PersistenceLoad = new LoadDescriptor(); }
+ internal sealed class RuntimeRequest { public LoadDescriptor PersistenceLoad = new LoadDescriptor(); }
  internal sealed class ActualCapture {
-  public readonly Game game = new Game(); public readonly SaveManager manager = new SaveManager(); public readonly Request request = new Request(); public readonly JObject evidence = new JObject(); public UnitEntityData[] actors; public int WorldChecks; public bool ForeignWorld;
+  public readonly Game game = new Game(); public readonly SaveManager manager = new SaveManager(); public readonly RuntimeRequest request = new RuntimeRequest(); public readonly JObject evidence = new JObject(); public UnitEntityData[] actors; public int WorldChecks; public bool ForeignWorld;
   public ActualCapture() { var actor = new UnitEntityData(); actors = new[] {actor}; game.Player.MainCharacter=new UnitReference(actor); game.Player.PartyCharacters.Add(new UnitReference(actor)); }
   private void RequireWorld() { WorldChecks++; if(ForeignWorld) throw new InvalidOperationException("foreign world"); }
   private static void Require(bool value,string error) { if(!value) throw new InvalidOperationException(error); }
@@ -95,6 +95,15 @@ namespace KingmakerMountedCombat.Diagnostics {
    Refuse("wrong descriptor category refuses",h=>h.manager.Values[0].Type=SaveInfo.SaveType.Manual);
    Refuse("unfinished descriptor refuses",h=>h.manager.Values[0].OperationState=SaveInfo.StateType.Saving);
    Refuse("descriptor without disk file refuses",h=>h.manager.Values[0].HasFileOnDisk=false);
+   // The shared capture is used by six scenarios whose evidence places observationScope differently.
+   foreach(var row in new[]{"None:","First:0","BeforeCharacters:3","Last:4"})Check("static party facts keep the member order of scope "+row.Split(':')[0],()=>{var h=New();
+    var scope=(Chunk7FixtureReadiness.Scope)Enum.Parse(typeof(Chunk7FixtureReadiness.Scope),row.Split(':')[0]);var order=new List<string>{"selectorOpened","liveSelectorRequiredAuthorityAvailable","membershipOrRemovalQualified","characters"};
+    if(row.Split(':')[1]!="")order.Insert(int.Parse(row.Split(':')[1]),"observationScope");
+    var v=Chunk7FixtureReadiness.Capture(h.evidence,h.game,h.manager,()=>h.actors,scope,()=>{},(ok,e)=>Need(ok,e),saves=>{});
+    Need(((JObject)v["staticPartyFacts"]).Properties().Select(q=>q.Name).SequenceEqual(order)&&ReferenceEquals(v,h.evidence["fixtureReadiness"]),"member order differs");});
+   Check("sole source binds its stated type, level-up flag and message",()=>{var h=New();h.manager.Values[0].Type=SaveInfo.SaveType.Manual;h.manager.Values[0].IsAutoLevelupSave=true;
+    Func<SaveInfo.SaveType,bool,string> run=(type,auto)=>{string said=null;Chunk7FixtureReadiness.RequireSoleSource(h.manager.Values.ToArray(),h.request,type,auto,"stated",(ok,e)=>said=ok?"":e);return said;};
+    Need(run(SaveInfo.SaveType.Manual,true)==""&&run(SaveInfo.SaveType.Auto,true)=="stated"&&run(SaveInfo.SaveType.Manual,false)=="stated","sole source predicate differs");});
    Console.WriteLine("TOTAL PASS="+pass+" FAIL="+fail);return fail==0?0:1;
   }
  }

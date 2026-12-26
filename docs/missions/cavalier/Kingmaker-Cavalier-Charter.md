@@ -44,7 +44,7 @@ These are design choices for this mod. Where printed rules, Wrath and this chart
 | Gendarme | Eight legal combat picks, same pet and orders, exclusive Transfixing Charge. | Supports existing mounted feats without requiring a new feat pack. |
 | Paw | Native halfling plus KMC Riding Dog. Select order before resolving pet. | Keeps the dog theme and both build paths on a supported rig. |
 | Charge | First committed mounted rider melee strike only. Longspear substitutes for lance at level 20 only. One preselected maneuver at 11. | Avoids multiplying a whole Pounce sequence or modifying all spear users. |
-| Teamwork and support | Share one chosen Cavalier teamwork feat per activation even at 17. Greater Banner is passive. Lion grants adjacent defense. | Avoids a universal save replay or pre-roll target substitution. |
+| Teamwork and support | Share one chosen Cavalier teamwork feat per activation even at 17. Greater Banner is passive. Lion grants adjacent defense and, since 25 December 2026, redirects an attack as printed. | Avoids a universal save replay. The redirect is made where the engine makes the attack, never inside a rule. |
 | Order adaptations | Sword alignment choice, passive Shroud defense, automatic opted-in Ward, limited Flame continuation window and normal-turn Rush. | Preserves choices while respecting the native command and reaction budgets. |
 | Skills | Map only the listed Kingmaker skills. No conditional world-dialogue checks or hidden substitutes for missing tabletop skills. | Keeps tooltips and actual character-sheet behavior identical. |
 
@@ -83,13 +83,14 @@ A dash leaves ordinary advancement intact. Pet rank increases once per contribut
 
 | Order | Additional class skills | Challenge modifier | 2 / 8 / 15 |
 |---|---|---|---|
-| Sword | Lore (Religion) | Mounted +B morale to attacks vs mark | By My Honor / Mounted Mastery / Knight’s Challenge |
+| Sword | Knowledge (World), Lore (Religion) | Mounted +B morale to attacks vs mark | By My Honor / Mounted Mastery / Knight’s Challenge |
 | Lion | Knowledge (World) | +B dodge AC against mark | Lion’s Call / For the King / Shield of the Liege |
 | Cockatrice | None | +B morale melee damage if sole threat, ignore own mount | Braggart / Steal Glory / Moment of Triumph |
-| Shroud | Lore (Religion) | +B morale attacks against marked undead, up to one minute | Spiritual Shield / Destroyer of the Undead / Stand Against Darkness |
+| Shroud | Knowledge (World), Lore (Religion) | +B morale attacks against marked undead, up to one minute | Spiritual Shield / Destroyer of the Undead / Stand Against Darkness |
 | Paw | Lore (Nature) | +B dodge AC for ridden dog threatening mark | Danger Ward / Canine Ferocity / Giant Slayer |
 | Flame | Knowledge (World), Lore (Nature) | Paid opener, then optional personal-kill chain | Foolhardy Rush / Daunting Success / Blaze of Glory |
 
+- **Class skills.** Owner decision of 25 December 2026: what the printed order asks of Knowledge (local) or Knowledge (nobility) is Knowledge (World) in Kingmaker. So the Sword and the Shroud have it beside Lore (Religion). The Lion (local, nobility), the Flame (local, Survival), the Paw (nature, Survival) and the Cockatrice (Appraise, Perform: not in Kingmaker) already follow the rule.
 - **Eligibility and range.** Use a stable race fact for Paw. Check rideability separately. Ranges are inclusive using the game's distance helper and actual unit footprints. Use the same native adjacent definition throughout. Party buffs include the source and allied companions where native ally targeting includes them. "Adjacent allies" in defensive abilities excludes self. Snapshot recipients at cast for timed calls and shares. Re-evaluate auras, mark, threat, type and mount conditions when used. No new team, reach or visibility model.
 - **Ownership.** Associate a grant with its source, recipient and originating fact or cast. Keep independent sources independent. Same named aura/penalty does not add to itself, including two Demanding Challenges. Resolve typed bonuses using the native descriptor rules. Revoke only what this source supplied. Remove stale effects on invalidation, respec, death, area exit, combat end or duration expiry as appropriate. Persistent selections and daily budgets survive reload. No inferred new grant on reattachment.
 - **Actions.** Native rules own swift, standard, free, opportunity and maneuver resolution. A reaction consuming an immediate action uses the existing Mounted Combat accounting for that reacting unit, including an off-turn swift debt or real-time cooldown. Share that budget with the existing defense. An attack of opportunity (AoO) uses the actual AoO allowance separately. No cost when an event is ineligible. No double spend, repeated save event, synthetic initiative, hidden extra movement or reentrant attack loop.
@@ -394,7 +395,7 @@ On the marked target apply +B morale to the rider’s attack rolls while riding.
 
 **Start** — Finalized `sword` reviewed source H, targeting its frozen draft branch at A.
 
-Grant +B dodge AC against the marked foe. Lion’s Call is a standard party buff. For the King is a distinct swift burst. Shield of the Liege grants +3 shield AC to adjacent allies. These are the CRPG forms. Never redirect an incoming attack or rerun an already resolved fear effect.
+Grant +B dodge AC against the marked foe. Lion’s Call is a standard party buff. For the King is a distinct swift burst. Shield of the Liege is the printed one (owner decision of 25 December 2026): +2 shield AC to adjacent allies, and an immediate action that redirects an attack to the Lion before it is rolled. The other two are the CRPG forms. Never rerun an already resolved fear effect.
 
 **Boundaries** — Reuse party targeting and eligibility checks from 03. Scope the better-of-two mechanic to new eligible saves. Verify native morale, competence and shield behavior, especially when the source is riding.
 
@@ -404,7 +405,7 @@ Grant +B dodge AC against the marked foe. Lion’s Call is a standard party buff
 
 - **C05B-2** — At L8 grant eligible allies within 30 ft +C competence to attacks and damage for one round, swift once per combat. Compare C = 0 and C = 4, overlapping Call and another Lion, Banner and other competence effects. Check the next turn and six-second boundary, combat reset and reload.
 
-- **C05B-3** — At L15 move the ally in and out of adjacency, include a mounted pair and a stronger equipped shield. Exactly one applicable shield benefit and no change of target, extra defense spend or self-grant. Check source collapse, death, area transfer and respec.
+- **C05B-3** — At L15 move the ally in and out of adjacency, include a mounted pair and a stronger equipped shield. Exactly one applicable shield benefit and no self-grant. With the toggle on, one weapon attack by an enemy in reach is made against the Lion for his immediate action, and no other is (owner decision of 25 December 2026). Check source collapse, death, area transfer and respec.
 
 **Regression neighbors** — Test-MountedShieldFocused.ps1 and Test-PairedActivationContracts.ps1. Confirm relevance against the current diff. Hand off the frozen draft for `cockatrice`.
 

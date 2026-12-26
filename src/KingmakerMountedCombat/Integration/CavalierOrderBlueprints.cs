@@ -70,10 +70,37 @@ namespace KingmakerMountedCombat.Integration
                 var content = module.Build(graph, byId, host);
                 graph.OrderContents.Add(module.Order, content);
                 var progression = graph.Orders[module.Order];
+                CavalierClassBlueprints.SetIcon(progression, OwnIcon(graph, host, module.Order) ?? content.Challenge.Icon);
                 progression.LevelEntries[0].Features.AddRange(content.At(CavalierProgressionTable.OrderSelectionLevel));
                 progression.LevelEntries = progression.LevelEntries.Concat(CavalierProgressionTable.OrderAbilityLevels.Select(level =>
                     new LevelEntry { Level = level, Features = content.At(level).ToList() })).ToArray();
             }
+        }
+
+        internal static string IconResource(CavalierOrder order) => "KingmakerMountedCombat.Assets.CavalierOrder" + order + ".png";
+
+        // The order's own picture, or null: a picture that is missing or cannot be read is reported, and the order then shows the icon its
+        // Challenge borrows. It never stops the class.
+        private static UnityEngine.Sprite OwnIcon(CavalierClassGraph graph, CavalierBlueprintHost host, CavalierOrder order)
+        {
+            if (host.OwnPicture == null) return null;
+            string problem;
+            try
+            {
+                var icon = host.OwnPicture(IconResource(order));
+                if (!ReferenceEquals(icon, null)) return icon;
+                problem = "nothing was read";
+            }
+            catch (Exception exception) { problem = exception.GetType().Name + ": " + exception.Message; }
+            graph.Warnings.Add("the Order of the " + order + " shows the icon of its Challenge, not its own picture (" + problem + ")");
+            return null;
+        }
+
+        // The orders without a module, or null: the class is never offered in ordinary play with one of them.
+        internal static string Unfinished()
+        {
+            var missing = CavalierProgressionTable.Orders.Except(Modules.Select(module => module.Order)).ToArray();
+            return missing.Length == 0 ? null : "no abilities yet for Order of the " + string.Join(", ", missing);
         }
 
         internal static void Validate(CavalierClassGraph graph, List<string> problems)

@@ -1,10 +1,14 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
@@ -42,6 +46,7 @@ namespace KingmakerMountedCombat.Integration
     {
         internal const string CleanupSaveName = "KMC_CLEANUP";
         private const double SaveTimeoutSeconds = 120;
+        private const int ShownReferences = 8;
         private readonly GameMountedRelationshipService relationship;
         private readonly MountedPersistenceService persistence;
         private readonly MountedCombatController combat;
@@ -59,7 +64,17 @@ namespace KingmakerMountedCombat.Integration
         private int failedSavesAtRequest;
         private DateTime saveRequestedAtUtc;
 
-        internal RemovalPreparationState State { get; private set; }
+        private RemovalPreparationState state;
+        // A failure is a verdict. A timed-out archive can still be writing.
+        internal RemovalPreparationState State
+        {
+            get => state;
+            private set
+            {
+                state = value;
+                if (value != RemovalPreparationState.Saving && !CleanupPending) RestoreMemory();
+            }
+        }
         internal string Status { get; private set; } = "Not prepared. Prepare before disabling or removing KMC to write a clean save.";
         internal string CleanupSavePath { get; private set; }
         internal string CleanupSaveLeaf { get; private set; }
@@ -111,7 +126,8 @@ namespace KingmakerMountedCombat.Integration
             .Concat(CavalierBlueprintIds.Active.Select(identity => identity.Guid)).ToArray();
 
         // F2: while the cleanup save is being written, KMC writes no control rows: the archive must name no binding.
-        internal bool CleanupSaveInFlight => State == RemovalPreparationState.Saving && pendingSave != null &&
+        internal bool CleanupPending => pendingSave != null;
+        internal bool CleanupSaveInFlight => CleanupPending &&
             ReferenceEquals(persistence.ActiveSaveRequested, pendingSave);
 
         // Inspection only: nothing is dismounted, saved or mutated here. The
@@ -132,7 +148,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     facts.PartyInCombat = game.Player.IsInCombat;
                     facts.AnyPartyMemberInCombat = game.Player.Party.Any(u => u != null && u.IsInCombat);
-                    facts.ActiveMountedCommand = CombatOwners.Any(c => c.HasActiveCommand || c.HasChargeOwnership);
+                    facts.ActiveMountedCommand = CombatOwners.Any(c => c.HasActiveCommand || c.HasChargeOwnership || c.ChargeMountStrike != null);
                     facts.StockAttackIntent = CombatOwners.Any(c => c.HasStockAttackIntent);
                     facts.PairedActivation = CombatOwners.Any(c => !string.IsNullOrEmpty(c.PairedActivationIdentity));
                     facts.CombatRestorationPending = persistence.CombatRestorationPending;
@@ -146,6 +162,7 @@ namespace KingmakerMountedCombat.Integration
                     facts.ResetToMainMenuPending = persistence.ResetToMainMenuPending;
                     facts.DefaultMode = game.CurrentMode == Kingmaker.GameModes.GameModeType.Default;
                     facts.SaveAllowed = game.SaveManager.IsSaveAllowed();
+                    facts.OnlyOneSave = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.OnlyOneSave.CurrentValue;
                 }
             }
             catch (Exception exception)
@@ -172,11 +189,17 @@ namespace KingmakerMountedCombat.Integration
             assessment.World = facts;
             assessment.Reasons.AddRange(RemovalReadinessPolicy.WorldReasons(facts));
             if (assessment.PermanentReferences.Count != 0)
-                assessment.Reasons.Add("This campaign still references a KMC companion (" +
-                    string.Join("; ", assessment.PermanentReferences) + "). A save with it cannot be opened without KMC: " +
-                    "remove or respec that companion first, or keep KMC installed for this campaign.");
+                assessment.Reasons.Add(ReferenceReason(assessment.PermanentReferences));
             LastAssessment = assessment;
             return assessment;
+        }
+
+        // One high-level cavalier alone has dozens of references: the box shows the first of each creature, the log all.
+        internal static string ReferenceReason(List<string> references)
+        {
+            var shown = references.GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First()).Take(ShownReferences).ToArray();
+            return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
+                "). A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.";
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -184,17 +207,12 @@ namespace KingmakerMountedCombat.Integration
         internal static List<string> FindPermanentReferences(Game game, HorseCompanionBlueprintService horseCompanion)
         {
             var references = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var units = new List<UnitEntityData>();
             // No catch here: an enumeration failure surfaces to Assess, which
             // records it as a failed inspection rather than a clean world.
-            units.AddRange(game.State.Units.Where(u => u != null));
-            units.AddRange(game.Player.AllCharacters.Where(u => u != null));
             var feature = horseCompanion.HorseFeature;
             var upgrade = horseCompanion.HorseUpgrade;
-            foreach (var unit in units)
+            foreach (var unit in LoadedUnits(game))
             {
-                if (!seen.Add(unit.UniqueId)) continue;
                 var guid = unit.Blueprint?.AssetGuid;
                 if (string.Equals(guid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal))
                     references.Add("unit " + unit.CharacterName + " [" + unit.UniqueId + "] is the KMC Horse");
@@ -226,11 +244,80 @@ namespace KingmakerMountedCombat.Integration
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] has the KMC Mounted Shield feat");
                 // Cavalier Sprint 01: class levels and every active Cavalier fact, on any unit the scan reaches (the loaded party
                 // and benched companions alike), so the live assessment refuses before any cleanup or save.
-                foreach (var cavalierReference in CavalierReferences(descriptor))
+                foreach (var cavalierReference in CavalierReferences(descriptor).Concat(StaleSlots(descriptor)))
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] " + cavalierReference);
             }
             return references;
         }
+
+        // The loaded world and the cross-scene characters (benched ones too), each once.
+        private static IEnumerable<UnitEntityData> LoadedUnits(Game game)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            return game.State.Units.Concat(game.Player.AllCharacters).Where(unit => unit != null && seen.Add(unit.UniqueId)).ToArray();
+        }
+
+        internal static readonly FieldInfo[] AutoPlaced = new[] { "m_AlreadyAutomaniclyAdded", "m_ActivatableAbilityAlreadyAutomaniclyAdded" }
+            .Select(name => typeof(UnitUISettings).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)).Where(field => field != null).ToArray();
+
+        private sealed class Memory { internal UnitUISettings Bar; internal FieldInfo Field; internal IList Own, Written; }
+        private readonly List<Memory> memories = new List<Memory>();
+
+        // The native action bar saves the name of every ability it ever placed by itself, and keeps it through a respec or after a lent
+        // toggle is gone. While the cleanup save is written each bar holds a copy without what its unit no longer has; its own list is not
+        // touched and comes back with RestoreMemory.
+        internal void WriteWithoutLostAbilities(UnitDescriptor descriptor)
+        {
+            if (descriptor?.UISettings == null) return;
+            foreach (var field in AutoPlaced)
+            {
+                if (!(field.GetValue(descriptor.UISettings) is IList own) || !own.OfType<BlueprintUnitFact>().Any(ability => IsLost(descriptor, ability))) continue;
+                var written = (IList)Activator.CreateInstance(own.GetType());
+                foreach (var ability in own) if (!IsLost(descriptor, ability as BlueprintUnitFact)) written.Add(ability);
+                memories.Add(new Memory { Bar = descriptor.UISettings, Field = field, Own = own, Written = written });
+                field.SetValue(descriptor.UISettings, written);
+            }
+        }
+
+        // What a bar placed while the save was written is kept too.
+        internal void RestoreMemory()
+        {
+            foreach (var memory in memories)
+            {
+                if (!ReferenceEquals(memory.Field.GetValue(memory.Bar), memory.Written)) continue;
+                foreach (var ability in memory.Written) if (!memory.Own.Contains(ability)) memory.Own.Add(ability);
+                memory.Field.SetValue(memory.Bar, memory.Own);
+            }
+            memories.Clear();
+        }
+
+        // Of this mod and gone from the unit. The Mount controls are not among them: their rows are kept out of the cleanup save already.
+        private static bool IsLost(UnitDescriptor descriptor, BlueprintUnitFact ability) =>
+            ability != null && Lendable.Value.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null;
+        private static readonly Lazy<HashSet<string>> Registered = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids, StringComparer.Ordinal));
+        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && Registered.Value.Contains(blueprint.AssetGuid ?? "");
+
+        private static readonly Lazy<HashSet<string>> Lendable = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids.Except(new[]
+        {
+            NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid, NativeMountedControlService.RiderPrimaryAbilityGuid,
+            NativeMountedControlService.MountPrimaryAbilityGuid, NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
+        }), StringComparer.Ordinal));
+
+        // Of this mod, the mounted controls left out: those come and go with the pair by their own policy.
+        internal static bool IsCharacterContent(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && Lendable.Value.Contains(blueprint.AssetGuid ?? "");
+
+        // A slot keeps an ability that is gone until its character is next selected, and the save would name it.
+        private static IEnumerable<string> StaleSlots(UnitDescriptor descriptor)
+        {
+            var slots = descriptor?.UISettings?.Slots ?? new MechanicActionBarSlot[0];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                var ability = (slots[index] as MechanicActionBarSlotAbility)?.Ability?.Blueprint ?? (BlueprintUnitFact)(slots[index] as MechanicActionBarSlotActivableAbility)?.ActivatableAbility?.Blueprint;
+                if (IsLost(descriptor, ability)) yield return "still shows \"" + Title(ability) + "\", which is gone, on action bar slot " + (index + 1) + " (select the character once to clear it)";
+            }
+        }
+
+        internal static Func<BlueprintUnitFact, string> Title = ability => ability.Name;
 
         internal static IEnumerable<string> CavalierReferences(UnitDescriptor descriptor)
         {
@@ -248,6 +335,17 @@ namespace KingmakerMountedCombat.Integration
                 var source = fact?.Source?.AssetGuid;
                 if (source != null && active.TryGetValue(source, out var sourceKey)) yield return "has a fact granted by the KMC Cavalier " + sourceKey;
             }
+            // What a Cavalier leaves on anyone, himself included: a mark, share, ward or banner effect, a lent toggle, a native condition one of
+            // his abilities caused, and his pools.
+            foreach (var fact in new FactCollection[] { descriptor.Buffs, descriptor.Abilities, descriptor.ActivatableAbilities }.Where(facts => facts != null).SelectMany(facts => facts.Enumerable))
+            {
+                if (active.TryGetValue(fact?.Blueprint?.AssetGuid ?? "", out var key)) { yield return "carries the KMC Cavalier effect or ability " + key; continue; }
+                for (var context = fact?.MaybeContext; context != null; context = context.ParentContext)
+                    if (active.TryGetValue(context.AssociatedBlueprint?.AssetGuid ?? "", out var cause)) { yield return "carries an effect caused by the KMC Cavalier " + cause; break; }
+            }
+            if (descriptor.Resources == null) yield break;
+            foreach (var pool in descriptor.Resources)
+                if (active.TryGetValue(pool?.AssetGuid ?? "", out var key)) yield return "has the KMC Cavalier pool " + key;
         }
 
         // The user's button. Refuses with the assessment's reasons; otherwise
@@ -255,9 +353,9 @@ namespace KingmakerMountedCombat.Integration
         // native save. The result is reported only from the written archive.
         internal bool Begin()
         {
-            if (State == RemovalPreparationState.Saving)
+            if (CleanupPending || State == RemovalPreparationState.Saving)
             {
-                Status = "A cleanup save is already being written.";
+                if (State == RemovalPreparationState.Saving) Status = "A cleanup save is already being written.";
                 return false;
             }
             var assessment = Assess();
@@ -266,7 +364,8 @@ namespace KingmakerMountedCombat.Integration
                 RefusalCount++;
                 State = RemovalPreparationState.Refused;
                 Status = "Not prepared: " + assessment.Summary;
-                logger.Warning("Prepare-to-disable refused: " + assessment.Summary);
+                logger.Warning("Prepare-to-disable refused: " + assessment.Summary +
+                    (assessment.PermanentReferences.Count > 1 ? " All references: " + string.Join("; ", assessment.PermanentReferences) : ""));
                 return false;
             }
             if (assessment.Mounted && !cleanup())
@@ -310,15 +409,46 @@ namespace KingmakerMountedCombat.Integration
             CleanupScannedMembers = 0; CleanupScannedBytes = 0; CleanupReferenceHits = new string[0]; CleanupBinding = null;
             State = RemovalPreparationState.Saving;
             Status = "Writing the cleanup save " + CleanupSaveName + "...";
-            game.SaveGame(descriptor, () => saveCallback = true);
+            try
+            {
+                foreach (var unit in LoadedUnits(game)) WriteWithoutLostAbilities(unit.Descriptor);
+                game.SaveGame(descriptor, () => OnSaved(descriptor));
+            }
+            catch (Exception exception)
+            {
+                logger.Exception("Prepare-to-disable cleanup save", exception);
+                Fail("the cleanup save could not be started (" + exception.GetType().Name + ").");
+                return false;
+            }
             return true;
+        }
+
+        private void OnSaved(SaveInfo requested)
+        {
+            if (State == RemovalPreparationState.Saving && ReferenceEquals(requested, pendingSave)) saveCallback = true;
+        }
+
+        // A deferred request can still start. Once a scope exists, persistence
+        // retains that scope until the worker and its release have settled.
+        private bool SaveBusy => persistence.HasActiveSaveScope || persistence.SaveDraining ||
+            persistence.HasSaveAdmissionFence || persistence.SaveSuspended ||
+            NativeDeferredSave.Waiting(LoadingProcess.Instance) || LoadingProcess.Instance?.IsLoadingInProcess == true ||
+            Game.Instance?.SaveManager?.CommitInProgress == true;
+
+        private void FinishFailedSave()
+        {
+            if (!CleanupPending || SaveBusy) return;
+            RestoreMemory();
+            pendingSave = null;
         }
 
         // Polled every frame by the composition root. Only the archive on disk
         // decides readiness, and only the archive this operation requested.
         internal void Update()
         {
-            if (State != RemovalPreparationState.Saving || pendingSave == null) return;
+            if (!CleanupPending) return;
+            if (State == RemovalPreparationState.Failed) { FinishFailedSave(); return; }
+            if (State != RemovalPreparationState.Saving) return;
             if (persistence.FailedSaveCount != failedSavesAtRequest)
             {
                 Fail("the cleanup save failed; " + persistence.Feedback);
@@ -330,7 +460,18 @@ namespace KingmakerMountedCombat.Integration
                     Fail("the cleanup save did not complete within " + SaveTimeoutSeconds + " seconds.");
                 return;
             }
-            if (persistence.SaveSuspended || persistence.HasActiveSaveScope) return;
+            if (SaveBusy || !VerifyWrittenSave()) return;
+            CleanupSaveCount++;
+            pendingSave = null;
+            State = RemovalPreparationState.Ready;
+            Status = "Prepared: cleanup save " + CleanupSaveLeaf + " (campaign " + CleanupCampaignId + ") is the archive this operation wrote; " +
+                "it records no mounted pair, no combat participation and no KMC control binding, and none of its " + CleanupScannedMembers +
+                " members names a KMC blueprint. KMC can now be disabled or removed; load that save afterwards.";
+            logger.Info(Status);
+        }
+
+        private bool VerifyWrittenSave()
+        {
             var game = Game.Instance;
             RemovalWrittenArchiveFacts written;
             SaveInfo writtenSave;
@@ -363,7 +504,7 @@ namespace KingmakerMountedCombat.Integration
                     // completed yet: the worker may still be settling. Bounded.
                     if ((DateTime.UtcNow - saveRequestedAtUtc).TotalSeconds > SaveTimeoutSeconds)
                         Unconfirmed("the cleanup save reported completion but no KMC-wrapped save operation completed since the request (" + PendingDiagnostics + ")");
-                    return;
+                    return false;
                 }
                 written = new RemovalWrittenArchiveFacts
                 {
@@ -378,12 +519,12 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not read the written descriptor", exception);
                 Unconfirmed("the written save descriptor could not be read (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             // The operation has completed, so every binding fact is final: a
             // mismatch now is unconfirmed, never something to wait out.
             var binding = RemovalReadinessPolicy.BindingReason(written, CleanupSaveName, pendingGameId);
-            if (binding != null) { Unconfirmed(binding); return; }
+            if (binding != null) { Unconfirmed(binding); return false; }
             MountedSaveReadResult read = null;
             MountedArchiveReadResult archive = null;
             try
@@ -395,7 +536,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not read the cleanup archive", exception);
                 Unconfirmed("the cleanup archive could not be read back (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             var member = archive != null ? new RemovalMemberFacts {
                 Kind = archive.Kind.ToString(), Mounted = archive.Data?.Pairs?.Length > 0 || archive.Data?.Participations?.Length > 0,
@@ -411,7 +552,7 @@ namespace KingmakerMountedCombat.Integration
                 CampaignId = read.Data?.CampaignId
             };
             var memberReasons = RemovalReadinessPolicy.MemberReasons(member, pendingGameId);
-            if (memberReasons.Count != 0) { Fail(string.Join("; ", memberReasons) + "."); return; }
+            if (memberReasons.Count != 0) { Fail(string.Join("; ", memberReasons) + "."); return false; }
             List<string> hits;
             int scanned; long bytes;
             try { hits = NativeMountedSaveStorage.FindReferences(writtenSave.Saver, RegisteredBlueprintGuids, out scanned, out bytes); }
@@ -419,15 +560,15 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not scan the cleanup archive", exception);
                 Unconfirmed("the cleanup archive could not be scanned for KMC references (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             CleanupScannedMembers = scanned; CleanupScannedBytes = bytes; CleanupReferenceHits = hits.ToArray();
-            if (scanned == 0) { Unconfirmed("the cleanup archive exposed no member to scan"); return; }
+            if (scanned == 0) { Unconfirmed("the cleanup archive exposed no member to scan"); return false; }
             if (hits.Count != 0)
             {
                 Fail("the cleanup archive still carries KMC blueprint references (" + string.Join("; ", hits) +
                     "); a save with them cannot be opened without KMC, so this campaign must keep KMC installed.");
-                return;
+                return false;
             }
             string hash;
             try { hash = HashFile(written.Path); }
@@ -435,27 +576,21 @@ namespace KingmakerMountedCombat.Integration
             {
                 logger.Exception("Prepare-to-disable could not hash the cleanup archive", exception);
                 Unconfirmed("the cleanup archive could not be hashed (" + exception.GetType().Name + ")");
-                return;
+                return false;
             }
             CleanupSavePath = written.Path;
             CleanupSaveLeaf = writtenSave.FileName;
             CleanupSaveSha256 = hash;
             CleanupCampaignId = written.GameId;
             CleanupBinding = "bound";
-            CleanupSaveCount++;
-            pendingSave = null;
-            State = RemovalPreparationState.Ready;
-            Status = "Prepared: cleanup save " + CleanupSaveLeaf + " (campaign " + CleanupCampaignId + ") is the archive this operation wrote; " +
-                "it records no mounted pair, no combat participation and no KMC control binding, and none of its " + scanned +
-                " members names a KMC blueprint. KMC can now be disabled or removed; load that save afterwards.";
-            logger.Info(Status);
+            return true;
         }
 
         private void Fail(string reason)
         {
-            pendingSave = null;
             State = RemovalPreparationState.Failed;
             Status = "Not prepared: " + reason;
+            FinishFailedSave();
             logger.Error(Status);
         }
 

@@ -1,0 +1,1036 @@
+{
+  "schema": "kmc-cavalier-verdict-2",
+  "purpose": "qualification",
+  "recommendation": "HOLD",
+  "candidate": {
+    "state": "not frozen",
+    "reviewedCommit": null,
+    "commit": null,
+    "tree": null,
+    "dllSha256": null,
+    "dllMvid": null,
+    "packageManifest": null,
+    "packageManifestSha256": null,
+    "packageSha256": null,
+    "observer": null
+  },
+  "regression": {
+    "log": null,
+    "logSha256": null
+  },
+  "cases": [
+    {
+      "selection": "cavalier-banner-aura",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav03-banner-aura-01). Declare new run IDs. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-isolated-paladin",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cavalier-paladin-closeout-live-2). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-own-cold",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Use the exact passed OWN save on the same package. Qualify real-time and turn-based loads separately."
+    },
+    {
+      "selection": "cavalier-public-base",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-public-cold",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It needs the Manual of a passed cavalier-public-create. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-public-create",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-public-pre",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-removal",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It needs the Manual of a passed cavalier-public-create. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-removal-absent",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It needs the cleanup save of a passed cavalier-removal. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-base",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-base-01). The launcher knows only run IDs of Sprint 02 for it: declare new ones first. Its reader expects totals without the Sword's bonus: replay it offline before. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-horse",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-horse-01). The launcher knows only run IDs of Sprint 02 for it: declare new ones first. Its reader expects totals without the Sword's bonus: replay it offline before. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-low",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-low-01). The launcher knows only run IDs of Sprint 02 for it: declare new ones first. Its reader expects totals without the Sword's bonus: replay it offline before. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-pounce",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-pounce-01). The launcher knows only run IDs of Sprint 02 for it: declare new ones first. Its reader expects totals without the Sword's bonus: replay it offline before. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-ranger",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-ranger-07). The launcher knows only run IDs of Sprint 02 for it: declare new ones first. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-rider",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-rider-02). The launcher knows only run IDs of Sprint 02 for it: declare new ones first. Its reader expects totals without the Sword's bonus: replay it offline before. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-strike-stop",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav02-strike-stop-01). The launcher knows only run IDs of Sprint 02 for it: declare new ones first. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-tactician-life",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav03-tactician-life-02). Declare new run IDs. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "cavalier-tactician-share",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "It passed on an older build (cav03-tactician-share-04), in a form its present reader no longer accepts. Declare new run IDs. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "manual/M1",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "technical",
+        "reason": "No guarded tool of this repository lets a person play the candidate with every save in a root of its own."
+      },
+      "next": "Require save-root isolation before the first native save enumeration. The disposable rehearsal alone cannot admit owner play. See SPRINT-08C-OWNER-REHEARSAL.md."
+    },
+    {
+      "selection": "manual/M2",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "technical",
+        "reason": "No guarded tool of this repository lets a person play the candidate with every save in a root of its own."
+      },
+      "next": "Require save-root isolation before the first native save enumeration. The disposable rehearsal alone cannot admit owner play. See SPRINT-08C-OWNER-REHEARSAL.md."
+    },
+    {
+      "selection": "manual/M3",
+      "status": "BLOCKED",
+      "attempts": [],
+      "blocked": {
+        "cause": "technical",
+        "reason": "No guarded tool of this repository lets a person play the candidate with every save in a root of its own."
+      },
+      "next": "Require save-root isolation before the first native save enumeration. The disposable rehearsal alone cannot admit owner play. See SPRINT-08C-OWNER-REHEARSAL.md."
+    },
+    {
+      "selection": "plan/charge-tb",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
+    },
+    {
+      "selection": "plan/cockatrice-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is accepted (plans05 r05). The Cockatrice was corrected after its passes, so it runs again. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/cockatrice-l8",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is accepted (plans05 r05). The Cockatrice was corrected after its passes, so it runs again. On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/flame-blaze",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Keep original round 7 evidence as history. Use the final slope and charge observers on the frozen candidate after a matching WhatIf."
+    },
+    {
+      "selection": "plan/flame-kills",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Keep original round 7 evidence as history. Use the final slope and charge observers on the frozen candidate after a matching WhatIf."
+    },
+    {
+      "selection": "plan/flame-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Keep original round 7 evidence as history. Use the final slope and charge observers on the frozen candidate after a matching WhatIf."
+    },
+    {
+      "selection": "plan/flame-l5",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Keep original round 7 evidence as history. Use the final slope and charge observers on the frozen candidate after a matching WhatIf."
+    },
+    {
+      "selection": "plan/flame-pair",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
+    },
+    {
+      "selection": "plan/flame-turns",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Keep original round 7 evidence as history. Use the final slope and charge observers on the frozen candidate after a matching WhatIf."
+    },
+    {
+      "selection": "plan/gendarme-l20",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/glory-pair",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
+    },
+    {
+      "selection": "plan/lion-call",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/lion-share",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
+    },
+    {
+      "selection": "plan/lion-shield",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/marks-l12",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
+    },
+    {
+      "selection": "plan/mighty-l11",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/orders-gendarme",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
+    },
+    {
+      "selection": "plan/lion-keep",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Save the retrained Lion and its replacement Horse on the reviewed candidate."
+    },
+    {
+      "selection": "lion/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Load that writer in a fresh process, observe restoration and exercise dismount, remount, movement and dismount."
+    },
+    {
+      "selection": "cavalier-mammoth-save",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Save a non-Cavalier comparison party and kept Mammoth with the mod-present roster."
+    },
+    {
+      "selection": "cavalier-mammoth-cold",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Load its own Manual and verify exact grants, source, recipient and inactive toggle under the matching roster."
+    },
+    {
+      "selection": "plan/mark-save",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Write a legal combat Manual with both paid sources and the level 20 riding pair."
+    },
+    {
+      "selection": "mark/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Cold-load that Manual with the same package and inventory, then verify both effects, refusals and expiries."
+    },
+    {
+      "selection": "plan/peace-mark",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Pay two Challenges before any fight and write a legal Manual at peace with both marks."
+    },
+    {
+      "selection": "peace/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Cold-load that Manual with the same package and inventory, then let the game start the fight and verify both marks, uses and expiries."
+    },
+    {
+      "selection": "plan/own-save",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Qualify the save producer first. Its successful output is required for both cold modes."
+    },
+    {
+      "selection": "plan/paw-base",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plans were accepted in round 5. Repeat on the frozen candidate with its reviewed attack clock and matching WhatIf."
+    },
+    {
+      "selection": "plan/paw-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plans were accepted in round 5. Repeat on the frozen candidate with its reviewed attack clock and matching WhatIf."
+    },
+    {
+      "selection": "plan/paw-reaction",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Breadth round 4 accepted the seven scenarios. Check the frozen candidate manifest and the matching WhatIf before launch."
+    },
+    {
+      "selection": "plan/paw-turns",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plans were accepted in round 5. Repeat on the frozen candidate with its reviewed attack clock and matching WhatIf."
+    },
+    {
+      "selection": "plan/shroud-l15",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plans were accepted in round 5. Repeat on the frozen candidate with its reviewed attack clock and matching WhatIf."
+    },
+    {
+      "selection": "plan/supreme-l20",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/sword-l20",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "The plan is accepted (plans05 r05). On the frozen candidate: a declared run ID, the package-matched WhatIf, then one launch."
+    },
+    {
+      "selection": "plan/capstone-defense",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded capstone-defense plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/capstone-gpackets",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded capstone-gpackets plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/lion-edge",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded lion-edge plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/cockatrice-immune",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded cockatrice-immune plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/flame-barrier",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded flame-barrier plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/bond-after",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded bond-after plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/partner-cover",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded partner-cover plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "plan/cotw-charge",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Run the guarded cotw-charge plan and verify its named observations on this candidate."
+    },
+    {
+      "selection": "transfer/reload",
+      "status": "NOT RUN",
+      "attempts": [],
+      "blocked": null,
+      "next": "Take the mounted pair of its own passing mod-present OWN save through one area change, with no save written."
+    }
+  ],
+  "uncovered": [
+    {
+      "point": "Q11.recover",
+      "cause": "technical",
+      "reason": "Nothing ends a Cavalier session by force under the guards. Cancelling an observer interrupts no session.",
+      "next": "Review a guarded way to end a disposable session by force, then cold-start from its save."
+    }
+  ],
+  "earlier": [
+    {
+      "runId": "cav04-plan-mighty-l11-01",
+      "entry": "cavalier-sprint04-20261218:20261219T012031320Z:20492:4f634d55",
+      "selection": "plan/mighty-l11",
+      "result": "FAIL",
+      "commit": "eaef83a57229abced530891c2eee774786dfab15",
+      "dllSha256": "25ff77cc8ed99d28064b669cb10164e3268db7f62fe00b4aa048e45791d0d08b",
+      "gameResultSha256": "77a746e88dc160013830d88a417283d326bd5e90bb004bee752efb3b96940d55",
+      "note": "The lab's trace reused an object number; the product was not at fault (SPRINT-04-NATIVE.md)."
+    },
+    {
+      "runId": "cav04-plan-supreme-l20-01",
+      "entry": "cavalier-sprint04-20261218:20261219T012704339Z:38324:a5bd69e0",
+      "selection": "plan/supreme-l20",
+      "result": "FAIL",
+      "commit": "eaef83a57229abced530891c2eee774786dfab15",
+      "dllSha256": "25ff77cc8ed99d28064b669cb10164e3268db7f62fe00b4aa048e45791d0d08b",
+      "gameResultSha256": "3220c91e25870043d3ae662506de45efcfd54d249fc357114c3256aa517cecdf",
+      "note": "Same cause as cav04-plan-mighty-l11-01."
+    },
+    {
+      "runId": "cav04-plan-gendarme-l20-01",
+      "entry": "cavalier-sprint04-20261218:20261219T015950304Z:62644:5553202d",
+      "selection": "plan/gendarme-l20",
+      "result": "PASS",
+      "commit": "b6febe99821c49188c86e33c4e39487bd2088577",
+      "dllSha256": "1ba404638f3510d496cf1c992c98cdf8997af2f3d997d360b69b61ae34d821eb",
+      "gameResultSha256": "cbb21b3933025f93d64d6d8d525e07c1d554f7ea63e21023e75e70f6bb62707a",
+      "note": "Sprint 04 milestone build, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-mighty-l11-02",
+      "entry": "cavalier-sprint04-20261218:20261219T020549964Z:3196:cdf253c4",
+      "selection": "plan/mighty-l11",
+      "result": "PASS",
+      "commit": "b6febe99821c49188c86e33c4e39487bd2088577",
+      "dllSha256": "1ba404638f3510d496cf1c992c98cdf8997af2f3d997d360b69b61ae34d821eb",
+      "gameResultSha256": "23eb8535840f1aeb13299bce55c4374eee748b3195650d197f0a0880f4d49adf",
+      "note": "Sprint 04 milestone build, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-supreme-l20-02",
+      "entry": "cavalier-sprint04-20261218:20261219T021202027Z:46912:def69b96",
+      "selection": "plan/supreme-l20",
+      "result": "PASS",
+      "commit": "b6febe99821c49188c86e33c4e39487bd2088577",
+      "dllSha256": "1ba404638f3510d496cf1c992c98cdf8997af2f3d997d360b69b61ae34d821eb",
+      "gameResultSha256": "cda2756998e04d1ed86a3e7e9e5ebd33828cae211759dee1e6c2a46b872f10bd",
+      "note": "Sprint 04 milestone build, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-mighty-l11-03",
+      "entry": "cavalier-sprint04-20261218:20261219T060038351Z:45628:9aa6e21b",
+      "selection": "plan/mighty-l11",
+      "result": "PASS",
+      "commit": "eec0e7ef9de7e407744134701c72d6948e785ba8",
+      "dllSha256": "bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6",
+      "gameResultSha256": "c0da4c1b8fa742f4158e2d79c33c7129caf7185177ac00da2e2126f545d6b3e7",
+      "note": "Sprint 04 as reviewed for its merge, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-supreme-l20-03",
+      "entry": "cavalier-sprint04-20261218:20261219T060813709Z:46956:64799a7e",
+      "selection": "plan/supreme-l20",
+      "result": "PASS",
+      "commit": "eec0e7ef9de7e407744134701c72d6948e785ba8",
+      "dllSha256": "bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6",
+      "gameResultSha256": "2787d87ae258645d7dc3fd600835124760c50bc520de47058fac2f634543aca7",
+      "note": "Sprint 04 as reviewed for its merge, older than the orders."
+    },
+    {
+      "runId": "cav04-plan-gendarme-l20-02",
+      "entry": "cavalier-sprint04-20261218:20261219T061558214Z:10788:600b5382",
+      "selection": "plan/gendarme-l20",
+      "result": "PASS",
+      "commit": "eec0e7ef9de7e407744134701c72d6948e785ba8",
+      "dllSha256": "bdab1a58eea1fc585a35284a50aa207a58adb16e1af3ee383cc6c0d4678d5ea6",
+      "gameResultSha256": "d591d60570604049c621884b4740da1d408f134567f51afaffb499246ae90b1f",
+      "note": "Sprint 04 as reviewed for its merge, older than the orders."
+    },
+    {
+      "runId": "cav05-plan-sword-l20-01",
+      "entry": "cavalier-sprint05-20261219:20261219T062314162Z:42888:9476382a",
+      "selection": "plan/sword-l20",
+      "result": "PASS",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "5b8048a7cf08c40270048bb00b7e467b94f9cea45e8ba06a1fadeae6c5f36699",
+      "note": "Sprint 05 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-lion-call-01",
+      "entry": "cavalier-sprint05-20261219:20261219T062929186Z:63180:d72a3916",
+      "selection": "plan/lion-call",
+      "result": "PASS",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "780756fbb7ce30f1eb2c504fdf6835cc2f609446de470a1614e0e552fbb70a36",
+      "note": "Sprint 05 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-lion-shield-01",
+      "entry": "cavalier-sprint05-20261219:20261219T063612503Z:12680:a112bf0c",
+      "selection": "plan/lion-shield",
+      "result": "PASS",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "6a7da3432d565544c6db9f979b4875355ed12dd3aaab5b1bc8cf02ca1cd9f95f",
+      "note": "Sprint 05 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l8-01",
+      "entry": "cavalier-sprint05-20261219:20261219T064258631Z:45452:82fb3c9a",
+      "selection": "plan/cockatrice-l8",
+      "result": "FAIL",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "4165dca49413b3a5c09f4786826b1bc3be6ec18da79f5ac38b09d91333103db6",
+      "note": "The plan's reader did not expect the game's own marker ShakenSystemCondition. The corrected reader (605b533b) accepts the same record; the attempt stays a failure. Restored exactly."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l15-01",
+      "entry": "cavalier-sprint05-20261219:20261219T065217324Z:31256:0121043a",
+      "selection": "plan/cockatrice-l15",
+      "result": "FAIL",
+      "commit": "e233e3151e0bd635d12629f45314fed9d7602eae",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "c4539e083a86ef3363e6ce7b9c6229c29edcc614cb623a8cf7caefd2d9882eb5",
+      "note": "The plan's placement, not the product: on foot in heavy armor he stood 7.2 m from the foe, and the walk took 3.066 s. Above 3 s native turn-based combat counts two move actions and ends the attack order as a success without a blow. Restored exactly."
+    },
+    {
+      "runId": "cav06-plan-shroud-l15-01",
+      "entry": "cavalier-sprint06-20261219:20261219T070018817Z:3092:3cbc4b44",
+      "selection": "plan/shroud-l15",
+      "result": "FAIL",
+      "commit": "0901af26ece6498f26c8dad82eb826ebd095ecd5",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "abe1823f16e61680c05d71af603e377d08026c05410e9294d50096e31270e4fa",
+      "note": "The plan's placement, at its step \"spend\": the foe had stepped 0.28 m to reach its target and so left the rider's reach. Restored exactly."
+    },
+    {
+      "runId": "cav06-plan-paw-turns-01",
+      "entry": "cavalier-sprint06-20261219:20261219T070916920Z:33024:41d49f61",
+      "selection": "plan/paw-turns",
+      "result": "PASS",
+      "commit": "0901af26ece6498f26c8dad82eb826ebd095ecd5",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "a9bfe7e83c0d8574695c65a6e60a46124c6de34a5b6826ab06dc2121b3a3b1e6",
+      "note": "Sprint 06 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l8-02",
+      "entry": "cavalier-sprint05-20261219:20261219T073318546Z:55836:6e890c4e",
+      "selection": "plan/cockatrice-l8",
+      "result": "PASS",
+      "commit": "605b533bd336b4f48fc6cd7995614d0d39ab5a06",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "60813e4e8718305aec94c25de2d8cce99e8547ab6840f31640c1bc2701a9840e",
+      "note": "Sprint 05 with the corrected plan and reader, the same DLL as the first attempts."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l15-02",
+      "entry": "cavalier-sprint05-20261219:20261219T074016724Z:5220:6b074225",
+      "selection": "plan/cockatrice-l15",
+      "result": "PASS",
+      "commit": "605b533bd336b4f48fc6cd7995614d0d39ab5a06",
+      "dllSha256": "4a87f7e30c5045f210a8204883951f99de211f7d6d468aed883549ea9202e65c",
+      "gameResultSha256": "512a8aa16b401ee890570035a0af1e20fce4d1bc1ce2382f29dd0a1ee35032bc",
+      "note": "Sprint 05 with the corrected plan and reader, the same DLL as the first attempts."
+    },
+    {
+      "runId": "cav06-plan-paw-l15-01",
+      "entry": "cavalier-sprint06-20261219:20261219T095703885Z:30048:bf4a0632",
+      "selection": "plan/paw-l15",
+      "result": "FAIL",
+      "commit": "0d242bacc882879d95526e2e94214a0135d6cc09",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "a3ae8d3b1491d977fe6909b1d090498b28524619ffcc1c20006cb3a4c357c2cd",
+      "note": "The plan's reader, not the product: the game completed the run. Proper Flanking 2 replaces the base of a trip inside a bite by the bite's own attack bonus, and the reader expected the native sum. The corrected reader is 4b9fb911; the attempt stays a failure. Restored exactly."
+    },
+    {
+      "runId": "cav06-plan-shroud-l15-02",
+      "entry": "cavalier-sprint06-20261219:20261219T100355947Z:30528:660cfb2e",
+      "selection": "plan/shroud-l15",
+      "result": "PASS",
+      "commit": "0d242bacc882879d95526e2e94214a0135d6cc09",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "9bdd6f25ba5e6e393e09d60b3a56ed7576e0dd7d21c2546fbd504a818b13daeb",
+      "note": "Sprint 06 as its plans were accepted, older than the public offer."
+    },
+    {
+      "runId": "cav07-plan-flame-l15-01",
+      "entry": "cavalier-sprint07-20261219:20261219T101158666Z:12064:5c69c8de",
+      "selection": "plan/flame-l15",
+      "result": "FAIL",
+      "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+      "dllSha256": "210b4587e13f206066d8bcb05e413ca713ad83890a7e52f4be695d2920003165",
+      "gameResultSha256": "a17b87a93ffb658db9ca25aaf1103175835d87ad9cd48e1907fe6a8eec04c32f",
+      "note": "The lab's plan engine, not the product: it gave every point of a lane the height of the lane's start. The ground rose by 5 m, and the walk ended 1.9 m short of its point. Restored exactly."
+    },
+    {
+      "runId": "cav07-plan-flame-kills-01",
+      "entry": "cavalier-sprint07-20261219:20261219T101803271Z:10128:9ae15a4f",
+      "selection": "plan/flame-kills",
+      "result": "PASS",
+      "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+      "dllSha256": "210b4587e13f206066d8bcb05e413ca713ad83890a7e52f4be695d2920003165",
+      "gameResultSha256": "123ca31ef887341b3b5fd03779fdba7b44dc2ffe7bb30b4581606705c9c7ec34",
+      "note": "Sprint 07 as its candidate was accepted, older than the public offer."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l8-03",
+      "entry": "cavalier-sprint05-20261219:20261219T110506833Z:3204:e127f9b3",
+      "selection": "plan/cockatrice-l8",
+      "result": "PASS",
+      "commit": "edacec7256637dc8f1f5d13410d2011d4d284917",
+      "dllSha256": "ae8b6faa4741dd101b4dc277f487657525f7b47144cd83787485c63864443073",
+      "gameResultSha256": "67771015cad6de738bed4c3c419ca41661dbd5b2f1180f6a2f590874cda0b064",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    },
+    {
+      "runId": "cav05-plan-cockatrice-l15-03",
+      "entry": "cavalier-sprint05-20261219:20261219T111145141Z:48716:0b0673b0",
+      "selection": "plan/cockatrice-l15",
+      "result": "PASS",
+      "commit": "edacec7256637dc8f1f5d13410d2011d4d284917",
+      "dllSha256": "ae8b6faa4741dd101b4dc277f487657525f7b47144cd83787485c63864443073",
+      "gameResultSha256": "492c2f63a9b131c6f8ca736eb4ae770d0c0a80703c424493c94fd554bf2f4bb3",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    },
+    {
+      "runId": "cav06-plan-paw-l15-02",
+      "entry": "cavalier-sprint06-20261219:20261219T111729793Z:39256:80b6d870",
+      "selection": "plan/paw-l15",
+      "result": "PASS",
+      "commit": "4b9fb911dbf8c63a81441378ab3e47370369c507",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "e4561f0eec46acefd826bd57679643c322fd694c7bfb36934323bf931ee4cb41",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    },
+    {
+      "runId": "cav06-plan-paw-base-01",
+      "entry": "cavalier-sprint06-20261219:20261219T112434608Z:37348:8ad1f112",
+      "selection": "plan/paw-base",
+      "result": "FAIL",
+      "commit": "4b9fb911dbf8c63a81441378ab3e47370369c507",
+      "dllSha256": "5b3637bfe22506de0d180bc830b95cbc477996eb3b1fd36297389e5fe3767e80",
+      "gameResultSha256": "2719183598166533f95c9951f6ba816643933e50302bc158c55cfa22d4b38200",
+      "note": "Native retraining left a parentless rider view. Mounting failed. The product now places it under the native dynamic root before attachment."
+    },
+    {
+      "runId": "cav06-plan-paw-base-02",
+      "entry": "cavalier-sprint06-20261219:20261220T153804954Z:27076:1a913d36",
+      "selection": "plan/paw-base",
+      "result": "FAIL",
+      "commit": "aefc019ea123ad755fea23a4ce0ecf0ba9cef3f2",
+      "dllSha256": "2d74afc46047d9d2679cae5b2cbb10c17091fb7a975b98fe2c112ca8bb39be38",
+      "gameResultSha256": "368778705ecea4f6c1afe82af4bec0f247529dabb5127e2dbdc70e255b161f6e",
+      "note": "The retrained rider mounted. Game PASS, reader and overall FAIL. Command 74 paid 5.2 seconds. The reader counted the approach, and the trace lacked the native attack clock."
+    },
+    {
+      "runId": "cav06-plan-paw-base-03",
+      "entry": "cavalier-sprint06-20261219:20261220T161057701Z:27732:271d776f",
+      "selection": "plan/paw-base",
+      "result": "PASS",
+      "commit": "9b8744d702af984f84d8c2f1e82db48643b2a331",
+      "dllSha256": "bf49a094c33a0bc17138976d4df4427011335acf173600eabd348b4db94009f5",
+      "gameResultSha256": "4c957574b80f1069315354dadd65a97c2e559ee7f7ded26bb25fc62ae4ff1f88",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    },
+    {
+      "runId": "cav07-plan-flame-turns-01",
+      "entry": "cavalier-sprint07-20261219:20261219T102435162Z:20632:92b40921",
+      "selection": "plan/flame-turns",
+      "result": "PASS",
+      "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+      "dllSha256": "210b4587e13f206066d8bcb05e413ca713ad83890a7e52f4be695d2920003165",
+      "gameResultSha256": "f20b08aecb52b5f811502c660a0bcbc2f632466fea6df704898d0bfa6e32d5fd",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    },
+    {
+      "runId": "cav07-plan-flame-blaze-01",
+      "entry": "cavalier-sprint07-20261219:20261219T103204550Z:37048:9eafda86",
+      "selection": "plan/flame-blaze",
+      "result": "FAIL",
+      "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+      "dllSha256": "210b4587e13f206066d8bcb05e413ca713ad83890a7e52f4be695d2920003165",
+      "gameResultSha256": "7bdca5e8258a02def0f70d2d897bf9fcb32097e4c062d1a83b6021967824e6ee",
+      "note": "Game PASS, reader and overall FAIL. The horse braked throughout the short charge. The old fixed pace comparison could not establish the native per-frame limit."
+    },
+    {
+      "runId": "cav07-plan-flame-l5-01",
+      "entry": "cavalier-sprint07-20261219:20261219T103827529Z:29256:6d386884",
+      "selection": "plan/flame-l5",
+      "result": "PASS",
+      "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+      "dllSha256": "210b4587e13f206066d8bcb05e413ca713ad83890a7e52f4be695d2920003165",
+      "gameResultSha256": "2aff4aca2fa3a2996fb88c71fe3902a07ea6103b5165e62ee76f31f863f428a5",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    },
+    {
+      "runId": "cav07-plan-flame-l15-02",
+      "entry": "cavalier-sprint07-20261219:20261220T162414760Z:54848:c8f10b8b",
+      "selection": "plan/flame-l15",
+      "result": "PASS",
+      "commit": "696704654ef592750da03648ff9ee766d7890b93",
+      "dllSha256": "633ca4e0f51dcfdf902e7c70d8f2a1e4999906e92695a59e716baaf4b851b4c8",
+      "gameResultSha256": "7093d5543b2477788ec732df06f9f4691f7b4c6d0b71bb3ac29fc7b5dba96d5d",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    },
+    {
+      "runId": "cav07-plan-flame-blaze-02",
+      "entry": "cavalier-sprint07-20261219:20261220T163057963Z:46696:b3b09a2a",
+      "selection": "plan/flame-blaze",
+      "result": "PASS",
+      "commit": "696704654ef592750da03648ff9ee766d7890b93",
+      "dllSha256": "633ca4e0f51dcfdf902e7c70d8f2a1e4999906e92695a59e716baaf4b851b4c8",
+      "gameResultSha256": "f67d8fd50d2e6e38c14dace60c3d2561bf4916bff46c92c6c0de1d5ed5ebbd38",
+      "note": "Hidden engineering milestone. This observation retains its original build and reader identity."
+    }
+  ],
+  "reviews": [
+    {
+      "child": "01A",
+      "verdict": "accepted",
+      "commit": "0db3c37804d20a846f3e3c337827d049782cbfdc",
+      "merge": "7beec2dfe65665a02f30e9f2b240d5faebdda4ff",
+      "note": "18 by Codex; SPRINT-01-CHASSIS.md; PR #91"
+    },
+    {
+      "child": "01B",
+      "verdict": "accepted",
+      "commit": "77cd70054a00ab5d02c1ce16cd2cc44327ff82a5",
+      "merge": "32c9b20fb45fea21b8b06b2ca190869d1bd55236",
+      "note": "29 by Codex; later owner and Pro reviews of the live route are in the record; SPRINT-01-BOND.md; PR #92"
+    },
+    {
+      "child": "02A",
+      "verdict": "accepted",
+      "commit": "92003b1a32bf9749ade3121b15ab751d2a6583f0",
+      "merge": "3e97e24d608cc390d4b97338e7d8eaebfbf6bc57",
+      "note": "by Pro; the rounds were not numbered; SPRINT-02A-ACCEPTANCE.md; PR #96"
+    },
+    {
+      "child": "02B",
+      "verdict": "accepted",
+      "commit": "c38e9a1e65ac23220e7953b9a010fac7fc9d9df1",
+      "merge": "7ae2de1ed2be9b9c4aaf2281677909ffc67f009e",
+      "note": "by Pro; the rounds were not numbered; SPRINT-02B-STRIKE.md; PR #98"
+    },
+    {
+      "child": "03A",
+      "verdict": "accepted",
+      "commit": "24d28deaa0380904838dc02a5b04577bf7350fe4",
+      "merge": "68d37f96b1ea9319c816c5695e80a5289dc9c106",
+      "note": "3 by Pro; SPRINT-03-REPORT.md; PR #99"
+    },
+    {
+      "child": "03B",
+      "verdict": "accepted",
+      "commit": "d4e19e205b0da6b64221b7a5ea9dd4b18ad4cfc9",
+      "merge": "607afd670494ed7cc2617ea6564118743a70bbd6",
+      "note": "3 by Pro; SPRINT-03-REPORT.md; PR #100"
+    },
+    {
+      "child": "04A",
+      "verdict": "accepted",
+      "commit": "c4927e886b349e96d5e5baca8525cbf9d914a461",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/charges-codex-r03",
+      "reviewSha256": "448a8f570c9f2266ad418a427227f2e9cd62c3de843a9ef498bcb177040b5b74",
+      "runSha256": "8833d22b59e714da19f6394bc06374809da2a510f6f71d4e29f4da5fa4693102",
+      "main": "#101, 5a7254f3"
+    },
+    {
+      "child": "04B",
+      "verdict": "accepted",
+      "commit": "c804fe208c008f8707983638a5a07b4f20fe620f",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/charges-codex-r06",
+      "reviewSha256": "5d5f4b5a95fa4c4f54dac3ebc55fe24c3c0275a00684b3fb3c469e699d0cfc47",
+      "runSha256": "a8a2e08460308074d6a92816768988cdfd2d40a46cf19f680b8aee3e8d1d09af",
+      "main": "#102, 6ddd6bdf"
+    },
+    {
+      "child": "04C",
+      "verdict": "accepted",
+      "commit": "c804fe208c008f8707983638a5a07b4f20fe620f",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/charges-codex-r06",
+      "reviewSha256": "5d5f4b5a95fa4c4f54dac3ebc55fe24c3c0275a00684b3fb3c469e699d0cfc47",
+      "runSha256": "a8a2e08460308074d6a92816768988cdfd2d40a46cf19f680b8aee3e8d1d09af",
+      "main": "#103, 481c157a"
+    },
+    {
+      "child": "05A",
+      "verdict": "accepted",
+      "commit": "fbaefa2666c3c2773086ea02f66eff04c8c6d414",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/sword-codex-r03",
+      "reviewSha256": "620ddc7ffdb5bac03ac1e9f0d4f3e8c51536badc2c8379c87c6f8dfd96af9fdd",
+      "runSha256": "56f184a850cb3e5fc8011969574a35d120a8655d5c86dedba2314ebaed274c67"
+    },
+    {
+      "child": "05B",
+      "verdict": "accepted",
+      "commit": "2aa2c2c1a05d1c015a2f11cbb5c491a25874afb2",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/lion-codex-r05",
+      "reviewSha256": "918aa79cba1df8207e552ccf7dcbd2c520c0825d1555138f090a4151b0a0f518",
+      "runSha256": "a15d5bceedd35a0c5354f93df86409357992925dc3af87e8cb2b4259fe909587"
+    },
+    {
+      "child": "05C",
+      "verdict": "accepted",
+      "commit": "696b2848d621fb4774ef11440f82874e2b5bc651",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/cockatrice-codex-r08",
+      "reviewSha256": "e4d794e3380063e6e7c319383c5087da269f8191cdad1c4bcfb6ee202f4d0f72",
+      "runSha256": "17417ad84bf13125a9acf59f90f326963e328088651b8f9053789d357d8919d1"
+    },
+    {
+      "child": "06A",
+      "verdict": "accepted",
+      "commit": "61487c6dade9485f84c6444fa2c44809123a0657",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/shroud-codex-r02",
+      "reviewSha256": "1ae2e4c8b83e79b45deef8f04faa62f8c583e1d7b85f7b19f09a3680bfeb36b3",
+      "runSha256": "4b4f6a14598e166b4e15dace2a74f41147df4816817e6cd356e2bb6dd485e4ce"
+    },
+    {
+      "child": "06B",
+      "verdict": "accepted",
+      "commit": "2ceb24191a78a6386d45f4823f99d25ccade3ddf",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/paw-codex-r05",
+      "reviewSha256": "b7814235802056aa66de6deedda39644f2c60923e2762d12276d1112be777aef",
+      "runSha256": "79b493d9abf56cb2778d2963ade8e0299ae54ee828116e5f7806eb8f92b5612d"
+    },
+    {
+      "child": "07A",
+      "verdict": "accepted",
+      "commit": "a96d028265a79fdcb5626fd1064c7f81e55cc7af",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/flame-codex-r03",
+      "reviewSha256": "df49c583c7bd07041f06e4cd735b401e0f6966dc4e3377a3a0e9d799f6df81b5",
+      "runSha256": "18d6073baea6093442031366a013614e2297cecbf554b07270940a8c39d81a3b"
+    },
+    {
+      "child": "07B",
+      "verdict": "accepted",
+      "commit": "66c45d6b930b82278780649948e2f2fe77144f4e",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/flame-codex-r05",
+      "reviewSha256": "fff484dfdf466a9326e26cd141ac9595d83a31867021c5b5b3d56a915678403d",
+      "runSha256": "d7917be6ca93c09122919c0d2c9086aae36b663bb84eb9c756c896f6e9009022"
+    },
+    {
+      "child": "08A",
+      "verdict": "accepted",
+      "commit": "3879996975b36ec31daf8f4590eecc62255dd01b",
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/publish-codex-r04",
+      "reviewSha256": "08c4a76b0e70cc5b8d96f9e9790a300292c3577993a7fb30a41b1a847b05d7b5",
+      "runSha256": "3be23323ebd8036dd11439aefcd5ea99639ff153e2068717783e06856266d154"
+    },
+    {
+      "child": "08B",
+      "verdict": "accepted",
+      "commit": "45d12667205ceded0e577f2e6da06518ba03107c",
+      "next": null,
+      "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/scenarios-codex-r10",
+      "reviewSha256": "cfc19e5d4946a8a529517c5d918143d28ce6abc5162ecb53aedc1d6c7470c537",
+      "runSha256": "f1b4b178b3f8666db5e38a37949a21c5b0ef71936f3a57f35fdc8553e2ed06f1"
+    }
+  ],
+  "issues": [
+    {
+      "id": "K01",
+      "level": "blocking",
+      "status": "closed",
+      "text": "Plans sword-l20, lion-call and cockatrice-l8 had open review findings (plans05 r02). The corrected plans are accepted.",
+      "resolution": [
+        {
+          "subject": "PLANS 05",
+          "commit": "605b533bd336b4f48fc6cd7995614d0d39ab5a06",
+          "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/plans05-codex-r05",
+          "reviewSha256": "8708695672c99345ad1fef548598481b0546bb03853177c7f70e6f31b783c88e",
+          "runSha256": "c391ab3f8d3ac612d6a2cce9a91952b59aadff3dc3439b687d8edb7227ff1c25"
+        }
+      ]
+    },
+    {
+      "id": "K02",
+      "level": "blocking",
+      "status": "open",
+      "text": "The finished product with all orders, the class offer and the scenarios must stay below 16,777,216 bytes. The size of the candidate is not known."
+    },
+    {
+      "id": "K03",
+      "level": "known",
+      "status": "open",
+      "text": "Historical move-command pin. Test-MarkerOwnershipContracts.ps1 passed on the integrated hidden 07 source 2d8fbbb4. Retain the earlier failure as history."
+    },
+    {
+      "id": "K04",
+      "level": "known",
+      "status": "open",
+      "text": "Historical Sprint 04 source pin. Test-Harness.ps1 passed in the 06 and 07 Windows Candidate checks. Require the candidate itself to pass."
+    },
+    {
+      "id": "K05",
+      "level": "known",
+      "status": "open",
+      "text": "Beside Call of the Wild an ally under Unbreakable Heart can still get the second die and the Charisma bonus of Lion's Call. That mod keeps its own lists of suppressed effects."
+    },
+    {
+      "id": "K06",
+      "level": "known",
+      "status": "open",
+      "text": "A Paladin's Celestial Smite damage reaches attacks nested in the smiting attack. It is older than the Cavalier and not corrected."
+    },
+    {
+      "id": "K07",
+      "level": "known",
+      "status": "open",
+      "text": "An unwanted Remote Desktop connection during a run can stop its settlement. The launcher then keeps its lock until a reviewed recovery."
+    },
+    {
+      "id": "K08",
+      "level": "blocking",
+      "status": "closed",
+      "text": "The plans, seven breadth scenarios and corrected OWN readers have scoped acceptance. Native coverage on a frozen build remains separate.",
+      "resolution": [
+        {
+          "subject": "PLANS 06",
+          "commit": "4b9fb911dbf8c63a81441378ab3e47370369c507",
+          "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/plans06-codex-r05",
+          "reviewSha256": "51cde1584c5e7a6d0f610999c6474ce3a07bf764b2ec4a1ab9637c31713e05dc",
+          "runSha256": "970be417eb92b2c234683224fdcaeec7383514c5a7275f6de6adef32229aab18"
+        },
+        {
+          "subject": "PLANS 07",
+          "commit": "78b60d39e5d5f3a27532235800362f0e748b9f68",
+          "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/plans07-codex-r07",
+          "reviewSha256": "288d37be14c7faf151ad39d0c180a6a5bc87edf165c72155f8ab03462d28bb4b",
+          "runSha256": "ed60314f5a412bba14c6f28adbaeb4900d416b30ecfb9631d1f8c83a50b102bd"
+        },
+        {
+          "subject": "BREADTH",
+          "commit": "8b75d69147a04778b3d04ef90abae3a06754b2c2",
+          "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/breadth-codex-r04",
+          "reviewSha256": "5f14c8e7a7877ac6710c759434b31e515dbb4e48188c10d2011b81ae4d0a3547",
+          "runSha256": "ccb06a61880d6fb6806ca07e9b61c529f1447e27a1e4ced7b65c573972e1f8c9"
+        },
+        {
+          "subject": "OWN",
+          "commit": "57e150d4496d76be07e954ce7d5277daf3c6a230",
+          "receipt": "analysis-cache/cavalier-weekend-20261218/reviews/own-codex-r06",
+          "reviewSha256": "12ae64208435dbd929950745ee264c99d74de2abb5f27fb43ec8585f51f16c8b",
+          "runSha256": "4077def91f4d625574934135e47d70daab0dd50fdf061a4f6c18e84ec4b3fb60"
+        }
+      ]
+    }
+  ]
+}

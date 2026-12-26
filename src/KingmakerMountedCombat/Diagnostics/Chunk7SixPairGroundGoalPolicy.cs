@@ -74,10 +74,10 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         internal SixHostile(SixWanderEnvelope envelope, double x, double z, float visionRangeMeters)
         { Envelope = envelope; X = x; Z = z; VisionRangeMeters = visionRangeMeters; }
-        internal SixWanderEnvelope Envelope { get; }
-        internal double X { get; }
-        internal double Z { get; }
-        internal float VisionRangeMeters { get; }
+        internal readonly SixWanderEnvelope Envelope;
+        internal readonly double X;
+        internal readonly double Z;
+        internal readonly float VisionRangeMeters;
     }
 
     // Kingmaker 2.1.7b UnitRoamingController / UnitPartRoaming: where an idle out-of-combat unit can stand natively. A unit
@@ -104,7 +104,7 @@ namespace KingmakerMountedCombat.Diagnostics
             this.originX = originX; this.originZ = originZ; this.radius = radius; this.nodes = nodes; this.legs = legs;
         }
 
-        internal string Kind { get; }
+        internal readonly string Kind;
 
         internal static SixWanderEnvelope Standing(bool roamingDisabled, double x, double z) =>
             new SixWanderEnvelope(roamingDisabled ? RoamingDisabled : Stationary, x, z, x, z, false, 0, 0, 0, null, null);

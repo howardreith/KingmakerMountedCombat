@@ -696,6 +696,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             MountedContinuousDriveTests.Register(runner);
             CutsceneContinuityTests.Register(runner);
             CandlemereCrossingTests.Register(runner);
+            MountedLeavingTests.Register(runner);
             ScenePlacementAttributionTests.Register(runner);
             CombatHoldNoticeTests.Register(runner);
             BaldHilltopMountAdmissionTests.Register(runner);
@@ -755,6 +756,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             MountedChargeSafetyTests.Register(runner);
             MountedChargePolicyTests.Register(runner);
             MountedChargeFollowThroughTests.Register(runner);
+            MountedChargeMountRulesTests.Register(runner);
             MountedChargeApplicationTransactionTests.Register(runner);
             MountedChargeCompensationTests.Register(runner);
             MountedChargeOwnershipTests.Register(runner);
@@ -788,6 +790,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             DiagnosticTurnTraversalPolicyTests.Register(runner);
             MountedAreaControlRuleTests.Register(runner);
             WeakObjectSerialsTests.Register(runner);
+            GuardedFailureCleanupTests.Register(runner);
             Chunk7ReplaySubscriberContractTests.Register(runner);
             return runner.Complete();
         }
@@ -814,7 +817,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
         // Cavalier Sprint 01 bond: the lab-only private publication scenario is a schema-v1 no-save request only (the withdrawn held variant is refused).
         private static void RequestAdmitsCavalierPublicationOnlyNoSave()
         {
-            foreach (var scenario in new[] { "cavalier-private-publication", "cavalier-isolated-create" })
+            foreach (var scenario in new[] { "cavalier-private-publication", "cavalier-outfit-photo", "cavalier-isolated-create" })
             {
                 var request = ValidRequest();
                 request.Scenario = scenario;

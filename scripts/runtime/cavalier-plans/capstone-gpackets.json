@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "name": "capstone-gpackets",
+  "purpose": "Q05. Compare an unconfirmed threat and a confirmed critical with Transfixing Charge against a regular hit by the same Sword Gendarme. Each attack includes fire and precision damage.",
+  "cases": [
+    "Q05 an unconfirmed Sword Gendarme threat triples weapon and Mounted Mastery with fire and precision once",
+    "Q05 a confirmed Sword Gendarme critical counts the weapon four times and adds one extra die without a save or stun"
+  ],
+  "actors": {
+    "rider": {"level": 20, "order": "Sword", "mount": "Horse", "archetype": "Archetype.Gendarme"}
+  },
+  "targets": {
+    "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 16}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "308494efb0fdf5c4a9043abb4ea49893"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "sneak", "do": "inject", "unit": "rider", "stat": "SneakAttack", "set": 1},
+    {"id": "spawn-unconfirmed", "do": "spawn", "target": "plain", "as": "t-unconfirmed", "actor": "rider", "lane": 9},
+    {"id": "expose-unconfirmed", "do": "inject", "unit": "t-unconfirmed", "condition": "LoseDexterityToAC", "on": true},
+    {"id": "charge-unconfirmed", "do": "charge", "actor": "rider", "target": "t-unconfirmed", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [1]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
+    {"id": "strike-ordinary", "do": "attack", "actor": "rider", "target": "t-unconfirmed", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}]},
+    {"id": "clear-unconfirmed", "do": "remove", "unit": "t-unconfirmed"},
+    {"id": "home", "do": "move", "actor": "rider"},
+    {"id": "spawn-confirmed", "do": "spawn", "target": "plain", "as": "t-confirmed", "actor": "rider", "lane": 9},
+    {"id": "expose-confirmed", "do": "inject", "unit": "t-confirmed", "condition": "LoseDexterityToAC", "on": true},
+    {"id": "charge-confirmed", "do": "charge", "actor": "rider", "target": "t-confirmed", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "confirm", "die": "1d20", "values": [20]}, {"unit": "rider", "roll": "damage", "die": "1d6", "values": [3, 4]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
+    {"id": "clear-confirmed", "do": "remove", "unit": "t-confirmed"}
+  ]
+}

@@ -17,107 +17,14 @@ namespace KingmakerMountedCombat.Diagnostics
     // checkpoint path of the charge and party save runs (WriteCavalierCheckpoint, PollChallengeCheckpoint) under the same one-load one-write
     // authority; it has no write of its own. The pair may be mounted and its companion is kept: that is what the save is for. No hostile
     // may ever have been made by the plan, so nothing with a runtime faction can go into the save. Ported from the Cavalier own-save
-    // (PlanSave, PlanWriting and the shared save drain of the Sprint 08 branch), without its kept hostile, its Cavalier state and its
-    // public runs. A run of bearboar-cold then loads that Manual (RuntimeAutomationHost.BearBoarCold.cs).
+    // (PlanSave), without its kept hostile, its Cavalier state and its public runs; the write is watched and an ending waits for it by
+    // the same code (PlanWriting in RuntimeAutomationHost.CavalierOwn.cs, RuntimeAutomationHost.SaveDrain.cs). A run of bearboar-cold then loads that Manual (RuntimeAutomationHost.BearBoarCold.cs).
     internal sealed partial class RuntimeAutomationHost
     {
-        private const double SaveDrainSeconds = 150;
-        // planSaving from the request of the one write until the step has seen its end, or the finish has waited for it.
-        private bool planSaving;
-        // runEnding from the first finish on; savesWaiting while a save is outstanding; savesGivenUp once its time is over.
-        private bool runEnding, savesWaiting, savesGivenUp;
-        private double runEndingSince;
-        // Since when only records have been outstanding: from the first frame that finds them alone, and anew after every frame that still works.
-        private double? savesLeftSince;
-
-        // Only a plan that declares a save can have one outstanding at its end; no other run is changed (and an offline plan world
-        // has no request at all).
-        private bool DrainsSaves => request?.BearBoarSave == true;
-
-        // Only the finish is called any more.
-        private bool OnlyFinish => savesWaiting;
-
-        // What a save or a load still has to do, null when nothing is left; also the step's own question after it has asked for its save.
-        // The first six (working) can still change a file and are waited for without a limit; the launcher's own limit stands behind
-        // them. The last is only a record of work that has ended.
-        private string SavesOutstanding(out bool working)
-        {
-            working = true;
-            if (IsLoadingProcessActive()) return "the game is loading or saving";
-            // A save that this mod lets wait for running actions: the game says that it does not load, and nothing is written yet.
-            if (NativeDeferredSave.Waiting(LoadingProcess.Instance)) return "a save waits for the world to settle";
-            if (persistence != null && persistence.HasSaveAdmissionFence) return "a save is admitted and not ended";
-            if (Game.Instance?.SaveManager?.CommitInProgress == true) return "a save is being written to disk";
-            if (persistence != null && (persistence.ActiveSaveWorkerRunning || persistence.SaveDraining)) return "a save worker is running";
-            if (persistence != null && persistence.HasActiveSaveScope) return "the routine of a save has not ended";
-            working = false;
-            return NativePersistenceIsolation.HasPendingWrites ? "a save is not closed" : null;
-        }
-
-        // True while the run that ends has to wait: the first thing a finish does, before any teardown. While it waits no stage runs,
-        // nothing lets the game go on or gives an order (PlayMayGoOn), and there is no result and no quit; the finish is called again on
-        // the next frame. A run that had to wait here has failed whatever the save became.
-        private bool SavesDraining(List<string> failures, JObject evidence)
-        {
-            if (!DrainsSaves) return false;
-            if (!runEnding)
-            {
-                runEnding = true;
-                runEndingSince = elapsedSeconds;
-            }
-            string waits = null;
-            if (!savesGivenUp)
-            {
-                bool working;
-                var found = SavesOutstanding(out working);
-                if (found != null) waits = SavesLeft(found, working, failures, evidence);
-            }
-            savesWaiting = waits != null;
-            if (savesWaiting && planSaving && failures.Count == 0) failures.Add("The run ended while its one save was outstanding: " + waits + ".");
-            if (savesWaiting && failures.Count != 0) HoldWorld(evidence);
-            return savesWaiting;
-        }
-
-        // What is still waited for, or null once its time is over: then it is a failure of the run.
-        private string SavesLeft(string waits, bool working, List<string> failures, JObject evidence)
-        {
-            var seconds = Math.Round(elapsedSeconds - runEndingSince, 1);
-            evidence["drain"] = new JObject { ["last"] = waits, ["seconds"] = seconds };
-            savesLeftSince = working ? (double?)null : savesLeftSince ?? elapsedSeconds;
-            if (working || elapsedSeconds - savesLeftSince.Value < SaveDrainSeconds) return waits;
-            failures.Add("Not settled " + seconds + " seconds after the end: " + waits + ".");
-            savesGivenUp = true;
-            return null;
-        }
-
-        // A failed run leaves the world standing as it is. Only a save that still waits for running actions needs the time to go on.
-        private void HoldWorld(JObject evidence)
-        {
-            try
-            {
-                var game = Game.Instance;
-                if (!IsLoadingProcessActive() && !NativeDeferredSave.Waiting(LoadingProcess.Instance) && game.CurrentlyLoadedArea != null &&
-                    game.CurrentMode == GameModeType.Default && !game.IsPaused) game.IsPaused = true;
-                evidence["held"] = game.CurrentMode.ToString();
-            }
-            catch (Exception exception) { evidence["held"] = exception.GetType().Name; }
-        }
-
-        // While the one write is under way the admission is neither of its two plans; its authority stays bound all the same. This much is
-        // asked only to go on watching that write: nothing acts on the world, and nothing lets the game go on (PlayMayGoOn), until it has
-        // ended. If the step does not see its end, the ending does (SavesDraining), and the whole admission is asked again from there on.
-        private bool PlanWriting()
-        {
-            if (!planSaving) return false;
-            if (!coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(coldIsolation.Authority) ||
-                !NativePersistenceIsolation.IsExactAuthority(coldIsolation.Authority)) throw new InvalidOperationException("The save's authority changed");
-            return true;
-        }
-
         // The state and the write of one frame. What has to be so stands here once: nothing of an order, a reaction, a die, a fight, a
         // hostile or another save is left, the game runs in real time and is not paused, the launcher still holds this launch, and the
         // whole admission holds. The numbered condition that refuses is named.
-        private IEnumerator PlanSave(Game game, CavalierClassGraph graph, JObject result)
+        private IEnumerator BearBoarPlanSave(Game game, CavalierClassGraph graph, JObject result)
         {
             if (!fixtureAdmission.BearBoarSave) throw new InvalidOperationException("This plan declares no save");
             UnitEntityData rider;

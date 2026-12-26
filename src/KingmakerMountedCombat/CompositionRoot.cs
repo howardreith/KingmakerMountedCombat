@@ -16,7 +16,7 @@ namespace KingmakerMountedCombat
         private readonly RuntimeSaveAuthorization saveAuthorization;
         private readonly DiagnosticSettings settings;
         private readonly HorseCompanionBlueprintService horseCompanion;
-        // Cavalier Sprint 01: the unpublished class graph and its private test publication.
+        // The Cavalier class graph and its publication.
         private readonly CavalierClassService cavalierClass;
         internal CavalierClassService CavalierClass => cavalierClass;
         // PR-4 round 12 (OWNER AMENDMENT revision 1): the repair-only maintenance surface drawn in the Unity Mod Manager window.
@@ -39,6 +39,7 @@ namespace KingmakerMountedCombat
         private readonly MovementTelemetryWriter movementTelemetry;
         private readonly MountedCombatDefenseService mountedCombatDefense;
         private readonly MountedRangedMovementService mountedRangedMovement;
+        private readonly MountedChargeMountService mountedChargeMount;
         // Mounted Shield: the passive mount AC contribution and the Mounted Combat check addition (one calculation).
         private readonly MountedShieldService mountedShield;
         // Known issues Sprint 7 (U04): the mounted badge and the folded mount's tracker hover; presentation only.
@@ -107,6 +108,7 @@ namespace KingmakerMountedCombat
                 horseCompanion.MountedShieldServiceActive = () => IsEnabled && shieldService.Enabled;
                 mountedCombatDefense = new MountedCombatDefenseService(horseCompanion, world, mountedShield, () => persistence.CombatRestorationPending, logger);
                 mountedRangedMovement = new MountedRangedMovementService(horseCompanion, world, logger);
+                mountedChargeMount = new MountedChargeMountService(logger);
                 var badgeSource = horseCompanion;
                 pairPresentation = new MountedPairPresentation(world, () => badgeSource.MountSaddleIcon, logger);
                 world.BindPresentation(pairPresentation);
@@ -138,19 +140,7 @@ namespace KingmakerMountedCombat
                     () => movementTelemetry);
                 // The lab-only Cavalier publication scenarios (a guarded runtime request only) reach the class service here.
                 if (runtimeAutomation != null) runtimeAutomation.CavalierClass = cavalierClass;
-                // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
-                // Sprint 4 ordinary-control rows never select them.
-                nativeControls.RetiredPrimaryHelpersSelected = runtimeAutomation != null && !runtimeAutomation.IsManualReview &&
-                    runtimeAutomation.Request.Scenario != Diagnostics.RuntimeRequest.CavalierChallengeMountedScenario &&
-                    !Diagnostics.RuntimeRequest.IsCavalierStrike(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint4NaturalScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint5SmallScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint6FeatScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint7ChargeScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsSprint8PaladinScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize2ControlsScenario(runtimeAutomation.Request.Scenario) &&
-                    !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize3EconomyScenario(runtimeAutomation.Request.Scenario) &&
-                    runtimeAutomation.Request.Finalize2Controls != true;
+                nativeControls.RetiredPrimaryHelpersSelected = SelectsRetiredHelpers(runtimeAutomation);
                 if (runtimeAutomation != null && !runtimeAutomation.IsManualReview)
                 {
                     movementTelemetry = new MovementTelemetryWriter(
@@ -169,6 +159,7 @@ namespace KingmakerMountedCombat
                 try { patches?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountedCombatDefense?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountedRangedMovement?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { mountedChargeMount?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountedShield?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { pairPresentation?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { riderFalls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
@@ -240,6 +231,7 @@ namespace KingmakerMountedCombat
             CavalierTacticianService.Start(message => logger.Info(message));
             mountedCombatDefense.Enabled = true;
             mountedRangedMovement.Enabled = true;
+            mountedChargeMount.Enabled = true;
             mountedShield.Enable();
             horseCompanion.ResumeMountedShieldOffers();
             pairPresentation.Enabled = true;
@@ -256,6 +248,7 @@ namespace KingmakerMountedCombat
         {
             mountedCombatDefense.Enabled = false;
             mountedRangedMovement.Enabled = false;
+            mountedChargeMount.Enabled = false;
             pairPresentation.Enabled = false;
             pairPresentation.ReleaseAtWorldBoundary("disabled");
             persistence.Enabled = false;
@@ -285,6 +278,10 @@ namespace KingmakerMountedCombat
             // the refusal kinds ServiceLifecycleSequence.Disable reports with PR-4's messages.
             public ServiceTeardownStart BeginTeardown()
             {
+                // Keep the update that restores the action bars even between
+                // the worker's release and the next removal poll.
+                if (root.removal?.CleanupPending == true) return ServiceTeardownStart.RefusedSaveOrOwners;
+                if (CavalierLevelSessions.Pending()) return ServiceTeardownStart.RefusedOpenLevel;
                 switch (MountedServiceTeardownSequence.BeginDisable(root.teardownSteps))
                 {
                     case MountedServiceTeardownSequence.Verdict.Ready: return ServiceTeardownStart.Ready;
@@ -297,17 +294,16 @@ namespace KingmakerMountedCombat
             public bool ShieldEnabled => root.mountedShield.Enabled;
             public bool DisableShield(string reason) => root.mountedShield.Disable(reason);
             public void EnableShield() => root.mountedShield.Enable();
-            // Disabling the services always withdraws the Cavalier's private test publication first, whatever the Horse
-            // selection's answer: an unfinished class never stays selectable after a disable or a session stop.
+            // Disabling the services always withdraws the Cavalier first, whatever the Horse selection's answer: the class never stays
+            // selectable after a disable or a session stop.
             public bool DisableSelection()
             {
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
                 catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
-                // A lab-only publication that could not be withdrawn refuses the disable (the services stay as they were and the
-                // runtime host keeps retrying); ordinary play never holds one.
+                // A publication that could not be withdrawn refuses the disable: the services stay as they were.
                 if (root.cavalierClass.PrivatelyPublished)
                 {
-                    try { root.logger.Error("Mounted combat services stay enabled: the Cavalier test publication could not be withdrawn."); } catch { }
+                    try { root.logger.Error("Mounted combat services stay enabled: the Cavalier class could not be withdrawn from the class list."); } catch { }
                     return false;
                 }
                 return root.horseCompanion.SetSelectionEnabled(false);
@@ -315,6 +311,8 @@ namespace KingmakerMountedCombat
             // Every stop (a disable, a session stop, an update-failure cleanup) withdraws the Cavalier's private publication.
             public void StopRepair()
             {
+                // An update-failure cleanup ends here, without DisableServices: a charge effect that still lasts then costs the mount nothing more.
+                root.mountedChargeMount.Enabled = false;
                 try { if (!root.cavalierClass.WithdrawPrivatePublication(out var cavalierError)) root.logger.Info(cavalierError); }
                 catch (Exception exception) { try { root.logger.Exception("Cavalier private publication withdrawal", exception); } catch { } }
                 CavalierChallengeService.Stop(root.cavalierClass.Graph?.ChallengeMark);
@@ -345,9 +343,26 @@ namespace KingmakerMountedCombat
             public void DropRetainedIntent(string reason) => root.persistence.DropRetainedIntent(reason);
         }
 
+        // ATTACK-01: a historical diagnostic row drives the retired helpers by name; ordinary play and the
+        // Sprint 4 ordinary-control rows never select them, nor do the public Cavalier runs, which play as a player does.
+        private static bool SelectsRetiredHelpers(RuntimeAutomationHost automation) =>
+            automation != null && !automation.IsManualReview &&
+            automation.Request.Scenario != Diagnostics.RuntimeRequest.CavalierChallengeMountedScenario &&
+            !Diagnostics.CavalierPublic.Is(automation.Request.Scenario) &&
+            !Diagnostics.RuntimeRequest.IsCavalierStrike(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint4NaturalScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint5SmallScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint6FeatScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint7ChargeScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsSprint8PaladinScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize2ControlsScenario(automation.Request.Scenario) &&
+            !Diagnostics.Phase3dHorseScenarioTranche.IsFinalize3EconomyScenario(automation.Request.Scenario) &&
+            automation.Request.Finalize2Controls != true;
+
         public void HandleUpdateFailure(Exception exception)
         {
             ThrowIfDisposed();
+            if (GuardedCleanup != null) { HandleGuardedFailure(exception); return; }
             Exception first = null;
             try { runtimeAutomation?.Abort(exception); }
             catch (Exception abortException) { first = abortException; }
@@ -388,6 +403,55 @@ namespace KingmakerMountedCombat
             }
         }
 
+        // ---- A failed update in a guarded run that drains its saves (GuardedFailureCleanup has the states). From the failure on, this replaces
+        // the whole ordinary update: no service is taken up again, only what brings the save and the cleanup to their end, and then the host.
+        private GuardedFailureCleanup GuardedCleanup => runtimeAutomation?.GuardedCleanup;
+
+        private void HandleGuardedFailure(Exception exception)
+        {
+            GuardedCleanup.UpdateFailed();
+            try { runtimeAutomation.Abort(exception); }
+            catch (Exception abortException) { logger.Exception("The end of a failed guarded run", abortException); }
+            StepGuardedCleanup();
+        }
+
+        private void UpdateFailedGuardedRun(float deltaTime)
+        {
+            Contained(persistence.Update);
+            Contained(removal.Update);
+            if (!GuardedCleanup.MayEnd)
+            {
+                // The retries of pair cleanup that the ordinary update makes ahead of its gates, under their guards.
+                Contained(() => { if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Combat.UpdateChargeCleanup()); });
+                Contained(() => { if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Relationship.RecoverContinuousDriveCleanup()); });
+                Contained(() => MountedServiceTeardownSequence.RetryWhileDisabled(teardownSteps));
+                StepGuardedCleanup();
+            }
+            runtimeAutomation.ObserveStartupPreHostEnd();
+            runtimeAutomation.Update(deltaTime);
+        }
+
+        // What fails here as well goes into the run's result, once for each reason, and keeps nothing after it from its turn.
+        private void Contained(Action update)
+        {
+            try { update(); }
+            catch (Exception exception) { runtimeAutomation.Abort(exception); }
+        }
+
+        private void StepGuardedCleanup()
+        {
+            var saves = false;
+            string held;
+            try
+            {
+                saves = runtimeAutomation.WaitsForSave;
+                held = persistence.SaveSuspended ? "an owned save is not over" : persistence.LoadInFlight ? "an owned load is not over" :
+                    world.AnyContinuousDriveCleanupPending ? "a pair is still held by its stick movement" : null;
+            }
+            catch (Exception exception) { held = "not known whether it may run: " + exception.GetType().Name + ": " + exception.Message; }
+            GuardedCleanup.Step(runtimeAutomation.Now, saves, held, PerformFailureCleanup);
+        }
+
         private void PerformFailureCleanup() => ServiceLifecycleSequence.FailureCleanup(lifecycleBoundary);
 
         internal void ObserveStartupCallbackEntry() => runtimeAutomation?.ObserveStartupCallbackEntry();
@@ -412,11 +476,15 @@ namespace KingmakerMountedCombat
         {
             runtimeAutomation?.ObserveStartupPreHostStart();
             ThrowIfDisposed();
+            if (GuardedCleanup != null && GuardedCleanup.State != GuardedCleanupState.NotNeeded) { UpdateFailedGuardedRun(deltaTime); return; }
             // Proper Flanking 2 compatibility: binds the mod when it loaded after this one (never throws).
             patches.PollOptionalIntegrations();
             horseCompanion.Update();
             cavalierClass.Update();
             persistence.Update();
+            if (CavalierChallengeService.PendingLoad && !persistence.LoadInFlight && !persistence.ActiveSaveWorkerRunning &&
+                !persistence.CombatRestorationPending && !Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess)
+                CavalierChallengeService.ResolveLoadedMarks();
             // Debt retries precede the ordinary disabled/save/area/restore update gates.
             if (!persistence.ActiveSaveWorkerRunning) world.Visit(pair => pair.Combat.UpdateChargeCleanup());
             // Known issues sprint 3 (review of 25cbdbe2): retained stick-movement cleanup is retried here too, so its
@@ -463,6 +531,10 @@ namespace KingmakerMountedCombat
                 return;
             }
 
+            // A guarded automation run takes its own private lease, so every earlier scenario still starts from the native class list. Only the
+            // Sprint 08 runs see the offer itself, on their own isolated saves and under the launcher's lock (CavalierPublicOffer).
+            if (CavalierClassService.OfferedInOrdinaryPlay && (runtimeAutomation == null || runtimeAutomation.IsManualReview || runtimeAutomation.AdmitsPublicOffer)) cavalierClass.Offer();
+            if (CavalierOutfitPhoto.PhotoBuild) CavalierOutfitPhoto.Update(cavalierClass.Graph?.Class, logger);
             if (persistence.SaveSuspended || persistence.AreaTransitionPending || persistence.CombatRestorationPending) return;
             var phaseMeasurement = MountedRuntimeMeasurement.Current;
             var pairStarted = phaseMeasurement?.BeginPhase() ?? 0;
@@ -482,16 +554,20 @@ namespace KingmakerMountedCombat
             {
                 return;
             }
-            // The lab-only Cavalier test publication (a guarded runtime run only) is withdrawn before anything is torn down; if it
-            // cannot be, the unload is refused and nothing is disposed, so the runtime host keeps retrying the withdrawal.
+            if (removal?.CleanupPending == true)
+                throw new InvalidOperationException("A cleanup save still owns the action bars. Retry unload after restoration.");
+            if (CavalierLevelSessions.Pending())
+                throw new InvalidOperationException("An open level-up holds a choice that needs Mounted Combat; complete or cancel that level, then unload.");
+            // The Cavalier is withdrawn from the class list before anything is torn down; if it cannot be, the unload is refused and nothing
+            // is disposed, so the withdrawal can be tried again.
             if (cavalierClass != null && cavalierClass.PrivatelyPublished)
             {
                 for (var attempt = 0; attempt < 5 && cavalierClass.PrivatelyPublished; attempt++)
                 {
-                    try { cavalierClass.WithdrawPrivatePublication(out _); } catch (Exception exception) { logger.Exception("Cavalier test publication withdrawal at unload", exception); }
+                    try { cavalierClass.WithdrawPrivatePublication(out _); } catch (Exception exception) { logger.Exception("Cavalier withdrawal at unload", exception); }
                 }
                 if (cavalierClass.PrivatelyPublished)
-                    throw new InvalidOperationException("The Cavalier test publication could not be withdrawn; the unload is refused until it is.");
+                    throw new InvalidOperationException("The Cavalier class could not be withdrawn from the class list; the unload is refused until it is.");
             }
 
             // PR #70 R14-F5 (round 15): an owned load in flight refuses the unload FIRST: nothing waits, drains or cancels pair work while
@@ -528,6 +604,7 @@ namespace KingmakerMountedCombat
             CavalierChallengeService.Stop(cavalierClass.Graph?.ChallengeMark);
             mountedCombatDefense.Dispose();
             mountedRangedMovement.Dispose();
+            mountedChargeMount.Dispose();
             mountedShield.Dispose();
             pairPresentation.Dispose();
             riderFalls.Dispose();
@@ -540,8 +617,8 @@ namespace KingmakerMountedCombat
             cavalierClass.Dispose();
             // The fact callbacks no longer reach this root: an unbound gate refuses writes.
             KingmakerMountedCombat.Integration.CavalierPetBenefit.WriteAllowed = KingmakerMountedCombat.Integration.CavalierPetBenefit.Refuse;
-            // The unload cannot retry a failed withdrawal of the test publication: report it.
-            if (cavalierClass.PrivatelyPublished) logger.Error("The Cavalier test publication could not be withdrawn at unload; restart the game before ordinary play.");
+            // The unload cannot retry a failed withdrawal: report it.
+            if (cavalierClass.PrivatelyPublished) logger.Error("The Cavalier class could not be withdrawn at unload; restart the game.");
             horseCompanion.Dispose();
             IsEnabled = false;
             disposed = true;

@@ -164,7 +164,9 @@ function New-KmcBaseGameReadyTree {
     Assert-KmcDirectoryManifestsEqual $Before (Get-KmcDirectoryManifest $clone) 'Preserved base-game live clone'
     Assert-KmcDirectoryTreeCloneable $package 'base-game package root'
     $members=@((Get-KmcDirectoryManifest $package).entries|ForEach-Object {'{0}|{1}'-f$_.kind,$_.path}|Sort-Object)
-    if(($members-join '|')-cne'file|Info.json|file|KingmakerMountedCombat.dll'){throw 'Base-game package root contains foreign payload.'}
+    # With the license notice, or exactly the two files of a package from before it.
+    $memberText=$members-join '|'
+    if(@('file|Info.json|file|KingmakerMountedCombat.dll','file|Info.json|file|KingmakerMountedCombat.dll|file|OPEN-GAME-LICENSE.txt'|Where-Object{[string]::Equals($_,$memberText,[StringComparison]::Ordinal)}).Count-ne1){throw 'Base-game package root contains foreign payload.'}
     $observer=$null
     if(-not[string]::IsNullOrEmpty($ObserverModRoot)){
         $observer=Assert-KmcChildPath $ObserverModRoot $StagingRun 'base-game observer package root'

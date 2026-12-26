@@ -344,79 +344,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["observerFaults"] = new JArray(Rows(final, "observerFaults").Skip(Rows(baseline, "observerFaults").Count).Select(value => value.DeepClone())) };
             if (faultsAfter != 0) Fail("C7-assisted-cold-cleanup", Chunk7OwnerSeedObserverFaults.Reason + " after qualification: " + faultsAfter + " observation hook fault(s).");
         }
-        private JObject CaptureFixtureReadiness()
-        {
-            RequireWorld();
-            var settings = Kingmaker.UI.SettingsUI.SettingsRoot.Instance;
-            Require(settings != null && settings.OnlyOneSave != null && settings.AutosaveEnabled != null && settings.AutosaveSlots != null,
-                "Native save settings are unavailable for read-only inventory.");
-            var onlyOne = settings.OnlyOneSave; var enabled = settings.AutosaveEnabled; var slots = settings.AutosaveSlots;
-            var result = new JObject { ["schemaVersion"] = 1, ["contract"] = "installed-native-fixture-readiness-v1",
-                ["captureStatus"] = "IN PROGRESS", ["frame"] = UnityEngine.Time.frameCount,
-                ["gameplayAssemblyMvid"] = typeof(Game).Module.ModuleVersionId.ToString("D"), ["observationOnly"] = true };
-            evidence["fixtureReadiness"] = result;
-            var projection = NativePersistenceIsolation.NativeSlotRotationEnabled;
-            var saveSettings = new JObject { ["observationKind"] = "native-effective-getters", ["projectionEnabled"] = projection,
-                ["autosaveSlotsNativeType"] = "System.Single", ["autosaveCapacityInferred"] = false,
-                ["sliderFallbackCallbackPresent"] = slots.OverrideDefaultValue != null, ["settingsWritten"] = false };
-            result["saveSettings"] = saveSettings;
-            // This family never acquires slot projection. The native slider getter
-            // may invoke a default-value callback; refuse that path rather than
-            // executing an unknown action or reproducing its parsing semantics.
-            Require(!projection && slots.OverrideDefaultValue == null,
-                "Read-only inventory refuses an active slot projection or native slider fallback callback.");
-            saveSettings["onlyOneSave"] = onlyOne.CurrentValue;
-            saveSettings["autosaveEnabled"] = enabled.CurrentValue;
-            var slotValue = slots.CurrentValue;
-            Require(!float.IsNaN(slotValue) && !float.IsInfinity(slotValue), "Native autosave slot setting is non-finite.");
-            saveSettings["autosaveSlots"] = slotValue; // Preserve Single; do not round or infer slot capacity.
-            result["experienceRatePercent"] = game.Player.ExperienceRatePercent;
-
-            var main = game.Player.MainCharacter.Value; var progression = main.Descriptor.Progression;
-            var classes = progression.Classes.Take(21).ToArray();
-            Require(classes.Length > 0 && classes.Length <= 20 && classes.All(value => value != null && value.CharacterClass != null &&
-                value.Level > 0 && value.Level <= 20) && classes.Select(value => value.CharacterClass.AssetGuid).Distinct(StringComparer.Ordinal).Count() == classes.Length &&
-                classes.Sum(value => value.Level) == progression.CharacterLevel, "Native main class progression is missing, duplicate or unbounded.");
-            var classRows = new JArray();
-            foreach (var value in classes)
-            {
-                var archetypes = value.Archetypes == null ? new string[0] : value.Archetypes.Take(17).Select(item => item == null ? null : item.AssetGuid).ToArray();
-                Require(archetypes.Length <= 16 && archetypes.All(item => item != null) && archetypes.Distinct(StringComparer.Ordinal).Count() == archetypes.Length,
-                    "Native main archetype inventory is missing, duplicate or unbounded.");
-                classRows.Add(new JObject { ["classGuid"] = value.CharacterClass.AssetGuid, ["level"] = value.Level, ["archetypeGuids"] = new JArray(archetypes) });
-            }
-            result["mainProgression"] = new JObject { ["actorId"] = main.UniqueId, ["characterLevel"] = progression.CharacterLevel,
-                ["experience"] = progression.Experience, ["classes"] = classRows };
-            var characters = game.Player.PartyCharacters.Take(7).Select(value => value.Value).ToArray();
-            Require(characters.Length > 0 && characters.Length <= 6 && characters.All(value => value != null && actors.Any(actor => ReferenceEquals(actor, value))) &&
-                characters.Select(value => value.UniqueId).Distinct(StringComparer.Ordinal).Count() == characters.Length,
-                "Native party-character inventory is foreign, duplicate or unbounded.");
-            result["staticPartyFacts"] = new JObject { ["selectorOpened"] = false, ["liveSelectorRequiredAuthorityAvailable"] = false,
-                ["membershipOrRemovalQualified"] = false, ["observationScope"] = "static-getters-only", ["characters"] = new JArray(characters.Select(value => new JObject {
-                    ["actorId"] = value.UniqueId, ["blueprintGuid"] = value.Blueprint.AssetGuid, ["isMain"] = ReferenceEquals(value, main),
-                    ["lockedCompanionComponent"] = value.Blueprint.GetComponent<Kingmaker.Blueprints.LockedCompanionComponent>() != null })) };
-
-            var saves = manager.Take(33).ToArray();
-            Require(saves.Length <= 32 && saves.All(value => value != null), "Isolated native descriptor inventory is null or exceeds its bound.");
-            var saveRows = new JArray(saves.OrderBy(value => value.FileName, StringComparer.Ordinal).Select(value => new JObject {
-                ["fileName"] = value.FileName, ["internalName"] = value.Name, ["gameId"] = value.GameId, ["gameName"] = value.GameName,
-                ["area"] = value.Area == null ? null : value.Area.AssetGuidThreadSafe, ["type"] = value.Type.ToString(),
-                ["isAutoLevelupSave"] = value.IsAutoLevelupSave, ["isActuallySaved"] = value.IsActuallySaved,
-                ["hasFileOnDisk"] = value.HasFileOnDisk, ["operationState"] = value.OperationState.ToString(),
-                ["systemSaveTimeTicks"] = value.SystemSaveTime.Ticks, ["systemSaveTimeKind"] = value.SystemSaveTime.Kind.ToString() }));
-            result["isolatedSaveDescriptors"] = new JObject { ["root"] = manager.SavePath, ["metadataOnly"] = true,
-                ["maximumObservedDescriptors"] = 32, ["descriptors"] = saveRows };
-            Require(saves.Length == 1 && saves[0].FileName == request.PersistenceLoad.FileName && saves[0].Name == request.PersistenceLoad.InternalName &&
-                saves[0].GameId == request.PersistenceLoad.GameId && saves[0].GameName == request.PersistenceLoad.GameName &&
-                saves[0].Area?.AssetGuidThreadSafe == request.PersistenceLoad.Area && saves[0].Type == SaveInfo.SaveType.Manual &&
-                !saves[0].IsAutoLevelupSave && saves[0].HasFileOnDisk && saves[0].OperationState == SaveInfo.StateType.None,
-                "Read-only isolated descriptor inventory differs from its sole qualified assisted Manual source.");
-            Require(ReferenceEquals(settings, Kingmaker.UI.SettingsUI.SettingsRoot.Instance) && ReferenceEquals(onlyOne, settings.OnlyOneSave) &&
-                ReferenceEquals(enabled, settings.AutosaveEnabled) && ReferenceEquals(slots, settings.AutosaveSlots) &&
-                !NativePersistenceIsolation.NativeSlotRotationEnabled && slots.OverrideDefaultValue == null,
-                "Native settings identity or read-only getter admission changed during observation.");
-            RequireWorld(); result["captureStatus"] = "PASS"; return result;
-        }
+        private JObject CaptureFixtureReadiness() => Chunk7FixtureReadiness.Capture(evidence, game, manager, () => actors,
+            Chunk7FixtureReadiness.Scope.BeforeCharacters, RequireWorld, Require, saves => Chunk7FixtureReadiness.RequireSoleSource(saves, request,
+                SaveInfo.SaveType.Manual, false, "Read-only isolated descriptor inventory differs from its sole qualified assisted Manual source.", Require));
         private void ReadSource()
         {
             sourcePath = Path.Combine(Path.GetDirectoryName(root), Chunk7AssistedColdInventorySelection.SourceLeaf);

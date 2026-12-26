@@ -54,17 +54,13 @@ namespace KingmakerMountedCombat.Domain
         internal static readonly int[] GendarmeCombatPickLevels = { 1, 3, 6, 9, 12, 15, 18, 20 };
         internal static readonly int[] TacticianSelectionLevels = { 1, 9, 17 };
 
-        // The grants implemented so far. Sprint 01: proficiencies, the order choice, the mount bond (through the order) and
+        // The grants implemented so far. Sprint 01: proficiencies, the order choice, the mount bond (its choice through the order) and
         // the base combat picks; everything else keeps its reservation.
         internal static readonly CavalierGrant[] ImplementedGrants =
             { CavalierGrant.Proficiencies, CavalierGrant.OrderSelection, CavalierGrant.MountBond, CavalierGrant.BaseCombatPick, CavalierGrant.Challenge, CavalierGrant.CavaliersCharge, CavalierGrant.DemandingChallenge,
               CavalierGrant.TacticianSelection, CavalierGrant.GreaterTactician, CavalierGrant.MasterTactician,
               CavalierGrant.Banner, CavalierGrant.GreaterBanner, CavalierGrant.MightyCharge, CavalierGrant.SupremeCharge,
               CavalierGrant.GendarmeCombatPick, CavalierGrant.TransfixingCharge };
-
-        // A grant the class progression does not hold itself: the mount bond is each order's own level 1 choice, so the order is
-        // resolved before the companion.
-        internal static bool RealizedThroughOrder(CavalierGrant grant) => grant == CavalierGrant.MountBond;
 
         internal static bool IsImplemented(CavalierGrant grant) => Array.IndexOf(ImplementedGrants, grant) >= 0;
 
@@ -93,14 +89,16 @@ namespace KingmakerMountedCombat.Domain
         // Challenge uses per day: 1 + floor((L - 1) / 3), seven at 19.
         internal static int ChallengeUsesPerDay(int level) { RequireLevel(level); return 1 + (level - 1) / 3; }
 
+        // The printed skills of each order that the game has: its Knowledge (World) covers Knowledge (local) and Knowledge (nobility), its
+        // Lore (Religion) Knowledge (religion), its Lore (Nature) Knowledge (nature) and Survival.
         internal static IReadOnlyList<CavalierSkill> OrderClassSkills(CavalierOrder order)
         {
             switch (order)
             {
-                case CavalierOrder.Sword: return new[] { CavalierSkill.LoreReligion };
+                case CavalierOrder.Sword: return new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion };
                 case CavalierOrder.Lion: return new[] { CavalierSkill.KnowledgeWorld };
                 case CavalierOrder.Cockatrice: return new CavalierSkill[0];
-                case CavalierOrder.Shroud: return new[] { CavalierSkill.LoreReligion };
+                case CavalierOrder.Shroud: return new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreReligion };
                 case CavalierOrder.Paw: return new[] { CavalierSkill.LoreNature };
                 case CavalierOrder.Flame: return new[] { CavalierSkill.KnowledgeWorld, CavalierSkill.LoreNature };
                 default: throw new ArgumentOutOfRangeException(nameof(order), order, "Unknown Cavalier order.");
@@ -137,7 +135,7 @@ namespace KingmakerMountedCombat.Domain
 
         // Only the implemented grants: what the class progression binds at this level, and what it becomes under the gendarme archetype.
         internal static IReadOnlyList<CavalierGrant> BoundGrants(int level) => BoundGrants(CavalierPath.Base, level);
-        internal static IReadOnlyList<CavalierGrant> BoundGrants(CavalierPath path, int level) => Grants(path, level).Where(grant => IsImplemented(grant) && !RealizedThroughOrder(grant) && !RealizedThroughResource(grant, level)).ToArray();
+        internal static IReadOnlyList<CavalierGrant> BoundGrants(CavalierPath path, int level) => Grants(path, level).Where(grant => IsImplemented(grant) && !RealizedThroughResource(grant, level)).ToArray();
     }
 
     // Order of the Paw is the one order with an entry rule: the native halfling race, decided by the stable race fact (a

@@ -97,10 +97,9 @@ namespace KingmakerMountedCombat.Integration
             relationship.Mount.Commands.InterruptAll(existing => true);
         }
 
-        // Pre-initiative CanActInCombat is false by definition. Read ordinary actor state
-        // and the active stock fact here, without querying availability recursively.
+        // Pre-initiative CanActInCombat is false by definition. The ordinary Charge moves without it once its ability has acted,
+        // so a real-time opener does too; the rider's own state is read by OpeningPairReady.
         private static bool OpeningPending(UnitEntityData rider, UnitEntityData mount) =>
-            Game.Instance.CurrentMode == Kingmaker.GameModes.GameModeType.Pause ||
             rider.IsInCombat && !rider.CombatState.CanActInCombat || mount.IsInCombat && !mount.CombatState.CanActInCombat;
 
         private static bool OpeningExpired(ChargeOwner owner, double limit = 12d)
@@ -122,7 +121,7 @@ namespace KingmakerMountedCombat.Integration
             // hold the process forever or turn a timeout into another attempt.
             if (OpeningExpired(owner)) return LoseOpeningCharge(owner, MountedChargeOpening.NotReadyInTime, "expired");
             var request = CaptureMountedChargeRequest(caster, target, context);
-            if (!MountedChargePolicy.Evaluate(request).WaitForInitiative)
+            if (!MountedChargePolicy.Evaluate(request).WaitForResume)
             {
                 owner.WaitStarted = null;
                 return false;
@@ -317,6 +316,7 @@ namespace KingmakerMountedCombat.Integration
                 SeveralUnitsSelected = chargeOwner == null && SelectionManager.Instance?.SelectedUnits.Count > 1,
                 OpeningDelivery = openingDelivery,
                 OpeningInitiativePending = openingDelivery && OpeningPending(rider, mount),
+                OpeningPaused = openingDelivery && Game.Instance.CurrentMode == Kingmaker.GameModes.GameModeType.Pause,
                 OpeningReady = opening && (!delivering || openingDelivery && HasLiveOpeningCharge(chargeOwner) &&
                     chargeOwner.Opening.Matches(Game.Instance?.Player, chargeOwner.Shell)) &&
                     OpeningPairReady(rider, mount, openingDelivery),
@@ -330,6 +330,12 @@ namespace KingmakerMountedCombat.Integration
                 RiderCanActInCombat = rider != null && rider.CombatState.CanActInCombat && rider.IsAbleToAct(),
                 RiderStandardCooldown = rider == null ? 0f : rider.CombatState.Cooldown.StandardAction,
                 RiderMoveCooldown = rider == null ? 0f : rider.CombatState.Cooldown.MoveAction,
+                RiderFatigued = Fatigued(rider),
+                MountFatigued = Fatigued(mount),
+                RiderEntangled = HasCondition(rider, Kingmaker.UnitLogic.UnitCondition.Entangled),
+                MountEntangled = HasCondition(mount, Kingmaker.UnitLogic.UnitCondition.Entangled),
+                DifficultGround = (HasCondition(rider, Kingmaker.UnitLogic.UnitCondition.DifficultTerrain) ||
+                    HasCondition(mount, Kingmaker.UnitLogic.UnitCondition.DifficultTerrain)) && !CavalierBlaze.IgnoresDifficultGround(rider),
                 WeaponPresent = weapon != null,
                 WeaponIsRanged = weapon?.Blueprint != null && weapon.Blueprint.IsRanged,
                 TargetValid = IsLivingTarget(target),
@@ -368,6 +374,15 @@ namespace KingmakerMountedCombat.Integration
 
             return request;
         }
+
+        private static bool HasCondition(UnitEntityData unit, Kingmaker.UnitLogic.UnitCondition condition) =>
+            unit?.Descriptor?.State != null && unit.Descriptor.State.HasCondition(condition);
+
+        // The two conditions and the two buffs the ordinary Charge names.
+        private static bool Fatigued(UnitEntityData unit) =>
+            HasCondition(unit, Kingmaker.UnitLogic.UnitCondition.Fatigued) || HasCondition(unit, Kingmaker.UnitLogic.UnitCondition.Exhausted) ||
+            unit?.Descriptor?.Buffs != null && unit.Descriptor.Buffs.Enumerable.Any(buff => buff.Active &&
+                (buff.Blueprint?.AssetGuid == "e6f2fc5d73d88064583cb828801212f4" || buff.Blueprint?.AssetGuid == "46d1b9cc3d0fd36469a471b047d773a2"));
 
         // One line that says at every step of an opener what native has made of it.
         private static string DescribeOpening(ChargeOwner owner)
@@ -511,6 +526,8 @@ namespace KingmakerMountedCombat.Integration
                     !relationship.Rider.Descriptor.State.Features.Pounce,
                     true);
                 command.NativePartnerMovement = settings.EnablePairedActivation;
+                var charge = chargeOwner;
+                command.ChargeStrikeStarted = () => StrikeWithRider(charge);
                 chargeOwner.Command = command;
                 // The enclosing full-round shell owns the cost; the queued transaction must not be refused for
                 // the action the shell has already spent, and must never be given an action of its own.

@@ -9,6 +9,7 @@ namespace KingmakerMountedCombat.Domain
         Ready,
         RefusedSaveOrOwners,
         RefusedLoad,
+        RefusedOpenLevel,
         RetainedResidue
     }
 
@@ -83,6 +84,10 @@ namespace KingmakerMountedCombat.Domain
                 case ServiceTeardownStart.RefusedLoad:
                     b.Error("Diagnostic services cannot be disabled while a mounted save is still being loaded; " +
                         "retry once the area has finished loading.");
+                    return false;
+                // Cavalier 08A: the choices already made in an open level-up would be lost with the mod's feats and companions.
+                case ServiceTeardownStart.RefusedOpenLevel:
+                    b.Error("Mounted Combat stays on: an open level-up holds a choice that needs it. Complete or cancel that level, then switch it off.");
                     return false;
                 default:
                     b.Error("Diagnostic services could not be disabled because mounted cleanup retained residue.");

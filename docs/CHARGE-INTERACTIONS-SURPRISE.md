@@ -1,8 +1,17 @@
 # Mounted Charge follow-through, carried interactions and the surprise round
 
+Later change, 25 December 2026: the mount strikes together with the rider. When the rider's charge strike starts, the mount gets
+one native attack command of its own. It pays the mount's own Standard action when it lands. In real time it does not wait for the
+mount's initiative, as the rider's strike does not. The attack after the charge, described below, stays for the cases where the
+mount cannot strike at that moment: it is still recovering, it has another command, or the rider's blow felled the target first.
+The mount never gets both. Either blow may land first, as with any two attackers: if the
+mount's blow fells the target, the rider's strike ends without a target. A bull rush of Mighty Charge waits until the mount's blow
+has landed, so it does not take that attack away. If the mount cannot strike beside the rider, the bull rush comes at once. The charge summary line has a new field, `together=True|False`.
+
 Repairs for three reports against 0.2.24, from the owner's logs of 23 December 2026. Branch
-`codex/mounted-charge-interactions-surprise`. **Proven offline only. None of this has been run in the game.** The owner's
-checklist is at the end.
+`codex/mounted-charge-interactions-surprise`. **The three repairs below are proven offline only.** The mount's strike and its charge bonus
+have run in the game inside the Cavalier alpha 5 diagnostic build `c32bcc6a` (`cav08-plan-charge-tb-10`, `cav08-plan-charge-joint-05`,
+25 December 2026); no other part has. The owner's checklist is at the end.
 
 The logs were written by 0.2.24 (tag `v0.2.24`, `5cd93d2c`), which contains #118 and #119. Line numbers under "Cause" are
 those of main `88df9138`, before this change.
@@ -34,8 +43,18 @@ replaces that rule. The mount makes one attack, not its full routine, from where
 **The target falls to the rider's strike.** The mount's attack is carried to an enemy already within its reach, as for any
 pair order. If there is none it is skipped, the order ends and the log gives the reason.
 
-**Charge bonus.** The mount's attack is an ordinary natural attack: no +2 to hit from the charge. The rider keeps the charge
-treatment as before. The AC penalty is unchanged. On the tabletop the mount charges too, so this is a decision for the owner.
+**Charge bonus.** Up to 0.2.29 the mount's attack was an ordinary natural attack without the charge's +2. The owner decided on
+25 December 2026: "Yes, the mount is also charging and gets a +2." Since then, in every Mounted Charge:
+
+- The mount's one attack gets +2 to hit, shown in the combat log under the rider's Charge effect. It counts as a charge attack,
+  so a Cavalier's Banner helps it. Attacks of opportunity, later attacks and an attack carried on to another enemy get nothing.
+- The mount takes the charge's -2 to Armor Class, and to its combat maneuver defense, for as long as the rider's Charge effect
+  lasts. A Cavalier's exemption is the rider's alone. The combat log shows it at each attack on the mount; the Armor Class on
+  the mount's character sheet does not.
+- What belongs to the rider stays the rider's: the Cavalier's Charge, Mighty Charge, Supreme Charge, lance damage, Pounce.
+- Nothing is put on the mount or saved with it (`Integration/MountedChargeMountService.cs`). After loading a save made in that
+  round the mounted pair is recognized again and the mount keeps the -2; if the pair had dismounted before the save, it does not.
+- The game's Powerful Charge reads the Charge effect on the attacker itself, so it still does nothing for a mount.
 
 ## 2. Some interactions were never carried
 
@@ -209,7 +228,7 @@ One line each in the log. `|` separates possible values.
 ```text
 Mounted combat command accepted: … ; origin=player-click|pair-follow-through|charge-follow-through|carried-past-fallen-target|party-brain; orderId=N; frame=N; feedback=…
 Mounted charge accepted: riderId=…; targetId=…; queuedFirst=true; ignoreCooldown=true; origin=player-click; orderId=N; frame=N.
-Mounted charge summary: orderId=N; riderId=…; mountId=…; targetId=…; turnBased=…; restrictedTurn=…; riderStrike=hit|miss|delivered|not-delivered|none; mountStrike=issued(hit|miss|delivered|not-delivered)|skipped; reason=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; frame=N.
+Mounted charge summary: orderId=N; riderId=…; mountId=…; targetId=…; turnBased=…; restrictedTurn=…; riderStrike=hit|miss|delivered|not-delivered|none; mountStrike=issued(hit|miss|delivered|not-delivered)|skipped; together=True|False; reason=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; frame=N.
 Paired activation prepared: … ;native-preparations=2;riderRestricted=True(surprise round)|False(none);riderSurprising=…;riderActingSurprise=…;riderHasStandard=…;riderHasMove=…;riderHasFullRound=…;mountRestricted=…;mountSurprising=…;mountActingSurprise=…;mountHasStandard=…;mountHasMove=…;mountHasFullRound=….
 Mounted player action unavailable: action=MountedCharge; caster=…; shown=…; evaluator=…; inCombat=…; turnBased=…; surprise=…; riderTurn=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; mountMoved=…; mountIdle=….
 Mounted charge slot decision: caster=…; ability=stock|mounted; native=…; standardUsable=…; usable=…; surprising=…; actingSurprise=…; frame=N.
@@ -319,28 +338,34 @@ No native row asserts the new rule yet. Nothing needs to run for this now. Befor
 
 - `Diagnostics/Sprint7ChargeScenario.cs`, row `S7-tb-charge`, steps 6 to 8: the click for the mount's own attack now races the
   automatic strike. Wait for the strike and the summary line instead, then prove that one more click is refused.
-- `scripts/runtime/Sprint7ChargeEvidence.ps1:160`: "the mount's Standard is unspent" is true at the charge's end only. Read it before
-  the hand-over, then require exactly one mount attack, without the charge flag (line 162 stays), and a spent Standard.
+- `scripts/runtime/Sprint7ChargeEvidence.ps1:160`: "the mount's Standard is unspent" at the charge's end holds only with `together=False`.
+  A strike beside the rider's has spent it by then. Read `together` first; in both cases require exactly one mount attack and, after it,
+  a spent Standard. The strike's command has no charge flag; its attack rule has one
+  while it is delivered. Line 157 counts the rider's attacks alone and stays.
 - `scripts/runtime/Sprint7ChargeEvidence.ps1:159`: `0 < mountMove <= 3.05` stays for a normal turn. A surprise turn needs its own row
   that requires exactly 0.
 - `scripts/Test-Sprint7ChargeReaders.ps1`: add rejected cases for no strike, two strikes, and Move recorded on a surprise turn.
 - The turn-based opener needs a row of its own: one battle start, the rider's opening turn with Standard 6 and Move 3 charged
   once, one ride, one rider strike, one mount strike, no `opening: lost` line and an end of the turn without input. A second row
   must let a companion open the battle and show `cause=interrupted` with the rider's actions unspent.
-- `S7-rt-charge` needs the same single strike after the charge ends. The saved-charge case must accept that a save drops the strike.
+- `S7-rt-charge` needs the same single strike, beside the rider's or after the charge ends. The saved-charge case must accept that a save drops the strike.
 
 ## Checklist for the owner
 
 Use a disposable save. After each step look for the quoted line in the log.
 
 1. **Charge, turn-based.** On the rider's normal turn, use Mounted Charge on a durable enemy and give no further input.
-   *Pass:* the rider strikes, the mount attacks once, and the summary reads `mountStrike=issued(…)`. There is exactly one
-   accepted line with `origin=charge-follow-through` and the charge's `orderId`. Click the enemy again: the click is refused.
+   *Pass:* the rider strikes, the mount attacks once, beside the rider's attack or right after it, and the summary reads
+   `mountStrike=issued(…)`. An attack made after the charge has exactly one accepted line with `origin=charge-follow-through` and
+   the charge's `orderId`; one made beside the rider's has none. Click the enemy again: the click is refused.
    *Fail:* `mountStrike=skipped` while the mount stands next to the enemy, or a second mount attack. If the rider uses a reach
    weapon, repeat once with it: either the mount attacks, or a message says that it cannot reach the target.
-2. **Charge that kills.** Charge a nearly dead enemy, once with another enemy next to the mount and once without. *Pass:*
-   `origin=carried-past-fallen-target` in the first case. In the second, `mountStrike=skipped; reason=the target fell and the
-   mount reaches no other enemy`. The turn can be ended normally both times.
+2. **Charge that kills.** Charge a nearly dead enemy, once with another enemy next to the mount and once without. Either blow may land
+   first. *Pass, the rider's blow kills first (`together=False`):* `origin=carried-past-fallen-target` with another enemy there;
+   without one, `mountStrike=skipped; together=False; reason=the target fell and the mount reaches no other enemy`.
+   *Pass, the mount's blow kills first:* `mountStrike=issued(hit); together=True`, and the rider's strike ends without a target.
+   *Pass, the mount strikes first without killing, and the rider's blow then kills:* `mountStrike=issued(hit)` or `issued(miss)`,
+   `together=True`, and no carried attack, because the mount has had its one. The turn can be ended normally each time.
 3. **Charge, real time.** Repeat step 1 in real time. *Pass:* the same single mount attack, perhaps after a short wait.
    Then, with the fight already under way, charge into a group, so that an enemy next to the rider moves, shoots or casts while the strike lands. A reach weapon makes
    this more likely. *Pass:* the rider makes its attack of opportunity once and the summary reads `mountStrike=issued(…)`. If the

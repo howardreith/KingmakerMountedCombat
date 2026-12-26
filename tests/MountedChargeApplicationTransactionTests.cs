@@ -7,7 +7,7 @@ namespace KingmakerMountedCombat.Tests
     // Chunk 6B increment 6B.2: the charge lease's application must be reversible at every boundary.
     //
     // These fault-inject after each of the five mutations the lease takes, in the order the lease takes them:
-    // charge-buff, mount-charging, mount-speed-override, rider-charging-state, forced-path. The three failure
+    // charge-buff, mount-charging, mount-speed-override, rider-charging-state, mount-gait, forced-path. The three failure
     // shapes the owner named for the mandatory buff are covered explicitly: the ChargeBuff blueprint being
     // unavailable, AddBuff returning null, and AddBuff throwing. In every case the completed prefix must be
     // undone in reverse order, nothing beyond it may be touched, and the original exception must survive.
@@ -70,6 +70,7 @@ namespace KingmakerMountedCombat.Tests
                     Step("mount-charging"),
                     Step("mount-speed-override"),
                     Step("rider-charging-state"),
+                    Step("mount-gait"),
                     Step("forced-path")
                 });
             }
@@ -77,7 +78,7 @@ namespace KingmakerMountedCombat.Tests
 
         private static readonly string[] Order =
         {
-            "charge-buff", "mount-charging", "mount-speed-override", "rider-charging-state", "forced-path"
+            "charge-buff", "mount-charging", "mount-speed-override", "rider-charging-state", "mount-gait", "forced-path"
         };
 
         private static string Join(IEnumerable<string> values)
@@ -205,7 +206,7 @@ namespace KingmakerMountedCombat.Tests
                 }
 
                 TestRunner.True(transaction.RolledBack, "The rollback was not reported.");
-                TestRunner.True(Join(fixture.Reverted) == "forced-path|mount-speed-override|mount-charging|charge-buff",
+                TestRunner.True(Join(fixture.Reverted) == "forced-path|mount-gait|mount-speed-override|mount-charging|charge-buff",
                     "The surviving reverts were " + Join(fixture.Reverted) + ".");
                 TestRunner.True(transaction.UndoFailures.Count == 1 &&
                     transaction.UndoFailures[0] == "rider-charging-state:InvalidOperationException",

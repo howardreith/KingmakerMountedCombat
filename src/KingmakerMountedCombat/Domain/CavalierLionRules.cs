@@ -11,7 +11,7 @@ namespace KingmakerMountedCombat.Domain
         internal const int KingRangeFeet = 30;
         internal const int KingRounds = 1;
         internal const int KingUsesPerCombat = 1;
-        internal const int LiegeShieldBonus = 3;
+        internal const int LiegeShieldBonus = 2;
 
         internal static int Clamp(int level) { return level < 0 ? 0 : (level > MaximumLevel ? MaximumLevel : level); }
 
@@ -39,5 +39,9 @@ namespace KingmakerMountedCombat.Domain
         internal static int LiegeAdds(int bonus, int bestOther) { return bonus > bestOther ? bonus - (bestOther > 0 ? bestOther : 0) : 0; }
 
         internal static int LiegeBonus(bool sourceConscious, bool self, bool ally, bool adjacent) { return sourceConscious && !self && ally && adjacent ? LiegeShieldBonus : 0; }
+
+        // An attack he takes on himself: an enemy's, that enemy in his reach, against another creature beside him that is not his enemy.
+        // He must be in the fight; whether he still has the immediate action is the engine's answer.
+        internal static bool Redirects(bool chosen, bool fighting, bool hostile, bool onEnemy, bool adjacent, bool inReach) { return chosen && fighting && hostile && !onEnemy && adjacent && inReach; }
     }
 }

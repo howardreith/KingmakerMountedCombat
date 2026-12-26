@@ -11,6 +11,7 @@ using Kingmaker.Localization;
 using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.FactLogic;
@@ -28,6 +29,8 @@ namespace KingmakerMountedCombat.Integration
     internal static class CavalierTacticianBlueprints
     {
         internal const string VanguardBaseGuid = "00af3b5f43aa7ae4c87bcfe4e129f6e8";
+        // The native ability that shares a teamwork feat with allies in the same way, Tactical Leader's; its effects are Bless's.
+        internal const string ShareFxGuid = "f1c8ec6179505714083ed9bd47599268";
 
         // Native Vanguard Tactician variant -> the Cavalier key of the feat it names (from the owner's native catalog of 2.1.7b), for
         // the eleven variants whose feats the native TeamworkFeat selections list. The base's Volley Fire variant is deliberately absent.
@@ -51,24 +54,24 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Tactician.Name", "Tactician" },
-            { "KMC.Cavalier.Tactician.Description", "At 1st level, a cavalier receives a teamwork feat as a bonus feat. As a standard action, the cavalier can grant one teamwork feat he earned through this ability to all allies within 30 feet who can see and hear him. Allies retain the feat for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. Using the ability again replaces the cavalier's previous grant. The cavalier can use this ability once per day at 1st level, plus one additional time per day at 5th level and every 5 levels thereafter." },
+            { "KMC.Cavalier.Tactician.Description", "At 1st level, the cavalier gains a teamwork feat as a bonus feat. He must meet its prerequisites.\nAs a standard action, he can grant one teamwork feat selected with this ability to all allies within 30 feet who can see him. They keep the feat for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. A new use replaces the previous one.\nHe can use this ability once per day at 1st level, plus one additional time per day at 5th level and every 5 levels thereafter." },
             { "KMC.Cavalier.TacticianSelection.Name", "Tactician Teamwork Feat" },
-            { "KMC.Cavalier.TacticianSelection.Description", "A cavalier selects one teamwork feat he qualifies for. Only teamwork feats earned through this choice can be granted with Tactician." },
+            { "KMC.Cavalier.TacticianSelection.Description", "The cavalier selects a teamwork feat as a bonus feat. He must meet its prerequisites. Tactician can grant only the feats selected here." },
             { "KMC.Cavalier.GreaterTactician.Name", "Greater Tactician" },
-            { "KMC.Cavalier.GreaterTactician.Description", "At 9th level, the cavalier receives an additional teamwork feat as a bonus feat and can use Tactician as a swift action. Each use still grants only one teamwork feat." },
+            { "KMC.Cavalier.GreaterTactician.Description", "At 9th level, the cavalier gains an additional teamwork feat as a bonus feat. He must meet its prerequisites. He can use Tactician as a swift action." },
             { "KMC.Cavalier.MasterTactician.Name", "Master Tactician" },
-            { "KMC.Cavalier.MasterTactician.Description", "At 17th level, the cavalier receives an additional teamwork feat as a bonus feat. Each use of Tactician still grants only one teamwork feat." },
+            { "KMC.Cavalier.MasterTactician.Description", "At 17th level, the cavalier gains an additional teamwork feat as a bonus feat. He must meet its prerequisites. Each use of Tactician still grants only one teamwork feat." },
             { "KMC.Cavalier.TacticianAbility.Name", "Tactician" },
-            { "KMC.Cavalier.TacticianAbility.Description", "Grant one teamwork feat you earned as a cavalier to every ally within 30 feet who can see you, for 3 rounds plus 1 round per 2 cavalier levels. Replaces your previous grant." },
+            { "KMC.Cavalier.TacticianAbility.Description", "As a standard action, the cavalier grants one teamwork feat selected with Tactician to all allies within 30 feet who can see him. They keep it for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. This replaces his previous use." },
             { "KMC.Cavalier.TacticianSwiftAbility.Name", "Tactician (swift)" },
-            { "KMC.Cavalier.TacticianSwiftAbility.Description", "Grant one teamwork feat you earned as a cavalier to every ally within 30 feet who can see you, for 3 rounds plus 1 round per 2 cavalier levels. Replaces your previous grant." },
+            { "KMC.Cavalier.TacticianSwiftAbility.Description", "As a swift action, the cavalier grants one teamwork feat selected with Tactician to all allies within 30 feet who can see him. They keep it for 3 rounds plus 1 round for every 2 cavalier levels and do not need to meet its prerequisites. This replaces his previous use." },
             { "KMC.Cavalier.Tactician.Duration", "3 rounds + 1 round per 2 cavalier levels" },
             { "KMC.Cavalier.Tactician.SavingThrow", "None" },
         };
 
         internal static void Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
-            var icon = graph.Fighter.m_Icon;
+            var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, VanguardBaseGuid, "Tactician");
             var feats = Derive(byId, graph.TacticianProblems);
             for (var i = 0; i < feats.Length; i++)
                 if (!ReferenceEquals(feats[i], null)) graph.NativeInputs.Add("teamwork " + CavalierTacticianFeats.Keys[i] + "=" + feats[i].AssetGuid + "/" + host.NameOf(feats[i]));
@@ -115,6 +118,8 @@ namespace KingmakerMountedCombat.Integration
             selection.Features = selection.AllFeatures.ToArray();
             selection.ComponentsArray = new BlueprintComponent[0];
 
+            var call = CavalierClassBlueprints.BorrowedFx(graph, byId, ShareFxGuid, "Tactician");
+            var blessing = CavalierClassBlueprints.BorrowedFx(graph, byId, ShareFxGuid, "the shared Tactician feat", true);
             var standardParent = Parent(host, "CavalierTacticianAbility", "Tactician.Ability", "KMC.Cavalier.TacticianAbility", UnitCommand.CommandType.Standard, false, resource, icon, greater);
             var swiftParent = Parent(host, "CavalierTacticianSwiftAbility", "Tactician.SwiftAbility", "KMC.Cavalier.TacticianSwiftAbility", UnitCommand.CommandType.Swift, true, resource, icon, greater);
             var standardVariants = new BlueprintAbility[feats.Length];
@@ -127,9 +132,8 @@ namespace KingmakerMountedCombat.Integration
                 share.AssetGuid = CavalierBlueprintIds.Guid(CavalierTacticianFeats.BuffKey(key));
                 share.Stacking = StackingType.Stack;
                 share.IsClassFeature = true;
-                share.FxOnStart = new PrefabLink();
+                CavalierClassBlueprints.ShowOn(share, blessing);
                 share.FxOnRemove = new PrefabLink();
-                share.ResourceAssetIds = new string[0];
                 var grant = host.Create<CavalierTacticianShare>("$KMC_Cavalier_Tactician_Share_" + key);
                 grant.Feat = feats[i];
                 share.ComponentsArray = new BlueprintComponent[] { grant };
@@ -138,6 +142,9 @@ namespace KingmakerMountedCombat.Integration
                 standardVariants[i] = Variant(host, key, false, standardParent, feats[i], share, resource, greater);
                 swiftVariants[i] = Variant(host, key, true, swiftParent, feats[i], share, resource, greater);
             }
+            foreach (var variant in standardVariants.Concat(swiftVariants)) CavalierClassBlueprints.ShowOnUse(variant, "$KMC_Cavalier_Tactician_Call", call, AbilitySpawnFxAnchor.Caster, host);
+            // The engine loads the effects of the abilities a unit has: the two forms, not their variants.
+            standardParent.ResourceAssetIds = swiftParent.ResourceAssetIds = CavalierClassBlueprints.FxIds(call, blessing);
             standardParent.ComponentsArray = standardParent.ComponentsArray.Concat(new BlueprintComponent[] { Variants(host, "Standard", standardVariants) }).ToArray();
             swiftParent.ComponentsArray = swiftParent.ComponentsArray.Concat(new BlueprintComponent[] { Variants(host, "Swift", swiftVariants) }).ToArray();
 
@@ -283,7 +290,7 @@ namespace KingmakerMountedCombat.Integration
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Tactician.Duration");
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Tactician.SavingThrow");
             ability.ActionType = action;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
             ability.HasFastAnimation = true;
             ability.ResourceAssetIds = new string[0];
         }
@@ -329,7 +336,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!ReferenceEquals(graph.TacticianVariants[form * feats.Length + i], v) || !ReferenceEquals(v.Parent, parent) || v.ActionType != action ||
                         v.AssetGuid != CavalierBlueprintIds.Guid(form == 0 ? CavalierTacticianFeats.StandardKey(key) : CavalierTacticianFeats.SwiftKey(key)) ||
                         graph.TacticianShares[i].AssetGuid != CavalierBlueprintIds.Guid(CavalierTacticianFeats.BuffKey(key)) ||
-                        v.ComponentsArray.Length != 3 || earned.Length != 1 || !ReferenceEquals(earned[0].Feat, feats[i]) || earned[0].Swift != (form == 1) ||
+                        v.ComponentsArray.Length != 4 || v.ComponentsArray.OfType<AbilitySpawnFx>().Count() != 1 || earned.Length != 1 || !ReferenceEquals(earned[0].Feat, feats[i]) || earned[0].Swift != (form == 1) ||
                         logic.Length != 1 || !ReferenceEquals(logic[0].Feat, feats[i]) || !ReferenceEquals(logic[0].Share, graph.TacticianShares[i]) ||
                         spend.Length != 1 || !ReferenceEquals(spend[0].RequiredResource, graph.TacticianResource) || !spend[0].IsSpendResource || spend[0].Amount != 1 || spend[0].CostIsCustom ||
                         graph.TacticianShares[i].Stacking != StackingType.Stack || graph.TacticianShares[i].ComponentsArray.Length != 1 || grant.Length != 1 ||

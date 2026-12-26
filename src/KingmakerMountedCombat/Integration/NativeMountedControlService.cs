@@ -109,7 +109,7 @@ namespace KingmakerMountedCombat.Integration
                 { "KMC.Native.Empty", "" },
                 // The hidden delivery shell of the ordinary Charge while mounted: logs and target selection read "Charge".
                 { "KMC.Native.MountedCharge.Name", "Charge" },
-                { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line. While mounted, your mount carries the charge and you make the charge attack; this takes a full-round action." },
+                { "KMC.Native.MountedCharge.Description", "Charge an enemy in a clear straight line as a full-round action. While mounted, your mount carries the charge, and you both attack when you reach the target. The mount's attack uses its own standard action. You both gain a +2 bonus on this attack roll and take a -2 penalty to Armor Class for 1 round." },
                 { "KMC.Native.MountState.Name", "Mount / Dismount" },
                 { "KMC.Native.MountState.Description", "Mount your eligible companion, or dismount if you are already riding. Outside combat this is free. In combat it costs a Move action." },
                 { "KMC.Native.Mount.Description", "Select your own active companion: a Horse, Riding Dog, Mammoth, Bear or Boar that is at least one size category larger than you. Walk into reach and mount. Outside combat this is free; during an encounter it costs one Move action, taken by the ability's own move order. You can queue this order while gameplay is paused; it executes after unpausing." },
@@ -1238,6 +1238,8 @@ namespace KingmakerMountedCombat.Integration
         // Diagnostics only, read-only: per candidate unit (the population CaptureSnapshot counts), every managed control ability
         // the lease policy wants or the unit holds, with the policy's own decision and the unit's fact count, and its managed
         // hotbar slots. Lets a reader check each owner's facts against the production policy instead of an aggregate bound.
+        internal IList<UnitEntityData> CandidateUnits() => CollectCandidateUnits();
+
         internal List<NativeMountedControlOwnerObservation> CaptureOwnerObservations()
         {
             var rows = new List<NativeMountedControlOwnerObservation>();
@@ -1550,7 +1552,10 @@ namespace KingmakerMountedCombat.Integration
                 UnitCommand.CommandType.Free,
                 horseIcon);
 
-            mountedChargeAbility = CreateMountedChargeAbility(horseIcon);
+            // The player reads this as the ordinary Charge, so it wears the ordinary Charge's own icon wherever it is shown.
+            library.BlueprintsByAssetId.TryGetValue(MountedChargeSafetyPolicy.ChargeBlueprintId, out var stockCharge);
+            var chargeIcon = (stockCharge as BlueprintAbility)?.Icon;
+            mountedChargeAbility = CreateMountedChargeAbility(chargeIcon == null ? horseIcon : chargeIcon);
             // F2: one public control. It never executes itself: a click runs the current Mount or Dismount shell.
             mountStateAbility = CreateAbility(
                 "KMC_MountStateAbility",
@@ -1599,14 +1604,15 @@ namespace KingmakerMountedCombat.Integration
         // The fifth original KMC ability: the rider's native full-round Standard charge shell. It differs from
         // the four controls in exactly the ways the stock charge differs from an ordinary ability: a Standard
         // full-round action, an enemy target, equipped weapons required, and a component that also provides the
-        // stock minimum charge range. The range enum stays Unlimited so the native shell never asks the rider
-        // to approach; the authoritative gate is the component's CanTarget, read from the mount.
+        // stock minimum charge range. The range is the stock charge's, which is what draws its circle; MountedChargeAim reads
+        // it from the mount and keeps the native shell from ever asking the rider to approach. The authoritative gate
+        // is the component's CanTarget, read from the mount.
         private BlueprintAbility CreateMountedChargeAbility(Sprite icon)
         {
             var ability = CreateOwned<BlueprintAbility>("KMC_MountedChargeAbility");
             ability.AssetGuid = MountedChargeAbilityGuid;
             ability.Type = AbilityType.Extraordinary;
-            ability.Range = AbilityRange.Unlimited;
+            ability.Range = AbilityRange.DoubleMove;
             ability.CanTargetPoint = false;
             ability.CanTargetEnemies = true;
             ability.CanTargetFriends = false;

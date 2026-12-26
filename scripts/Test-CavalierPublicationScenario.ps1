@@ -44,7 +44,7 @@ try {
     }
 
     # Requests: the scenario is an exact schema-v1 no-save request; it is not admitted as save-backed or with a save.
-    foreach ($scenario in @('cavalier-private-publication')) {
+    foreach ($scenario in @('cavalier-private-publication','cavalier-outfit-photo')) {
         Check (-not (Refused { Test-Request (New-Request $scenario) })) "request reader accepts the exact no-save $scenario request"
         $withSave = New-Request $scenario; $withSave.saveAccessAllowed = $true; $withSave.saveName = 'KMC_AUTOMATION_WORKING'
         Check (Refused { Test-Request $withSave }) "request reader refuses $scenario with save access"
@@ -84,7 +84,8 @@ try {
     function New-GameResult([string]$Scenario) {
         $before = @('0937bec61c0dabc468428f496580c721', '17844e8d4e7e46c4bac4a1a1a7b8ec5e')
         $guid = 'a6e90935699aeabbd4a3f3b15fe9f5f0'
-        $cp = [ordered]@{ classGuid = $guid; classListBefore = $before; publishError = $null; classListPublished = @($before + $guid)
+        $cp = [ordered]@{ classGuid = $guid; classListBefore = $before; publishError = $null; classListPublished = @($before[0], $guid, $before[1])
+            classesListed = @(@{ id = $before[0]; name = 'Alchemist'; prestige = $false }, @{ id = $guid; name = 'Cavalier'; prestige = $false }, @{ id = $before[1]; name = 'Fighter'; prestige = $false })
             withdrawError = $null; withdrawAttempts = 1; classListAfter = $before; assertionPassCount = 5; assertionFailCount = 0; errors = @(); status = 'PASS' }
         [ordered]@{
             schemaVersion = 1; runId = 'cavalier-test'; scenario = $Scenario; status = 'PASS'; branch = 'codex/mounted-combat-cavalier-bond'
@@ -132,6 +133,10 @@ try {
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose published list lacks the Cavalier"
         $g = New-GameResult $scenario; $g.cavalierPublication.classListAfter = $g.cavalierPublication.classListPublished
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS that was not restored exactly"
+        $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $cpg.classListPublished = @($cpg.classListBefore + $cpg.classGuid); $cpg.classesListed = @($cpg.classesListed[0], $cpg.classesListed[2], $cpg.classesListed[1])
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose Cavalier stands last instead of in its place by name"
+        $g = New-GameResult $scenario; $g.cavalierPublication.Remove('classesListed')
+        Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS that does not record the listed classes by name"
         $g = New-GameResult $scenario; $cpg = $g.cavalierPublication; $cpg.classListBefore = @($cpg.classListBefore + $cpg.classGuid)
         $cpg.classListPublished = @($cpg.classListBefore + $cpg.classGuid); $cpg.classListAfter = $cpg.classListBefore
         Check (Refused { Test-GameResult $scenario $g }) "game-result reader refuses a $scenario PASS whose class was already listed before publication (lists otherwise consistent)"
@@ -187,12 +192,129 @@ try {
     $g = New-GameResult 'mod-load-smoke'; $g.Remove('cavalierPublication')
     Check (-not (Refused { Test-GameResult 'mod-load-smoke' $g })) 'game-result reader still accepts the exact mod-load smoke result'
 
+    # The outfit pictures: a publication result with six pictures, read against files of the run's own evidence folder.
+    . (Join-Path $PSScriptRoot 'runtime\CavalierOutfit.ps1')
+    $outfitSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierOutfitPhoto.cs'))
+    $sourceRows = @([regex]::Matches($outfitSource, '(?s)Name = "([^"]+)", Primary = (\d+), Secondary = (\d+),.*?Male = new\[\] \{ ([^}]*) \},\s*Female = new\[\] \{ ([^}]*) \}') | ForEach-Object {
+        $_.Groups[1].Value + '|' + $_.Groups[2].Value + '|' + $_.Groups[3].Value + '|' + ($_.Groups[4].Value -replace '[" ]', '') + '|' + ($_.Groups[5].Value -replace '[" ]', '') })
+    $readerRows = @($KmcCavalierOutfits | ForEach-Object { $_.name + '|' + $_.primary + '|' + $_.secondary + '|' + ($_.Male -join ',') + '|' + ($_.Female -join ',') })
+    Check ($sourceRows.Count -eq 3 -and ($sourceRows -join "`n") -ceq ($readerRows -join "`n")) 'the picture reader names the same three outfits, parts and colors as the game code'
+    Check (@([regex]::Matches($outfitSource, 'Chosen => Candidates\[(\d)\];')).Count -eq 1 -and $KmcCavalierOutfits[[int][regex]::Match($outfitSource, 'Chosen => Candidates\[(\d)\];').Groups[1].Value].name -ceq $KmcCavalierOutfitChosen) 'the picture reader names the same chosen outfit as the game code'
+    $outfitRoot = Assert-KmcChildPath (Join-Path $evidenceParent ('cavalier-outfit-' + [Guid]::NewGuid().ToString('N'))) $evidenceParent 'Cavalier outfit evidence test root'
+    [void][IO.Directory]::CreateDirectory((Join-Path $outfitRoot 'outfit'))
+    try {
+        # Only the header of a PNG file is read, so the rest is filler that differs from picture to picture.
+        function Write-TestPicture([string]$Path, [int]$Width, [int]$Height, [byte]$Filler, [int]$Length = 120000) {
+            $data = New-Object byte[] $Length
+            [byte[]]$head = 137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,($Width -shr 8),($Width -band 255),0,0,($Height -shr 8),($Height -band 255)
+            [Array]::Copy($head, $data, $head.Length); $data[$Length - 1] = $Filler
+            [IO.File]::WriteAllBytes($Path, $data)
+        }
+        function Update-TestPicture($Row) { $path = Join-Path $outfitRoot $Row.file; $Row.bytes = [int](Get-Item -LiteralPath $path).Length; $Row.sha256 = Get-KmcSha256 $path }
+        function New-OutfitResult {
+            Get-ChildItem -LiteralPath (Join-Path $outfitRoot 'outfit') | Remove-Item -Force
+            $pictures = @(for ($index = 0; $index -lt 6; $index++) {
+                $outfit = $KmcCavalierOutfits[$index % 3]; $gender = if ($index -lt 3) { 'Male' } else { 'Female' }
+                $row = [ordered]@{ candidate = $outfit.name; gender = $gender; classGuid = 'a6e90935699aeabbd4a3f3b15fe9f5f0'; parts = @($outfit.$gender); primary = $outfit.primary; secondary = $outfit.secondary
+                    textures = 38; frame = 1000 + 100 * $index; width = 1920; height = 1200; bytes = 0; sha256 = ''; file = 'outfit/' + $outfit.name.Substring(0, 1) + $(if ($gender -ceq 'Male') { '-man.png' } else { '-woman.png' }) }
+                Write-TestPicture (Join-Path $outfitRoot $row.file) 1920 1200 ($index + 1)
+                Update-TestPicture $row
+                $row
+            })
+            $game = New-GameResult 'cavalier-outfit-photo'
+            $chosen = $KmcCavalierOutfits[1]
+            $own = [ordered]@{ gender = 'Male'; classGuid = 'a6e90935699aeabbd4a3f3b15fe9f5f0'; parts = @($chosen.Male); primary = $chosen.primary; secondary = $chosen.secondary; textures = 38; frame = 900 }
+            $game.cavalierPublication.outfit = [ordered]@{ step = 'the closed screen'; own = $own; pictures = $pictures; cancelled = $true; restored = $true }
+            return $game
+        }
+        function Test-OutfitResult($Game) {
+            foreach ($path in @($requestPath, $gameResultPath)) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
+            $outfitRequest = New-Request 'cavalier-outfit-photo'; $outfitRequest.evidenceRoot = $outfitRoot
+            Write-KmcJsonAtomic $requestPath $outfitRequest
+            Write-KmcJsonAtomic $gameResultPath $Game
+            & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeGameResult.ps1') -GameResultPath $gameResultPath -RequestPath $requestPath -FingerprintPath $fingerprintPath -ExpectedProcessId $PID -NotBeforeUtc $started.AddSeconds(-1)
+        }
+        # The reason matters: a case refused for another reason proves nothing.
+        function OutfitRefusal($Game) { try { Test-OutfitResult $Game | Out-Null; return '' } catch { return $_.Exception.Message } }
+        Check ((OutfitRefusal (New-OutfitResult)) -ceq '') 'game-result reader accepts six exact outfit pictures'
+        $cases = [ordered]@{
+            'whose Cavalier stands last instead of in its place' = @('not in its place by name', { param($g) $p = $g.cavalierPublication; $p.classListPublished = @($p.classListBefore + $p.classGuid); $p.classesListed = @($p.classesListed[0], $p.classesListed[2], $p.classesListed[1]) })
+            'without the listed classes by name' = @('were not recorded', { param($g) $g.cavalierPublication.Remove('classesListed') })
+            'without its record' = @('no record', { param($g) $g.cavalierPublication.Remove('outfit') })
+            'without what the class itself wears' = @('what the class itself wears', { param($g, $o) $o.own = $null })
+            'from before the class had an own outfit' = @('property set is not exact', { param($g, $o) $o.Remove('own') })
+            'whose class itself wears other parts' = @('does not wear B harness', { param($g, $o) $o.own.parts = @($o.pictures[0].parts) })
+            'whose class itself wears other colors' = @('does not wear B harness', { param($g, $o) $o.own.primary = 7 })
+            'whose own outfit is another class''s' = @('does not wear B harness', { param($g, $o) $o.own.classGuid = '0937bec61c0dabc468428f496580c721' })
+            'whose own outfit was read after a picture' = @('not taken after', { param($g, $o) $o.own.frame = 1000 })
+            'with five pictures' = @('Six outfit pictures', { param($g, $o) $o.pictures = @($o.pictures[0..4]) })
+            'with a missing picture file' = @('exactly the six pictures', { param($g, $o) Remove-Item -LiteralPath (Join-Path $outfitRoot 'outfit/B-man.png') -Force })
+            'with a picture file under another name' = @('on the man is missing', { param($g, $o) Move-Item -LiteralPath (Join-Path $outfitRoot 'outfit/B-man.png') -Destination (Join-Path $outfitRoot 'outfit/D-man.png') })
+            'with a stray file' = @('exactly the six pictures', { param($g, $o) [IO.File]::WriteAllText((Join-Path $outfitRoot 'outfit/other.txt'), 'x') })
+            'whose file size differs from the record' = @('wrong size: 120000 bytes', { param($g, $o) $o.pictures[1].bytes = 120001 })
+            'with a picture too small to show a screen' = @('wrong size: 5000 bytes', { param($g, $o) Write-TestPicture (Join-Path $outfitRoot 'outfit/B-man.png') 1920 1200 2 5000; Update-TestPicture $o.pictures[1] })
+            'with a picture of another width and height' = @('wrong size: 1280 x 720', { param($g, $o) Write-TestPicture (Join-Path $outfitRoot 'outfit/B-man.png') 1280 720 2; Update-TestPicture $o.pictures[1]; $o.pictures[1].width = 1280; $o.pictures[1].height = 720 })
+            'whose recorded width is not the picture''s' = @('wrong size: 1920 x 1200', { param($g, $o) $o.pictures[1].width = 1919 })
+            'with a file that is no picture' = @('not a PNG', { param($g, $o) [IO.File]::WriteAllBytes((Join-Path $outfitRoot 'outfit/B-man.png'), (New-Object byte[] 120000)); Update-TestPicture $o.pictures[1] })
+            'with a picture changed after the game took it' = @('not the one the game took', { param($g, $o) Write-TestPicture (Join-Path $outfitRoot 'outfit/B-man.png') 1920 1200 99 })
+            'with the same picture twice' = @('is the same as', { param($g, $o) Copy-Item -LiteralPath (Join-Path $outfitRoot 'outfit/A-man.png') -Destination (Join-Path $outfitRoot 'outfit/B-man.png') -Force; Update-TestPicture $o.pictures[1] })
+            'that names another candidate' = @('not candidate', { param($g, $o) $o.pictures[1].candidate = 'A surcoat' })
+            'that names another gender' = @('not gender', { param($g, $o) $o.pictures[1].gender = 'Female' })
+            'that names another class' = @('another class', { param($g, $o) $o.pictures[1].classGuid = '0937bec61c0dabc468428f496580c721' })
+            'that wears another part' = @('other parts', { param($g, $o) $o.pictures[1].parts = @($o.pictures[0].parts) })
+            'in other colors' = @('other colors', { param($g, $o) $o.pictures[1].primary = 18 })
+            'that did not check its textures' = @('property set is not exact', { param($g, $o) $o.pictures[3].Remove('textures') })
+            'without any texture' = @('without textures', { param($g, $o) $o.pictures[3].textures = 0 })
+            'whose pictures are not in order of time' = @('not taken after', { param($g, $o) $o.pictures[1].frame = 1000 })
+            'whose picture has another file name' = @('is named', { param($g, $o) $o.pictures[1].file = 'outfit/A-man.png' })
+            'with an unknown field in a picture' = @('property set is not exact', { param($g, $o) $o.pictures[1]['error'] = 'x' })
+            'that did not cancel the screen' = @('not cancelled', { param($g, $o) $o.cancelled = $false })
+            'that did not give everything back' = @('did not go back', { param($g, $o) $o.restored = $false })
+        }
+        foreach ($case in $cases.Keys) {
+            $g = New-OutfitResult; $outfitRecord = $g.cavalierPublication.outfit
+            [void](& $cases[$case][1] $g $outfitRecord)
+            $reason = OutfitRefusal $g
+            Check ($reason.Contains($cases[$case][0])) ("game-result reader refuses an outfit PASS $case" + $(if ($reason) { ' (' + $reason + ')' } else { '' }))
+        }
+        $g = New-OutfitResult; $g.status = 'FAIL'; $g.errors = @('the screen stayed blank'); $g.cavalierPublication.status = 'FAIL'; $g.cavalierPublication.errors = $g.errors; $g.cavalierPublication.assertionFailCount = 1
+        $g.cavalierPublication.outfit.pictures = @(); $g.cavalierPublication.outfit.cancelled = $false
+        Check ((OutfitRefusal $g) -ceq '') 'game-result reader records an outfit FAIL with what it had reached'
+        $g = New-GameResult 'cavalier-private-publication'; $g.cavalierPublication.outfit = [ordered]@{ step = 'x' }
+        Check (Refused { Test-GameResult 'cavalier-private-publication' $g }) 'game-result reader refuses a publication PASS that carries outfit pictures'
+
+        # The final reader reads the pictures again.
+        $preserved = Join-Path $outfitRoot 'runtime-game-result.json'; $finalResultPath = Join-Path $testRoot 'outfit-result.json'
+        Test-OutfitResult (New-OutfitResult) | Out-Null
+        [IO.File]::Copy($gameResultPath, $preserved, $true)
+        function Test-FinalOutfit {
+            if (Test-Path -LiteralPath $finalResultPath) { Remove-Item -LiteralPath $finalResultPath -Force }
+            $finalOutfitRequest = Read-KmcJson $requestPath
+            Write-KmcJsonAtomic $finalResultPath ([ordered]@{ schemaVersion = 1; runId = 'cavalier-test'; scenario = 'cavalier-outfit-photo'; status = 'PASS'
+                branch = $finalOutfitRequest.branch; commit = $finalOutfitRequest.commit; productVersion = $productVersion; dllSha256 = $finalOutfitRequest.dllSha256; dllMvid = $finalOutfitRequest.dllMvid
+                transactionToken = $finalOutfitRequest.transactionToken; startedAtUtc = '2026-12-25T00:00:00Z'; completedAtUtc = '2026-12-25T00:00:01Z'; modsRestored = $true
+                saveProtectionPassed = $true; gameResultSha256 = (Get-KmcSha256 $preserved); errors = @() })
+            & (Join-Path $PSScriptRoot 'runtime\Test-RuntimeResult.ps1') -ResultPath $finalResultPath -RequestPath $requestPath
+        }
+        Check (-not (Refused { Test-FinalOutfit })) 'final reader accepts an outfit PASS with its game result and pictures'
+        Remove-Item -LiteralPath (Join-Path $outfitRoot 'outfit/C-woman.png') -Force
+        Check (Refused { Test-FinalOutfit }) 'final reader refuses an outfit PASS that has lost a picture'
+    }
+    finally { if ([IO.Directory]::Exists($outfitRoot)) { [IO.Directory]::Delete($outfitRoot, $true) } }
+
     # The launcher admits exactly the three no-save scenarios, and refuses base-game, observer and human-review modes for the Cavalier runs.
     $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime\Invoke-KingmakerRuntimeScenario.ps1'))
-    Check ($launcher.Contains("`$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','bearboar-cold','cavalier-isolated-cold')") -and
+    Check ($launcher.Contains("`$noSaveScenarios=@('mod-load-smoke','cavalier-private-publication','cavalier-outfit-photo','cavalier-isolated-create','cavalier-isolated-paw','cavalier-isolated-paladin','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent','cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','bearboar-cold','cavalier-isolated-cold')") -and
         $launcher.Contains("`$isSaveBacked=@(`$noSaveScenarios|Where-Object { `$_ -ceq [string]`$Scenario }).Count -ne 1")) 'launcher treats exactly the smoke and the Cavalier scenario as no-save runs'
     Check ($launcher.Contains("if([string]`$Scenario -ceq 'cavalier-private-publication' -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview)){throw")) 'launcher refuses base-game, observer and human-review modes for the Cavalier scenario'
-    Check ($launcher.Contains("if(-not `$isSaveBacked){`$startupBinding['StartupSmokeScenario']=[string]`$Scenario}") -and $launcher.Contains('-StartupSmoke:(-not $isSaveBacked -and -not $BaseGameOnly) @startupBinding @suiteBinding') -and -not $launcher.Contains('-StartupSmokeScenario $Scenario')) 'launcher binds the startup-receipt scenario only for a no-save run (a save-backed launch binds none)'
+    Check ($launcher.Contains("if([string]`$Scenario -ceq 'cavalier-outfit-photo' -and (`$BaseGameOnly -or `$isObserver -or `$isManualReview)){throw")) 'launcher refuses the same modes for the outfit pictures'
+    Check ($launcher -match "(?s)if\(\[string\]\`$Scenario -ceq 'cavalier-outfit-photo'\)\{\s*if\(-not\`$PSBoundParameters\.ContainsKey\('TimeoutSeconds'\)\)\{\`$TimeoutSeconds=720\}\s*elseif\(\`$TimeoutSeconds-lt720\)\{throw") 'launcher declares the outfit pictures'' own 720-second outer budget'
+    Check ($launcher.Contains("if(-not `$isSaveBacked){`$startupBinding['StartupSmokeScenario']=[string]`$Scenario}") -and
+        $launcher.Contains('$isCavalierMinimal=Test-KmcCavalierMinimalCreate $Scenario $RunId ([bool]$BaseGameOnly)') -and
+        $launcher.Contains('$isCavalierMinimalOwn=Test-KmcOwnProfile $Scenario $RunId ([bool]$BaseGameOnly) ($PSBoundParameters.ContainsKey(''RetainedDependencySelectionPath''))') -and
+        $launcher.Contains('$ordinaryProfile=Test-KmcOrdinaryProfile $RunId $Scenario ([bool]$BaseGameOnly) ($PSBoundParameters.ContainsKey(''RetainedDependencySelectionPath''))') -and
+        $launcher.Contains('-StartupSmoke:(-not $isSaveBacked -and (-not $BaseGameOnly -or $isCavalierPublic -or $isCavalierMinimal -or $isCavalierMinimalOwn -or $ordinaryProfile)) @startupBinding @suiteBinding') -and
+        -not $launcher.Contains('-StartupSmokeScenario $Scenario')) 'launcher binds the startup-receipt scenario only for a no-save run including the minimal foundation (a save-backed launch binds none)'
     Check ($launcher.Contains("throw '-BootstrapOfflineCloudEvidence is restricted to the no-save mod-load-smoke scenario.'") -and $launcher.Contains("if(`$BootstrapOfflineCloudEvidence -and [string]`$Scenario -cne 'mod-load-smoke'){")) 'launcher keeps offline cloud bootstrap evidence to the smoke'
 
     # The host: dispatched only from the schema-v1 branch, never with the legacy overlay, withdrawn before a deadline failure.
@@ -200,6 +322,12 @@ try {
     $hostText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.cs'))
     $scenarioText = [IO.File]::ReadAllText((Join-Path $hostRoot 'RuntimeAutomationHost.CavalierPublication.cs'))
     Check ($hostText -match '!IsCavalierPublicationScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedCreateScenario\(request\.Scenario\) &&\s*!IsCavalierIsolatedColdScenario\(request\.Scenario\) &&\s*!Chunk7SmallFixtureScenario') 'host never creates the legacy overlay for the Cavalier scenario'
+    Check ($hostText.Contains('if (request.Scenario == RuntimeRequest.CavalierOutfitScenario) hostDeadline = 480.0;')) 'host gives the outfit pictures alone their own 480-second deadline'
+    Check (-not [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierOutfitPhoto.cs')).Contains('TryGetResource')) 'an outfit loads no part itself: the creation screen would unload its textures'
+    Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')) -match '(?s)^(?:(?!CavalierOutfitPhoto\.Dress\().)*OutfitDrawn\(cavalier, CavalierOutfitPhoto\.Chosen, Gender\.Male\)(?:(?!CavalierOutfitPhoto\.Dress\().)*outfitEvidence\["own"\] = OutfitShown\(\);') 'the class''s own outfit is read before the run dresses it'
+    Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\CavalierClassBlueprints.cs')) -notmatch 'TryGetResource|PreloadResource|\.Load\(|\.Preload\(') 'the class builder loads no part of its outfit either'
+    Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')).Contains('outfitMissing = parts.Select(OutfitLost)')) 'an outfit counts as drawn only if its parts have every texture'
+    Check ([IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierOutfit.cs')).Contains('garment.PrimaryRamps.Count > outfit.Primary && garment.SecondaryRamps.Count > outfit.Secondary')) 'an outfit counts as drawn only if its main garment has both chosen colors'
     Check ($hostText -match 'if \(IsCavalierPublicationScenario\(request\.Scenario\)\)\s*\{\s*//[^\n]*\n\s*var deadlineText = [^;]*deadline[^;]*;\s*if \(!cavalierFailures\.Contains\(deadlineText\)\) cavalierFailures\.Add\(deadlineText\);\s*FinishCavalierPublication\(CavalierClass\);') 'host withdraws and verifies before completing a deadline failure'
     Check ($hostText.IndexOf('UpdateSaveBackedScenario();') -lt $hostText.IndexOf('UpdateCavalierPublication();') -and $hostText.IndexOf('UpdateCavalierPublication();') -lt $hostText.IndexOf('smokeObservation = ObserveModLoadSmoke();')) 'host dispatches the Cavalier scenario in the schema-v1 branch, after the save-backed return and before the smoke'
     Check ($scenarioText -match 'while \(service != null && service\.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts\)' -and $scenarioText -match 'CurrentlyLoadedArea != null' -and
@@ -210,15 +338,15 @@ try {
     Check ($scenarioText -match 'smoke observation fault[\s\S]{0,200}smokeObservation = new ModLoadSmokeObservation' -and $scenarioText -match 'cavalierEvidence\["withdrawAttempts"\] = service\.WithdrawCalls;') 'a smoke observation fault records a not-observed placeholder (a result is always written), and the evidence counts every withdrawal call'
     $rootText = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs'))
     $disposeAt = $rootText.IndexOf('public void Dispose()')
-    Check ($disposeAt -gt 0 -and $rootText.IndexOf('throw new InvalidOperationException("The Cavalier test publication could not be withdrawn; the unload is refused until it is.");', $disposeAt) -gt $disposeAt -and
-        $rootText.IndexOf('throw new InvalidOperationException("The Cavalier test publication could not be withdrawn', $disposeAt) -lt $rootText.IndexOf('.Dispose();', $disposeAt)) 'an unload while the publication is still held retries and then refuses before anything is disposed'
+    Check ($disposeAt -gt 0 -and $rootText.IndexOf('throw new InvalidOperationException("The Cavalier class could not be withdrawn from the class list; the unload is refused until it is.");', $disposeAt) -gt $disposeAt -and
+        $rootText.IndexOf('throw new InvalidOperationException("The Cavalier class could not be withdrawn from the class list', $disposeAt) -lt $rootText.IndexOf('.Dispose();', $disposeAt)) 'an unload while the publication is still held retries and then refuses before anything is disposed'
     Check ($launcher.IndexOf("Write-KmcJsonAtomic `$cavalierAuthorizationPath") -gt 0 -and $launcher.IndexOf("Write-KmcJsonAtomic `$cavalierAuthorizationPath") -lt $launcher.IndexOf('Invoke-KmcFinalizeF1GameStart -RepoRoot') -and
         $launcher.IndexOf("finally{`r`n    # The Cavalier publication authorization ends with the launch phase") -gt 0) 'launcher writes the publication authorization just before the game starts and removes it first thing in settlement'
     Check ($scenarioText -match 'while \(service != null && service\.PrivatelyPublished && cavalierWithdrawTries < CavalierWithdrawAttempts\)' -and -not ($scenarioText -match 'retried on the next update')) 'the withdrawal is retried within the same call (publication, checks and withdrawal in one update call)'
     Check ($rootText -match 'if \(root\.cavalierClass\.PrivatelyPublished\)\s*\{[\s\S]{0,300}?return false;\s*\}\s*return root\.horseCompanion\.SetSelectionEnabled\(false\);' ) 'a disable refuses while the publication could not be withdrawn'
     Check ($launcher.Contains('$ownCavalierAuthorization=($null-ne$lock-and[string]$existingAuthorization.runId-ceq[string]$actualRunId-and[string]$existingAuthorization.token-ceq[string]$lock.Token-and[int]$existingAuthorization.launcherProcessId-eq$PID)') -and
         $launcher.Contains('if($ownCavalierAuthorization){Remove-Item -LiteralPath $cavalierAuthorizationPath -Force}')) 'settlement removes only the launcher''s own authorization (its run, token and process)'
-    Check ($scenarioText -match 'while published the native class list is exactly the original classes followed by the Cavalier"\);\s*FinishCavalierPublication\(service\);\s*\}\s*catch' -and
+    Check ($scenarioText -match 'while published the native class list is exactly the original classes, with the Cavalier in its place among them"\);\s*FinishCavalierPublication\(service\);\s*\}\s*catch' -and
         $scenarioText -match 'var authorization = OpenGuardedAuthorization\(request\.EvidenceRoot, request\.RunId, request\.TransactionToken\);\s*cavalierAuthorizationInUse = authorization;\s*if \(authorization == null\)\s*\{[^{}]*\}\s*try \{ PublishVerifyAndWithdraw\(service, authorization\); \}\s*finally\s*\{\s*//[^\n]*\n\s*if \(service\.PrivatelyPublished\) cavalierHeldAuthorization = authorization; else authorization\.Dispose\(\);') 'the success path withdraws in the same call while the authorization is held; it is released only once nothing is published'
     Check ($hostText -match 'CurrentGameMode = smoke\.CurrentGameMode \?\? SafeCurrentGameMode\(\),\s*LoadedAreaPresent = smoke\.CurrentGameMode != null \? smoke\.LoadedAreaPresent : SafeLoadedAreaPresent\(\),') 'the no-save result publishes the validated snapshot''s game mode and loaded area'
     Check ($scenarioText -match 'SceneManager\.GetSceneByName\(SceneName\.MainMenu\)\.isLoaded' -and $scenarioText -match 'LoadingProcess\.Instance\.IsLoadingInProcess\) return;') 'the scenario waits for the exact loaded, idle main menu before publishing'

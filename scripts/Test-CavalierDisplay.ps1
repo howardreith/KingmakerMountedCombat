@@ -23,6 +23,32 @@ function Reject([scriptblock]$Body,[string]$Reason) {
     throw ('Expected refusal: '+$Reason)
 }
 
+function Test-MinimalTransition {
+    $id = 'cav08-minimal-horse-02'
+    $script:record = 110
+    $script:moving = $false
+    $changed = [datetime]::UtcNow.AddSeconds(-1)
+    function Get-WinEvent {
+        if ($script:moving) { $script:record++ }
+        [pscustomobject]@{RecordId=$script:record;TimeCreated=$changed}
+    }
+    $a = Get-KmcMinimalWindow $id
+    Check ($a -and $a -ceq (Get-KmcMinimalWindow $id)) 'same session and same display'
+    $script:record++
+    Check ($a -cne (Get-KmcMinimalWindow $id)) 'same display on another connection'
+    $script:record--
+    $script:display.remote = $true
+    Check ($a -cne (Get-KmcMinimalWindow $id)) 'same pixels on different display type'
+    $script:display.remote = $false
+    $script:moving = $true
+    Reject { Get-KmcMinimalWindow $id } 'session changed'
+    Reject { Get-KmcMinimalWindow 'cav08-minimal-horse-03' } 'No minimal session binding'
+    function Invoke-KmcCavalierDisplayStart { throw 'Cavalier display preflight changed before launch.' }
+    function Read-KmcJson { throw 'unexpected session refresh' }
+    Reject { Invoke-KmcCavalierDisplayStartRefreshed @{} @{RunId=$id} $null 'unused' 'unused' 'unused' {} } 'preflight changed before launch'
+}
+Test-MinimalTransition
+
 $run='cav02-foundation-horse-01'
 $gameRoot=Join-Path $testRoot 'game'
 $save=Join-Path $testRoot 'profile/Saved Games'

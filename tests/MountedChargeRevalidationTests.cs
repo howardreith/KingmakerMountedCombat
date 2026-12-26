@@ -122,6 +122,45 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(decide(MountedChargeRequestRoute.QueuePromotion, false, false, false, false, false) == MountedChargeRequestDecision.DrainElseReturnToQueue, "A successor after the charge could be lost to its cleanup.");
                 TestRunner.True(decide(MountedChargeRequestRoute.Run, true, false, false, false, false) == MountedChargeRequestDecision.DrainThenRefuse, "A retired shell or carrier could resume.");
             });
+            runner.Run("a charge under way is left alone: the player's next order waits behind it", () =>
+            {
+                TestRunner.True(MountedChargeRequestPolicy.UnderWay(true, false, true, false) && MountedChargeRequestPolicy.UnderWay(true, true, true, false), "A paid charge is not under way.");
+                TestRunner.True(!MountedChargeRequestPolicy.UnderWay(true, false, false, false), "An unpaid charge could no longer be called off.");
+                TestRunner.True(!MountedChargeRequestPolicy.UnderWay(true, true, true, true), "An opener that waits for its turn or initiative could no longer be called off.");
+                TestRunner.True(!MountedChargeRequestPolicy.UnderWay(false, true, true, false), "A charge that is over still held orders.");
+                foreach (var kind in new[] { MountedChargeOrderKind.Attack, MountedChargeOrderKind.Order, MountedChargeOrderKind.Stick })
+                    foreach (var reach in new[] { false, true }) foreach (var waiting in new[] { false, true })
+                        TestRunner.True(MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, kind, reach, waiting), "An order displaced the charge: " + kind);
+                TestRunner.True(!MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.QuickAbility, true, false), "A quick ability in reach did not go beside the charge.");
+                TestRunner.True(MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.QuickAbility, false, false) &&
+                    MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.QuickAbility, true, true), "A quick ability could end the charge or clear its attack from the queue.");
+                TestRunner.True(!MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Run, MountedChargeOrderKind.Passing, false, true), "A scene, reaction or dismount was held.");
+                TestRunner.True(!MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.Enqueue, MountedChargeOrderKind.Attack, false, false) &&
+                    !MountedChargeRequestPolicy.WaitsForCharge(MountedChargeRequestRoute.QueuePromotion, MountedChargeOrderKind.Order, false, false), "What native queues itself was held as well.");
+                foreach (var mount in new[] { false, true }) foreach (var waiting in new[] { false, true })
+                {
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, true, waiting, mount, false, mount, true) == MountedChargeRequestDecision.HoldUntilOver, "A waiting order was refused.");
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, true, true, waiting, mount, false, false, true) == MountedChargeRequestDecision.Pass, "The charge's own command was held.");
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, true, waiting, mount, true, false, true) == MountedChargeRequestDecision.Refuse, "A brain proposal was kept as an order.");
+                    TestRunner.True(MountedChargeRequestPolicy.Decide(MountedChargeRequestRoute.Run, false, false, waiting, mount, false, false, true) == MountedChargeRequestDecision.DrainThenPass, "An order after the charge was held.");
+                }
+            });
+            runner.Run("a waiting order outlives the battle the charge won, and nothing else", () =>
+            {
+                foreach (var reason in new[] { "combat ended", "unit left combat", "party combat ended" })
+                    TestRunner.True(MountedChargeRequestPolicy.OutlivesCancellation(reason), "The end of the battle dropped the order: " + reason);
+                foreach (var reason in new[] { "stop or hold", "controller disposal", "relationship cleanup ModDisabled", "real-time/turn-based mode changed", "", null })
+                    TestRunner.True(!MountedChargeRequestPolicy.OutlivesCancellation(reason), "A boundary kept the order: " + reason);
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, false, false, false) == null, "A turn's order was lost with the battle.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, false, true, true) == null, "An order was lost on its own turn.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, false, true, false) != null, "An order outlived its turn.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(true, false, true, false, false) != null, "The order walked the pair off inside a dialogue or cutscene.");
+                TestRunner.True(MountedChargeRequestPolicy.LostBecause(false, false, false, false, false) != null && MountedChargeRequestPolicy.LostBecause(true, true, false, false, false) != null, "A pair that is gone or an area change kept the order.");
+                foreach (var turnBased in new[] { false, true })
+                    TestRunner.True(MountedChargeRequestPolicy.MountAttack(true, turnBased) == MountedChargeOrderKind.Attack, "The mount's part of a party click reached the ordinary route.");
+                TestRunner.True(MountedChargeRequestPolicy.MountAttack(false, true) == MountedChargeOrderKind.Attack, "The mount's own turn-based order did not wait.");
+                TestRunner.True(MountedChargeRequestPolicy.MountAttack(false, false) == MountedChargeOrderKind.Passing, "A click with the mount alone selected got no answer.");
+            });
             runner.Run("a charge whose conditions still hold revalidates at every phase", () =>
             {
                 foreach (var phase in AllPhases)
@@ -175,8 +214,11 @@ namespace KingmakerMountedCombat.Tests
                     var blocked = Valid(phase);
                     blocked.LandingBlocked = true;
                     var blockedOutcome = MountedChargeRevalidation.Evaluate(blocked);
-                    TestRunner.True(!blockedOutcome.IsValid && blockedOutcome.RejectionCode == MountedCombatRejectionCode.NoPath,
-                        "A blocked landing stayed valid at " + phase + ".");
+                    TestRunner.True(phase == MountedChargeRevalidationPhase.BeforeRepath
+                            ? !blockedOutcome.IsValid && blockedOutcome.RejectionCode == MountedCombatRejectionCode.NoPath : blockedOutcome.IsValid,
+                        "A blocked landing was not decided by whether the pair still has to get there: " + phase + ".");
+                    blocked.TargetInReach = true;
+                    TestRunner.True(MountedChargeRevalidation.Evaluate(blocked).IsValid, "A crowded landing took away a strike in reach at " + phase + ".");
 
                     var fled = Valid(phase);
                     fled.Distance = fled.MaximumRange + 0.01f;
@@ -192,8 +234,8 @@ namespace KingmakerMountedCombat.Tests
                 }
 
                 // At attack start the approach has consumed the straight route and the charge distance,
-                // so neither is re-read. A newly blocking landing actor still invalidates, and so does
-                // failing the engine's own final attack admission.
+                // so neither is re-read. A creature on the landing point no longer matters either: the pair strikes
+                // from where it stands. Failing the engine's own final attack admission still invalidates.
                 var arrived = Valid(MountedChargeRevalidationPhase.BeforeAttackStart);
                 arrived.StraightRoute = false;
                 arrived.Distance = 1.2f;
@@ -204,8 +246,8 @@ namespace KingmakerMountedCombat.Tests
                 var crowded = Valid(MountedChargeRevalidationPhase.BeforeAttackStart);
                 crowded.LandingBlocked = true;
                 var crowdedOutcome = MountedChargeRevalidation.Evaluate(crowded);
-                TestRunner.True(!crowdedOutcome.IsValid && crowdedOutcome.RejectionCode == MountedCombatRejectionCode.NoPath,
-                    "A newly blocking landing actor was allowed at attack start: " + crowdedOutcome.Reason);
+                TestRunner.True(crowdedOutcome.IsValid,
+                    "A creature on the landing point took away a strike in reach: " + crowdedOutcome.Reason);
 
                 var unadmitted = Valid(MountedChargeRevalidationPhase.BeforeAttackStart);
                 unadmitted.FinalAttackAdmitted = false;

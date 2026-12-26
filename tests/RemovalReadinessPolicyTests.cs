@@ -45,6 +45,8 @@ namespace KingmakerMountedCombat.Tests
 
         private static void CombatRefused()
         {
+            var single = Settled(); single.OnlyOneSave = true;
+            TestRunner.True(string.Join("", RemovalReadinessPolicy.WorldReasons(single)).Contains("one save only"), "A campaign that can hold no separate cleanup save was admitted.");
             var facts = Settled(); facts.PartyInCombat = true;
             var reasons = RemovalReadinessPolicy.WorldReasons(facts);
             TestRunner.Equal(1, reasons.Count, "Combat produced a different reason count.");
