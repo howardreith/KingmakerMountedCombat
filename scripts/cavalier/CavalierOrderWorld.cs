@@ -131,7 +131,8 @@ public static partial class CavalierChassisProbe
         public static bool Bonus(RuleAttackRoll __instance)
         {
             if (!__instance.AutoMiss && orderFault != "bonus-early") return true;
-            var rule = Rulebook.Trigger(new RuleCalculateAttackBonus(__instance.Initiator, __instance.Target, __instance.Weapon, __instance.AttackBonusPenalty)); SetMember(__instance, "AttackBonusRule", rule); SetMember(__instance, "AttackBonus", rule.Result); return true;
+            var rule = Rulebook.Trigger(new RuleCalculateAttackBonus(__instance.Initiator, __instance.Target, __instance.Weapon, __instance.AttackBonusPenalty)); SetMember(__instance, "AttackBonusRule", rule); SetMember(__instance, "AttackBonus", rule.Result);
+            if (orderFault == "bonus-early") EarlyRules.Add(new KeyValuePair<RuleAttackRoll, RuleCalculateAttackBonus>(__instance, rule)); return true;
         }
         public static bool NameOfFact(ref string __result) { __result = "fact"; return false; }
         // The cast itself (its rule, animation and delivery process) is not run: its native availability, target check, cost and effects are.

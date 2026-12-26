@@ -27,7 +27,7 @@ namespace KingmakerMountedCombat.Integration
         internal MountedRangedMovementOutcome Outcome;
         internal int Contribution, Round;
         internal float NormalTravelSeconds;
-        internal bool OwnsMountedArchery;
+        internal bool OwnsMountedArchery, Counted;
         internal RuleCalculateAttackBonus Rule;
     }
 
@@ -43,7 +43,8 @@ namespace KingmakerMountedCombat.Integration
     // auto-hit delivery whose own body computes no bonus), also when the mod stores it in the roll: the native calculation
     // then replaces it and needs the entry of its own. The entry is part of that one rule only: no stat modifier, no
     // aggregate AttackBonusPenalty, nothing to clean up. Character-sheet and tooltip previews have no enclosing roll and
-    // never see it. However often a roll is calculated, it is counted, logged and observed once.
+    // never see it. However often a roll is calculated, it is counted once, and logged and observed once as long as the
+    // judgement stays the same. A later calculation that judges otherwise is told too, because the roll keeps the last.
     internal sealed class MountedRangedMovementService : IGlobalRulebookHandler<RuleCalculateAttackBonus>, IDisposable
     {
         private readonly HorseCompanionBlueprintService blueprints;
@@ -252,17 +253,19 @@ namespace KingmakerMountedCombat.Integration
                     ReferenceEquals(entry.Source, blueprints.MountedRangedMovementReducedSource))) return;
                 evt.AddBonus(contribution, source);
             }
-            // Another calculation of a roll already judged: its record names the rule that the roll keeps, and nothing is counted twice.
-            if (judged.TryGetValue(roll, out var known) && known.Contribution == contribution)
+            // Another calculation of a roll already judged: its record names the rule that the roll keeps, and nothing is told twice.
+            var again = judged.TryGetValue(roll, out var known);
+            if (again && known.Contribution == contribution)
             {
                 known.Rule = evt;
                 return;
             }
-            if (contribution != 0) AppliedCount++;
+            var counted = again && known.Counted;
+            if (contribution != 0 && !counted) AppliedCount++;
             var record = new MountedRangedMovementRecord
             {
                 Rider = rider.UniqueId, Mount = mount.UniqueId, Weapon = weapon.name, Allocation = allocation, Outcome = outcome,
-                Contribution = contribution, NormalTravelSeconds = travel, OwnsMountedArchery = owns, Rule = evt,
+                Contribution = contribution, NormalTravelSeconds = travel, OwnsMountedArchery = owns, Rule = evt, Counted = counted || contribution != 0,
                 Round = turnBased ? Game.Instance.TurnBasedCombatController?.RoundNumber ?? 0 : 0
             };
             judged.Remove(roll);

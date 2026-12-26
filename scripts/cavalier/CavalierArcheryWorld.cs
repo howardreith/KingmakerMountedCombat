@@ -15,6 +15,7 @@ using Kingmaker.Enums;
 using Kingmaker.GameModes;
 using Kingmaker.Items;
 using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
 
 // A bow in the offline world of the orders, for the plan mounted-archery alone. Real here: the product's compiled mounted ranged-movement service, on
 // the genuine rulebook, with its own policy, its real-time travel window, its pair lookup and its own source entries. Stubbed by name: the one answer
@@ -28,6 +29,10 @@ public static partial class CavalierChassisProbe
 
     // Every stretch of game time in which a plan's walk moved the mount in real time, kept by the walk itself and not by the product.
     public static readonly List<double[]> ArcheryWay = new List<double[]>();
+
+    // The early calculations of the variant "bonus-early": how many a roll was given, and how many of those rolls kept another one in the end.
+    static readonly List<KeyValuePair<RuleAttackRoll, RuleCalculateAttackBonus>> EarlyRules = new List<KeyValuePair<RuleAttackRoll, RuleCalculateAttackBonus>>();
+    public static int[] ArcheryEarly { get { return new[] { EarlyRules.Count, EarlyRules.Count(e => e.Key.AttackBonusRule != null && !ReferenceEquals(e.Key.AttackBonusRule, e.Value)) }; } }
 
     static class Archery
     {
@@ -53,7 +58,7 @@ public static partial class CavalierChassisProbe
 
         public static void Start(string text, HarmonyInstance harmony, Game game)
         {
-            Stop(); ArcheryLines.Clear(); ArcheryWay.Clear(); if (!text.Contains(Bow)) return;
+            Stop(); ArcheryLines.Clear(); ArcheryWay.Clear(); EarlyRules.Clear(); if (!text.Contains(Bow)) return;
             Field(game, "m_GameModes", new Stack<GameMode>());
             var blueprints = Raw("HorseCompanionBlueprintService"); CavalierChassisProbe.Put(blueprints, "mountedRangedMovementSource", Source("KMC_MountedRangedMovement_Label")); CavalierChassisProbe.Put(blueprints, "mountedRangedMovementReducedSource", Source("KMC_MountedRangedMovement_ReducedLabel"));
             world = Raw("MountedWorldService"); FieldInfo pairs = world.GetType().GetField("pairs", F); pairs.SetValue(world, Activator.CreateInstance(pairs.FieldType, true)); CavalierChassisProbe.Put(world, "UnifiedTurn", Raw("UnifiedMountedTurnCoordinator"));

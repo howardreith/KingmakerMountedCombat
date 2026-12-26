@@ -6,7 +6,7 @@ The sections below say that a calculation counts only while the roll has not sto
 mod (Proper Flanking 2) triggers the calculation once before the roll's body and stores it in the roll; the native one follows and
 replaces it. The entry went into the first alone, so the roll had no penalty although the log said so (native run
 `cav08-plan-mounted-archery-01` on the code of 0.2.29). Every calculation for the attacker's own roll now gets the entry, once for
-each rule; the roll is counted, logged and observed once. The rule, the threshold, -4 / -2 and the labels are unchanged.
+each rule; the roll is counted once, and logged once for each different judgement. The rule, the threshold, -4 / -2 and the labels are unchanged.
 
 ## Sprint 5 reconciliation (2026-11-17), superseding
 

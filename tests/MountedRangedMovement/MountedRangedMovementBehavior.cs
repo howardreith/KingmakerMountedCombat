@@ -116,6 +116,30 @@ public static class MountedRangedMovementBehavior
         Check(label + ": the record names the rule the roll keeps", Service.LastRecord.Rule == (nested ? inner : first).AttackBonusRule);
     }
 
+    // The rider's feat changes between two calculations of one roll: each entry is right, the roll counts once, and the last judgement is told.
+    private static void Rejudged(UnitEntityData actor)
+    {
+        var roll = new RuleAttackRoll { Initiator = actor, Target = new UnitEntityData(),
+            Weapon = new Weapon { Wielder = actor.Descriptor }, RuleAttackWithWeapon = new RuleAttackWithWeapon() };
+        int Calculate()
+        {
+            var rule = new RuleCalculateAttackBonus { Initiator = actor, Target = roll.Target, Weapon = roll.Weapon };
+            Rulebook.CurrentContext.PreviousEvent = roll;
+            EventBus.Raise<IGlobalRulebookHandler<RuleCalculateAttackBonus>>(handler => handler.OnEventAboutToTrigger(rule));
+            Rulebook.CurrentContext.PreviousEvent = null;
+            roll.AttackBonusRule = rule;
+            return rule.BonusSources.Count == 1 ? rule.BonusSources[0].Bonus : 0;
+        }
+        int applied = Service.AppliedCount, lines = told, seen = observed;
+        var first = Calculate();
+        actor.Descriptor.Progression.Features.Add(Blueprints.MountedArcheryFeature);
+        var second = Calculate();
+        actor.Descriptor.Progression.Features.Remove(Blueprints.MountedArcheryFeature);
+        Check("A judgement that changes between two calculations of a roll", first == -4 && second == -2);
+        Check("The roll counts once, and the log ends with what it keeps", Service.AppliedCount - applied == 1 && told - lines == 2 &&
+            observed - seen == 2 && Service.LastRecord.Contribution == -2 && Service.LastRecord.Rule == roll.AttackBonusRule);
+    }
+
     private static void Party(bool inCombat)
     {
         Game.Instance.Player.IsInCombat = inCombat;
@@ -295,6 +319,7 @@ public static class MountedRangedMovementBehavior
         Recalculated("Calculated three times", First.Rider, -4);
         Recalculated("Calculated three times, each delivered twice", First.Rider, -4, twice: true);
         Recalculated("Calculated again after a roll inside it", First.Rider, -4, nested: true);
+        Rejudged(First.Rider);
         Shot("Different target", First.Rider, 0, roll => roll.Target = new UnitEntityData());
         Shot("Unwielded weapon", First.Rider, 0, roll => roll.Weapon.Wielder = null);
         Shot("Natural attack", First.Rider, 0, roll => roll.Weapon.Blueprint.IsNatural = true);
