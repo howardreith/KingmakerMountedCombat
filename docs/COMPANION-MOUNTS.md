@@ -16,7 +16,7 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 | Elk | passed | riding passed, attacks pending | pending | pending |
 | Smilodon | passed | riding passed, attacks pending | pending | pending |
 | Leopard | passed | pending | pending | pending |
-| Monitor Lizard | passed | pending | pending | pending |
+| Monitor Lizard | passed | riding passed, attacks pending | pending | pending |
 
 ## What the player gets
 
@@ -113,7 +113,9 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. **Moved 15 cm forward since; that place is not run yet.** A Halfling, refused while both are Small |
 | `bearboar-elk` | `379eba63` | KMC alone | 51921504239 | passed: a dwarf on the Large Elk. Hips 0.23 m over the coat, shins never in it, boots at most 3.9 cm |
 | `bearboar-wolf` | `26b146bc` | KMC alone | 51923570009 | passed: a dwarf on the Large Wolf. Hips 0.21 to 0.24 m over the coat, no leg in it |
-| `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since, not run again yet |
+| `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since: see the last row |
+| `bearboar-monitorlizard` | `cb8816b8` | KMC alone | 51930865509 | **failed: a fault of the test code**, before the first picture. It says nothing about the saddle. Repaired in `c4a20068` |
+| `bearboar-monitorlizard` | `c4a20068` | KMC alone | 51935896947 | passed: a dwarf on the Large Monitor Lizard, now with a saddle, at rest, walking, running, turning and mounted again; refused at Medium. Hips 0.20 to 0.23 m over the coat, shins never in it, boots at most 5.1 cm (while turning). From the front the plain pad under the raised saddle shows, as on the Bear and Boar |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
