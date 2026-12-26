@@ -338,7 +338,8 @@ No native row asserts the new rule yet. Nothing needs to run for this now. Befor
 - `Diagnostics/Sprint7ChargeScenario.cs`, row `S7-tb-charge`, steps 6 to 8: the click for the mount's own attack now races the
   automatic strike. Wait for the strike and the summary line instead, then prove that one more click is refused.
 - `scripts/runtime/Sprint7ChargeEvidence.ps1:160`: "the mount's Standard is unspent" is true at the charge's end only. Read it before
-  the hand-over, then require exactly one mount attack, without the charge flag (line 162 stays), and a spent Standard.
+  the hand-over, then require exactly one mount attack and a spent Standard. Its command has no charge flag; its attack rule has one
+  while it is delivered. Line 157 counts the rider's attacks alone and stays.
 - `scripts/runtime/Sprint7ChargeEvidence.ps1:159`: `0 < mountMove <= 3.05` stays for a normal turn. A surprise turn needs its own row
   that requires exactly 0.
 - `scripts/Test-Sprint7ChargeReaders.ps1`: add rejected cases for no strike, two strikes, and Move recorded on a surprise turn.
@@ -352,8 +353,9 @@ No native row asserts the new rule yet. Nothing needs to run for this now. Befor
 Use a disposable save. After each step look for the quoted line in the log.
 
 1. **Charge, turn-based.** On the rider's normal turn, use Mounted Charge on a durable enemy and give no further input.
-   *Pass:* the rider strikes, the mount attacks once, and the summary reads `mountStrike=issued(…)`. There is exactly one
-   accepted line with `origin=charge-follow-through` and the charge's `orderId`. Click the enemy again: the click is refused.
+   *Pass:* the rider strikes, the mount attacks once, beside the rider's attack or right after it, and the summary reads
+   `mountStrike=issued(…)`. An attack made after the charge has exactly one accepted line with `origin=charge-follow-through` and
+   the charge's `orderId`; one made beside the rider's has none. Click the enemy again: the click is refused.
    *Fail:* `mountStrike=skipped` while the mount stands next to the enemy, or a second mount attack. If the rider uses a reach
    weapon, repeat once with it: either the mount attacks, or a message says that it cannot reach the target.
 2. **Charge that kills.** Charge a nearly dead enemy, once with another enemy next to the mount and once without. *Pass:*

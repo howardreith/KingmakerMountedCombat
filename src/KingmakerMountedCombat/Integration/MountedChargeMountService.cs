@@ -59,10 +59,8 @@ namespace KingmakerMountedCombat.Integration
             if (!carried.TryGetValue(unit, out var buff) || !Lasts(buff))
             {
                 var rider = MountedPatchController.RiderOf(unit);
-                buff = rider == null ? null : Own(rider);
+                buff = rider == null ? null : CarriedBy(rider, unit);
                 if (buff == null) return null;
-                var here = origins.TryGetValue(buff, out var origin);
-                if (!MountedChargeMountRules.Carried(here, here && ReferenceEquals(origin.Mount, unit), !here && SavedByMountedCharge(buff), true)) return null;
                 Observe(buff, unit);   // one from a save keeps its mount from now on, ridden or not, as one made here does
             }
             return MountedChargeMountRules.Armor(true, true, Own(unit) != null) == 0 ? null : buff;
@@ -71,6 +69,14 @@ namespace KingmakerMountedCombat.Integration
         private static bool IsCharge(Buff buff) => buff?.Blueprint?.AssetGuid == MountedChargeBuffSurface.RootGuid;
         private static bool Lasts(Buff buff) => buff.Active && !buff.IsDisposed;
         private static Buff Own(UnitEntityData unit) => unit.Buffs?.Enumerable.FirstOrDefault(buff => IsCharge(buff) && Lasts(buff));
+
+        // The effect of this rider whose charge this mount carries: another one beside it, as of a charge on foot, hides it in no order.
+        private static Buff CarriedBy(UnitEntityData rider, UnitEntityData mount) => rider.Buffs?.Enumerable.FirstOrDefault(buff =>
+        {
+            if (!IsCharge(buff) || !Lasts(buff)) return false;
+            var here = origins.TryGetValue(buff, out var origin);
+            return MountedChargeMountRules.Carried(here, here && ReferenceEquals(origin.Mount, mount), !here && SavedByMountedCharge(buff), true);
+        });
 
         // MountedChargeLease gives the effect an origin of its own, which the game saves with it: the effect itself, or the Cavalier's charge.
         private static bool SavedByMountedCharge(Buff buff)
@@ -85,8 +91,8 @@ namespace KingmakerMountedCombat.Integration
         internal static void Adopt(UnitEntityData rider, UnitEntityData mount)
         {
             if (rider?.Descriptor == null || mount == null) return;
-            var buff = Own(rider);
-            if (buff != null && SavedByMountedCharge(buff)) Observe(buff, mount);   // one made since the load keeps the mount it has
+            var buff = CarriedBy(rider, mount);
+            if (buff != null) Observe(buff, mount);   // one made since the load keeps the mount it has
         }
 
         // Native makes the rule, keeps it as the command's last one and then triggers it (UnitAttack.TriggerAttackRule). A strike that something
