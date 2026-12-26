@@ -10,13 +10,13 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
 | | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
 |---|---|---|---|---|
-| Dog | passed | riding passed, attacks pending | pending | pending |
-| Wolf | passed | riding passed, attacks pending | pending | pending |
+| Dog | passed | riding passed, attacks pending | passed for a dwarf, others pending | passed (before 0.3.0) |
+| Wolf | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
 | Ekundayo's own companion | passed | pending | pending | pending |
-| Elk | passed | riding passed, attacks pending | pending | pending |
-| Smilodon | passed | riding passed, attacks pending | pending | pending |
-| Leopard | passed | pending | pending | pending |
-| Monitor Lizard | passed | riding passed, attacks pending | pending | pending |
+| Elk | passed | riding, walking in turns and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | pending |
+| Smilodon | passed | riding and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | passed |
+| Leopard | passed | riding passed, attacks pending | passed for a Halfling, others pending | pending |
+| Monitor Lizard | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
 
 ## What the player gets
 
@@ -123,6 +123,9 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `taken-druid-smilodon` | `4a4d130a` | all mods | 51948761308 | **game PASS, reader FAIL.** A real Druid was offered eleven animals (the game's ten and the Riding Dog), took the Smilodon at level 1, was refused at level 6, took level 7, and rode and fought from the grown animal: hips 0.26 above the back, shins and boots 0. The reader counted a later level twice, and refused a paw that touched the point under the belly by 4 mm. Both corrected; every case of this run passes with them |
 | `bearboar-smilodon-strikes` | `4a4d130a` | KMC alone | 51949595644 | **game PASS, reader FAIL.** On foot the grown Smilodon bit once and clawed four times beside its enemy, after walking up, and in its own charge. My reader wanted one attack in the charge: wrong, the stock upgrade gives it Pounce (the Leopard's too). The action was paid once, by the charge. Corrected; to be run again |
 | `bearboar-smilodon-charge` | `75828c6f` | KMC alone | 51957461180 | **PASS.** Mounted Charge in real time: rider and Smilodon struck once each and together, both on their own standard action. The Smilodon bit once; its Pounce brought nothing more. Shins and boots 0 |
+| `cav08-bearboar-cold-smilodon-save-04b-wait0-restored-carry` | `12dd87a8` | KMC alone | 51966708014 | **PASS**, both parts: saved, loaded in a fresh game, carried into another area. Same pair, hips 0.226 and 0.228 m over the back, no leg in the coat, and the rider could mount again at the end |
+| `bearboar-elk-charge` | `12dd87a8` | KMC alone | 51966729096 | **PASS.** Mounted Charge in real time: one sword strike and one gore, together, each paid once. No leg in the coat, the antlers clear of the rider. The pictures show the Elk standing after the charge, not running |
+| `bearboar-bear-prone` | `12dd87a8` | KMC alone | 51968813140 | **PASS.** A Wolf's bite tripped the ridden Bear; the rider came off once, stood up, rested and mounted again in the same seat. No picture shows the Bear lying down |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
