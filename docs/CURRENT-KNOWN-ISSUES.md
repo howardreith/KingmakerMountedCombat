@@ -69,11 +69,13 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **[Release 0.3.1](RELEASE-NOTES-0.3.1.md) (2026-12-26):** riding in turn-based combat is repaired ([cause and runs](TURN-WALK-HOOK.md)). Not run: switching the mod off and on in
+  one session, and an approach to an enemy out of reach that now spends the mount's movement.
 - **[Release 0.3.0](RELEASE-NOTES-0.3.0.md) (2026-12-26):** the Cavalier class, the mount's part in a Mounted Charge, the ranged penalty with Proper
   Flanking 2 and the rule for attacks of opportunity below. Recorded without a repair:
   - **Riding in turns can be refused**, in 0.2.30 too and probably earlier: the mount's movement is not made ready at the start of the turn. Seen with
-    Mounted Combat alone and beside Tabletop Expansion on 26 December 2026, not with Bag of Tricks installed. The repair is in
-    [#150](https://github.com/howardreith/KingmakerMountedCombat/pull/150) and not part of 0.3.0;
+    Mounted Combat alone and beside Tabletop Expansion on 26 December 2026, not with Bag of Tricks installed. Repaired in 0.3.1
+    ([#150](https://github.com/howardreith/KingmakerMountedCombat/pull/150));
   - another mod that removes one of this mod's own Redirect Attack patches by name is not covered;
   - not run in the game: a save from an earlier Cavalier alpha, Redirect Attack for an ally on foot in turn-based combat or in the Lion's own turn.
 - **Release 0.2.30 (2026-12-25):** riding the stock Bear and Boar, saddles for them and the Riding Dog, and corrected seats for dwarves and left-handed
