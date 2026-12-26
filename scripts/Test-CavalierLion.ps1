@@ -35,7 +35,7 @@ foreach ($i in 0..63) {
 }
 Check ($R::Redirects($true, $true, $true, $false, $true, $true)) 'C05B-3 a redirect needs all six: chosen, in the fight, an enemy''s attack, not on his enemy, adjacent, in reach (64 cases)'
 
-. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs, CavalierPawProbe.cs, CavalierLiegeProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs, CavalierPawProbe.cs, CavalierLiegeProbe.cs, CavalierChargeProbe.cs, CavalierPolicyProbe.cs
 Check ([CavalierLionProbe]::Run($kmc) -eq 0) 'the compiled product''s Order of the Lion probe passed'
 Check ([CavalierPawProbe]::RunLiege($kmc) -eq 0) 'the compiled product''s Shield of the Liege redirect probe passed'
 Write-Output ("  Cavalier Order of the Lion: PASS=$($script:pass) FAIL=$($script:fail); offline rules, registration and component behaviour, not native gameplay")

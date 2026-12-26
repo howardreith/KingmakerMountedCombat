@@ -41,6 +41,8 @@ namespace KingmakerMountedCombat.Integration
         // The first cavalier who can pay takes it, once. Everything that could fail is done before the payment.
         private static RuleAttackWithWeapon Redirect(UnitEntityData attacker, UnitEntityData target, ItemEntityWeapon weapon, int penalty, UnitCommand command)
         {
+            // A mod that comes late can take away only one of the group's patches: then none of them redirects, and nobody pays.
+            if (CavalierPatchPolicy.Lost(CavalierPatchPolicy.LiegeRedirect)) return null;
             // An ability or a scripted scene runs its attack command outside the attacker's own commands.
             if (command.Cutscene || !attacker.Commands.Contains(command) || target.Descriptor.State.IsDead) return null;
             foreach (var cavalier in CavalierChallengeService.Units.ToArray())

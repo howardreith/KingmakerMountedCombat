@@ -506,6 +506,11 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
     if ($roll.Count -ne 1 -or $seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
     if (!$charges) { return }
+    # The roll is this strike's own, and as a charge it holds the +2 once: no plan forces a mount's die, so nothing else compares the two. Recordings of
+    # mounts that did not charge keep their own rule, above.
+    if ($roll[0].step -cne $a.step -or $roll[0].by -cne $a.by -or $roll[0].to -cne $a.to -or $roll[0].attack -ne $a.id -or $roll[0].parent -ne $a.id) { throw "The roll $($roll[0].id) of the mount's attack after $step belongs to another attack." }
+    $plus = @(Get-KmcPlanChargeRows $roll[0].sources)
+    if ($roll[0].charge -isnot [bool] -or !$roll[0].charge -or $plus.Count -ne 1 -or $plus[0].v -ne 2) { throw "The mount's charged attack after $step rolls without its one +2 (charge $($roll[0].charge), $(@($plus | ForEach-Object { $_.v }) -join ','))." }
     # An ally's Banner helps the mount's charge as it helps the rider's own.
     $first = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.step -ceq $step -and $_.by -ceq $Want.actor -and $_.charge })
     $banner = { param($Roll) @($Roll.modifiers | Where-Object { [string]$_.s -clike 'CavalierBanner*' } | ForEach-Object { "$($_.v) $($_.d)" }) -join ',' }

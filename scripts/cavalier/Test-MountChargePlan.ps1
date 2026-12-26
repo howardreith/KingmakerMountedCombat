@@ -63,6 +63,22 @@ foreach ($case in @(
     @('the charge effect at the end of charge-first','a turn at whose end the effect was over',{ param($p) $d = Defense $p 'charge-first'; $d.lasts = $false; $d.armor = @(); $d.maneuver = @() }),
     @('holds the game''s own charge effect after charge-first','the game''s own effect on the mount at the end',{ param($p) (Defense $p 'charge-first').own = 1 })
 )) { Refuse $charging $case[0] $case[1] $case[2] }
+# The mount's strike read alone, as on the Bear, whose dice no plan forces: there nothing else compares the attack with its roll.
+function Follow([scriptblock]$Edit, [bool]$Charges = $true) {
+    $p = (ConvertFrom-Json -InputObject $charging).game.cavalierIsolatedCold.combatFixture.plan; $a = @($p.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq 'charge-low' -and $_.by -ceq 'riderMount' })[0]
+    $r = @($p.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })[0]; $row = Row $p 'charge-low'; if ($Edit) { $null = & $Edit $a $r $row.result.follow }
+    $run = [pscustomobject]@{ events = $p.events; mountCharges = $Charges }; return Reason { Assert-KmcPlanFollowThrough $run $row @((ConvertFrom-Json -InputObject (Get-KmcCavalierPlanSelection 'cav08-plan-charge-tb-01').text).steps | Where-Object { $_.id -ceq 'charge-low' })[0] }
+}
+foreach ($case in @(@('a hit',$null,$true), @('a miss',{ param($a, $r, $f) $r.hit = $false; $f.strike = 'miss' },$true), @('an ordinary strike of a writer before the decision',{ param($a, $r) $a.charge = $false; $r.charge = $false; $r.sources = @() },$false))) {
+    $why = Follow $case[1] $case[2]; Check ($null -eq $why) "the mount's strike with natural dice, $($case[0]), is read$(if ($why) { ': ' + $why })"
+}
+foreach ($case in @(
+    @('without its one +2','a charged attack whose roll is no charge and lacks the +2',{ param($a, $r) $r.charge = $false; $r.sources = @() }),
+    @('without its one +2','a roll that is no charge but holds the +2',{ param($a, $r) $r.charge = $false }),
+    @('without its one +2','a charged roll without the +2',{ param($a, $r) $r.sources = @() }), @('without its one +2','the +2 twice',{ param($a, $r) $r.sources = @((Term 2), (Term 2)) }),
+    @('belongs to another attack','a roll of another step',{ param($a, $r) $r.step = 'charge-first' }), @('belongs to another attack','a roll of another attacker',{ param($a, $r) $r.by = 'rider' }),
+    @('belongs to another attack','a roll at another target',{ param($a, $r) $r.to = 't-first' }), @('belongs to another attack','a roll that names another attack',{ param($a, $r) $r.attack = $a.id + 1000 }),
+    @('belongs to another attack','a roll inside another rule',{ param($a, $r) $r.parent = $a.id + 1000 }))) { Refused (Follow $case[2]) $case[0] "the mount's strike with natural dice, $($case[1])" }
 # The recorded runs before that decision hold a mount that strikes an ordinary blow: their own writers are read so, and no other.
 Refuse $charging 'lacks the declared attack of riderMount' 'a charging mount of a writer before the decision' { param($p, $f, $o) $o.request.commit = $script:KmcPlanPlainMounts[0]; $f.candidate = $o.request.commit }
 Check (@($script:KmcPlanPlainMounts | Where-Object { $_ -cnotmatch '^[0-9a-f]{40}$' }).Count -eq 0 -and @($script:KmcPlanPlainMounts | Select-Object -Unique).Count -eq $script:KmcPlanPlainMounts.Count) 'each earlier writer is one whole commit, named once'

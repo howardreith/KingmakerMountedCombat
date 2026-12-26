@@ -93,7 +93,7 @@ Current material comes first; the detail and the reconciliation history follow i
   Mounted Charge, Mounted Charge works in the turn-based surprise round, and scripted skill checks, buttons, devices and other
   approached objects are carried. This ends the 0.2.22 limit that kept scripted skill checks native. Open for the owner:
   a mount outside its own reach skips its strike, and the surprise-round charge keeps the game's full distance.
-- **Up to 0.2.29 the mount's strike gets no charge bonus.** The owner decided on 25 December 2026 that the mount charges too. In
+- **Up to 0.2.30 the mount's strike gets no charge bonus.** The owner decided on 25 December 2026 that the mount charges too. In
   the source since then: its strike gets +2, and it takes the charge's -2 to Armor Class
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Run in the game on DATA on 25 December 2026: `cav08-plan-charge-joint-04` and
   `cav08-plan-charge-tb-09` failed on the build before (`77801c77`), where the strike lacked its +2; `cav08-plan-charge-joint-05` and
@@ -120,7 +120,7 @@ Current material comes first; the detail and the reconciliation history follow i
   checks (teleports, dialogs, cutscenes, commands and other non-ordinary actions) keep 0.2.21's behaviour, so the pair is
   not carried to them; turn-based skill checks were not exercised. The 0.2.16, 0.2.18, 0.2.19 and 0.2.21 observations and
   X05 are unchanged.
-- **After release 0.2.29 (2026-12-25), repaired on `codex/kmc-r8-archery-fix`, not released:** up to 0.2.29 an ordinary
+- **After release 0.2.29 (2026-12-25), repaired on `codex/kmc-r8-archery-fix`, not released:** up to 0.2.30 an ordinary
   attack roll does not get the penalty for shooting after the mount's second move while Proper Flanking 2 is active. The log line says it does.
   That mod works out the attack bonus once before the roll itself and stores it; the entry goes into that first result, which the game
   then replaces. Shown in the game on 0.2.29's own code: `cav08-plan-mounted-archery-01` (DATA, 25 December 2026), both in real time and

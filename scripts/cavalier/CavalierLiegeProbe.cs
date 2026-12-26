@@ -85,7 +85,7 @@ public static partial class CavalierPawProbe
 
     public static int RunLiege(Assembly product)
     {
-        instead = new Action[] { Redirected, Refusals, TwoLions, Riding, FaultsLeaveIt };
+        instead = new Action[] { Redirected, Refusals, TwoLions, Riding, LateConflict, FaultsLeaveIt };
         try { return Run(product); } finally { instead = null; }
     }
 
@@ -215,6 +215,33 @@ public static partial class CavalierPawProbe
         // The weapon he threatens with gives the reach.
         Move(foe, -2.5f); bool shorter = ReferenceEquals(Strike(foe, ally, bow).Target, ally); var spear = Weapon("Longspear", WeaponCategory.Longspear, AttackType.Melee, 8); Set(spear.Blueprint.Type, "m_AttackRange", new Feet(10)); threatens[lion] = Slot(spear); bool longer = ReferenceEquals(Strike(foe, ally, bow).Target, lion); threatens.Clear();
         Check(shorter && longer, "C05B-3 a reach weapon reaches farther");
+    }
+
+    // The three hooks as the product registers them, through its own patch policy. Then another mod comes, after the whole registration: Harmony
+    // asks the product's transpiler of that one method again, and it no longer finds its place. The hook of the other attack still stands.
+    static void LateConflict()
+    {
+        const string Mine = "kmc.test.cavalier.paw.attack"; var mine = KingmakerHarmony.Create(Mine);
+        foreach (var method in new[] { typeof(UnitAttack).GetMethod("TriggerAttackRule", F), typeof(UnitAttackOfOpportunity).GetMethod("OnAction", F), typeof(UnitAttack).GetMethod("IsRend", F) }) mine.Unpatch(method, Harmony12.HarmonyPatchType.All, Mine);
+        Type controller = K("Integration.MountedPatchController"), policy = K("Integration.CavalierPatchPolicy"); object product = Blank(controller); var told = new List<string>();
+        Set(product, "harmony", KingmakerHarmony.Create((string)controller.GetField("HarmonyId", F).GetRawConstantValue())); string group = (string)policy.GetField("LiegeRedirect", F).GetRawConstantValue();
+        policy.GetMethod("Start", F).Invoke(null, new object[] { (Action<string>)told.Add, (Func<MethodBase, string>)(method => "a later mod") });
+        Action<Type, string, int, Type[], string, string> register = (type, name, token, parameters, postfix, transpiler) => controller.GetMethod("PatchCavalier", F).Invoke(product, new object[] { group, type, name, token, parameters, null, postfix, transpiler });
+        register(typeof(UnitAttack), "TriggerAttackRule", 0x06002686, new[] { typeof(AttackHandInfo) }, null, "LiegeAttackTranspiler"); register(typeof(UnitAttackOfOpportunity), "OnAction", 0x06002699, Type.EmptyTypes, null, "LiegeAttackTranspiler");
+        register(typeof(UnitAttack), "IsRend", 0x0600267A, new[] { typeof(AttackHandInfo) }, "LiegeRendPostfix", null); policy.GetMethod("Settle", F).Invoke(null, null);
+        Func<bool> lost = () => (bool)policy.GetMethod("Lost", F).Invoke(null, new object[] { group });
+        // Taken by the Lion, for one immediate action.
+        Func<bool, bool> redirects = reaction => { Rested(lion); var rule = Strike(foe, ally, blade, reaction, true, 15); bool paid = ReferenceEquals(rule.Target, lion) && Swift(lion) == 6f && Debt(lion) == "Window" && lines.Count == 1; Rested(lion); return paid; };
+        // The ally's own, against the armor class the Lion's shield gives him, and the Lion neither pays nor owes anything.
+        Func<bool, string> stays = reaction => { Rested(lion); var rule = Strike(foe, ally, blade, reaction, true, 15); return Untouched(rule) && rule.AttackRoll.TargetAC == 12 ? "" : (reaction ? "opportunity" : "ordinary") + " on " + rule.Target.UniqueId + ", armor class " + rule.AttackRoll.TargetAC + ", swift " + Swift(lion) + ", owes '" + Debt(lion) + "'"; };
+        var theirs = KingmakerHarmony.Create("somebody.else"); Action<MethodInfo> comes = method => theirs.Patch(method, null, null, new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("SomebodyElsesAttacks", F)) { prioritiy = 800 });
+        Meet("late"); Check(told.Count == 0 && !lost() && redirects(false) && redirects(true), "control: registered by the product's own policy, both kinds of attack are redirected, each for one immediate action" + (told.Count == 0 ? "" : ": " + told[0]));
+        foreach (var broken in new[] { new { Name = "the ordinary attack", Method = typeof(UnitAttack).GetMethod("TriggerAttackRule", F) }, new { Name = "the attack of opportunity", Method = typeof(UnitAttackOfOpportunity).GetMethod("OnAction", F) } })
+        {
+            told.Clear(); comes(broken.Method); bool other = broken.Method.DeclaringType == typeof(UnitAttack), missing = lost() && told.Count == 1; string first = stays(other), second = stays(!other);
+            Check(missing && first == "" && second == "", "C05B-3 a later mod takes the hook of " + broken.Name + ": neither kind of attack is redirected, the ally keeps the attack and the +2, the Lion spends and owes nothing" + (missing ? "" : " (the policy missed it)") + (first == "" ? "" : "; " + first) + (second == "" ? "" : "; " + second));
+            theirs.UnpatchAll("somebody.else"); Check(!lost() && redirects(false) && redirects(true), "C05B-3 without that mod both kinds are redirected again, each for one immediate action");
+        }
     }
 
     static void FaultsLeaveIt()

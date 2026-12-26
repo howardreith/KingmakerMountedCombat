@@ -44,8 +44,9 @@ These differ from the printed rules on purpose:
 - Every order except the Paw starts with a horse. The Paw starts with a riding dog.
 - A character who already has an animal companion keeps it, and cavalier levels advance it. You never get a second one. The Order of the Paw
   accepts only a character without a companion or with the riding dog.
-- You can ride the horse (Medium riders, and halfling or gnome riders), the riding dog (halfling and gnome riders) and a mammoth that has
-  grown larger than its rider (Medium riders). Any other companion still advances, but you cannot ride it.
+- You can ride a companion that is larger than you and is one of these: the horse, or a bear or boar you already have (Medium riders, and
+  halfling or gnome riders); the riding dog (halfling and gnome riders); a mammoth (Medium riders). Any other companion still advances, but
+  you cannot ride it. The class itself gives only the horse or the riding dog, never a bear or a boar.
 - A companion that cavalier levels cannot advance bars the class at 1st level. The level-up screen says so.
 
 - Your mount turning or moving off no longer gives its rider a free attack of opportunity on a foe that stood still, and turning on the spot no
