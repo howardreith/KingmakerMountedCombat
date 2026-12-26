@@ -48,7 +48,7 @@ Case 'C05B-3 turn-based, the enemy acts after him and before the others, and the
         Assert-KmcPlanEqual $turn.mounts 1 "preparations of the horse in $($turn.step)"; $k = $turn.round - $his[0].round; if ([Math]::Abs((Ms $turn.time) - (Ms $his[0].time) - 6000 * $k) -gt 5 -or $k -ne [array]::IndexOf($his, $turn)) { throw "His turn in $($turn.step) is not a round after the last." }
         # Four whole rounds, and of the fifth his turn alone.
         $of = @($rounds | Where-Object { $_.round -eq $turn.round } | ForEach-Object { $_.unit }); $whole = $turn -ne $his[-1]
-        if (($of -join ',') -cne 'rider' -and -not $whole -or $whole -and (($of[0..1] -join ',') -cne 'rider,t-one' -or (@($of | Sort-Object) -join ',') -cne ($own -join ','))) { throw "The turns of round $($turn.round) were $($of -join ',')." }
+        if ((-not $whole -and ($of -join ',') -cne 'rider') -or ($whole -and (($of[0..1] -join ',') -cne 'rider,t-one' -or (@($of | Sort-Object) -join ',') -cne ($own -join ',')))) { throw "The turns of round $($turn.round) were $($of -join ',')." }
         for ($i = 1; $i -lt $of.Count; $i++) { if ($rolled[$of[$i]] -gt $rolled[$of[$i - 1]]) { throw "$($of[$i]) came after $($of[$i - 1]) against their initiative." } }
     }
     $last = 0; foreach ($turn in $rounds) { if ($turn.round -lt $last -or $turn.round -lt $his[0].round -or $turn.round -gt $his[-1].round) { throw "The turn of $($turn.unit) in round $($turn.round) is out of its place." }; $last = $turn.round }
