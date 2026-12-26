@@ -5,8 +5,9 @@ function Assert-DogSaddle($Drawn, [string]$Step) {
     if ($null -ne $Drawn.PSObject.Properties['fault'] -and $Drawn.fault) { throw "$Step dog's saddle was not measured: $($Drawn.fault)" }
     $k = [double]$Drawn.mountScale; if (-not ($k -gt 0)) { throw "$Step dog's saddle was not measured (scale $k)." }
     $length = [double]$Drawn.length / $k; $seat = [double]$Drawn.seatHeight / $k; $over = $seat - [double]$Drawn.coat / $k; $blanket = [double]$Drawn.blanket / $k
-    # Asked as what must hold, so a value that is no number is refused.
-    if (-not ([Math]::Abs($length - 0.403) -le 0.02 -and $seat -ge 0.015 -and $seat -le 0.04 -and [Math]::Abs([double]$Drawn.askewDegrees) -le 2)) { throw "$Step dog's saddle is $length m long, its seat $seat m up and $($Drawn.askewDegrees) degrees askew." }
-    if (-not ([Math]::Abs($blanket + 0.04) -le 0.02)) { throw "$Step dog's saddle lies back to front (its blanket's middle $blanket m ahead of the seat)." }
+    # Asked as what must hold, so a value that is no number is refused. Its size shows in the parts that are rigid on the back, seat height and blanket: every recorded row
+    # has 0.0246 and -0.0400. The whole length includes the lower flaps, which follow the coat: 0.402 to 0.405 at rest and riding, 0.464 on a dog that twists and barks.
+    if (-not ([Math]::Abs($seat - 0.025) -le 0.002 -and $length -ge 0.38 -and $length -le 0.50 -and [Math]::Abs([double]$Drawn.askewDegrees) -le 2)) { throw "$Step dog's saddle is $length m long, its seat $seat m up and $($Drawn.askewDegrees) degrees askew." }
+    if (-not ([Math]::Abs($blanket + 0.04) -le 0.003)) { throw "$Step dog's saddle has a wrong size or lies back to front (its blanket's middle $blanket m ahead of the seat)." }
     if (-not ($over -gt 0 -and $over -le 0.08)) { throw "$Step dog's saddle has its seat $over m over the live coat." }
 }

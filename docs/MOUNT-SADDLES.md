@@ -162,6 +162,9 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 | 51867945878 `bearboar-boar-charge`, `157f6848` | The dwarf's charge on the Boar | **PASS**; a boot 1.9 cm deep at most |
 | 51869188295 `bearboar-bear-rigs`, `157f6848` | Halfling and Gnome, ten bodies, on the Bear | **PASS** |
 | 51869632965 `bearboar-boar-small`, `157f6848` | Halflings and a Gnome on the Boar, Medium and Large | **PASS**; a boot 2.3 cm deep at most, while the Boar shrank |
+| 51873585480 `small-saddles`, `78d4bfe3` | A Halfling on the Riding Dog and on the Horse | **PASS** |
+| 51873604626 `bearboar-bear-fight`, `78d4bfe3` | The Bear fight | **PASS** |
+| 51874949875 `small-saddles`, `72287062` | The Riding Dog and the Horse again | **FAIL (checks)**, game PASS: the dog twisted and barked while it was measured, see below |
 | 51870341780 `bearboar-cold` with `cav08-bearboar-cold-bear-save-04b`, `157f6848` | A mounted pair saved, then loaded in a fresh game | **PASS**, both steps |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
@@ -177,6 +180,10 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
   (`bddf762a`) they still lay 11.7 cm deep. The feet kept the turn the game's animations give them, and those are made for a standing body: in a sword stroke the heel
   lifts and the toes point down. In the saddle a boot now keeps its sole along the back and points ahead or up to 35 degrees outward. (The commit `013a00cf` holds a
   first try that failed a unit test, a Gnome's spread of 90 degrees.)
+- **The barking Riding Dog.** Two checks judged the dog's movement, not the seat. Its saddle was 46 instead of 40 cm long, because the lower flaps follow the coat; its size is now read
+  from the parts that are rigid on the back, more narrowly than before, and the whole length has more room. And the rider's hips were 11 cm beside the dog's own root, limit 10,
+  while its back had swung 10 cm that way: on the dog the hips are now held to the middle of its coat, within 6 cm (here 1.4). Read again, this run and 51873585480
+  are accepted, and copies with the rider moved 7 cm aside or the saddle a tenth larger are refused; older runs did not measure the saddle. The recorded verdict stands.
 - **The damage without an attack** was the Bear's own Rend, on foot, the first any run has met: both claws hit. The reader now admits exactly that, one delivery under
   the second hitting claw of one full attack (narrowed further after the Codex review).
 

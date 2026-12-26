@@ -15,7 +15,10 @@ function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
     foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis) on $axis." } }
     if ($s.surfacePoints -lt 500 -or $null -eq $s.hipsAboveSurface) { throw "$Step measured no live surface." }
     if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.30) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
-    if ([Math]::Abs([double]$s.hips.x) -gt 0.10) { throw "$Step hips are $($s.hips.x) beside the middle." }
+    # A dog that twists and barks swings its back up to 0.14 to one side of its own root, and the rider with it: there the middle is that of the coat under the hips. In six
+    # recorded runs the rider was at most 0.046 off it.
+    $aside = $(if ($Mount -ceq $dog) { [double]$s.hips.x - [double]$s.surfaceCentre } else { [double]$s.hips.x }); $most = $(if ($Mount -ceq $dog) { 0.06 } else { 0.10 })
+    if (-not ([Math]::Abs($aside) -le $most)) { throw "$Step hips are $aside beside the middle." }
     if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step legs are on one side." }
     Assert-BarebackMesh $Row $Step
 }
