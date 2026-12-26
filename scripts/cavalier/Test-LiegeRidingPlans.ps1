@@ -1,6 +1,7 @@
 # Dot-sourced by Test-CavalierPlan.ps1 after Test-LiegePlan.ps1, whose helpers it uses too: the plans liege-mounted and liege-turns played offline, worlds in
 # which the product has one defect, and records altered in one way.
 $saddle = New-KmcPlanSample $kmc 'cav08-plan-liege-mounted-01'; Accept $saddle 'liege-mounted'; $turns = New-KmcPlanSample $kmc 'cav08-plan-liege-turns-01'; Accept $turns 'liege-turns'
+$before = Row (ConvertFrom-Json -InputObject $turns).game.cavalierIsolatedCold.combatFixture.plan 'past-surprise'; Check ([double]$before.done.t - [double]$before.t -ge 9.99) 'OFFLINE the game clock runs in turn-based mode before the fight'
 foreach ($name in 'liege-mounted','liege-turns') { foreach ($heading in 'lane-45','lane-165','lane-285') { Accept (New-KmcPlanSample $kmc "cav08-plan-$name-01" $heading) "$name on $heading" } }
 foreach ($case in @(
     @('liege-mounted','liege-by-rider','Step horse-on holds no attack of its actor','his reach is measured from himself, not from his horse'),

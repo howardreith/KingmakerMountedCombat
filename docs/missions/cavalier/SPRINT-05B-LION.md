@@ -177,8 +177,11 @@ cost; two Lions; riding; reach; both clocks; both claws of a creature that rends
 (`scripts/cavalier/Test-LiegePlan.ps1`).
 
 **Native evidence**: `cav08-plan-lion-liege-02` passed in the game on DATA on 25 December 2026 (build `c32bcc6a`, made from `34c8bf42`): on foot
-and in real time, one ordinary attack and one attack of opportunity. The plans `liege-mounted` (his horse, and an ally beside it, from the saddle) and `liege-turns` (the debt
-in turn-based combat) are played offline (`scripts/cavalier/Test-LiegeRidingPlans.ps1`) and have not run in the game.
+and in real time, one ordinary attack and one attack of opportunity. On the old laptop, on 26 December 2026 and on the
+repaired code (one DLL, `5d795070`, built from `aac78839` and again from `01397a61`): `cav08-plan-liege-mounted-02` (his horse, and an ally beside it,
+from the saddle) and `cav08-plan-liege-turns-02` (the debt in turn-based combat) passed, with the installation restored and verified.
+`cav08-plan-liege-turns-01` stays a FAIL: the native surprise round gave him a turn the plan did not expect; its five redirect cases passed. Both plans
+are also played offline (`scripts/cavalier/Test-LiegeRidingPlans.ps1`). The late mod conflict is proved by the probe only.
 
 **Only the game can show**: a real full attack, bow shot and charge that change target in the middle, the animations, a real cover bridge.
 
