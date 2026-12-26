@@ -12,14 +12,17 @@ Test tooling only; nothing here changes play. It closes a gap of 0.2.30: the dwa
 
 ## What must hold
 
-- The same two units by ID, name, blueprint, own size and level, in every look. The load takes no action
-  and no reaction from either; both are watched in every frame from the load to the first order.
+- The same two units by ID, name, blueprint, own size and level, in every look, before and after its pictures.
+- Nothing is spent, by the load, the journey or the three orders: outside combat the game charges nobody for getting on or off. Both are watched in
+  every frame, from the one after the product gave them back their state to the last record. A missed frame, a late start or a record that shows more
+  than the watch saw is refused.
 - A settled dwarf's seat each time: hips within 1 cm of the saved place over the Horse's back, boots at most 8 cm in its skin, rider at its own size.
   The 1 cm is one distance, not one per direction. The Horse's own seat underneath settles anew at each mounting, which puts the rule position
   anywhere from 22 to 50 cm along the animal (eight stored runs) while the hips stay within a millimetre. That position is held to its limit of
   0.70 m and printed.
 - One pair carried to the other area once, nobody failed, nothing written. A load without the area change is refused before it starts.
-- Each look names the pair it is of, and the second mounting is the pair its own order made, with pictures of its own.
+- Each look names the pair it is of, and the second mounting is the pair its own order made, with pictures of its own:
+  one from each of the eight places (five for a rider on foot), taken during that look, no two alike, each in the game's list of what the run left.
 - On foot no pair is left in any state, and nothing a mounting puts on the two models: no pose, no carrying point, no rider under the animal.
   Three orders are accepted and none refused, and getting off or on restores nothing a second time.
 

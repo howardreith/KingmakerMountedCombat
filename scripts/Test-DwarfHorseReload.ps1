@@ -39,12 +39,12 @@ function New-Unit([string]$Id, [string]$Name, [string]$Blueprint, [string]$Size)
 function New-State([string]$Pair) {
     $on = -not [string]::IsNullOrEmpty($Pair)
     $left = @{ views = $true; poses = [int]$on; carried = $on; points = $(if ($on) { 2 } else { 0 }); owned = [int]$on; held = $on }
-    return @{ residue = $left; pairGeneration = $(if ($on) { 1 }); paused = $false; inCombat = $false; mode = 'Default'; gameSeconds = 100.0; rider = (New-Unit $rider 'A dwarf' ('b' * 32) 'Medium'); mount = (New-Unit $horse 'A horse' $unit 'Large'); petOfRider = $horse; masterOfMount = $rider
+    return @{ frame = 0; residue = $left; pairGeneration = $(if ($on) { 1 }); paused = $false; inCombat = $false; mode = 'Default'; gameSeconds = 100.0; rider = (New-Unit $rider 'A dwarf' ('b' * 32) 'Medium'); mount = (New-Unit $horse 'A horse' $unit 'Large'); petOfRider = $horse; masterOfMount = $rider
         activePair = $on; pairState = $(if ($on) { 'Mounted' }); mounted = $on; pairId = $(if ($on) { $Pair } else { $null }); pairRider = $(if ($on) { $rider }); pairMount = $(if ($on) { $horse }); profile = $profileId; refusal = $null }
 }
 function New-Seat([bool]$Mounted) {
     $row = @{ unit = 'rider'; riderSize = 'Medium'; riderOriginalSize = 'Medium'; mounted = $Mounted; rig = @{ race = 'DwarfRace'; thigh = 0.25; shin = 0.25; worldScale = (V 1 1 1) }
-        companion = @{ id = $horse; blueprint = $unit; species = 'Horse'; size = 'Large'; originalSize = 'Large'; pairProfile = $profileId } }
+        companion = @{ id = $horse; blueprint = $unit; species = 'Horse'; size = 'Large'; originalSize = 'Large'; level = 1; pairProfile = $profileId } }
     if (-not $Mounted) { return $row }
     $row.poseHealthy = $true; $row.poseFailure = $null; $row.poseProfile = $profileId; $row.footClamps = 2; $row.presentation = 'x;seatCalibration=settled;y'; $row.riderEntityDistance = 0.47
     $none = @{ deepest = 0.0; over5cm = 0 }
@@ -54,18 +54,22 @@ function New-Seat([bool]$Mounted) {
             bodyCheck = @{ skinned = $true; points = 2800; merged = 2800; farthestFromBaked = 0.0 }; byNearest = 0; pointsBelowKnee = @(310, 308); shin = $none; boot = $none } }
     return $row
 }
-function New-Look([string]$Pair, [string]$Name) { $shots = @(foreach ($i in 1..4) { @{ error = $null; file = "movement-visuals/sprint5-bareback-cold-$Name-rig-rider-$i.png"; sha256 = $sha } }); $row = New-Seat $true; $row.pair = @{ id = $Pair; generation = 1 }; return @{ state = (New-State $Pair); seat = @($row); shots = $shots; stateAfterRenders = (New-State $Pair) } }
-function New-Watch { return @{ from = 100; semanticRestores = 2; rider = @{ id = $rider; most = @(0.0, 0.0, 0.0, 0.0); reactions = 1; looks = 900 }; mount = @{ id = $horse; most = @(0.0, 0.0, 0.0, 0.0); reactions = 1; looks = 900 } } }
+function New-Look([string]$Pair, [string]$Name) { $start = @{ first = 200; later = 400; again = 1200 }[$Name]; $n = 0
+    $shots = @(foreach ($view in 'side','other','front','rear','close-side','close-other','close-front','play') { $n++; @{ error = $null; file = "movement-visuals/sprint5-bareback-cold-$Name-rig-rider-$view.png"; sha256 = ('{0:x64}' -f ($start + $n)); frame = $start + $n } }); $row = New-Seat $true; $row.pair = @{ id = $Pair; generation = 1 }; $before = New-State $Pair; $before.frame = $start; $after = New-State $Pair; $after.frame = $start + 20
+    return @{ state = $before; seat = @($row); shots = $shots; stateAfterRenders = $after } }
+# The first watch from the frame after the restoration to the first order, the second from there to the end.
+function New-Watch([int]$From) { return @{ from = $From; until = $From + 899; gap = 1; unrestored = 99; missed = 0; semanticRestores = 2; rider = @{ id = $rider; most = @(0.0, 0.0, 0.0, 0.0); reactions = 1; looks = 900 }; mount = @{ id = $horse; most = @(0.0, 0.0, 0.0, 0.0); reactions = 1; looks = 900 } } }
 $settled = @{ semanticRestores = 2; presentationRestores = 1; nativeLoadFailures = 0; nativeLoadFailure = $null; loadInFlight = $false }
 $request = Copy-Json @{ scenario = 'bearboar-cold'; runId = 'cav08-dwarfhorse-cold-04b'; cavalierCold = @{ producerRunId = 'cav08-plan-dwarf-horse-save-04'; mainId = 'm'; ownerId = 'o'; petId = 'p'; manual = @{ sha256 = $sha; area = ('c' * 32) } }
     bearBoarCold = @{ riderId = $rider; mountId = $horse; profileId = $profileId; waitSeconds = 0; expect = 'restored'; transfer = 'carry' } }
 $again = New-Look $pair2 'again'; $again.mount = @{ pair = @{ id = $pair2; generation = 1; rider = $rider; mount = $horse } }; $again.dismount = @{ dismounted = $true }; $again.final = @{ state = (New-State ''); row = (New-Seat $false) }
-$cold = Copy-Json @{ bearBoarCold = @{ producer = 'cav08-plan-dwarf-horse-save-04'; expect = 'restored'; waitSeconds = 0; riderId = $rider; mountId = $horse; profileId = $profileId; finished = $true; admitted = $true; restorationLater = $settled; spent = (New-Watch); ordered = (New-Watch); riderFound = $true; mountFound = $true; loadedGameSeconds = 100.0
+$cold = Copy-Json @{ bearBoarCold = @{ producer = 'cav08-plan-dwarf-horse-save-04'; expect = 'restored'; waitSeconds = 0; riderId = $rider; mountId = $horse; profileId = $profileId; finished = $true; admitted = $true; restorationLater = $settled; spent = (New-Watch 100); ordered = (New-Watch 999); riderFound = $true; mountFound = $true; loadedGameSeconds = 100.0
         restoration = $settled; restorationAfter = $settled; waitedGameSeconds = 0.1; first = (New-Look $pair 'first'); later = (New-Look $pair 'later'); transferMode = 'carry'; dismountOrdered = $true; dismount = @{ dismounted = $true }
         transfer = @{ area = 'fd1b6fa9f788ca24e86bd922a10da080'; from = ('c' * 32); autoSave = 'None'; sameUnits = $true; suspensions = 1; resumes = 1; retainedRestores = 0; retiredPairs = 0; failedPairs = 0; loads = 1; writes = 0; forced = $null }
         final = @{ state = (New-State ''); row = (New-Seat $false) }; again = $again; controls = @{ shells = 3; bindings = 3; requests = 3; accepted = 3; rejected = 0; refused = 0 } } }
 $saved = @{ riderId = $rider; mountId = $horse; profile = $profileId; pairId = $pair; gameSeconds = 100.0; riderSize = 'Medium'; mountSize = 'Large'; mounted = $true; manual = @{ sha256 = $sha } }
 $fixture = Copy-Json @{ plan = @{ steps = @(@{ id = 'rest'; do = 'observe'; result = @{ seat = @(New-Seat $true) } }, @{ id = 'save'; do = 'save'; result = @{ saved = $saved; atSave = (New-State $pair) } }) } }
+$cold.bearBoarCold.final.state.frame = 1100; $cold.bearBoarCold.again.final.state.frame = 1300
 # The whole verdict of the loading run, on copies with one thing changed.
 function Read-Load([scriptblock]$Change = { }) {
     $q = Copy-Json $request; $c = Copy-Json $cold; $f = Copy-Json $fixture; $b = $c.bearBoarCold; & $Change
@@ -89,12 +93,27 @@ Refused 'a seat that has not settled' 'seat has not settled' { Read-Load { $b.fi
 Refused 'a cost of the load that ran off before the first record' 'less of its actions' { Read-Load { $b.spent.rider.most = @(0.0, 6.0, 0.0, 0.0) } }
 Refused 'the Horse''s standard action gone later on' 'loaded mount has less of its actions' { Read-Load { $b.later.state.mount.actions = @(6.0, 0.0, 0.0) } }
 Refused 'a reaction gone' 'lost a reaction' { Read-Load { $b.spent.mount.reactions = 0 } }
-Refused 'nobody watching what was spent' 'was not watched' { Read-Load { $b.spent.mount.looks = 3 } }
+Refused 'nobody watching what was spent' 'has holes' { Read-Load { $b.spent.mount.looks = 3 } }
 Refused 'a reaction already gone at the first look' 'lost a reaction (spent): 0 of 1' { Read-Load { foreach ($s in $b.spent.rider, $b.ordered.rider) { $s.reactions = 0 } } }
 Refused 'a reaction''s own wait' 'less of its actions' { Read-Load { $b.spent.rider.most = @(0.0, 0.0, 0.0, 6.0) } }
 Refused 'the Horse''s standard action gone after getting on again' 'loaded mount has less of its actions left than the saved one (ordered' { Read-Load { $b.ordered.mount.most = @(6.0, 0.0, 0.0, 0.0) } }
-Good 'the rider''s own move action for an order' { Read-Load { $b.ordered.rider.most = @(0.0, 3.0, 0.0, 0.0) } }
-Refused 'two move actions for one order' 'less of its actions' { Read-Load { $b.ordered.rider.most = @(0.0, 6.0, 0.0, 0.0) } }
+Refused 'a move action for an order the game never charges' 'less of its actions' { Read-Load { $b.ordered.rider.most = @(0.0, 3.0, 0.0, 0.0) } }
+Refused 'two move actions apart, each run off again' 'less of its actions' { Read-Load { $b.spent.rider.most = @(0.0, 3.0, 0.0, 0.0); $b.ordered.rider.most = @(0.0, 3.0, 0.0, 0.0) } }
+Refused 'a cost that only the second mounting shows' 'saved one (again)' { Read-Load { $b.again.state.rider.actions = @(0.0, 3.0, 0.0) } }
+Refused 'a cost that only its pictures show' 'saved one (again, drawn)' { Read-Load { $b.again.stateAfterRenders.mount.actions = @(6.0, 0.0, 0.0) } }
+Refused 'a cost that only the first end on foot shows' 'saved one (final)' { Read-Load { $b.final.state.rider.actions = @(0.0, 0.0, 6.0) } }
+Refused 'a reaction''s wait that only the last record shows' 'saved one (last)' { Read-Load { $b.again.final.state.mount.reactionWait = 6.0 } }
+Refused 'a reaction gone in the last record' 'lost a reaction (last)' { Read-Load { $b.again.final.state.rider.reactions = 0 } }
+Refused 'a record that knows more than its watch' 'its watch did not see' { Read-Load { $f.plan.steps[1].result.atSave.rider.actions = @(3.0, 0.0, 0.0); $b.later.state.rider.actions = @(3.0, 0.0, 0.0) } }
+Refused 'a record without its reactions'' wait' 'does not say what its rider had left' { Read-Load { $b.later.state.rider.PSObject.Properties.Remove('reactionWait') } }
+Refused 'a watch that began late' 'did not begin with the restoration' { Read-Load { $b.spent.unrestored = 97 } }
+Refused 'a watch that found one of them only later' 'did not begin with the restoration' { Read-Load { $b.spent.missed = 1 } }
+Refused 'a restoration nobody saw begin' 'did not begin with the restoration' { Read-Load { $b.spent.unrestored = -1 } }
+Refused 'two frames between two looks' 'has holes' { Read-Load { $b.ordered.gap = 2 } }
+Refused 'fewer looks than frames' 'has holes' { Read-Load { $b.spent.mount.looks = 899 } }
+Refused 'nobody watching at the first order' 'has holes' { Read-Load { $b.ordered.from = 1001; foreach ($u in $b.ordered.rider, $b.ordered.mount) { $u.looks = 898 } } }
+Refused 'a watch that stopped before the end' 'made outside its watch' { Read-Load { $b.ordered.until = 1250; foreach ($u in $b.ordered.rider, $b.ordered.mount) { $u.looks = 252 } } }
+Refused 'a watch that does not say when it looked' 'does not say when it looked' { Read-Load { $b.spent.PSObject.Properties.Remove('missed') } }
 Refused 'a save that does not say what was left' 'does not say what its rider had left' { Read-Load { $f.plan.steps[1].result.atSave.rider.PSObject.Properties.Remove('reactionWait') } }
 Refused 'nothing restored at all' 'restored 0 unit(s)' { Read-Load { foreach ($r in $b.restoration, $b.restorationLater, $b.restorationAfter) { $r.semanticRestores = 0; $r.presentationRestores = 0 } } }
 Refused 'shown a second time on arrival' 'showed 2 pair(s)' { Read-Load { foreach ($r in $b.restorationLater, $b.restorationAfter) { $r.presentationRestores = 2 } } }
@@ -104,7 +123,17 @@ Refused 'another animal after the pictures' 'later record is mounted without its
 Refused 'no longer the companion after the pictures' 'no longer the rider''s companion in the again record' { Read-Load { $b.again.stateAfterRenders.petOfRider = $null } }
 Refused 'another animal beside the rider on foot' 'last record shows another animal' { Read-Load { $b.again.final.row.companion.id = '55555555-5555-4555-8555-555555555555' } }
 Refused 'the first seat''s pictures shown again' 'picture of another look' { Read-Load { $b.again.shots = $b.first.shots } }
-Refused 'one picture four times' 'shows a picture twice' { Read-Load { $b.again.shots = @(1..4 | ForEach-Object { $b.again.shots[0] }) } }
+Refused 'one picture eight times' 'shows a picture twice' { Read-Load { $b.again.shots = @(1..8 | ForEach-Object { $b.again.shots[0] }) } }
+Refused 'one picture under two names' 'shows a picture twice' { Read-Load { $b.again.shots[3].sha256 = $b.first.shots[3].sha256 } }
+Refused 'four pictures of eight' 'holds 4 usable renders, not 8' { Read-Load { $b.later.shots = @($b.later.shots[0..3]) } }
+Refused 'a picture from no known place' 'no picture from its place ''rear''' { Read-Load { $b.later.shots[3].file = 'movement-visuals/sprint5-bareback-cold-later-rig-rider-9.png' } }
+Refused 'a picture taken before its look' 'was not taken during its look' { Read-Load { $b.again.shots[2].frame = 1000 } }
+Refused 'a picture that does not say when' 'was not taken during its look' { Read-Load { $b.again.shots[2].PSObject.Properties.Remove('frame') } }
+Refused 'another profile while it was drawn' 'changed while it was drawn (profile)' { Read-Load { $b.later.stateAfterRenders.profile = 'another' } }
+Refused 'another size while it was drawn' 'changed while it was drawn (the mount''s size)' { Read-Load { $b.later.stateAfterRenders.mount.size = 'Huge' } }
+Refused 'another animal in the last observation' 'last observation''s animal has another blueprint' { Read-Load { $b.again.final.row.companion.blueprint = 'a207eff7953731b44acf1a3fa4354c2d' } }
+Refused 'an animal of another own size at the end' 'final observation''s animal has another originalSize' { Read-Load { $b.final.row.companion.originalSize = 'Medium' } }
+Refused 'an animal of another level at the second mounting' 'again observation''s animal has another level' { Read-Load { $b.again.seat[0].companion.level = 2 } }
 Refused 'an order the game refused' 'native control count refused' { Read-Load { $b.controls.refused = 1 } }
 Refused 'a load without its area change' 'to another area' { Read-Load { $q.bearBoarCold.transfer = 'none'; $b.transferMode = 'none'; $b.transfer = $null } }
 Refused 'a load never admitted' 'did not reach its end' { Read-Load { $b.admitted = $false } }
@@ -144,12 +173,32 @@ Refused 'a seat that came back' 'Mount control is ready' { New-Refused { $r.comp
 Refused 'another animal beside the rider' 'another animal' { New-Refused { $r.companion.id = $rider } }
 Refused 'refused for something else' 'another reason than its size' { New-Refused { $s.refusal = 'dead' } }
 
+# The whole outcome of a pair whose growth ran out on the way: on foot and refused when it is first looked at, and still so after its pictures.
+function Read-Ended([scriptblock]$Change = { }) {
+    $q = Copy-Json $request; $c = Copy-Json $cold; $b = $c.bearBoarCold; $q.bearBoarCold.expect = $b.expect = 'on-foot'; $q.bearBoarCold.transfer = $b.transferMode = 'expire'
+    $b.transfer.resumes = 0; $b.transfer.retiredPairs = 1; $b.transfer.forced = Copy-Json @{ sizeBefore = 'Large'; sizeAfter = 'Medium' }; $b.dismountOrdered = $false; $b.again = $null
+    foreach ($s in $b.later.state, $b.later.stateAfterRenders, $b.final.state) { $was = $s.frame; $n = Copy-Json (New-State ''); foreach ($p in $n.PSObject.Properties) { $s.($p.Name) = $p.Value }; $s.frame = $was; $s.profile = $null; $s.refusal = 'Wrong size.'; $s.mount.size = 'Medium' }
+    foreach ($look in 'later','final') { $r = New-Seat $false; $r.companion.pairProfile = $null; $r.companion.size = 'Medium'; $r.mountControl = @{ enabled = $false }; $r = Copy-Json $r; if ($look -ceq 'later') { $b.later.seat = @($r) } else { $b.final.row = $r } }
+    $b.later.shots = @($b.later.shots | Where-Object { $_.file -cnotlike '*-close-*' })
+    & $Change; [void](Assert-KmcBearBoarColdEvidence $q $c -PassThru)
+}
+Good 'a pair whose growth ran out on the way' { Read-Ended }
+Refused 'a pair back in the saddle while its pictures were taken' 'changed while it was drawn (mounted)' { Read-Ended { $s = $b.later.stateAfterRenders; $s.mounted = $true; $s.activePair = $true; $s.pairId = $pair; $s.pairRider = $rider; $s.pairMount = $horse; $s.profile = $profileId } }
+Refused 'a size that came back while its pictures were taken' 'changed while it was drawn (the mount''s size)' { Read-Ended { $b.later.stateAfterRenders.mount.size = 'Large' } }
+Refused 'something left behind after its pictures' 'The wait, drawn, left something' { Read-Ended { $b.later.stateAfterRenders.residue.points = 1 } }
+Refused 'eight pictures of a rider on foot' 'usable renders, not 5' { Read-Ended { $b.later.shots = @($b.first.shots) } }
+
 # ---- the pictures on disk
 $folder = Join-Path ([IO.Path]::GetTempPath()) ('kmc-dwarfhorse-shots-' + [Guid]::NewGuid().ToString('N'))
 try {
     [void][IO.Directory]::CreateDirectory((Join-Path $folder 'movement-visuals')); $shown = Copy-Json $cold
     foreach ($look in 'first','later','again') { foreach ($shot in $shown.bearBoarCold.$look.shots) { $p = Join-Path $folder $shot.file; [IO.File]::WriteAllText($p, $shot.file); $shot.sha256 = Get-KmcSha256 $p } }
+    $listing = @{ artifacts = @(foreach ($look in 'first','later','again') { foreach ($shot in $shown.bearBoarCold.$look.shots) { @{ relativePath = $shot.file; kind = 'screenshot'; sha256 = $shot.sha256 } } }) }
+    $list = Join-Path $folder 'runtime-artifacts.json'; $written = ConvertTo-Json $listing -Depth 5; [IO.File]::WriteAllText($list, $written)
     Good 'the pictures the run took' { Assert-KmcBearBoarColdPictures $shown $folder }
+    Refused 'a picture the run never listed' 'list of artifacts' { [IO.File]::WriteAllText($list, (ConvertTo-Json @{ artifacts = @($listing.artifacts | Select-Object -Skip 1) } -Depth 5)); Assert-KmcBearBoarColdPictures $shown $folder }
+    Refused 'no list at all' 'no list of its artifacts' { Remove-Item -LiteralPath $list; Assert-KmcBearBoarColdPictures $shown $folder }
+    [IO.File]::WriteAllText($list, $written)
     Refused 'a picture changed since' 'is not the one on disk' { [IO.File]::WriteAllText((Join-Path $folder $shown.bearBoarCold.again.shots[2].file), 'x'); Assert-KmcBearBoarColdPictures $shown $folder }
     Refused 'a picture that is gone' 'is not the one on disk' { Remove-Item -LiteralPath (Join-Path $folder $shown.bearBoarCold.first.shots[0].file); Assert-KmcBearBoarColdPictures $shown $folder }
 }

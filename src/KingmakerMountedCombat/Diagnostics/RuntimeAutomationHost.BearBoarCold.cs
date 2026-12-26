@@ -65,10 +65,14 @@ namespace KingmakerMountedCombat.Diagnostics
         // both their saved state back, before the shared loader has waited for anything, and ends with the first order; the second runs from there to the
         // end. A cost that runs off again between two records is seen here.
         private readonly Dictionary<UnitEntityData, JObject> bearBoarSpent = new Dictionary<UnitEntityData, JObject>();
-        private int bearBoarSpentFrame = -1;
+        private int bearBoarSpentFrame = -1, bearBoarUnrestored = -1, bearBoarMissed;
+        private JObject bearBoarWatched;
         private void BearBoarWatchFrom(string name, UnitEntityData rider, UnitEntityData mount)
         {
-            bearBoarSpent.Clear(); var spent = new JObject { ["from"] = Time.frameCount, ["semanticRestores"] = persistence.SemanticRestoreCount }; bearBoarCold[name] = spent;
+            // unrestored: the last frame in which nothing had been given back yet; missed: frames after that without one of the two. until and gap: the last
+            // frame looked at and the most frames between two looks.
+            bearBoarSpent.Clear(); var spent = new JObject { ["from"] = Time.frameCount, ["until"] = Time.frameCount, ["gap"] = 0, ["unrestored"] = bearBoarUnrestored, ["missed"] = bearBoarMissed,
+                ["semanticRestores"] = persistence.SemanticRestoreCount }; bearBoarCold[name] = bearBoarWatched = spent;
             foreach (var pair in new[] { new KeyValuePair<string, UnitEntityData>("rider", rider), new KeyValuePair<string, UnitEntityData>("mount", mount) })
             {
                 var row = new JObject { ["id"] = pair.Value.UniqueId, ["most"] = new JArray(0.0, 0.0, 0.0, 0.0), ["reactions"] = pair.Value.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
@@ -81,16 +85,19 @@ namespace KingmakerMountedCombat.Diagnostics
         private void BearBoarWatchLoad(Game game)
         {
             if (bearBoarSpent.Count != 0) { BearBoarWatch(); return; }
-            if (persistence.SemanticRestoreCount == 0 || game.State?.Units == null || game.Player?.CrossSceneState == null) return;
-            var units = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Where(unit => unit != null).Distinct().ToArray();
+            if (persistence.SemanticRestoreCount == 0) { bearBoarUnrestored = Time.frameCount; return; }
+            // Every place the product itself takes a saved unit from, so that none is ready for it and not yet for the watch.
+            var units = (game.State?.Units ?? Enumerable.Empty<UnitEntityData>()).Concat(game.Player?.CrossSceneState?.AllEntityData.OfType<UnitEntityData>() ?? Enumerable.Empty<UnitEntityData>())
+                .Concat(game.Player?.AllCharacters ?? Enumerable.Empty<UnitEntityData>()).Where(unit => unit != null).Distinct().ToArray();
             var rider = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.RiderId); var mount = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.MountId);
-            if (rider != null && mount != null) BearBoarWatchFrom("spent", rider, mount);
+            if (rider != null && mount != null) BearBoarWatchFrom("spent", rider, mount); else bearBoarMissed++;
         }
 
         private void BearBoarWatch()
         {
             if (Time.frameCount == bearBoarSpentFrame) return;
             bearBoarSpentFrame = Time.frameCount;
+            bearBoarWatched["gap"] = Math.Max((int)bearBoarWatched["gap"], Time.frameCount - (int)bearBoarWatched["until"]); bearBoarWatched["until"] = Time.frameCount;
             foreach (var row in bearBoarSpent)
             {
                 var c = row.Key.CombatState.Cooldown; var seen = new[] { c.StandardAction, c.MoveAction, c.SwiftAction, c.AttackOfOpportunity }; var most = (JArray)row.Value["most"];

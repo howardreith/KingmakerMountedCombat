@@ -303,7 +303,13 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             $seen = $(if ($name -cin @('final','last')) { $record.row } else { Get-KmcBearBoarColdSeat $record "The $name record" })
             if ([string]$state.rider.size -cne [string]$seen.riderSize -or [string]$state.mount.size -cne [string]$seen.companion.size) { throw "The $name record shows a $($state.rider.size) rider and $($state.mount.size) mount beside a seat of $($seen.riderSize) on $($seen.companion.size)." }
             if ([string]$seen.companion.id -cne [string]$pick.mountId) { throw "The $name record shows another animal beside its rider." }
-            $states = @($state); if ($name -cnotin @('final','last')) { $states += $record.stateAfterRenders }
+            $states = @($state)
+            if ($name -cnotin @('final','last')) {
+                # Nothing changes while a look is drawn: seat, profile, reason, sizes and pair are those of its beginning.
+                $drawn = $record.stateAfterRenders; $states += $drawn
+                foreach ($same in 'mounted','activePair','pairState','pairId','pairGeneration','pairRider','pairMount','profile','refusal') { if ([string](Get-KmcPlanField $drawn $same) -cne [string](Get-KmcPlanField $state $same)) { throw "The $name record changed while it was drawn ($same)." } }
+                foreach ($unit in 'rider','mount') { if ([string]$drawn.$unit.size -cne [string]$state.$unit.size) { throw "The $name record changed while it was drawn (the $unit's size)." } }
+            }
             foreach ($state in $states) {
             Assert-KmcBearBoarPairRecord $state "The $name record"
             if ([string]$state.rider.id -cne [string]$pick.riderId -or [string]$state.mount.id -cne [string]$pick.mountId) { throw "The $name record is not of the saved rider and mount." }
@@ -334,11 +340,17 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         $seenShots = @{}
         foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) {
             $shots = @((Get-KmcPlanField $b $name).shots)
-            if ($shots.Count -lt 4 -or @($shots | Where-Object { $_.error -or [string]$_.file -cnotmatch '^movement-visuals/sprint5-bareback-[A-Za-z0-9-]+\.png$' -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' }).Count) { throw "The $name record holds $($shots.Count) usable renders, not 4." }
+            # One picture from each place of this look: five of a rider on foot, eight of a mounted one.
+            $views = @('side','other','front','rear') + @(if ((Get-KmcBearBoarColdSeat (Get-KmcPlanField $b $name) "The $name record").mounted -eq $true) { 'close-side','close-other','close-front' }) + @('play')
+            if ($shots.Count -ne $views.Count -or @($shots | Where-Object { $_.error -or [string]$_.file -cnotmatch '^movement-visuals/sprint5-bareback-[A-Za-z0-9-]+\.png$' -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' }).Count) { throw "The $name record holds $($shots.Count) usable renders, not $($views.Count)." }
             foreach ($shot in $shots) {
                 if ([string]$shot.file -cnotlike "movement-visuals/sprint5-bareback-cold-$name-rig-rider-*") { throw "The $name record shows a picture of another look ($($shot.file))." }
-                if ($seenShots.ContainsKey([string]$shot.file)) { throw "The $name record shows a picture twice ($($shot.file))." }; $seenShots[[string]$shot.file] = $true
+                # Another name does not make another picture: neither the file nor its bytes come twice, and each was taken during its own look.
+                foreach ($key in [string]$shot.file, [string]$shot.sha256) { if ($seenShots.ContainsKey($key)) { throw "The $name record shows a picture twice ($($shot.file))." }; $seenShots[$key] = $true }
+                $taken = Get-KmcPlanField $shot 'frame'
+                if ($null -eq $taken -or $taken -lt (Get-KmcPlanField $b $name).state.frame -or $taken -gt (Get-KmcPlanField $b $name).stateAfterRenders.frame) { throw "The $name record's picture $($shot.file) was not taken during its look." }
             }
+            foreach ($view in $views) { if (@($shots | Where-Object { [string]$_.file -ceq "movement-visuals/sprint5-bareback-cold-$name-rig-rider-$view.png" }).Count -ne 1) { throw "The $name record has no picture from its place '$view'." } }
         }
     }
     Step ('outcome ' + $expect) {
@@ -376,6 +388,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             Assert-KmcOnFoot $later $foot 'The wait'
             if ($b.dismountOrdered -ne $false -or $null -ne (Get-KmcPlanField $b 'again')) { throw 'A Dismount was ordered: the pair did not come off by itself.' }
             Assert-KmcRefusedForSize $later $foot ([string]$pick.mountId) 'later'
+            Assert-KmcOnFoot $b.later.stateAfterRenders $foot 'The wait, drawn,'; Assert-KmcRefusedForSize $b.later.stateAfterRenders $foot ([string]$pick.mountId) 'later, drawn,'
             Assert-KmcRefusedForSize $last $b.final.row ([string]$pick.mountId) 'final'
         }
     }
@@ -383,15 +396,23 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     if ($PassThru) { return ,$passed.ToArray() }
 }
 
-# The pictures on disk are the ones the run took: each file is there with the bytes the game recorded.
+# The pictures on disk are the ones the run took: each file is there with the bytes the game recorded, and stands once in the game's own list of its artifacts.
 function Assert-KmcBearBoarColdPictures($Cold, [string]$EvidenceRoot) {
-    $b = $Cold.bearBoarCold
+    $b = $Cold.bearBoarCold; $list = Join-Path $EvidenceRoot 'runtime-artifacts.json'
+    if (-not (Test-Path -LiteralPath $list -PathType Leaf)) { throw 'The run left no list of its artifacts.' }
+    $listed = @((Read-KmcJson $list).artifacts)
     foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) { foreach ($shot in @($b.$name.shots)) {
+        $entry = @($listed | Where-Object { [string]$_.relativePath -ceq [string]$shot.file })
+        if ($entry.Count -ne 1 -or [string]$entry[0].kind -cne 'screenshot' -or [string]$entry[0].sha256 -cne [string]$shot.sha256) { throw "The $name record's picture $($shot.file) is not in the run's list of artifacts." }
         $path = Join-Path $EvidenceRoot ([string]$shot.file)
         if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-KmcSha256 $path) -cne [string]$shot.sha256) { throw "The $name record's picture $($shot.file) is not the one on disk." }
     } }
 }
 
+function Assert-KmcSameAnimal($Row, $At, [string]$Name) {
+    foreach ($field in 'id','blueprint','originalSize','level') { if ([string](Get-KmcPlanField $Row.companion $field) -cne [string]$At.mount.$field) { throw "The $Name observation's animal has another $field than the saved one." } }
+    if ([string]$Row.riderOriginalSize -cne [string]$At.rider.originalSize) { throw "The $Name observation's rider has another own size than the saved one." }
+}
 # The final reader: the cold run against the record of the save step itself (the producer's combat fixture).
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     $b = $Cold.bearBoarCold; $pick = $Request.bearBoarCold
@@ -401,23 +422,37 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     if ([string]$saved.riderId -cne [string]$pick.riderId -or [string]$saved.mountId -cne [string]$pick.mountId -or [string]$saved.profile -cne [string]$pick.profileId -or
         [string]$saved.manual.sha256 -cne [string]$Request.cavalierCold.manual.sha256) { throw 'The cold run was not told the pair and Manual its save run recorded.' }
     $first = $b.first.state
+    # Each record and the watch it belongs to: before the first order, and from there on.
+    $records = @(@('first', 'spent', $first), @('first, drawn', 'spent', $b.first.stateAfterRenders), @('later', 'spent', $b.later.state), @('later, drawn', 'spent', $b.later.stateAfterRenders), @('final', 'ordered', $b.final.state))
+    if ($null -ne (Get-KmcPlanField $b 'again')) { $records += @(@('again', 'ordered', $b.again.state), @('again, drawn', 'ordered', $b.again.stateAfterRenders), @('last', 'ordered', $b.again.final.state)) }
+    # The two watches miss no frame: the first begins in the frame after the last one without anything given back, the second where the first ends, and it
+    # lasts to the last record.
+    foreach ($watch in 'spent','ordered') { $all = Get-KmcPlanField $b $watch; foreach ($name in 'from','until','gap','unrestored','missed') { if ($null -eq (Get-KmcPlanField $all $name)) { throw "The watch does not say when it looked ($watch, $name)." } } }
+    if ($b.spent.unrestored -lt 0 -or $b.spent.from - $b.spent.unrestored -ne 1 -or $b.spent.missed -ne 0) { throw "The watch did not begin with the restoration: nothing restored until frame $($b.spent.unrestored), watched from $($b.spent.from), $($b.spent.missed) missed." }
+    if ($b.ordered.from -lt $b.spent.until -or $b.ordered.from - $b.spent.until -gt 1 -or $b.spent.gap -gt 1 -or $b.ordered.gap -gt 1) { throw "The watch has holes: to $($b.spent.until), from $($b.ordered.from), $($b.spent.gap) and $($b.ordered.gap) frames between two looks." }
+    foreach ($watch in 'spent','ordered') { foreach ($unit in 'rider','mount') { if ($b.$watch.$unit.looks -ne $b.$watch.until - $b.$watch.from + 1) { throw "The watch has holes: $($b.$watch.$unit.looks) looks at the $unit from $($b.$watch.from) to $($b.$watch.until) ($watch)." } } }
+    foreach ($entry in $records) { if ($null -eq (Get-KmcPlanField $entry[2] 'frame') -or $entry[2].frame -lt $b.($entry[1]).from -or $entry[2].frame -gt $b.($entry[1]).until) { throw "The $($entry[0]) record was made outside its watch." } }
     foreach ($unit in 'rider','mount') {
         # Nothing is spent that was not spent when it was saved: neither by the load, watched from the frame after the product gave both back their state,
-        # nor after it. Out of combat the rider's own orders may show one move action (3 s), and the animal pays for none of them.
+        # nor after it. Out of combat the game charges nobody for getting on or off (UnitActionController leaves such a unit alone), so nothing is allowed for it.
         if ($null -eq (Get-KmcPlanField $at.$unit 'reactionWait')) { throw "The save run does not say what its $unit had left." }
         $had = @($at.$unit.actions) + @($at.$unit.reactionWait)
         foreach ($watch in 'spent','ordered') {
             $all = Get-KmcPlanField $b $watch; $seen = Get-KmcPlanField $all $unit
             if ($null -eq $seen -or [string]$seen.id -cne [string]$at.$unit.id -or $all.semanticRestores -ne 2 -or @($seen.most).Count -ne 4 -or $seen.looks -lt $(if ($watch -ceq 'spent') { 60 } else { 10 })) { throw "What the loaded $unit spent was not watched ($watch)." }
             for ($i = 0; $i -lt 4; $i++) {
-                $own = $(if ($watch -ceq 'ordered' -and $b.dismountOrdered -eq $true -and $unit -ceq 'rider' -and $i -eq 1) { 3.0 } else { 0.0 })
-                if ([double]@($seen.most)[$i] -gt [Math]::Max([double]$had[$i], $own) + 0.01) { throw "The loaded $unit has less of its actions left than the saved one ($watch, $(@($seen.most) -join '/'))." }
+                if ([double]@($seen.most)[$i] -gt [double]$had[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one ($watch, $(@($seen.most) -join '/'))." }
             }
             if ($seen.reactions -lt $at.$unit.reactions) { throw "The loaded $unit lost a reaction ($watch): $($seen.reactions) of $($at.$unit.reactions)." }
         }
-        foreach ($state in $first, $b.later.state) {
-            for ($i = 0; $i -lt 3; $i++) { if ([double]$state.$unit.actions[$i] -gt [double]$had[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one." } }
-            if ($state.$unit.reactions -lt $at.$unit.reactions) { throw "The loaded $unit lost a reaction." }
+        # Every record of the two says no more than its watch saw, and the watch was looking in that very frame.
+        foreach ($entry in $records) {
+            $name = $entry[0]; $state = $entry[2]; $all = $b.($entry[1]); $seen = $all.$unit; $now = @($state.$unit.actions) + @(Get-KmcPlanField $state.$unit 'reactionWait')
+            if ($now.Count -ne 4 -or $null -eq $now[3]) { throw "The $name record does not say what its $unit had left." }
+            for ($i = 0; $i -lt 4; $i++) { if ([double]$now[$i] -gt [double]$had[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one ($name)." }
+                if ([double]$now[$i] -gt [double]@($seen.most)[$i] + 0.01) { throw "The $name record's $unit had spent what its watch did not see." } }
+            if ($state.$unit.reactions -lt $at.$unit.reactions) { throw "The loaded $unit lost a reaction ($name)." }
+            if ($state.$unit.reactions -lt $seen.reactions) { throw "The $name record's $unit had lost a reaction its watch did not see." }
         }
         foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
@@ -432,6 +467,9 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     $kept = $rows[-1]
     if ([string]$kept.companion.id -cne [string]$at.mount.id -or [string]$kept.companion.blueprint -cne [string]$at.mount.blueprint -or [string]$kept.companion.size -cne [string]$at.mount.size) { throw 'The last seat the save run observed is not that of the saved mount at its saved size.' }
     if ((Test-KmcDwarfHorseSave ([string]$Request.runId)) -ne ([string]$at.mount.blueprint -ceq $script:KmcHorseUnit)) { throw 'The saved mount is not the animal this run is named for.' }
+    # The observations beside those records show that same animal and rider: what they are by nature, not only a name.
+    foreach ($entry in @('first', (Get-KmcBearBoarColdSeat $b.first 'first')), @('later', (Get-KmcBearBoarColdSeat $b.later 'later')), @('final', $b.final.row)) { $shown = $entry[1]; Assert-KmcSameAnimal $shown $at $entry[0] }
+    if ($null -ne (Get-KmcPlanField $b 'again')) { Assert-KmcSameAnimal (Get-KmcBearBoarColdSeat $b.again 'again') $at 'again'; Assert-KmcSameAnimal $b.again.final.row $at 'last' }
     foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) {
         $row = Get-KmcBearBoarColdSeat $b.$name "The $name record"
         if ([string]$row.companion.id -cne [string]$at.mount.id) { throw "The $name record's seat is on another animal." }

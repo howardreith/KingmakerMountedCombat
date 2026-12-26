@@ -630,7 +630,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var first = planSeatShotsReported;
             planSeatShotsReported = planSeatShots.Count;
             result["shots"] = new JArray(planSeatShots.Skip(first).Select(shot => new JObject { ["name"] = shot["name"], ["file"] = shot["file"], ["sha256"] = shot["sha256"],
-                ["clear"] = shot["clear"], ["silhouette"] = shot["silhouette"], ["error"] = shot["error"], ["seat"] = shot["seat"] }));
+                ["frame"] = shot["frame"], ["clear"] = shot["clear"], ["silhouette"] = shot["silhouette"], ["error"] = shot["error"], ["seat"] = shot["seat"] }));
         }
     }
 }
