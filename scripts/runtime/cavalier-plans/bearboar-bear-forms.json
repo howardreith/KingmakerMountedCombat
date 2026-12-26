@@ -29,6 +29,8 @@
     {"id": "mount-0", "do": "mount", "actor": "rider"},
     {"id": "settle-0", "do": "wait", "for": "seconds", "count": 3},
     {"id": "seated-0", "do": "observe", "units": ["rider"], "seat": "bear-forms-seated-0-quick"},
+    {"id": "paused", "do": "wait", "for": "pause", "unit": "rider", "count": 60},
+    {"id": "after-pause", "do": "observe", "units": ["rider"], "seat": "bear-forms-after-pause-quick"},
     {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 20, "unseats": true},
     {"id": "enlarged", "do": "wait", "for": "seconds", "count": 3},
     {"id": "large-owner", "do": "observe", "units": ["rider"], "seat": "bear-forms-large-owner-quick"},

@@ -22,7 +22,12 @@ function Assert-FormSeated([string]$Step) {
     if ($row.companion.id -cne $animal) { throw "$Step seats the rider on another animal." }
     return $row
 }
-Case 'seated before any change' { [void](Assert-FormSeated 'seated-0'); [void](Get-BarebackShots $Run 'seated-0' 4) }
+Case 'seated before any change' {
+    $first = Assert-FormSeated 'seated-0'; [void](Get-BarebackShots $Run 'seated-0' 4)
+    # The native pause under a rider changes nothing: the same mounting in the same seat.
+    $still = Assert-FormSeated 'after-pause'; Assert-BarebackSameSeat $first $still
+    if ($still.pair.id -cne $first.pair.id -or $still.pair.generation -ne $first.pair.generation -or (Get-KmcPlanRow $Run 'paused').result.paused[2] -ne $true) { throw 'The pause was not taken or changed the pair.' }
+}
 Case 'an enlarged owner rides no animal of its own size' {
     Assert-FormEnd 'enlarge' @('enlarged','large-owner'); $row = Get-BarebackSeat $Run 'large-owner'; Assert-FormFoot $row 'large-owner'
     if ([string]$row.riderSize -cne 'Large' -or [string]$row.riderOriginalSize -cne $own.size -or [string]$row.companion.size -cne 'Large') { throw "The owner was $($row.riderSize), its animal $($row.companion.size)." }

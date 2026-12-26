@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-prone",
+  "purpose": "A stock Wolf's bite trips the Large Boar under its Medium dwarf rider in real time combat: the ride ends once, the rider makes one declared landing check of 20 and lands safely, the Boar stands up by the game's own recovery, and the same pair rides again.",
+  "cases": [
+    "the bite throws the ridden companion down",
+    "its rider falls once and lands",
+    "both recover and ride again",
+    "on foot and released"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "tripper": {
+      "blueprint": "eab864d9ca3415644a792792fd81bf87",
+      "hp": 300,
+      "stats": {
+        "Strength": 50
+      }
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 300},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seated", "do": "observe", "units": ["rider"], "seat": "boar-prone-before-quick"},
+    {"id": "spawn-wolf", "do": "spawn", "target": "tripper", "as": "t-wolf", "actor": "rider", "lane": 5},
+    {"id": "trip", "do": "attack", "actor": "t-wolf", "target": "riderMount", "dice": [{"unit": "t-wolf", "roll": "attack", "die": "1d20", "values": [19]}, {"unit": "t-wolf", "roll": "maneuver", "die": "1d20", "values": [19]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "fallen", "do": "observe", "units": ["rider"], "seat": "boar-prone-fallen-quick"},
+    {"id": "clear-wolf", "do": "remove", "unit": "t-wolf"},
+    {"id": "standing", "do": "wait", "for": "condition", "unit": "riderMount", "condition": "Prone", "present": false, "within": 30},
+    {"id": "peace", "do": "wait", "for": "combat", "present": false, "within": 30},
+    {"id": "rested", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "settle-again", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "boar-prone-again-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}
