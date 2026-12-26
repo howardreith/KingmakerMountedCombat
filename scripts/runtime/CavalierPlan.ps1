@@ -16,12 +16,12 @@ $script:KmcPlanShapes = [ordered]@{
     charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@(); textures = @('limit'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
 
@@ -196,6 +196,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($null -ne (Get-KmcPlanField $step 'step') -and $null -ne (Get-KmcPlanField $step 'refuse')) { Fail "$where cannot both leave a hostile and be refused." }
             }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
+            'rename' { if ($step.name -isnot [string] -or $step.name.Trim() -cne $step.name -or $step.name.Length -lt 1 -or $step.name.Length -gt 24) { Fail "$where gives no plain name." } }
             'textures' { if (-not (Test-KmcPlanInteger $step.limit) -or $step.limit -lt 0 -or $step.limit -gt 2) { Fail "$where knows no such quality." } }
             'spawn' {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }
@@ -533,6 +534,7 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     # Paid by this very strike: a standard action of six seconds less the strike's own age; in turn-based combat all six, for the game's clock stands.
     if ($null -ne $phases.act[0].PSObject.Properties['free'] -and $phases.act[0].free -ne $false) { throw "The mount's attack after $step was free of charge." }
     if ($null -ne $phases.act[0].PSObject.Properties['attackAge']) {
+        if (($null -ne (Get-KmcPlanField $phases.act[0] 'turn')) -ne ($null -ne (Get-KmcPlanField $phases.start[0] 'turn'))) { throw "The mount's attack after $step began and struck in different modes of combat." }
         $whole = [double]@($paid)[0] + $(if ($null -ne (Get-KmcPlanField $phases.act[0] 'turn')) { 0.0 } else { [double]$phases.act[0].attackAge })
         if ([Math]::Abs($whole - 6) -gt 0.1) { throw "The mount's attack after $step left $(@($paid)[0]) s to wait $($phases.act[0].attackAge) s into it: that debt is not its own." }
     } elseif ($charges) { throw "The mount's attack after $step does not show its age." }
@@ -712,11 +714,14 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         }
         # The ability has paid for the rider's part of a mounted charge: his strike is free, leaves no more to wait than the ability did, and is his only one.
         if ($charge -and $ridden -and $unit -ceq $actor) {
-            if ($attacks.Where({ $_.by -ceq $actor -and -not $_.opportunity -and $_.order -ne $order }).Count) { throw "$step holds an attack of $actor beside his charge's own order." }
+            # Only the game's own command for it makes an attack a reaction.
+            $reactions = @($commands.Where({ $_.type -ceq 'UnitAttackOfOpportunity' }) | ForEach-Object { $_.command })
+            if ($attacks.Where({ $_.by -ceq $actor -and $_.order -ne $order -and -not ($_.opportunity -and $reactions -contains $_.order) }).Count) { throw "$step holds an attack of $actor beside his charge's own order." }
             foreach ($act in $acts) {
-                if ($null -eq $act.PSObject.Properties['free']) { continue }
+                # Recordings of before 19 December say of no command whether it was free; what each left to wait they do say.
+                $told = $null -ne $cast[0].PSObject.Properties['free'] -or $null -ne $act.PSObject.Properties['free']
                 $gone = if ($null -ne (Get-KmcPlanField $act 'turn')) { 0.0 } else { [double]$act.t - [double]$cast[0].t }
-                if ($act.free -ne $true -or [double]@($act.paid)[0] -gt [Math]::Max(0.0, [double]@($cost)[0] - $gone) + 0.15) { throw "$step charged $actor a second time: his strike left $(@($act.paid)[0]) s to wait, his ability $(@($cost)[0]) s, $gone s before." }
+                if (($told -and (Get-KmcPlanField $act 'free') -ne $true) -or [double]@($act.paid)[0] -gt [Math]::Max(0.0, [double]@($cost)[0] - $gone) + 0.15) { throw "$step charged $actor a second time: his strike left $(@($act.paid)[0]) s to wait, his ability $(@($cost)[0]) s, $gone s before." }
             }
         }
         $expected = if ($reaction) { 'UnitAttackOfOpportunity' } elseif ($ridden -and ($unit -ceq $actor -or $unit -ceq $follower)) { 'MountedPairAttackCommand' } else { 'UnitAttack' }
@@ -1200,11 +1205,12 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
     $run = $Game.cavalierIsolatedCold.combatFixture.plan; $last = $run.finish.controls
     $mounts = @($plan.steps | Where-Object { $_.do -ceq 'mount' -and $null -eq (Get-KmcPlanField $_ 'loses') }).Count
     # A mount order whose companion lost the size on the way mounts nobody. It is one request; whether the game drops it before the mod is asked, or
-    # the mod refuses it when it would begin, its own step says, and nothing else may be counted for it.
+    # the mod refuses it when it would begin, its own step says, and nothing else may be counted for it. The mod is
+    # bound to an order only when that acts: one the game ended before has none, and nothing of it can be rejected.
     $late = @{ shells = 0; bindings = 0; requests = 0; accepted = 0; rejected = 0 }
     foreach ($step in @($plan.steps | Where-Object { $_.do -ceq 'mount' -and $null -ne (Get-KmcPlanField $_ 'loses') })) {
-        $counted = (Get-KmcPlanRow $run $step.id).result.counted
-        if ($counted.requests -ne 1 -or $counted.accepted -ne 0 -or $counted.rejected -cnotin @(0, 1) -or $counted.shells -cnotin @(0, 1) -or $counted.bindings -ne $counted.shells) { throw "The late mount order $($step.id) was counted as $(ConvertTo-Json $counted -Compress)." }
+        $order = (Get-KmcPlanRow $run $step.id).result; $counted = $order.counted; $begun = $(if ($order.orderActed -eq $true) { 1 } else { 0 })
+        if ($counted.requests -ne 1 -or $counted.accepted -ne 0 -or $counted.shells -cnotin @(0, 1) -or $counted.bindings -ne $begun -or $counted.bindings -gt $counted.shells -or $counted.rejected -cnotin @(0, 1) -or $counted.rejected -gt $counted.bindings) { throw "The late mount order $($step.id) was counted as $(ConvertTo-Json $counted -Compress)." }
         foreach ($name in @($late.Keys)) { $late[$name] += [int]$counted.$name }
     }
     # A pair unseated by a declared size loss ends without a Dismount order: one shell, binding and request fewer each.

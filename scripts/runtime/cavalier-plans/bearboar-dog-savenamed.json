@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "name": "bearboar-dog-savenamed",
+  "purpose": "A Medium dwarf mounted on the stock Dog, Large by its lasting upgrade: the seat is measured, then the game writes one guarded save of the mounted pair. A second launch loads that save in a fresh process and compares the restored seat. The player has given the companion a name: name, ownership, saddle and seat come back together.",
+  "cases": [
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair",
+    "the companion has the name the player gave it, and only that changed"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f894e003d31461f48a02f5caec4e3359"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Biscuit"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "dog-saved-rig"},
+    {"id": "save", "do": "save"}
+  ]
+}

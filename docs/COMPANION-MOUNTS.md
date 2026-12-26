@@ -10,13 +10,13 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
 | | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
 |---|---|---|---|---|
-| Dog | passed | riding passed, attacks pending | pending | pending |
-| Wolf | passed | riding passed, attacks pending | pending | pending |
+| Dog | passed | riding and biting passed, its trip pending | passed for a dwarf, others pending | passed (before 0.3.0) |
+| Wolf | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
 | Ekundayo's own companion | passed | pending | pending | pending |
-| Elk | passed | riding passed, attacks pending | pending | pending |
-| Smilodon | passed | riding passed, attacks pending | pending | pending |
-| Leopard | passed | pending | pending | pending |
-| Monitor Lizard | passed | riding passed, attacks pending | pending | pending |
+| Elk | passed | riding, walking in turns and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | pending |
+| Smilodon | passed | riding and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | passed |
+| Leopard | passed | riding passed, attacks pending | passed for Halflings and Gnomes, others pending | pending |
+| Monitor Lizard | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
 
 ## What the player gets
 
@@ -99,6 +99,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
 | `forms` | the owner enlarged for a while, the owner in a wolf's body, the animal in a leopard's: each ends the ride at once and costs nothing, the control says why, and the same pair rides again in the same seat | Bear |
 | `prone` | a stock Wolf's bite trips the ridden animal in combat: one fall of the rider with one landing check, the game's own recovery, and the same pair riding again | Bear, Boar |
+| `bearboar-dog-savenamed`, `bearboar-bear-savenamed`, each with its `bearboar-cold` | the player names the Dog Biscuit and the Bear Ébène l'Ancien through the service behind the sheet's Rename button, mounts and saves; a fresh game loads, changes the area and dismounts. Name, owner, saddle, seat and profile are compared with the save. They stand in for the older case `companion-names-tack-manual`, which needs a qualified save pair that no longer exists on DATA or OLD LAPTOP; its Mammoth, its Riding Dog and the rename dialog itself stay unrun |
 | `taken-druid-smilodon`, `taken-ranger-smilodon` | the way a player goes: a real Druid 6 and a real Ranger 9 take the Smilodon from their own class's list, are refused, take one more ordinary level, and the grown animal is mounted. The plan gives neither the animal nor its growth; the whole list on offer is recorded. The Ranger's plan runs with Mounted Combat alone, because Call of the Wild's Ranger list has no Smilodon | Smilodon |
 | `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
 
@@ -123,6 +124,16 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `taken-druid-smilodon` | `4a4d130a` | all mods | 51948761308 | **game PASS, reader FAIL.** A real Druid was offered eleven animals (the game's ten and the Riding Dog), took the Smilodon at level 1, was refused at level 6, took level 7, and rode and fought from the grown animal: hips 0.26 above the back, shins and boots 0. The reader counted a later level twice, and refused a paw that touched the point under the belly by 4 mm. Both corrected; every case of this run passes with them |
 | `bearboar-smilodon-strikes` | `4a4d130a` | KMC alone | 51949595644 | **game PASS, reader FAIL.** On foot the grown Smilodon bit once and clawed four times beside its enemy, after walking up, and in its own charge. My reader wanted one attack in the charge: wrong, the stock upgrade gives it Pounce (the Leopard's too). The action was paid once, by the charge. Corrected; to be run again |
 | `bearboar-smilodon-charge` | `75828c6f` | KMC alone | 51957461180 | **PASS.** Mounted Charge in real time: rider and Smilodon struck once each and together, both on their own standard action. The Smilodon bit once; its Pounce brought nothing more. Shins and boots 0 |
+| `cav08-bearboar-cold-smilodon-save-04b-wait0-restored-carry` | `12dd87a8` | KMC alone | 51966708014 | **PASS**, both parts: saved, loaded in a fresh game, carried into another area. Same pair, hips 0.226 and 0.228 m over the back, no leg in the coat, and the rider could mount again at the end |
+| `bearboar-elk-charge` | `12dd87a8` | KMC alone | 51966729096 | **PASS.** Mounted Charge in real time: one sword strike and one gore, together, each paid once. No leg in the coat, the antlers clear of the rider. The pictures show the Elk standing after the charge, not running |
+| `bearboar-bear-prone` | `12dd87a8` | KMC alone | 51968813140 | **PASS.** A Wolf's bite tripped the ridden Bear; the rider came off once, stood up, rested and mounted again in the same seat. No picture shows the Bear lying down |
+| `bearboar-dog-late` | `12dd87a8` | KMC alone | 51970006564 | **game PASS, reader FAIL.** The Mount order was given 6.1 m away while the Dog was Large; it shrank on the way. The game ended the order, nobody was mounted, nothing was spent, and the same Dog was mounted once it was Large again. My reader expected the mod to have been asked before the order began. Corrected |
+| `bearboar-dog-arms` | `12dd87a8` | KMC alone | 51971474541 | **PASS, but no trip was seen.** One bite on foot; ridden, the rider's sword and the Dog's bite in one order. All three missed. Hips 0.22 to 0.24 m over the back, no leg in the coat. The plan now makes the bites land, to be run again |
+| `bearboar-leopard-rigs` | `12dd87a8` | KMC alone | 51972690686 | **PASS.** All twelve builds of Halfling and Gnome on the Medium Leopard: hips 0.14 to 0.15 m over the back, no leg in the coat. Pictures seen of four Gnomes only, the others are measured |
+| `taken-ranger-smilodon` | `12dd87a8` | KMC alone | 51974040279 | **PASS.** A real Ranger took the Smilodon from the Ranger's own list at level 4, was refused at Ranger 9 (rank 6, Medium), took level 10 (rank 7, Large), and rode and fought from it: hips 0.25 to 0.26 m over the back, shins and boots 0. Same rule, seat and profile as the Druid's Smilodon in 51948761308. The pet's own character level differs (6 here, 1 for the Druid); the fixture only reads that number, and the reason was not established |
+| `bearboar-bear-forms` | `12dd87a8` | KMC alone | 51974196807 | **FAIL, a fault of my fixture.** Seen before it stopped: a pause changes nothing; an enlarged owner is set down, the control says why, and once small again the same pair rides in the same seat (1.5 mm apart against the Bear's back). Then the owner took a wolf's body, which ended the ride within the same call; my step looked for the pair only after that and stopped the run. The step now looks first. The wolf's body and the Bear's other body are not judged yet |
+| `bearboar-cold`: `bearboar-wolf-save` | `12dd87a8` | KMC alone | 51975380932 | **PASS.** A dwarf on the Large Wolf saved, the game started fresh, loaded, and the area changed; on foot at the end the rider could mount again. Seat 0.219 and 0.218 m over the Wolf's own back before and after, legs never in the coat |
+| `bearboar-cold`: `bearboar-elk-save` | `12dd87a8` | KMC alone | 51976651272 | **PASS.** The same for the Elk: seat 0.228 and 0.228 m over its own back before and after the area change, shins never in the coat, one boot 4.2 and 4.6 cm in it (limit 8) |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -151,11 +162,14 @@ A second review, of `17712583`, found ten more. The main ones:
 - weapons are read at the order itself; a trip needs the bite's own roll; two pairs are compared by their places in the world as well;
 - a saved Small seat belongs to one sex and build, not only to one race.
 
-Not covered here: the mount's own strike right after a Mounted Charge. The Cavalier branch has the means to declare it; a plan that meets one
-here fails instead of passing it.
+Rounds four to six looked at the readers again, after the merge with 0.3.0 and 0.3.1, and found no fault in the mod itself. The rider's strike
+in a Mounted Charge must now be free and his only one, the mount's must pay a whole standard action, Pounce counts only while the plan gives it,
+and a loaded pair must be able to mount again at the end.
+
+Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader
+would call it a fault. The enemies of these plans have 3,000 hit points, so it does not arise.
 
 ## Open
 
 - Everything marked pending above.
 - Taking an animal by a real level-up as a Druid and as a Ranger: the Druid's plan ran once (row above, its reader has been repaired since), the Ranger's not yet. Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
-- A Mount order that becomes illegal before it starts: the plan `bearboar-dog-late` exists, not run yet.

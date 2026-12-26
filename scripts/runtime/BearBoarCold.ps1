@@ -67,6 +67,7 @@ function Assert-KmcBearBoarSaveStep($Request, $Fixture, $Run) {
     }
     foreach ($unit in 'rider','mount') { foreach ($field in 'id','name','blueprint','size','originalSize','level','hp','conscious','dead') {
         if ([string]$at.$unit.$field -cne [string]$done.$unit.$field) { throw "Saving changed the $unit's $field." } } }
+    foreach ($unit in 'rider','mount') { foreach ($field in 'name','customName') { if ([string](Get-KmcPlanField $at.$unit $field) -cne [string](Get-KmcPlanField $done.$unit $field)) { throw "Saving changed the $unit's $field." } } }
     if ($at.paused -ne $false -or $at.inCombat -ne $false -or [string]$at.mode -cne 'Default') { throw 'The save was not asked in real time, unpaused and at peace.' }
     if ([string]$at.petOfRider -cne [string]$at.mount.id -or [string]$at.masterOfMount -cne [string]$at.rider.id) { throw 'The saved mount is not the rider''s kept companion.' }
     if ([string]$at.rider.id -cne [string]$Run.units.rider.id -or [string]$at.mount.id -cne [string]$Run.units.riderMount.id) { throw 'The saved pair is not the plan''s rider and its companion.' }
@@ -356,6 +357,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     Step ('outcome ' + $expect) {
         $first = $b.first.state; $later = $b.later.state; $last = $b.final.state
         Assert-KmcOnFoot $last $b.final.row 'The run'
+        if ([string]$b.final.row.unit -cne 'rider') { throw 'The last seat row is not the rider''s.' }
         if ([string]$b.final.row.companion.id -cne [string]$pick.mountId) { throw 'The last seat row is beside another animal.' }
         if ($b.final.row.mountControl.visible -ne $true) { throw 'At the end the Mount control is gone.' }
         # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.
@@ -422,6 +424,16 @@ function Assert-KmcSameAnimal($Row, $At, [string]$Name) {
     foreach ($field in 'id','blueprint','originalSize','level') { if ([string](Get-KmcPlanField $Row.companion $field) -cne [string]$At.mount.$field) { throw "The $Name observation's animal has another $field than the saved one." } }
     if ([string]$Row.riderOriginalSize -cne [string]$At.rider.originalSize) { throw "The $Name observation's rider has another own size than the saved one." }
 }
+
+# A name the player gave its companion comes back with it and stays. Saves of before the names were recorded say nothing of them.
+function Assert-KmcBearBoarNames($At, $Cold) {
+    if ($null -eq $At.mount.PSObject.Properties['customName']) { return }
+    foreach ($name in 'first','later','final') { foreach ($unit in 'rider','mount') { foreach ($field in 'name','customName') {
+        $now = [string](Get-KmcPlanField $Cold.$name.state.$unit $field)
+        if ($now -cne [string]$At.$unit.$field) { throw "In the $name record the $unit has the $field '$now', saved was '$($At.$unit.$field)'." }
+    } } }
+}
+
 # The final reader: the cold run against the record of the save step itself (the producer's combat fixture).
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     $b = $Cold.bearBoarCold; $pick = $Request.bearBoarCold
@@ -469,6 +481,7 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         }
         foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
+    Assert-KmcBearBoarNames $at $b
     # The same two units to the end, not only at the load: what they are by nature never changes, whatever the wait or the area change did.
     $later = [ordered]@{ 'first, rendered' = $b.first.stateAfterRenders; later = $b.later.state; 'later, rendered' = $b.later.stateAfterRenders; final = $b.final.state }
     if ($null -ne (Get-KmcPlanField $b 'again')) { $later['again'] = $b.again.state; $later['again, rendered'] = $b.again.stateAfterRenders; $later['last'] = $b.again.final.state }

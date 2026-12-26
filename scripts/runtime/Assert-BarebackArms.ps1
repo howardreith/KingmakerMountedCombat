@@ -153,7 +153,7 @@ switch -Regex ([string]$Run.plan.name) {
         Case 'the seat through the charge' {
             $row = Assert-BarebackFought $Run 'charged' $Species $PetUnit $Profile
             Assert-BarebackWatch $Run 'charged' 5 3
-            if (@(Get-BarebackShots $Run 'charged' 8 | Where-Object { [string]$_.name -clike 'bareback-charge-live*' }).Count -lt 1) { throw 'No render of the charge.' }
+            if (@(Get-BarebackShots $Run 'charged' 8 | Where-Object { [string]$_.name -clike 'bareback-charge-moving*' }).Count -lt 1) { throw 'No render of the running charge.' }
             Assert-BarebackReleased $Run $row
         }
     }

@@ -118,7 +118,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (unit == null) return null;
             var state = unit.Descriptor.State;
             var cooldown = unit.CombatState.Cooldown;
-            return new JObject { ["id"] = unit.UniqueId, ["name"] = unit.CharacterName,
+            return new JObject { ["id"] = unit.UniqueId, ["name"] = unit.CharacterName, ["customName"] = unit.Descriptor.CustomName,
                 ["actions"] = new JArray(Math.Round(cooldown.StandardAction, 3), Math.Round(cooldown.MoveAction, 3), Math.Round(cooldown.SwiftAction, 3)), ["reactionWait"] = Math.Round(cooldown.AttackOfOpportunity, 3), ["reactions"] = unit.CombatState.AttackOfOpportunityCount, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
                 ["level"] = unit.Descriptor.Progression.CharacterLevel, ["hp"] = unit.HPLeft, ["conscious"] = state.IsConscious, ["dead"] = state.IsDead,
                 ["inGame"] = unit.IsInGame, ["inState"] = unit.IsInState, ["commands"] = unit.Commands.Raw.Count(command => command != null),

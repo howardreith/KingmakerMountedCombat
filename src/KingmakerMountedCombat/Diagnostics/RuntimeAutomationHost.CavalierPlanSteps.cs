@@ -50,7 +50,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" },
-            { "textures", "limit" }
+            { "textures", "limit" }, { "rename", "unit name" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanUnseating(step, target, result, PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
+                case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"]);
                 case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result) :
@@ -95,6 +95,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
                 case "textures": return PlanTextures((int)step["limit"], result);
+                case "rename": return PlanRename(PlanUnit(step["unit"]), (string)step["name"], result);
                 case "wait": return PlanAwait(game, step, unit, result);
                 case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
                 case "bench": return PlanBench(game, graph, step, actor, result);
@@ -832,16 +833,27 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static void PlanAdd(ModifiableValue stat, int value) => stat.AddModifier(value, (Fact)null, null, ModifierDescriptor.UntypedStackable);
 
+        // A companion's new name, by the service behind the sheet's Rename button; its dialog is not opened here.
+        private IEnumerator PlanRename(UnitEntityData unit, string name, JObject result)
+        {
+            var service = CompanionNameService.Current; var before = service.Writes;
+            result["before"] = unit.CharacterName;
+            result["verdict"] = service.Rename(unit, CompanionNameService.Subject(unit), name, out var refusal).ToString();
+            result["refusal"] = refusal; result["writes"] = service.Writes - before;
+            result["after"] = unit.CharacterName; result["customName"] = unit.Descriptor.CustomName;
+            return PlanFrames(2);
+        }
+
         // unseats: the injected change is declared to end the unit's mounted pair by its own invariants (a size lost while
         // seated). The step then waits for that end, which no order of the plan makes.
-        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) => PlanUnseating(step, unit, result, PlanInjectCore(step, unit, result));
+        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) => PlanUnseating(step, unit, result, () => PlanInjectCore(step, unit, result));
 
         // The same for an attack on the ridden animal that is declared to throw it down.
-        private IEnumerator PlanUnseating(JObject step, UnitEntityData unit, JObject result, IEnumerator change)
+        private IEnumerator PlanUnseating(JObject step, UnitEntityData unit, JObject result, Func<IEnumerator> change)
         {
             var unseats = (bool?)step["unseats"] == true;
             if (unseats && !PlanMounted(unit)) throw new InvalidOperationException("Only a mounted pair is unseated");
-            yield return change;
+            yield return change();   // only now: another body ends the ride within the very call that gives it
             if (!unseats) yield break;
             // Up to a minute: the change may leave the pair legal until a timed effect of its own runs out.
             yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the declared change");
