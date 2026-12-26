@@ -10,6 +10,9 @@
 # Assert-KmcNotHardLink, Assert-KmcExactProperties) and CavalierPlan.ps1, which loads this file.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 
+# The stock companions the product seats without a hand-made profile (Domain MountedRiderProfileCatalog.BarebackSeat): Bear, Boar, Dog, Wolf, Ekundayo's own Wolf, Elk, Smilodon, Leopard, Monitor Lizard.
+$script:KmcStockCompanionUnits = @('a207eff7953731b44acf1a3fa4354c2d','3eb6ad60c8b9fe34fafa32e1f429ff5b','918939943bf32ba4a95470ea696c2ba5','eab864d9ca3415644a792792fd81bf87','ef4e6551044872b4cb99dff10f707971','8e43d402ca1a2ad44ac9d2c9fe99f32c','8a6986e17799d7d4b90f0c158b31c5b9','54cf380dee486ff42b803174d1b9da1b','57381165c3f4b4740a872e54f62c3a14')
+
 # ---- the save step
 
 # The row of the plan's last step when that step is save, or nothing.
@@ -172,9 +175,9 @@ function Assert-KmcBearBoarColdRequest($Request) {
 function Get-KmcBearBoarColdControlOwners($Holder) {
     $ids = @([string]$Holder.owner.id)
     $last = $Holder.bearBoarCold.final.state
-    # The stock Bear or Boar keeps its rider's controls at any size: one too small leaves Mount visible, disabled and explained.
+    # A stock companion the product seats keeps its rider's controls at any size: one too small leaves Mount visible, disabled and explained.
     if ($null -ne $last -and [string]$last.petOfRider -ceq [string]$last.mount.id -and
-        [string]$last.mount.blueprint -cin @('a207eff7953731b44acf1a3fa4354c2d','3eb6ad60c8b9fe34fafa32e1f429ff5b')) { $ids += [string]$last.rider.id }
+        [string]$last.mount.blueprint -cin $script:KmcStockCompanionUnits) { $ids += [string]$last.rider.id }
     if (@($ids | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -or @($ids | Select-Object -Unique).Count -ne $ids.Count) { throw 'The Bear and Boar cold run''s control owners are not distinct native identities.' }
     $ids
 }

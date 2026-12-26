@@ -679,7 +679,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     if ($null -eq $p) { throw 'Native plan evidence is missing.' }
     $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)
     $riders = @(Get-KmcPlanNames $plan.actors); $party = @('owner','ownerMount','main') + $riders + @($riders | ForEach-Object { $_ + 'Mount' })
-    $run = [pscustomobject]@{ plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = Get-KmcPlanField $p 'finish' }
+    $run = [pscustomobject]@{ id = [string]$Request.runId; plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = Get-KmcPlanField $p 'finish' }
 
     # A rule's outcome as the game left it: a later native change (a reroll) replaces the one first recorded.
     foreach ($e in $run.events) { $final = Get-KmcPlanField $e 'final'; if ($null -ne $final) { foreach ($field in $final.PSObject.Properties) { $e.($field.Name) = $field.Value } } }

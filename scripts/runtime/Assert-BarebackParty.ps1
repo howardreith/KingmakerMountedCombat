@@ -6,7 +6,8 @@ function Get-BarebackPair($Run, [string]$Step, [string]$Unit) {
     if ($rows.Count -ne 1) { throw "$Step holds no single seat row of $Unit." }
     return $rows[0]
 }
-$legacy = $Species -ceq 'Bear'
+# The Boar rides beside a stock Bear; the Dog beside a Halfling's Riding Dog; every other animal beside a Cavalier's Horse.
+$legacy = $Species -cne 'Boar'; $partner = $(if ($Species -ceq 'Dog') { 'Riding Dog' } else { 'Horse' })
 function Assert-BarebackBoth($Run, [string]$Step) {
     $one = Get-BarebackPair $Run $Step 'rider'; $two = Get-BarebackPair $Run $Step 'second'
     [void](Test-BarebackRule $one $Step $Species $PetUnit 'Medium'); Assert-BarebackSeated $one $Step $Profile
@@ -17,7 +18,7 @@ function Assert-BarebackBoth($Run, [string]$Step) {
 }
 Case 'two pairs are mounted side by side' {
     $both = Assert-BarebackBoth $Run 'together'
-    if ($legacy -and [string]$both[1].companion.species -cne 'Horse') { throw "The second rider is on a $($both[1].companion.species), not its Horse." }
+    if ($legacy -and [string]$both[1].companion.species -cne $partner) { throw "The second rider is on a $($both[1].companion.species), not its $partner." }
 }
 Case 'one pair rides and the other keeps its place' {
     $before = Assert-BarebackBoth $Run 'together'; $after = Assert-BarebackBoth $Run 'rode'

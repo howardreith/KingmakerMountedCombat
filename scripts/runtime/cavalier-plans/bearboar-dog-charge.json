@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "name": "bearboar-dog-charge",
+  "purpose": "An armoured dwarf on the stock Dog makes a mounted charge in real time from nine metres: the run-up, the impact and the recovery, with the seat measured against the live coat and rendered.",
+  "cases": [
+    "the mounted pair charges",
+    "the seat through the charge"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f894e003d31461f48a02f5caec4e3359"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "ready", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-charge", "actor": "rider", "lane": 9},
+    {"id": "charge", "do": "charge", "actor": "rider", "target": "t-charge"},
+    {"id": "charged", "do": "observe", "units": ["rider"], "seat": "dog-charged"},
+    {"id": "clear", "do": "remove", "unit": "t-charge"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f894e003d31461f48a02f5caec4e3359"}
+  ]
+}

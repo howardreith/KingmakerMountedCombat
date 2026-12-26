@@ -105,10 +105,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // Bear and Boar: a plan named bearboar-<animal>-save... ends in the one step save and writes one guarded Manual; each run of
         // bearboar-cold loads the Manual of exactly its one plan run (the same number, with an optional letter b to d for a further load).
         internal const string BearBoarColdScenario = "bearboar-cold";
-        internal static bool BearBoarWriter(string run) => run != null && Regex.IsMatch(run, "^cav0[78]-plan-bearboar-(bear|boar)-save[a-z]*-0[1-4]$", RegexOptions.CultureInvariant);
+        internal static bool BearBoarWriter(string run) => run != null && Regex.IsMatch(run, "^cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4]$", RegexOptions.CultureInvariant);
         internal static string BearBoarProducer(string run)
         {
-            var match = run == null ? null : Regex.Match(run, "^(cav0[78])-bearboar-cold-((bear|boar)-save[a-z]*-0[1-4])[b-d]?$", RegexOptions.CultureInvariant);
+            var match = run == null ? null : Regex.Match(run, "^(cav0[78])-bearboar-cold-((bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4])[b-d]?$", RegexOptions.CultureInvariant);
             return match != null && match.Success ? match.Groups[1].Value + "-plan-bearboar-" + match.Groups[2].Value : null;
         }
         internal bool BearBoarSave => Scenario == CavalierPlanScenario && BearBoarWriter(RunId);
@@ -122,7 +122,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The Bear and Boar plans' and the dwarf seat plans' base-game attempts share the minimal profile (scripts/runtime/OrdinaryAttackFoundation.ps1).
             if (run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
                 run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02" ||
-                System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$"))
+                System.Text.RegularExpressions.Regex.IsMatch(run ?? "", "^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$"))
                 return source?.ProducerRunId == "cav08-minimal-horse-02" &&
                     source.Manual?.Sha256 == "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a";
             return source?.ProducerRunId == "cav02-foundation-horse-01" &&

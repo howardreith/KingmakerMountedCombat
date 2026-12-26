@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "name": "bearboar-leopard-save",
+  "purpose": "A Small Halfling mounted on the stock Leopard, Medium by its lasting upgrade: the seat is measured, then the game writes one guarded save of the mounted pair. A second launch loads that save in a fresh process and compares the restored seat.",
+  "cases": [
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "halfling:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "2ee2ba60850dd064e8b98bf5c2c946ba"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "b8c98af302ee334499d30a926306327d"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "leopard-saved-rig"},
+    {"id": "save", "do": "save"}
+  ]
+}

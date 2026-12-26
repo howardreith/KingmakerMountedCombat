@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "name": "bearboar-smilodon-small",
+  "purpose": "A Small rider and the stock Smilodon companion: mounted on the companion at its own size, the same pair and the rider's own size kept while the Smilodon grows a size and returns, unseated when the rider itself is enlarged to the Smilodon's size, mounted again when that effect has run out, then two more Small rigs on the same Smilodon.",
+  "cases": [
+    "a Small rider mounts the companion at its own size",
+    "the seat at rest and through a walk",
+    "the same seat while the companion grows and returns",
+    "on foot when the rider is enlarged",
+    "mounted again at its own size",
+    "two more Small rigs on the same companion"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "halfling:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "126712ef923ab204983d6f107629c895"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "foot", "do": "observe", "units": ["rider"], "seat": "smilodon-small-foot"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "smilodon-small-rest-rig"},
+    {"id": "walk", "do": "move", "actor": "rider", "lane": 9},
+    {"id": "walked", "do": "observe", "units": ["rider"], "seat": "smilodon-small-walked"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "large", "do": "observe", "units": ["rider"], "seat": "smilodon-small-grown"},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "shrink", "do": "inject", "unit": "riderMount", "remove": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "shrunk", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "medium", "do": "observe", "units": ["rider"], "seat": "smilodon-small-returned"},
+    {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 14, "unseats": true},
+    {"id": "enlarged", "do": "observe", "units": ["rider"], "seat": "smilodon-small-enlarged-quick"},
+    {"id": "restored", "do": "wait", "for": "seconds", "count": 20},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "smilodon-small-again-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "gnome", "do": "inject", "unit": "rider", "body": "gnome:Female"},
+    {"id": "gnome-on", "do": "mount", "actor": "rider"},
+    {"id": "gnome-seat", "do": "observe", "units": ["rider"], "seat": "smilodon-gnome-female-quick"},
+    {"id": "gnome-off", "do": "dismount", "actor": "rider"},
+    {"id": "left", "do": "inject", "unit": "rider", "body": "halfling:Female:1:left"},
+    {"id": "left-on", "do": "mount", "actor": "rider"},
+    {"id": "left-seat", "do": "observe", "units": ["rider"], "seat": "smilodon-halfling-female-left-quick"},
+    {"id": "left-off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}
+  ]
+}

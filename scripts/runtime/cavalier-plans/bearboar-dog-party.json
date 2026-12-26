@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "name": "bearboar-dog-party",
+  "purpose": "Two mounted pairs in one party in real time: a dwarf on the stock Dog and, beside it, a Halfling of the Order of the Paw on its own Riding Dog. The Dog loses its size while both are mounted: that pair ends, the other keeps its identity, its mount and its seat.",
+  "cases": [
+    "two pairs are mounted side by side",
+    "one pair rides and the other keeps its place",
+    "only the pair that lost its size ends"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    },
+    "second": {
+      "level": 1,
+      "order": "Paw",
+      "mount": "RidingDog",
+      "race": "halfling"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f894e003d31461f48a02f5caec4e3359"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "beside", "do": "place", "unit": "second", "of": "rider", "min": 3.0, "max": 5.0},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "mount-two", "do": "mount", "actor": "second"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "together", "do": "observe", "units": ["rider", "second"], "seat": "dog-party-together-quick"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "rode", "do": "observe", "units": ["rider", "second"], "seat": "dog-party-rode-quick"},
+    {"id": "invalidate", "do": "inject", "unit": "riderMount", "remove": "9763e77bfdcd32541848a9095ac53455", "unseats": true},
+    {"id": "one-left", "do": "observe", "units": ["rider", "second"], "seat": "dog-party-one-left-quick"},
+    {"id": "off-two", "do": "dismount", "actor": "second"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f894e003d31461f48a02f5caec4e3359"}
+  ]
+}

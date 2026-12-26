@@ -1,6 +1,7 @@
 param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
 # A Medium dwarf on the stock Bear or Boar (cavalier-plans/bearboar-bear.json, bearboar-boar.json).
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+$own = Get-BarebackRider $Profile
 Case 'a Horse rides in this build' {
     # The hire's own Horse, before the hire becomes a Fighter with the stock companion: the legacy pair mounts, rides and dismounts.
     $on = Get-KmcPlanRow $Run 'control-on'; $ride = Get-KmcPlanRow $Run 'control-ride'; $off = Get-KmcPlanRow $Run 'control-off'
@@ -9,14 +10,14 @@ Case 'a Horse rides in this build' {
     if ([int]$ride.result.orders -lt 1 -or [double]$ride.result.gap -gt 0.6 -or $off.result.dismounted -ne $true) { throw "The Horse pair did not ride and dismount (orders $($ride.result.orders), gap $($ride.result.gap))." }
 }
 Case 'refused while the sizes are equal' {
-    $row = Get-BarebackSeat $Run 'equal'; $size = Test-BarebackRule $row 'equal' $Species $PetUnit 'Medium'
-    if ($size.legal) { throw "The $Species is already larger than the dwarf ($($row.companion.size)): this fixture cannot show the refusal." }
-    if ([string]$row.rig.race -cnotlike '*Dwarf*' -or $row.mounted -ne $false) { throw 'The rider is not a dwarf on foot.' }
+    $row = Get-BarebackSeat $Run 'equal'; $size = Test-BarebackRule $row 'equal' $Species $PetUnit $own.size
+    if ($size.legal) { throw "The $Species is already larger than the rider ($($row.companion.size)): this fixture cannot show the refusal." }
+    if ([string]$row.rig.race -cnotlike "*$($own.race)*" -or $row.mounted -ne $false) { throw "The rider is not the plan's $($own.race) on foot." }
     Assert-BarebackSizeRefusal $row 'equal' $Species $true
     [void](Get-BarebackShots $Run 'equal' 5)
 }
 Case 'the ordinary control mounts the larger companion' {
-    $before = Get-BarebackSeat $Run 'equal'; $row = Get-BarebackSeat $Run 'larger'; $size = Test-BarebackRule $row 'larger' $Species $PetUnit 'Medium'
+    $before = Get-BarebackSeat $Run 'equal'; $row = Get-BarebackSeat $Run 'larger'; $size = Test-BarebackRule $row 'larger' $Species $PetUnit $own.size
     if (-not $size.legal) { throw "The upgrade left the $Species $($row.companion.size)." }
     # The same pet, grown: not another unit, and nothing of the earlier refusal sticks.
     Assert-KmcPlanEqual $row.companion.id $before.companion.id 'the same companion'
@@ -25,7 +26,7 @@ Case 'the ordinary control mounts the larger companion' {
     if ($pair.rider -cne $Run.units.rider.id -or $pair.mount -cne $row.companion.id) { throw 'The mount step attached another pair.' }
 }
 Case 'the seat at rest' {
-    $row = Get-BarebackSeat $Run 'rest'; [void](Test-BarebackRule $row 'rest' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'rest' $Profile
+    $row = Get-BarebackSeat $Run 'rest'; [void](Test-BarebackRule $row 'rest' $Species $PetUnit $own.size); Assert-BarebackSeated $row 'rest' $Profile
     if (@($row.mountBones).Count -lt 20 -or @($row.mountSlicesZTopCentreWidth10Width30Count).Count -lt 10) { throw 'The rest observation holds no rig record.' }
     [void](Get-BarebackShots $Run 'rest' 8)
 }
@@ -49,7 +50,7 @@ Case 'on foot when a timed growth runs out' {
     if ([double]$expire.done.t - [double]$expire.t -lt 5) { throw "The pair was unseated $([double]$expire.done.t - [double]$expire.t) s after the upgrade left, before the timed growth ran out." }
     $timed = Get-KmcPlanRow $Run 'timed'
     if (@($timed.after | Where-Object { $_.unit -ceq 'riderMount' }).Count -ne 1) { throw 'The timed growth step did not observe the companion.' }
-    $row = Get-BarebackSeat $Run 'lost'; $size = Test-BarebackRule $row 'lost' $Species $PetUnit 'Medium'
+    $row = Get-BarebackSeat $Run 'lost'; $size = Test-BarebackRule $row 'lost' $Species $PetUnit $own.size
     if ($size.legal -or $row.mounted -ne $false) { throw "After the growth ran out, the $Species is $($row.companion.size) and the rider is $(if ($row.mounted) { 'mounted' } else { 'on foot' })." }
     Assert-BarebackSizeRefusal $row 'lost' $Species $true
     foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$row.rig.worldScale.$axis) - 1) -gt 0.002) { throw 'The rider on foot is not its own size.' } }
@@ -58,7 +59,7 @@ Case 'on foot when a timed growth runs out' {
     if (@($expire.after | Where-Object { $_.unit -ceq 'riderMount' })[0].size -cne [string]$row.companion.size) { throw 'The companion changed size again after the pair ended.' }
 }
 Case 'mounted again when the size returns' {
-    $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit 'Medium'); Assert-BarebackSeated $row 'reseat' $Profile
+    $row = Get-BarebackSeat $Run 'reseat'; [void](Test-BarebackRule $row 'reseat' $Species $PetUnit $own.size); Assert-BarebackSeated $row 'reseat' $Profile
     $first = Get-BarebackSeat $Run 'rest'
     # The same seat as the first mount: nothing is taken from the frame of mounting.
     Assert-BarebackSameSeat $first $row

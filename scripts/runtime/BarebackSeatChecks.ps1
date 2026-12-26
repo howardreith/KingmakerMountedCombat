@@ -159,10 +159,12 @@ function Assert-BarebackUnseatCost($Run, [string]$Step) {
         for ($i = 0; $i -lt 3; $i++) { if ([double]$after[0].actions[$i] -gt [double]$before[0].actions[$i] + 0.01) { throw "$Step took an action from $name (cooldown $i went from $($before[0].actions[$i]) to $($after[0].actions[$i]))." } }
     }
 }
+# Whom a plan seats, from its declared profile: a dwarf, or a Halfling where the companion never grows enough for a Medium rider (the Leopard in the base game).
+function Get-BarebackRider([string]$Profile) { if ($Profile -clike 'small-halfling-*') { return [pscustomobject]@{ size = 'Small'; race = 'Halfling' } }; return [pscustomobject]@{ size = 'Medium'; race = 'Dwarf' } }
 # The Small rig's own profile on this species, from its native skeleton name.
 function Get-BarebackSmallProfile($Row, [string]$Species) {
     if ([string]$Row.rig.skeleton -cnotmatch '^(Male|Female)(Halfling|Gnome)(?:_(fat|thin))?$') { throw "Unknown Small skeleton $($Row.rig.skeleton)." }
-    return 'small-' + $Matches[2].ToLowerInvariant() + '-' + $Matches[1].ToLowerInvariant() + $(if ($Matches[3]) { '-' + $Matches[3] }) + '-' + $Species.ToLowerInvariant() + '-v1'
+    return 'small-' + $Matches[2].ToLowerInvariant() + '-' + $Matches[1].ToLowerInvariant() + $(if ($Matches[3]) { '-' + $Matches[3] }) + '-' + $Species.ToLowerInvariant().Replace(' ', '') + '-v1'
 }
 
 function Assert-BarebackSameSeat {

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "name": "bearboar-leopard-turns",
+  "purpose": "Turn-based combat with the stock Leopard: its own full attack on foot on its own turn, then the same Leopard carrying an armoured Halfling: the rider's attack on its turn, and on the next turn a kept order in which the carried Leopard makes its own attack.",
+  "cases": [
+    "the companion attacks on foot on its own turn",
+    "the rider attacks from the saddle on its turn",
+    "the carried companion attacks in a kept order"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": true},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "halfling:Male:1"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "2ee2ba60850dd064e8b98bf5c2c946ba"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "b8c98af302ee334499d30a926306327d"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "spawn-own", "do": "spawn", "target": "foe", "as": "t-own", "actor": "rider", "lane": 5},
+    {"id": "turn-own", "do": "wait", "for": "turn", "unit": "riderMount", "within": 120},
+    {"id": "near-own", "do": "place", "unit": "riderMount", "of": "t-own", "min": 1.6, "max": 2.2},
+    {"id": "hit-own", "do": "attack", "actor": "riderMount", "target": "t-own", "full": true},
+    {"id": "end-own", "do": "end", "actor": "riderMount"},
+    {"id": "clear-own", "do": "remove", "unit": "t-own"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "home", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "spawn-pair", "do": "spawn", "target": "foe", "as": "t-pair", "actor": "rider", "lane": 6},
+    {"id": "turn-pair", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-pair", "do": "place", "unit": "t-pair", "lane": 1.65},
+    {"id": "hit-pair", "do": "attack", "actor": "rider", "target": "t-pair"},
+    {"id": "fought", "do": "observe", "units": ["rider"], "seat": "leopard-turn-fought-quick"},
+    {"id": "end-pair", "do": "end", "actor": "rider"},
+    {"id": "turn-kept", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "hit-kept", "do": "attack", "actor": "rider", "target": "t-pair", "hold": true},
+    {"id": "own-kept", "do": "wait", "for": "event", "event": "attack", "unit": "riderMount", "since": "hit-kept", "within": 40},
+    {"id": "stop-kept", "do": "stop", "actor": "rider"},
+    {"id": "kept", "do": "observe", "units": ["rider"], "seat": "leopard-turn-kept-quick"},
+    {"id": "end-kept", "do": "end", "actor": "rider"},
+    {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "2ee2ba60850dd064e8b98bf5c2c946ba"}
+  ]
+}
