@@ -178,6 +178,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     case 3:
                         // The world, an idle loader and an ordinary Default state held for 30 frames (the toolbar and pets settle first).
                         bool observeClock = ChargeReload && RuntimeRequest.UnpausedChargeLoad(request.RunId);
+                        if (BearBoarReload) BearBoarWatchLoad(game);
                         if (observeClock ? !ObserveChargeLoad(game) :
                             LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null ||
                             game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock)

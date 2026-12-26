@@ -238,6 +238,7 @@ if ($schemaVersion -eq 1) {
             $bearBoarSource = Get-KmcBearBoarVerifiedManual (Get-KmcLabRoot) ([string]$request.cavalierCold.producerRunId) ([string]$request.cavalierCold.manual.sha256)
             if ($bearBoarSource.commit -cne $request.commit -or $bearBoarSource.dllSha256 -cne $request.dllSha256) { throw 'Checkpoint source candidate or preserved result changed.' }
             $cp = $producerGame.cavalierIsolatedCold.combatFixture.checkpoint
+            Assert-KmcBearBoarColdPictures $coldGame.cavalierIsolatedCold ([string]$request.evidenceRoot)
             Assert-KmcBearBoarCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
         }
         $before = if ($spentReload -or $chargeReload -or $partyReload -or $bearBoarReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']

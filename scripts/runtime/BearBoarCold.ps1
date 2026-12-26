@@ -203,9 +203,9 @@ function Assert-KmcBearBoarColdFinalControls($Game) {
     # A pair still mounted gets off, on again and off: three orders. A pair that came off by itself was given none.
     $orders = 3 * [int]$cold.dismountOrdered
     foreach ($pair in @(@('shells',$orders,'registeredRelationshipShellCount'), @('bindings',$orders,'relationshipProcessBindingCount'), @('requests',$orders,'nativeCastRequestCount'),
-            @('accepted',$orders,'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {
+            @('accepted',$orders,'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'), @('refused',0,'nativeRefusalCount'))) {
         Assert-KmcPlanEqual $last.($pair[0]) $pair[1] "native control count $($pair[0])"
-        Assert-KmcPlanEqual $Game.($pair[2]) $last.($pair[0]) "final $($pair[2])"
+        if ($pair[0] -cne 'refused' -or $null -ne (Get-KmcPlanField $Game $pair[2])) { Assert-KmcPlanEqual $Game.($pair[2]) $last.($pair[0]) "final $($pair[2])" }
     }
 }
 
@@ -246,7 +246,7 @@ function Assert-KmcOnFoot($State, $Row, [string]$What) {
     if ($State.mounted -ne $false -or $State.activePair -ne $false -or $null -ne $State.pairId) { throw "$What did not end with the rider on foot." }
     if ($null -eq $Row -or $Row.mounted -ne $false) { throw "$What seat row is still mounted." }
     $left = Get-KmcPlanField $State 'residue'
-    if ($null -eq $left -or $left.views -ne $true -or $left.poses -ne 0 -or $left.carried -ne $false -or $left.points -ne 0) { throw "$What left something of the mounting behind: $(ConvertTo-Json $left -Compress)" }
+    if ($null -eq $left -or $left.views -ne $true -or $left.poses -ne 0 -or $left.carried -ne $false -or $left.points -ne 0 -or $left.owned -ne 0 -or $left.held -ne $false) { throw "$What left something of the mounting behind: $(ConvertTo-Json $left -Compress)" }
 }
 # A pair that lost its size stays refused, with the size as the reason, a Mount control that is off, and the same animal beside its rider.
 function Assert-KmcRefusedForSize($State, $Row, [string]$MountId, [string]$Name) {
@@ -287,23 +287,31 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             $r = Get-KmcPlanField $b $name
             if ($null -eq $r -or [int]$r.nativeLoadFailures -ne 0 -or -not [string]::IsNullOrEmpty([string]$r.nativeLoadFailure) -or $r.loadInFlight -ne $false) { throw "The product recorded a failed or unfinished load ($name)." }
         }
-        # Nothing is restored a second time by getting off or on again: the counts stand where the load and the one area change left them.
-        foreach ($count in 'semanticRestores','presentationRestores') { if ($null -eq (Get-KmcPlanField $b 'restorationLater') -or $b.restorationLater.$count -ne $b.restorationAfter.$count) { throw "The $count went on after the pair got off." } }
+        # The save holds one pair and nobody else: its two units are given back once each and it is shown once. An arrival has counts of its own, and
+        # getting off or on again restores nothing.
+        foreach ($name in 'restoration','restorationLater','restorationAfter') {
+            $r = Get-KmcPlanField $b $name
+            if ($null -eq $r -or $r.semanticRestores -ne 2 -or $r.presentationRestores -ne 1) { throw "The product restored $($r.semanticRestores) unit(s) and showed $($r.presentationRestores) pair(s), not 2 and 1 ($name)." }
+        }
         if ([double]$b.waitedGameSeconds -lt [double]$pick.waitSeconds) { throw "Only $($b.waitedGameSeconds) of $($pick.waitSeconds) game seconds passed." }
     }
     Step 'units' {
         $again = Get-KmcPlanField $b 'again'
         foreach ($name in @('first','later','final') + @(if ($null -ne $again) { 'again','last' })) {
             $record = $(if ($name -ceq 'last') { $again.final } else { Get-KmcPlanField $b $name }); $state = $record.state
-            # The pair's state and the seat observed beside it are of one moment: they cannot tell two sizes.
+            # The pair's state, the seat observed beside it and the state after the pictures are of one moment: they cannot tell two sizes or two animals.
             $seen = $(if ($name -cin @('final','last')) { $record.row } else { Get-KmcBearBoarColdSeat $record "The $name record" })
             if ([string]$state.rider.size -cne [string]$seen.riderSize -or [string]$state.mount.size -cne [string]$seen.companion.size) { throw "The $name record shows a $($state.rider.size) rider and $($state.mount.size) mount beside a seat of $($seen.riderSize) on $($seen.companion.size)." }
+            if ([string]$seen.companion.id -cne [string]$pick.mountId) { throw "The $name record shows another animal beside its rider." }
+            $states = @($state); if ($name -cnotin @('final','last')) { $states += $record.stateAfterRenders }
+            foreach ($state in $states) {
             Assert-KmcBearBoarPairRecord $state "The $name record"
             if ([string]$state.rider.id -cne [string]$pick.riderId -or [string]$state.mount.id -cne [string]$pick.mountId) { throw "The $name record is not of the saved rider and mount." }
             if ($state.rider.conscious -ne $true -or $state.rider.dead -ne $false -or $state.rider.inGame -ne $true) { throw "The rider is not alive and present in the $name record." }
             if ($state.mount.dead -ne $false -or $state.mount.inGame -ne $true) { throw "The mount is not present in the $name record." }
             if ([string]$state.petOfRider -cne [string]$pick.mountId -or [string]$state.masterOfMount -cne [string]$pick.riderId) { throw "The mount is no longer the rider's companion in the $name record." }
             if ($state.inCombat -ne $false) { throw "The $name record is in combat." }
+            }
         }
     }
     # The one area change, or none. A carried pair resumes once on arrival; one whose growth was forced to run out on the way is
@@ -321,10 +329,16 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             elseif ($t.resumes -ne 0 -or $t.retiredPairs -ne 1 -or $null -eq $forced -or [string]$forced.sizeBefore -ceq [string]$forced.sizeAfter) { throw "The pair whose growth ran out on the way resumed $($t.resumes) time(s), $($t.retiredPairs) retired." }
         }
     }
+    # Each look has pictures of its own, named for it.
     Step 'renders' {
+        $seenShots = @{}
         foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) {
             $shots = @((Get-KmcPlanField $b $name).shots)
             if ($shots.Count -lt 4 -or @($shots | Where-Object { $_.error -or [string]$_.file -cnotmatch '^movement-visuals/sprint5-bareback-[A-Za-z0-9-]+\.png$' -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' }).Count) { throw "The $name record holds $($shots.Count) usable renders, not 4." }
+            foreach ($shot in $shots) {
+                if ([string]$shot.file -cnotlike "movement-visuals/sprint5-bareback-cold-$name-rig-rider-*") { throw "The $name record shows a picture of another look ($($shot.file))." }
+                if ($seenShots.ContainsKey([string]$shot.file)) { throw "The $name record shows a picture twice ($($shot.file))." }; $seenShots[[string]$shot.file] = $true
+            }
         }
     }
     Step ('outcome ' + $expect) {
@@ -369,6 +383,15 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     if ($PassThru) { return ,$passed.ToArray() }
 }
 
+# The pictures on disk are the ones the run took: each file is there with the bytes the game recorded.
+function Assert-KmcBearBoarColdPictures($Cold, [string]$EvidenceRoot) {
+    $b = $Cold.bearBoarCold
+    foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) { foreach ($shot in @($b.$name.shots)) {
+        $path = Join-Path $EvidenceRoot ([string]$shot.file)
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-KmcSha256 $path) -cne [string]$shot.sha256) { throw "The $name record's picture $($shot.file) is not the one on disk." }
+    } }
+}
+
 # The final reader: the cold run against the record of the save step itself (the producer's combat fixture).
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     $b = $Cold.bearBoarCold; $pick = $Request.bearBoarCold
@@ -379,16 +402,27 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         [string]$saved.manual.sha256 -cne [string]$Request.cavalierCold.manual.sha256) { throw 'The cold run was not told the pair and Manual its save run recorded.' }
     $first = $b.first.state
     foreach ($unit in 'rider','mount') {
-        # The load spends nothing of either's actions.
-        $seen = Get-KmcPlanField (Get-KmcPlanField $b 'spent') $unit
-        if ($null -eq $seen -or $seen.looks -lt 60) { throw "What the loaded $unit spent was not watched." }
-        for ($i = 0; $i -lt 3; $i++) { foreach ($value in @($seen.most)[$i], $first.$unit.actions[$i], $b.later.state.$unit.actions[$i]) {
-            if ([double]$value -gt [double]$at.$unit.actions[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one." } } }
-        if ($seen.reactions -lt $seen.reactionsAtFirst) { throw "The loaded $unit lost a reaction." }
+        # Nothing is spent that was not spent when it was saved: neither by the load, watched from the frame after the product gave both back their state,
+        # nor after it. Out of combat the rider's own orders may show one move action (3 s), and the animal pays for none of them.
+        if ($null -eq (Get-KmcPlanField $at.$unit 'reactionWait')) { throw "The save run does not say what its $unit had left." }
+        $had = @($at.$unit.actions) + @($at.$unit.reactionWait)
+        foreach ($watch in 'spent','ordered') {
+            $all = Get-KmcPlanField $b $watch; $seen = Get-KmcPlanField $all $unit
+            if ($null -eq $seen -or [string]$seen.id -cne [string]$at.$unit.id -or $all.semanticRestores -ne 2 -or @($seen.most).Count -ne 4 -or $seen.looks -lt $(if ($watch -ceq 'spent') { 60 } else { 10 })) { throw "What the loaded $unit spent was not watched ($watch)." }
+            for ($i = 0; $i -lt 4; $i++) {
+                $own = $(if ($watch -ceq 'ordered' -and $b.dismountOrdered -eq $true -and $unit -ceq 'rider' -and $i -eq 1) { 3.0 } else { 0.0 })
+                if ([double]@($seen.most)[$i] -gt [Math]::Max([double]$had[$i], $own) + 0.01) { throw "The loaded $unit has less of its actions left than the saved one ($watch, $(@($seen.most) -join '/'))." }
+            }
+            if ($seen.reactions -lt $at.$unit.reactions) { throw "The loaded $unit lost a reaction ($watch): $($seen.reactions) of $($at.$unit.reactions)." }
+        }
+        foreach ($state in $first, $b.later.state) {
+            for ($i = 0; $i -lt 3; $i++) { if ([double]$state.$unit.actions[$i] -gt [double]$had[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one." } }
+            if ($state.$unit.reactions -lt $at.$unit.reactions) { throw "The loaded $unit lost a reaction." }
+        }
         foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
     # The same two units to the end, not only at the load: what they are by nature never changes, whatever the wait or the area change did.
-    $later = [ordered]@{ later = $b.later.state; final = $b.final.state }
+    $later = [ordered]@{ 'first, rendered' = $b.first.stateAfterRenders; later = $b.later.state; 'later, rendered' = $b.later.stateAfterRenders; final = $b.final.state }
     if ($null -ne (Get-KmcPlanField $b 'again')) { $later['again'] = $b.again.state; $later['again, rendered'] = $b.again.stateAfterRenders; $later['last'] = $b.again.final.state }
     foreach ($name in $later.Keys) { $state = $later[$name]; foreach ($unit in 'rider','mount') { foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$state.$unit.$field -cne [string]$at.$unit.$field) { throw "The $name record's $unit has another $field than the saved one." } } } }

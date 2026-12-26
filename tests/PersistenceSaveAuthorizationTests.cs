@@ -241,11 +241,14 @@ namespace KingmakerMountedCombat.Tests
                 ["declaredOperations"] = "[\"native-menu-load\"]", ["pair.riderId"] = "r", ["pair.mountId"] = "h", ["pair.profileId"] = "p" };
             var state = new Dictionary<string, string> { ["runId"] = load, ["token"] = token, ["phase"] = "prepared", ["mode"] = "no-save-v1", ["startupSmokeScenario"] = request.Scenario };
             var pinned = new Dictionary<string, string> { ["runId"] = load, ["transactionToken"] = token, ["scenario"] = request.Scenario, ["commit"] = commit, ["dllSha256"] = dll };
+            var launch = new Dictionary<string, string> { ["runId"] = load, ["scenario"] = request.Scenario, ["stage"] = "waiting-for-game-result", ["kingmakerProcessId"] = "4242" };
             Func<Dictionary<string, string>, Func<string, string>> read = record => record == null ? (Func<string, string>)null : name => record.TryGetValue(name, out var value) ? value : null;
-            Func<Dictionary<string, string>, Dictionary<string, string>, Dictionary<string, string>, bool> taken = (a, b, c) => BearBoarColdCustody.Refusal(request, root, read(a), read(b), read(c)) == null;
+            Func<Dictionary<string, string>, Dictionary<string, string>, Dictionary<string, string>, bool> taken = (a, b, c) => BearBoarColdCustody.Refusal(request, root, read(a), read(b), read(c), read(launch), 4242) == null;
             TestRunner.True(taken(owner, state, pinned), "The run's own root was refused.");
             TestRunner.True(!taken(null, state, pinned) && !taken(owner, null, pinned) && !taken(owner, state, null), "A root without its records was taken.");
-            foreach (var record in new[] { owner, state, pinned })
+            TestRunner.True(BearBoarColdCustody.Refusal(request, root, read(owner), read(state), read(pinned), null, 4242) != null, "A load nobody waits for was taken.");
+            launch["stage"] = "launcher-error-waiting-for-process-exit"; TestRunner.True(!taken(owner, state, pinned), "A load after a launcher's error was taken."); launch["stage"] = "waiting-for-game-result";
+            foreach (var record in new[] { owner, state, pinned, launch })
                 foreach (var name in record.Keys.ToArray())
                     foreach (var other in new[] { "other", null })
                     {

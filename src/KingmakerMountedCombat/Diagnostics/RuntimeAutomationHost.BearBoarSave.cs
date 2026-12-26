@@ -193,12 +193,17 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // What a mounting puts on the two views, read from the views themselves: the rider's pose component, its place under the animal, and the
-        // carrying points. On foot there is none of it.
-        private static JObject BearBoarResidue(UnitEntityData rider, UnitEntityData mount)
+        // carrying points, which are counted in the whole game: the place kept for the rider stands beside him, under neither model. Then what the product
+        // still owns: every pair of its register, an ended one that owes a cleanup included, and what the last pair seen here still holds. On foot there is
+        // none of it.
+        private GameMountedRelationshipService bearBoarLastPair;
+        private JObject BearBoarResidue(UnitEntityData rider, UnitEntityData mount)
         {
             if (rider.View == null || mount.View == null) return new JObject { ["views"] = false };
+            var registry = relationship.World.Registry; bearBoarLastPair = registry.FindActive(rider)?.Boundary ?? bearBoarLastPair;
             return new JObject { ["views"] = true, ["poses"] = rider.View.GetComponents<MountedRiderPoseAdapter>().Length, ["carried"] = rider.View.transform.IsChildOf(mount.View.transform),
-                ["points"] = new[] { rider.View.transform, mount.View.transform }.SelectMany(view => view.GetComponentsInChildren<Transform>(true)).Distinct().Count(node => node.name.StartsWith("KMC_Rider", StringComparison.Ordinal)) };
+                ["points"] = Resources.FindObjectsOfTypeAll<Transform>().Count(node => node != null && node.name.StartsWith("KMC_Rider", StringComparison.Ordinal)),
+                ["owned"] = registry.Owners.Length + registry.EarlierWorldCleanupOwners.Length, ["held"] = bearBoarLastPair == null ? (bool?)null : !bearBoarLastPair.Runtime.NoPreparedPairResidue };
         }
 
         private static JObject BearBoarUnit(UnitEntityData unit)
@@ -207,7 +212,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var state = unit.Descriptor.State;
             var cooldown = unit.CombatState.Cooldown;
             return new JObject { ["id"] = unit.UniqueId, ["name"] = unit.CharacterName,
-                ["actions"] = new JArray(Math.Round(cooldown.StandardAction, 3), Math.Round(cooldown.MoveAction, 3), Math.Round(cooldown.SwiftAction, 3)), ["reactions"] = unit.CombatState.AttackOfOpportunityCount, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
+                ["actions"] = new JArray(Math.Round(cooldown.StandardAction, 3), Math.Round(cooldown.MoveAction, 3), Math.Round(cooldown.SwiftAction, 3)), ["reactionWait"] = Math.Round(cooldown.AttackOfOpportunity, 3), ["reactions"] = unit.CombatState.AttackOfOpportunityCount, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
                 ["level"] = unit.Descriptor.Progression.CharacterLevel, ["hp"] = unit.HPLeft, ["conscious"] = state.IsConscious, ["dead"] = state.IsDead,
                 ["inGame"] = unit.IsInGame, ["inState"] = unit.IsInState, ["commands"] = unit.Commands.Raw.Count(command => command != null),
                 ["position"] = PlanVector(unit.Position) };

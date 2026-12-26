@@ -13,6 +13,7 @@ using Kingmaker.GameModes;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
@@ -52,21 +53,48 @@ namespace KingmakerMountedCombat.Diagnostics
                 var record = JObject.Parse(File.ReadAllText(path));
                 return name => { var value = record.SelectToken(name); return value is JContainer ? value.ToString(Newtonsoft.Json.Formatting.None) : (string)value; };
             };
+            int pid; using (var process = System.Diagnostics.Process.GetCurrentProcess()) pid = process.Id;
             var refusal = BearBoarColdCustody.Refusal(request, coldIsolation.Authority.Root, read(Path.Combine(Directory.GetParent(coldIsolation.Authority.Root).FullName, "owner.json")),
-                read(Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", request.RunId + ".json")), read(Path.Combine(evidence.FullName, "runtime-request.json")));
+                read(Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", request.RunId + ".json")), read(Path.Combine(evidence.FullName, "runtime-request.json")),
+                read(Path.Combine(evidence.FullName, "orchestration.json")), pid);
             if (refusal != null) throw new InvalidOperationException("Bear and Boar cold custody before the load: " + refusal);
             bearBoarCold["admitted"] = true;
         }
 
-        // From the load to the first order: the most either has shown as spent, and the fewest reactions left, looked at every time the run goes on.
-        // A cost the restoration made and that ran off again before the first record is seen here.
+        // The most either has shown as spent and the fewest reactions left, once a frame. The first watch begins in the first frame after the product gave
+        // both their saved state back, before the shared loader has waited for anything, and ends with the first order; the second runs from there to the
+        // end. A cost that runs off again between two records is seen here.
         private readonly Dictionary<UnitEntityData, JObject> bearBoarSpent = new Dictionary<UnitEntityData, JObject>();
+        private int bearBoarSpentFrame = -1;
+        private void BearBoarWatchFrom(string name, UnitEntityData rider, UnitEntityData mount)
+        {
+            bearBoarSpent.Clear(); var spent = new JObject { ["from"] = Time.frameCount, ["semanticRestores"] = persistence.SemanticRestoreCount }; bearBoarCold[name] = spent;
+            foreach (var pair in new[] { new KeyValuePair<string, UnitEntityData>("rider", rider), new KeyValuePair<string, UnitEntityData>("mount", mount) })
+            {
+                var row = new JObject { ["id"] = pair.Value.UniqueId, ["most"] = new JArray(0.0, 0.0, 0.0, 0.0), ["reactions"] = pair.Value.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
+                spent[pair.Key] = row; bearBoarSpent[pair.Value] = row;
+            }
+            bearBoarSpentFrame = -1; BearBoarWatch();
+        }
+
+        // Called from every frame of the shared wait for the loaded world.
+        private void BearBoarWatchLoad(Game game)
+        {
+            if (bearBoarSpent.Count != 0) { BearBoarWatch(); return; }
+            if (persistence.SemanticRestoreCount == 0 || game.State?.Units == null || game.Player?.CrossSceneState == null) return;
+            var units = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Where(unit => unit != null).Distinct().ToArray();
+            var rider = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.RiderId); var mount = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.MountId);
+            if (rider != null && mount != null) BearBoarWatchFrom("spent", rider, mount);
+        }
+
         private void BearBoarWatch()
         {
+            if (Time.frameCount == bearBoarSpentFrame) return;
+            bearBoarSpentFrame = Time.frameCount;
             foreach (var row in bearBoarSpent)
             {
-                var c = row.Key.CombatState.Cooldown; var seen = new[] { c.StandardAction, c.MoveAction, c.SwiftAction }; var most = (JArray)row.Value["most"];
-                for (var i = 0; i < 3; i++) if (Math.Round(seen[i], 3) > (double)most[i]) most[i] = Math.Round(seen[i], 3);
+                var c = row.Key.CombatState.Cooldown; var seen = new[] { c.StandardAction, c.MoveAction, c.SwiftAction, c.AttackOfOpportunity }; var most = (JArray)row.Value["most"];
+                for (var i = 0; i < 4; i++) if (Math.Round(seen[i], 3) > (double)most[i]) most[i] = Math.Round(seen[i], 3);
                 if (row.Key.CombatState.AttackOfOpportunityCount < (int)row.Value["reactions"]) row.Value["reactions"] = row.Key.CombatState.AttackOfOpportunityCount;
                 row.Value["looks"] = (int)row.Value["looks"] + 1;
             }
@@ -111,13 +139,7 @@ namespace KingmakerMountedCombat.Diagnostics
             planUnits["rider"] = rider; planNames[rider] = "rider";
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
 
-            var spent = new JObject(); bearBoarCold["spent"] = spent;
-            foreach (var pair in new[] { new KeyValuePair<string, UnitEntityData>("rider", rider), new KeyValuePair<string, UnitEntityData>("mount", mount) })
-            {
-                var row = new JObject { ["most"] = new JArray(0.0, 0.0, 0.0), ["reactionsAtFirst"] = pair.Value.CombatState.AttackOfOpportunityCount, ["reactions"] = pair.Value.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
-                spent[pair.Key] = row; bearBoarSpent[pair.Value] = row;
-            }
-            BearBoarWatch();
+            if (!bearBoarSpent.ContainsKey(rider) || !bearBoarSpent.ContainsKey(mount)) throw new InvalidOperationException("The saved rider and its mount were not watched from their restoration on");
 
             var started = elapsedSeconds;
             var quiet = 0;
@@ -144,7 +166,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
             // The ordinary Dismount control, only for a pair that is still mounted.
             var ordered = PlanMounted(rider);
-            bearBoarSpent.Clear();
+            BearBoarWatchFrom("ordered", rider, mount);
             bearBoarCold["restorationLater"] = BearBoarRestoration();
             bearBoarCold["dismountOrdered"] = ordered;
             if (ordered)
