@@ -271,7 +271,7 @@ class Controller
     bool LastChargeCompensationComplete, LastChargeCompensationCommandResident, LastChargeCompensationLeaseRestored, LastChargeCompensationActiveCommandCleared;
     public string LastFeedback; string LastChargeCompensation, LastChargeCompensationUnmet;
     object LastDrainedChargeOwnership;
-    MountedPairAttackCommand activeCommand, finishedCommandPendingSweep;
+    MountedPairAttackCommand activeCommand, finishedCommandPendingSweep, chargeMountStrike;
     public readonly List<string> Logs = new List<string>();
     void TryLog(Func<string> message) { Logs.Add(message()); }
     static string DescribeOpening(ChargeOwner owner) => "facts";

@@ -139,11 +139,10 @@ namespace KingmakerMountedCombat.Integration
         // One native maneuver check by the rider, as the native ManeuverOnAttack rolls it: no command, no action, nothing that provokes
         // and no movement of the rider or mount. The native rule owns concealment, immunity, CMB, CMD, prone and the push along the
         // navmesh. A target now outside the strike's own mounted reach (either moved away) is left alone.
-        internal static RuleCombatManeuver Attempt(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, ItemEntityWeapon weapon)
+        internal static RuleCombatManeuver Attempt(UnitEntityData rider, UnitEntityData mount, UnitEntityData target, ItemEntityWeapon weapon, CavalierManeuver choice)
         {
             var source = Source(rider);
-            var choice = source == null ? CavalierManeuver.Off : Preference(rider);
-            if (choice == CavalierManeuver.Off || !MountedChargeGeometry.WithinStrikeReach(mount, target, weapon)) return null;
+            if (source == null || choice == CavalierManeuver.Off || !MountedChargeGeometry.WithinStrikeReach(mount, target, weapon)) return null;
             var kind = choice == CavalierManeuver.Trip ? CombatManeuver.Trip : CombatManeuver.BullRush;
             if (Immune(target, kind) || kind == CombatManeuver.Trip && !target.CanBeKnockedOff()) return null;
             return Rulebook.Trigger(new RuleCombatManeuver(rider, target, kind) { Reason = source });

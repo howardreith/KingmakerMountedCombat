@@ -240,7 +240,7 @@ public static partial class CavalierChassisProbe
             Put(Command, "Executor", rider); Put(Command, "Target", new Kingmaker.Utility.TargetWrapper(target));
             var source = (Fact)effects.GetMethod("Source", F).Invoke(null, new object[] { rider, null });
             if (source == null) throw new InvalidOperationException("no charge feature");
-            Scope = Activator.CreateInstance(effects, F, null, new object[] { Command, rider, mount, target, 1L, source, (Func<bool>)(() => true) }, null);
+            Scope = Activator.CreateInstance(effects, F, null, new object[] { Command, rider, mount, target, 1L, source, (Func<bool>)(() => true), (Func<Action, bool>)(push => false) }, null);
             var root = Blank<Buff>(); Put(root, "Owner", rider.Descriptor); SourceState(root, true, false, true);
             effects.GetMethod("Capture", F).Invoke(Scope, new object[] { root });
         }

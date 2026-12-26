@@ -1164,7 +1164,7 @@ public static class CavalierPawProbe
             var command = Blank(K("Integration.MountedPairAttackCommand"));
             Set(command, "Executor", attacker); Set(command, "Target", new TargetWrapper(target)); Set(command, "LastAttackRule", rule);
             var source = (Fact)effects.GetMethod("Source", F).Invoke(null, new object[] { attacker, null });
-            object scope = Activator.CreateInstance(effects, F, null, new object[] { command, attacker, chargeMount, target, 1L, source, (Func<bool>)(() => true) }, null);
+            object scope = Activator.CreateInstance(effects, F, null, new object[] { command, attacker, chargeMount, target, 1L, source, (Func<bool>)(() => true), (Func<Action, bool>)(push => false) }, null);
             var root = Blank<Buff>(); Set(root, "Owner", attacker.Descriptor); Set(root, "Active", true);
             effects.GetMethod("Capture", F).Invoke(scope, new object[] { root });
             effects.GetField("Delivering", F).SetValue(null, scope);
@@ -1215,7 +1215,7 @@ public static class CavalierPawProbe
         Learn(rider, Granted(8)); Learn(rider, (BlueprintFeature)Get(graph, "MightyCharge")); log.Seen.Clear();
         rider.Descriptor.ActivatableAbilities.Enumerable.Single(a => ReferenceEquals(a.Blueprint, Get(graph, "MightyTrip"))).IsOn = true;
         falls = true; dice.Clear(); dice.Enqueue(6);
-        var mighty = (RuleCombatManeuver)K("Integration.CavalierMightyCharge").GetMethod("Attempt", F).Invoke(null, new object[] { rider, dog, foe, bite }); falls = false;
+        var mighty = (RuleCombatManeuver)K("Integration.CavalierMightyCharge").GetMethod("Attempt", F).Invoke(null, new object[] { rider, dog, foe, bite, K("Integration.CavalierMightyCharge").GetMethod("Preference", F).Invoke(null, new object[] { rider }) }); falls = false;
         Check(mighty != null && ReferenceEquals(mighty.Initiator, rider) && mighty.Type == CombatManeuver.Trip && mighty.InitiatorCMB == 0 && !mighty.Success && cmb(dog, CombatManeuver.Trip) == 4, "C06B-4 Mighty Charge's own free trip, by the rider of that dog, gets nothing: 6 + 0");
         EventBus.Unsubscribe(log);
     }
