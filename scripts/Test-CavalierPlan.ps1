@@ -55,7 +55,7 @@ Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 22 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 23 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 10 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and

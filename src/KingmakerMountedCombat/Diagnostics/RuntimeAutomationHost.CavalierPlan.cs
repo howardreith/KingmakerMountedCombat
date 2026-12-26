@@ -419,20 +419,24 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["pair"] = rider == null ? null : relationship.World.ForActor(rider).Combat.LastStockAttackObservation };
         }
 
+        // On its own: only a plan that changed the setting touches the engine's call, which exists in the game alone.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void PlanTexturesBack()
+        {
+            var original = planTextures.Value;
+            planTextures = null;
+            QualitySettings.masterTextureLimit = original;
+            plan["textures"] = new JObject { ["original"] = original, ["restored"] = QualitySettings.masterTextureLimit == original };
+        }
+
         // On every path out of the steps: the dice patch and the observers go, the turn-based preference returns.
         private void PlanRelease()
         {
             // The first failure has to say enough to change the experiment: what every unit was doing when its step stopped.
             var last = (plan["steps"] as JArray)?.LastOrDefault();
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
-            if (planTextures != null)
-            {
-                QualitySettings.masterTextureLimit = planTextures.Value;
-                plan["textures"] = new JObject { ["original"] = planTextures.Value, ["restored"] = QualitySettings.masterTextureLimit == planTextures.Value };
-                planTextures = null;
-            }
             // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
-            try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
+            try { if (planTextures != null) PlanTexturesBack(); if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally
             {
                 planTrace.Dispose();

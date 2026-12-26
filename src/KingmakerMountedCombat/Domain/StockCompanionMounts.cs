@@ -48,9 +48,9 @@ namespace KingmakerMountedCombat.Domain
         public static readonly BarebackSeatProfile SmilodonBack = Back("LowerTorso", new PoseVector3(0f, 0.1765f, 0.1283f),
             new PoseVector3(0f, 0.9998f, -0.0193f), new PoseVector3(0f, 0.0193f, 0.9998f), new PoseVector3(0f, 1.05f, -0.15f), 0.20f,
             0f, 0.09f, 0.13f, 0.18f, 0.24f, 0.28f, 0.33f, 0.36f, 0.38f, 0.40f);
-        // Leopard: born Small, so its model is stored at that size. The spine bones bend by up to nine centimetres in a run; this one does not.
-        public static readonly BarebackSeatProfile LeopardBack = Back("cent_main1_jnt", new PoseVector3(0.1728f, 0.1097f, 0f),
-            new PoseVector3(0.0003f, 1f, 0f), new PoseVector3(-1f, 0.0003f, 0f), new PoseVector3(0f, 0.68f, -0.05f), 0.25f,
+        // Leopard: born Small, so its model is stored at that size. The seat stands in the dip between the hips and the shoulder blades.
+        public static readonly BarebackSeatProfile LeopardBack = Back("UpperTorso", new PoseVector3(0.0486f, 0.1401f, 0f),
+            new PoseVector3(-0.1034f, 0.9946f, 0f), new PoseVector3(-0.9946f, -0.1034f, 0f), new PoseVector3(0f, 0.66f, 0.10f), 0.25f,
             0f, 0.10f, 0.12f, 0.14f, 0.17f, 0.18f, 0.21f, 0.22f, 0.23f, 0.24f);
         // Monitor Lizard: its legs stand out sideways and row past the waist, so a long leg is set wider than the trunk alone would ask.
         public static readonly BarebackSeatProfile MonitorLizardBack = Back("cent_spine1_jnt", new PoseVector3(-0.1664f, 0.2387f, 0.0085f),

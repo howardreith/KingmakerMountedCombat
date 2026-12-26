@@ -614,7 +614,7 @@ namespace KingmakerMountedCombat.Integration
             positionAnchorObject.hideFlags = HideFlags.HideAndDontSave;
             positionAnchor = positionAnchorObject.transform;
             positionAnchor.SetParent(mountView.transform, false);
-            // A bareback seat (Bear, Boar) takes nothing from the animated bone here: its anchor starts at the declared
+            // A bareback seat (the stock companions) takes nothing from the animated bone here: its anchor starts at the declared
             // seat on the mount root's own frame, and ConfigureBarebackSeat lowers it by the rider's own standing height.
             positionAnchor.localPosition = supportedProfile.Bareback != null
                 ? ToUnity(supportedProfile.Bareback.MechanicsSeat)
