@@ -372,6 +372,9 @@ Refuse $mighty 'was free of charge' 'a free strike of the mount' { param($p) (Mo
 Refuse $mighty 'that debt is not its own' 'a debt the mount had before its strike' { param($p) (MountAct $p).paid[0] = 2.0 }
 Refuse $mighty 'not a whole standard action' 'a charge ability that cost nothing' { param($p) (ShellAct $p).paid[0] = 0.0 }
 Refuse $mighty 'not a whole standard action' 'a free charge ability' { param($p) (ShellAct $p).free = $true }
+function RiderAct($Plan) { $o = (Row $Plan 'charge-trip').result.order; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
+Refuse $mighty 'charged rider a second time' 'a rider''s strike that is charged as well' { param($p) (RiderAct $p).free = $false }
+Refuse $mighty 'charged rider a second time' 'a rider who waits as long after his strike as after a new action' { param($p) (RiderAct $p).paid[0] = 6.0; (ShellAct $p).paid[0] = 5.6 }
 Refuse $mighty 'who has no Pounce' 'a charging rider with a full attack and no Pounce' { param($p) (At $p 'charge-trip' 'attack').count = 2 }
 Accept (New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01' 'spear-far') 'gendarme-l20 with the longspear''s charges ending out of the mount''s reach'
 Defect 'mighty-l11' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'

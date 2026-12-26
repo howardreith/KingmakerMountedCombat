@@ -169,7 +169,8 @@ switch -Regex ([string]$Run.plan.name) {
             $span = @('hit-kept','own-kept','stop-kept')
             $mount = Get-BarebackSwings $Run $span 'riderMount' 't-pair'
             if ($mount.Count -lt 1) { throw "The carried $Species made no attack of its own in the kept order." }; Assert-BarebackTrips $Run $span $Species
-            Assert-BarebackNextTurn (Get-BarebackTurn $Run @('hit-pair') 'rider' @('rider')) (Get-BarebackTurn $Run $span 'riderMount' @('rider'))
+            $now = Get-BarebackTurn $Run $span 'riderMount' @('rider'); Assert-BarebackNextTurn (Get-BarebackTurn $Run @('hit-pair') 'rider' @('rider')) $now
+            $with = Get-BarebackTurn $Run $span 'rider' @('rider'); if ($with -cne $now) { throw "In the kept order the rider struck in the turn $with, the $Species in $now." }
             $row = Assert-BarebackFought $Run 'kept' $Species $PetUnit $Profile; Assert-BarebackWatch $Run 'kept' 2 0
             Assert-BarebackReleased $Run $row
         }

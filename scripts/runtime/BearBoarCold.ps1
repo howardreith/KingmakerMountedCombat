@@ -266,6 +266,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         if ($last.mounted -ne $false -or ($last.activePair -eq $true -and [string]$last.pairState -cne 'Unmounted')) { throw 'The run did not end with the rider on foot.' }
         if ($b.final.row.mounted -eq $true) { throw 'The last seat row is still mounted.' }
         if ([string]$b.final.row.companion.id -cne [string]$pick.mountId) { throw 'The last seat row is beside another animal.' }
+        if ($b.final.row.mountControl.visible -ne $true) { throw 'At the end the Mount control is gone.' }
         # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.
         $seated = if ($expect -ceq 'restored') { 'first','later' } else { 'first' }
         foreach ($name in @($seated)) {
@@ -278,6 +279,11 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         if ($expect -ceq 'restored') {
             if ([string]$first.pairId -cne [string]$later.pairId) { throw 'The pair changed its identity during the wait.' }
             if ($b.dismountOrdered -ne $true -or $b.dismount.dismounted -ne $true) { throw 'The mounted pair was not dismounted by the ordinary order.' }
+            if ([string]$last.profile -cne [string]$pick.profileId) { throw "On foot at the end the product no longer supports the pair ('$($last.profile)', $($last.refusal))." }
+            # The last record measures no wait for its saddle, so the full seat rule of the first two is not read here.
+            $row = $b.final.row; $worn = Get-KmcPlanField $row.companion 'saddle'
+            if ($row.mountControl.enabled -ne $true -or [string]$row.companion.pairProfile -cne [string]$pick.profileId) { throw 'On foot at the end the rider could not mount again.' }
+            if ($null -eq $worn -or $worn.worn -ne $true -or $worn.settled -ne $true) { throw 'On foot at the end the companion does not wear its settled saddle.' }
         }
         else {
             if ($later.mounted -ne $false -or ($later.activePair -eq $true -and [string]$later.pairState -cne 'Unmounted')) { throw 'The pair is still mounted after the wait.' }

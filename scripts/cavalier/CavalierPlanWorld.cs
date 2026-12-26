@@ -319,7 +319,9 @@ public static partial class CavalierChargeProbe
             // A preference that is no longer what the player set when the strike lands.
             var toggles = ((FactCollection)rider.Descriptor.ActivatableAbilities).RawFacts.Cast<ActivatableAbility>().Where(a => a.IsOn).ToArray(); bool control = new[] { "t-tripimmune", "t-tripmiss", "t-rushimmune", "t-rushmiss", "t-tripfails" }.Contains(target) && (target != "t-tripfails" || !charge);
             if (control && (planFault == "stopped-preference" || planFault == "lost-preference")) foreach (var toggle in toggles) { Set(toggle, "IsRunning", false); if (planFault == "lost-preference") Set(toggle, "m_IsOn", false); }
-            Pass(0.5); rider.CombatState.Cooldown.StandardAction = 6f; rider.CombatState.Cooldown.MoveAction = charge ? 3f : 0f; delivering = command;
+            // The strike of a charge pays nothing itself (native IgnoreCooldown); any other pays its standard action.
+            Pass(0.5); if (charge) command.IgnoreCooldown(); else rider.CombatState.Cooldown.StandardAction = 6f;
+            rider.CombatState.Cooldown.MoveAction = charge ? 3f : 0f; delivering = command;
             Action<int> swing = number =>
             {
                 command.OverrideAction = () =>

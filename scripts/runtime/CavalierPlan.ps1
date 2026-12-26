@@ -530,11 +530,11 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     } elseif ($ended.Count -ne 1 -or $phases.start[0].n -le $ended[0].n) { throw "The mount's attack began before the charge of $step had ended." }
     if ($phases.end[0].result -cne 'Success') { throw "The mount's attack after $step ended as $($phases.end[0].result)." }
     $paid = Get-KmcPlanField $phases.act[0] 'paid'; if ($null -eq $paid -or [double]@($paid)[0] -le 0) { throw "The mount's attack after $step cost no standard action." }
-    # Paid by this very strike: a standard action of six seconds less the strike's own age. In turn-based combat the clock stands for part of the strike.
+    # Paid by this very strike: a standard action of six seconds less the strike's own age; in turn-based combat all six, for the game's clock stands.
     if ($null -ne $phases.act[0].PSObject.Properties['free'] -and $phases.act[0].free -ne $false) { throw "The mount's attack after $step was free of charge." }
     if ($null -ne $phases.act[0].PSObject.Properties['attackAge']) {
-        $whole = [double]@($paid)[0] + [double]$phases.act[0].attackAge; $most = if ($null -ne (Get-KmcPlanField $phases.act[0] 'turn')) { 6.8 } else { 6.1 }
-        if ($whole -lt 5.9 -or $whole -gt $most) { throw "The mount's attack after $step left $(@($paid)[0]) s to wait $($phases.act[0].attackAge) s into it: that debt is not its own." }
+        $whole = [double]@($paid)[0] + $(if ($null -ne (Get-KmcPlanField $phases.act[0] 'turn')) { 0.0 } else { [double]$phases.act[0].attackAge })
+        if ([Math]::Abs($whole - 6) -gt 0.1) { throw "The mount's attack after $step left $(@($paid)[0]) s to wait $($phases.act[0].attackAge) s into it: that debt is not its own." }
     } elseif ($charges) { throw "The mount's attack after $step does not show its age." }
     $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
     if ($roll.Count -ne 1 -or $seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
@@ -707,8 +707,17 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         if ($acts.Count -ne $own.Count) { throw "$step has no matching act for each attack of $unit." }
         # Several swings in a rider's charge are Pounce's, which only the plan itself can have given him; his animal's own Pounce lends him nothing.
         if ($charge -and $ridden -and $unit -ceq $actor -and ($own.Count -gt 1 -or $own[0].count -ne 1 -or $own[0].full)) {
-            $given = $false; foreach ($s in $Run.plan.steps) { if ($s.id -ceq $step) { break }; if ($s.do -ceq 'inject' -and $s.unit -ceq $actor -and (Get-KmcPlanField $s 'fact') -ceq $script:KmcPlanPounce) { $given = $true } }
+            $given = $false; foreach ($s in $Run.plan.steps) { if ($s.id -ceq $step) { break }; if ($s.do -cne 'inject' -or $s.unit -cne $actor) { continue }; if ((Get-KmcPlanField $s 'fact') -ceq $script:KmcPlanPounce) { $given = $true } elseif ((Get-KmcPlanField $s 'remove') -ceq $script:KmcPlanPounce) { $given = $false } }
             if (-not $given) { throw "$step holds swing $($own[0].number) of $($own[0].count) by $unit, who has no Pounce." }
+        }
+        # The ability has paid for the rider's part of a mounted charge: his strike is free, leaves no more to wait than the ability did, and is his only one.
+        if ($charge -and $ridden -and $unit -ceq $actor) {
+            if ($attacks.Where({ $_.by -ceq $actor -and -not $_.opportunity -and $_.order -ne $order }).Count) { throw "$step holds an attack of $actor beside his charge's own order." }
+            foreach ($act in $acts) {
+                if ($null -eq $act.PSObject.Properties['free']) { continue }
+                $gone = if ($null -ne (Get-KmcPlanField $act 'turn')) { 0.0 } else { [double]$act.t - [double]$cast[0].t }
+                if ($act.free -ne $true -or [double]@($act.paid)[0] -gt [Math]::Max(0.0, [double]@($cost)[0] - $gone) + 0.15) { throw "$step charged $actor a second time: his strike left $(@($act.paid)[0]) s to wait, his ability $(@($cost)[0]) s, $gone s before." }
+            }
         }
         $expected = if ($reaction) { 'UnitAttackOfOpportunity' } elseif ($ridden -and ($unit -ceq $actor -or $unit -ceq $follower)) { 'MountedPairAttackCommand' } else { 'UnitAttack' }
         if (!$charge -and $unit -ceq $actor -and (($expected -ceq 'UnitAttack') -or $null -ne (Get-KmcPlanField $Row.result 'command')) -and
