@@ -551,6 +551,18 @@ public static partial class CavalierChassisProbe
         finally { lookup.SetValue(companions, lookedUp); SetMember(companions, "selectionDesired", desired); SetMember(companions, "cavalierCompanionFeatures", features); }
         CatalogOffer(service); bool returned = root.CharacterClasses.Contains(c);
         Check(listedAgain && thrown == null && ended2 && quiet && returned, "R1-0300 a companion filter that cannot be read: the class is withdrawn and not offered, one log line each, nothing is thrown, and it returns with a readable filter: " + thrown + " " + ended2 + " " + quiet + " " + returned);
+        // The class itself without its identity: first while the list cannot be written either, then alone. Both start in Update, before Offer looks.
+        string own = c.AssetGuid; object write = Get(service, "writeClasses"); from = logged.Count; thrown = null; bool stuck = false, once = false, left = false, waits = false; c.AssetGuid = null;
+        try
+        {
+            SetMember(service, "writeClasses", (Action<BlueprintCharacterClass[]>)(_ => { throw new InvalidOperationException("unwritable"); }));
+            InvokeOn(service, "Update"); InvokeOn(service, "Update"); InvokeOn(service, "Offer"); stuck = (bool)Get(service, "PrivatelyPublished"); once = Logged(from, "Cavalier update failed") == 1;
+            SetMember(service, "writeClasses", write); InvokeOn(service, "Update"); left = is_(root.CharacterClasses, original) && !(bool)Get(service, "PrivatelyPublished"); CatalogOffer(service); InvokeOn(service, "Update"); waits = is_(root.CharacterClasses, original);
+        }
+        catch (Exception error) { thrown = (error.InnerException ?? error).GetType().Name; }
+        finally { c.AssetGuid = own; }
+        service = CatalogService(n); CatalogOffer(service); returned = root.CharacterClasses.Contains(c) && ReferenceEquals(Get(service, "Graph"), graph);
+        Check(thrown == null && stuck && once && left && waits && returned, "R2-0300 the class without its own identity: a withdrawal that fails is logged once and nothing is thrown, the next one takes the class out of the list, and with its identity it is offered again: " + thrown + " " + stuck + " " + once + " " + left + " " + waits + " " + returned);
         catalogOffered = service;
     }
     static object catalogOffered;

@@ -35,8 +35,8 @@ The texts in the game give the exact numbers.
 ## Mounted Charge, for every rider
 
 - In real time it starts as soon as the rider can act.
-- Rider and mount strike together if the mount can reach the target too. With a reach weapon the rider may strike alone. Each pays its own action. **The mount charges too:** it gets the charge's +2 to hit and takes its -2 to Armor Class.
-- The last order you give during the charge waits until it is done. Stop and Hold no longer end a charge that has started.
+- Rider and mount strike together if the mount is ready and can reach the target too. A mount that is still recovering strikes a moment later. With a reach weapon the rider may strike alone. Each pays its own action. **The mount charges too:** it gets the charge's +2 to hit and takes its -2 to Armor Class.
+- The last order you give during the charge waits until it is done. A quick ability can still be used at once. Stop and Hold no longer end a charge that has started.
 - While you aim, you see the range circle and the charge line. The ability has the ordinary Charge icon.
 - A pair cannot charge while the rider or the mount is fatigued, exhausted or entangled, or on difficult ground. The ordinary Charge has the same limits. The Order of the Flame's Blaze of Glory (15th level) lifts the one for difficult ground.
 
@@ -48,7 +48,7 @@ The texts in the game give the exact numbers.
 ## Known issues
 
 - **Riding in turn-based combat can be refused** with "The mount has no movement available in this paired activation." 0.2.30 has this fault too, and earlier versions probably as well. We saw it with Mounted Combat alone and with Tabletop Expansion, but not with Bag of Tricks installed. Attacks and real-time play are not affected. A repair is being tested for a later version.
-- **Another mod can stand in the way of the class.** If it changes the same parts of the game, the Cavalier is not offered, or some of its abilities stop working, while the rest of Mounted Combat continues. The mod's log names the reason. If you have a Cavalier, go back to the set of mods that worked before you play on or save.
+- **Another mod can stand in the way of the class.** If it changes the same parts of the game, the Cavalier is not offered, or some of its abilities stop working, while the rest of Mounted Combat continues. Look in the mod's log for details. If you have a Cavalier, go back to the set of mods that worked before you play on or save.
 - If the level-up window opens blank and Dice Roller 0.1.6 is installed, turn Dice Roller off.
 - Using Challenge outside combat while a save is being written cancels that save. Save again.
 - With a gamepad, holding the stick during a mounted charge may still end the charge.

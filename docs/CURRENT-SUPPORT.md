@@ -77,7 +77,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **Cavalier (since [0.3.0](RELEASE-NOTES-0.3.0.md)):** the class with its six orders and the Gendarme archetype. Its mount is the KMC Horse, the Riding Dog in
   the Order of the Paw (halflings only), or the companion the character already has, if that one can advance with Cavalier levels; any other
   companion bars the first level, and the Paw accepts only the KMC Riding Dog. A kept companion can be ridden only if it is a supported mount.
-  When another mod changes what the class needs, it is not offered or some abilities stop, and the log names the reason. The [differences from the printed
+  When another mod changes what the class needs, it is not offered or some abilities stop; see the mod's log. The [differences from the printed
   rules](RELEASE-NOTES-0.3.0.md#new-class-the-cavalier) are intended. The owner played it in alpha 5; test plans ran in the game on several builds.
 - **Pairs:**
 

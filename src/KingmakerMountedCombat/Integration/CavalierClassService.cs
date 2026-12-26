@@ -68,7 +68,26 @@ namespace KingmakerMountedCombat.Integration
         // Set round a withdrawal in ordinary play; and what such a withdrawal still owes: the favored class entry, out of its lists.
         private bool keepsOpenLevel, favoredOwed;
 
+        // The boundary between the class and the update all of Mounted Combat shares: whatever another mod did to the class, a failure here ends
+        // the offer, is logged once and goes no further. The class is not offered again until an update succeeds.
+        private bool updateFailed;
+
         internal void Update()
+        {
+            try { UpdateState(); updateFailed = false; }
+            catch (Exception exception)
+            {
+                updateFailed = true;
+                var message = "Cavalier update failed; Mounted Combat continues and the class is not offered. " + exception.GetType().Name + ": " + exception.Message;
+                keepsOpenLevel = true;
+                try { if (PrivatelyPublished) WithdrawPrivatePublication(out _); }
+                catch (Exception withdrawal) { message += " Its withdrawal failed too: " + withdrawal.Message; }
+                finally { keepsOpenLevel = false; }
+                if (!string.Equals(message, reportedFailure, StringComparison.Ordinal)) try { logger.Error(message); reportedFailure = message; } catch { }
+            }
+        }
+
+        private void UpdateState()
         {
             if (State == CavalierClassState.Registered)
             {
@@ -78,7 +97,7 @@ namespace KingmakerMountedCombat.Integration
                 var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
                 // The same library rebuilt in place no longer holds the class either (a constant-time check of one identity).
                 var rebuilt = active != null && ReferenceEquals(active, libraryById) && Graph != null &&
-                    (!active.TryGetValue(Graph.Class.AssetGuid, out var heldClass) || !ReferenceEquals(heldClass, Graph.Class));
+                    (string.IsNullOrEmpty(Graph.Class.AssetGuid) || !active.TryGetValue(Graph.Class.AssetGuid, out var heldClass) || !ReferenceEquals(heldClass, Graph.Class));
                 if (active != null && active.Count > 0 && (!ReferenceEquals(active, libraryById) || rebuilt))
                 {
                     WithdrawPrivatePublication(out _);
@@ -339,7 +358,7 @@ namespace KingmakerMountedCombat.Integration
         internal void Offer()
         {
             var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
-            if (State != CavalierClassState.Registered || root?.CharacterClasses == null) return;
+            if (State != CavalierClassState.Registered || updateFailed || root?.CharacterClasses == null) return;
             if (publication != null && ReferenceEquals(root, publishedTarget) && Sound(root.CharacterClasses)) return;
             string problem;
             keepsOpenLevel = true;
