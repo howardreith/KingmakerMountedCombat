@@ -50,7 +50,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" },
-            { "textures", "limit" }
+            { "textures", "limit" }, { "rename", "unit name" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -95,6 +95,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
                 case "textures": return PlanTextures((int)step["limit"], result);
+                case "rename": return PlanRename(PlanUnit(step["unit"]), (string)step["name"], result);
                 case "wait": return PlanAwait(game, step, unit, result);
                 case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
                 case "bench": return PlanBench(game, graph, step, actor, result);
@@ -831,6 +832,17 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private static void PlanAdd(ModifiableValue stat, int value) => stat.AddModifier(value, (Fact)null, null, ModifierDescriptor.UntypedStackable);
+
+        // A companion's new name, by the service behind the sheet's Rename button; its dialog is not opened here.
+        private IEnumerator PlanRename(UnitEntityData unit, string name, JObject result)
+        {
+            var service = CompanionNameService.Current; var before = service.Writes;
+            result["before"] = unit.CharacterName;
+            result["verdict"] = service.Rename(unit, CompanionNameService.Subject(unit), name, out var refusal).ToString();
+            result["refusal"] = refusal; result["writes"] = service.Writes - before;
+            result["after"] = unit.CharacterName; result["customName"] = unit.Descriptor.CustomName;
+            return PlanFrames(2);
+        }
 
         // unseats: the injected change is declared to end the unit's mounted pair by its own invariants (a size lost while
         // seated). The step then waits for that end, which no order of the plan makes.

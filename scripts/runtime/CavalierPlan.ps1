@@ -16,12 +16,12 @@ $script:KmcPlanShapes = [ordered]@{
     charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@(); textures = @('limit'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename')
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
 
@@ -196,6 +196,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($null -ne (Get-KmcPlanField $step 'step') -and $null -ne (Get-KmcPlanField $step 'refuse')) { Fail "$where cannot both leave a hostile and be refused." }
             }
             'mode' { if ($step.turnBased -eq $turns -or $live.Count) { Fail "$where does not change the mode out of combat." }; $turns = [bool]$step.turnBased }
+            'rename' { if ($step.name -isnot [string] -or $step.name.Trim() -cne $step.name -or $step.name.Length -lt 1 -or $step.name.Length -gt 24) { Fail "$where gives no plain name." } }
             'textures' { if (-not (Test-KmcPlanInteger $step.limit) -or $step.limit -lt 0 -or $step.limit -gt 2) { Fail "$where knows no such quality." } }
             'spawn' {
                 if (@(Get-KmcPlanNames $Plan.targets) -cnotcontains [string]$step.target) { Fail "$where names an undeclared target." }

@@ -163,6 +163,11 @@ foreach ($case in @(@('the rider himself as its target',{ param($s) $s.target = 
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-bear-prone is accepted as written'; $null = & $case[1] $step
     Check ($null -ne (Reason { Assert-KmcCavalierPlanDocument $plan })) "refused: a fall with $($case[0])"
 }
+foreach ($case in @('an empty name',''), @('a name with a blank at its end','Rex '), @('a name longer than the game''s field',('x' * 25))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-dog-savenamed.json'))); $step = @($plan.steps | Where-Object { $_.do -ceq 'rename' })[0]
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-dog-savenamed is accepted as written'; $step.name = $case[1]
+    Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*gives no plain name*') "refused: $($case[0])"
+}
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'
 Broken { param($p) Put $p 'grant' 1 } 'an unknown plan property'
@@ -768,6 +773,18 @@ foreach ($case in @(@('a mount that paid before its own attack', 5.5, 7, 5.5, $f
     Check ($null -ne (Test-MountPaid $case[1] $case[2] $case[3] $case[4] $case[5])) "the payment at the rider's swing refuses $($case[0])"
 }
 
+# A named companion after a reload: the same name on the same unit in every record, and nothing asked of a save that never recorded one.
+function Test-ReloadedNames([scriptblock]$Edit) {
+    $unit = { param($Name, $Custom) [pscustomobject]@{ name = $Name; customName = $Custom } }; $state = { [pscustomobject]@{ rider = & $unit 'Valeria' $null; mount = & $unit 'Biscuit' 'Biscuit' } }
+    $at = & $state; $cold = [pscustomobject]@{ first = [pscustomobject]@{ state = & $state }; later = [pscustomobject]@{ state = & $state }; final = [pscustomobject]@{ state = & $state } }
+    if ($Edit) { $null = & $Edit $at $cold }; return Reason { Assert-KmcBearBoarNames $at $cold }
+}
+Check ($null -eq (Test-ReloadedNames $null)) 'a companion that kept its name through the reload is accepted'
+Check ($null -eq (Test-ReloadedNames { param($at, $cold) $at.mount = [pscustomobject]@{ id = 'x' } })) 'a save of before the names were recorded is accepted'
+foreach ($case in @(@('a name lost by the load', { param($at, $cold) $cold.first.state.mount.name = 'Dog'; $cold.first.state.mount.customName = $null }), @('a name lost by the area change', { param($at, $cold) $cold.later.state.mount.customName = $null }),
+    @('a name gone at the end', { param($at, $cold) $cold.final.state.mount.name = 'Dog' }), @('a name that passed to the rider', { param($at, $cold) $cold.first.state.rider.customName = 'Biscuit' }), @('a cold record without names', { param($at, $cold) $cold.first.state.mount = [pscustomobject]@{ id = 'x' } }))) {
+    Check ((Test-ReloadedNames $case[1]) -clike 'In the * record the * has the *') "a reload is refused for $($case[0])"
+}
 # The orders counted at the end of a plan with one mount order that outlived the animal's size: the mod is bound to it only once it acts.
 function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected) {
     $counted = [pscustomobject]@{ shells = $Shells; bindings = $Bindings; requests = 1; accepted = 0; rejected = $Rejected }

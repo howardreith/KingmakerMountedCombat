@@ -90,7 +90,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (unit == null) return null;
             var state = unit.Descriptor.State;
             return new JObject { ["id"] = unit.UniqueId, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
-                ["level"] = unit.Descriptor.Progression.CharacterLevel, ["hp"] = unit.HPLeft, ["conscious"] = state.IsConscious, ["dead"] = state.IsDead,
+                ["level"] = unit.Descriptor.Progression.CharacterLevel, ["hp"] = unit.HPLeft, ["conscious"] = state.IsConscious, ["dead"] = state.IsDead, ["name"] = unit.CharacterName, ["customName"] = unit.Descriptor.CustomName,
                 ["inGame"] = unit.IsInGame, ["inState"] = unit.IsInState, ["commands"] = unit.Commands.Raw.Count(command => command != null),
                 ["position"] = PlanVector(unit.Position) };
         }
