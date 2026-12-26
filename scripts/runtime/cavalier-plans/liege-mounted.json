@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "name": "liege-mounted",
+  "purpose": "C05B-3 in real time from the saddle: Shield of the Liege redirects an attack of an enemy on the Lion's own horse, and one on an ally beside the horse, each with the toggle off and on. The foe is within his reach, and the ally adjacent, by the horse's footprint alone.",
+  "cases": [
+    "C05B-3 riding, with the toggle off an attack on his horse stays on it, with 2 more armor class, and costs nothing",
+    "C05B-3 with it on he takes an attack on his own horse, from a foe whom only the horse's footprint brings within his reach",
+    "C05B-3 with it off again an attack on an ally beside the horse stays on him, with 2 more armor class, and costs nothing",
+    "C05B-3 with it on he takes an attack on that ally, who is adjacent to the horse alone",
+    "C05B-3 the fight cost two immediate actions, and a round after the last nothing is left of either"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Lion", "mount": "Horse"}
+  },
+  "targets": {
+    "guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "bare-owner", "do": "equip", "actor": "owner", "item": "2fff2921851568a4d80ed52f76cccdb6"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "near-owner", "do": "place", "unit": "owner", "of": "riderMount", "min": 2.1, "max": 2.6, "beside": "rider", "least": 2.6, "most": 3.1},
+    {"id": "spawn", "do": "spawn", "target": "guard", "as": "t-one", "actor": "rider", "lane": 5},
+    {"id": "near-horse", "do": "place", "unit": "t-one", "of": "riderMount", "min": 1.65, "max": 2.15, "beside": "rider", "least": 1.95, "most": 2.65},
+    {"id": "owner-ready", "do": "wait", "for": "ready", "unit": "owner"},
+    {"id": "horse-ready", "do": "wait", "for": "ready", "unit": "riderMount"},
+    {"id": "rider-ready", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "horse-off", "do": "attack", "actor": "t-one", "target": "riderMount", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "redirect-on", "do": "toggle", "actor": "rider", "ability": "Order.Lion.Liege.Toggle", "on": true},
+    {"id": "horse-on", "do": "attack", "actor": "t-one", "target": "riderMount", "taker": "rider", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+    {"id": "round-over", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "redirect-off", "do": "toggle", "actor": "rider", "ability": "Order.Lion.Liege.Toggle", "on": false},
+    {"id": "near-ally", "do": "place", "unit": "t-one", "of": "riderMount", "min": 1.65, "max": 2.15, "beside": "owner", "least": 2.0, "most": 2.3},
+    {"id": "ally-off", "do": "attack", "actor": "t-one", "target": "owner", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "redirect-again", "do": "toggle", "actor": "rider", "ability": "Order.Lion.Liege.Toggle", "on": true},
+    {"id": "ally-on", "do": "attack", "actor": "t-one", "target": "owner", "taker": "rider", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+    {"id": "round-after", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "seen-end", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "clear", "do": "remove", "unit": "t-one"}
+  ]
+}

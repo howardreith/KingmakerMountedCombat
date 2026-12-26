@@ -799,6 +799,7 @@
         "scripts/cavalier/Test-ChargeHoldPlan.ps1",
         "scripts/cavalier/Test-MountChargePlan.ps1",
         "scripts/cavalier/Test-LiegePlan.ps1",
+        "scripts/cavalier/Test-LiegeRidingPlans.ps1",
         "scripts/cavalier/CavalierFlameWorld.cs",
         "scripts/cavalier/CavalierFlamePlanCases.ps1",
         "scripts/cavalier/Start-CavalierGate.ps1",

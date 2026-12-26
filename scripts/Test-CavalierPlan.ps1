@@ -86,6 +86,8 @@ foreach ($row in $manifest.plans) {
         'retrain-l1' { '01','02','03','04' }
         'charge-hold' { '01','02','03','04' }
         'lion-liege' { '01','02','03','04' }
+        'liege-mounted' { '01','02','03','04' }
+        'liege-turns' { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -614,6 +616,7 @@ Check ((Reason { [CavalierChassisProbe]::PlayOrderPlan($kmc, $frozen, '') }) -cl
 . (Join-Path $PSScriptRoot 'cavalier/Test-ChargeHoldPlan.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-MountChargePlan.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-LiegePlan.ps1')
+. (Join-Path $PSScriptRoot 'cavalier/Test-LiegeRidingPlans.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-PlanAttackOwnership.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/Test-CapstonePackets.ps1')
 

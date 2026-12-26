@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "liege-turns",
+  "purpose": "C05B-3 in turn-based combat: a riding Lion of level 15 takes an attack on his horse in the enemy's turn. The immediate action is owed, refuses a second redirect in the same round, and is paid once with the swift action of his next turn.",
+  "cases": [
+    "C05B-3 turn-based, with the toggle off an attack on his horse stays on it, with 2 more armor class, and his next turn has its swift action",
+    "C05B-3 with it on he takes the attack on his horse in the enemy's turn, and only owes for it",
+    "C05B-3 the next attack in the same round stays on the horse while he owes",
+    "C05B-3 his next turn starts without its swift action, once, and the turn after it has it again"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Lion", "mount": "Horse"}
+  },
+  "targets": {
+    "guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Initiative": 60}}
+  },
+  "steps": [
+    {"id": "turns-on", "do": "mode", "turnBased": true},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "first-rider", "do": "inject", "unit": "rider", "stat": "Initiative", "add": 120},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn", "do": "spawn", "target": "guard", "as": "t-one", "actor": "rider", "lane": 6},
+    {"id": "near-horse", "do": "place", "unit": "t-one", "of": "riderMount", "min": 1.65, "max": 2.15},
+    {"id": "rider-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "one-one", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "strike-off", "do": "attack", "actor": "t-one", "target": "riderMount", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "rider-two", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "redirect-on", "do": "toggle", "actor": "rider", "ability": "Order.Lion.Liege.Toggle", "on": true},
+    {"id": "one-two", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "strike-on", "do": "attack", "actor": "t-one", "target": "riderMount", "taker": "rider", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+    {"id": "main-two", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "strike-next", "do": "attack", "actor": "t-one", "target": "riderMount", "opportunity": true, "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "rider-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "main-three", "do": "wait", "for": "turn", "unit": "main", "within": 120},
+    {"id": "rider-four", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "clear", "do": "remove", "unit": "t-one"}
+  ]
+}

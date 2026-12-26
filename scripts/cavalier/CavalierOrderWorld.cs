@@ -109,6 +109,9 @@ public static partial class CavalierChassisProbe
         public static bool Ordered(UnityEngine.Vector3 __0) { Goal = OnGround(__0); GroundOrders++; foreach (var unit in Walkers) Busy.Add(unit.Commands); return false; }
         // An order of this world is the unit's own, though none ever stands in its native slot.
         public static bool OwnOrder(UnitCommand command, ref bool __result) { if (!(command is UnitAttack)) return true; __result = true; return false; }
+        // Two defects of the product's payment for a redirect: it is free, or a debt that stands is forgotten.
+        public static bool Unasked(ref bool __result) { if (orderFault != "liege-free") return true; __result = true; return false; }
+        public static void Forgotten(UnitEntityData unit) { if (orderFault == "liege-forgets") foreach (var debt in unit.Descriptor.Buffs.RawFacts.OfType<Buff>().Where(b => names[b.Blueprint] == "MountedCombatOwedBuff").ToArray()) unit.Descriptor.Buffs.RemoveFact(debt); }
         public static bool NoneLeft(UnitCommands __instance, ref bool __result) { if (!Busy.Contains(__instance)) return true; __result = false; return false; }
         public static bool Friendly(UnitEntityData __instance, UnitEntityData unit, ref bool __result) { __result = Party.Contains(__instance) == Party.Contains(unit); return false; }
         public static bool Ours(UnitDescriptor __instance, ref bool __result) { __result = false; return false; }
@@ -738,6 +741,8 @@ public static partial class CavalierChassisProbe
             if (flame.Late) flame.Drop(); Over(); traceType.GetMethod("Flush", F).Invoke(trace, null); var start = opened + TimeSpan.FromSeconds(6.0 * slot / order.Count); if (start < game.Player.GameTime) start = game.Player.GameTime; game.Player.GameTime = start; OrderStubs.TurnStart = start; OrderStubs.Current = unit;
             var turn = (TurnController)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(TurnController)); Field(turn, "Unit", unit); SetMember(turn, "Status", TurnController.TurnStatus.Acting); Field(game.TurnBasedCombatController, "m_CurrentTurn", turn);
             var state = unit.CombatState; state.Cooldown.Initiative = state.Cooldown.StandardAction = state.Cooldown.MoveAction = state.Cooldown.SwiftAction = 0f; state.AttackOfOpportunityCount = unit.Stats.AttackOfOpportunityCount.ModifiedValue; state.DisengageAttackTargets.Clear(); Prepare(unit); Pass(0.1); flame.Overlook(unit, true); FlameWorld.Begins(unit, Riding && ReferenceEquals(unit, units["rider"]) ? units["riderMount"] : null); flame.Overlook(unit, false);
+            // The pair's turn prepares the ridden mount too, which waits for no initiative of its own after it (native paw-reaction).
+            if (Riding && ReferenceEquals(unit, units["rider"])) units["riderMount"].CombatState.Cooldown.Initiative = 0f;
             if (Riding && ReferenceEquals(unit, units["rider"]) && ++his == 3) { if (orderFault == "mount-twice") EventBus.RaiseEvent<ITurnBasedModeHandler>(h => h.HandleTurnStarted(units["riderMount"])); if (orderFault == "turn-over") SetMember(turn, "Status", TurnController.TurnStatus.Ended); }
         }
 
@@ -1041,6 +1046,7 @@ public static partial class CavalierChassisProbe
             harmony.Patch(typeof(Demoralize).GetMethod("RunAction", F), null, new HarmonyMethod(patches.GetMethod("CavalierDemoralizePostfix", F)), new HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("OrderCalls", F)));
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new HarmonyMethod(patches.GetMethod("CavalierForcedOpportunityPrefix", F)), null, null);
             harmony.Patch(Native(typeof(UnitAttackOfOpportunity), "OnAction"), null, null, hook("LiegeAttackTranspiler"));
+            if (orderFault.StartsWith("liege-f")) foreach (string defect in new[] { "Forgotten", "Unasked" }) own(K("KingmakerMountedCombat.Integration.MountedCombatDefenseService").GetMethod("TrySpendImmediate", F), defect);
             if (orderFault == "request-suppressed") old(typeof(UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), "Skip");
             harmony.Patch(Native(typeof(UnitCombatEngagementController), "TickUnit"), new HarmonyMethod(patches.GetMethod("EngagementRefreshingPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementRefreshedPostfix", F)), null); harmony.Patch(typeof(UnitCombatState).GetMethod("AttackOfOpportunity", F), null, new HarmonyMethod(patches.GetMethod("OpportunityRequestPostfix", F)), null);
             harmony.Patch(typeof(UnitCombatEngagementController).GetMethod("Tick", F), new HarmonyMethod(patches.GetMethod("EngagementTickPrefix", F)), new HarmonyMethod(patches.GetMethod("EngagementTickPostfix", F)), null);
@@ -1054,7 +1060,7 @@ public static partial class CavalierChassisProbe
             K("KingmakerMountedCombat.Integration.CavalierCombatLog").GetField("Write", F).SetValue(null, (Action<string>)(line => swordLog.Add(line))); K("KingmakerMountedCombat.Integration.CavalierCombatLog").GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(words => "{0}"));
             var session = new object(); var reader = typeof(CavalierChassisProbe).GetMethod("GraphReader", F).MakeGenericMethod(cockatriceGraph.GetType()).Invoke(null, new[] { cockatriceGraph });
             Invoke(service, "Start", new object[] { new Action<string>(reported.Add), reader, new Func<object>(() => session), new Func<IEnumerable<UnitEntityData>>(() => field), new Action<Buff>(b => b.Remove()) });
-            Func<UnitEntityData, UnitEntityData> mountOf = unit => ReferenceEquals(unit, ridingIt) ? ridden : null; liege.GetField("MountOf", F).SetValue(null, mountOf); cockatrice.GetField("MountOf", F).SetValue(null, mountOf);
+            Func<UnitEntityData, UnitEntityData> mountOf = unit => ReferenceEquals(unit, ridingIt) ? ridden : null; liege.GetField("MountOf", F).SetValue(null, orderFault == "liege-by-rider" ? unit => null : mountOf); cockatrice.GetField("MountOf", F).SetValue(null, mountOf);
             return new OrderPlay(plan, cockatriceNatives, game, minimalOwner) { Loaded = loaded }.Play().ToString(Newtonsoft.Json.Formatting.None);
         }
         finally
