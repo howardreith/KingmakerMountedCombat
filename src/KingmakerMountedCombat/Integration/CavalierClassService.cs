@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
                     // A held offer is withdrawn when a patch the class needs is lost, or the mixed-class companion filter stops admitting the companions.
-                    if (PrivatelyPublished && (CavalierPatchPolicy.Problem ?? companions.CavalierListProblem()) is string listProblem)
+                    if (PrivatelyPublished && (CavalierPatchPolicy.Problem ?? ListProblem()) is string listProblem)
                     {
                         logger.Warning("Cavalier offer withdrawn: " + listProblem);
                         keepsOpenLevel = true;
@@ -280,6 +280,13 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception exception) { try { logger.Exception("Cavalier favored class entry", exception); } catch { } }
         }
 
+        // The check reads lists other mods write. One it cannot read ends the offer; the failure must not reach the update all of Mounted Combat shares.
+        private string ListProblem()
+        {
+            try { return companions.CavalierListProblem(); }
+            catch (Exception exception) { return "the mixed-class companion filter cannot be read (" + exception.GetType().Name + ": " + exception.Message + ")"; }
+        }
+
         private string DonorDrift()
         {
             var problems = CavalierClassBlueprints.DonorProblems(Graph, libraryById);
@@ -287,7 +294,7 @@ namespace KingmakerMountedCombat.Integration
             if (!string.IsNullOrEmpty(companions.CavalierBondFailure)) problems.Add(companions.CavalierBondFailure);
             // A faulted companion service cannot advance a new companion (a pending one is the detached cases' own state).
             if (companions.State == HorseCompanionBlueprintState.Faulted) problems.Add("Mounted Combat's companion service is faulted, so a new Cavalier companion could not advance");
-            var listProblem = companions.CavalierListProblem();
+            var listProblem = ListProblem();
             if (listProblem != null) problems.Add(listProblem);
             return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);
         }
@@ -358,6 +365,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // One entry of the class and no other class with its identity; and one registered identity each frame, the whole graph in seconds.
+        // A blueprint another mod left without its identity is not sound either.
         private bool Sound(BlueprintCharacterClass[] classes)
         {
             var own = 0;
@@ -366,7 +374,7 @@ namespace KingmakerMountedCombat.Integration
                 else if (!ReferenceEquals(item, null) && item.AssetGuid == Graph.Class.AssetGuid) return false;
             nextIdentity = (nextIdentity + 1) % Graph.Registered.Count;
             var blueprint = Graph.Registered[nextIdentity];
-            return own == 1 && libraryById.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint);
+            return own == 1 && blueprint != null && blueprint.AssetGuid != null && libraryById.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint);
         }
 
         public void Dispose()

@@ -4,7 +4,8 @@
 
 You can now choose the Cavalier for a new character, a mercenary, or when you gain a level. It follows the printed Pathfinder rules as closely as Kingmaker allows.
 
-- **A mount from 1st level:** a Horse, or a Riding Dog in the Order of the Paw. It advances with your Cavalier level. If you already have an animal companion, you keep it, and your Cavalier levels advance it.
+- **A mount from 1st level:** a Horse, or a Riding Dog in the Order of the Paw. It advances with your Cavalier level.
+- **If you already have an animal companion**, you keep it and your Cavalier levels advance it, if it is one that can advance with this class (such as a druid's or ranger's). With any other companion you cannot take the first Cavalier level. The Order of the Paw accepts no companion except this mod's Riding Dog. You can ride a companion you keep only if Mounted Combat supports it: a Horse, Riding Dog, Mammoth, Bear or Boar that is larger than you.
 - **Challenge (1st level):** a swift action against one foe. You add your Cavalier level to melee damage against it and take -2 to Armor Class against everyone else.
 - **Tactician (1st level):** share a teamwork feat with your allies.
 - **Stronger mounted charges** at 3rd, 11th and 20th level, and a **Banner** that helps your allies from 5th level.
@@ -34,10 +35,10 @@ The texts in the game give the exact numbers.
 ## Mounted Charge, for every rider
 
 - In real time it starts as soon as the rider can act.
-- Rider and mount strike together. Each pays its own action. **The mount charges too:** it gets the charge's +2 to hit and takes its -2 to Armor Class.
-- Orders you give during the charge wait until it is done. Stop and Hold no longer end a charge that has started.
+- Rider and mount strike together if the mount can reach the target too. With a reach weapon the rider may strike alone. Each pays its own action. **The mount charges too:** it gets the charge's +2 to hit and takes its -2 to Armor Class.
+- The last order you give during the charge waits until it is done. Stop and Hold no longer end a charge that has started.
 - While you aim, you see the range circle and the charge line. The ability has the ordinary Charge icon.
-- A pair cannot charge while the rider or the mount is fatigued, exhausted or entangled, or on difficult ground. The ordinary Charge has the same limits.
+- A pair cannot charge while the rider or the mount is fatigued, exhausted or entangled, or on difficult ground. The ordinary Charge has the same limits. The Order of the Flame's Blaze of Glory (15th level) lifts the one for difficult ground.
 
 ## Repairs
 
@@ -47,6 +48,7 @@ The texts in the game give the exact numbers.
 ## Known issues
 
 - **Riding in turn-based combat can be refused** with "The mount has no movement available in this paired activation." 0.2.30 has this fault too, and earlier versions probably as well. We saw it with Mounted Combat alone and with Tabletop Expansion, but not with Bag of Tricks installed. Attacks and real-time play are not affected. A repair is being tested for a later version.
+- **Another mod can stand in the way of the class.** If it changes the same parts of the game, the Cavalier is not offered, or some of its abilities stop working, while the rest of Mounted Combat continues. The mod's log names the reason. If you have a Cavalier, go back to the set of mods that worked before you play on or save.
 - If the level-up window opens blank and Dice Roller 0.1.6 is installed, turn Dice Roller off.
 - Using Challenge outside combat while a save is being written cancels that save. Save again.
 - With a gamepad, holding the stick during a mounted charge may still end the charge.
@@ -68,7 +70,7 @@ The texts in the game give the exact numbers.
 2. With Unity Mod Manager 0.31.1 or later installed, extract the `KingmakerMountedCombat` folder from `KingmakerMountedCombat-0.3.0-release-diagnostic.zip` into the game's `Mods` folder, replacing the previous copy.
 3. Start the game and confirm that Unity Mod Manager shows version 0.3.0.
 
-**A campaign with a Cavalier needs this mod from then on.** It cannot go back to 0.2.30 or earlier, and the mod cannot be removed from it. To roll back, close the game, restore 0.2.30 and load a save from before the first Cavalier level. The mounted save format remains at schema 4. See [current support](CURRENT-SUPPORT.md) and [known issues](CURRENT-KNOWN-ISSUES.md).
+**A campaign with a Cavalier needs this mod from then on.** So does one where a character has chosen Cavalier as the favored class, even without a Cavalier level. Such a campaign cannot go back to 0.2.30 or earlier, and the mod cannot be removed from it. To roll back, close the game, restore 0.2.30 and load the save you kept from before the upgrade. The mounted save format remains at schema 4. See [current support](CURRENT-SUPPORT.md) and [known issues](CURRENT-KNOWN-ISSUES.md).
 
 ## License
 

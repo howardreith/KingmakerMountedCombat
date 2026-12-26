@@ -112,7 +112,7 @@ Back up your save first. Bite and hoof attacks stay. New Horses never get the fa
 **Some campaigns depend on the mod.** The mod treats a save as dependent, and will not prepare it for removal, if
 any character has:
 
-- a level of Cavalier, or an effect or ability that comes from one;
+- a level of Cavalier, Cavalier as the favored class, or an effect or ability that comes from a Cavalier;
 - a Horse or Riding Dog from this mod;
 - the Mounted Combat feat;
 - the Mounted Archery feat;

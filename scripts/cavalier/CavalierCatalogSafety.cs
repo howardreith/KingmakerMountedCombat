@@ -535,7 +535,23 @@ public static partial class CavalierChassisProbe
         string lion = OrderOf(graph, "Lion").AssetGuid; var held = n.ById[lion]; n.ById[lion] = New<BlueprintFeature>("SomebodyElses"); int frames = 0, from = logged.Count; SetMember(service, "nextOfferUtc", default(DateTime));
         while (root.CharacterClasses.Contains(c) && frames < 1000) { InvokeOn(service, "Offer"); frames++; }
         Check(frames <= CatalogGraph(graph).Count() && is_(root.CharacterClasses, original) && Logged(from, lion) == 1, "C08A-2 an order's identity taken by another mod after the offer: the class leaves the list within " + frames + " frames, and the log names the identity");
-        n.ById[lion] = held; catalogOffered = service;
+        n.ById[lion] = held;
+        // The same blueprint without any identity, and a companion filter that cannot be read: only the offer ends, no exception leaves the service.
+        CatalogOffer(service); bool listedAgain = root.CharacterClasses.Contains(c); held.AssetGuid = null; frames = 0; string thrown = null; from = logged.Count;
+        try { while (root.CharacterClasses.Contains(c) && frames < 1000) { InvokeOn(service, "Offer"); frames++; } InvokeOn(service, "Offer"); } catch (Exception error) { thrown = (error.InnerException ?? error).GetType().Name; } finally { held.AssetGuid = lion; }
+        Check(listedAgain && thrown == null && frames <= CatalogGraph(graph).Count() && is_(root.CharacterClasses, original) && !(bool)Get(service, "PrivatelyPublished"), "R1-0300 an order that lost its identity after the offer: the class leaves the list within " + frames + " frames and nothing is thrown: " + thrown);
+        CatalogOffer(service); listedAgain = root.CharacterClasses.Contains(c); object companions = Get(service, "companions"); FieldInfo lookup = companions.GetType().GetField("LiveEmptyCompanionListsLookup", F);
+        object lookedUp = lookup.GetValue(companions), desired = Get(companions, "selectionDesired"), features = Get(companions, "cavalierCompanionFeatures"); from = logged.Count; thrown = null; bool ended2 = false, quiet = false;
+        try
+        {
+            SetMember(companions, "selectionDesired", true); SetMember(companions, "cavalierCompanionFeatures", new[] { (BlueprintFeature)Get(graph, "BondHorse") }); lookup.SetValue(companions, (Func<PrerequisiteFeaturesFromList[]>)(() => { throw new NullReferenceException("malformed"); }));
+            InvokeOn(service, "Update"); ended2 = is_(root.CharacterClasses, original); CatalogOffer(service); InvokeOn(service, "Update"); quiet = is_(root.CharacterClasses, original) && Logged(from, "offer withdrawn") == 1 && Logged(from, "not offered") == 1;
+        }
+        catch (Exception error) { thrown = (error.InnerException ?? error).GetType().Name; }
+        finally { lookup.SetValue(companions, lookedUp); SetMember(companions, "selectionDesired", desired); SetMember(companions, "cavalierCompanionFeatures", features); }
+        CatalogOffer(service); bool returned = root.CharacterClasses.Contains(c);
+        Check(listedAgain && thrown == null && ended2 && quiet && returned, "R1-0300 a companion filter that cannot be read: the class is withdrawn and not offered, one log line each, nothing is thrown, and it returns with a readable filter: " + thrown + " " + ended2 + " " + quiet + " " + returned);
+        catalogOffered = service;
     }
     static object catalogOffered;
 

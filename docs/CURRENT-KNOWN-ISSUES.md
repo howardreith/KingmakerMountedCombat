@@ -855,7 +855,7 @@ These stay visible as evidence gaps. They create no sprint task and no acceptanc
   repairs (0.2.3–0.2.11), as recorded in `CURRENT.md`.
 
 [Real-time mounted archery](CURRENT-SUPPORT.md#shooting-from-the-saddle-and-mounted-archery) was outside the epic.
-Release 0.2.23 extends the penalty to real-time combat. In-game verification is pending.
+Release 0.2.23 extends the penalty to real-time combat. The -4 was seen in the game on 25 December 2026; the entry under 0.3.0 above names what was not.
 
 Other exclusions from the epic include the Cavalier class, barding, enemy mounted AI, borrowed, summoned, flying or
 exotic mounts, full celestial template, Run action, Mythic feat and general removal of KMC content from dependent saves.

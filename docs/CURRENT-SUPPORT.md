@@ -75,7 +75,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **Evidence for 0.2.30:** the owner accepted the look of riders and saddles in alpha 2. Test plans ran the same mod code on a second PC with Mounted Combat
   alone. With saddles, turn-based fights, area changes, Call of the Wild and lower texture quality were not run.
 - **Cavalier (since [0.3.0](RELEASE-NOTES-0.3.0.md)):** the class with its six orders and the Gendarme archetype. Its mount is the KMC Horse, the Riding Dog in
-  the Order of the Paw (halflings only), or the companion the character already has. The [differences from the printed
+  the Order of the Paw (halflings only), or the companion the character already has, if that one can advance with Cavalier levels; any other
+  companion bars the first level, and the Paw accepts only the KMC Riding Dog. A kept companion can be ridden only if it is a supported mount.
+  When another mod changes what the class needs, it is not offered or some abilities stop, and the log names the reason. The [differences from the printed
   rules](RELEASE-NOTES-0.3.0.md#new-class-the-cavalier) are intended. The owner played it in alpha 5; test plans ran in the game on several builds.
 - **Pairs:**
 
@@ -227,7 +229,8 @@ Final accepted behaviour ([0.2.8 notes](RELEASE-NOTES-0.2.8.md), [Sprint 4](KNOW
 
 [Turn-based combat](KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02) has used this rule since
 0.2.10. [Real-time combat](../src/KingmakerMountedCombat/Integration/MountedRangedMovementService.cs) uses it from
-0.2.23. The real-time rule still needs in-game verification.
+0.2.23. Both were seen in the game on 25 December 2026, on the repaired code with Proper Flanking 2: one shot each with the -4. Not seen in the game: the -2
+with Mounted Archery, a full attack with several shots, and other ranged weapons.
 
 - **Scope** covers the active rider of a mounted pair. Riders without either feat take the full penalty.
 - **Attacks:** ranged weapon attacks with a ranged, non-natural weapon the rider wields: bows, crossbows, slings,
@@ -290,7 +293,7 @@ present (`MountedRemovalPreparation`):
 - a KMC Horse or Riding Dog unit, or a character with the KMC Horse or Riding Dog companion or advancement feature;
 - the KMC Divine Bond choice (whether Weapon Bond or Divine Mount was taken through it), the Divine Mount bond, Divine
   Mount benefits on a mount, or a Celestial Smite mark on any unit;
-- a level of Cavalier, or any feature, ability or effect that comes from one (since 0.3.0);
+- a level of Cavalier, Cavalier as the favored class, or any feature, ability or effect that comes from a Cavalier (since 0.3.0);
 - the Mounted Combat feat;
 - the Mounted Archery feat;
 - the Mounted Shield feat (since 0.2.16).
@@ -336,7 +339,7 @@ Rollback means that pre-upgrade backup plus the matching older package and its d
 | A save written by 0.2.0 or later (schema 3), to a build before Chunk 7 (preview.211 or earlier) | Not supported. Such a reader classifies schema 3 as future data and restores no pair | [0.2.0 notes](RELEASE-NOTES-0.2.0.md), [Chunk 7 guide](CHUNK7-MIGRATION-ROLLBACK-REMOVAL.md) |
 | Between 0.2.0 and 0.2.12 otherwise | The `kmc-mounted-state` format is unchanged across these releases | Each release's notes |
 | A save holding a mounted Bear or Boar pair (0.2.30, or the Bear and Boar alphas), to 0.2.29 or earlier | The older version does not know the pair's profile and refuses the saved mounted state. Dismount before saving for an older version | [Bear and Boar](BEAR-BOAR-MOUNTS.md#saves) |
-| Any save with a Cavalier, to 0.2.30 or earlier | Unsafe and untested: the class needs 0.3.0 or later. Use a save from before the first Cavalier level | [0.3.0 notes](RELEASE-NOTES-0.3.0.md#install-and-rollback) |
+| Any save with a Cavalier, or with Cavalier chosen as the favored class, to 0.2.30 or earlier | Unsafe and untested: the class needs 0.3.0 or later. Use the save kept from before the upgrade | [0.3.0 notes](RELEASE-NOTES-0.3.0.md#install-and-rollback) |
 | 0.2.15 to 0.2.14 | The save format is unchanged; 0.2.14 reads 0.2.15 saves | [0.2.15 notes](RELEASE-NOTES-0.2.15.md) |
 
 A current reader that meets a newer `kmc-mounted-state` schema reports "Mounted metadata uses an unsupported schema;
