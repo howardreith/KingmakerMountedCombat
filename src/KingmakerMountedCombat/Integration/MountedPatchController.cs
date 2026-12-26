@@ -98,6 +98,11 @@ namespace KingmakerMountedCombat.Integration
                     throw new InvalidOperationException("Exact Kingmaker Assembly-CSharp MVID mismatch: " + observedMvid + ".");
                 }
 
+                // Before every caller. The method is so short that the runtime copies it into whatever it compiles that calls it, and a copy does not know
+                // this prefix. Patching a method forbids further copies, so Prepare (below), which gets compiled when it is patched, then really calls it.
+                // With another mod that also patches Prepare loaded first, the mount got no movement in any turn. Test-PatchOrder.ps1 keeps the order.
+                PatchExact(typeof(UnitCombatState), "OnNewRound", 0x0600939D, Type.EmptyTypes, nameof(PatchMethods.NativeRoundStatePrefix));
+
                 PatchExact(typeof(Kingmaker.Assets.UI.LevelUp.CharBSelectorLayer), "FillFeatureDataLight", 0x06009F79,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), typeof(bool) },
                     nameof(PatchMethods.FeatSelectorRefreshPrefix), nameof(PatchMethods.FeatSelectorRefreshPostfix));
@@ -528,7 +533,6 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(UnitDoNothing), "OnTick", 0x060026C9, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedConditionActionTranspiler));
                 PatchExact(typeof(UnitSelfHarm), "OnAction", 0x0600270C, Type.EmptyTypes, null, null, nameof(PatchMethods.PairedConditionActionTranspiler));
                 PatchExact(typeof(UnitProneController), "Tick", 0x0600918C, new[] { typeof(UnitEntityData) }, null, null, nameof(PatchMethods.PairedProneTranspiler));
-                PatchExact(typeof(UnitCombatState), "OnNewRound", 0x0600939D, Type.EmptyTypes, nameof(PatchMethods.NativeRoundStatePrefix));
                 PatchExact(typeof(TurnController), "TickMovement", 0x06000C37,
                     new[] { typeof(float).MakeByRefType(), typeof(bool) }, null, nameof(PatchMethods.NativeMovementTickPostfix));
                 PatchExact(typeof(TurnController), "HandleUnitCommandDidEnd", 0x06000C5E,
