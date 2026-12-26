@@ -228,7 +228,7 @@ One line each in the log. `|` separates possible values.
 ```text
 Mounted combat command accepted: … ; origin=player-click|pair-follow-through|charge-follow-through|carried-past-fallen-target|party-brain; orderId=N; frame=N; feedback=…
 Mounted charge accepted: riderId=…; targetId=…; queuedFirst=true; ignoreCooldown=true; origin=player-click; orderId=N; frame=N.
-Mounted charge summary: orderId=N; riderId=…; mountId=…; targetId=…; turnBased=…; restrictedTurn=…; riderStrike=hit|miss|delivered|not-delivered|none; mountStrike=issued(hit|miss|delivered|not-delivered)|skipped; reason=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; frame=N.
+Mounted charge summary: orderId=N; riderId=…; mountId=…; targetId=…; turnBased=…; restrictedTurn=…; riderStrike=hit|miss|delivered|not-delivered|none; mountStrike=issued(hit|miss|delivered|not-delivered)|skipped; together=True|False; reason=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; frame=N.
 Paired activation prepared: … ;native-preparations=2;riderRestricted=True(surprise round)|False(none);riderSurprising=…;riderActingSurprise=…;riderHasStandard=…;riderHasMove=…;riderHasFullRound=…;mountRestricted=…;mountSurprising=…;mountActingSurprise=…;mountHasStandard=…;mountHasMove=…;mountHasFullRound=….
 Mounted player action unavailable: action=MountedCharge; caster=…; shown=…; evaluator=…; inCombat=…; turnBased=…; surprise=…; riderTurn=…; riderStandard=…; riderMove=…; mountStandard=…; mountMove=…; mountMoved=…; mountIdle=….
 Mounted charge slot decision: caster=…; ability=stock|mounted; native=…; standardUsable=…; usable=…; surprising=…; actingSurprise=…; frame=N.
@@ -363,8 +363,9 @@ Use a disposable save. After each step look for the quoted line in the log.
 2. **Charge that kills.** Charge a nearly dead enemy, once with another enemy next to the mount and once without. Either blow may land
    first. *Pass, the rider's blow kills first (`together=False`):* `origin=carried-past-fallen-target` with another enemy there;
    without one, `mountStrike=skipped; together=False; reason=the target fell and the mount reaches no other enemy`.
-   *Pass, the mount's blow kills first:* `mountStrike=issued(…); together=True`, and the rider's strike ends without a target. The
-   turn can be ended normally each time.
+   *Pass, the mount's blow kills first:* `mountStrike=issued(hit); together=True`, and the rider's strike ends without a target.
+   *Pass, the mount strikes first without killing, and the rider's blow then kills:* `mountStrike=issued(hit)` or `issued(miss)`,
+   `together=True`, and no carried attack, because the mount has had its one. The turn can be ended normally each time.
 3. **Charge, real time.** Repeat step 1 in real time. *Pass:* the same single mount attack, perhaps after a short wait.
    Then, with the fight already under way, charge into a group, so that an enemy next to the rider moves, shoots or casts while the strike lands. A reach weapon makes
    this more likely. *Pass:* the rider makes its attack of opportunity once and the summary reads `mountStrike=issued(…)`. If the
