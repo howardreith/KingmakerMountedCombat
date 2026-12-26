@@ -76,8 +76,8 @@ refusal once the mount's movement is spent, which may neither move nor cost anyt
 while nobody rode it, which such a step does not record. That question is gone.
 
 Run 51951107688 (OLD LAPTOP, `93237220`) repeated it: **game PASS, reader FAIL**, again by my reader. The same numbers, but the rider had got off 1.77 m from the point he was sent to on foot, and
-the reader wanted 2 m of him. He reached the point. The reader now asks for that instead of a length. With it both stored runs pass the whole evidence check; the runner itself
-has not yet reported a pass.
+the reader wanted 2 m of him. He reached the point. The reader now asks for that instead of a length. With it both stored runs pass the whole evidence check,
+and run 51954221659 (OLD LAPTOP, `4ba360ba`) is a **PASS** of game and runner.
 
 In these runs each of the two rolled the higher initiative at least once, but every paired turn belonged to the rider. Not run: turning the mod off and on
 again in one session.
