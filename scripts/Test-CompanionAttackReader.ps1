@@ -9,12 +9,12 @@ function New-Run([string]$Id, [string[]]$Bears, $Swings, $Trips, [bool]$Full = $
     $events = New-Object System.Collections.ArrayList; $n = 0
     [void]$events.Add([pscustomobject]@{ k = 'command'; id = 1; step = 'hit-own'; unit = 'riderMount'; phase = 'act' })   # a command names no attacker
     foreach ($s in $Swings) {
-        $n++; [void]$events.Add([pscustomobject]@{ k = 'attack'; id = 100 + $n; step = 'hit-own'; by = 'riderMount'; to = 't-own'; weapon = $s[0]; category = $(if ($s[0] -clike '*Bite*') { 'Bite' } else { 'Claw' }); count = @($Swings).Count; full = $Full; roll = 200 + $n; opportunity = $false })
+        $n++; [void]$events.Add([pscustomobject]@{ k = 'attack'; id = 100 + $n; step = 'hit-own'; by = 'riderMount'; to = 't-own'; weapon = $s[0]; category = $(if ($s[0] -clike '*Bite*') { 'Bite' } else { 'Claw' }); count = $(if ($Full) { @($Swings).Count } else { 1 }); full = $Full; roll = 200 + $n; opportunity = $false; charge = $false; order = 1; turn = @(2, 'riderMount', 40.5) })
         [void]$events.Add([pscustomobject]@{ k = 'roll'; id = 200 + $n; step = 'hit-own'; hit = [bool]$s[1]; attack = 100 + $n })
     }
     foreach ($t in $Trips) { [void]$events.Add([pscustomobject]@{ k = 'maneuver'; id = 300 + $events.Count; step = 'hit-own'; by = 'riderMount'; to = $t[1]; type = 'Trip'; parent = 100 + $t[0] }) }
     return [pscustomobject]@{ id = $Id; plan = [pscustomobject]@{ name = 'bearboar-made-up-turns' }; events = @($events)
-        steps = @([pscustomobject]@{ id = 'hit-own'; do = 'attack'; result = [pscustomobject]@{ acted = $true; weapons = $Bears } }) }
+        steps = @([pscustomobject]@{ id = 'hit-own'; do = 'attack'; result = [pscustomobject]@{ acted = $true; weapons = $Bears; command = 1 } }) }
 }
 . (Join-Path $PSScriptRoot 'runtime/Assert-BarebackArms.ps1') (New-Run 'cav08-plan-x-01' @($bite) @() @()) 'Dog' 'x' 'medium-humanoid-dog-v1'
 $passed = 0
@@ -45,4 +45,21 @@ $foreign = New-Run $base @($bite, $claw, $claw) @(@($claw, $false), @($bite, $tr
 Test-Run 'a landed bite that points at a missed claw''s roll' $foreign 'Leopard' 'no single attack roll of its own'
 $silent = New-Run $base @($bite) @(,@($bite, $false)) @(); $silent.steps[0].result.weapons = $null
 Test-Run 'an order that does not say what the animal bears' $silent 'Dog' 'does not say which natural weapons'
+# A reaction in the same seconds is neither counted against the order nor for it.
+function Add-Reaction($Made, [string]$By) { $Made.events = @($Made.events) + @([pscustomobject]@{ k = 'attack'; id = 190; step = 'hit-own'; by = $By; to = 't-own'; weapon = $(if ($By -ceq 'rider') { 'Longsword:ee' } else { $bite }); category = $(if ($By -ceq 'rider') { 'Longsword' } else { 'Bite' }); count = 1; full = $false; roll = 290; opportunity = $true; charge = $false; order = 9; turn = @(2, 't-own', 41.0) }, [pscustomobject]@{ k = 'roll'; id = 290; step = 'hit-own'; hit = $false; attack = 190 }); return $Made }
+Test-Run 'a full bite and a reaction beside it' (Add-Reaction (New-Run $base @($bite) @(,@($bite, $false)) @()) 'riderMount') 'Dog'
+Test-Run 'the rider''s own reaction' (Add-Reaction (New-Run $base @($bite) @(,@($bite, $false)) @()) 'rider') 'Dog'
+Test-Run 'a reaction instead of the ordered bite' (Add-Reaction (New-Run $base @($bite) @() @()) 'riderMount') 'Dog' 'made 0 attack(s) on its target' -One
+$other = New-Run $base @($bite) @(,@($bite, $false)) @() $false; @($other.events | Where-Object { $_.k -ceq 'attack' })[0].order = 7
+Test-Run 'a bite of another order' $other 'Dog' 'outside its order' -One
+$rush = New-Run $base @($bite) @(,@($bite, $false)) @() $false; @($rush.events | Where-Object { $_.k -ceq 'attack' })[0].charge = $true
+Test-Run 'a charge where a plain attack was ordered' $rush 'Dog' 'charged' -One
+$cut = New-Run $base @($bite) @(,@($bite, $false)) @() $false; @($cut.events | Where-Object { $_.k -ceq 'attack' })[0].count = 5
+Test-Run 'one swing of five where one was ordered' $cut 'Dog' 'Ordered to attack once' -One
+function Test-Turn([string]$What, [string]$Owner, [string]$Refusal) {
+    $made = New-Run $base @($bite) @(,@($bite, $false)) @() $false; @($made.events | Where-Object { $_.k -ceq 'attack' })[0].turn = @(2, $Owner, 40.5)
+    $said = $null; try { [void](Get-BarebackTurn $made @('hit-own') 'riderMount' @('riderMount')) } catch { $said = $_.Exception.Message }
+    if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $said" }; $script:passed++; Write-Output "PASS $What"
+}
+Test-Turn 'the animal''s own turn' 'riderMount' ''; Test-Turn 'the enemy''s turn' 't-own' 'not in one turn of riderMount'
 Write-Output "Companion attack reader: $passed passed"

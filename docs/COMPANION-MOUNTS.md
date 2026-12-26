@@ -84,7 +84,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `save` | mounted save, loaded in a fresh game, carried to another area | all seven; the Dog also with a timed growth |
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
 | `ranged` | bow and spell from the saddle | Wolf |
-| `strikes` | base game, real time, on foot: every weapon beside the enemy, one attack after walking, one in its own charge (no stock companion has Pounce) | Smilodon |
+| `strikes` | base game, real time, on foot: every weapon beside the enemy, the same after walking up (an ordinary walk restricts nothing in real time), one attack in its own charge (no stock companion has Pounce) | Smilodon |
 | `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
 | `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
 | `taken-druid-smilodon`, `taken-ranger-smilodon` | the way a player goes: a real Druid 6 and a real Ranger 9 take the Smilodon from their own class's list, are refused, take one more ordinary level, and the grown animal is mounted. The plan gives neither the animal nor its growth; the whole list on offer is recorded | Smilodon |

@@ -191,7 +191,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                     rows.Add(row);
                     planTrace.Step = (string)step["id"];
-                    var observed = new[] { "actor", "target", "unit" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
+                    var observed = new[] { "actor", "target", "unit" }.Select(key => step[key])
+                        // A seat observation names its riders as a list: where they and their mounts stand belongs to it as well.
+                        .Concat((string)step["do"] == "observe" && (bool?)step["seat"] == true ? step["units"] ?? new JArray() : new JArray()).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
                         .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
                     row["before"] = PlanStates(observed);
                     var result = new JObject();

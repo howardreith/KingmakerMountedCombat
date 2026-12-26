@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "name": "bearboar-smilodon-strikes",
-  "purpose": "The stock Smilodon reaches its enemy in three ways on foot in real time, each order asking for a full attack where one can be asked for: beside it (every natural weapon once), after walking up (one attack), and by its own charge (one attack: it has no Pounce).",
+  "purpose": "The stock Smilodon reaches its enemy in three ways on foot in real time, each order asking for a full attack where one can be asked for: beside it (every natural weapon once), after walking up (the same: an ordinary walk restricts nothing in real time), and by its own charge (one attack: it has no Pounce).",
   "cases": [
     "every natural weapon once beside the enemy",
-    "one attack after walking up",
+    "every natural weapon once after walking up",
     "one attack in its own charge"
   ],
   "actors": {
