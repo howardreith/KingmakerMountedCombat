@@ -214,9 +214,17 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $level[[string]$step.actor] = [int]$step.to; Choices (Get-KmcPlanField $step 'choices') "$where choices"
             }
             'retrain' {
-                if ([string]$step.class -cnotin @('Fighter','Cavalier')) { Fail "$where class." }
+                if ([string]$step.class -cnotin @('Fighter','Cavalier','Druid','Ranger')) { Fail "$where class." }
                 if ([string]$step.class -ceq 'Cavalier') { Build $step $where (Get-KmcPlanField $Plan.actors.([string]$step.actor) 'race'); if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
-                else { [void]$known.Remove([string]$step.actor + 'Mount') }
+                elseif ([string]$step.class -ceq 'Fighter') { [void]$known.Remove([string]$step.actor + 'Mount') }
+                else {
+                    # A Druid (level 1) or Ranger (level 4) takes one companion by the class's own bond and list, and nothing else decides about it.
+                    $choices = Get-KmcPlanField $step 'choices'; Choices $choices "$where choices"
+                    foreach ($key in 'archetype','order','mount','race') { if ($null -ne (Get-KmcPlanField $step $key)) { Fail "$where has no use for $key." } }
+                    $bond, $list, $at = $(if ([string]$step.class -ceq 'Druid') { '3830f3630a33eba49b60f511b4c8f2a8','571f8434d98560c43935e132df65fe76','1' } else { 'b705c5184a96a84428eeb35ae2517a14','ee63330662126374e8785cc901941ac7','4' })
+                    $taken = Get-KmcPlanField $choices $at
+                    if ([string](Get-KmcPlanField $taken $bond) -cne $list -or $null -eq (Get-KmcPlanField $taken $list) -or [int]$at -gt $level[[string]$step.actor]) { Fail "$where takes no companion at level $at." }
+                }
             }
             'observe' { if ($null -ne (Get-KmcPlanField $step 'seat') -and [string]$step.seat -cnotmatch '^[a-z0-9]+(-[a-z0-9]+){0,5}$') { Fail "$where names its seat renders wrongly." }; if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." }; if (($null -eq (Get-KmcPlanField $step 'actor')) -ne ($null -eq (Get-KmcPlanField $step 'ability'))) { Fail "$where asks an ability without its actor." } }
         }

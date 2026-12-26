@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "name": "taken-druid-smilodon",
+  "purpose": "A human Druid takes the stock Smilodon by the class's own choice at level 1, through the game's own level-up: at Druid 6 it is Medium and its owner is refused, one more ordinary level makes it Large, and the same pair mounts, rides and fights. The plan gives neither the companion nor its growth.",
+  "cases": [
+    "the Druid's own list offers every stock companion and the Smilodon is taken",
+    "the owner is refused before the level that makes it grow",
+    "the next ordinary level makes the same companion larger",
+    "mounted, ridden and fought from",
+    "on foot and released"
+  ],
+  "actors": {
+    "rider": {
+      "level": 6,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "take", "do": "retrain", "actor": "rider", "class": "Druid", "choices": {"1": {"3830f3630a33eba49b60f511b4c8f2a8": "571f8434d98560c43935e132df65fe76", "571f8434d98560c43935e132df65fe76": "126712ef923ab204983d6f107629c895"}}},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "young", "do": "observe", "units": ["rider"], "seat": "smilodon-druid-young"},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 7},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "larger", "do": "observe", "units": ["rider"], "seat": "smilodon-druid-larger"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "smilodon-druid-rest"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "rode", "do": "observe", "units": ["rider"], "seat": "smilodon-druid-rode-quick"},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-taken", "actor": "rider", "lane": 7},
+    {"id": "hit", "do": "attack", "actor": "rider", "target": "t-taken"},
+    {"id": "fought", "do": "observe", "units": ["rider"], "seat": "smilodon-druid-fought-quick"},
+    {"id": "clear", "do": "remove", "unit": "t-taken"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider"], "seat": "smilodon-druid-end-quick"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}
+  ]
+}

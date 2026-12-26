@@ -1110,13 +1110,49 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!PlanPeace(game)) throw new InvalidOperationException("No level-up in combat");
             var build = planBuilds[PlanName(actor)];
             var before = build.Levels.Count;
-            yield return PlanLevel(game, graph, actor, build, step, (int)step["to"], result);
+            var own = build.ClassFor(1);
+            if (ReferenceEquals(own, graph.Class)) yield return PlanLevel(game, graph, actor, build, step, (int)step["to"], result);
+            else yield return PlanOwnerLevel(game, actor, own, build, step, (int)step["to"], result);
             result["levels"] = new JArray(build.Levels.Skip(before));
             result["sheet"] = PlanSheet(actor, graph);
         }
 
+        // The game's own classes that take a stock animal companion by an ordinary choice of a level.
+        private static Kingmaker.Blueprints.Classes.BlueprintCharacterClass PlanOwnerClass(string name) =>
+            name == "Druid" ? PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>("610d836f3a3a9ed42a4349b62f002e96") : name == "Ranger" ? PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>("cda0615668a6df14eb36ba19ee881af6") : null;
+
+        // Further levels of such an owner by the native builder. Its companion's level, rank and growth are the game's own work (AddPet), only recorded.
+        private IEnumerator PlanOwnerLevel(Game game, UnitEntityData actor, Kingmaker.Blueprints.Classes.BlueprintCharacterClass own, Sprint8Build build, JObject step, int to, JObject into)
+        {
+            var progression = actor.Descriptor.Progression; var rows = new JArray(); into["companionLevels"] = rows;
+            while (progression.CharacterLevel < to)
+            {
+                var pet = actor.Descriptor.Pet;
+                fixtureAdmission.AssertTacticianHire(actor, pet);
+                var next = progression.CharacterLevel + 1; var due = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
+                if (next > fixtureAdmission.TacticianCeiling(actor) || game.Player.ExperienceRatePercent != 100 || progression.Experience > due) throw new InvalidOperationException("The owner is not due for level " + next);
+                if (due > progression.Experience) progression.GainExperience(due - progression.Experience, false);
+                PlanChoices(build, step, next);
+                build.CommitOwnLevel(actor.Descriptor);
+                yield return PlanFrames(4);
+                if (progression.CharacterLevel != next || progression.GetClassLevel(own) != next || !ReferenceEquals(actor.Descriptor.Pet, pet)) throw new InvalidOperationException("The owner's level or companion changed otherwise");
+                rows.Add(PlanCompanionRow(actor));
+            }
+        }
+
+        // The companion as its owner's chosen feature has it: the feature, the rank the owner's class gave, and what the game made of both.
+        private static JObject PlanCompanionRow(UnitEntityData owner)
+        {
+            var fact = owner.Descriptor.Progression.Features.Enumerable.Single(value => value.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null);
+            var source = fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>(); var pet = owner.Descriptor.Pet;
+            return new JObject { ["ownerLevel"] = owner.Descriptor.Progression.CharacterLevel, ["feature"] = fact.Blueprint.AssetGuid, ["rank"] = owner.Descriptor.GetFact(source.LevelRank)?.GetRank() ?? 0,
+                ["upgradeAt"] = source.UpgradeLevel, ["id"] = pet.UniqueId, ["blueprint"] = pet.Blueprint.AssetGuid, ["level"] = pet.Descriptor.Progression.CharacterLevel,
+                ["size"] = pet.Descriptor.State.Size.ToString(), ["upgraded"] = source.UpgradeFeature != null && pet.Descriptor.Progression.Features.HasFact(source.UpgradeFeature) };
+        }
+
         // The direct native respec (Player.RespecCompanion and the native builder's own commits; never its day advance and party rest), into
-        // Fighter or into a Cavalier of either path. The rider's old companion leaves natively; a new bond brings its own.
+        // Fighter, into a Cavalier of either path, or into a Druid or Ranger whose declared choices take a stock companion. The rider's old
+        // companion leaves natively; a new bond or choice brings its own.
         private IEnumerator PlanRetrain(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
         {
             var key = PlanName(actor);
@@ -1126,7 +1162,8 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureAdmission.AssertTacticianHire(actor, old);
             PlanLease(fixturePair.Where(unit => unit != actor && unit != old).ToArray());
             var cavalier = (string)step["class"] == "Cavalier";
-            var build = cavalier ? PlanBuild(graph, step, actor.CharacterName) : new Sprint8Build(logger) { ClassFor = _ => graph.Fighter, Name = actor.CharacterName, AvoidOption = CreateFaultingForeignOption };
+            var own = PlanOwnerClass((string)step["class"]);
+            var build = cavalier ? PlanBuild(graph, step, actor.CharacterName) : new Sprint8Build(logger) { ClassFor = _ => own ?? graph.Fighter, Name = actor.CharacterName, Offers = own != null, AvoidOption = CreateFaultingForeignOption };
             build.Race = actor.Descriptor.Progression.Race;
             result["levels"] = build.Levels;
             result["before"] = PlanSheet(actor, graph);
@@ -1135,7 +1172,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanPublished(game, graph, publication, PlanRebuild(game, step, actor, build, level));
             planUnits.Remove(key + "Mount");
             planBuilds[key] = build;
-            yield return PlanWait(() => cavalier ? actor.Descriptor.Pet != null && actor.Descriptor.Pet.IsInState : actor.Descriptor.Pet == null, 20, "the companion after retraining");
+            yield return PlanWait(() => cavalier || own != null ? actor.Descriptor.Pet != null && actor.Descriptor.Pet.IsInState : actor.Descriptor.Pet == null, 20, "the companion after retraining");
             var pet = actor.Descriptor.Pet;
             if (cavalier)
             {
@@ -1144,10 +1181,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanBind(key + "Mount", pet);
                 yield return PlanLevel(game, graph, actor, build, step, level, result);
             }
+            else if (own != null)
+            {
+                fixtureAdmission.AdmitPlanOwner(actor, own, Math.Max(level, PlanCeiling(key)));
+                yield return PlanAdopt(actor, result);
+                result["companionLevels"] = new JArray(PlanCompanionRow(actor));
+            }
             result["sheet"] = PlanSheet(actor, graph);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");
-            PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).ToArray());
+            PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
 
         private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level)
