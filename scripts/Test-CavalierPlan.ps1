@@ -19,7 +19,7 @@ $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'runtime/CavalierCombatFixture.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierDisplay.ps1')
 . (Join-Path $PSScriptRoot 'cavalier/New-CavalierPlanSample.ps1')
-. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierOrderGround.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierOwnWorld.cs, CavalierPlanProbe.cs
+. (Join-Path $PSScriptRoot 'cavalier/Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierSwordProbe.cs, CavalierCockatriceProbe.cs, CavalierChargeProbe.cs, CavalierPlanWorld.cs, CavalierOrderWorld.cs, CavalierOrderWorldSix.cs, CavalierOrderGround.cs, CavalierArcheryWorld.cs, CavalierFlameWorld.cs, CavalierBreadthWorld.cs, CavalierOwnWorld.cs, CavalierPlanProbe.cs
 $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 if ($UpdateManifest) {
     $path = Join-Path $plans 'manifest.json'; $old = ConvertFrom-Json -InputObject (Read-KmcPlanText $path)
@@ -232,7 +232,7 @@ $mighty = New-KmcPlanSample $kmc 'cav04-plan-mighty-l11-01'; $supreme = New-KmcP
 function Read-Sample([string]$Json, [scriptblock]$Edit) {
     $o = ConvertFrom-Json -InputObject $Json; $p = $o.game.cavalierIsolatedCold.combatFixture.plan
     if ($Edit) { $null = & $Edit $p $o.game.cavalierIsolatedCold.combatFixture $o }
-    return Reason { Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold; Assert-KmcPlanFinalControls $o.game $o.request }
+    return Reason { Assert-KmcCavalierPlanEvidence $o.request $o.game.cavalierIsolatedCold -Game $o.game; Assert-KmcPlanFinalControls $o.game $o.request }
 }
 function Accept([string]$Json, [string]$Name) { $why = Read-Sample $Json $null; $reports = @((ConvertFrom-Json -InputObject $Json).reports); Check ($null -eq $why -and $reports.Count -eq 0) ("OFFLINE ${Name}: the product, the trace and the reader agree on a correct run" + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(700, $why.Length)) } elseif ($reports.Count) { ' -- ' + $reports[0] })) }
 function Refused([string]$Got, [string]$Why, [string]$Name) { Check ($Got -and $Got -clike "*$Why*") ("OFFLINE refused ($Why): $Name" + $(if (-not $Got) { ' -- ACCEPTED' } elseif ($Got -cnotlike "*$Why*") { ' -- ' + $Got.Substring(0, [Math]::Min(400, $Got.Length)) })) }

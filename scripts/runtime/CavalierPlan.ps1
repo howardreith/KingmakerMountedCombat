@@ -1162,7 +1162,8 @@ function Assert-KmcPlanPreference($Record, [bool]$Expected) {
         $Record.turnBased -isnot [bool] -or $Record.turnBased -ne $Expected) { throw 'The turn-based preference was not returned exactly.' }
 }
 
-function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot) {
+# With the whole game result its process counters are one more general check, made before the plan's own cases.
+function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot, $Game = $null) {
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
     function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
     $f = $Cold.combatFixture; $src = $Request.cavalierCold; $p = Get-KmcPlanField $f 'plan'
@@ -1416,6 +1417,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         foreach ($field in $fields) { if ($c.$field -isnot [bool] -or -not $c.$field) { throw "Cleanup did not record $field." } }
         if (@($c.errors).Count -ne 0) { throw 'Cleanup faulted.' }
     }
+
+    if ($null -ne $Game) { Step 'native controls' { Assert-KmcPlanFinalControls $Game $Request } }
 
     # The plan's own assertions: every declared case exactly once, and nothing undeclared.
     $cases = New-Object 'System.Collections.Generic.List[string]'

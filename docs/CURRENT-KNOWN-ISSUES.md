@@ -113,6 +113,11 @@ Current material comes first; the detail and the reconciliation history follow i
   checks (teleports, dialogs, cutscenes, commands and other non-ordinary actions) keep 0.2.21's behaviour, so the pair is
   not carried to them; turn-based skill checks were not exercised. The 0.2.16, 0.2.18, 0.2.19 and 0.2.21 observations and
   X05 are unchanged.
+- **After release 0.2.29 (2026-12-25), repaired on `codex/kmc-r8-archery-fix`, not released:** up to 0.2.29 an ordinary
+  attack roll does not get the penalty for shooting after the mount's second move while Proper Flanking 2 is active. The log line says it does.
+  That mod works out the attack bonus once before the roll itself and stores it; the entry goes into that first result, which the game
+  then replaces. Shown in the game on 0.2.29's own code: `cav08-plan-mounted-archery-01` (DATA, 25 December 2026), both in real time and
+  turn-based. Now every calculation of the roll has the entry, and the log line comes once for each roll and judgement. The repair has not run in the game yet.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)

@@ -455,11 +455,10 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(-2, Contribution(Rider(mount.Normal, true)), "Dead Shot with the feat.");
             // The probe's own calculation runs inside RuleAttackRoll.OnTrigger; the delivery's one confirmation runs in an
             // OnTrigger prefix of the auto-hit delivery roll, before its body (no AC rule yet). Both are committed.
-            TestRunner.True(MountedRangedMovementPolicy.CommittedRollCalculation(true, true, false),
-                "The roll's own calculation, or a confirmation made for the still-unresolved roll, is committed.");
-            TestRunner.True(!MountedRangedMovementPolicy.CommittedRollCalculation(false, false, false), "A character-sheet or tooltip preview has no enclosing roll.");
-            TestRunner.True(!MountedRangedMovementPolicy.CommittedRollCalculation(true, false, false), "A parry or another actor's calculation is not this roll's.");
-            TestRunner.True(!MountedRangedMovementPolicy.CommittedRollCalculation(true, true, true), "Nothing after the roll stored its result.");
+            TestRunner.True(MountedRangedMovementPolicy.CommittedRollCalculation(true, true),
+                "The roll's own calculation, or one that a mod makes for the roll, is committed, whether or not the roll already holds an earlier one.");
+            TestRunner.True(!MountedRangedMovementPolicy.CommittedRollCalculation(false, false), "A character-sheet or tooltip preview has no enclosing roll.");
+            TestRunner.True(!MountedRangedMovementPolicy.CommittedRollCalculation(true, false), "A parry or another actor's calculation is not this roll's.");
         }
 
         private static void AllocationCurrency()

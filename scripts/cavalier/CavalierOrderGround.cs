@@ -145,7 +145,7 @@ public static partial class CavalierChassisProbe
         // with the product's tolerance of 0.05 m (MountedPairSingleAttack): 2.26 m from the mammoth in cockatrice-l8-01, where that sum is 2.21.
         bool Approach(string by, string at)
         {
-            UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)];
+            UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)]; if (Archery.Shoots(actor) && Archery.InRange(actor, target)) return true;
             return Walk(by, () => target.Position, () => Arrived(actor, mount ?? actor, target));
         }
         static bool Arrived(UnitEntityData actor, UnitEntityData mover, UnitEntityData target) { return mover == actor ? Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f : Ground.Apart(mover, target) <= Ground.Touch(actor, mover, target) + 0.05f; }
