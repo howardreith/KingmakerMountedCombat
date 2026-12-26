@@ -94,6 +94,10 @@ foreach ($case in @(
     @('The turns of round 5 were ownerMount,rider','a turn of ownerMount before his fifth',{ param($p) $all = [Collections.Generic.List[object]]@($p.events); $his = Starting $p 'rider-five' 'rider'
         foreach ($phase in 'start','end') { $e = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $his -Depth 9 -Compress); $e.unit = 'ownerMount'; $e.phase = $phase; $e.turn[1] = $(if ($phase -ceq 'start') { 'ownerMount' } else { $null }); $all.Insert($all.IndexOf($his), $e) }
         $p.events = $all.ToArray() }),
+    @('The turns of round 5 were rider,t-one,owner,ownerMount,main','a whole fifth round',{ param($p) $all = [Collections.Generic.List[object]]@($p.events); $his = Starting $p 'rider-five' 'rider'; $at = $all.IndexOf((Starting $p 'rider-five' 'riderMount')) + 1
+        foreach ($turn in 'end/rider','start/t-one','end/t-one','start/owner','end/owner','start/ownerMount','end/ownerMount','start/main','end/main') {
+            $e = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $his -Depth 9 -Compress); $e.phase, $e.unit = $turn.Split('/'); $e.turn[1] = $(if ($e.phase -ceq 'start') { $e.unit } else { $null }); $e.step = 'clear'; $all.Insert($at++, $e) }
+        $p.events = $all.ToArray() }),
     @('the fighters','a fight without ownerMount',{ param($p) $p.units.PSObject.Properties.Remove('ownerMount') }),
     @('initiative rolls of riderMount','a ridden horse that rolled no initiative',{ param($p) @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'riderMount' })[0].k = 'command' }),
     @('initiative rolls of main','a fighter who rolled another''s initiative too',{ param($p) $e = @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'owner' })[0]; $e.by = 'main' }),
