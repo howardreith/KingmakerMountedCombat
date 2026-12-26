@@ -36,7 +36,7 @@ function Invoke-SourceGit([string[]]$Arguments) {
 function New-SourceCommit([string]$Message) { [void](Invoke-SourceGit @('add','-A')); [void](Invoke-SourceGit @('commit','--quiet','-m',$Message)); return [string](Invoke-SourceGit @('rev-parse','HEAD')) }
 function New-Package([string]$Name, [string]$Commit, [byte[]]$Dll) {
     Add-Type -AssemblyName System.IO.Compression; Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $path = Join-Path $lab ('artifacts\' + $Name + '.zip'); [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path)); $files = [ordered]@{ 'KingmakerMountedCombat/Info.json' = $utf8.GetBytes('{"note":"' + $note + '"}'); $KmcVerdictDllEntry = $Dll }
+    $path = Join-Path $lab ('artifacts\' + $Name + '.zip'); [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path)); $files = [ordered]@{ 'KingmakerMountedCombat/Info.json' = $utf8.GetBytes('{"note":"' + $note + '"}'); $KmcVerdictDllEntry = $Dll; 'KingmakerMountedCombat/OPEN-GAME-LICENSE.txt' = $utf8.GetBytes('license') }
     if ($Name -ceq 'synthetic-observer') {
         $files = [ordered]@{ 'KmcRemovalObserver/Info.json' = $files['KingmakerMountedCombat/Info.json']; 'KmcRemovalObserver/KmcRemovalObserver.dll' = $Dll }
     }

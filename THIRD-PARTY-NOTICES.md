@@ -2,6 +2,15 @@
 
 Kingmaker Mounted Combat currently contains no copied third-party source code, binary, asset, model, texture, animation, or game assembly.
 
+## Rules texts: Open Game License 1.0a
+
+The class, feat and companion texts follow published rules, which are Open Game Content. `OPEN-GAME-LICENSE.txt` holds the full license, says
+which texts of the mod are Open Game Content and names every rulebook used. The license asks for a copy with every copy of the texts, so the
+package holds that file beside the DLL, and `scripts/Validate-Package.ps1` compares it byte for byte. A text from another rulebook needs that
+book's own copyright line in section 15 of the file first.
+
+## Design references
+
 Read-only design references inspected during Phase 1:
 
 - TabletopTweaks-Base, MIT, Sean Petrie, exact commit `221decc02265c780685650ea987bca0a9eeaf49a`.

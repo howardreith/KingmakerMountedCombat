@@ -158,6 +158,8 @@ public static partial class CavalierChassisProbe
         return gives == typeof(void) || !gives.IsValueType ? null : Activator.CreateInstance(gives);
     }
     public static bool RootStand(MethodBase __originalMethod, ref object __result) { __result = RootActs(__originalMethod); return false; }
+    // A service switched on is not the same as one switched off.
+    public static bool RootEnables(MethodBase __originalMethod, bool value) { if (value) RootWrote(__originalMethod.DeclaringType.Name + ".switched on"); RootActs(__originalMethod); return false; }
     public static bool RootStandVoid(MethodBase __originalMethod) { RootActs(__originalMethod); return false; }
     // Two services read the engine's keyboard and clock in their own bodies, which nothing outside the engine can even compile: their calls are left out.
     static readonly string[] rootInput = { "RemovalPreparationShortcut", "MountedCombatDefenseService" };
@@ -188,7 +190,7 @@ public static partial class CavalierChassisProbe
         try
         {
             var calls = new[] { "UpdateCore", "HandleUpdateFailure", "HandleGuardedFailure", "UpdateFailedGuardedRun", "StepGuardedCleanup" }.Select(name => root.GetMethod(name, F)).Concat(new[] { "VisitPairsForFailureCleanup", "get_LoadInFlight", "DisableShield", "SuspendShieldOffers", "ReleaseRetainedPendingReentry", "DropRetainedIntent", "StopRepair" }.Select(name => boundary.GetMethod(name, F))).SelectMany(method => RootCalls(root, method)).Distinct().ToArray();
-            harmony.Patch(root.GetMethod("UpdateCore", F), null, null, with("RootWithoutInput")); foreach (var method in calls.Where(m => !rootInput.Contains(m.DeclaringType.Name))) harmony.Patch(method, with(method.ReturnType == typeof(void) ? "RootStandVoid" : "RootStand"));
+            harmony.Patch(root.GetMethod("UpdateCore", F), null, null, with("RootWithoutInput")); foreach (var method in calls.Where(m => !rootInput.Contains(m.DeclaringType.Name))) harmony.Patch(method, with(method.Name == "set_Enabled" ? "RootEnables" : method.ReturnType == typeof(void) ? "RootStandVoid" : "RootStand"));
             harmony.Patch(HostType.GetMethod("Update", F, null, new[] { typeof(float) }, null), with("RootHost")); foreach (string seen in new[] { "ObserveStartupCallbackEntry", "ObserveStartupCallbackExit", "ObserveStartupPreHostStart", "ObserveStartupPreHostEnd" }) harmony.Patch(HostType.GetMethod(seen, F), with("RootNothing"));
             // The manager writes every failure to its log; thousands of the same one are no help here.
             harmony.Patch(Assembly.Load(kmc.GetReferencedAssemblies().Single(a => a.Name == "UnityModManager")).GetType("UnityModManagerNet.UnityModManager", true).GetNestedType("ModEntry").GetNestedType("ModLogger").GetMethod("LogException", new[] { typeof(string), typeof(Exception) }), with("RootNothing"));
@@ -219,7 +221,7 @@ public static partial class CavalierChassisProbe
             Func<string, int> first = what => rootDid.FindIndex(d => d.EndsWith(":" + what)), times = what => rootDid.Count(d => d.EndsWith(":" + what)); Func<int, int> frame = index => index < 0 ? -1 : int.Parse(rootDid[index].Split(':')[0]);
             Func<JObject, string> said = run => string.Join(" | ", run["failures"].Select(x => (string)x).ToArray()); Func<JObject, string> state = run => { var end = (JObject)(run["holder"] ?? run)["cleanup"]; return end == null ? "none" : end["state"] + " after " + end["attempts"]; };
             // From the failure on only what ends the save and the cleanup: the save's own service, the removal's, the retries of pair cleanup, and the cleanup itself.
-            string[] goOn = { "MountedPersistenceService.", "MountedRemovalPreparation.Update", "MountedWorldService.Visit", "MountedWorldService.get_AnyContinuousDriveCleanupPending", "MountedServiceTeardownSequence.RetryWhileDisabled", "MountedShieldService.Disable", "HorseCompanionBlueprintService.SuspendMountedShieldOffers", "HorseCompanionBlueprintService.OnServicesStopped", "CavalierChallengeService.", "cleanup", "result", "session stop" };
+            string[] goOn = { "MountedPersistenceService.", "MountedRemovalPreparation.Update", "MountedWorldService.Visit", "MountedWorldService.get_AnyContinuousDriveCleanupPending", "MountedServiceTeardownSequence.RetryWhileDisabled", "MountedShieldService.Disable", "HorseCompanionBlueprintService.SuspendMountedShieldOffers", "HorseCompanionBlueprintService.OnServicesStopped", "MountedChargeMountService.set_Enabled", "CavalierChallengeService.", "cleanup", "result", "session stop" };
             Func<string> taken = () => rootDid.FirstOrDefault(d => int.Parse(d.Split(':')[0]) > rootBreakAt && !goOn.Any(g => d.Split(':')[1].StartsWith(g)));
             foreach (string scenario in new[] { "cavalier-public-create", "cavalier-removal" }) foreach (string moment in new[] { "first frame", "no save", "held", "written", "closed", "a quit" }) foreach (string breaks in new[] { "MountedPersistenceService.Update", "NativeMountedControlService.Update", "MountedWorldService.UpdatePairs" })
             {

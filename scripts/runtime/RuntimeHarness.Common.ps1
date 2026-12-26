@@ -3740,7 +3740,10 @@ function Enter-KmcModsTransaction {
         ('file|' + $overlayName + '/Info.json'),
         ('file|' + $overlayName + '/' + $overlayName + '.dll')
     ) | Sort-Object
-    if (($actualOverlayEntries -join "`n") -cne ($expectedOverlayEntries -join "`n")) {
+    # The mod's package also holds its license notice; a package from before the notice has only the two files.
+    $licensedOverlayEntries = @($expectedOverlayEntries + 'file|KingmakerMountedCombat/OPEN-GAME-LICENSE.txt') | Sort-Object
+    if (($actualOverlayEntries -join "`n") -cne ($expectedOverlayEntries -join "`n") -and
+        ($overlayName -cne 'KingmakerMountedCombat' -or ($actualOverlayEntries -join "`n") -cne ($licensedOverlayEntries -join "`n"))) {
         throw "Frozen package overlay entry set is not exact: $($actualOverlayEntries -join ', ')"
     }
     $expectedRoot = Join-Path $packageOverlay $overlayName

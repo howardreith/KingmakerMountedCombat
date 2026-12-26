@@ -5481,6 +5481,7 @@ try {
     New-Item -ItemType Directory -Path $validPackageSource -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $validPackageSource 'Info.json')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $validPackageSource 'KingmakerMountedCombat.dll')
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt') -Destination (Join-Path $validPackageSource 'OPEN-GAME-LICENSE.txt')
     $validPackage = Join-Path $testRoot 'valid-package.zip'
     New-KmcModFolderArchive -SourceFolder $validPackageSource -DestinationPath $validPackage
     Invoke-HarnessTest 'package validator accepts exact owned payload' {
@@ -5492,7 +5493,7 @@ try {
         $names = @()
         $zip = [IO.Compression.ZipFile]::OpenRead($validPackage)
         try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
-        Assert-Test ((@($names) -join '|') -ceq 'KingmakerMountedCombat/Info.json|KingmakerMountedCombat/KingmakerMountedCombat.dll') ('package members are not the exact forward-slash pair: ' + ($names -join ', '))
+        Assert-Test ((@($names) -join '|') -ceq 'KingmakerMountedCombat/Info.json|KingmakerMountedCombat/KingmakerMountedCombat.dll|KingmakerMountedCombat/OPEN-GAME-LICENSE.txt') ('package members are not the exact forward-slash set: ' + ($names -join ', '))
         # An extractor that splits only on '/' (Python's zipfile, Info-ZIP on POSIX) must produce one KingmakerMountedCombat
         # folder holding Info.json and its sibling DLL.
         $folders = @{}
@@ -5503,12 +5504,12 @@ try {
             $folders[$parts[0]] += $parts[1]
         }
         Assert-Test ($folders.Count -eq 1 -and $folders.ContainsKey('KingmakerMountedCombat') -and
-            ((@($folders['KingmakerMountedCombat'] | Sort-Object) -join '|') -ceq 'Info.json|KingmakerMountedCombat.dll')) 'separator-only extraction did not yield KingmakerMountedCombat/Info.json and its sibling DLL'
+            ((@($folders['KingmakerMountedCombat'] | Sort-Object) -join '|') -ceq 'Info.json|KingmakerMountedCombat.dll|OPEN-GAME-LICENSE.txt')) 'separator-only extraction did not yield KingmakerMountedCombat/Info.json and its siblings'
         # The platform extractor agrees and writes nothing else.
         $extractRoot = Join-Path $testRoot 'valid-package-extracted'
         [IO.Compression.ZipFile]::ExtractToDirectory($validPackage, $extractRoot)
         $extracted = @(Get-ChildItem -LiteralPath $extractRoot -Recurse -Force | ForEach-Object { $_.FullName.Substring($extractRoot.Length + 1) } | Sort-Object)
-        Assert-Test (($extracted -join '|') -ceq ('KingmakerMountedCombat|' + (Join-Path 'KingmakerMountedCombat' 'Info.json') + '|' + (Join-Path 'KingmakerMountedCombat' 'KingmakerMountedCombat.dll'))) ('extraction produced: ' + ($extracted -join ', '))
+        Assert-Test (($extracted -join '|') -ceq ('KingmakerMountedCombat|' + (Join-Path 'KingmakerMountedCombat' 'Info.json') + '|' + (Join-Path 'KingmakerMountedCombat' 'KingmakerMountedCombat.dll') + '|' + (Join-Path 'KingmakerMountedCombat' 'OPEN-GAME-LICENSE.txt'))) ('extraction produced: ' + ($extracted -join ', '))
         Assert-Test ((Get-KmcSha256 (Join-Path $extractRoot 'KingmakerMountedCombat\KingmakerMountedCombat.dll')) -ceq (Get-KmcSha256 (Join-Path $validPackageSource 'KingmakerMountedCombat.dll'))) 'extracted DLL differs from its source'
     }
     foreach ($separatorCase in @(
@@ -5541,7 +5542,7 @@ try {
             $sizePackage = Join-Path $testRoot ($sizeCase.name+'-oversized.zip')
             $sizeArchive = [IO.Compression.ZipFile]::Open($sizePackage, [IO.Compression.ZipArchiveMode]::Create)
             try {
-                foreach ($leaf in @('Info.json','KingmakerMountedCombat.dll')) {
+                foreach ($leaf in @('Info.json','KingmakerMountedCombat.dll','OPEN-GAME-LICENSE.txt')) {
                     $entry = $sizeArchive.CreateEntry('KingmakerMountedCombat/'+$leaf)
                     $output = $entry.Open()
                     try {
@@ -5574,6 +5575,7 @@ try {
         New-Item -ItemType Directory -Path $extraSource -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $extraSource 'Info.json')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $extraSource 'KingmakerMountedCombat.dll')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt') -Destination (Join-Path $extraSource 'OPEN-GAME-LICENSE.txt')
         [IO.File]::WriteAllText((Join-Path $extraSource 'foreign.dll'), 'not allowed')
         $extraPackage = Join-Path $testRoot 'extra-package.zip'
         New-KmcModFolderArchive -SourceFolder $extraSource -DestinationPath $extraPackage
@@ -5581,10 +5583,27 @@ try {
         try { & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $extraPackage } catch { $threw=$true }
         Assert-Test $threw 'extra package payload passed allowlist'
     }
+    foreach ($licenseCase in @(
+        @{name='without its license notice';text=$null;message='Package allowlist/duplicate mismatch. Actual entries: KingmakerMountedCombat/Info.json, KingmakerMountedCombat/KingmakerMountedCombat.dll'},
+        @{name='with another license notice';text='another license';message='Packaged license notice differs from the repository.'}
+    )) {
+        Invoke-HarnessTest ('package validator rejects a package ' + $licenseCase.name) {
+            $licenseSource = Join-Path $testRoot ('license ' + $licenseCase.name + '\KingmakerMountedCombat')
+            New-Item -ItemType Directory -Path $licenseSource -Force | Out-Null
+            foreach ($leaf in 'Info.json','KingmakerMountedCombat.dll') { Copy-Item -LiteralPath (Join-Path $validPackageSource $leaf) -Destination (Join-Path $licenseSource $leaf) }
+            if ($licenseCase.text) { [IO.File]::WriteAllText((Join-Path $licenseSource 'OPEN-GAME-LICENSE.txt'), $licenseCase.text) }
+            $licensePackage = Join-Path $testRoot ('license ' + $licenseCase.name + '.zip')
+            New-KmcModFolderArchive -SourceFolder $licenseSource -DestinationPath $licensePackage
+            $rejection = $null
+            try { & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $licensePackage | Out-Null } catch { $rejection = $_.Exception.Message }
+            Assert-Test ($rejection -ceq $licenseCase.message) ('wrong license verdict: ' + $rejection)
+        }
+    }
     Invoke-HarnessTest 'package validator rejects arbitrary DLL bytes' {
         $badSource = Join-Path $testRoot 'bad-package\KingmakerMountedCombat'
         New-Item -ItemType Directory -Path $badSource -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $badSource 'Info.json')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt') -Destination (Join-Path $badSource 'OPEN-GAME-LICENSE.txt')
         [IO.File]::WriteAllText((Join-Path $badSource 'KingmakerMountedCombat.dll'), 'arbitrary bytes')
         $badPackage = Join-Path $testRoot 'bad-package.zip'
         New-KmcModFolderArchive -SourceFolder $badSource -DestinationPath $badPackage

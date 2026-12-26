@@ -3,7 +3,7 @@
 # Directory.Build.props and Directory.Build.targets and the removal observer's inherited tools/Directory.Build.props and
 # tools/Directory.Build.targets, whether or not Git tracks them, every project file, the build
 # bootstrap Build-Local.ps1, the local LocalGamePaths.props the projects import, the shipping manifests Info.json and
-# version.json, the last source commit that the build stamps, every compiled source under src/, tools/KmcRemovalObserver/ and tests/, the cached loader bytes) and the bytes of the outputs it
+# version.json, the shipping license notice, the last source commit that the build stamps, every compiled source under src/, tools/KmcRemovalObserver/ and tests/, the cached loader bytes) and the bytes of the outputs it
 # produced (both shipping DLLs and the component runner). Reuse is refused when the receipt is missing or any of them
 # differs, so a replaced or removed output, a replaced runner or a changed source cannot be reused.
 Set-StrictMode -Version Latest
@@ -20,7 +20,7 @@ function Get-KmcLoaderInputStamp([string]$RepositoryRoot, [string]$Configuration
     $root = [IO.Path]::GetFullPath($RepositoryRoot)
     $sources = @(& git -C $root ls-files --cached --others --exclude-standard -- src tools/KmcRemovalObserver tests)
     $inputs = @('scripts/loader-reference-pins.json', 'scripts/LoaderPins.ps1', 'scripts/Get-PinnedLoaderReferences.ps1', 'LoaderReferences.targets',
-        'LoaderReferences.Final.targets', 'KingmakerMountedCombat.sln', 'scripts/Build-Local.ps1', 'LocalGamePaths.props', 'Info.json', 'version.json',
+        'LoaderReferences.Final.targets', 'KingmakerMountedCombat.sln', 'scripts/Build-Local.ps1', 'LocalGamePaths.props', 'Info.json', 'version.json', 'OPEN-GAME-LICENSE.txt',
         'Directory.Build.props', 'Directory.Build.targets', 'tools/Directory.Build.props', 'tools/Directory.Build.targets') + @(& git -C $root ls-files -- '*.csproj' '*.props' '*.targets' | Where-Object { $_ -notlike 'docs/*' }) + $sources
     $lines = foreach ($relative in @($inputs | Sort-Object -Unique)) {
         $full = Join-Path $root $relative

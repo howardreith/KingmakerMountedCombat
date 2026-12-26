@@ -188,6 +188,7 @@ foreach($dir in @($stage,$backups,$state)){[void][IO.Directory]::CreateDirectory
 $packageSource=Join-Path $f.home 'package-source/KingmakerMountedCombat';[void][IO.Directory]::CreateDirectory($packageSource)
 [IO.File]::WriteAllText((Join-Path $packageSource 'Info.json'),'{"Id":"KingmakerMountedCombat"}')
 [IO.File]::WriteAllText((Join-Path $packageSource 'KingmakerMountedCombat.dll'),'original test-only product')
+[IO.File]::WriteAllText((Join-Path $packageSource 'OPEN-GAME-LICENSE.txt'),'original test-only notice')
 $package=Join-Path $f.home 'package.zip';New-KmcModFolderArchive -SourceFolder $packageSource -DestinationPath $package
 $before=Get-KmcDirectoryManifest $f.mods
 $preview=Join-Path $stage 'preview';[void][IO.Directory]::CreateDirectory($preview)
@@ -249,7 +250,7 @@ try{
     }
     Check 'staged Mods contains only KMC and transaction sentinel' {
         $actual=@((Get-KmcDirectoryManifest $f.mods).entries|ForEach-Object {'{0}|{1}'-f$_.kind,$_.path}|Sort-Object)
-        $expected=@('directory|KingmakerMountedCombat','file|.kmc-runtime-sentinel.json','file|KingmakerMountedCombat/Info.json','file|KingmakerMountedCombat/KingmakerMountedCombat.dll')|Sort-Object
+        $expected=@('directory|KingmakerMountedCombat','file|.kmc-runtime-sentinel.json','file|KingmakerMountedCombat/Info.json','file|KingmakerMountedCombat/KingmakerMountedCombat.dll','file|KingmakerMountedCombat/OPEN-GAME-LICENSE.txt')|Sort-Object
         Need (($actual-join ';')-ceq($expected-join ';')) 'foreign content remains in ready tree'
         Assert-KmcDirectoryManifestsEqual $beforeDependencies (Get-KmcDirectoryManifest (Split-Path $f.loader)) 'installed loader unchanged'
     }
@@ -372,7 +373,7 @@ try{
     Check 'co-staged Mods contains exactly KMC, the observer and the sentinel' {
         $actual=@((Get-KmcDirectoryManifest $f.mods).entries|ForEach-Object {'{0}|{1}'-f$_.kind,$_.path}|Sort-Object)
         $expected=@('directory|KingmakerMountedCombat','directory|KmcRemovalObserver','file|.kmc-runtime-sentinel.json','file|KingmakerMountedCombat/Info.json',
-            'file|KingmakerMountedCombat/KingmakerMountedCombat.dll','file|KmcRemovalObserver/Info.json','file|KmcRemovalObserver/KmcRemovalObserver.dll')|Sort-Object
+            'file|KingmakerMountedCombat/KingmakerMountedCombat.dll','file|KingmakerMountedCombat/OPEN-GAME-LICENSE.txt','file|KmcRemovalObserver/Info.json','file|KmcRemovalObserver/KmcRemovalObserver.dll')|Sort-Object
         Need (($actual-join ';')-ceq($expected-join ';')) ('co-staged tree differs: '+($actual-join ';'))
     }
     $originalRecord=[IO.File]::ReadAllBytes($transaction)

@@ -866,7 +866,7 @@ function Read-KmcVerdictPackage($Given, [string]$LabRoot, [string]$What, $Refusa
     # The archive's own files, opened and hashed: exactly the ones its manifest lists.
     $mod = if ($What -ceq 'observer package') { 'KmcRemovalObserver' } else { 'KingmakerMountedCombat' }
     $dllPath = "$mod/$mod.dll"
-    $allowed = @("$mod/Info.json", $dllPath)
+    $allowed = @("$mod/Info.json", $dllPath) + $(if ($mod -ceq 'KingmakerMountedCombat') { @("$mod/OPEN-GAME-LICENSE.txt") } else { @() })
     $invalid = 'The ' + $What + ' does not hold the files its manifest lists.'
     foreach ($flag in 'worktreeClean','qualificationEligible') {
         $value = Read-KmcVerdict $manifest $flag

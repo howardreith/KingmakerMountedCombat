@@ -30,7 +30,7 @@ try {
     $actual = @($archive.Entries | ForEach-Object { $_.FullName })
     $backslashed = @($actual | Where-Object { $_.Contains('\') })
     if ($backslashed.Count -ne 0) { throw "Package entry names must separate folders with '/': $($backslashed -join ', ')" }
-    $expected = @('KingmakerMountedCombat/Info.json','KingmakerMountedCombat/KingmakerMountedCombat.dll')
+    $expected = @('KingmakerMountedCombat/Info.json','KingmakerMountedCombat/KingmakerMountedCombat.dll','KingmakerMountedCombat/OPEN-GAME-LICENSE.txt')
     if ($actual.Count -ne $expected.Count -or @($actual | Sort-Object -Unique).Count -ne $actual.Count -or
         (($actual | Sort-Object) -join "`n") -cne (($expected | Sort-Object) -join "`n")) {
         throw "Package allowlist/duplicate mismatch. Actual entries: $($actual -join ', ')"
@@ -48,6 +48,10 @@ try {
         finally { $stream.Dispose(); $algorithm.Dispose() }
         $entryRecords += [pscustomobject]@{ path=$normalizedEntry; length=[long]$entry.Length; sha256=$hash }
     }
+
+    # The license notice is the repository's own file, byte for byte.
+    $licenseHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt')).Hash.ToLowerInvariant()
+    if (@($entryRecords | Where-Object path -ceq 'KingmakerMountedCombat/OPEN-GAME-LICENSE.txt')[0].sha256 -cne $licenseHash) { throw 'Packaged license notice differs from the repository.' }
 
     $infoEntry = @($archive.Entries | Where-Object { $_.FullName -ceq 'KingmakerMountedCombat/Info.json' })[0]
     $reader = New-Object IO.StreamReader($infoEntry.Open(), [Text.Encoding]::UTF8, $true)
@@ -96,7 +100,7 @@ finally {
     }
 }
 
-Write-Host 'TOTAL PASS=12 FAIL=0'
+Write-Host 'TOTAL PASS=13 FAIL=0'
 Write-Host "PACKAGE=$resolvedPackage"
 Write-Host "SHA256=$($result.packageSha256)"
 if ($PassThru) { return $result }

@@ -97,6 +97,7 @@ function Invoke-KmcQualificationPackaging {
             name='KingmakerMountedCombat'; version=[string]$version.productVersion
             info=(Join-Path $repoRoot 'Info.json')
             dll=(Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll')
+            license=(Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt')
             validator='Validate-Package.ps1'; generator='scripts/Package.ps1'; label='diagnostic'
         }
     }
@@ -108,6 +109,7 @@ function Invoke-KmcQualificationPackaging {
             name='KmcRemovalObserver'; version=$identityMatch.Groups[1].Value
             info=(Join-Path $repoRoot 'tools\KmcRemovalObserver\Info.json')
             dll=(Join-Path $repoRoot 'bin\Observer\Release\KmcRemovalObserver.dll')
+            license=$null
             validator='Validate-ObserverPackage.ps1'; generator='scripts/Package-Observer.ps1'; label='observer'
         }
     }
@@ -142,6 +144,8 @@ function Invoke-KmcQualificationPackaging {
         New-Item -ItemType Directory -Path $artifactsRoot -Force | Out-Null
         Copy-Item -LiteralPath $job.info -Destination (Join-Path $job.stageRoot 'Info.json')
         Copy-Item -LiteralPath $job.dll -Destination (Join-Path $job.stageRoot ($job.name+'.dll'))
+        # The license requires a copy with every copy of the rules texts, so it travels in the mod's own folder.
+        if ($null -ne $job.license) { Copy-Item -LiteralPath $job.license -Destination (Join-Path $job.stageRoot 'OPEN-GAME-LICENSE.txt') }
         if (Test-Path -LiteralPath $job.packagePath) { Remove-Item -LiteralPath $job.packagePath -Force }
         New-KmcModFolderArchive -SourceFolder $job.stageRoot -DestinationPath $job.packagePath
         $validated = & (Join-Path $PSScriptRoot $job.validator) -PackagePath $job.packagePath -PassThru

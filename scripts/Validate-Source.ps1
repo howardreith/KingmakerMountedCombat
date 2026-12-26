@@ -37,6 +37,12 @@ $typeMap = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'planning\KINGMAKE
 $fingerprint = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'planning\ENVIRONMENT-FINGERPRINT.json') | ConvertFrom-Json
 Assert-Kmc ($version.modId -ceq 'KingmakerMountedCombat') 'version source uses standalone ID'
 Assert-Kmc ($info.Id -ceq $version.modId -and $info.Version -ceq $version.productVersion) 'Info.json matches version source'
+$licenseText = [IO.File]::ReadAllText((Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt'))
+Assert-Kmc (
+    @(1..14 | Where-Object { $licenseText -cnotmatch ('(?m)^' + $_ + '\. ') }).Count -eq 0 -and $licenseText.Contains('OPEN GAME LICENSE Version 1.0a') -and
+    @("Core Rulebook.","Advanced Player's Guide.","Advanced Race Guide.","Ultimate Combat.","Occult Adventures.","Blood of the Elements","Kingmaker Mounted Combat. Copyright" |
+        Where-Object { $licenseText.IndexOf($_, $licenseText.IndexOf('15. COPYRIGHT NOTICE')) -lt 0 }).Count -eq 0
+) 'the shipped license notice has all its sections and names every rulebook used'
 Assert-Kmc (
     $buildIdentityText -match ('internal const string ProductVersion = "' + [Regex]::Escape([string]$version.productVersion) + '";') -and
     $runtimeProtocolText -match 'ProductVersion, BuildIdentity\.ProductVersion' -and
