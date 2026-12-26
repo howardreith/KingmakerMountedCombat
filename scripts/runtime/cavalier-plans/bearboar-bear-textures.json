@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-textures",
+  "purpose": "The saddle of the stock Bear under every texture quality of the game: first made while the quality is Low, then drawn at Medium, High and Low again. Every quality is measured and rendered; the player's own value returns at the end.",
+  "cases": [
+    "a saddle first made at Low",
+    "the same saddle at Medium, High and Low again"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "low", "do": "textures", "limit": 2},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "made-low", "do": "observe", "units": ["rider"], "seat": "bear-textures-made-low"},
+    {"id": "medium", "do": "textures", "limit": 1},
+    {"id": "medium-settled", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "at-medium", "do": "observe", "units": ["rider"], "seat": "bear-textures-medium"},
+    {"id": "high", "do": "textures", "limit": 0},
+    {"id": "high-settled", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "at-high", "do": "observe", "units": ["rider"], "seat": "bear-textures-high"},
+    {"id": "low-again", "do": "textures", "limit": 2},
+    {"id": "low-settled", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "low-after-high", "do": "observe", "units": ["rider"], "seat": "bear-textures-low-again"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f6f1cdcc404f10c4493dc1e51208fd6f"}
+  ]
+}

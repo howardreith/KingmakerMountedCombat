@@ -48,7 +48,8 @@ namespace KingmakerMountedCombat.Diagnostics
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse" }, { "stop", "actor" }, { "charge", "actor target refuse" }, { "move", "actor lane" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to choices" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" },
+            { "textures", "limit" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -91,6 +92,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "move": return PlanMove(actor, (float?)step["lane"] ?? 0f, result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
+                case "textures": return PlanTextures((int)step["limit"], result);
                 case "wait": return PlanAwait(game, step, unit, result);
                 case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
                 case "retrain": return PlanRetrain(game, graph, step, actor, result);
