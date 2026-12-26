@@ -53,6 +53,7 @@ foreach ($row in $manifest.plans) {
 }
 Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-01' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-unlisted-l1-01') -ceq '') 'an unlisted run has no plan and no scenario'
 
+Check ($null -eq (Reason { & (Join-Path $PSScriptRoot 'Test-PlanStepUnits.ps1') })) 'every step of every plan says whom it is about, a seat''s picture label included'
 # The engine and this validator share one vocabulary.
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)

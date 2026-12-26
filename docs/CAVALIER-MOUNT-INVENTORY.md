@@ -20,7 +20,21 @@ larger than its rider. Nothing here should ever force an animal to grow.
 | Leopard | `2ee2ba60850dd064e8b98bf5c2c946ba` | `54cf380dee486ff42b803174d1b9da1b` | **Small** | **Medium at 4** | **from 4** | **only while an extra growth lasts** |
 | Monitor Lizard | `ece6bde3dfc76ba4791376428e70621a` | `57381165c3f4b4740a872e54f62c3a14` | Medium | Large at 7 | at once | from 7 |
 
-Eight animals share one consequence: **a Medium Cavalier who picks one at level 1 walks until level 7.** The Leopard never carries a
+**With Call of the Wild 1.14.4c-2.1** (read from the installed version's code; the Bear and Boar also measured in the game):
+
+| Animal | Size at first | Lasting growth | Small rider can ride | Medium rider can ride |
+|---|---|---|---|---|
+| Bear, Wolf, Elk, Smilodon | Medium | Large at 7 | at once | from 7 |
+| Mammoth | Medium | Large at 7 | never: no seat was made | from 7 |
+| Boar, Dog | **Small** | **Medium at 4** | from 4 | **only while an extra growth lasts** |
+| Leopard | Small | Medium at 4 | from 4 | only while an extra growth lasts |
+| Monitor Lizard | Medium | **stays Medium** (stronger at 7) | at once | **only while an extra growth lasts** |
+| Horse, Riding Dog (this mod) | as above | as above | as above | as above |
+
+There a growth adds to the size the animal has, so one spell is enough for each of them. For a Medium Cavalier four of the eleven are then no
+mount in ordinary play.
+
+Eight animals share one consequence in the base game: **a Medium Cavalier who picks one at level 1 walks until level 7.** The Leopard never carries a
 Medium rider by itself in the base game. Whether to offer them with a plain notice, or later, is the owner's decision.
 
 Not in the list, on purpose: Ekundayo's companion (a story animal behind its own prerequisite) and the Giant Centipede.
@@ -45,8 +59,23 @@ per animal, so a Ranger's Wolf and a Druid's Wolf are the same mount. Ekundayo's
 The companion's level follows the class: a Druid's is his own level; a Ranger takes his at 4 and it is always three behind. So a Medium
 Druid can ride a Dog from level 7 and a Medium Ranger from level 10.
 
+### With Call of the Wild (read from its code)
+
+It uses the same granting features and pet units, so an animal is the same mount whoever chose it. What changes is who may choose what:
+
+| Who | Animals offered |
+|---|---|
+| Druid, Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain | the same eleven |
+| **Ranger** | Dog, Ekundayo's, Elk, Leopard, Monitor Lizard, Wolf: **no Smilodon, Bear, Boar or Mammoth** |
+| Hunter, Wild Child, Divine Commander, Nature mystery, Nature spirit | the same eleven (copies of the lists above) |
+| Totem-Bonded Hunter | Bear, Elk, Mammoth, Smilodon, Wolf |
+| Animal Ally (feat, from level 4, three levels behind) | Dog, Ekundayo's, Leopard, Wolf |
+
+Eidolons, phantoms, drakes and the Undead Lord's companion are creatures of their own and no mounts, even where they borrow the body of one of
+these animals: the pet unit decides.
+
 ## What was tested where
 
 The table is read from the game's own data, not from play. Runs in the game: Horse, Riding Dog, Mammoth, Bear and Boar as their own documents
 say; the six new animals as [COMPANION-MOUNTS.md](COMPANION-MOUNTS.md) says. Call of the Wild gives several of them other sizes and
-growth; only its Bear and Boar have been measured (Boar: Small at first). Selections in Call of the Wild were not enumerated yet.
+growth; only its Bear and Boar have been measured in the game. Its other sizes and its selections above are read from its code.
