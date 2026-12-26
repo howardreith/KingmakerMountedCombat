@@ -406,7 +406,7 @@ namespace Kingmaker.EntitySystem.Entities
     // Native WeaponSlot.Weapon.AttackRange.Meters (the hand weapon's range; 2 ft for an ordinary melee weapon).
     public sealed class SlotWeaponFacade { public RangeFacade AttackRange = new RangeFacade(); }
     public sealed class RangeFacade { public float Meters = 0.6096f; }
-    public sealed class ItemWeaponFacade { public WeaponBlueprintFacade Blueprint = new WeaponBlueprintFacade(); }
+    public sealed class ItemWeaponFacade { public WeaponBlueprintFacade Blueprint = new WeaponBlueprintFacade(); public RangeFacade AttackRange = new RangeFacade(); }
 
     public sealed class UnitEntityData
     {
@@ -7979,6 +7979,28 @@ namespace Harness
                     Check(common && dispatched == 0 && !controller.HasStockAttackIntent,
                         "PR-1 R4-F1 invalid B: the horse's routine completes on A as above, then the production drive retires B with zero dispatches");
             }
+        }
+
+        // A charge whose rider may already strike, asked by the production method where its mount stands: bodies 1.4 m, the mount's bite 0.6096 m, so
+        // its own reach ends at 2.0096 m and the rider's strike is admitted to 2.0596 m with an equal weapon.
+        private static void ChargeRunsOnIntoTheMountsReach()
+        {
+            var any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic; var type = typeof(MountedPairAttackCommand);
+            Func<float, bool, bool, int, string> ask = (distance, charge, running, times) =>
+            {
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(distance, 0f, 0f), null, false);
+                var order = new MountedPairAttackCommand(world.Rider, world.Horse, world.Target, MountedCombatActionKind.RiderMelee, world.Logger);
+                type.GetField("chargeMode", any).SetValue(order, charge);
+                type.GetField("delegatedMove", any).SetValue(order, new UnitMoveTo(world.Target.Position, 1f));
+                var agent = world.Horse.View.AgentASP; agent.IsReallyMoving = running; agent.Path = running ? new Pathfinding.Path() : null;
+                var said = string.Empty; for (var time = 0; time < times; time++) said += (bool)type.GetMethod("ChargeRunsOnIntoMountReach", any).Invoke(order, null) ? "y" : "n";
+                return said;
+            };
+            Check(ask(2.04f, true, true, 4) == "yyyn", "charge reach: a run 3 cm short of the mount's reach goes on, for three ticks at most");
+            Check(ask(2.00f, true, true, 1) == "n", "charge reach: a mount in reach stops at once");
+            Check(ask(2.10f, true, true, 1) == "n", "charge reach: a pair stopped farther out by a reach weapon does not walk closer");
+            Check(ask(2.04f, true, false, 1) == "n", "charge reach: a run that is over does not hold the rider's strike");
+            Check(ask(2.04f, false, true, 1) == "n", "charge reach: an ordinary order is unchanged");
         }
 
         // R4-F1 control: an explicit single-attack horse order (singleAttack forwarded) plans one attack; the production plan check
@@ -21707,6 +21729,7 @@ namespace Harness
             try { Round7RemainingRoutine(); } catch (Exception exception) { Check(false, "PR-1 round 7 remaining routine threw " + exception); }
             try { CavalierBoundaries(); } catch (Exception exception) { Check(false, "Cavalier boundaries threw " + exception); }
             try { Pr73SilentBiteHoof(); } catch (Exception exception) { Check(false, "PR #73 silent-Bite Hoof threw " + exception); }
+            try { ChargeRunsOnIntoTheMountsReach(); } catch (Exception exception) { Check(false, "PR-1 round 8 explicit single attack threw " + exception); }
             try { Round8ExplicitSingleAttack(); } catch (Exception exception) { Check(false, "PR-1 round 8 explicit single attack threw " + exception); }
             try { Round8TieBreakSight(); } catch (Exception exception) { Check(false, "PR-1 round 8 tie-break sight threw " + exception); }
             try { Round9NativeAdmission(); } catch (Exception exception) { Check(false, "PR-1 round 9 native admission threw " + exception); }

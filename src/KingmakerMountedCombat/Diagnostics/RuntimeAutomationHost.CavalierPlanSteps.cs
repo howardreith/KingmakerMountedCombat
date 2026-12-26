@@ -1696,7 +1696,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return PlanFrames(1);
                     riding.Settle();
                 }
-                result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
+                result["follow"] = new JObject { ["ranOnTicks"] = pair.LastChargeReachTicks, ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
                     ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach, ["defense"] = PlanChargeDefense(actor, mount, target) };
                 PlanSettleOrder(actor, result);
             }
