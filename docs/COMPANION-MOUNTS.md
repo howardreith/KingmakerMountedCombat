@@ -86,6 +86,8 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `ranged` | bow and spell from the saddle | Wolf |
 | `strikes` | base game, real time, on foot: every weapon beside the enemy, one attack after walking, one in its own charge (no stock companion has Pounce) | Smilodon |
 | `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
+| `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
+| `taken-druid-smilodon`, `taken-ranger-smilodon` | the way a player goes: a real Druid 6 and a real Ranger 9 take the Smilodon from their own class's list, are refused, take one more ordinary level, and the grown animal is mounted. The plan gives neither the animal nor its growth; the whole list on offer is recorded | Smilodon |
 | `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
 
 ## Runs
@@ -124,5 +126,5 @@ here fails instead of passing it.
 ## Open
 
 - Everything marked pending above.
-- Taking each animal by a real level-up as a Druid and as a Ranger.
-- A Mount order that is queued and becomes illegal before it starts.
+- Taking an animal by a real level-up as a Druid and as a Ranger: the two `taken-*` plans exist, not run yet. Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
+- A Mount order that becomes illegal before it starts: the plan `bearboar-dog-late` exists, not run yet.

@@ -180,6 +180,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Plan hire admission");
             tacticianHires[unit] = ceiling;
         }
+        // A plan's hire retrained natively into a class of the game that chose a stock companion (Druid, Ranger): the same unit, that class alone,
+        // and the companion its own chosen feature made.
+        internal void AdmitPlanOwner(UnitEntityData unit, Kingmaker.Blueprints.Classes.BlueprintCharacterClass own, int ceiling)
+        {
+            AssertLive();
+            var pet = unit?.Descriptor.Pet;
+            if (!Plan || own == null || pet == null || ceiling < 1 || ceiling > 20 || !tacticianHires.ContainsKey(unit) || ReferenceEquals(unit, Rider) ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) || unit.Descriptor.Progression.GetClassLevel(own) != unit.Descriptor.Progression.CharacterLevel ||
+                !ReferenceEquals(pet.Descriptor.Master.Value, unit) || unit.Descriptor.Progression.Features.Enumerable.Count(fact => fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) != 1)
+                throw new InvalidOperationException("Plan owner admission");
+            tacticianHires[unit] = ceiling;
+        }
         internal void AssertTacticianHire(UnitEntityData unit, UnitEntityData pet)
         {
             AssertLive();
