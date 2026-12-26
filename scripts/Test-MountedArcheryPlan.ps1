@@ -96,6 +96,7 @@ try {
     Refused $once @('UNQUALIFIED ride-back is no ride') 'a ride that never happened' { param($p) (Row $p 'ride-back').result.walks[0][0][0] = 0.2 }
     Refused $once @('UNQUALIFIED the mount used 3.2 s*shot-two') 'a second move of the mount that was too short' { param($p) @((Row $p 'shot-two').before | Where-Object { $_.unit -ceq 'riderMount' })[0].actions[1] = 3.2 }
     Refused $once @('UNQUALIFIED the mount used 3.4 s*shot-one') 'more than one move before the shot of row A' { param($p) @((Row $p 'shot-one').before | Where-Object { $_.unit -ceq 'riderMount' })[0].actions[1] = 3.4 }
+    foreach ($shot in 'shot-one','shot-two') { Refused $once @("UNQUALIFIED riderMount is not in combat in $shot") "a mount out of combat before $shot" { param($p) @((Row $p $shot).before | Where-Object { $_.unit -ceq 'riderMount' })[0].combat = $false } }
     Refused $once @('UNQUALIFIED shot-two is not in the turn') 'the ride and the shot in two turns' { param($p) $e = At $p 'shot-two' 'roll'; $e.turn = @(($e.turn[0] + 1), 'rider', $e.turn[2]) }
     Refused $once @('UNQUALIFIED shot-one is not the rider''s own shot') 'another weapon' { param($p) (At $p 'shot-one' 'attack').weapon = 'StandardLongsword:6fd0a849531617844b195f452661b2cd' }
     # The world's window against the walk's own list of the stretches in which it moved the mount, arrivals included: the same travel, but for the
@@ -117,10 +118,18 @@ try {
     Check ($trap -and ($told -join ',') -ceq 'accepted,accepted,accepted,unproven,unproven') "a clock that drifts across the window's edge never reads as a fault of the rule ($($told -join ','))"
     # With the log the product's own window decides whether the ride was long enough, whatever the record's clock leaves open; never what the roll holds.
     Set-Log (@($enabled) + $soundLog); Check ($null -eq (Read-Record $once $null)) 'the sound run with its log is accepted'
-    Check ($null -eq (Read-Record $once { param($p) Drift $p 200; (At $p 'shot-ride' 'roll').sources = @([pscustomobject]@{ v = -4; s = 'KMC_MountedRangedMovement_Label:' }) })) 'a ride that only the log proves is judged'
+    # A wait after which the product's own window is just long enough (3.31 s) and the record's clock cannot prove it: the log, with that figure, does.
+    function Set-Travel([double]$Seconds) { Set-Log (@($enabled) + @($soundLog | ForEach-Object { if ($_ -clike '*mode=RT;*') { $_ -creplace 'normalTravel=[0-9.]+', ('normalTravel=' + $Seconds.ToString('R', [Globalization.CultureInfo]::InvariantCulture)) } else { $_ } })) }
+    No-Log; Refused $once @('UNQUALIFIED the mount surely moved for only*shot-ride') 'a ride that the record alone does not prove' { param($p) Drift $p 145 }
+    $why = @(Read-Record $once { param($p) Drift $p 145; Set-Travel $script:due }); Check ($why.Count -eq 0 -and $script:due -gt 3.25 -and $script:due -lt 3.35) "a ride that only the log proves is judged ($($script:due) s)$(if ($why.Count) { ' -- ' + ($why -join ' || ') })"
+    Set-Log (@($enabled) + $soundLog); Refused $once @('case C*UNQUALIFIED the product''s log has 4 s of travel before shot-ride, and the record only*to 3.19 s') 'a log with travel from before the last six seconds' { param($p) Drift $p 200 }
     Refused $once @('case C*UNQUALIFIED the product''s log has 4 s of travel before shot-ride, and the record only') 'a log that the record contradicts' { param($p) foreach ($id in 'ride-out','ride-back','ride-again','ride-return','ride-last') { (Row $p $id).result.walks[0][0][1] = 0.5 } }
     $short = @($soundLog | ForEach-Object { if ($_ -clike '*mode=RT;*') { $_ -creplace 'normalTravel=[0-9.]+', 'normalTravel=1.3' -creplace 'outcome=Applied;contribution=-4', 'outcome=WithinFirstMove;contribution=0' } else { $_ } })
     Set-Log (@($enabled) + $short); Refused $once @('case C*UNQUALIFIED the product saw the mount travel for 1.3 s before shot-ride') 'a ride the product did not see, though the roll holds the penalty'
+    foreach ($bad in @('0','NoCurrentAllocation'),@('1.3','NoCurrentAllocation'),@('0','WithinFirstMove'),@('3.4','Applied')) {
+        Set-Log (@($enabled) + @($soundLog | ForEach-Object { if ($_ -clike '*outcome=WithinFirstMove*') { $_ -creplace 'normalTravel=[0-9.]+', "normalTravel=$($bad[0])" -creplace 'outcome=WithinFirstMove', "outcome=$($bad[1])" } else { $_ } }))
+        Refused $once @("case A*UNQUALIFIED the product saw the mount travel for $($bad[0]) s before shot-one ($($bad[1]))") "one move that the product did not count as one ($($bad -join ' s, '))"
+    }
     Set-Log (@($enabled) + @($soundLog | Where-Object { $_ -cnotlike '*mode=RT;*' })); Refused $once @('case C*UNQUALIFIED the product''s log holds 0 lines for shot-ride') 'a shot the log does not mention'
     Set-Log (@($enabled) + @($soundLog | ForEach-Object { $_ -creplace 'round=2', 'round=3' })); Refused $once @('case B*UNQUALIFIED the product''s log holds 0 lines for shot-two') 'a judgement of another round'
     # Combat that ends and begins again between two rides: the product forgets the travel and rightly adds nothing in real time. No sampled state shows it.
