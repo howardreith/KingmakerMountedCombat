@@ -249,6 +249,17 @@ function Assert-KmcOnFoot($State, $Row, [string]$What) {
     $left = Get-KmcPlanField $State 'residue'
     if ($null -eq $left -or $left.views -ne $true -or $left.poses -ne 0 -or $left.carried -ne $false -or $left.points -ne 0 -or $left.owned -ne 0 -or $left.held -ne $false) { throw "$What left something of the mounting behind: $(ConvertTo-Json $left -Compress)" }
 }
+# A rider on foot beside his supported companion: his own row, the same animal, a Mount control that is ready, and the settled saddle of an animal that
+# was dressed when it was loaded. No wait is measured for these saddles, so the full seat rule is not read here. A Horse and a Mammoth wear their
+# own tack, and their rows say nothing of a saddle.
+function Assert-KmcReadyAgain($State, $Row, $Pick, [bool]$Dressed, [string]$What) {
+    if ([string]$Row.unit -cne 'rider') { throw "$What the seat row is not the rider's." }
+    if ([string]$Row.companion.id -cne [string]$Pick.mountId) { throw "$What the last record shows another animal beside the rider." }
+    if ([string]$State.profile -cne [string]$Pick.profileId) { throw "$What the product no longer supports the pair ('$($State.profile)', $($State.refusal))." }
+    if ($Row.mountControl.visible -ne $true -or $Row.mountControl.enabled -ne $true -or [string]$Row.companion.pairProfile -cne [string]$Pick.profileId) { throw "$What the rider could not mount again." }
+    $worn = Get-KmcPlanField $Row.companion 'saddle'
+    if (($Dressed -or $null -ne $worn) -and ($null -eq $worn -or $worn.worn -ne $true -or $worn.settled -ne $true)) { throw "$What the companion does not wear its settled saddle." }
+}
 # A pair that lost its size stays refused, with the size as the reason, a Mount control that is off, and the same animal beside its rider.
 function Assert-KmcRefusedForSize($State, $Row, [string]$MountId, [string]$Name) {
     if (-not [string]::IsNullOrEmpty([string]$State.profile)) { throw "The $Name pair is on foot although the product still supports it ($($State.profile))." }
@@ -386,13 +397,10 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             Assert-KmcSavedSeat (Get-KmcBearBoarColdSeat $again 'The second mounting') 'The second mounting' ([string]$pick.profileId)
             if ($again.dismount.dismounted -ne $true) { throw 'The second mounting was not ended by the ordinary order.' }
             Assert-KmcOnFoot $again.final.state $again.final.row 'The second mounting'
-            if ([string]$last.profile -cne [string]$pick.profileId) { throw "On foot at the end the product no longer supports the pair ('$($last.profile)', $($last.refusal))." }
-            # The last record measures no wait for its saddle, so the full seat rule of the first two is not read here.
-            $row = $b.final.row; $worn = Get-KmcPlanField $row.companion 'saddle'
-            if ($row.mountControl.enabled -ne $true -or [string]$row.companion.pairProfile -cne [string]$pick.profileId) { throw 'On foot at the end the rider could not mount again.' }
-            # A Horse and a Mammoth wear their own tack, and their rows say nothing of a saddle.
-            $bare = $null -eq $worn -and $null -eq (Get-KmcPlanField (Get-KmcBearBoarColdSeat $b.first 'The first record').companion 'saddle')
-            if (-not $bare -and ($null -eq $worn -or $worn.worn -ne $true -or $worn.settled -ne $true)) { throw 'On foot at the end the companion does not wear its settled saddle.' }
+            # Both ends on foot, after the first mounting and after the second: supported, ready to mount again, dressed.
+            $dressed = $null -ne (Get-KmcPlanField (Get-KmcBearBoarColdSeat $b.first 'The first record').companion 'saddle')
+            Assert-KmcReadyAgain $last $b.final.row $pick $dressed 'On foot after the first mounting'
+            Assert-KmcReadyAgain $again.final.state $again.final.row $pick $dressed 'On foot at the end'
         }
         else {
             $foot = Get-KmcBearBoarColdSeat $b.later 'The later record'
@@ -428,8 +436,12 @@ function Assert-KmcSameAnimal($Row, $At, [string]$Name) {
 # A name the player gave its companion comes back with it and stays. Saves of before the names were recorded say nothing of them.
 function Assert-KmcBearBoarNames($At, $Cold) {
     if ($null -eq $At.mount.PSObject.Properties['customName']) { return }
-    foreach ($name in 'first','later','final') { foreach ($unit in 'rider','mount') { foreach ($field in 'name','customName') {
-        $now = [string](Get-KmcPlanField $Cold.$name.state.$unit $field)
+    # Every state the run recorded, the ones after the pictures and after the second mounting too.
+    $states = [ordered]@{ first = $Cold.first.state; 'first, drawn' = Get-KmcPlanField $Cold.first 'stateAfterRenders'; later = $Cold.later.state; 'later, drawn' = Get-KmcPlanField $Cold.later 'stateAfterRenders'; final = $Cold.final.state }
+    $again = Get-KmcPlanField $Cold 'again'
+    if ($null -ne $again) { $states['again'] = $again.state; $states['again, drawn'] = $again.stateAfterRenders; $states['last'] = $again.final.state }
+    foreach ($name in $states.Keys) { if ($null -eq $states[$name]) { continue }; foreach ($unit in 'rider','mount') { foreach ($field in 'name','customName') {
+        $now = [string](Get-KmcPlanField $states[$name].$unit $field)
         if ($now -cne [string]$At.$unit.$field) { throw "In the $name record the $unit has the $field '$now', saved was '$($At.$unit.$field)'." }
     } } }
 }
