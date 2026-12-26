@@ -33,16 +33,6 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal("the mount takes its own separate turn", Skip((ref MountedChargeFollowThroughFacts f) => f.MountSharesTurn = false), "separate turns");
             });
 
-            runner.Run("a charge that still runs carries the mount over the last centimetres into its own reach, never farther and never for long", () =>
-            {
-                bool RunsOn(float distance, bool running = true, int ticks = 0) => MountedChargeFollowThroughPolicy.RunsOnIntoMountReach(running, distance, 2.37020588f, ticks);
-                TestRunner.True(RunsOn(2.4176228f), "the Dog that stopped 4.7 cm short (laptop run 51998280014)");
-                TestRunner.True(!RunsOn(2.36656427f), "a mount already in reach");
-                TestRunner.True(!RunsOn(2.43f), "a pair stopped farther out by a reach weapon");
-                TestRunner.True(!RunsOn(2.4176228f, running: false), "a run that is over");
-                TestRunner.True(!RunsOn(2.4176228f, ticks: MountedChargeFollowThroughPolicy.MaximumReachTicks), "a run without headway");
-            });
-
             runner.Run("only a charge's own completion hands its order on; a save, Stop or area change does not", () =>
             {
                 foreach (var ordinary in new[] { MountedChargeFollowThroughPolicy.OrdinaryUpdate, MountedChargeFollowThroughPolicy.TerminalSweep,

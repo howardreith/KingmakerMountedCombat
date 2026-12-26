@@ -406,7 +406,7 @@ namespace Kingmaker.EntitySystem.Entities
     // Native WeaponSlot.Weapon.AttackRange.Meters (the hand weapon's range; 2 ft for an ordinary melee weapon).
     public sealed class SlotWeaponFacade { public RangeFacade AttackRange = new RangeFacade(); }
     public sealed class RangeFacade { public float Meters = 0.6096f; }
-    public sealed class ItemWeaponFacade { public WeaponBlueprintFacade Blueprint = new WeaponBlueprintFacade(); public RangeFacade AttackRange = new RangeFacade(); }
+    public sealed class ItemWeaponFacade { public WeaponBlueprintFacade Blueprint = new WeaponBlueprintFacade(); }
 
     public sealed class UnitEntityData
     {
@@ -2054,7 +2054,6 @@ namespace KingmakerMountedCombat.Integration
         internal UnitEntityData ActionActor => actionActor;
         internal CavalierChargeEffects Strike;
         internal Action ChargeStrikeStarted;
-        internal UnitEntityData MountChargeTarget;
         [ThreadStatic] internal static MountedPairAttackCommand DeliveringMountCharge;
         /* ON_ACTION */
         // PR-6 integration: the spliced OnAction and ReportTerminalOnce call PR-5's (MMR-07) Horse Bite observation. In production it is
@@ -6532,14 +6531,18 @@ namespace Harness
 
         // Both strike at the end of the charge: the mount's own command starts with the rider's strike, ignores only its initiative, pays its own
         // Standard when it lands, and is the mount's one attack. Where it cannot begin or loses its target, the attack after the charge remains.
+        // NewWorld's horse: bodies of 0.9 and 0.5 m and a weapon of 1 m.
+        private const float HorseReach = 2.4f;
         private static void ChargeStrikesTogether()
         {
             foreach (var turnBased in new[] { true, false })
             foreach (var kase in new[] { "both ready", "horse waits for initiative", "horse spent", "horse busy", "rider's blow fells the target, B in reach", "rider's blow fells the target, nobody in reach",
-                "Stop during the windup", "horse cannot begin", "horse still striking when the rider is done", "save during the windup" })
+                "Stop during the windup", "horse cannot begin", "horse still striking when the rider is done", "save during the windup",
+                // The rider's own strike is admitted 5 cm beyond the reach, and the charge ends its run there: so is the horse's. No farther.
+                "target 4 cm beyond the horse's reach", "target 6 cm beyond the horse's reach" })
             {
                 if (turnBased && (kase == "horse waits for initiative" || kase == "horse cannot begin")) continue;
-                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(1.5f, 0f, 0f), null, turnBased);
+                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(kase.StartsWith("target 4") ? HorseReach + 0.04f : kase.StartsWith("target 6") ? HorseReach + 0.06f : 1.5f, 0f, 0f), null, turnBased);
                 world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
                 world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
                 var b = kase.EndsWith("B in reach") ? HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f)) : null;
@@ -6591,9 +6594,9 @@ namespace Harness
                 // Once more everything is ready: nothing of the charge is left to strike again.
                 world.Rider.HasStandard = true; world.Horse.HasStandard = true; world.Ready[world.Horse] = true;
                 for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
-                var together = kase == "both ready" || kase == "horse waits for initiative" || kase == "horse still striking when the rider is done" || kase == "save during the windup";
+                var together = kase == "both ready" || kase.StartsWith("target 4") || kase == "horse waits for initiative" || kase == "horse still striking when the rider is done" || kase == "save during the windup";
                 var begun = together || kase.StartsWith("rider's blow") || kase == "Stop during the windup";
-                var strikes = kase == "Stop during the windup" || kase.EndsWith("nobody in reach") || turnBased && (kase == "horse spent") ? 0 : 1;
+                var strikes = kase == "Stop during the windup" || kase.StartsWith("target 6") || kase.EndsWith("nobody in reach") || turnBased && (kase == "horse spent") ? 0 : 1;
                 var summaries = controller.Log.Where(line => line.StartsWith("Mounted charge summary")).ToList();
                 Check(issued && beside == begun && paid && held && charged && struck.Count == strikes && UnitAttack.Acts(world.Horse) == strikes && struck.TrueForAll(t => t == (b ?? world.Target)) &&
                     controller.JointStrike == null && !controller.HandOverPending && !controller.HasStockAttackIntent && summaries.Count == 1 &&
@@ -6652,13 +6655,13 @@ namespace Harness
         private static void ChargeFollowThrough()
         {
             foreach (var turnBased in new[] { true, false })
-            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "horse spent",
+            foreach (var kase in new[] { "target stands", "target fell, B in reach", "target fell, nobody in reach", "target out of the horse's reach", "target 4 cm beyond the horse's reach", "horse spent",
                 "horse never ready", "newer player order", "party AI released the charge", "charge replaced by a brain command", "charge cancelled", "Stop before the hand-over",
                 "save released the charge", "strike not delivered", "rider's turn ended", "separate turns", "rider's reaction waits", "player's order waits",
                 "rider's reaction runs", "player's order runs", "player's order in the slot", "mount's reaction waits" })
             {
                 if (turnBased ? kase == "horse never ready" : kase == "rider's turn ended" || kase == "separate turns") continue;
-                var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(3.5f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
+                var world = NewWorld(new Vector3(0f, 0f, 0f), kase == "target out of the horse's reach" ? new Vector3(HorseReach + 0.06f, 0f, 0f) : kase == "target 4 cm beyond the horse's reach" ? new Vector3(HorseReach + 0.04f, 0f, 0f) : new Vector3(1.5f, 0f, 0f), null, turnBased);
                 world.Rider.WeaponRange = 3.0f; world.Rider.AttackCount = 1;
                 world.Rider.Group.Memory.Enemies.Add(new EnemyInfoFacade { Unit = world.Target });
                 var b = kase == "target fell, B in reach" ? HandoffEnemy(world, "hostile-2", new Vector3(0f, 0f, 1.5f)) : null;
@@ -6743,7 +6746,7 @@ namespace Harness
                 for (var tick = 0; tick < 4; tick++) { controller.UpdateWithCharge(); NativeTick(world, world.Rider); NativeTick(world, world.Horse); }
                 if (waiting != null) waiting.Executor.Commands.Queue.Remove(waiting);
                 keptWaiting &= Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity.Rules.Count == reactions + (kase == "rider's reaction runs" ? 1 : 0);
-                var strikes = kase == "target stands" || kase == "rider's reaction waits" || kase == "rider's reaction runs" || b != null || kase == "horse spent" && !turnBased || kase == "party AI released the charge" || kase == "charge replaced by a brain command";
+                var strikes = kase == "target stands" || kase == "target 4 cm beyond the horse's reach" || kase == "rider's reaction waits" || kase == "rider's reaction runs" || b != null || kase == "horse spent" && !turnBased || kase == "party AI released the charge" || kase == "charge replaced by a brain command";
                 var reasons = new Dictionary<string, string>
                 {
                     { "target fell, nobody in reach", "the target fell and the mount reaches no other enemy" }, { "target out of the horse's reach", "the target is out of the mount's reach" },
@@ -7979,28 +7982,6 @@ namespace Harness
                     Check(common && dispatched == 0 && !controller.HasStockAttackIntent,
                         "PR-1 R4-F1 invalid B: the horse's routine completes on A as above, then the production drive retires B with zero dispatches");
             }
-        }
-
-        // A charge whose rider may already strike, asked by the production method where its mount stands: bodies 1.4 m, the mount's bite 0.6096 m, so
-        // its own reach ends at 2.0096 m and the rider's strike is admitted to 2.0596 m with an equal weapon.
-        private static void ChargeRunsOnIntoTheMountsReach()
-        {
-            var any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic; var type = typeof(MountedPairAttackCommand);
-            Func<float, bool, bool, int, string> ask = (distance, charge, running, times) =>
-            {
-                var world = NewWorld(new Vector3(0f, 0f, 0f), new Vector3(distance, 0f, 0f), null, false);
-                var order = new MountedPairAttackCommand(world.Rider, world.Horse, world.Target, MountedCombatActionKind.RiderMelee, world.Logger);
-                type.GetField("chargeMode", any).SetValue(order, charge);
-                type.GetField("delegatedMove", any).SetValue(order, new UnitMoveTo(world.Target.Position, 1f));
-                var agent = world.Horse.View.AgentASP; agent.IsReallyMoving = running; agent.Path = running ? new Pathfinding.Path() : null;
-                var said = string.Empty; for (var time = 0; time < times; time++) said += (bool)type.GetMethod("ChargeRunsOnIntoMountReach", any).Invoke(order, null) ? "y" : "n";
-                return said;
-            };
-            Check(ask(2.04f, true, true, 4) == "yyyn", "charge reach: a run 3 cm short of the mount's reach goes on, for three ticks at most");
-            Check(ask(2.00f, true, true, 1) == "n", "charge reach: a mount in reach stops at once");
-            Check(ask(2.10f, true, true, 1) == "n", "charge reach: a pair stopped farther out by a reach weapon does not walk closer");
-            Check(ask(2.04f, true, false, 1) == "n", "charge reach: a run that is over does not hold the rider's strike");
-            Check(ask(2.04f, false, true, 1) == "n", "charge reach: an ordinary order is unchanged");
         }
 
         // R4-F1 control: an explicit single-attack horse order (singleAttack forwarded) plans one attack; the production plan check
@@ -21729,7 +21710,6 @@ namespace Harness
             try { Round7RemainingRoutine(); } catch (Exception exception) { Check(false, "PR-1 round 7 remaining routine threw " + exception); }
             try { CavalierBoundaries(); } catch (Exception exception) { Check(false, "Cavalier boundaries threw " + exception); }
             try { Pr73SilentBiteHoof(); } catch (Exception exception) { Check(false, "PR #73 silent-Bite Hoof threw " + exception); }
-            try { ChargeRunsOnIntoTheMountsReach(); } catch (Exception exception) { Check(false, "PR-1 round 8 explicit single attack threw " + exception); }
             try { Round8ExplicitSingleAttack(); } catch (Exception exception) { Check(false, "PR-1 round 8 explicit single attack threw " + exception); }
             try { Round8TieBreakSight(); } catch (Exception exception) { Check(false, "PR-1 round 8 tie-break sight threw " + exception); }
             try { Round9NativeAdmission(); } catch (Exception exception) { Check(false, "PR-1 round 9 native admission threw " + exception); }
