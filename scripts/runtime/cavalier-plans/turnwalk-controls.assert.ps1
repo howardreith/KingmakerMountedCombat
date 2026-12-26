@@ -26,7 +26,9 @@ Case 'a ride in real time' {
     foreach ($step in 'real-1','real-2') { [void](Assert-OneMove $step 'riderMount' 3); Assert-Turns $step $false; if ((Get-Way $step 'rider').length -lt 3) { throw "In $step the rider stayed behind." } }
 }
 Case 'a rider on foot in turns' {
-    $way = Assert-OneMove 'foot-3' 'rider' 2; Assert-Turns 'foot-3' $true
+    # He got off beside the Horse, so the way is 1.8 or 2.5 m long: what counts is that he stands where he was sent.
+    $way = Assert-OneMove 'foot-3' 'rider' 1.5; Assert-Turns 'foot-3' $true; $gap = [double](Get-KmcPlanRow $Run 'foot-3').result.gap
+    if ($gap -gt 0.1) { throw "foot-3 ended $([Math]::Round($gap, 2)) m from the ordered point." }
     if ([double]$way.to.actions[1] -le [double]$way.from.actions[1] -or [double]$way.to.actions[0] -gt [double]$way.from.actions[0]) { throw "foot-3 cost $($way.from.actions -join '/') to $($way.to.actions -join '/'), not one move action." }
 }
 Case 'a ride once the movement is spent' {

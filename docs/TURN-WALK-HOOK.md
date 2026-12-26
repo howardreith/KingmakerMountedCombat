@@ -73,7 +73,11 @@ The step of the third ride is free: rider and mount had spent the same before an
 refusal once the mount's movement is spent, which may neither move nor cost anything. Run 51947297421 (OLD LAPTOP,
 `a5b22a3f`): **game PASS, reader FAIL**. Everything asked for happened: on foot 6.5 and 2.4 m in real time and 2.5 m in turns, mounted 6.0 and 6.6 m in real time, one step of
 2.29 m after a full attack, then the refusal in its own words with nobody moved and nothing spent, and 3.7 m on the next turn. The reader also asked where the Horse stood
-while nobody rode it, which such a step does not record. That question is gone; the corrected reader accepts this run, and the run is being repeated with it.
+while nobody rode it, which such a step does not record. That question is gone.
+
+Run 51951107688 (OLD LAPTOP, `93237220`) repeated it: **game PASS, reader FAIL**, again by my reader. The same numbers, but the rider had got off 1.77 m from the point he was sent to on foot, and
+the reader wanted 2 m of him. He reached the point. The reader now asks for that instead of a length. With it both stored runs pass the whole evidence check; the runner itself
+has not yet reported a pass.
 
 In these runs each of the two rolled the higher initiative at least once, but every paired turn belonged to the rider. Not run: turning the mod off and on
 again in one session.
