@@ -163,8 +163,6 @@ namespace KingmakerMountedCombat.Diagnostics
         private void BeginCompanionNamesColdSheet()
         {
             var steps = new List<KeyValuePair<string, Func<bool>>>();
-            // The saddle comes within half a second of the view.
-            Step(steps, "tack-cold", () => TackAdopted(secondMount) && Record("tackCold", Tack()));
             Step(steps, "overtips-cold", () => OvertipsReady() && Record("overtipsCold", Overtips()));
             Step(steps, "specimen-cold", () => Specimen("cold-idle"));
             Step(steps, "tack-remounted", () => Mounted(secondRider, secondMount) && Record("tackRemounted", Tack()));

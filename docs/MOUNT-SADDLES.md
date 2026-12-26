@@ -127,7 +127,15 @@ Its second look, at the corrections (`157f6848..ad83c2a3`), found no blocker and
 6. The coat was the highest vertex nearby, and a saddle back to front looked right. Now the skin's own height under the seat, and the blanket's middle.
 7. Rend was accepted before its hits. The order counts now, and fifteen cases stand in `Test-SaddleChecks.ps1`. Its bonus stays unchecked: the reader takes the recorded one.
 
-It also noted that the seat harness replaces the leg routine by a stand-in, so what turns the boots and tells left from right is covered by the unit tests of the
+A last look at `ad83c2a3..78d4bfe3` found no blocker and eight points. Corrected: an animal whose skeleton is replaced gets its saddle fitted again, a dog's body mesh that is missing
+for a moment no longer ends its chance of a saddle, saddles fitted to unloaded models are destroyed, the cold record of the dog is the first one again, and three ways in which
+values that are no numbers or have a fault passed a reader. Not changed:
+
+- A boot whose toes point within 30 degrees of straight down **and** to the side turns over as they pass from ahead of the leg to behind it. The direction of the toes alone cannot
+  tell the two apart there. No recorded pose is near it.
+- The coat would be measured on a hidden second body of an animal. No animal with a saddle has one, and the game hides animals in the same way, so that a filter could lose real ones.
+
+It also noted in its second look that the seat harness replaces the leg routine by a stand-in, so what turns the boots and tells left from right is covered by the unit tests of the
 calculation and by the game runs only. The companion-names scenario was changed with its reader and has not been run.
 
 ## In the game

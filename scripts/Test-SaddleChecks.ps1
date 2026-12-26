@@ -39,6 +39,8 @@ $r = New-Row; $r.companion.saddle.drawn.coat = -0.055 * 1.515 - 0.02; Check 'sad
 $r = New-Row; $r.companion.saddle.drawn.coat = 0.12; Check 'a saddle sunk into the live coat' $r $true 'from the place the saddle was made for'
 $r = New-Row; $r.companion.saddle.drawn.coat = $null; Check 'a coat nobody measured' $r $true 'coat under the saddle was not measured'
 $r = New-Row; $r.companion.saddle.drawn.blanket = 0.08 * 0.90; Check 'a saddle put on back to front' $r $true 'back to front'
+$r = New-Row; $r.companion.saddle.drawn.blanket = 'NaN'; Check 'a blanket that is no number' $r $true 'back to front'
+$r = New-Row; $r.companion.saddle.drawn.askewDegrees = 'NaN'; Check 'a direction that is no number' $r $true 'askew'
 foreach ($case in @(@('a Riding Dog''s saddle', 0.025, 0.0, 0.403, $false), @('a dog''s saddle buried in its coat', 0.025, 0.04, 0.403, $true), @('a dog''s saddle floating', 0.025, -0.07, 0.403, $true), @('a dog''s saddle of a wrong size', 0.025, 0.0, 0.61, $true), @('a dog''s saddle back to front', 0.025, 0.0, 0.403, $true, 0.04), @('a dog''s older pad', $null, 0, 0, $true))) {
     $said = $null; $drawn = $(if ($null -eq $case[1]) { $null } else { ConvertFrom-Json (@{ length = $case[3]; seatHeight = $case[1]; coat = $case[2]; askewDegrees = 0.1; blanket = $(if ($case.Count -gt 5) { $case[5] } else { -0.04 }); mountScale = 1.0 } | ConvertTo-Json) })
     try { Assert-DogSaddle $drawn 'step' } catch { $said = $_.Exception.Message }
@@ -83,7 +85,7 @@ function New-Rend {
 foreach ($case in @(@('the Bear''s own Rend', { }, $true), @('Rend of fire', { $e[4].chunks[0].type = 'Fire' }, $false), @('Rend with another die', { $e[4].chunks[0].dice = '1d8' }, $false), @('Rend with a weapon', { $e[4].chunks[0].weapon = $true }, $false),
     @('Rend with precision', { $e[4].chunks[0].precision = $true }, $false), @('a Boar''s Rend', { $run.units.pet.blueprint = 'AnimalCompanionUnitBoar:3eb6ad60c8b9fe34fafa32e1f429ff5b' }, $false), @('Rend after a miss', { $e[0].hit = $false }, $false),
     @('Rend with both claws on one roll', { $e[0].hit = $false; $e[1].roll = 23 }, $false), @('Rend with a bite', { $e[3].category = 'Bite' }, $false), @('Rend under the first claw', { $e[5].parent = 16 }, $false), @('Rend without a full attack', { $e[1].full = $false }, $false),
-    @('Rend on another target', { $e[1].to = 'other' }, $false), @('Rend before its second hit', { $e[2].n = 7 }, $false), @('Rend dealt before it was calculated', { $e[5].n = 4 }, $false), @('Rend with a hit of another step', { $e[0].step = 'earlier' }, $false))) {
+    @('Rend on another target', { $e[1].to = 'other' }, $false), @('Rend before its second hit', { $e[2].n = 7 }, $false), @('Rend before its second hit, numbered in words', { $e[2].n = '100'; $e[4].n = 98; $e[5].n = 99 }, $false), @('Rend dealt before it was calculated', { $e[5].n = 4 }, $false), @('Rend with a hit of another step', { $e[0].step = 'earlier' }, $false))) {
     $run = New-Rend; $e = $run.events; . $case[1]
     if ((Test-KmcPlanRend $run $e[5]) -eq $case[2]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0])" }
 }

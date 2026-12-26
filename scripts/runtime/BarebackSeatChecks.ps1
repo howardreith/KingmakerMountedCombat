@@ -45,12 +45,12 @@ function Assert-BarebackSaddle($Row, [string]$Step, [bool]$Due) {
     if ($null -eq $drawn -or (Get-KmcPlanField $drawn 'fault') -or $null -eq $drawn.length -or $null -eq $drawn.seatHeight -or $null -eq $drawn.askewDegrees) { throw "$Step drawn saddle was not measured: $(Get-KmcPlanField $drawn 'fault')" }
     if ([Math]::Abs([double]$drawn.length / $size - 0.806) -gt 0.03) { throw "$Step drawn saddle is $($drawn.length) m long, not $([Math]::Round(0.806 * $size, 3)) m." }
     if ([double]$drawn.seatHeight -lt 0.28 * $size -or [double]$drawn.seatHeight -gt 0.32 * $size) { throw "$Step drawn seat stands $($drawn.seatHeight) m over the back for a saddle of size $size." }
-    if ([Math]::Abs([double]$drawn.askewDegrees) -gt 2) { throw "$Step drawn saddle lies $($drawn.askewDegrees) degrees askew." }
+    if (-not ([Math]::Abs([double]$drawn.askewDegrees) -le 2)) { throw "$Step drawn saddle lies $($drawn.askewDegrees) degrees askew." }
     # The live coat under the seat, along the back's own upright and in the animal's metres: a slope excuses nothing, so saddle and rider cannot float or sink together.
     if ($null -eq (Get-KmcPlanField $drawn 'coat') -or -not ([double]$drawn.mountScale -gt 0)) { throw "$Step coat under the saddle was not measured." }
     # Its blanket reaches 0.40 of its size back from the seat and 0.24 ahead: the middle tells front from rear, which its length and direction do not.
-    if ($null -eq (Get-KmcPlanField $drawn 'blanket') -or [Math]::Abs([double]$drawn.blanket / $size + 0.08) -gt 0.04) { throw "$Step saddle lies back to front (its blanket's middle $(Get-KmcPlanField $drawn 'blanket') m ahead of the seat)." }
-    $coat = [double]$drawn.coat / [double]$drawn.mountScale; if ([Math]::Abs($coat) -gt 0.06) { throw "$Step coat under the saddle is $coat m from the place the saddle was made for." }
+    if ($null -eq (Get-KmcPlanField $drawn 'blanket') -or -not ([Math]::Abs([double]$drawn.blanket / $size + 0.08) -le 0.04)) { throw "$Step saddle lies back to front (its blanket's middle $(Get-KmcPlanField $drawn 'blanket') m ahead of the seat)." }
+    $coat = [double]$drawn.coat / [double]$drawn.mountScale; if (-not ([Math]::Abs($coat) -le 0.06)) { throw "$Step coat under the saddle is $coat m from the place the saddle was made for." }
 }
 # A refusal by size alone: the sizes and the rule, never ownership, the body or a polymorph.
 function Assert-BarebackSizeRefusal($Row, [string]$Step, [string]$Species, [bool]$Promise) {

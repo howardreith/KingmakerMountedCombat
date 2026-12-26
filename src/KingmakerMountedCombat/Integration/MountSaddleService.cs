@@ -110,7 +110,7 @@ namespace KingmakerMountedCombat.Integration
             // The saddle fits the rider, so an animal of another size needs another one, and so does another owner's size.
             var key = KeyOf(pet, out var small, out var viewScale);
             if (!(viewScale > 0.0001f)) return;
-            if (worn != null && worn.Key == key && worn.Body == source.sharedMesh) return;
+            if (worn != null && worn.Key == key && worn.Body == source.sharedMesh && worn.Renderer.rootBone == source.rootBone) return;
             if (!EnsurePattern()) return;
             var fit = Fit(pet, source, key, SaddleSeat.WorldScale(small), viewScale);
             if (fit == null) { if (worn != null) Remove(worn); return; }
@@ -125,7 +125,7 @@ namespace KingmakerMountedCombat.Integration
             if (refused.Contains(dog.UniqueId)) return;
             foreach (var tack in RidingDogTackService.Bindings(dog.View))
             {
-                if (tack.WearsHorseSaddle || tack.Renderer == null || tack.Source == null || !EnsurePattern()) continue;
+                if (tack.WearsHorseSaddle || tack.Renderer == null || tack.Source == null || tack.Source.sharedMesh == null || !EnsurePattern()) continue;
                 var fit = Fit(dog, tack.Source, dog.Blueprint.AssetGuid, SaddleSeat.RidingDogScale, 1f);
                 if (fit == null) return;
                 tack.Wear(fit.Mesh, material, fit.Data.PadVertexEnd);
@@ -200,7 +200,9 @@ namespace KingmakerMountedCombat.Integration
             var mesh = RidingDogTackService.ToMesh(data, skin, stored.sharedMesh.bindposes);
             mesh.name = ObjectName;
             MeshBuilds++;
-            var fit = new WornSaddle { Mesh = mesh, Data = data };
+            var fit = new WornSaddle { Mesh = mesh, Data = data, Body = source.sharedMesh };
+            // The game unloads an animal's model with its bundle and loads it as another one: the fits to unloaded ones go.
+            foreach (var gone in fits.Where(item => item.Value.Body == null).ToList()) { if (gone.Value.Mesh != null) Object.Destroy(gone.Value.Mesh); fits.Remove(gone.Key); }
             fits[key] = fit;
             logger?.Info("Saddle fitted for " + pet.Blueprint.name + ": " + data.VertexCount + " vertices, size " + scale.ToString("F3") + " in the animal's units, seat " +
                 data.SeatTopAtSeat.ToString("F3") + " over a back at " + data.BackHeightAtSeat.ToString("F3") + ", " + clock.Elapsed.TotalMilliseconds.ToString("F0") + " ms.");
@@ -331,7 +333,7 @@ namespace KingmakerMountedCombat.Integration
             if (ReferenceEquals(Current, this)) { Current = null; MountedRiderPoseAdapter.SaddleWorn = null; }
         }
 
-        private sealed class WornSaddle { internal Mesh Mesh; internal TackMeshData Data; }
+        private sealed class WornSaddle { internal Mesh Mesh, Body; internal TackMeshData Data; }
     }
 
     // Marks the one saddle object of a view; Unity destroys it with the view.

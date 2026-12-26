@@ -251,14 +251,14 @@ function Test-KmcPlanRend($Run, $Deal) {
     if ($Deal.attack -ne 0 -or $Deal.roll -ne 0 -or [string]$Deal.source -cne 'RuleAttackWithWeapon') { return $false }
     $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to })
     if ($calc.Count -ne 1 -or @($calc[0].chunks).Count -ne 1 -or $calc[0].chunks[0].weapon -ne $false -or $calc[0].chunks[0].precision -ne $false) { return $false }
-    if ([string]$calc[0].chunks[0].dice -cne '1d6' -or [string]$calc[0].chunks[0].type -cne 'Physical' -or $calc[0].step -cne $Deal.step -or -not ($calc[0].n -lt $Deal.n)) { return $false }
+    if ([string]$calc[0].chunks[0].dice -cne '1d6' -or [string]$calc[0].chunks[0].type -cne 'Physical' -or $calc[0].step -cne $Deal.step -or -not ([int]$calc[0].n -lt [int]$Deal.n)) { return $false }
     $unit = Get-KmcPlanField $Run.units ([string]$Deal.by); if ($null -eq $unit -or (Get-KmcPlanGuid ([string]$unit.blueprint)) -cne 'a207eff7953731b44acf1a3fa4354c2d') { return $false }
     $second = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $Deal.parent })
     if ($second.Count -ne 1) { return $false }
     $second = $second[0]
     # The claws of that one order which hit this target, up to and with the second one.
     $claws = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $second.order -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.step -ceq $Deal.step -and $_.full -eq $true -and
-        [string]$_.category -ceq 'Claw' -and $_.number -le $second.number } | Where-Object { $row = $_; @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $row.roll -and $_.attack -eq $row.id -and $_.by -ceq $row.by -and $_.to -ceq $row.to -and $_.step -ceq $Deal.step -and $_.n -lt $calc[0].n -and $_.hit -eq $true }).Count -eq 1 })
+        [string]$_.category -ceq 'Claw' -and $_.number -le $second.number } | Where-Object { $row = $_; @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $row.roll -and $_.attack -eq $row.id -and $_.by -ceq $row.by -and $_.to -ceq $row.to -and $_.step -ceq $Deal.step -and [int]$_.n -lt [int]$calc[0].n -and $_.hit -eq $true }).Count -eq 1 })
     if ($claws.Count -ne 2 -or $claws[1].id -ne $second.id -or $claws[0].id -eq $claws[1].id -or $claws[0].roll -eq $claws[1].roll) { return $false }
     return @($Run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake -and $_.attack -eq 0 -and $_.parent -eq $second.id }).Count -eq 1
 }
