@@ -163,7 +163,7 @@ What this cannot show: a leg whose bones are right and whose drawn skin alone is
 - Shorter plans, far from the game's 480 seconds: `left-horse` and `left-mammoth` (the human pair, the dwarf, the Halflings),
   `left-horse-elf` and `left-mammoth-elf`, and `left-horse-order` and `left-mammoth-order` with the **left-handed human first**.
 
-`scripts/Test-LeftHandSeatReader.ps1` holds 152 made-up cases. Three independent reviews found the holes this closes. 
+`scripts/Test-LeftHandSeatReader.ps1` holds 150 made-up cases. Three independent reviews found the holes this closes. 
 
 ### First run of the comparison: the Horse, left-handed human first
 

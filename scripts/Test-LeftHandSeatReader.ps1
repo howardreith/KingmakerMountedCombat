@@ -179,7 +179,7 @@ function Flick([bool]$Left, [double]$Later, [double]$Behind = 0.0) {
     return $watch
 }
 Expect 'a toe drawn at other instants than the twin''s' 'accepted' { Alike (Flick $false 0) (Flick $true 0.02) }
-Expect 'a toe that comes 3 hundredths of a second late' '*left toe z*' { Alike (Flick $false 0) (Flick $true 0.02 0.03) }
+Expect 'a toe that comes late, between every sample of the twin' '*left toe z*' { Alike (Flick $false 0) (Flick $true 0.02 0.045) }
 Expect 'a pose of another animation is no counterpart' '*(SwingClip) has the left knee x*' { $r = Poses $false 60 @{ 9 = @{ 3 = -0.03 } }; $r.hands.poses[8][2] = 'SwingClip'; $l = Poses $true 60 @{ 9 = @{ 3 = 0.03 } }; $l.hands.poses[9][2] = 'SwingClip'; Alike $r $l }
 Expect 'a watch that does not say where the legs were' '*broken pose*' { $l = Poses $true 60; $l.hands.poses = $null; Alike (Poses $false 60) $l }
 Expect 'a pose without its bones' "*does not say where its rider's legs were*" { $l = Poses $true 60; $l.hands.poses[3][4] = @(1, 2); Alike (Poses $false 60) $l }
