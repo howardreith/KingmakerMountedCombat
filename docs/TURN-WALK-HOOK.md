@@ -1,19 +1,22 @@
 # Riding in turns when another mod patches the turn's start
 
-**Repair of 0.2.30. The repaired mod itself has not run in the game yet.** It does not contain or need the new companions.
+**Repair of a fault in 0.2.30 and earlier releases. Seen repaired in the game, with Mounted Combat alone and beside Tabletop Expansion.** It does not contain
+or need the new companions.
 
 ## What a player sees
 
 In turn-based combat a mounted pair cannot walk: every ground order is refused with "The mount has no movement available in this paired activation." Real
-time is not affected.
+time is not affected, nor are attacks.
 
-| Mods | Riding in turns with 0.2.30's order | Seen |
+| Mods | Riding in turns with 0.2.30's order | Repaired |
 | --- | --- | --- |
-| Mounted Combat and Tabletop Expansion | refused | DATA, public 0.2.30, sessions `20261226T104947Z` and Tabletop's records of 0.2.22 and 0.2.23 |
-| The owner's full set, with Bag of Tricks | works, 4.0 m and 3.8 m in two turns | OLD LAPTOP, run 51938189383 (`c4a20068`, a build with the same order) |
-| Mounted Combat alone | not known | earlier passes used test tools that patch `TurnController.Prepare` again, which hides the fault |
+| Mounted Combat alone | **refused** | **works** |
+| Mounted Combat and Tabletop Expansion | **refused** | **works** |
+| This PC's full set, with Bag of Tricks | works | not run yet |
 
 Bag of Tricks patches `UnitCombatState.OnNewRound` itself and loads before both mods. That fits the cause below, but it is a reading of its code, not a test.
+It would also explain why the fault was not noticed: the owner plays with Bag of Tricks, and the older automated tests either rode in real time or used tools
+that patch `TurnController.Prepare` again, which hides the fault. The patch and its place are older than the first public release.
 
 ## Cause
 
@@ -32,7 +35,7 @@ that the old order is safe. Same patches, same methods; no rule, save or setting
 
 Another mod may have patched `Prepare` before us. Our own patch of `Prepare` then builds and compiles it again, after `OnNewRound` is patched.
 
-## Evidence so far
+## How the cause was found
 
 DATA, 2026-12-26, Tabletop's separate game copy, UMM 0.31.1, the public 0.2.30 (DLL `0476006a…`) and Tabletop's private build `bt-fix-321`. In both sessions a
 private helper patched `OnNewRound` to count its calls; in the second it also patched `Prepare` and both `Run` methods.
@@ -47,13 +50,21 @@ Both sessions have the verdict PASS, because Tabletop's scene accepts this refus
 ## Runs that decide it
 
 One plan in three surroundings: a ride on a fresh turn, one on the next turn, and one step after rider and mount have attacked. Its reader demands one ground
-order each, carried out by the mount's own move and paid with its move action. The plan's tools do not patch `Prepare`.
+order each, carried out by the mount's own move and paid with its move action. The plan's tools do not patch `Prepare`. All runs: OLD LAPTOP, 2026-12-26. The
+old order is this branch with only `MountedPatchController.cs` as in 0.2.30 (`dd340fd8`, branch `codex/turn-walk-old-order`, never to be merged).
 
-| Plan | Mods | 0.2.30's order | Repaired |
+| Plan | Mods | 0.2.30's order (`dd340fd8`) | Repaired (`85ceeb9b`) |
 | --- | --- | --- | --- |
-| `turnwalk-alone` | Mounted Combat alone | not run yet | not run yet |
-| `turnwalk-tabletop` | beside this PC's Tabletop Expansion only | not run yet | not run yet |
-| `turnwalk-horse` | the PC's full set | rides passed (run above; the plan then asked for more than the one step the game leaves) | not run yet |
+| `turnwalk-alone` | Mounted Combat alone | 51941902664 **failed**: three orders on a fresh turn, no movement | 51942560777 **passed**: 4.4 m, 4.0 m, then a step of 2.0 m |
+| `turnwalk-tabletop` | beside this PC's Tabletop Expansion only | 51941669218 **failed**: the same | 51943110628 **passed** |
+| `turnwalk-horse` | the PC's full set | 51938189383: both rides worked, 4.0 m and 3.8 m; the plan then asked for more than the one step the game leaves, corrected since | not run yet |
+
+The Elk was refused in the same way on the companions branch (run 51940871902, Mounted Combat alone), before the repair was merged there.
+
+The plan does not record the refusal's text. It records that nothing had been spent, that the orders were given and that the mount never moved. The text is
+from the sessions above.
+
+Not run: the other order of initiative (the mount's turn first), and turning the mod off and on again in one session.
 
 For `turnwalk-tabletop` the runner stages the one other mod from its own verified copy of the live Mods folder and puts it away again (`Get-KmcBesideMod`).
 
