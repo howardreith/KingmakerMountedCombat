@@ -1722,8 +1722,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanWait(() =>
                 {
                     clock.Sample(shell);
-                    // The distance of a strike beside the rider's is taken while it runs: a bull rush may follow it.
-                    if (pair.ChargeMountStrike?.StrikeReleased == false) beside = GeometryUtils.SqrMechanicsDistance(mount.Position, target.Position);
+                    // The distance is taken while either strike of the charge winds up: a bull rush may follow it, and a mount left without a
+                    // strike was refused at the rider's.
+                    if (pair.ChargeMountStrike?.StrikeReleased == false || pair.OwnedChargeCommand is MountedPairAttackCommand winding && winding.NativeSequenceStarted && !winding.StrikeReleased) beside = GeometryUtils.SqrMechanicsDistance(mount.Position, target.Position);
                     if (!join()) return false;
                     // The walk that waited is no part of the charge's run.
                     if (riding?.Given != true) watch.Sample(pair.HasChargeOwnership);
@@ -1738,7 +1739,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // an earlier end would leave that attack to the next step, or take it away with the hostile.
                 // Whether it reaches the target from where the charge ended is measured here from the native bodies and its native weapon.
                 var gap = beside ?? GeometryUtils.SqrMechanicsDistance(mount.Position, target.Position);
-                var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f);
+                var reach = mount.View.Corpulence + target.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f) + MountedCombatSpatialPolicy.RangeTolerance;
                 yield return PlanWait(() => { riding?.Sample(order); return !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty; }, 12, "the mount's attack after the charge");
                 if (riding != null)
                 {
@@ -1747,8 +1748,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return PlanFrames(1);
                     riding.Settle();
                 }
-                result["follow"] = new JObject { ["ranOnTicks"] = pair.LastChargeReachTicks, ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
-                    ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach, ["defense"] = PlanChargeDefense(actor, mount, target) };
+                result["follow"] = new JObject { ["strike"] = pair.LastChargeMountStrike, ["together"] = pair.LastChargeMountTogether, ["reason"] = pair.LastChargeMountReason,
+                    ["distance"] = Mathf.Sqrt(gap), ["reach"] = reach, ["within"] = gap <= reach * reach, ["allowance"] = MountedCombatSpatialPolicy.RangeTolerance,
+                    ["allowanceUsed"] = gap <= reach * reach && Mathf.Sqrt(gap) > reach - MountedCombatSpatialPolicy.RangeTolerance, ["defense"] = PlanChargeDefense(actor, mount, target) };
                 PlanSettleOrder(actor, result);
             }
             result["admissions"] = pair.MountedChargeAdmittedCount - admitted;

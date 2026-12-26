@@ -147,7 +147,11 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-elk-charge` | `f5d5558e` | KMC alone | 51994474721 | **game PASS, reader FAIL.** The charge was right: one sword strike and one gore, each paid once. While the pair waited for the fight the Elk threw its head back, and my measurement took an antler for the top of its back ("seat 55 cm wrong"). The rider had not moved. Corrected, see below; to be repeated |
 | `bearboar-smilodon-charge` | `f5d5558e` | KMC alone | 51995787630 | **PASS.** One sword strike and one bite, together. Seat 0.229 m, legs never in the coat |
 | `bearboar-leopard-charge` | `f5d5558e` | KMC alone | 51996977973 | **PASS.** A Halfling on the Medium Leopard: one sword strike and one bite, together; both missed. Seat 0.144 m, legs never in the coat |
-| `bearboar-dog-charge` | `f5d5558e` | KMC alone | 51998280014 | **FAIL, a fault of the released mod.** The rider struck, the Dog did not: the charge had stopped it 4.7 cm short of its own reach. This can happen to every stock mount, the released Bear and Boar too. Repaired apart from this branch in `3abce1c2` and merged here. The checker's own complaint (both legs on one side in two frames) was wrong: the Dog's back had swayed 12 cm aside and the rider with it. Both to be repeated |
+| `bearboar-dog-charge` | `f5d5558e` | KMC alone | 51998280014 | **FAIL, a fault of the released mod.** The rider struck, the Dog did not: the charge had stopped it 4.7 cm short of its own reach. This can happen to every stock mount, the released Bear and Boar too. Repaired apart from this branch (draft PR #153, `681be993`) and merged here: the mount now has the same 5 cm in the charge as its rider. The checker's own complaint (both legs on one side in two frames) was wrong: the Dog's back had swayed 12 cm aside and the rider with it. Both to be repeated |
+| `bearboar-wolf-charge` | `f5d5558e` | KMC alone | 51999435383 | **PASS.** The Wolf bit and tripped its target in the charge, together with the rider's sword, which missed. Seat 0.227 m, legs never in the coat |
+| `bearboar-monitorlizard-charge` | `f5d5558e` | KMC alone | 52000669154 | **PASS.** The sword hit, the Monitor's bite beside it missed. Seat 0.227 m, legs never in the coat |
+| `bearboar-bear-forms` | `f5d5558e` | KMC alone | 52002115915 | **PASS.** A pause changes nothing; an enlarged owner and an owner in a wolf's body are each set down and ride again afterwards; a Bear turned into another animal cannot be mounted. All four seats 0.231 m, legs never in the coat |
+| `cav08-bearboar-cold-dog-savenamed-04b-wait0-restored-carry` | `f5d5558e` | KMC alone | 52003564274 | **PASS.** A Dog with a name given by the player: saved while ridden, the game restarted, the same pair, name, saddle and seat |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -191,4 +195,6 @@ would call it a fault. The enemies of these plans have 3,000 hit points, so it d
 ## Open
 
 - Everything marked pending above.
-- Taking an animal by a real level-up as a Druid and as a Ranger: the Druid's plan ran once (row above, its reader has been repaired since), the Ranger's not yet. Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
+- How far a leg lies under the coat, and how near the animal's head comes, is measured at the corner points of its surface. Horse and Mammoth keep
+  their released fixed seats, where "on one side" is still judged against the middle of the animal's place, not against its moving back.
+- Taking an animal by a real level-up as a Druid and as a Ranger: both plans ran in the game (rows above; the Druid's reader has been repaired since). Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
