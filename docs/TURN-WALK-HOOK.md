@@ -79,6 +79,8 @@ Run 51951107688 (OLD LAPTOP, `93237220`) repeated it: **game PASS, reader FAIL**
 the reader wanted 2 m of him. He reached the point. The reader now asks for that instead of a length. With it both stored runs pass the whole evidence check,
 and run 51954221659 (OLD LAPTOP, `4ba360ba`) is a **PASS** of game and runner.
 
+With 0.3.0 merged in, `turnwalk-alone`, `-controls` and `-tabletop` passed again on the release source of 0.3.1 ([runs](evidence/release-0.3.1/INDEX.md)).
+
 In these runs each of the two rolled the higher initiative at least once, but every paired turn belonged to the rider. Not run: turning the mod off and on
 again in one session.
 
