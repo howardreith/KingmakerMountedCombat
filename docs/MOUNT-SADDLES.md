@@ -1,15 +1,18 @@
 # Saddles for the Bear, the Boar and the Riding Dog
 
 Owner's order of 25 December 2026, after playing the alpha: the riders' split legs look too silly to release; once a companion is large enough
-for its owner to ride, it wears a saddle and the rider sits in it. The Riding Dog's older pad is to be improved as well.
+for its owner, it wears a saddle and the rider sits in it. The Riding Dog's older pad is to be improved as well.
 
 State: reviewed three times by Codex and twice by Claude; on OLD LAPTOP the riders sit in it at rest, riding, fighting, charging, growing and after a reload (runs below). The mod's
-own code is that of `72287062`; what follows it changes checks and records. The coat under the seat lay 0.5 to 3.2 cm below the place the saddle was made for, also at 35 degrees. Nobody has played it yet. Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
+own code is that of `72287062`; what follows it changes checks and records. The coat under the seat lay 0.5 to 3.2 cm below the place the saddle was made for, also at 35 degrees. The owner
+played alpha 2 on 25 December: "The riders look good. I accept the saddle appearance." That accepts the look; it is not a test of the cases listed under Open. Released in
+[0.2.30](RELEASE-NOTES-0.2.30.md) (#144). Saddlebags, bedroll and front pad stay as they are.
 
 ## What changes
 
-- A Bear or Boar companion wears a saddle exactly while the size rule lets its owner ride it, mounted or not. The owner's own size counts, not a
-  spell's: the saddle does not vanish because its owner is a wolf for a minute. An animal that shrinks loses it; a polymorphed animal has none.
+- A Bear or Boar companion wears a saddle, mounted or not, while its **current** size is at least one category above its owner's **natural** size. **The saddle does not promise
+  that the owner can mount now.** Mounting compares both current sizes and has further rules, so an owner who is enlarged or transformed still sees the saddle and is refused.
+  It is drawn that way so that it does not vanish because its owner is a wolf for a minute. An animal that shrinks loses it; a polymorphed animal has none.
   An owner with one of the few Small bodies for which no seat was ever measured cannot ride, but its animal wears the saddle too.
 - A rider on a saddled Bear or Boar sits higher, thighs forward and shins down beside the coat.
 - The Riding Dog wears the same saddle in place of the pad. Its riders keep their seat.
@@ -202,8 +205,7 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 
 ## Open
 
-- In the game: area change, other mods.
-- A saddle for the Mammoth, after a look at its human rider in the game.
-- Whether the owner wants the saddlebags and the bedroll. They come with the Horse's tack and are kept for now.
+- In the game, with saddles: area change, turn-based fights, other mods (Call of the Wild included), and the changed companion-names scenario.
+- A saddle for the Mammoth: left by the owner for separate consideration.
 - Between a change of size and the next check (half a second) the saddle is the old one, grown or shrunk with the animal.
 - Low and Medium texture quality, and changing it while playing.

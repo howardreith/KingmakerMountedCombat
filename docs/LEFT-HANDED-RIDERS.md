@@ -1,6 +1,6 @@
 # Left-handed riders on the Horse and the Mammoth, 25 December 2026
 
-Owner's decision of 25 December: fix left-handed Medium riders on both animals. Its own draft, stacked on #137 (the dwarf's seat), so
+**Released in [0.2.30](RELEASE-NOTES-0.2.30.md) (#138), with the depth misses below still open.** Owner's decision of 25 December: fix left-handed Medium riders on both animals. Its own pull request, stacked on #137 (the dwarf's seat), so
 that one can merge without it.
 
 ## What was wrong

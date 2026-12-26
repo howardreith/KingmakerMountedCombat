@@ -1,38 +1,37 @@
 # Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
 
-**Reviewed and run in the game on OLD LAPTOP (rest, riding, real-time fights, charge, growth, reload); published for the owner as the pre-release `v0.2.29-mounts-alpha.2` of `6aeb6692`; not played yet. Area change, turn-based fights and
-other mods with a saddle are still to be run.** The owner played the alpha and found the riders' split legs on the Bear and the Boar
-too silly to release. A companion its owner could ride now wears a saddle, cut at run time from the Horse's own tack in the player's
+**Released in 0.2.30 (#144). The owner played alpha 2 and accepted the look of riders and saddles.** Run in the game on OLD LAPTOP (rest, riding, real-time fights, charge, growth, reload) with the same mod code. Area change, turn-based fights and
+other mods with a saddle were not run. The owner had played alpha 1 and found the riders' split legs on the Bear and the Boar
+too silly to release. A Bear or Boar larger than its owner's natural size now wears a saddle (which does not promise that the owner can mount), cut at run time from the Horse's own tack in the player's
 installation, and the rider sits in it with bent knees. The Riding Dog's pad is replaced by the same saddle. Drawing only: no rule position,
-stat or save changes. [Design, numbers, checks and limits](docs/MOUNT-SADDLES.md). No merge, stable release or installation.
+stat or save changes. [Design, numbers, checks and limits](docs/MOUNT-SADDLES.md).
 
 # Left-handed riders on the Horse and the Mammoth, 25 December 2026
 
-**Draft #138, on top of #137. Reviewed, then measured in the game on OLD LAPTOP through the test fixture; nobody has played it.** The mirrored seat held in every judged run; the
-boots compare within the limits over five runs per animal, not in every single one. [Handoff of the whole stack and the owner's checklist](docs/SEATS-HANDOFF-2026-12-25.md). In the released mod a left-handed rider with long legs hangs 0.36 m
+**Released in 0.2.30 (#138). Reviewed, then measured in the game on OLD LAPTOP through the test fixture.** The mirrored seat held in every judged run; the
+boots compare within the limits over five runs per animal, not in every single one. [Handoff of the whole stack and the owner's checklist](docs/SEATS-HANDOFF-2026-12-25.md). Up to 0.2.29 a left-handed rider with long legs hangs 0.36 m
 beside the Horse with both legs on one side, and its legs cross on the Mammoth. By owner decision it now sits as the mirror image of the
-same body right-handed. Drawing only; right-handed riders keep every number. [Cause, checks and limits](docs/LEFT-HANDED-RIDERS.md). No
-merge, release or installation.
+same body right-handed. Drawing only; right-handed riders keep every number. [Cause, checks and limits](docs/LEFT-HANDED-RIDERS.md).
 
 # A dwarf's seat on the Horse and the Mammoth, 25 December 2026
 
-**Draft, on top of #130. Passed in the game on OLD LAPTOP through the test fixture; nobody has played it.** In the released mod a dwarf sinks up to
+**Released in 0.2.30 (#137). Passed in the game on OLD LAPTOP and DATA through the test fixture.** Up to 0.2.29 a dwarf sinks up to
 27 cm into the Horse and one leg disappears; on the Mammoth it stands in the back. By owner order a Medium rider with short legs now sits on the
 animal's measured back with a leg on each side. Only the drawing changes; every rider with longer legs keeps the older seat.
 Pro reviewed it: no behaviour defect. A dwarf on the Horse through a save, a fresh load and an area change was not seen. A left-handed human's
-fault on both animals is corrected in the draft above. [Measurements, runs and open
-points](docs/DWARF-SEAT.md). No merge, release or installation.
+fault on both animals is corrected as described above. [Measurements, runs and open
+points](docs/DWARF-SEAT.md).
 
 # Riding the stock Bear and Boar, 25 December 2026
 
-**Draft #130, reviewed by Pro, corrections made. Fourteen test plans passed in the game for each animal, on DATA and OLD LAPTOP, through the
-test fixture only, each plan on one machine (the two build different DLL bytes of one source); nobody has played it.** Seen: the size refusal, mounting, growth and its loss, real-time and turn-based fights, the
+**Released in 0.2.30 (#130), with the saddles. Reviewed by Pro, corrections made. Before the saddles, fourteen test plans passed in the game for each animal, on DATA and OLD LAPTOP, through the
+test fixture only, each plan on one machine (the two build different DLL bytes of one source).** Seen: the size refusal, mounting, growth and its loss, real-time and turn-based fights, the
 carried animal's own attack, charge, bow and spell, collapse and death, a save loaded in a fresh game and carried to another area, all
 declared rider bodies from both sides, and a Bear ride with the owner's mod list. A character whose own companion is the stock Bear or
 Boar gets the ordinary Mount / Dismount control when the animal is at least one size category larger than the rider. The leg repair serves
 every rider on every mount: a Medium woman's missing leg on the released Horse and Mammoth is corrected too. With Call of the Wild the Boar is
 born Small and carries a Medium rider only while a growth spell lasts. Not seen: a companion raised by playing. The tested package, its hash, the picture paths and the open points are in
-[the handoff](docs/BEAR-BOAR-MOUNTS.md). No merge, release or installation.
+[the handoff](docs/BEAR-BOAR-MOUNTS.md).
 
 # First World fog and mounted riders, 25 December 2026
 
@@ -92,6 +91,13 @@ overtakes an exploration save, the party's own opening attack included, ends its
 for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
+
+# Release 0.2.30 · 25 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.30.md) cover riding the Bear and the Boar (#130), saddles (#144), the seats of dwarves (#137) and left-handed riders
+(#138), and the Steam log check of the test tools (#135). Tag `v0.2.30` identifies
+`a1fa0c25`. [Checks and hashes](docs/evidence/release-0.2.30/INDEX.md) record Candidate 42/42, the plan suite 1175/1175, the identical packaged DLL, validation 12/12 and the startup
+dry run at its second attempt. This exact file was not started in the game; the same mod code was, on OLD LAPTOP, and the owner accepted the look in alpha 2.
 
 # Release 0.2.29 · 25 December 2026
 

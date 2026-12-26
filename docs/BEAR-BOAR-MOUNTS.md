@@ -1,6 +1,7 @@
 # Riding the stock Bear and Boar
 
-**Draft [#130](https://github.com/howardreith/KingmakerMountedCombat/pull/130), branch `codex/mounted-combat-bear-boar`. Not merged, not released, not installed.**
+**Released in [0.2.30](RELEASE-NOTES-0.2.30.md) ([#130](https://github.com/howardreith/KingmakerMountedCombat/pull/130)), together with the [saddles](MOUNT-SADDLES.md) (#144).** The text below
+describes the bareback seat of #130 and its runs before the saddles; that seat remains only where no saddle can be made.
 Mission: `Kingmaker-Mounted-Combat-Bear-and-Boar-Mission.md` (Bear first, then Boar). Seat numbers and their sources:
 [BEAR-BOAR-SEATS.json](BEAR-BOAR-SEATS.json).
 

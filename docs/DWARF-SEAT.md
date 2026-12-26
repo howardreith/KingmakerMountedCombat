@@ -1,6 +1,6 @@
 # A dwarf's seat on the Horse and the Mammoth, 25 December 2026
 
-Owner's order of 25 December: "Fix the dwarf's seat now." Stacked on #130 (Bear and Boar), whose seat method it uses, and holding #135
+**Released in [0.2.30](RELEASE-NOTES-0.2.30.md) (#137).** Owner's order of 25 December: "Fix the dwarf's seat now." Stacked on #130 (Bear and Boar), whose seat method it uses, and holding #135
 (the Steam check), without which OLD LAPTOP refuses every Mounted Combat run.
 
 ## What was wrong
