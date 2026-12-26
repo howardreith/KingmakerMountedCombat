@@ -20,7 +20,7 @@ function Get-Spans([string]$From, [string]$To) {
     throw "$To does not follow $From."
 }
 function Get-Look([string]$Id) { return Get-HandLook (Get-BarebackSeat $Run $Id) $Id ([long](Get-KmcPlanRow $Run $Id).f) }
-function Get-LookPose([string]$Id) { $row = Get-BarebackSeat $Run $Id; return New-LegPose (Get-KmcPlanField $row.seat.riderMesh.otherHand 'legs') (Get-MirrorHand $row $Id) '' $Id ([long](Get-KmcPlanRow $Run $Id).f) $Id }
+function Get-LookPose([string]$Id) { $row = Get-BarebackSeat $Run $Id; $other = $row.seat.riderMesh.otherHand; return New-LegPose (Get-KmcPlanField $other 'legs') (Get-MirrorHand $row $Id) ([string](Get-KmcPlanField $other 'clip')) $Id ([long](Get-KmcPlanRow $Run $Id).f) $Id (Get-MirrorNumber (Get-KmcPlanField $other 'clipTime') "$Id, the time of its pose,") }
 function Get-Watched([string]$Key, [string]$From, [string]$To, [int]$Least) {
     $id = "$To-$Key"
     if (-not $script:handFrames.ContainsKey($id)) {
@@ -33,7 +33,8 @@ function Get-Watched([string]$Key, [string]$From, [string]$To, [int]$Least) {
 }
 function Get-Frames([string]$Key, [string]$Phase) {
     if ($Phase -ceq 'rest') { return @(Get-Look "seat-$Key") + @(Get-Watched $Key 'seat' 'still' 80) }
-    return @(Get-Watched $Key 'still' 'rode' 8) + @(Get-Watched $Key 'rode' 'fought' 40)
+    if ($Phase -ceq 'ride') { return @(Get-Watched $Key 'still' 'rode' 8) }
+    return @(Get-Watched $Key 'rode' 'fought' 40)
 }
 # After Get-Frames of both riders and the same phase, which reads the poses.
 function Assert-PairLegs($Pair, [string[]]$Steps) { foreach ($step in $Steps) { Assert-LegsAlike $script:legPoses["$step-$($Pair.right)"] $script:legPoses["$step-$($Pair.left)"] "$($Pair.name) $step" } }
@@ -84,11 +85,12 @@ foreach ($step in @($Run.plan.steps | Where-Object { $_.do -ceq 'observe' -and [
         foreach ($more in @($Run.plan.steps | Where-Object { [string]$_.id -cmatch "^hit[2-9]-$key$" })) { if ((Get-KmcPlanRow $Run $more.id).result.acted -ne $true) { throw "$($more.id) made no attack." } }
         $swings = @($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and [string]$_.step -ceq "hit-$key" -and [string]$_.by -ceq 'rider' -and [string]$_.to -ceq "t-$key" })
         if ((Get-KmcPlanRow $Run "hit-$key").result.acted -ne $true -or $swings.Count -lt 1) { throw "Mounted, $key made $($swings.Count) attack(s)." }
-        [void](Get-Frames $key 'motion')
+        foreach ($phase in 'ride','fight') { [void](Get-Frames $key $phase) }
         foreach ($hit in @($Run.plan.steps | Where-Object { [string]$_.id -cmatch "^hit[2-9]?-$key$" })) {
             foreach ($swing in @($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and [string]$_.step -ceq [string]$hit.id -and [string]$_.by -ceq 'rider' })) { Assert-SwingSeen $script:legPoses["fought-$key"] ([string]$hit.id) ([long]$swing.f) "The attack of $($hit.id)" }
         }
-        if ($null -ne $pair) { $r = @(Get-Frames $pair.right 'motion'); $l = @(Get-Frames $pair.left 'motion'); Assert-PairLegs $pair 'rode','fought'; Assert-HandsAlike $r $l $Species 'motion' "$($pair.name) in the ride and the attack" }
+        if ($null -ne $pair) { foreach ($phase in 'ride','fight') { $r = @(Get-Frames $pair.right $phase); $l = @(Get-Frames $pair.left $phase)
+            Assert-PairLegs $pair $(if ($phase -ceq 'ride') { 'rode' } else { 'fought' }); Assert-HandsAlike $r $l $Species 'motion' "$($pair.name) in the $phase" } }
     }
 }
 if ($Run.finish.mounted -ne 0) { throw 'The rider was still mounted at the end.' }

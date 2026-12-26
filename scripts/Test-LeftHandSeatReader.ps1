@@ -6,9 +6,10 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/MirroredSeatChecks.ps1')
 $script:pass = 0
 function Row([bool]$Mirror, [double[]]$Base, [string]$Chest, [hashtable]$Places) {
-    $seat = [pscustomobject]@{ riderRoot = [pscustomobject]@{ x = $Base[0]; y = $Base[1]; z = $Base[2] } }
+    $size = $(if ($Chest) { 1.0 } else { 1.5152 })
+    $seat = [pscustomobject]@{ mountWorldScale = [pscustomobject]@{ x = $size; y = $size; z = $size }; riderRoot = [pscustomobject]@{ x = $Base[0]; y = $Base[1]; z = $Base[2] } }
     foreach ($part in $Places.Keys) { $seat | Add-Member $part ([pscustomobject]@{ x = $Places[$part][0]; y = $Places[$part][1]; z = $Places[$part][2] }) }
-    return [pscustomobject]@{ rig = [pscustomobject]@{ mirror = $Mirror; race = 'HumanRace'; gender = 'Male'; skeleton = 'MaleHuman'; preset = 'Human_Standard_VisualPreset'; originalSize = 'Medium'; thigh = 0.404; shin = 0.431 }; presentation = $Chest; seat = $seat; pair = [pscustomobject]@{ id = '9911ebe7-2f75-4678-ad49-26ec70dd50fd' } }
+    return [pscustomobject]@{ rig = [pscustomobject]@{ mirror = $Mirror; race = 'HumanRace'; gender = 'Male'; skeleton = 'MaleHuman'; preset = 'Human_Standard_VisualPreset'; originalSize = 'Medium'; thigh = 0.404; shin = 0.431 }; presentation = $Chest; seat = $seat; pair = [pscustomobject]@{ id = '9911ebe7-2f75-4678-ad49-26ec70dd50fd'; generation = 7 } }
 }
 function Mirrored($Row) {
     $copy = ConvertFrom-Json (ConvertTo-Json $Row -Depth 6); $copy.rig.mirror = $true
@@ -36,10 +37,10 @@ foreach ($species in 'Horse','Mammoth') {
     Expect "$species, the released right-handed human" 'accepted' { Assert-ReleasedHuman $s.right $species 'right' }
     Expect "$species, a true mirror image" 'accepted' { Assert-MirrorOf $s.right $good $species 'mirror' }
     foreach ($part in $script:MirrorParts) { foreach ($axis in 'x','y','z') {
-        $bad = ConvertFrom-Json (ConvertTo-Json $good -Depth 6); $bad.seat.$part.$axis += 0.012
+        $bad = ConvertFrom-Json (ConvertTo-Json $good -Depth 6); $bad.seat.$part.$axis += 0.012 / $bad.seat.mountWorldScale.x
         Expect "$species, $part 1.2 cm off on $axis" "*$part is 0.01* m off on $axis*" { Assert-MirrorOf $s.right $bad $species 'moved' }
     } }
-    $moved = ConvertFrom-Json (ConvertTo-Json $s.right -Depth 6); $moved.seat.hips.x += 0.012
+    $moved = ConvertFrom-Json (ConvertTo-Json $s.right -Depth 6); $moved.seat.hips.x += 0.012 / $moved.seat.mountWorldScale.x
     Expect "$species, a right-handed human 1.2 cm from the released seat" '*against the released seat, hips is*' { Assert-ReleasedHuman $moved $species 'moved' }
     Expect "$species, a right-handed rider taken for a left-handed one" '*does not compare*' { Assert-MirrorOf $s.right $s.right $species 'same' }
 }
@@ -67,6 +68,13 @@ $other = Mirrored $right; $other.rig.mirror = 'true'
 Expect 'a hand given as a text' '*which hand it is*' { Assert-MirrorOf $right $other 'Mammoth' 'text' }
 $later = ConvertFrom-Json (ConvertTo-Json $right -Depth 6)
 Expect 'the same rider looked at again' 'accepted' { Assert-SameRider $right $later 'later' }
+$later.pair.generation = 99
+Expect 'the same pair mounted anew' '*not the mounting it began with*' { Assert-SameRider $right $later 'later' }
+$later = ConvertFrom-Json (ConvertTo-Json $right -Depth 6); $later.seat.mountWorldScale.y = 1.2
+Expect 'a mount stretched in one direction' '*mount of the scale*' { Get-MirrorScale $later 'later' }
+$later = ConvertFrom-Json (ConvertTo-Json $right -Depth 6); $later.seat.PSObject.Properties.Remove('mountWorldScale')
+Expect 'a mount of unknown size' '*how large its mount stands*' { Get-MirrorScale $later 'later' }
+$later = ConvertFrom-Json (ConvertTo-Json $right -Depth 6)
 $later.pair.id = '74d0a62b-bfa3-4d02-ad4f-a54ba3fb6bcf'
 Expect 'another pair looked at later' '*not the pair that was mounted*' { Assert-SameRider $right $later 'later' }
 Expect 'another hand looked at later' "*changed its rider's hand*" { Assert-SameRider $right (Mirrored $right) 'later' }
@@ -98,6 +106,11 @@ Expect 'one watch that saw a deeper moment than the other, for both hands alike'
 Expect 'a left-handed shin deeper in the same frames' '*left-handed shin 0.1* m deep*' { Judge (Watch 50 $even) (LeftWatch 50 @(0.10,0.15,0.05,0.15)) }
 Expect 'the same fault seen from the right-handed rider alone' '*left-handed boot 0.18 m deep*' { Judge (Watch 50 @(0.05,0.15,0.05,0.18)) (LeftWatch 50 $even) }
 Expect 'a deeper right-handed leg, which is no fault of the left hand' 'accepted' { Judge (Watch 50 @(0.10,0.15,0.05,0.15)) (LeftWatch 50 $even) }
+# One frame may lie to one side; much of a phase may not, though the deepest moment is the same.
+$leaning = LeftWatch 50 $even; foreach ($n in 0..4) { $leaning.hands.rows[$n][7] = 0.17; $leaning.hands.rows[$n][9] = 0.14 }
+Expect 'an animal that leans to one side for a moment' 'accepted' { Judge (Watch 50 @(0.05,0.17,0.05,0.17)) $leaning }
+$often = LeftWatch 50 @(0.05,0.13,0.05,0.10); $often.hands.rows[0][7] = 0.15; $often.hands.rows[0][9] = 0.15
+Expect 'a left-handed boot 3 cm deeper in most frames, as deep at the deepest' '*left-handed boot 0.13 m deep or deeper in 50 of 100 frames*' { Judge (Watch 50 @(0.05,0.10,0.05,0.13)) $often }
 Expect 'the narrower limit at rest' '*left-handed boot 0.065 m deep*' { Judge (Watch 50 @(0,0.05,0,0.05)) (LeftWatch 50 @(0,0.065,0,0.05)) 'Mammoth' 'rest' }
 Expect 'exactly 1 cm at rest' 'accepted' { Judge (Watch 50 @(0,0.06,0,0.06)) (LeftWatch 50 @(0,0.07,0,0.06)) 'Mammoth' 'rest' }
 Expect 'a tenth of a millimetre more' '*left-handed boot 0.0701 m deep*' { Judge (Watch 50 @(0,0.06,0,0.06)) (LeftWatch 50 @(0,0.0701,0,0.06)) 'Mammoth' 'rest' }
@@ -157,15 +170,39 @@ Expect 'the same swing at another time and between other frames' 'accepted' { Al
 $sunk = @{}; foreach ($n in 0..29) { $sunk[30 + $n] = @{ 1 = -0.03 } }
 Expect 'a whole left-handed body that sinks 3 cm in the ride' '*has the hips y at 0.5721*' { Alike (Poses $false 60) (Poses $true 60 $sunk) }
 Expect 'a seat settled 1.5 cm further back' 'accepted' { $back = @{}; foreach ($n in 0..59) { $back[$n] = @{ 2 = -0.015 } }; Alike (Poses $false 60) (Poses $true 60 $back) }
-Expect 'a flinch only one rider made, its legs in place' 'accepted' { $l = Poses $true 60; $l.hands.poses[9][2] = 'HitClip'; Alike (Poses $false 60) $l }
-Expect 'a flinch only one rider made, a leg elsewhere' '*(HitClip) has the left foot y*' { $l = Poses $true 60 @{ 9 = @{ 10 = 0.03 } }; $l.hands.poses[9][2] = 'HitClip'; Alike (Poses $false 60) $l }
+Expect 'a flinch only one rider made is told, not matched' '*left-handed, unproven: 1 of 60 poses are of clips its twin never played: HitClip (1)*' { $l = Poses $true 60; $l.hands.poses[9][2] = 'HitClip'; throw ((Assert-LegsAlike @(Get-LegPoses (Poses $false 60) $false 'right' $spans @()) @(Get-LegPoses $l $true 'left' $spans @()) 'pair') -join '; ') }
+Expect 'a clip only one rider played for long' '*is unproven: 6 of its 60 poses*HitClip (6)*' { $l = Poses $true 60; foreach ($n in 9..14) { $l.hands.poses[$n][2] = 'HitClip' }; Alike (Poses $false 60) $l }
 Expect 'a pose of another animation is no counterpart' '*(SwingClip) has the left knee x*' { $r = Poses $false 60 @{ 9 = @{ 3 = -0.03 } }; $r.hands.poses[8][2] = 'SwingClip'; $l = Poses $true 60 @{ 9 = @{ 3 = 0.03 } }; $l.hands.poses[9][2] = 'SwingClip'; Alike $r $l }
 Expect 'a watch that does not say where the legs were' '*broken pose*' { $l = Poses $true 60; $l.hands.poses = $null; Alike (Poses $false 60) $l }
 Expect 'a pose without its bones' "*does not say where its rider's legs were*" { $l = Poses $true 60; $l.hands.poses[3][4] = @(1, 2); Alike (Poses $false 60) $l }
 Expect 'a frame whose legs were lost' '*frames without its rider*' { $l = Poses $true 60; $l.hands.posesLost = 1; Alike (Poses $false 60) $l }
 Expect 'a measured frame without its pose' '*were in frame 1521*' { Alike (Poses $false 60) (Poses $true 60) @(1400, 1521) }
 Expect 'a pose outside the watch' '*outside its own steps*' { $l = Poses $true 60; $l.hands.poses[3][1] = 1999; Alike (Poses $false 60) $l }
-Expect 'an attack that was watched' 'accepted' { Assert-SwingSeen @(Get-LegPoses (Poses $false 20) $false 'right' $spans @()) 'still-human' 1030 'The attack' }
-Expect 'an attack after the last pose' '*was not watched*' { Assert-SwingSeen @(Get-LegPoses (Poses $false 20) $false 'right' $spans @()) 'still-human' 1050 'The attack' }
-Expect 'a fight seen only in its pauses' '*was not watched: 0 poses*' { Assert-SwingSeen @(Get-LegPoses (Poses $false 20) $false 'right' $spans @()) 'hit-human' 1030 'The attack' }
+# Blows: the clip from 0.3 to 1.1 s, a pose in every frame, the foot forward by Feet at the middle of it. Several blows one after another, 60 frames apart.
+function Blows([bool]$Left, [double[]]$Feet, [double]$Phase = 0.0, [string]$Clip = 'Human_1HSlashing_MainHand_Attack_01', [int]$Every = 1) {
+    $rows = New-Object Collections.ArrayList; $of = $(if ($Left) { $mirroredPlaces } else { $legs }); $frame = $(if ($Left) { 1400 } else { 1000 })
+    foreach ($foot in $Feet) {
+        foreach ($n in 0..9) { [void]$rows.Add(@('still-human', ($frame + 2 * $n), 'IdleClip', (0.05 * $n), @($of))) }
+        for ($n = 0; $n -lt 26; $n += $Every) {
+            $time = 0.3 + $Phase + 0.032 * $n; $at = @($of); $at[11] += $foot * [Math]::Sin([Math]::PI * ($time - 0.3) / 0.85); $at[14] += 0.5 * $foot * [Math]::Sin([Math]::PI * ($time - 0.3) / 0.85)
+            [void]$rows.Add(@('still-human', ($frame + 20 + $n), $Clip, $time, $at))
+        }
+        $frame += 60
+    }
+    return [pscustomobject]@{ hands = [pscustomobject]@{ poses = $rows.ToArray(); posesLost = 0 } }
+}
+Expect 'the same blows, drawn at other instants' 'accepted' { Alike (Blows $false @(0.03, 0.03, 0.03)) (Blows $true @(0.03, 0.03, 0.03) 0.013) }
+Expect 'a peak that one watch caught and the other drew past' 'accepted' { Alike (Blows $false @(0.03) 0.0) (Blows $true @(0.03) 0.02 -Every 3) }
+# The third review's own case: the foot stays behind in the first of three blows, and each of its poses is somewhere in the others.
+Expect 'a foot that stays behind in one blow of three' '*left-handed, in the blow at still-human@1420*has the left foot z 0.0* from where*' { Alike (Blows $false @(0.03, 0.03, 0.03)) (Blows $true @(0.0, 0.03, 0.03)) }
+Expect 'a right-handed foot that stays behind in the last' '*right-handed, in the blow at still-human@1140*' { Alike (Blows $false @(0.03, 0.03, 0.0)) (Blows $true @(0.03, 0.03, 0.03)) }
+Expect 'the same way too late' '*in the blow at*' { $l = Blows $true @(0.04); foreach ($row in $l.hands.poses) { if ($row[2] -clike '*_Attack_*') { $row[4][11] = $legs[11] + 0.04 * [Math]::Sin([Math]::PI * [Math]::Max(0, $row[3] - 0.6) / 0.85) } }; Alike (Blows $false @(0.04)) $l }
+Expect 'a blow of another kind' '*made a blow its twin never made*' { Alike (Blows $false @(0.03)) (Blows $true @(0.03) 0 'Human_1HSlashing_MainHand_Attack_02') }
+Expect 'a blow of which little was seen' '*too short to compare*' { $l = Blows $true @(0.03); $l.hands.poses = @($l.hands.poses | Where-Object { $_[2] -cnotlike '*_Attack_*' -or $_[3] -lt 0.6 }); Alike (Blows $false @(0.03)) $l }
+function Swing($Watch, [string]$Step, [long]$At) { Assert-SwingSeen @(Get-LegPoses $Watch $false 'right' $spans @()) $Step $At 'The attack' }
+Expect 'an attack that was watched' 'accepted' { Swing (Blows $false @(0.03)) 'still-human' 1034 }
+Expect 'an attack while the rider only stood' '*no blow of still-human was playing at frame 1030*' { Swing (Poses $false 20) 'still-human' 1030 }
+Expect 'an attack after its blow' '*was not watched*' { Swing (Blows $false @(0.03)) 'still-human' 1050 }
+Expect 'an attack at the very beginning of a blow' '*was not watched*' { Swing (Blows $false @(0.03)) 'still-human' 1021 }
+Expect 'a fight seen only in its pauses' '*no blow of hit-human*' { Swing (Blows $false @(0.03)) 'hit-human' 1034 }
 Write-Output "Left-handed seat reader: PASS=$script:pass FAIL=0"

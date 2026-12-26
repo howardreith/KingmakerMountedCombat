@@ -438,7 +438,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // time, then the depth of the drawn shin and boot, and the depth of the other hand's shin and boot in the same frame. The reader wants
             // one row for every measured frame (meshFrames): a row that is not kept, or not whole, is counted and refuses the watch.
             internal readonly JArray Hands = new JArray(); internal bool ComparesHands; internal int HandsDropped, HandsBroken;
-            // The rider's own leg bones on every second frame: a swing is over in a second, and a leg moves four centimetres in it.
+            // The rider's own leg bones on every second frame, and on every frame of a blow: a swing is over in a second, and a leg moves four centimetres in it.
             internal readonly JArray Poses = new JArray(); internal int PosesLost, PoseFrame = -1;
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
@@ -472,11 +472,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 var moving = mount.View.AgentASP != null && mount.View.AgentASP.Speed > 0.05f;
                 var acting = !mount.Commands.Empty || !rider.Commands.Empty;
                 var rearing = false;
-                if (PlanComparesHands && planSeatFixed && Time.frameCount % 2 == 0 && Time.frameCount != watch.PoseFrame)
+                if (PlanComparesHands && planSeatFixed && Time.frameCount != watch.PoseFrame)
                 {
                     watch.PoseFrame = Time.frameCount;
-                    float poseTime; var poseClip = PlanLeadingClip(rider, out poseTime); var places = PlanLegPlaces(rider, mount);
-                    if (places == null || watch.Poses.Count >= 1500) watch.PosesLost++;
+                    float poseTime; var poseClip = PlanLeadingClip(rider, out poseTime); // A blow's own clip in every frame, all else in every second one.
+                    var kept = Time.frameCount % 2 == 0 || poseClip != null && poseClip.IndexOf("_Attack_", StringComparison.Ordinal) >= 0;
+                    var places = kept ? PlanLegPlaces(rider, mount) : null;
+                    if (!kept) { }
+                    else if (places == null || watch.Poses.Count >= 1500) watch.PosesLost++;
                     else watch.Poses.Add(new JArray(step, Time.frameCount, poseClip, Math.Round(poseTime, 3), places));
                 }
                 // In the left-handed plans one drawn frame counts once, however often the plan asks within it; elsewhere all stays as it was.

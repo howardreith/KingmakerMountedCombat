@@ -95,8 +95,10 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Every skinned mesh of the mount, baked in this frame's pose, each on its own grid, in the mount root's frame.
-        private static List<PlanSkinGrid> PlanMountSkins(UnitEntityData mount, UnitEntityData rider)
+        private static List<PlanSkinGrid> PlanMountSkins(UnitEntityData mount, UnitEntityData rider) => PlanMountSkins(mount, rider, out _);
+        private static List<PlanSkinGrid> PlanMountSkins(UnitEntityData mount, UnitEntityData rider, out int failed)
         {
+            failed = 0;
             var root = mount.View.transform;
             var skins = new List<PlanSkinGrid>();
             foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => !MountSaddleService.IsSaddle(value))
@@ -110,7 +112,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var points = mesh.vertices.Select(vertex => root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex))).ToArray();
                     if (points.Length >= 200) skins.Add(new PlanSkinGrid(points, mesh.triangles));
                 }
-                catch (Exception) { }
+                catch (Exception) { failed++; }
                 finally { UnityEngine.Object.Destroy(mesh); }
             }
             return skins;
@@ -127,7 +129,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return root.InverseTransformPoint(source.position);
         }
 
-        // Where the rider's own leg bones are in the mount's frame: the middle of the hips from the place the seat hangs from, then each named knee,
+        // Where the rider's own leg bones are along the mount's own axes, in metres of the world whatever size the mount has grown to: the middle of the hips from the place the seat hangs from, then each named knee,
         // foot and toe, left and right, from the middle of the hips. Null when a named bone is missing: nothing stands in for it.
         private static JArray PlanLegPlaces(UnitEntityData rider, UnitEntityData mount)
         {
@@ -144,6 +146,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var at = bones.Select(value => root.InverseTransformPoint(value.position)).ToArray();
             var between = 0.5f * (at[0] + at[1]); var places = new List<Vector3> { between - PlanSeatFrom(rider, mount) };
             places.AddRange(at.Skip(2).Select(value => value - between));
+            var size = root.lossyScale; places = places.Select(value => Vector3.Scale(value, new Vector3(Math.Abs(size.x), Math.Abs(size.y), Math.Abs(size.z)))).ToList();
             return new JArray(places.SelectMany(value => new[] { value.x, value.y, value.z }).Select(value => (object)Math.Round(value, 4)).ToArray());
         }
 
@@ -183,7 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 var root = mount.View.transform; var avatar = rider.View.CharacterAvatar.transform;
-                var skins = PlanMountSkins(mount, rider);
+                int mountSkinsLost; var skins = PlanMountSkins(mount, rider, out mountSkinsLost);
                 var scale = Math.Abs(root.lossyScale.y);
                 result["mountMeshes"] = skins.Count; result["mountTriangles"] = skins.Sum(skin => skin.TriangleCount);
                 if (skins.Count == 0) { result["fault"] = "no mount skin could be baked"; return result; }
@@ -215,7 +218,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var middle = otherHand == null ? 0f : PlanSeatFrom(rider, mount).x;
                 var parts = new Dictionary<string, PlanMeshPart> { { "thigh", new PlanMeshPart() }, { "shin", new PlanMeshPart() }, { "boot", new PlanMeshPart() },
                     { "upper", new PlanMeshPart() }, { "carried", new PlanMeshPart() } };
-                int vertices = 0, meshes = 0, unreadable = 0, byNearest = 0, skinsUnread = 0;
+                int vertices = 0, meshes = 0, unreadable = 0, byNearest = 0, skinsUnread = 0, legsUnweighted = 0;
                 var byBone = new Dictionary<string, float>();
                 // How thick this body's own legs are drawn: every vertex of a leg class by its distance from that bone's line (world metres).
                 // Drawn points below each knee, left and right: a leg the game left on another bone counts none on its side.
@@ -318,7 +321,13 @@ namespace KingmakerMountedCombat.Diagnostics
                             var bone0 = weights != null && index < weights.Length ? Sprint5BootObservation.Heaviest(weights[index]) : -1;
                             return bone0 >= 0 && bones != null && bone0 < bones.Length ? bones[bone0] : renderer.rootBone;
                         }).ToArray();
-                        // A mesh of its own without readable weights hangs from its root bone; it is gear, never a leg.
+                        // A mesh of its own without readable weights hangs from its root bone; it is gear, never a leg. One that lies mostly along the shins and
+                        // the feet is a leg's own cover, and nobody can say then which hand's leg it is.
+                        if (weights == null && world.Count(value =>
+                        {
+                            var at = root.InverseTransformPoint(value); var low = Math.Min(Math.Min(PlanSegmentDistance(at, kneeAt[0], footAt[0]), PlanSegmentDistance(at, footAt[0], toeAt[0])), Math.Min(PlanSegmentDistance(at, kneeAt[1], footAt[1]), PlanSegmentDistance(at, footAt[1], toeAt[1])));
+                            return low < Math.Min(PlanSegmentDistance(at, pelvisAt, headAt), Math.Min(PlanSegmentDistance(at, hipAt[0], kneeAt[0]), PlanSegmentDistance(at, hipAt[1], kneeAt[1])));
+                        }) * 2 > world.Length) legsUnweighted++;
                         if (weights == null) moversOf = moversOf.Select(value => classOf(value) == "upper" ? value : null).ToArray();
                         measure(world.Select(value => root.InverseTransformPoint(value)).ToArray(), true, moversOf);
                     }
@@ -345,9 +354,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var part in parts) result[part.Key] = part.Value.Report();
                 if (otherHand != null)
                 {
-                    // whole: every skinned mesh was read and every vertex classed by the bone that moves it. Otherwise the two hands' depths are not of
+                    // whole: every skin of the mount and every skinned mesh of the rider was read and every vertex classed by the bone that moves it. Otherwise the two hands' depths are not of
                     // the same vertices. legs: the bones themselves, apart from every depth.
-                    result["otherHand"] = new JObject { ["middle"] = Math.Round(middle, 4), ["whole"] = byNearest == 0 && bodySkinned && skinsUnread == 0, ["skinsUnread"] = skinsUnread,
+                    float clipTime; var clip = PlanLeadingClip(rider, out clipTime);
+                    result["otherHand"] = new JObject { ["clip"] = clip, ["clipTime"] = Math.Round(clipTime, 3), ["middle"] = Math.Round(middle, 4), ["whole"] = byNearest == 0 && bodySkinned && skinsUnread == 0 && mountSkinsLost == 0 && legsUnweighted == 0, ["skinsUnread"] = skinsUnread, ["mountSkinsLost"] = mountSkinsLost, ["legsUnweighted"] = legsUnweighted,
                         ["shin"] = Math.Round(otherHand["shin"], 4), ["boot"] = Math.Round(otherHand["boot"], 4), ["legs"] = PlanLegPlaces(rider, mount) };
                 }
                 result["pointsBelowKnee"] = new JArray(below[0], below[1]);
