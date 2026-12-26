@@ -375,7 +375,7 @@ public static partial class CavalierChassisProbe
             int steps = Math.Max(1, (int)Math.Round(seconds / 0.1)); double each = seconds / steps;
             for (int i = 0; i < steps; i++)
             {
-                frame += 6; if (!OrderStubs.TurnBased) game.Player.GameTime += TimeSpan.FromSeconds(each); Archery.Tick(frame, each);
+                frame += 6; if (!OrderStubs.TurnBased || !OrderStubs.Fighting) game.Player.GameTime += TimeSpan.FromSeconds(each); Archery.Tick(frame, each);
                 if (flame != null) flame.Spoil();
                 foreach (var name in units.Keys.Where(n => !gone.Contains(n)).ToArray())
                 {
@@ -944,7 +944,7 @@ public static partial class CavalierChassisProbe
             switch ((string)step["for"])
             {
                 case "seconds":
-                    if (OrderStubs.TurnBased) throw new InvalidOperationException("Step " + step["id"] + " waited in vain: game time stands still inside a turn");
+                    if (OrderStubs.TurnBased && OrderStubs.Fighting) throw new InvalidOperationException("Step " + step["id"] + " waited in vain: game time stands still inside a turn");
                     if (orderFault != "casts-together") Pass(count); return;
                 case "ready": if (orderFault != "main-unwaited" || on != "main") Ready(on, false, true); return;
                 case "idle": for (int i = 0; i < count; i++) Pass(0.03); return;
