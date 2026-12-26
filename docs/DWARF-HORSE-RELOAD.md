@@ -1,7 +1,20 @@
 # A dwarf on the Horse, saved and loaded
 
 Test tooling only; nothing here changes play. It closes a gap of 0.2.30: the dwarf's seat on the Horse was never seen after a load.
-**Not run in the game yet.**
+**Both parts passed in the game on 26 December 2026.**
+
+## Runs
+
+OLD LAPTOP, Mounted Combat alone, both on `a4ae202a`.
+
+| Run | Result |
+| --- | --- |
+| 51940070628 `dwarf-horse-save` | **PASS.** Saved while riding. Hips 13.5 cm over the back, shins and boots not in the skin, rule position 0.47 m |
+| 51946470000 `cav08-dwarfhorse-cold-04b-wait0-restored-carry` | **PASS**, both steps. A fresh game restored the pair, carried it to another area, and the dwarf got off, on and off again |
+
+I looked at the pictures of the save and of all three mounted looks after it: the dwarf sits in the Horse's own saddle in each. In the second area the two or three closest
+pictures cut into whatever is nearest the camera (the dwarf's right leg, the Horse's neck). The pictures of the same moment from farther away show both whole, so
+it is the test camera's near limit and not the seat.
 
 ## What it does
 
