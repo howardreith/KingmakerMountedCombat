@@ -36,7 +36,7 @@ try {
     $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $scripts 'Test.ps1'), [ref]$tokens, [ref]$errors)
     if ($errors.Count -ne 0) { throw 'Umbrella parse failed.' }
     $children = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.StringConstantExpressionAst] -and $node.Value -like '*.ps1' }, $true) | ForEach-Object { $_.Value })
-    $children += @('Validate-Source.ps1','Test-SelectedFixture.ps1','chunk7\Test-SelectedNested.ps1','Test-AdvanceClock.ps1','Test-Marker.ps1')
+    $children += @('Validate-Source.ps1','Test-PatchOrder.ps1','Test-SelectedFixture.ps1','chunk7\Test-SelectedNested.ps1','Test-AdvanceClock.ps1','Test-Marker.ps1')
     # The dot-sourced receipt helper is the real one (copied above), not a tracing child.
     foreach ($name in @($children | Select-Object -Unique | Where-Object { $_ -ne 'LoaderInputStamp.ps1' })) {
         $path = Join-Path $scripts $name
