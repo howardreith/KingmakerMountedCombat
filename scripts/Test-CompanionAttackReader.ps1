@@ -54,6 +54,20 @@ $other = New-Run $base @($bite) @(,@($bite, $false)) @() $false; @($other.events
 Test-Run 'a bite of another order' $other 'Dog' 'outside its order' -One
 $rush = New-Run $base @($bite) @(,@($bite, $false)) @() $false; @($rush.events | Where-Object { $_.k -ceq 'attack' })[0].charge = $true
 Test-Run 'a charge where a plain attack was ordered' $rush 'Dog' 'charged' -One
+# Its own charge: Pounce brings the Smilodon and the Leopard every weapon once, any other animal one attack.
+function New-Rush([string[]]$Bears, $Swings, [bool]$Full) { $made = New-Run $base $Bears $Swings @() $Full; foreach ($e in $made.events) { if ($e.k -ceq 'attack') { $e.charge = $true } }; return $made }
+function Test-Rush([string]$What, $Made, [string]$Species, [string]$Refusal) {
+    $said = $null; try { Assert-BarebackRush $Made 'hit-own' $Species @($Made.steps[0].result.weapons) } catch { $said = $_.Exception.Message }
+    if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    $script:passed++; Write-Output "PASS $What"
+}
+$cat = @($bite, $claw, $claw); $three = @(@($bite, $true), @($claw, $false), @($claw, $true))
+Test-Rush 'a Leopard pounces' (New-Rush $cat $three $true) 'Leopard'
+Test-Rush 'a Leopard that strikes once in its charge' (New-Rush $cat @(,@($bite, $true)) $false) 'Leopard' 'brought the Leopard 1 attack(s)'
+Test-Rush 'a pounce with one claw twice and no bite' (New-Rush $cat @(@($claw, $true), @($claw, $false), @($claw, $true)) $true) 'Leopard' 'not each weapon once'
+Test-Rush 'an Elk strikes once in its charge' (New-Rush @($gore, $hoof, $hoof) @(,@($gore, $true)) $false) 'Elk'
+Test-Rush 'an Elk that pounces' (New-Rush @($gore, $hoof, $hoof) @(@($gore, $true), @($hoof, $true), @($hoof, $true)) $true) 'Elk' 'brought the Elk 3 attack(s)'
+Test-Rush 'a pounce that was no charge' (New-Run $base $cat $three @() $true) 'Leopard' 'brought the Leopard 3 attack(s)'
 $cut = New-Run $base @($bite) @(,@($bite, $false)) @() $false; @($cut.events | Where-Object { $_.k -ceq 'attack' })[0].count = 5
 Test-Run 'one swing of five where one was ordered' $cut 'Dog' 'Ordered to attack once' -One
 function Test-Turn([string]$What, [string]$Owner, [string]$Refusal) {

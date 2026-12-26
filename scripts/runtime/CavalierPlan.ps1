@@ -798,9 +798,11 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $every = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' }); $acts = @($every | Where-Object { $party -ccontains [string]$_.unit })
         foreach ($group in @($every | Group-Object command)) {
             if ($group.Count -eq 1) { continue }
-            # Native raises one act for each swing of a full attack, on the same command: without a result until the last.
+            # Native raises one act for each swing of a full attack, on the same command: without a result until the last. A charge has several swings
+            # only when an animal with Pounce charges by itself (the game's own UnitAttack in a charge step); a mounted charge never has.
             $swings = @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.order -eq $group.Group[0].command } | Sort-Object n); $acts1 = @($group.Group | Sort-Object n); $last = $acts1.Count - 1
-            if ([string]$acts1[0].type -cnotin @('UnitAttack','MountedPairAttackCommand') -or $swings.Count -ne $acts1.Count -or @($swings | Where-Object { -not $_.full -or $_.charge -or $_.opportunity -or $_.by -cne $acts1[0].unit -or $_.count -ne $swings[0].count -or $_.count -lt $acts1.Count }).Count) { throw "Command $($group.Name) acted $($group.Count) times." }
+            $rushes = [string]$acts1[0].type -ceq 'UnitAttack' -and [string]$acts1[0].unit -clike '*Mount' -and @($plan.steps | Where-Object { $_.id -ceq $acts1[0].step -and $_.do -ceq 'charge' -and $_.actor -ceq $acts1[0].unit }).Count -eq 1
+            if ([string]$acts1[0].type -cnotin @('UnitAttack','MountedPairAttackCommand') -or $swings.Count -ne $acts1.Count -or @($swings | Where-Object { -not $_.full -or ($_.charge -and -not $rushes) -or [bool]$_.charge -ne [bool]$swings[0].charge -or $_.opportunity -or $_.by -cne $acts1[0].unit -or $_.count -ne $swings[0].count -or $_.count -lt $acts1.Count }).Count) { throw "Command $($group.Name) acted $($group.Count) times." }
             for ($i = 0; $i -le $last; $i++) {
                 if ($swings[$i].number -ne $i -or $swings[$i].n -gt $acts1[$i].n -or ($i -gt 0 -and $swings[$i].n -lt $acts1[$i - 1].n) -or $acts1[$i].result -cne $(if ($i -eq $swings[0].count - 1) { 'Success' } else { 'None' })) { throw "Command $($group.Name) did not swing in its native order." }
             }
@@ -808,7 +810,12 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             $paid = @($acts1 | ForEach-Object { , (Get-KmcPlanField $_ 'paid') }); $begun = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $group.Group[0].command })
             if (@($paid | Where-Object { $null -eq $_ }).Count) { if ([string]$Request.runId -clike 'cav04-*') { continue }; throw "Command $($group.Name) does not show what it paid." }
             if ($begun.Count -ne 1) { throw "Command $($group.Name) has no single start." }
-            if (-not (Test-KmcPlanFirstSwing $begun[0] $acts1[0] $paid[0][0])) { throw "Command $($group.Name) did not pay at its first swing." }
+            # The charge ability has paid the action already; its strikes pay nothing more.
+            if ($rushes -and $swings[0].charge) {
+                $ability = @($every | Where-Object { $_.unit -ceq $acts1[0].unit -and $_.step -ceq $acts1[0].step -and $_.type -ceq 'UnitUseAbility' -and [string]$_.ability -clike 'ChargeAbility:*' })
+                if ($ability.Count -ne 1 -or -not ([double]$ability[0].paid[0] -gt 0) -or [Math]::Abs([double]$paid[0][0] - ([double]$ability[0].paid[0] - ([double]$acts1[0].t - [double]$ability[0].t))) -gt 0.3) { throw "Command $($group.Name) paid beside its charge." }
+            }
+            elseif (-not (Test-KmcPlanFirstSwing $begun[0] $acts1[0] $paid[0][0])) { throw "Command $($group.Name) did not pay at its first swing." }
             for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }
         }
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
