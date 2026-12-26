@@ -110,7 +110,8 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 |---|---|---|---|---|
 | `bearboar-dog` | `07054a43` | KMC alone | 51915161844 | passed: a dwarf on the Large Dog at rest, walking, running, turning and mounted again; refused at Medium. Deepest boot 4.4 cm, on the way out; hips 0.23 to 0.24 m over the coat |
 | `bearboar-smilodon` | `07054a43` | KMC alone | 51918631526 | passed: the same with a dwarf on the Large Smilodon. Hips 0.23 m over the coat, boots never in it |
-| `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. **Moved 15 cm forward since; that place is not run yet.** A Halfling, refused while both are Small |
+| `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. Moved 15 cm forward since, see the next row. A Halfling, refused while both are Small |
+| `bearboar-leopard` | `4a4d130a` | KMC alone | 51944339817 | **passed at the new place.** Hips 0.12 to 0.14 above the back, shins and boots 0 in rest, walk, run and turn; both mountings within 1 mm. In the pictures the saddle lies in the hollow of the back |
 | `bearboar-elk` | `379eba63` | KMC alone | 51921504239 | passed: a dwarf on the Large Elk. Hips 0.23 m over the coat, shins never in it, boots at most 3.9 cm |
 | `bearboar-wolf` | `26b146bc` | KMC alone | 51923570009 | passed: a dwarf on the Large Wolf. Hips 0.21 to 0.24 m over the coat, no leg in it |
 | `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since: see the last row |

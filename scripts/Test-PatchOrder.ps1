@@ -1,12 +1,16 @@
 [CmdletBinding()]
-param([string]$RepositoryRoot, [string]$GameAssembly, [string]$DllPath)
+param([string]$RepositoryRoot, [string]$GameAssembly, [string]$DllPath, [string]$Configuration = 'Release')
 # A game method short enough to be copied into its callers has to be patched before any caller we patch: a patched method is not copied any more, and a
 # patched caller is compiled at once. The other way round our patch may never be reached from that caller. Reads the installed game and the registrations of
 # the built mod, in the order its constructor makes them. Loads both for reading only and starts nothing.
 # Not covered: callers that only other mods patch, callers compiled before the mod loads, and the hooks that the optional integrations and the test tools add.
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 if (-not $RepositoryRoot) { $RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) }
-if (-not $DllPath) { $DllPath = Join-Path $RepositoryRoot 'bin/Release/KingmakerMountedCombat.dll' }
+if (-not $DllPath) {
+    # The checked file must be the one built from these sources: the order cannot be told from the source text or the number of registrations.
+    . (Join-Path $PSScriptRoot 'LoaderInputStamp.ps1'); Assert-KmcLoaderInputStamp $RepositoryRoot $Configuration
+    $DllPath = Join-Path $RepositoryRoot "bin/$Configuration/KingmakerMountedCombat.dll"
+}
 if (-not $GameAssembly) {
     $props = [xml](Get-Content -Raw (Join-Path $RepositoryRoot 'LocalGamePaths.props'))
     $install = [string]($props.Project.PropertyGroup | Where-Object { $_.PSObject.Properties['KingmakerInstallDir'] } | Select-Object -First 1).KingmakerInstallDir
@@ -14,7 +18,7 @@ if (-not $GameAssembly) {
 }
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.IO; using System.Reflection; using System.Reflection.Emit;
-public sealed class Registration { public int Token; public string Hooks = ""; }
+public sealed class Registration { public int Token; public string Hooks = ""; public bool Skippable; }
 public static class PatchOrderReader {
     static readonly Dictionary<short, OpCode> Codes = new Dictionary<short, OpCode>();
     static PatchOrderReader() { foreach (var f in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)) { var c = (OpCode)f.GetValue(null); Codes[c.Value] = c; } }
@@ -25,14 +29,16 @@ public static class PatchOrderReader {
             foreach (var d in new[] { managed, Path.Combine(managed, "UnityModManager") }) { var p = Path.Combine(d, n); if (File.Exists(p)) return Assembly.LoadFrom(p); } return null; };
         game = Assembly.LoadFrom(Path.GetFullPath(gamePath)).ManifestModule; mod = Assembly.LoadFrom(Path.GetFullPath(modPath)).ManifestModule;
     }
-    struct Step { public OpCode Code; public int Operand; }
+    struct Step { public OpCode Code; public int Operand; public int At; public int Target; }
     static List<Step> Read(MethodBase m) {
         var steps = new List<Step>(); var body = m.GetMethodBody(); if (body == null) return steps; var il = body.GetILAsByteArray(); int i = 0;
         while (i < il.Length) {
-            short v = il[i++]; if (v == 0xFE) v = (short)(0xFE00 | il[i++]); var step = new Step { Code = Codes[v] };
+            int at = i; short v = il[i++]; if (v == 0xFE) v = (short)(0xFE00 | il[i++]); var step = new Step { Code = Codes[v], At = at, Target = -1 };
             switch (step.Code.OperandType) {
                 case OperandType.InlineNone: break;
-                case OperandType.ShortInlineBrTarget: case OperandType.ShortInlineI: case OperandType.ShortInlineVar: i += 1; break;
+                case OperandType.ShortInlineBrTarget: step.Target = i + 1 + (sbyte)il[i]; i += 1; break;
+                case OperandType.InlineBrTarget: step.Target = i + 4 + BitConverter.ToInt32(il, i); i += 4; break;
+                case OperandType.ShortInlineI: case OperandType.ShortInlineVar: i += 1; break;
                 case OperandType.InlineVar: i += 2; break;
                 case OperandType.InlineI8: case OperandType.InlineR: i += 8; break;
                 case OperandType.InlineSwitch: i += 4 + 4 * BitConverter.ToInt32(il, i); break;
@@ -51,14 +57,16 @@ public static class PatchOrderReader {
         foreach (var c in ctors) if (!c.IsStatic) Collect(c, exact, cavalier, click, found);
         return found.ToArray();
     }
+    // Skippable: a jump may pass the call, or the method may return before it.
     static void Collect(MethodBase m, int exact, int cavalier, int click, List<Registration> found) {
-        var next = new Registration();
+        var next = new Registration(); int beyond = -1; bool left = false;
         foreach (var s in Read(m)) {
+            if (s.Target > beyond) beyond = s.Target; if (s.Code == OpCodes.Ret || s.Code == OpCodes.Switch) left = true;
             if (s.Code == OpCodes.Ldc_I4 && (s.Operand >> 24) == 6) { if (next.Token != 0) throw new InvalidOperationException("two game tokens before one registration"); next.Token = s.Operand; }
             else if (s.Code == OpCodes.Ldstr) next.Hooks += mod.ResolveString(s.Operand) + ";";
             else if (s.Code == OpCodes.Call || s.Code == OpCodes.Callvirt) {
                 if (s.Operand == click) { Collect(mod.ResolveMethod(click), exact, cavalier, click, found); next = new Registration(); }
-                else if (s.Operand == exact || s.Operand == cavalier) { if (next.Token == 0) throw new InvalidOperationException("a registration without a game token after " + found.Count); found.Add(next); next = new Registration(); }
+                else if (s.Operand == exact || s.Operand == cavalier) { if (next.Token == 0) throw new InvalidOperationException("a registration without a game token after " + found.Count); next.Skippable = left || beyond > s.At; found.Add(next); next = new Registration(); }
             }
         }
     }
@@ -80,9 +88,11 @@ $replaced = @("$(0x06003004)>$(0x06002FFF)")
 # What is wrong with one order of registrations. An empty answer is a sound order.
 function Find-Faults([object[]]$Order) {
     $first = @{}; for ($i = 0; $i -lt $Order.Count; $i++) { if (-not $first.ContainsKey($Order[$i].Token)) { $first[$Order[$i].Token] = $i } }
-    foreach ($needed in @(@($round, 'NativeRoundStatePrefix', @($prepare, $tick)), @($run, 'UnitCommandRunPostfix', @($ground)))) {
-        $made = @($Order | Where-Object { $_.Token -eq $needed[0] -and $_.Hooks.Contains($needed[1] + ';') })
-        if ($made.Count -ne 1) { "$([PatchOrderReader]::Name($needed[0])) is patched $($made.Count) times with $($needed[1])"; continue }
+    foreach ($needed in @(@($round, @('NativeRoundStatePrefix'), @($prepare, $tick)), @($run, @('UnitCommandRunPrefix','UnitCommandRunPostfix','NativeRunScopeTranspiler'), @($ground)))) {
+        $made = @($Order | Where-Object { $_.Token -eq $needed[0] })
+        if ($made.Count -ne 1) { "$([PatchOrderReader]::Name($needed[0])) is patched $($made.Count) times"; continue }
+        foreach ($hook in $needed[1]) { if (@($made[0].Hooks -csplit ';') -cnotcontains $hook) { "$([PatchOrderReader]::Name($needed[0])) is patched without $hook" } }
+        if ($made[0].Skippable) { "$([PatchOrderReader]::Name($needed[0])) is patched only under a condition" }
         foreach ($caller in $needed[2]) {
             if ([PatchOrderReader]::Calls($caller) -cnotcontains $needed[0]) { "$([PatchOrderReader]::Name($caller)) does not call $([PatchOrderReader]::Name($needed[0])) any more" }
             if (-not $first.ContainsKey($caller)) { "$([PatchOrderReader]::Name($caller)) is not patched" }
@@ -105,9 +115,12 @@ if ($order.Count -eq $written) { $pass++; "PASS all $written registrations are r
 Test-Order 'every short method is patched before the callers we patch' '' $order
 $without = { param($Token) @($order | Where-Object { $_.Token -ne $Token }) }; $only = { param($Token) @($order | Where-Object { $_.Token -eq $Token }) }
 Test-Order 'refused: OnNewRound as in 0.2.30, after Prepare' 'UnitCombatState.OnNewRound is patched after its caller TurnController.Prepare' @((& $without $round) + (& $only $round))
-Test-Order 'refused: OnNewRound not patched' 'UnitCombatState.OnNewRound is patched 0 times with NativeRoundStatePrefix' (& $without $round)
+Test-Order 'refused: OnNewRound not patched' 'UnitCombatState.OnNewRound is patched 0 times' (& $without $round)
 Test-Order 'refused: Run as in 0.2.30, after the ground order' 'UnitCommands.Run is patched after its caller ClickGroundHandler.RunCommand' @((& $without $run) + (& $only $run))
-Test-Order 'refused: Run not patched' 'UnitCommands.Run is patched 0 times with UnitCommandRunPostfix' (& $without $run)
+Test-Order 'refused: Run not patched' 'UnitCommands.Run is patched 0 times' (& $without $run)
+$changed = { param($Token, $Hooks, $Skippable) @($order | ForEach-Object { if ($_.Token -ne $Token) { $_ } else { [pscustomobject]@{ Token = $_.Token; Skippable = $Skippable; Hooks = $(if ($null -eq $Hooks) { $_.Hooks } else { $Hooks }) } } }) }
+Test-Order 'refused: Run with its postfix alone' 'UnitCommands.Run is patched without NativeRunScopeTranspiler' (& $changed $run 'Run;UnitCommandRunPostfix;' $false)
+Test-Order 'refused: OnNewRound patched only under a condition' 'UnitCombatState.OnNewRound is patched only under a condition' (& $changed $round $null $true)
 Test-Order 'refused: Prepare not patched' 'TurnController.Prepare is not patched' (& $without $prepare)
 "TOTAL PASS=$pass FAIL=$fail"
 if ($fail) { exit 1 }

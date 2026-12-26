@@ -16,16 +16,18 @@ function Assert-TurnWalk([string]$Step, [double]$Least, [switch]$AfterFullAttack
     if ($AfterFullAttack) {
         if ([double]$way.riderMount.from.actions[1] -lt 3) { throw "Before $Step the mount had not spent its move action in a full attack." }
         if ($way.riderMount.ridden -gt 2.4) { throw "In $Step the mount covered $([Math]::Round($way.riderMount.ridden, 2)) m, more than the one step left." }
+        if ([double]$way.riderMount.to.actions[1] -ne [double]$way.riderMount.from.actions[1]) { throw "$Step cost the mount movement: $($way.riderMount.from.actions -join '/') to $($way.riderMount.to.actions -join '/')." }
     }
     # The way is the mount's own move action: standard, move, swift.
     elseif ([double]$way.riderMount.to.actions[1] -le [double]$way.riderMount.from.actions[1]) { throw "$Step cost the mount no move action: $($way.riderMount.from.actions -join '/') to $($way.riderMount.to.actions -join '/')." }
+    if ([double]$way.rider.to.actions[1] -gt [double]$way.rider.from.actions[1]) { throw "$Step cost the rider a move action." }
     if ([double]$way.riderMount.to.actions[0] -gt [double]$way.riderMount.from.actions[0] -or [double]$way.rider.to.actions[0] -gt [double]$way.rider.from.actions[0]) { throw "$Step cost a standard action." }
     # One ground order, carried out by the mount's own native move, along a path that was measured, in one turn of the pair.
     $moves = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.type -ceq 'UnitMoveTo' })
     if (@($moves | Where-Object { [string]$_.unit -ceq 'riderMount' -and [string]$_.phase -ceq 'end' -and [string]$_.result -ceq 'Success' }).Count -ne 1 -or @($moves | ForEach-Object { $_.command } | Select-Object -Unique).Count -ne 1 -or
         @('start','act','end' | Where-Object { $phase = $_; @($moves | Where-Object { [string]$_.phase -ceq $phase }).Count -ne 1 }).Count -or @($moves | Where-Object { [string]$_.unit -cne 'riderMount' }).Count) { throw "$Step shows no single completed move of the mount: $(@($moves | ForEach-Object { "$($_.unit) $($_.phase) $($_.result)" }) -join ', ')." }
     $parts = @($row.result.walks); $length = 0.0; foreach ($order in $parts) { foreach ($part in @($order)) { $length += [double]@($part)[0] } }
-    if ($parts.Count -ne 1 -or $length -lt $Least -or $length -gt 3 * $way.riderMount.ridden) { throw "$Step measured a path of $([Math]::Round($length, 2)) m in $($parts.Count) order(s)." }
+    if ($parts.Count -ne 1 -or $length -lt $Least -or $length -gt $(if ($AfterFullAttack) { 1.25 } else { 2 }) * $way.riderMount.ridden) { throw "$Step measured a path of $([Math]::Round($length, 2)) m in $($parts.Count) order(s)." }
     # The parts say in how many frames the mount moved and in how many it was on its path: a jump is one frame, off any path. Game time may stand still.
     $moving = 0; $onPath = 0; foreach ($part in @($parts[0])) { $moving += [int]@($part)[3]; $onPath += [int]@($part)[4] }
     if ($moving -lt $(if ($AfterFullAttack) { 5 } else { 10 }) -or $onPath -lt $moving - 2) { throw "In $Step the mount moved in $moving frame(s), $onPath of them on its path." }
