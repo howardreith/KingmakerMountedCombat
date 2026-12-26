@@ -54,6 +54,18 @@ foreach ($case in @(
     @('The foe of horse-on stands on the edge of 0.6096 m','a foe on the edge of the reach',{ param($p) Aside $p 'horse-on' 't-one' 2.209 }),
     @('The ally stands on the edge of 1.5 m','an ally on the edge of what is adjacent to the rider',{ param($p) $at = (At $p 'ally-on' 'attack').standing; $at.rider[0] = $at.owner[0] - 2.5; $at.rider[1] = $at.owner[1] })
 )) { Refuse $saddle $case[0] $case[1] $case[2] }
+# A record altered to stand exactly on a limit is still a right one; a millisecond beyond it is not.
+function Agrees([string]$Json, [string]$Name, [scriptblock]$Edit) { $why = Read-Sample $Json $Edit; Check ($null -eq $why) ("OFFLINE accepted: $Name" + $(if ($why) { ' -- ' + $why.Substring(0, [Math]::Min(400, $why.Length)) })) }
+function Expire($Plan, [double]$Late) { $given = Payment $Plan 'ally-on'; (Ends $Plan $given).t = [Math]::Round($given.end + $Late, 3) }
+function Look($Plan, [double]$After, [double]$More = 0) { $at = (At $Plan 'horse-on' 'attack').t; foreach ($unit in 'rider','riderMount') { (Seen $Plan 'seen-half' $unit).t = [Math]::Round($at + $After, 3) }; (Seen $Plan 'seen-half' 'rider').actions[2] = [Math]::Round(6 - $After + $More, 3) }
+foreach ($late in 0.3,-0.005) { Agrees $saddle "a payment that ends $late s after its round" { param($p) Expire $p $late } }
+foreach ($late in 0.301,-0.006) { Refuse $saddle "An immediate action ended $late s after its round" "a payment that ends $late s after its round" { param($p) Expire $p $late } }
+foreach ($after in 2.5,4.3) { Agrees $saddle "a look $after s after the blow" { param($p) Look $p $after } }
+foreach ($after in 2.499,4.301) { Refuse $saddle "seen-half was seen $after s after the blow" "a look $after s after the blow" { param($p) Look $p $after } }
+foreach ($more in 0.1,-0.1) { Agrees $saddle "a swift action $more s off the clock" { param($p) Look $p 3 $more } }
+foreach ($more in 0.101,-0.101) { Refuse $saddle 'with 3 s of the swift one due' "a swift action $more s off the clock" { param($p) Look $p 3 $more } }
+foreach ($left in 5.95,6.05) { Agrees $saddle "a swift action of $left s at the blow" { param($p) (At $p 'horse-on' 'attack').standing.rider[4] = $left } }
+foreach ($left in 5.949,6.051) { Refuse $saddle "At the blow of horse-on his actions were 0/0/$left" "a swift action of $left s at the blow" { param($p) (At $p 'horse-on' 'attack').standing.rider[4] = $left } }
 foreach ($case in @(
     @('strike-off armor class over','a shield of 3',{ param($p) Shield $p 'strike-off' 3 }),
     @('strike-off immediate actions paid','a payment with the toggle off',{ param($p) Extra $p 'strike-off' 'MountedCombatOwedBuff' }),
@@ -74,7 +86,11 @@ foreach ($case in @(
     @('preparations of the horse in rider-three','a turn without the horse',{ param($p) $drop = Starting $p 'rider-three' 'riderMount'; $drop.k = 'command' }),
     @('The horse had a turn or a preparation of its own','an own turn of the horse before his',{ param($p) (Starting $p 'main-two' 'owner').unit = 'riderMount' }),
     @('were rider,owner','an enemy who lost his turn',{ param($p) $n = (Starting $p 'one-two' 't-one').n; $all = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.unit -ceq 't-one' -and $_.n -ge $n }); $all[0].k = 'command'; $all[1].k = 'command' }),
-    @('initiative rolls of owner','a fighter whose initiative is missing',{ param($p) $e = @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'owner' })[0]; $e.by = 'main' }),
+    @('The turns of round 2 were','a round without ownerMount',{ param($p) $n = (Starting $p 'one-two' 't-one').n; $all = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.unit -ceq 'ownerMount' -and $_.n -gt $n }); $all[0].k = 'command'; $all[1].k = 'command' }),
+    @('The turns of round 2 were','a round in which the owner acts for his horse',{ param($p) $n = (Starting $p 'one-two' 't-one').n; $all = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.unit -ceq 'ownerMount' -and $_.n -gt $n }); $all[0].unit = 'owner'; $all[0].turn[1] = 'owner'; $all[1].unit = 'owner' }),
+    @('the fighters','a fight without ownerMount',{ param($p) $p.units.PSObject.Properties.Remove('ownerMount') }),
+    @('initiative rolls of riderMount','a ridden horse that rolled no initiative',{ param($p) @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'riderMount' })[0].k = 'command' }),
+    @('initiative rolls of main','a fighter who rolled another''s initiative too',{ param($p) $e = @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'owner' })[0]; $e.by = 'main' }),
     @('against their initiative','an order the initiative does not give',{ param($p) @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'main' })[0].result = @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 't-one' })[0].result - 1 }),
     @('strike-next reactions after','an attack that takes no reaction',{ param($p) (Unit $p 'strike-next' 't-one').actions[3] = 1 }),
     @('strike-again reactions before','an enemy with two reactions',{ param($p) (Row $p 'strike-again').result.reactions = 2 }),
@@ -83,3 +99,7 @@ foreach ($case in @(
     @('rider-five actions','a second debt that costs nothing',{ param($p) (Unit $p 'rider-five' 'rider').actions[2] = 0.0 }),
     @('The foe of strike-next was 0.7 m from the horse','a foe out of reach while he owes',{ param($p) Aside $p 'strike-next' 't-one' 2.3 })
 )) { Refuse $turns $case[0] $case[1] $case[2] }
+Agrees $turns 'two fighters with the same initiative' { param($p) $r = @{}; foreach ($e in $p.events) { if ($e.k -ceq 'init') { $r[$e.by] = $e } }; $r['ownerMount'].result = $r['owner'].result }
+function Shift($Plan, [double]$By) { $at = (Starting $Plan 'rider-four' 'rider').turn[2]; foreach ($e in $Plan.events) { $turn = $e.PSObject.Properties['turn']; if ($null -ne $turn -and $null -ne $turn.Value -and $turn.Value[2] -eq $at -and $turn.Value[1] -ceq 'rider') { $turn.Value[2] = [Math]::Round($at + $By, 3) } } }
+foreach ($by in 0.005,-0.005) { Agrees $turns "a turn of his $by s off its round" { param($p) Shift $p $by } }
+foreach ($by in 0.006,-0.006) { Refuse $turns 'His turn in rider-four is not a round after the last' "a turn of his $by s off its round" { param($p) Shift $p $by } }

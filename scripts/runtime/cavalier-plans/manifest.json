@@ -52,7 +52,7 @@
     { "name": "retrain-l1", "sha256": "51df05bf4031075965319461cf22f90e9ee0462fe344ec63ebccbc3e8227c8e7", "runs": ["cav08-plan-retrain-l1-01", "cav08-plan-retrain-l1-02", "cav08-plan-retrain-l1-03", "cav08-plan-retrain-l1-04"] },
     { "name": "charge-hold", "sha256": "4e936b9278f9b1b13356b1b8a57bd2055d4925dcee851774481e6a081f2bad2d", "runs": ["cav08-plan-charge-hold-01", "cav08-plan-charge-hold-02", "cav08-plan-charge-hold-03", "cav08-plan-charge-hold-04"] },
     { "name": "lion-liege", "sha256": "640f8f382efaa36f8bd5ff0678860aa1f9da86fb5db032c039a5cc105ffda42f", "runs": ["cav08-plan-lion-liege-01", "cav08-plan-lion-liege-02", "cav08-plan-lion-liege-03", "cav08-plan-lion-liege-04"] },
-    { "name": "liege-mounted", "sha256": "9213aedfa03fca81a0fdfd12649128ec3a41e14fcee65a5d7fe5a24ea01f6875", "runs": ["cav08-plan-liege-mounted-01", "cav08-plan-liege-mounted-02", "cav08-plan-liege-mounted-03", "cav08-plan-liege-mounted-04"] },
+    { "name": "liege-mounted", "sha256": "4641a74ee7039a716c2586987d588108c1213c754c810a33f5d8909a09e54cf0", "runs": ["cav08-plan-liege-mounted-01", "cav08-plan-liege-mounted-02", "cav08-plan-liege-mounted-03", "cav08-plan-liege-mounted-04"] },
     { "name": "liege-turns", "sha256": "e6cddb141c72849dd24228e5d91eabd6eaf91ba899b38be718e5ca309433d0e2", "runs": ["cav08-plan-liege-turns-01", "cav08-plan-liege-turns-02", "cav08-plan-liege-turns-03", "cav08-plan-liege-turns-04"] }
   ]
 }

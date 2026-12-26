@@ -6,6 +6,8 @@ function Paid([string]$Step) { return @(Get-KmcPlanEvents $Run $Step 'buff+' | W
 function Uses($State) { return @($State.buffs | Where-Object { [string]$_.buff -cmatch $uses }) }
 function Actions($State) { return (@($State.actions)[0..2] | ForEach-Object { [double]$_ }) -join '/' }
 function On([string]$Step, [switch]$Before) { return @((Get-KmcPlanState $Run $Step 'rider' -Before:$Before).toggles | Where-Object { [string]$_ -clike "${toggle}:*" }).Count -eq 1 }
+# A recorded time in whole milliseconds, as it was written: a difference of doubles can pass a limit that it only reaches.
+function Ms($Seconds) { return [long][Math]::Round(1000 * [double]$Seconds) }
 function Hp([string]$Step, [string]$Unit) { return [int](Get-KmcPlanState $Run $Step $Unit -Before).hp - [int](Get-KmcPlanState $Run $Step $Unit).hp }
 # The space between the native footprints of two units at the blow, and whether it lies within so many meters: a weapon's reach ends before them, adjacency
 # holds at them. A recorded place is rounded, so one on the edge proves neither.

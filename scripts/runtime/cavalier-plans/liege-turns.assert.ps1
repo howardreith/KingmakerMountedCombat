@@ -34,12 +34,14 @@ function Pays($Debt, [string]$Step) {
     if ($gone.Count -ne 1 -or $gone[0].unit -cne 'rider' -or (Stamp $gone[0]) -cne $in.stamp -or $gone[0].n -le $last.end -or $gone[0].n -gt $in.ready) { throw "The debt was not paid at the start of his turn in $Step." }; Starts $Step '0/0/6'
 }
 Case 'C05B-3 turn-based, the enemy acts after him and before the others, and the horse has only its place in his turn' {
-    $rolled = @{}; foreach ($unit in @($rounds | ForEach-Object { $_.unit } | Select-Object -Unique)) { $all = @($Run.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq $unit }); Assert-KmcPlanEqual $all.Count 1 "initiative rolls of $unit"; $rolled[$unit] = [int]$all[0].result }
+    # The party of every plan and this plan's one enemy. Everybody rolls, and everybody but the ridden horse has a turn of his own in every whole round.
+    $all = 'main','owner','ownerMount','rider','riderMount','t-one'; Assert-KmcPlanEqual (@($Run.units.PSObject.Properties | ForEach-Object { $_.Name } | Sort-Object) -join ',') ($all -join ',') 'the fighters'; $own = @($all | Where-Object { $_ -cne 'riderMount' })
+    $rolled = @{}; foreach ($unit in $all) { $roll = @($Run.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq $unit }); Assert-KmcPlanEqual $roll.Count 1 "initiative rolls of $unit"; $rolled[$unit] = [int]$roll[0].result }
     if ($rolled['rider'] -le $rolled['t-one'] -or $rolled['t-one'] -le $rolled['main']) { throw "The initiative was $($rolled['rider']), $($rolled['t-one']) and $($rolled['main'])." }
     $his = @($rounds | Where-Object { $_.unit -ceq 'rider' }); Assert-KmcPlanEqual (($his | ForEach-Object { $_.step }) -join ',') 'rider-one,rider-two,rider-three,rider-four,rider-five' 'the steps of his turns'
     foreach ($turn in $his) {
-        Assert-KmcPlanEqual $turn.mounts 1 "preparations of the horse in $($turn.step)"; $k = $turn.round - $his[0].round; if ([Math]::Abs($turn.time - $his[0].time - 6 * $k) -gt 0.005 -or $k -ne [array]::IndexOf($his, $turn)) { throw "His turn in $($turn.step) is not a round after the last." }
-        if ($turn -ne $his[-1]) { $of = @($rounds | Where-Object { $_.round -eq $turn.round } | ForEach-Object { $_.unit }); if (($of[0..1] -join ',') -cne 'rider,t-one' -or $of -cnotcontains 'main' -or @($of | Select-Object -Unique).Count -ne $of.Count) { throw "The turns of round $($turn.round) were $($of -join ',')." }
+        Assert-KmcPlanEqual $turn.mounts 1 "preparations of the horse in $($turn.step)"; $k = $turn.round - $his[0].round; if ([Math]::Abs((Ms $turn.time) - (Ms $his[0].time) - 6000 * $k) -gt 5 -or $k -ne [array]::IndexOf($his, $turn)) { throw "His turn in $($turn.step) is not a round after the last." }
+        if ($turn -ne $his[-1]) { $of = @($rounds | Where-Object { $_.round -eq $turn.round } | ForEach-Object { $_.unit }); if (($of[0..1] -join ',') -cne 'rider,t-one' -or (@($of | Sort-Object) -join ',') -cne ($own -join ',')) { throw "The turns of round $($turn.round) were $($of -join ',')." }
             for ($i = 1; $i -lt $of.Count; $i++) { if ($rolled[$of[$i]] -gt $rolled[$of[$i - 1]]) { throw "$($of[$i]) came after $($of[$i - 1]) against their initiative." } } }
     }
 }
