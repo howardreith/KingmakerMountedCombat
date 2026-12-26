@@ -151,7 +151,7 @@ namespace KingmakerMountedCombat.Domain
 
         public BarebackSeatProfile(string anchorBoneName, PoseVector3 seatTopInAnchorBone, PoseVector3 upInAnchorBone,
             PoseVector3 forwardInAnchorBone, PoseVector3 mechanicsSeat, float[] crossSectionDepths, float[] crossSectionHalfWidths, float seatPadFraction, float legExtension,
-            float footForwardFraction, float bootClearanceFraction, float soleDropFraction, PoseVector3 kneeHintDirection, float riseAhead = 0.05f)
+            float footForwardFraction, float bootClearanceFraction, float soleDropFraction, PoseVector3 kneeHintDirection, float riseAhead = 0.05f, float boneUnitsPerMetre = 1f)
         {
             if (string.IsNullOrWhiteSpace(anchorBoneName)) throw new ArgumentException("The back's anchor bone is required.");
             if (crossSectionDepths == null || crossSectionHalfWidths == null || crossSectionDepths.Length < 2 ||
@@ -167,8 +167,8 @@ namespace KingmakerMountedCombat.Domain
             if (!upInAnchorBone.IsFinite || !forwardInAnchorBone.IsFinite || Math.Abs(upInAnchorBone.Magnitude - 1f) > 0.05f ||
                 Math.Abs(forwardInAnchorBone.Magnitude - 1f) > 0.05f || Math.Abs(PoseVector3.Dot(upInAnchorBone, forwardInAnchorBone)) > 0.3f)
                 throw new ArgumentException("The back's up and forward in its anchor bone must be unit directions at a right angle.");
-            // In the bone's own units: metres on most skeletons, centimetres on the Dog's.
-            if (!seatTopInAnchorBone.IsFinite || seatTopInAnchorBone.Magnitude > 30f || !Bounded(riseAhead, 0f, 0.5f) || !mechanicsSeat.IsFinite || mechanicsSeat.Magnitude > 6f ||
+            // The seat point is in the bone's own units: metres, but centimetres on the Dog's skeleton, which says so.
+            if (boneUnitsPerMetre != 1f && boneUnitsPerMetre != 100f || !seatTopInAnchorBone.IsFinite || seatTopInAnchorBone.Magnitude > 3f * boneUnitsPerMetre || !Bounded(riseAhead, 0f, 0.5f) || !mechanicsSeat.IsFinite || mechanicsSeat.Magnitude > 6f ||
                 !Bounded(seatPadFraction, 0f, 1f) || !Bounded(legExtension, 0.5f, 0.99f) || !Bounded(footForwardFraction, -1f, 1f) ||
                 !Bounded(bootClearanceFraction, 0f, 0.5f) || !Bounded(soleDropFraction, 0f, 1f) || !kneeHintDirection.IsFinite || kneeHintDirection.Magnitude < 0.1f ||
                 kneeHintDirection.Magnitude > 4f || kneeHintDirection.X <= 0f)

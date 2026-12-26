@@ -272,7 +272,7 @@ namespace KingmakerMountedCombat.Tests
                 var after = Spread(hip, foot);
                 // A Huge animal needs a mod whose growth adds up (Call of the Wild); its back is so broad that a human still sits at 98 degrees.
                 // The Elk's and the Leopard's backs are so narrow that nobody's legs are split on them bareback either: there is nothing to gain below 65 degrees.
-                TestRunner.True(after < (scale > 2f ? 99.0 : 88.0) && (after < before - 10.0 || after < 65.0 && back != MountedRiderPoseProfiles.BearBack && back != MountedRiderPoseProfiles.BoarBack), "Rig " + rig + " at scale " + scale + " spreads " + after + " degrees, bareback " + before + ".");
+                TestRunner.True(after < (scale > 2f ? 99.0 : 88.0) && (after < before - 10.0 || after < 65.0 && (back == StockCompanionMounts.ElkBack || back == StockCompanionMounts.LeopardBack)), "Rig " + rig + " at scale " + scale + " spreads " + after + " degrees, bareback " + before + ".");
             }
         }
 

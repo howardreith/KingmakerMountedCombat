@@ -286,6 +286,11 @@ namespace KingmakerMountedCombat.Tests
                     MountedSizeExpiryPolicy.Describe(true, false, true, false, "Boar", 4, 4, 4) == null &&
                     MountedSizeExpiryPolicy.Describe(true, true, false, false, "Boar", 4, 4, 4) == null &&
                     MountedSizeExpiryPolicy.Describe(true, true, true, true, "Boar", 4, 4, 4) == null, "A changed identity was excused as a size expiry.");
+                // So does the saved profile itself: a Small seat belongs to a rider born Small and of its race, a Medium one to a rider born Medium.
+                const string halfling = "b0c3ef2729c498f47970bb50fa1acd30", gnome = "ef35a22c9a27da345a4528f0d5889157", dwarf = "c4faf439f0e70bd40b5e36ee80d06be7";
+                TestRunner.True(MountedSizeExpiryPolicy.FitsRider(null, 4, dwarf) && MountedSizeExpiryPolicy.FitsRider(halfling, 3, halfling), "A rider lost its own saved seat.");
+                TestRunner.True(!MountedSizeExpiryPolicy.FitsRider(halfling, 4, dwarf) && !MountedSizeExpiryPolicy.FitsRider(halfling, 3, gnome) &&
+                    !MountedSizeExpiryPolicy.FitsRider(null, 3, halfling) && !MountedSizeExpiryPolicy.FitsRider(halfling, 3, null), "Another body's saved seat was called this rider's.");
             });
             runner.Run("an unknown rig or a build suffix is never matched by a nearby declaration", () =>
             {

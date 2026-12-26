@@ -11,7 +11,7 @@ Case 'a Horse rides in this build' {
 }
 Case 'refused while the sizes are equal' {
     $row = Get-BarebackSeat $Run 'equal'; $size = Test-BarebackRule $row 'equal' $Species $PetUnit $own.size
-    if ($size.legal) { throw "The $Species is already larger than the rider ($($row.companion.size)): this fixture cannot show the refusal." }
+    if ($size.mount -ne $size.rider) { throw "The $Species is $($row.companion.size) under a $($row.riderSize) rider: this fixture does not show equal sizes." }
     if ([string]$row.rig.race -cnotlike "*$($own.race)*" -or $row.mounted -ne $false) { throw "The rider is not the plan's $($own.race) on foot." }
     Assert-BarebackSizeRefusal $row 'equal' $Species $true
     [void](Get-BarebackShots $Run 'equal' 5)

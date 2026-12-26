@@ -12,7 +12,9 @@
     "gnome male preset 1",
     "gnome male preset 2",
     "gnome female preset 1",
-    "gnome female preset 2"
+    "gnome female preset 2",
+    "halfling female preset 1",
+    "gnome female preset 0"
   ],
   "actors": {
     "rider": {
@@ -69,6 +71,14 @@
     {"id": "on-gnome-female-2", "do": "mount", "actor": "rider"},
     {"id": "seat-gnome-female-2", "do": "observe", "units": ["rider"], "seat": "leopard-gnome-female-2-quick"},
     {"id": "off-gnome-female-2", "do": "dismount", "actor": "rider"},
+    {"id": "body-halfling-female-1", "do": "inject", "unit": "rider", "body": "halfling:Female:1"},
+    {"id": "on-halfling-female-1", "do": "mount", "actor": "rider"},
+    {"id": "seat-halfling-female-1", "do": "observe", "units": ["rider"], "seat": "leopard-halfling-female-1-quick"},
+    {"id": "off-halfling-female-1", "do": "dismount", "actor": "rider"},
+    {"id": "body-gnome-female-0", "do": "inject", "unit": "rider", "body": "gnome:Female"},
+    {"id": "on-gnome-female-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-gnome-female-0", "do": "observe", "units": ["rider"], "seat": "leopard-gnome-female-0-quick"},
+    {"id": "off-gnome-female-0", "do": "dismount", "actor": "rider"},
     {"id": "release", "do": "inject", "unit": "rider", "remove": "2ee2ba60850dd064e8b98bf5c2c946ba"}
   ]
 }

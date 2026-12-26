@@ -363,7 +363,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["viewScale"] = PlanVector(mount.View.transform.lossyScale), ["corpulence"] = mount.View.Corpulence,
                 ["level"] = mount.Descriptor.Progression.CharacterLevel, ["hp"] = mount.HPLeft,
                 ["species"] = SupportedMountedProfiles.Resolve(mount)?.DisplayName, ["pairProfile"] = profile?.Id,
-                ["pairRefusal"] = SupportedMountedProfiles.DescribeRefusal(rider, mount) };
+                ["pairRefusal"] = SupportedMountedProfiles.DescribeRefusal(rider, mount),
+                // The animal's own weapons as the game holds them now: what one full attack on foot has to swing, whatever a mod gave it.
+                ["naturalWeapons"] = new JArray(new[] { mount.Body.PrimaryHand.MaybeWeapon, mount.Body.SecondaryHand.MaybeWeapon }.Concat(mount.Body.AdditionalLimbs.Select(limb => limb.MaybeWeapon))
+                    .Where(weapon => weapon != null && weapon.Blueprint.Category != Kingmaker.Enums.WeaponCategory.UnarmedStrike).Select(weapon => (object)CavalierPlanTrace.Of(weapon.Blueprint)).ToArray()) };
             if (MountSaddleService.WearsSaddles(mount))
             {
                 var saddle = MountSaddleService.On(mount.View);

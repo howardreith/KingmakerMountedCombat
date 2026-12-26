@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Enums;
@@ -116,6 +117,9 @@ namespace KingmakerMountedCombat.Integration
             new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f), MountedRiderPoseProfiles.MediumHumanoidOnHorse, false);
         private static readonly SupportedMountedProfile[] small = MountedRiderProfileCatalog.Small
             .Select(SupportedMountedProfile.FromDeclaredSmall).ToArray();
+        private static readonly SupportedMountedProfile[] noSmall = new SupportedMountedProfile[0];
+        private static readonly Dictionary<string, SupportedMountedProfile[]> smallByMount = small.GroupBy(profile => profile.BlueprintGuid, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
         private static readonly SupportedMountedProfile[] privateCalibrationSmall =
             MountedRiderProfileCatalog.PrivateCalibrationSmall.Select(SupportedMountedProfile.FromDeclaredSmall).ToArray();
         private static readonly PrivateSmallCalibrationGate privateCalibrationGate =
@@ -200,7 +204,10 @@ namespace KingmakerMountedCombat.Integration
             { refusal = "A rider must currently be its own native Small or Medium size to have a supported seat."; return null; }
             var observed = NativeSmallRiderBody.CaptureRig(rider, mount);
             SupportedMountedProfile result = null;
-            foreach (var profile in small)
+            // Only this mount's own declarations: twelve, not the whole catalog, for every pair and frame.
+            SupportedMountedProfile[] declared;
+            if (!smallByMount.TryGetValue(mountProfile.BlueprintGuid, out declared)) declared = noSmall;
+            foreach (var profile in declared)
             {
                 if (profile.SmallRiderBody.Refusal(observed) != null) continue;
                 if (result != null) { refusal = "This Small rider matches more than one declared rig."; return null; } // No ambiguous declared body/profile owner.
@@ -228,6 +235,7 @@ namespace KingmakerMountedCombat.Integration
             var riderState = rider?.Descriptor?.State; var mountState = mount?.Descriptor?.State;
             if (riderState == null || mountState == null) return null;
             var saved = ResolveProfileId(savedProfileId);
+            if (saved != null && !MountedSizeExpiryPolicy.FitsRider(saved.SmallRiderBody?.RaceGuid, (int)rider.Descriptor.OriginalSize, rider.Descriptor.Progression.Race?.AssetGuid)) return null;
             return MountedSizeExpiryPolicy.Describe(saved != null,
                 saved != null && string.Equals(saved.BlueprintGuid, mount.Blueprint?.AssetGuid, StringComparison.Ordinal),
                 ReferenceEquals(rider.Descriptor.Pet, mount) && ReferenceEquals(mount.Descriptor.Master.Value, rider) && mount.Descriptor.IsPet,

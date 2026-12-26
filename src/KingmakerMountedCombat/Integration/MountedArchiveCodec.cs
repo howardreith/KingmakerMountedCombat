@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
@@ -97,6 +98,8 @@ namespace KingmakerMountedCombat.Integration
                 result.Data.Validate();
                 if (historicalSingleValue)
                 {
+                    if (result.Data.Pairs.Any(pair => !KingmakerMountedCombat.Domain.MountedRiderProfileCatalog.IsSchema3ArchiveProfile(pair.ProfileId)))
+                        throw new InvalidDataException("Schema 3 never saved a pair of this profile.");
                     // R13-F1 (round 14): the schema-3 rows' single value, migrated explicitly into the current two-commitment form.
                     SavedStepTravel.MigrateSingleValue(result.Data.Combat?.Allocations);
                     result.Data.StepTravel = SavedStepTravel.Detach(result.Data.Combat?.Allocations);

@@ -35,7 +35,7 @@ namespace KingmakerMountedCombat.Domain
         // Dog: the waist behind the shoulders. Its skeleton is kept in centimetres, unlike every other one here.
         public static readonly BarebackSeatProfile DogBack = Back("LowerTorso", new PoseVector3(-13.159f, -11.2924f, 0f),
             new PoseVector3(-0.2084f, -0.978f, 0f), new PoseVector3(-0.978f, 0.2084f, 0f), new PoseVector3(0f, 0.85f, -0.05f), 0.20f,
-            0f, 0.12f, 0.15f, 0.20f, 0.25f, 0.29f, 0.36f, 0.39f, 0.41f, 0.42f);
+            new[] { 0f, 0.12f, 0.15f, 0.20f, 0.25f, 0.29f, 0.36f, 0.39f, 0.41f, 0.42f }, 100f);
         // Wolf: long and low, with shoulders that work under the coat; the seat stays behind them.
         public static readonly BarebackSeatProfile WolfBack = Back("spine_0", new PoseVector3(0f, 0.174f, 0.0639f),
             new PoseVector3(0f, 0.9999f, -0.0148f), new PoseVector3(0f, 0.0148f, 0.9999f), new PoseVector3(0f, 0.90f, -0.25f), 0.20f,
@@ -80,8 +80,10 @@ namespace KingmakerMountedCombat.Domain
             profileId == null ? null : All.FirstOrDefault(mount => mount.MediumProfileId == profileId);
 
         private static BarebackSeatProfile Back(string anchorBone, PoseVector3 seatTop, PoseVector3 up, PoseVector3 forward, PoseVector3 mechanicsSeat,
-            float riseAhead, params float[] halfWidths) =>
+            float riseAhead, params float[] halfWidths) => Back(anchorBone, seatTop, up, forward, mechanicsSeat, riseAhead, halfWidths, 1f);
+        private static BarebackSeatProfile Back(string anchorBone, PoseVector3 seatTop, PoseVector3 up, PoseVector3 forward, PoseVector3 mechanicsSeat,
+            float riseAhead, float[] halfWidths, float boneUnitsPerMetre) =>
             new BarebackSeatProfile(anchorBone, seatTop, up, forward, mechanicsSeat, new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
-                halfWidths, 0.18f, 0.93f, 0.05f, 0.08f, 0.55f, new PoseVector3(1f, 0.30f, 0.55f), riseAhead);
+                halfWidths, 0.18f, 0.93f, 0.05f, 0.08f, 0.55f, new PoseVector3(1f, 0.30f, 0.55f), riseAhead, boneUnitsPerMetre);
     }
 }

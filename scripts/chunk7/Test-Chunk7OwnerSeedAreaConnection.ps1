@@ -30,7 +30,7 @@ $domain=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Domain'
 $codec=@('MountedSaveData.cs','SavedCombatData.cs','MountedArchiveData.cs','MountedArchiveCodec.cs','NativeMountedSaveFormat.cs') |
     ForEach-Object { Join-Path $integration $_ }
 $codec+=@('PairedActivationSnapshot.cs','MountedControlSlotPolicy.cs','NativeMountedControl.cs','DeclaredSmallRiderBody.cs',
-    'MountedRiderProfileCatalog.cs','MountedRiderPoseProfile.cs','PoseVector3.cs') | ForEach-Object { Join-Path $domain $_ }
+    'MountedRiderProfileCatalog.cs','StockCompanionMounts.cs','MountedRiderPoseProfile.cs','PoseVector3.cs') | ForEach-Object { Join-Path $domain $_ }
 $compiler='C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe';$json='C:/Program Files (x86)/Steam/steamapps/common/Pathfinder Kingmaker/Kingmaker_Data/Managed/Newtonsoft.Json.dll'
 $combatFixtures=Join-Path $RepositoryRoot 'tests/Chunk7Diagnostics/OwnedPairsEvidenceFixtures.json'
 $exe=Join-Path $output 'AreaConnection.exe';$clock=[Diagnostics.Stopwatch]::StartNew();$compile=@(&$compiler /nologo /target:exe /langversion:7.3 '/nowarn:0649,0414' ('/reference:'+$json) ('/out:'+$exe) $actual $gate $codec 2>&1);$compileExit=$LASTEXITCODE

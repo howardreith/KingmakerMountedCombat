@@ -16,7 +16,7 @@ $relative=@('src/KingmakerMountedCombat/Integration/MountedSaveData.cs','src/Kin
     'src/KingmakerMountedCombat/Domain/MountedControlPlacementIntent.cs','src/KingmakerMountedCombat/Domain/MountedToolbarLifecycle.cs',
     'src/KingmakerMountedCombat/Domain/NativeMountedControl.cs',
     'src/KingmakerMountedCombat/Integration/MountedArchiveCodec.cs','src/KingmakerMountedCombat/Integration/NativeMountedSaveFormat.cs',
-    'src/KingmakerMountedCombat/Domain/DeclaredSmallRiderBody.cs','src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs',
+    'src/KingmakerMountedCombat/Domain/DeclaredSmallRiderBody.cs','src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs','src/KingmakerMountedCombat/Domain/StockCompanionMounts.cs',
     'src/KingmakerMountedCombat/Domain/MountedRiderPoseProfile.cs','src/KingmakerMountedCombat/Domain/PoseVector3.cs',
     'tests/Chunk7Diagnostics/ArchiveControlRowBoundTests.cs')
 $paths=@($relative|ForEach-Object{Join-Path $repo $_})

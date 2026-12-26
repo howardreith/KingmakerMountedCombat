@@ -196,7 +196,13 @@ namespace KingmakerMountedCombat.Domain
         internal static bool IsDeclaredSmallProfile(string profileId) =>
             small.Any(profile => string.Equals(profile.Body.ProfileId, profileId, StringComparison.Ordinal));
 
-        // Schema 3 policy only. Historical schema 1/2 validation must keep its
+        // What an archive of schema 3 may name: the profiles that existed while it was written. The later companions were never saved in it, so one
+        // that names them is no such archive (docs/COMPANION-MOUNTS.md).
+        public static bool IsSchema3ArchiveProfile(string profileId) =>
+            IsSupportedArchiveProfile(profileId) && StockCompanionMounts.ByMediumProfile(profileId) == null &&
+            !small.Any(profile => string.Equals(profile.Body.ProfileId, profileId, StringComparison.Ordinal) && StockCompanionMounts.ByUnit(profile.Body.MountBlueprintGuid) != null);
+
+        // The current archive's policy. Historical schema 1/2 validation must keep its
         // existing independent Medium whitelist in MountedSaveData unchanged.
         // A recognized ID is data eligibility, not native restore authority.
         public static bool IsSupportedArchiveProfile(string profileId) =>

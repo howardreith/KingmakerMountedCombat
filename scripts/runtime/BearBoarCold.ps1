@@ -300,6 +300,20 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     $first = $b.first.state
     foreach ($unit in 'rider','mount') { foreach ($field in 'id','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
+    # The same two units to the end, not only at the load: what they are by nature never changes, whatever the wait or the area change did.
+    foreach ($name in 'later','final') { $state = $b.$name.state; foreach ($unit in 'rider','mount') { foreach ($field in 'id','blueprint','originalSize','level') {
+        if ([string]$state.$unit.$field -cne [string]$at.$unit.$field) { throw "The $name record's $unit has another $field than the saved one." } } } }
+    # The seat the save run last observed, and each seat after the load: the same animal under the same size rule, and mounted the rider in the same place.
+    $rows = @(foreach ($step in $steps) { $row = @(Get-KmcPlanField $step.result 'seat')[0]; if ($null -ne $row -and [string]$row.unit -ceq 'rider' -and $row.mounted -eq $true) { $row } })
+    if ($rows.Count -eq 0) { throw 'The save run observed no mounted seat to compare the loaded one with.' }
+    $kept = $rows[-1]
+    if ([string]$kept.companion.id -cne [string]$at.mount.id -or [string]$kept.companion.blueprint -cne [string]$at.mount.blueprint -or [string]$kept.companion.size -cne [string]$at.mount.size) { throw 'The last seat the save run observed is not that of the saved mount at its saved size.' }
+    foreach ($name in 'first','later') {
+        $row = Get-KmcBearBoarColdSeat $b.$name "The $name record"
+        if ([string]$row.companion.id -cne [string]$at.mount.id) { throw "The $name record's seat is on another animal." }
+        [void](Test-BarebackRule $row "The $name record" ([string]$kept.companion.species) ([string]$at.mount.blueprint) ([string]$at.rider.originalSize))
+        if ($row.mounted -eq $true) { try { Assert-BarebackSameSeat $kept $row } catch { throw "The $name record against the save run: $($_.Exception.Message)" } }
+    }
     # The game clock does not run between the write and the load.
     if ([double]$b.loadedGameSeconds -lt [double]$saved.gameSeconds - 1 -or [double]$b.loadedGameSeconds -gt [double]$saved.gameSeconds + 30) { throw "The load arrived at game second $($b.loadedGameSeconds), the save was asked at $($saved.gameSeconds)." }
     # Whatever the wait then does, the load itself gives back the saved pair: mounted, under its own identity, at its saved sizes.
