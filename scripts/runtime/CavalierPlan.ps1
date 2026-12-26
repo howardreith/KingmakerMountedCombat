@@ -848,9 +848,11 @@ function Get-KmcPlanPool($State, [string]$Resource) {
 function Get-KmcPlanBuffs($State, [string]$Buff, [string]$Caster) { return @($State.buffs | Where-Object { [string]$_.buff -clike "${Buff}:*" -and (-not $Caster -or $_.caster -ceq $Caster) }) }
 
 # The whole duration from its native start: now in real time, the start of the current turn in turn-based combat, where the clock stands still.
+# Compared in whole milliseconds, as recorded: a difference of doubles can pass a limit that it only reaches.
 function Assert-KmcPlanGiven($Given, [double]$Seconds, [string]$What) {
     $turn = Get-KmcPlanField $Given 'turn'; $from = if ($null -ne $turn) { [double]@($turn)[2] } else { [double]$Given.t }
-    if ($null -eq $Given.seconds -or $null -eq $Given.end -or [Math]::Abs([double]$Given.end - $from - $Seconds) -gt 0.005 -or [Math]::Abs([double]$Given.t + [double]$Given.seconds - [double]$Given.end) -gt 0.005) { throw "$What was not given for $Seconds s." }
+    $ms = { param($Value) [Math]::Round(1000 * [double]$Value) }
+    if ($null -eq $Given.seconds -or $null -eq $Given.end -or [Math]::Abs((& $ms $Given.end) - (& $ms $from) - (& $ms $Seconds)) -gt 5 -or [Math]::Abs((& $ms $Given.t) + (& $ms $Given.seconds) - (& $ms $Given.end)) -gt 5) { throw "$What was not given for $Seconds s." }
 }
 # Where one unit stood when a step's effect went out from its caster: the space between them, the native sight, and the first place recorded for it
 # from that step on (nobody moves between a cast and the observation after it).

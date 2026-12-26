@@ -71,6 +71,9 @@ foreach ($case in @(
     @('strike-off immediate actions paid','a payment with the toggle off',{ param($p) Extra $p 'strike-off' 'MountedCombatOwedBuff' }),
     @('Step strike-on holds no attack of its actor','a redirected attack that stayed on the horse',{ param($p) foreach ($k in 'roll','calc','deal','attack') { (At $p 'strike-on' $k).to = 'riderMount' } }),
     @('strike-on was paid by rider with MountedCombatWindowBuff','a real-time payment',{ param($p) (Debt $p).buff = 'MountedCombatWindowBuff:0' }),
+    @('strike-on actions of rider at the blow','a swift action spent at the blow and given back',{ param($p) (At $p 'strike-on' 'attack').standing.rider[4] = 6.0 }),
+    @('strike-next actions of riderMount at the blow','a horse that pays at the blow and gets it back',{ param($p) (At $p 'strike-next' 'attack').standing.riderMount[4] += 1.0 }),
+    @('strike-off actions of rider at the blow','the same with the toggle off',{ param($p) (At $p 'strike-off' 'attack').standing.rider[4] = 6.0 }),
     @('strike-on actions of rider','a swift action paid at once',{ param($p) (Unit $p 'strike-on' 'rider').actions[2] += 1.0 }),
     @('Step strike-next holds no attack of its actor','a second redirect in the same round',{ param($p) foreach ($k in 'roll','attack') { (At $p 'strike-next' $k).to = 'rider' } }),
     @('strike-next immediate actions paid','a payment for the attack that stayed',{ param($p) Extra $p 'strike-next' 'MountedCombatOwedBuff' }),
@@ -88,6 +91,9 @@ foreach ($case in @(
     @('were rider,owner','an enemy who lost his turn',{ param($p) $n = (Starting $p 'one-two' 't-one').n; $all = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.unit -ceq 't-one' -and $_.n -ge $n }); $all[0].k = 'command'; $all[1].k = 'command' }),
     @('The turns of round 2 were','a round without ownerMount',{ param($p) $n = (Starting $p 'one-two' 't-one').n; $all = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.unit -ceq 'ownerMount' -and $_.n -gt $n }); $all[0].k = 'command'; $all[1].k = 'command' }),
     @('The turns of round 2 were','a round in which the owner acts for his horse',{ param($p) $n = (Starting $p 'one-two' 't-one').n; $all = @($p.events | Where-Object { $_.k -ceq 'turn' -and $_.unit -ceq 'ownerMount' -and $_.n -gt $n }); $all[0].unit = 'owner'; $all[0].turn[1] = 'owner'; $all[1].unit = 'owner' }),
+    @('The turns of round 5 were ownerMount,rider','a turn of ownerMount before his fifth',{ param($p) $all = [Collections.Generic.List[object]]@($p.events); $his = Starting $p 'rider-five' 'rider'
+        foreach ($phase in 'start','end') { $e = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $his -Depth 9 -Compress); $e.unit = 'ownerMount'; $e.phase = $phase; $e.turn[1] = $(if ($phase -ceq 'start') { 'ownerMount' } else { $null }); $all.Insert($all.IndexOf($his), $e) }
+        $p.events = $all.ToArray() }),
     @('the fighters','a fight without ownerMount',{ param($p) $p.units.PSObject.Properties.Remove('ownerMount') }),
     @('initiative rolls of riderMount','a ridden horse that rolled no initiative',{ param($p) @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'riderMount' })[0].k = 'command' }),
     @('initiative rolls of main','a fighter who rolled another''s initiative too',{ param($p) $e = @($p.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'owner' })[0]; $e.by = 'main' }),

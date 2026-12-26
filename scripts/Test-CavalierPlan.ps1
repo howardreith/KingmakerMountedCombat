@@ -588,6 +588,12 @@ Refuse $cock 'orders:' 'two swings with the same number' { param($p) (Swings $p)
 Refuse $cock 'orders:' 'a first swing that already ended its command' { param($p) $s = (Swings $p)[0]; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $s.order })[0].result = 'Success' }
 Order 'cockatrice-l8' 'paid-again' 'paid again at swing' 'every swing of a full attack pays'
 Order 'cockatrice-l8' 'unpaid' 'did not pay at its first swing' 'a full attack pays nothing'
+# A duration is held to five recorded milliseconds, at the size of a native clock: from its start, and by what was left when it was given.
+foreach ($off in -0.006,-0.005,0.005,0.006) {
+    $long = [pscustomobject]@{ t = 43214.897; seconds = 6 + $off; end = [Math]::Round(43220.897 + $off, 3) }; $left = [pscustomobject]@{ t = 43214.897; seconds = 6 + $off; end = 43220.897 }
+    $turn = [pscustomobject]@{ turn = @(2, 'rider', 43214.897); t = 43214.997; seconds = 5.9 + $off; end = [Math]::Round(43220.897 + $off, 3) }
+    foreach ($given in @($long, 'a duration'), @($left, 'a rest'), @($turn, 'a duration of a turn')) { Check (($null -eq (Reason { Assert-KmcPlanGiven $given[0] 6 'It' })) -eq ([Math]::Abs($off) -lt 0.0055)) "$($given[1]) $off s off is $(if ([Math]::Abs($off) -lt 0.0055) { 'accepted' } else { 'refused' })" }
+}
 # paw-base-02 command 74 took 1.277s from order to act and paid 5.2s. Its native clock was
 # unrecorded. This synthetic observation tests an independent 0.8s attack after an approach.
 $clockStart = [pscustomobject]@{ type = 'MountedPairAttackCommand'; t = 43223.926 }
