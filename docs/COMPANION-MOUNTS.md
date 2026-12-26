@@ -116,6 +116,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since: see the last row |
 | `bearboar-monitorlizard` | `cb8816b8` | KMC alone | 51930865509 | **failed: a fault of the test code**, before the first picture. It says nothing about the saddle. Repaired in `c4a20068` |
 | `bearboar-monitorlizard` | `c4a20068` | KMC alone | 51935896947 | passed: a dwarf on the Large Monitor Lizard, now with a saddle, at rest, walking, running, turning and mounted again; refused at Medium. Hips 0.20 to 0.23 m over the coat, shins never in it, boots at most 5.1 cm (while turning). From the front the plain pad under the raised saddle shows, as on the Bear and Boar |
+| `bearboar-elk-walks` | `95468443` | KMC alone | 51940871902 | **failed: a fault of the released mod.** The mounted pair could not walk at all in its own turn, though nothing had been spent. Not the Elk's fault: [TURN-WALK-HOOK.md](TURN-WALK-HOOK.md). The repair is merged into this branch since, not run yet |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
