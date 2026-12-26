@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "name": "cotw-charge",
+  "purpose": "A level 4 Ranger rides his own Horse with a level 3 Sword and the foundation pair as spectators. He repeats the charge after the Sword marks an identical foe. The Sword then rides his own Horse. Both hires use their original equipment. The foundation Cavalier stays in the party under the read-only load guard.",
+  "cases": [
+    "Q12 the mixed companion choice accepts the Ranger and the Sword with their own Horses before and after combat and refuses the fighter",
+    "Q12 the Ranger uses the same augmented Charge with no Cavalier acting and against the Sword's mark without borrowing either bonus",
+    "Q12 the Sword rides his own Horse through the same augmented Charge and alone receives the Cavalier bonus and armor exemption"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 4, "class": "Ranger", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 5}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arena-plain", "do": "arena", "actor": "second"},
+    {"id": "mount-plain", "do": "mount", "actor": "second"},
+    {"id": "spawn-plain", "do": "spawn", "target": "foe", "as": "t-plain", "actor": "second", "lane": 9},
+    {"id": "ready-plain", "do": "wait", "for": "ready", "unit": "t-plain"},
+    {"id": "charge-plain", "do": "charge", "actor": "second", "target": "t-plain", "follow": "attack", "dice": [{"unit": "second", "roll": "attack", "die": "1d20", "values": [12]}, { "unit": "secondMount", "roll": "attack", "die": "1d20", "values": [1] }]},
+    {"id": "clear-plain", "do": "remove", "unit": "t-plain"},
+    {"id": "down-plain", "do": "dismount", "actor": "second"},
+    {"id": "quiet-plain", "do": "wait", "for": "seconds", "count": 7, "unit": "second"},
+    {"id": "arena-marked", "do": "arena", "actor": "second"},
+    {"id": "mount-marked", "do": "mount", "actor": "second"},
+    {"id": "spawn-marked", "do": "spawn", "target": "foe", "as": "t-marked", "actor": "second", "lane": 9},
+    {"id": "ready-marked", "do": "wait", "for": "ready", "unit": "t-marked"},
+    {"id": "mark", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-marked"},
+    {"id": "charge-marked", "do": "charge", "actor": "second", "target": "t-marked", "follow": "attack", "dice": [{"unit": "second", "roll": "attack", "die": "1d20", "values": [12]}, { "unit": "secondMount", "roll": "attack", "die": "1d20", "values": [1] }]},
+    {"id": "clear-marked", "do": "remove", "unit": "t-marked"},
+    {"id": "down-marked", "do": "dismount", "actor": "second"},
+    {"id": "quiet-marked", "do": "wait", "for": "seconds", "count": 7, "unit": "second"},
+    {"id": "arena-sword", "do": "arena", "actor": "rider"},
+    {"id": "mount-sword", "do": "mount", "actor": "rider"},
+    {"id": "spawn-sword", "do": "spawn", "target": "foe", "as": "t-sword", "actor": "rider", "lane": 9},
+    {"id": "ready-sword", "do": "wait", "for": "ready", "unit": "t-sword"},
+    {"id": "charge-sword", "do": "charge", "actor": "rider", "target": "t-sword", "follow": "attack", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}, { "unit": "riderMount", "roll": "attack", "die": "1d20", "values": [1] }]},
+    {"id": "clear-sword", "do": "remove", "unit": "t-sword"},
+    {"id": "down-sword", "do": "dismount", "actor": "rider"},
+    {"id": "quiet-sword", "do": "wait", "for": "seconds", "count": 7, "unit": "rider"}
+  ]
+}

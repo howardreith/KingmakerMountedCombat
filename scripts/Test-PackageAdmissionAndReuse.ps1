@@ -202,14 +202,39 @@ try {
         @{ Name = 'main-manifest-only'; Apply = { $script:infoOriginal = [IO.File]::ReadAllText((Join-Path $clone 'Info.json')); [IO.File]::WriteAllText((Join-Path $clone 'Info.json'), $script:infoOriginal.Replace('"Id"', ' "Id"')) }; Undo = { [IO.File]::WriteAllText((Join-Path $clone 'Info.json'), $script:infoOriginal) } },
         # The repository-level CoreCompile hook of Test-PinnedLoaderMsBuild.ps1 (it rewrites the compiler's UnityModManager
         # reference), added after the build and never staged in Git.
-        @{ Name = 'untracked-tools-directory-build-targets'; Apply = { [IO.File]::WriteAllText((Join-Path $clone 'tools\Directory.Build.targets'), "<Project><Target Name=`"KmcTestLateRewrite`" BeforeTargets=`"CoreCompile`"><ItemGroup><_KmcTestUmm Include=`"@(ReferencePathWithRefAssemblies)`" Condition=`"'%(Filename)' == 'UnityModManager'`" /><ReferencePathWithRefAssemblies Remove=`"@(_KmcTestUmm)`" /><ReferencePathWithRefAssemblies Include=`"$([Security.SecurityElement]::Escape((Join-Path $temp 'stray copy\UnityModManager.dll')))`" /></ItemGroup></Target></Project>"); if (@(& git -C $clone ls-files -- tools/Directory.Build.targets).Count -ne 0) { throw 'The tools hook fixture must stay untracked.' } }; Undo = { Remove-Item -LiteralPath (Join-Path $clone 'tools\Directory.Build.targets') } },
+        @{ Name = 'untracked-tools-directory-build-targets'; Apply = { [IO.File]::WriteAllText((Join-Path $clone 'tools\Directory.Build.targets'), "<Project><Target Name=`"KmcTestLateRewrite`" BeforeTargets=`"CoreCompile`"><ItemGroup><_KmcTestUmm Include=`"@(ReferencePathWithRefAssemblies)`" Condition=`"'%(Filename)' == 'UnityModManager'`" /><ReferencePathWithRefAssemblies Remove=`"@(_KmcTestUmm)`" /><ReferencePathWithRefAssemblies Include=`"$([Security.SecurityElement]::Escape((Join-Path $temp 'stray copy\UnityModManager.dll')))`" /></ItemGroup></Target></Project>"); $known = @(& git -C $clone ls-files -- tools/Directory.Build.targets); if ($LASTEXITCODE -ne 0 -or $known.Count -ne 0) { throw 'The tools hook fixture must stay untracked.' } }; Undo = { Remove-Item -LiteralPath (Join-Path $clone 'tools\Directory.Build.targets') } },
         @{ Name = 'untracked-tools-directory-build-props'; Apply = { [IO.File]::WriteAllText((Join-Path $clone 'tools\Directory.Build.props'), '<Project><PropertyGroup><CheckForOverflowUnderflow>true</CheckForOverflowUnderflow></PropertyGroup></Project>') }; Undo = { Remove-Item -LiteralPath (Join-Path $clone 'tools\Directory.Build.props') } },
-        @{ Name = 'untracked-root-directory-build-targets'; Apply = { [IO.File]::WriteAllText((Join-Path $clone 'Directory.Build.targets'), "<Project><Target Name=`"KmcTestLateRewrite`" BeforeTargets=`"CoreCompile`"><ItemGroup><_KmcTestUmm Include=`"@(ReferencePathWithRefAssemblies)`" Condition=`"'%(Filename)' == 'UnityModManager'`" /><ReferencePathWithRefAssemblies Remove=`"@(_KmcTestUmm)`" /><ReferencePathWithRefAssemblies Include=`"$([Security.SecurityElement]::Escape((Join-Path $temp 'stray copy\UnityModManager.dll')))`" /></ItemGroup></Target></Project>"); if (@(& git -C $clone ls-files -- Directory.Build.targets).Count -ne 0) { throw 'The root hook fixture must stay untracked.' } }; Undo = { Remove-Item -LiteralPath (Join-Path $clone 'Directory.Build.targets') } })) {
+        @{ Name = 'untracked-root-directory-build-targets'; Apply = { [IO.File]::WriteAllText((Join-Path $clone 'Directory.Build.targets'), "<Project><Target Name=`"KmcTestLateRewrite`" BeforeTargets=`"CoreCompile`"><ItemGroup><_KmcTestUmm Include=`"@(ReferencePathWithRefAssemblies)`" Condition=`"'%(Filename)' == 'UnityModManager'`" /><ReferencePathWithRefAssemblies Remove=`"@(_KmcTestUmm)`" /><ReferencePathWithRefAssemblies Include=`"$([Security.SecurityElement]::Escape((Join-Path $temp 'stray copy\UnityModManager.dll')))`" /></ItemGroup></Target></Project>"); $known = @(& git -C $clone ls-files -- Directory.Build.targets); if ($LASTEXITCODE -ne 0 -or $known.Count -ne 0) { throw 'The root hook fixture must stay untracked.' } }; Undo = { Remove-Item -LiteralPath (Join-Path $clone 'Directory.Build.targets') } })) {
         & $change.Apply
         $r = & $stampCheck
         Add-Case "reuse-after-$($change.Name)-change-rejected" ($r.ExitCode -ne 0 -and $r.Output -match 'cannot reuse these outputs') (Get-Reason $r.Output)
         & $change.Undo
     }
+    # The same sources under another commit: a fresh build would stamp that one. A commit of documents alone changes nothing.
+    $product = Join-Path $clone 'src\KingmakerMountedCombat\CompositionRoot.cs'; $productOriginal = [IO.File]::ReadAllBytes($product)
+    $author = @('-c', 'user.name=kmc-test', '-c', 'user.email=kmc-test@localhost', '-c', 'core.hooksPath=')
+    # Each Git step must have worked, or a case would read the commit before it.
+    function Get-Object([string[]]$Query) {
+        $id = ([string](& git -C $clone @Query)).Trim()
+        if ($LASTEXITCODE -ne 0 -or $id -cnotmatch '^[0-9a-f]{40}$') { throw "The test's git $($Query -join ' ') named no object." }
+        return $id
+    }
+    function Get-Stamped { return Get-Object 'rev-list','-1','HEAD','--','src/KingmakerMountedCombat' }
+    function Get-SourceTree { return Get-Object 'rev-parse','HEAD:src/KingmakerMountedCombat' }
+    function Save-Commit([string]$Message) {
+        $before = Get-Object 'rev-parse','HEAD'; & git -C $clone @author commit -q -a -m $Message
+        if ($LASTEXITCODE -ne 0 -or (Get-Object 'rev-parse','HEAD') -ceq $before) { throw "The test's commit '$Message' was not made." }
+    }
+    $built = Get-Object 'rev-parse','HEAD'; $tree = Get-SourceTree; $stamped = Get-Stamped
+    [IO.File]::WriteAllText((Join-Path $clone 'docs\KMC-TEST.md'), 'test'); & git -C $clone add docs/KMC-TEST.md; if ($LASTEXITCODE -ne 0) { throw 'The test document was not added.' }
+    Save-Commit 'documents alone'
+    $r = & $stampCheck
+    Add-Case 'reuse-after-a-commit-of-documents-accepted' ((Get-Stamped) -ceq $stamped -and $r.ExitCode -eq 0 -and $r.Output -match 'REUSABLE') (Get-Reason $r.Output)
+    [IO.File]::AppendAllText($product, "`r`n// changed`r`n"); Save-Commit 'a source change'
+    [IO.File]::WriteAllBytes($product, $productOriginal); Save-Commit 'and back'
+    $r = & $stampCheck
+    Add-Case 'reuse-of-the-same-sources-under-another-commit-rejected' ((Get-Stamped) -cne $stamped -and (Get-SourceTree) -ceq $tree -and $r.ExitCode -ne 0 -and $r.Output -match 'cannot reuse these outputs') (Get-Reason $r.Output)
+    & git -C $clone reset -q --hard $built; if ($LASTEXITCODE -ne 0 -or (Get-Object 'rev-parse','HEAD') -cne $built) { throw 'The test clone was not put back.' }
     # Output bytes, the component runner and compiled sources are part of the receipt.
     $shipping = Join-Path $clone 'bin\Release\KingmakerMountedCombat.dll'
     $runner = Join-Path $clone 'bin\Tests\Release\KingmakerMountedCombat.Tests.exe'

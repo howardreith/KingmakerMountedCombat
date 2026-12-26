@@ -1,5 +1,11 @@
 # Opening Charge on a mounted pair
 
+Later change, 25 December 2026: in real time the pair no longer waits for initiative after the Charge has acted. The ordinary
+Charge on foot does not wait either: its ability moves the character at once and queues the attack without a cooldown check. So
+`OpeningInitiativePending` is now an allowed state of the paid opener, and only a game pause (`OpeningPaused`) still holds it.
+A Charge ordered inside a battle before the rider's initiative still waits for native to start the ability, exactly as on foot.
+The turn-based opening is unchanged. The sections below about both initiatives describe the older behavior.
+
 Later change, 23 December 2026: the surprise-round restriction described below is lifted and the mount attacks once after the
 rider's strike. See [CHARGE-INTERACTIONS-SURPRISE.md](CHARGE-INTERACTIONS-SURPRISE.md). Its section 4 replaces the refusal of a
 turn-based opener below: the charge now opens the battle. Not released and not run in the game.

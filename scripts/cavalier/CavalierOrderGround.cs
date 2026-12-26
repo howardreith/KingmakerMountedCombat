@@ -29,9 +29,11 @@ public static partial class CavalierChassisProbe
         // GeometryUtils.MechanicsDistance: heights up to 1.5 m do not count.
         public static float Apart(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return (float)Math.Sqrt(x * x + z * z); }
         public static float Apart(UnitEntityData a, UnitEntityData b) { return Apart(a.Position, b.Position); }
-        public static float Touch(UnitEntityData a, UnitEntityData b) { return OrderStubs.Bodies[a.View] + OrderStubs.Bodies[b.View] + Range; }
+        // What the weapon in hand adds, by its own native range: 0.61 m, and 1.83 m for a longspear.
+        public static float Arm(UnitEntityData unit) { Kingmaker.Items.ItemEntityWeapon held; return OrderStubs.Hands.TryGetValue(unit, out held) ? held.Blueprint.AttackRange.Meters : Range; }
+        public static float Touch(UnitEntityData rider, UnitEntityData mount, UnitEntityData target) { return OrderStubs.Bodies[mount.View] + OrderStubs.Bodies[target.View] + Arm(rider); }
         public static bool Large(UnitEntityData unit) { return OrderStubs.Bodies[unit.View] > 0.8f || unit.Descriptor.State.Size >= Kingmaker.Enums.Size.Large; }
-        public static float Reach(UnitEntityData a, UnitEntityData b) { return Reach(OrderStubs.Bodies[a.View], OrderStubs.Bodies[b.View], Large(a)); }
+        public static float Reach(UnitEntityData a, UnitEntityData b) { return Reach(OrderStubs.Bodies[a.View], OrderStubs.Bodies[b.View], Large(a)) - Range + Arm(a); }
         public static float Reach(float body, float other, bool large) { return body + other + Range + (large ? 4 * 0.3048f : 0f); }
         public static bool Motion(UnitEntityData __instance, ref bool __result) { __result = Moving.Contains(__instance); return false; }
         // UnitCombatState.ShouldAttackOnDisengage: leaving a threat provokes whoever stands still and is engaged with nobody else, struck last at the one
@@ -44,7 +46,12 @@ public static partial class CavalierChassisProbe
             if (!__result && engaged.Contains(target)) { var since = now - (TimeSpan)engaged[target]; __result = since.TotalSeconds < 6 && (!Moved.TryGetValue(unit, out moved) || now - moved > since); }
             return false;
         }
-        public static void Clear() { Moving.Clear(); Moved.Clear(); }
+        public static void Clear() { Moving.Clear(); Moved.Clear(); Walls.Clear(); }
+        // Everything is in sight but across a wall: the two ends of each stand here, and only a deliberate one is ever built.
+        public static readonly List<Vector3[]> Walls = new List<Vector3[]>();
+        static float Side(Vector3 a, Vector3 b, Vector3 p) { return (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x); }
+        public static bool Sees(Vector3 a, Vector3 b) { return !Walls.Any(w => Side(a, b, w[0]) * Side(a, b, w[1]) < 0f && Side(w[0], w[1], a) * Side(w[0], w[1], b) < 0f); }
+        public static bool Line(Vector3 __0, Vector3 __1, ref bool __result) { __result = Sees(__0, __1); return false; }
     }
 
     public static float GroundReach(float body, float other, bool large) { return Ground.Reach(body, other, large); }
@@ -55,19 +62,20 @@ public static partial class CavalierChassisProbe
         // Harmless variants: a lane in another direction, a rider who sits nearer to his mount's middle (both were recorded), a dog with the
         // smallest body there is (0.7 m was recorded at level 8, nothing at level 15).
         float Heading { get { return orderFault.StartsWith("lane-") ? (float)(int.Parse(orderFault.Substring(5)) * Math.PI / 180) : 0f; } }
-        bool OnDog { get { return OrderStubs.Bodies[units["riderMount"].View] < 0.8f; } }
-        float Saddle { get { return OnDog ? 0.07f : orderFault == "saddle-short" ? 0.2f : 0.47f; } }
+        bool OnDog(string mount) { return OrderStubs.Bodies[units[mount].View] < 0.8f; }
+        float Saddle(string mount) { return OnDog(mount) ? 0.07f : orderFault == "saddle-short" ? 0.2f : 0.47f; }
         static Vector3 Toward(double bearing) { return new Vector3((float)Math.Sin(bearing), 0f, (float)Math.Cos(bearing)); }
         Vector3 Lane(float metres) { var along = Toward(Heading); return new Vector3(along.x * metres, 0f, along.z * metres); }
-        // Who moves when this unit is given an order: a mounted rider's mount.
-        string Mover(string name) { return Riding && name == "rider" ? "riderMount" : name; }
+        // Who moves when this unit is given an order: a mounted rider's mount. And who sits on a mount, or nobody.
+        string Mover(string name) { return Riding && name == "rider" || coupled && name == "second" ? name + "Mount" : name; }
+        string Seated(string mover) { return Riding && mover == "riderMount" ? "rider" : coupled && mover == "secondMount" ? "second" : null; }
         float Pace(string mover) { return !OrderStubs.Party.Contains(units[mover]) ? Ground.Beast : !mover.EndsWith("Mount") ? Ground.OnFoot : OrderStubs.Bodies[units[mover].View] > 0.8f ? Ground.Horse : Ground.Beast; }
         // A unit's place; a mounted pair moves as one, the rider in his saddle ahead of the mount's middle.
         void Put(string name, Vector3 at)
         {
             string mover = Mover(name); var unit = units[mover]; Field(unit, "m_Position", new Vector3(at.x, 0f, at.z)); Ground.Moved[unit] = game.Player.GameTime;
-            if (!Riding || mover != "riderMount") return;
-            Vector3 face; if (!faces.TryGetValue(mover, out face)) face = Lane(1f); Field(units["rider"], "m_Position", new Vector3(at.x + face.x * Saddle, OnDog ? Ground.DogSeat : Ground.Seat, at.z + face.z * Saddle)); Ground.Moved[units["rider"]] = game.Player.GameTime;
+            string seated = Seated(mover); if (seated == null) return;
+            Vector3 face; if (!faces.TryGetValue(mover, out face)) face = Lane(1f); Field(units[seated], "m_Position", new Vector3(at.x + face.x * Saddle(mover), OnDog(mover) ? Ground.DogSeat : Ground.Seat, at.z + face.z * Saddle(mover))); Ground.Moved[units[seated]] = game.Player.GameTime;
         }
         void Face(string mover, Vector3 goal) { var at = units[mover].Position; float far = Ground.Apart(at, goal); if (far > 0.01f) faces[mover] = new Vector3((goal.x - at.x) / far, 0f, (goal.z - at.z) / far); }
         // The engine's own lane: the pair at its start, the rider on foot 2.2 m behind, everybody else beside it (RuntimeAutomationHost.PlanArena).
@@ -83,22 +91,30 @@ public static partial class CavalierChassisProbe
         Vector3 Band(JObject step, string moving)
         {
             var of = units[(string)step["of"]]; float min = (float)step["min"], max = (float)step["max"]; var beside = step["beside"] == null ? null : units[(string)step["beside"]];
+            var eyes = step["seen"] == null ? new[] { of } : new[] { of, units[(string)step["seen"]] };
             var taken = units.Where(u => !gone.Contains(u.Key) && u.Key != moving && u.Value != of).Select(u => u.Value.Position).ToArray();
             foreach (float part in new[] { 0.5f, 0.25f, 0.75f, 0f, 1f }) for (int k = 0; k < 48; k++)
             {
                 float radius = min + (max - min) * part; var way = Toward(k * 7.5 * Math.PI / 180); var point = new Vector3(of.Position.x + way.x * radius, 0f, of.Position.z + way.z * radius);
-                if (taken.All(t => Math.Sqrt(Math.Pow(Ground.Apart(t, point), 2) + t.y * t.y) >= Ground.Clearance) && (beside == null || Ground.Apart(point, beside.Position) >= (float)step["least"] && Ground.Apart(point, beside.Position) <= (float)step["most"])) return point;
+                if (eyes.All(e => Ground.Sees(e.Position, point)) && taken.All(t => Math.Sqrt(Math.Pow(Ground.Apart(t, point), 2) + t.y * t.y) >= Ground.Clearance) && (beside == null || Ground.Apart(point, beside.Position) >= (float)step["least"] && Ground.Apart(point, beside.Position) <= (float)step["most"])) return point;
             }
             throw new InvalidOperationException("Step " + step["id"] + ": No free point near " + step["of"]);
         }
         Vector3 Point(JObject step, string moving) { return step["lane"] != null ? Lane((float)step["lane"]) : Band(step, moving); }
-        void Move(JObject step, string name) { var who = units[name]; Ground.Moving.Add(who); Put(name, Point(step, name)); if (OrderStubs.Fighting) Frame(); Ground.Moving.Remove(who); }
+        // A wall between the place an ally would have been given and the second hire, who casts from where he stands; the first one sees that place.
+        void Wall(JObject step, string name)
+        {
+            if (orderFault != "wall-paw" || name != "main") return; var plain = (JObject)step.DeepClone(); plain.Remove("seen"); Vector3 to = Band(plain, name), from = units["second"].Position, middle = new Vector3((to.x * 3 + from.x) / 4, 0f, (to.z * 3 + from.z) / 4);
+            float far = Ground.Apart(from, to), x = (to.x - from.x) / far * 0.3f, z = (to.z - from.z) / far * 0.3f; Ground.Walls.Add(new[] { new Vector3(middle.x - z, 0f, middle.z + x), new Vector3(middle.x + z, 0f, middle.z - x) });
+            if (!Ground.Sees(units["rider"].Position, to)) throw new InvalidOperationException("The wall hides the place from both");
+        }
+        void Move(JObject step, string name) { Wall(step, name); var who = units[name]; Ground.Moving.Add(who); Put(name, Point(step, name)); if (OrderStubs.Fighting) Frame(); Ground.Moving.Remove(who); }
 
         // Round a body that stands on the straight way, close by it: a rider on foot behind his own horse walked 5.7 m where the line was 5.4 (cockatrice-l15-01).
         Vector3 Round(UnitEntityData walker, Vector3 at, Vector3 to)
         {
             float far = Ground.Apart(at, to), x = (to.x - at.x) / Math.Max(far, 0.001f), z = (to.z - at.z) / Math.Max(far, 0.001f), first = far; var way = to;
-            foreach (var unit in units.Where(u => !gone.Contains(u.Key) && u.Value != walker && !(Riding && (u.Key == "rider" || u.Key == "riderMount") && walker == units["riderMount"])).Select(u => u.Value))
+            foreach (var unit in units.Where(u => !gone.Contains(u.Key) && u.Value != walker && !(Mover(u.Key) != u.Key && units[Mover(u.Key)] == walker)).Select(u => u.Value))
             {
                 var by = unit.Position; float along = (by.x - at.x) * x + (by.z - at.z) * z, aside = (by.x - at.x) * z - (by.z - at.z) * x, room = OrderStubs.Bodies[unit.View] + 0.1f;
                 if (along < 0.05f || along > far - 0.05f || along >= first || Math.Abs(aside) >= room - 0.02f) continue;
@@ -110,8 +126,8 @@ public static partial class CavalierChassisProbe
         // counts two, and the order has no standard action left.
         bool Walk(string name, Func<Vector3> goal, Func<bool> near)
         {
-            string mover = Mover(name); var unit = units[mover]; var pair = mover == "riderMount" && Riding; float pace = Pace(mover); const float tick = 1f / 30f; var c = unit.CombatState.Cooldown; bool whole = true;
-            Ground.Moving.Add(unit); if (pair) Ground.Moving.Add(units["rider"]); FlameWorld.Follow(); FlameWorld.Walking.Add(unit);
+            string mover = Mover(name); var unit = units[mover]; string seated = Seated(mover); float pace = Pace(mover); const float tick = 1f / 30f; var c = unit.CombatState.Cooldown; bool whole = true;
+            Ground.Moving.Add(unit); if (seated != null) Ground.Moving.Add(units[seated]);
             try
             {
                 // Turning on the spot carries the rider a little: he moves himself, so nobody has left him.
@@ -122,16 +138,17 @@ public static partial class CavalierChassisProbe
                     var at = unit.Position; var to = Round(unit, at, goal()); float left = Ground.Apart(at, to), step = Math.Min(pace * tick, left); if (left < 0.001f) break; Face(mover, to); var face = faces[mover]; Put(mover, new Vector3(at.x + face.x * step, 0f, at.z + face.z * step)); Pass(tick);
                 }
             }
-            finally { Ground.Moving.Remove(unit); Ground.Moving.Remove(units["rider"]); FlameWorld.Walking.Remove(unit); FlameWorld.Follow(); }
+            finally { Ground.Moving.Remove(unit); if (seated != null) Ground.Moving.Remove(units[seated]); }
             return whole;
         }
         // An attacker walks until the target is in his reach; a mounted pair when the mount's body is as near as the rider's own weapon reaches,
         // with the product's tolerance of 0.05 m (MountedPairSingleAttack): 2.26 m from the mammoth in cockatrice-l8-01, where that sum is 2.21.
         bool Approach(string by, string at)
         {
-            UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)];
-            return Walk(by, () => target.Position, () => mount == null ? Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f : Ground.Apart(mount, target) <= Ground.Touch(mount, target) + 0.05f);
+            UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)]; if (Archery.Shoots(actor) && Archery.InRange(actor, target)) return true;
+            return Walk(by, () => target.Position, () => Arrived(actor, mount ?? actor, target));
         }
+        static bool Arrived(UnitEntityData actor, UnitEntityData mover, UnitEntityData target) { return mover == actor ? Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f : Ground.Apart(mover, target) <= Ground.Touch(actor, mover, target) + 0.05f; }
         // A caster too far for a close spell walks until he is near enough (AbilityData.GetApproachDistance).
         void Near(string by, string at, Kingmaker.UnitLogic.Abilities.Blueprints.BlueprintAbility blueprint)
         {
@@ -141,11 +158,11 @@ public static partial class CavalierChassisProbe
         // What native does with an order whose walk took the standard action: it ends, as a success, without a start and without a blow.
         void Unstarted(string by, string at, UnitCommand command) { Phase(command, false, UnitCommand.ResultType.Success); throw new InvalidOperationException(by + " walks more than one move action (three seconds) toward " + at + " in his turn: the game ends the order before it begins"); }
         // The rider steps down 2.3 m beside his mount, on the first side that is free.
-        void StepDown()
+        void StepDown(string name)
         {
-            var mount = units["riderMount"].Position; Ride(false);
-            foreach (int bearing in new[] { 0, -30, 30, -60, 60, -90, 90, 180 }) { var way = Toward(bearing * Math.PI / 180); var point = new Vector3(mount.x + way.x * 2.3f, 0f, mount.z + way.z * 2.3f); if (units.Any(u => u.Key != "rider" && !gone.Contains(u.Key) && Ground.Apart(u.Value.Position, point) < OrderStubs.Bodies[u.Value.View] + 0.5f)) continue; Put("rider", point); break; }
-            if (!OrderStubs.Fighting) return; units["rider"].CombatState.Cooldown.MoveAction = 3f; Ground.Moving.Add(units["rider"]); Frame(); Ground.Moving.Remove(units["rider"]);
+            var mount = units[name + "Mount"].Position; if (name == "second") Couple(false); else Ride(false);
+            foreach (int bearing in new[] { 0, -30, 30, -60, 60, -90, 90, 180 }) { var way = Toward(bearing * Math.PI / 180); var point = new Vector3(mount.x + way.x * 2.3f, 0f, mount.z + way.z * 2.3f); if (units.Any(u => u.Key != name && !gone.Contains(u.Key) && Ground.Apart(u.Value.Position, point) < OrderStubs.Bodies[u.Value.View] + 0.5f)) continue; Put(name, point); break; }
+            if (!OrderStubs.Fighting) return; units[name].CombatState.Cooldown.MoveAction = 3f; Ground.Moving.Add(units[name]); Frame(); Ground.Moving.Remove(units[name]);
         }
     }
 }

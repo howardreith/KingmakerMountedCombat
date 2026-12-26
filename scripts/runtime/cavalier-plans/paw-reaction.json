@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "name": "paw-reaction",
+  "purpose": "Q09: one immediate action for two defenses. A base Cavalier of the Paw with Danger Ward and Mounted Combat rides his dog in turn-based combat; in one turn of a hostile a hit on the dog comes before his failed save, in its next turn the save comes first.",
+  "cases": [
+    "Q09 he holds Mounted Combat and one Will ward, and both defenses are asked in one turn of the hostile, twice",
+    "Q09 a hit on the dog is checked first and negated, and his failed save afterwards keeps its one die, takes effect and leaves him the same ward",
+    "Q09 the failed save comes first and that ward answers it, and a hit on the dog afterwards stands, refused for the action already owed and for nothing else",
+    "Q09 nothing is paid when he reacts, and each debt is paid once with the swift action of his next turn alone, the dog paying nothing",
+    "Q09 after that turn the dog is defended again, and a check that fails leaves the hit"
+  ],
+  "actors": {
+    "rider": {"level": 8, "order": "Paw", "race": "halfling", "mount": "RidingDog", "choices": {"8": {"Order.BonusMountedFeatSelection": "a7d2e94c6f1b4830b5c9e28d17f3a604"}}}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Charisma": 40, "Initiative": 60}, "facts": ["16f7754287811724abe1e0ead88f74ca"]}
+  },
+  "steps": [
+    {"id": "turns-on", "do": "mode", "turnBased": true},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "first-rider", "do": "inject", "unit": "rider", "stat": "Initiative", "add": 120},
+    {"id": "skilled", "do": "inject", "unit": "rider", "stat": "SkillMobility", "add": 60},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-one", "do": "spawn", "target": "foe", "actor": "rider", "lane": 6, "as": "t-one"},
+    {"id": "one-near", "do": "place", "unit": "t-one", "of": "riderMount", "min": 1.8, "max": 2.4},
+    {"id": "rider-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "ward-will", "do": "cast", "actor": "rider", "ability": "Order.Paw.Ward.Will.Ability"},
+    {"id": "agree", "do": "toggle", "actor": "rider", "ability": "Order.Paw.Ward.Toggle", "on": true},
+    {"id": "one-one", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "hit-checked", "do": "attack", "actor": "t-one", "target": "riderMount", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [2]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "litany-owed", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5]}]},
+    {"id": "rider-two", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "one-two", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "litany-answered", "do": "cast", "actor": "t-one", "ability": "16f7754287811724abe1e0ead88f74ca", "target": "rider", "dice": [{"unit": "rider", "roll": "save", "die": "1d20", "values": [5, 20]}]},
+    {"id": "hit-owed", "do": "attack", "actor": "t-one", "target": "riderMount", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [2]}]},
+    {"id": "rider-three", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "unskilled", "do": "inject", "unit": "rider", "stat": "SkillMobility", "add": -200},
+    {"id": "one-three", "do": "wait", "for": "turn", "unit": "t-one", "within": 120},
+    {"id": "hit-again", "do": "attack", "actor": "t-one", "target": "riderMount", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [2]}, {"unit": "rider", "roll": "skill", "die": "1d20", "values": [1]}]},
+    {"id": "clear-one", "do": "remove", "unit": "t-one"}
+  ]
+}

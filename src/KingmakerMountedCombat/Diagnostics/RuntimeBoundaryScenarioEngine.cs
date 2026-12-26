@@ -2926,11 +2926,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class FileIdentitySnapshot
         {
-            public long Length { get; private set; }
+            public long Length;
 
-            public long LastWriteTimeUtcTicks { get; private set; }
+            public long LastWriteTimeUtcTicks;
 
-            public string Sha256 { get; private set; }
+            public string Sha256;
 
             public static bool TryCapture(string path, out FileIdentitySnapshot snapshot, out string error)
             {
@@ -2970,49 +2970,49 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private sealed class PairSnapshot
         {
-            public UnitEntityData Rider { get; private set; }
+            public UnitEntityData Rider;
 
-            public UnitEntityData Mount { get; private set; }
+            public UnitEntityData Mount;
 
-            public UnitEntityView RiderView { get; private set; }
+            public UnitEntityView RiderView;
 
-            public UnitEntityView MountView { get; private set; }
+            public UnitEntityView MountView;
 
-            public UnitMovementAgent RiderStockAgent { get; private set; }
+            public UnitMovementAgent RiderStockAgent;
 
-            public UnitMovementAgent MountStockAgent { get; private set; }
+            public UnitMovementAgent MountStockAgent;
 
-            public bool RiderAgentWasEnabled { get; private set; }
+            public bool RiderAgentWasEnabled;
 
-            public bool MountAgentWasEnabled { get; private set; }
+            public bool MountAgentWasEnabled;
 
-            public bool RiderAvoidanceWasDisabled { get; private set; }
+            public bool RiderAvoidanceWasDisabled;
 
-            public bool MountAvoidanceWasDisabled { get; private set; }
+            public bool MountAvoidanceWasDisabled;
 
-            public object RiderOverride { get; private set; }
+            public object RiderOverride;
 
-            public object MountOverride { get; private set; }
+            public object MountOverride;
 
-            public int RiderOverrideComponentCount { get; private set; }
+            public int RiderOverrideComponentCount;
 
-            public int MountOverrideComponentCount { get; private set; }
+            public int MountOverrideComponentCount;
 
-            public bool RiderForbidRotationWasEnabled { get; private set; }
+            public bool RiderForbidRotationWasEnabled;
 
-            public bool MountForbidRotationWasEnabled { get; private set; }
+            public bool MountForbidRotationWasEnabled;
 
-            public Transform RiderParent { get; private set; }
+            public Transform RiderParent;
 
-            public int RiderSiblingIndex { get; private set; }
+            public int RiderSiblingIndex;
 
-            public Vector3 RiderLocalScale { get; private set; }
+            public Vector3 RiderLocalScale;
 
-            public object RiderMoveCommand { get; private set; }
+            public object RiderMoveCommand;
 
-            public object MountMoveCommand { get; private set; }
+            public object MountMoveCommand;
 
-            public string[] SelectedUnitIds { get; private set; }
+            public string[] SelectedUnitIds;
 
             public static PairSnapshot TryCreate(UnitEntityData rider, UnitEntityData mount, out string error)
             {

@@ -50,30 +50,32 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly string[] SaveIconGuids = { "79042cb55f030614ea29956177977c52", "15e7da6645a7f3d41bdad7c8c4b9de1e", "175d1577bb6c9a04baf88eec99c66334" };
         internal const string FerocityIconGuid = "0f15c6f70d8fb2b49aa6cc24239cc5fa";
         internal const string SlayerIconGuid = "c60969e7f264e6d4b84a1499fdcf9039";
+        // Protection from Evil, Communal, on each warded ally.
+        internal const string WardFxGuid = "93f391b0c5a99e04e83bbfbe3bb6db64";
 
         private static Dictionary<string, string> Text()
         {
             var text = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 { "KMC.Cavalier.Paw.Challenge.Name", "Challenge: Order of the Paw" },
-                { "KMC.Cavalier.Paw.Challenge.Description", "While the cavalier is riding his riding dog and the dog threatens the target of his challenge, the dog receives a +1 dodge bonus to Armor Class. This bonus increases by 1 for every four cavalier levels he possesses." },
+                { "KMC.Cavalier.Paw.Challenge.Description", "While the cavalier rides his riding dog and the dog threatens the target of his challenge, the dog gains a +1 dodge bonus to Armor Class. This bonus increases by 1 at 4th level and every four levels thereafter." },
                 { "KMC.Cavalier.Paw.Ward.Name", "Danger Ward" },
-                { "KMC.Cavalier.Paw.Ward.Description", "At 2nd level, the cavalier can warn his allies of danger as a standard action. He selects Fortitude, Reflex or Will; each can be selected once per day. For 1 minute, he and each ally who was within 30 feet can reroll the first failed saving throw of that type as an immediate action, with a +4 competence bonus on the reroll. The result of the reroll counts, even if it is worse. A saving throw that was already rerolled cannot be rerolled again. Characters you control use the ward only while their Danger Ward Reaction is turned on; other allies always use it." },
+                { "KMC.Cavalier.Paw.Ward.Description", "At 2nd level, as a standard action, the cavalier can warn himself and all allies within 30 feet of danger. He selects Fortitude, Reflex or Will. He can select each saving throw once per day. For 1 minute, each of them can reroll the first failed saving throw of that type as an immediate action, with a +4 competence bonus. The result of the reroll counts, even if it is worse. A saving throw that was already rerolled cannot be rerolled again.\nCharacters you control use the reroll only while their Danger Ward Reaction, which is off at first, is on. Other allies always use it." },
                 { "KMC.Cavalier.Paw.Ward.Duration", "1 minute" },
                 { "KMC.Cavalier.Paw.Ward.SavingThrow", "None" },
                 { "KMC.Cavalier.Paw.Ward.Passed", "{0} uses Danger Ward and rerolls the failed saving throw: {1} against DC {2}. The saving throw succeeds." },
                 { "KMC.Cavalier.Paw.Ward.Failed", "{0} uses Danger Ward and rerolls the failed saving throw: {1} against DC {2}. The saving throw still fails." },
                 { "KMC.Cavalier.Paw.Reaction.Name", "Danger Ward Reaction" },
-                { "KMC.Cavalier.Paw.Reaction.Description", "While this is on, the character automatically spends an immediate action to reroll the first failed saving throw that Danger Ward protects. It is off until you turn it on. The choice is remembered for later wards from the same cavalier." },
+                { "KMC.Cavalier.Paw.Reaction.Description", "While this is on, the character uses an immediate action to reroll the first failed saving throw protected by Danger Ward. It is off until you turn it on. The setting also applies to later wards from the same cavalier." },
                 { "KMC.Cavalier.Paw.Ferocity.Name", "Canine Ferocity" },
-                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier is riding his riding dog, the dog receives a +4 bonus on combat maneuver checks made to trip, such as the free trip attempt when its bite hits. He also gains a bonus mounted feat." },
+                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier rides his riding dog, the dog gains a +4 bonus on trip combat maneuver checks, including the free trip attempt when its bite hits. The cavalier also gains a bonus mounted feat." },
                 { "KMC.Cavalier.Paw.Slayer.Name", "Giant Slayer" },
-                { "KMC.Cavalier.Paw.Slayer.Description", "At 15th level, the cavalier adds half his cavalier level to melee damage rolls made against the target of his challenge if the target is at least two size categories larger than he is. This damage is multiplied with the weapon damage on a critical hit." },
+                { "KMC.Cavalier.Paw.Slayer.Description", "At 15th level, the cavalier adds half his cavalier level on melee damage rolls against the target of his challenge if it is at least two size categories larger than he is. This damage is multiplied on a critical hit." },
             };
             foreach (var save in CavalierPawRules.Wards)
             {
                 text.Add("KMC.Cavalier.Paw.Ward." + save + ".Name", "Danger Ward: " + save);
-                text.Add("KMC.Cavalier.Paw.Ward." + save + ".Description", "For 1 minute, the first failed " + save + " saving throw can be rerolled as an immediate action with a +4 competence bonus. The result of the reroll counts, even if it is worse. Characters you control use the ward only while their Danger Ward Reaction is turned on.");
+                text.Add("KMC.Cavalier.Paw.Ward." + save + ".Description", "Once per day as a standard action, the cavalier wards himself and all allies within 30 feet for 1 minute. Each of them can reroll the first failed " + save + " saving throw as an immediate action, with a +4 competence bonus. The result of the reroll counts, even if it is worse.\nCharacters you control use the reroll only while their Danger Ward Reaction, which is off at first, is on.");
             }
             return text;
         }
@@ -98,6 +100,8 @@ namespace KingmakerMountedCombat.Integration
             var ward = Feature("Ward", "Order.Paw.Ability2", WardIconGuid);
             var toggle = Reaction(graph, host, ward.Icon);
             var parent = Ability(graph, host, "Ward", "Order.Paw.Ward.Ability", ward.Icon);
+            var shield = CavalierClassBlueprints.BorrowedFx(graph, byId, WardFxGuid, "Danger Ward", true);
+            parent.ResourceAssetIds = CavalierClassBlueprints.FxIds(shield);
             var variants = new BlueprintAbility[CavalierPawRules.Wards.Length];
             var pools = new BlueprintComponent[variants.Length];
             for (var i = 0; i < variants.Length; i++)
@@ -108,6 +112,7 @@ namespace KingmakerMountedCombat.Integration
                 var resource = CavalierChallengeBlueprints.DailyResource(host, "CavalierPawWard" + save + "Resource", key + ".Resource", CavalierPawRules.WardDailyUses);
                 graph.Registered.Add(resource);
                 var buff = Buff(graph, host, "Ward." + save, key + ".Buff", icon, StackingType.Stack);
+                CavalierClassBlueprints.ShowOn(buff, shield);
                 var effect = host.Create<CavalierDangerWard>("$KMC_Cavalier_Paw_Ward");
                 effect.Save = (SavingThrowType)Enum.Parse(typeof(SavingThrowType), save);
                 effect.Toggle = toggle;
@@ -174,7 +179,7 @@ namespace KingmakerMountedCombat.Integration
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Paw.Ward.Duration");
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Paw.Ward.SavingThrow");
             ability.ActionType = UnitCommand.CommandType.Standard;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
             ability.HasFastAnimation = true;
             ability.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Paw." + kind, icon, host);
@@ -467,10 +472,17 @@ namespace KingmakerMountedCombat.Integration
             return history != null && history.Count == 1 && Imposed.GetValue(die) == null && ReferenceEquals(save.D20.RollHistory, history);
         }
 
+        // The isolated save probe targets one rule by reference. Observe the
+        // live Will value before adding competence, while other bonuses still
+        // apply. The sheet after the event has lost temporary modifiers.
+        [ThreadStatic] internal static RuleSavingThrow Observed;
+        [ThreadStatic] internal static int? BeforeWard;
+
         // The save's own statistic with the bonus, which stands on the recipient only while it is read.
         internal static int Statistic(RuleSavingThrow save, int competence, GameLogicComponent source)
         {
             var stat = save.Initiator.Stats.GetStat(save.StatType);
+            if (ReferenceEquals(Observed, save)) BeforeWard = stat.ModifiedValueWithDisabledBonuses();
             var bonus = stat.AddModifier(competence, source, ModifierDescriptor.Competence);
             try { return stat.ModifiedValueWithDisabledBonuses(); }
             finally { bonus.Remove(); }

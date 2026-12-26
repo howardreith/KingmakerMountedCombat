@@ -64,8 +64,8 @@ namespace KingmakerMountedCombat.Integration
             TargetWrapper target)
         {
             var service = NativeMountedAbilityBridge.Service;
-            // Do not consume TryDispatch's one-shot intent while either
-            // participant is waiting for native initiative.
+            // Do not consume TryDispatch's one-shot intent while a turn-based opener waits for
+            // its turn or the game is paused. In real time nothing else holds the charge.
             while (service != null && service.WaitForOpeningCharge(context?.Caster, target?.Unit, context))
                 yield return null;
             if (service != null && service.TryDispatch(NativeMountedControlKind.MountedCharge, context?.Caster, target?.Unit, context))

@@ -38,7 +38,7 @@ namespace KingmakerMountedCombat.Tests
         private sealed class ChargeLeaseMutations
         {
             private static readonly string[] Order =
-                { "charge-buff", "mount-charging", "mount-speed-override", "rider-charging-state", "forced-path" };
+                { "charge-buff", "mount-charging", "mount-speed-override", "rider-charging-state", "mount-gait", "forced-path" };
 
             private readonly Dictionary<string, bool> applied = new Dictionary<string, bool>();
 
@@ -455,7 +455,7 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(cleanup.Complete,
                     "The lawful charge did not clean up exactly: " + cleanup.Describe());
                 TestRunner.True(Join(cleanup.Resolved) ==
-                    "forced-path|rider-charging-state|mount-speed-override|mount-charging|charge-buff",
+                    "forced-path|mount-gait|rider-charging-state|mount-speed-override|mount-charging|charge-buff",
                     "The cleanup order was not the reverse of the apply order: " + Join(cleanup.Resolved));
                 TestRunner.True(!lease.AnyApplied,
                     "A lease mutation survived the charge: " + lease.Describe());

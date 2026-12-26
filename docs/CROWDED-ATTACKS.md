@@ -1,5 +1,10 @@
 # Crowded mounted attacks
 
+> **Before the turn-based plans are run again (24 December 2026).** Release 0.2.27 lets the horse take a five-foot step up to a hovered enemy
+> instead of riding. By reading, the foe of `hit-beyond` in `ordinary-tb` and `crowded-tb` now lies within that step, and `CrowdedTrajectory.ps1`
+> refuses a step's debit. Place it at about lane 5, in all matching plans, or teach the reader the step. The longspear retreat of `hit-near` in
+> `crowded-tb` and `reach-tb` may become a step as well. Not run; the results below are from earlier code.
+
 ## Two-slope gameplay result, 22 December 2026 UTC
 
 **#118 is ready with documented limitations for the reproduced real-time PF2 interruption.** Keep the draft open for the owner's decision. [The gameplay change](https://github.com/howardreith/KingmakerMountedCombat/commit/31491d7c5df4761311ccf270ae1ccc9df74afc35) let the rider finish the original ordinary attack from the exact failing pose. A second ordinary attack turned safely. The game recorded PASS. The **launcher verdict remains FAIL** because the second saddle pose missed the specified height tolerance and the settings guard required recovery.
@@ -132,6 +137,11 @@ The installed adapter reported a 2.1144 m minimum and 3.4288 m weapon radius for
 * `reach-rt-02` on `100d30d8` failed before it reached the near case. At 2.55 m, the native click handler accepted ordinary rider order 14 on the intended enemy. PF2 was active, the target point was unshifted and admission passed at frame 601. Command 14 started at 602. The horse rotated from 0° to 285° without translation. The rider's saddle offset changed with yaw. Neither the horse nor the target displaced. At frame 604 the rider made free `UnitAttackOfOpportunity` 15 against that same enemy for 20 damage. Order 14 was interrupted in that frame, with no ordinary rule and no Standard or Move debit. No fixture Stop on that reaction.
 
 **Block #118.** In two real-time encounters the accepted ordinary order ended in the frame of a free rider reaction. The source of that reaction is unresolved. It would be unsafe to suppress reactions or replay payment. The latest stationary case never created a retreat goal. Reverting only the straight search would leave that case untouched. The target-facing correction still needs a successful live retreat. Keep the entire melee change out of the Charge release. Both reach modes and the earlier exhausted selections stay closed.
+
+**Likely source, 2026-12-24.** The free reaction in `reach-rt-02` fits a fault found since in the leaving rule: the horse turned, the seat left
+the foe's reach (or came nearer than PF2's minimum), and the game gave the seated rider an attack of opportunity because a carried rider has no
+motion of its own. `MountedLeavingPolicy` now refuses it. Neither the recorded frames nor this branch has been run again with it, so the block
+stands until they are.
 
 ### Focused qualification
 

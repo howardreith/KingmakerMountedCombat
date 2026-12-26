@@ -27,11 +27,11 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Banner.Name", "Banner" },
-            { "KMC.Cavalier.Banner.Description", "At 5th level, a conscious cavalier projects his banner, on foot or mounted. Allies within 60 feet who can see it receive a +2 morale bonus on saving throws against fear and a +1 morale bonus on attack rolls made as part of a charge. At 10th level and every five levels thereafter, these bonuses increase by 1. Morale bonuses do not stack." },
+            { "KMC.Cavalier.Banner.Description", "At 5th level, while the cavalier is conscious, he and all allies within 60 feet who can see him gain a +2 morale bonus on saving throws against fear and a +1 morale bonus on attack rolls made as part of a charge. These bonuses increase by 1 at 10th level and every five levels thereafter. The cavalier does not need to be mounted or carry a banner. A mount's attack at the end of its rider's charge gains the bonus too." },
             { "KMC.Cavalier.GreaterBanner.Name", "Greater Banner" },
-            { "KMC.Cavalier.GreaterBanner.Description", "At 14th level, allies within the cavalier's banner also receive a +2 morale bonus on saving throws against charm and compulsion effects." },
+            { "KMC.Cavalier.GreaterBanner.Description", "At 14th level, the cavalier and all allies who gain the bonuses of his banner also gain a +2 morale bonus on saving throws against charm and compulsion effects." },
             { "KMC.Cavalier.BannerEffect.Name", "Banner" },
-            { "KMC.Cavalier.BannerEffect.Description", "Morale bonus on saving throws against fear (and, from a greater banner, against charm and compulsion) and on charge attack rolls, while the cavalier's banner is in view." },
+            { "KMC.Cavalier.BannerEffect.Description", "This character gains a morale bonus on saving throws against fear and on attack rolls made as part of a charge while the cavalier is conscious, in sight and within 60 feet. If the cavalier has Greater Banner, the character also gains a +2 morale bonus on saving throws against charm and compulsion effects." },
         };
 
         // The native Aura of Courage effect (a permanent ally aura against fear): its icon is shown for the Banner and its members. No

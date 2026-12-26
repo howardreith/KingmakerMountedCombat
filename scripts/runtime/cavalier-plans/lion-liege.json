@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "lion-liege",
+  "purpose": "C05B-3 in real time: Shield of the Liege redirects an attack. An enemy beside a level 15 Lion strikes the ally next to him with the toggle off and on, again in the same round, and by an attack of opportunity a round later.",
+  "cases": [
+    "C05B-3 with the toggle off the attack stays on the ally, who has 2 more armor class, and the Lion pays nothing",
+    "C05B-3 with it on the next attack is made against the Lion and hurts him alone, for one immediate action",
+    "C05B-3 the next attack in the same round stays on the ally, and nothing more is paid",
+    "C05B-3 an attack of opportunity a round later is taken the same way, and the fight cost two immediate actions"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Lion", "mount": "Horse"}
+  },
+  "targets": {
+    "guard": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "bare-owner", "do": "equip", "actor": "owner", "item": "2fff2921851568a4d80ed52f76cccdb6"},
+    {"id": "mount-aside", "do": "place", "unit": "riderMount", "of": "main", "min": 2.0, "max": 4.0},
+    {"id": "near-owner", "do": "place", "unit": "owner", "of": "rider", "min": 1.3, "max": 1.8},
+    {"id": "spawn", "do": "spawn", "target": "guard", "as": "t-one", "actor": "rider", "lane": 5},
+    {"id": "near-both", "do": "place", "unit": "t-one", "of": "rider", "min": 1.3, "max": 1.8, "beside": "owner", "least": 2.0, "most": 2.3},
+    {"id": "owner-ready", "do": "wait", "for": "ready", "unit": "owner"},
+    {"id": "rider-ready", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "strike-off", "do": "attack", "actor": "t-one", "target": "owner", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "redirect-on", "do": "toggle", "actor": "rider", "ability": "Order.Lion.Liege.Toggle", "on": true},
+    {"id": "strike-on", "do": "attack", "actor": "t-one", "target": "owner", "taker": "rider", "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+    {"id": "strike-next", "do": "attack", "actor": "t-one", "target": "owner", "opportunity": true, "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "round-over", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "strike-reaction", "do": "attack", "actor": "t-one", "target": "owner", "taker": "rider", "opportunity": true, "dice": [{"unit": "t-one", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-one", "roll": "confirm", "die": "1d20", "values": [1]}]},
+    {"id": "clear", "do": "remove", "unit": "t-one"}
+  ]
+}

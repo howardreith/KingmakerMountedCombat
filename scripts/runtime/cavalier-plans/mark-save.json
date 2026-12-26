@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "name": "mark-save",
+  "purpose": "One real-time encounter with a single durable native enemy, two paid Challenges, and a mounted rider at the cap. Write one guarded Manual in combat. Its cold process must recover that fight, both sources and the same pair.",
+  "cases": [
+    "Q11.mark each rider pays for a distinct Challenge on the one persistent enemy",
+    "Q02.twenty a mounted level 20 rider saves with the same animal"
+  ],
+  "actors": {
+    "rider": {"level": 20, "order": "Shroud", "mount": "Horse"},
+    "second": {"level": 5, "order": "Lion", "mount": "Horse"}
+  },
+  "targets": {
+    "kept": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9"}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arm-rider", "do": "equip", "actor": "rider", "item": "308494efb0fdf5c4a9043abb4ea49893"},
+    {"id": "arm-second", "do": "equip", "actor": "second", "item": "308494efb0fdf5c4a9043abb4ea49893"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "rest-shroud", "do": "rest", "actor": "rider"},
+    {"id": "rest-lion", "do": "rest", "actor": "second"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "ally", "do": "place", "unit": "second", "of": "rider", "min": 2.2, "max": 4.5, "seen": "riderMount"},
+    {"id": "encounter", "do": "spawn", "target": "kept", "as": "t-kept", "actor": "rider", "lane": 9},
+    {"id": "paid-rider", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-kept"},
+    {"id": "paid-second", "do": "cast", "actor": "second", "ability": "Challenge.Ability", "target": "t-kept"},
+    {"id": "save", "do": "save"},
+    {"id": "clear-kept", "do": "remove", "unit": "t-kept"}
+  ]
+}

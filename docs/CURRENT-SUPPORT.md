@@ -126,8 +126,10 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
-- **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** after the rider's charge attack the mount makes one
-  natural attack with its own Standard action, without the charge bonus, if it can reach. Mounted Charge also works on a
+- **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** the mount makes one natural attack with its own
+  Standard action, if it can reach. Up to 0.2.30 it does so after the rider's charge attack and has no charge bonus. In later source
+  (played inside the Cavalier alpha 5, and in guarded runs on two machines) it strikes together with the rider, or after the charge when it
+  cannot at that moment; it gets the charge's +2 and the mount takes its -2 to Armor Class. Mounted Charge also works on a
   turn-based surprise turn. **Since [0.2.27](RELEASE-NOTES-0.2.27.md) (offline-tested, not played)** it can also
   [open a turn-based fight](CHARGE-INTERACTIONS-SURPRISE.md) from exploration, with the rider alone selected.
 - **Rider falls:** a ridden mount that dies, collapses or falls prone throws its rider once (Mobility DC 15; failure
@@ -240,6 +242,7 @@ Final accepted behaviour ([0.2.8 notes](RELEASE-NOTES-0.2.8.md), [Sprint 4](KNOW
   Each ranged attack takes **−4**, or **−2** with Mounted Archery (Mobility 1 rank and Mounted Combat), once normal
   movement exceeds **3.25 seconds**. A move action lasts three seconds. The same quarter-second allowance covers
   turn-based path completion in both calculations. Earlier rolls stay final.
+  Up to 0.2.30 an ordinary attack roll does not get this penalty while Proper Flanking 2 is active, although the log says so.
 - Kingmaker has no Run action. The mod does not implement PF1 midpoint resolution or Mythic Mounted Archery.
 - **Native attack floor:** the game's difficulty-based floor on player attack rolls can absorb part of the penalty
   for a low-bonus rider.

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "name": "own-save",
+  "purpose": "Q11 with the new kinds of ownership: a level 15 Lion and a level 8 Paw fight once, then, out of combat, the Lion mounted and the Paw on foot, a Tactician share, Lion's Call and a Danger Ward run and one ally has agreed to the ward's reaction. One guarded Manual is written at that moment; the runs of cavalier-own-cold load it. Afterwards this run follows every effect to its own end.",
+  "cases": [
+    "Q11 the fight spends For the King and a Challenge, and For the King is full again when it has ended",
+    "Q11 the mounted Lion's share and call and the Paw's ward reach everyone near once, each for its own time",
+    "Q11 one ally has agreed to the ward's reaction, the others have not",
+    "Q11 the save keeps the uses, the choices, the effects and the pair as they stand, and changes none of them",
+    "Q11 every effect goes on after the save and ends at its own time, the reaction with its ward"
+  ],
+  "actors": {
+    "rider": {"level": 15, "order": "Lion", "mount": "Horse", "choices": {"1": {"Tactician.Selection": "6337b37f2a7c11b4ab0831d6780bce2a"}, "15": {"247a4068296e8be42890143f451b4b45": "1e1f627d26ad36f43bbd26cc2bf8ac7e"}}},
+    "second": {"level": 8, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
+  },
+  "targets": {
+    "mark": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000},
+    "kept": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9"}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "rest-lion", "do": "rest", "actor": "rider"},
+    {"id": "rest-paw", "do": "rest", "actor": "second"},
+    {"id": "spawn-mark", "do": "spawn", "target": "mark", "as": "t-mark", "actor": "rider", "lane": 9},
+    {"id": "king", "do": "cast", "actor": "rider", "ability": "Order.Lion.King.Ability"},
+    {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-mark"},
+    {"id": "clear-mark", "do": "remove", "unit": "t-mark"},
+    {"id": "seen-peace", "do": "observe", "units": ["rider", "second"]},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "paw-here", "do": "place", "unit": "second", "of": "rider", "min": 2.2, "max": 4.5, "seen": "riderMount"},
+    {"id": "main-here", "do": "place", "unit": "main", "of": "rider", "min": 2.2, "max": 4.5, "seen": "second"},
+    {"id": "spawn-kept", "do": "spawn", "target": "kept", "as": "t-kept", "actor": "rider", "lane": 9, "peace": true},
+    {"id": "share", "do": "cast", "actor": "rider", "ability": "Tactician.ShakeItOff.Swift"},
+    {"id": "call", "do": "cast", "actor": "rider", "ability": "Order.Lion.Call.Ability"},
+    {"id": "apart", "do": "wait", "for": "seconds", "count": 9, "within": 20},
+    {"id": "ward", "do": "cast", "actor": "second", "ability": "Order.Paw.Ward.Will.Ability"},
+    {"id": "agree", "do": "toggle", "actor": "main", "ability": "Order.Paw.Ward.Toggle", "on": true},
+    {"id": "seen-save", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "main", "owner", "ownerMount"]},
+    {"id": "save", "do": "save"},
+    {"id": "seen-saved", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "main", "owner", "ownerMount"]},
+    {"id": "share-ends", "do": "wait", "for": "fact", "unit": "main", "fact": "Tactician.ShakeItOff.Buff", "present": false, "within": 70},
+    {"id": "ward-ends", "do": "wait", "for": "fact", "unit": "main", "fact": "Order.Paw.Ward.Will.Buff", "present": false, "within": 40},
+    {"id": "call-ends", "do": "wait", "for": "fact", "unit": "main", "fact": "Order.Lion.Call.Buff", "present": false, "within": 70},
+    {"id": "seen-end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "main", "owner", "ownerMount"]},
+    {"id": "clear-kept", "do": "remove", "unit": "t-kept"}
+  ]
+}

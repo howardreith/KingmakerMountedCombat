@@ -26,10 +26,17 @@ Check ($R::MayRollTwice($true, 0) -and -not $R::MayRollTwice($false, 0) -and -no
 Check ($R::Receives($true, $true, $true) -and -not $R::Receives($false, $true, $true) -and -not $R::Receives($true, $false, $true) -and -not $R::Receives($true, $true, $false)) 'C05B-1 a conscious ally in range'
 Check ($R::CallRangeFeet -eq 60 -and $R::CallAttackBonus -eq 1 -and $R::KingRangeFeet -eq 30 -and $R::KingRounds -eq 1 -and $R::KingUsesPerCombat -eq 1) 'C05B-2 60 and 30 feet, +1, one round, one use per combat'
 Check ($R::RenewsOnJoin($true, $false) -and -not $R::RenewsOnJoin($true, $true) -and -not $R::RenewsOnJoin($false, $false)) 'C05B-2 a join renews only for its owner, entering a combat the party is not in yet'
-Check ($R::LiegeBonus($true, $false, $true, $true) -eq 3 -and $R::LiegeBonus($false, $false, $true, $true) -eq 0 -and $R::LiegeBonus($true, $true, $true, $true) -eq 0 -and $R::LiegeBonus($true, $false, $false, $true) -eq 0 -and $R::LiegeBonus($true, $false, $true, $false) -eq 0) 'C05B-3 +3 from a conscious cavalier to an adjacent ally, never himself'
-Check ($R::LiegeAdds(3, 0) -eq 3 -and $R::LiegeAdds(3, 2) -eq 1 -and $R::LiegeAdds(3, 3) -eq 0 -and $R::LiegeAdds(3, 5) -eq 0 -and $R::LiegeAdds(3, -1) -eq 3 -and $R::LiegeAdds(0, 0) -eq 0) 'C05B-3 only what it adds beyond the best other shield'
+Check ($R::LiegeBonus($true, $false, $true, $true) -eq 2 -and $R::LiegeBonus($false, $false, $true, $true) -eq 0 -and $R::LiegeBonus($true, $true, $true, $true) -eq 0 -and $R::LiegeBonus($true, $false, $false, $true) -eq 0 -and $R::LiegeBonus($true, $false, $true, $false) -eq 0) 'C05B-3 +2 from a conscious cavalier to an adjacent ally, never himself'
+Check ($R::LiegeAdds(2, 0) -eq 2 -and $R::LiegeAdds(2, 1) -eq 1 -and $R::LiegeAdds(2, 2) -eq 0 -and $R::LiegeAdds(2, 5) -eq 0 -and $R::LiegeAdds(2, -1) -eq 2 -and $R::LiegeAdds(0, 0) -eq 0) 'C05B-3 only what it adds beyond the best other shield'
 
-. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs
+foreach ($i in 0..63) {
+    $f = @(0..5 | ForEach-Object { [bool]($i -band (1 -shl $_)) })
+    if ($R::Redirects($f[0], $f[1], $f[2], $f[3], $f[4], $f[5]) -ne ($i -eq 55)) { Check $false "C05B-3 redirect facts $($f -join ',')" }
+}
+Check ($R::Redirects($true, $true, $true, $false, $true, $true)) 'C05B-3 a redirect needs all six: chosen, in the fight, an enemy''s attack, not on his enemy, adjacent, in reach (64 cases)'
+
+. (Join-Path $PSScriptRoot 'cavalier\Load-CavalierProbe.ps1') -Configuration $Configuration -Sources CavalierProbe.cs, CavalierLionProbe.cs, CavalierPawProbe.cs, CavalierLiegeProbe.cs, CavalierChargeProbe.cs, CavalierPolicyProbe.cs
 Check ([CavalierLionProbe]::Run($kmc) -eq 0) 'the compiled product''s Order of the Lion probe passed'
+Check ([CavalierPawProbe]::RunLiege($kmc) -eq 0) 'the compiled product''s Shield of the Liege redirect probe passed'
 Write-Output ("  Cavalier Order of the Lion: PASS=$($script:pass) FAIL=$($script:fail); offline rules, registration and component behaviour, not native gameplay")
 if ($script:fail -gt 0 -or $script:pass -eq 0) { exit 1 }
