@@ -42,7 +42,7 @@ replaces that rule. The mount makes one attack, not its full routine, from where
 **The target falls to the rider's strike.** The mount's attack is carried to an enemy already within its reach, as for any
 pair order. If there is none it is skipped, the order ends and the log gives the reason.
 
-**Charge bonus.** Up to 0.2.28 the mount's attack was an ordinary natural attack without the charge's +2. The owner decided on
+**Charge bonus.** Up to 0.2.29 the mount's attack was an ordinary natural attack without the charge's +2. The owner decided on
 25 December 2026: "Yes, the mount is also charging and gets a +2." Since then, in every Mounted Charge:
 
 - The mount's one attack gets +2 to hit, shown in the combat log under the rider's Charge effect. It counts as a charge attack,
@@ -52,7 +52,7 @@ pair order. If there is none it is skipped, the order ends and the log gives the
   the mount's character sheet does not.
 - What belongs to the rider stays the rider's: the Cavalier's Charge, Mighty Charge, Supreme Charge, lance damage, Pounce.
 - Nothing is put on the mount or saved with it (`Integration/MountedChargeMountService.cs`). After loading a save made in that
-  round the mount keeps the -2 while it is ridden; if the pair had dismounted before the save, it does not.
+  round the mounted pair is recognized again and the mount keeps the -2; if the pair had dismounted before the save, it does not.
 - The game's Powerful Charge reads the Charge effect on the attacker itself, so it still does nothing for a mount.
 
 ## 2. Some interactions were never carried

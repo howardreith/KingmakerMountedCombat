@@ -243,17 +243,19 @@ namespace KingmakerMountedCombat.Integration
             if (attack?.AttackRoll == null || !attack.AttackRoll.IsHit) return;
             try
             {
-                if (Standing(attack.Target) && !(CavalierMightyCharge.Preference(rider) == CavalierManeuver.BullRush && afterMountStrike(() => Push(attack))))
-                    CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
+                // The maneuver chosen at the hit. A bull rush that waits for the mount's blow stays one when the player switches meanwhile.
+                var choice = CavalierMightyCharge.Preference(rider);
+                if (Standing(attack.Target) && !(choice == CavalierManeuver.BullRush && afterMountStrike(() => Push(attack, choice))))
+                    CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon, choice);
                 if (Standing(attack.Target)) CavalierCapstoneCharge.ResolveCritical(rider, Qualifying(attack, rider), attack.Target);
             }
             catch (Exception error) { CavalierChallengeService.Report("The charge strike's follow-up failed for " + rider.UniqueId + ": " + error); }
         }
 
         // The charge's own command has ended by now, so only the pair and the target are asked again.
-        private void Push(RuleAttackWithWeapon attack)
+        private void Push(RuleAttackWithWeapon attack, CavalierManeuver choice)
         {
-            if (Able(attack.Target)) CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon);
+            if (Able(attack.Target)) CavalierMightyCharge.Attempt(rider, mount, attack.Target, attack.Weapon, choice);
         }
 
         private bool Standing(UnitEntityData target) => live() && Able(target);

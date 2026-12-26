@@ -78,7 +78,7 @@ Current material comes first; the detail and the reconciliation history follow i
   Mounted Charge, Mounted Charge works in the turn-based surprise round, and scripted skill checks, buttons, devices and other
   approached objects are carried. This ends the 0.2.22 limit that kept scripted skill checks native. Open for the owner:
   a mount outside its own reach skips its strike, and the surprise-round charge keeps the game's full distance.
-- **Up to 0.2.28 the mount's strike gets no charge bonus.** The owner decided on 25 December 2026 that the mount charges too. In
+- **Up to 0.2.29 the mount's strike gets no charge bonus.** The owner decided on 25 December 2026 that the mount charges too. In
   the source since then its strike gets +2, and it takes the charge's -2 to Armor Class. Run in the game on 25 December 2026 inside the
   Cavalier alpha 5 build only (`cav08-plan-charge-tb-10`, `cav08-plan-charge-joint-05`), not on this change alone
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). The mount's character sheet does not show that -2; the combat log does.

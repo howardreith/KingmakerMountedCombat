@@ -5316,8 +5316,8 @@ try {
         # The mount's part in a charge only recognizes the rider's effect by the same constant, and puts nothing on any unit. Its one
         # write is the charge mark on the exact rule of the strike under way.
         function Test-MountChargeRead([string]$Source) {
-            $mark = 'if (command != null && Enabled && !disposed && ReferenceEquals(evt, command.LastAttackRule) && ReferenceEquals(evt.Initiator, command.Executor)) evt.IsCharge = true;'
-            $marks = @($Source -split '\r?\n' | Where-Object { $_ -cmatch 'IsCharge\s*=[^=>]' })
+            $mark = 'if (command != null && Enabled && !disposed && ReferenceEquals(evt, command.LastAttackRule) && ReferenceEquals(evt.Initiator, command.Executor) && ReferenceEquals(evt.Target, command.MountChargeTarget) && !evt.IsAttackOfOpportunity) evt.IsCharge = true;'
+            $marks = @(($Source -replace '&&\s*\r?\n\s*', '&& ') -split '\r?\n' | Where-Object { $_ -cmatch 'IsCharge\s*=[^=>]' })
             if ($marks.Count -ne 1 -or $marks[0].Trim() -cne $mark) { return $false }
             $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
             return $references.Count -eq 1 -and $references[0].Trim() -ceq 'private static bool IsCharge(Buff buff) => buff?.Blueprint?.AssetGuid == MountedChargeBuffSurface.RootGuid;' -and
@@ -5329,6 +5329,7 @@ try {
         Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('AssetGuid ==', 'AssetGuid !='))) 'inverted mount charge identity accepted'
         Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n unit.Descriptor.AddBuff(null, unit);"))) 'an effect put on the mount accepted'
         Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('ReferenceEquals(evt, command.LastAttackRule) && ', ''))) 'a charge mark on another rule accepted'
+        Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('ReferenceEquals(evt.Target, command.MountChargeTarget) && ', ''))) 'a charge mark on a strike at another creature accepted'
         Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n command.IsCharge = true;"))) 'a charge mark on the mount''s command accepted'
         Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedChargeMountService.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and

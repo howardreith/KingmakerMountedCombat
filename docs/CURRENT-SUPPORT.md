@@ -116,7 +116,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
 - **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** after the rider's charge attack the mount makes one
-  natural attack with its own Standard action, if it can reach. Up to 0.2.28 it has no charge bonus; in later source
+  natural attack with its own Standard action, if it can reach. Up to 0.2.29 it has no charge bonus; in later source
   (played only inside the Cavalier alpha 5) it gets the charge's +2 and the mount takes its -2 to Armor Class. Mounted Charge also works on a
   turn-based surprise turn. **Since [0.2.27](RELEASE-NOTES-0.2.27.md) (offline-tested, not played)** it can also
   [open a turn-based fight](CHARGE-INTERACTIONS-SURPRISE.md) from exploration, with the rider alone selected.
