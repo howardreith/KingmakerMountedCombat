@@ -48,11 +48,11 @@ function New-S5Artifact([string]$Scenario){
   Row 'S5-size-change' ([pscustomobject]@{detached=$true;after=[pscustomobject]@{state=$null;resolved=$null};ownership=$owner;restored=[pscustomobject]@{sizes=[pscustomobject]@{riderEffective='Small'}}})
   Row 'S5-growth' ([pscustomobject]@{upgrade=$true;rankAfter=4;before=[pscustomobject]@{strength=15;constitution=15};after=[pscustomobject]@{strength=17;constitution=17;effectiveSize='Medium'};grownMounted=[pscustomobject]@{state='Mounted'}})
   Row 'S5-pet-level' ([pscustomobject]@{commits=$commits;levelBefore=(& $state 1 9000);afterMountedCommit=$boundary;ownerLevelCommits=1;ownerRank=4;ownerRankAfter=5;petAfterCommits=(& $state 4 9000);petAfterOwnerLevel=(& $state 4 12000);petFinal=(& $state 4 12000);petIdentityAfterOwnerLevel=$pet;ridingDogUnits=1;leveledMounted=$boundary})
-  Row 'S5-stock-dog' ([pscustomobject]@{mountable=$false})
+  Row 'S5-stock-dog' ([pscustomobject]@{recognizedProfile='medium-humanoid-dog-v1';owned=$false;pairLegal=$false;tack=$false})
   Row 'S5-replacement' ([pscustomobject]@{ownerPet=$null;orphans=0})
  }
  [pscustomobject]@{schemaVersion=49;status='PASS';errors=@();subscenarioFailCount=0;rows=@($rows)
-  observations=[pscustomobject]@{riderId='r';horseId='m';sprint5Small=[pscustomobject]@{contract='native-small-riders-riding-dog-v3';mount=$mount;controlRider='r';controlMount='m';bodiesAreDisclosedSetup=$true;cases=@(Get-KmcSprint5Cases $Scenario);shots=@(New-S5Shots $mount $dog)}}}
+  observations=[pscustomobject]@{riderId='r';horseId='m';sprint5Small=[pscustomobject]@{contract='native-small-riders-riding-dog-v4';mount=$mount;controlRider='r';controlMount='m';bodiesAreDisclosedSetup=$true;cases=@(Get-KmcSprint5Cases $Scenario);shots=@(New-S5Shots $mount $dog)}}}
 }
 function Accept($Artifact,[string]$Scenario){ try { Assert-KmcSprint5SmallEvidence -Request ([pscustomobject]@{scenario=$Scenario;evidenceRoot=''}) -Artifact $Artifact -Status 'PASS'; $true } catch { Write-Output ('      refused: '+$_.Exception.Message); $false } }
 function Reject($Artifact,[string]$Scenario,[string]$Name){ $threw=$false; try { Assert-KmcSprint5SmallEvidence -Request ([pscustomobject]@{scenario=$Scenario;evidenceRoot=''}) -Artifact $Artifact -Status 'PASS' } catch { $threw=$true }; Check $threw $Name }
@@ -87,7 +87,12 @@ $r=Copy-S5 $dog; (RowOf $r 'S5-size-change').detached=$false; Reject $r 'sprint5
 $r=Copy-S5 $dog; (RowOf $r 'S5-size-change').ownership='other'; Reject $r 'sprint5-dog-rt' 'a detach that lost ownership refuses'
 $r=Copy-S5 $dog; (RowOf $r 'S5-growth').upgrade=$false; Reject $r 'sprint5-dog-rt' 'a missing rank-4 advancement refuses'
 $r=Copy-S5 $dog; (RowOf $r 'S5-growth').after.effectiveSize='Large'; Reject $r 'sprint5-dog-rt' 'a dog grown past its declared seat refuses'
-$r=Copy-S5 $dog; (RowOf $r 'S5-stock-dog').mountable=$true; Reject $r 'sprint5-dog-rt' 'a mountable ordinary Dog refuses'
+$r=Copy-S5 $dog; (RowOf $r 'S5-stock-dog').recognizedProfile=$null; Reject $r 'sprint5-dog-rt' 'an unrecognised ordinary Dog refuses'
+$r=Copy-S5 $dog; (RowOf $r 'S5-stock-dog').recognizedProfile='small-halfling-male-ridingdog-v1'; Reject $r 'sprint5-dog-rt' 'an ordinary Dog taken for a Riding Dog refuses'
+$r=Copy-S5 $dog; (RowOf $r 'S5-stock-dog').owned=$true; Reject $r 'sprint5-dog-rt' 'an owned second dog refuses'
+$r=Copy-S5 $dog; (RowOf $r 'S5-stock-dog').pairLegal=$true; Reject $r 'sprint5-dog-rt' 'a legal pair with an unowned Dog refuses'
+$r=Copy-S5 $dog; (RowOf $r 'S5-stock-dog').tack=$true; Reject $r 'sprint5-dog-rt' 'tack on an unowned Dog refuses'
+$r=Copy-S5 $dog; (RowOf $r 'S5-stock-dog').PSObject.Properties.Remove('tack'); Reject $r 'sprint5-dog-rt' 'a Dog row without its tack verdict refuses'
 $r=Copy-S5 $dog; (RowOf $r 'S5-replacement').orphans=1; Reject $r 'sprint5-dog-rt' 'an orphaned Riding Dog refuses'
 $r=Copy-S5 $dog; $r.observations.sprint5Small.bodiesAreDisclosedSetup=$false; Reject $r 'sprint5-dog-rt' 'undisclosed body setup refuses'
 $r=Copy-S5 $dog; (RowOf $r 'S5-inventory').dogSelections[0].ridingDogOffered=$false; Reject $r 'sprint5-dog-rt' 'a stock-Dog selection without the Riding Dog refuses'

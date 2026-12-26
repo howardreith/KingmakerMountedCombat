@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Domain
         public const int NativeSmallOrdinal = 3;
         public const int NativeHorseOrdinal = 5;
         public const string HorseBlueprintGuid = "4016c7db400ab721ff125aef9e65e202";
-        private const string ProfileIdPattern = "^small-[a-z0-9]+(?:-[a-z0-9]+)*-(?:horse|ridingdog|bear|boar)-v[1-9][0-9]*$";
+        private const string ProfileIdPattern = "^small-[a-z0-9]+(?:-[a-z0-9]+)*-(?:horse|ridingdog|bear|boar|dog|wolf|elk|smilodon|leopard|monitorlizard)-v[1-9][0-9]*$";
         private readonly string[] dollEquipment, currentEquipment, visualEquipment;
 
         // The ordinary rig-family declaration.

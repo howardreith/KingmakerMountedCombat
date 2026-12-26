@@ -393,7 +393,8 @@ namespace KingmakerMountedCombat.Tests
                 (node, value) => node.Scale = value);
         }
 
-        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack };
+        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack, StockCompanionMounts.DogBack, StockCompanionMounts.WolfBack,
+            StockCompanionMounts.ElkBack, StockCompanionMounts.SmilodonBack, StockCompanionMounts.LeopardBack, StockCompanionMounts.MonitorLizardBack };
         // Thigh plus shin in metres: Halfling, Gnome, a short Medium rig and a tall one. The model's own scale, then one and two size steps.
         private static readonly float[] RiderLegs = { 0.324f, 0.465f, 0.62f, 0.90f };
         private static readonly float[] MountScales = { 1f, 1f / 0.66f, 1f / (0.66f * 0.66f) };

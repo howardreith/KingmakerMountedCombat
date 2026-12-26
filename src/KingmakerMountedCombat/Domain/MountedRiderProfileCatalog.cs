@@ -105,12 +105,22 @@ namespace KingmakerMountedCombat.Domain
             Bareback("small-gnome-male-thin-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Male", "MaleGnome_thin"),
             Bareback("small-gnome-female-fat-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Female", "FemaleGnome_fat"),
             Bareback("small-gnome-female-thin-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Female", "FemaleGnome_thin")
-        });
+        }.Concat(StockCompanionMounts.All.Where(mount => mount.CarriesSmallRiders).SelectMany(CompanionRigs)).ToArray());
+        // The same twelve rigs on each later companion, after the forty-eight above, whose order and IDs stay.
+        private static IEnumerable<DeclaredSmallMountedProfile> CompanionRigs(StockCompanionMount mount) =>
+            from build in new[] { "", "_fat", "_thin" }
+            from race in new[] { "Halfling", "Gnome" }
+            from sex in new[] { "Male", "Female" }
+            select new DeclaredSmallMountedProfile(new DeclaredSmallRiderBody(
+                    ("small-" + race + "-" + sex + build.Replace('_', '-') + "-" + mount.Slug + "-v1").ToLowerInvariant(), mount.UnitBlueprintGuid,
+                    race == "Halfling" ? HalflingRaceGuid : GnomeRaceGuid, sex, sex + race + build),
+                MountedRiderPoseProfiles.BarebackPose(("small-" + race + "-" + sex + build.Replace('_', '-') + "-" + mount.Slug + "-v1").ToLowerInvariant()),
+                CompanionSeatRecordSha256, new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f), mount.DisplayName, mount.Back.AnchorBoneName);
         public static IReadOnlyList<DeclaredSmallMountedProfile> Small => small;
         // Names the exact body so an unsupported form is never described by a claim that would cover it.
         public static string NoMeasuredSeatRefusal(string mountDisplayName, string skeletonName) =>
             "This Small body" + (string.IsNullOrEmpty(skeletonName) ? "" : " (" + skeletonName + ")") + " has no measured seat on a " + mountDisplayName +
-            ". Supported: Halfling and Gnome riders of either sex, in the default, fat or thin build, on a Horse, Riding Dog, Bear or Boar.";
+            ". Supported: Halfling and Gnome riders of either sex, in the default, fat or thin build, on a Horse, Riding Dog, Bear, Boar, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard.";
         // Retain the exact F09 calibration lease for reproducible diagnostics;
         // it names the same declaration as ordinary admission.
         private static readonly ReadOnlyCollection<DeclaredSmallMountedProfile> privateCalibrationSmall =
@@ -175,9 +185,10 @@ namespace KingmakerMountedCombat.Domain
         // A bareback rig declaration carries no numbers of its own: the seat comes from the mount's measured back
         // (MountedRiderPoseProfiles.BearBack, BoarBack) and this rig's own live legs.
         private const string BarebackSeatRecordSha256 = "4b031e67abf64e0817e3a5edda2cc18445abfd88c4ed7ba36aff28987170f2ba";
+        private const string CompanionSeatRecordSha256 = "f4460925c1012a4fbd13f35afae49c8fdf23438aaecf9044ed46124aec9cc823";
         public static BarebackSeatProfile BarebackSeat(string mountBlueprintGuid) =>
             mountBlueprintGuid == BearBlueprintGuid ? MountedRiderPoseProfiles.BearBack :
-            mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : null;
+            mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : StockCompanionMounts.ByUnit(mountBlueprintGuid)?.Back;
         private static DeclaredSmallMountedProfile Bareback(string id, string mountGuid, string mountName, string raceGuid, string gender, string skeleton) =>
             new DeclaredSmallMountedProfile(new DeclaredSmallRiderBody(id, mountGuid, raceGuid, gender, skeleton),
                 MountedRiderPoseProfiles.BarebackPose(id), BarebackSeatRecordSha256, new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f),
@@ -190,6 +201,7 @@ namespace KingmakerMountedCombat.Domain
         // A recognized ID is data eligibility, not native restore authority.
         public static bool IsSupportedArchiveProfile(string profileId) =>
             profileId == MediumMammothId || profileId == MediumHorseId || profileId == MediumBearId || profileId == MediumBoarId ||
+            StockCompanionMounts.ByMediumProfile(profileId) != null ||
             IsDeclaredSmallProfile(profileId);
     }
 

@@ -324,7 +324,7 @@ namespace KingmakerMountedCombat.Diagnostics
             castingCosts = new NativeActorAllocationTrace(rider, horse, combat);
             s5Shots = new JArray();
             s5Measure = new JObject {
-                ["contract"] = "native-small-riders-riding-dog-v3", ["cases"] = new JArray(Sprint5Cases), ["shots"] = s5Shots,
+                ["contract"] = "native-small-riders-riding-dog-v4", ["cases"] = new JArray(Sprint5Cases), ["shots"] = s5Shots,
                 ["mount"] = Sprint5MountName, ["controlRider"] = rider.UniqueId, ["controlMount"] = horse.UniqueId,
                 ["bodiesAreDisclosedSetup"] = true, ["policy"] = "Selections run the native level-up pipeline; each Mount and Dismount is the native ability click." };
             observations["sprint5Small"] = s5Measure;
@@ -1067,12 +1067,17 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 if (s5Target.View == null || ++s5Frames < Sprint5SettleFrames) return;
                 s5Facts["spawned"] = Sprint5Unit(s5Target);
-                s5Facts["mountable"] = SupportedMountedProfiles.IsSupported(s5Target);
+                // Since the stock companions became mounts the species is recognised; a dog nobody owns still carries nobody and wears nothing.
+                s5Facts["recognizedProfile"] = SupportedMountedProfiles.Resolve(s5Target)?.Id;
+                s5Facts["owned"] = s5Target.Descriptor.IsPet || s5Target.Descriptor.Master.Value != null || ReferenceEquals(s5Owner.Descriptor.Pet, s5Target);
+                s5Facts["pairLegal"] = KingmakerMountedPairRuntime.CreateCandidate(s5Owner, s5Target).ExactReciprocalCompanionRelationship;
+                s5Facts["tack"] = MountSaddleService.On(s5Target.View) != null || RidingDogTackService.Bindings(s5Target.View).Any();
                 s5Facts["ridingDog"] = Sprint5Unit(s5Pet);
                 QueueSprint5Views("dog-beside-stock", s5Pet); s5Step = 2; return;
             }
             s5Target.Destroy(); s5Target = null;
-            FinishSprint5Row(s5Facts.Value<bool>("mountable") == false, "The ordinary Dog is not a mount and keeps its own definition.");
+            FinishSprint5Row(s5Facts.Value<string>("recognizedProfile") == "medium-humanoid-dog-v1" && !s5Facts.Value<bool>("owned") && !s5Facts.Value<bool>("pairLegal") && !s5Facts.Value<bool>("tack"),
+                "An ordinary Dog is its own mount species; one that nobody owns is no mount and wears no tack.");
         }
 
         // Replacement: the native fact removal a respec makes. The owned dog leaves with it and no orphan or second pet remains.

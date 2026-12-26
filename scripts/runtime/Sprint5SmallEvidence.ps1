@@ -125,7 +125,7 @@ function Assert-KmcSprint5SmallEvidence {
  }
  if($Artifact.status -cne 'PASS' -or @($Artifact.errors).Count -ne 0 -or @($Artifact.rows | Where-Object status -CNE 'PASS').Count -ne 0 -or $Artifact.subscenarioFailCount -ne 0){ throw 'Sprint 5 envelope differs' }
  $o=$Artifact.observations.sprint5Small
- if($null -eq $o -or $o.contract -cne 'native-small-riders-riding-dog-v3' -or $o.controlRider -cne $Artifact.observations.riderId -or $o.controlMount -cne $Artifact.observations.horseId){ throw 'Sprint 5 measurement identity differs' }
+ if($null -eq $o -or $o.contract -cne 'native-small-riders-riding-dog-v4' -or $o.controlRider -cne $Artifact.observations.riderId -or $o.controlMount -cne $Artifact.observations.horseId){ throw 'Sprint 5 measurement identity differs' }
  if($o.bodiesAreDisclosedSetup -ne $true){ throw 'Sprint 5 body setup is not disclosed' }
  $dogRun=$Request.scenario -ceq 'sprint5-dog-rt'
  $mount=$(if($dogRun){'dog'}else{'horse'})
@@ -170,7 +170,9 @@ function Assert-KmcSprint5SmallEvidence {
   foreach($view in @('side','front','rear')){ Assert-KmcSprint5Shot $shots ('dog-grown-'+$view) $EvidenceRoot }
   Assert-KmcSprint5PetLevel $rows['S5-pet-level'].evidence $shots $EvidenceRoot ([string]$acquire.acquisition.owner) ([string]$acquire.pet.id)
   $stock=$rows['S5-stock-dog'].evidence
-  if($stock.mountable -ne $false){ throw 'Sprint 5 the ordinary Dog became a mount' }
+  if([string]$stock.recognizedProfile -cne 'medium-humanoid-dog-v1'){ throw 'Sprint 5 the ordinary Dog is not recognised as its own species' }
+  if($stock.owned -isnot [bool] -or $stock.owned -or $stock.pairLegal -isnot [bool] -or $stock.pairLegal){ throw 'Sprint 5 an unowned ordinary Dog became a mount' }
+  if($stock.tack -isnot [bool] -or $stock.tack){ throw 'Sprint 5 an unowned ordinary Dog wears tack' }
   $replace=$rows['S5-replacement'].evidence
   if($null -ne $replace.ownerPet -or [int]$replace.orphans -ne 0){ throw 'Sprint 5 replacing the Riding Dog left a pet or an orphan' }
  }
