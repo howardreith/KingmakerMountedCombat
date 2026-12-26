@@ -13,6 +13,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var named = new[] { "actor", "target", "unit", "taker" }.Select(key => step[key]);
             // A seat observation names its riders as a list: where they and their mounts stand belongs to it as well.
             if ((string)step["do"] == "observe" && step["seat"] != null) named = named.Concat(step["units"] ?? new JArray());
+            // A mount order that ends with nobody mounted: the animal is part of the step, though no pair ever names it.
+            if ((string)step["do"] == "mount" && step["loses"] != null) named = named.Concat(new JToken[] { (string)step["actor"] + "Mount" });
             return named.Where(name => name != null);
         }
     }

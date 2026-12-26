@@ -265,6 +265,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         $first = $b.first.state; $later = $b.later.state; $last = $b.final.state
         if ($last.mounted -ne $false -or ($last.activePair -eq $true -and [string]$last.pairState -cne 'Unmounted')) { throw 'The run did not end with the rider on foot.' }
         if ($b.final.row.mounted -eq $true) { throw 'The last seat row is still mounted.' }
+        if ([string]$b.final.row.companion.id -cne [string]$pick.mountId) { throw 'The last seat row is beside another animal.' }
         # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.
         $seated = if ($expect -ceq 'restored') { 'first','later' } else { 'first' }
         foreach ($name in @($seated)) {
@@ -283,6 +284,8 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             $foot = Get-KmcBearBoarColdSeat $b.later 'The later record'
             if ($foot.mounted -ne $false) { throw 'The later seat row is still mounted.' }
             if ($foot.mountControl.enabled -ne $false -or $null -ne $foot.companion.pairProfile) { throw 'The pair is refused for its size, yet its Mount control is ready.' }
+            # The growth has ended for good: at the very end the pair is refused as it was, and the animal has the same size.
+            if ($b.final.row.mountControl.enabled -ne $false -or $null -ne $b.final.row.companion.pairProfile -or [string]$last.mount.size -cne [string]$later.mount.size -or -not [string]::IsNullOrEmpty([string]$last.profile)) { throw 'At the end the pair could mount again, although its growth had run out.' }
             if ($b.dismountOrdered -ne $false) { throw 'A Dismount was ordered: the pair did not come off by itself.' }
             # The reason has to be the size: the product no longer supports the pair, and says so.
             if (-not [string]::IsNullOrEmpty([string]$later.profile)) { throw "The pair is on foot although the product still supports it ($($later.profile))." }

@@ -76,4 +76,24 @@ function Test-Turn([string]$What, [string]$Owner, [string]$Refusal) {
     if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $said" }; $script:passed++; Write-Output "PASS $What"
 }
 Test-Turn 'the animal''s own turn' 'riderMount' ''; Test-Turn 'the enemy''s turn' 't-own' 'not in one turn of riderMount'
+# The game's own exception to the trip: a target that lies already or is getting up when the bite lands.
+function New-Down([bool]$Down, $Trips) { $made = New-Run $base @($bite) @(,@($bite, $true)) $Trips; @($made.events | Where-Object { $_.k -ceq 'attack' })[0] | Add-Member -NotePropertyName down -NotePropertyValue $Down; return $made }
+Test-Run 'a bite of a target that lies already' (New-Down $true @()) 'Dog'
+Test-Run 'a trip of a target that lies already' (New-Down $true @(,@(1, 't-own'))) 'Dog' 'made 1 trip attempt(s), not 0'
+Test-Run 'a standing target that is not tripped' (New-Down $false @()) 'Dog' 'made 0 trip attempt(s), not 1'
+# The mount's part in its rider's charge.
+function Test-Strike([string]$What, $Made, [string]$Species, [string]$Refusal) {
+    $said = $null; try { Assert-BarebackStrike $Made 'hit-own' $Species } catch { $said = $_.Exception.Message }
+    if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    $script:passed++; Write-Output "PASS $What"
+}
+Test-Strike 'a Dog bites and trips in its rider''s charge' (New-Run $base @($bite) @(,@($bite, $true)) @(,@(1, 't-own')) $false) 'Dog'
+Test-Strike 'the same bite without its trip' (New-Run $base @($bite) @(,@($bite, $true)) @() $false) 'Dog' 'made 0 trip attempt(s), not 1'
+Test-Strike 'an Elk that gores in its rider''s charge' (New-Run $base @($gore, $hoof, $hoof) @(,@($gore, $true)) @() $false) 'Elk'
+Test-Strike 'an Elk that bites in its rider''s charge' (New-Run $base @($gore, $hoof, $hoof) @(,@($bite, $true)) @() $false) 'Elk' 'but it bears'
+Test-Strike 'a mount whose target was out of its reach' (New-Run $base @($gore, $hoof, $hoof) @() @() $false) 'Elk'
+foreach ($case in @(@('the pair''s next turn', '1/rider/43221.3', '2/rider/43227.3', ''), @('the same turn', '1/rider/43221.3', '1/rider/43221.3', 'not in the pair''s next one'), @('the turn after the next', '1/rider/43221.3', '3/rider/43233.3', 'not in the pair''s next one'))) {
+    $said = $null; try { Assert-BarebackNextTurn $case[1] $case[2] } catch { $said = $_.Exception.Message }
+    if (($case[3] -and [string]$said -cnotlike "*$($case[3])*") -or (-not $case[3] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS $($case[0])"
+}
 Write-Output "Companion attack reader: $passed passed"

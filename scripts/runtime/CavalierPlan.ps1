@@ -12,7 +12,7 @@ $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses'); dismount = @('actor'),@()
-    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker'); stop = @('actor'),@()
+    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
@@ -218,6 +218,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($null -ne $taker -and ($riders -cnotcontains [string]$taker -or $taker -ceq $step.actor -or $taker -ceq $step.target -or @('full','also','hold','refuse' | Where-Object { Get-KmcPlanField $step $_ }).Count)) { Fail "$where is no one attack that a cavalier takes from another." }
                 if (Get-KmcPlanField $step 'hold') { if (-not $ridden[[string]$step.actor] -or $held) { Fail "$where holds no mounted pair's one order." }; $held = [string]$step.actor }
                 elseif ($held -and $held -ceq $step.actor) { Fail "$where orders the pair whose order is held." }
+                # An enemy's attack declared to throw the ridden animal down: its rider is on foot afterwards, and no order dismounted him.
+                if (Get-KmcPlanField $step 'unseats') {
+                    $of = ([string]$step.target) -creplace 'Mount$', ''
+                    if ([string]$step.target -cnotlike '*Mount' -or $riders -ccontains [string]$step.actor -or [string]$step.actor -clike '*Mount' -or -not $ridden[$of] -or $held -or (Get-KmcPlanField $step 'refuse')) { Fail "$where throws no ridden animal down." }
+                    $ridden[$of] = $false
+                }
             }
             'stop' { if ($held -cne $step.actor) { Fail "$where stops no held order." }; $held = $null }
             'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." }; if ($kept -ceq $step.unit) { $kept = $null } }
@@ -442,7 +448,7 @@ function Test-KmcPlanRidden($Plan, [string]$Step) {
     foreach ($s in $Plan.steps) {
         if ($s.id -ceq $Step) { return [bool]$ridden[[string]$s.actor] }
         if ($s.do -ceq 'mount') { if ($null -eq (Get-KmcPlanField $s 'loses')) { $ridden[[string]$s.actor] = $true } } elseif ($s.do -ceq 'dismount') { $ridden[[string]$s.actor] = $false }
-        elseif ($s.do -ceq 'inject' -and (Get-KmcPlanField $s 'unseats')) { $ridden[([string]$s.unit) -creplace 'Mount$', ''] = $false }
+        elseif (Get-KmcPlanField $s 'unseats') { $ridden[([string]$(if ($s.do -ceq 'inject') { $s.unit } else { $s.target })) -creplace 'Mount$', ''] = $false }
     }
     throw "The plan has no step $Step."
 }
@@ -458,6 +464,7 @@ function Get-KmcPlanFollow($Row, $Want) {
 $script:KmcPlanPlainMounts = @('611c7746d75fc6a620e3d59932ebf7dbc3936c52','f018ef07db97f583c8cb6d3f36d04a9091345089','f1b4e67b80bbe248a6b3d396d5be040e14df4e37','91996e7821cfce276790da6ca2614764b60176c2',
     '7698a9644fa2c842cb10a84a7afa75c7c809734d','610dd53d005d06d0537e303c52e553ead5db474e','5ec60e61bfa5646d11465e63f89c36d94f0d1791','39ecb7301c0a52ab19f75b6e3216b4a39842fcae',
     '54c9807b1437ce0b758bf336a9e9cb874741b906','fdcf311f7d496d9a60ce5472ca9a19d8e4beb555','1452ee68819eb88bbd00c4dd9e05560dd0bcb683','d293e27e957964ece0d6223b39f5bd9c0ead4568')
+$script:KmcPlanPounce = '1a8149c09e0bdfc48a305ee6ac3729a8'
 $script:KmcPlanChargeBuff = 'ChargeBuff:f36da144a379d534cad8e21667079066'
 function Get-KmcPlanChargeRows($Rows) { return @($Rows | Where-Object { $null -ne $_ -and $_.s -ceq $script:KmcPlanChargeBuff }) }
 # The mount's part in every roll of a run: +2, once and named by its rider's charge effect, on its one charged strike and on no other roll of anybody;
@@ -510,6 +517,8 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         return
     }
     if ($own.Count -ne 1) { throw "$mount made $($own.Count) attacks after $step ('$($seen.strike)', '$($seen.reason)')." }
+    # One single attack, whatever the animal could do in a charge of its own: never the first swing of a full attack.
+    if ($own[0].full -isnot [bool] -or $own[0].full -or $own[0].count -ne 1 -or $own[0].number -ne 0) { throw "The mount's attack after $step is swing $($own[0].number) of $($own[0].count) (full $($own[0].full)), not one single attack." }
     $a = $own[0]; $order = Get-KmcPlanField $Row.result 'alsoOrder'; $charges = [bool](Get-KmcPlanField $Run 'mountCharges')
     if ($a.charge -ne $charges -or $a.qualifies -or $a.to -cne $Want.target -or $a.order -ne $order -or $order -eq $Row.result.order) { throw "The mount's attack after $step is not its own $(if ($charges) { 'charged' } else { 'ordinary' }) one." }
     $commands = @($Run.events | Where-Object { $_.k -ceq 'command' }); $ended = @($commands | Where-Object { $_.command -eq $Row.result.order -and $_.phase -ceq 'end' })
@@ -521,6 +530,12 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     } elseif ($ended.Count -ne 1 -or $phases.start[0].n -le $ended[0].n) { throw "The mount's attack began before the charge of $step had ended." }
     if ($phases.end[0].result -cne 'Success') { throw "The mount's attack after $step ended as $($phases.end[0].result)." }
     $paid = Get-KmcPlanField $phases.act[0] 'paid'; if ($null -eq $paid -or [double]@($paid)[0] -le 0) { throw "The mount's attack after $step cost no standard action." }
+    # Paid by this very strike: a standard action of six seconds less the strike's own age. In turn-based combat the clock stands for part of the strike.
+    if ($null -ne $phases.act[0].PSObject.Properties['free'] -and $phases.act[0].free -ne $false) { throw "The mount's attack after $step was free of charge." }
+    if ($null -ne $phases.act[0].PSObject.Properties['attackAge']) {
+        $whole = [double]@($paid)[0] + [double]$phases.act[0].attackAge; $most = if ($null -ne (Get-KmcPlanField $phases.act[0] 'turn')) { 6.8 } else { 6.1 }
+        if ($whole -lt 5.9 -or $whole -gt $most) { throw "The mount's attack after $step left $(@($paid)[0]) s to wait $($phases.act[0].attackAge) s into it: that debt is not its own." }
+    } elseif ($charges) { throw "The mount's attack after $step does not show its age." }
     $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
     if ($roll.Count -ne 1 -or $seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
     if (!$charges) { return }
@@ -671,6 +686,10 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         if (!(Test-KmcPlanInteger $shell) -or $shell -le 0 -or $shell -eq $ordered[$actor] -or $cast.Count -ne 1 -or
             $cast[0].type -cne 'UnitUseAbility' -or $cast[0].unit -cne $actor -or $cast[0].to -cne $target -or $cast[0].n -le $issued -or
             !$cast[0].PSObject.Properties['ability'] -or $cast[0].ability -isnot [string] -or $cast[0].ability -cnotlike "*:$chargeGuid") { throw "$step lacks its charge shell." }
+        # The ability is what the charge costs: a whole standard action, at its own act.
+        $cost = Get-KmcPlanField $cast[0] 'paid'
+        if ($null -eq $cost) { if (Get-KmcPlanField $Run 'mountCharges') { throw "$step does not show what its charge cost." } }
+        elseif ([double]@($cost)[0] -lt 5.5 -or [double]@($cost)[0] -gt 6.1 -or (Get-KmcPlanField $cast[0] 'free') -eq $true) { throw "$step left $(@($cost)[0]) s to wait after its charge ability, not a whole standard action." }
     }
     $rules = @{}
     foreach ($e in $events) {
@@ -686,6 +705,11 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         if ($unit -ceq $actor -and $Want.do -cne 'wait' -and (!(Test-KmcPlanInteger $Row.result.attacks) -or $Row.result.attacks -ne $own.Count)) { throw "$step has the wrong number of attacks of $unit." }
         $acts = @($commands.Where({ $_.phase -ceq 'act' -and $_.command -eq $order }))
         if ($acts.Count -ne $own.Count) { throw "$step has no matching act for each attack of $unit." }
+        # Several swings in a rider's charge are Pounce's, which only the plan itself can have given him; his animal's own Pounce lends him nothing.
+        if ($charge -and $ridden -and $unit -ceq $actor -and ($own.Count -gt 1 -or $own[0].count -ne 1 -or $own[0].full)) {
+            $given = $false; foreach ($s in $Run.plan.steps) { if ($s.id -ceq $step) { break }; if ($s.do -ceq 'inject' -and $s.unit -ceq $actor -and (Get-KmcPlanField $s 'fact') -ceq $script:KmcPlanPounce) { $given = $true } }
+            if (-not $given) { throw "$step holds swing $($own[0].number) of $($own[0].count) by $unit, who has no Pounce." }
+        }
         $expected = if ($reaction) { 'UnitAttackOfOpportunity' } elseif ($ridden -and ($unit -ceq $actor -or $unit -ceq $follower)) { 'MountedPairAttackCommand' } else { 'UnitAttack' }
         if (!$charge -and $unit -ceq $actor -and (($expected -ceq 'UnitAttack') -or $null -ne (Get-KmcPlanField $Row.result 'command')) -and
             (Get-KmcPlanField $Row.result 'command') -ne $order) { throw "$step attacked on a different command." }
@@ -1175,7 +1199,7 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
         foreach ($name in @($late.Keys)) { $late[$name] += [int]$counted.$name }
     }
     # A pair unseated by a declared size loss ends without a Dismount order: one shell, binding and request fewer each.
-    $unseats = @($plan.steps | Where-Object { $_.do -ceq 'inject' -and (Get-KmcPlanField $_ 'unseats') }).Count
+    $unseats = @($plan.steps | Where-Object { Get-KmcPlanField $_ 'unseats' }).Count
     $charges = @($plan.steps | Where-Object { $_.do -ceq 'charge' -and -not (Get-KmcPlanField $_ 'refuse') } | Where-Object { Test-KmcPlanRidden $plan $_.id }).Count
     foreach ($pair in @(@('shells',(2 * $mounts - $unseats),'registeredRelationshipShellCount'), @('bindings',(2 * $mounts - $unseats),'relationshipProcessBindingCount'), @('requests',(2 * $mounts - $unseats + $charges),'nativeCastRequestCount'),
             @('accepted',(2 * $mounts - $unseats + $charges),'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {
@@ -1314,7 +1338,12 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]
             if ($row -isnot [pscustomobject] -or $row.id -isnot [string] -or $row.do -isnot [string] -or $row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
-            if ($want.do -cin 'levelUp','retrain') {
+            # A level of the game's own Druid or Ranger opens no choice of this mod: nothing is published for it, and nothing may be.
+            $another = $null; for ($k = 0; $k -lt $i; $k++) { if ($plan.steps[$k].do -ceq 'retrain' -and $plan.steps[$k].actor -ceq (Get-KmcPlanField $want 'actor')) { $another = [string]$plan.steps[$k].class } }
+            if ($want.do -ceq 'levelUp' -and $null -eq (Get-KmcPlanField $want 'class') -and $another -cin 'Druid','Ranger') {
+                if ($null -ne $row.result.PSObject.Properties['publication']) { throw "$($row.id) published something for a $another's own level." }
+            }
+            elseif ($want.do -cin 'levelUp','retrain') {
                 $publication = $row.result.PSObject.Properties['publication']
                 if (!$publication -or $publication.Value -isnot [pscustomobject]) { throw "$($row.id) lacks exact restoration of withdrawnExact." }
                 foreach ($field in 'withdrawnExact','autoLevelRestored') {
@@ -1327,7 +1356,10 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                 !(Test-KmcPlanInteger $row.done.f) -or !(Test-KmcPlanNumber $row.t) -or !(Test-KmcPlanNumber $row.done.t) -or $row.events -ne $at -or $row.done.events -lt $at -or $row.f -lt $frame -or $row.done.f -lt $row.f -or $row.done.t -lt $row.t) { throw "Step $($row.id) is incomplete or out of order." }
             $at = $row.done.events; $frame = $row.done.f
             $refuse = [bool](Get-KmcPlanField $want 'refuse')
-            if ($want.do -ceq 'mount') {
+            if ($want.do -ceq 'mount' -and $null -ne (Get-KmcPlanField $want 'loses')) {
+                if ($row.result.mounted -isnot [bool] -or $row.result.mounted -or $null -ne (Get-KmcPlanField $row.result 'pair')) { throw "$($row.id) mounted somebody after the size was lost." }
+            }
+            elseif ($want.do -ceq 'mount') {
                 # The named mount is the rider's last one. Before a later retraining he had the animal that this retraining took away.
                 $rider = [string]$want.actor; $pet = $p.units.($rider + 'Mount').id
                 for ($k = $i + 1; $k -lt $plan.steps.Count; $k++) { if ($plan.steps[$k].do -ceq 'retrain' -and $plan.steps[$k].actor -ceq $rider) { $pet = @($run.steps[$k].result.mount)[0]; break } }

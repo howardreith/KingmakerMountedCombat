@@ -99,7 +99,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
 | `forms` | the owner enlarged for a while, the owner in a wolf's body, the animal in a leopard's: each ends the ride at once and costs nothing, the control says why, and the same pair rides again in the same seat | Bear |
 | `prone` | a stock Wolf's bite trips the ridden animal in combat: one fall of the rider with one landing check, the game's own recovery, and the same pair riding again | Bear, Boar |
-| `taken-druid-smilodon`, `taken-ranger-smilodon` | the way a player goes: a real Druid 6 and a real Ranger 9 take the Smilodon from their own class's list, are refused, take one more ordinary level, and the grown animal is mounted. The plan gives neither the animal nor its growth; the whole list on offer is recorded | Smilodon |
+| `taken-druid-smilodon`, `taken-ranger-smilodon` | the way a player goes: a real Druid 6 and a real Ranger 9 take the Smilodon from their own class's list, are refused, take one more ordinary level, and the grown animal is mounted. The plan gives neither the animal nor its growth; the whole list on offer is recorded. The Ranger's plan runs with Mounted Combat alone, because Call of the Wild's Ranger list has no Smilodon | Smilodon |
 | `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
 
 ## Runs
@@ -156,5 +156,5 @@ here fails instead of passing it.
 ## Open
 
 - Everything marked pending above.
-- Taking an animal by a real level-up as a Druid and as a Ranger: the two `taken-*` plans exist, not run yet. Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
+- Taking an animal by a real level-up as a Druid and as a Ranger: the Druid's plan ran once (row above, its reader has been repaired since), the Ranger's not yet. Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
 - A Mount order that becomes illegal before it starts: the plan `bearboar-dog-late` exists, not run yet.

@@ -14,6 +14,7 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'runtime/c
         try { $named = @(Get-Named (ConvertTo-Json $step -Depth 20 -Compress)) } catch { throw "$($file.Name) step ${id}: $($_.Exception.Message)" }
         $expected = @(foreach ($key in 'actor','target','unit','taker') { if ($has -ccontains $key) { [string]$step.$key } })
         if ([string]$step.do -ceq 'observe' -and $has -ccontains 'seat') { $seats++; $expected += @($step.units | ForEach-Object { [string]$_ }) }
+        if ([string]$step.do -ceq 'mount' -and $has -ccontains 'loses') { $expected += [string]$step.actor + 'Mount' }
         if (($named -join '|') -cne ($expected -join '|')) { throw "$($file.Name) step $id is about '$($named -join ', ')', not '$($expected -join ', ')'." }
     }
 }
