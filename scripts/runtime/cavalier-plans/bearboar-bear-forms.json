@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-forms",
+  "purpose": "A Medium dwarf on the Large Bear is enlarged for a while, then takes a wolf's body, then its Bear takes a leopard's: each change ends the ride at once and costs nothing, the control says why, and once the change is over the same pair rides again in the same seat.",
+  "cases": [
+    "seated before any change",
+    "an enlarged owner rides no animal of its own size",
+    "an owner in another body has no seat",
+    "an animal in another body carries nobody and no saddle",
+    "the same pair in the same seat after each",
+    "on foot and released"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount-0", "do": "mount", "actor": "rider"},
+    {"id": "settle-0", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seated-0", "do": "observe", "units": ["rider"], "seat": "bear-forms-seated-0-quick"},
+    {"id": "paused", "do": "wait", "for": "pause", "unit": "rider", "count": 60},
+    {"id": "after-pause", "do": "observe", "units": ["rider"], "seat": "bear-forms-after-pause-quick"},
+    {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 20, "unseats": true},
+    {"id": "enlarged", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "large-owner", "do": "observe", "units": ["rider"], "seat": "bear-forms-large-owner-quick"},
+    {"id": "small-again", "do": "wait", "for": "seconds", "count": 22},
+    {"id": "mount-1", "do": "mount", "actor": "rider"},
+    {"id": "settle-1", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seated-1", "do": "observe", "units": ["rider"], "seat": "bear-forms-seated-1-quick"},
+    {"id": "wolf", "do": "inject", "unit": "rider", "fact": "470fb1a22e7eb5849999f1101eacc5dc", "unseats": true},
+    {"id": "wolf-settled", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "wolf-owner", "do": "observe", "units": ["rider"], "seat": "bear-forms-wolf-owner-quick"},
+    {"id": "wolf-off", "do": "inject", "unit": "rider", "remove": "470fb1a22e7eb5849999f1101eacc5dc"},
+    {"id": "dwarf-again", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "mount-2", "do": "mount", "actor": "rider"},
+    {"id": "settle-2", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seated-2", "do": "observe", "units": ["rider"], "seat": "bear-forms-seated-2-quick"},
+    {"id": "other", "do": "inject", "unit": "riderMount", "fact": "8abf1c437ebee8048a4a3335efc27eb3", "unseats": true},
+    {"id": "other-settled", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "other-animal", "do": "observe", "units": ["rider"], "seat": "bear-forms-other-animal-quick"},
+    {"id": "other-off", "do": "inject", "unit": "riderMount", "remove": "8abf1c437ebee8048a4a3335efc27eb3"},
+    {"id": "animal-again", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "mount-3", "do": "mount", "actor": "rider"},
+    {"id": "settle-3", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "seated-3", "do": "observe", "units": ["rider"], "seat": "bear-forms-seated-3-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f6f1cdcc404f10c4493dc1e51208fd6f"}
+  ]
+}
