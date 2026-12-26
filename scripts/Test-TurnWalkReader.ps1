@@ -5,7 +5,7 @@ function Case([string]$Name, [scriptblock]$Body) { & $Body }
 $reader = Join-Path $PSScriptRoot 'runtime/Assert-TurnWalk.ps1'
 function New-States([double]$X, [double]$Spent) { return @(foreach ($u in 'rider','riderMount') { @{ unit = $u; life = 'Conscious'; combat = $true; at = @($X, 0.0, $(if ($u -ceq 'rider') { 0.3 } else { 0.0 })); actions = @(0.0, $(if ($u -ceq 'rider') { 0.0 } else { $Spent }), 0.0, 1) } }) }
 function New-Ride([int]$N, [double]$From, [double]$To) {
-    return @{ id = "walk-$N"; do = 'move'; before = (New-States $From 0); after = (New-States $To 3); result = @{ gap = 0.05; orders = 1; walks = @(, @(, @(4.1, 1.5, 40, 54, 53))); shifts = @(0.0) } }
+    return @{ id = "walk-$N"; do = 'move'; before = (New-States $From $(if ($N -eq 3) { 3 } else { 0 })); after = (New-States $To 3); result = @{ gap = 0.05; orders = 1; walks = @(, @(, @(4.1, 1.5, 40, 54, 53))); shifts = @(0.0) } }
 }
 $script:n = 0
 function New-Event([string]$Step, [int]$Turn, $More) { $script:n++; return @{ n = $script:n; step = $Step; turn = @($Turn, 'rider', (100.5 + $Turn)) } + $More }
@@ -14,7 +14,7 @@ $events = @(foreach ($i in 1..3) { foreach ($phase in 'start','act','end') { New
 $events += New-Event 'hit-3' 3 @{ k = 'attack'; by = 'rider'; to = 't-pair'; opportunity = $false }
 $events += New-Event 'own-3' 3 @{ k = 'attack'; by = 'riderMount'; to = 't-pair'; opportunity = $false }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ plan = @{ name = 'made-up' }; finish = @{ mounted = 0 }; events = $events
-    steps = @(@{ id = 'seen'; do = 'observe'; result = @{ seat = @($seat) } }, (New-Ride 1 0 4), (New-Ride 2 4 0), (New-Ride 3 0 4), @{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
+    steps = @(@{ id = 'seen'; do = 'observe'; result = @{ seat = @($seat) } }, (New-Ride 1 0 4), (New-Ride 2 4 0), (New-Ride 3 0 2), @{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
 $passed = 0
 function Test-Ride([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
     $run = ConvertFrom-Json -InputObject $healthy; & $Change
@@ -39,5 +39,7 @@ Test-Ride 'one jump of 4 m' 'moved in 1 frame(s)' { $run.steps[1].result.walks =
 Test-Ride 'a push off the path' 'moved in 40 frame(s), 12' { $run.steps[1].result.walks = @(, @(, @(4.0, 1.5, 40, 40, 12))) }
 Test-Ride 'a ride while game time stands still' '' { $run.steps[1].result.walks = @(, @(, @(4.3, 0.0, 40, 27, 26))) }
 Test-Ride 'a ride that cost nothing' 'cost the mount no move action' { @($run.steps[1].after)[1].actions[1] = 0.0 }
+Test-Ride 'a long ride after a full attack' 'more than the one step left' { foreach ($s in @($run.steps[3].after)) { $s.at[0] = 4.0 } }
+Test-Ride 'a last ride with the move action still there' 'had not spent its move action' { @($run.steps[3].before)[1].actions[1] = 0.0 }
 Test-Ride 'a rider left behind' 'stand' { @($run.steps[1].after)[0].at[2] = 1.4 }
 Write-Output "Turn walk reader: $passed passed"

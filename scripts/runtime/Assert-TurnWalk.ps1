@@ -1,7 +1,8 @@
 param($Run, [string]$Species, [string]$PetUnit, [string]$Profile)
 # A mounted pair rides by one ordinary ground order inside its own turn (cavalier-plans/turnwalk-horse.json, bearboar-elk-walks.json): on a
 # fresh turn, on the turn after it, and after rider and mount have both attacked. No spell, no foreign mod's rule and no charge is involved.
-function Assert-TurnWalk([string]$Step, [double]$Least) {
+# The mount's full attack takes its move action too; the game then leaves it one step (TurnController.FiveFootStep, 7.5 feet or 2.29 m), which costs nothing.
+function Assert-TurnWalk([string]$Step, [double]$Least, [switch]$AfterFullAttack) {
     $row = Get-KmcPlanRow $Run $Step; $way = @{}
     foreach ($unit in 'rider','riderMount') {
         $from = Get-KmcPlanState $Run $Step $unit -Before; $to = Get-KmcPlanState $Run $Step $unit
@@ -12,8 +13,12 @@ function Assert-TurnWalk([string]$Step, [double]$Least) {
     foreach ($unit in 'rider','riderMount') { if ($way[$unit].ridden -lt $Least) { throw "In $Step the $unit covered $([Math]::Round($way[$unit].ridden, 2)) m, not $Least." } }
     $apart = [Math]::Sqrt([Math]::Pow([double]$way.rider.to.at[0] - [double]$way.riderMount.to.at[0], 2) + [Math]::Pow([double]$way.rider.to.at[2] - [double]$way.riderMount.to.at[2], 2))
     if ($apart -gt 0.7) { throw "After $Step rider and mount stand $([Math]::Round($apart, 2)) m apart." }
+    if ($AfterFullAttack) {
+        if ([double]$way.riderMount.from.actions[1] -lt 3) { throw "Before $Step the mount had not spent its move action in a full attack." }
+        if ($way.riderMount.ridden -gt 2.4) { throw "In $Step the mount covered $([Math]::Round($way.riderMount.ridden, 2)) m, more than the one step left." }
+    }
     # The way is the mount's own move action: standard, move, swift.
-    if ([double]$way.riderMount.to.actions[1] -le [double]$way.riderMount.from.actions[1]) { throw "$Step cost the mount no move action: $($way.riderMount.from.actions -join '/') to $($way.riderMount.to.actions -join '/')." }
+    elseif ([double]$way.riderMount.to.actions[1] -le [double]$way.riderMount.from.actions[1]) { throw "$Step cost the mount no move action: $($way.riderMount.from.actions -join '/') to $($way.riderMount.to.actions -join '/')." }
     if ([double]$way.riderMount.to.actions[0] -gt [double]$way.riderMount.from.actions[0] -or [double]$way.rider.to.actions[0] -gt [double]$way.rider.from.actions[0]) { throw "$Step cost a standard action." }
     # One ground order, carried out by the mount's own native move, along a path that was measured, in one turn of the pair.
     $moves = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.type -ceq 'UnitMoveTo' })
@@ -23,7 +28,7 @@ function Assert-TurnWalk([string]$Step, [double]$Least) {
     if ($parts.Count -ne 1 -or $length -lt $Least -or $length -gt 3 * $way.riderMount.ridden) { throw "$Step measured a path of $([Math]::Round($length, 2)) m in $($parts.Count) order(s)." }
     # The parts say in how many frames the mount moved and in how many it was on its path: a jump is one frame, off any path. Game time may stand still.
     $moving = 0; $onPath = 0; foreach ($part in @($parts[0])) { $moving += [int]@($part)[3]; $onPath += [int]@($part)[4] }
-    if ($moving -lt 10 -or $onPath -lt $moving - 2) { throw "In $Step the mount moved in $moving frame(s), $onPath of them on its path." }
+    if ($moving -lt $(if ($AfterFullAttack) { 5 } else { 10 }) -or $onPath -lt $moving - 2) { throw "In $Step the mount moved in $moving frame(s), $onPath of them on its path." }
     return Get-TurnOf $Step
 }
 # The turn a step took place in, from every event of it: one, and the pair's own.
@@ -39,11 +44,11 @@ Case 'a ride on a fresh turn' {
     $rides.first = Assert-TurnWalk 'walk-1' 3
 }
 Case 'a ride on the next turn' { $rides.second = Assert-TurnWalk 'walk-2' 3; if ($rides.second -ceq $rides.first) { throw 'Both rides were in one turn.' } }
-Case 'a ride after rider and mount have attacked' {
+Case 'a step after rider and mount have attacked' {
     $span = @('hit-3','own-3','stop-3')
     foreach ($by in 'rider','riderMount') { if (@($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and $span -ccontains [string]$_.step -and [string]$_.by -ceq $by -and [string]$_.to -ceq 't-pair' -and -not $_.opportunity }).Count -lt 1) { throw "The $by made no attack before the ride." } }
     # The attacks and the ride after them belong to one turn.
-    $ride = Assert-TurnWalk 'walk-3' 3; if ($ride -cin @($rides.first, $rides.second)) { throw 'The third ride was in the turn of an earlier one.' }
+    $ride = Assert-TurnWalk 'walk-3' 1.2 -AfterFullAttack; if ($ride -cin @($rides.first, $rides.second)) { throw 'The third ride was in the turn of an earlier one.' }
     foreach ($step in $span) { if (@($Run.events | Where-Object { [string]$_.step -ceq $step }).Count -and (Get-TurnOf $step) -cne $ride) { throw "$step was in another turn than the ride." } }
 }
 if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true -or $Run.finish.mounted -ne 0) { throw 'The pair did not dismount at the end.' }
