@@ -521,7 +521,7 @@ namespace KingmakerMountedCombat.Diagnostics
                             {
                                 float mountTime, riderTime; var mountClip = PlanLeadingClip(mount, out mountTime); var riderClip = PlanLeadingClip(rider, out riderTime);
                                 watch.Hands.Add(new JArray(step, Time.frameCount, mountClip, Math.Round(mountTime, 3), riderClip, Math.Round(riderTime, 3),
-                                    drawn["shin"]["deepest"], drawn["boot"]["deepest"], otherHand["shin"], otherHand["boot"]));
+                                    drawn["shin"]["deepest"], drawn["boot"]["deepest"], otherHand["shin"], otherHand["boot"], otherHand["samePlaceShin"], otherHand["samePlaceBoot"]));
                             }
                         }
                         foreach (var moved in ((JObject)drawn["byBone"]).Properties())

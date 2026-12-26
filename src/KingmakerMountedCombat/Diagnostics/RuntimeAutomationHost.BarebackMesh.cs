@@ -216,6 +216,10 @@ namespace KingmakerMountedCombat.Diagnostics
 
                 var otherHand = PlanComparesHands && PlanSeatedBack(rider, mount) == null ? new Dictionary<string, float> { { "shin", 0f }, { "boot", 0f } } : null;
                 var middle = otherHand == null ? 0f : PlanSeatFrom(rider, mount).x;
+                // The animal is not the same on both sides, so a mirrored place is another place on it. samePlace asks what a left-handed body would show where the
+                // right-handed one sits, not mirrored: this left-handed body moved across, or this right-handed one turned about its own hips. A question, no seat.
+                var samePlace = otherHand == null ? null : new Dictionary<string, float> { { "shin", 0f }, { "boot", 0f } };
+                var hipMiddle = 0.5f * (hipAt[0].x + hipAt[1].x); var leftHanded = rider.View.CharacterAvatar.Mirror;
                 var parts = new Dictionary<string, PlanMeshPart> { { "thigh", new PlanMeshPart() }, { "shin", new PlanMeshPart() }, { "boot", new PlanMeshPart() },
                     { "upper", new PlanMeshPart() }, { "carried", new PlanMeshPart() } };
                 int vertices = 0, meshes = 0, unreadable = 0, byNearest = 0, skinsUnread = 0, legsUnweighted = 0;
@@ -268,6 +272,8 @@ namespace KingmakerMountedCombat.Diagnostics
                             var across = new Vector3(2f * middle - point.x, point.y, point.z);
                             foreach (var skin in skins) otherBefore = Math.Max(otherBefore, skin.Depth(across) * scale);
                             otherHand[classOf(movers[index])] = otherBefore;
+                            var moved = new Vector3(leftHanded ? point.x + 2f * (middle - hipMiddle) : 2f * hipMiddle - point.x, point.y, point.z);
+                            foreach (var skin in skins) samePlace[classOf(movers[index])] = Math.Max(samePlace[classOf(movers[index])], skin.Depth(moved) * scale);
                         }
                         var depth = 0f;
                         foreach (var skin in skins) depth = Math.Max(depth, skin.Depth(point));
@@ -358,7 +364,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     // the same vertices. legs: the bones themselves, apart from every depth.
                     float clipTime; var clip = PlanLeadingClip(rider, out clipTime);
                     result["otherHand"] = new JObject { ["clip"] = clip, ["clipTime"] = Math.Round(clipTime, 3), ["middle"] = Math.Round(middle, 4), ["whole"] = byNearest == 0 && bodySkinned && skinsUnread == 0 && mountSkinsLost == 0 && legsUnweighted == 0, ["skinsUnread"] = skinsUnread, ["mountSkinsLost"] = mountSkinsLost, ["legsUnweighted"] = legsUnweighted,
-                        ["shin"] = Math.Round(otherHand["shin"], 4), ["boot"] = Math.Round(otherHand["boot"], 4), ["legs"] = PlanLegPlaces(rider, mount) };
+                        ["shin"] = Math.Round(otherHand["shin"], 4), ["boot"] = Math.Round(otherHand["boot"], 4), ["samePlaceShin"] = Math.Round(samePlace["shin"], 4), ["samePlaceBoot"] = Math.Round(samePlace["boot"], 4), ["legs"] = PlanLegPlaces(rider, mount) };
                 }
                 result["pointsBelowKnee"] = new JArray(below[0], below[1]);
                 result["legThickness"] = new JObject(thickness.Select(entry =>

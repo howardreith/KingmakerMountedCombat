@@ -89,7 +89,7 @@ Expect 'the same body twice' '*human-left is there twice*' { Get-HandPairs @('hu
 $legs = @(0.0264,0.6021,-0.0326) + @(-0.2678,-0.0676,0.18, 0.2678,-0.0676,0.1685, -0.289,-0.33,0.0719, 0.289,-0.33,0.0601, -0.30,-0.36,0.19, 0.30,-0.36,0.18)
 $mirroredPlaces = @(for ($n = 0; $n -lt 21; $n++) { if ($n % 3 -eq 0) { -$legs[$n] } else { $legs[$n] } })
 function Watch([int]$Count, [double[]]$Depths, [hashtable]$Set = @{}, [int]$First = 1000) {
-    $rows = @(for ($n = 0; $n -lt $Count; $n++) { ,@('still-human', ($First + 6 * $n), 'idle', (0.1 * $n), 'IdleClip', (0.1 * $n), $Depths[0], $Depths[1], $Depths[2], $Depths[3]) })
+    $rows = @(for ($n = 0; $n -lt $Count; $n++) { ,@('still-human', ($First + 6 * $n), 'idle', (0.1 * $n), 'IdleClip', (0.1 * $n), $Depths[0], $Depths[1], $Depths[2], $Depths[3], 0.05, 0.12) })
     $hands = [pscustomobject]@{ rows = $rows; dropped = 0; broken = 0 }
     $watch = [pscustomobject]@{ fault = $null; meshFault = $null; frames = $Count; meshFrames = $Count; hands = $hands }
     foreach ($name in $Set.Keys) { if ($null -ne $hands.PSObject.Properties[$name]) { $hands.$name = $Set[$name] } else { $watch.$name = $Set[$name] } }
@@ -172,6 +172,14 @@ Expect 'a whole left-handed body that sinks 3 cm in the ride' '*has the hips y a
 Expect 'a seat settled 1.5 cm further back' 'accepted' { $back = @{}; foreach ($n in 0..59) { $back[$n] = @{ 2 = -0.015 } }; Alike (Poses $false 60) (Poses $true 60 $back) }
 Expect 'a flinch only one rider made is told, not matched' '*left-handed, unproven: 1 of 60 poses are of clips its twin never played: HitClip (1)*' { $l = Poses $true 60; $l.hands.poses[9][2] = 'HitClip'; throw ((Assert-LegsAlike @(Get-LegPoses (Poses $false 60) $false 'right' $spans @()) @(Get-LegPoses $l $true 'left' $spans @()) 'pair') -join '; ') }
 Expect 'a clip only one rider played for long' '*is unproven: 6 of its 60 poses*HitClip (6)*' { $l = Poses $true 60; foreach ($n in 9..14) { $l.hands.poses[$n][2] = 'HitClip' }; Alike (Poses $false 60) $l }
+# Stored run 51927239705: the same approach step, drawn at 0.339 s by one rider and at 0.366 s by the other, 2.8 cm of the toe's way apart.
+function Flick([bool]$Left, [double]$Later, [double]$Behind = 0.0) {
+    $watch = Poses $Left 60
+    foreach ($row in $watch.hands.poses) { $row[3] = 0.1 + 0.05 * ($row[1] - $watch.hands.poses[0][1]) / 2 + $Later; $row[4][17] += 1.5 * [Math]::Max(0.0, [Math]::Min(0.9, $row[3] - $Behind - 0.2)); $row[4][20] = $row[4][17] }
+    return $watch
+}
+Expect 'a toe drawn at other instants than the twin''s' 'accepted' { Alike (Flick $false 0) (Flick $true 0.02) }
+Expect 'a toe that comes 3 hundredths of a second late' '*left toe z*' { Alike (Flick $false 0) (Flick $true 0.02 0.03) }
 Expect 'a pose of another animation is no counterpart' '*(SwingClip) has the left knee x*' { $r = Poses $false 60 @{ 9 = @{ 3 = -0.03 } }; $r.hands.poses[8][2] = 'SwingClip'; $l = Poses $true 60 @{ 9 = @{ 3 = 0.03 } }; $l.hands.poses[9][2] = 'SwingClip'; Alike $r $l }
 Expect 'a watch that does not say where the legs were' '*broken pose*' { $l = Poses $true 60; $l.hands.poses = $null; Alike (Poses $false 60) $l }
 Expect 'a pose without its bones' "*does not say where its rider's legs were*" { $l = Poses $true 60; $l.hands.poses[3][4] = @(1, 2); Alike (Poses $false 60) $l }
