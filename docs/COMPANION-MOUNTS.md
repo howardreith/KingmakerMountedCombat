@@ -30,6 +30,16 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
   | Dog, Wolf, Elk, Smilodon, Monitor Lizard | Medium: Halflings and Gnomes | Large: everyone |
   | Leopard | Small: nobody | **Medium: Halflings and Gnomes only** |
 
+  | Call of the Wild 1.14.4c-2.1 (read from its code) | At first | With its lasting upgrade |
+  |---|---|---|
+  | Wolf, Elk, Smilodon | Medium: Halflings and Gnomes | Large at 7: everyone |
+  | Dog | Small: nobody | **Medium at 4: Halflings and Gnomes only** |
+  | Monitor Lizard | Medium: Halflings and Gnomes | **Medium for good: Halflings and Gnomes only** |
+  | Leopard | Small: nobody | **Medium at 4: Halflings and Gnomes only** |
+
+  So with that mod a human, elf or dwarf rides a Dog, Leopard or Monitor Lizard only while an extra growth lasts. That is the other mod's
+  size, not a fault of this one, and no exception is made for it. Only the Bear's and Boar's sizes there have been measured in the game.
+
   A timed growth counts while it lasts. The base game keeps only one size change at a time, counted from the animal's own size; Call of
   the Wild lets them add up.
 - **When that is.** The upgrade comes at companion level 7 (Leopard 4). A Druid's companion has the Druid's level, a Ranger's is three
