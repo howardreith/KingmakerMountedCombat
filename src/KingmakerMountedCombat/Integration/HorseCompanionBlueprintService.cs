@@ -107,7 +107,7 @@ namespace KingmakerMountedCombat.Integration
         {
             { "KMC.Horse.Name", "Horse" },
             { "KMC.Horse.Feature.Name", "Animal Companion — Horse" },
-            { "KMC.Horse.Description", "A Large native Kingmaker horse animal companion. It is fully controllable while unmounted and can be ridden with Mr. Bard's Kingmaker Mounted Combat." },
+            { "KMC.Horse.Description", "A Large horse animal companion. It is fully controllable while unmounted and can be ridden." },
             { "KMC.Horse.Upgrade.Name", "Horse Animal Companion Advancement" },
             { "KMC.Horse.Upgrade.Description", "At animal-companion rank 4, the horse gains +2 Strength and +2 Constitution." },
             { "KMC.RidingDog.Name", "Riding Dog" },

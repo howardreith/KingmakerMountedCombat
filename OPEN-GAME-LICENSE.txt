@@ -7,6 +7,7 @@ Open Game Content in this mod: the names and descriptions, as shown in the game,
 - the feats Mounted Combat, Mounted Archery and Mounted Shield;
 - the paladin's Divine Bond with a mount, and the features of that mount;
 - the horse and the riding dog as animal companions;
+- the penalty on ranged attacks from a moving mount;
 and the game mechanics that these texts describe.
 This Open Game Content may only be used under and in terms of the license below.
 
@@ -56,6 +57,8 @@ System Reference Document. Copyright 2000, Wizards of the Coast, Inc.; Authors J
 Pathfinder Roleplaying Game Reference Document. © 2011, Paizo Publishing, LLC; Author: Paizo Publishing, LLC.
 
 Pathfinder Roleplaying Game Core Rulebook. © 2009, Paizo Publishing, LLC; Author: Jason Bulmahn, based on material by Jonathan Tweet, Monte Cook, and Skip Williams.
+
+Pathfinder Roleplaying Game Bestiary. © 2009, Paizo Publishing, LLC; Author: Jason Bulmahn, based on material by Jonathan Tweet, Monte Cook, and Skip Williams.
 
 Pathfinder Roleplaying Game Advanced Player's Guide. © 2010, Paizo Publishing, LLC; Author: Jason Bulmahn
 

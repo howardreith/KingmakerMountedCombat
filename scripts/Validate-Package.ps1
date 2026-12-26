@@ -31,8 +31,9 @@ try {
     $backslashed = @($actual | Where-Object { $_.Contains('\') })
     if ($backslashed.Count -ne 0) { throw "Package entry names must separate folders with '/': $($backslashed -join ', ')" }
     $expected = @('KingmakerMountedCombat/Info.json','KingmakerMountedCombat/KingmakerMountedCombat.dll','KingmakerMountedCombat/OPEN-GAME-LICENSE.txt')
+    # Ordinal: PowerShell's own comparison overlooks characters without a shape of their own, such as a soft hyphen in a name.
     if ($actual.Count -ne $expected.Count -or @($actual | Sort-Object -Unique).Count -ne $actual.Count -or
-        (($actual | Sort-Object) -join "`n") -cne (($expected | Sort-Object) -join "`n")) {
+        -not [string]::Equals((($actual | Sort-Object) -join "`n"), (($expected | Sort-Object) -join "`n"), [StringComparison]::Ordinal)) {
         throw "Package allowlist/duplicate mismatch. Actual entries: $($actual -join ', ')"
     }
     foreach ($entry in $archive.Entries) {

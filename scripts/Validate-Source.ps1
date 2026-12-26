@@ -40,7 +40,7 @@ Assert-Kmc ($info.Id -ceq $version.modId -and $info.Version -ceq $version.produc
 $licenseText = [IO.File]::ReadAllText((Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt'))
 Assert-Kmc (
     @(1..14 | Where-Object { $licenseText -cnotmatch ('(?m)^' + $_ + '\. ') }).Count -eq 0 -and $licenseText.Contains('OPEN GAME LICENSE Version 1.0a') -and
-    @("Core Rulebook.","Advanced Player's Guide.","Advanced Race Guide.","Ultimate Combat.","Occult Adventures.","Blood of the Elements","Kingmaker Mounted Combat. Copyright" |
+    @("Core Rulebook.","Roleplaying Game Bestiary. ","Advanced Player's Guide.","Advanced Race Guide.","Ultimate Combat.","Occult Adventures.","Blood of the Elements","Kingmaker Mounted Combat. Copyright" |
         Where-Object { $licenseText.IndexOf($_, $licenseText.IndexOf('15. COPYRIGHT NOTICE')) -lt 0 }).Count -eq 0
 ) 'the shipped license notice has all its sections and names every rulebook used'
 Assert-Kmc (
@@ -1830,7 +1830,7 @@ Assert-Kmc ($chargePolicyText -match 'return Refuse\("Mounted Charge belongs to 
 Assert-Kmc ($evaluatorText -match 'return !turnBasedCombat \|\| currentTurnIsExactRider && \(turnPreparing \|\| turnActing\);' -and
     ([Regex]::Matches($pairControllerText, 'MountedPairTurnPolicy\.CanDelegateMountMovement\(').Count -eq 1) -and
     $spatialText -match 'public static bool CanDriveRiderGroundMovement\(') 'charge deferral preserves relationship prepared-turn eligibility and ordinary movement policies'
-$trackedTextFiles = @($tracked | Where-Object { [IO.Path]::GetExtension($_).ToLowerInvariant() -in @('.cs','.ps1','.md','.json','.xml','.props','.csproj','.sln','.gitignore') })
+$trackedTextFiles = @($tracked | Where-Object { [IO.Path]::GetExtension($_).ToLowerInvariant() -in @('.cs','.ps1','.md','.json','.xml','.props','.csproj','.sln','.gitignore') -or $_ -ceq 'OPEN-GAME-LICENSE.txt' })
 $trackedText = ($trackedTextFiles | ForEach-Object { Get-Content -Raw -LiteralPath (Join-Path $repoRoot $_) }) -join "`n"
 Assert-Kmc ($trackedText -notmatch '(?i)BEGIN (RSA|OPENSSH|EC) PRIVATE KEY|gh[pousr]_[A-Za-z0-9_]{20,}|password\s*[:=]\s*[^\s`"'']+') 'tracked shippable text contains no recognized secret pattern'
 

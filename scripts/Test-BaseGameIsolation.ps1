@@ -201,6 +201,10 @@ Check 'ready-tree WhatIf validates without mutating staging or actual fixture' {
     Assert-KmcDirectoryManifestsEqual $before (Get-KmcDirectoryManifest $f.mods) 'WhatIf original fixture purity'
 }
 Reject 'ready tree outside its owned staging run rejected before creation' {New-KmcBaseGameReadyTree -StagingRun $preview -CloneRoot $previewClone -ReadyRoot (Join-Path $f.home 'outside') -PackageModRoot $previewPackage -Before $before -Confirm:$false}
+# A name that only an ordinal comparison tells apart from the license notice's.
+$lookalike=Join-Path $previewPackage ('OPEN-GAME-LICENSE'+[char]0xAD+'.txt');[IO.File]::Move((Join-Path $previewPackage 'OPEN-GAME-LICENSE.txt'),$lookalike)
+Reject 'a license notice of another name rejected before ready-tree creation' {New-KmcBaseGameReadyTree -StagingRun $preview -CloneRoot $previewClone -ReadyRoot (Join-Path $preview 'Mods-ready') -PackageModRoot $previewPackage -Before $before -Confirm:$false}
+[IO.File]::Move($lookalike,(Join-Path $previewPackage 'OPEN-GAME-LICENSE.txt'))
 [IO.File]::WriteAllText((Join-Path $previewPackage 'Foreign.dll'),'foreign')
 Reject 'foreign package payload rejected before ready-tree creation' {New-KmcBaseGameReadyTree -StagingRun $preview -CloneRoot $previewClone -ReadyRoot (Join-Path $preview 'Mods-ready') -PackageModRoot $previewPackage -Before $before -Confirm:$false}
 # Sprint 1 UPG-01: retained foreign dependencies staged beside KMC in the ready tree.

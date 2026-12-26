@@ -5588,18 +5588,19 @@ try {
     }
     foreach ($licenseCase in @(
         @{name='without its license notice';text=$null;message='Package allowlist/duplicate mismatch. Actual entries: KingmakerMountedCombat/Info.json, KingmakerMountedCombat/KingmakerMountedCombat.dll'},
+        @{name='with a license notice of another name';leaf=('OPEN-GAME-LICENSE' + [char]0xAD + '.txt');text=[IO.File]::ReadAllText((Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt'));message=('Package allowlist/duplicate mismatch. Actual entries: KingmakerMountedCombat/Info.json, KingmakerMountedCombat/KingmakerMountedCombat.dll, KingmakerMountedCombat/OPEN-GAME-LICENSE' + [char]0xAD + '.txt')},
         @{name='with another license notice';text='another license';message='Packaged license notice differs from the repository.'}
     )) {
         Invoke-HarnessTest ('package validator rejects a package ' + $licenseCase.name) {
             $licenseSource = Join-Path $testRoot ('license ' + $licenseCase.name + '\KingmakerMountedCombat')
             New-Item -ItemType Directory -Path $licenseSource -Force | Out-Null
             foreach ($leaf in 'Info.json','KingmakerMountedCombat.dll') { Copy-Item -LiteralPath (Join-Path $validPackageSource $leaf) -Destination (Join-Path $licenseSource $leaf) }
-            if ($licenseCase.text) { [IO.File]::WriteAllText((Join-Path $licenseSource 'OPEN-GAME-LICENSE.txt'), $licenseCase.text) }
+            if ($licenseCase.text) { [IO.File]::WriteAllText((Join-Path $licenseSource $(if ($licenseCase.leaf) { $licenseCase.leaf } else { 'OPEN-GAME-LICENSE.txt' })), $licenseCase.text) }
             $licensePackage = Join-Path $testRoot ('license ' + $licenseCase.name + '.zip')
             New-KmcModFolderArchive -SourceFolder $licenseSource -DestinationPath $licensePackage
             $rejection = $null
             try { & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $licensePackage | Out-Null } catch { $rejection = $_.Exception.Message }
-            Assert-Test ($rejection -ceq $licenseCase.message) ('wrong license verdict: ' + $rejection)
+            Assert-Test ([string]::Equals($rejection, $licenseCase.message, [StringComparison]::Ordinal)) ('wrong license verdict: ' + $rejection)
         }
     }
     Invoke-HarnessTest 'package validator rejects arbitrary DLL bytes' {
