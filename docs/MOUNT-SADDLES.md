@@ -3,7 +3,8 @@
 Owner's order of 25 December 2026, after playing the alpha: the riders' split legs look too silly to release; once a companion is large enough
 for its owner to ride, it wears a saddle and the rider sits in it. The Riding Dog's older pad is to be improved as well.
 
-State: reviewed, and seen in the game on OLD LAPTOP for the first time on 25 December: the riders sit in it, at rest, walking and running (runs below). Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
+State: reviewed three times by Codex and twice by Claude; on OLD LAPTOP the riders sit in it at rest, riding, fighting, charging, growing and after a reload (runs below). The mod's
+own code is that of `72287062`; what follows it changes checks and records. The coat under the seat lay 0.5 to 3.2 cm below the place the saddle was made for, also at 35 degrees. Nobody has played it yet. Branch `codex/mounted-combat-saddles`, on top of the left-handed riders (#138).
 
 ## What changes
 
@@ -165,6 +166,10 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 | 51873585480 `small-saddles`, `78d4bfe3` | A Halfling on the Riding Dog and on the Horse | **PASS** |
 | 51873604626 `bearboar-bear-fight`, `78d4bfe3` | The Bear fight | **PASS** |
 | 51874949875 `small-saddles`, `72287062` | The Riding Dog and the Horse again | **FAIL (checks)**, game PASS: the dog twisted and barked while it was measured, see below |
+| 51875695562 `bearboar-boar`, `72287062` | The dwarf on the Boar: rest, walk and run uphill at 35 degrees, turn, smaller and larger again | **PASS**; a boot 3.8 cm deep at most |
+| 51876528058 `bearboar-bear-grown`, `72287062` | A Halfling carried through the Bear's growth, and mounted again | **PASS**; 0.5 cm |
+| 51877342032 `bearboar-bear-fight`, `72287062` | The Bear fight | **PASS**; 1.8 cm |
+| 51877993726 `bearboar-boar-charge`, `72287062` | The charge on the Boar | **PASS**; 3.6 cm |
 | 51870341780 `bearboar-cold` with `cav08-bearboar-cold-bear-save-04b`, `157f6848` | A mounted pair saved, then loaded in a fresh game | **PASS**, both steps |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
@@ -189,7 +194,7 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 
 ## Open
 
-- In the game: the changes after the Codex reviews, area change, other mods.
+- In the game: area change, other mods.
 - A saddle for the Mammoth, after a look at its human rider in the game.
 - Whether the owner wants the saddlebags and the bedroll. They come with the Horse's tack and are kept for now.
 - Between a change of size and the next check (half a second) the saddle is the old one, grown or shrunk with the animal.
