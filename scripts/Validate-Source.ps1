@@ -137,6 +137,17 @@ $identityText = ($productionFiles | ForEach-Object { (Get-Content -LiteralPath $
 Assert-Kmc ($identityText -notmatch '(?i)KingmakerBuffPlanner|TabletopAddedRules|KingmakerGunslinger|CallOfTheWild') 'production source has independent namespace and persistence identity'
 Assert-Kmc ($productionText -notmatch '[A-Za-z]:\\') 'production source contains no absolute machine path'
 
+# Every Small seat declares the hash of the record it was measured into. The record is hashed as Git stores it (LF), so a checkout's
+# line endings do not matter, and a record edited without its constant, or the other way round, fails here.
+$seatCatalogText = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\MountedRiderProfileCatalog.cs')
+foreach ($seatRecord in @(@('SeatRecordSha256', 'SPRINT5-SMALL-SEATS.json'), @('BarebackSeatRecordSha256', 'BEAR-BOAR-SEATS.json'))) {
+    $declared = [Regex]::Matches($seatCatalogText, 'const string ' + $seatRecord[0] + ' = "([0-9a-f]{64})";')
+    $recordText = [IO.File]::ReadAllText((Join-Path $repoRoot ('docs\' + $seatRecord[1]))).Replace("`r`n", "`n")
+    $hasher = [Security.Cryptography.SHA256]::Create()
+    try { $recordHash = [BitConverter]::ToString($hasher.ComputeHash((New-Object Text.UTF8Encoding($false)).GetBytes($recordText))).Replace('-', '').ToLowerInvariant() } finally { $hasher.Dispose() }
+    Assert-Kmc ($declared.Count -eq 1 -and $declared[0].Groups[1].Value -ceq $recordHash) "the seat record $($seatRecord[1]) hashes to its declared $($seatRecord[0])"
+}
+
 # Disabling runs a full mounted cleanup over live graphs a native archive
 # worker may be serializing, and disposal unpatches the commit transpiler that
 # worker runs through. Both live-operation refusals must therefore stand ahead

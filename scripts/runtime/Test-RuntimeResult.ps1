@@ -177,7 +177,7 @@ if ($schemaVersion -eq 1) {
     }
     # A Cavalier isolated-create PASS keeps its game evidence, and the isolated root holds exactly the two declared leaves, the
     # Manual's bytes being the ones the game recorded.
-    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and [string]$result.status -ceq 'PASS') {
+    if ([string]$request.scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','bearboar-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent') -and [string]$result.status -ceq 'PASS') {
         $coldEvidence = [IO.Path]::GetFullPath([string]$request.evidenceRoot)
         $coldGameResult = Join-Path $coldEvidence 'runtime-game-result.json'
         if (-not (Test-Path -LiteralPath $coldGameResult -PathType Leaf) -or (Get-KmcSha256 $coldGameResult) -cne [string]$result.gameResultSha256) {
@@ -195,6 +195,8 @@ if ($schemaVersion -eq 1) {
         if ($request.scenario -ceq 'cavalier-party-save') { Assert-KmcCavalierPartySaveEvidence $request $coldGame.cavalierIsolatedCold }
         if ($request.scenario -ceq 'cavalier-plan') { Assert-KmcCavalierPlanEvidence $request $coldGame.cavalierIsolatedCold; Assert-KmcPlanFinalControls $coldGame $request }
         if ($request.scenario -ceq 'cavalier-party-cold') { Assert-KmcCavalierPartyColdEvidence $request $coldGame.cavalierIsolatedCold }
+        # Bear and Boar cold run (scripts/runtime/BearBoarCold.ps1): its own evidence and counters, then, below, its save run again.
+        if ($request.scenario -ceq 'bearboar-cold') { Assert-KmcBearBoarColdEvidence $request $coldGame.cavalierIsolatedCold; Assert-KmcBearBoarColdFinalControls $coldGame }
         if ($request.scenario -cin @('cavalier-challenge-mounted','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-cold','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-banner-charge')) { Assert-KmcMountedChallengeFinalControls $coldGame }
         $chargeReload = $request.scenario -ceq 'cavalier-strike-cold'
     $spentReload = $request.scenario -ceq 'cavalier-challenge-reload'
@@ -229,7 +231,16 @@ if ($schemaVersion -eq 1) {
         }
         }
         }
-        $before = if ($spentReload -or $chargeReload -or $partyReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
+        # Bear and Boar cold run: its producer is verified on disk again (the same candidate, a passed and settled save run, both
+        # leaves unchanged), and the loaded pair is bound to the record of the save step itself.
+        $bearBoarReload = $request.scenario -ceq 'bearboar-cold'
+        if ($bearBoarReload) {
+            $bearBoarSource = Get-KmcBearBoarVerifiedManual (Get-KmcLabRoot) ([string]$request.cavalierCold.producerRunId) ([string]$request.cavalierCold.manual.sha256)
+            if ($bearBoarSource.commit -cne $request.commit -or $bearBoarSource.dllSha256 -cne $request.dllSha256) { throw 'Checkpoint source candidate or preserved result changed.' }
+            $cp = $producerGame.cavalierIsolatedCold.combatFixture.checkpoint
+            Assert-KmcBearBoarCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture
+        }
+        $before = if ($spentReload -or $chargeReload -or $partyReload -or $bearBoarReload) { $cp.PSObject.Properties['benefits'] } else { $producerGame.cavalierIsolatedCreate.PSObject.Properties['benefits'] }; $after = $coldGame.cavalierIsolatedCold.PSObject.Properties['benefits']
         if ($null -eq $before -or $null -eq $after -or (ConvertTo-Json -InputObject @($before.Value) -Depth 6 -Compress) -cne (ConvertTo-Json -InputObject @($after.Value) -Depth 6 -Compress)) {
             throw 'Cavalier isolated-cold PASS does not reload the bond pet benefits and claims the producer observed before its save.'
         }
@@ -238,9 +249,14 @@ if ($schemaVersion -eq 1) {
         $coldLeaves = @($coldRoot.savedGames)
         $spentProducer = $request.scenario -cin @('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save')
         $expectedInput = if ($chargeReload) { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($partyReload) { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($spentReload) { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
+        # Bear and Boar: the cold run's input is its own leaf, and a plan that ended in save holds its one output beside the foundation.
+        if ($bearBoarReload) { $expectedInput = $script:KmcBearBoarLeaf }
+        $bearBoarSave = $request.scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $request.runId)
+        if ($bearBoarSave) { $spentProducer = $true }
         $inputLeaf = @($coldLeaves | Where-Object name -ceq $expectedInput)
         if ($spentProducer) {
             $outputName = if ($request.scenario -ceq 'cavalier-strike-save') {'Manual_2_KMC_CAV_CHARGE.zks'} elseif ($request.scenario -ceq 'cavalier-party-save') {'Manual_2_KMC_CAV_PARTY.zks'} else {'Manual_2_KMC_CAV_SPENT.zks'}
+            if ($bearBoarSave) { $outputName = $script:KmcBearBoarLeaf }
         $outputLeaf = @($coldLeaves | Where-Object name -ceq $outputName)
             $native = $coldGame.cavalierIsolatedCold.combatFixture.checkpoint.manual
             if ($outputLeaf.Count -ne 1 -or $outputLeaf[0].directory -ne $false -or

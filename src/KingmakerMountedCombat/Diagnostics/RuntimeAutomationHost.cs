@@ -671,6 +671,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (request.Scenario == "finalize-f1-creation-ui") hostDeadline = 1100.0;
                 if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
                 if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = request.Scenario == RuntimeRequest.CavalierPlanScenario ? 480.0 : 360.0;
+                // A Bear and Boar cold run waits its declared game seconds (at most 120) on top of the ordinary cold load.
+                if (BearBoarReload && request.BearBoarCold != null) hostDeadline = 360.0 + request.BearBoarCold.WaitSeconds;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A Cavalier publication run past its deadline reports an unexpected native dialog even while loading (nobody is
@@ -688,7 +690,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     if (IsCavalierIsolatedColdScenario(request.Scenario))
                     {
-                        coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
+                        // An ending that already waits for a plan's one save is only continued (RuntimeAutomationHost.BearBoarSave.cs).
+                        if (!runEnding) coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
                         FinishCavalierIsolatedCold();
                         return;
                     }
@@ -2425,9 +2428,12 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (IsCavalierIsolatedColdScenario(request.Scenario) && !coldFinished)
             {
-                coldFailures.Add("Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message);
+                // Once: while the finish waits for an outstanding save, every further failing update comes through here.
+                var aborted = "Cavalier isolated cold aborted: " + exception.GetType().Name + ": " + exception.Message;
+                if (!coldFailures.Contains(aborted)) coldFailures.Add(aborted);
                 FinishCavalierIsolatedCold();
-                if (completed) return;
+                // No result and no quit while a plan's one save is still outstanding: the finish goes on with the next update.
+                if (completed || OnlyFinish) return;
             }
             if (IsCavalierIsolatedCreateScenario(request.Scenario) && !createFinished)
             {

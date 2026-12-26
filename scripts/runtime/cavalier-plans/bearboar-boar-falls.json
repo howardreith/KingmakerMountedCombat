@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-falls",
+  "purpose": "The stock Boar brought down under its Medium dwarf rider in real time: below zero hit points its own Ferocity keeps it conscious and ridden, it is healed under its rider, then a wound past its Constitution kills it with one existing rider fall and a declared landing check of 20.",
+  "cases": [
+    "the ridden companion fights on below zero hit points",
+    "the healed companion carries its rider on",
+    "its death throws the rider once"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 40},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "wounded", "do": "inject", "unit": "riderMount", "damage": 43},
+    {"id": "fighting-on", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "below-zero", "do": "observe", "units": ["rider"], "seat": "boar-ferocity-quick"},
+    {"id": "healed", "do": "inject", "unit": "riderMount", "damage": 0},
+    {"id": "recovered", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "boar-recovered-quick"},
+    {"id": "death", "do": "inject", "unit": "riderMount", "damage": 90, "unseats": true, "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [20]}]},
+    {"id": "dead", "do": "observe", "units": ["rider"], "seat": "boar-dead-quick"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}

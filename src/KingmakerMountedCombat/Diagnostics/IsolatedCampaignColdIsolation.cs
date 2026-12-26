@@ -54,8 +54,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 var lab = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(request.EvidenceRoot)));
                 var runRoot = Path.Combine(lab, "runtime-staging", "persistence-" + request.RunId);
                 var charge = request.Scenario == RuntimeRequest.StrikeSave || request.Scenario == RuntimeRequest.PartySave;
-                var checkpoint = charge || request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
-                authority = charge ? PersistenceSaveAuthorization.ForChargeCheckpoint(runRoot, request.RunId, manual)
+                // Bear and Boar: a plan that ends in save has the same one-load one-write plan under its own leaf.
+                var checkpoint = charge || request.BearBoarSave || request.Scenario == RuntimeRequest.CavalierChallengeSpentScenario;
+                authority = request.BearBoarSave ? PersistenceSaveAuthorization.ForBearBoarCheckpoint(runRoot, request.RunId, manual)
+                    : charge ? PersistenceSaveAuthorization.ForChargeCheckpoint(runRoot, request.RunId, manual)
                     : checkpoint ? PersistenceSaveAuthorization.ForCavalierSpentProducer(runRoot, request.RunId, manual)
                     : PersistenceSaveAuthorization.ForIsolatedCampaignCold(runRoot, request.RunId, manual.FileName, manual.InternalName, manual.Area,
                         manual.Sha256, manual.GameId, manual.GameName);

@@ -565,7 +565,7 @@ namespace KingmakerMountedCombat.Domain
                 case CleanupTrigger.ViewReplaced:
                     return "Dismounted cleanly because the rider body or world view was replaced.";
                 case CleanupTrigger.ViewDetached:
-                    return "Dismounted cleanly because the rider or Mammoth world view detached.";
+                    return "Dismounted cleanly because the rider or mount world view detached.";
                 case CleanupTrigger.Death:
                     return "Dismounted cleanly because a mounted pair member died.";
                 case CleanupTrigger.Incapacitated:
@@ -573,7 +573,7 @@ namespace KingmakerMountedCombat.Domain
                 case CleanupTrigger.MountFellProne:
                     return "Dismounted because the mount fell prone.";
                 case CleanupTrigger.CompanionInvalidated:
-                    return "Dismounted cleanly because the rider/Mammoth relationship became invalid.";
+                    return "Dismounted: this rider and mount can no longer ride together. The mount must be the rider's own active companion and stay at least one size category larger than the rider.";
                 case CleanupTrigger.GameModeBoundary:
                     return "Dismounted cleanly because the game left an active world or non-world menu mode.";
                 case CleanupTrigger.EventSuspension:

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-ranged",
+  "purpose": "An armoured dwarf on the stock Boar shoots a longbow and casts a spell from the saddle in real time: the upper body aims and casts while the seat and the legs stay where they are.",
+  "cases": [
+    "the rider shoots from the saddle",
+    "the rider casts from the saddle"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-far", "actor": "rider", "lane": 8},
+    {"id": "bow", "do": "equip", "actor": "rider", "item": "201f6150321e09048bd59e9b7f558cb0"},
+    {"id": "shot", "do": "attack", "actor": "rider", "target": "t-far"},
+    {"id": "shot-seat", "do": "observe", "units": ["rider"], "seat": "boar-shot-quick"},
+    {"id": "spell", "do": "inject", "unit": "rider", "fact": "fbdd8c455ac4cde4a9a3e18c84af9485"},
+    {"id": "cast", "do": "cast", "actor": "rider", "ability": "fbdd8c455ac4cde4a9a3e18c84af9485", "target": "t-far"},
+    {"id": "cast-seat", "do": "observe", "units": ["rider"], "seat": "boar-cast-quick"},
+    {"id": "clear", "do": "remove", "unit": "t-far"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}

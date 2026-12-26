@@ -275,7 +275,11 @@
     <Compile Include="Diagnostics\CrowdedEncounterObserver.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackMesh.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarSave.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarCold.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />
     <Compile Include="Diagnostics\ExpectedAttackDispatchLedger.cs" />

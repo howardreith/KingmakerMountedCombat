@@ -66,7 +66,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PlanLive()
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
-            fixtureAdmission.AssertLive();
+            // While the plan's one save is being written the admission is neither of its two plans (RuntimeAutomationHost.BearBoarSave.cs).
+            if (!PlanWriting()) fixtureAdmission.AssertLive();
             if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }
 
@@ -111,6 +112,10 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             fixtureStepStarted = elapsedSeconds;
             if (elapsedSeconds - started > limit) throw new InvalidOperationException("Plan step " + planTrace?.Step + " waited " + limit + " s for " + what);
+            // The save's worker reads the living world: it is only watched.
+            if (planSaving) return;
+            // Armed only once a plan has been given a bareback companion; the offline plan worlds never reach it.
+            if (planSeatArmed) PlanSeatTick();
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
@@ -142,6 +147,11 @@ namespace KingmakerMountedCombat.Diagnostics
             var rows = document == null ? null : JObject.Parse(selected.Manifest)["plans"].Where(row => (string)row["name"] == selected.Name).ToArray();
             if (rows == null || rows.Length != 1 || (string)rows[0]["sha256"] != selected.Sha256 || (string)document["name"] != selected.Name || rows[0]["runs"].Count(id => (string)id == run) != 1)
                 throw new InvalidOperationException("The reviewed manifest does not list this exact plan for run " + run);
+            // Bear and Boar: a declared writer and one save step, the plan's last, belong together; each alone is refused.
+            var writes = RuntimeRequest.BearBoarWriter(run);
+            if (document["steps"].Count(step => (string)step["do"] == "save") != (writes ? 1 : 0) || writes && ((string)document["steps"].Last["do"] != "save" ||
+                run.IndexOf("-plan-" + selected.Name + "-0", StringComparison.Ordinal) < 0))
+                throw new InvalidOperationException("The plan's save step and the run do not belong together");
             return document;
         }
 

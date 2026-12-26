@@ -13,8 +13,8 @@ function Extract([string]$Text,[string]$Signature){$start=$Text.IndexOf($Signatu
 function ExtractExpression([string]$Text,[string]$Signature){$start=$Text.IndexOf($Signature,[StringComparison]::Ordinal);if($start-lt0){throw ('Actual source member absent: '+$Signature)};$end=$Text.IndexOf(';',$start);if($end-lt0){throw 'Unterminated actual expression member.'};return $Text.Substring($start,$end-$start+1)}
 $runtimePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/KingmakerMountedPairRuntime.cs';$runtime=[IO.File]::ReadAllText($runtimePath)
 $leasePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Domain/ScopedTransformAttachmentLease.cs'
-# The actual coordinator and what it is made of.
-$domain=@('MountedRelationshipCoordinator','IMountedPairRuntime','MountedPair','MountedPairCandidate','CleanupTrigger','TransitionResult','RelationshipState','MountedRelationshipAdmission','MountedRealTimeTravel','MountedAreaControlRule')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_+'.cs')}
+# The actual coordinator and what it is made of, and the actual scale rule of the position anchor.
+$domain=@('MountedRelationshipCoordinator','IMountedPairRuntime','MountedPair','MountedPairCandidate','CleanupTrigger','TransitionResult','RelationshipState','MountedRelationshipAdmission','MountedRealTimeTravel','MountedAreaControlRule','PoseVector3','AnimatedSaddlePosition')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_+'.cs')}
 $members=[ordered]@{
  'CONSTRUCTOR'=(Extract $runtime 'public KingmakerMountedPairRuntime(IModLogger logger, DiagnosticSettings settings)')
  'HAS_RESIDUE'=(ExtractExpression $runtime 'public bool HasPresentationAttachmentResidue =>')

@@ -132,6 +132,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var service = CavalierClass;
             var game = Game.Instance;
             var source = request.CavalierCold;
+            // An ending that waits for the plan's one save: only the finish is called any more.
+            if (OnlyFinish) { FinishCavalierIsolatedCold(); return; }
             try
             {
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
@@ -210,6 +212,13 @@ namespace KingmakerMountedCombat.Diagnostics
                             coldStage = 6;
                             return;
                         }
+                        // Bear and Boar: the loaded pair is observed, waited on and dismounted (RuntimeAutomationHost.BearBoarCold.cs).
+                        if (BearBoarReload && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
+                        {
+                            partyCold = BearBoarColdRun(game);
+                            coldStage = 6;
+                            return;
+                        }
                         if (RuntimeRequest.IsCavalierCombatScenario(request.Scenario) && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
                         {
                             StartChallengeFixture(game, service.Graph);
@@ -284,7 +293,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void FinishCavalierIsolatedCold()
         {
-            if (coldFinished) return;
+            // A plan's one save that is still outstanding is waited for before anything else (RuntimeAutomationHost.BearBoarSave.cs).
+            if (coldFinished || SavesDraining(coldFailures, coldEvidence)) return;
+            planSaving = false;
             // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
             try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
             catch (Exception error) { coldFailures.Add("Party cleanup: " + error.Message); }

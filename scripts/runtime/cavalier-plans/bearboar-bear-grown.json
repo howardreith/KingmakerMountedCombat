@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-grown",
+  "purpose": "A Halfling on the stock Bear: mounted at its own size and carried through its growth to Large, then dismounted and mounted again on the already Large Bear. Both seats must hold and be the same.",
+  "cases": [
+    "the seat after growing under the rider",
+    "the seat after mounting the already grown companion",
+    "the pair rides on"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "halfling:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "settled", "do": "wait", "for": "seconds", "count": 6},
+    {"id": "grew", "do": "observe", "units": ["rider"], "seat": "bear-grew-under"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "held", "do": "wait", "for": "seconds", "count": 6},
+    {"id": "already", "do": "observe", "units": ["rider"], "seat": "bear-already-grown"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "rode", "do": "observe", "units": ["rider"], "seat": "bear-already-rode-quick"},
+    {"id": "off-two", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f6f1cdcc404f10c4493dc1e51208fd6f"}
+  ]
+}

@@ -11,7 +11,7 @@ using TurnBased.Controllers;
 
 namespace Kingmaker.EntitySystem.Entities
 {
-    internal sealed class UnitEntityData { internal string UniqueId; internal SavedNativeActor Native; }
+    internal sealed class UnitEntityData { internal string UniqueId; internal string CharacterName => "actor " + UniqueId; internal SavedNativeActor Native; }
 }
 namespace Kingmaker.GameModes { internal enum GameModeType { Default, Cutscene } }
 namespace TurnBased.Controllers
@@ -160,7 +160,16 @@ namespace KingmakerMountedCombat.Integration
         internal int RangedTravelFrame = -1;
     }
     internal sealed class FailureFence { internal bool Blocks(Player world) => false; }
-    internal sealed class Logger { internal void Exception(string message, Exception error) { } }
+    internal sealed class Logger { internal void Exception(string message, Exception error) { } internal void Info(string message) { } }
+    // Which mounts are too small for their riders now, and which changed for another reason. Both leave no current profile.
+    internal sealed class SupportedProfile { internal string Id; }
+    internal static class SupportedMountedProfiles
+    {
+        internal static readonly HashSet<string> TooSmall = new HashSet<string>(), OtherwiseChanged = new HashSet<string>();
+        internal static SupportedProfile Resolve(UnitEntityData rider, UnitEntityData mount) =>
+            TooSmall.Contains(mount.UniqueId) || OtherwiseChanged.Contains(mount.UniqueId) ? null : new SupportedProfile { Id = "medium-humanoid-horse-v1" };
+        internal static string OrdinarySizeExpiry(UnitEntityData rider, UnitEntityData mount, string profile) => TooSmall.Contains(mount.UniqueId) ? "too small now" : null;
+    }
     internal static class RetainedNativeReentryPolicy { internal static string[] SpentPendingRiders(MountedArchiveData data) => new string[0]; }
     internal sealed class RetainedPendingReentry { internal Player World; internal object Controller; internal SavedCombatData Combat; internal long LoadSequence; internal RetainedPendingRider[] Riders; }
     internal sealed class RetainedPendingRider { internal UnitEntityData Rider, Mount; internal MountedPairServices Pair; internal Guid OwnerId; internal long Generation; }
@@ -213,6 +222,10 @@ namespace KingmakerMountedCombat.Integration
         /*ACTUAL_IDENTITY*/
         /*ACTUAL_PREPARE*/
         /*ACTUAL_PRESENTATION*/
+        /*ACTUAL_RETIRE*/
+        private string archiveSizeExpired; private object archivePresentationReadiness = null;
+        internal readonly List<UnitEntityData> Unseated = new List<UnitEntityData>();
+        private void PlaceUnseatedRider(UnitEntityData rider, UnitEntityData mount) { Unseated.Add(rider); }
         /*ACTUAL_BLOCK*/
         /*ACTUAL_UPDATE*/
         internal MountedArchiveData Capture() => CaptureArchive();
@@ -392,6 +405,29 @@ internal static class Program
             "turn-based saves and loads ignore real-time history");
     }
 
+    // A pair whose animal is too small when an exploration save is loaded: that rider alone stays on foot. A fight's save and any other
+    // change keep the strict all-pair restoration.
+    private static void SizeExpiredPairs()
+    {
+        var s = Setup(); var lost = s.RestorableArchive.Pairs[2]; SupportedMountedProfiles.TooSmall.Add(lost.Mount.Id);
+        for (var i = 0; i < 10; i++) s.Update();
+        Check(Relationship.Imports == 5 && Relationship.Restores == 5 && s.PresentationRestoreCount == 5 && s.mountedWorld.Pairs.All(p => p.Relationship.PairOwner.Rider.UniqueId != lost.Rider.Id),
+            "a pair of an exploration save that lost its size leaves the set and the other five restore once");
+        Check(s.Unseated.Count == 1 && s.Unseated[0].UniqueId == lost.Rider.Id && DebtPreserved() && s.controls.Restores == 1 && s.controls.Slots.Length == 12 && s.restoreLoad.World.Closes == 1,
+            "exactly its rider is put on foot, once, with its saved debt and control rows");
+        Check(s.Reports.Count(r => r.StartsWith("On foot after loading: ", StringComparison.Ordinal) && r.Contains(lost.Rider.Id) && r.Contains("too small now")) == 1, "the player is told once who is on foot and why");
+        s = Setup(); foreach (var pair in s.RestorableArchive.Pairs) SupportedMountedProfiles.TooSmall.Add(pair.Mount.Id);
+        for (var i = 0; i < 10; i++) s.Update();
+        Check(Relationship.Imports == 0 && s.Unseated.Count == 6 && s.combatRestoreFailure == null && s.restoreLoad.World.Closes == 1 && DebtPreserved(), "a save whose every pair lost its size still completes its load");
+        SupportedMountedProfiles.TooSmall.Clear();
+        s = Setup(); SupportedMountedProfiles.OtherwiseChanged.Add(s.RestorableArchive.Pairs[2].Mount.Id); s.Update();
+        Check(Relationship.Imports == 6 && s.Unseated.Count == 0, "a pair changed for another reason stays in the strict restoration");
+        SupportedMountedProfiles.OtherwiseChanged.Clear();
+        s = Setup(); s.Update(); Game.Instance.Player.IsInCombat = true; var fight = s.Capture(); Check(fight.Combat != null, "a fight's save carries its combat");
+        SupportedMountedProfiles.TooSmall.Add(fight.Pairs[2].Mount.Id); s = Setup(fight); s.Update();
+        Check(Relationship.Imports == 6 && s.Unseated.Count == 0, "a fight's save keeps its strict all-pair restoration");
+        SupportedMountedProfiles.TooSmall.Clear();
+    }
     public static void Main(string[] args)
     {
         var managed = Path.GetFullPath(Path.GetDirectoryName(args[0]));
@@ -441,6 +477,7 @@ internal static class Program
             "attachment failure after six imports is latched without reimport or later grants");
         s.mountedWorld.Dispose();
         Check(s.mountedWorld.Pairs.All(p => p.Relationship.Disposals == 1) && s.mountedWorld.Disposed, "partial presentation teardown includes all six constructed owners");
+        SizeExpiredPairs();
         RangedTravelRoundTrip();
         Console.WriteLine("SIX-PAIR ARCHIVE ADAPTER PASS=" + count + " FAIL=0; actual source methods with native/service boundaries substituted");
     }

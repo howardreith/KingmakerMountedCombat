@@ -579,7 +579,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // returned then is recorded and fails.
         private bool PlayMayGoOn()
         {
-            if (CavalierDialogShown()) return false;
+            // An ending that waits for the plan's one save, or that save under way, holds everything (RuntimeAutomationHost.BearBoarSave.cs).
+            if (CavalierDialogShown() || OnlyFinish || planSaving) return false;
             if (fixtureAdmission?.Plan != true) return true;
             try { PlanLive(); return true; }
             catch (Exception error) { plan["custodyLost"] = error.Message; return false; }

@@ -61,6 +61,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 
 - **Mounts:** the rider's own animal companion: the KMC Horse or Riding Dog (from a Ranger's companion choice or a
   Paladin's Divine Bond) and a supported stock Mammoth.
+  **In review, not released; seen in the game only through the test fixture, not played** ([#130](https://github.com/howardreith/KingmakerMountedCombat/pull/130),
+  [notes](BEAR-BOAR-MOUNTS.md)): the stock Bear and Boar, for a rider at least one size category smaller than the animal is now.
 - **Riders:** Medium riders on the Horse or Mammoth; Halfling and Gnome riders on the Horse or Riding Dog
   ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)).
 - **Pairs:**

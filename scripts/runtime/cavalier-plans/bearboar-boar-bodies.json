@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-bodies",
+  "purpose": "Medium bodies on the same grown stock Boar: male and female dwarves, the dwarf's other build presets, a left-handed dwarf and a taller human of each sex as a control. One profile, one healthy seat and two straddling legs for each, rendered from both sides.",
+  "cases": [
+    "dwarf male preset 0",
+    "dwarf female preset 0",
+    "dwarf male preset 1",
+    "dwarf male preset 2",
+    "dwarf male preset 0 left-handed",
+    "human male preset 0",
+    "human female preset 0"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on-dwarf-male-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-male-0", "do": "observe", "units": ["rider"], "seat": "boar-dwarf-male-0-quick"},
+    {"id": "off-dwarf-male-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-female-0", "do": "inject", "unit": "rider", "body": "dwarf:Female"},
+    {"id": "on-dwarf-female-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-female-0", "do": "observe", "units": ["rider"], "seat": "boar-dwarf-female-0-quick"},
+    {"id": "off-dwarf-female-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-male-1", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "on-dwarf-male-1", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-male-1", "do": "observe", "units": ["rider"], "seat": "boar-dwarf-male-1-quick"},
+    {"id": "off-dwarf-male-1", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-male-2", "do": "inject", "unit": "rider", "body": "dwarf:Male:2"},
+    {"id": "on-dwarf-male-2", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-male-2", "do": "observe", "units": ["rider"], "seat": "boar-dwarf-male-2-quick"},
+    {"id": "off-dwarf-male-2", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-male-0-left", "do": "inject", "unit": "rider", "body": "dwarf:Male:left"},
+    {"id": "on-dwarf-male-0-left", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-male-0-left", "do": "observe", "units": ["rider"], "seat": "boar-dwarf-male-0-left-quick"},
+    {"id": "off-dwarf-male-0-left", "do": "dismount", "actor": "rider"},
+    {"id": "body-human-male-0", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "on-human-male-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-human-male-0", "do": "observe", "units": ["rider"], "seat": "boar-human-male-0-quick"},
+    {"id": "off-human-male-0", "do": "dismount", "actor": "rider"},
+    {"id": "body-human-female-0", "do": "inject", "unit": "rider", "body": "human:Female"},
+    {"id": "on-human-female-0", "do": "mount", "actor": "rider"},
+    {"id": "seat-human-female-0", "do": "observe", "units": ["rider"], "seat": "boar-human-female-0-quick"},
+    {"id": "off-human-female-0", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}

@@ -614,10 +614,23 @@ namespace KingmakerMountedCombat.Integration
             positionAnchorObject.hideFlags = HideFlags.HideAndDontSave;
             positionAnchor = positionAnchorObject.transform;
             positionAnchor.SetParent(mountView.transform, false);
-            positionAnchor.localPosition = mountView.transform.InverseTransformPoint(desiredWorldPosition) +
-                ToUnity(supportedProfile.MountRootPositionOffset);
+            // A bareback seat (Bear, Boar) takes nothing from the animated bone here: its anchor starts at the declared
+            // seat on the mount root's own frame, and ConfigureBarebackSeat lowers it by the rider's own standing height.
+            positionAnchor.localPosition = supportedProfile.Bareback != null
+                ? ToUnity(supportedProfile.Bareback.MechanicsSeat)
+                : mountView.transform.InverseTransformPoint(desiredWorldPosition) + ToUnity(supportedProfile.MountRootPositionOffset);
             positionAnchor.localRotation = Quaternion.identity;
-            positionAnchor.localScale = Vector3.one;
+            // Where the anchor undoes the mount's scale, it stands at the world's own scale from the first frame. Under an anchor that
+            // carried an already enlarged mount's scale, the rider's own local scale became its inverse, and a Small rider's rig check
+            // read that as another body and ended the pair.
+            var enlarged = mountView.transform.lossyScale;
+            positionAnchor.localScale = supportedProfile.Bareback != null || supportedProfile.SmallRiderBody != null
+                ? ToUnity(MountScaleCompensation.AnchorScale(new PoseVector3(1f, 1f, 1f), new PoseVector3(enlarged.x, enlarged.y, enlarged.z)))
+                : Vector3.one;
+            // Lowered by the rider's own standing height before the rider is moved onto it, so its root and entity
+            // position are written once. ConfigureBarebackSeat places the same point again from the same lengths.
+            if (supportedProfile.Bareback != null)
+                MountedRiderPoseAdapter.TryPlaceBarebackAnchor(riderView, supportedProfile.RiderPoseProfile, supportedProfile.Bareback, mountView.transform, positionAnchor);
 
             ObserveAttachmentBoundary("acquire-before");
             try { riderAttachmentLease.Acquire(riderView.transform, positionAnchor); }
@@ -632,7 +645,11 @@ namespace KingmakerMountedCombat.Integration
             poseComponentOwned = true;
             poseBaselineRestoreVerified = false;
             poseAdapter.Configure(riderView, supportedProfile.RiderPoseProfile);
-            if (supportedProfile.UsesAnimatedSaddle)
+            if (supportedProfile.Bareback != null)
+            {
+                poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
+            }
+            else if (supportedProfile.UsesAnimatedSaddle)
             {
                 // MMR-01 (review R1-F12): the attachment and settled seat samples are logged on every successful attachment.
                 var calibrationRider = rider?.UniqueId;
@@ -647,13 +664,15 @@ namespace KingmakerMountedCombat.Integration
                 if (supportedProfile.SmallRiderBody != null)
                 {
                     poseAdapter.CompensateMountScale(positionAnchor);
-                    smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
                 }
             }
+            // Every seat poses the legs, so every rider on every mount needs the native merge repair: the female doll of any race
+            // leaves its right leg on the first merged bone, hanging inside the animal. It finds nothing to do on a whole rig.
+            smallRiderRig = new SmallRiderRigCompletion(riderView.CharacterAvatar, logger);
             presentationConfigured = true;
             logger.Info("Rider presentation attached through an owned " + supportedProfile.DisplayName +
                 "-root mechanics lease and exact " + supportedProfile.RiderPoseProfile.Id + " procedural pose profile; animatedSeat=" +
-                supportedProfile.UsesAnimatedSaddle + ".");
+                supportedProfile.UsesAnimatedSaddle + "; barebackSeat=" + (supportedProfile.Bareback != null) + ".");
         }
 
         internal bool ReassertMountAiLeaseAfterNativeTurnBasedExit()
