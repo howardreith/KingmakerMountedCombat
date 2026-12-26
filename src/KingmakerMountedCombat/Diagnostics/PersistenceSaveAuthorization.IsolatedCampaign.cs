@@ -31,8 +31,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // Bear and Boar: the checkpoint of a plan that ends in save, the same plan again under its own name and leaf
         // (ForBearBoarCheckpoint, RuntimeAutomationHost.BearBoarSave.cs).
         internal bool BearBoarCheckpoint { get; private set; }
-        internal string CheckpointName => BearBoarCheckpoint ? CavalierColdSource.BearBoarName : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : CavalierColdSource.SpentName;
-        internal string CheckpointLeaf => BearBoarCheckpoint ? CavalierColdSource.BearBoarLeaf : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : CavalierColdSource.SpentLeaf;
+        private string planSaveRun;
+        internal string CheckpointName => BearBoarCheckpoint ? CavalierColdSource.PlanSaveName(planSaveRun) : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : CavalierColdSource.SpentName;
+        internal string CheckpointLeaf => BearBoarCheckpoint ? CavalierColdSource.PlanSaveLeaf(planSaveRun) : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : CavalierColdSource.SpentLeaf;
 
         // The foundation is the one the run's admission pins (RuntimeRequest.AttackFoundation): the minimal Horse campaign for a cav08
         // attempt, the Cavalier foundation for a cav07 attempt.
@@ -46,6 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256,
                 input.GameId, input.GameName, true);
             scope.BearBoarCheckpoint = true;
+            scope.planSaveRun = runId;
             return scope;
         }
 

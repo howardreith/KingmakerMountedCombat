@@ -73,6 +73,7 @@ namespace KingmakerMountedCombat.Diagnostics
             bearBoarCold["riderFound"] = rider != null;
             bearBoarCold["mountFound"] = mount != null;
             if (rider == null || mount == null) throw new InvalidOperationException("The saved rider or its mount is not in the loaded world");
+            BearBoarRoute(rider, mount);
             // The seat observation names its rows and renders by the plan's unit names; nothing else of a plan run exists here.
             planUnits["rider"] = rider; planNames[rider] = "rider";
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
@@ -83,6 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
             bearBoarCold["settleSeconds"] = Math.Round(elapsedSeconds - started, 2);
             bearBoarCold["restoration"] = BearBoarRestoration();
 
+            yield return BearBoarSettle();
             var first = new JObject();
             bearBoarCold["first"] = first;
             yield return BearBoarLook(game, rider, mount, "cold-first-rig", first);
@@ -94,6 +96,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var since = game.TimeController.GameTime.TotalSeconds;
             yield return PlanWait(() => game.TimeController.GameTime.TotalSeconds - since >= selection.WaitSeconds, selection.WaitSeconds + 40, "the game time after the load");
             bearBoarCold["waitedGameSeconds"] = Math.Round(game.TimeController.GameTime.TotalSeconds - since, 3);
+            yield return BearBoarSettle();
             var later = new JObject();
             bearBoarCold["later"] = later;
             yield return BearBoarLook(game, rider, mount, "cold-later-rig", later);
@@ -110,9 +113,33 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the settled pair on foot");
             yield return PlanFrames(10);
             bearBoarCold["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
+            // A pair that was carried here still mounted gets on again by the ordinary Mount control, is looked at, and gets off: the seat a
+            // load restores and the seat a new mounting makes have to be one.
+            if (ordered)
+            {
+                var again = new JObject { ["mount"] = new JObject(), ["dismount"] = new JObject() };
+                bearBoarCold["again"] = again;
+                yield return PlanMount(rider, (JObject)again["mount"]);
+                var since2 = elapsedSeconds;
+                yield return PlanWait(() => elapsedSeconds - since2 >= 3, 10, "the new seat");
+                yield return BearBoarSettle();
+                yield return BearBoarLook(game, rider, mount, "cold-again-rig", again);
+                yield return PlanDismount(rider, (JObject)again["dismount"]);
+                yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the pair on foot again");
+                yield return PlanFrames(10);
+                again["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
+            }
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
             bearBoarCold["finished"] = true;
+        }
+
+        // The Horse's fixed seat settles on the standing pose over the first seconds after a mounting, a load and an arrival; the plans wait eight there.
+        private IEnumerator BearBoarSettle()
+        {
+            if (!RuntimeRequest.DwarfHorseSave(request.RunId)) yield break;
+            var since = elapsedSeconds;
+            yield return PlanWait(() => elapsedSeconds - since >= 8, 20, "the settled Horse seat");
         }
 
         // One area change by the game's own call, asking for no autosave (the run may write nothing). With expire, the mount's timed

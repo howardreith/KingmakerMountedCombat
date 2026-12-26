@@ -4,11 +4,11 @@
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
-        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
+        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)(-[a-z]+)?|dwarf-(horse(-save)?|mammoth))-0[1-4]$'
 }
 function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
     # A Bear and Boar cold run of a base-game save run keeps that run's minimal profile.
-    if ($Id -clike 'cav08-bearboar-cold-*' -and (Get-KmcBearBoarProducer $Id)) {
+    if (($Id -clike 'cav08-bearboar-cold-*' -or $Id -clike 'cav08-dwarfhorse-cold-*') -and (Get-KmcBearBoarProducer $Id)) {
         if ($Scenario -cne 'bearboar-cold' -or !$BaseOnly -or $Retained) { throw 'Ordinary controls require their minimal Horse profile alone.' }
         return $true
     }
@@ -26,12 +26,16 @@ function Test-KmcAttackFoundation([string]$Id, [string]$Producer, [string]$Sha) 
 # Bear and Boar save and reload (scripts/runtime/BearBoarCold.ps1): a plan named bearboar-<animal>-save... ends in the one step save and
 # writes one guarded Manual; each cold run loads the Manual of exactly its one plan run (the same number; a letter b to d names a
 # further load of the same Manual). The product keeps the same two patterns (RuntimeProtocol.cs: BearBoarWriter, BearBoarProducer).
-$script:KmcBearBoarLeaf = 'Manual_2_KMC_BEARBOAR.zks'
-$script:KmcBearBoarName = 'KMC_BEARBOAR'
-$script:KmcBearBoarSavePlanPattern = '^bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*$'
-function Test-KmcBearBoarWriter([string]$RunId) { return $RunId -cmatch '^cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4]$' }
+# A dwarf on the Horse takes the same route under its own names (0.2.30 follow-up): plan dwarf-horse-save, runs cav08-dwarfhorse-cold-*, its own
+# Manual. A run's name alone says which Manual is its own.
+$script:KmcBearBoarSavePlanPattern = '^(bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|dwarf-horse-save)$'
+function Test-KmcDwarfHorseSave([string]$RunId) { return $RunId -cmatch '^cav08-(plan-dwarf-horse-save-0[1-4]|dwarfhorse-cold-0[1-4][b-d]?)$' }
+function Get-KmcPlanSaveName([string]$RunId) { if (Test-KmcDwarfHorseSave $RunId) { return 'KMC_DWARFHORSE' }; return 'KMC_BEARBOAR' }
+function Get-KmcPlanSaveLeaf([string]$RunId) { return 'Manual_2_' + (Get-KmcPlanSaveName $RunId) + '.zks' }
+function Test-KmcBearBoarWriter([string]$RunId) { return $RunId -cmatch '^(cav0[78]-plan-bearboar-(bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*|cav08-plan-dwarf-horse-save)-0[1-4]$' }
 function Get-KmcBearBoarProducer([string]$RunId) {
     if ($RunId -cmatch '^(cav0[78])-bearboar-cold-((bear|boar|dog|wolf|ekunwolf|elk|smilodon|leopard|monitorlizard)-save[a-z]*-0[1-4])[b-d]?$') { return $Matches[1] + '-plan-bearboar-' + $Matches[2] }
+    if ($RunId -cmatch '^cav08-dwarfhorse-cold-(0[1-4])[b-d]?$') { return 'cav08-plan-dwarf-horse-save-' + $Matches[1] }
     return $null
 }
 

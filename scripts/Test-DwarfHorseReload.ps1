@@ -1,0 +1,132 @@
+# A dwarf on the Horse saved in one process and loaded in another (runtime/BearBoarCold.ps1, plan dwarf-horse-save): the names that keep this route
+# apart from the stock companions', the custody of its one Manual on disk, and the reader of the loading run, on made-up evidence. Offline; needs no game.
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+$script:passed = 0
+function Good([string]$What, [scriptblock]$Body) { try { $null = & $Body } catch { throw "FAIL ${What}: $($_.Exception.Message)" }; $script:passed++; Write-Output "PASS $What" }
+function Refused([string]$What, [string]$Reason, [scriptblock]$Body) {
+    $said = $null; try { $null = & $Body } catch { $said = $_.Exception.Message }
+    if ($null -eq $said -or $said -cnotlike "*$Reason*") { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    $script:passed++; Write-Output "PASS refused: $What"
+}
+function Copy-Json($Value) { return (ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Value -Depth 40 -Compress)) }
+
+# ---- names
+Good 'the route and its own Manual' {
+    foreach ($n in 1..4) { foreach ($letter in '','b','c','d') {
+        if ((Get-KmcBearBoarProducer "cav08-dwarfhorse-cold-0$n$letter") -cne "cav08-plan-dwarf-horse-save-0$n") { throw "load $n$letter" }
+        if ((Get-KmcPlanSaveLeaf "cav08-dwarfhorse-cold-0$n$letter") -cne 'Manual_2_KMC_DWARFHORSE.zks') { throw "leaf $n$letter" } }
+        if (-not (Test-KmcBearBoarWriter "cav08-plan-dwarf-horse-save-0$n") -or (Get-KmcPlanSaveName "cav08-plan-dwarf-horse-save-0$n") -cne 'KMC_DWARFHORSE') { throw "writer $n" } }
+    if ((Get-KmcPlanSaveLeaf 'cav08-plan-bearboar-dog-save-04') -cne 'Manual_2_KMC_BEARBOAR.zks' -or (Get-KmcPlanSaveLeaf 'cav08-bearboar-cold-bear-save-04b') -cne 'Manual_2_KMC_BEARBOAR.zks') { throw 'the stock companions lost their Manual' }
+    if (-not (Test-KmcOrdinaryProfile 'cav08-dwarfhorse-cold-04b' 'bearboar-cold' $true $false)) { throw 'profile' }
+}
+Good 'no other name takes it' {
+    foreach ($id in 'cav07-plan-dwarf-horse-save-01','cav08-plan-dwarf-horse-save-05','cav08-plan-dwarf-horse-savetimed-01','cav08-plan-dwarf-mammoth-save-01','cav08-plan-bearboar-horse-save-01','cav08-plan-dwarf-horse-01','CAV08-plan-dwarf-horse-save-01') { if (Test-KmcBearBoarWriter $id) { throw "writer $id" } }
+    foreach ($id in 'cav07-dwarfhorse-cold-01','cav08-dwarfhorse-cold-05','cav08-dwarfhorse-cold-04e','cav08-dwarfhorse-cold-04bb','cav08-bearboar-cold-horse-save-01','cav08-dwarfmammoth-cold-01') { if (Get-KmcBearBoarProducer $id) { throw "load $id" } }
+}
+Refused 'the machine''s own mods' 'minimal Horse profile' { Test-KmcOrdinaryProfile 'cav08-dwarfhorse-cold-04' 'bearboar-cold' $false $false }
+Good 'the game side keeps the same names' {
+    $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/RuntimeProtocol.cs'))
+    foreach ($same in '^cav08-(plan-dwarf-horse-save-0[1-4]|dwarfhorse-cold-0[1-4][b-d]?)$','DwarfHorseName = "KMC_DWARFHORSE"','DwarfHorseLeaf = "Manual_2_KMC_DWARFHORSE.zks"') { if (-not $protocol.Contains($same)) { throw $same } }
+}
+
+# ---- one made-up pair
+$rider = '11111111-1111-4111-8111-111111111111'; $horse = '22222222-2222-4222-8222-222222222222'; $pair = '33333333-3333-4333-8333-333333333333'; $pair2 = '44444444-4444-4444-8444-444444444444'
+$unit = '4016c7db400ab721ff125aef9e65e202'; $profileId = 'medium-humanoid-horse-v1'; $sha = 'a' * 64
+function V($x, $y, $z) { return @{ x = [double]$x; y = [double]$y; z = [double]$z } }
+function New-Unit([string]$Id, [string]$Name, [string]$Blueprint, [string]$Size) { return @{ id = $Id; name = $Name; actions = @(0.0, 0.0, 0.0); blueprint = $Blueprint; size = $Size; originalSize = $Size; level = 1; hp = 12; conscious = $true; dead = $false; inGame = $true } }
+function New-State([string]$Pair) {
+    $on = -not [string]::IsNullOrEmpty($Pair)
+    return @{ paused = $false; inCombat = $false; mode = 'Default'; gameSeconds = 100.0; rider = (New-Unit $rider 'A dwarf' ('b' * 32) 'Medium'); mount = (New-Unit $horse 'A horse' $unit 'Large'); petOfRider = $horse; masterOfMount = $rider
+        activePair = $on; pairState = $(if ($on) { 'Mounted' }); mounted = $on; pairId = $(if ($on) { $Pair }); pairRider = $(if ($on) { $rider }); pairMount = $(if ($on) { $horse }); profile = $profileId; refusal = $null }
+}
+function New-Seat([bool]$Mounted) {
+    $row = @{ unit = 'rider'; riderSize = 'Medium'; riderOriginalSize = 'Medium'; mounted = $Mounted; rig = @{ race = 'DwarfRace'; thigh = 0.25; shin = 0.25; worldScale = (V 1 1 1) }
+        companion = @{ id = $horse; blueprint = $unit; species = 'Horse'; size = 'Large'; originalSize = 'Large'; pairProfile = $profileId } }
+    if (-not $Mounted) { return $row }
+    $row.poseHealthy = $true; $row.poseFailure = $null; $row.poseProfile = $profileId; $row.footClamps = 2; $row.presentation = 'x;seatCalibration=settled;y'; $row.riderEntityDistance = 0.47
+    $none = @{ deepest = 0.0; over5cm = 0 }
+    $row.seat = @{ hips = (V 0 1.90 0.25); leftKnee = (V -0.36 1.80 0.31); rightKnee = (V 0.36 1.80 0.30); leftFoot = (V -0.47 1.58 0.26); rightFoot = (V 0.47 1.58 0.25); riderRoot = (V 0 1.44 0.47); riderWorldScale = (V 1 1 1); mountWorldScale = (V 1 1 1)
+        surfacePoints = 3000; hipsAboveSurface = 0.13; declaredSeatTop = (V 0 1.765 0.25); declaredTopMinusSurface = -0.01; hipsInside = 0.0; thighInside = 0.0; kneeInside = 0.0; shinInside = 0.0; footInside = 0.0; leftKneeBendDegrees = 137.0; rightKneeBendDegrees = 137.0
+        riderMesh = @{ vertices = 3600; mountTriangles = 5000; skinCheck = @{ spineBoneDepth = 0.28; underBellyDepth = 0.0 }; bakeCheck = @{ nearestToHead = 0.05; nearestToKnee = 0.03; nearestToFoot = 0.08 }
+            bodyCheck = @{ skinned = $true; points = 2800; merged = 2800; farthestFromBaked = 0.0 }; byNearest = 0; pointsBelowKnee = @(310, 308); shin = $none; boot = $none } }
+    return $row
+}
+$shots = @(foreach ($i in 1..4) { @{ error = $null; file = "movement-visuals/sprint5-bareback-x-$i.png"; sha256 = $sha } })
+function New-Look([string]$Pair) { return @{ state = (New-State $Pair); seat = @(New-Seat $true); shots = $shots; stateAfterRenders = (New-State $Pair) } }
+$settled = @{ nativeLoadFailures = 0; nativeLoadFailure = $null; loadInFlight = $false }
+$request = Copy-Json @{ scenario = 'bearboar-cold'; runId = 'cav08-dwarfhorse-cold-04b'; cavalierCold = @{ producerRunId = 'cav08-plan-dwarf-horse-save-04'; mainId = 'm'; ownerId = 'o'; petId = 'p'; manual = @{ sha256 = $sha; area = ('c' * 32) } }
+    bearBoarCold = @{ riderId = $rider; mountId = $horse; profileId = $profileId; waitSeconds = 0; expect = 'restored'; transfer = 'carry' } }
+$again = New-Look $pair2; $again.mount = @{}; $again.dismount = @{ dismounted = $true }; $again.final = @{ state = (New-State ''); row = (New-Seat $false) }
+$cold = Copy-Json @{ bearBoarCold = @{ producer = 'cav08-plan-dwarf-horse-save-04'; expect = 'restored'; waitSeconds = 0; riderId = $rider; mountId = $horse; profileId = $profileId; finished = $true; riderFound = $true; mountFound = $true; loadedGameSeconds = 100.0
+        restoration = $settled; restorationAfter = $settled; waitedGameSeconds = 0.1; first = (New-Look $pair); later = (New-Look $pair); transferMode = 'carry'; dismountOrdered = $true; dismount = @{ dismounted = $true }
+        transfer = @{ area = 'fd1b6fa9f788ca24e86bd922a10da080'; from = ('c' * 32); autoSave = 'None'; sameUnits = $true; suspensions = 1; resumes = 1; retainedRestores = 0; retiredPairs = 0; failedPairs = 0; loads = 1; writes = 0; forced = $null }
+        final = @{ state = (New-State ''); row = (New-Seat $false) }; again = $again; controls = @{ shells = 3; bindings = 3; requests = 3; accepted = 3; rejected = 0 } } }
+$saved = @{ riderId = $rider; mountId = $horse; profile = $profileId; pairId = $pair; gameSeconds = 100.0; riderSize = 'Medium'; mountSize = 'Large'; mounted = $true; manual = @{ sha256 = $sha } }
+$fixture = Copy-Json @{ plan = @{ steps = @(@{ id = 'rest'; do = 'observe'; result = @{ seat = @(New-Seat $true) } }, @{ id = 'save'; do = 'save'; result = @{ saved = $saved; atSave = (New-State $pair) } }) } }
+# The whole verdict of the loading run, on copies with one thing changed.
+function Read-Load([scriptblock]$Change = { }) {
+    $q = Copy-Json $request; $c = Copy-Json $cold; $f = Copy-Json $fixture; $b = $c.bearBoarCold; & $Change
+    Assert-KmcBearBoarColdRequest $q; [void](Assert-KmcBearBoarColdEvidence $q $c -PassThru); Assert-KmcBearBoarCold $q $c $f 6>$null
+    $game = [pscustomobject]@{ cavalierIsolatedCold = $c; registeredRelationshipShellCount = 3; relationshipProcessBindingCount = 3; nativeCastRequestCount = 3; dispatchAcceptedCount = 3; dispatchRejectedCount = 0 }
+    Assert-KmcBearBoarColdFinalControls $game
+}
+Good 'a dwarf carried to another area, off and on again' { Read-Load }
+Refused 'the save of another run' 'Wrong Bear and Boar producer' { Read-Load { $q.cavalierCold.producerRunId = 'cav08-plan-dwarf-horse-save-03' } }
+Refused 'the save of a stock companion' 'Wrong Bear and Boar producer' { Read-Load { $q.cavalierCold.producerRunId = 'cav08-plan-bearboar-bear-save-04' } }
+Refused 'another Manual than the one saved' 'was not told the pair and Manual' { Read-Load { $q.cavalierCold.manual.sha256 = 'd' * 64 } }
+Refused 'another animal under the same id' 'loaded mount''s blueprint' { Read-Load { $b.first.state.mount.blueprint = 'a207eff7953731b44acf1a3fa4354c2d' } }
+Refused 'another animal saved' 'not the animal this run is named for' { Read-Load { foreach ($s in $f.plan.steps[1].result.atSave, $b.first.state, $b.later.state, $b.final.state) { $s.mount.blueprint = 'a207eff7953731b44acf1a3fa4354c2d' }; $f.plan.steps[0].result.seat[0].companion.blueprint = 'a207eff7953731b44acf1a3fa4354c2d' } }
+Refused 'another animal at the end' 'final record''s mount' { Read-Load { $b.final.state.mount.blueprint = 'a207eff7953731b44acf1a3fa4354c2d' } }
+Refused 'a renamed Horse' 'loaded mount''s name' { Read-Load { $b.first.state.mount.name = 'Another' } }
+Refused 'a load that spent an action' 'less of its actions' { Read-Load { $b.first.state.rider.actions = @(6.0, 0.0, 0.0) } }
+Refused 'a write on the way' '1 write(s)' { Read-Load { $b.transfer.writes = 1 } }
+Refused 'a pair lost on arrival' '1 failed pair(s)' { Read-Load { $b.transfer.failedPairs = 1 } }
+Refused 'a human in the dwarf''s place' 'HumanRace' { Read-Load { $b.later.seat[0].rig.race = 'HumanRace' } }
+Refused 'a seat that has not settled' 'seat has not settled' { Read-Load { $b.first.seat[0].presentation = 'x;seatCalibration=pending;y' } }
+Refused 'hips 2 cm off the saved seat' 'away from the first seat' { Read-Load { $b.later.seat[0].seat.hips.y += 0.02 } }
+Refused 'a boot 9 cm in the Horse' 'drawn boot' { Read-Load { $b.later.seat[0].seat.riderMesh.boot.deepest = 0.09 } }
+Refused 'no second mounting' 'did not get on again' { Read-Load { $b.again = $null } }
+Refused 'a second mounting 3 cm further back' 'The again record against the save run' { Read-Load { $b.again.seat[0].seat.riderRoot.z -= 0.03 } }
+Refused 'left mounted at the end' 'rider on foot after the second mounting' { Read-Load { $b.again.final.state.mounted = $true; $b.again.final.state.activePair = $true } }
+Refused 'an extra order' 'native control count requests' { Read-Load { $b.controls.requests = 4 } }
+
+# ---- the Manual on disk: its own run, root, bytes and nothing beside it
+$lab = Join-Path ([IO.Path]::GetTempPath()) ('kmc-dwarfhorse-' + [Guid]::NewGuid().ToString('N')); $id = 'cav08-plan-dwarf-horse-save-04'; $commit = 'e' * 40; $dll = 'f' * 64
+function Assert-KmcCavalierPlanEvidence { }   # the producer's own verdict is the plan suite's subject; here only the custody after it
+function Write-Lab([scriptblock]$Change = { }) {
+    if (Test-Path -LiteralPath $lab) { Remove-Item -LiteralPath $lab -Recurse -Force }
+    $evidence = Join-Path $lab "runtime-evidence/$id"; $root = [IO.Path]::GetFullPath((Join-Path $lab "runtime-staging/persistence-$id")); $saves = Join-Path $root 'Saved Games'
+    foreach ($d in $evidence, $saves, (Join-Path $lab 'runtime-state/run-transactions')) { [void][IO.Directory]::CreateDirectory($d) }
+    [IO.File]::WriteAllText((Join-Path $saves 'Manual_1_KMC_CAV.zks'), 'foundation'); [IO.File]::WriteAllText((Join-Path $saves 'Manual_2_KMC_DWARFHORSE.zks'), 'a dwarf on a horse')
+    $describe = { param($Name, $Leaf) $p = Join-Path $saves $Leaf; @{ fileName = $Leaf; internalName = $Name; gameId = 'g'; gameName = 'n'; area = ('c' * 32); length = (Get-Item -LiteralPath $p).Length; sha256 = (Get-KmcSha256 $p) } }
+    $input1 = & $describe 'KMC_CAV' 'Manual_1_KMC_CAV.zks'; $output = & $describe 'KMC_DWARFHORSE' 'Manual_2_KMC_DWARFHORSE.zks'; $script:hash = $output.sha256
+    $keep = $saved.Clone(); $keep.manual = $output
+    $steps = @(@{ id = 'save'; do = 'save'; result = @{ saved = $keep } })
+    $x = @{ request = @{ runId = $id; scenario = 'cavalier-plan'; commit = $commit; dllSha256 = $dll; evidenceRoot = $evidence; transactionToken = 't'; cavalierCold = @{ mainId = 'm'; ownerId = 'o'; petId = 'p'; manual = $input1 }; cavalierPlan = @{ text = (ConvertTo-Json @{ name = 'dwarf-horse-save'; steps = @(@{ id = 'save'; do = 'save' }) } -Depth 5) } }
+        game = @{ runId = $id; scenario = 'cavalier-plan'; commit = $commit; dllSha256 = $dll; status = 'PASS'; saveRequestCount = 1; loadRequestCount = 1; cavalierIsolatedCold = @{ combatFixture = @{ checkpoint = @{ manual = $output }; plan = @{ steps = $steps } } } }
+        combined = @{ runId = $id; token = 't'; phase = 'restored'; restorationErrors = @() }; settled = @{ runId = $id; profileRestoredAndVerified = $true }
+        inventory = @{ root = $root; runId = $id; unexpectedLeaves = @(); savedGames = @(foreach ($m in $input1, $output) { @{ name = $m.fileName; directory = $false; length = $m.length; sha256 = $m.sha256 } }) } }
+    & $Change
+    $gamePath = Join-Path $evidence 'runtime-game-result.json'
+    Write-KmcJsonAtomic $gamePath (Copy-Json $x.game)
+    Write-KmcJsonAtomic (Join-Path $evidence 'runtime-request.json') (Copy-Json $x.request); Write-KmcJsonAtomic (Join-Path $evidence 'cavalier-profile-settled.json') (Copy-Json $x.settled); Write-KmcJsonAtomic (Join-Path $evidence 'isolated-campaign-root.json') (Copy-Json $x.inventory)
+    Write-KmcJsonAtomic (Join-Path $evidence 'runtime-result.json') (Copy-Json @{ runId = $id; scenario = 'cavalier-plan'; commit = $commit; dllSha256 = $dll; status = 'PASS'; saveProtectionPassed = $true; modsRestored = $true; errors = @(); gameResultSha256 = (Get-KmcSha256 $gamePath) })
+    Write-KmcJsonAtomic (Join-Path $lab "runtime-state/run-transactions/$id.json") (Copy-Json $x.combined)
+}
+$ledger = Copy-Json @{ entries = @(@{ kind = 'native'; selection = "cavalier-plan/dwarf-horse-save/launch/$id"; status = 'completed' }) }
+try {
+    Good 'the saved Manual, from its own root' { Write-Lab; $v = Get-KmcBearBoarColdSource $lab $ledger $id $script:hash 'cav08-dwarfhorse-cold-04b'; if ($v.commit -cne $commit -or $v.dllSha256 -cne $dll -or $v.pair.mountId -cne $horse) { throw 'pair or build' } }
+    Refused 'a load of another number' 'does not belong to this cold attempt' { Get-KmcBearBoarColdSource $lab $ledger $id $script:hash 'cav08-dwarfhorse-cold-03' }
+    Refused 'a stock companion''s load of the Horse''s save' 'does not belong to this cold attempt' { Get-KmcBearBoarColdSource $lab $ledger $id $script:hash 'cav08-bearboar-cold-bear-save-04' }
+    Refused 'a stale hash' 'did not commit the pinned Manual' { Get-KmcBearBoarVerifiedManual $lab $id ('d' * 64) }
+    Refused 'a producer the ledger never saw finish' 'did not complete successfully' { $l = Copy-Json $ledger; $l.entries[0].status = 'failed'; Get-KmcBearBoarColdSource $lab $l $id $script:hash 'cav08-dwarfhorse-cold-04' }
+    Refused 'changed bytes of the same length' 'bytes changed' { Write-Lab; [IO.File]::WriteAllText((Join-Path $lab "runtime-staging/persistence-$id/Saved Games/Manual_2_KMC_DWARFHORSE.zks"), 'a dwarf on a mouse'); Get-KmcBearBoarVerifiedManual $lab $id $script:hash }
+    Refused 'a third save beside it' 'leaf count differs' { Write-Lab; [IO.File]::WriteAllText((Join-Path $lab "runtime-staging/persistence-$id/Saved Games/Quick_1.zks"), 'x'); Get-KmcBearBoarVerifiedManual $lab $id $script:hash }
+    Refused 'a root outside the lab' 'root or leaf count differs' { Write-Lab { $x.inventory.root = 'C:\elsewhere\persistence-' + $id }; Get-KmcBearBoarVerifiedManual $lab $id $script:hash }
+    Refused 'a run not put back' 'did not settle' { Write-Lab { $x.combined.phase = 'staged' }; Get-KmcBearBoarVerifiedManual $lab $id $script:hash }
+    Refused 'a game of another build' 'identity or candidate differs' { Write-Lab { $x.game.dllSha256 = '0' * 64 }; Get-KmcBearBoarVerifiedManual $lab $id $script:hash }
+}
+finally { if (Test-Path -LiteralPath $lab) { Remove-Item -LiteralPath $lab -Recurse -Force } }
+Write-Output "Dwarf on the Horse, save and load: $script:passed passed"

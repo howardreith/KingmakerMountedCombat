@@ -8,10 +8,13 @@
 # RuntimeAutomationHost.BearBoarSave.cs and RuntimeAutomationHost.BearBoarCold.cs.
 # Needs, when called: RuntimeHarness.Common.ps1 (Read-KmcJson, Get-KmcSha256, Assert-KmcChildPath, Assert-KmcNotReparsePoint,
 # Assert-KmcNotHardLink, Assert-KmcExactProperties) and CavalierPlan.ps1, which loads this file.
+# A dwarf on the Horse goes the same way under its own names: plan dwarf-horse-save, runs cav08-dwarfhorse-cold-*, Manual KMC_DWARFHORSE.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+. (Join-Path $PSScriptRoot 'ShortLegSeatChecks.ps1')
+$script:KmcHorseUnit = '4016c7db400ab721ff125aef9e65e202'
 
-# The stock companions the product seats without a hand-made profile (Domain MountedRiderProfileCatalog.BarebackSeat): Bear, Boar, Dog, Wolf, Ekundayo's own Wolf, Elk, Smilodon, Leopard, Monitor Lizard.
-$script:KmcStockCompanionUnits = @('a207eff7953731b44acf1a3fa4354c2d','3eb6ad60c8b9fe34fafa32e1f429ff5b','918939943bf32ba4a95470ea696c2ba5','eab864d9ca3415644a792792fd81bf87','ef4e6551044872b4cb99dff10f707971','8e43d402ca1a2ad44ac9d2c9fe99f32c','8a6986e17799d7d4b90f0c158b31c5b9','54cf380dee486ff42b803174d1b9da1b','57381165c3f4b4740a872e54f62c3a14')
+# The Horse of the dwarf's route, and the stock companions the product seats without a hand-made profile (Domain MountedRiderProfileCatalog.BarebackSeat): Bear, Boar, Dog, Wolf, Ekundayo's own Wolf, Elk, Smilodon, Leopard, Monitor Lizard.
+$script:KmcStockCompanionUnits = @('a207eff7953731b44acf1a3fa4354c2d','3eb6ad60c8b9fe34fafa32e1f429ff5b','918939943bf32ba4a95470ea696c2ba5','eab864d9ca3415644a792792fd81bf87','ef4e6551044872b4cb99dff10f707971','8e43d402ca1a2ad44ac9d2c9fe99f32c','8a6986e17799d7d4b90f0c158b31c5b9','54cf380dee486ff42b803174d1b9da1b','57381165c3f4b4740a872e54f62c3a14',$script:KmcHorseUnit)
 
 # ---- the save step
 
@@ -62,13 +65,14 @@ function Assert-KmcBearBoarSaveStep($Request, $Fixture, $Run) {
     foreach ($field in 'mounted','pairId','pairRider','pairMount','profile','petOfRider','masterOfMount','inCombat') {
         if ([string]$at.$field -cne [string]$done.$field) { throw "Saving changed the pair's $field." }
     }
-    foreach ($unit in 'rider','mount') { foreach ($field in 'id','blueprint','size','originalSize','level','hp','conscious','dead') {
+    foreach ($unit in 'rider','mount') { foreach ($field in 'id','name','blueprint','size','originalSize','level','hp','conscious','dead') {
         if ([string]$at.$unit.$field -cne [string]$done.$unit.$field) { throw "Saving changed the $unit's $field." } } }
     if ($at.paused -ne $false -or $at.inCombat -ne $false -or [string]$at.mode -cne 'Default') { throw 'The save was not asked in real time, unpaused and at peace.' }
     if ([string]$at.petOfRider -cne [string]$at.mount.id -or [string]$at.masterOfMount -cne [string]$at.rider.id) { throw 'The saved mount is not the rider''s kept companion.' }
     if ([string]$at.rider.id -cne [string]$Run.units.rider.id -or [string]$at.mount.id -cne [string]$Run.units.riderMount.id) { throw 'The saved pair is not the plan''s rider and its companion.' }
     $m = $cp.manual
-    if ([string]$m.fileName -cne $script:KmcBearBoarLeaf -or [string]$m.internalName -cne $script:KmcBearBoarName -or [string]$m.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
+    if ((Test-KmcDwarfHorseSave ([string]$Request.runId)) -ne ([string]$at.mount.blueprint -ceq $script:KmcHorseUnit)) { throw 'The saved mount is not the animal this run is named for.' }
+    if ([string]$m.fileName -cne (Get-KmcPlanSaveLeaf ([string]$Request.runId)) -or [string]$m.internalName -cne (Get-KmcPlanSaveName ([string]$Request.runId)) -or [string]$m.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
         [long]$m.length -le 0 -or [string]$m.gameId -cne [string]$Request.cavalierCold.manual.gameId -or [string]$m.area -cne [string]$Request.cavalierCold.manual.area) { throw 'The committed Manual is not the declared Bear and Boar Manual of this campaign.' }
     if ($cp.callbacks -ne 1 -or $cp.loads -ne 1 -or $cp.writes -ne 1 -or [string]$cp.inputSha256 -cne [string]$Request.cavalierCold.manual.sha256 -or $cp.inCombat -ne $false) { throw 'The checkpoint is not one load and one write over the foundation.' }
     foreach ($field in 'fileName','internalName','gameId','gameName','area','sha256','length') { if ([string]$saved.manual.$field -cne [string]$m.$field) { throw "The step's Manual $field is not the committed one." } }
@@ -187,7 +191,8 @@ function Get-KmcBearBoarColdControlOwners($Holder) {
 function Assert-KmcBearBoarColdFinalControls($Game) {
     $cold = $Game.cavalierIsolatedCold.bearBoarCold; $last = $cold.controls
     if ($cold.dismountOrdered -isnot [bool]) { throw 'The Bear and Boar cold run did not record whether it ordered a Dismount.' }
-    $orders = [int]$cold.dismountOrdered
+    # A pair still mounted gets off, on again and off: three orders. A pair that came off by itself was given none.
+    $orders = 3 * [int]$cold.dismountOrdered
     foreach ($pair in @(@('shells',$orders,'registeredRelationshipShellCount'), @('bindings',$orders,'relationshipProcessBindingCount'), @('requests',$orders,'nativeCastRequestCount'),
             @('accepted',$orders,'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {
         Assert-KmcPlanEqual $last.($pair[0]) $pair[1] "native control count $($pair[0])"
@@ -200,6 +205,27 @@ function Get-KmcBearBoarColdSeat($Record, [string]$What) {
     $rows = @($Record.seat)
     if ($rows.Count -ne 1 -or [string]$rows[0].unit -cne 'rider') { throw "$What holds no single seat row of the rider." }
     return $rows[0]
+}
+
+# The healthy seat of a restored pair: the measured back's for the stock companions, the dwarf's on the Horse for its own route.
+function Assert-KmcSavedSeat($Row, [string]$What, [string]$SeatProfile) {
+    if ([string]$Row.companion.blueprint -cne $script:KmcHorseUnit) { Assert-BarebackSeated $Row $What $SeatProfile; return }
+    $Species = 'Horse'; $PetUnit = $script:KmcHorseUnit; $Profile = $SeatProfile   # read by ShortLegSeatChecks.ps1
+    if ([string]$Row.rig.race -cnotlike '*Dwarf*' -or [string]$Row.riderSize -cne 'Medium' -or [string]$Row.companion.size -cne 'Large') { throw "$What seats a $($Row.riderSize) $($Row.rig.race) on a $($Row.companion.size) Horse." }
+    Assert-DwarfSeated $Row $What
+    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$Row.seat.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$What changed the rider's size: $($Row.seat.riderWorldScale.$axis)." } }
+    if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$What rule position is $($Row.riderEntityDistance) m from the mount's." }
+}
+# The same place on the animal. The dwarf's hips are held to the Horse's measured back within 1 cm; that seat as a whole settles on the pose of the
+# moment, once per mounting, and lay between 1.4 and 2.5 cm along the animal in the stored runs, so its rule position may differ by that much.
+function Assert-KmcSavedSameSeat($First, $Second) {
+    if ([string]$First.companion.blueprint -cne $script:KmcHorseUnit) { Assert-BarebackSameSeat $First $Second; return }
+    foreach ($axis in 'x','y','z') {
+        $moved = [double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis
+        if (-not ([Math]::Abs($moved) -le 0.025)) { throw "The rule position differs by $([Math]::Round($moved, 4)) on $axis." }
+        $hips = ([double]$Second.seat.hips.$axis - [double]$Second.seat.declaredSeatTop.$axis) - ([double]$First.seat.hips.$axis - [double]$First.seat.declaredSeatTop.$axis)
+        if (-not ([Math]::Abs($hips) -le 0.01)) { throw "The hips sit $([Math]::Round($hips, 4)) away from the first seat's on $axis, measured from the back." }
+    }
 }
 
 # The verdict on the cold run's own evidence. Two outcomes, chosen by the run:
@@ -272,18 +298,27 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             if ($state.mounted -ne $true -or [string]$state.pairRider -cne [string]$pick.riderId -or [string]$state.pairMount -cne [string]$pick.mountId) { throw "$what is not the saved pair, mounted." }
             if ([string]$state.profile -cne [string]$pick.profileId) { throw "$what is under the profile '$($state.profile)', not the saved '$($pick.profileId)'." }
             if ($record.stateAfterRenders.mounted -ne $true) { throw "$what lost its seat while it was rendered." }
-            Assert-BarebackSeated (Get-KmcBearBoarColdSeat $record $what) $what ([string]$pick.profileId)
+            Assert-KmcSavedSeat (Get-KmcBearBoarColdSeat $record $what) $what ([string]$pick.profileId)
         }
         if ($expect -ceq 'restored') {
             if ([string]$first.pairId -cne [string]$later.pairId) { throw 'The pair changed its identity during the wait.' }
             if ($b.dismountOrdered -ne $true -or $b.dismount.dismounted -ne $true) { throw 'The mounted pair was not dismounted by the ordinary order.' }
+            # Off and on again by the ordinary controls: the same two units, one new pair, the same profile and a healthy seat, then everybody on foot.
+            $again = Get-KmcPlanField $b 'again'; if ($null -eq $again) { throw 'The pair did not get on again.' }
+            foreach ($state in $again.state, $again.stateAfterRenders) {
+                Assert-KmcBearBoarPairRecord $state 'The second mounting'
+                if ($state.mounted -ne $true -or [string]$state.rider.id -cne [string]$pick.riderId -or [string]$state.mount.id -cne [string]$pick.mountId -or [string]$state.profile -cne [string]$pick.profileId) { throw 'The second mounting is not of the saved pair under its profile.' }
+            }
+            if ([string]$again.state.pairId -ceq [string]$first.pairId) { throw 'The second mounting reused the ended pair.' }
+            Assert-KmcSavedSeat (Get-KmcBearBoarColdSeat $again 'The second mounting') 'The second mounting' ([string]$pick.profileId)
+            if ($again.dismount.dismounted -ne $true -or $again.final.state.mounted -ne $false -or $again.final.row.mounted -ne $false -or ($again.final.state.activePair -eq $true -and [string]$again.final.state.pairState -cne 'Unmounted')) { throw 'The run did not end with the rider on foot after the second mounting.' }
         }
         else {
             if ($later.mounted -ne $false -or ($later.activePair -eq $true -and [string]$later.pairState -cne 'Unmounted')) { throw 'The pair is still mounted after the wait.' }
             $foot = Get-KmcBearBoarColdSeat $b.later 'The later record'
             if ($foot.mounted -ne $false) { throw 'The later seat row is still mounted.' }
             if ($foot.mountControl.enabled -ne $false -or $null -ne $foot.companion.pairProfile) { throw 'The pair is refused for its size, yet its Mount control is ready.' }
-            if ($b.dismountOrdered -ne $false) { throw 'A Dismount was ordered: the pair did not come off by itself.' }
+            if ($b.dismountOrdered -ne $false -or $null -ne (Get-KmcPlanField $b 'again')) { throw 'A Dismount was ordered: the pair did not come off by itself.' }
             # The reason has to be the size: the product no longer supports the pair, and says so.
             if (-not [string]::IsNullOrEmpty([string]$later.profile)) { throw "The pair is on foot although the product still supports it ($($later.profile))." }
             if ([string]::IsNullOrWhiteSpace([string]$later.refusal)) { throw 'The product gives no reason for refusing the pair.' }
@@ -303,21 +338,26 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     if ([string]$saved.riderId -cne [string]$pick.riderId -or [string]$saved.mountId -cne [string]$pick.mountId -or [string]$saved.profile -cne [string]$pick.profileId -or
         [string]$saved.manual.sha256 -cne [string]$Request.cavalierCold.manual.sha256) { throw 'The cold run was not told the pair and Manual its save run recorded.' }
     $first = $b.first.state
-    foreach ($unit in 'rider','mount') { foreach ($field in 'id','blueprint','originalSize','level') {
+    foreach ($unit in 'rider','mount') {
+        # The load spends nothing of either's actions.
+        for ($i = 0; $i -lt 3; $i++) { if ([double]$first.$unit.actions[$i] -gt [double]$at.$unit.actions[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one." } }
+        foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
     # The same two units to the end, not only at the load: what they are by nature never changes, whatever the wait or the area change did.
-    foreach ($name in 'later','final') { $state = $b.$name.state; foreach ($unit in 'rider','mount') { foreach ($field in 'id','blueprint','originalSize','level') {
+    foreach ($name in 'later','final') { $state = $b.$name.state; foreach ($unit in 'rider','mount') { foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$state.$unit.$field -cne [string]$at.$unit.$field) { throw "The $name record's $unit has another $field than the saved one." } } } }
     # The seat the save run last observed, and each seat after the load: the same animal under the same size rule, and mounted the rider in the same place.
     $rows = @(foreach ($step in $steps) { $row = @(Get-KmcPlanField $step.result 'seat')[0]; if ($null -ne $row -and [string]$row.unit -ceq 'rider' -and $row.mounted -eq $true) { $row } })
     if ($rows.Count -eq 0) { throw 'The save run observed no mounted seat to compare the loaded one with.' }
     $kept = $rows[-1]
     if ([string]$kept.companion.id -cne [string]$at.mount.id -or [string]$kept.companion.blueprint -cne [string]$at.mount.blueprint -or [string]$kept.companion.size -cne [string]$at.mount.size) { throw 'The last seat the save run observed is not that of the saved mount at its saved size.' }
-    foreach ($name in 'first','later') {
+    if ((Test-KmcDwarfHorseSave ([string]$Request.runId)) -ne ([string]$at.mount.blueprint -ceq $script:KmcHorseUnit)) { throw 'The saved mount is not the animal this run is named for.' }
+    foreach ($name in @('first','later') + @(if ($null -ne (Get-KmcPlanField $b 'again')) { 'again' })) {
         $row = Get-KmcBearBoarColdSeat $b.$name "The $name record"
         if ([string]$row.companion.id -cne [string]$at.mount.id) { throw "The $name record's seat is on another animal." }
-        [void](Test-BarebackRule $row "The $name record" ([string]$kept.companion.species) ([string]$at.mount.blueprint) ([string]$at.rider.originalSize))
-        if ($row.mounted -eq $true) { try { Assert-BarebackSameSeat $kept $row } catch { throw "The $name record against the save run: $($_.Exception.Message)" } }
+        if ([string]$at.mount.blueprint -ceq $script:KmcHorseUnit) { if ([string]$row.companion.blueprint -cne $script:KmcHorseUnit -or [string]$row.companion.species -cne 'Horse') { throw "The $name record's seat is not on the Horse." } }
+        else { [void](Test-BarebackRule $row "The $name record" ([string]$kept.companion.species) ([string]$at.mount.blueprint) ([string]$at.rider.originalSize)) }
+        if ($row.mounted -eq $true) { try { Assert-KmcSavedSameSeat $kept $row } catch { throw "The $name record against the save run: $($_.Exception.Message)" } }
     }
     # The game clock does not run between the write and the load.
     if ([double]$b.loadedGameSeconds -lt [double]$saved.gameSeconds - 1 -or [double]$b.loadedGameSeconds -gt [double]$saved.gameSeconds + 30) { throw "The load arrived at game second $($b.loadedGameSeconds), the save was asked at $($saved.gameSeconds)." }
