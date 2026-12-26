@@ -97,7 +97,9 @@ Current material comes first; the detail and the reconciliation history follow i
   the source since then: its strike gets +2, and it takes the charge's -2 to Armor Class
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Run in the game on DATA on 25 December 2026: `cav08-plan-charge-joint-04` and
   `cav08-plan-charge-tb-09` failed on the build before (`77801c77`), where the strike lacked its +2; `cav08-plan-charge-joint-05` and
-  `cav08-plan-charge-tb-10` passed on build `c32bcc6a`, made from `34c8bf42`. The mount's character sheet does not show that -2; the
+  `cav08-plan-charge-tb-10` passed on build `c32bcc6a`, made from `34c8bf42`. On 26 December 2026, with main 0.2.30 merged, `cav08-plan-charge-joint-06`,
+  `cav08-plan-charge-tb-11`, `cav08-plan-mighty-l11-04` and `cav08-plan-bearboar-bear-charge-01` passed on the old laptop (DLL `5d795070`, `01397a61`;
+  without Proper Flanking 2). The Bear, ridden by a dwarf Fighter, struck from 2.26 m with a reach of 2.37 m, held the +2 once, and missed on a natural 1. The mount's character sheet does not show that -2; the
   combat log does.
 - **[Release 0.2.25](RELEASE-NOTES-0.2.25.md)** corrects the most likely cause of the save, door and combat lock (X05) and the
   return to the main menu when a switched-off mod refuses a save (X06). Released by owner order; neither has been run in the
