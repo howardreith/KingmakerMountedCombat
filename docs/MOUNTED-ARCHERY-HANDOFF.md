@@ -6,7 +6,8 @@ The sections below say that a calculation counts only while the roll has not sto
 mod (Proper Flanking 2) triggers the calculation once before the roll's body and stores it in the roll; the native one follows and
 replaces it. The entry went into the first alone, so the roll had no penalty although the log said so (native run
 `cav08-plan-mounted-archery-01` on the code of 0.2.29). Every calculation for the attacker's own roll now gets the entry, once for
-each rule; the roll is counted once, and logged once for each different judgement. The rule, the threshold, -4 / -2 and the labels are unchanged.
+each rule; the roll is counted once, and logged once for each different judgement.
+Native run `cav08-plan-mounted-archery-02` with this change passes: -4 once in the roll after a long ride, in real time and turn-based. The rule, the threshold, -4 / -2 and the labels are unchanged.
 
 ## Sprint 5 reconciliation (2026-11-17), superseding
 
@@ -350,7 +351,7 @@ that native attacks reach it.
 | ID | Row | Status |
 |---|---|---|
 | N1 | feat UI: prerequisites in creation/level-up, ordinary and fighter lists, Back/cancel, icon, text, sheet | NOT RUN |
-| N2 | penalty A/B: 0 after one move, -4 / -2 after a double move, defensive toggle off | NOT RUN |
+| N2 | penalty A/B: 0 after one move, -4 / -2 after a double move, defensive toggle off | PART: 0 after one move and -4 after more, without the feat, PASS in `cav08-plan-mounted-archery-02` (DATA, 2026-12-25); -2 with the feat NOT RUN |
 | N3 | timing and full attack: early versus late shot, per-attack contribution, attack count, ammunition, reload | NOT RUN |
 | N4 | allocation lifetime: save/load, next grant, dismount | NOT RUN |
 | N5 | controls: on-foot ranged, mounted melee, mount attacks, second pair, RT | NOT RUN |
