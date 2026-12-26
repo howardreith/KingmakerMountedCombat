@@ -229,6 +229,7 @@ Final accepted behaviour ([0.2.8 notes](RELEASE-NOTES-0.2.8.md), [Sprint 4](KNOW
   Each ranged attack takes **−4**, or **−2** with Mounted Archery (Mobility 1 rank and Mounted Combat), once normal
   movement exceeds **3.25 seconds**. A move action lasts three seconds. The same quarter-second allowance covers
   turn-based path completion in both calculations. Earlier rolls stay final.
+  Up to 0.2.29 the roll does not get this penalty when Proper Flanking 2 is installed, although the log says so.
 - Kingmaker has no Run action. The mod does not implement PF1 midpoint resolution or Mythic Mounted Archery.
 - **Native attack floor:** the game's difficulty-based floor on player attack rolls can absorb part of the penalty
   for a low-bonus rider.

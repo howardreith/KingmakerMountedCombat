@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.Blueprints.Facts;
 using TurnBased.Controllers;
@@ -37,11 +38,12 @@ namespace KingmakerMountedCombat.Integration
     // The seam: the native RuleAttackRoll.OnTrigger triggers RuleCalculateAC, then exactly one RuleCalculateAttackBonus for
     // the roll, whose OnTrigger triggers RuleCalculateAttackBonusWithoutTarget; a native critical confirmation reuses that
     // AttackBonus and an extra Manyshot projectile reuses the whole AttackRoll. A global about-to-trigger handler on
-    // RuleCalculateAttackBonus whose enclosing event is the same attacker's unresolved roll (attack-bonus rule not yet
-    // stored) adds one BonusSource through the native AddBonus. That includes a confirmation a mod makes for the roll
-    // before its body runs (Gunslinger's Dead Shot, on an auto-hit delivery whose own body computes no bonus). It is part
-    // of that rule only: no stat modifier, no aggregate AttackBonusPenalty, nothing to clean up. Character-sheet and
-    // tooltip previews have no enclosing roll and never see it.
+    // RuleCalculateAttackBonus whose enclosing event is the same attacker's roll adds one BonusSource through the native
+    // AddBonus. That includes a calculation a mod makes for the roll before its body runs (Gunslinger's Dead Shot, on an
+    // auto-hit delivery whose own body computes no bonus), also when the mod stores it in the roll: the native calculation
+    // then replaces it and needs the entry of its own. The entry is part of that one rule only: no stat modifier, no
+    // aggregate AttackBonusPenalty, nothing to clean up. Character-sheet and tooltip previews have no enclosing roll and
+    // never see it. However often a roll is calculated, it is counted, logged and observed once.
     internal sealed class MountedRangedMovementService : IGlobalRulebookHandler<RuleCalculateAttackBonus>, IDisposable
     {
         private readonly HorseCompanionBlueprintService blueprints;
@@ -51,6 +53,8 @@ namespace KingmakerMountedCombat.Integration
         private bool disposed, enabled;
         private int movementFrame = -1;
         private readonly MountedBoundedFaultReport movementFault = new MountedBoundedFaultReport();
+        // The record of each roll that was judged, for as long as the game keeps the roll. Rolls can nest.
+        private readonly ConditionalWeakTable<RuleAttackRoll, MountedRangedMovementRecord> judged = new ConditionalWeakTable<RuleAttackRoll, MountedRangedMovementRecord>();
 
         internal MountedRangedMovementService(HorseCompanionBlueprintService blueprints, MountedWorldService world, IModLogger logger)
         {
@@ -200,10 +204,9 @@ namespace KingmakerMountedCombat.Integration
         private void Apply(RuleCalculateAttackBonus evt)
         {
             var roll = Rulebook.CurrentContext?.PreviousEvent as RuleAttackRoll;
-            // A calculation for a committed roll: the roll's own, or a confirmation made for it before its body resolves.
+            // A calculation for a committed roll: the roll's own, or one that a mod makes for it before its body.
             if (!MountedRangedMovementPolicy.CommittedRollCalculation(roll != null,
-                roll != null && ReferenceEquals(roll.Initiator, evt.Initiator) && ReferenceEquals(roll.Target, evt.Target) && ReferenceEquals(roll.Weapon, evt.Weapon),
-                roll != null && roll.AttackBonusRule != null)) return;
+                roll != null && ReferenceEquals(roll.Initiator, evt.Initiator) && ReferenceEquals(roll.Target, evt.Target) && ReferenceEquals(roll.Weapon, evt.Weapon))) return;
             var rider = evt.Initiator;
             var pair = world.ForActor(rider)?.Relationship;
             var activeRider = pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) && pair.Mount != null;
@@ -248,14 +251,22 @@ namespace KingmakerMountedCombat.Integration
                 if (evt.BonusSources != null && evt.BonusSources.Any(entry => ReferenceEquals(entry.Source, blueprints.MountedRangedMovementSource) ||
                     ReferenceEquals(entry.Source, blueprints.MountedRangedMovementReducedSource))) return;
                 evt.AddBonus(contribution, source);
-                AppliedCount++;
             }
+            // Another calculation of a roll already judged: its record names the rule that the roll keeps, and nothing is counted twice.
+            if (judged.TryGetValue(roll, out var known) && known.Contribution == contribution)
+            {
+                known.Rule = evt;
+                return;
+            }
+            if (contribution != 0) AppliedCount++;
             var record = new MountedRangedMovementRecord
             {
                 Rider = rider.UniqueId, Mount = mount.UniqueId, Weapon = weapon.name, Allocation = allocation, Outcome = outcome,
                 Contribution = contribution, NormalTravelSeconds = travel, OwnsMountedArchery = owns, Rule = evt,
                 Round = turnBased ? Game.Instance.TurnBasedCombatController?.RoundNumber ?? 0 : 0
             };
+            judged.Remove(roll);
+            judged.Add(roll, record);
             LastRecord = record;
             logger.Info("Mounted ranged movement: rider=" + record.Rider + ";mount=" + record.Mount + ";weapon=" + record.Weapon +
                 ";mode=" + (turnBased ? "TB" : "RT") + ";allocation=" + (allocation ?? "none") + ";normalTravel=" + travel.ToString("R") +

@@ -25,11 +25,12 @@ public static class MountedRangedMovementBehavior
     private static readonly GameMountedRelationshipService First = World.AddPair(), Second = World.AddPair();
     private static UnitMovementAgent Horse => First.Mount.View.MovementAgent;
     private static UnitMovementAgent Other => Second.Mount.View.MovementAgent;
-    private static int passed, failed;
+    private static int passed, failed, told, observed;
+    private static MountedRangedMovementService Service;
 
     private class Logger : IModLogger
     {
-        public void Info(string message) { }
+        public void Info(string message) => told++;
         public void Warning(string message) => Check(message, false);
         public void Error(string message) => Check(message, false);
         public void Exception(string context, Exception exception) => Check(context + " " + exception, false);
@@ -84,6 +85,35 @@ public static class MountedRangedMovementBehavior
         Check(label + " (expected " + expected + ", received " + entries.Sum(entry => entry.Bonus) + ")",
             expected == 0 ? entries.Count == 0 : entries.Count == 1 && entries[0].Bonus == expected && entries[0].Source == source);
         return rule;
+    }
+
+    // One roll whose attack bonus is worked out several times, as when another mod does so before the roll's own body and leaves the
+    // result in the roll. The last calculation is the one the roll keeps. A second roll can happen inside the first.
+    private static void Recalculated(string label, UnitEntityData actor, int expected, bool nested = false, bool twice = false)
+    {
+        RuleAttackRoll New() => new RuleAttackRoll { Initiator = actor, Target = new UnitEntityData(),
+            Weapon = new Weapon { Wielder = actor.Descriptor }, RuleAttackWithWeapon = new RuleAttackWithWeapon() };
+        void Calculate(RuleAttackRoll roll)
+        {
+            var rule = new RuleCalculateAttackBonus { Initiator = actor, Target = roll.Target, Weapon = roll.Weapon };
+            Rulebook.CurrentContext.PreviousEvent = roll;
+            for (var i = 0; i < (twice ? 2 : 1); i++)
+                EventBus.Raise<IGlobalRulebookHandler<RuleCalculateAttackBonus>>(handler => handler.OnEventAboutToTrigger(rule));
+            Rulebook.CurrentContext.PreviousEvent = null;
+            roll.AttackBonusRule = rule;
+            var source = expected == -2 ? Blueprints.MountedRangedMovementReducedSource : Blueprints.MountedRangedMovementSource;
+            Check(label + ": each calculation has the one entry", expected == 0 ? rule.BonusSources.Count == 0 :
+                rule.BonusSources.Count == 1 && rule.BonusSources[0].Bonus == expected && rule.BonusSources[0].Source == source);
+        }
+        int applied = Service.AppliedCount, lines = told, seen = observed, rolls = nested ? 2 : 1;
+        RuleAttackRoll first = New(), inner = New();
+        Calculate(first);
+        if (nested) { Calculate(inner); Calculate(inner); }
+        Calculate(first);
+        Calculate(first);
+        Check(label + ": counted, logged and observed once for each roll", Service.AppliedCount - applied == (expected == 0 ? 0 : rolls) &&
+            told - lines == rolls && observed - seen == rolls);
+        Check(label + ": the record names the rule the roll keeps", Service.LastRecord.Rule == (nested ? inner : first).AttackBonusRule);
     }
 
     private static void Party(bool inCombat)
@@ -261,7 +291,10 @@ public static class MountedRangedMovementBehavior
         Shot("The mount's attack", First.Mount, 0);
         Shot("Unrelated unit", new UnitEntityData(), 0);
         Shot("Preview", First.Rider, 0, preview: true);
-        Shot("Resolved roll", First.Rider, 0, roll => roll.AttackBonusRule = new RuleCalculateAttackBonus());
+        Shot("A roll that already holds an earlier calculation", First.Rider, -4, roll => roll.AttackBonusRule = new RuleCalculateAttackBonus());
+        Recalculated("Calculated three times", First.Rider, -4);
+        Recalculated("Calculated three times, each delivered twice", First.Rider, -4, twice: true);
+        Recalculated("Calculated again after a roll inside it", First.Rider, -4, nested: true);
         Shot("Different target", First.Rider, 0, roll => roll.Target = new UnitEntityData());
         Shot("Unwielded weapon", First.Rider, 0, roll => roll.Weapon.Wielder = null);
         Shot("Natural attack", First.Rider, 0, roll => roll.Weapon.Blueprint.IsNatural = true);
@@ -335,6 +368,10 @@ public static class MountedRangedMovementBehavior
         World.UnifiedTurn.Grant(Second, 4);
         Shot("Turn-based penalty", First.Rider, -4);
         Shot("Turn-based Mounted Archery", Second.Rider, -2);
+        Recalculated("Turn-based, calculated three times", First.Rider, -4);
+        Recalculated("Turn-based with Mounted Archery, calculated three times", Second.Rider, -2, nested: true);
+        World.UnifiedTurn.Grant(First, 3);
+        Recalculated("Turn-based after one move, calculated three times", First.Rider, 0);
         World.UnifiedTurn.Grant(First, 5, step: 0.375f, force: 1.5f);
         Shot("Five-foot step and forced travel excluded", First.Rider, 0);
         World.UnifiedTurn.Grant(First, 4, stale: true);
@@ -353,6 +390,8 @@ public static class MountedRangedMovementBehavior
         EventBus.Subscribe(new Lifecycle());
         using (var service = new MountedRangedMovementService(Blueprints, World, new Logger()) { Enabled = true })
         {
+            Service = service;
+            service.Observed += record => observed++;
             CombatBoundaries();
             SceneClock();
             BackgroundScenes();

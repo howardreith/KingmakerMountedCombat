@@ -76,10 +76,15 @@ try {
     Check ($why.Count -eq 0 -and $reports.Count -eq 0) ('with one calculation for each roll the reader accepts the run' + $(if ($why.Count) { ' -- ' + ($why -join ' || ') } elseif ($reports.Count) { ' -- ' + ($reports -join ' || ') }))
     Check ((@('shot-foot','shot-ride','shot-one','shot-two' | ForEach-Object { $_ + '=' + (Entries $once $_) }) -join ' ') -ceq 'shot-foot= shot-ride=-4 shot-one= shot-two=-4') 'and the four rolls hold: none on foot, -4, none after one move, -4'
     $ride = @($lines)[0]; Check ($lines.Count -eq 3 -and @($lines | Where-Object { $_ -clike '*;contribution=-4;*' }).Count -eq 2) 'the product''s service itself judged the three mounted shots'
-    # A calculation before the roll's body too: whatever the product build does with it, the reader judges the roll. 0.2.29 loses the penalty.
-    $early = New-KmcPlanSample $kmc $run 'bonus-early'; $lines = @([CavalierChassisProbe]::ArcheryLines); $earlyLog = $lines
+    # A calculation before the roll's body too, left in the roll, as Proper Flanking 2 does: the native one replaces it and holds the penalty as well, once.
+    $twice = New-KmcPlanSample $kmc $run 'bonus-early'; $lines = @([CavalierChassisProbe]::ArcheryLines); $earlyLog = $lines
+    foreach ($log in $false,$true) { if ($log) { Set-Log (@($enabled) + $earlyLog) } else { No-Log }; $why = @(Read-Record $twice $null); Check ($why.Count -eq 0) ("with an early calculation the reader accepts the run $(if ($log) { 'with' } else { 'without' }) its log" + $(if ($why.Count) { ' -- ' + ($why -join ' || ') })) }
+    Check ((@('shot-foot','shot-ride','shot-one','shot-two' | ForEach-Object { $_ + '=' + (Entries $twice $_) }) -join ' ') -ceq 'shot-foot= shot-ride=-4 shot-one= shot-two=-4') 'and its four rolls hold the same: none on foot, -4, none after one move, -4'
+    Check ($lines.Count -eq 3) 'with one line for each mounted shot, however often its bonus is worked out'
+    # 0.2.29 lost the penalty there, as cav08-plan-mounted-archery-01 shows: its log claimed -4 for both rolls and they held nothing.
+    $o = ConvertFrom-Json -InputObject $twice; foreach ($shot in 'shot-ride','shot-two') { (At $o.game.cavalierIsolatedCold.combatFixture.plan $shot 'roll').sources = @() }; $early = ConvertTo-Json $o -Depth 40 -Compress
     Set-Log (@($enabled) + $earlyLog)
-    Refused $early @('row C (real time, after the ride): the attack roll holds the mounted movement penalty 0 times, not once (-4).','row B (turn-based, more than one move): the attack roll holds the mounted movement penalty 0 times, not once (-4).') 'with an early calculation the product of 0.2.29 loses both penalties, and the reader names the two rows'
+    Refused $early @('row C (real time, after the ride): the attack roll holds the mounted movement penalty 0 times, not once (-4).','row B (turn-based, more than one move): the attack roll holds the mounted movement penalty 0 times, not once (-4).') 'a record like that of 0.2.29 without both penalties: the reader names the two rows'
     Check (@($lines | Where-Object { $_ -clike '*;contribution=-4;*' }).Count -eq 2) 'while the product''s own log line still claims -4 for both'
     No-Log
     # The rule on altered records.
