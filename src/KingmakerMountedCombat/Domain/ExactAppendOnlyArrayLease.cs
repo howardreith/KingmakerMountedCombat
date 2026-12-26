@@ -9,9 +9,13 @@ namespace KingmakerMountedCombat.Domain
 
         public ExactAppendOnlyArrayLease(T[] source, T item) : this(source, new[] { item }) { }
 
-        public ExactAppendOnlyArrayLease(T[] source, T[] items)
+        public ExactAppendOnlyArrayLease(T[] source, T[] items) : this(source, items, source == null ? 0 : source.Length) { }
+
+        // A list the game shows in its own order takes the items at a given place instead of the end.
+        public ExactAppendOnlyArrayLease(T[] source, T[] items, int at)
         {
             if (source == null) { throw new ArgumentNullException(nameof(source)); }
+            if (at < 0 || at > source.Length) { throw new ArgumentOutOfRangeException(nameof(at)); }
             if (items == null || items.Length == 0) { throw new ArgumentNullException(nameof(items)); }
             foreach (var item in items)
             {
@@ -32,8 +36,9 @@ namespace KingmakerMountedCombat.Domain
 
             original = (T[])source.Clone();
             appended = new T[source.Length + items.Length];
-            Array.Copy(source, appended, source.Length);
-            Array.Copy(items, 0, appended, source.Length, items.Length);
+            Array.Copy(source, appended, at);
+            Array.Copy(items, 0, appended, at, items.Length);
+            Array.Copy(source, at, appended, at + items.Length, source.Length - at);
         }
 
         public int OriginalCount => original.Length;

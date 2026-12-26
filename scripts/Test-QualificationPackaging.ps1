@@ -35,11 +35,12 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead($PackagePath)
 try{
  $name=if($observer){'KmcRemovalObserver'}else{'KingmakerMountedCombat'}
- if($zip.Entries.Count-ne2){throw 'Actual ZIP entry count differs.'}
+ if($zip.Entries.Count-ne$(if($observer){2}else{3})){throw 'Actual ZIP entry count differs.'}
  # Raw member names: the writer must separate folders with '/' (Pro review before stable 0.2.16).
  $entries=@($zip.Entries|ForEach-Object{$_.FullName})
  if(@($entries|Where-Object{$_.Contains('\')}).Count-ne0){throw 'Actual ZIP member names use a backslash separator.'}
  if(@($entries|Where-Object{$_-ceq($name+'/Info.json')}).Count-ne1-or@($entries|Where-Object{$_-ceq($name+'/'+$name+'.dll')}).Count-ne1){throw 'Actual ZIP member identity differs.'}
+ if(-not$observer-and@($entries|Where-Object{$_-ceq'KingmakerMountedCombat/OPEN-GAME-LICENSE.txt'}).Count-ne1){throw 'The license notice is not in the mod folder.'}
  $dll=$zip.Entries|Where-Object{$_.FullName-ceq($name+'/'+$name+'.dll')}
  $stream=$dll.Open();$hasher=[Security.Cryptography.SHA256]::Create()
  try{$dllHash=([BitConverter]::ToString($hasher.ComputeHash($stream))).Replace('-','').ToLowerInvariant()}finally{$hasher.Dispose();$stream.Dispose()}
@@ -125,6 +126,7 @@ foreach($case in $cases){
     foreach($name in @('Validate-Package.ps1','Validate-ObserverPackage.ps1')){Write-Text (Join-Path $repo ('scripts/'+$name)) $validatorMock}
     Write-Text (Join-Path $repo 'version.json') '{"productVersion":"0.1.0-private"}'
     Write-Text (Join-Path $repo 'Info.json') '{"Id":"KingmakerMountedCombat"}'
+    Write-Text (Join-Path $repo 'OPEN-GAME-LICENSE.txt') 'notice'
     Write-Text (Join-Path $repo 'tools/KmcRemovalObserver/Info.json') '{"Id":"KmcRemovalObserver"}'
     Write-Text (Join-Path $repo 'tools/KmcRemovalObserver/ObserverIdentity.cs') 'internal const string ProductVersion = "0.1.0-private";'
     Write-Text (Join-Path $caseRoot 'Run-Case.ps1') $childRunner
@@ -150,7 +152,7 @@ foreach($case in $cases){
                 $expectedGenerator=if($isObserver){'scripts/Package-Observer.ps1'}else{'scripts/Package.ps1'}
                 if(@($manifest.PSObject.Properties).Count-ne13-or$manifest.schemaVersion-ne2-or$manifest.generator-cne$expectedGenerator-or$manifest.commit-cne('a'*40)-or$manifest.branch-cne'codex/package-test'-or-not$manifest.worktreeClean-or-not$manifest.qualificationEligible){throw 'Existing strict manifest schema/generator/source contract changed.'}
                 $dll=if($isObserver){Join-Path $repo 'bin/Observer/Release/KmcRemovalObserver.dll'}else{Join-Path $repo 'bin/Release/KingmakerMountedCombat.dll'}
-                if($manifest.dllSha256-cne(Get-FileHash -LiteralPath $dll).Hash.ToLowerInvariant()-or$manifest.packageSha256-cne(Get-FileHash -LiteralPath $manifest.packagePath).Hash.ToLowerInvariant()-or@($manifest.entries).Count-ne2){throw 'Actual ZIP/build hashes or entry contract differ.'}
+                if($manifest.dllSha256-cne(Get-FileHash -LiteralPath $dll).Hash.ToLowerInvariant()-or$manifest.packageSha256-cne(Get-FileHash -LiteralPath $manifest.packagePath).Hash.ToLowerInvariant()-or@($manifest.entries).Count-ne$(if($isObserver){2}else{3})){throw 'Actual ZIP/build hashes or entry contract differ.'}
             }
         }
         if($preexistingPath-and(Get-FileHash -LiteralPath $preexistingPath).Hash-cne$preexistingHash){throw 'Qualified immutable artifact was overwritten.'}

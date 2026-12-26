@@ -457,17 +457,8 @@ namespace KingmakerMountedCombat.Diagnostics
             value.View?.AgentASP != null && value.Descriptor.State.IsConscious && !value.Descriptor.State.IsDead &&
             !value.IsInCombat && value.Commands != null && value.Commands.Empty && value.Commands.Queue != null &&
             value.Commands.Queue.Count == 0;
-        private JObject AuthoritySnapshot() => new JObject { ["root"] = authority.Root, ["generation"] = generation,
-            ["maximumNativeLoads"] = authority.MaximumNativeLoadRequests, ["maximumNativeWrites"] = authority.MaximumNativeWriteRequests,
-            ["admittedNativeLoads"] = authority.AdmittedNativeLoadRequests, ["admittedNativeWrites"] = authority.AdmittedNativeWriteRequests,
-            ["authorizedLoads"] = authorization.AuthorizedLoadCount, ["authorizedWrites"] = authorization.AuthorizedWriteCount,
-            ["unauthorizedLoads"] = authorization.UnauthorizedLoadCount,
-            ["unauthorizedWrites"] = authorization.UnauthorizedWriteCount,
-            ["fatalViolations"] = authorization.FatalViolationCount,
-            ["suppressedWrites"] = authorization.SuppressedWorkingWriteCount,
-            ["reservations"] = authority.StockMammothFixtureReservations,
-            ["manualNumber"] = authority.StockMammothFixtureNumber,
-            ["outputLeaf"] = authority.StockMammothFixtureOutputLeaf };
+        private JObject AuthoritySnapshot() => Chunk7ScenarioEvidence.Authority(new JObject { ["root"] = authority.Root, ["generation"] = generation },
+            authority, authorization, new JObject { ["reservations"] = authority.StockMammothFixtureReservations, ["manualNumber"] = authority.StockMammothFixtureNumber, ["outputLeaf"] = authority.StockMammothFixtureOutputLeaf });
         private static RuntimeSaveTarget Target(SaveInfo save) => new RuntimeSaveTarget { InternalName = save.Name,
             FileName = save.FileName, FullPath = save.FolderName, SaveType = save.Type.ToString(), GameId = save.GameId,
             GameName = save.GameName, Area = save.Area?.AssetGuidThreadSafe };

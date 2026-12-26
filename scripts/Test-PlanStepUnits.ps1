@@ -12,7 +12,7 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'runtime/c
     foreach ($step in (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($file.FullName))).steps) {
         $id = [string]$step.id; $has = @($step.PSObject.Properties.Name); $steps++
         try { $named = @(Get-Named (ConvertTo-Json $step -Depth 20 -Compress)) } catch { throw "$($file.Name) step ${id}: $($_.Exception.Message)" }
-        $expected = @(foreach ($key in 'actor','target','unit') { if ($has -ccontains $key) { [string]$step.$key } })
+        $expected = @(foreach ($key in 'actor','target','unit','taker') { if ($has -ccontains $key) { [string]$step.$key } })
         if ([string]$step.do -ceq 'observe' -and $has -ccontains 'seat') { $seats++; $expected += @($step.units | ForEach-Object { [string]$_ }) }
         if (($named -join '|') -cne ($expected -join '|')) { throw "$($file.Name) step $id is about '$($named -join ', ')', not '$($expected -join ', ')'." }
     }

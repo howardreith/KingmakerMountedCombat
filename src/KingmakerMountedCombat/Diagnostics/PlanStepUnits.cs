@@ -10,7 +10,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         internal static IEnumerable<JToken> Named(JObject step)
         {
-            var named = new[] { "actor", "target", "unit" }.Select(key => step[key]);
+            var named = new[] { "actor", "target", "unit", "taker" }.Select(key => step[key]);
             // A seat observation names its riders as a list: where they and their mounts stand belongs to it as well.
             if ((string)step["do"] == "observe" && step["seat"] != null) named = named.Concat(step["units"] ?? new JArray());
             return named.Where(name => name != null);

@@ -466,6 +466,13 @@ Check (@(Test-KmcWriterAgreement $valid $bad | Where-Object { $_ -like 'chargeRo
 
 $passed = Assert-KmcCavalierBannerEvidence $req $valid -PassThru
 Check ($passed.Count -ge 80) "valid Banner evidence (production-written geometry and edges) passes every check ($($passed.Count))"
+foreach ($id in 'cav03-banner-aura-02','cav08-banner-aura-01','cav08-banner-aura-02','cav08-banner-aura-03') {
+    $freshRequest = Copy-Evidence $req
+    $fresh = Copy-Evidence $valid
+    $freshRequest.runId = $fresh.combatFixture.runId = $id
+    $actual = Assert-KmcCavalierBannerEvidence $freshRequest $fresh -PassThru
+    Check (($actual -join '|') -ceq ($passed -join '|')) ("the same Banner observations on " + $id)
+}
 foreach ($name in @('banner 4->5','greater 13->14','placement P1','geometry','P2 max morale','P3 restored once','P4 blind','P5 asleep','P6 re-entry','P7 once','P8 blinded source','edge Ein','edge Eon','edge Eout','edges straddle','final','membership P1','values P2','foreign P1','listeners Eon')) {
     Check ($passed -ccontains $name) "the check '$name' ran on the valid evidence"
 }
@@ -826,11 +833,11 @@ foreach ($rel in @('Test-RuntimeGameResult.ps1','Test-RuntimeResult.ps1')) {
 Check (((Get-KmcBannerControlOwners $req $valid) -join ',') -ceq 'rider,s5,s20') 'control owners are the owner and both hires'
 
 # Registration: request reader, display plan, stable session, dispatch and launcher.
-foreach ($pair in @(@('cav03-banner-aura-01','cavalier-banner-aura'),@('cav03-banner-aura-02','cavalier-banner-aura'),@('cav03-banner-aura-03',''),
+foreach ($pair in @(@('cav03-banner-aura-01','cavalier-banner-aura'),@('cav03-banner-aura-02','cavalier-banner-aura'),@('cav03-banner-aura-03',''),@('cav08-banner-aura-01','cavalier-banner-aura'),@('cav08-banner-aura-02','cavalier-banner-aura'),@('cav08-banner-aura-03','cavalier-banner-aura'),@('cav08-banner-aura-04',''),
     @('cav03-banner-charge-01','cavalier-banner-charge'),@('cav03-banner-charge-02','cavalier-banner-charge'),@('cav03-banner-charge-03',''))) {
     Check ((Get-KmcCavalierPlannedScenario $pair[0]) -ceq $pair[1]) "display plan maps $($pair[0]) to '$($pair[1])'"
 }
-foreach ($run in 'cav03-banner-aura-01','cav03-banner-aura-02','cav03-banner-charge-01','cav03-banner-charge-02') { Check (@(Get-KmcSprint03StableAttempts) -ccontains $run) "$run carries the stable-session guard" }
+foreach ($run in 'cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01','cav08-banner-aura-02','cav08-banner-aura-03','cav03-banner-charge-01','cav03-banner-charge-02') { Check (@(Get-KmcSprint03StableAttempts) -ccontains $run) "$run carries the stable-session guard" }
 Check ((@(Get-KmcStrikeAttempts Modern) -ccontains 'cav03-banner-charge-01') -and (@(Get-KmcStrikeAttempts Modern) -ccontains 'cav03-banner-charge-02')) 'both Banner charge runs take the modern strike armour checks'
 foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeResult.ps1')) {
     $lines = [IO.File]::ReadAllLines((Join-Path $PSScriptRoot $rel))
@@ -842,14 +849,14 @@ foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeRes
 $gameResult = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-RuntimeGameResult.ps1'))
 Check ($gameResult.Contains("elseif (`$request.scenario -ceq 'cavalier-banner-aura') { Get-KmcBannerControlOwners `$request `$holder }")) 'the game result reads the Banner control owners'
 $requestReader = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Test-RuntimeRequest.ps1'))
-Check ($requestReader.Contains("(`$request.scenario -ceq 'cavalier-banner-aura' -and `$request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02'))") -and
-    $requestReader.Contains("(`$request.scenario -ceq 'cavalier-banner-charge' -and `$request.runId -cnotin @('cav03-banner-charge-01','cav03-banner-charge-02'))")) 'the request reader admits exactly the two runs of each Banner scenario'
+Check ($requestReader.Contains("(`$request.scenario -ceq 'cavalier-banner-aura' -and `$request.runId -cnotin @('cav03-banner-aura-01','cav03-banner-aura-02','cav08-banner-aura-01','cav08-banner-aura-02','cav08-banner-aura-03'))") -and
+    $requestReader.Contains("(`$request.scenario -ceq 'cavalier-banner-charge' -and `$request.runId -cnotin @('cav03-banner-charge-01','cav03-banner-charge-02'))")) 'the request reader admits exactly five Banner aura and two Banner charge runs'
 $launcher = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/Invoke-KingmakerRuntimeScenario.ps1'))
 Check ($launcher.Contains("'cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low'") -and
     !$launcher.Contains("'cavalier-banner-aura','cavalier-banner-aura'") -and !$launcher.Contains("'cavalier-banner-charge','cavalier-banner-charge'")) 'the launcher registers both Banner scenarios once beside the Tactician scenarios'
 $protocol = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs'))
-Check ($protocol.Contains('if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02";') -and
-    $protocol.Contains('if (scenario == CavalierBannerChargeScenario) return run == "cav03-banner-charge-01" || run == "cav03-banner-charge-02";')) 'the protocol declares exactly the two runs of each Banner scenario'
+Check ($protocol.Contains('if (scenario == CavalierBannerAuraScenario) return run == "cav03-banner-aura-01" || run == "cav03-banner-aura-02" || run == "cav08-banner-aura-01" || run == "cav08-banner-aura-02" || run == "cav08-banner-aura-03";') -and
+    $protocol.Contains('if (scenario == CavalierBannerChargeScenario) return run == "cav03-banner-charge-01" || run == "cav03-banner-charge-02";')) 'the protocol declares exactly five Banner aura and two Banner charge runs'
 
 if ($checks -eq 0) { throw 'No Banner reader check ran.' }
 Write-Host "PASS Cavalier Banner reader checks $checks"

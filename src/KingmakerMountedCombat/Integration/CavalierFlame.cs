@@ -9,6 +9,7 @@ using Kingmaker.ElementsSystem;
 using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
+using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -26,20 +27,20 @@ namespace KingmakerMountedCombat.Integration
         internal static readonly IReadOnlyDictionary<string, string> EnglishText = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Cavalier.Flame.Glorious.Name", "Glorious Challenge" },
-            { "KMC.Cavalier.Flame.Glorious.Description", "When the cavalier himself brings down the target of his challenge with an attack (its splash damage included), he can challenge another foe within 15 feet as a swift action without spending a daily use. He must choose a foe that was already within 15 feet and in sight when the first one fell, and must do so before the end of his next turn (within 6 seconds in real time). Each such challenge in a row adds a cumulative +2 morale bonus on melee damage rolls against the new target and a cumulative -2 penalty to Armor Class. The chain ends when the offer lapses, the challenge ends in any other way, or the cavalier issues an ordinary challenge." },
+            { "KMC.Cavalier.Flame.Glorious.Description", "When the cavalier's own attack, including its splash damage, reduces the target of his challenge to 0 or fewer hit points, he can challenge another foe within 15 feet as a swift action without expending a daily use. The foe must have been in sight and within 15 feet when the first target fell. He must issue the challenge before the end of his next turn.\nFor each such challenge in a row, he gains a cumulative +2 morale bonus on melee damage rolls against the new target and takes a cumulative -2 penalty to Armor Class, in addition to the normal penalty of Challenge. The bonus and penalty end when the challenge ends without another glorious challenge, or when he issues an ordinary challenge.\nIn real-time play, he has 6 seconds to issue the next challenge." },
             { "KMC.Cavalier.Flame.Offer.Name", "Glorious Challenge Offered" },
-            { "KMC.Cavalier.Flame.Offer.Description", "The cavalier has brought down the target of his challenge. Until the end of his next turn (6 seconds in real time) he can use Glorious Challenge on another foe that was within 15 feet." },
+            { "KMC.Cavalier.Flame.Offer.Description", "The cavalier can use Glorious Challenge on another foe that was within 15 feet when the target of his challenge fell. This lasts until the end of his next turn, or for 6 seconds in real-time play." },
             { "KMC.Cavalier.Flame.Spree.Name", "Glorious Challenge" },
-            { "KMC.Cavalier.Flame.Spree.Description", "The cavalier deals +2 damage on melee attacks against the target of his challenge (morale bonus) and takes a -2 penalty to Armor Class for each glorious challenge in a row." },
-            { "KMC.Cavalier.Flame.Continue.Duration", "Until the target falls or the combat ends" },
+            { "KMC.Cavalier.Flame.Spree.Description", "For each glorious challenge in a row, the cavalier gains a +2 morale bonus on melee damage rolls against the target of his challenge and takes a -2 penalty to Armor Class." },
+            { "KMC.Cavalier.Flame.Continue.Duration", "Until the target is dead or unconscious or combat ends" },
             { "KMC.Cavalier.Flame.Rush.Name", "Foolhardy Rush" },
-            { "KMC.Cavalier.Flame.Rush.Description", "At 2nd level, whenever the cavalier rolls a natural 11 or higher on an initiative check, he is not flat-footed merely because he has not acted yet, and his speed (or that of his mount while he rides) increases by 10 feet for the first move of his first turn (within the first 6 seconds in real time). He can still be caught flat-footed for any other reason." },
+            { "KMC.Cavalier.Flame.Rush.Description", "At 2nd level, when the cavalier rolls a natural 11 or higher on an initiative check, he is not flat-footed before his first action. His speed, or his mount's speed while he is riding, increases by 10 feet for the first move of his first turn. Other effects can still make him flat-footed. In real-time play, the first move must be within the first 6 seconds of combat." },
             { "KMC.Cavalier.Flame.Daunting.Name", "Daunting Success" },
-            { "KMC.Cavalier.Flame.Daunting.Description", "At 8th level, once per combat when the cavalier confirms a critical hit with a melee attack, he can attempt to demoralize each enemy within 15 feet that can see him as an immediate action. Turn on the Daunting Success toggle to do this automatically at the first opportunity." },
+            { "KMC.Cavalier.Flame.Daunting.Description", "At 8th level, once per combat when the cavalier confirms a critical hit with a melee attack, he can attempt to demoralize each enemy within 15 feet that can see him as an immediate action. He does so at the first opportunity while the Daunting Success toggle, which is off at first, is on." },
             { "KMC.Cavalier.Flame.DauntingToggle.Name", "Daunting Success" },
-            { "KMC.Cavalier.Flame.DauntingToggle.Description", "When the cavalier confirms a critical hit with a melee attack, he spends an immediate action to attempt to demoralize each enemy within 15 feet that can see him, once per combat." },
+            { "KMC.Cavalier.Flame.DauntingToggle.Description", "While this is on, when the cavalier confirms a critical hit with a melee attack, he uses an immediate action to attempt to demoralize each enemy within 15 feet that can see him. He does so once per combat, at the first opportunity." },
             { "KMC.Cavalier.Flame.Blaze.Name", "Blaze of Glory" },
-            { "KMC.Cavalier.Flame.Blaze.Description", "At 15th level, once per combat as a standard action, the cavalier throws himself into the fight for a number of rounds equal to his Charisma modifier (minimum 1). His speed, or that of his mount while he rides, increases by 10 feet, his mount is not slowed by difficult terrain when it charges, and he gains a +4 bonus instead of +2 on the first melee attack roll of a charge, even on foot. This does not stack with Cavalier's Charge. A charge on foot still cannot begin in difficult terrain." },
+            { "KMC.Cavalier.Flame.Blaze.Description", "At 15th level, once per combat as a standard action, the cavalier can enter a blaze of glory for a number of rounds equal to his Charisma modifier (minimum 1). His speed, or his mount's speed while he is riding, increases by 10 feet. His mount is not slowed by difficult terrain when it charges. Mounted or on foot, he gains a +4 bonus on the first melee attack roll of a charge instead of the normal +2. This does not stack with Cavalier's Charge. He still cannot begin a charge on foot in difficult terrain." },
             { "KMC.Cavalier.Flame.Blaze.Duration", "1 round per point of Charisma modifier (minimum 1)" },
         };
 
@@ -49,6 +50,8 @@ namespace KingmakerMountedCombat.Integration
         internal const string RushIconGuid = "4f8181e7a7f1d904fbaea64220e83379";
         internal const string BlazeIconGuid = "e3d0dfe1c8527934294f241e0ae96a8d";
         internal const string DemoralizeGuid = "7d2233c3b7a0b984ba058a83b736e6ac";
+        // The fire of the Rage spell, on the raging unit.
+        internal const string BlazeFxGuid = "6928adfa56f0dcc468162efde545786b";
 
         internal static CavalierOrderContent Build(CavalierClassGraph graph, IDictionary<string, BlueprintScriptableObject> byId, CavalierBlueprintHost host)
         {
@@ -67,6 +70,7 @@ namespace KingmakerMountedCombat.Integration
             var logic = host.Create<CavalierGloriousLogic>("$KMC_Cavalier_Flame_Continue");
             logic.Mark = graph.ChallengeMark; logic.Offer = offer; logic.Spree = spree;
             next.ComponentsArray = new BlueprintComponent[] { logic };
+            CavalierChallengeBlueprints.Look(graph, byId, next, graph.ChallengeMark, "Glorious Challenge", host);
 
             var chain = host.Create<CavalierGloriousChain>("$KMC_Cavalier_Flame_Chain");
             chain.Mark = graph.ChallengeMark; chain.Offer = offer; chain.Spree = spree;
@@ -115,10 +119,13 @@ namespace KingmakerMountedCombat.Integration
             var icon = CavalierClassBlueprints.BorrowedIcon(graph, byId, BlazeIconGuid, "Blaze of Glory");
             var buff = NewBuff(graph, "Blaze", "Order.Flame.BlazeBuff", "Blaze", icon, host);
             buff.ComponentsArray = new BlueprintComponent[] { host.Create<CavalierBlaze>("$KMC_Cavalier_Flame_Blaze") };
+            CavalierClassBlueprints.ShowOn(buff, CavalierClassBlueprints.BorrowedFx(graph, byId, BlazeFxGuid, "Blaze of Glory"));
             var ability = NewAbility(graph, "Blaze", "Order.Flame.BlazeAbility", "Blaze", icon, UnitCommand.CommandType.Standard, host);
             ability.Range = AbilityRange.Personal;
             ability.CanTargetSelf = true;
             ability.LocalizedDuration = host.Text("KMC.Cavalier.Flame.Blaze.Duration");
+            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Omni;
+            ability.ResourceAssetIds = CavalierClassBlueprints.FxIds(buff.FxOnStart);
             var logic = host.Create<CavalierBlazeLogic>("$KMC_Cavalier_Flame_BlazeLogic");
             logic.Blaze = buff;
             var spend = host.Create<AbilityResourceLogic>("$KMC_Cavalier_Flame_BlazeUse");
@@ -194,9 +201,6 @@ namespace KingmakerMountedCombat.Integration
             ability.CanTargetPoint = ability.CanTargetEnemies = ability.CanTargetFriends = ability.CanTargetSelf = ability.SpellResistance = false;
             ability.LocalizedSavingThrow = host.Text("KMC.Cavalier.Challenge.SavingThrow");
             ability.ActionType = action;
-            ability.Animation = UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
-            ability.HasFastAnimation = true;
-            ability.ResourceAssetIds = new string[0];
             CavalierClassBlueprints.Present(ability, "KMC.Cavalier.Flame." + text, icon, host);
             graph.Registered.Add(ability);
             return ability;
@@ -214,7 +218,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var parts = content.Challenge.ComponentsArray;
             var next = parts.Length == 2 ? (parts[0] as AddFacts)?.Facts.Single() as BlueprintAbility : null;
-            var logic = next?.ComponentsArray.Single() as CavalierGloriousLogic;
+            var logic = next?.ComponentsArray.Length == 2 && next.ComponentsArray[1] is AbilitySpawnFx ? next.ComponentsArray[0] as CavalierGloriousLogic : null;
             var rush = Once<CavalierFoolhardyRush>(content.Level2, 3, part => part.Use);
             var react = Once<CavalierDauntingSuccess>(content.Level8, 4, part => part.Use);
             var toggle = react == null ? null : (content.Level8[0].ComponentsArray[3] as AddFacts)?.Facts.Single() as BlueprintActivatableAbility;

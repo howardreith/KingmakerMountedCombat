@@ -41,8 +41,8 @@ Gunslinger 0.0.154 fix) and `CavalierNotPetPrerequisite` (refuses any unit with 
 levelled without animal levels, such as through Call of the Wild's level-up screen).
 
 Orders are `BlueprintProgression`s of this class with no level entries yet. Each carries its class skills as native
-`AddClassSkill` components (Sword: Lore (Religion); Lion: Knowledge (World); Cockatrice: none; Shroud: Lore (Religion); Paw:
-Lore (Nature); Flame: Knowledge (World) and Lore (Nature)), five hidden `PrerequisiteNoFeature` exclusions (one per other
+`AddClassSkill` components (Sword and Shroud: Knowledge (World) and
+Lore (Religion), the first since alpha 5; Lion: Knowledge (World); Cockatrice: none; Paw: Lore (Nature); Flame: Knowledge (World) and Lore (Nature)), five hidden `PrerequisiteNoFeature` exclusions (one per other
 order) and, for Paw only, a visible native `PrerequisiteFeature(HalflingRace)`.
 
 ### Native blueprints used (by GUID)
@@ -108,7 +108,8 @@ real types; their names and table values are the probe's own (what the real blue
   private publication (L1 order choice, preview switching between orders and cancelling with no lingering class skill or
   free pick, Paw refused to a non-halfling with its tooltip); the absence of the class from character creation, mercenary
   hire and level-up without it; a companion's level-up under Call of the Wild.
-- The class uses the Fighter's icon and appearance as placeholders (charter 08A owns presentation).
+- The class uses the Fighter's icon and appearance as placeholders (charter 08A owns presentation). Since 2026-12-25 the class has its own
+  outfit (OUTFIT-CANDIDATES.md); the Fighter's clothes are only the fallback.
 
 ## Reviews
 

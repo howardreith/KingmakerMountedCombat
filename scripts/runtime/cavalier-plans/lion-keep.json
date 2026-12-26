@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "name": "lion-keep",
+  "purpose": "Follow the rebuilt Lion and replacement horse across a second mount, a quiet save and a new process. This has no timed ownership credit.",
+  "cases": [
+    "Q06 retrained as a Gendarme of the Lion the second has no share command and no Tactician"
+  ],
+  "actors": {
+    "rider": {"level":5,"order":"Lion","mount":"Horse","choices":{"1":{"Tactician.Selection":"6337b37f2a7c11b4ab0831d6780bce2a"}}},
+    "second": {"level":1,"order":"Lion","mount":"Horse","choices":{"1":{"Tactician.Selection":"6337b37f2a7c11b4ab0831d6780bce2a"}}}
+  },
+  "targets": {
+    "kept": {"blueprint":"e7aa96d15a45238438ae4cfb476f6bb9"}
+  },
+  "steps": [
+    {"id":"real-time","do":"mode","turnBased":false},
+    {"id":"rest","do":"rest","actor":"rider"},
+    {"id":"rest-second","do":"rest","actor":"second"},
+    {"id":"arena","do":"arena","actor":"rider"},
+    {"id":"retrain","do":"retrain","actor":"second","class":"Cavalier","archetype":"Archetype.Gendarme","order":"Lion","mount":"Horse"},
+    {"id":"share-gendarme","do":"cast","actor":"second","ability":"Tactician.ShakeItOff.Standard","refuse":true},
+    {"id":"mount-rebuilt","do":"mount","actor":"second"},
+    {"id":"ride-rebuilt","do":"move","actor":"second","lane":9},
+    {"id":"down-rebuilt","do":"dismount","actor":"second"},
+    {"id":"mount-kept","do":"mount","actor":"second"},
+    {"id":"spawn-kept","do":"spawn","target":"kept","as":"t-kept","actor":"second","of":"second","min":6,"max":10,"peace":true},
+    {"id":"save","do":"save"},
+    {"id":"clear-kept","do":"remove","unit":"t-kept"}
+  ]
+}

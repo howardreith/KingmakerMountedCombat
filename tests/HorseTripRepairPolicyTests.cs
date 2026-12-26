@@ -239,7 +239,7 @@ namespace KingmakerMountedCombat.Tests
         {
             private readonly Host host;
             public readonly List<string> Calls = new List<string>();
-            public bool CleanupResidue, ShieldStops = true, SelectionChanges = true, ShieldOn = true;
+            public bool CleanupResidue, OpenLevel, ShieldStops = true, SelectionChanges = true, ShieldOn = true;
             public bool Pending;
             public Lifecycle(Host host) { this.host = host; IsEnabled = true; }
             public bool IsEnabled { get; set; }
@@ -252,6 +252,7 @@ namespace KingmakerMountedCombat.Tests
             // PR-6 composition: the teardown start keeps the same order (save/owner refusal, owned-load refusal, then the cleanup).
             public ServiceTeardownStart BeginTeardown()
             {
+                if (OpenLevel) return ServiceTeardownStart.RefusedOpenLevel;
                 if (!host.WriteGateOpen) return ServiceTeardownStart.RefusedSaveOrOwners;
                 if (host.Loading) return ServiceTeardownStart.RefusedLoad;
                 Calls.Add("cleanup");
@@ -273,6 +274,9 @@ namespace KingmakerMountedCombat.Tests
 
         private static void DisableAndFailureStop()
         {
+            var busy = new Lifecycle(new Host()) { OpenLevel = true };
+            TestRunner.True(!ServiceLifecycleSequence.Disable(busy) && busy.IsEnabled && busy.Calls.Count == 1 && busy.Calls[0].StartsWith("error:Mounted Combat stays on: an open level-up", StringComparison.Ordinal),
+                "Cavalier 08A: a switch-off during an open level changed something or gave no reason (" + string.Join(",", busy.Calls.ToArray()) + ").");
             foreach (var kase in new[] { "successful disable (ServiceLifecycleSequence.Disable)", "failure cleanup (ServiceLifecycleSequence.FailureCleanup)" })
             {
                 var host = new Host(); var a = LegacyHorse("horse-A"); host.Loaded.Add(a);
