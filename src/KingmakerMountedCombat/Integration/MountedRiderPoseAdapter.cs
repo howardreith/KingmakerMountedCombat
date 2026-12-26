@@ -26,7 +26,7 @@ namespace KingmakerMountedCombat.Integration
         private bool animatedSaddleRequired;
         private Transform scaleCompensatedAnchor;
         private PoseVector3 mountScaleAtAttach;
-        // Bear and Boar: the seat and both legs are solved every frame from the mount's back (Domain/BarebackSeatSolver).
+        // The stock companions: the seat and both legs are solved every frame from the mount's back (Domain/BarebackSeatSolver).
         private BarebackSeatProfile bareback;
         private PoseVector3 barebackTop, barebackRight, barebackUp, barebackForward;
         private float barebackAnchorScale, barebackAnchorLeg;
@@ -34,7 +34,7 @@ namespace KingmakerMountedCombat.Integration
         private BarebackSeatProfile shortLegSeat, seatedBack;
         private Transform shortLegSource;
         internal BarebackSeatProfile SeatedBack => seatedBack;
-        // Bear and Boar: the saddle this mount wears now, as its size in world units, or 0 for none (Integration/MountSaddleService). A rider on
+        // The stock companions: the saddle this mount wears now, as its size in world units, or 0 for none (Integration/MountSaddleService). A rider on
         // a mount without one, because the installation's own saddle could not be read, keeps the bareback seat.
         internal static Func<Transform, float> SaddleWorn;
         private float saddleSize;
@@ -395,7 +395,7 @@ namespace KingmakerMountedCombat.Integration
             scaleCompensatedAnchor = exactAnchor;
         }
 
-        // Bear and Boar. Nothing is sampled here: the seat's top rides on the mount's spine bone, the rider's hips rest a
+        // The stock companions. Nothing is sampled here: the seat's top rides on the mount's spine bone, the rider's hips rest a
         // thigh's thickness above it, and each leg is solved from its own length against the mount's measured back. The
         // rider keeps its own world scale while the mount grows or shrinks, and the mechanics anchor is placed from the
         // mount root's own fixed frame and the rider's bone lengths, never from a pose.

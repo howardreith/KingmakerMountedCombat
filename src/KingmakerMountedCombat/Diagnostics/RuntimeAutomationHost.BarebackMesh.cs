@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
-    // Bear and Boar seat evidence: the rider's own drawn body against the mount's drawn skin.
+    // Stock companion seat evidence: the rider's own drawn body against the mount's drawn skin.
     // A joint or the middle of a bone can lie outside a coat while the boot around it is inside. So every vertex of the
     // rider's baked meshes (body, clothes, armour, boots, and the carried meshes that can be read) is placed in the mount's
     // frame and asked how deep it lies under the mount's baked skin. Fixture evidence only; never ordinary play.

@@ -57,7 +57,7 @@ The pet unit decides, not the feature that grants it: a Ranger's and a Druid's W
 | Ekundayo's | `ef4e6551044872b4cb99dff10f707971` | `e992949eba096644784592dc7f51a5c7` | the Wolf's | `spine_0` |
 | Elk | `8e43d402ca1a2ad44ac9d2c9fe99f32c` | `aa92fea676be33d4dafd176d699d7996` | `70206f918cecc9440925dad944760928` | `cent_back1_jnt` |
 | Smilodon | `8a6986e17799d7d4b90f0c158b31c5b9` | `126712ef923ab204983d6f107629c895` | `f1e949c3d93fc234da255b94629c5b3a` | `LowerTorso` |
-| Leopard | `54cf380dee486ff42b803174d1b9da1b` | `2ee2ba60850dd064e8b98bf5c2c946ba` | `b8c98af302ee334499d30a926306327d` | `cent_main1_jnt` |
+| Leopard | `54cf380dee486ff42b803174d1b9da1b` | `2ee2ba60850dd064e8b98bf5c2c946ba` | `b8c98af302ee334499d30a926306327d` | `UpperTorso` |
 | Monitor Lizard | `57381165c3f4b4740a872e54f62c3a14` | `ece6bde3dfc76ba4791376428e70621a` | `beb608c45bb2aef42802e2afdf018a32` | `cent_spine1_jnt` |
 
 Code: one table, `Domain/StockCompanionMounts.cs`. Everything else asks for a mount with a measured back and does not know the species.

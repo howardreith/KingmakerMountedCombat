@@ -160,7 +160,7 @@ namespace KingmakerMountedCombat.Tests
                     new[] { "eab864d9ca3415644a792792fd81bf87", "Wolf", "wolf", "spine_0", "67a9dc42b15d0954ca4689b13e8dedea", "small" },
                     new[] { "8e43d402ca1a2ad44ac9d2c9fe99f32c", "Elk", "elk", "cent_back1_jnt", "aa92fea676be33d4dafd176d699d7996", "small" },
                     new[] { "8a6986e17799d7d4b90f0c158b31c5b9", "Smilodon", "smilodon", "LowerTorso", "126712ef923ab204983d6f107629c895", "small" },
-                    new[] { "54cf380dee486ff42b803174d1b9da1b", "Leopard", "leopard", "cent_main1_jnt", "2ee2ba60850dd064e8b98bf5c2c946ba", "small" },
+                    new[] { "54cf380dee486ff42b803174d1b9da1b", "Leopard", "leopard", "UpperTorso", "2ee2ba60850dd064e8b98bf5c2c946ba", "small" },
                     new[] { "57381165c3f4b4740a872e54f62c3a14", "Monitor Lizard", "monitorlizard", "cent_spine1_jnt", "ece6bde3dfc76ba4791376428e70621a", "small" },
                     new[] { "ef4e6551044872b4cb99dff10f707971", "Wolf", "ekunwolf", "spine_0", "e992949eba096644784592dc7f51a5c7", "" } };
                 TestRunner.True(StockCompanionMounts.All.Select(mount => mount.UnitBlueprintGuid).SequenceEqual(species.Select(row => row[0])), "The companion set or its order changed.");

@@ -38,7 +38,7 @@ namespace KingmakerMountedCombat.Domain
     {
         public const string MediumMammothId = "medium-humanoid-mammoth-v1";
         public const string MediumHorseId = "medium-humanoid-horse-v1";
-        // The stock Bear and Boar companions. One identity per species for every legal mount size: the fit is solved
+        // The stock companions. One identity per species for every legal mount size: the fit is solved
         // live from the mount's current scale, so growth never changes the saved profile.
         public const string MediumBearId = "medium-humanoid-bear-v1";
         public const string MediumBoarId = "medium-humanoid-boar-v1";
@@ -185,7 +185,7 @@ namespace KingmakerMountedCombat.Domain
         // A bareback rig declaration carries no numbers of its own: the seat comes from the mount's measured back
         // (MountedRiderPoseProfiles.BearBack, BoarBack) and this rig's own live legs.
         private const string BarebackSeatRecordSha256 = "4b031e67abf64e0817e3a5edda2cc18445abfd88c4ed7ba36aff28987170f2ba";
-        private const string CompanionSeatRecordSha256 = "f4460925c1012a4fbd13f35afae49c8fdf23438aaecf9044ed46124aec9cc823";
+        private const string CompanionSeatRecordSha256 = "2ade0d84e6cec125ba963ee0921b84b457d420b5be31ed0bed34b12e829967a5";
         public static BarebackSeatProfile BarebackSeat(string mountBlueprintGuid) =>
             mountBlueprintGuid == BearBlueprintGuid ? MountedRiderPoseProfiles.BearBack :
             mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : StockCompanionMounts.ByUnit(mountBlueprintGuid)?.Back;

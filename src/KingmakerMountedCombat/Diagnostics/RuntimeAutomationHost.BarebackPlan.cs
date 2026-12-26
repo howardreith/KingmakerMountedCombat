@@ -16,7 +16,7 @@ using UnityModManagerNet;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
-    // Bear and Boar: what the native plan engine needs to put a rider of a chosen body on a stock companion and to record
+    // Stock companions: what the native plan engine needs to put a rider of a chosen body on a stock companion and to record
     // the seat. Fixture setup and evidence only; never ordinary play.
     //  - inject body: a native Doll and race on a disposable hire (Sprint5Fixture.ApplyBody), recorded as injected setup.
     //  - inject fact that creates a companion: the game's own AddPet makes the pet; the plan only names it "<owner>Mount".
