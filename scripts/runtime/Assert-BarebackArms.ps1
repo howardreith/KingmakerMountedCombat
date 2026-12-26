@@ -75,7 +75,8 @@ function Assert-BarebackStrike($Run, [string]$Step, [string]$Species) {
     # The rider may strike up to 5 cm beyond the reach. So may the mount in the same charge; up to 0.3.1 it could not, and a run that ended inside those
     # 5 cm robbed it of its attack. A record with the allowance in it holds the whole reach already.
     $follow = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'follow'
-    if ($null -ne $follow -and [string]$follow.strike -ceq 'skipped' -and [double]$follow.distance -le [double]$follow.reach + $(if ($null -ne (Get-KmcPlanField $follow 'allowance')) { 0.001 } else { 0.051 })) { throw "The charge stopped the $Species $($follow.distance) m from its target, just short of its reach of $($follow.reach) m, and it made no attack." }
+    $short = $null -ne $follow -and [string]$follow.strike -ceq 'skipped' -and $(if (Test-KmcPlanAllowance $follow $Step) { [double]$follow.distance -le [double]$follow.reach } else { [double]$follow.distance -le [double]$follow.reach + 0.051 })
+    if ($short) { throw "The charge stopped the $Species $($follow.distance) m from its target, just short of its reach of $($follow.reach) m, and it made no attack." }
     Assert-BarebackTrips $Run @($Step) $Species
 }
 # The one turn the ordered attacks of a step were made in, and whose it was: by the game's own round, turn owner and start.
@@ -109,8 +110,9 @@ function Assert-BarebackTrips($Run, [string[]]$Steps, [string]$Species) {
 function Assert-BarebackTripShown($Run, [string[]]$Steps, [string]$Species) {
     if ($trips -cnotcontains $Species) { return }
     # Of the ordered attack: a bite in reaction trips as well and shows nothing of the order.
-    # And of the order the step itself recorded: another ordinary bite in the same span shows nothing of it either.
-    $orders = @($Steps | ForEach-Object { Get-KmcPlanField (Get-KmcPlanRow $Run $_).result 'order' } | Where-Object { $null -ne $_ })
+    # And of an order that a step recorded and the animal itself began: another ordinary bite in the same span shows nothing of it either.
+    $began = @($Run.events | Where-Object { [string]$_.k -ceq 'command' -and [string]$_.unit -ceq 'riderMount' -and [string]$_.phase -ceq 'start' } | ForEach-Object { $_.command })
+    $orders = @($Steps | ForEach-Object { Get-KmcPlanField (Get-KmcPlanRow $Run $_).result 'order' } | Where-Object { $null -ne $_ -and $began -contains $_ })
     $ordered = @($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and $Steps -ccontains [string]$_.step -and [string]$_.by -ceq 'riderMount' -and -not $_.opportunity -and $null -ne (Get-KmcPlanField $_ 'order') -and $orders -contains $_.order } | ForEach-Object { $_.id })
     if (@($Run.events | Where-Object { [string]$_.k -ceq 'maneuver' -and $Steps -ccontains [string]$_.step -and [string]$_.by -ceq 'riderMount' -and [string]$_.type -ceq 'Trip' -and $ordered -contains $_.parent }).Count -lt 1) { throw "Not exercised: no bite of the $Species landed on a standing target in $($Steps -join ', '), so nothing shows its trip." }
 }
