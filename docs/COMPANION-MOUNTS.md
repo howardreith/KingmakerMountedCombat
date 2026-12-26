@@ -32,6 +32,9 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
   A timed growth counts while it lasts. The base game keeps only one size change at a time, counted from the animal's own size; Call of
   the Wild lets them add up.
+- **When that is.** The upgrade comes at companion level 7 (Leopard 4). A Druid's companion has the Druid's level, a Ranger's is three
+  behind. So a Medium Druid can ride a Dog from level 7, a Medium Ranger from level 10. All classes that offer stock companions offer the
+  same animals: [CAVALIER-MOUNT-INVENTORY.md](CAVALIER-MOUNT-INVENTORY.md).
 - **Dog and Riding Dog stay two different animals.** The Dog is the game's own companion. The Riding Dog is this mod's, with its own body,
   numbers and saddle. Neither replaces the other in a save.
 - **The Giant Centipede cannot be ridden** at any size (owner's decision).
