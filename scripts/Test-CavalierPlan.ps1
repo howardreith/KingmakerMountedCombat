@@ -386,7 +386,6 @@ Refuse $mighty 'charged rider a second time' 'a second charge in a recording tha
 Refuse $mighty 'charged rider a second time' 'a rider''s strike that alone does not say whether it was free' { param($p) Put (ShellAct $p) 'free' $false; (RiderAct $p).PSObject.Properties.Remove('free') }
 Refuse $mighty 'in different modes of combat' 'a mount''s strike that begins in one mode of combat and lands in the other' { param($p) $act = MountAct $p; Put $act 'attackAge' 0.5
     if ($null -ne $act.PSObject.Properties['turn'] -and $null -ne $act.turn) { $act.PSObject.Properties.Remove('turn') } else { Put $act 'turn' @(1, 'rider', 0) } }
-Refuse $mighty 'beside his charge''s own order' 'a second strike that only calls itself a reaction' { param($p) $e = ConvertFrom-Json (ConvertTo-Json (At $p 'charge-trip' 'attack') -Depth 20); $e.order = 999999; $e.opportunity = $true; $p.events = @($p.events) + $e }
 Refuse $mighty 'who has no Pounce' 'a charging rider with a full attack and no Pounce' { param($p) (At $p 'charge-trip' 'attack').count = 2 }
 Accept (New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01' 'spear-far') 'gendarme-l20 with the longspear''s charges ending out of the mount''s reach'
 Defect 'mighty-l11' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'

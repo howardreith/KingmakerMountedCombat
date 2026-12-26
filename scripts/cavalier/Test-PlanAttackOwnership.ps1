@@ -120,6 +120,11 @@
         param($run,$row,$events)
         $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0].by = 'rider'
     } 'beside his charge''s own order'
+    RefuseOrder $pounce 'charge-pounce' 'a second attack of the rider that only calls itself a reaction' {
+        param($run,$row,$events)
+        $second = $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0]
+        $second.by = 'rider'; $second.opportunity = $true
+    } 'beside his charge''s own order'
     RefuseOrder $pounce 'charge-guarded' 'a full attack after Pounce was taken away again' {
         param($run,$row,$events)
         $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0].count = 3
