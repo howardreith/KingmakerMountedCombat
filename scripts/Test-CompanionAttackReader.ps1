@@ -96,4 +96,9 @@ foreach ($case in @(@('the pair''s next turn', '1/rider/43221.3', '2/rider/43227
     $said = $null; try { Assert-BarebackNextTurn $case[1] $case[2] } catch { $said = $_.Exception.Message }
     if (($case[3] -and [string]$said -cnotlike "*$($case[3])*") -or (-not $case[3] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS $($case[0])"
 }
+# The arms plans exist to show the trip: a run without one is sound and still shows nothing.
+foreach ($case in @(@('a Dog that tripped', @(,@($bite, $true)), @(,@(1, 't-own')), 'Dog', ''), @('a Dog whose declared 19 missed', @(,@($bite, $false)), @(), 'Dog', 'Not exercised'), @('an Elk, which never trips', @(,@($gore, $true)), @(), 'Elk', ''))) {
+    $said = $null; try { Assert-BarebackTripShown (New-Run $base @($bite) $case[1] $case[2]) @('hit-own') $case[3] } catch { $said = $_.Exception.Message }
+    if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS the trip is shown: $($case[0])"
+}
 Write-Output "Companion attack reader: $passed passed"
