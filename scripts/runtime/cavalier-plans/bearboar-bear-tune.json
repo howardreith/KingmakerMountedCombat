@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-tune",
+  "purpose": "Fit tuning on the grown stock Bear: nine rider bodies, each seated under six leg settings (boot clearance and leg extension), the drawn legs measured against the live coat and rendered. The settings are put back; no number here is a supported seat.",
+  "cases": [
+    "every body was measured under every setting"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on-dwarf-male", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-male", "do": "observe", "units": ["rider"], "seat": "bear-dwarf-male-quick-tune"},
+    {"id": "off-dwarf-male", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-male-1", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "on-dwarf-male-1", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-male-1", "do": "observe", "units": ["rider"], "seat": "bear-dwarf-male-1-quick-tune"},
+    {"id": "off-dwarf-male-1", "do": "dismount", "actor": "rider"},
+    {"id": "body-dwarf-female", "do": "inject", "unit": "rider", "body": "dwarf:Female"},
+    {"id": "on-dwarf-female", "do": "mount", "actor": "rider"},
+    {"id": "seat-dwarf-female", "do": "observe", "units": ["rider"], "seat": "bear-dwarf-female-quick-tune"},
+    {"id": "off-dwarf-female", "do": "dismount", "actor": "rider"},
+    {"id": "body-human-male", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "on-human-male", "do": "mount", "actor": "rider"},
+    {"id": "seat-human-male", "do": "observe", "units": ["rider"], "seat": "bear-human-male-quick-tune"},
+    {"id": "off-human-male", "do": "dismount", "actor": "rider"},
+    {"id": "body-human-female", "do": "inject", "unit": "rider", "body": "human:Female"},
+    {"id": "on-human-female", "do": "mount", "actor": "rider"},
+    {"id": "seat-human-female", "do": "observe", "units": ["rider"], "seat": "bear-human-female-quick-tune"},
+    {"id": "off-human-female", "do": "dismount", "actor": "rider"},
+    {"id": "body-halfling-male", "do": "inject", "unit": "rider", "body": "halfling:Male"},
+    {"id": "on-halfling-male", "do": "mount", "actor": "rider"},
+    {"id": "seat-halfling-male", "do": "observe", "units": ["rider"], "seat": "bear-halfling-male-quick-tune"},
+    {"id": "off-halfling-male", "do": "dismount", "actor": "rider"},
+    {"id": "body-halfling-female-1", "do": "inject", "unit": "rider", "body": "halfling:Female:1"},
+    {"id": "on-halfling-female-1", "do": "mount", "actor": "rider"},
+    {"id": "seat-halfling-female-1", "do": "observe", "units": ["rider"], "seat": "bear-halfling-female-1-quick-tune"},
+    {"id": "off-halfling-female-1", "do": "dismount", "actor": "rider"},
+    {"id": "body-gnome-male", "do": "inject", "unit": "rider", "body": "gnome:Male"},
+    {"id": "on-gnome-male", "do": "mount", "actor": "rider"},
+    {"id": "seat-gnome-male", "do": "observe", "units": ["rider"], "seat": "bear-gnome-male-quick-tune"},
+    {"id": "off-gnome-male", "do": "dismount", "actor": "rider"},
+    {"id": "body-gnome-female-1", "do": "inject", "unit": "rider", "body": "gnome:Female:1"},
+    {"id": "on-gnome-female-1", "do": "mount", "actor": "rider"},
+    {"id": "seat-gnome-female-1", "do": "observe", "units": ["rider"], "seat": "bear-gnome-female-1-quick-tune"},
+    {"id": "off-gnome-female-1", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f6f1cdcc404f10c4493dc1e51208fd6f"}
+  ]
+}

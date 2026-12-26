@@ -21,6 +21,17 @@ namespace KingmakerMountedCombat.Domain
             FootEulerOffset = footEulerOffset;
         }
 
+        private MountedRiderLegPoseProfile mirrored;
+
+        // The same leg on a left-handed body. The game mirrors that whole body (a negative X scale on its animator), so its L_ bones are
+        // on the right: the targets change side with them. A body that is not mirrored gets this very object back.
+        public MountedRiderLegPoseProfile On(bool mirroredBody) => !mirroredBody ? this :
+            mirrored ?? (mirrored = new MountedRiderLegPoseProfile(ThighBoneName, LowerLegBoneName, FootBoneName, Mirror(FootTargetFromThigh),
+                Mirror(KneeHintFromThigh), new PoseVector3(FootEulerOffset.X, -FootEulerOffset.Y, -FootEulerOffset.Z)));
+
+        // A place or direction beside the rider, in the mirror of its left and right.
+        public static PoseVector3 Mirror(PoseVector3 value) => new PoseVector3(-value.X, value.Y, value.Z);
+
         public string ThighBoneName { get; }
 
         public string LowerLegBoneName { get; }
@@ -129,13 +140,342 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // Bear and Boar (bareback). The seat is solved every frame from the mount's own back and the rider's own legs, so it
+    // never depends on the animation frame of mounting, on a size category, or on which mods are installed.
+    // Mount values are in the mount root's local frame at the model's own scale (metres; X right, Y up, Z forward), so
+    // they follow native growth without a second table. Rider values are fractions of that rider's own thigh or leg
+    // length, measured live, so a Halfling, a Gnome, a Dwarf and a Human each straddle the same back with their own legs.
+    public sealed class BarebackSeatProfile
+    {
+        private readonly float[] depths, halfWidths;
+
+        public BarebackSeatProfile(string anchorBoneName, PoseVector3 seatTopInAnchorBone, PoseVector3 upInAnchorBone,
+            PoseVector3 forwardInAnchorBone, PoseVector3 mechanicsSeat, float[] crossSectionDepths, float[] crossSectionHalfWidths, float seatPadFraction, float legExtension,
+            float footForwardFraction, float bootClearanceFraction, float soleDropFraction, PoseVector3 kneeHintDirection)
+        {
+            if (string.IsNullOrWhiteSpace(anchorBoneName)) throw new ArgumentException("The back's anchor bone is required.");
+            if (crossSectionDepths == null || crossSectionHalfWidths == null || crossSectionDepths.Length < 2 ||
+                crossSectionDepths.Length != crossSectionHalfWidths.Length || crossSectionDepths.Length > 32)
+                throw new ArgumentException("The back's cross-section needs two to thirty-two matched samples.");
+            for (var index = 0; index < crossSectionDepths.Length; index++)
+            {
+                var depth = crossSectionDepths[index]; var width = crossSectionHalfWidths[index];
+                if (float.IsNaN(depth) || float.IsInfinity(depth) || float.IsNaN(width) || float.IsInfinity(width) || width < 0f || width > 3f ||
+                    (index == 0 ? depth != 0f : depth <= crossSectionDepths[index - 1]) || depth > 4f)
+                    throw new ArgumentException("The back's cross-section must start at the top and descend with finite bounded widths.");
+            }
+            if (!upInAnchorBone.IsFinite || !forwardInAnchorBone.IsFinite || Math.Abs(upInAnchorBone.Magnitude - 1f) > 0.05f ||
+                Math.Abs(forwardInAnchorBone.Magnitude - 1f) > 0.05f || Math.Abs(PoseVector3.Dot(upInAnchorBone, forwardInAnchorBone)) > 0.3f)
+                throw new ArgumentException("The back's up and forward in its anchor bone must be unit directions at a right angle.");
+            if (!seatTopInAnchorBone.IsFinite || seatTopInAnchorBone.Magnitude > 3f || !mechanicsSeat.IsFinite || mechanicsSeat.Magnitude > 6f ||
+                !Bounded(seatPadFraction, 0f, 1f) || !Bounded(legExtension, 0.5f, 0.99f) || !Bounded(footForwardFraction, -1f, 1f) ||
+                !Bounded(bootClearanceFraction, 0f, 0.5f) || !Bounded(soleDropFraction, 0f, 1f) || !kneeHintDirection.IsFinite || kneeHintDirection.Magnitude < 0.1f ||
+                kneeHintDirection.Magnitude > 4f || kneeHintDirection.X <= 0f)
+                throw new ArgumentException("Bareback seat values exceed their bounded envelope.");
+            AnchorBoneName = anchorBoneName; SeatTopInAnchorBone = seatTopInAnchorBone; MechanicsSeat = mechanicsSeat;
+            UpInAnchorBone = upInAnchorBone; ForwardInAnchorBone = forwardInAnchorBone;
+            depths = (float[])crossSectionDepths.Clone(); halfWidths = (float[])crossSectionHalfWidths.Clone();
+            SeatPadFraction = seatPadFraction; LegExtension = legExtension; FootForwardFraction = footForwardFraction;
+            BootClearanceFraction = bootClearanceFraction; SoleDropFraction = soleDropFraction; KneeHintDirection = kneeHintDirection;
+        }
+
+        // The spine bone under the seat.
+        public string AnchorBoneName { get; }
+        // The top of the coat under the seat, in that bone's own local frame. The point rides rigidly on the bone, so it
+        // stays on the skin through a stride, a lunge or a rearing swing. Only this position is taken from the bone: the
+        // rider's own orientation never inherits its roll or pitch.
+        public PoseVector3 SeatTopInAnchorBone { get; }
+        // The mount's own up and forward as that bone holds them when the mount stands at rest. From the bone's current
+        // orientation they give the tilt of the back under the seat. Only the rider's legs follow that tilt, so they stay on
+        // the coat when the mount pitches into a stride or rears into a swing; the rider's hips and torso stay upright.
+        public PoseVector3 UpInAnchorBone { get; }
+        public PoseVector3 ForwardInAnchorBone { get; }
+        // Where the rider is for the rules (position, reach, line of sight), on the mount root's own fixed frame. It is
+        // never read from an animated bone, so it cannot depend on the frame of mounting or on a pose.
+        public PoseVector3 MechanicsSeat { get; }
+        // How far above the coat the rider's hip joints rest, as a fraction of the rider's thigh length (the thigh's own thickness).
+        public float SeatPadFraction { get; }
+        // Hip-to-foot distance as a fraction of the whole leg; below one, so the knee keeps a visible bend.
+        public float LegExtension { get; }
+        public float FootForwardFraction { get; }
+        // How far outside the coat the foot bone rests, as a fraction of the whole leg (the boot's own thickness).
+        public float BootClearanceFraction { get; }
+        // How far the drawn boot reaches below the foot bone, as a fraction of the rider's hip width (a dwarf's broad boot on a
+        // short leg, a human's on a long one). The coat is read at the sole: high on the back, where it still slopes outward, a
+        // foot placed beside the coat at the ankle's own height has its sole inside it.
+        public float SoleDropFraction { get; }
+        // Outward (X, away from the mount's centre line), up and forward, in leg lengths from the hip.
+        public PoseVector3 KneeHintDirection { get; }
+        public int CrossSectionSampleCount => depths.Length;
+        public float DeepestSample => depths[depths.Length - 1];
+
+        // The back's half width at a depth below its top. It never narrows again below the widest sample, so a leg
+        // longer than the flank hangs straight down beside the belly instead of curling under it.
+        public float HalfWidthAt(float depthBelowTop)
+        {
+            if (float.IsNaN(depthBelowTop) || depthBelowTop <= 0f) return halfWidths[0];
+            var widest = halfWidths[0];
+            for (var index = 1; index < depths.Length; index++)
+            {
+                var previous = widest;
+                widest = Math.Max(widest, halfWidths[index]);
+                if (depthBelowTop <= depths[index])
+                    return previous + (widest - previous) * ((depthBelowTop - depths[index - 1]) / (depths[index] - depths[index - 1]));
+            }
+            return widest;
+        }
+
+        private static bool Bounded(float value, float minimum, float maximum) =>
+            !float.IsNaN(value) && value >= minimum && value <= maximum;
+    }
+
+    // Pure geometry in the mount root's local frame. Rider lengths arrive already divided by the mount's current scale,
+    // which is the only place size enters: a grown mount is a wider back under the same legs.
+    public static class BarebackSeatSolver
+    {
+        private const int SearchSteps = 96;
+
+        // Where the midpoint between the rider's hip joints rests: over the seat's top, one thigh thickness above the coat.
+        public static PoseVector3 HipCentre(BarebackSeatProfile profile, PoseVector3 backTop, float thighLength)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            RequireLength(thighLength);
+            if (!backTop.IsFinite) throw new ArgumentException("The back's top must be finite.");
+            return new PoseVector3(backTop.X, backTop.Y + profile.SeatPadFraction * thighLength, backTop.Z);
+        }
+
+        // A standing rider's hip joints are about this many leg lengths (thigh plus shin) above its root: the ankle and
+        // sole add the rest. Bone lengths do not change with a pose, so the anchor never depends on an animation frame.
+        public const float StandingHipHeightPerLegLength = 1.08f;
+
+        // The mechanics anchor (the rider's root): under the declared seat by the rider's own standing hip height, so the
+        // unposed body already stands at the height the seated body is drawn at.
+        public static PoseVector3 MechanicsAnchor(BarebackSeatProfile profile, float thighLength, float legLength)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            RequireLength(thighLength);
+            RequireLength(legLength);
+            return new PoseVector3(profile.MechanicsSeat.X,
+                profile.MechanicsSeat.Y + profile.SeatPadFraction * thighLength - StandingHipHeightPerLegLength * legLength,
+                profile.MechanicsSeat.Z);
+        }
+
+        // The foot bone's place for one leg: on the coat (plus the boot's thickness), on the hip's own side, at the leg's
+        // bent length from the hip. side is +1 for the mount's right (+X) and -1 for its left.
+        public static PoseVector3 FootTarget(BarebackSeatProfile profile, PoseVector3 backTop, PoseVector3 hip, float side, float legLength, float hipWidth)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            RequireLength(legLength); RequireLength(hipWidth);
+            if (!backTop.IsFinite || !hip.IsFinite || side != 1f && side != -1f)
+                throw new ArgumentException("A bareback leg needs finite joints and a side.");
+            var wanted = profile.LegExtension * legLength;
+            var clearance = profile.BootClearanceFraction * legLength;
+            var sole = profile.SoleDropFraction * hipWidth;
+            var forward = hip.Z + profile.FootForwardFraction * legLength;
+            var limit = profile.DeepestSample + 2f * legLength + Math.Max(0f, hip.Y - backTop.Y);
+            var step = limit / SearchSteps;
+            var first = Along(profile, backTop, side, clearance, sole, forward, 0f);
+            if ((first - hip).Magnitude >= wanted) return first;
+            // Walk down the coat to the first sample at or beyond the bent length, then close in between the two depths.
+            // The outline is continuous, so the result is on the coat and at the wanted length together.
+            var shallow = 0f;
+            for (var index = 1; index <= SearchSteps; index++)
+            {
+                var deep = step * index;
+                if ((Along(profile, backTop, side, clearance, sole, forward, deep) - hip).Magnitude < wanted) { shallow = deep; continue; }
+                for (var pass = 0; pass < 24; pass++)
+                {
+                    var middle = 0.5f * (shallow + deep);
+                    if ((Along(profile, backTop, side, clearance, sole, forward, middle) - hip).Magnitude < wanted) shallow = middle; else deep = middle;
+                }
+                return Along(profile, backTop, side, clearance, sole, forward, deep);
+            }
+            return Along(profile, backTop, side, clearance, sole, forward, limit);
+        }
+
+        // The back's own frame in the mount root's coordinates, from the spine bone's current up and forward: exactly
+        // perpendicular unit axes, right-handed as Unity's (right = up x forward).
+        public static void BackFrame(PoseVector3 upNow, PoseVector3 forwardNow, out PoseVector3 right, out PoseVector3 up, out PoseVector3 forward)
+        {
+            if (!upNow.IsFinite || !forwardNow.IsFinite || upNow.Magnitude < 0.5f || forwardNow.Magnitude < 0.5f)
+                throw new ArgumentException("The back's current up and forward must be finite directions.");
+            up = upNow.Normalized;
+            var along = forwardNow - up * PoseVector3.Dot(forwardNow, up);
+            if (along.Magnitude < 0.1f) throw new ArgumentException("The back's up and forward have collapsed onto one line.");
+            forward = along.Normalized;
+            right = PoseVector3.Cross(up, forward);
+        }
+
+        // The same foot, on a back that is tilted: the outline is the profile's, held in the back's own frame, and the hip
+        // is wherever the upright rider's hip joint is. The leg's side is the side of the back the hip is on.
+        public static PoseVector3 FootTarget(BarebackSeatProfile profile, PoseVector3 backTop, PoseVector3 right, PoseVector3 up,
+            PoseVector3 forward, PoseVector3 hip, float legLength, float hipWidth)
+        {
+            if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite)
+                throw new ArgumentException("A bareback leg needs finite joints and a finite back frame.");
+            var offset = hip - backTop;
+            var local = new PoseVector3(PoseVector3.Dot(offset, right), PoseVector3.Dot(offset, up), PoseVector3.Dot(offset, forward));
+            var foot = FootTarget(profile, new PoseVector3(0f, 0f, 0f), local, local.X >= 0f ? 1f : -1f, legLength, hipWidth);
+            return backTop + right * foot.X + up * foot.Y + forward * foot.Z;
+        }
+
+        // The knee's bend on a tilted back: outward on the hip's own side of it, up and forward along it.
+        public static PoseVector3 KneeHint(BarebackSeatProfile profile, PoseVector3 backTop, PoseVector3 right, PoseVector3 up,
+            PoseVector3 forward, PoseVector3 hip, float legLength)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            RequireLength(legLength);
+            if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite)
+                throw new ArgumentException("A bareback knee needs finite joints and a finite back frame.");
+            var side = PoseVector3.Dot(hip - backTop, right) >= 0f ? 1f : -1f;
+            var direction = profile.KneeHintDirection;
+            return hip + right * (side * direction.X * legLength) + up * (direction.Y * legLength) + forward * (direction.Z * legLength);
+        }
+
+        // The knee bends away from the coat: outward on the leg's own side, up and forward.
+        public static PoseVector3 KneeHint(BarebackSeatProfile profile, PoseVector3 hip, float side, float legLength)
+        {
+            if (profile == null) throw new ArgumentNullException(nameof(profile));
+            RequireLength(legLength);
+            if (!hip.IsFinite || side != 1f && side != -1f) throw new ArgumentException("A bareback knee needs a finite hip and a side.");
+            var direction = profile.KneeHintDirection;
+            return new PoseVector3(hip.X + side * direction.X * legLength, hip.Y + direction.Y * legLength, hip.Z + direction.Z * legLength);
+        }
+
+        private static PoseVector3 Along(BarebackSeatProfile profile, PoseVector3 backTop, float side, float clearance, float sole, float forward, float depth) =>
+            new PoseVector3(backTop.X + side * (profile.HalfWidthAt(depth + sole) + clearance), backTop.Y - depth, forward);
+
+        private static void RequireLength(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0.0001f || value > 10f)
+                throw new ArgumentException("A rider leg length must be positive, finite and bounded.");
+        }
+    }
+
+    // The rider in that saddle. A saddle is made for its rider, so its size and height follow the rider's body and not the animal's: on a
+    // large animal it is simply a small saddle on a broad back. The thighs go forward over the flaps, the knees bend and the lower legs
+    // hang down beside the saddle, on the coat. All values are in the mount root's frame; rider lengths arrive divided by its scale.
+    public static class SaddleSeat
+    {
+        // Of the horse's saddle: what fits a Medium and a Small rider, in world units.
+        public const float MediumScale = 0.90f, SmallScale = 0.55f;
+        // How far the seat's dip stands above the back, and the hip joints above the dip and behind it, clear of the pommel.
+        public const float LiftPerScale = 0.30f, HipPadPerThigh = 0.30f, HipsBehindPerScale = 0.06f;
+        // The Riding Dog: its riders keep their own declared seat, close above the coat, so the saddle lies low. Its place is measured
+        // on the stored pose, its directions in the three idle clips, which agree.
+        public const string RidingDogAnchor = "UpperTorso";
+        public const float RidingDogScale = 0.50f, RidingDogLiftPerScale = 0.05f;
+        public static readonly PoseVector3 RidingDogSeatTop = new PoseVector3(-4.3727f, -10.6146f, 1.0435f),
+            RidingDogUp = new PoseVector3(-0.0855f, -0.9963f, 0f), RidingDogForward = new PoseVector3(-0.9963f, 0.0855f, 0f);
+        private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f, SoleFlat = 31f, WidestToes = 35f;
+        // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
+        // human, elf, half-elf, half-orc, aasimar and tiefling 0.54 to 0.59; Gnome 0.63, Halfling 0.78 to 0.82, dwarf 0.83 to 0.90. The first group hangs
+        // its legs beside the back, the second lifts its knees until it stands on the coat with its shins at most so far out, and draws its feet back:
+        // under upright shins its toes lay 12 cm in the Bear's shoulders as they rose in a claw swing.
+        private const float LongLegReach = 0.595f, ShortLegReach = 0.625f, ShortShinOut = 8f, ShortShinBack = 32f;
+        private const int WidestShin = 75;
+
+        // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of
+        // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's back
+        // stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models), but its shoulders come up when it swings a claw.
+        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0.05f;
+
+        public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
+
+        public static PoseVector3 HipCentre(PoseVector3 backTop, PoseVector3 up, PoseVector3 forward, float saddleScale, float thighLength) =>
+            backTop + up * (LiftPerScale * saddleScale) - forward * (HipsBehindPerScale * saddleScale) + new PoseVector3(0f, HipPadPerThigh * thighLength, 0f);
+
+        // Knee and foot of one leg, on its own side of the back: 1 for the hip joint that lies to the right of the other, -1 for the left one. Told by the joint's
+        // place over the back instead, a back rolled by 40 degrees sent both legs of a Gnome to one side. The thigh lies forward over the flap and the shin swings outward only as
+        // far as the coat needs. A leg so short that its boot would end in the top of the back has its knee higher, at most level with the hip, and stands on the coat:
+        // swinging out instead would be the split legs again. How high the knees are depends on the rider's own lengths and saddle on a level back, never on the moment:
+        // with the hip's present height in it, a rolling back drove the two knees of a Gnome in opposite directions.
+        public static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
+            PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot)
+        {
+            if (back == null) throw new ArgumentNullException(nameof(back));
+            if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f || !(hipWidth >= 0f) || hipWidth > 10f || !(saddleScale > 0f) || saddleScale > 10f)
+                throw new ArgumentException("A saddle leg needs finite joints, a finite back frame and bounded lengths.");
+            if (side != 1f && side != -1f) throw new ArgumentException("A saddle leg needs a side.");
+            var offset = hip - backTop;
+            float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward);
+            var reach = (LiftPerScale * saddleScale + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
+            var onTop = Math.Max(0f, Math.Min(1f, (reach - LongLegReach) / (ShortLegReach - LongLegReach)));
+            float shinBack = ShinBack + (ShortShinBack - ShinBack) * onTop, down = ThighDown, rise = RiseAhead(back) * onTop;
+            float kx = 0f, ky = 0f, kz = 0f, fx = 0f, fy = 0f, fz = 0f;
+            Func<float, bool> place = angle =>
+            {
+                kx = x + side * thighLength * Sin(ThighOut) * Cos(down); ky = y - thighLength * Sin(down); kz = z + thighLength * Cos(ThighOut) * Cos(down);
+                fx = kx + side * shinLength * Sin(angle) * Cos(shinBack); fy = ky - shinLength * Cos(angle) * Cos(shinBack); fz = kz - shinLength * Sin(shinBack);
+                return Clear(back, fx, fy, side, ShinClearance * shinLength) && Clear(back, 0.5f * (kx + fx), 0.5f * (ky + fy), side, ShinClearance * shinLength) &&
+                    Clear(back, fx, fy - back.SoleDropFraction * hipWidth - rise * Math.Max(0f, fz + ToeAhead * shinLength), side, SoleClearance * shinLength);
+            };
+            if (onTop > 0f)
+            {
+                // The lowest thigh with which this rider's boot clears a level back.
+                float px = x, py = y, pz = z, level = 0f, steep = ThighDown;
+                x = side * 0.5f * hipWidth; y = LiftPerScale * saddleScale + HipPadPerThigh * thighLength; z = -HipsBehindPerScale * saddleScale;
+                if (!place(ShortShinOut)) for (var step = 0; step < 10; step++) { down = 0.5f * (level + steep); if (place(ShortShinOut)) level = down; else steep = down; }
+                else level = ThighDown;
+                x = px; y = py; z = pz; down = ThighDown + onTop * (level - ThighDown);
+            }
+            var least = 0;
+            while (!place(least) && least < WidestShin) least++;
+            if (least > 0 && least < WidestShin)
+            {
+                // Between the two whole degrees, so a breathing back moves the boot smoothly.
+                float low = least - 1, high = least;
+                for (var step = 0; step < 5; step++) { var middle = 0.5f * (low + high); if (place(middle)) high = middle; else low = middle; }
+                place(high);
+            }
+            knee = backTop + right * kx + up * ky + forward * kz;
+            foot = backTop + right * fx + up * fy + forward * fz;
+        }
+
+        // Where a boot points in the saddle: its own heading, never inward and at most so far outward, its sole along the back. The game's animations are made for
+        // a standing body: in a sword stroke the heel lifts, and the toes went 12 cm into the Bear. On every playable body of the game the line from the
+        // ankle to the toe joint drops by 30 to 32 degrees when the foot stands flat. All directions are in one frame; the result has length one.
+        // The way there has two turns, so that a flat sole stays flat: first the lifted heel comes down with the heading kept (toes to level), then the boot
+        // turns about the back's upright by so many degrees, toward the right (level to the result). One direct turn left a sole 11 degrees askew.
+        public static PoseVector3 ToesAlong(PoseVector3 toes, PoseVector3 right, PoseVector3 up, PoseVector3 forward, float side, out PoseVector3 level, out float turn)
+        {
+            if (!toes.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || side != 1f && side != -1f) throw new ArgumentException("A boot needs a finite direction, a finite back frame and a side.");
+            float outward = PoseVector3.Dot(toes, right) * side, ahead = PoseVector3.Dot(toes, forward), flat = (float)Math.Sqrt(outward * outward + ahead * ahead), length = toes.Magnitude;
+            var heading = flat > 0.0001f * length ? (float)(Math.Atan2(outward, ahead) / Degrees) : 0f;
+            // Toes lifted past straight down point back under the foot, but the boot still faces ahead: read the other way it would be rolled over onto its instep.
+            if (flat < 0.5f * length && PoseVector3.Dot(toes, up) < 0f && Math.Abs(heading) > 90f) heading += heading > 0f ? -180f : 180f;
+            // From sideways to straight back the turn fades out again, and so it does when the toes point nearly straight down and have hardly a heading: no jump anywhere.
+            var turned = heading <= 0f ? 0f : heading <= 90f ? Math.Min(WidestToes, heading) : WidestToes * (180f - heading) / 90f;
+            turned *= Math.Min(1f, length > 0f ? flat / (0.25f * length) : 0f);
+            turn = (turned - heading) * side;
+            level = right * (side * Sin(heading) * Cos(SoleFlat)) + forward * (Cos(heading) * Cos(SoleFlat)) - up * Sin(SoleFlat);
+            return right * (side * Sin(turned) * Cos(SoleFlat)) + forward * (Cos(turned) * Cos(SoleFlat)) - up * Sin(SoleFlat);
+        }
+
+        // The saddle size the rider sits by. An animal that changes its size gets another saddle within half a second, in one frame and while it is still growing; the rider
+        // moves over to it at this pace, faster than any animal grows. At once, a human's feet went 34 cm in one frame and a Gnome's 18. A first saddle, and none, count at once.
+        public const float ChangePerSecond = 0.5f;
+        public static float Ease(float seated, float worn, float seconds)
+        {
+            if (!(seated > 0f) || !(worn > 0f)) return worn;
+            var most = ChangePerSecond * Math.Max(0f, seconds);
+            return Math.Abs(worn - seated) <= most ? worn : seated + Math.Sign(worn - seated) * most;
+        }
+
+        private static bool Clear(BarebackSeatProfile back, float x, float y, float side, float clearance) =>
+            y > 0f || x * side >= back.HalfWidthAt(-y) + clearance;
+        private static float Sin(float degrees) => (float)Math.Sin(degrees * Degrees);
+        private static float Cos(float degrees) => (float)Math.Cos(degrees * Degrees);
+    }
+
     public static class MountedRiderPoseProfiles
     {
         public static readonly PoseVector3 MediumHumanoidOnMammothMountRootPositionOffset =
             new PoseVector3(0f, 0f, 0f);
 
         // Visual mount-root basis only. Preview.3 measured pelvis X=-0.1892,
-        // Chest X=0, and anatomical rider-right aligned with positive root X.
+        // Chest X=0, and anatomical rider-right aligned with positive root X. Measured on a right-handed rider: a left-handed one
+        // stands mirrored, 0.17 to the other side, so the pose adapter mirrors this correction for it.
         public const float HorseSeatLoweringMetres = 0.16f;
         public const float HorseSeatCenteringRightMetres = 0.19f;
         public static readonly PoseVector3 MediumHumanoidOnHorseMountRootPositionOffset =
@@ -143,6 +483,66 @@ namespace KingmakerMountedCombat.Domain
 
         public static readonly PoseVector3 HorseAnimatedSeatCorrection =
             new PoseVector3(HorseSeatCenteringRightMetres, -HorseSeatLoweringMetres, -0.18f);
+
+        // Bear and Boar: docs/BEAR-BOAR-MOUNTS.md and docs/BEAR-BOAR-SEATS.json. Measured on the installed 2.1.7b companion
+        // models (BearMedium, Boar) through their own idle, walk, run and attack clips. Both models are stored at their
+        // Medium size; the game multiplies the whole view by 1/0.66 per size category, which these mount-local values follow.
+        // Bear: seat on Spine1_M, just behind the shoulders, where the back is flat from hips to shoulders (top 1.17).
+        public const string BearBlueprintGuid = "a207eff7953731b44acf1a3fa4354c2d";
+        public const string BoarBlueprintGuid = "3eb6ad60c8b9fe34fafa32e1f429ff5b";
+        // The outline is the widest the coat is, over the stretch of back the legs lie on, through the idle, walk and run.
+        // Its flank swells to one side as the spine sways, most in the alert stance and while casting: the leg is bent and set wider
+        // than on the Boar, so that calf and boot stay near the coat's surface through its idle, alert, walk, run and attack clips, not only in one frame.
+        public static readonly BarebackSeatProfile BearBack = new BarebackSeatProfile("Spine1_M",
+            new PoseVector3(-0.0825f, -0.4897f, 0.0135f), new PoseVector3(0.0647f, -0.9978f, 0.0117f), new PoseVector3(-0.9956f, -0.0637f, 0.0688f),
+            new PoseVector3(0f, 1.17f, 0.10f),
+            new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0f, 0.12f, 0.20f, 0.28f, 0.33f, 0.37f, 0.41f, 0.46f, 0.50f, 0.54f },
+            0.18f, 0.93f, 0.05f, 0.08f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
+        // Boar: seat on MiddleTorso in the dip behind the shoulder crest (top 1.25; the crest rises to 1.39 ahead of it).
+        // The model stands behind its own root (its root is under the neck), so the seat is 0.74 behind the root while the
+        // rider's rule position stays 0.30 behind it: mounted reach admits a rider at most 0.75 m beyond the pair's radius.
+        public static readonly BarebackSeatProfile BoarBack = new BarebackSeatProfile("MiddleTorso",
+            new PoseVector3(0.0126f, -0.0977f, -0.3677f), new PoseVector3(0.0423f, -0.0479f, -0.9980f), new PoseVector3(0.0391f, 0.9982f, -0.0463f),
+            new PoseVector3(0f, 1.25f, -0.30f),
+            new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0f, 0.11f, 0.11f, 0.23f, 0.30f, 0.34f, 0.41f, 0.44f, 0.47f, 0.48f },
+            0.18f, 0.97f, 0.05f, 0.05f, 0.45f, new PoseVector3(1f, 0.30f, 0.55f));
+        // The bones a bareback seat poses. The leg targets written here are a placeholder for a 0.8 m leg: every frame's
+        // real targets come from BarebackSeatSolver with the rider's own measured legs.
+        public static MountedRiderPoseProfile BarebackPose(string id) => new MountedRiderPoseProfile(id, "Pelvis",
+            new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f),
+            new MountedRiderLegPoseProfile("L_Up_leg", "L_leg", "L_foot",
+                new PoseVector3(-0.45f, -0.50f, 0.10f), new PoseVector3(-0.80f, 0.24f, 0.44f), new PoseVector3(0f, 0f, 0f)),
+            new MountedRiderLegPoseProfile("R_Up_leg", "R_leg", "R_foot",
+                new PoseVector3(0.45f, -0.50f, 0.10f), new PoseVector3(0.80f, 0.24f, 0.44f), new PoseVector3(0f, 0f, 0f)));
+        public static readonly MountedRiderPoseProfile MediumHumanoidOnBear = BarebackPose("medium-humanoid-bear-v1");
+        public static readonly MountedRiderPoseProfile MediumHumanoidOnBoar = BarebackPose("medium-humanoid-boar-v1");
+
+        // A rider with short legs (a dwarf) on the Horse and the Mammoth. The two fixed poses below were made for a human: they leave
+        // the hips at the rider's own standing height and ask for a foot 0.60 to 0.65 below them. A dwarf's leg is 0.49 to 0.52 long, so
+        // it sat a third of a metre lower than a human with both legs straight down inside the animal. Such a rider sits on the
+        // animal's measured back instead, as on the Bear and Boar. The draw alone changes: its place for the rules, the profile
+        // identity and every longer-legged rider stay as they are. Humans measure 0.84; no Medium body lies between.
+        public const float ShortLegMetres = 0.70f;
+        public static bool HasShortLegs(float legLength, float riderScale) =>
+            legLength > 0f && riderScale > 0.0001f && legLength / riderScale < ShortLegMetres;
+        // Measured on the installed 2.1.7b models through idle, walk, run and attack clips (docs/DWARF-SEAT.md). Horse: the dip of its
+        // own saddle between pommel and cantle; the point stays within 0.02 of the leather on UpperTorso, while the Chest bone of the
+        // other seats lets it drift by 0.06. The hips rest higher than on fur, for leather does not give. The outline is saddle and flank.
+        public static readonly BarebackSeatProfile HorseSaddle = new BarebackSeatProfile("UpperTorso",
+            new PoseVector3(0f, 0.3517f, -0.1862f), new PoseVector3(0f, 1f, 0.009f), new PoseVector3(0f, 0.009f, -1f),
+            new PoseVector3(0f, 1.78f, 0.22f),
+            new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0f, 0.13f, 0.18f, 0.20f, 0.33f, 0.33f, 0.40f, 0.46f, 0.46f, 0.46f },
+            0.55f, 0.93f, 0.05f, 0.08f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
+        // Mammoth: on Spine, just behind the shoulder hump, where every rider sits already.
+        public static readonly BarebackSeatProfile MammothBack = new BarebackSeatProfile("Spine",
+            new PoseVector3(-0.1563f, -0.7487f, 0f), new PoseVector3(-0.3274f, -0.9449f, 0f), new PoseVector3(-0.9459f, 0.3245f, 0f),
+            new PoseVector3(0f, 1.28f, -0.18f),
+            new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
+            new[] { 0f, 0.18f, 0.20f, 0.26f, 0.33f, 0.37f, 0.42f, 0.44f, 0.48f, 0.54f },
+            0.55f, 0.93f, 0.05f, 0.15f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f));
 
         public static readonly MountedRiderPoseProfile MediumHumanoidOnMammoth = new MountedRiderPoseProfile(
             "medium-humanoid-mammoth-v1",

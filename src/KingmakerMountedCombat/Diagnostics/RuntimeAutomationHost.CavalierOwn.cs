@@ -177,6 +177,11 @@ namespace KingmakerMountedCombat.Diagnostics
         // hostile or another save is left, the launcher still holds this launch, and the whole admission holds.
         private IEnumerator PlanSave(Game game, CavalierClassGraph graph, JObject result)
         {
+            if (fixtureAdmission.BearBoarSave)
+            {
+                yield return BearBoarPlanSave(game, graph, result);
+                yield break;
+            }
             if (!fixtureAdmission.OwnSave) throw new InvalidOperationException("This plan declares no save");
             if (RuntimeRequest.MarkWriter(request.RunId))
             {

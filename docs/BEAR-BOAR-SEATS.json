@@ -1,0 +1,448 @@
+{
+ "contract": "bear-boar-bareback-seat-record-v1",
+ "status": "The seat numbers of the stock Bear and Boar and where each came from. What has been run in the game with them, and what is still unobserved, is kept in docs/BEAR-BOAR-MOUNTS.md: this file is pinned by hash in the build and holds no run results.",
+ "source": {
+  "game": "Pathfinder: Kingmaker 2.1.7b, installed data, read only",
+  "method": "Each companion's own prefab bundle was read; its skeleton was posed from its own animation clips (streamed and constant curves, thirteen to twenty-five samples per clip) and its skinned mesh was evaluated in each pose. No asset is stored in this repository.",
+  "coordinateConvention": "native Unity, mount-root local at the model's own scale, metres, +x right, +y up, +z forward",
+  "sizeRule": "UnitEntityView.GetSizeScale multiplies the whole view by 1/0.66 per size category above the unit's original size. Mount-local values are unchanged by it."
+ },
+ "rider": {
+  "seatPadFraction": 0.18,
+  "footForwardFraction": 0.05,
+  "kneeHintDirection": [
+   1.0,
+   0.3,
+   0.55
+  ],
+  "standingHipHeightPerLegLength": 1.08,
+  "meaning": "Fractions of the rider's own thigh or whole leg (thigh plus shin), measured on the live rig every frame. No rider rig has numbers of its own; each mount has its own three leg numbers. The legs are solved in the back's own tilted frame; the hips and torso stay upright."
+ },
+ "mounts": {
+  "Bear": {
+   "petUnit": "a207eff7953731b44acf1a3fa4354c2d",
+   "petUnitName": "AnimalCompanionUnitBear",
+   "selectionFeature": "f6f1cdcc404f10c4493dc1e51208fd6f",
+   "upgradeFeature": "abda5a76b8a5901478495ffdc5450c9e",
+   "prefabBundle": "resource_e5e1a29db29dc8f4092bf6a6bf8c7014",
+   "prefabBundleSha256": "7fd431ccb582f5bf1b9b4f92ec4d20eb397ac55301c68002481af9be791c0279",
+   "prefabRoot": "BearMedium",
+   "bodyScale": 0.7,
+   "rigPath": "bear_body/DeformationSystem/LowerTorso/Spine1_M/UpperTorso",
+   "anchorCandidates": {
+    "LowerTorso": [
+     0.0,
+     0.864,
+     -0.436
+    ],
+    "Spine1_M": [
+     -0.024,
+     0.827,
+     0.027
+    ],
+    "UpperTorso": [
+     0.003,
+     0.816,
+     0.402
+    ]
+   },
+   "anchorBone": "Spine1_M",
+   "seatTopInAnchorBone": [
+    -0.0825,
+    -0.4897,
+    0.0135
+   ],
+   "seatTopMountLocalAtIdle": [
+    -0.024,
+    1.166,
+    0.107
+   ],
+   "mechanicsSeat": [
+    0.0,
+    1.17,
+    0.1
+   ],
+   "legs": {
+    "legExtension": 0.93,
+    "bootClearanceFraction": 0.08,
+    "soleDropFractionOfHipWidth": 0.65
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.12,
+     0.2,
+     0.28,
+     0.33,
+     0.37,
+     0.41,
+     0.46,
+     0.5,
+     0.54
+    ],
+    "meaning": "The widest the coat is at or above each depth, over the stretch of back the legs lie on (0.2 to either side of the seat), through the idle, walk, run and combat walk. At the seat's own slice at rest it is 0.10/0.26, 0.20/0.35, 0.30/0.39, 0.50/0.41."
+   },
+   "backTopAlongSpine": {
+    "z-0.40": 1.144,
+    "z-0.20": 1.156,
+    "z0.00": 1.166,
+    "z+0.10": 1.161,
+    "z+0.30": 1.172,
+    "z+0.50": 1.166,
+    "z+0.60": 1.126
+   },
+   "seatPointMinusSkinTopByClip": {
+    "idle": [
+     0.0,
+     0.015
+    ],
+    "idleOnAlert": [
+     -0.001,
+     0.017
+    ],
+    "walking_2": [
+     0.002,
+     0.007
+    ],
+    "running_2": [
+     -0.004,
+     0.045
+    ],
+    "movingNearEnemy_2": [
+     0.006,
+     0.017
+    ],
+    "intoWalking": [
+     0.0,
+     0.008
+    ],
+    "intoRunning": [
+     -0.011,
+     0.028
+    ],
+    "biteAttack": [
+     -0.009,
+     0.041
+    ],
+    "clawAttack_left": [
+     -0.001,
+     0.067
+    ],
+    "clawAttack_right": [
+     -0.003,
+     0.069
+    ]
+   },
+   "seatPointTravelByClip": {
+    "walking_2": {
+     "x": [
+      -0.07,
+      0.05
+     ],
+     "y": [
+      1.04,
+      1.08
+     ],
+     "z": [
+      0.02,
+      0.06
+     ]
+    },
+    "running_2": {
+     "x": [
+      -0.01,
+      -0.01
+     ],
+     "y": [
+      1.05,
+      1.17
+     ],
+     "z": [
+      -0.02,
+      0.1
+     ]
+    },
+    "biteAttack": {
+     "x": [
+      -0.02,
+      0.0
+     ],
+     "y": [
+      1.08,
+      1.18
+     ],
+     "z": [
+      -0.23,
+      0.23
+     ]
+    },
+    "clawAttack_left": {
+     "x": [
+      -0.03,
+      0.2
+     ],
+     "y": [
+      1.0,
+      1.28
+     ],
+     "z": [
+      -0.43,
+      0.36
+     ]
+    },
+    "clawAttack_right": {
+     "x": [
+      -0.12,
+      -0.02
+     ],
+     "y": [
+      1.03,
+      1.29
+     ],
+     "z": [
+      -0.42,
+      0.3
+     ]
+    }
+   },
+   "rejectedSeatMethod": "A seat a fixed height above the bone, without the bone's rotation, sank 0.03 to 0.06 into the coat through the walk and up to 0.17 in a claw swing.",
+   "upInAnchorBone": [
+    0.0647,
+    -0.9978,
+    0.0117
+   ],
+   "forwardInAnchorBone": [
+    -0.9956,
+    -0.0637,
+    0.0688
+   ],
+   "backTiltByClipDegrees": {
+    "idle": 1.8,
+    "walking_2": 16.4,
+    "running_2": 19.6,
+    "biteAttack": 14.4,
+    "clawAttack_left": 43.0,
+    "clawAttack_right": 37.8,
+    "movingNearEnemy_2": 12.9
+   }
+  },
+  "Boar": {
+   "petUnit": "3eb6ad60c8b9fe34fafa32e1f429ff5b",
+   "petUnitName": "AnimalCompanionUnitBoar",
+   "selectionFeature": "afb817d80b843cc4fa7b12289e6ebe3d",
+   "upgradeFeature": "59f2a25bc27f1a2408721dc24f0589c5",
+   "prefabBundle": "resource_1408775ca1e881a4b9345e0c40dd3569",
+   "prefabBundleSha256": "057ddfd4a0e36cf9b559c84cb1c9f5b53575c2aa4995e92ef9491e5063bb52c3",
+   "prefabRoot": "Boar",
+   "bodyScale": 1.0,
+   "rigPath": "Boar_body/Position/LowerTorso/MiddleTorso/UpperTorso",
+   "anchorCandidates": {
+    "LowerTorso": [
+     0.03,
+     0.88,
+     -0.876
+    ],
+    "MiddleTorso": [
+     0.023,
+     0.874,
+     -0.661
+    ],
+    "UpperTorso": [
+     0.0,
+     0.899,
+     -0.447
+    ]
+   },
+   "anchorBone": "MiddleTorso",
+   "seatTopInAnchorBone": [
+    0.0126,
+    -0.0977,
+    -0.3677
+   ],
+   "seatTopMountLocalAtIdle": [
+    0.023,
+    1.246,
+    -0.741
+   ],
+   "mechanicsSeat": [
+    0.0,
+    1.25,
+    -0.3
+   ],
+   "modelStandsBehindItsRoot": "The idle model spans z -1.34 to +0.69: the unit's root is under the neck. The visible seat is 0.74 behind the root; the rule position is kept 0.30 behind it so that mounted reach, which admits a rider at most 0.75 m beyond the pair's own radius, still holds two size categories up.",
+   "legs": {
+    "legExtension": 0.97,
+    "bootClearanceFraction": 0.05,
+    "soleDropFractionOfHipWidth": 0.45
+   },
+   "crossSection": {
+    "depthBelowTop": [
+     0,
+     0.03,
+     0.06,
+     0.1,
+     0.16,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7
+    ],
+    "halfWidth": [
+     0,
+     0.11,
+     0.11,
+     0.23,
+     0.3,
+     0.34,
+     0.41,
+     0.44,
+     0.47,
+     0.48
+    ],
+    "meaning": "As for the Bear. At the seat's own slice at rest it is 0.10/0.11, 0.20/0.26, 0.30/0.28, 0.50/0.35."
+   },
+   "backTopAlongSpine": {
+    "z-0.96": 1.168,
+    "z-0.86": 1.206,
+    "z-0.76": 1.206,
+    "z-0.66": 1.246,
+    "z-0.56": 1.312,
+    "z-0.46": 1.347,
+    "z-0.36": 1.387
+   },
+   "seatPointMinusSkinTopByClip": {
+    "idle": [
+     -0.003,
+     0.001
+    ],
+    "Boar_idle_on_the_alert": [
+     -0.001,
+     0.01
+    ],
+    "Boar_walking": [
+     -0.01,
+     0.005
+    ],
+    "Boar_run_forward": [
+     -0.026,
+     0.022
+    ],
+    "Boar_moving_in_the_battle": [
+     0.002,
+     0.009
+    ],
+    "Boar_gore_attack": [
+     -0.016,
+     0.009
+    ]
+   },
+   "seatPointTravelByClip": {
+    "Boar_walking": {
+     "x": [
+      -0.01,
+      0.03
+     ],
+     "y": [
+      1.18,
+      1.29
+     ],
+     "z": [
+      -0.8,
+      -0.7
+     ]
+    },
+    "Boar_run_forward": {
+     "x": [
+      -0.14,
+      -0.1
+     ],
+     "y": [
+      1.06,
+      1.24
+     ],
+     "z": [
+      -0.83,
+      -0.65
+     ]
+    },
+    "Boar_gore_attack": {
+     "x": [
+      0.02,
+      0.07
+     ],
+     "y": [
+      1.07,
+      1.26
+     ],
+     "z": [
+      -0.74,
+      -0.35
+     ]
+    }
+   },
+   "rejectedAnchor": "LowerTorso kept the seat point 0.01 to 0.06 under the skin in every moving clip.",
+   "upInAnchorBone": [
+    0.0423,
+    -0.0479,
+    -0.998
+   ],
+   "forwardInAnchorBone": [
+    0.0391,
+    0.9982,
+    -0.0463
+   ]
+  }
+ },
+ "observedInGame": {
+  "where": "DATA, Kingmaker 2.1.7b with Unity Mod Manager 0.33.0, the base game with Mounted Combat alone, plan fixture runs of 2026-12-24",
+  "method": "The rider rigs below were measured on the live avatars; run tallies, frame counts and per-run results are kept in docs/BEAR-BOAR-MOUNTS.md, not here, because this file is pinned by hash in the build.",
+  "riderRigsThighShinHipWidth": {
+   "MaleDwarf": [0.251, 0.251, 0.275],
+   "MaleDwarf_fat": [0.243, 0.244, 0.300],
+   "MaleDwarf_thin": [0.242, 0.242, 0.259],
+   "FemaleDwarf": [0.249, 0.271, 0.252],
+   "MaleHuman": [0.404, 0.431, 0.236],
+   "FemaleHuman": [0.400, 0.443, 0.213],
+   "MaleHalfling": [0.170, 0.181, 0.117],
+   "MaleHalfling_fat": [0.169, 0.181, 0.127],
+   "MaleHalfling_thin": [0.170, 0.181, 0.117],
+   "FemaleHalfling": [0.154, 0.170, 0.124],
+   "FemaleHalfling_fat": [0.154, 0.171, 0.131],
+   "FemaleHalfling_thin": [0.154, 0.171, 0.116],
+   "MaleGnome": [0.224, 0.240, 0.112],
+   "MaleGnome_fat": [0.225, 0.241, 0.126],
+   "MaleGnome_thin": [0.224, 0.240, 0.112],
+   "FemaleGnome": [0.214, 0.237, 0.135],
+   "FemaleGnome_fat": [0.215, 0.237, 0.146],
+   "FemaleGnome_thin": [0.214, 0.237, 0.121]
+  },
+  "groundSlope": "The game pitches a quadruped's model about its root to the slope it stands on (Boar: 17 degrees nose up to 9 nose down at rest). The seat rides with the bone, so over the unit's root the Boar's visible seat moved between 0.53 and 1.06 behind and 0.99 and 1.36 above; the rule position did not move. The offline clips are level ground.",
+  "seeAlso": "docs/BEAR-BOAR-MOUNTS.md lists what has and has not been seen in the game."
+ },
+ "correctionFromTheGame": {
+  "found": "2026-12-24, on the riders' drawn meshes: with every joint outside the coat, a dwarf's boot lay up to 0.12 m inside the Bear and 0.10 m inside the Boar at rest; a human's lay clear. The accepted Horse seat has 0.096 m of the same boot inside.",
+  "cause": "The coat was read at the foot bone's height. A short leg's foot rests high on the back where the coat still slopes outward, so the boot below the bone ran into it.",
+  "change": "The coat is read at the sole (soleDropFractionOfHipWidth below the foot bone), the clearance beside it was made smaller, and the leg straighter (legExtension 0.90 to 0.97). The Bear was changed again afterwards.",
+  "tried": "Six settings of clearance, extension and sole, each measured and rendered: on five bodies per animal in the first pass (cav08-plan-bearboar-bear-tune-01, -boar-tune-01, stopped at the sixth body) and on nine per animal in the second (-tune-02).",
+  "bearAfterwards": "The first correction gave both animals extension 0.97, clearance 0.05 and sole 0.45. The Boar keeps them. The Bear's flank swells to one side as its spine sways, and a dwarf's boot read 0.083 m inside on one frame and 0.056 m on another; from the solver run over the sampled frames of its idle, alert, walk, run and attack clips the Bear has extension 0.93, clearance 0.08 and sole 0.65."
+ },
+ "simulation": {
+  "method": "The solver's own arithmetic run offline over each clip (seven to thirteen samples), for legs of 0.324, 0.465, 0.62 and 0.90 m on the model at its own size and one and two size categories larger. A joint or limb middle counts as under the skin when two of three rays through the skinned triangles cross an odd number of them.",
+  "legsFollowingTheBackTilt": "No hip, thigh, knee, shin or foot centre under the skin in any clip, for either animal, any leg and any size.",
+  "legsUprightOnly": "Bear: shins and feet 5 to 17 cm under the skin in both claw swings (the back rears up to 43 degrees); clean in the idle, walk, run and bite.",
+  "firstOutline": "With the outline of the seat's own slice at rest and the foot 0.12 leg lengths forward, shins and feet were 3 to 13 cm under the Bear's shoulders at rest and in the walk for the shorter legs."
+ }
+}

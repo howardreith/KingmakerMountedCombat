@@ -142,6 +142,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var service = CavalierClass;
             var game = Game.Instance;
             var source = request.CavalierCold;
+            // An ending that waits for the plan's one save: only the finish is called any more.
             if (OnlyFinish) { FinishCavalierIsolatedCold(); return; }
             try
             {
@@ -236,6 +237,13 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (PartyReload && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
                         {
                             partyCold = PartyColdRun(game, service.Graph);
+                            coldStage = 6;
+                            return;
+                        }
+                        // Bear and Boar: the loaded pair is observed, waited on and dismounted (RuntimeAutomationHost.BearBoarCold.cs).
+                        if (BearBoarReload && coldFailures.Count == 0 && coldPasses == ColdExpectedAssertions)
+                        {
+                            partyCold = BearBoarColdRun(game);
                             coldStage = 6;
                             return;
                         }

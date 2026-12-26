@@ -32,8 +32,11 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool OwnCheckpoint { get; private set; }
         // Sprint 08B: the cleanup save of the removal preparation, which names its own save.
         internal bool RemovalCheckpoint { get; private set; }
-        internal string CheckpointName => RemovalCheckpoint ? CavalierPublic.CleanupName : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : OwnCheckpoint ? CavalierColdSource.OwnName : CavalierColdSource.SpentName;
-        internal string CheckpointLeaf => RemovalCheckpoint ? CavalierPublic.CleanupLeaf : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : OwnCheckpoint ? CavalierColdSource.OwnLeaf : CavalierColdSource.SpentLeaf;
+        // Bear and Boar: the checkpoint of a plan that ends in save, the same plan again under its own name and leaf
+        // (ForBearBoarCheckpoint, RuntimeAutomationHost.BearBoarSave.cs).
+        internal bool BearBoarCheckpoint { get; private set; }
+        internal string CheckpointName => RemovalCheckpoint ? CavalierPublic.CleanupName : BearBoarCheckpoint ? CavalierColdSource.BearBoarName : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : OwnCheckpoint ? CavalierColdSource.OwnName : CavalierColdSource.SpentName;
+        internal string CheckpointLeaf => RemovalCheckpoint ? CavalierPublic.CleanupLeaf : BearBoarCheckpoint ? CavalierColdSource.BearBoarLeaf : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : OwnCheckpoint ? CavalierColdSource.OwnLeaf : CavalierColdSource.SpentLeaf;
 
         internal static PersistenceSaveAuthorization ForRemovalCleanup(string runRoot, string runId, RuntimeSaveDescriptor input)
         {
@@ -41,6 +44,21 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new ArgumentException("A removal cleanup needs its declared run and the Manual of a public campaign.");
             var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256, input.GameId, input.GameName, true);
             scope.RemovalCheckpoint = true;
+            return scope;
+        }
+
+        // The foundation is the one the run's admission pins (RuntimeRequest.AttackFoundation): the minimal Horse campaign for a cav08
+        // attempt, the Cavalier foundation for a cav07 attempt.
+        internal static PersistenceSaveAuthorization ForBearBoarCheckpoint(string runRoot, string runId, RuntimeSaveDescriptor input)
+        {
+            if (!RuntimeRequest.BearBoarWriter(runId) || input?.FileName != CavalierColdSource.ManualLeaf ||
+                input.InternalName != CavalierColdSource.ManualName ||
+                input.Sha256 != (runId.StartsWith("cav08-", StringComparison.Ordinal) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a"
+                    : "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba"))
+                throw new ArgumentException("Bear and Boar foundation");
+            var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256,
+                input.GameId, input.GameName, true);
+            scope.BearBoarCheckpoint = true;
             return scope;
         }
 
@@ -64,7 +82,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             lock (sync)
             {
-                if (!ChargeCheckpoint && !PartyCheckpoint && !OwnCheckpoint || !IsCavalierSpentProducer || !spentReserved || !spentWriteStarted ||
+                if (!ChargeCheckpoint && !PartyCheckpoint && !OwnCheckpoint && !BearBoarCheckpoint || !IsCavalierSpentProducer || !spentReserved || !spentWriteStarted ||
                     admittedNativeLoadRequests != 1 || admittedNativeWriteRequests != 1 || entries.Count != 2 ||
                     campaign != gameId || string.IsNullOrEmpty(outputHash)) return false;
                 var source = entries[CavalierColdSource.ManualLeaf];

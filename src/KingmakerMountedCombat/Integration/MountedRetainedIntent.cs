@@ -841,7 +841,8 @@ namespace KingmakerMountedCombat.Integration
                     if (pairDecision == MountedRetainedPairDecision.Drop)
                     {
                         var separated = candidate != null && (separation > maximumSeparation || !sameArea);
-                        var reason = stagingExpired ? "a scene kept control of the pair" : refusal ?? (separated
+                        var reason = stagingExpired ? "a scene kept control of the pair" :
+                            (candidate == null ? null : SupportedMountedProfiles.OrdinarySizeExpiry(rider, mount, pair.ProfileId)) ?? refusal ?? (separated
                             ? (pair.RegroupAttempts != 0 ? "the mount could not regroup with its rider" : "rider and mount were separated by the event")
                             : viewRefusal != null ? viewRefusal + " (" + views + ")" : "the pair is no longer eligible");
                         if (pair.RegroupMove != null && !pair.RegroupMove.IsFinished) pair.RegroupMove.Interrupt();

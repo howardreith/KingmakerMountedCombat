@@ -32,6 +32,11 @@ namespace KingmakerMountedCombat.Domain
 
         public string MountProfileRefusal { get; set; }
 
+        // The selected rider's own active companion is one of the supported mount species, whether or not this pair can
+        // ride now. With it, the pair's own refusal (too small, a polymorph, no measured seat) is the whole explanation:
+        // the player is not also told that the companion is not theirs or that the rider's body is unsupported.
+        public bool RecognizedOwnedMount { get; set; }
+
         public bool MountIsStrictlyLarger { get; set; }
 
         public bool RiderIsAliveAndConscious { get; set; }
@@ -268,11 +273,14 @@ namespace KingmakerMountedCombat.Domain
             {
                 reasons.Add("The selected rider needs exactly one supported Medium or declared Small body profile.");
             }
-            if (!context.RiderBodyProfileSupported)
+            // Identity, size and fit stay distinguishable. A recognized companion of the rider's own that this pair cannot
+            // ride now has already been explained by its own refusal above; the lines below would only restate it wrongly.
+            var pairRefusalExplains = context.RecognizedOwnedMount && !string.IsNullOrEmpty(context.MountProfileRefusal);
+            if (!context.RiderBodyProfileSupported && !pairRefusalExplains)
             {
                 reasons.Add("The selected rider's current body rig is not supported for riding.");
             }
-            if (!context.ExactActiveOwnedSupportedMount)
+            if (!context.ExactActiveOwnedSupportedMount && !pairRefusalExplains)
             {
                 reasons.Add("The selected rider must own an exact active supported mount; nearby creatures are never inferred.");
             }
@@ -292,7 +300,7 @@ namespace KingmakerMountedCombat.Domain
             {
                 reasons.Add("A conflicting mounted relationship is already active.");
             }
-            if (context.UnsupportedPolymorphOrSizeState)
+            if (context.UnsupportedPolymorphOrSizeState && !pairRefusalExplains)
             {
                 reasons.Add("Polymorphed or otherwise unsupported size states cannot mount.");
             }

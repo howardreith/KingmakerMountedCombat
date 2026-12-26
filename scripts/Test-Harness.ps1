@@ -2014,6 +2014,9 @@ try {
     Invoke-HarnessTest 'offline-cloud bootstrap is no-save-only and postflight remains strict' {
         & (Join-Path $PSScriptRoot 'Test-OfflineCloudBootstrapScope.ps1')
     }
+    Invoke-HarnessTest 'a rolled-over Steam log still gives the last stated offline mode' {
+        & (Join-Path $PSScriptRoot 'Test-SteamLogRollover.ps1')
+    }
 
     $manifestRoot = Join-Path $testRoot 'manifest'
     New-Item -ItemType Directory -Path (Join-Path $manifestRoot 'empty') -Force | Out-Null

@@ -158,11 +158,11 @@ pelvis, in their standing pose. Standing, that looks normal. A seat bends the le
 | Mounted regression, or native? | Before any mount, the female right leg stays nearly straight while walking, in two frames each from h2 and h3, where the male rear leg bends | Native, exposed by the seat |
 
 The fixture sets the body with a native Doll, and `DollData.CreateUnitView` uses this same `FemaleDoll` prefab for ordinary characters. A
-character made on the real creation screen has not been run. Whether it also applies outside these Small rigs was not examined.
+character made on the real creation screen has not been run. It applies to
+Medium women too (seen on the Bear and Boar, 24 December 2026).
 
-**Repair.** When a Small rider is seated, `SmallRiderRigCompletion` adds each bone the body parts name and the avatar lacks, with no
-geometry, and lets the native merge rebuild, as an ordinary gear change does. It checks again after each native rebuild. Medium riders,
-mechanics positions, collision, navigation, actions, saves and stock assets are untouched. A failure here is logged, and the seat keeps
+**Repair.** When a rider is seated (at first only a Small one; since 24 December 2026 every rider on every mount), `SmallRiderRigCompletion` adds each bone the body parts name and the avatar lacks, with no
+geometry, and lets the native merge rebuild, as an ordinary gear change does. It checks again after each native rebuild. Mechanics positions, collision, navigation, actions, saves and stock assets are untouched. A failure here is logged, and the seat keeps
 the native mesh.
 
 **One behavior to know.** The added bone stays for the life of that view. A female rider who has mounted once keeps a correctly moving

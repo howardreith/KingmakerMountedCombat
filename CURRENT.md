@@ -1,3 +1,38 @@
+# Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
+
+**Released in 0.2.30 (#144). The owner played alpha 2 and accepted the look of riders and saddles.** Run in the game on OLD LAPTOP (rest, riding, real-time fights, charge, growth, reload) with the same mod code. Area change, turn-based fights and
+other mods with a saddle were not run. The owner had played alpha 1 and found the riders' split legs on the Bear and the Boar
+too silly to release. A Bear or Boar larger than its owner's natural size now wears a saddle (which does not promise that the owner can mount), cut at run time from the Horse's own tack in the player's
+installation, and the rider sits in it with bent knees. The Riding Dog's pad is replaced by the same saddle. Drawing only: no rule position,
+stat or save changes. [Design, numbers, checks and limits](docs/MOUNT-SADDLES.md).
+
+# Left-handed riders on the Horse and the Mammoth, 25 December 2026
+
+**Released in 0.2.30 (#138). Reviewed, then measured in the game on OLD LAPTOP through the test fixture.** The mirrored seat held in every judged run; the
+boots compare within the limits over five runs per animal, not in every single one. [Handoff of the whole stack and the owner's checklist](docs/SEATS-HANDOFF-2026-12-25.md). Up to 0.2.29 a left-handed rider with long legs hangs 0.36 m
+beside the Horse with both legs on one side, and its legs cross on the Mammoth. By owner decision it now sits as the mirror image of the
+same body right-handed. Drawing only; right-handed riders keep every number. [Cause, checks and limits](docs/LEFT-HANDED-RIDERS.md).
+
+# A dwarf's seat on the Horse and the Mammoth, 25 December 2026
+
+**Released in 0.2.30 (#137). Passed in the game on OLD LAPTOP and DATA through the test fixture.** Up to 0.2.29 a dwarf sinks up to
+27 cm into the Horse and one leg disappears; on the Mammoth it stands in the back. By owner order a Medium rider with short legs now sits on the
+animal's measured back with a leg on each side. Only the drawing changes; every rider with longer legs keeps the older seat.
+Pro reviewed it: no behaviour defect. A dwarf on the Horse through a save, a fresh load and an area change was not seen. A left-handed human's
+fault on both animals is corrected as described above. [Measurements, runs and open
+points](docs/DWARF-SEAT.md).
+
+# Riding the stock Bear and Boar, 25 December 2026
+
+**Released in 0.2.30 (#130), with the saddles. Reviewed by Pro, corrections made. Before the saddles, fourteen test plans passed in the game for each animal, on DATA and OLD LAPTOP, through the
+test fixture only, each plan on one machine (the two build different DLL bytes of one source).** Seen: the size refusal, mounting, growth and its loss, real-time and turn-based fights, the
+carried animal's own attack, charge, bow and spell, collapse and death, a save loaded in a fresh game and carried to another area, all
+declared rider bodies from both sides, and a Bear ride with the owner's mod list. A character whose own companion is the stock Bear or
+Boar gets the ordinary Mount / Dismount control when the animal is at least one size category larger than the rider. The leg repair serves
+every rider on every mount: a Medium woman's missing leg on the released Horse and Mammoth is corrected too. With Call of the Wild the Boar is
+born Small and carries a Medium rider only while a growth spell lasts. Not seen: a companion raised by playing. The tested package, its hash, the picture paths and the open points are in
+[the handoff](docs/BEAR-BOAR-MOUNTS.md).
+
 # First World fog and mounted riders, 25 December 2026
 
 **Half repaired in 0.2.28 (#136); the other half is in 0.2.29 (#141), proven offline and not run in the game.** The owner
@@ -7,13 +42,13 @@ rider came off and mounted again. The pair now stays together when the scene pla
 
 # Cavalier runs on the owner's second PC, 24 December 2026
 
-**Merged (#131).** By owner request the guarded launcher also starts Cavalier runs on a PC whose own saved screen settings already fit its
+**Merged as #131 (`cbe93ba5`).** By owner request the guarded launcher also starts Cavalier runs on a PC whose own saved screen settings already fit its
 display (mode `own-display` in `scripts/runtime/CavalierDisplay.ps1`), not only on DATA's 1920x1200 and 1920x1080 screens. The new mode
 has no allowance after the run: any changed display value stops the settlement. DATA's two modes are unchanged. Test scripts only.
 
 # Native tests on any supported loader, 24 December 2026
 
-**In review.** By owner direction the guarded launcher measures the installed Unity Mod Manager and admits any version from the
+**Merged as #128 (`f1644127`).** By owner direction the guarded launcher measures the installed Unity Mod Manager and admits any version from the
 declared minimum (0.31.1) up, instead of only 0.33.0. The game must still report exactly the measured files, and the evidence names
 them. [Rule and limits](docs/CHUNK7-NATIVE-LOADER-IDENTITY.md). Test scripts only; the mod is unchanged.
 
@@ -56,6 +91,11 @@ overtakes an exploration save, the party's own opening attack included, ends its
 for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
+
+# Release 0.2.30 · 25 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.2.30.md) cover riding the Bear and the Boar (#130), saddles (#144), the seats of dwarves (#137) and left-handed riders
+(#138), and the Steam log check of the test tools (#135). Tag `v0.2.30` identifies the release source. [Checks and hashes](docs/evidence/release-0.2.30/INDEX.md).
 
 # Release 0.2.29 · 25 December 2026
 
@@ -1102,6 +1142,7 @@ Start here. Owner report: mounted Royon fires a bow next to a melee enemy and dr
   `BuildIdentity.RangedProvocationTrace` to `false`; the five recorded hardening items of round 24 are the first candidates
   if a hardening pass is wanted.
   Draft PR #84; not merged, released, tagged or installed.
+
 # RELEASE 0.2.18 (2026-12-09, OWNER AUTHORIZATION)
 
 Start here. The owner accepted PR #82 (below) and ordered: "This is accepted. Please merge this and cut a new release and
@@ -2591,6 +2632,7 @@ Branch `codex/kmc-known-issues-sprint1` (draft PR #45) from main `7a5cd2c3` (0.2
 - **New open items:** T04, and two stale neighbour scripts that fail identically on main (T05, T06).
 - **Native:** NOT RUN. Nothing was launched, staged or installed.
 - **Not authorized:** merge, release, tag, install, reviewer request or Sprint 2.
+
 # RELEASE 0.2.11 (OWNER ORDER, 2026-11-15)
 
 The owner ordered PR #43, the mounted attack stall repair, merged and released. Merge `22945394`, tree identical to the

@@ -81,6 +81,52 @@ namespace KingmakerMountedCombat.Diagnostics
             return chosen;
         }
 
+        // The drawn body, point by point: every vertex of the rendered source parts, skinned with the same live bones as the merged mesh,
+        // with the live bone of its largest weight. Null when a part cannot be read; expected is the merged meshes' own vertex count.
+        internal static Vector3[] DrawnBody(Character avatar, out Transform[] movers, out int expected)
+        {
+            var live = Hierarchy(avatar.transform);
+            var merged = avatar.Renderers.Where(value => value != null && value.sharedMesh != null).ToArray();
+            expected = merged.Sum(value => value.sharedMesh.vertexCount);
+            var first = merged.FirstOrDefault()?.bones?.FirstOrDefault();
+            // An unmapped source bone takes index 0 of the merged list, with that entry's own bind pose.
+            var binds = merged.FirstOrDefault()?.sharedMesh.bindposes;
+            var firstBind = binds != null && binds.Length != 0 ? binds[0] : Matrix4x4.identity;
+            var points = new List<Vector3>(); var bones = new List<Transform>(); movers = null;
+            foreach (var pair in RenderedParts(avatar))
+            {
+                var renderer = pair.Key.SkinnedRenderer; var mesh = renderer.sharedMesh;
+                if (mesh == null || !mesh.isReadable) return null;
+                var source = renderer.bones; var bindposes = mesh.bindposes; var weights = mesh.boneWeights; var vertices = mesh.vertices;
+                if (weights.Length != vertices.Length || bindposes.Length < source.Length) return null;
+                var bound = new Transform[source.Length]; var matrices = new Matrix4x4[source.Length]; var stopped = false;
+                for (var index = 0; index < source.Length; index++)
+                {
+                    // As PartRow: the native merge stops mapping at the first bone this skeleton lacks.
+                    if (!stopped && (source[index] == null || !live.TryGetValue(source[index].name, out bound[index]))) stopped = true;
+                    if (stopped) bound[index] = first;
+                    matrices[index] = bound[index] == null ? Matrix4x4.identity : bound[index].localToWorldMatrix * (stopped ? firstBind : bindposes[index]);
+                }
+                for (var vertex = 0; vertex < vertices.Length; vertex++)
+                {
+                    var weight = weights[vertex]; var at = vertices[vertex];
+                    points.Add(matrices[weight.boneIndex0].MultiplyPoint3x4(at) * weight.weight0 + matrices[weight.boneIndex1].MultiplyPoint3x4(at) * weight.weight1 +
+                        matrices[weight.boneIndex2].MultiplyPoint3x4(at) * weight.weight2 + matrices[weight.boneIndex3].MultiplyPoint3x4(at) * weight.weight3);
+                    bones.Add(bound[Heaviest(weight)]);
+                }
+            }
+            movers = bones.ToArray();
+            return points.ToArray();
+        }
+
+        internal static int Heaviest(BoneWeight weight)
+        {
+            var top = weight.boneIndex0; var most = weight.weight0;
+            if (weight.weight1 > most) { top = weight.boneIndex1; most = weight.weight1; }
+            if (weight.weight2 > most) { top = weight.boneIndex2; most = weight.weight2; }
+            return weight.weight3 > most ? weight.boneIndex3 : top;
+        }
+
         private static JArray Bones(Transform root, Transform space)
         {
             var pelvis = Sprint5Fixture.Bone(root, "Pelvis");

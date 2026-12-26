@@ -324,7 +324,11 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackMesh.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarSave.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BearBoarCold.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingChallenge.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierDemandingOverlap.cs" />
     <Compile Include="Diagnostics\ExpectedAttackDispatchLedger.cs" />
@@ -717,6 +721,7 @@
     <Compile Include="Domain\PoseVector3.cs" />
     <Compile Include="Domain\CompanionNamePolicy.cs" />
     <Compile Include="Domain\RidingDogTackGeometry.cs" />
+    <Compile Include="Domain\SaddleFit.cs" />
     <Compile Include="Domain\RelationshipState.cs" />
     <Compile Include="Domain\ScopedPoseBaselineLease.cs" />
     <Compile Include="Domain\ScopedDiagnosticAiLease.cs" />
@@ -848,6 +853,7 @@
     <Compile Include="Integration\CompanionNameService.cs" />
     <Compile Include="Integration\CompanionRenameSheetControl.cs" />
     <Compile Include="Integration\RidingDogTackService.cs" />
+    <Compile Include="Integration\MountSaddleService.cs" />
     <Compile Include="Integration\RidingDogTackTexture.cs" />
     <Compile Include="Integration\RiderMovementAgent.cs" />
     <Compile Include="Logging\IModLogger.cs" />

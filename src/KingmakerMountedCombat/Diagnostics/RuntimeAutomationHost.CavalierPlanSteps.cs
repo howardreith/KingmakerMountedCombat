@@ -45,11 +45,11 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability" }, { "save", "" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -101,6 +101,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     result["units"] = PlanStates(step["units"].Select(PlanUnit));
                     // Whom the actor's ability could take now, by the native question alone: nothing is ordered.
                     if (step["ability"] != null) result["targets"] = PlanTargets(PlanAbility(actor, PlanBlueprint<BlueprintAbility>(step["ability"])), step["units"].Select(PlanUnit), PlanName);
+                    // Bear and Boar: the seat of each named rider, measured and rendered (RuntimeAutomationHost.BarebackPlan.cs).
+                    if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
             }
@@ -822,7 +824,20 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static void PlanAdd(ModifiableValue stat, int value) => stat.AddModifier(value, (Fact)null, null, ModifierDescriptor.UntypedStackable);
 
+        // unseats: the injected change is declared to end the unit's mounted pair by its own invariants (a size lost while
+        // seated). The step then waits for that end, which no order of the plan makes.
         private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result)
+        {
+            var unseats = (bool?)step["unseats"] == true;
+            if (unseats && !PlanMounted(unit)) throw new InvalidOperationException("Only a mounted pair is unseated");
+            yield return PlanInjectCore(step, unit, result);
+            if (!unseats) yield break;
+            // Up to a minute: the change may leave the pair legal until a timed effect of its own runs out.
+            yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the injected change");
+            result["unseated"] = true;
+        }
+
+        private IEnumerator PlanInjectCore(JObject step, UnitEntityData unit, JObject result)
         {
             result["injected"] = true;
             var d = unit.Descriptor;
@@ -838,11 +853,23 @@ namespace KingmakerMountedCombat.Diagnostics
                 var fact = PlanBlueprint<BlueprintUnitFact>(step["fact"]);
                 var buff = fact as BlueprintBuff;
                 var seconds = (double?)step["seconds"];
+                var alone = d.Pet == null;
                 if (buff == null) d.AddFact(fact);
                 else d.AddBuff(buff, step["caster"] == null ? unit : PlanUnit(step["caster"]), seconds == null ? (TimeSpan?)null : TimeSpan.FromSeconds(seconds.Value));
                 if (!d.HasFact(fact)) throw new InvalidOperationException("The unit did not keep " + fact.name);
+                // A companion feature on a unit without a companion: the game's own AddPet makes the pet, and the plan names it.
+                if (buff == null && alone) return PlanAdopt(unit, result);
             }
-            else if (step["remove"] != null) d.RemoveFact(PlanBlueprint<BlueprintUnitFact>(step["remove"]));
+            else if (step["body"] != null) return PlanBody(unit, (string)step["body"], result);
+            else if (step["remove"] != null)
+            {
+                var taken = PlanBlueprint<BlueprintUnitFact>(step["remove"]);
+                // The companion feature itself is taken back: the plan lets its named pet go first, then the game releases it
+                // from its owner (RuntimeAutomationHost.BarebackPlan.cs).
+                if (d.Pet != null && PlanName(unit) != null && taken.GetComponent<Kingmaker.UnitLogic.FactLogic.AddPet>() != null)
+                    return PlanRelinquish(PlanName(unit), unit, taken, result);
+                d.RemoveFact(taken);
+            }
             else if (step["condition"] != null)
             {
                 var condition = (UnitCondition)Enum.Parse(typeof(UnitCondition), (string)step["condition"]);

@@ -397,6 +397,8 @@ namespace KingmakerMountedCombat.Integration
                 // retired, dismounted, after its separation is observed, and the rest restore.
                 var area = game.CurrentlyLoadedArea;
                 var restore = new List<AreaPair>(); var retire = new List<AreaPair>();
+                // Pairs whose size alone no longer allows riding on arrival (growth ended, a rider was resized).
+                var sizeRetired = new List<string>();
                 foreach (var pair in transfer.Pairs)
                 {
                     if (pair.Carried)
@@ -473,7 +475,8 @@ namespace KingmakerMountedCombat.Integration
                         {
                             carriedDroppedPairs.Add(pair);
                             carriedDropped.Add((carriedRider?.CharacterName ?? pair.RiderId) + " and " + (carriedMount?.CharacterName ?? pair.MountId) +
-                                " (" + (!present ? "an actor is not present" : !sameProfile ? "the mount profile changed" :
+                                " (" + (!present ? "an actor is not present" : !sameProfile ?
+                                    SupportedMountedProfiles.OrdinarySizeExpiry(carriedRider, carriedMount, pair.ProfileId) ?? "the mount profile changed" :
                                     arrivalInCombat ? "the party arrived in combat" : carriedRefusal ?? "the pair is no longer eligible") + ")");
                         }
                         continue;
@@ -483,7 +486,17 @@ namespace KingmakerMountedCombat.Integration
                     var candidate = KingmakerMountedPairRuntime.CreateCandidate(rider, mount);
                     var refusal = candidate?.ValidateSavedRelationship();
                     if (profile?.Id != pair.ProfileId)
-                        throw new InvalidOperationException("Area relationship was not eligible: The saved mount profile changed.");
+                    {
+                        // The same two units, ownership and mount species, refused by their current sizes alone: that rider
+                        // arrives on foot, observed separate like a capital retirement, and every other pair restores.
+                        // A profile that changed for any other reason keeps the all-pair failure.
+                        var sizeExpiry = SupportedMountedProfiles.OrdinarySizeExpiry(rider, mount, pair.ProfileId);
+                        if (sizeExpiry == null)
+                            throw new InvalidOperationException("Area relationship was not eligible: The saved mount profile changed.");
+                        retire.Add(pair);
+                        sizeRetired.Add(rider.CharacterName + " and " + mount.CharacterName + " (" + sizeExpiry + ")");
+                        continue;
+                    }
                     // Known issues S02: an eligible pair is never attached to views that are not active yet. It joins the
                     // retained custody of this same world (its exact owner identity and control rows with it) and restores
                     // through the established in-area retry; every refusal keeps its established outcome.
@@ -511,7 +524,7 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var pair in retire)
                 {
                     var residue = RetiredAreaPairResidue(pair, resolved[pair.RiderId], resolved[pair.MountId]);
-                    if (residue != null) throw new InvalidOperationException("Capital-arrival retirement was not clean: " + residue);
+                    if (residue != null) throw new InvalidOperationException("Arrival retirement was not clean: " + residue);
                 }
                 foreach (var pair in restore)
                 {
@@ -569,6 +582,12 @@ namespace KingmakerMountedCombat.Integration
                     Report((transfer.Pairs.Length - carriedRetained.Count) + " of " + transfer.Pairs.Length +
                         " mounted relationships restored on arrival without Mount or preparation; " + carriedRetained.Count +
                         " will remount when ordinary play settles.", true);
+                    return;
+                }
+                if (sizeRetired.Count != 0)
+                {
+                    Report("On foot on arrival: " + string.Join(", ", sizeRetired.ToArray()) + " Mount again when the size allows. " +
+                        restore.Count + " of " + transfer.Pairs.Length + " mounted relationships restored without Mount or preparation.");
                     return;
                 }
                 // Report keeps one feedback line, so the dismounted pairs are named in the summary itself.

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-party",
+  "purpose": "Two mounted pairs in one party in real time: a dwarf on the stock Boar and, beside it, a second dwarf on a stock Bear. The Boar loses its size while both are mounted: that pair ends, the other keeps its identity, its mount and its seat.",
+  "cases": [
+    "two pairs are mounted side by side",
+    "one pair rides and the other keeps its place",
+    "only the pair that lost its size ends"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    },
+    "second": {
+      "level": 1,
+      "order": "Lion",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "fighter-two", "do": "retrain", "actor": "second", "class": "Fighter"},
+    {"id": "body-two", "do": "inject", "unit": "second", "body": "dwarf:Female"},
+    {"id": "companion-two", "do": "inject", "unit": "second", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow-two", "do": "inject", "unit": "secondMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "beside", "do": "place", "unit": "second", "of": "rider", "min": 3.0, "max": 5.0},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "mount-two", "do": "mount", "actor": "second"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 2},
+    {"id": "together", "do": "observe", "units": ["rider", "second"], "seat": "boar-party-together-quick"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "rode", "do": "observe", "units": ["rider", "second"], "seat": "boar-party-rode-quick"},
+    {"id": "invalidate", "do": "inject", "unit": "riderMount", "remove": "59f2a25bc27f1a2408721dc24f0589c5", "unseats": true},
+    {"id": "one-left", "do": "observe", "units": ["rider", "second"], "seat": "boar-party-one-left-quick"},
+    {"id": "off-two", "do": "dismount", "actor": "second"},
+    {"id": "release-two", "do": "inject", "unit": "second", "remove": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}

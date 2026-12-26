@@ -1,8 +1,17 @@
-# Four reviewed disposable attempts. No other plan or profile inherits this selection.
+# Four reviewed disposable attempts, and the Bear and Boar plans' base-game attempts (cav08-plan-bearboar-*: the stock
+# companions at their own sizes, without a mod that changes them; their cav07 attempts use the full profile instead). The two
+# dwarf seat plans are split the same way: cav08-plan-dwarf-* with Mounted Combat alone, cav07-plan-dwarf-* with the machine's own mods.
+# No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
-    return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02')
+    return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
+        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth))-0[1-4]$'
 }
 function Test-KmcOrdinaryProfile([string]$Id, [string]$Scenario, [bool]$BaseOnly, [bool]$Retained) {
+    # A Bear and Boar cold run of a base-game save run keeps that run's minimal profile.
+    if ($Id -clike 'cav08-bearboar-cold-*' -and (Get-KmcBearBoarProducer $Id)) {
+        if ($Scenario -cne 'bearboar-cold' -or !$BaseOnly -or $Retained) { throw 'Ordinary controls require their minimal Horse profile alone.' }
+        return $true
+    }
     if (!(Test-KmcOrdinaryRun $Id)) { return $false }
     if ($Scenario -cne 'cavalier-plan' -or !$BaseOnly -or $Retained) { throw 'Ordinary controls require their minimal Horse profile alone.' }
     return $true
@@ -12,6 +21,18 @@ function Test-KmcAttackFoundation([string]$Id, [string]$Producer, [string]$Sha) 
         return $Producer -ceq 'cav08-minimal-horse-02' -and $Sha -ceq '4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a'
     }
     return $Producer -ceq 'cav02-foundation-horse-01' -and $Sha -ceq 'eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba'
+}
+
+# Bear and Boar save and reload (scripts/runtime/BearBoarCold.ps1): a plan named bearboar-<animal>-save... ends in the one step save and
+# writes one guarded Manual; each cold run loads the Manual of exactly its one plan run (the same number; a letter b to d names a
+# further load of the same Manual). The product keeps the same two patterns (RuntimeProtocol.cs: BearBoarWriter, BearBoarProducer).
+$script:KmcBearBoarLeaf = 'Manual_2_KMC_BEARBOAR.zks'
+$script:KmcBearBoarName = 'KMC_BEARBOAR'
+$script:KmcBearBoarSavePlanPattern = '^bearboar-(bear|boar)-save[a-z]*$'
+function Test-KmcBearBoarWriter([string]$RunId) { return $RunId -cmatch '^cav0[78]-plan-bearboar-(bear|boar)-save[a-z]*-0[1-4]$' }
+function Get-KmcBearBoarProducer([string]$RunId) {
+    if ($RunId -cmatch '^(cav0[78])-bearboar-cold-((bear|boar)-save[a-z]*-0[1-4])[b-d]?$') { return $Matches[1] + '-plan-bearboar-' + $Matches[2] }
+    return $null
 }
 
 # Same producer checks as the isolated minimal Horse workflow (f4ae53ad).

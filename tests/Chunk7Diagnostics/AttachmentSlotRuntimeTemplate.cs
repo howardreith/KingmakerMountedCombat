@@ -317,6 +317,7 @@ namespace KingmakerMountedCombat.Integration
         public PoseVector3 SourceAnchorOffset, RiderEulerOffset, MountRootPositionOffset, AnimatedSeatCorrection;
         public MountedRiderPoseProfile RiderPoseProfile = new MountedRiderPoseProfile();
         public object SmallRiderBody;
+        public BarebackSeatProfile Bareback, ShortLegSeat;
         public bool SettlesSeatFromIdlePose => false;
     }
 
@@ -346,9 +347,13 @@ namespace KingmakerMountedCombat.Integration
         public int BoneCount => 7;
         public void Configure(UnitEntityView view, MountedRiderPoseProfile profile) { configured = true; restored = false; ProfileId = profile.Id; }
         internal Action<string, PoseVector3, PoseVector3, int, float, PoseVector3> SeatCalibrationNotice;
+        internal PoseVector3 AppliedSeatCorrection => default(PoseVector3);
         public void ConfigureAnimatedSaddle(Transform root, Transform source, Vector3 correction, bool seatIsFixedFromSource = false,
             bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null) { }
         internal void CompensateMountScale(Transform anchor) { }
+        internal void ConfigureBarebackSeat(Transform root, Transform source, BarebackSeatProfile profile, Transform anchor) { }
+        internal void ConfigureShortLegSeat(Transform root, Transform source, BarebackSeatProfile profile) { }
+        internal static bool TryPlaceBarebackAnchor(UnitEntityView view, MountedRiderPoseProfile pose, BarebackSeatProfile profile, Transform root, Transform anchor) => false;
         public void Deconfigure() { Deconfigures++; configured = false; restored = true; }
     }
 
@@ -440,7 +445,8 @@ namespace KingmakerMountedCombat.Integration
 
 namespace KingmakerMountedCombat.Domain
 {
-    public struct PoseVector3 { public float X, Y, Z; }
+    // Stub: the slot harness mounts no bareback profile (Test-MountedAlpha2SeatAttachment.ps1 does).
+    public sealed class BarebackSeatProfile { public PoseVector3 MechanicsSeat; public string AnchorBoneName; }
     public sealed class SmallRiderBodyMatch { }
     internal static class MountedRiderBodySelectionPolicy { internal static bool IsSupported(bool exactlyMedium, SmallRiderBodyMatch small) => exactlyMedium != (small != null); }
     // Stub: the slot harness does not exercise the seat calibration line (Test-MountedAlpha2SeatAttachment.ps1 does).

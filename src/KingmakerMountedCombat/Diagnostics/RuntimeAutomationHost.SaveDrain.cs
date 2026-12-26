@@ -80,6 +80,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The save first, then the root's cleanup, if an update has failed; its own state says when that is over.
             savesWaiting = waits != null || !GuardedCleanup.MayEnd;
             if (!savesWaiting) savesDrained = true;
+            if (savesWaiting && planSaving && failures.Count == 0) failures.Add("The run ended while its one save was outstanding: " + (waits ?? "the cleanup after a failed update") + ".");
             if (failures.Count != 0 && (savesWaiting || publicOffer != null)) HoldWorld(evidence);
             if (GuardedCleanup.State != GuardedCleanupState.NotNeeded)
                 evidence["cleanup"] = new JObject { ["state"] = GuardedCleanup.State.ToString(), ["attempts"] = GuardedCleanup.Attempts, ["last"] = GuardedCleanup.Last };

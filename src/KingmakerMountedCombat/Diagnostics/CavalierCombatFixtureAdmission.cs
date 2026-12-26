@@ -61,7 +61,9 @@ namespace KingmakerMountedCombat.Diagnostics
         internal bool PartySave => request.Scenario == RuntimeRequest.PartySave;
         // Sprint 08: the one plan with a save step, the same way.
         internal bool OwnSave => request.OwnSave;
-        internal bool Checkpoint => ChargeSave || PartySave || OwnSave;
+        // Bear and Boar: a plan that ends in save writes its one guarded Manual the same way.
+        internal bool BearBoarSave => request.BearBoarSave;
+        internal bool Checkpoint => ChargeSave || PartySave || OwnSave || BearBoarSave;
         private string committedCharge;
         internal void ConfirmChargeSave(string hash)
         {
@@ -107,7 +109,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 !RuntimeRequest.Foundation(RunId, source) ||
                 !isolation.Ready || !isolation.RuntimeAuthorityHeld || !saves.IsExactPersistenceScope(isolation.Authority) ||
                 !NativePersistenceIsolation.IsExactAuthority(isolation.Authority) || game.SaveManager.SavePath != isolation.Authority.Root ||
-                ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint || OwnSave != isolation.Authority.OwnCheckpoint ||
+                ChargeSave != isolation.Authority.ChargeCheckpoint || PartySave != isolation.Authority.PartyCheckpoint || OwnSave != isolation.Authority.OwnCheckpoint || BearBoarSave != isolation.Authority.BearBoarCheckpoint ||
                 !(Checkpoint && committedCharge != null ? isolation.Authority.MatchesCompletedCharge(source.Manual.GameId, source.Manual.Sha256, committedCharge)
                     : SpentSelection || Checkpoint ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
                     : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
@@ -137,6 +139,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 (string)owner["dllSha256"] != request.DllSha256 || operations?.Count != (SpentSelection || Checkpoint ? 2 : 1) || (string)operations[0] != "native-menu-load" ||
                 SpentSelection && (string)operations[1] != "spent-manual-save" ||
                 ChargeSave && (string)operations[1] != "charge-manual-save" || PartySave && (string)operations[1] != "party-manual-save" || OwnSave && (string)operations[1] != "own-manual-save" ||
+                BearBoarSave && (string)operations[1] != "bearboar-manual-save" ||
                 (string)state["runId"] != RunId || (string)state["token"] != request.TransactionToken ||
                 (string)state["phase"] != "prepared" || (string)state["mode"] != "no-save-v1" || (string)state["startupSmokeScenario"] != request.Scenario ||
                 (string)launch["runId"] != RunId || (string)launch["scenario"] != request.Scenario || (string)launch["stage"] != "waiting-for-game-result" ||

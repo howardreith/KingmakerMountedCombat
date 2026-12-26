@@ -28,6 +28,7 @@ function Labels([string]$Dog,[string]$Mammoth){ [pscustomobject]@{dog=[pscustomo
 function Overtip([string]$Id,[string]$Name){ [pscustomobject]@{id=$Id;controllerUnit=$Id;characterName=$Name;text=('<font="Saber_Dist32"><color=#672B31><size=140%>'+$Name[0]+'</size></color></font>'+$Name.Substring(1))} }
 function Overtips([string]$Name){ [pscustomobject]@{dog=(Overtip $dogId $Name);mammoth=(Overtip $mammothId $Name);writes=0;lastOutcome=$null} }
 $tack=[pscustomobject]@{dogBindings=1;mammothBindings=0;adopted=$true;rendererEnabled=$true;sameBones=$true;vertices=600;triangles=900;casts=410;misses=3;meshBuilds=1;attachments=1;backAtSeat=0.89;seatTop=0.913;cantleTop=0.95;pommelTop=0.94;maxRise=0.06;minClearance=0.002;maxClearance=0.051;unsupported=0
+    horseSaddle=$true;drawnSaddle=[pscustomobject]@{length=0.403;seatHeight=0.025;askewDegrees=0.1;coat=0.002;blanket=-0.04;mountScale=1.0}
     dogStats=[pscustomobject]@{id=$dogId;size='Medium';armorClass=19;speed=40}}
 # One Rename control at the right end of the name line (sheet canvas units at 1280x720), clear of the level/experience texts.
 function Box([double]$X0,[double]$Y0,[double]$X1,[double]$Y1){ [pscustomobject]@{xMin=$X0;yMin=$Y0;xMax=$X1;yMax=$Y1} }
@@ -146,6 +147,11 @@ $p=Clone $producer; $p.areaContinuationPlans.'second-pair'.moverId=$mammothId; R
 $p=Clone $producer; $p.areaContinuationPlans.'second-pair'.proposals[1].eligible=$false; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a continuation plan whose chosen ray was ineligible refuses'
 $p=Clone $producer; $p.PSObject.Properties.Remove('areaContinuationPlans'); Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a producer without its continuation plan (r05 shape) refuses'
 $p=Clone $producer; $p.companionNames.tackMounted.dogStats.armorClass=21; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a dog whose armour class changed under the tack refuses'
+$p=Clone $producer; $p.companionNames.tackMounted.horseSaddle=$false; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a dog still in its older pad refuses'
+$p=Clone $producer; $p.companionNames.tackMounted.PSObject.Properties.Remove('horseSaddle'); Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a tack that does not say which one it is refuses'
+$p=Clone $producer; $p.companionNames.tackMounted.drawnSaddle.askewDegrees=12; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a dog saddle 12 degrees askew refuses'
+$p=Clone $producer; $p.companionNames.tackMounted.drawnSaddle.seatHeight=0.07; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a dog saddle 7 cm over the back refuses'
+$p=Clone $producer; $p.companionNames.tackMounted.drawnSaddle.coat=0.04; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a dog saddle buried in the coat refuses'
 $p=Clone $producer; $p.companionNames.overtipsAtSave.dog.text='Riding Dog'; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'an overtip still showing the default name refuses'
 $p=Clone $producer; $p.companionNames.overtipsAtSave.mammoth.controllerUnit=$dogId; Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'an overtip bound to the other companion refuses'
 $p=Clone $producer; $p.companionNames.shots=@($p.companionNames.shots|Where-Object name -cne 'f5-dialog-typed'); Refuses { Assert-KmcFinalize5CompanionNames $request $p $false } 'a missing dialog capture refuses'

@@ -18,12 +18,32 @@ namespace KingmakerMountedCombat.Domain
         // Every bone a body part's list names that the avatar's hierarchy lacks, once each, in first-seen order.
         public static IReadOnlyList<string> MissingBones(IEnumerable<string> partBones, ISet<string> avatarBones) =>
             partBones.Where(bone => !avatarBones.Contains(bone)).Distinct(StringComparer.Ordinal).ToArray();
+
+        // The same bones with every missing parent ahead of its children, whatever order the part lists name them in: a child made
+        // first would hang on the avatar's root with an offset meant for its parent. Otherwise the order is kept.
+        public static IReadOnlyList<string> ParentsFirst(IReadOnlyList<string> missing, Func<string, string> parentOf)
+        {
+            var wanted = new HashSet<string>(missing, StringComparer.Ordinal); var placed = new HashSet<string>(StringComparer.Ordinal); var ordered = new List<string>(missing.Count);
+            foreach (var bone in missing)
+            {
+                var chain = new List<string>(); var seen = new HashSet<string>(StringComparer.Ordinal);
+                for (var next = bone; next != null && wanted.Contains(next) && !placed.Contains(next) && seen.Add(next); next = parentOf(next)) chain.Add(next);
+                for (var index = chain.Count - 1; index >= 0; index--) { placed.Add(chain[index]); ordered.Add(chain[index]); }
+            }
+            return ordered;
+        }
     }
 
     public static class MountedRiderProfileCatalog
     {
         public const string MediumMammothId = "medium-humanoid-mammoth-v1";
         public const string MediumHorseId = "medium-humanoid-horse-v1";
+        // The stock Bear and Boar companions. One identity per species for every legal mount size: the fit is solved
+        // live from the mount's current scale, so growth never changes the saved profile.
+        public const string MediumBearId = "medium-humanoid-bear-v1";
+        public const string MediumBoarId = "medium-humanoid-boar-v1";
+        public const string BearBlueprintGuid = MountedRiderPoseProfiles.BearBlueprintGuid;
+        public const string BoarBlueprintGuid = MountedRiderPoseProfiles.BoarBlueprintGuid;
 
         public const string OriginalSmallHorseId = "small-default-halfling-horse-v1";
         private const string HalflingRaceGuid = "b0c3ef2729c498f47970bb50fa1acd30";
@@ -59,13 +79,38 @@ namespace KingmakerMountedCombat.Domain
             DogFamily("small-gnome-male-fat-ridingdog-v1", GnomeRaceGuid, "Male", "MaleGnome_fat", 0.465f, GnomeDogBackHeight),
             DogFamily("small-gnome-male-thin-ridingdog-v1", GnomeRaceGuid, "Male", "MaleGnome_thin", 0.465f, GnomeDogBackHeight),
             DogFamily("small-gnome-female-fat-ridingdog-v1", GnomeRaceGuid, "Female", "FemaleGnome_fat", 0.452f, GnomeDogBackHeight),
-            DogFamily("small-gnome-female-thin-ridingdog-v1", GnomeRaceGuid, "Female", "FemaleGnome_thin", 0.452f, GnomeDogBackHeight)
+            DogFamily("small-gnome-female-thin-ridingdog-v1", GnomeRaceGuid, "Female", "FemaleGnome_thin", 0.452f, GnomeDogBackHeight),
+            // The same twelve rigs on the stock Bear and the stock Boar, after the original twenty-four, whose order and IDs stay.
+            Bareback("small-halfling-male-bear-v1", BearBlueprintGuid, "Bear", HalflingRaceGuid, "Male", "MaleHalfling"),
+            Bareback("small-halfling-female-bear-v1", BearBlueprintGuid, "Bear", HalflingRaceGuid, "Female", "FemaleHalfling"),
+            Bareback("small-gnome-male-bear-v1", BearBlueprintGuid, "Bear", GnomeRaceGuid, "Male", "MaleGnome"),
+            Bareback("small-gnome-female-bear-v1", BearBlueprintGuid, "Bear", GnomeRaceGuid, "Female", "FemaleGnome"),
+            Bareback("small-halfling-male-fat-bear-v1", BearBlueprintGuid, "Bear", HalflingRaceGuid, "Male", "MaleHalfling_fat"),
+            Bareback("small-halfling-male-thin-bear-v1", BearBlueprintGuid, "Bear", HalflingRaceGuid, "Male", "MaleHalfling_thin"),
+            Bareback("small-halfling-female-fat-bear-v1", BearBlueprintGuid, "Bear", HalflingRaceGuid, "Female", "FemaleHalfling_fat"),
+            Bareback("small-halfling-female-thin-bear-v1", BearBlueprintGuid, "Bear", HalflingRaceGuid, "Female", "FemaleHalfling_thin"),
+            Bareback("small-gnome-male-fat-bear-v1", BearBlueprintGuid, "Bear", GnomeRaceGuid, "Male", "MaleGnome_fat"),
+            Bareback("small-gnome-male-thin-bear-v1", BearBlueprintGuid, "Bear", GnomeRaceGuid, "Male", "MaleGnome_thin"),
+            Bareback("small-gnome-female-fat-bear-v1", BearBlueprintGuid, "Bear", GnomeRaceGuid, "Female", "FemaleGnome_fat"),
+            Bareback("small-gnome-female-thin-bear-v1", BearBlueprintGuid, "Bear", GnomeRaceGuid, "Female", "FemaleGnome_thin"),
+            Bareback("small-halfling-male-boar-v1", BoarBlueprintGuid, "Boar", HalflingRaceGuid, "Male", "MaleHalfling"),
+            Bareback("small-halfling-female-boar-v1", BoarBlueprintGuid, "Boar", HalflingRaceGuid, "Female", "FemaleHalfling"),
+            Bareback("small-gnome-male-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Male", "MaleGnome"),
+            Bareback("small-gnome-female-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Female", "FemaleGnome"),
+            Bareback("small-halfling-male-fat-boar-v1", BoarBlueprintGuid, "Boar", HalflingRaceGuid, "Male", "MaleHalfling_fat"),
+            Bareback("small-halfling-male-thin-boar-v1", BoarBlueprintGuid, "Boar", HalflingRaceGuid, "Male", "MaleHalfling_thin"),
+            Bareback("small-halfling-female-fat-boar-v1", BoarBlueprintGuid, "Boar", HalflingRaceGuid, "Female", "FemaleHalfling_fat"),
+            Bareback("small-halfling-female-thin-boar-v1", BoarBlueprintGuid, "Boar", HalflingRaceGuid, "Female", "FemaleHalfling_thin"),
+            Bareback("small-gnome-male-fat-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Male", "MaleGnome_fat"),
+            Bareback("small-gnome-male-thin-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Male", "MaleGnome_thin"),
+            Bareback("small-gnome-female-fat-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Female", "FemaleGnome_fat"),
+            Bareback("small-gnome-female-thin-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Female", "FemaleGnome_thin")
         });
         public static IReadOnlyList<DeclaredSmallMountedProfile> Small => small;
         // Names the exact body so an unsupported form is never described by a claim that would cover it.
         public static string NoMeasuredSeatRefusal(string mountDisplayName, string skeletonName) =>
             "This Small body" + (string.IsNullOrEmpty(skeletonName) ? "" : " (" + skeletonName + ")") + " has no measured seat on a " + mountDisplayName +
-            ". Supported: Halfling and Gnome riders of either sex, in the default, fat or thin build, on a Horse or Riding Dog.";
+            ". Supported: Halfling and Gnome riders of either sex, in the default, fat or thin build, on a Horse, Riding Dog, Bear or Boar.";
         // Retain the exact F09 calibration lease for reproducible diagnostics;
         // it names the same declaration as ordinary admission.
         private static readonly ReadOnlyCollection<DeclaredSmallMountedProfile> privateCalibrationSmall =
@@ -127,6 +172,16 @@ namespace KingmakerMountedCombat.Domain
         private static DeclaredSmallMountedProfile HorseFamily(string id, string raceGuid, string gender, string skeleton, float reach, float seatHeight) =>
             new DeclaredSmallMountedProfile(new DeclaredSmallRiderBody(id, DeclaredSmallRiderBody.HorseBlueprintGuid, raceGuid, gender, skeleton),
                 SmallPose(id, reach), SeatRecordSha256, SmallHorseRootOffset, HorseSeat(seatHeight), new PoseVector3(0f, 0f, 0f));
+        // A bareback rig declaration carries no numbers of its own: the seat comes from the mount's measured back
+        // (MountedRiderPoseProfiles.BearBack, BoarBack) and this rig's own live legs.
+        private const string BarebackSeatRecordSha256 = "4b031e67abf64e0817e3a5edda2cc18445abfd88c4ed7ba36aff28987170f2ba";
+        public static BarebackSeatProfile BarebackSeat(string mountBlueprintGuid) =>
+            mountBlueprintGuid == BearBlueprintGuid ? MountedRiderPoseProfiles.BearBack :
+            mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : null;
+        private static DeclaredSmallMountedProfile Bareback(string id, string mountGuid, string mountName, string raceGuid, string gender, string skeleton) =>
+            new DeclaredSmallMountedProfile(new DeclaredSmallRiderBody(id, mountGuid, raceGuid, gender, skeleton),
+                MountedRiderPoseProfiles.BarebackPose(id), BarebackSeatRecordSha256, new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f),
+                new PoseVector3(0f, 0f, 0f), mountName, BarebackSeat(mountGuid).AnchorBoneName);
         internal static bool IsDeclaredSmallProfile(string profileId) =>
             small.Any(profile => string.Equals(profile.Body.ProfileId, profileId, StringComparison.Ordinal));
 
@@ -134,7 +189,7 @@ namespace KingmakerMountedCombat.Domain
         // existing independent Medium whitelist in MountedSaveData unchanged.
         // A recognized ID is data eligibility, not native restore authority.
         public static bool IsSupportedArchiveProfile(string profileId) =>
-            profileId == MediumMammothId || profileId == MediumHorseId ||
+            profileId == MediumMammothId || profileId == MediumHorseId || profileId == MediumBearId || profileId == MediumBoarId ||
             IsDeclaredSmallProfile(profileId);
     }
 

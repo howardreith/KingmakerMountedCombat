@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.2.29](RELEASE-NOTES-0.2.29.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.29 has assembly version 0.1.0.0, and a
+For [0.2.30](RELEASE-NOTES-0.2.30.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.30 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -60,9 +60,20 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 ### Riders, mounts and pairs
 
 - **Mounts:** the rider's own animal companion: the KMC Horse or Riding Dog (from a Ranger's companion choice or a
-  Paladin's Divine Bond) and a supported stock Mammoth.
+  Paladin's Divine Bond), a supported stock Mammoth and, **since [0.2.30](RELEASE-NOTES-0.2.30.md)**, the stock Bear and Boar
+  ([details](BEAR-BOAR-MOUNTS.md)).
 - **Riders:** Medium riders on the Horse or Mammoth; Halfling and Gnome riders on the Horse or Riding Dog
-  ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)).
+  ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)); Medium, Halfling and Gnome riders on the Bear or Boar.
+- **Size:** the rider must be at least one size category smaller than the companion, by the sizes both have at that moment. A Medium dwarf cannot
+  mount a Medium Boar and can mount a Large one. Which other mods are installed makes no difference to the rule, only to the sizes. Ownership, supported
+  bodies and "neither in another form" apply as well. A pair that stops fitting while riding is dismounted without harm or cost.
+- **Saddles (since 0.2.30, drawing only):** a Bear or Boar wears one when its current size is above its owner's **natural** size. That is not a promise
+  that the owner can mount: an enlarged or transformed owner still sees the saddle and is refused ([rules and limits](MOUNT-SADDLES.md)). The Riding
+  Dog wears the same saddle; the Mammoth has none.
+- **Seats of dwarves and left-handed riders** on the Horse and the Mammoth are corrected since 0.2.30 ([dwarves](DWARF-SEAT.md),
+  [left-handed riders](LEFT-HANDED-RIDERS.md), with the measurements that stayed over their limits).
+- **Evidence for 0.2.30:** the owner accepted the look of riders and saddles in alpha 2. Test plans ran the same mod code on a second PC with Mounted Combat
+  alone. With saddles, turn-based fights, area changes, Call of the Wild and lower texture quality were not run.
 - **Pairs:**
 
   | | Source | Native evidence |
@@ -304,7 +315,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.29 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.30 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
@@ -317,6 +328,7 @@ Rollback means that pre-upgrade backup plus the matching older package and its d
 | A save holding retained intent (any version), to 0.2.0–0.2.2 | The member is ignored; the waiting pair loads dismounted | [0.2.3 notes](RELEASE-NOTES-0.2.3.md) |
 | A save written by 0.2.0 or later (schema 3), to a build before Chunk 7 (preview.211 or earlier) | Not supported. Such a reader classifies schema 3 as future data and restores no pair | [0.2.0 notes](RELEASE-NOTES-0.2.0.md), [Chunk 7 guide](CHUNK7-MIGRATION-ROLLBACK-REMOVAL.md) |
 | Between 0.2.0 and 0.2.12 otherwise | The `kmc-mounted-state` format is unchanged across these releases | Each release's notes |
+| A save holding a mounted Bear or Boar pair (0.2.30, or the Bear and Boar alphas), to 0.2.29 or earlier | The older version does not know the pair's profile and refuses the saved mounted state. Dismount before saving for an older version | [Bear and Boar](BEAR-BOAR-MOUNTS.md#saves) |
 | 0.2.15 to 0.2.14 | The save format is unchanged; 0.2.14 reads 0.2.15 saves | [0.2.15 notes](RELEASE-NOTES-0.2.15.md) |
 
 A current reader that meets a newer `kmc-mounted-state` schema reports "Mounted metadata uses an unsupported schema;

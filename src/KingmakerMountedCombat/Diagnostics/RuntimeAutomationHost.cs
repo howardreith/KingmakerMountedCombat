@@ -676,6 +676,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (IsCavalierIsolatedCreateScenario(request.Scenario)) hostDeadline = 540.0;
                 if (IsCavalierIsolatedColdScenario(request.Scenario)) hostDeadline = request.Scenario == RuntimeRequest.CavalierPlanScenario ? 480.0 : 360.0;
                 if (CavalierPublic.Is(request.Scenario)) hostDeadline = 600.0;
+                // A Bear and Boar cold run waits its declared game seconds (at most 120) on top of the ordinary cold load.
+                if (BearBoarReload && request.BearBoarCold != null) hostDeadline = 360.0 + request.BearBoarCold.WaitSeconds;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A public run ends here even while it loads, and gives its result only when nothing is loading or saving any more.
@@ -700,7 +702,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     if (IsCavalierIsolatedColdScenario(request.Scenario))
                     {
-                        coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
+                        // An ending that already waits for a plan's one save is only continued (RuntimeAutomationHost.BearBoarSave.cs).
+                        if (!runEnding) coldFailures.Add("Runtime automation exceeded the bounded " + hostDeadline + "-second in-process deadline at stage " + coldStage + ".");
                         FinishCavalierIsolatedCold();
                         return;
                     }

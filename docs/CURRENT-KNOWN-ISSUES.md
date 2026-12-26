@@ -69,6 +69,13 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **Release 0.2.30 (2026-12-25):** riding the stock Bear and Boar, saddles for them and the Riding Dog, and corrected seats for dwarves and left-handed
+  riders ([notes](RELEASE-NOTES-0.2.30.md)). The owner accepted the look in alpha 2. Recorded without a repair:
+  - left-handed riders: single runs exceed the depth limits against right-handed ones, and on the Mammoth a left-handed human's shin lies deeper in a sword
+    strike, about 9 cm against 6 on average ([measurements](LEFT-HANDED-RIDERS.md)); the cause is not known;
+  - a saddle can show while its enlarged or transformed owner is refused ([rule](MOUNT-SADDLES.md));
+  - not run with saddles: turn-based fights, area changes, Call of the Wild, lower texture quality; the changed companion-names scenario was not run;
+  - a mounted dwarf on the Horse through a save, a fresh load and an area change was not run.
 - **Walking through the First World's fog takes riders off the mount.** Up to 0.2.27 they stay on foot. In
   **[0.2.28](RELEASE-NOTES-0.2.28.md)** they come off and mount again by themselves (played by the owner on 25 December 2026).
   **[Release 0.2.29](RELEASE-NOTES-0.2.29.md)** [corrects this](FIRST-WORLD-MECHANICS-RELOAD.md#the-second-half-the-scene-places-the-party).
