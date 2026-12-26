@@ -574,6 +574,11 @@ $cold = New-LifeCold
 # Valid synthetic evidence passes, every check reported.
 $passed = Assert-KmcCavalierTacticianLifeEvidence $req $cold -PassThru
 Check ($passed.Count -eq 46) "valid life evidence passes all $($passed.Count) independent checks"
+foreach ($id in 'cav08-tactician-life-01','cav08-tactician-life-02','cav08-tactician-life-03','cav08-tactician-life-04') {
+    $req.runId = $cold.combatFixture.runId = $id
+    $actual = Assert-KmcCavalierTacticianLifeEvidence $req $cold -PassThru
+    Check (($actual -join '|') -ceq ($passed -join '|')) ("the same Tactician observations on " + $id)
+}
 $req.runId = 'cav03-tactician-life-02'; $cold.combatFixture.runId = 'cav03-tactician-life-02'
 Check ($null -eq (Assert-KmcCavalierTacticianLifeEvidence $req $cold)) 'the second declared life run passes and the reader writes nothing to the pipeline'
 $req.runId = 'cav03-tactician-life-01'; $cold.combatFixture.runId = 'cav03-tactician-life-01'
@@ -721,10 +726,11 @@ Check ($null -ne $m -and $m.Contains('identity:')) 'refuses an undeclared life r
 $m = $null; try { Assert-KmcCavalierTacticianEvidence $req $cold } catch { $m = $_.Exception.Message }
 Check ($null -ne $m -and $m.Contains('scenario:')) 'the share and swift reader refuses the life scenario'
 Check (((Get-KmcTacticianControlOwners $req $cold) -join ',') -ceq 'rider,hireA') 'life control owners are the owner and A (B was retrained out of the class)'
-foreach ($pair in @(@('cav03-tactician-life-01','cavalier-tactician-life'),@('cav03-tactician-life-02','cavalier-tactician-life'),@('cav03-tactician-life-03',''))) {
+foreach ($pair in @(@('cav03-tactician-life-01','cavalier-tactician-life'),@('cav03-tactician-life-02','cavalier-tactician-life'),@('cav03-tactician-life-03',''),
+    @('cav08-tactician-life-01','cavalier-tactician-life'),@('cav08-tactician-life-02','cavalier-tactician-life'),@('cav08-tactician-life-03','cavalier-tactician-life'),@('cav08-tactician-life-04','cavalier-tactician-life'),@('cav08-tactician-life-05',''))) {
     Check ((Get-KmcCavalierPlannedScenario $pair[0]) -ceq $pair[1]) "display plan maps $($pair[0]) to '$($pair[1])'"
 }
-Check (((Get-KmcSprint03StableAttempts) | Where-Object { $_ -clike 'cav03-tactician-life-*' }) -join ',' -ceq 'cav03-tactician-life-01,cav03-tactician-life-02') 'both life runs carry the stable-session protection'
+Check (((Get-KmcSprint03StableAttempts) | Where-Object { $_ -clike 'cav??-tactician-life-*' }) -join ',' -ceq 'cav03-tactician-life-01,cav03-tactician-life-02,cav08-tactician-life-01,cav08-tactician-life-02,cav08-tactician-life-03,cav08-tactician-life-04') 'all declared life runs carry the stable-session protection'
 foreach ($rel in @('runtime/Test-RuntimeGameResult.ps1','runtime/Test-RuntimeResult.ps1')) {
     $lines = [IO.File]::ReadAllLines([IO.Path]::GetFullPath((Join-Path $PSScriptRoot $rel)))
     $life = @($lines | Where-Object { $_.Contains('Assert-KmcCavalierTacticianLifeEvidence') })
@@ -734,8 +740,8 @@ $launcher = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRo
 Check ($launcher.Contains("'cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-party-save','cavalier-plan') -or (`$Scenario -ceq 'cavalier-strike-dual'") -and
     ([regex]::Matches($launcher, "'cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low'")).Count -eq 13) 'the launcher authorizes the life hires and lists the life run wherever the Tactician runs are'
 $protocol = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\RuntimeProtocol.cs')))
-Check ($protocol.Contains('if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02";') -and
-    $protocol.Contains('scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario || scenario == CavalierTacticianCombatScenario;')) 'the protocol declares exactly the two life runs as a Tactician scenario'
+Check ($protocol.Contains('if (scenario == CavalierTacticianLifeScenario) return run == "cav03-tactician-life-01" || run == "cav03-tactician-life-02" || run == "cav08-tactician-life-01" || run == "cav08-tactician-life-02" || run == "cav08-tactician-life-03" || run == "cav08-tactician-life-04";') -and
+    $protocol.Contains('scenario == CavalierTacticianSwiftScenario || scenario == CavalierTacticianLifeScenario || scenario == CavalierTacticianCombatScenario;')) 'the protocol declares exactly six life runs as a Tactician scenario'
 # Review fix 6: the life hires are admitted by hire order (A to 1, B to 9), never either ceiling for either hire.
 $admission = [IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $diagDir 'CavalierCombatFixtureAdmission.cs')))
 Check ($admission.Contains('request.Scenario == RuntimeRequest.CavalierTacticianLifeScenario ? ceiling != (tacticianHires.Count == 0 ? 1 : 9) : ceiling != 20') -and

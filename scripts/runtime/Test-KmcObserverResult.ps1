@@ -20,6 +20,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'RuntimeHarness.Common.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceSaveFixtures.ps1')
 . (Join-Path $PSScriptRoot 'PersistenceValidationFixtures.ps1')
+. (Join-Path $PSScriptRoot 'CavalierPublic.ps1')
 
 function Assert-NoDuplicateJsonObjectProperties {
     param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Description)
@@ -56,7 +57,12 @@ Assert-NoDuplicateJsonObjectProperties $ObserverResultPath 'observer result'
 $result = Read-KmcJson $ObserverResultPath
 $request = Read-KmcJson $RequestPath
 $observerRequest = Read-KmcJson $ObserverRequestPath
-if ([string]$request.scenario -cne 'persistence-p07-load' -or [string]$request.persistenceCase -cnotin @('removal-no-dll','mounted-charge-removal-no-dll')) { throw 'The observer result belongs only to the no-DLL removal case.' }
+# The start without the mod after a Cavalier's removal (Sprint 08B) is a no-save run of its own; its save is named by its cold source.
+$absent = [string]$request.scenario -ceq 'cavalier-removal-absent'
+$load = if ($absent) { $request.cavalierCold.manual } else { $request.persistenceLoad }
+$case = if ($absent) { '' } else { [string]$request.persistenceCase }
+if ($absent) { Assert-KmcPublicObserverRequest $request $observerRequest (Get-KmcLabRoot) }
+if (-not $absent -and ([string]$request.scenario -cne 'persistence-p07-load' -or [string]$request.persistenceCase -cnotin @('removal-no-dll','mounted-charge-removal-no-dll'))) { throw 'The observer result belongs only to the no-DLL removal case.' }
 Assert-KmcExactProperties $result @('schemaVersion','evidenceKind','runId','transactionToken','processId','startedAtUtc','completedAtUtc','status',
     'observerVersion','observerAssembly','requestSha256','stage','checks','checkPassCount','checkFailCount','errors','observations') 'observer result'
 $started = [DateTimeOffset]::MinValue; $completed = [DateTimeOffset]::MinValue
@@ -88,14 +94,16 @@ else {
         'engine-reads-the-cleanup-archive-header-as-declared','the-cleanup-archive-opened-its-own-campaign-and-area','the-world-holds-a-party-and-no-KMC-blueprint-unit',
         'the-engine-raised-no-exception-while-loading-without-KMC','the-engine-logged-nothing-about-KMC-or-its-save-member',
         'the-main-character-moved-through-ordinary-native-input-without-KMC')
+    if ($absent) { $required += @('both-retrained-characters-are-Fighters-and-no-companion-of-KMC-is-left','the-game-looked-for-no-identity-of-KMC','the-game-asked-for-no-save') }
     $names = @($passedRows | ForEach-Object { [string]$_.name })
     foreach ($name in $required) { if ($names -cnotcontains $name) { throw "Observer PASS lacks its required check $name." } }
     if ($names.Count -ne $required.Count) { throw 'Observer PASS carries checks outside its declared set.' }
     $checks++
     $o = $result.observations
-    $chargeAbsent=$request.persistenceCase-ceq'mounted-charge-removal-no-dll'
+    $chargeAbsent=$case-ceq'mounted-charge-removal-no-dll'
     $observationFields=@('routing','absence','descriptor','world','movement','archive','log')
     if($chargeAbsent){$observationFields+=@('chargeLoaded','chargeSettled')}
+    if($absent){$observationFields+=@('people','absent')}
     Assert-KmcExactProperties $o $observationFields 'observer observations'
     if($chargeAbsent){
         Assert-KmcChargeAbsentFacts $observerRequest $o
@@ -116,7 +124,6 @@ else {
         throw 'Native save routing did not resolve inside the owned profile.'
     }
     $checks++
-    $load = $request.persistenceLoad
     $d = $o.descriptor
     if ($null -eq $d -or [string]$d.name -cne [string]$load.internalName -or [string]$d.type -cne 'Manual' -or [string]$d.gameId -cne [string]$load.gameId -or
         [string]$d.gameName -cne [string]$load.gameName -or [string]$d.area -cne [string]$load.area -or [string]$d.fileName -cne [string]$load.fileName -or
@@ -153,9 +160,9 @@ else {
 # The archive after the engine's own load: every native member the source run
 # wrote must be byte-identical; only the engine's own header (its LoadedTimes
 # update) may differ, and the KMC member is reported as retained or dropped.
-if ((Get-KmcSha256 $SourceArchivePath) -cne [string]$request.persistenceLoad.sha256) { throw 'The source cleanup archive changed since it was copied.' }
+if ((Get-KmcSha256 $SourceArchivePath) -cne [string]$load.sha256) { throw 'The source cleanup archive changed since it was copied.' }
 $before = Get-KmcValidationMemberHashes $SourceArchivePath
-$archiveOnDisk = Join-Path ([string]$observerRequest.profileRoot) ('Saved Games\' + [string]$request.persistenceLoad.fileName)
+$archiveOnDisk = Join-Path ([string]$observerRequest.profileRoot) ('Saved Games\' + [string]$load.fileName)
 $after = if (Test-Path -LiteralPath $archiveOnDisk -PathType Leaf) { Get-KmcValidationMemberHashes $archiveOnDisk } else { $null }
 $changed = @(); $missing = @(); $added = @()
 if ($null -ne $after) {
@@ -169,16 +176,16 @@ if ([string]$result.status -ceq 'PASS') {
     }
     $checks++
 }
-$evidenceManifestSha256 = Get-KmcValidatedOrchestrationArtifactManifestHash -Request $request -AllowIncompleteScenarioEvidence
+$evidenceManifestSha256 = if ($absent) { $null } else { Get-KmcValidatedOrchestrationArtifactManifestHash -Request $request -AllowIncompleteScenarioEvidence }
 # Schema 2 is what the run result binds (Test-RuntimeResult): the same shape
 # every KMC-hosted save-backed game result carries, with the observer's fields.
 $game = [ordered]@{
-    schemaVersion = 2; evidenceKind = 'kmc-removal-observer'; runId = [string]$request.runId; scenario = [string]$request.scenario
-    persistenceCase = [string]$request.persistenceCase; status = [string]$result.status
+    schemaVersion = $(if ($absent) { 1 } else { 2 }); evidenceKind = 'kmc-removal-observer'; runId = [string]$request.runId; scenario = [string]$request.scenario
+    persistenceCase = $case; status = [string]$result.status
     branch = [string]$request.branch; commit = [string]$request.commit; productVersion = [string]$request.productVersion
     dllSha256 = [string]$request.dllSha256; dllMvid = [string]$request.dllMvid; kmcDllInstalled = $false
     observer = $observerRequest.observer; transactionToken = [string]$request.transactionToken; processId = [int]$result.processId
-    startedAtUtc = [string]$result.startedAtUtc; completedAtUtc = [string]$result.completedAtUtc; fixture = $request.fixture
+    startedAtUtc = [string]$result.startedAtUtc; completedAtUtc = [string]$result.completedAtUtc; fixture = $(if ($absent) { $null } else { $request.fixture })
     observerResultSha256 = (Get-KmcSha256 $ObserverResultPath); observerRequestSha256 = (Get-KmcSha256 $ObserverRequestPath)
     evidenceManifestSha256 = $evidenceManifestSha256
     archiveMembers = [ordered]@{ sourcePath = [IO.Path]::GetFullPath($SourceArchivePath); changed = @($changed); missing = @($missing); added = @($added); kmcMemberRetained = $kmcRetained }
@@ -187,5 +194,7 @@ $game = [ordered]@{
     subscenarioResults = @([ordered]@{ name = [string]$request.scenario; status = [string]$result.status
         assertionPassCount = [int]$result.checkPassCount; assertionFailCount = [int]$result.checkFailCount; errors = @($result.errors | ForEach-Object { [string]$_ }) })
 }
+if ($absent -and $null -ne $after) { $game.archiveMembers.header = Get-KmcPublicHeaderDelta $SourceArchivePath $archiveOnDisk }
+if ($absent) { Assert-KmcPublicAbsent $request (ConvertTo-Json $game -Depth 20 | ConvertFrom-Json) }
 Write-KmcJsonAtomic $GameResultPath $game
 Write-Host "OBSERVER RESULT CHECKS PASS=$checks FAIL=0 status=$($result.status)"

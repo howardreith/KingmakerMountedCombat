@@ -44,7 +44,7 @@ Case 'C05B-1 under both calls such a save has the greater Charisma once and stil
 Case 'C05B-1 the dodge bonus counts against the mark only, as a dodge bonus, and stands in the attack''s numbers' {
     foreach ($row in @('mark-strikes','t-caster',4,0), @('other-strikes','t-other',0,-2)) {
         $s = Get-KmcPlanStrike $Run $row[0] -By $row[1] -To 'rider' -Charge $false; Assert-KmcPlanEqual $s.roll.flatFooted $false "$($row[0]) flat-footed"
-        $own = @($s.roll.acSources | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' }); if ($own.Count -ne [int]($row[2] -ne 0) -or $own.Count -and $own[0].v -ne $row[2]) { throw "$($row[0]) does not show the dodge bonus as it counts." }
+        $own = @($s.roll.acSources | Where-Object { [string]$_.s -clike 'CavalierLionChallengeFeature:*' }); if ($own.Count -ne [int]($row[2] -ne 0) -or ($own.Count -and $own[0].v -ne $row[2])) { throw "$($row[0]) does not show the dodge bonus as it counts." }
         Assert-KmcPlanModifier $s.roll.acModifiers 'CavalierLionChallengeFeature' $row[2] 'Dodge' "The armor class of $($row[0])"
         Assert-KmcPlanEqual $s.roll.ac ([int](Get-KmcPlanState $Run $row[0] 'rider' -Before).stats.AC + $row[2] + $row[3]) "$($row[0]) armor class"
     }

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "step-tb",
+  "purpose": "Leaving reach in turn-based combat with a seated rider. The pair takes its five-foot step away from a standing foe with Combat Reflexes, and in the next turn rides away from it. The foe threatens both before each. It answers neither of them for the step, and the ordinary ride provokes. It stands still throughout, so neither of the pair may answer it.",
+  "cases": [
+    "S1 the mounted five-foot step is one step and provokes for neither the mount nor its rider",
+    "S2 the ordinary ride away from the same foe provokes",
+    "S3 the foe stands still, so neither rider nor mount gets an attack of opportunity for leaving reach"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Dexterity": 18, "Initiative": 200, "AdditionalAttackBonus": -50}, "facts": ["0f8939ae6f220984e8fb568abbdfba95"]}
+  },
+  "steps": [
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "out", "do": "move", "actor": "rider", "lane": 5},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 10},
+    {"id": "turn-open", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "end-open", "do": "end", "actor": "rider"},
+    {"id": "turn-step", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "beside-step", "do": "place", "unit": "t-foe", "lane": 6.65},
+    {"id": "seen-step", "do": "observe", "units": ["rider", "riderMount", "t-foe"]},
+    {"id": "step", "do": "move", "actor": "rider", "lane": 3.7, "step": true},
+    {"id": "end-step", "do": "end", "actor": "rider"},
+    {"id": "turn-ride", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "beside-ride", "do": "place", "unit": "t-foe", "lane": 2.05},
+    {"id": "seen-ride", "do": "observe", "units": ["rider", "riderMount", "t-foe"]},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 8, "step": false},
+    {"id": "end-ride", "do": "end", "actor": "rider"},
+    {"id": "clear", "do": "remove", "unit": "t-foe"}
+  ]
+}

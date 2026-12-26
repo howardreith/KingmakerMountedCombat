@@ -7,7 +7,9 @@ Case 'C06B-1 the ridden dog has 4 dodge against every attacker while it threaten
 }
 Case 'C06B-4 the dog''s tripping bite has 4 more from Canine Ferocity and succeeds with a die that fails without it' { Assert-KmcPlanDogTrip $Run 'trip' 't-mark' }
 Case 'C06B-4 the rider''s own Mighty Charge trip has no part of it' {
-    $s = Get-KmcPlanStrike $Run 'charge' -To 't-lane'; Assert-KmcPlanEqual $s.roll.hit $true 'the charge'; $m = @(Get-KmcPlanEvents $Run 'charge' 'maneuver')
+    $s = Get-KmcPlanStrike $Run 'charge' -To 't-lane'; Assert-KmcPlanEqual $s.roll.hit $true 'the charge'; $every = @(Get-KmcPlanEvents $Run 'charge' 'maneuver'); $m = @($every | Where-Object { $_.by -ceq 'rider' })
+    # The dog's own bite after the charge may trip too, by its own feature and after his.
+    if (@($every | Where-Object { $_.by -cne 'rider' -and ($_.by -cne 'riderMount' -or $_.to -cne 't-lane' -or $_.type -cne 'Trip' -or !$m.Count -or $_.n -le $m[0].n -or [string]$_.source -clike 'CavalierMightyChargeFeature:*') }).Count) { throw 'Another maneuver was made in the charge.' }
     if ($m.Count -ne 1 -or $m[0].by -cne 'rider' -or $m[0].to -cne 't-lane' -or $m[0].type -cne 'Trip' -or [string]$m[0].source -cnotlike 'CavalierMightyChargeFeature:*' -or $m[0].n -lt $s.attack.n) { throw 'The charge is not followed by his one Mighty Charge trip.' }
     Assert-KmcPlanFerocity $Run $m[0] 0; Assert-KmcPlanEqual $m[0].success $false 'the trip'; Assert-KmcPlanTrue ((Get-KmcPlanDie $m[0].d20) + [int]$m[0].cmb + 4 -ge [int]$m[0].cmd) 'The die would have failed with the bonus too.'
 }

@@ -151,6 +151,8 @@
     <Compile Include="MountedBoundedFaultReportTests.cs" />
     <Compile Include="MountedContinuousDriveTests.cs" />
     <Compile Include="CandlemereCrossingTests.cs" />
+    <Compile Include="MountedLeavingTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedLeavingPolicy.cs"><Link>Shared\Domain\MountedLeavingPolicy.cs</Link></Compile>
     <Compile Include="ScenePlacementAttributionTests.cs" />
     <Compile Include="CombatHoldNoticeTests.cs" />
     <Compile Include="RatnookDoorRepairTests.cs" />
@@ -191,6 +193,7 @@
     <Compile Include="FeatSelectorSelectionPolicyTests.cs" />
     <Compile Include="MountedChargePolicyTests.cs" />
     <Compile Include="MountedChargeFollowThroughTests.cs" />
+    <Compile Include="MountedChargeMountRulesTests.cs" />
     <Compile Include="MountedChargeApplicationTransactionTests.cs" />
     <Compile Include="MountedChargeCompensationTests.cs" />
     <Compile Include="MountedChargeOwnershipTests.cs" />
@@ -228,6 +231,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargeSafetyPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargePolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargeFollowThrough.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargeMountRules.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedChargeRequestPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\AnimatedSaddlePosition.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\PairedAttackClickAdmissionPolicy.cs" />
@@ -243,6 +247,8 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\AnimatedSaddleCalibration.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\HorseInheritedFactRepairPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\HorseTripRepairPolicy.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\GuardedFailureCleanup.cs" />
+    <Compile Include="GuardedFailureCleanupTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\ServiceLifecycleSequence.cs" />
     <Compile Include="HorseTripRepairPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedWorldWriteGate.cs" />
@@ -284,6 +290,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PersistenceSaveAuthorization.StockMammothFixture.cs"><Link>Shared\PersistenceSaveAuthorization.StockMammothFixture.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\PersistenceSaveAuthorization.IsolatedCampaign.cs"><Link>Shared\PersistenceSaveAuthorization.IsolatedCampaign.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\RuntimeSaveAuthorization.IsolatedCampaign.cs"><Link>Shared\RuntimeSaveAuthorization.IsolatedCampaign.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\CavalierPublic.cs"><Link>Shared\CavalierPublic.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk7ProgressionSelection.cs"><Link>Shared\Chunk7ProgressionSelection.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Diagnostics\Chunk7OrdinaryFieldSelection.cs">
       <Link>Diagnostics\Chunk7OrdinaryFieldSelection.cs</Link>

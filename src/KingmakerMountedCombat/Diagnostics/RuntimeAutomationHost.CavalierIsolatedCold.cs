@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         internal static bool IsCavalierIsolatedColdScenario(string scenario) => RuntimeRequest.IsCavalierIsolatedColdScenario(scenario);
         private bool SpentReload => request.Scenario == RuntimeRequest.CavalierChallengeReloadScenario;
-        private int ColdExpectedAssertions => SpentReload || ChargeReload ? 8 : 7;
+        private int ColdExpectedAssertions => CavalierPublic.IsCold(request.Scenario) ? PublicColdAssertions : SpentReload || ChargeReload ? 8 : 7;
         private int coldStage;
         private IsolatedCampaignColdIsolation coldIsolation;
         private readonly JObject coldEvidence = new JObject();
@@ -34,6 +34,16 @@ namespace KingmakerMountedCombat.Diagnostics
         private int coldStableFrames;
         private readonly JArray chargeLoadFrames = new JArray();
         private CavalierChargeEffects.ArmorInspection armorProbe;
+
+        private void OpenArmorProbe()
+        {
+            var a = new CavalierChargeEffects.ArmorInspection();
+            if (System.Threading.Interlocked.CompareExchange(ref CavalierChargeEffects.Inspecting, a, null) != null)
+                throw new InvalidOperationException("AC observation occupied");
+            armorProbe = a;
+            chargeCold["watchFrom"] = UnityEngine.Time.frameCount;
+            coldEvidence["chargeCold"] = chargeCold;
+        }
 
         private void CloseArmorProbe()
         {
@@ -137,7 +147,10 @@ namespace KingmakerMountedCombat.Diagnostics
             try
             {
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
+                if (ReloadPaidMarks && !PlanHeld()) coldFailures.Add("The active encounter lost its read-only transaction.");
+                if (PassageReload && !PlanHeld()) coldFailures.Add("The active party lost its read-only transaction.");
                 if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
+                if (!PublicStands(service, coldFailures)) { FinishCavalierIsolatedCold(); return; }
                 switch (coldStage)
                 {
                     case 0:
@@ -147,11 +160,13 @@ namespace KingmakerMountedCombat.Diagnostics
                         { coldFailures.Add("The Cavalier or Horse service is not registered: " + service.State + " / " + horseCompanion.State); return; }
                         // A lab run on a Cavalier whose patches are not all in place would measure something else.
                         if (CavalierPatchPolicy.Problem is string unfit) { coldFailures.Add("The Cavalier is unavailable: " + unfit + "."); return; }
-                        if (!CreateMenuIdle(game)) return;
+                        if (!PublicBegin(coldFailures) || !CreateMenuIdle(game)) return;
+                        PublicMay("the isolation");
                         coldIsolation = new IsolatedCampaignColdIsolation(request, saveAuthorization);
                         coldStage = 1; coldStageStarted = elapsedSeconds;
                         return;
                     case 1:
+                        PublicMay("the isolation");
                         if (!coldIsolation.TryPrepare()) return;
                         coldEvidence["isolation"] = new JObject { ["root"] = coldIsolation.Authority.Root, ["savePath"] = game.SaveManager.SavePath,
                             ["runtimeBound"] = saveAuthorization.IsExactPersistenceScope(coldIsolation.Authority), ["nativeBound"] = NativePersistenceIsolation.IsExactAuthority(coldIsolation.Authority) };
@@ -161,23 +176,22 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 2:
                         if (!CreateMenuIdle(game)) { coldFailures.Add("The idle main menu was lost before the native load."); return; }
-                        coldStage = 3; coldStageStarted = elapsedSeconds;
-                        if (ChargeReload && RuntimeRequest.ObserveOrigin(request.RunId))
+                        if (CavalierPublic.IsCold(request.Scenario) && !PublicOffered(service, coldEvidence))
                         {
-                            var a = new CavalierChargeEffects.ArmorInspection();
-                            if (System.Threading.Interlocked.CompareExchange(ref CavalierChargeEffects.Inspecting, a, null) != null)
-                                throw new InvalidOperationException("AC observation occupied");
-                            armorProbe = a;
-                            chargeCold["watchFrom"] = UnityEngine.Time.frameCount;
-                            coldEvidence["chargeCold"] = chargeCold;
+                            if (elapsedSeconds - coldStageStarted > 20.0) coldFailures.Add("The class was not offered within 20 seconds.");
+                            return;
                         }
-                        if (PartyReload) { coldEvidence["party"] = party; PartyPeace(true); }
-                        game.UI.MainMenu.LoadGame(coldIsolation.Source);
+                        coldStage = 3; coldStageStarted = elapsedSeconds;
+                        if (ChargeReload && RuntimeRequest.ObserveOrigin(request.RunId)) OpenArmorProbe();
+                        if (PartyReload) { coldEvidence["party"] = party; if (!ReloadPaidMarks || ReloadQuietMarks) PartyPeace(true); }
+                        if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);
+                        if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: false);
+                        if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
                         // The world, an idle loader and an ordinary Default state held for 30 frames (the toolbar and pets settle first).
                         bool observeClock = ChargeReload && RuntimeRequest.UnpausedChargeLoad(request.RunId);
-                        if (observeClock ? !ObserveChargeLoad(game) :
+                        if (observeClock ? !ObserveChargeLoad(game) : publicLoadPending ||
                             LoadingProcess.Instance == null || LoadingProcess.Instance.IsLoadingInProcess || game.CurrentlyLoadedArea == null || game.Player?.MainCharacter.Value == null ||
                             game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock)
                         {
@@ -185,7 +199,15 @@ namespace KingmakerMountedCombat.Diagnostics
                             if (elapsedSeconds - coldStageStarted > 240.0) coldFailures.Add("The native load did not reach a settled ordinary state.");
                             return;
                         }
+                        if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: true);
                         PartyColdFirst(game, service.Graph);
+                        if (ReloadPaidMarks) PaidColdLive(game);
+                        if (request.Scenario == CavalierPublic.CompareCold && publicEvidence["first"] == null)
+                        {
+                            RecordComparison(game, "first");
+                            coldPause = game.IsPaused;
+                            game.IsPaused = false;
+                        }
                         if (ChargeReload && !observeClock && !coldPause.HasValue)
                         {
                             coldPause = game.IsPaused;
@@ -199,6 +221,12 @@ namespace KingmakerMountedCombat.Diagnostics
                         coldEvidence["world"] = new JObject { ["gameId"] = game.Player.GameId, ["area"] = game.CurrentlyLoadedArea.AssetGuidThreadSafe, ["mainActor"] = main.UniqueId };
                         ColdAssert(game.Player.GameId == source.Manual.GameId && main.UniqueId == source.MainId && game.CurrentlyLoadedArea.AssetGuidThreadSafe == source.Manual.Area,
                             "the native load restores the created campaign, its area and its main actor (the control)");
+                        if (CavalierPublic.IsCold(request.Scenario))
+                        {
+                            PublicColdSteps(game, service);
+                            coldStage = 7;
+                            return;
+                        }
                         CloseArmorProbe();
                         VerifyColdPair(service, game);
                         if (ChargeReload && coldFailures.Count == 0 && coldPasses == 7)
@@ -228,6 +256,9 @@ namespace KingmakerMountedCombat.Diagnostics
                         return;
                     case 5:
                         AdvanceChargeCold(game, service.Graph);
+                        return;
+                    case 7:
+                        if (PublicColdDone(game, service)) FinishCavalierIsolatedCold();
                         return;
                     case 6:
                         if (partyCold.MoveNext()) return;
@@ -293,8 +324,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void FinishCavalierIsolatedCold()
         {
-            // A plan's one save that is still outstanding is waited for before anything else (RuntimeAutomationHost.BearBoarSave.cs).
-            if (coldFinished || SavesDraining(coldFailures, coldEvidence)) return;
+            if (coldFinished || SavesDraining(CavalierClass, coldFailures, coldEvidence)) return;
             planSaving = false;
             // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
             try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
@@ -308,6 +338,7 @@ namespace KingmakerMountedCombat.Diagnostics
             try { SettleChallengeFixture(); }
             catch (Exception exception) { coldFailures.Add("Challenge fixture cleanup: " + exception); }
             PartyPeace(false);
+            PublicFinish(CavalierClass, coldFailures, coldEvidence);
             if (coldPause == true) Game.Instance.IsPaused = true; else if (coldPause == false) ResumePlay();
             coldFinished = true;
             coldEvidence["controlOwners"] = CaptureControlOwners();

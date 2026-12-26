@@ -124,16 +124,36 @@ namespace KingmakerMountedCombat.Integration
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatCheck));
                 PatchCavalier(CavalierPatchPolicy.BonusFeat, typeof(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState), "CanSelectAnything", 0x06002828,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierBonusFeatUnfinished));
+                // Sprint 08A: the two native uses of the class list that are not a choice of class. A level already being built counts as that of a
+                // listed class until it is applied, and the dungeon's random boon never names the Cavalier.
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics), "ApplyHitPoints", 0x060028AA,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.ClassData), typeof(Kingmaker.UnitLogic.UnitDescriptor) },
+                    null, null, nameof(PatchMethods.CavalierClassLevelTranspiler));
+                PatchCavalier(null, typeof(Kingmaker.Dungeon.Blueprints.Boons.BoonLogicPartyBuff), "GetCharacterClass", 0x060084EE, new[] { typeof(int) },
+                    null, null, nameof(PatchMethods.CavalierClassBoonTranspiler));
+                // A row of the class that a screen kept from an earlier offer admits nobody; a choice already made stays.
+                PatchCavalier(null, typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass), "Check", 0x060028DB,
+                    new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor) }, null, nameof(PatchMethods.CavalierClassAdmission));
+                PatchCavalier(null, typeof(Kingmaker.UI.LevelUp.CharacterBuildController), "SetClass", 0x060039CA,
+                    new[] { typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass) }, nameof(PatchMethods.CavalierClassRowPrefix));
+                PatchCavalier(null, typeof(Kingmaker.UI._ConsoleUI.CharGen.Phases.Class.CharGenClassPhaseVM), "OnSelectorClassChanged", 0x0600698B,
+                    new[] { typeof(Kingmaker.Blueprints.Classes.BlueprintCharacterClass) }, nameof(PatchMethods.CavalierClassPadRowPrefix));
                 // Order of the Lion: the two native places that roll a save for a list of actions name that list (CavalierFright.From).
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow), "RunAction", 0x060023AC, Type.EmptyTypes, null, null, nameof(PatchMethods.SaveActionsTranspiler));
                 PatchCavalier(null, typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction), "Apply", 0x06002C11, new[] { typeof(Kingmaker.UnitLogic.Abilities.AbilityExecutionContext), typeof(Kingmaker.Utility.TargetWrapper) },
                     null, null, nameof(PatchMethods.SaveActionsTranspiler));
+                // Shield of the Liege: the two places that make a unit's own weapon attack ask first whether a cavalier takes it.
+                PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttack), "TriggerAttackRule", 0x06002686, new[] { typeof(AttackHandInfo) }, null, null, nameof(PatchMethods.LiegeAttackTranspiler));
+                PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttackOfOpportunity), "OnAction", 0x06002699, Type.EmptyTypes, null, null, nameof(PatchMethods.LiegeAttackTranspiler));
+                PatchCavalier(CavalierPatchPolicy.LiegeRedirect, typeof(UnitAttack), "IsRend", 0x0600267A, new[] { typeof(AttackHandInfo) }, null, nameof(PatchMethods.LiegeRendPostfix));
                 PatchExact(typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.MountedCombatDefenseTranspiler));
                 // Its own registration after the defense, so that a transpiler of another mod which the Cavalier's change upsets costs only that change.
                 PatchCavalier(null, typeof(Kingmaker.RuleSystem.Rules.RuleAttackRoll), "OnTrigger", 0x06007173, new[] { typeof(Kingmaker.RuleSystem.RulebookEventContext) }, null, null, nameof(PatchMethods.CavalierRollTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.LevelUpHelper), "AddFeatures", 0x060028C6,
                     new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.LevelUpState), typeof(Kingmaker.UnitLogic.UnitDescriptor), typeof(System.Collections.Generic.IList<Kingmaker.Blueprints.Classes.BlueprintFeatureBase>), typeof(Kingmaker.Blueprints.BlueprintScriptableObject), typeof(int) },
                     nameof(PatchMethods.DivineBondLevelEntryFeatures));
+                // First, so that an order which waits for a charge reaches none of the pair's own admission below.
+                PatchExact(typeof(ClickGroundHandler), "RunCommand", 0x060093DC, new[] { typeof(UnitEntityData), typeof(UnityEngine.Vector3), typeof(float?), typeof(float), typeof(float), typeof(bool) }, nameof(PatchMethods.GroundOrderWaitsPrefix));
                 PatchExact(typeof(ClickGroundHandler), "RunCommand", 0x060093DC, new[] { typeof(UnitEntityData), typeof(UnityEngine.Vector3), typeof(float?), typeof(float), typeof(float), typeof(bool) }, nameof(PatchMethods.GroundCommandPrefix), nameof(PatchMethods.GroundCommandPostfix));
                 PatchExact(typeof(Kingmaker.Player), "DismissCompanion", 0x06000DD7,
                     new[] { typeof(UnitEntityData) }, null, null,
@@ -245,6 +265,9 @@ namespace KingmakerMountedCombat.Integration
                     nameof(PatchMethods.NativeAbilityActionPostfix), nameof(PatchMethods.NativeAbilityActionTranspiler));
                 PatchExact(typeof(UnitEntityView), "OnMovementInterrupted", 0x0600184F, new[] { typeof(UnityEngine.Vector3) },
                     nameof(PatchMethods.NativeMountMovementInterruptedPrefix), nameof(PatchMethods.NativeMountMovementInterruptedPostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "GetVisualDistance", 0x06002B56, Type.EmptyTypes, null, nameof(PatchMethods.ChargeVisualDistancePostfix));
+                PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "GetApproachDistance", 0x06002B55, new[] { typeof(UnitEntityData) }, null, nameof(PatchMethods.ChargeApproachDistancePostfix));
+                PatchExact(typeof(Kingmaker.TurnBasedMode.PathVisualizer), "UpdateChargePath", 0x06007026, Type.EmptyTypes, null, null, nameof(PatchMethods.ChargeLineTranspiler));
                 PatchExact(typeof(Kingmaker.UnitLogic.Abilities.AbilityData), "get_IsSuitableForAutoUse", 0x06002B30,
                     Type.EmptyTypes, null, nameof(PatchMethods.RelationshipControlAutoUsePostfix));
                 PatchExact(typeof(Kingmaker.UI.UnitSettings.MechanicActionBarSlotAbility), "OnClick", 0x06002F5D,
@@ -291,12 +314,12 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
-                PatchExact(typeof(UnitCommands), "InterruptMove", 0x060026C2, Type.EmptyTypes, null, nameof(PatchMethods.InterruptMovePostfix));
+                PatchExact(typeof(UnitCommands), "InterruptMove", 0x060026C2, Type.EmptyTypes, nameof(PatchMethods.InterruptMovePrefix), nameof(PatchMethods.InterruptMovePostfix));
                 PatchExact(typeof(Kingmaker.Player), "ReInitPartyCharacters", 0x06000DED,
                     new[] { typeof(List<Kingmaker.EntitySystem.Entities.UnitReference>) },
                     nameof(PatchMethods.PartyReinitPrefix), nameof(PatchMethods.PartyReinitPostfix));
-                PatchExact(typeof(SelectionManagerBase), "Stop", 0x060000B9, Type.EmptyTypes, nameof(PatchMethods.StopPrefix));
-                PatchExact(typeof(SelectionManagerBase), "Hold", 0x060000BA, Type.EmptyTypes, nameof(PatchMethods.HoldPrefix));
+                PatchExact(typeof(SelectionManagerBase), "Stop", 0x060000B9, Type.EmptyTypes, nameof(PatchMethods.StopPrefix), nameof(PatchMethods.StopOrHoldPostfix));
+                PatchExact(typeof(SelectionManagerBase), "Hold", 0x060000BA, Type.EmptyTypes, nameof(PatchMethods.HoldPrefix), nameof(PatchMethods.StopOrHoldPostfix));
                 PatchExact(typeof(UnitMoveContiniously), "Init", 0x060026F0, new[] { typeof(UnitEntityData) },
                     nameof(PatchMethods.ContinuousMovePrefix), nameof(PatchMethods.ContinuousMovePostfix));
                 // The native end of a continuous command clears the override of its executor's current view; a command
@@ -418,6 +441,10 @@ namespace KingmakerMountedCombat.Integration
                     null, nameof(PatchMethods.EngagementClearedPostfix));
                 PatchExact(typeof(UnitCombatState), "AttackOfOpportunity", MountedRangedProvocationSeam.OpportunityAttackToken,
                     new[] { typeof(UnitEntityData), typeof(bool) }, null, nameof(PatchMethods.OpportunityRequestPostfix));
+                // Leaving reach when a seated rider is one of the two (owner decision 2026-12-24): native's answer is only ever turned
+                // from yes to no (MountedLeavingPolicy); Engage, Disengage and every other condition stay native's.
+                PatchExact(typeof(UnitCombatState), "ShouldAttackOnDisengage", 0x060093A2, new[] { typeof(UnitEntityData), typeof(bool) },
+                    null, nameof(PatchMethods.LeavingAnswerPostfix));
                 if (!MountedRangedProvocationSeam.Bound)
                     logger.Warning("Mounted ranged provocation is not bound; mounted ranged attacks keep the game's unpatched provocation: roll handler " +
                         MountedRangedProvocationSeam.RollSiteStatus + "; engagement tick " + MountedRangedProvocationSeam.TickSitesStatus + ".");
@@ -600,6 +627,7 @@ namespace KingmakerMountedCombat.Integration
             // is not reported done while their patches remain, and a later Dispose tries again.
             StopOptionalIntegrations(true);
             harmony.UnpatchAll(HarmonyId);
+            MountedLeavingAdapter.Forget();
             PatchBridge.Service = null;
             PatchBridge.PlayerAction = null;
             PatchBridge.Combat = null;
@@ -828,6 +856,19 @@ namespace KingmakerMountedCombat.Integration
             return pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Mount, mount) ? pair.Rider : null;
         }
 
+        // The riders of the pairs that are mounted now, added to the caller's list.
+        internal static void CollectMountedRiders(List<UnitEntityData> into) => PatchBridge.CollectMountedRiders(into);
+
+        // Whether this mount is taking its pair's five-foot step, as the mounted guard on AttackOfOpportunity decides it for the mount.
+        internal static bool StepsWithoutProvoking(UnitEntityData mount) => PatchBridge.UnifiedTurn?.StepsWithoutProvoking(mount) == true;
+
+        // Whether a push is moving this unit that native lets nobody answer (UnitCombatState.AttackOfOpportunity 060093A1).
+        internal static bool PushedWithoutProvoking(UnitEntityData unit)
+        {
+            var push = unit.Get<Kingmaker.UnitLogic.Parts.UnitPartForceMove>();
+            return push != null && !push.ProvokeAttackOfOpportunity;
+        }
+
         // Whether this mod's own gates on UnitCommands.Run would let a reaction of this unit through now (UnitCommandRunPrefix and
         // ChargeAdmissionPrefix); asked before native is, and without side effects.
         internal static bool AdmitsReaction(UnitEntityData actor) =>
@@ -974,6 +1015,35 @@ namespace KingmakerMountedCombat.Integration
                     throw new InvalidOperationException("It no longer makes exactly one saving throw.");
                 list.InsertRange(at + 1, new[] { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Call, typeof(CavalierFright).GetMethod(nameof(CavalierFright.From), BindingFlags.Static | BindingFlags.NonPublic)) });
                 return list;
+            }
+
+            // CavalierLiegeRedirect.Make(attacker, target, weapon, penalty, this) in place of the one attack rule the method makes; what the
+            // method then does to its target, it does to the creature that attack was made against. Neither hook has "Trigger" in its name or
+            // parameters: another mod finds the engine's own trigger in these methods by that word.
+            internal static IEnumerable<CodeInstruction> LiegeAttackTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) => CavalierPatchPolicy.Change(instructions, original, LiegeAttack);
+            private static IEnumerable<CodeInstruction> LiegeAttack(IEnumerable<CodeInstruction> instructions)
+            {
+                var made = typeof(Kingmaker.RuleSystem.Rules.RuleAttackWithWeapon).GetConstructors().Single();
+                var aimed = typeof(UnitAttack).GetProperty("Target", BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly).GetGetMethod();
+                var list = instructions.ToList();
+                var at = list.FindIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made));
+                if (at < 0 || list.FindLastIndex(instruction => instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, made)) != at || list[at].labels.Count != 0)
+                    throw new InvalidOperationException("It no longer makes exactly one weapon attack.");
+                list[at].opcode = OpCodes.Call;
+                list[at].operand = typeof(CavalierLiegeRedirect).GetMethod(nameof(CavalierLiegeRedirect.Make), BindingFlags.Static | BindingFlags.NonPublic);
+                foreach (var later in list.Skip(at).Where(instruction => Equals(instruction.operand, aimed)))
+                {
+                    later.opcode = OpCodes.Call;
+                    later.operand = typeof(CavalierLiegeRedirect).GetMethod(nameof(CavalierLiegeRedirect.Struck), BindingFlags.Static | BindingFlags.NonPublic);
+                }
+                list.Insert(at, new CodeInstruction(OpCodes.Ldarg_0));
+                return list;
+            }
+
+            // Rending needs both claws on one creature: the first one, which hit, had struck the cavalier.
+            internal static void LiegeRendPostfix(UnitAttack __instance, ref bool __result)
+            {
+                if (__result && CavalierLiegeRedirect.Redirected(__instance.LastAttackRule)) __result = false;
             }
 
             internal static IEnumerable<CodeInstruction> BadSlotCleanupWritesTranspiler(IEnumerable<CodeInstruction> instructions)
@@ -1750,6 +1820,24 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> GamepadFollowerOfferTranspiler(IEnumerable<CodeInstruction> instructions) =>
                 GroupPaceTranspilers.GamepadFollowerOffer(instructions, Hook(nameof(GamepadFollowerOfferUnits)));
 
+            internal static void ChargeVisualDistancePostfix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref float __result) =>
+                __result = MountedChargeAim.VisualDistance(__instance, __result);
+            internal static void ChargeApproachDistancePostfix(Kingmaker.UnitLogic.Abilities.AbilityData __instance, ref float __result) =>
+                __result = MountedChargeAim.ApproachDistance(__instance, __result);
+            internal static IEnumerable<CodeInstruction> ChargeLineTranspiler(IEnumerable<CodeInstruction> instructions) => MountedChargeAim.DrawLineFromMount(instructions);
+
+            private static readonly MethodInfo GroundOrder = AccessTools.Method(typeof(ClickGroundHandler), "RunCommand");
+
+            // A ground order given while the pair's charge runs waits behind it, as it does on foot, and is then given again whole.
+            internal static bool GroundOrderWaitsPrefix(UnitEntityData unit, UnityEngine.Vector3 p, float? speedLimit, float orientation, float delay, bool showTargetMarker) =>
+                PointerController.SimulatingClick || PatchBridge.CombatFor(unit)?.HoldGroundOrder(unit,
+                    () => GroundOrder.Invoke(null, new object[] { unit, p, speedLimit, orientation, delay, showTargetMarker })) != true;
+
+            // The same for the walk native orders on a click on somebody who cannot be attacked.
+            private static bool ClickApproachWaits(UnitCommands commands, UnitCommand cmd) =>
+                !PointerController.SimulatingClick && cmd != null && cmd.GetType() == typeof(UnitMoveTo) && cmd.AiAction == null &&
+                PatchBridge.CombatFor(commands)?.HoldClickApproach(commands, () => { if (!ClickApproachRouted(commands, cmd)) commands.Run(cmd); }) == true;
+
             internal static bool GroundCommandPrefix(ref UnitEntityData unit)
             {
                 if (PointerController.SimulatingClick) { return true; }
@@ -1871,7 +1959,12 @@ namespace KingmakerMountedCombat.Integration
 
             internal static void TacticianCommitPostfix() => Guard(CavalierTacticianService.RevokeUnearned);
 
-            internal static void TacticianRespecPrefix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Suspend(unit?.Descriptor));
+            internal static void TacticianRespecPrefix(UnitEntityData unit, ref Action successCallback)
+            {
+                Guard(() => CavalierTacticianService.Suspend(unit?.Descriptor));
+                try { successCallback = CavalierHorseRetraining.Wrap(unit, successCallback); }
+                catch (Exception error) { CavalierTacticianService.Report("Horse retraining capture failed: " + error); }
+            }
 
             internal static void TacticianRespecPostfix(UnitEntityData unit) => Guard(() => CavalierTacticianService.Resume(unit?.Descriptor));
 
@@ -1887,8 +1980,11 @@ namespace KingmakerMountedCombat.Integration
                 if (__state != null) Guard(() => CavalierTacticianService.WithdrawFromCompanion(__instance, __state));
             }
 
-            internal static void TacticianAddFactPostfix(Kingmaker.UnitLogic.FeatureCollection __instance, Kingmaker.Blueprints.Facts.Fact __result) =>
+            internal static void TacticianAddFactPostfix(Kingmaker.UnitLogic.FeatureCollection __instance, Kingmaker.Blueprints.Facts.Fact __result)
+            {
                 Guard(() => CavalierTacticianService.Adopted(__instance, __result));
+                RuntimeAutomationHost.ObserveOwnGrant(__instance, __result);
+            }
 
             private static void Guard(Action action)
             {
@@ -1905,6 +2001,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 PatchBridge.NativeControls?.PrepareNativeMountApproach(__instance);
                 PatchBridge.NativeControls?.PrepareNativePrimaryIntentShell(__instance);
+                CavalierGesture.Choose(__instance);
             }
 
             // The OnAction boundary is where UnitUseAbility sets its ExecutionProcess.
@@ -2251,9 +2348,49 @@ namespace KingmakerMountedCombat.Integration
             internal static IEnumerable<CodeInstruction> CavalierRollTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
                 CavalierPatchPolicy.Change(instructions, original, code => PairedActivationTranspilers.CavalierRoll(code, Hook(nameof(CavalierRoll))));
 
+            internal static IEnumerable<CodeInstruction> CavalierClassLevelTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+                CavalierPatchPolicy.Change(instructions, original, code => ClassReads(code, true));
+            internal static IEnumerable<CodeInstruction> CavalierClassBoonTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+                CavalierPatchPolicy.Change(instructions, original, code => ClassReads(code, false));
+
+            private static IEnumerable<CodeInstruction> ClassReads(IEnumerable<CodeInstruction> instructions, bool level)
+            {
+                var field = typeof(Kingmaker.Blueprints.Root.ProgressionRoot).GetField("CharacterClasses");
+                var view = typeof(CavalierClassList).GetMethod(level ? nameof(CavalierClassList.With) : nameof(CavalierClassList.Without),
+                    BindingFlags.NonPublic | BindingFlags.Static);
+                int reads = 0;
+                foreach (var instruction in instructions)
+                {
+                    yield return instruction;
+                    if (instruction.opcode != OpCodes.Ldfld || field == null || field.MetadataToken != 0x04006218 ||
+                        !field.Equals(instruction.operand)) continue;
+                    // ApplyHitPoints is static. Argument zero is the native LevelUpState.
+                    if (level) yield return new CodeInstruction(OpCodes.Ldarg_0);
+                    yield return new CodeInstruction(OpCodes.Call, view);
+                    reads++;
+                }
+                if (reads != (level ? 2 : 1)) throw new InvalidOperationException("Unexpected number of native class-list reads: " + reads);
+            }
+            internal static void CavalierClassAdmission(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass __instance, ref bool __result)
+            {
+                var prior = __result;
+                if (__result) __result = CavalierLevelSessions.Admits(__instance);
+                CavalierLevelSessions.CheckObserved?.Invoke(__instance, prior, __result);
+            }
+            internal static bool CavalierClassRowPrefix(Kingmaker.UI.LevelUp.CharacterBuildController __instance, Kingmaker.Blueprints.Classes.BlueprintCharacterClass characterClass)
+            {
+                try { return CavalierLevelSessions.Takes(__instance, characterClass); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier class rows", error); return false; }
+            }
+            internal static bool CavalierClassPadRowPrefix(Kingmaker.UI._ConsoleUI.CharGen.Phases.Class.CharGenClassPhaseVM __instance, Kingmaker.Blueprints.Classes.BlueprintCharacterClass charClass)
+            {
+                try { return CavalierLevelSessions.Takes(__instance, charClass); }
+                catch (Exception error) { PatchBridge.Logger?.Exception("Cavalier class rows", error); return false; }
+            }
+
             internal static void CavalierBonusFeatUnfinished(Kingmaker.UnitLogic.Class.LevelUp.FeatureSelectionState __instance, ref bool __result)
             {
-                if (!__result) __result = CavalierMountedFeatSelection.Unfinished(__instance);
+                if (!__result) __result = CavalierCombatSelection.Unfinished(__instance);
             }
 
             internal static void CavalierBonusFeatCheck(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectFeature __instance, Kingmaker.UnitLogic.Class.LevelUp.LevelUpState state,
@@ -2600,9 +2737,21 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (PointerController.SimulatingClick) { return; }
                 if (PatchBridge.World == null)
-                { PatchBridge.Combat?.CancelSelectedInput("stop or hold"); PatchBridge.Service?.ForwardStopOrHold(); }
+                {
+                    if (PatchBridge.Combat?.StopLeavesCharge() == true) return;
+                    PatchBridge.Combat?.CancelSelectedInput("stop or hold"); PatchBridge.Service?.ForwardStopOrHold();
+                }
                 else PatchBridge.World.Visit(pair =>
-                { pair.Combat.CancelSelectedInput("stop or hold"); pair.Relationship.ForwardStopOrHold(); });
+                {
+                    if (pair.Combat.StopLeavesCharge()) return;
+                    pair.Combat.CancelSelectedInput("stop or hold"); pair.Relationship.ForwardStopOrHold();
+                });
+            }
+
+            internal static void StopOrHoldPostfix()
+            {
+                if (PatchBridge.World == null) PatchBridge.Combat?.RestoreChargeAfterStop();
+                else PatchBridge.World.Visit(pair => pair.Combat.RestoreChargeAfterStop());
             }
 
             // F4 (WORLD-02): the scope of one real (non-simulated) trap click. Native TryInteract runs the selected units'
@@ -2643,8 +2792,18 @@ namespace KingmakerMountedCombat.Integration
                 trapClickFrame = -1;
             }
 
-            internal static void InterruptMovePostfix(UnitCommands __instance)
+            // The trap click's own order then waits for the charge like any other.
+            internal static void InterruptMovePrefix(UnitCommands __instance, out MountedCombatController __state)
             {
+                __state = null;
+                if (trapClickInteraction == null || PointerController.SimulatingClick) return;
+                var combat = PatchBridge.CombatFor(__instance);
+                if (combat?.StandChargeAside() == true) __state = combat;
+            }
+
+            internal static void InterruptMovePostfix(UnitCommands __instance, MountedCombatController __state)
+            {
+                __state?.RestoreChargeAfterStop();
                 if (trapClickInteraction == null) return;
                 var inside = MountedTrapGroupStopPolicy.IsAcceptedTrapClickScope(trapClickFrame >= 0, trapClickFrame, UnityEngine.Time.frameCount, true);
                 var owner = PatchBridge.Owner(__instance);
@@ -2671,6 +2830,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (PointerController.SimulatingClick) { return true; }
                 var owner = PatchBridge.Owner(executor);
+                // The stick leaves a charge that runs alone; held over, it drives the pair as soon as the charge is over.
+                if (owner?.IsExactActivePairUnit(executor) == true && owner.CombatOwner?.ChargeUnderWay == true) return false;
                 if (owner?.IsExactActivePairUnit(executor) == true)
                 {
                     try { owner.EndRiderOrdersForContinuousDrive(); }
@@ -2772,7 +2933,7 @@ namespace KingmakerMountedCombat.Integration
             internal static bool ClickApproachRouted(UnitCommands commands, UnitCommand cmd)
             {
                 bool handled;
-                try { handled = RouteRiderClickApproach(commands, cmd); }
+                try { handled = ClickApproachWaits(commands, cmd) || RouteRiderClickApproach(commands, cmd); }
                 catch (Exception error) { ReportMarkerFault("Mounted click approach: the rider's order was left native", error); handled = false; }
                 return handled || !(cmd == null || cmd.Executor == null || ReferenceEquals(cmd.Executor.Commands, commands));
             }
@@ -3057,6 +3218,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 PatchBridge.RangedProvocation?.NativeTickStarting(__instance);
                 CavalierOpportunity.TickStarting();
+                MountedLeavingAdapter.TickStarting();
             }
 
             internal static void EngagementTickPostfix(UnitCombatEngagementController __instance)
@@ -3064,7 +3226,25 @@ namespace KingmakerMountedCombat.Integration
                 PatchBridge.RangedProvocation?.NativeTickCompleted(__instance);
                 try { CavalierOpportunity.TickCompleted(); }
                 catch (Exception error) { CavalierChallengeService.Report("An order's attack of opportunity failed: " + error); }
+                try { MountedLeavingAdapter.TickCompleted(); }
+                catch (Exception error)
+                {
+                    MountedLeavingAdapter.Forget();
+                    ReportLeavingFault("Mounted leaving: where the units stand was not kept", error);
+                }
             }
+
+            // A fault leaves native's answer.
+            internal static void LeavingAnswerPostfix(UnitCombatState __instance, UnitEntityData target, bool simulate, ref bool __result)
+            {
+                if (!__result || simulate) return;
+                try { if (MountedLeavingAdapter.Refuses(__instance?.Unit, target, PatchBridge.Logger)) __result = false; }
+                catch (Exception error) { ReportLeavingFault("Mounted leaving: the attack of opportunity was left native", error); }
+            }
+
+            private static readonly MountedBoundedFaultReport leavingFault = new MountedBoundedFaultReport();
+            private static void ReportLeavingFault(string message, Exception error) =>
+                leavingFault.Report((text, fault) => PatchBridge.Logger?.Exception(text, fault), message, error);
 
             internal static void EngagementRefreshingPrefix(UnitCombatEngagementController __instance, UnitEntityData unit)
             {

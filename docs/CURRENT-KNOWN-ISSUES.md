@@ -61,6 +61,21 @@ Current material comes first; the detail and the reconciliation history follow i
   that fight dismounted. **Accepted by the owner:** after loading a world-map save, a pair that a cutscene was holding when
   the party left counts as a rider (one kind per world-map save record; no save-format change). The 0.2.16, 0.2.18 and
   0.2.19 observations and X05 are unchanged.
+- **Released in 0.3.0 (owner decision 2026-12-24): attacks of opportunity when a pair turns or rides off.** Up to 0.2.27 a seated rider got a free
+  attack of opportunity on a foe that stood still, when the rider's own mount turned or moved off, and it cost the rider's reaction. A foe got one
+  on a rider whose mount had only turned on the spot or was moved by a push that does not provoke; up to 0.2.26 also one whose mount was taking
+  its five-foot step in turn-based combat, which 0.2.27 corrected. Now,
+  where a seated rider is one of the two, leaving reach provokes only when the one who leaves moved, and a rider moves as the mount does. A
+  rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
+  weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
+  foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **[Release 0.3.0](RELEASE-NOTES-0.3.0.md) (2026-12-26):** the Cavalier class, the mount's part in a Mounted Charge, the ranged penalty with Proper
+  Flanking 2 and the rule for attacks of opportunity below. Recorded without a repair:
+  - **Riding in turns can be refused**, in 0.2.30 too and probably earlier: the mount's movement is not made ready at the start of the turn. Seen with
+    Mounted Combat alone and beside Tabletop Expansion on 26 December 2026, not with Bag of Tricks installed. The repair is in
+    [#150](https://github.com/howardreith/KingmakerMountedCombat/pull/150) and not part of 0.3.0;
+  - another mod that removes one of this mod's own Redirect Attack patches by name is not covered;
+  - not run in the game: a save from an earlier Cavalier alpha, Redirect Attack for an ally on foot in turn-based combat or in the Lion's own turn.
 - **Release 0.2.30 (2026-12-25):** riding the stock Bear and Boar, saddles for them and the Riding Dog, and corrected seats for dwarves and left-handed
   riders ([notes](RELEASE-NOTES-0.2.30.md)). The owner accepted the look in alpha 2. Recorded without a repair:
   - left-handed riders: single runs exceed the depth limits against right-handed ones, and on the Mammoth a left-handed human's shin lies deeper in a sword
@@ -84,8 +99,15 @@ Current material comes first; the detail and the reconciliation history follow i
   ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Released by owner order; not run in the game. The mount attacks once after a delivered
   Mounted Charge, Mounted Charge works in the turn-based surprise round, and scripted skill checks, buttons, devices and other
   approached objects are carried. This ends the 0.2.22 limit that kept scripted skill checks native. Open for the owner:
-  the mount's strike gets no charge bonus, a mount outside its own reach skips it, and the surprise-round charge keeps the
-  game's full distance.
+  a mount outside its own reach skips its strike, and the surprise-round charge keeps the game's full distance.
+- **Up to 0.2.30 the mount's strike gets no charge bonus.** The owner decided on 25 December 2026 that the mount charges too. In
+  0.3.0 its strike gets +2, and it takes the charge's -2 to Armor Class
+  ([handoff](CHARGE-INTERACTIONS-SURPRISE.md)). Run in the game on DATA on 25 December 2026: `cav08-plan-charge-joint-04` and
+  `cav08-plan-charge-tb-09` failed on the build before (`77801c77`), where the strike lacked its +2; `cav08-plan-charge-joint-05` and
+  `cav08-plan-charge-tb-10` passed on build `c32bcc6a`, made from `34c8bf42`. On 26 December 2026, with main 0.2.30 merged, `cav08-plan-charge-joint-06`,
+  `cav08-plan-charge-tb-11`, `cav08-plan-mighty-l11-04` and `cav08-plan-bearboar-bear-charge-01` passed on the old laptop (DLL `5d795070`, `01397a61`;
+  without Proper Flanking 2). The Bear, ridden by a dwarf Fighter, struck from 2.26 m with a reach of 2.37 m, held the +2 once, and missed on a natural 1. The mount's character sheet does not show that -2; the
+  combat log does.
 - **[Release 0.2.25](RELEASE-NOTES-0.2.25.md)** corrects the most likely cause of the save, door and combat lock (X05) and the
   return to the main menu when a switched-off mod refuses a save (X06). Released by owner order; neither has been run in the
   game, so X05 stays open. Opening attacks that are still held during a wait are listed in the
@@ -107,6 +129,13 @@ Current material comes first; the detail and the reconciliation history follow i
   checks (teleports, dialogs, cutscenes, commands and other non-ordinary actions) keep 0.2.21's behaviour, so the pair is
   not carried to them; turn-based skill checks were not exercised. The 0.2.16, 0.2.18, 0.2.19 and 0.2.21 observations and
   X05 are unchanged.
+- **Repaired in 0.3.0:** up to 0.2.30 an ordinary
+  attack roll does not get the penalty for shooting after the mount's second move while Proper Flanking 2 is active. The log line says it does.
+  That mod works out the attack bonus once before the roll itself and stores it; the entry goes into that first result, which the game
+  then replaces. Shown in the game on 0.2.29's own code: `cav08-plan-mounted-archery-01` (DATA, 25 December 2026), both in real time and
+  turn-based. Now every calculation of the roll has the entry, and the log line comes once for each roll and judgement. The same
+  plan passes in the game with the repair (`cav08-plan-mounted-archery-02`, DATA, the same day): the roll holds -4 once, in both modes.
+  Not seen in the game: the -2 with Mounted Archery, a full attack with several shots, other ranged weapons.
 - Dated handoffs and old failure records are history and are not rewritten. This ledger links to them.
 
 ## Current status (Sprint 8, 2026-11-19)
@@ -826,7 +855,7 @@ These stay visible as evidence gaps. They create no sprint task and no acceptanc
   repairs (0.2.3–0.2.11), as recorded in `CURRENT.md`.
 
 [Real-time mounted archery](CURRENT-SUPPORT.md#shooting-from-the-saddle-and-mounted-archery) was outside the epic.
-Release 0.2.23 extends the penalty to real-time combat. In-game verification is pending.
+Release 0.2.23 extends the penalty to real-time combat. The -4 was seen in the game on 25 December 2026; the entry under 0.3.0 above names what was not.
 
 Other exclusions from the epic include the Cavalier class, barding, enemy mounted AI, borrowed, summoned, flying or
 exotic mounts, full celestial template, Run action, Mythic feat and general removal of KMC content from dependent saves.

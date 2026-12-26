@@ -5231,9 +5231,21 @@ try {
         Assert-Test (-not $productionSource.Contains('new UnitAttackOfOpportunity') -and
             -not $productionSource.Contains('IsAttackOfOpportunity = true') -and
             -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Engage"') -and
-            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Disengage"') -and
-            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "ShouldAttackOnDisengage"')) `
+            -not $patchSource.Contains('PatchExact(typeof(UnitCombatState), "Disengage"')) `
             'production synthesizes mounted opportunities or patches broad engagement ownership despite the default-off stretch disposition'
+    }
+
+    # Owner decision 2026-12-24 lifted the earlier pin on ShouldAttackOnDisengage for this one use: a seated rider neither gets nor
+    # gives an attack of opportunity because its own mount turned, and gets none because its own mount moved.
+    Invoke-HarnessTest 'the leaving answer is only ever turned from yes to no, only for a seated rider, and a fault leaves it native' {
+        $patchSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs')).Replace("`r`n","`n")
+        $adapterSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedLeavingAdapter.cs'))
+        $policySource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\MountedLeavingPolicy.cs'))
+        Assert-Test (([regex]::Matches($patchSource,'"ShouldAttackOnDisengage"')).Count -eq 1 -and
+            $patchSource.Contains("PatchExact(typeof(UnitCombatState), `"ShouldAttackOnDisengage`", 0x060093A2, new[] { typeof(UnitEntityData), typeof(bool) },`n                    null, nameof(PatchMethods.LeavingAnswerPostfix));")) 'the leaving answer is not one postfix on the exact native method'
+        Assert-Test ($patchSource.Contains("if (!__result || simulate) return;`n                try { if (MountedLeavingAdapter.Refuses(__instance?.Unit, target, PatchBridge.Logger)) __result = false; }`n                catch (Exception error) { ReportLeavingFault(")) 'the leaving answer can be granted, changes the game''s own preview, or a fault is not contained'
+        Assert-Test ($adapterSource.Contains('if (attackerMount == null && targetMount == null) return false;') -and
+            $policySource.Contains('if (!attackerSeated && !targetSeated) return false;')) 'the leaving answer reaches units that are not a seated rider'
     }
 
     Invoke-HarnessTest 'mounted charge remains scoped and on by default with retained cleanup ownership' {
@@ -5267,11 +5279,13 @@ try {
             $safetySource.Contains('exactNativeChargeLogic') -and
             $safetySource.Contains('state == RelationshipState.Mounted && belongsToPair')) `
             'the Chunk 4 mounted stock-Charge rejection changed'
-        # The native charge rule flag is stamped in exactly one place, the qualified pair transaction, and only
-        # in charge mode.
+        # The native charge rule flag is stamped by the qualified pair transaction alone: for the whole order in charge
+        # mode. The mount's one strike of the charge (owner, 25 December 2026) leaves its command unmarked, because what decides about
+        # an attack before its rule begins must see an ordinary one: MountedChargeMountService marks that strike's exact rule instead.
         $chargeFlagFiles = @($productionFiles | Where-Object { ([regex]::Matches([IO.File]::ReadAllText($_.FullName), 'IsCharge = true')).Count -gt 0 } | ForEach-Object Name)
-        Assert-Test ((@($chargeFlagFiles) -join '|') -ceq 'MountedPairAttackCommand.cs' -and
+        Assert-Test ((@($chargeFlagFiles | Sort-Object) -join '|') -ceq 'MountedChargeMountService.cs|MountedPairAttackCommand.cs' -and
             ([regex]::Matches($commandSource, 'IsCharge = true')).Count -eq 1 -and
+            $commandSource.Contains('DeliveringMountCharge = !chargeMode && MountedChargeMountRules.Charges(Executor == mount,') -and
             $commandSource.Contains('if (chargeMode)') -and
             $commandSource.Contains('chargeLease.Restore();')) `
             'the native charge rule flag is stamped outside the one charge-mode pair transaction'
@@ -5314,9 +5328,48 @@ try {
         Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('AssetGuid !=', 'AssetGuid =='))) 'inverted root identity accepted'
         Assert-Test (-not (Test-CavalierChargeRootGuard ($effects + ' BlueprintRoot.Instance.SystemMechanics.ChargeBuff'))) 'extra root read accepted'
         Assert-Test (-not (Test-CavalierChargeRootGuard $effects.Replace('RootGuid) return null;', 'RootGuid) return rider;'))) 'wrong fallback accepted'
-        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
+        # The mount's part in a charge only recognizes the rider's effect by the same constant, and puts nothing on any unit. Its one
+        # write is the charge mark on the exact rule of the strike under way.
+        function Test-MountChargeRead([string]$Source) {
+            $mark = 'if (command != null && Enabled && !disposed && ReferenceEquals(evt, command.LastAttackRule) && ReferenceEquals(evt.Initiator, command.Executor) && ReferenceEquals(evt.Target, command.MountChargeTarget) && !evt.IsAttackOfOpportunity) evt.IsCharge = true;'
+            $marks = @(($Source -replace '&&\s*\r?\n\s*', '&& ') -split '\r?\n' | Where-Object { $_ -cmatch 'IsCharge\s*=[^=>]' })
+            if ($marks.Count -ne 1 -or $marks[0].Trim() -cne $mark) { return $false }
+            $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
+            return $references.Count -eq 1 -and $references[0].Trim() -ceq 'private static bool IsCharge(Buff buff) => buff?.Blueprint?.AssetGuid == MountedChargeBuffSurface.RootGuid;' -and
+                $Source -cnotmatch 'AddBuff|AddFact|AddModifier|AddTemporaryModifier|RemoveFact|\.Remove\(\)|Cooldown'
+        }
+        $mountCharge = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedChargeMountService.cs'))
+        Assert-Test (Test-MountChargeRead $mountCharge) 'the mount''s part in a charge must only read the rider''s effect'
+        Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n BlueprintRoot.Instance.SystemMechanics.ChargeBuff"))) 'extra mount charge reference accepted'
+        Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('AssetGuid ==', 'AssetGuid !='))) 'inverted mount charge identity accepted'
+        Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n unit.Descriptor.AddBuff(null, unit);"))) 'an effect put on the mount accepted'
+        Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('ReferenceEquals(evt, command.LastAttackRule) && ', ''))) 'a charge mark on another rule accepted'
+        Assert-Test (-not (Test-MountChargeRead $mountCharge.Replace('ReferenceEquals(evt.Target, command.MountChargeTarget) && ', ''))) 'a charge mark on a strike at another creature accepted'
+        Assert-Test (-not (Test-MountChargeRead ($mountCharge + "`n command.IsCharge = true;"))) 'a charge mark on the mount''s command accepted'
+        # Where the product runs it: a saved pair takes its effect up once it is committed, and every stop switches the service off.
+        function Test-MountChargeWiring([string]$Relationship, [string]$Root) {
+            $restore = [regex]::Match($Relationship, '(?s)internal TransitionResult RestoreSavedPair\(.*?\n        \}').Value
+            $stop = [regex]::Match($Root, '(?s)public void StopRepair\(\)\s*\{.*?\n            \}').Value
+            return $restore -cmatch '(?s)if \(result\.Succeeded\)\s*\{\s*CommitSavedOwnership\(\);\s*ResetNativeTurnBasedExitAiLeaseEvidence\(\);\s*MountedChargeMountService\.Adopt\(rider, mount\);\s*\}' -and
+                $stop.Contains('root.mountedChargeMount.Enabled = false;')
+        }
+        $relationshipSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\GameMountedRelationshipService.cs'))
+        $rootSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\CompositionRoot.cs'))
+        Assert-Test (Test-MountChargeWiring $relationshipSource $rootSource) 'a restored pair must take up its saved charge effect, and every stop must switch the mount''s part off'
+        Assert-Test (-not (Test-MountChargeWiring $relationshipSource.Replace('MountedChargeMountService.Adopt(rider, mount);', '') $rootSource)) 'a restoration that forgets the saved charge effect accepted'
+        Assert-Test (-not (Test-MountChargeWiring $relationshipSource $rootSource.Replace('root.mountedChargeMount.Enabled = false;', 'root.mountedChargeMount.Enabled = true;'))) 'a stop that leaves the mount''s part on accepted'
+        # The Call of the Wild comparison only asks the surface adapter which graph the rider's own charge used.
+        function Test-CavalierCotwChargeRead([string]$Source) {
+            $references = @($Source -split '\r?\n' | Where-Object { $_.Contains('ChargeBuff') })
+            return $references.Count -eq 1 -and $references[0].Trim() -ceq 'var path = MountedChargeBuffSurface.Read(buff?.Blueprint);'
+        }
+        $cotw = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs'))
+        Assert-Test (Test-CavalierCotwChargeRead $cotw) 'the Call of the Wild comparison must only read the charge surface'
+        Assert-Test (-not (Test-CavalierCotwChargeRead ($cotw + "`n BlueprintRoot.Instance.SystemMechanics.ChargeBuff"))) 'extra Call of the Wild charge reference accepted'
+        Assert-Test (-not (Test-CavalierCotwChargeRead $cotw.Replace('MountedChargeBuffSurface.Read(buff?.Blueprint)', 'MountedChargeBuffSurface.Other(buff?.Blueprint)'))) 'another charge surface access accepted'
+        Assert-Test ((@($buffFiles | Sort-Object) -join '|') -ceq 'CavalierChargeEffects.cs|Chunk6bChargeLifecycleScenario.cs|Chunk6bChargeScenario.cs|MountedChargeBuffChildren.cs|MountedChargeBuffSurface.cs|MountedChargeEnchantmentFx.cs|MountedChargeLease.cs|MountedChargeMountService.cs|MountedPatchController.cs|RuntimeAutomationHost.CavalierPlan.Cotw.cs|RuntimeAutomationHost.CavalierStrike.cs|RuntimePersistenceChargeScenario.cs|Sprint7ChargeScenario.cs' -and
             (@($chargingFiles) -join '|') -ceq 'Chunk6bChargePathScenario.cs|MountedChargeLease.cs' -and
-            ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 2 -and
+            ([regex]::Matches($leaseSource, 'IsCharging = true')).Count -eq 3 -and # the mount's agent, the rider's state and the mount's state
             ([regex]::Matches($pathSource, 'IsCharging = true')).Count -eq 1) `
             'charge buff references or charging-state writes escaped their exact owned surfaces'
         # The lease restores exactly what it set and refunds nothing.
@@ -5325,6 +5378,7 @@ try {
             $leaseSource.Contains('released && (int)ChargingCounterField.GetValue(agent) == before') -and
             $leaseSource.Contains('agent.MaxSpeedOverride = speedOverrideBefore;') -and
             $leaseSource.Contains('appliedRiderState.IsCharging = riderChargingBefore;') -and
+            $leaseSource.Contains('appliedMountState.IsCharging = mountGaitBefore;') -and
             -not $leaseSource.Contains('Cooldown.StandardAction =') -and
             -not $leaseSource.Contains('Cooldown.MoveAction =')) `
             'the Chunk 6B charge lease does not restore exactly, or writes a native cooldown'
@@ -5430,6 +5484,7 @@ try {
     New-Item -ItemType Directory -Path $validPackageSource -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $validPackageSource 'Info.json')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $validPackageSource 'KingmakerMountedCombat.dll')
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt') -Destination (Join-Path $validPackageSource 'OPEN-GAME-LICENSE.txt')
     $validPackage = Join-Path $testRoot 'valid-package.zip'
     New-KmcModFolderArchive -SourceFolder $validPackageSource -DestinationPath $validPackage
     Invoke-HarnessTest 'package validator accepts exact owned payload' {
@@ -5441,7 +5496,7 @@ try {
         $names = @()
         $zip = [IO.Compression.ZipFile]::OpenRead($validPackage)
         try { $names = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
-        Assert-Test ((@($names) -join '|') -ceq 'KingmakerMountedCombat/Info.json|KingmakerMountedCombat/KingmakerMountedCombat.dll') ('package members are not the exact forward-slash pair: ' + ($names -join ', '))
+        Assert-Test ((@($names) -join '|') -ceq 'KingmakerMountedCombat/Info.json|KingmakerMountedCombat/KingmakerMountedCombat.dll|KingmakerMountedCombat/OPEN-GAME-LICENSE.txt') ('package members are not the exact forward-slash set: ' + ($names -join ', '))
         # An extractor that splits only on '/' (Python's zipfile, Info-ZIP on POSIX) must produce one KingmakerMountedCombat
         # folder holding Info.json and its sibling DLL.
         $folders = @{}
@@ -5452,12 +5507,12 @@ try {
             $folders[$parts[0]] += $parts[1]
         }
         Assert-Test ($folders.Count -eq 1 -and $folders.ContainsKey('KingmakerMountedCombat') -and
-            ((@($folders['KingmakerMountedCombat'] | Sort-Object) -join '|') -ceq 'Info.json|KingmakerMountedCombat.dll')) 'separator-only extraction did not yield KingmakerMountedCombat/Info.json and its sibling DLL'
+            ((@($folders['KingmakerMountedCombat'] | Sort-Object) -join '|') -ceq 'Info.json|KingmakerMountedCombat.dll|OPEN-GAME-LICENSE.txt')) 'separator-only extraction did not yield KingmakerMountedCombat/Info.json and its siblings'
         # The platform extractor agrees and writes nothing else.
         $extractRoot = Join-Path $testRoot 'valid-package-extracted'
         [IO.Compression.ZipFile]::ExtractToDirectory($validPackage, $extractRoot)
         $extracted = @(Get-ChildItem -LiteralPath $extractRoot -Recurse -Force | ForEach-Object { $_.FullName.Substring($extractRoot.Length + 1) } | Sort-Object)
-        Assert-Test (($extracted -join '|') -ceq ('KingmakerMountedCombat|' + (Join-Path 'KingmakerMountedCombat' 'Info.json') + '|' + (Join-Path 'KingmakerMountedCombat' 'KingmakerMountedCombat.dll'))) ('extraction produced: ' + ($extracted -join ', '))
+        Assert-Test (($extracted -join '|') -ceq ('KingmakerMountedCombat|' + (Join-Path 'KingmakerMountedCombat' 'Info.json') + '|' + (Join-Path 'KingmakerMountedCombat' 'KingmakerMountedCombat.dll') + '|' + (Join-Path 'KingmakerMountedCombat' 'OPEN-GAME-LICENSE.txt'))) ('extraction produced: ' + ($extracted -join ', '))
         Assert-Test ((Get-KmcSha256 (Join-Path $extractRoot 'KingmakerMountedCombat\KingmakerMountedCombat.dll')) -ceq (Get-KmcSha256 (Join-Path $validPackageSource 'KingmakerMountedCombat.dll'))) 'extracted DLL differs from its source'
     }
     foreach ($separatorCase in @(
@@ -5490,7 +5545,7 @@ try {
             $sizePackage = Join-Path $testRoot ($sizeCase.name+'-oversized.zip')
             $sizeArchive = [IO.Compression.ZipFile]::Open($sizePackage, [IO.Compression.ZipArchiveMode]::Create)
             try {
-                foreach ($leaf in @('Info.json','KingmakerMountedCombat.dll')) {
+                foreach ($leaf in @('Info.json','KingmakerMountedCombat.dll','OPEN-GAME-LICENSE.txt')) {
                     $entry = $sizeArchive.CreateEntry('KingmakerMountedCombat/'+$leaf)
                     $output = $entry.Open()
                     try {
@@ -5523,6 +5578,7 @@ try {
         New-Item -ItemType Directory -Path $extraSource -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $extraSource 'Info.json')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'bin\Release\KingmakerMountedCombat.dll') -Destination (Join-Path $extraSource 'KingmakerMountedCombat.dll')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt') -Destination (Join-Path $extraSource 'OPEN-GAME-LICENSE.txt')
         [IO.File]::WriteAllText((Join-Path $extraSource 'foreign.dll'), 'not allowed')
         $extraPackage = Join-Path $testRoot 'extra-package.zip'
         New-KmcModFolderArchive -SourceFolder $extraSource -DestinationPath $extraPackage
@@ -5530,10 +5586,28 @@ try {
         try { & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $extraPackage } catch { $threw=$true }
         Assert-Test $threw 'extra package payload passed allowlist'
     }
+    foreach ($licenseCase in @(
+        @{name='without its license notice';text=$null;message='Package allowlist/duplicate mismatch. Actual entries: KingmakerMountedCombat/Info.json, KingmakerMountedCombat/KingmakerMountedCombat.dll'},
+        @{name='with a license notice of another name';leaf=('OPEN-GAME-LICENSE' + [char]0xAD + '.txt');text=[IO.File]::ReadAllText((Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt'));message=('Package allowlist/duplicate mismatch. Actual entries: KingmakerMountedCombat/Info.json, KingmakerMountedCombat/KingmakerMountedCombat.dll, KingmakerMountedCombat/OPEN-GAME-LICENSE' + [char]0xAD + '.txt')},
+        @{name='with another license notice';leaf='OPEN-GAME-LICENSE.txt';text='another license';message='Packaged license notice differs from the repository.'}
+    )) {
+        Invoke-HarnessTest ('package validator rejects a package ' + $licenseCase.name) {
+            $licenseSource = Join-Path $testRoot ('license ' + $licenseCase.name + '\KingmakerMountedCombat')
+            New-Item -ItemType Directory -Path $licenseSource -Force | Out-Null
+            foreach ($leaf in 'Info.json','KingmakerMountedCombat.dll') { Copy-Item -LiteralPath (Join-Path $validPackageSource $leaf) -Destination (Join-Path $licenseSource $leaf) }
+            if ($licenseCase.text) { [IO.File]::WriteAllText((Join-Path $licenseSource $licenseCase.leaf), $licenseCase.text) }
+            $licensePackage = Join-Path $testRoot ('license ' + $licenseCase.name + '.zip')
+            New-KmcModFolderArchive -SourceFolder $licenseSource -DestinationPath $licensePackage
+            $rejection = $null
+            try { & (Join-Path $PSScriptRoot 'Validate-Package.ps1') -PackagePath $licensePackage | Out-Null } catch { $rejection = $_.Exception.Message }
+            Assert-Test ([string]::Equals($rejection, $licenseCase.message, [StringComparison]::Ordinal)) ('wrong license verdict: ' + $rejection)
+        }
+    }
     Invoke-HarnessTest 'package validator rejects arbitrary DLL bytes' {
         $badSource = Join-Path $testRoot 'bad-package\KingmakerMountedCombat'
         New-Item -ItemType Directory -Path $badSource -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $repoRoot 'Info.json') -Destination (Join-Path $badSource 'Info.json')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'OPEN-GAME-LICENSE.txt') -Destination (Join-Path $badSource 'OPEN-GAME-LICENSE.txt')
         [IO.File]::WriteAllText((Join-Path $badSource 'KingmakerMountedCombat.dll'), 'arbitrary bytes')
         $badPackage = Join-Path $testRoot 'bad-package.zip'
         New-KmcModFolderArchive -SourceFolder $badSource -DestinationPath $badPackage
@@ -10784,7 +10858,9 @@ try {
             $nativeControlSource.Contains('"KMC_MountCompanionAbility"') -and
             $nativeControlSource.Contains('"KMC_DismountAbility"') -and
             $nativeControlSource.Contains('saddleIcon);') -and
-            $nativeControlSource.Contains('horseIcon);')) `
+            $nativeControlSource.Contains('horseIcon);') -and
+            $nativeControlSource.Contains('library.BlueprintsByAssetId.TryGetValue(MountedChargeSafetyPolicy.ChargeBlueprintId, out var stockCharge);') -and
+            $nativeControlSource.Contains('CreateMountedChargeAbility(chargeIcon == null ? horseIcon : chargeIcon);')) `
             'Horse portrait/identity art and the original saddle-oriented Mount/Dismount art are not segregated on exact embedded KMC surfaces'
 
         Assert-Test ($horseScenarioSource.Contains('Game.Instance?.SelectedAbilityHandler') -and

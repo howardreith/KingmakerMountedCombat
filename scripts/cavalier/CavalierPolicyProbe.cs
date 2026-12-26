@@ -67,6 +67,16 @@ public static partial class CavalierChassisProbe
             yield return instruction;
         }
     }
+    // The same attack, made through a method of its own.
+    public static RuleAttackWithWeapon SomebodyElsesAttack(Kingmaker.EntitySystem.Entities.UnitEntityData attacker, Kingmaker.EntitySystem.Entities.UnitEntityData target, Kingmaker.Items.ItemEntityWeapon weapon, int penalty) { return new RuleAttackWithWeapon(attacker, target, weapon, penalty); }
+    public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesAttacks(IEnumerable<Harmony12.CodeInstruction> instructions)
+    {
+        foreach (var instruction in instructions)
+        {
+            if (instruction.opcode == OpCodes.Newobj && Equals(instruction.operand, typeof(RuleAttackWithWeapon).GetConstructors().Single())) { instruction.opcode = OpCodes.Call; instruction.operand = typeof(CavalierChassisProbe).GetMethod("SomebodyElsesAttack", F); }
+            yield return instruction;
+        }
+    }
     // The same die, rolled through a method of its own.
     public static Kingmaker.RuleSystem.RulebookEvent.RollEntry SomebodyElsesDie() { return Kingmaker.RuleSystem.RulebookEvent.Dice.D20; }
     public static IEnumerable<Harmony12.CodeInstruction> SomebodyElsesSave(IEnumerable<Harmony12.CodeInstruction> instructions)
@@ -224,6 +234,13 @@ public static partial class CavalierChassisProbe
             MethodInfo action = typeof(Kingmaker.UnitLogic.Mechanics.Actions.ContextActionSavingThrow).GetMethod("RunAction", F), effect = typeof(Kingmaker.UnitLogic.Abilities.Components.AbilityEffectRunAction).GetMethod("Apply", F);
             stepsBack("the save an action makes", action, "SomebodyElsesSaves", "From"); stepsBack("the save an ability makes", effect, "SomebodyElsesSaves", "From");
             impossible("the Lion's patch of the action", action, new[] { "ContextActionSavingThrow.RunAction|SaveActionsTranspiler" }); impossible("the Lion's patch of the ability", effect, new[] { "AbilityEffectRunAction.Apply|SaveActionsTranspiler" });
+            // Shield of the Liege: the ordinary attack, the attack of opportunity and the rend after it, all or none.
+            MethodInfo strike = typeof(Kingmaker.UnitLogic.Commands.UnitAttack).GetMethod("TriggerAttackRule", F), answer = typeof(Kingmaker.UnitLogic.Commands.UnitAttackOfOpportunity).GetMethod("OnAction", F);
+            stop(); theirs.Patch(answer, null, null, foreign("SomebodyElsesAttacks")); string[] apart = start();
+            Check(failure == null && whole.Except(apart).OrderBy(x => x).SequenceEqual(hooks("|Liege").OrderBy(x => x)) && apart.Except(whole).Count() == 0 && theirs.GetPatchInfo(answer).Owners.SequenceEqual(new[] { "somebody.else" }) && lines.Count == 1 && problem().Contains("UnitAttackOfOpportunity.OnAction"),
+                "F1 the attack of opportunity made by another mod's own method: that mod's call stays and no attack is redirected, one log line");
+            impossible("the ordinary attack", strike, hooks("|Liege")); impossible("the attack of opportunity", answer, hooks("|Liege")); impossible("the rend after a redirected claw", typeof(Kingmaker.UnitLogic.Commands.UnitAttack).GetMethod("IsRend", F), hooks("|Liege"));
+            Check(hooks("|LiegeAttackTranspiler").Length == 2 && hooks("|Liege").Length == 3, "F1 Shield of the Liege's three hooks are one group");
             // Order of the Cockatrice: the record of a demoralization, and the one answer of Steal Glory.
             impossible("the demoralization record", typeof(Kingmaker.UnitLogic.Mechanics.Actions.Demoralize).GetMethod("RunAction", F), new[] { "Demoralize.RunAction|CavalierDemoralizePostfix" });
             impossible("Steal Glory's one answer", typeof(Kingmaker.Controllers.Combat.UnitCombatEngagementController).GetMethod("ForceAttackOfOpportunity", F), new[] { "UnitCombatEngagementController.ForceAttackOfOpportunity|CavalierForcedOpportunityPrefix" });
@@ -231,6 +248,13 @@ public static partial class CavalierChassisProbe
             // Order of the Paw: Danger Ward's two places in the saving throw, both or neither.
             MethodInfo saving = typeof(RuleSavingThrow).GetMethod("OnTrigger", F);
             stepsBack("the saving throw's die", saving, "SomebodyElsesSave", "Roll+Settled"); impossible("Danger Ward's patch", saving, new[] { "RuleSavingThrow.OnTrigger|CavalierSaveTranspiler" });
+            // Publication: the class list while a level is applied and for the dungeon's boon, a new choice of the class, its rows with mouse and gamepad.
+            foreach (var method in new[] { typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.ApplyClassMechanics).GetMethod("ApplyHitPoints", F), typeof(Kingmaker.Dungeon.Blueprints.Boons.BoonLogicPartyBuff).GetMethod("GetCharacterClass", F),
+                typeof(Kingmaker.UnitLogic.Class.LevelUp.Actions.SelectClass).GetMethod("Check", F), typeof(Kingmaker.UI.LevelUp.CharacterBuildController).GetMethod("SetClass", F),
+                typeof(Kingmaker.UI._ConsoleUI.CharGen.Phases.Class.CharGenClassPhaseVM).GetMethod("OnSelectorClassChanged", F) })
+                impossible("the class's patch", method, hooks(method.DeclaringType.Name + "." + method.Name + "|CavalierClass"));
+            Check(hooks("|CavalierClass").Length == 5 && hooks("ApplyClassMechanics.ApplyHitPoints|CavalierClassLevelTranspiler").Length == 1 &&
+                hooks("BoonLogicPartyBuff.GetCharacterClass|CavalierClassBoonTranspiler").Length == 1, "F1 the publication has one hook on each of five methods including both class-list transpilers");
             // The private members of the native list, which no patch would miss: the same group, whichever of them is gone.
             lab.Patch(K("KingmakerMountedCombat.Integration.CavalierOpportunity").GetMethod("Require", F), new HarmonyLib.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PolicyOtherController", F)));
             foreach (Type shape in new[] { typeof(NoForcedList), typeof(OtherForcedList), typeof(NoForcedPair), typeof(OtherForcedPair) })

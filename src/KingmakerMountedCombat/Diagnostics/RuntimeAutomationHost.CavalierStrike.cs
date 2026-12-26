@@ -838,7 +838,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 roster.Contains(actor) || prog.CharacterLevel != 1 || game.Player.IsInCombat || CavalierDialogShown())
                 throw new InvalidOperationException("Lost fresh Ranger");
             var near = game.Player.MainCharacter.Value.Position;
-            if (RuntimeRequest.RangerCorridor(request.RunId))
+            var screened = RuntimeRequest.RangerCorridor(request.RunId) || fixtureAdmission.CotwComparison;
+            if (screened)
             {
                 registration["hireAt"] = StrikeXYZ(actor.Position);
                 var party = game.Player.PartyCharacters.Count(c => ReferenceEquals(c.Value, actor));
@@ -868,7 +869,7 @@ namespace KingmakerMountedCombat.Diagnostics
             else Sprint8Build.BringToField(actor, near);
             registration["field"] = Time.frameCount;
             Snapshot("field");
-            if (RuntimeRequest.RangerCorridor(request.RunId))
+            if (screened)
             {
                 do
                 {

@@ -7,7 +7,8 @@
     "C07A-1 he uses that offer in his very next turn for that turn's swift action, nothing of it is left, and the chain counts one",
     "C07B-2 a critical off his turn demoralizes both foes, and his next turn starts without its swift action",
     "C07B-2 with the preference off a critical demoralizes nobody and costs nothing, with the swift action, the use and a foe all there",
-    "C07A-1 mounted, an unused offer stands through the others' turns and all of his next turn, and is gone when the very next turn begins"
+    "C07A-1 mounted, an unused offer stands through the others' turns and all of his next turn, and is gone when the very next turn begins",
+    "Q10 the mounted pair has one rider turn per round through Daunting Success, the continuation and their next turn"
   ],
   "actors": {
     "rider": {"level": 8, "order": "Flame", "mount": "Horse"}
@@ -21,6 +22,7 @@
     {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "rest-one", "do": "rest", "actor": "rider"},
     {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "mount-chain", "do": "mount", "actor": "rider"},
     {"id": "daunting-on", "do": "toggle", "actor": "rider", "ability": "Order.Flame.DauntingToggle", "on": true},
     {"id": "spawn-mark", "do": "spawn", "target": "weak", "as": "t-mark", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
     {"id": "spawn-side", "do": "spawn", "target": "strong", "as": "t-side", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
@@ -38,8 +40,12 @@
     {"id": "glorious-three", "do": "cast", "actor": "rider", "ability": "Order.Flame.ContinueAbility", "target": "t-side"},
     {"id": "strike-three", "do": "attack", "actor": "rider", "target": "t-side", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [16]}]},
     {"id": "end-three", "do": "end", "actor": "rider"},
+    {"id": "turn-after-chain", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "after-chain", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "end-chain", "do": "end", "actor": "rider"},
     {"id": "clear-mark", "do": "remove", "unit": "t-mark"},
     {"id": "clear-side", "do": "remove", "unit": "t-side"},
+    {"id": "down-chain", "do": "dismount", "actor": "rider"},
     {"id": "arena-two", "do": "arena", "actor": "rider"},
     {"id": "spawn-foe", "do": "spawn", "target": "strong", "as": "t-foe", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},
     {"id": "spawn-near", "do": "spawn", "target": "strong", "as": "t-near", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.4},

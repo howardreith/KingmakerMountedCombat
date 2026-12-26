@@ -154,14 +154,18 @@ public static class KmcNativePatchProbe {
    "PairedVmConstructorTranspiler","PairedVmReaderTranspiler","PairedVmReaderTranspiler","PairedVmReaderTranspiler","PairedVmReaderTranspiler","PairedVmReaderTranspiler","PairedVmReaderTranspiler","PairedVmReaderTranspiler",
    "PairedPathUnitTranspiler","PairedPathSettingsTranspiler","PairedControllerInputTranspiler","PairedPathStatesTranspiler",
    "PairedPathUnitTranspiler","PairedControllerInputTranspiler","PairedConditionActionTranspiler","PairedConditionActionTranspiler","PairedPrimaryMarkerTranspiler",
-   "PairedActionsStateOwnerTranspiler","PairedFullRoundStatesTranspiler","PairedFullRoundDistanceTranspiler","PairedFullRoundTextTranspiler"};
+   "PairedActionsStateOwnerTranspiler","PairedFullRoundStatesTranspiler","PairedFullRoundDistanceTranspiler","PairedFullRoundTextTranspiler",
+   "ChargeLineTranspiler"};
   var tokens=new[]{0x06000BD2,0x06000C3C,0x06000C34,0x0600911D,0x06000BD6,0x0600A2BE,0x06000C47,0x06000C46,0x0600918C,
    0x06009391,0x06000BDF,0x06000BE0,0x06000BE1,0x06003086,0x06004F2F,0x06004F29,0x06004F2A,0x06004F2B,0x06004F2C,0x06004F2D,0x06004F31,0x06004F33,
-   0x06007020,0x06007015,0x0600700F,0x06007021,0x060093D5,0x060093DB,0x060026C9,0x0600270C,0x06002D64,0x06007009,0x06004E04,0x06004E08,0x06004E07};
+   0x06007020,0x06007015,0x0600700F,0x06007021,0x060093D5,0x060093DB,0x060026C9,0x0600270C,0x06002D64,0x06007009,0x06004E04,0x06004E08,0x06004E07,
+   0x06007026};
   // F3 movement-facing prediction slots and the mount-state fill after the path's own state write (postfixes).
   var postfixNames=new[]{"PairedSlotActionPostfix","PairedSlotActionPostfix","PairedSlotActionPostfix","PairedSlotActionPostfix","PairedPathStatesPostfix",
-   "RiderFullAttackRestrictionPostfix","RiderCursorPathPostfix"};
-  var postfixTokens=new[]{0x06004E0B,0x06004DE4,0x06004E0F,0x06004E00,0x06007021,0x06009391,0x06000C2E};
+   "RiderFullAttackRestrictionPostfix","RiderCursorPathPostfix",
+   // The charge's range circle and unlimited approach, and the running charge put back after native Stop and Hold.
+   "ChargeVisualDistancePostfix","ChargeApproachDistancePostfix","StopOrHoldPostfix","StopOrHoldPostfix"};
+  var postfixTokens=new[]{0x06004E0B,0x06004DE4,0x06004E0F,0x06004E00,0x06007021,0x06009391,0x06000C2E,0x06002B56,0x06002B55,0x060000B9,0x060000BA};
   var count=0;
   var conditionAdapter=candidate.GetType("KingmakerMountedCombat.Integration.PairedConfusionPreparation",true);
   System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(conditionAdapter.TypeHandle);
@@ -197,6 +201,15 @@ public static class KmcNativePatchProbe {
    patch.Invoke(harmony,new object[]{native.ManifestModule.ResolveMethod(0x06000C2E),
     Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod("RiderCursorPathPrefix",BindingFlags.Static|BindingFlags.NonPublic)}),null,null});
    count++;Console.WriteLine("PASS native prefix construction TurnController.UpdateSmartCursorVariants");
+   // Both prefixes of the ground order, in the order the product registers them.
+   foreach(var name in new[]{"GroundOrderWaitsPrefix","GroundCommandPrefix"})
+    patch.Invoke(harmony,new object[]{native.ManifestModule.ResolveMethod(0x060093DC),
+     Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod(name,BindingFlags.Static|BindingFlags.NonPublic)}),null,null});
+   count++;Console.WriteLine("PASS native prefix construction ClickGroundHandler.RunCommand");
+   patch.Invoke(harmony,new object[]{native.ManifestModule.ResolveMethod(0x060026C2),
+    Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod("InterruptMovePrefix",BindingFlags.Static|BindingFlags.NonPublic)}),
+    Activator.CreateInstance(harmonyMethod,new object[]{hooks.GetMethod("InterruptMovePostfix",BindingFlags.Static|BindingFlags.NonPublic)}),null});
+   count++;Console.WriteLine("PASS native prefix and postfix construction UnitCommands.InterruptMove");
    var observer=candidate.GetType("KingmakerMountedCombat.Diagnostics.NativeActorAllocationTrace+Hooks",true);
    var adapterBefore=Activator.CreateInstance(harmonyMethod,new object[]{observer.GetMethod("PairedConfusionBefore",BindingFlags.Static|BindingFlags.NonPublic)});
    var adapterAfter=Activator.CreateInstance(harmonyMethod,new object[]{observer.GetMethod("PairedConfusionAfter",BindingFlags.Static|BindingFlags.NonPublic)});

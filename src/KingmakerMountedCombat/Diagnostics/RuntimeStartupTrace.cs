@@ -103,12 +103,12 @@ namespace KingmakerMountedCombat.Diagnostics
             Callback = callback; Phase = phase; ElapsedTicks = elapsedTicks; UnityFrame = unityFrame;
             IsFocused = isFocused; RunInBackground = runInBackground;
         }
-        public int Callback { get; private set; }
-        public string Phase { get; private set; }
-        public long? ElapsedTicks { get; private set; }
-        public int? UnityFrame { get; private set; }
-        public bool? IsFocused { get; private set; }
-        public bool? RunInBackground { get; private set; }
+        public readonly int Callback;
+        public readonly string Phase;
+        public readonly long? ElapsedTicks;
+        public readonly int? UnityFrame;
+        public readonly bool? IsFocused;
+        public readonly bool? RunInBackground;
     }
 
     internal sealed class RuntimeStartupTraceSnapshot

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "name": "bond-after",
+  "purpose": "Start with a Sword Cavalier and his Horse. Take seven native Paladin levels, choosing Divine Mount and the existing pet at Paladin 5. Check the rank and Hit Dice after each level and again after settlement. Bench the hire through the native party roster, bring him back and ride the same Horse.",
+  "cases": [
+    "Q02.after Paladin levels advance the Cavalier's original Horse once at the joint rank",
+    "Q11.bench the same rider and Horse leave the party, return and mount"
+  ],
+  "actors": {"rider": {"level": 1, "order": "Sword", "mount": "Horse"}},
+  "targets": {},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "divine", "do": "levelUp", "actor": "rider", "class": "Paladin", "to": 8,
+      "choices": {"6": {
+        "6e0f3b7ac1d94f2e8a51c7d0294be163": "b14c9d27e6a3480fa97e03d5c18f6a42",
+        "b14c9d27e6a3480fa97e03d5c18f6a42": "472091361cf118049a2b4339c4ea836a"
+      }}},
+    {"id": "roster", "do": "bench", "actor": "rider"},
+    {"id": "ride", "do": "mount", "actor": "rider"},
+    {"id": "down", "do": "dismount", "actor": "rider"}
+  ]
+}

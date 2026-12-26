@@ -24,6 +24,7 @@ Six 'paw-l15' 'dodge-mark-only' 'dog-near armor class over the dog''s own' 'the 
 Six 'paw-l15' 'slayer-any' 'slay-other weapon damage over his Strength' 'Giant Slayer counts against every large foe'
 Six 'paw-l15' 'slayer-medium' 'bite weapon damage over his Strength' 'Giant Slayer counts against a Medium mark'
 Six 'paw-l15' 'ferocity-rider' 'has a bonus without a source' 'the rider''s own trip has a bonus as well'
+foreach ($by in 'main','riderMount') { Refuse $pawDay 'Another maneuver was made in the charge' "the trip of the charge made by $by" { param($p) (At $p 'charge' 'maneuver').by = $by } }
 Six 'paw-l15' 'reaction-free' 'flare-main left a swift action of' 'the reroll costs no action'
 Six 'paw-l15' 'reaction-forgotten' 'flare-main left a swift action of' 'the reroll leaves no six seconds behind'
 Six 'paw-l15' 'uses-kept' 'uses after' 'a ward costs no use'

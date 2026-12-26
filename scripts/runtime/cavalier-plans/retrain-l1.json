@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "name": "retrain-l1",
+  "purpose": "The native retraining at character level 1, where no later level mends a lost link between the rider and his new companion: a halfling Cavalier of the Paw with a Riding Dog becomes one of the Sword with a Horse, then one of the Paw with a Riding Dog, and then changes that dog for another. Each time the new animal is there, belongs to him, and carries him.",
+  "cases": [
+    "C08 from the Riding Dog to the Horse at level 1",
+    "C08 from the Horse to the Riding Dog at level 1",
+    "C08 from one Riding Dog to another at level 1"
+  ],
+  "actors": {"rider": {"level": 1, "order": "Paw", "mount": "RidingDog", "race": "halfling"}},
+  "targets": {},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on-first", "do": "mount", "actor": "rider"},
+    {"id": "off-first", "do": "dismount", "actor": "rider"},
+    {"id": "to-horse", "do": "retrain", "actor": "rider", "class": "Cavalier", "order": "Sword", "mount": "Horse"},
+    {"id": "seen-horse", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "on-horse", "do": "mount", "actor": "rider"},
+    {"id": "off-horse", "do": "dismount", "actor": "rider"},
+    {"id": "to-dog", "do": "retrain", "actor": "rider", "class": "Cavalier", "order": "Paw", "mount": "RidingDog"},
+    {"id": "seen-dog", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "on-dog", "do": "mount", "actor": "rider"},
+    {"id": "off-dog", "do": "dismount", "actor": "rider"},
+    {"id": "to-other-dog", "do": "retrain", "actor": "rider", "class": "Cavalier", "order": "Paw", "mount": "RidingDog"},
+    {"id": "seen-other-dog", "do": "observe", "units": ["rider", "riderMount"]},
+    {"id": "on-other-dog", "do": "mount", "actor": "rider"},
+    {"id": "off-other-dog", "do": "dismount", "actor": "rider"}
+  ]
+}

@@ -119,8 +119,8 @@ namespace KingmakerMountedCombat.Diagnostics
             createClassesBefore = root.CharacterClasses.ToArray();
             if (!LockStillHeld(request.EvidenceRoot)) { createFailures.Add("The launcher's lock was released before the Paw publication."); return; }
             var published = service.PublishPrivately(out var publishError, () => LockStillHeld(request.EvidenceRoot) && LaunchPhaseHeld(request.EvidenceRoot));
-            CreateAssert(published && root.CharacterClasses.SequenceEqual(createClassesBefore.Concat(new[] { graph.Class })),
-                "the private publication appends exactly the Cavalier again for the Paw hire and its level-ups: " + publishError);
+            CreateAssert(published && CavalierPublicSteps.InPlace(root.CharacterClasses, createClassesBefore, graph.Class),
+                "the private publication adds exactly the Cavalier again for the Paw hire and its level-ups: " + publishError);
             if (createFailures.Count != 0) return;
             createAutoLevelOriginal = SettingsRoot.Instance.AutoLevelup.CurrentValue;
             SettingsRoot.Instance.AutoLevelup.CurrentValue = AutolevelupState.Off;

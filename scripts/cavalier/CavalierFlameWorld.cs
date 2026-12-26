@@ -72,6 +72,7 @@ public static partial class CavalierChassisProbe
 
         // The engine's own decision whether somebody whose hit points are gone has fallen.
         public static void Fall(UnitEntityData unit) { if (unit.Descriptor.State.IsConscious && unit.HPLeft <= 0) InvokeOn(life, "TickOnUnit", unit); }
+        public static void Decide(UnitEntityData unit) { InvokeOn(life, "TickOnUnit", unit); }
         public static void Follow() { Invoke(Product("CavalierMoverSpeed"), "Reconcile"); }
 
         // Native UnitCombatPrepareController.Tick: everybody not yet prepared rolls, then waits by his place in the order, up to six seconds.

@@ -243,6 +243,9 @@ namespace KingmakerMountedCombat.Integration
                     relationship.RetainRestoredParticipation(riderId == null ? null : actors[riderId],
                         pair.MountId == null ? null : actors[pair.MountId]);
                 }
+                if (CavalierChallengeService.PendingLoad)
+                    CavalierChallengeService.ResolveSavedCombat(data.GameTimeTicks,
+                        data.Combat.Actors.Where(a => a.InCombat).Select(a => actors[a.Native.Id]).ToArray());
                 combatRestored = true;
                 Report("Saved native combat roster and paired participation rebound without Prepare/End; round=" +
                     controller.RoundNumber + "; current=" + (controller.CurrentTurn?.Unit.UniqueId ?? "none") +

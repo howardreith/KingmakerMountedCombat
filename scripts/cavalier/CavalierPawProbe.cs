@@ -41,7 +41,7 @@ using TurnBased.Controllers;
 // Mounted Combat reaction service run on the genuine native rulebook, event bus, fact, buff and toggle collections, buff clock, statistics,
 // resources and the saving throw, d20, Armor Class, attack, maneuver and damage rules. Only what needs a loaded world is stubbed, each stub
 // named below. Offline evidence only.
-public static class CavalierPawProbe
+public static partial class CavalierPawProbe
 {
     const BindingFlags F = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
     static int passed;
@@ -289,6 +289,9 @@ public static class CavalierPawProbe
 
     public static Func<T> Reader<T>(object value) { return () => (T)value; }
 
+    // Another order's checks in this same world (CavalierLiegeProbe.cs), in place of this order's.
+    static Action[] instead = null;
+
     public static int Run(Assembly product)
     {
         kmc = product; passed = 0; failures.Clear();
@@ -386,7 +389,7 @@ public static class CavalierPawProbe
             FieldInfo key = typeof(Kingmaker.Localization.LocalizedString).GetField("m_Key", F);
             log.GetField("Read", F).SetValue(null, (Func<Kingmaker.Localization.LocalizedString, string>)(value => { string line; return english.TryGetValue((string)key.GetValue(value), out line) ? line : "other"; }));
 
-            foreach (Action part in new Action[] { DogDefense, Recipients, Wards, Order, Dice, Nested, Reaction, Traps, ModeChange, DogTurn, Source, Consent, Faults, AlteredBody, WithLion, Choice, Control, Persistence, Ferocity, Slayer })
+            foreach (Action part in instead ?? new Action[] { DogDefense, Recipients, Wards, Order, Dice, Nested, Reaction, Traps, ModeChange, DogTurn, Source, Consent, Faults, AlteredBody, WithLion, Choice, Control, Persistence, Ferocity, Slayer })
             {
                 try { part(); }
                 catch (Exception error) { Check(false, part.Method.Name + " stopped: " + error); }
@@ -403,7 +406,7 @@ public static class CavalierPawProbe
             Ride(null, null);
             attackRolls.UnpatchAll("kmc.test.cavalier.paw.attack"); harmony.UnpatchAll("kmc.test.cavalier.paw"); current.SetValue(null, prior);
         }
-        Console.WriteLine("  Order of the Paw probe: PASS=" + passed + " FAIL=" + failures.Count);
+        Console.WriteLine((instead == null ? "  Order of the Paw probe: PASS=" : "  Shield of the Liege redirect probe: PASS=") + passed + " FAIL=" + failures.Count);
         return failures.Count == 0 && passed > 0 ? 0 : 1;
     }
 
@@ -1164,7 +1167,7 @@ public static class CavalierPawProbe
             var command = Blank(K("Integration.MountedPairAttackCommand"));
             Set(command, "Executor", attacker); Set(command, "Target", new TargetWrapper(target)); Set(command, "LastAttackRule", rule);
             var source = (Fact)effects.GetMethod("Source", F).Invoke(null, new object[] { attacker, null });
-            object scope = Activator.CreateInstance(effects, F, null, new object[] { command, attacker, chargeMount, target, 1L, source, (Func<bool>)(() => true) }, null);
+            object scope = Activator.CreateInstance(effects, F, null, new object[] { command, attacker, chargeMount, target, 1L, source, (Func<bool>)(() => true), (Func<Action, bool>)(push => false) }, null);
             var root = Blank<Buff>(); Set(root, "Owner", attacker.Descriptor); Set(root, "Active", true);
             effects.GetMethod("Capture", F).Invoke(scope, new object[] { root });
             effects.GetField("Delivering", F).SetValue(null, scope);
@@ -1215,7 +1218,7 @@ public static class CavalierPawProbe
         Learn(rider, Granted(8)); Learn(rider, (BlueprintFeature)Get(graph, "MightyCharge")); log.Seen.Clear();
         rider.Descriptor.ActivatableAbilities.Enumerable.Single(a => ReferenceEquals(a.Blueprint, Get(graph, "MightyTrip"))).IsOn = true;
         falls = true; dice.Clear(); dice.Enqueue(6);
-        var mighty = (RuleCombatManeuver)K("Integration.CavalierMightyCharge").GetMethod("Attempt", F).Invoke(null, new object[] { rider, dog, foe, bite }); falls = false;
+        var mighty = (RuleCombatManeuver)K("Integration.CavalierMightyCharge").GetMethod("Attempt", F).Invoke(null, new object[] { rider, dog, foe, bite, K("Integration.CavalierMightyCharge").GetMethod("Preference", F).Invoke(null, new object[] { rider }) }); falls = false;
         Check(mighty != null && ReferenceEquals(mighty.Initiator, rider) && mighty.Type == CombatManeuver.Trip && mighty.InitiatorCMB == 0 && !mighty.Success && cmb(dog, CombatManeuver.Trip) == 4, "C06B-4 Mighty Charge's own free trip, by the rider of that dog, gets nothing: 6 + 0");
         EventBus.Unsubscribe(log);
     }

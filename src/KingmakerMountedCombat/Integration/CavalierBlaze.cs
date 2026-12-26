@@ -266,6 +266,9 @@ namespace KingmakerMountedCombat.Integration
         private static readonly Func<UnitEntityData, float> SpeedModifier = (Func<UnitEntityData, float>)Delegate.CreateDelegate(typeof(Func<UnitEntityData, float>),
             typeof(UnitEntityData).GetMethod("CalculateSpeedModifier", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic));
 
+        internal static bool IgnoresDifficultGround(UnitEntityData rider) =>
+            rider != null && rider.Descriptor.Buffs.Enumerable.Any(buff => buff.Active && buff.Get<CavalierBlaze>() != null);
+
         // Difficult terrain is a native condition that halves a unit's speed; it has no path cost. A mounted charge takes its range and
         // pace from the mount's combat speed, so that one halving is left out for it there and nowhere else: every other penalty and then
         // the native floor of 5 feet apply as they do in UnitEntityData.CombatSpeedMps.
@@ -273,7 +276,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!mount.Descriptor.State.HasCondition(UnitCondition.DifficultTerrain) || Game.Instance.CurrentlyLoadedArea.IsCapital) return mount.CombatSpeedMps;
             var rider = MountedPatchController.RiderOf(mount);
-            return rider != null && rider.Descriptor.Buffs.Enumerable.Any(buff => buff.Active && buff.Get<CavalierBlaze>() != null) ?
+            return IgnoresDifficultGround(rider) ?
                 Math.Max(GameConsts.MinUnitSpeedMps, mount.Stats.Speed.Mps * SpeedModifier(mount) * 2f) : mount.CombatSpeedMps;
         }
     }
