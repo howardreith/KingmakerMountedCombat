@@ -58,10 +58,16 @@ $other = Mirrored $right; $other.rig.thigh = 0.465
 Expect 'a longer leg for a twin' '*two different bodies*' { Assert-MirrorOf $right $other 'Mammoth' 'leg' }
 $other = Mirrored $right; $other.rig.thigh = 0.406
 # Two looks at rest, the first of one rider in a leaning idle (run 51947860519). A seat that is off stays off.
-$lean = Mirrored $right; $lean.seat.pelvis.z -= 0.03; $twin = Mirrored $right
-Expect 'one look in a leaning idle, the next beside it' 'accepted' { Assert-MirrorAtRest @(@($right, $lean), @($right, $twin)) 'Mammoth' 'looks' }
-Expect 'both looks off' '*And in the second look:*' { Assert-MirrorAtRest @(@($right, $lean), @($right, $lean)) 'Mammoth' 'looks' }
-Expect 'the only look off' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(, @($right, $lean)) 'Mammoth' 'looks' }
+function In-Clip($Row, [string]$Clip) { $copy = ConvertFrom-Json (ConvertTo-Json $Row -Depth 8); $copy.seat | Add-Member riderMesh ([pscustomobject]@{ otherHand = [pscustomobject]@{ clip = $Clip } }) -Force; return $copy }
+$calm = In-Clip $right 'Human_Idle'; $twin = In-Clip (Mirrored $right) 'Human_Idle'; $lean = In-Clip (Mirrored $right) 'Human_Idles_1'; $lean.seat.pelvis.z -= 0.03
+$same = In-Clip $lean 'Human_Idle'; $gone = In-Clip $lean 'Human_Idles_1'; $gone.seat.pelvis.z = $null; $alien = In-Clip $lean 'Human_Idles_1'; $alien.rig.race = 'ElfRace'
+Expect 'a place that is off in one and the same animation' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(@($calm, $same), @($calm, $twin)) 'Mammoth' 'looks' }
+Expect 'a place that is off in an animation nobody named' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(@($right, $lean), @($calm, $twin)) 'Mammoth' 'looks' }
+Expect 'a missing number beside a clean second look' 'refused' { $got = $null; try { Assert-MirrorAtRest @(@($calm, $gone), @($calm, $twin)) 'Mammoth' 'looks' } catch { $got = $_.Exception.Message }; if ($null -eq $got) { throw 'accepted a missing number' }; if ($got -clike '*judged*') { throw 'judged by the second' }; throw 'refused' }
+Expect 'another body beside a clean second look' '*two different bodies*' { Assert-MirrorAtRest @(@($calm, $alien), @($calm, $twin)) 'Mammoth' 'looks' }
+Expect 'one look in a leaning idle, the next beside it' 'accepted' { Assert-MirrorAtRest @(@($calm, $lean), @($calm, $twin)) 'Mammoth' 'looks' }
+Expect 'both looks off' '*And in the second look:*' { Assert-MirrorAtRest @(@($calm, $lean), @($calm, $lean)) 'Mammoth' 'looks' }
+Expect 'the only look off' '*pelvis is -0.0455 m off on z*' { Assert-MirrorAtRest @(, @($calm, $lean)) 'Mammoth' 'looks' }
 Expect 'a leg exactly 2 mm longer' 'accepted' { Assert-MirrorOf $right $other 'Mammoth' 'limit' }
 $other = Mirrored $right; $other.rig.PSObject.Properties.Remove('race')
 Expect 'a body without its race' '*whose body it is (race)*' { Assert-MirrorOf $right $other 'Mammoth' 'nameless' }

@@ -32,12 +32,19 @@ function Get-MirrorPlaces($Row, [string]$Species, [string]$Step) {
     }
     return $places
 }
-# The place of one look. A rider at rest has rare idle moments that lean him (Human_Idles_1: 2.3 cm back on the Mammoth), and a look may fall into one. A rider who
-# is looked at twice at rest may therefore be judged by the second pair of looks. A seat that is off is off in both, and every frame between them is compared as well.
+# The place of one look. A rider at rest has rare idle moments that lean him (Human_Idles_1: 2.3 cm back on the Mammoth), and a look may fall into one. Only
+# when the two riders of the first look were seen in two different animations, by name, may a difference of place be judged by the second pair of looks.
+# Another body, legs that do not straddle and a missing number are refused in every look.
 function Assert-MirrorAtRest($Looks, [string]$Species, [string]$Step) {
-    try { return Assert-MirrorOf $Looks[0][0] $Looks[0][1] $Species $Step } catch { if ($Looks.Count -lt 2) { throw }; $first = $_.Exception.Message }
+    $right = $Looks[0][0]; $left = $Looks[0][1]
+    if ((Get-MirrorHand $right $Step) -or -not (Get-MirrorHand $left $Step)) { throw "$Step does not compare a right-handed with a left-handed body." }
+    Assert-SameBody $right $left $Step; Assert-Astride $left $Species $Step
+    $one = Get-MirrorPlaces $right $Species $Step; $two = Get-MirrorPlaces $left $Species $Step
+    try { return Assert-SamePlaces $one $two -1 "$Step, mirrored," } catch { $first = $_.Exception.Message }
+    $clips = @($right, $left | ForEach-Object { [string](Get-MirrorField (Get-MirrorField (Get-MirrorField $_.seat 'riderMesh') 'otherHand') 'clip') })
+    if ($Looks.Count -lt 2 -or -not $clips[0] -or -not $clips[1] -or $clips[0] -ceq $clips[1]) { throw $first }
     try { $said = Assert-MirrorOf $Looks[1][0] $Looks[1][1] $Species $Step } catch { throw "$first And in the second look: $($_.Exception.Message)" }
-    "    ${Step}: the first look fell into another idle moment ($first); judged by the second."; $said
+    "    ${Step}: the first look caught $($clips[0]) beside $($clips[1]) ($first); judged by the second."; $said
 }
 # One centimetre, sideways, up and along the animal. Along the animal the two mountings' own settling difference is taken out first, and
 # is itself bounded: with it the two may lie 2 cm apart there, never more.
@@ -207,7 +214,11 @@ function Get-BlowOff($One, $Two, [double]$Enough) {
     return $worst
 }
 function Assert-BlowsIn($Blows, $Twin, [string]$What) {
-    foreach ($blow in $Blows) {
+    $said = @(foreach ($blow in $Blows) { try { Assert-BlowIn $blow $Twin $What } catch { $_.Exception.Message } })
+    if ($said.Count) { throw "$($said -join ' ') In all $($said.Count) of its $(@($Blows).Count) blows." }
+}
+function Assert-BlowIn($Blow, $Twin, [string]$What) {
+    foreach ($one in 1) {
         $best = @(1e9, 0, $null); $same = 0
         foreach ($other in $Twin) { if ($other[0].clip -ceq $blow[0].clip) { $same++; $off = Get-BlowOff $blow $other ([Math]::Max(1.0, $best[0])); if ($off[0] -lt $best[0]) { $best = $off } } }
         if ($best[0] -le 1.0) { continue }
@@ -226,7 +237,7 @@ function Get-PoseOffAt($Pose, $One, $Two, [double]$Enough) {
 }
 function Assert-PosesIn($Poses, $Twin, [string]$What) {
     $by = @{}; foreach ($pose in @($Twin | Sort-Object frame)) { if (-not $by.ContainsKey($pose.clip)) { $by[$pose.clip] = New-Object Collections.ArrayList }; [void]$by[$pose.clip].Add($pose) }
-    $last = 0; $lone = @{}; $alone = 0; $seen = 0
+    $last = 0; $lone = @{}; $alone = 0; $seen = 0; $off1 = $null; $offs = 0
     foreach ($pose in $Poses) {
         if (Test-BlowClip $pose.clip) { continue }
         $seen++
@@ -239,11 +250,12 @@ function Assert-PosesIn($Poses, $Twin, [string]$What) {
             if ($two.frame - $one.frame -gt 4 -or $two.time -le $one.time -or $two.time - $one.time -gt 0.25 -or $pose.time -lt $one.time -or $pose.time -gt $two.time) { continue }
             if ((Get-PoseOffAt $pose $one $two 1.0)[0] -le 1.0) { $found = $true; $last = $k }
         }
-        if (-not $found) {
+        if (-not $found) { $offs++; if ($null -ne $off1) { continue }
             $best = @(1e9, 0); $mate = $null; foreach ($other in $among) { $off = Get-PoseOff $pose.places $other.places $best[0]; if ($off[0] -lt $best[0]) { $best = $off; $mate = $other } }
-            $n = $best[1]; throw "$What at $($pose.step)@$($pose.frame) ($($pose.clip)) has the $($script:MirrorLegs[$n]) at $($pose.places[$n]), mirrored; the nearest of the twin's $count poses has $($mate.places[$n]) ($($mate.step)@$($mate.frame))."
+            $n = $best[1]; $off1 = "$What at $($pose.step)@$($pose.frame) ($($pose.clip)) has the $($script:MirrorLegs[$n]) at $($pose.places[$n]), mirrored; the nearest of the twin's $count poses has $($mate.places[$n]) ($($mate.step)@$($mate.frame))."
         }
     }
+    if ($null -ne $off1) { throw "$off1 In all $offs of its $seen poses have no counterpart." }
     if ($lone.Count) {
         $names = @($lone.Keys | Sort-Object | ForEach-Object { "$(if ($_) { $_ } else { 'no clip' }) ($($lone[$_]))" }) -join ', '
         if ($alone -gt 0.05 * $seen) { throw "$What is unproven: $alone of its $seen poses are of clips its twin never played: $names." }
@@ -252,9 +264,11 @@ function Assert-PosesIn($Poses, $Twin, [string]$What) {
 }
 function Assert-LegsAlike($RightPoses, $LeftPoses, [string]$What) {
     if (@($RightPoses).Count -eq 0 -or @($LeftPoses).Count -eq 0) { throw "$What lacks one rider's poses." }
-    Assert-PosesIn @($LeftPoses) @($RightPoses) "$What, left-handed,"; Assert-PosesIn @($RightPoses) @($LeftPoses) "$What, right-handed,"
-    $l = @(Get-Blows $LeftPoses); $r = @(Get-Blows $RightPoses)
-    Assert-BlowsIn $l $r "$What, left-handed,"; Assert-BlowsIn $r $l "$What, right-handed,"
+    $l = @(Get-Blows $LeftPoses); $r = @(Get-Blows $RightPoses); $faults = New-Object Collections.Generic.List[string]
+    # All of it is compared, so that a refusal says how much is off, not only where it began.
+    foreach ($look in { Assert-PosesIn @($LeftPoses) @($RightPoses) "$What, left-handed," }, { Assert-PosesIn @($RightPoses) @($LeftPoses) "$What, right-handed," },
+        { Assert-BlowsIn $l $r "$What, left-handed," }, { Assert-BlowsIn $r $l "$What, right-handed," }) { try { & $look } catch { $faults.Add($_.Exception.Message) } }
+    if ($faults.Count) { throw ($faults -join ' | ') }
     "    $What legs: $($l.Count) left-handed and $($r.Count) right-handed blows, each like a whole one of the other's; $(@($LeftPoses).Count) left-handed and $(@($RightPoses).Count) right-handed poses, each the mirror image of one of the other's"
 }
 # A swing is seen: the blow's own animation was playing when the attack was rolled, from well before it to after it. In nine stored blows the roll came

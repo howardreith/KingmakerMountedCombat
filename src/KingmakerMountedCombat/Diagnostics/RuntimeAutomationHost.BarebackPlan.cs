@@ -476,7 +476,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     watch.PoseFrame = Time.frameCount;
                     float poseTime; var poseClip = PlanLeadingClip(rider, out poseTime); // A blow's own clip in every frame, all else in every second one.
-                    var kept = Time.frameCount % 2 == 0 || poseClip != null && poseClip.IndexOf("_Attack_", StringComparison.Ordinal) >= 0;
+                    var kept = Time.frameCount % 2 == 0 || poseClip != null && poseClip.IndexOf("_attack", StringComparison.OrdinalIgnoreCase) >= 0;
                     var places = kept ? PlanLegPlaces(rider, mount) : null;
                     if (!kept) { }
                     else if (places == null || watch.Poses.Count >= 1500) watch.PosesLost++;

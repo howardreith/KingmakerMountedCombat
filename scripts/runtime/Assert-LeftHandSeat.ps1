@@ -26,7 +26,7 @@ function Get-Watched([string]$Key, [string]$From, [string]$To, [int]$Least) {
     if (-not $script:handFrames.ContainsKey($id)) {
         $watch = (Get-KmcPlanRow $Run $id).result.sinceLast
         $spans = Get-Spans "$From-$Key" $id; $left = $Key -clike '*-left*'; $drawn = @(Get-HandFrames $watch $left $Least $id $spans $script:handSeen)
-        $script:handFrames[$id] = $drawn + @(Get-Look $id)
+        $own = Get-Look $id; $script:handFrames[$id] = $drawn + @(if (@($drawn | Where-Object { $_.frame -eq $own.frame }).Count -eq 0) { $own })   # one drawn frame counts once
         $script:legPoses[$id] = @(Get-LegPoses $watch $left $id $spans @($drawn | ForEach-Object { $_.frame })) + @(Get-LookPose $id) + $(if ($To -ceq 'still') { @(Get-LookPose "seat-$Key") } else { @() })
     }
     return $script:handFrames[$id]
