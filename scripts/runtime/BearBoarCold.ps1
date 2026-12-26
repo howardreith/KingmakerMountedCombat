@@ -431,6 +431,8 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     if ($b.spent.unrestored -lt 0 -or $b.spent.from - $b.spent.unrestored -ne 1 -or $b.spent.missed -ne 0) { throw "The watch did not begin with the restoration: nothing restored until frame $($b.spent.unrestored), watched from $($b.spent.from), $($b.spent.missed) missed." }
     if ($b.ordered.from -lt $b.spent.until -or $b.ordered.from - $b.spent.until -gt 1 -or $b.spent.gap -gt 1 -or $b.ordered.gap -gt 1) { throw "The watch has holes: to $($b.spent.until), from $($b.ordered.from), $($b.spent.gap) and $($b.ordered.gap) frames between two looks." }
     foreach ($watch in 'spent','ordered') { foreach ($unit in 'rider','mount') { if ($b.$watch.$unit.looks -ne $b.$watch.until - $b.$watch.from + 1) { throw "The watch has holes: $($b.$watch.$unit.looks) looks at the $unit from $($b.$watch.from) to $($b.$watch.until) ($watch)." } } }
+    # One after the other, as they were made; the pictures' bounds rest on it.
+    for ($i = 1; $i -lt $records.Count; $i++) { if ($records[$i][2].frame -lt $records[$i - 1][2].frame) { throw "The $($records[$i][0]) record was made before the $($records[$i - 1][0]) one." } }
     foreach ($entry in $records) { if ($null -eq (Get-KmcPlanField $entry[2] 'frame') -or $entry[2].frame -lt $b.($entry[1]).from -or $entry[2].frame -gt $b.($entry[1]).until) { throw "The $($entry[0]) record was made outside its watch." } }
     foreach ($unit in 'rider','mount') {
         # Nothing is spent that was not spent when it was saved: neither by the load, watched from the frame after the product gave both back their state,
@@ -441,7 +443,7 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
             $all = Get-KmcPlanField $b $watch; $seen = Get-KmcPlanField $all $unit
             if ($null -eq $seen -or [string]$seen.id -cne [string]$at.$unit.id -or $all.semanticRestores -ne 2 -or @($seen.most).Count -ne 4 -or $seen.looks -lt $(if ($watch -ceq 'spent') { 60 } else { 10 })) { throw "What the loaded $unit spent was not watched ($watch)." }
             for ($i = 0; $i -lt 4; $i++) {
-                if ([double]@($seen.most)[$i] -gt [double]$had[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one ($watch, $(@($seen.most) -join '/'))." }
+                if ([double]@($seen.most)[$i] -gt [double]$had[$i] + 0.0005) { throw "The loaded $unit has less of its actions left than the saved one ($watch, $(@($seen.most) -join '/'))." }
             }
             if ($seen.reactions -lt $at.$unit.reactions) { throw "The loaded $unit lost a reaction ($watch): $($seen.reactions) of $($at.$unit.reactions)." }
         }
@@ -449,8 +451,8 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         foreach ($entry in $records) {
             $name = $entry[0]; $state = $entry[2]; $all = $b.($entry[1]); $seen = $all.$unit; $now = @($state.$unit.actions) + @(Get-KmcPlanField $state.$unit 'reactionWait')
             if ($now.Count -ne 4 -or $null -eq $now[3]) { throw "The $name record does not say what its $unit had left." }
-            for ($i = 0; $i -lt 4; $i++) { if ([double]$now[$i] -gt [double]$had[$i] + 0.01) { throw "The loaded $unit has less of its actions left than the saved one ($name)." }
-                if ([double]$now[$i] -gt [double]@($seen.most)[$i] + 0.01) { throw "The $name record's $unit had spent what its watch did not see." } }
+            for ($i = 0; $i -lt 4; $i++) { if ([double]$now[$i] -gt [double]$had[$i] + 0.0005) { throw "The loaded $unit has less of its actions left than the saved one ($name)." }
+                if ([double]$now[$i] -gt [double]@($seen.most)[$i] + 0.0005) { throw "The $name record's $unit had spent what its watch did not see." } }
             if ($state.$unit.reactions -lt $at.$unit.reactions) { throw "The loaded $unit lost a reaction ($name)." }
             if ($state.$unit.reactions -lt $seen.reactions) { throw "The $name record's $unit had lost a reaction its watch did not see." }
         }

@@ -113,6 +113,9 @@ Refused 'two frames between two looks' 'has holes' { Read-Load { $b.ordered.gap 
 Refused 'fewer looks than frames' 'has holes' { Read-Load { $b.spent.mount.looks = 899 } }
 Refused 'nobody watching at the first order' 'has holes' { Read-Load { $b.ordered.from = 1001; foreach ($u in $b.ordered.rider, $b.ordered.mount) { $u.looks = 898 } } }
 Refused 'a watch that stopped before the end' 'made outside its watch' { Read-Load { $b.ordered.until = 1250; foreach ($u in $b.ordered.rider, $b.ordered.mount) { $u.looks = 252 } } }
+Refused 'nine milliseconds of a move action' 'less of its actions' { Read-Load { $b.ordered.rider.most = @(0.0, 0.009, 0.0, 0.0) } }
+Refused 'nine milliseconds in one record' 'less of its actions left than the saved one (again)' { Read-Load { $b.again.state.rider.actions = @(0.0, 0.009, 0.0) } }
+Refused 'an end on foot before its own mounting' 'last record was made before the again, drawn one' { Read-Load { $b.again.final.state.frame = 1000 } }
 Refused 'a watch that does not say when it looked' 'does not say when it looked' { Read-Load { $b.spent.PSObject.Properties.Remove('missed') } }
 Refused 'a save that does not say what was left' 'does not say what its rider had left' { Read-Load { $f.plan.steps[1].result.atSave.rider.PSObject.Properties.Remove('reactionWait') } }
 Refused 'nothing restored at all' 'restored 0 unit(s)' { Read-Load { foreach ($r in $b.restoration, $b.restorationLater, $b.restorationAfter) { $r.semanticRestores = 0; $r.presentationRestores = 0 } } }
