@@ -42,7 +42,7 @@ $paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a4
 function Get-StrayChoices($Plan) {
     foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
         $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }
-        $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ($(if ($null -ne $class) { [string]$class.Value })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
+        $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ([string]$(if ($null -ne $class) { $class.Value } else { 'none' })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
         foreach ($level in $held.Value.PSObject.Properties) { foreach ($choice in $level.Value.PSObject.Properties) { if (($level.Name + ' ' + $choice.Name) -cnotmatch $lists) { $level.Name + ' ' + $choice.Name } } }
     }
 }
