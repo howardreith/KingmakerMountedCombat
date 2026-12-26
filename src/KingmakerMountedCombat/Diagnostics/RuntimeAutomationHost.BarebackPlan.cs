@@ -432,6 +432,9 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
+            // Older fixed seats only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its time,
+            // then the depth of the drawn shin and boot, and the depth of the other hand's shin and boot in the same frame.
+            internal readonly JArray Hands = new JArray();
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
@@ -441,6 +444,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
+                ["hands"] = Hands.Count == 0 ? null : Hands,
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
                 ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
@@ -491,6 +495,13 @@ namespace KingmakerMountedCombat.Diagnostics
                     else
                     {
                         watch.MeshFrames++;
+                        var otherHand = drawn["otherHand"] as JObject;
+                        if (otherHand != null && watch.Hands.Count < 400)
+                        {
+                            float mountTime, riderTime; var mountClip = PlanLeadingClip(mount, out mountTime); var riderClip = PlanLeadingClip(rider, out riderTime);
+                            watch.Hands.Add(new JArray(step, Time.frameCount, mountClip, Math.Round(mountTime, 3), riderClip, Math.Round(riderTime, 3),
+                                drawn["shin"]["deepest"], drawn["boot"]["deepest"], otherHand["shin"], otherHand["boot"]));
+                        }
                         foreach (var moved in ((JObject)drawn["byBone"]).Properties())
                         {
                             float deepestOf;
@@ -524,6 +535,21 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (planSeatWatch == null) planSeatWatch = new PlanSeatWatch();
                 if (planSeatWatch.Fault == null) planSeatWatch.Fault = error.GetType().Name + ": " + error.Message;
             }
+        }
+
+        // The clip that weighs most in the unit's drawn pose now, and how far it has run. Read only.
+        private static string PlanLeadingClip(UnitEntityData unit, out float time)
+        {
+            time = 0f; string name = null; var most = 0f;
+            var playing = unit.View?.AnimationManager?.ActiveAnimations;
+            if (playing == null) return null;
+            foreach (var animation in playing)
+            {
+                var clip = animation?.GetActiveClip(); var weight = animation?.GetWeight() ?? 0f;
+                if (clip == null || !(weight > most)) continue;
+                most = weight; name = clip.name; time = animation.GetTime();
+            }
+            return name;
         }
 
         private void PlanSeatShot(string name, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount, float yaw, float height, float distance, float fieldOfView,
