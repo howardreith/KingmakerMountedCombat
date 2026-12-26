@@ -347,6 +347,7 @@ namespace KingmakerMountedCombat.Integration
         public int BoneCount => 7;
         public void Configure(UnitEntityView view, MountedRiderPoseProfile profile) { configured = true; restored = false; ProfileId = profile.Id; }
         internal Action<string, PoseVector3, PoseVector3, int, float, PoseVector3> SeatCalibrationNotice;
+        internal PoseVector3 AppliedSeatCorrection => default(PoseVector3);
         public void ConfigureAnimatedSaddle(Transform root, Transform source, Vector3 correction, bool seatIsFixedFromSource = false,
             bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null) { }
         internal void CompensateMountScale(Transform anchor) { }
