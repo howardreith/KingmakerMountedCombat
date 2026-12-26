@@ -87,6 +87,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `strikes` | base game, real time, on foot: every weapon beside the enemy, the same after walking up (an ordinary walk restricts nothing in real time), one attack in its own charge (no stock companion has Pounce) | Smilodon |
 | `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
 | `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
+| `forms` | the owner enlarged for a while, the owner in a wolf's body, the animal in a leopard's: each ends the ride at once and costs nothing, the control says why, and the same pair rides again in the same seat | Bear |
 | `taken-druid-smilodon`, `taken-ranger-smilodon` | the way a player goes: a real Druid 6 and a real Ranger 9 take the Smilodon from their own class's list, are refused, take one more ordinary level, and the grown animal is mounted. The plan gives neither the animal nor its growth; the whole list on offer is recorded | Smilodon |
 | `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
 
