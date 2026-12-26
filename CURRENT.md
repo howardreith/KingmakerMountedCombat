@@ -92,6 +92,13 @@ for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
 
+# Release 0.3.0 · 26 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.0.md) cover the Cavalier class (#116) with the Mounted Charge changes (#132, #133, #134, #140, #143) and the ranged penalty with
+Proper Flanking 2 (#145), all inside #116. The owner ordered the merge, the class switched on and the version. This supersedes every "the class stays hidden" below.
+Tag `v0.3.0` identifies the release source. [Checks and hashes](docs/evidence/release-0.3.0/INDEX.md). Not included: the walking repair (#150) and the
+six companions (#147).
+
 # Release 0.2.30 · 25 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.2.30.md) cover riding the Bear and the Boar (#130), saddles (#144), the seats of dwarves (#137) and left-handed riders

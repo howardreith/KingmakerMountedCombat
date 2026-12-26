@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.2.30](RELEASE-NOTES-0.2.30.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.2.30 has assembly version 0.1.0.0, and a
+For [0.3.0](RELEASE-NOTES-0.3.0.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.0 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -74,6 +74,11 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   [left-handed riders](LEFT-HANDED-RIDERS.md), with the measurements that stayed over their limits).
 - **Evidence for 0.2.30:** the owner accepted the look of riders and saddles in alpha 2. Test plans ran the same mod code on a second PC with Mounted Combat
   alone. With saddles, turn-based fights, area changes, Call of the Wild and lower texture quality were not run.
+- **Cavalier (since [0.3.0](RELEASE-NOTES-0.3.0.md)):** the class with its six orders and the Gendarme archetype. Its mount is the KMC Horse, the Riding Dog in
+  the Order of the Paw (halflings only), or the companion the character already has, if that one can advance with Cavalier levels; any other
+  companion bars the first level, and the Paw accepts only the KMC Riding Dog. A kept companion can be ridden only if it is a supported mount.
+  When another mod changes what the class needs, it is not offered or some abilities stop; see the mod's log. The [differences from the printed
+  rules](RELEASE-NOTES-0.3.0.md#new-class-the-cavalier) are intended. The owner played it in alpha 5; test plans ran in the game on several builds.
 - **Pairs:**
 
   | | Source | Native evidence |
@@ -124,11 +129,14 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   refused up front, and only that actor is judged ([0.2.11](RELEASE-NOTES-0.2.11.md)).
 - **Since [0.2.24](RELEASE-NOTES-0.2.24.md)** the rider's selected melee attack survives a rejected path preview
   long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
+- **Riding in turns can be refused** (0.3.0, 0.2.30 and probably earlier): "The mount has no movement available in this paired activation." Seen with
+  Mounted Combat alone and with Tabletop Expansion, not with Bag of Tricks installed. The repair is in
+  [#150](https://github.com/howardreith/KingmakerMountedCombat/pull/150), not released.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
 - **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** the mount makes one natural attack with its own
-  Standard action, if it can reach. Up to 0.2.30 it does so after the rider's charge attack and has no charge bonus. In later source
-  (played inside the Cavalier alpha 5, and in guarded runs on two machines) it strikes together with the rider, or after the charge when it
+  Standard action, if it can reach. Up to 0.2.30 it does so after the rider's charge attack and has no charge bonus. Since
+  [0.3.0](RELEASE-NOTES-0.3.0.md) (played inside the Cavalier alpha 5, and in guarded runs on two machines) it strikes together with the rider, or after the charge when it
   cannot at that moment; it gets the charge's +2 and the mount takes its -2 to Armor Class. Mounted Charge also works on a
   turn-based surprise turn. **Since [0.2.27](RELEASE-NOTES-0.2.27.md) (offline-tested, not played)** it can also
   [open a turn-based fight](CHARGE-INTERACTIONS-SURPRISE.md) from exploration, with the rider alone selected.
@@ -221,7 +229,8 @@ Final accepted behaviour ([0.2.8 notes](RELEASE-NOTES-0.2.8.md), [Sprint 4](KNOW
 
 [Turn-based combat](KNOWN-ISSUES-SPRINT5-HANDOFF.md#the-final-ranged-movement-rule-r02) has used this rule since
 0.2.10. [Real-time combat](../src/KingmakerMountedCombat/Integration/MountedRangedMovementService.cs) uses it from
-0.2.23. The real-time rule still needs in-game verification.
+0.2.23. Both were seen in the game on 25 December 2026, on the repaired code with Proper Flanking 2: one shot each with the -4. Not seen in the game: the -2
+with Mounted Archery, a full attack with several shots, and other ranged weapons.
 
 - **Scope** covers the active rider of a mounted pair. Riders without either feat take the full penalty.
 - **Attacks:** ranged weapon attacks with a ranged, non-natural weapon the rider wields: bows, crossbows, slings,
@@ -242,7 +251,7 @@ Final accepted behaviour ([0.2.8 notes](RELEASE-NOTES-0.2.8.md), [Sprint 4](KNOW
   Each ranged attack takes **−4**, or **−2** with Mounted Archery (Mobility 1 rank and Mounted Combat), once normal
   movement exceeds **3.25 seconds**. A move action lasts three seconds. The same quarter-second allowance covers
   turn-based path completion in both calculations. Earlier rolls stay final.
-  Up to 0.2.30 an ordinary attack roll does not get this penalty while Proper Flanking 2 is active, although the log says so.
+  Up to 0.2.30 an ordinary attack roll does not get this penalty while Proper Flanking 2 is active, although the log says so. Corrected in 0.3.0.
 - Kingmaker has no Run action. The mod does not implement PF1 midpoint resolution or Mythic Mounted Archery.
 - **Native attack floor:** the game's difficulty-based floor on player attack rolls can absorb part of the penalty
   for a low-bonus rider.
@@ -284,6 +293,7 @@ present (`MountedRemovalPreparation`):
 - a KMC Horse or Riding Dog unit, or a character with the KMC Horse or Riding Dog companion or advancement feature;
 - the KMC Divine Bond choice (whether Weapon Bond or Divine Mount was taken through it), the Divine Mount bond, Divine
   Mount benefits on a mount, or a Celestial Smite mark on any unit;
+- a level of Cavalier, Cavalier as the favored class, or any feature, ability or effect that comes from a Cavalier (since 0.3.0);
 - the Mounted Combat feat;
 - the Mounted Archery feat;
 - the Mounted Shield feat (since 0.2.16).
@@ -315,7 +325,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.2.30 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.0 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
@@ -329,6 +339,7 @@ Rollback means that pre-upgrade backup plus the matching older package and its d
 | A save written by 0.2.0 or later (schema 3), to a build before Chunk 7 (preview.211 or earlier) | Not supported. Such a reader classifies schema 3 as future data and restores no pair | [0.2.0 notes](RELEASE-NOTES-0.2.0.md), [Chunk 7 guide](CHUNK7-MIGRATION-ROLLBACK-REMOVAL.md) |
 | Between 0.2.0 and 0.2.12 otherwise | The `kmc-mounted-state` format is unchanged across these releases | Each release's notes |
 | A save holding a mounted Bear or Boar pair (0.2.30, or the Bear and Boar alphas), to 0.2.29 or earlier | The older version does not know the pair's profile and refuses the saved mounted state. Dismount before saving for an older version | [Bear and Boar](BEAR-BOAR-MOUNTS.md#saves) |
+| Any save with a Cavalier, or with Cavalier chosen as the favored class, to 0.2.30 or earlier | Unsafe and untested: the class needs 0.3.0 or later. Use the save kept from before the upgrade | [0.3.0 notes](RELEASE-NOTES-0.3.0.md#install-and-rollback) |
 | 0.2.15 to 0.2.14 | The save format is unchanged; 0.2.14 reads 0.2.15 saves | [0.2.15 notes](RELEASE-NOTES-0.2.15.md) |
 
 A current reader that meets a newer `kmc-mounted-state` schema reports "Mounted metadata uses an unsupported schema;
@@ -358,7 +369,7 @@ The same set as the [ledger](CURRENT-KNOWN-ISSUES.md#every-id):
 
 Not implemented, and not a commitment:
 
-- Cavalier; barding; enemy mounted AI; borrowed, summoned, flying or exotic mounts; a full celestial template;
+- Barding; enemy mounted AI; borrowed, summoned, flying or exotic mounts; a full celestial template;
 - Run and Mythic Mounted Archery.
 - general removal of KMC content from dependent saves;
 - six-pair combat qualification.

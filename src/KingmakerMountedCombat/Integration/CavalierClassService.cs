@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class CavalierClassService : IDisposable
     {
         // THE PUBLIC SWITCH (charter 08A): true offers the class in ordinary play once the whole graph validates.
-        internal static readonly bool OfferedInOrdinaryPlay = false;
+        internal static readonly bool OfferedInOrdinaryPlay = true;
 
         private const int LocalizedStringKeyFieldToken = 0x04004C56;
         private static readonly FieldInfo LocalizedStringKeyField = ResolveKeyField();
@@ -68,7 +68,35 @@ namespace KingmakerMountedCombat.Integration
         // Set round a withdrawal in ordinary play; and what such a withdrawal still owes: the favored class entry, out of its lists.
         private bool keepsOpenLevel, favoredOwed;
 
+        // The boundary between the class and the update all of Mounted Combat shares: whatever another mod did to the class, a failure here ends
+        // the offer, is logged once and goes no further. The class is not offered again until an update succeeds.
+        private bool updateFailed;
+        // A withdrawal that failed: the lease is kept and tried again, no new choice of the class is admitted, and nothing is offered before it succeeds.
+        private bool withdrawalOwed;
+
         internal void Update()
+        {
+            try { UpdateState(); updateFailed = false; }
+            catch (Exception exception)
+            {
+                updateFailed = true;
+                var message = "Cavalier update failed; Mounted Combat continues and the class is not offered. " + exception.GetType().Name + ": " + exception.Message;
+                keepsOpenLevel = true;
+                try { if (PrivatelyPublished) WithdrawPrivatePublication(out _); }
+                catch (Exception withdrawal) { message += " Its withdrawal failed too: " + withdrawal.Message; CloseAdmission(); }
+                finally { keepsOpenLevel = false; }
+                if (!string.Equals(message, reportedFailure, StringComparison.Ordinal)) try { logger.Error(message); reportedFailure = message; } catch { }
+            }
+        }
+
+        private void CloseAdmission()
+        {
+            if (publication == null) return;
+            withdrawalOwed = true;
+            CavalierLevelSessions.Offered = false;
+        }
+
+        private void UpdateState()
         {
             if (State == CavalierClassState.Registered)
             {
@@ -78,7 +106,7 @@ namespace KingmakerMountedCombat.Integration
                 var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
                 // The same library rebuilt in place no longer holds the class either (a constant-time check of one identity).
                 var rebuilt = active != null && ReferenceEquals(active, libraryById) && Graph != null &&
-                    (!active.TryGetValue(Graph.Class.AssetGuid, out var heldClass) || !ReferenceEquals(heldClass, Graph.Class));
+                    Graph.Class.AssetGuid is string own && (!active.TryGetValue(own, out var heldClass) || !ReferenceEquals(heldClass, Graph.Class));
                 if (active != null && active.Count > 0 && (!ReferenceEquals(active, libraryById) || rebuilt))
                 {
                     WithdrawPrivatePublication(out _);
@@ -89,12 +117,12 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
                     // A held offer is withdrawn when a patch the class needs is lost, or the mixed-class companion filter stops admitting the companions.
-                    if (PrivatelyPublished && (CavalierPatchPolicy.Problem ?? companions.CavalierListProblem()) is string listProblem)
+                    if (PrivatelyPublished && (Graph.Class.AssetGuid == null ? "the class has lost its identity" : CavalierPatchPolicy.Problem ?? ListProblem()) is string listProblem)
                     {
-                        logger.Warning("Cavalier offer withdrawn: " + listProblem);
                         keepsOpenLevel = true;
                         try { WithdrawPrivatePublication(out _); }
                         finally { keepsOpenLevel = false; }
+                        logger.Warning("Cavalier offer withdrawn: " + listProblem);
                     }
                     return;
                 }
@@ -280,6 +308,13 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception exception) { try { logger.Exception("Cavalier favored class entry", exception); } catch { } }
         }
 
+        // The check reads lists other mods write. One it cannot read ends the offer; the failure must not reach the update all of Mounted Combat shares.
+        private string ListProblem()
+        {
+            try { return companions.CavalierListProblem(); }
+            catch (Exception exception) { return "the mixed-class companion filter cannot be read (" + exception.GetType().Name + ": " + exception.Message + ")"; }
+        }
+
         private string DonorDrift()
         {
             var problems = CavalierClassBlueprints.DonorProblems(Graph, libraryById);
@@ -287,7 +322,7 @@ namespace KingmakerMountedCombat.Integration
             if (!string.IsNullOrEmpty(companions.CavalierBondFailure)) problems.Add(companions.CavalierBondFailure);
             // A faulted companion service cannot advance a new companion (a pending one is the detached cases' own state).
             if (companions.State == HorseCompanionBlueprintState.Faulted) problems.Add("Mounted Combat's companion service is faulted, so a new Cavalier companion could not advance");
-            var listProblem = companions.CavalierListProblem();
+            var listProblem = ListProblem();
             if (listProblem != null) problems.Add(listProblem);
             return problems.Count == 0 ? null : "the borrowed blueprints do not fit: " + string.Join("; ", problems);
         }
@@ -312,7 +347,7 @@ namespace KingmakerMountedCombat.Integration
                     error = "The native class list changed after the private publication (" + leaseError + "); the other changes were kept and only the Cavalier entry was withdrawn.";
                     if (current != null && current.Any(item => ReferenceEquals(item, Graph.Class))) writeClasses(current.Where(item => !ReferenceEquals(item, Graph.Class)).ToArray());
                 }
-                publication = null; readClasses = null; writeClasses = null; publishedTarget = null;
+                publication = null; readClasses = null; writeClasses = null; publishedTarget = null; withdrawalOwed = false;
             }
             // A root that was replaced by a copy holds the entry too.
             var root = activeRoot?.Invoke();
@@ -331,13 +366,14 @@ namespace KingmakerMountedCombat.Integration
         // the last. A refusal leaves the list as it was and is logged once per reason.
         internal void Offer()
         {
-            var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
-            if (State != CavalierClassState.Registered || root?.CharacterClasses == null) return;
-            if (publication != null && ReferenceEquals(root, publishedTarget) && Sound(root.CharacterClasses)) return;
+            if (State != CavalierClassState.Registered || updateFailed) return;
             string problem;
             keepsOpenLevel = true;
             try
             {
+                var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance?.Progression;
+                if (root?.CharacterClasses == null) return;
+                if (publication != null && !withdrawalOwed && ReferenceEquals(root, publishedTarget) && Sound(root.CharacterClasses)) return;
                 var next = nextOfferUtc;
                 activeRoot = GameRoot;
                 if (publication != null || Array.IndexOf(root.CharacterClasses, Graph.Class) >= 0) WithdrawPrivatePublication(out _);
@@ -345,7 +381,7 @@ namespace KingmakerMountedCombat.Integration
                 if (DateTime.UtcNow < next) return;
                 problem = CavalierOrderBlueprints.Unfinished() is string unfinished ? "The Cavalier class is not offered: " + unfinished + "." : PublishPrivately(out var refusal) ? null : refusal;
             }
-            catch (Exception exception) { problem = "The Cavalier class is not offered: " + exception.GetType().Name + ": " + exception.Message; }
+            catch (Exception exception) { problem = "The Cavalier class is not offered: " + exception.GetType().Name + ": " + exception.Message; CloseAdmission(); }
             finally { keepsOpenLevel = false; }
             nextOfferUtc = DateTime.UtcNow.AddSeconds(RetrySeconds);
             try
@@ -358,6 +394,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // One entry of the class and no other class with its identity; and one registered identity each frame, the whole graph in seconds.
+        // A blueprint another mod left without its identity is not sound either.
         private bool Sound(BlueprintCharacterClass[] classes)
         {
             var own = 0;
@@ -366,7 +403,7 @@ namespace KingmakerMountedCombat.Integration
                 else if (!ReferenceEquals(item, null) && item.AssetGuid == Graph.Class.AssetGuid) return false;
             nextIdentity = (nextIdentity + 1) % Graph.Registered.Count;
             var blueprint = Graph.Registered[nextIdentity];
-            return own == 1 && libraryById.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint);
+            return own == 1 && blueprint != null && blueprint.AssetGuid != null && libraryById.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint);
         }
 
         public void Dispose()
