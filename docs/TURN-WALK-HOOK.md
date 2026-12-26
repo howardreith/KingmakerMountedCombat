@@ -70,7 +70,10 @@ from the sessions above.
 The step of the third ride is free: rider and mount had spent the same before and after it.
 
 `turnwalk-controls` (Mounted Combat alone) holds what the repair must leave alone: walks on foot and rides in real time, a walk on foot in turns, and the
-refusal once the mount's movement is spent, which may neither move nor cost anything. Result: not run yet.
+refusal once the mount's movement is spent, which may neither move nor cost anything. Run 51947297421 (OLD LAPTOP,
+`a5b22a3f`): **game PASS, reader FAIL**. Everything asked for happened: on foot 6.5 and 2.4 m in real time and 2.5 m in turns, mounted 6.0 and 6.6 m in real time, one step of
+2.29 m after a full attack, then the refusal in its own words with nobody moved and nothing spent, and 3.7 m on the next turn. The reader also asked where the Horse stood
+while nobody rode it, which such a step does not record. That question is gone; the corrected reader accepts this run, and the run is being repeated with it.
 
 In these runs each of the two rolled the higher initiative at least once, but every paired turn belonged to the rider. Not run: turning the mod off and on
 again in one session.

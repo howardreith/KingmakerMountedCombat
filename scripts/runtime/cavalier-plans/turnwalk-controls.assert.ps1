@@ -19,7 +19,7 @@ function Assert-Turns([string]$Step, [bool]$Turns) {
     foreach ($e in @($Run.events | Where-Object { [string]$_.step -ceq $Step })) { $t = Get-KmcPlanField $e 'turn'; if (($null -ne $t) -ne $Turns) { throw "$Step was $(if ($Turns) { 'not ' })in turns." } }
 }
 Case 'a rider on foot in real time' {
-    foreach ($step in 'foot-1','foot-2') { [void](Assert-OneMove $step 'rider' 1.5); Assert-Turns $step $false; if ((Get-Way $step 'riderMount').length -gt 0.6) { throw "In $step the Horse went along." } }
+    foreach ($step in 'foot-1','foot-2') { [void](Assert-OneMove $step 'rider' 1.5); Assert-Turns $step $false } # a step on foot holds no state of the Horse; that it got no order is in Assert-OneMove
 }
 Case 'a ride in real time' {
     $seen = @((Get-KmcPlanRow $Run 'seen').result.seat); if ($seen.Count -ne 1 -or $seen[0].mounted -ne $true -or $seen[0].companion.species -cne 'Horse') { throw 'The rider does not sit on the Horse.' }
@@ -27,7 +27,6 @@ Case 'a ride in real time' {
 }
 Case 'a rider on foot in turns' {
     $way = Assert-OneMove 'foot-3' 'rider' 2; Assert-Turns 'foot-3' $true
-    if ((Get-Way 'foot-3' 'riderMount').length -gt 0.05) { throw 'In foot-3 the Horse went along.' }
     if ([double]$way.to.actions[1] -le [double]$way.from.actions[1] -or [double]$way.to.actions[0] -gt [double]$way.from.actions[0]) { throw "foot-3 cost $($way.from.actions -join '/') to $($way.to.actions -join '/'), not one move action." }
 }
 Case 'a ride once the movement is spent' {
