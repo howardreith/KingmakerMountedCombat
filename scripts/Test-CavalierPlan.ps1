@@ -375,6 +375,13 @@ Refuse $mighty 'not a whole standard action' 'a free charge ability' { param($p)
 function RiderAct($Plan) { $o = (Row $Plan 'charge-trip').result.order; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
 Refuse $mighty 'charged rider a second time' 'a rider''s strike that is charged as well' { param($p) (RiderAct $p).free = $false }
 Refuse $mighty 'charged rider a second time' 'a rider who waits as long after his strike as after a new action' { param($p) (RiderAct $p).paid[0] = 6.0; (ShellAct $p).paid[0] = 5.6 }
+# What each command left to wait tells as well when a recording does not say which of them was free.
+Refuse $mighty 'charged rider a second time' 'a second charge in a recording that never says what was free' { param($p) (RiderAct $p).paid[0] = 6.0; (ShellAct $p).paid[0] = 5.6
+    foreach ($e in @((RiderAct $p), (ShellAct $p))) { $e.PSObject.Properties.Remove('free') } }
+Refuse $mighty 'charged rider a second time' 'a rider''s strike that alone does not say whether it was free' { param($p) Put (ShellAct $p) 'free' $false; (RiderAct $p).PSObject.Properties.Remove('free') }
+Refuse $mighty 'in different modes of combat' 'a mount''s strike that begins in one mode of combat and lands in the other' { param($p) $act = MountAct $p; Put $act 'attackAge' 0.5
+    if ($null -ne $act.PSObject.Properties['turn'] -and $null -ne $act.turn) { $act.PSObject.Properties.Remove('turn') } else { Put $act 'turn' @(1, 'rider', 0) } }
+Refuse $mighty 'beside his charge''s own order' 'a second strike that only calls itself a reaction' { param($p) $e = ConvertFrom-Json (ConvertTo-Json (At $p 'charge-trip' 'attack') -Depth 20); $e.order = 999999; $e.opportunity = $true; $p.events = @($p.events) + $e }
 Refuse $mighty 'who has no Pounce' 'a charging rider with a full attack and no Pounce' { param($p) (At $p 'charge-trip' 'attack').count = 2 }
 Accept (New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01' 'spear-far') 'gendarme-l20 with the longspear''s charges ending out of the mount''s reach'
 Defect 'mighty-l11' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'
@@ -759,6 +766,21 @@ foreach ($case in @(@('a mount that paid before its own attack', 5.5, 7, 5.5, $f
     @('a payment that runs off in turn-based combat', 5.4, 3, 6, $true, $null), @('an attack that cost nothing', 0, 3, 0, $false, $null), @('no order of the mount', 0, 7, 5.5, $false, { param($r) $r.steps[0].result.alsoOrder = $null }),
     @('an act of somebody else', 5.4, 3, 5.5, $false, { param($r) $r.events[0].unit = 'other' }), @('two acts', 5.4, 3, 5.5, $false, { param($r) $r.events += $r.events[0] }))) {
     Check ($null -ne (Test-MountPaid $case[1] $case[2] $case[3] $case[4] $case[5])) "the payment at the rider's swing refuses $($case[0])"
+}
+
+# The orders counted at the end of a plan with one mount order that outlived the animal's size: the mod is bound to it only once it acts.
+function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected) {
+    $counted = [pscustomobject]@{ shells = $Shells; bindings = $Bindings; requests = 1; accepted = 0; rejected = $Rejected }
+    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'late'; result = [pscustomobject]@{ orderActed = $Acted; counted = $counted } }); finish = [pscustomobject]@{ controls = $counted } }
+    $game = [pscustomobject]@{ cavalierIsolatedCold = [pscustomobject]@{ combatFixture = [pscustomobject]@{ plan = $run } }
+        registeredRelationshipShellCount = $Shells; relationshipProcessBindingCount = $Bindings; nativeCastRequestCount = 1; dispatchAcceptedCount = 0; dispatchRejectedCount = $Rejected }
+    return Reason { Assert-KmcPlanFinalControls $game ([pscustomobject]@{ cavalierPlan = [pscustomobject]@{ text = '{"steps":[{"id":"late","do":"mount","loses":"size"}]}' } }) }
+}
+foreach ($case in @(@('that the game dropped before it began', $false, 0, 0, 0), @('that began and was ended before it acted', $false, 1, 0, 0), @('that acted and was refused', $true, 1, 1, 1))) {
+    $why = Test-LateOrder $case[1] $case[2] $case[3] $case[4]; Check ($null -eq $why) "the final count accepts a late mount order $($case[0])$(if ($why) { ' -- ' + $why })"
+}
+foreach ($case in @(@('bound to the mod without having acted', $false, 1, 1, 0), @('that acted without the mod', $true, 1, 0, 0), @('refused without having acted', $false, 1, 0, 1), @('bound without ever having begun', $true, 0, 1, 0))) {
+    Check ((Test-LateOrder $case[1] $case[2] $case[3] $case[4]) -clike 'The late mount order late was counted as*') "the final count refuses a late mount order $($case[0])"
 }
 
 # ---- 3. the compiled engine

@@ -643,7 +643,7 @@ public static partial class CavalierChassisProbe
             actor.CombatState.Cooldown.StandardAction = 6f; InvokeOn(trace, "Flush");   // the ability is what a charge costs, in its own frame
             var delivery = Blank(typeof(AbilityCustomCharge).GetNestedType("<Deliver>d__2", F));
             SetMember(delivery, "context", orderFault == "stock-context" ? Blank(typeof(AbilityExecutionContext)) : context);
-            command.IsCharge = true;
+            command.IsCharge = true; command.IgnoreCooldown();   // the game's own charge gives its strike for nothing
             SetMember(delivery, "<attack>5__6", orderFault == "stock-replaced" ? Blank(typeof(UnitAttack)) : command);
             Invoke(traceType, "Delivering", delivery, null);
             try { Invoke(traceType, "Enqueued", actor.Commands, command); }

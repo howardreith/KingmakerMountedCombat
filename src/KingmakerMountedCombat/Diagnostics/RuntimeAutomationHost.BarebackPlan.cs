@@ -437,7 +437,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
-            internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared;
+            internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
@@ -467,7 +467,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeatFixed && PlanSeatedBack(rider, mount) == null) return;
                 var watch = planSeatWatch ?? (planSeatWatch = new PlanSeatWatch());
                 var step = planTrace.Step;
-                if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; }
+                if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; watch.StepRuns = 0; watch.StepRan = 0; }
                 var moving = mount.View.AgentASP != null && mount.View.AgentASP.Speed > 0.05f;
                 var acting = !mount.Commands.Empty || !rider.Commands.Empty;
                 var rearing = false;
@@ -517,6 +517,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     watch.StepReared = true;
                     PlanSeatShot(step + "-reared", mount, rider, mount, 90f, 1.8f, 9f, 26f, 1.2f, false);
+                }
+                // Two more once the animal has gone a tenth of a second and again a quarter later: a charge waits for combat longer than the timed
+                // renders last, and its whole run takes under a second.
+                if (moving && watch.StepRan == 0) watch.StepRan = elapsedSeconds;
+                if (moving && !planSeatCaptureActive && watch.StepRuns < 2 && elapsedSeconds - watch.StepRan >= 0.1 + 0.25 * watch.StepRuns)
+                {
+                    watch.StepRuns++;
+                    PlanSeatShot(step + "-moving" + watch.StepRuns, mount, rider, mount, watch.StepRuns == 2 ? 45f : 90f, 1.6f, 9f, 26f, 1.0f, false);
                 }
                 // Renders of the pair in motion or acting: at most three per step, about half a second apart.
                 var since = elapsedSeconds - watch.StepStarted;

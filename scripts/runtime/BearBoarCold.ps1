@@ -265,6 +265,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
         $first = $b.first.state; $later = $b.later.state; $last = $b.final.state
         if ($last.mounted -ne $false -or ($last.activePair -eq $true -and [string]$last.pairState -cne 'Unmounted')) { throw 'The run did not end with the rider on foot.' }
         if ($b.final.row.mounted -eq $true) { throw 'The last seat row is still mounted.' }
+        if ([string]$b.final.row.unit -cne 'rider') { throw 'The last seat row is not the rider''s.' }
         if ([string]$b.final.row.companion.id -cne [string]$pick.mountId) { throw 'The last seat row is beside another animal.' }
         if ($b.final.row.mountControl.visible -ne $true) { throw 'At the end the Mount control is gone.' }
         # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.

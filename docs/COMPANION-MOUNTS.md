@@ -10,12 +10,12 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
 | | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
 |---|---|---|---|---|
-| Dog | passed | riding passed, attacks pending | passed for a dwarf, others pending | passed (before 0.3.0) |
+| Dog | passed | riding and biting passed, its trip pending | passed for a dwarf, others pending | passed (before 0.3.0) |
 | Wolf | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
 | Ekundayo's own companion | passed | pending | pending | pending |
 | Elk | passed | riding, walking in turns and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | pending |
 | Smilodon | passed | riding and Mounted Charge passed, other attacks pending | passed for a dwarf, others pending | passed |
-| Leopard | passed | riding passed, attacks pending | passed for a Halfling, others pending | pending |
+| Leopard | passed | riding passed, attacks pending | passed for Halflings and Gnomes, others pending | pending |
 | Monitor Lizard | passed | riding passed, attacks pending | passed for a dwarf, others pending | pending |
 
 ## What the player gets
@@ -126,6 +126,12 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `cav08-bearboar-cold-smilodon-save-04b-wait0-restored-carry` | `12dd87a8` | KMC alone | 51966708014 | **PASS**, both parts: saved, loaded in a fresh game, carried into another area. Same pair, hips 0.226 and 0.228 m over the back, no leg in the coat, and the rider could mount again at the end |
 | `bearboar-elk-charge` | `12dd87a8` | KMC alone | 51966729096 | **PASS.** Mounted Charge in real time: one sword strike and one gore, together, each paid once. No leg in the coat, the antlers clear of the rider. The pictures show the Elk standing after the charge, not running |
 | `bearboar-bear-prone` | `12dd87a8` | KMC alone | 51968813140 | **PASS.** A Wolf's bite tripped the ridden Bear; the rider came off once, stood up, rested and mounted again in the same seat. No picture shows the Bear lying down |
+| `bearboar-dog-late` | `12dd87a8` | KMC alone | 51970006564 | **game PASS, reader FAIL.** The Mount order was given 6.1 m away while the Dog was Large; it shrank on the way. The game ended the order, nobody was mounted, nothing was spent, and the same Dog was mounted once it was Large again. My reader expected the mod to have been asked before the order began. Corrected |
+| `bearboar-dog-arms` | `12dd87a8` | KMC alone | 51971474541 | **PASS, but no trip was seen.** One bite on foot; ridden, the rider's sword and the Dog's bite in one order. All three missed. Hips 0.22 to 0.24 m over the back, no leg in the coat. The plan now makes the bites land, to be run again |
+| `bearboar-leopard-rigs` | `12dd87a8` | KMC alone | 51972690686 | **PASS.** All twelve builds of Halfling and Gnome on the Medium Leopard: hips 0.14 to 0.15 m over the back, no leg in the coat. Pictures seen of four Gnomes only, the others are measured |
+| `taken-ranger-smilodon` | `12dd87a8` | KMC alone | 51974040279 | **PASS.** A real Ranger took the Smilodon from the Ranger's own list at level 4, was refused at Ranger 9 (rank 6, Medium), took level 10 (rank 7, Large), and rode and fought from it: hips 0.25 to 0.26 m over the back, shins and boots 0. Same rule, seat and profile as the Druid's Smilodon in 51948761308. The pet's own character level differs (6 here, 1 for the Druid); the fixture only reads that number, and the reason was not established |
+| `bearboar-bear-forms` | `12dd87a8` | KMC alone | 51974196807 | **FAIL, a fault of my fixture.** Seen before it stopped: a pause changes nothing; an enlarged owner is set down, the control says why, and once small again the same pair rides in the same seat (1.5 mm apart against the Bear's back). Then the owner took a wolf's body, which ended the ride within the same call; my step looked for the pair only after that and stopped the run. The step now looks first. The wolf's body and the Bear's other body are not judged yet |
+| `bearboar-cold`: `bearboar-wolf-save` | `12dd87a8` | KMC alone | 51975380932 | **PASS.** A dwarf on the Large Wolf saved, the game started fresh, loaded, and the area changed; on foot at the end the rider could mount again. Seat 0.219 and 0.218 m over the Wolf's own back before and after, legs never in the coat |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -154,11 +160,14 @@ A second review, of `17712583`, found ten more. The main ones:
 - weapons are read at the order itself; a trip needs the bite's own roll; two pairs are compared by their places in the world as well;
 - a saved Small seat belongs to one sex and build, not only to one race.
 
-Not covered here: the mount's own strike right after a Mounted Charge. The Cavalier branch has the means to declare it; a plan that meets one
-here fails instead of passing it.
+Rounds four to six looked at the readers again, after the merge with 0.3.0 and 0.3.1, and found no fault in the mod itself. The rider's strike
+in a Mounted Charge must now be free and his only one, the mount's must pay a whole standard action, Pounce counts only while the plan gives it,
+and a loaded pair must be able to mount again at the end.
+
+Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader
+would call it a fault. The enemies of these plans have 3,000 hit points, so it does not arise.
 
 ## Open
 
 - Everything marked pending above.
 - Taking an animal by a real level-up as a Druid and as a Ranger: the Druid's plan ran once (row above, its reader has been repaired since), the Ranger's not yet. Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
-- A Mount order that becomes illegal before it starts: the plan `bearboar-dog-late` exists, not run yet.

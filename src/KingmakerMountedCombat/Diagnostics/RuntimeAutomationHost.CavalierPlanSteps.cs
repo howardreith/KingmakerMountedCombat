@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanUnseating(step, target, result, PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
+                case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"]);
                 case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result) :
@@ -834,14 +834,14 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // unseats: the injected change is declared to end the unit's mounted pair by its own invariants (a size lost while
         // seated). The step then waits for that end, which no order of the plan makes.
-        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) => PlanUnseating(step, unit, result, PlanInjectCore(step, unit, result));
+        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) => PlanUnseating(step, unit, result, () => PlanInjectCore(step, unit, result));
 
         // The same for an attack on the ridden animal that is declared to throw it down.
-        private IEnumerator PlanUnseating(JObject step, UnitEntityData unit, JObject result, IEnumerator change)
+        private IEnumerator PlanUnseating(JObject step, UnitEntityData unit, JObject result, Func<IEnumerator> change)
         {
             var unseats = (bool?)step["unseats"] == true;
             if (unseats && !PlanMounted(unit)) throw new InvalidOperationException("Only a mounted pair is unseated");
-            yield return change;
+            yield return change();   // only now: another body ends the ride within the very call that gives it
             if (!unseats) yield break;
             // Up to a minute: the change may leave the pair legal until a timed effect of its own runs out.
             yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the declared change");
