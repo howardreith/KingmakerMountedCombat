@@ -356,6 +356,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
     Step ('outcome ' + $expect) {
         $first = $b.first.state; $later = $b.later.state; $last = $b.final.state
         Assert-KmcOnFoot $last $b.final.row 'The run'
+        if ([string]$b.final.row.companion.id -cne [string]$pick.mountId) { throw 'The last seat row is beside another animal.' }
         # Both outcomes begin with the saved pair restored and mounted: a pair the load itself lost is never an ended growth.
         $seated = if ($expect -ceq 'restored') { 'first','later' } else { 'first' }
         foreach ($name in @($seated)) {

@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" },
             { "textures", "limit" }
@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
+                case "attack": return PlanUnseating(step, target, result, PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"]);
                 case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result) :
@@ -834,14 +834,17 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // unseats: the injected change is declared to end the unit's mounted pair by its own invariants (a size lost while
         // seated). The step then waits for that end, which no order of the plan makes.
-        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result)
+        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) => PlanUnseating(step, unit, result, PlanInjectCore(step, unit, result));
+
+        // The same for an attack on the ridden animal that is declared to throw it down.
+        private IEnumerator PlanUnseating(JObject step, UnitEntityData unit, JObject result, IEnumerator change)
         {
             var unseats = (bool?)step["unseats"] == true;
             if (unseats && !PlanMounted(unit)) throw new InvalidOperationException("Only a mounted pair is unseated");
-            yield return PlanInjectCore(step, unit, result);
+            yield return change;
             if (!unseats) yield break;
             // Up to a minute: the change may leave the pair legal until a timed effect of its own runs out.
-            yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the injected change");
+            yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the declared change");
             result["unseated"] = true;
         }
 
@@ -1621,6 +1624,9 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanReady(actor, true);
             var since = planTrace.Events.Count;
             result["mounted"] = PlanMounted(actor);
+            // The animal's own weapons at this very order, its own charge or its part in its rider's.
+            var animal = actor.Descriptor.IsPet ? actor : PlanMountOf(actor);
+            if (animal != null) result["weapons"] = PlanNaturalWeapons(animal);
             if (during != null && (during != "stop-then-move" || refuse || !(bool)result["mounted"])) throw new InvalidOperationException("Only a delivered mounted charge has orders during its ride");
             if (!(bool)result["mounted"])
             {
@@ -1979,7 +1985,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var own = PlanOwnerClass((string)step["class"]);
             var build = cavalier ? PlanBuild(graph, step, actor.CharacterName) : new Sprint8Build(logger) { ClassFor = _ => own ?? graph.Fighter, Name = actor.CharacterName, Offers = own != null, AvoidOption = CreateFaultingForeignOption };
             build.Race = actor.Descriptor.Progression.Race;
-            result["levels"] = new JArray(build.Levels);   // a copy: a later level of this hire is not this step's
+            result["levels"] = build.Levels;   // live, so that a rebuilding that fails halfway still shows how far it came
             result["before"] = PlanSheet(actor, graph);
             var publication = new JObject();
             result["publication"] = publication;
@@ -2018,6 +2024,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanAdopt(actor, result);
                 result["companionLevels"] = new JArray(PlanCompanionRow(actor));
             }
+            result["levels"] = new JArray(build.Levels);   // from here a copy: a later level of this hire is not this step's
             result["sheet"] = PlanSheet(actor, graph);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");

@@ -38,11 +38,13 @@ $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blu
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
 $offered = '^(1 Tactician\.Selection|2 Order\.Sword\.Honor(Alignment|Save)Selection|(6|12|18) Gendarme\.CombatSelection|8 Order\.BonusMountedFeatSelection|([3579]|1[13579]) 247a4068296e8be42890143f451b4b45)\z'
+# The Druid's bond at 1 and the Ranger's at 4, each with the list of companions it opens.
+$druid = '^1 (3830f3630a33eba49b60f511b4c8f2a8|571f8434d98560c43935e132df65fe76)\z'; $ranger = '^4 (b705c5184a96a84428eeb35ae2517a14|ee63330662126374e8785cc901941ac7)\z'
 $paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42)\z'
 function Get-StrayChoices($Plan) {
     foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
         $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }
-        $class = $holder.PSObject.Properties['class']; $lists = if ($null -ne $class -and $class.Value -ceq 'Paladin') { $paladin } else { $offered }
+        $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ($(if ($null -ne $class) { [string]$class.Value })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
         foreach ($level in $held.Value.PSObject.Properties) { foreach ($choice in $level.Value.PSObject.Properties) { if (($level.Name + ' ' + $choice.Name) -cnotmatch $lists) { $level.Name + ' ' + $choice.Name } } }
     }
 }
@@ -91,8 +93,8 @@ foreach ($row in $manifest.plans) {
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
-        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|dwarf|left)-|^(saddle-legs|small-saddles|medium-legs)$' } { '01','02','03','04' }
+        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','turnwalk-horse' } { @(); break }   # only with the machine's own mods (cav07)
+        { $_ -cmatch '^(bearboar|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -128,7 +130,7 @@ Check ($null -eq (Reason { & (Join-Path $PSScriptRoot 'Test-PlanStepUnits.ps1') 
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 23 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 24 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 14 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
@@ -155,6 +157,12 @@ foreach ($case in @('charge-tb','charge-low','a mounted charge that says nothing
     $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$($case[0]).json"))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[1] })[0]
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) "$($case[0]) is accepted as written"; $null = & $case[3] $step; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
     Check ($why -clike "*step $($case[1]) (charge) *mount*") "refused: $($case[2]) ($why)"
+}
+# An enemy's attack that throws the ridden animal down ends the pair; it must be aimed at a ridden animal, by nobody of the party.
+foreach ($case in @(@('the rider himself as its target',{ param($s) $s.target = 'rider' }), @('the animal''s own rider as its attacker',{ param($s) $s.actor = 'rider' }))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-bear-prone.json'))); $step = @($plan.steps | Where-Object { $_.id -ceq 'trip' })[0]
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-bear-prone is accepted as written'; $null = & $case[1] $step
+    Check ($null -ne (Reason { Assert-KmcCavalierPlanDocument $plan })) "refused: a fall with $($case[0])"
 }
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'
@@ -355,6 +363,17 @@ Defect 'gendarme-l20' 'follow-other' 'The mount''s part of charge-spearhit ended
 Refuse $mighty 'did not strike beside the rider in charge-trip' 'a joint strike that began before the rider''s' { param($p) $r = (Row $p 'charge-trip').result
     $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -in $r.order, $r.alsoOrder }); $n = $e[0].command; $e[0].command = $e[1].command; $e[1].command = $n; $u = $e[0].unit; $e[0].unit = $e[1].unit; $e[1].unit = $u }
 Refuse $mighty 'began before the charge of charge-trip had ended' 'a joint strike the product does not call one' { param($p) (Row $p 'charge-trip').result.follow.together = $false }
+# One single paid attack of the mount, and a whole standard action for the charge itself.
+function MountAct($Plan) { $o = (Row $Plan 'charge-trip').result.alsoOrder; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
+function MountBlow($Plan) { return @($Plan.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq 'charge-trip' -and $_.by -ceq 'riderMount' })[0] }
+function ShellAct($Plan) { $o = (Row $Plan 'charge-trip').result.command; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
+Refuse $mighty 'not one single attack' 'a mount that opens a full attack in the charge' { param($p) (MountBlow $p).full = $true }
+Refuse $mighty 'not one single attack' 'a mount whose strike is one of three' { param($p) (MountBlow $p).count = 3 }
+Refuse $mighty 'was free of charge' 'a free strike of the mount' { param($p) (MountAct $p).free = $true }
+Refuse $mighty 'that debt is not its own' 'a debt the mount had before its strike' { param($p) (MountAct $p).paid[0] = 2.0 }
+Refuse $mighty 'not a whole standard action' 'a charge ability that cost nothing' { param($p) (ShellAct $p).paid[0] = 0.0 }
+Refuse $mighty 'not a whole standard action' 'a free charge ability' { param($p) (ShellAct $p).free = $true }
+Refuse $mighty 'who has no Pounce' 'a charging rider with a full attack and no Pounce' { param($p) (At $p 'charge-trip' 'attack').count = 2 }
 Accept (New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01' 'spear-far') 'gendarme-l20 with the longspear''s charges ending out of the mount''s reach'
 Defect 'mighty-l11' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'
 Defect 'mighty-l11' 'extra-delivery' 'holds 2 deliveries of its attack' 'the strike deals damage twice'
