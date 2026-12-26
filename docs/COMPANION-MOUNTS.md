@@ -85,6 +85,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
 | `ranged` | bow and spell from the saddle | Wolf |
 | `strikes` | base game, turn-based: full attack beside the enemy, one attack after walking, one in its own charge, and no free full attack behind a Mounted Charge (no stock companion has Pounce) | Smilodon |
+| `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
 | `huge`, `stacked` | the sizes only Call of the Wild reaches | Smilodon, Leopard |
 
 ## Runs

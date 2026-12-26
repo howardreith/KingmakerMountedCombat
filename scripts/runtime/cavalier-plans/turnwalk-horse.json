@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "name": "turnwalk-horse",
+  "purpose": "A mounted pair on the Horse rides by one ordinary ground order inside its own turn: on a fresh turn, on the next one, and after rider and mount have both attacked. No spell is involved: this is the ground on which a foreign hold (Black Tentacles) can be judged.",
+  "cases": [
+    "a ride on a fresh turn",
+    "a ride on the next turn",
+    "a ride after rider and mount have attacked"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": true},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 300},
+    {"id": "hale", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 300},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "seen", "do": "observe", "units": ["rider"], "seat": "horse-walks-quick"},
+    {"id": "home", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "spawn-pair", "do": "spawn", "target": "foe", "as": "t-pair", "actor": "rider", "lane": 11},
+    {"id": "turn-1", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "walk-1", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "end-1", "do": "end", "actor": "rider"},
+    {"id": "turn-2", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "walk-2", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "end-2", "do": "end", "actor": "rider"},
+    {"id": "turn-3", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place-3", "do": "place", "unit": "t-pair", "lane": 1.65},
+    {"id": "hit-3", "do": "attack", "actor": "rider", "target": "t-pair", "hold": true},
+    {"id": "own-3", "do": "wait", "for": "event", "event": "attack", "unit": "riderMount", "since": "hit-3", "within": 40},
+    {"id": "stop-3", "do": "stop", "actor": "rider"},
+    {"id": "clear-3", "do": "place", "unit": "t-pair", "lane": 11},
+    {"id": "walk-3", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "end-3", "do": "end", "actor": "rider"},
+    {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
+    {"id": "off", "do": "dismount", "actor": "rider"}
+  ]
+}
