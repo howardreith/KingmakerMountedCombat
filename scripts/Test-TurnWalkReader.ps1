@@ -10,7 +10,7 @@ function New-Ride([int]$N, [double]$From, [double]$To) {
 $script:n = 0
 function New-Event([string]$Step, [int]$Turn, $More) { $script:n++; return @{ n = $script:n; step = $Step; turn = @($Turn, 'rider', (100.5 + $Turn)) } + $More }
 $seat = @{ unit = 'rider'; mounted = $true; companion = @{ species = 'Horse'; blueprint = 'pet'; pairProfile = 'profile' } }
-$events = @(foreach ($i in 1..3) { foreach ($phase in 'start','act','end') { New-Event "walk-$i" $i @{ k = 'command'; unit = 'riderMount'; type = 'UnitMoveTo'; phase = $phase; result = $(if ($phase -ceq 'start') { 'None' } else { 'Success' }) } } })
+$events = @(foreach ($i in 1..3) { foreach ($phase in 'start','act','end') { New-Event "walk-$i" $i @{ k = 'command'; command = $i; unit = 'riderMount'; type = 'UnitMoveTo'; phase = $phase; result = $(if ($phase -ceq 'start') { 'None' } else { 'Success' }) } } })
 $events += New-Event 'hit-3' 3 @{ k = 'attack'; by = 'rider'; to = 't-pair'; opportunity = $false }
 $events += New-Event 'own-3' 3 @{ k = 'attack'; by = 'riderMount'; to = 't-pair'; opportunity = $false }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ plan = @{ name = 'made-up' }; finish = @{ mounted = 0 }; events = $events
@@ -31,6 +31,13 @@ Test-Ride 'a ride in an enemy''s turn' 'did not take place in one turn of the pa
 Test-Ride 'a ride through two turns' 'did not take place in one turn of the pair' { @($run.events | Where-Object { $_.step -ceq 'walk-1' })[2].turn[0] = 2 }
 Test-Ride 'two rides in one turn' 'Both rides were in one turn' { $run.events | Where-Object { $_.step -ceq 'walk-2' } | ForEach-Object { $_.turn = @(1, 'rider', 101.5) } }
 Test-Ride 'an attack from an earlier turn' 'was in another turn than the ride' { @($run.events | Where-Object { $_.step -ceq 'hit-3' })[0].turn = @(2, 'rider', 102.5) }
+Test-Ride 'the third ride in the second turn' 'in the turn of an earlier one' { $run.events | Where-Object { $_.step -clike '*-3' } | ForEach-Object { $_.turn = @(2, 'rider', 102.5) } }
+Test-Ride 'the mount''s attack in another turn, seen while stopping' 'stop-3 was in another turn than the ride' { $e = @($run.events | Where-Object { $_.step -ceq 'own-3' })[0]; $e.step = 'stop-3'; $e.turn = @(2, 'rider', 102.5) }
+Test-Ride 'a move that only ends' 'no single completed move' { $run.events = @($run.events | Where-Object { -not ($_.step -ceq 'walk-1' -and $_.phase -cne 'end') }) }
+Test-Ride 'the start of one move and the end of another' 'no single completed move' { @($run.events | Where-Object { $_.step -ceq 'walk-1' -and $_.phase -ceq 'end' })[0].command = 99 }
+Test-Ride 'one jump of 4 m' 'moved in 1 frame(s)' { $run.steps[1].result.walks = @(, @(, @(4.0, 0.0, 40, 1, 0))) }
+Test-Ride 'a push off the path' 'moved in 40 frame(s), 12' { $run.steps[1].result.walks = @(, @(, @(4.0, 1.5, 40, 40, 12))) }
+Test-Ride 'a ride while game time stands still' '' { $run.steps[1].result.walks = @(, @(, @(4.3, 0.0, 40, 27, 26))) }
 Test-Ride 'a ride that cost nothing' 'cost the mount no move action' { @($run.steps[1].after)[1].actions[1] = 0.0 }
 Test-Ride 'a rider left behind' 'stand' { @($run.steps[1].after)[0].at[2] = 1.4 }
 Write-Output "Turn walk reader: $passed passed"

@@ -237,13 +237,21 @@ namespace KingmakerMountedCombat.Integration
             if (riderState == null || mountState == null) return null;
             var saved = ResolveProfileId(savedProfileId);
             if (saved != null && !MountedSizeExpiryPolicy.FitsRider(saved.SmallRiderBody, (int)rider.Descriptor.OriginalSize, rider.Descriptor.Progression.Race?.AssetGuid,
-                rider.Descriptor.Doll?.Gender.ToString(), rider.View?.CharacterAvatar?.Skeleton?.name)) return null;
+                rider.Descriptor.Doll?.Gender.ToString(), FinishedSkeleton(rider))) return null;
             return MountedSizeExpiryPolicy.Describe(saved != null,
                 saved != null && string.Equals(saved.BlueprintGuid, mount.Blueprint?.AssetGuid, StringComparison.Ordinal),
                 ReferenceEquals(rider.Descriptor.Pet, mount) && ReferenceEquals(mount.Descriptor.Master.Value, rider) && mount.Descriptor.IsPet,
                 rider.GetActivePolymorph() != null || mount.GetActivePolymorph() != null ||
                     rider.Descriptor.Body?.IsPolymorphed != false || mount.Descriptor.Body?.IsPolymorphed != false,
                 saved?.DisplayName, (int)rider.Descriptor.OriginalSize, (int)riderState.Size, (int)mountState.Size);
+        }
+
+        // The build of the drawn body once the game has finished it, else null: while a view is missing or being rebuilt its skeleton says nothing, and
+        // neither may hold up a load nor pass for damage. Without it the rider is known by size, race and sex, and an expiry only ends on foot.
+        private static string FinishedSkeleton(UnitEntityData rider)
+        {
+            var avatar = rider.View?.CharacterAvatar;
+            return avatar == null || avatar.IsDirty || avatar.Skeleton == null || avatar.Skeleton.IsDirty() ? null : avatar.Skeleton.name;
         }
 
         internal static SmallRiderBodyMatch MatchSmall(UnitEntityData rider, UnitEntityData mount, SupportedMountedProfile profile)
