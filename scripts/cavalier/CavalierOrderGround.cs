@@ -129,7 +129,7 @@ public static partial class CavalierChassisProbe
         // with the product's tolerance of 0.05 m (MountedPairSingleAttack): 2.26 m from the mammoth in cockatrice-l8-01, where that sum is 2.21.
         bool Approach(string by, string at)
         {
-            UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)];
+            UnitEntityData actor = units[by], target = units[at], mount = Mover(by) == by ? null : units[Mover(by)]; if (Archery.Shoots(actor) && Archery.InRange(actor, target)) return true;
             return Walk(by, () => target.Position, () => mount == null ? Ground.Apart(actor, target) <= Ground.Reach(actor, target) - 0.02f : Ground.Apart(mount, target) <= Ground.Touch(mount, target) + 0.05f);
         }
         // A caster too far for a close spell walks until he is near enough (AbilityData.GetApproachDistance).

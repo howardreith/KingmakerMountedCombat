@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "name": "mounted-archery",
+  "purpose": "The mounted movement penalty of -4 on a shot after the mount's second move must be in the attack roll itself, in both combat modes, with Proper Flanking 2 loaded. One rider with a longbow, one still foe at the end of the lane. Every shot is a declared natural 1: a certain miss, so that no projectile, damage or confirmation is part of the proof. Nothing here is the feat Mounted Archery.",
+  "cases": [
+    "Proper Flanking 2 is active in this game",
+    "D a shot on foot has no movement penalty",
+    "C real time, a shot right after a long ride has -4 once",
+    "A turn-based, a shot after one move has no movement penalty",
+    "B turn-based, a shot after more than one move has -4 once"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "bow", "do": "equip", "actor": "rider", "item": "201f6150321e09048bd59e9b7f558cb0"},
+    {"id": "rested", "do": "rest", "actor": "rider"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "spawn-foot", "do": "spawn", "target": "foe", "as": "t-foot", "actor": "rider", "lane": 11},
+    {"id": "shot-foot", "do": "attack", "actor": "rider", "target": "t-foot", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "clear-foot", "do": "remove", "unit": "t-foot"},
+    {"id": "mounted", "do": "mount", "actor": "rider"},
+    {"id": "spawn-ride", "do": "spawn", "target": "foe", "as": "t-ride", "actor": "rider", "lane": 11},
+    {"id": "ready-ride", "do": "wait", "for": "ready", "unit": "rider"},
+    {"id": "ride-out", "do": "move", "actor": "rider", "lane": 6.5},
+    {"id": "ride-back", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ride-again", "do": "move", "actor": "rider", "lane": 6.5},
+    {"id": "shot-ride", "do": "attack", "actor": "rider", "target": "t-ride", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "clear-ride", "do": "remove", "unit": "t-ride"},
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "spawn-turns", "do": "spawn", "target": "foe", "as": "t-turns", "actor": "rider", "lane": 11},
+    {"id": "turn-one", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "one-back", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "shot-one", "do": "attack", "actor": "rider", "target": "t-turns", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "end-one", "do": "end", "actor": "rider"},
+    {"id": "turn-two", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "two-out", "do": "move", "actor": "rider", "lane": 6.5},
+    {"id": "two-back", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "two-again", "do": "move", "actor": "rider", "lane": 6.5},
+    {"id": "shot-two", "do": "attack", "actor": "rider", "target": "t-turns", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "clear-turns", "do": "remove", "unit": "t-turns"}
+  ]
+}
