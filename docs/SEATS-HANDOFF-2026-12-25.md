@@ -1,5 +1,7 @@
 # Handoff: Bear and Boar, the dwarf's seat, the Steam check and left-handed riders, 25 December 2026
 
+**Closed: all of it and the saddles (#144) went into [0.2.30](RELEASE-NOTES-0.2.30.md) by the owner's order.** What follows is the state before that.
+
 Four pull requests, one stack, one package. **Nothing is merged, released or installed. Nobody has played any of it:** every run used the test fixture.
 Main's releases 0.2.28 and 0.2.29 (#141, the whole party placed by a scene) were merged into the stack on 25 December.
 
