@@ -64,6 +64,10 @@ namespace KingmakerMountedCombat.Integration
             IsChargeFollowThroughOrder && action == MountedCombatActionKind.MountPrimaryNatural && target == chargeFollowThroughTarget &&
             chargeRecord != null && (chargeRecord.MountStrike == null || chargeRecord.MountStrike == NotDelivered) ? target : null;
 
+        // The enemy the mount's own strike of the charge under way is owed against: beside the rider's strike, or after it.
+        private UnitEntityData ChargedByMount(UnitEntityData target) =>
+            chargeOwner != null && ReferenceEquals(chargeOwner.Target, target) ? target : LateChargeTarget(MountedCombatActionKind.MountPrimaryNatural, target);
+
         private string DescribeOrder(bool ordinaryIntent, FirstTickProposal provisional)
         {
             var origin = MountedOrderOrigin.PlayerClick;
@@ -380,7 +384,6 @@ namespace KingmakerMountedCombat.Integration
         internal string LastChargeMountStrike { get; private set; }
         internal string LastChargeMountReason { get; private set; }
         internal bool LastChargeMountTogether { get; private set; }
-        internal int LastChargeReachTicks { get; private set; }
 
         private void FlushChargeRecord(string reason)
         {
@@ -392,13 +395,12 @@ namespace KingmakerMountedCombat.Integration
             var issued = (record.Issued || together) && record.MountStrike != null;
             LastChargeMountStrike = issued ? record.MountStrike : "skipped";
             LastChargeMountTogether = together;
-            LastChargeReachTicks = record.Command?.ChargeReachTicks ?? 0;
             LastChargeMountReason = reason;
             TryLog(() => "Mounted charge summary: orderId=" + record.OrderId + "; riderId=" + (record.Rider?.UniqueId ?? "<none>") +
                 "; mountId=" + (record.Mount?.UniqueId ?? "<none>") + "; targetId=" + (record.Target?.UniqueId ?? "<none>") +
                 "; turnBased=" + record.TurnBased + "; restrictedTurn=" + record.Restricted + "; riderStrike=" + record.RiderStrike +
                 "; mountStrike=" + (issued ? "issued(" + record.MountStrike + ")" : "skipped") + "; together=" + together + "; reason=" + (reason ?? "<none>") +
-                "; ranOnTicks=" + (record.Command?.ChargeReachTicks ?? 0) + "; riderStandard=" + Cooldown(record.Rider, true) + "; riderMove=" + Cooldown(record.Rider, false) +
+                "; riderStandard=" + Cooldown(record.Rider, true) + "; riderMove=" + Cooldown(record.Rider, false) +
                 "; mountStandard=" + Cooldown(record.Mount, true) + "; mountMove=" + Cooldown(record.Mount, false) +
                 "; frame=" + Time.frameCount + ".");
         }
