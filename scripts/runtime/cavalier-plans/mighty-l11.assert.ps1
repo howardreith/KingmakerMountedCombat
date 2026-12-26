@@ -33,7 +33,11 @@ function Check([string]$Step, [string]$Type, [bool]$Success) {
         if ($a.Count -ne 6 -or $b.Count -ne 6 -or $c.Count -ne 6) { throw "$Step records no place and actions of $unit." }
         # Between the finished attack and the maneuver nobody moves and no cooldown drops or reaction returns; the maneuver itself changes nothing.
         for ($i = 0; $i -lt 6; $i++) {
-            $between = [double]$b[$i] - [double]$a[$i]; $changed = if ($i -lt 2) { [Math]::Abs($between) -gt 0.002 } elseif ($i -lt 5) { $between -lt -0.002 } else { $between -gt 0 }
+            # A bull rush waits for the mount's blow, so an action's own time runs on until then; nothing more comes back.
+            $ran = if ($Type -ceq 'BullRush') { [double]$m.t - [double]$s.attack.t } else { 0 }
+            $between = [double]$b[$i] - [double]$a[$i]; # The pair may still come to rest from its charge until then; the foe stands.
+            $still = if ($Type -ceq 'BullRush' -and $unit -cne $to) { 0.5 } else { 0.002 }
+            $changed = if ($i -lt 2) { [Math]::Abs($between) -gt $still } elseif ($i -lt 5) { $between -lt -0.002 - $ran } else { $between -gt 0 }
             if ($changed -or [Math]::Abs([double]$c[$i] - [double]$b[$i]) -gt 0.002) { throw "The maneuver in $Step changed the place or actions of $unit at once." }
         }
     }

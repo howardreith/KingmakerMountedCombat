@@ -2,6 +2,7 @@
 param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'cavalier\Start-CavalierGate.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierStrikeAttempts.ps1')
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 # The two modes have identical setup, placements and orders apart from turn waits.
 $common = $null

@@ -9,42 +9,38 @@ using Newtonsoft.Json.Linq;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
-    // Disclosed fixture assistance, never an explored-location or ordinary-travel
-    // claim. Reading the existing row cannot add or change GlobalMap state.
-    internal static class Chunk7OwnerSeedManticoreEntry
+    // The one admission and observation of the three revealed, unexplored field entrances below. A caller supplies its exact
+    // checkpoint, source, destination and refusal texts.
+    internal static class Chunk7OwnerSeedFieldEntry
     {
-        internal const string SourceArea = "b10e86516b6437d45a629931c30936fe";
-        internal const string Location = "3cf6c925d3fca1943b538db776f90b20";
-        internal const string Entry = "dfbc24234b2f33f4f888bb6f5f838c6b";
-
-        internal static BlueprintAreaEnterPoint Resolve(Game game, RuntimeRequest request, out JObject observation)
+        internal static BlueprintAreaEnterPoint Resolve(Game game, RuntimeRequest request, string persistenceCase, string sourceSha256,
+            string area, string guid, string entranceGuid, string contract, string closedRoute, string savedLocation, string entrance, out JObject observation)
         {
             observation = null;
             Require(request?.OwnedPairs?.IsOwnerSeedCheckpointSave == true &&
-                request.PersistenceCase == Chunk7OwnedPairsSelection.ManticoreFixtureCheckpoint &&
-                request.PersistenceLoad?.Sha256 == Chunk7OwnedPairsSelection.ManticoreFixtureSourceSha256 &&
-                request.PersistenceLoad.Area == SourceArea && request.PersistenceAreaTarget == null &&
+                request.PersistenceCase == persistenceCase &&
+                request.PersistenceLoad?.Sha256 == sourceSha256 &&
+                request.PersistenceLoad.Area == Chunk7OwnerSeedManticoreEntry.SourceArea && request.PersistenceAreaTarget == null &&
                 request.PersistenceReplayTargets == null && game?.Player != null &&
                 game.Player.GameId == request.PersistenceLoad.GameId && !game.Player.IsInCombat &&
-                game.CurrentMode == GameModeType.Default && game.CurrentlyLoadedArea?.AssetGuidThreadSafe == SourceArea,
-                "Manticore fixture preparation requires only its exact accepted source and closed native route.");
+                game.CurrentMode == GameModeType.Default && game.CurrentlyLoadedArea?.AssetGuidThreadSafe == Chunk7OwnerSeedManticoreEntry.SourceArea,
+                closedRoute);
             var map = game.Player.GlobalMap;
-            var location = ResourcesLibrary.TryGetBlueprint<BlueprintLocation>(Location);
+            var location = ResourcesLibrary.TryGetBlueprint<BlueprintLocation>(guid);
             LocationData data = null;
-            Require(map?.Locations != null && location != null && location.AssetGuidThreadSafe == Location &&
+            Require(map?.Locations != null && location != null && location.AssetGuidThreadSafe == guid &&
                 map.Locations.TryGetValue(location, out data) && data != null && ReferenceEquals(data.Blueprint, location) &&
                 data.IsSeen && data.IsRevealed && !data.IsClosed && !data.IsExplored,
-                "Manticore fixture preparation requires its existing revealed/open, still unexplored saved location.");
-            data = map.Locations[location];
+                savedLocation);
             var count = map.Locations.Count;
             var resolved = data.AreaEntrance;
-            var entry = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(Entry);
-            Require(entry != null && ReferenceEquals(resolved, entry) && entry.AssetGuidThreadSafe == Entry &&
-                entry.Area != null && entry.Area.AssetGuidThreadSafe == Chunk7OwnedPairsSelection.ManticoreFixtureArea &&
+            var entry = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(entranceGuid);
+            Require(entry != null && ReferenceEquals(resolved, entry) && entry.AssetGuidThreadSafe == entranceGuid &&
+                entry.Area != null && entry.Area.AssetGuidThreadSafe == area &&
                 !entry.Area.IsCapital && !ReferenceEquals(entry.Area, game.CurrentlyLoadedArea) && map.Locations.Count == count,
-                "Manticore fixture preparation refused a different actual entrance or a capital destination.");
+                entrance);
             observation = new JObject {
-                ["contract"] = "owner-seed-manticore-entry-v1", ["sourceArea"] = SourceArea,
+                ["contract"] = contract, ["sourceArea"] = Chunk7OwnerSeedManticoreEntry.SourceArea,
                 ["sourceSha256"] = request.PersistenceLoad.Sha256,
                 ["locationGuid"] = location.AssetGuidThreadSafe, ["entryGuid"] = resolved.AssetGuidThreadSafe,
                 ["destinationArea"] = entry.Area.AssetGuidThreadSafe, ["destinationIsCapital"] = entry.Area.IsCapital,
@@ -58,6 +54,22 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static void Require(bool value, string message)
         { if (!value) throw new InvalidOperationException(message); }
+    }
+
+    // Disclosed fixture assistance, never an explored-location or ordinary-travel
+    // claim. Reading the existing row cannot add or change GlobalMap state.
+    internal static class Chunk7OwnerSeedManticoreEntry
+    {
+        internal const string SourceArea = "b10e86516b6437d45a629931c30936fe";
+        internal const string Location = "3cf6c925d3fca1943b538db776f90b20";
+        internal const string Entry = "dfbc24234b2f33f4f888bb6f5f838c6b";
+
+        internal static BlueprintAreaEnterPoint Resolve(Game game, RuntimeRequest request, out JObject observation) =>
+            Chunk7OwnerSeedFieldEntry.Resolve(game, request, Chunk7OwnedPairsSelection.ManticoreFixtureCheckpoint, Chunk7OwnedPairsSelection.ManticoreFixtureSourceSha256,
+                Chunk7OwnedPairsSelection.ManticoreFixtureArea, Location, Entry, "owner-seed-manticore-entry-v1",
+                "Manticore fixture preparation requires only its exact accepted source and closed native route.",
+                "Manticore fixture preparation requires its existing revealed/open, still unexplored saved location.",
+                "Manticore fixture preparation refused a different actual entrance or a capital destination.", out observation);
     }
 
     // The door candidate is a different revealed, unvisited stock location.
@@ -68,46 +80,12 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string Location = "38638e43953432e42a037956f798f15e";
         internal const string Entry = "c23675e173391ad4297dbe3720122bca";
 
-        internal static BlueprintAreaEnterPoint Resolve(Game game, RuntimeRequest request, out JObject observation)
-        {
-            observation = null;
-            Require(request?.OwnedPairs?.IsOwnerSeedCheckpointSave == true &&
-                request.PersistenceCase == Chunk7OwnedPairsSelection.TombFixtureCheckpoint &&
-                request.PersistenceLoad?.Sha256 == Chunk7OwnedPairsSelection.TombFixtureSourceSha256 &&
-                request.PersistenceLoad.Area == SourceArea && request.PersistenceAreaTarget == null &&
-                request.PersistenceReplayTargets == null && game?.Player != null &&
-                game.Player.GameId == request.PersistenceLoad.GameId && !game.Player.IsInCombat &&
-                game.CurrentMode == GameModeType.Default && game.CurrentlyLoadedArea?.AssetGuidThreadSafe == SourceArea,
-                "Tomb fixture preparation requires its exact accepted source and closed native route.");
-            var map = game.Player.GlobalMap;
-            var location = ResourcesLibrary.TryGetBlueprint<BlueprintLocation>(Location);
-            LocationData data = null;
-            Require(map?.Locations != null && location != null && location.AssetGuidThreadSafe == Location &&
-                map.Locations.TryGetValue(location, out data) && data != null && ReferenceEquals(data.Blueprint, location) &&
-                data.IsSeen && data.IsRevealed && !data.IsClosed && !data.IsExplored,
-                "Tomb fixture preparation requires its existing revealed/open, still unexplored saved location.");
-            var count = map.Locations.Count;
-            var resolved = data.AreaEntrance;
-            var entry = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(Entry);
-            Require(entry != null && ReferenceEquals(resolved, entry) && entry.AssetGuidThreadSafe == Entry &&
-                entry.Area != null && entry.Area.AssetGuidThreadSafe == Chunk7OwnedPairsSelection.TombFixtureArea &&
-                !entry.Area.IsCapital && !ReferenceEquals(entry.Area, game.CurrentlyLoadedArea) && map.Locations.Count == count,
-                "Tomb fixture preparation refused a different actual entrance or a capital destination.");
-            observation = new JObject {
-                ["contract"] = "owner-seed-tomb-entry-v1", ["sourceArea"] = SourceArea,
-                ["sourceSha256"] = request.PersistenceLoad.Sha256,
-                ["locationGuid"] = location.AssetGuidThreadSafe, ["entryGuid"] = resolved.AssetGuidThreadSafe,
-                ["destinationArea"] = entry.Area.AssetGuidThreadSafe, ["destinationIsCapital"] = entry.Area.IsCapital,
-                ["seen"] = data.IsSeen, ["revealed"] = data.IsRevealed, ["closed"] = data.IsClosed, ["explored"] = data.IsExplored,
-                ["locationCountBefore"] = count, ["locationCountAfter"] = map.Locations.Count,
-                ["existingLocationOnly"] = true, ["actualEntranceExact"] = true,
-                ["navigationAssisted"] = true, ["ordinaryTravelProof"] = false, ["nativeMode"] = "None",
-                ["transferRequests"] = 0, ["saveRequests"] = 0 };
-            return entry;
-        }
-
-        private static void Require(bool value, string message)
-        { if (!value) throw new InvalidOperationException(message); }
+        internal static BlueprintAreaEnterPoint Resolve(Game game, RuntimeRequest request, out JObject observation) =>
+            Chunk7OwnerSeedFieldEntry.Resolve(game, request, Chunk7OwnedPairsSelection.TombFixtureCheckpoint, Chunk7OwnedPairsSelection.TombFixtureSourceSha256,
+                Chunk7OwnedPairsSelection.TombFixtureArea, Location, Entry, "owner-seed-tomb-entry-v1",
+                "Tomb fixture preparation requires its exact accepted source and closed native route.",
+                "Tomb fixture preparation requires its existing revealed/open, still unexplored saved location.",
+                "Tomb fixture preparation refused a different actual entrance or a capital destination.", out observation);
     }
 
     // The same immutable owner seed exposes one final revealed field entrance.
@@ -118,46 +96,12 @@ namespace KingmakerMountedCombat.Diagnostics
         internal const string Location = "e929000884b47804f9c026c873aaa57b";
         internal const string Entry = "1ab738bc965352a479b68d1bd325c810";
 
-        internal static BlueprintAreaEnterPoint Resolve(Game game, RuntimeRequest request, out JObject observation)
-        {
-            observation = null;
-            Require(request?.OwnedPairs?.IsOwnerSeedCheckpointSave == true &&
-                request.PersistenceCase == Chunk7OwnedPairsSelection.ThornRiverFixtureCheckpoint &&
-                request.PersistenceLoad?.Sha256 == Chunk7OwnedPairsSelection.ThornRiverFixtureSourceSha256 &&
-                request.PersistenceLoad.Area == SourceArea && request.PersistenceAreaTarget == null &&
-                request.PersistenceReplayTargets == null && game?.Player != null &&
-                game.Player.GameId == request.PersistenceLoad.GameId && !game.Player.IsInCombat &&
-                game.CurrentMode == GameModeType.Default && game.CurrentlyLoadedArea?.AssetGuidThreadSafe == SourceArea,
-                "Thorn River fixture preparation requires its exact accepted source and closed native route.");
-            var map = game.Player.GlobalMap;
-            var location = ResourcesLibrary.TryGetBlueprint<BlueprintLocation>(Location);
-            LocationData data = null;
-            Require(map?.Locations != null && location != null && location.AssetGuidThreadSafe == Location &&
-                map.Locations.TryGetValue(location, out data) && data != null && ReferenceEquals(data.Blueprint, location) &&
-                data.IsSeen && data.IsRevealed && !data.IsClosed && !data.IsExplored,
-                "Thorn River requires its existing revealed/open, still unexplored saved location.");
-            var count = map.Locations.Count;
-            var resolved = data.AreaEntrance;
-            var entry = ResourcesLibrary.TryGetBlueprint<BlueprintAreaEnterPoint>(Entry);
-            Require(entry != null && ReferenceEquals(resolved, entry) && entry.AssetGuidThreadSafe == Entry &&
-                entry.Area != null && entry.Area.AssetGuidThreadSafe == Chunk7OwnedPairsSelection.ThornRiverFixtureArea &&
-                !entry.Area.IsCapital && !ReferenceEquals(entry.Area, game.CurrentlyLoadedArea) && map.Locations.Count == count,
-                "Thorn River refused a different actual entrance or a capital destination.");
-            observation = new JObject {
-                ["contract"] = "owner-seed-thorn-river-entry-v1", ["sourceArea"] = SourceArea,
-                ["sourceSha256"] = request.PersistenceLoad.Sha256,
-                ["locationGuid"] = location.AssetGuidThreadSafe, ["entryGuid"] = resolved.AssetGuidThreadSafe,
-                ["destinationArea"] = entry.Area.AssetGuidThreadSafe, ["destinationIsCapital"] = entry.Area.IsCapital,
-                ["seen"] = data.IsSeen, ["revealed"] = data.IsRevealed, ["closed"] = data.IsClosed, ["explored"] = data.IsExplored,
-                ["locationCountBefore"] = count, ["locationCountAfter"] = map.Locations.Count,
-                ["existingLocationOnly"] = true, ["actualEntranceExact"] = true,
-                ["navigationAssisted"] = true, ["ordinaryTravelProof"] = false, ["nativeMode"] = "None",
-                ["transferRequests"] = 0, ["saveRequests"] = 0 };
-            return entry;
-        }
-
-        private static void Require(bool value, string message)
-        { if (!value) throw new InvalidOperationException(message); }
+        internal static BlueprintAreaEnterPoint Resolve(Game game, RuntimeRequest request, out JObject observation) =>
+            Chunk7OwnerSeedFieldEntry.Resolve(game, request, Chunk7OwnedPairsSelection.ThornRiverFixtureCheckpoint, Chunk7OwnedPairsSelection.ThornRiverFixtureSourceSha256,
+                Chunk7OwnedPairsSelection.ThornRiverFixtureArea, Location, Entry, "owner-seed-thorn-river-entry-v1",
+                "Thorn River fixture preparation requires its exact accepted source and closed native route.",
+                "Thorn River requires its existing revealed/open, still unexplored saved location.",
+                "Thorn River refused a different actual entrance or a capital destination.", out observation);
     }
 
     // The Manticore Manual is a distinct mounted source. Its return route may

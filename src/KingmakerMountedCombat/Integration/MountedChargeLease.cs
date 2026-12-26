@@ -61,6 +61,7 @@ namespace KingmakerMountedCombat.Integration
         private bool chargingReleaseObserved;
         private bool speedOverrideOwned;
         private bool riderChargingOwned;
+        private bool mountGaitOwned;
         private bool forcedPathOwned;
         private readonly MountedChargeFactOwnership<Buff> buffOwnership = new MountedChargeFactOwnership<Buff>();
         private BuffCollection appliedBuffCollection;
@@ -77,6 +78,8 @@ namespace KingmakerMountedCombat.Integration
         private UnitMovementAgent appliedMountAgent;
         private UnitEntityView appliedMountView;
         private UnitState appliedRiderState;
+        private UnitState appliedMountState;
+        private bool mountGaitBefore;
         private MountedChargeApplicationTransaction application;
         private MountedChargeCleanupLedger cleanup;
 
@@ -145,7 +148,7 @@ namespace KingmakerMountedCombat.Integration
         internal string CleanupDescription => cleanup == null ? "<none>" : cleanup.Describe();
 
         // True while any mutation is still owned. The command and the controller treat this as debt.
-        internal bool HasCleanupDebt => chargingOwned || speedOverrideOwned || riderChargingOwned ||
+        internal bool HasCleanupDebt => chargingOwned || speedOverrideOwned || riderChargingOwned || mountGaitOwned ||
             forcedPathOwned || BuffOutstanding || cleanup != null && !FinalCleanupPostconditions();
 
         internal string ApplyFailureReason { get; private set; }
@@ -232,13 +235,14 @@ namespace KingmakerMountedCombat.Integration
             }
 
             var agent = mount.View == null ? null : mount.View.AgentASP;
-            if (agent == null || rider.View == null || rider.Descriptor == null)
+            if (agent == null || rider.View == null || rider.Descriptor == null || mount.Descriptor == null)
             {
                 throw new InvalidOperationException("The mounted charge lease requires the exact live pair views.");
             }
             appliedMountAgent = agent;
             appliedMountView = mount.View;
             appliedRiderState = rider.Descriptor.State;
+            appliedMountState = mount.Descriptor.State;
 
             var riderAgent = rider.View.AgentASP;
             var riderChargingAgentBefore = riderAgent != null && riderAgent.IsCharging;
@@ -249,9 +253,10 @@ namespace KingmakerMountedCombat.Integration
             chargingCounterBefore = (int)ChargingCounterField.GetValue(agent);
             speedOverrideBefore = agent.MaxSpeedOverride;
             riderChargingBefore = rider.Descriptor.State.IsCharging;
+            mountGaitBefore = appliedMountState.IsCharging;
             SpeedOverrideApplied = Math.Max(speedOverrideBefore ?? 0f, CavalierBlaze.ChargeSpeedMps(mount) * 2f);
 
-            // The five mutations, in order, each with the exact undo of its own field. The rider's charge
+            // The six mutations, in order, each with the exact undo of its own field. The rider's charge
             // buff is first because it is the one mandatory step whose failure costs nothing to undo, and
             // the forced path is last because nothing may be in motion until everything else is in place.
             // The exact installed buff is owned through every cleanup boundary, including successful
@@ -262,6 +267,7 @@ namespace KingmakerMountedCombat.Integration
                 new MountedChargeApplicationStep("mount-charging", ApplyMountCharging, () => RequireUndo("mount-charging", TryUndoMountCharging)),
                 new MountedChargeApplicationStep("mount-speed-override", ApplyMountSpeedOverride, () => RequireUndo("mount-speed-override", TryUndoMountSpeedOverride)),
                 new MountedChargeApplicationStep("rider-charging-state", ApplyRiderChargingState, () => RequireUndo("rider-charging-state", TryUndoRiderChargingState)),
+                new MountedChargeApplicationStep("mount-gait", ApplyMountGait, () => RequireUndo("mount-gait", TryUndoMountGait)),
                 new MountedChargeApplicationStep("forced-path", ApplyForcedPath, () => RequireUndo("forced-path", TryUndoForcedPath))
             });
 
@@ -336,7 +342,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool NeedsReforce(bool carrierAlive) => Applied && !Restored && MountAgent != null &&
             MountedChargeLane.MustAuthorizeReforce(carrierAlive, ForceMode, MountAgent.Path != null);
 
-        // The five steps. Each Apply takes exactly one mutation and records ownership of it; each Undo
+        // The six steps. Each Apply takes exactly one mutation and records ownership of it; each Undo
         // returns exactly that field to the value captured before the attempt.
         private void ApplyChargeBuff()
         {
@@ -411,7 +417,9 @@ namespace KingmakerMountedCombat.Integration
                 lease.buffOwnership.CaptureCreated(buff);
                 lease.Strike?.Capture(buff);
                 lease.buffCondition = new MountedChargeConditionObserver(buff, lease.appliedRiderState);
+                MountedChargeMountService.Observe(buff, lease.mount);
             }
+            else MountedChargeMountService.Observe(buff, null);
         }
 
         // Exact RemoveFact deactivates before unlinking; blueprint-wide removal unlinks first.
@@ -582,6 +590,24 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
+        // The native state of a charging unit, on the body that runs. Native reads it for the gait (UnitAnimationController) and for the
+        // pace of drawing a weapon, and for nothing else; it is not the agent's charging counter above.
+        private void ApplyMountGait()
+        {
+            mountGaitOwned = true;
+            appliedMountState.IsCharging = true;
+        }
+
+        private bool TryUndoMountGait()
+        {
+            MountedChargeAdmissionFault.FireCleanup("mount-gait");
+            if (appliedMountState == null) return false;
+            appliedMountState.IsCharging = mountGaitBefore;
+            if (appliedMountState.IsCharging != mountGaitBefore) return false;
+            mountGaitOwned = false;
+            return true;
+        }
+
         private void ApplyForcedPath()
         {
             forcedPathOwned = true;
@@ -630,6 +656,7 @@ namespace KingmakerMountedCombat.Integration
             return cleanup ?? (cleanup = new MountedChargeCleanupLedger(new[]
             {
                 new MountedChargeCleanupStep("forced-path", () => forcedPathOwned, TryUndoForcedPath),
+                new MountedChargeCleanupStep("mount-gait", () => mountGaitOwned, TryUndoMountGait),
                 new MountedChargeCleanupStep("rider-charging-state", () => riderChargingOwned, TryUndoRiderChargingState),
                 new MountedChargeCleanupStep("mount-speed-override", () => speedOverrideOwned, TryUndoMountSpeedOverride),
                 new MountedChargeCleanupStep("mount-charging", () => chargingOwned, TryUndoMountCharging),
@@ -654,7 +681,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private bool FinalCleanupPostconditions() => ChargingPostcondition() && SpeedOverridePostcondition() &&
-            RiderChargingPostcondition() && !forcedPathOwned && !BuffOutstanding;
+            RiderChargingPostcondition() && MountGaitPostcondition() && !forcedPathOwned && !BuffOutstanding;
 
         private bool ChargingPostcondition()
         {
@@ -674,6 +701,9 @@ namespace KingmakerMountedCombat.Integration
             return !riderChargingOwned &&
                 (appliedRiderState == null || appliedRiderState.IsCharging == riderChargingBefore);
         }
+
+        private bool MountGaitPostcondition() => !mountGaitOwned &&
+            (appliedMountState == null || appliedMountState.IsCharging == mountGaitBefore);
 
         private UnitMovementAgent RequireMountAgent()
         {
@@ -756,6 +786,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 ["applied"] = Applied,
                 ["applyRolledBack"] = ApplyRolledBack,
+                ["mountGaitApplied"] = Applied,
+                ["mountGaitRestoredExactly"] = MountGaitPostcondition(),
                 ["applyFailedStep"] = ApplyFailedStep,
                 ["applyFailureReason"] = ApplyFailureReason,
                 ["applyDescription"] = application == null ? null : application.Describe(),

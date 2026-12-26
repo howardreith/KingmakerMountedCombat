@@ -11,17 +11,17 @@ function Liege([string]$Step, [string]$By, [string]$To, [int]$Adds) { $a = Armor
 function Apart([string]$Step, [string]$By) { $at = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = $By })[0].standing; return [Math]::Sqrt([Math]::Pow($at.rider[0] - $at.owner[0], 2) + [Math]::Pow($at.rider[1] - $at.owner[1], 2)) }
 function Given([string]$Step) { return Assert-KmcPlanReached $Run $Step $king 30 6 @('rider') }
 function Uses([string]$Step, [switch]$Before) { return Get-KmcPlanPool (Get-KmcPlanState $Run $Step 'rider' -Before:$Before) 'CavalierLionKingResource' }
-Case 'C05B-3 an adjacent ally has 3 more armor class and a distant one has not' {
-    $near = Liege 'strike-near' 't-one' 'owner' 3; $far = Liege 'strike-far' 't-one' 'owner' 0; Assert-KmcPlanEqual ($near.ac - $far.ac) 3 'near over far'
+Case 'C05B-3 an adjacent ally has 2 more armor class and a distant one has not' {
+    $near = Liege 'strike-near' 't-one' 'owner' 2; $far = Liege 'strike-far' 't-one' 'owner' 0; Assert-KmcPlanEqual ($near.ac - $far.ac) 2 'near over far'
     Assert-KmcPlanTrue ((Apart 'strike-near' 't-one') -lt 2.5 -and (Apart 'strike-far' 't-one') -gt 5) 'The ally did not stand as arranged.'
 }
 Case 'C05B-3 a stronger real shield keeps its own value' {
     if (@((Get-KmcPlanStrike $Run 'strike-far' -By 't-one' -To 'owner' -Charge $false).roll.acModifiers | Where-Object { $_.d -ceq 'Shield' }).Count) { throw 'The ally still carried his own shield.' }
-    $bare = Armor 'strike-far' 't-one' 'owner'; $far = Liege 'strike-shield-far' 't-one' 'owner' 0; $near = Liege 'strike-shield-near' 't-one' 'owner' 0; Assert-KmcPlanTrue ($far.ac - $bare.ac -gt 3) 'The real shield is not the stronger one.'; Assert-KmcPlanEqual $near.ac $far.ac 'the shield beside the Lion'
+    $bare = Armor 'strike-far' 't-one' 'owner'; $far = Liege 'strike-shield-far' 't-one' 'owner' 0; $near = Liege 'strike-shield-near' 't-one' 'owner' 0; Assert-KmcPlanTrue ($far.ac - $bare.ac -gt 2) 'The real shield is not the stronger one.'; Assert-KmcPlanEqual $near.ac $far.ac 'the shield beside the Lion'
     Assert-KmcPlanTrue ((Apart 'strike-shield-near' 't-one') -lt 2.5) 'The ally did not stand beside the Lion.'
 }
 Case 'C05B-3 the Lion''s mount has it, and the Lion has not, on foot or riding' {
-    [void](Liege 'strike-lion' 't-one' 'rider' 0); [void](Liege 'strike-mount' 't-two' 'riderMount' 3); [void](Liege 'strike-rider' 't-two' 'rider' 0)
+    [void](Liege 'strike-lion' 't-one' 'rider' 0); [void](Liege 'strike-mount' 't-two' 'riderMount' 2); [void](Liege 'strike-rider' 't-two' 'rider' 0)
     if ($null -eq (Get-KmcPlanRow $Run 'mount-one').result.pair) { throw 'The Lion was not riding.' }
 }
 Case 'C05B-2 For the King adds Charisma to attack and damage for one round' {

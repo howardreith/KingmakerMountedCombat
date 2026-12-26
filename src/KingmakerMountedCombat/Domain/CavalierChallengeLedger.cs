@@ -65,12 +65,14 @@ namespace KingmakerMountedCombat.Domain
 
         // Rehydration from the persistent native mark (the live caster-keyed buff is the source of truth across save and load): no
         // spend is implied and no use is refreshed. Refuses an identity conflict instead of overwriting another mark.
-        internal bool Restore(string caster, string target)
+        internal bool Restore(string caster, string target, object source)
         {
-            if (string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target) || string.Equals(caster, target, StringComparison.Ordinal)) return false;
+            if (source == null || string.IsNullOrEmpty(caster) || string.IsNullOrEmpty(target) || string.Equals(caster, target, StringComparison.Ordinal)) return false;
             Mark existing;
-            if (marks.TryGetValue(caster, out existing)) return string.Equals(existing.Target, target, StringComparison.Ordinal);
-            marks[caster] = new Mark(target, null);
+            if (marks.TryGetValue(caster, out existing))
+                return ReferenceEquals(existing.Source, source) && string.Equals(existing.Target, target, StringComparison.Ordinal);
+            if (marks.Values.Any(mark => ReferenceEquals(mark.Source, source))) return false;
+            marks[caster] = new Mark(target, source);
             return true;
         }
 

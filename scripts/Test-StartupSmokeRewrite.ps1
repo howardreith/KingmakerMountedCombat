@@ -43,7 +43,7 @@ try {
     $state.startupSmokeScenario = 'other'
     Require ($null -eq (Get-KmcStartupSmokeRewriteReceipt $state $mods $staging $true)) 'Unrelated scenario allowed.'
     # The Cavalier's lab-only publication run is a no-save main-menu startup too: the same known rewrite is preserved.
-    foreach ($cavalierScenario in @('cavalier-private-publication')) {
+    foreach ($cavalierScenario in @('cavalier-private-publication','cavalier-outfit-photo')) {
         $state.startupSmokeScenario = $cavalierScenario
         Require ($null -ne (Get-KmcStartupSmokeRewriteReceipt $state $mods $staging $true)) "The no-save Cavalier run $cavalierScenario lost the startup receipt."
     }

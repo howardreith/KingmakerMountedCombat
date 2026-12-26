@@ -110,6 +110,7 @@ function Invoke-KmcUmmLoaderApiChecks($Assembly,[scriptblock]$Assert) {
     foreach($expected in @(
         @('Info','UnityModManagerNet.UnityModManager+ModInfo',$false),
         @('Logger','UnityModManagerNet.UnityModManager+ModEntry+ModLogger',$false),
+        @('Enabled','System.Boolean',$true),
         @('OnGUI',('System.Action`1['+$entryName+']'),$true),
         @('OnSessionStop',('System.Action`1['+$entryName+']'),$true),
         @('OnUpdate',('System.Action`2['+$entryName+',System.Single]'),$true),

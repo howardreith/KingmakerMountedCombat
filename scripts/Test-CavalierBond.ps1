@@ -32,7 +32,7 @@ $kmc = [Reflection.Assembly]::LoadFile($dll)
 
 # The live removal scan reaches every character, benched companions included, through one enumeration.
 $scan = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedRemovalPreparation.cs')
-$scanSources = @([regex]::Matches($scan, 'units\.AddRange\(game\.Player\.AllCharacters') | ForEach-Object { $_.Value })
+$scanSources = @([regex]::Matches($scan, 'foreach \(var unit in LoadedUnits\(game\)\)[\s\S]*game\.State\.Units\.Concat\(game\.Player\.AllCharacters\)') | ForEach-Object { $_.Value })
 # The live synchronization lookup reaches the Cavalier companions (deferred AddPet progression).
 $sync = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\HorseCompanionBlueprintService.cs')
 if ($sync -notmatch 'GetFact\(divineMountRidingDog\)\)\s*\?\?\s*CavalierCompanionFact\(owner\)') { $scanSources += 'MISSING: the live synchronization lookup does not reach CavalierCompanionFact' }

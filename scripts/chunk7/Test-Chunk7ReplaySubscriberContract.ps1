@@ -156,9 +156,9 @@ Write-Host ('INFO product '+$dll+' MVID '+(One 'product.mvid')+' declares '+$rev
 function Resolve-KmcVersion([string]$Version,[string]$Revision){ Resolve-KmcChunk7ReplaySubscriberContract ([pscustomobject]@{productVersion=$Version}) ([pscustomobject]@{contract='chunk7-repeated-worlds-v3';subscriberContract=$Revision}) }
 $first=[int]$contract.firstRelease
 Check ('the real resolver admits the release 0.2.'+$first+' and the private alpha 0.2.'+($first+1)+'-alpha.1 under '+$revision) {
- foreach($ok in ('0.2.'+$first),('0.2.'+($first+1)+'-alpha.1'),'0.2.16-alpha.1'){ $r=Resolve-KmcVersion $ok $revision; if($r.contract.revision-cne$revision-or$r.serials-ne$true){throw ('Not admitted: '+$ok)} }
+ foreach($ok in ('0.2.'+$first),('0.2.'+($first+1)+'-alpha.1'),'0.2.16-alpha.1','0.3.0','0.3.1-alpha.1'){ $r=Resolve-KmcVersion $ok $revision; if($r.contract.revision-cne$revision-or$r.serials-ne$true){throw ('Not admitted: '+$ok)} }
 }
-foreach($bad in @(('0.2.'+($first-1)),('0.2.'+($first-1)+'-alpha.1'),'0.2.16-beta.1','0.2.16-alpha','1.2.16-alpha.1','0.2.16-alpha.1.2','0.2.x')){
+foreach($bad in @(('0.2.'+($first-1)),('0.2.'+($first-1)+'-alpha.1'),'0.2.16-beta.1','0.2.16-alpha','1.2.16-alpha.1','0.2.16-alpha.1.2','0.2.x','0.3.x','0.3','0.30.0','0.4.0')){
  Refuses ('the real resolver under '+$revision+' for '+$bad) 'cannot carry' {Resolve-KmcVersion $bad $revision}
 }
 Check 'the compiled producer declares a revision the reader holds and the real resolver admits the candidate version' {

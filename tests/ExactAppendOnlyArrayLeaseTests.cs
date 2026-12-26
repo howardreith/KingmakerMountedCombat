@@ -8,6 +8,7 @@ namespace KingmakerMountedCombat.Tests
         public static void Register(TestRunner runner)
         {
             runner.Run("append lease preserves exact source order", PreservesExactSourceOrder);
+            runner.Run("append lease puts the item in its place and restores exactly", PutsTheItemInItsPlace);
             runner.Run("append lease restores only exact owned value", RestoresOnlyExactOwnedValue);
             runner.Run("append lease restore is idempotent", RestoreIsIdempotent);
             runner.Run("append lease rejects duplicate exact item", RejectsDuplicateExactItem);
@@ -27,6 +28,27 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(ReferenceEquals(first, appended[0]), "First source reference changed.");
             TestRunner.True(ReferenceEquals(second, appended[1]), "Second source reference changed.");
             TestRunner.True(ReferenceEquals(item, appended[2]), "Item was not appended exactly once at the end.");
+        }
+
+        private static void PutsTheItemInItsPlace()
+        {
+            var first = new object();
+            var second = new object();
+            var item = new object();
+            for (var at = 0; at <= 2; at++)
+            {
+                var lease = new ExactAppendOnlyArrayLease<object>(new[] { first, second }, new[] { item }, at);
+                var placed = lease.CreateAppendedValue();
+                TestRunner.True(placed.Length == 3 && ReferenceEquals(item, placed[at]) && ReferenceEquals(first, placed[at == 0 ? 1 : 0]) && ReferenceEquals(second, placed[at == 2 ? 1 : 2]), "The item is not at " + at + ", or another moved.");
+                TestRunner.True(lease.TryRestore(placed, out var restored, out var error) && restored.Length == 2 && ReferenceEquals(first, restored[0]) && ReferenceEquals(second, restored[1]), error);
+            }
+            foreach (var at in new[] { -1, 2 })
+            {
+                var threw = false;
+                try { new ExactAppendOnlyArrayLease<object>(new[] { first }, new[] { item }, at); }
+                catch (ArgumentOutOfRangeException) { threw = true; }
+                TestRunner.True(threw, "A place outside the list was accepted.");
+            }
         }
 
         private static void RestoresOnlyExactOwnedValue()

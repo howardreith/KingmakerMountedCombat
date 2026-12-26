@@ -53,7 +53,7 @@ public static class CavalierStrikeHooks
         Set(cmd,"Executor",rider);
         bool live=true;
         feature=Blank<Kingmaker.UnitLogic.Feature>();
-        var scope=Activator.CreateInstance(effects,F,null,new object[]{cmd,rider,mount,target,7L,feature,(Func<bool>)(()=>live)},null);
+        var scope=Activator.CreateInstance(effects,F,null,new object[]{cmd,rider,mount,target,7L,feature,(Func<bool>)(()=>live),(Func<Action,bool>)(push=>false)},null);
         var root=Blank<Buff>();
         Set(root,"Owner",rider.Descriptor);
         Set(root,"Active",true);

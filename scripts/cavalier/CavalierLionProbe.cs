@@ -29,6 +29,7 @@ using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Abilities.Components;
 using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.UnitLogic.Abilities.Components.CasterCheckers;
+using Kingmaker.UnitLogic.ActivatableAbilities;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Commands;
@@ -168,6 +169,7 @@ public static class CavalierLionProbe
         {
             var copy = (GameLogicComponent)typeof(object).GetMethod("MemberwiseClone", F).Invoke(source, null);
             objectNames[copy] = objectNames[source]; copy.Fact = __instance; Set(copy, "IsListeningEvents", false);
+            if (copy is AddFacts) Set(copy, "m_AppliedFacts", new List<Fact>());
             held.Add(copy);
         }
         typeof(Fact).GetMethod("OnInitialized", F).Invoke(__instance, null);
@@ -199,6 +201,7 @@ public static class CavalierLionProbe
         d.Progression.Features.RawFacts.Clear();
         Set(d, "State", typeof(UnitState).GetConstructor(F, null, new[] { typeof(UnitDescriptor) }, null).Invoke(new object[] { d }));
         d.State.LifeState = UnitLifeState.Conscious;
+        Set(d, "ActivatableAbilities", new ActivatableAbilityCollection(d)); Set(d, "UISettings", FormatterServices.GetUninitializedObject(Field(typeof(UnitDescriptor), "UISettings").FieldType));
         var stats = new CharacterStats(d);
         Set(d, "Stats", stats);
         foreach (ModifiableValueAttributeStat stat in stats.Attributes) stat.BaseValue = 10;
@@ -319,7 +322,7 @@ public static class CavalierLionProbe
             if (renamed < 7) throw new InvalidOperationException("named modifier calls " + renamed);
             stub(typeof(Fact).GetMethod("get_Name", F), "FactName");
             harmony.Patch(typeof(Fact).GetConstructor(F, null, new[] { typeof(BlueprintFact), typeof(Fact) }, null), null, null, new HarmonyLib.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("CloneCall", F)));
-            stub(typeof(Buff).GetMethod("Dispose", F), "Skip"); stub(typeof(Feature).GetMethod("Dispose", F), "Skip"); stub(typeof(Buff).GetMethod("SpawnParticleEffect", F), "Skip"); stub(typeof(TargetWrapper).GetMethod("ToString", F), "FactName");
+            stub(typeof(Buff).GetMethod("Dispose", F), "Skip"); stub(typeof(Feature).GetMethod("Dispose", F), "Skip"); stub(typeof(ActivatableAbility).GetMethod("Dispose", F), "Skip"); stub(typeof(Buff).GetMethod("SpawnParticleEffect", F), "Skip"); stub(typeof(TargetWrapper).GetMethod("ToString", F), "FactName");
             stub(typeof(RulebookEvent.Dice).GetMethod("D", new[] { typeof(DiceFormula) }), "Roll");
             stub(typeof(RuleCheckTargetFlatFooted).GetMethod("OnTrigger", F), "Flat");
             stub(typeof(UnitEntityData).GetMethod("IsAlly", F), "Ally"); stub(typeof(UnitEntityData).GetMethod("HasLOS", new[] { typeof(UnitEntityData) }), "Sight");
@@ -336,7 +339,7 @@ public static class CavalierLionProbe
             foreach (MethodInfo method in rolls) native.Patch(method, null, null, origin);
             foreach (MethodInfo method in rolls.Concat(new[] { typeof(ContextActionConditionalSaved).GetMethod("RunAction", F), typeof(Conditional).GetMethod("RunAction", F), typeof(Buff).GetMethod("RunActionInContext", F) })) native.Patch(method, null, null, lists);
 
-            string[] names = { "Lion's Challenge", "Lion's Call", "For the King", "Shield of the Liege" };
+            string[] names = { "Challenge: Order of the Lion", "Lion's Call", "For the King", "Shield of the Liege" };
             Func<object, int> iconless = made => ((List<string>)Get(made, "Warnings")).Count(w => names.Any(name => w.Contains("no icon to borrow; " + name)));
             var bare = Chassis("NativeLibrary");
             foreach (string name in new[] { "ChallengeIconGuid", "CallIconGuid", "KingIconGuid", "LiegeIconGuid" })
@@ -363,6 +366,8 @@ public static class CavalierLionProbe
         }
         finally
         {
+            // The Lions of this world stop listening, or they answer the next probe's rules.
+            foreach (UnitEntityData unit in game.State.Units.All) foreach (Fact fact in unit.Descriptor.Progression.Features.RawFacts) foreach (GameLogicComponent part in fact.Components) part.StopListenEvents();
             game.State.Units.All.Clear();
             service.GetMethod("Stop", F).Invoke(null, new object[] { null });
             liege.GetField("MountOf", F).SetValue(null, pairs);
@@ -387,19 +392,23 @@ public static class CavalierLionProbe
         MethodInfo guid = K("Domain.CavalierBlueprintIds").GetMethod("Guid", F);
         BlueprintAbility call = AbilityOf(Granted(2)), king = AbilityOf(Granted(8));
         var spend = king.GetComponent<AbilityResourceLogic>();
+        var redirect = (BlueprintActivatableAbility)Granted(15).ComponentsArray.OfType<AddFacts>().Single().Facts.Single(); var shield = Granted(15).ComponentsArray.Single(c => c.GetType().Name == "CavalierLionLiege");
         var expected = new Dictionary<string, BlueprintScriptableObject> { { "Order.Lion.Challenge", Granted(1) }, { "Order.Lion.Ability2", Granted(2) }, { "Order.Lion.Call.Ability", call }, { "Order.Lion.Call.Buff", BuffOf(call) },
-            { "Order.Lion.Ability8", Granted(8) }, { "Order.Lion.King.Ability", king }, { "Order.Lion.King.Buff", BuffOf(king) }, { "Order.Lion.King.Resource", spend.RequiredResource }, { "Order.Lion.Ability15", Granted(15) } };
+            { "Order.Lion.Ability8", Granted(8) }, { "Order.Lion.King.Ability", king }, { "Order.Lion.King.Buff", BuffOf(king) }, { "Order.Lion.King.Resource", spend.RequiredResource }, { "Order.Lion.Ability15", Granted(15) },
+            { "Order.Lion.Liege.Toggle", redirect }, { "Order.Lion.Liege.ToggleBuff", redirect.Buff } };
         var registered = ((IEnumerable)Get(graph, "Registered")).Cast<object>().ToList();
-        Check(expected.All(p => p.Value.AssetGuid == (string)guid.Invoke(null, new object[] { p.Key }) && registered.Count(r => ReferenceEquals(r, p.Value)) == 1) && expected.Values.Select(v => v.AssetGuid).Distinct().Count() == 9,
-            "05B each of the nine Lion blueprints is registered once under its own identity");
+        Check(expected.All(p => p.Value.AssetGuid == (string)guid.Invoke(null, new object[] { p.Key }) && registered.Count(r => ReferenceEquals(r, p.Value)) == 1) && expected.Values.Select(v => v.AssetGuid).Distinct().Count() == 11,
+            "05B each of the eleven Lion blueprints is registered once under its own identity");
         Check(call.ActionType == UnitCommand.CommandType.Standard && !call.GetComponents<AbilityResourceLogic>().Any() && call.AoERadius.Value == 60 && call.CanTargetSelf && !call.CanTargetEnemies, "C05B-1 Lion's Call: a standard action, 60 feet, no pool");
         Check(king.ActionType == UnitCommand.CommandType.Swift && king.AoERadius.Value == 30 && king.GetComponent<AbilityCasterInCombat>() != null && spend.IsSpendResource, "C05B-2 For the King: a swift action, 30 feet, one native resource use, only in combat");
+        Check(!redirect.IsOnByDefault && redirect.DeactivateImmediately && redirect.ActivationType == AbilityActivationType.Immediately && redirect.Group == ActivatableAbilityGroup.None && redirect.Buff.IsHiddenInUI && redirect.Buff.ComponentsArray.Length == 0 && redirect.Buff.FxOnStart != null && redirect.Buff.ResourceAssetIds.Length == 0 && ReferenceEquals(Get(shield, "Toggle"), redirect),
+            "C05B-3 Redirect Attack: a free toggle, off at first, whose hidden buff does nothing");
         var facts = expected.Values.OfType<BlueprintUnitFact>().ToArray();
         Check(facts.All(f => !ReferenceEquals(Field(f.GetType(), "m_Icon").GetValue(f), null)) && !BuffOf(call).IsHiddenInUI && !BuffOf(king).IsHiddenInUI, "05B every feature, ability and buff shows a native icon");
         var text = (IReadOnlyDictionary<string, string>)K("Integration.CavalierLionBlueprints").GetField("EnglishText", F).GetValue(null);
         FieldInfo key = typeof(Kingmaker.Localization.LocalizedString).GetField("m_Key", F);
         var keys = facts.SelectMany(f => new[] { Field(f.GetType(), "m_DisplayName").GetValue(f), Field(f.GetType(), "m_Description").GetValue(f) })
-            .Concat(new object[] { call.LocalizedDuration, call.LocalizedSavingThrow, king.LocalizedDuration, king.LocalizedSavingThrow }).Select(s => (string)key.GetValue(s)).Distinct().ToArray();
+            .Concat(new object[] { call.LocalizedDuration, call.LocalizedSavingThrow, king.LocalizedDuration, king.LocalizedSavingThrow, Get(shield, "Taken") }).Select(s => (string)key.GetValue(s)).Distinct().ToArray();
         Check(keys.All(text.ContainsKey) && text.Keys.All(keys.Contains), "05B every used text exists and every text is used");
         MethodInfo shape = K("Integration.CavalierLionBlueprints").GetMethod("Shape", F);
         Func<bool> whole = () => (bool)shape.Invoke(null, new[] { graph, Content });
@@ -407,7 +416,8 @@ public static class CavalierLionProbe
         king.ActionType = UnitCommand.CommandType.Standard; bool action = whole(); king.ActionType = UnitCommand.CommandType.Swift;
         var attack = BuffOf(call).GetComponent<AddStatBonus>(); attack.Descriptor = ModifierDescriptor.Morale; bool typed = whole(); attack.Descriptor = ModifierDescriptor.Competence;
         spend.IsSpendResource = false; bool free = whole(); spend.IsSpendResource = true;
-        Check(!action && !typed && !free && whole(), "05B the contract refuses a wrong action, a wrong bonus type and a free For the King");
+        redirect.IsOnByDefault = true; bool eager = whole(); redirect.IsOnByDefault = false;
+        Check(!action && !typed && !free && !eager && whole(), "05B the contract refuses a wrong action, a wrong bonus type, a free For the King and a redirect that starts on");
         Check(spend.RequiredResource.GetMaxAmount(Person("max-8", 8, 0, 0f, false).Descriptor) == 1 && spend.RequiredResource.GetMaxAmount(Person("max-20", 20, 5, 0f, false).Descriptor) == 1, "C05B-2 one use at every level (the native maximum)");
     }
 
@@ -878,8 +888,8 @@ public static class CavalierLionProbe
                     string at = near + " Lions, shield " + equipped + ", Mounted Shield " + mounted + ", " + type + (brilliant ? " brilliant" : "") + (lost ? " shield loss" : "") + ": ";
                     if (near == 0) control = attack.TargetAC;
                     // With neither loss the best shield counts once; with one, the Lions change nothing; with both, a shield the Lions do not improve.
-                    if (!lost && !brilliant) { if (attack.TargetAC != 10 + (type == AttackType.Touch ? 0 : Math.Max(near > 0 ? 3 : 0, best))) { wrongAc++; example = at + attack.TargetAC; } }
-                    else if (!(lost && brilliant && best < 3) && attack.TargetAC != control) { wrongLoss++; example = at + attack.TargetAC + " not " + control; }
+                    if (!lost && !brilliant) { if (attack.TargetAC != 10 + (type == AttackType.Touch ? 0 : Math.Max(near > 0 ? 2 : 0, best))) { wrongAc++; example = at + attack.TargetAC; } }
+                    else if (!(lost && brilliant && best < 2) && attack.TargetAC != control) { wrongLoss++; example = at + attack.TargetAC + " not " + control; }
                     if (!lost && brilliant && type == AttackType.Melee && attack.TargetAC != 10) { wrongLoss++; example = at + attack.TargetAC + " not 10"; }
                     if ((!lost || type == AttackType.Touch) && listed != attack.TargetAC || attack.BonusSources.Count(b => b.Source != null) > 1) { wrongLog++; example = "log " + listed + " [" + named + "] for " + attack.TargetAC + ": " + at; }
                 }
@@ -888,10 +898,10 @@ public static class CavalierLionProbe
             loss.On = energy.On = false;
             // The mount's shield appears only when the event itself settles it.
             for (int i = 0; i < 2; i++) Move(lions[i], 9000f + 4f * i);
-            ModifiableValue.Modifier late = null; settles = () => { if (late == null) late = (ModifiableValue.Modifier)service.GetMethod("AddMountShieldBonus", F).Invoke(null, new object[] { ally.Stats.AC, 2, rider }); };
+            ModifiableValue.Modifier late = null; settles = () => { if (late == null) late = (ModifiableValue.Modifier)service.GetMethod("AddMountShieldBonus", F).Invoke(null, new object[] { ally.Stats.AC, 1, rider }); };
             settling.Patch(service.GetMethod("SettleMount", F), new HarmonyLib.HarmonyMethod(typeof(CavalierLionProbe).GetMethod("Settle", F))); present.SetValue(null, shields);
             int settled; try { settled = AC(foe, ally); } finally { present.SetValue(null, null); settling.UnpatchAll("kmc.test.cavalier.lion.settle"); settles = null; }
-            Check(settled == 13 && late != null, "C05B-3 a Mounted Shield that appears in the same event phase is counted by the Lions, " + (lionsFirst ? "who are" : "though it is") + " asked first: 13, not 15");
+            Check(settled == 12 && late != null, "C05B-3 a Mounted Shield that appears in the same event phase is counted by the Lions, " + (lionsFirst ? "who are" : "though it is") + " asked first: 12, not 13");
             if (late != null) late.Remove();
             EventBus.Unsubscribe(shields); EventBus.Unsubscribe(loss); EventBus.Unsubscribe(energy);
             Check(ally.Stats.AC.ModifiedValue == 10, "C05B-3 no shield modifier is left on the ally");
@@ -919,40 +929,40 @@ public static class CavalierLionProbe
         int none = AC(foe, ally);
         Feature fact = Learn(lion, Granted(15));
         flat = true; int surprised = AC(foe, ally); flat = false;
-        Check(none == 10 && AC(foe, ally) == 13 && surprised == 13 && AC(foe, ally, AttackType.Touch) == 10 && AC(foe, lion) == 10 && AC(ally, foe) == 10 && ally.Stats.AC.ModifiedValue == 10,
-            "C05B-3 +3 shield for an adjacent ally (flat-footed too, not against touch); not before the feature, for the cavalier or a foe, and nothing left on the ally");
+        Check(none == 10 && AC(foe, ally) == 12 && surprised == 12 && AC(foe, ally, AttackType.Touch) == 10 && AC(foe, lion) == 10 && AC(ally, foe) == 10 && ally.Stats.AC.ModifiedValue == 10,
+            "C05B-3 +2 shield for an adjacent ally (flat-footed too, not against touch); not before the feature, for the cavalier or a foe, and nothing left on the ally");
         Move(ally, 7002.51f); bool away = AC(foe, ally) == 10; Move(ally, 7002.49f);
-        Check(away && AC(foe, ally) == 13, "C05B-3 it ends one step out of adjacency and returns with it, at each attack");
+        Check(away && AC(foe, ally) == 12, "C05B-3 it ends one step out of adjacency and returns with it, at each attack");
         walled.Add(ally); Check(AC(foe, ally) == 10, "C05B-3 not through a wall"); walled.Clear();
-        ModifiableValue.Modifier shield = ally.Stats.AC.AddModifier(2, (Fact)null, null, ModifierDescriptor.Shield); int weak = AC(foe, ally); shield.Remove();
+        ModifiableValue.Modifier shield = ally.Stats.AC.AddModifier(1, (Fact)null, null, ModifierDescriptor.Shield); int weak = AC(foe, ally); shield.Remove();
         shield = ally.Stats.AC.AddModifier(5, (Fact)null, null, ModifierDescriptor.Shield); int strong = AC(foe, ally), plain = ally.Stats.AC.ModifiedValue; shield.Remove();
-        Check(weak == 13 && strong == 15 && plain == 15, "C05B-3 over a +2 shield the better +3 applies once; a stronger +5 shield keeps its own value (native shield stacking)");
+        Check(weak == 12 && strong == 15 && plain == 15, "C05B-3 over a +1 shield the better +2 applies once; a stronger +5 shield keeps its own value (native shield stacking)");
         UnitEntityData second = Person("liege-second", 15, 0, 7003f, false); Feature other = Learn(second, Granted(15));
-        Check(AC(foe, ally) == 13 && AC(foe, lion) == 10 && AC(foe, second) == 10, "C05B-3 two Lions give one +3");
+        Check(AC(foe, ally) == 12 && AC(foe, lion) == 10 && AC(foe, second) == 10, "C05B-3 two Lions give one +2");
         Move(second, 7002f);
-        Check(AC(foe, lion) == 13 && AC(foe, second) == 13, "C05B-3 and two adjacent Lions shield each other");
+        Check(AC(foe, lion) == 12 && AC(foe, second) == 12, "C05B-3 and two adjacent Lions shield each other");
         second.Descriptor.Progression.Features.RemoveFact(other);
-        Check(AC(foe, lion) == 10 && AC(foe, second) == 13, "C05B-3 retraining out of the order ends that Lion's shield at once");
+        Check(AC(foe, lion) == 10 && AC(foe, second) == 12, "C05B-3 retraining out of the order ends that Lion's shield at once");
         Move(second, 7500f);
 
         // The pair: a rider stands where its mount stands, with the mount's footprint.
         UnitEntityData horse = Person("liege-horse", 0, 0, 7000f, false); bodies[horse.View] = 1.2f; Move(ally, 7003.1f);
-        bool onFoot = AC(foe, ally) == 10; riding[lion] = horse; bool mounted = AC(foe, ally) == 13, own = AC(foe, horse) == 13 && AC(foe, lion) == 10; Move(ally, 7003.3f); bool beyond = AC(foe, ally) == 10;
+        bool onFoot = AC(foe, ally) == 10; riding[lion] = horse; bool mounted = AC(foe, ally) == 12, own = AC(foe, horse) == 12 && AC(foe, lion) == 10; Move(ally, 7003.3f); bool beyond = AC(foe, ally) == 10;
         Check(onFoot && mounted && own && beyond, "C05B-3 riding, adjacency is measured from the mount's footprint; the mount is an adjacent ally, the cavalier is not");
         riding.Clear(); UnitEntityData carrier = Person("liege-carrier", 0, 0, 7003.1f, false); bodies[carrier.View] = 1.2f; Move(ally, 7003.1f);
         bool foot = AC(foe, ally) == 10; riding[ally] = carrier;
-        Check(foot && AC(foe, ally) == 13 && AC(foe, carrier) == 13, "C05B-3 and an allied rider is as near as its own mount");
+        Check(foot && AC(foe, ally) == 12 && AC(foe, carrier) == 12, "C05B-3 and an allied rider is as near as its own mount");
         riding.Clear(); Move(ally, 7002f);
 
         foreach (UnitLifeState fallen in new[] { UnitLifeState.Unconscious, UnitLifeState.Dead })
         {
             lion.Descriptor.State.LifeState = fallen; int without = AC(foe, ally); lion.Descriptor.State.LifeState = UnitLifeState.Conscious;
-            Check(without == 10 && AC(foe, ally) == 13, "C05B-3 nothing while the cavalier is " + fallen + "; back with him");
+            Check(without == 10 && AC(foe, ally) == 12, "C05B-3 nothing while the cavalier is " + fallen + "; back with him");
         }
         Set(lion, "m_IsInGame", false); int gone = AC(foe, ally); Set(lion, "m_IsInGame", true);
         enemies.Add(lion); int hostile = AC(foe, ally); enemies.Remove(lion);
-        Check(gone == 10 && hostile == 10 && AC(foe, ally) == 13, "C05B-3 nothing from a cavalier who left the game or is no longer an ally");
+        Check(gone == 10 && hostile == 10 && AC(foe, ally) == 12, "C05B-3 nothing from a cavalier who left the game or is no longer an ally");
         fact.TurnOff(false); int off = AC(foe, ally); fact.TurnOn(); fact.TurnOn();
-        Check(off == 10 && AC(foe, ally) == 13, "C05B-3 an area change (the native turn off and on) leaves nothing behind and one +3 after");
+        Check(off == 10 && AC(foe, ally) == 12, "C05B-3 an area change (the native turn off and on) leaves nothing behind and one +2 after");
     }
 }

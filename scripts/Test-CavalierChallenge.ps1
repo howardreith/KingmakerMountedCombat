@@ -95,12 +95,14 @@ Check (-not $deferred.CloseOwned('A', $oldBuff, $closeReason::Invalidated) -and 
 Check ($deferred.CloseOwned('A', $newBuff, $closeReason::TargetUnconscious) -and $deferred.Count -eq 0) 'the successor closes on its own callback'
 # Rehydration from the persistent native mark: no spend implied, no conflict overwritten.
 $restored = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
-Check ($restored.Restore('A', 'T') -and $restored.Restore('A', 'T') -and -not $restored.Restore('A', 'U') -and $restored.MarkOf('A') -ceq 'T' -and -not $restored.Restore('B', 'B')) 'ledger: Restore rebuilds a mark without any spend input and refuses a conflict or the caster itself'
+Check (-not $restored.Restore('A', 'T', $null) -and $restored.Count -eq 0) 'ledger rejects a missing source before it can block another Challenge'
+Check ($restored.Restore('A', 'T', $oldBuff) -and $restored.Restore('A', 'T', $oldBuff) -and -not $restored.Restore('A', 'U', $oldBuff) -and $restored.MarkOf('A') -ceq 'T' -and -not $restored.Restore('B', 'B', $newBuff)) 'ledger restores the identical mark only once without a cost'
+Check (-not $restored.Restore('A','T',$newBuff) -and -not $restored.Restore('B','T',$oldBuff) -and [object]::ReferenceEquals($restored.SourceOf('A'),$oldBuff)) 'ledger refuses source substitution and transfer to a different caster'
 # Kill attribution is read before the marks close.
 $deaths = New-Object System.Collections.Generic.List[string]
 $killingAttack = New-Object object
 $restored.add_MarkedTargetKilled([Action[string,string,bool,object]]{ param($t, $k, $a, $attack) $deaths.Add(("${t}:${k}:${a}:" + [Object]::ReferenceEquals($attack,$killingAttack))) })
-[void]$restored.Commit('B', 'T')
+Check ($restored.Restore('B','T',$newBuff) -and $restored.SourcesOn('T').Count -eq 2) 'two restored casters hold distinct native marks on one foe'
 Check ($restored.ReportDeath('T', 'A', $killingAttack) -eq 2 -and ($deaths -join ';') -ceq 'T:A:True:True' -and $restored.Count -eq 0) 'ledger: ReportDeath attributes the kill to a marking killer before closing every mark on the target'
 $silent = New-Object KingmakerMountedCombat.Domain.CavalierChallengeLedger
 $silentEvents = New-Object System.Collections.Generic.List[string]
