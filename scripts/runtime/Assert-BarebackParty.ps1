@@ -42,6 +42,18 @@ function Assert-BarebackBoth($Run, [string]$Step) {
     if ([string]$one.pair.id -ceq [string]$two.pair.id -or [string]$one.companion.id -ceq [string]$two.companion.id) { throw "$Step shows one pair or one mount twice." }
     return @($one, $two)
 }
+# The two dogs under two texture qualities (cavalier-plans/bearboar-dog-textures.json): 2 is Low, 0 High. Whether they look right is for the eye.
+if ([string]$Run.plan.name -clike '*-textures') {
+    $quality = { param([string]$Step, [int]$Limit) $r = (Get-KmcPlanRow $Run $Step).result; if ($null -eq $r.limit -or $r.limit -ne $Limit) { throw "$Step set the quality $($r.limit), not $Limit." } }
+    Case 'both dogs wear their saddles at Low' { & $quality 'low' 2; [void](Assert-BarebackBoth $Run 'together'); [void](Get-BarebackShots $Run 'together' 8) }
+    Case 'both dogs wear the same saddles at High' {
+        & $quality 'high' 0; $before = Assert-BarebackBoth $Run 'together'; $after = Assert-BarebackBoth $Run 'at-high'; [void](Get-BarebackShots $Run 'at-high' 8)
+        foreach ($i in 0,1) { Assert-BarebackKept $before[$i] $after[$i] 'the change of quality' }
+        foreach ($same in 'made','textureMade') { if ($after[0].companion.saddle.$same -ne $before[0].companion.saddle.$same) { throw "The Dog's saddle was made anew ($same)." } }
+        if ($Run.finish.mounted -ne 0) { throw 'The plan did not end with everybody on foot.' }
+    }
+    return
+}
 Case 'two pairs are mounted side by side' {
     [void](Assert-BarebackBoth $Run 'together')
 }
