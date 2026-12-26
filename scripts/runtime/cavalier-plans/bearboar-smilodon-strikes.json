@@ -27,6 +27,7 @@
     {"id": "companion", "do": "inject", "unit": "rider", "fact": "126712ef923ab204983d6f107629c895"},
     {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "f1e949c3d93fc234da255b94629c5b3a"},
     {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "hardy", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 300},
     {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
     {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "lane", "do": "arena", "actor": "rider"},

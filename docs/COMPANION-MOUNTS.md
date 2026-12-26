@@ -137,6 +137,14 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-cold`: `bearboar-leopard-save` | `12dd87a8` | KMC alone | 51977938970 | **PASS.** A Halfling on the Medium Leopard: seat 0.142 m over its own back before and after the area change, legs never in the coat |
 | `bearboar-cold`: `bearboar-monitorlizard-save` | `12dd87a8` | KMC alone | 51979562455 | **PASS.** The hips are 22.7 cm from the seat point of its back after the load and 23.0 cm after the area change, with the back tilted by 16 and by 24 degrees; legs clear of the skin, one boot 4 mm in |
 | `bearboar-cold`: `bearboar-ekunwolf-save` | `12dd87a8` | KMC alone | 51981240004 | **PASS.** Ekundayo's kind of wolf, taken as a disposable companion: 0.217 and 0.218 m over its own back, legs never in the coat. His story, his recruitment and the wolf's own name are not part of this run |
+| `bearboar-dog-arms` | `157a2ab4` | KMC alone | 51983177073 | **PASS.** Both bites landed. On foot the bite tripped its target; ridden it tried to and failed the roll. Seat 0.221 m from the seat point of the back, legs never in the coat |
+| `bearboar-wolf-arms` | `157a2ab4` | KMC alone | 51984993146 | **PASS.** Both bites landed. The trip failed on foot and succeeded from under its rider. Seat 0.230 m from the seat point of the back, legs never in the coat |
+| `bearboar-monitorlizard-arms` | `3f47a9b6` | KMC alone | 51986622942 | **PASS.** Both bites landed. The trip succeeded on foot and failed ridden. Each bite also forced a Fortitude save (DC 13) and poisoned its target, ridden as on foot. Seat 0.226 m, legs never in the skin |
+| `bearboar-leopard-arms` | `f5d5558e` | KMC alone | 51988260576 | **PASS.** On foot one bite and two claws in one full attack, the bite with a trip that failed; under a Halfling its first bite missed. Seat 0.143 m, legs never in the coat |
+| `bearboar-smilodon-strikes` | `f5d5558e` | KMC alone | 51989873324 | **FAIL, fault of the test plan.** Its full attacks beside the enemy and after walking up were complete (bite and four claws each). Then the enemy's reaction to the plan's own repositioning knocked out the first-level cat before its charge. The plan now gives it 300 hit points; to be repeated |
+| `bearboar-elk-arms` | `f5d5558e` | KMC alone | 51991469133 | **PASS.** On foot one gore and two hooves in one full attack; under its rider the first gore missed. Seat 0.228 m, shins never in the coat, boots at most 2.3 cm |
+| `bearboar-smilodon-arms` | `f5d5558e` | KMC alone | 51993152438 | **PASS.** On foot one bite and four claws in one full attack; under its rider the first bite missed. Seat 0.230 m, legs never in the coat |
+| `bearboar-elk-charge` | `f5d5558e` | KMC alone | 51994474721 | **game PASS, reader FAIL.** The charge was right: one sword strike and one gore, each paid once. While the pair waited for the fight the Elk threw its head back, and my measurement took an antler for the top of its back ("seat 55 cm wrong"). The rider had not moved. Corrected, see below; to be repeated |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -144,6 +152,11 @@ pose, and each point's bones from how far it follows when a bone is moved (`Skin
 
 The Elk's saddle sits fairly far back. Drawn offline at six places along its back, only 3 cm further forward stays clean: from there on the
 front flaps meet the rise of the shoulders and flare out sideways. It stays where it is until the pictures are judged.
+
+When the Elk throws its head back in two of its standing animations, a tine passes in front of the rider. Computed from the game's own animations
+it stays about 9 cm clear of a dwarf's or a human's body; arms and weapons are not part of that figure. The measurement now leaves the head and
+antlers out when it looks for the top of the back, and records in each measured frame how near they come to the middle of the rider's body
+(refused under 17 cm; the computed nearest is 23 cm).
 
 ## Checks of the readers
 
@@ -166,7 +179,7 @@ A second review, of `17712583`, found ten more. The main ones:
 - a saved Small seat belongs to one sex and build, not only to one race.
 
 Rounds four to six looked at the readers again, after the merge with 0.3.0 and 0.3.1, and found no fault in the mod itself. The rider's strike
-in a Mounted Charge must now be free and his only one, the mount's must pay a whole standard action, Pounce counts only while the plan gives it,
+in a Mounted Charge must now be free and the only one, the mount's must pay a whole standard action, Pounce counts only while the plan gives it,
 and a loaded pair must be able to mount again at the end.
 
 Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader

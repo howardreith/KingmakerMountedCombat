@@ -95,7 +95,7 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     if ([double]$s.hipsAboveSurface -lt $least -or [double]$s.hipsAboveSurface -gt $most) { throw "$Step hips are $($s.hipsAboveSurface) above the coat, not between $least and $most." }
     # Both legs straddle: one foot on each side, a bent knee, and no joint or limb middle under the live skin (0.03 is the
     # coat's own depth: light contact with fur).
-    if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step legs are on one side." }
+    if (Test-BarebackOneSide $s) { throw "$Step legs are on one side." }
     foreach ($part in 'hipsInside','thighInside','kneeInside','shinInside','footInside') { if ($null -eq $s.$part -or [double]$s.$part -gt 0.03) { throw "$Step $part is $($s.$part) under the skin." } }
     foreach ($part in 'leftKneeBendDegrees','rightKneeBendDegrees') { if ([double]$s.$part -lt 60 -or [double]$s.$part -gt 172) { throw "$Step $part is $($s.$part)." } }
     # The legs follow the back. On a level one the feet hang within 0.08 of each other; on a tilted one (a Bear in its own claw
@@ -133,6 +133,19 @@ function Assert-BarebackMesh($Row, [string]$Step, [switch]$FixedSeat) {
     Assert-BarebackBothLegs $m $Step
     foreach ($part in 'shin','boot') { if ([double]$m.$part.deepest -gt 0.08) { throw "$Step drawn $part lies $($m.$part.deepest) m under the mount's skin ($($m.$part.over5cm) vertices deeper than 5 cm)." } }
 }
+# Both legs on one side: of the back they sit on, which sways and rolls in the animal's own animations; a record from before that was asked tells it of the
+# animal's standing place only.
+function Test-BarebackOneSide($Seat) {
+    $own = Get-KmcPlanField $Seat 'legsOnOneSide'; if ($null -ne $own) { return $own -ne $false }
+    return [double]$Seat.leftFoot.x * [double]$Seat.rightFoot.x -ge 0 -or [double]$Seat.leftKnee.x * [double]$Seat.rightKnee.x -ge 0
+}
+# The animal's own head and antlers against the line from the rider's hips to their head (world metres). A body is some 15 cm thick about that line.
+function Assert-BarebackHeadClear($Watch, [string]$Step, [bool]$Antlers) {
+    $frames = Get-KmcPlanField $Watch 'headFrames'
+    if ($null -eq $frames) { throw "Before $Step nothing says how near the animal's head came to the rider." }
+    if ($Antlers -and [int]$frames -ne [int]$Watch.frames) { throw "Before $Step the antlers were measured on $frames of $($Watch.frames) frames." }
+    if ([int]$frames -gt 0 -and ($null -eq $Watch.minimumHeadToTrunk -or [double]$Watch.minimumHeadToTrunk -lt 0.17)) { throw "Before $Step the animal's head or antlers came within $($Watch.minimumHeadToTrunk) m of the middle of the rider's body ($($Watch.worstHead))." }
+}
 # Everything measured between two observations (every sixth frame of the mounted pair against the live coat).
 function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
     $w = (Get-KmcPlanRow $Run $Step).result.sinceLast
@@ -144,6 +157,7 @@ function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
     if ([int](Get-KmcPlanField $w 'meshFrames') -lt 1 -or (Get-KmcPlanField $w 'meshFault')) { throw "Before $Step the drawn rider was measured on $(Get-KmcPlanField $w 'meshFrames') frames: $(Get-KmcPlanField $w 'meshFault')" }
     foreach ($part in 'shin','boot') { if ([double](Get-KmcPlanField $w.meshDeepest $part) -gt 0.10) { throw "Before $Step the drawn $part lay $($w.meshDeepest.$part) m under the mount's skin ($($w.meshWorst.$part))." } }
     if ([double]$w.maximumDeclaredTopError -gt 0.08 -or [double]$w.maximumRiderEntityDistance -gt 0.70) { throw "Before $Step the seat point erred $($w.maximumDeclaredTopError) and the rule position reached $($w.maximumRiderEntityDistance) m." }
+    Assert-BarebackHeadClear $w $Step (@(@(Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'seat') | Where-Object { [string](Get-KmcPlanField (Get-KmcPlanField $_ 'companion') 'blueprint') -ceq '8e43d402ca1a2ad44ac9d2c9fe99f32c' }).Count -gt 0)
 }
 # Size loss alone: no fall, no damage, no save, no attack, and no order of any party unit in these steps.
 function Assert-BarebackNoRuleEvents($Run, [string[]]$Steps, [string]$What) {
