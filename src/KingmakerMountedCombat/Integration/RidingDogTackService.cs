@@ -318,7 +318,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool WearsHorseSaddle { get; private set; }
         // Its blanket's first vertex: the blanket reaches farther back than forward, which tells its front from its rear.
         internal int SaddlePadStart { get; private set; }
-        internal void Wear(Mesh saddle, Material material, int padStart) 
+        internal void Wear(Mesh saddle, Material material, int padStart)
         {
             Renderer.sharedMesh = saddle; Renderer.sharedMaterial = material;
             // The saddle was fitted to the bones the body has now.
