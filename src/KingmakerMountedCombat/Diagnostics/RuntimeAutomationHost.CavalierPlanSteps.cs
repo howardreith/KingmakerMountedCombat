@@ -1196,7 +1196,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var own = PlanOwnerClass((string)step["class"]);
             var build = cavalier ? PlanBuild(graph, step, actor.CharacterName) : new Sprint8Build(logger) { ClassFor = _ => own ?? graph.Fighter, Name = actor.CharacterName, Offers = own != null, AvoidOption = CreateFaultingForeignOption };
             build.Race = actor.Descriptor.Progression.Race;
-            result["levels"] = build.Levels;
+            result["levels"] = new JArray(build.Levels);   // a copy: a later level of this hire is not this step's
             result["before"] = PlanSheet(actor, graph);
             var publication = new JObject();
             result["publication"] = publication;
