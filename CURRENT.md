@@ -1,9 +1,10 @@
 # Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
 
-**In work: seen in the game on OLD LAPTOP at rest and riding; fights, saves and other mods are still to be run.** The owner played the alpha and found the riders' split legs on the Bear and the Boar
+**Reviewed and run in the game on OLD LAPTOP (rest, riding, real-time fights, charge, growth, reload); published for the owner as the pre-release `v0.2.29-mounts-alpha.2` of `6aeb6692`; not played yet. Area change, turn-based fights and
+other mods with a saddle are still to be run.** The owner played the alpha and found the riders' split legs on the Bear and the Boar
 too silly to release. A companion its owner could ride now wears a saddle, cut at run time from the Horse's own tack in the player's
 installation, and the rider sits in it with bent knees. The Riding Dog's pad is replaced by the same saddle. Drawing only: no rule position,
-stat or save changes. [Design, numbers, checks and limits](docs/MOUNT-SADDLES.md). No merge, release or installation.
+stat or save changes. [Design, numbers, checks and limits](docs/MOUNT-SADDLES.md). No merge, stable release or installation.
 
 # Left-handed riders on the Horse and the Mammoth, 25 December 2026
 

@@ -139,6 +139,9 @@ values that are no numbers or have a fault passed a reader. Not changed:
 It also noted in its second look that the seat harness replaces the leg routine by a stand-in, so what turns the boots and tells left from right is covered by the unit tests of the
 calculation and by the game runs only. The companion-names scenario was changed with its reader and has not been run.
 
+Of `6aeb6692`: unit tests 1,762/0, Candidate 9/9 (7.4 minutes), the native plan suite 1,175/0 (13.7 minutes beside Candidate, outside the ledger). It is packaged and published, by the
+owner's order, as the pre-release `v0.2.29-mounts-alpha.2` (ZIP `1715e82c`, DLL `d0dab93d`, MVID `2127a5be`); 0.2.29 stays the latest release. That file itself has not been started in the game.
+
 ## In the game
 
 OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
@@ -170,6 +173,11 @@ OLD LAPTOP, Mounted Combat's test fixture, Mounted Combat alone:
 | 51876528058 `bearboar-bear-grown`, `72287062` | A Halfling carried through the Bear's growth, and mounted again | **PASS**; 0.5 cm |
 | 51877342032 `bearboar-bear-fight`, `72287062` | The Bear fight | **PASS**; 1.8 cm |
 | 51877993726 `bearboar-boar-charge`, `72287062` | The charge on the Boar | **PASS**; 3.6 cm |
+| 51878990329 `bearboar-boar-small`, `67df9538` | Halflings and a Gnome on the Boar, Medium and Large | **PASS**; 2.5 cm |
+| 51879007246 `bearboar-bear-rigs`, `67df9538` | Halfling and Gnome, ten bodies, on the Bear | **PASS**; nothing in the Bear |
+| 51879715923 `small-saddles`, `67df9538` | A Halfling on the Riding Dog and on the Horse, with the corrected reader | **PASS**; a boot 6.9 cm deep on the dog, whose riders keep their older seat |
+| 51881201543 `bearboar-bear-bodies`, `67df9538` | Five dwarf bodies and two humans on the Large Bear | **PASS**; nothing in the Bear |
+| 51880387326 `bearboar-cold` with `cav08-bearboar-cold-bear-save-04b`, `67df9538` | A mounted pair saved, then loaded in a fresh game | **PASS**, both steps |
 | 51870341780 `bearboar-cold` with `cav08-bearboar-cold-bear-save-04b`, `157f6848` | A mounted pair saved, then loaded in a fresh game | **PASS**, both steps |
 
 - The saddle is right: length, height of the seat and direction as calculated to a millimetre and 0.0 degrees, drawn with the animal, its leather not black; it changed
