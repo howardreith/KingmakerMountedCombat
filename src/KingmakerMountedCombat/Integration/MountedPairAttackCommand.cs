@@ -2345,6 +2345,20 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
+        // The rider can strike, and the mount is the last centimetres short of its own reach while the charge still runs.
+        private int chargeReachTicks;
+        internal int ChargeReachTicks => chargeReachTicks;
+        private bool ChargeRunsOnIntoMountReach()
+        {
+            if (!chargeMode || delegatedMove == null || delegatedMove.IsFinished || attackTarget?.View == null || mount?.View?.AgentASP == null) return false;
+            var agent = mount.View.AgentASP; var weapon = mount.GetFirstWeapon();
+            if (weapon == null || !MountedChargeFollowThroughPolicy.RunsOnIntoMountReach(agent.WantsToMove && agent.IsReallyMoving,
+                GeometryUtils.MechanicsDistance(mount.Position, attackTarget.Position), mount.View.Corpulence + attackTarget.View.Corpulence + weapon.AttackRange.Meters,
+                chargeReachTicks)) return false;
+            chargeReachTicks++;
+            return true;
+        }
+
         private void TickApproach()
         {
             // PR-1 review R4-F4: no carrier is issued, adopted or replaced for a superseded unreleased generation.
@@ -2362,6 +2376,7 @@ namespace KingmakerMountedCombat.Integration
             // current position releases the exact carrier below and starts (the out-of-range case still ends here).
             // PR-1 round 13 (R12-F3): an automatic order's own decision answers first, so its retirement records its reason once.
             var canRelease = nativeAdmission == MountedPairNativeAdmissionState.Admitted && !StillRetreatingForStrikeFacing();
+            if (canRelease && ChargeRunsOnIntoMountReach()) return;
             if (!canRelease && !chargeMode &&
                 (EndIfAutomaticOrderNotAdmitted() || EndIfMovementForbiddenAtApproach())) return;
             if (canRelease)

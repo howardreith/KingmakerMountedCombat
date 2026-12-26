@@ -19,7 +19,7 @@ function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
     # recorded runs the rider was at most 0.046 off it.
     $aside = $(if ($Mount -ceq $dog) { [double]$s.hips.x - [double]$s.surfaceCentre } else { [double]$s.hips.x }); $most = $(if ($Mount -ceq $dog) { 0.06 } else { 0.10 })
     if (-not ([Math]::Abs($aside) -le $most)) { throw "$Step hips are $aside beside the middle." }
-    if ([double]$s.leftFoot.x * [double]$s.rightFoot.x -ge 0 -or [double]$s.leftKnee.x * [double]$s.rightKnee.x -ge 0) { throw "$Step legs are on one side." }
+    if (Test-BarebackOneSide $s) { throw "$Step legs are on one side." }
     Assert-BarebackMesh $Row $Step
 }
 foreach ($where in @(@('dog', $dog, 'a Halfling on the Riding Dog'), @('horse', $horse, 'a Halfling on the Horse'), @('grown', $horse, 'a Halfling mounts a Horse that had already grown'))) {

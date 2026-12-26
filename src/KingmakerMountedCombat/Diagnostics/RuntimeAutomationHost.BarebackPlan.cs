@@ -146,6 +146,11 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             internal Vector3[] Points = new Vector3[0];
             internal int[] Triangles = new int[0];
+            // Which points the head and neck carry. An Elk that throws its head back holds an antler over its own spine: that is no back to sit on.
+            // None is known for a mesh whose weights cannot be read (the Monitor Lizard's).
+            internal bool[] Head = new bool[0];
+            internal IEnumerable<Vector3> HeadPoints => Points.Where((point, index) => Head[index]);
+            internal Vector3[] Body => Points.Where((point, index) => !Head[index]).ToArray();
 
             // How deep a point lies under the skin: zero outside it. Inside is decided by three rays through the triangles
             // (two of three must cross an odd number), the depth is the distance to the nearest vertex.
@@ -180,7 +185,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static PlanSurface PlanMountSurface(UnitEntityData mount, UnitEntityData rider)
         {
             var root = mount.View.transform;
-            var points = new List<Vector3>(); var triangles = new List<int>();
+            var points = new List<Vector3>(); var triangles = new List<int>(); var head = new List<bool>();
             foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false)
                 .Where(value => value.sharedMesh != null && !MountSaddleService.IsSaddle(value) && value.GetComponentInParent<Kingmaker.View.UnitEntityView>() == mount.View && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
                 .OrderByDescending(value => value.sharedMesh.vertexCount).Take(2))
@@ -193,12 +198,35 @@ namespace KingmakerMountedCombat.Diagnostics
                     var first = points.Count;
                     foreach (var vertex in mesh.vertices) points.Add(root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex)));
                     foreach (var index in mesh.triangles) triangles.Add(first + index);
+                    head.AddRange(PlanHeadPoints(renderer, root, points.Count - first));
                 }
                 // A mesh that cannot be baked leaves no surface: the seat row then says so instead of measuring against nothing.
                 catch (Exception) { }
                 finally { UnityEngine.Object.Destroy(mesh); }
             }
-            return new PlanSurface { Points = points.ToArray(), Triangles = triangles.ToArray() };
+            while (head.Count < points.Count) head.Add(false);
+            return new PlanSurface { Points = points.ToArray(), Triangles = triangles.ToArray(), Head = head.ToArray() };
+        }
+
+        // The points of one mesh that bones from the neck on carry by more than half.
+        private static bool[] PlanHeadPoints(SkinnedMeshRenderer renderer, Transform root, int count)
+        {
+            var result = new bool[count];
+            var bones = renderer.bones; var weights = renderer.sharedMesh.isReadable ? renderer.sharedMesh.boneWeights : null;
+            if (weights == null || weights.Length != count || bones == null) return result;
+            var carried = bones.Select(bone =>
+            {
+                for (var up = bone; up != null && up != root; up = up.parent)
+                    if (up.name.IndexOf("neck", StringComparison.OrdinalIgnoreCase) >= 0 || up.name.IndexOf("head", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                return false;
+            }).ToArray();
+            Func<int, float, float> share = (bone, weight) => bone >= 0 && bone < carried.Length && carried[bone] ? weight : 0f;
+            for (var index = 0; index < count; index++)
+            {
+                var weight = weights[index];
+                result[index] = share(weight.boneIndex0, weight.weight0) + share(weight.boneIndex1, weight.weight1) + share(weight.boneIndex2, weight.weight2) + share(weight.boneIndex3, weight.weight3) > 0.5f;
+            }
+            return result;
         }
 
         // The surface's cut near one z: its top, its centre line and how far it reaches sideways at a height.
@@ -294,7 +322,7 @@ namespace KingmakerMountedCombat.Diagnostics
             Func<string, Vector3> at = name => root.InverseTransformPoint(Sprint5Fixture.Bone(avatar, name).position);
             var leftHip = at("L_Up_leg"); var rightHip = at("R_Up_leg"); var hips = 0.5f * (leftHip + rightHip);
             var leftKnee = at("L_leg"); var rightKnee = at("R_leg"); var leftFoot = at("L_foot"); var rightFoot = at("R_foot");
-            var cut = new PlanSurfaceCut(surface, hips.z, 0.10f);
+            var body = skin.Body; var cut = new PlanSurfaceCut(body, hips.z, 0.10f);
             var kneeCut = new PlanSurfaceCut(surface, 0.5f * (leftKnee.z + rightKnee.z), 0.10f);
             var footCut = new PlanSurfaceCut(surface, 0.5f * (leftFoot.z + rightFoot.z), 0.10f);
             var seat = new JObject
@@ -330,18 +358,36 @@ namespace KingmakerMountedCombat.Diagnostics
                 seat["backForward"] = PlanVector(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.ForwardInAnchorBone.X, back.ForwardInAnchorBone.Y, back.ForwardInAnchorBone.Z))).normalized);
                 seat["backUp"] = PlanVector(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))).normalized);
                 // The declared seat point against the live coat under it, and the declared outline against the live one.
-                var own = new PlanSurfaceCut(surface, top.z, 0.08f);
+                var own = new PlanSurfaceCut(body, top.z, 0.08f);
                 seat["declaredTopMinusSurface"] = PlanMeasure(own.Count == 0 ? float.NaN : top.y - own.Top);
                 var outline = new JArray();
                 foreach (var depth in new[] { 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f })
                     outline.Add(new JArray(depth, Math.Round(back.HalfWidthAt(depth), 3), Math.Round(own.HalfWidthAt(own.Top - depth), 3)));
                 seat["outlineDepthDeclaredLive"] = outline;
             }
+            // Both legs on one side of the back they sit on. A measured back sways by up to 36 cm and rolls in the animal's own animations (the Dog's)
+            // and the rider with it, so its own middle and its own right are asked, not the animal's standing place.
+            var middle = Vector3.zero; var across = Vector3.right;
+            if (bone != null)
+            {
+                middle = root.InverseTransformPoint(bone.TransformPoint(new Vector3(back.SeatTopInAnchorBone.X, back.SeatTopInAnchorBone.Y, back.SeatTopInAnchorBone.Z)));
+                across = Vector3.Cross(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))),
+                    root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.ForwardInAnchorBone.X, back.ForwardInAnchorBone.Y, back.ForwardInAnchorBone.Z)))).normalized;
+            }
+            Func<Vector3, float> beside = point => Vector3.Dot(point - middle, across);
+            seat["besideBack"] = new JObject { ["leftKnee"] = Math.Round(beside(leftKnee), 4), ["rightKnee"] = Math.Round(beside(rightKnee), 4), ["leftFoot"] = Math.Round(beside(leftFoot), 4), ["rightFoot"] = Math.Round(beside(rightFoot), 4) };
+            seat["legsOnOneSide"] = beside(leftFoot) * beside(rightFoot) >= 0f || beside(leftKnee) * beside(rightKnee) >= 0f;
             // How far the hips are beside what the seat hangs from: the live source bone of an animated seat (the Horse's whole back sways by
             // some centimetres while it idles, and the seat with it), else the rider's own root.
             var profile = SupportedMountedProfiles.Resolve(rider, mount);
             var source = profile != null && profile.UsesAnimatedSaddle ? Sprint5Fixture.Bone(root, profile.SourceAnchorName) : null;
             seat["hipsBesideSeat"] = Math.Round(hips.x - root.InverseTransformPoint(source != null ? source.position : rider.View.transform.position).x, 4);
+            // How near the animal's own head (its antlers with it) comes to the line from the rider's hips to their head: world metres.
+            // A tine thinner than the body it enters lies under no skin of the rider's, so this is asked apart from the mesh depths below.
+            var riderHead = Sprint5Fixture.Bone(avatar, "Head"); var headPoints = skin.HeadPoints.ToArray();
+            seat["headPoints"] = headPoints.Length;
+            seat["headToTrunk"] = PlanMeasure(riderHead == null || headPoints.Length == 0 ? float.NaN :
+                headPoints.Min(point => PlanSegmentDistance(point, hips, root.InverseTransformPoint(riderHead.position))) * Math.Abs(root.lossyScale.y));
             // The drawn rider against the drawn mount: the bones above only say where the skeleton is.
             seat["riderMesh"] = PlanRiderMesh(rider, mount);
             return seat;
@@ -435,7 +481,8 @@ namespace KingmakerMountedCombat.Diagnostics
             internal float MaximumHipsBesideCentre;
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees;
-            internal string WorstHips, WorstLeg, Fault;
+            internal string WorstHips, WorstLeg, WorstHead, WorstSide, Fault;
+            internal float MinimumHeadToTrunk = float.MaxValue; internal int HeadFrames;
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
@@ -448,12 +495,12 @@ namespace KingmakerMountedCombat.Diagnostics
             // The rider's own leg bones on every second frame, and on every frame of a blow: a swing is over in a second, and a leg moves four centimetres in it.
             internal readonly JArray Poses = new JArray(); internal int PosesLost, PoseFrame = -1;
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
-                ["framesLegsOnOneSide"] = LegsOnOneSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
+                ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
                 ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1),
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
-                ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
+                ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
@@ -497,12 +544,17 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "");
                     watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++;
-                    if ((float)seat["leftFoot"]["x"] * (float)seat["rightFoot"]["x"] >= 0f || (float)seat["leftKnee"]["x"] * (float)seat["rightKnee"]["x"] >= 0f) watch.LegsOnOneSide++;
+                    if ((bool)seat["legsOnOneSide"]) { watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }
                     watch.MaximumHipsAboveSurface = Math.Max(watch.MaximumHipsAboveSurface, hips);
                     watch.MaximumHipsInside = Math.Max(watch.MaximumHipsInside, (float)seat["hipsInside"]);
+                    if (seat["headToTrunk"].Type != JTokenType.Null)
+                    {
+                        watch.HeadFrames++;
+                        if ((float)seat["headToTrunk"] < watch.MinimumHeadToTrunk) { watch.MinimumHeadToTrunk = (float)seat["headToTrunk"]; watch.WorstHead = where; }
+                    }
                     var legs = Math.Max(Math.Max((float)seat["thighInside"], (float)seat["kneeInside"]), Math.Max((float)seat["shinInside"], (float)seat["footInside"]));
                     if (legs > Math.Max(Math.Max(watch.MaximumThighInside, watch.MaximumKneeInside), Math.Max(watch.MaximumShinInside, watch.MaximumFootInside))) watch.WorstLeg = where;
                     watch.MaximumThighInside = Math.Max(watch.MaximumThighInside, (float)seat["thighInside"]);

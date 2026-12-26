@@ -105,6 +105,15 @@ namespace KingmakerMountedCombat.Domain
         public static string OutOfMountReachFeedback(string mountDisplayName) =>
             mountDisplayName + " cannot reach the charge's target from here and does not attack.";
 
+        // The rider's strike is admitted a few centimetres (RangeTolerance) beyond the reach the mount's own needs. A charge that ends its
+        // run inside them leaves the mount just short of a target it stands beside. So the run, while it lasts, goes on over that strip and
+        // no farther: a pair stopped by a reach weapon stands beyond it and does not walk closer. The limit keeps a run that makes no
+        // headway from holding the rider's strike back.
+        public const int MaximumReachTicks = 3;
+
+        public static bool RunsOnIntoMountReach(bool running, float distance, float mountReach, int ticksSoFar) =>
+            running && ticksSoFar < MaximumReachTicks && distance > mountReach && distance <= mountReach + MountedCombatSpatialPolicy.RangeTolerance;
+
         public static bool WaitExpired(double seconds) => !(seconds >= 0d && seconds <= MaximumWaitSeconds);
 
         public static bool IsNewerOrder(string trigger) => trigger == OverNewRequest || trigger == OverSuccessor;

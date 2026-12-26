@@ -72,6 +72,9 @@ function Assert-BarebackStrike($Run, [string]$Step, [string]$Species) {
     foreach ($swing in @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' })) {
         if ($has -cnotcontains [string]$swing.weapon) { throw "In its rider's charge the $Species struck with $($swing.weapon), but it bears $($has -join ', ')." }
     }
+    # The rider may strike up to 5 cm beyond the reach, the mount may not: a charge that ends its run inside those 5 cm robs the mount of its attack.
+    $follow = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'follow'
+    if ($null -ne $follow -and [string]$follow.strike -ceq 'skipped' -and [double]$follow.distance -le [double]$follow.reach + 0.051) { throw "The charge stopped the $Species $($follow.distance) m from its target, just short of its reach of $($follow.reach) m, and it made no attack." }
     Assert-BarebackTrips $Run @($Step) $Species
 }
 # The one turn the ordered attacks of a step were made in, and whose it was: by the game's own round, turn owner and start.
