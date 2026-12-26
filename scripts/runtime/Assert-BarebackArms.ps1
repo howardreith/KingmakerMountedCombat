@@ -104,7 +104,9 @@ function Assert-BarebackTrips($Run, [string[]]$Steps, [string]$Species) {
 # A declared 19 can still miss: without a trip that followed a bite, the plan has not shown what it is for, however soundly the animal fought.
 function Assert-BarebackTripShown($Run, [string[]]$Steps, [string]$Species) {
     if ($trips -cnotcontains $Species) { return }
-    if (@($Run.events | Where-Object { [string]$_.k -ceq 'maneuver' -and $Steps -ccontains [string]$_.step -and [string]$_.by -ceq 'riderMount' -and [string]$_.type -ceq 'Trip' }).Count -lt 1) { throw "Not exercised: no bite of the $Species landed on a standing target in $($Steps -join ', '), so nothing shows its trip." }
+    # Of the ordered attack: a bite in reaction trips as well and shows nothing of the order.
+    $ordered = @($Run.events | Where-Object { [string]$_.k -ceq 'attack' -and $Steps -ccontains [string]$_.step -and [string]$_.by -ceq 'riderMount' -and -not $_.opportunity } | ForEach-Object { $_.id })
+    if (@($Run.events | Where-Object { [string]$_.k -ceq 'maneuver' -and $Steps -ccontains [string]$_.step -and [string]$_.by -ceq 'riderMount' -and [string]$_.type -ceq 'Trip' -and $ordered -contains $_.parent }).Count -lt 1) { throw "Not exercised: no bite of the $Species landed on a standing target in $($Steps -join ', '), so nothing shows its trip." }
 }
 function Assert-BarebackFought($Run, [string]$Step, [string]$Species, [string]$PetUnit, [string]$Profile) {
     $row = Get-BarebackSeat $Run $Step; [void](Test-BarebackRule $row $Step $Species $PetUnit $own.size); Assert-BarebackSeated $row $Step $Profile

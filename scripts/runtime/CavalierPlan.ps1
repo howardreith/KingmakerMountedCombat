@@ -716,6 +716,8 @@ function Assert-KmcPlanAttackOwnership($Run, $Row, $Want, [string]$HeldTarget, [
         if ($charge -and $ridden -and $unit -ceq $actor) {
             # Only the game's own command for it, the actor's own and on the same target, makes an attack a reaction.
             $reactions = @($commands.Where({ $_.type -ceq 'UnitAttackOfOpportunity' -and $_.phase -ceq 'act' -and $_.unit -ceq $actor }) | ForEach-Object { "$($_.command)>$($_.to)" })
+            $aside = @($attacks.Where({ $_.by -ceq $actor -and $_.order -ne $order }))
+            if (@($aside | ForEach-Object { $_.order } | Select-Object -Unique).Count -ne $aside.Count) { throw "$step holds two attacks of $actor on one reaction beside his charge's own order." }
             if ($attacks.Where({ $_.by -ceq $actor -and $_.order -ne $order -and -not ($_.opportunity -and $reactions -ccontains "$($_.order)>$($_.to)") }).Count) { throw "$step holds an attack of $actor beside his charge's own order." }
             foreach ($act in $acts) {
                 # Recordings of before 19 December say of no command whether it was free; what each left to wait they do say.

@@ -802,6 +802,10 @@ $why = Test-SavedName 'Accepted' 'Biscuit'; Check (!$why) "the save's name case 
 Check ((Test-SavedName 'Accepted' 'Dog') -clike "*The companion was called*") 'the save''s name case refuses a companion that kept its old name'
 Check ((Test-SavedName 'Refused' 'Biscuit') -clike "*(Refused*") 'the save''s name case refuses a rename the product did not accept'
 Check ($steps -cmatch 'PlanRename\(UnitEntityData unit[^}]*result\["injected"\] = true') 'the engine marks a rename as the plan''s own doing'
+# Which sizes must be larger than the first: all of them, but not the Monitor Lizard's lasting upgrade where Call of the Wild gives it.
+$grown = & { function Case { }; . (Join-Path $PSScriptRoot 'runtime/Assert-BarebackSizes.ps1') ([pscustomobject]@{ id = 'x' }) 'Dog' 'x' 'medium-humanoid-dog-v1'
+    foreach ($q in @(@('cav08-plan-x-01','Monitor Lizard'), @('cav07-plan-x-04','Monitor Lizard'), @('cav07-plan-x-04','Dog'))) { (Get-BarebackGrown $q[0] $q[1] 'upgraded' @('both','growth')) -join ',' }; '[' + ((Get-BarebackGrown 'cav07-plan-x-04' 'Monitor Lizard' 'small-upgraded' @()) -join ',') + ']' }
+Check (($grown -join '|') -ceq 'upgraded,both,growth|both,growth|upgraded,both,growth|[]') "the sizes that must have grown: $($grown -join '|')"
 # The orders counted at the end of a plan with one mount order that outlived the animal's size: the mod is bound to it only once it acts.
 function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected) {
     $counted = [pscustomobject]@{ shells = $Shells; bindings = $Bindings; requests = 1; accepted = 0; rejected = $Rejected }
