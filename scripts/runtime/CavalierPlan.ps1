@@ -432,6 +432,7 @@ function Test-KmcPlanRidden($Plan, [string]$Step) {
     foreach ($s in $Plan.steps) {
         if ($s.id -ceq $Step) { return [bool]$ridden[[string]$s.actor] }
         if ($s.do -ceq 'mount') { $ridden[[string]$s.actor] = $true } elseif ($s.do -ceq 'dismount') { $ridden[[string]$s.actor] = $false }
+        elseif ($s.do -ceq 'inject' -and (Get-KmcPlanField $s 'unseats')) { $ridden[([string]$s.unit) -creplace 'Mount$', ''] = $false }
     }
     throw "The plan has no step $Step."
 }

@@ -186,7 +186,7 @@ function Assert-KmcMinimalIsolation($LabRoot,$Evidence,$Request,$Game,$Final) {
 function Get-KmcCavalierColdSource([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId, [string]$ExpectedSha256, [switch]$SpentCheckpoint,[switch]$ChargeCheckpoint,[string]$ConsumerRunId,[switch]$PartyCheckpoint,[switch]$OwnCheckpoint) {
     # Bear and Boar cold run: the Manual of its one plan run that ended in save (scripts/runtime/BearBoarCold.ps1).
     if (Get-KmcBearBoarProducer $ConsumerRunId) {
-        if ($SpentCheckpoint -or $ChargeCheckpoint -or $PartyCheckpoint) { throw 'A Bear and Boar cold run reads only its own save run.' }
+        if ($SpentCheckpoint -or $ChargeCheckpoint -or $PartyCheckpoint -or $OwnCheckpoint) { throw 'A Bear and Boar cold run reads only its own save run.' }
         return Get-KmcBearBoarColdSource $LabRoot $BudgetRecord $ProducerRunId $ExpectedSha256 $ConsumerRunId
     }
     $ordinary = Test-KmcOrdinaryRun $ConsumerRunId

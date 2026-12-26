@@ -173,10 +173,10 @@ namespace KingmakerMountedCombat.Diagnostics
             run == PresentLionCold ? PresentLion : run == LionCold ? LionWriter : null;
         internal static string FoundationHash(string run) => CleanWriter(run) ? "4ba19ddc1c85a4f4166a7e3e76e83465aeac048371000b5786dffeafb4ddb62a" :
             "eb4e83428de0823f0651944251b9f606344b12bf1c233134c98a59c7e92654ba";
-        // The four ordinary attack controls keep their own reviewed foundation rule. No other run inherits it.
-        internal static bool Foundation(string run, CavalierColdSource cold) => OrdinaryRun(run) ? AttackFoundation(run, cold) :
-            cold?.ProducerRunId == (CleanWriter(run) ? "cav08-minimal-horse-02" : "cav02-foundation-horse-01") &&
-            cold.Manual?.Sha256 == FoundationHash(run);
+        // A writer of the Cavalier's own state with Mounted Combat alone names its foundation here; every other run has the one the launcher
+        // binds too (AttackFoundation: the ordinary attack controls and the base-game Bear, Boar and dwarf attempts share the minimal profile).
+        internal static bool Foundation(string run, CavalierColdSource cold) => !CleanWriter(run) ? AttackFoundation(run, cold) :
+            cold?.ProducerRunId == "cav08-minimal-horse-02" && cold.Manual?.Sha256 == FoundationHash(run);
         internal bool OwnSave => Scenario == CavalierPlanScenario && OwnWriter(RunId);
         // Bear and Boar: a plan named bearboar-<animal>-save... ends in the one step save and writes one guarded Manual; each run of
         // bearboar-cold loads the Manual of exactly its one plan run (the same number, with an optional letter b to d for a further load).

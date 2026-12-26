@@ -66,7 +66,6 @@ namespace KingmakerMountedCombat.Diagnostics
         private void PlanLive()
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
-            // While the plan's one save is being written the admission is neither of its two plans (RuntimeAutomationHost.BearBoarSave.cs).
             if (!PlanWriting()) fixtureAdmission.AssertLive();
             if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }

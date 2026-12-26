@@ -162,7 +162,7 @@ public static partial class CavalierChassisProbe
     public static bool RootEnables(MethodBase __originalMethod, bool value) { if (value) RootWrote(__originalMethod.DeclaringType.Name + ".switched on"); RootActs(__originalMethod); return false; }
     public static bool RootStandVoid(MethodBase __originalMethod) { RootActs(__originalMethod); return false; }
     // Two services read the engine's keyboard and clock in their own bodies, which nothing outside the engine can even compile: their calls are left out.
-    static readonly string[] rootInput = { "RemovalPreparationShortcut", "MountedCombatDefenseService" };
+    static readonly string[] rootInput = { "RemovalPreparationShortcut", "MountedCombatDefenseService", "MountSaddleService" };
     static IEnumerable<HarmonyLib.CodeInstruction> RootWithoutInput(IEnumerable<HarmonyLib.CodeInstruction> instructions)
     {
         foreach (var instruction in instructions) { var called = instruction.operand as MethodInfo; if (called != null && rootInput.Contains(called.DeclaringType.Name)) { instruction.opcode = System.Reflection.Emit.OpCodes.Pop; instruction.operand = null; } yield return instruction; }

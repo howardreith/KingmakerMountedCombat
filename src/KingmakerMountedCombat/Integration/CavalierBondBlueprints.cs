@@ -54,7 +54,7 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.Cavalier.Bond.RidingDog.Name", "Mount: Riding Dog" },
             { "KMC.Cavalier.Bond.RidingDog.Description", "The cavalier gains a Medium riding dog as his mount. Halfling and gnome riders can ride it." },
             { "KMC.Cavalier.Bond.Continue.Name", "Mount: Your Current Companion" },
-            { "KMC.Cavalier.Bond.Continue.Description", "The cavalier keeps his animal companion, and his cavalier levels advance it. He can ride it if it is a horse (Medium riders and halfling or gnome riders), a riding dog (halfling or gnome riders) or a mammoth that has grown larger than its rider (Medium riders). He cannot ride any other companion." },
+            { "KMC.Cavalier.Bond.Continue.Description", "The cavalier keeps his animal companion, and his cavalier levels advance it. He can ride it if it is larger than he is and is a horse, bear or boar (Medium riders and halfling or gnome riders), a riding dog (halfling or gnome riders) or a mammoth (Medium riders). He cannot ride any other companion." },
             { "KMC.Cavalier.Bond.ContinueDog.Name", "Mount: Your Riding Dog" },
             { "KMC.Cavalier.Bond.ContinueDog.Description", "The cavalier keeps his riding dog as his mount, and his cavalier levels advance it." },
             { "KMC.Cavalier.Bond.Progression.Name", "Mount Advancement" },
