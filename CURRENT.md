@@ -1,3 +1,10 @@
+# Riding the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard, 26 December 2026
+
+**In development, not released; offline tests pass, no native run has finished yet.** Six more of the game's own companions, and Ekundayo's
+own, get the ordinary Mount / Dismount control and the fitted saddle under the same size rule: larger than the rider now. Dog and Riding
+Dog stay two animals; the Giant Centipede stays unrideable. Bear, Boar, Horse, Mammoth and Riding Dog keep every number.
+[State of each animal, identities, plans and open points](docs/COMPANION-MOUNTS.md).
+
 # Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
 
 **Released in 0.2.30 (#144). The owner played alpha 2 and accepted the look of riders and saddles.** Run in the game on OLD LAPTOP (rest, riding, real-time fights, charge, growth, reload) with the same mod code. Area change, turn-based fights and
