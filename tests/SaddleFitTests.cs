@@ -15,11 +15,40 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a saddle laid on a wider back lies outside its coat, stands at its lift and is rigid on the seat's bone", Fits);
             runner.Run("a saddle lies along the back it is given, not along the model's own axes", Turned);
             runner.Run("a saddle is refused on bodies it cannot read, never half built", Refuses);
+            runner.Run("the bone weights of a body that cannot be read come out of its drawn shape, or not at all", DrawnWeights);
             runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider moves over to another saddle without a jump while its animal grows", EasedSaddle);
             runner.Run("a rider in a saddle spreads its legs far less than the same rider bareback", LessSpread);
+        }
+
+        private static void DrawnWeights()
+        {
+            // Forty-one bones, as the Monitor Lizard has; each point on one to four of them.
+            const int bones = 41, count = 300; var random = new Random(7); var rest = new float[count * 3]; var truth = new float[count, bones];
+            for (var i = 0; i < rest.Length; i++) rest[i] = (float)(random.NextDouble() * 3 - 1.5);
+            for (var p = 0; p < count; p++)
+            {
+                var held = Enumerable.Range(0, bones).OrderBy(_ => random.Next()).Take(1 + p % 4).ToArray(); var parts = held.Select(_ => 0.1 + random.NextDouble()).ToArray();
+                for (var h = 0; h < held.Length; h++) truth[p, held[h]] = (float)(parts[h] / parts.Sum());
+            }
+            Func<float[][]> drawn = () => Enumerable.Range(0, (bones + 2) / 3).Select(g => { var shape = (float[])rest.Clone(); for (var p = 0; p < count; p++) for (var a = 0; a < 3 && g * 3 + a < bones; a++) shape[p * 3 + a] += truth[p, g * 3 + a]; return shape; }).ToArray();
+            int[] index; float[] weight;
+            TestRunner.True(SkinWeights.Solve(rest, drawn(), bones, out index, out weight) == null, "A sound drawn shape was refused.");
+            for (var p = 0; p < count; p++)
+            {
+                var found = new float[bones]; for (var k = 0; k < 4; k++) found[index[p * 4 + k]] += weight[p * 4 + k];
+                for (var b = 0; b < bones; b++) TestRunner.True(Math.Abs(found[b] - truth[p, b]) < 0.0001f, "Point " + p + " has another weight on bone " + b + ".");
+                TestRunner.True(weight[p * 4] >= weight[p * 4 + 1] && weight[p * 4 + 1] >= weight[p * 4 + 2] && weight[p * 4 + 2] >= weight[p * 4 + 3], "The strongest bone is not first.");
+            }
+            Action<string, Func<float[][], float[][]>> refused = (what, change) => { TestRunner.True(SkinWeights.Solve(rest, change(drawn()), bones, out index, out weight) != null && index == null && weight == null, "Taken: " + what + "."); };
+            refused("a shape that never moved", m => m.Select(_ => (float[])rest.Clone()).ToArray());
+            refused("a missing shape", m => m.Take(m.Length - 1).ToArray());
+            refused("a shorter shape", m => { m[3] = m[3].Take(9).ToArray(); return m; });
+            refused("a point that is no number", m => { m[2][10] = float.NaN; return m; });
+            refused("a point that jumps", m => { m[2][10] += 0.5f; return m; });
+            refused("a point on five bones", m => { var held = Enumerable.Range(0, bones).Where(b => truth[3, b] > 0f).ToArray(); var free = Enumerable.Range(0, bones).First(b => truth[3, b] == 0f); m[held[0] / 3][9 + held[0] % 3] -= 0.05f; m[free / 3][9 + free % 3] += 0.05f; return m; });
         }
 
         // A barrel along z, its top at the origin's height: half width follows a circle.

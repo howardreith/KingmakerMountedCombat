@@ -10,11 +10,11 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
 | | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
 |---|---|---|---|---|
-| Dog | passed | pending | pending | pending |
-| Wolf | passed | pending | pending | pending |
+| Dog | passed | riding passed, attacks pending | pending | pending |
+| Wolf | passed | riding passed, attacks pending | pending | pending |
 | Ekundayo's own companion | passed | pending | pending | pending |
-| Elk | passed | pending | pending | pending |
-| Smilodon | passed | pending | pending | pending |
+| Elk | passed | riding passed, attacks pending | pending | pending |
+| Smilodon | passed | riding passed, attacks pending | pending | pending |
 | Leopard | passed | pending | pending | pending |
 | Monitor Lizard | passed | pending | pending | pending |
 
@@ -99,6 +99,16 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-dog` | `07054a43` | KMC alone | 51915161844 | passed: a dwarf on the Large Dog at rest, walking, running, turning and mounted again; refused at Medium. Deepest boot 4.4 cm, on the way out; hips 0.23 to 0.24 m over the coat |
 | `bearboar-smilodon` | `07054a43` | KMC alone | 51918631526 | passed: the same with a dwarf on the Large Smilodon. Hips 0.23 m over the coat, boots never in it |
 | `bearboar-leopard` | `07054a43` | KMC alone | 51917627835 | passed, but the pictures showed the saddle too far back, on the loins. **Moved 15 cm forward since; that place is not run yet.** A Halfling, refused while both are Small |
+| `bearboar-elk` | `379eba63` | KMC alone | 51921504239 | passed: a dwarf on the Large Elk. Hips 0.23 m over the coat, shins never in it, boots at most 3.9 cm |
+| `bearboar-wolf` | `26b146bc` | KMC alone | 51923570009 | passed: a dwarf on the Large Wolf. Hips 0.21 to 0.24 m over the coat, no leg in it |
+| `bearboar-monitorlizard` | `26b146bc` | KMC alone | 51924489203 | **failed: no saddle.** The rider sat well on the bare back, boots at most 3.5 cm in it, but the saddle never came. Changed since, not run again yet |
+
+The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
+rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
+pose, and each point's bones from how far it follows when a bone is moved (`SkinWeights`); if that does not add up, the rider still sits bareback.
+
+The Elk's saddle sits fairly far back. Drawn offline at six places along its back, only 3 cm further forward stays clean: from there on the
+front flaps meet the rise of the shoulders and flare out sideways. It stays where it is until the pictures are judged.
 
 ## Checks of the readers
 
