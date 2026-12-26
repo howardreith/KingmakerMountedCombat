@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class CavalierClassService : IDisposable
     {
         // THE PUBLIC SWITCH (charter 08A): true offers the class in ordinary play once the whole graph validates.
-        internal static readonly bool OfferedInOrdinaryPlay = false;
+        internal static readonly bool OfferedInOrdinaryPlay = true;
 
         private const int LocalizedStringKeyFieldToken = 0x04004C56;
         private static readonly FieldInfo LocalizedStringKeyField = ResolveKeyField();
