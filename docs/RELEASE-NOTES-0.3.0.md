@@ -53,14 +53,14 @@ The texts in the game give the exact numbers.
 - Using Challenge outside combat while a save is being written cancels that save. Save again.
 - With a gamepad, holding the stick during a mounted charge may still end the charge.
 - An enemy with Combat Reflexes can get two attacks of opportunity when a mounted pair rides away: one on the rider and one on the mount.
-- **With the Gunslinger mod (Tabletop Expansion):** it recognises Mounted Combat by its exact build. Until it is updated for this one, its automatic escape for a mount held by Black Tentacles may stay switched off.
+- **With the Gunslinger mod (Tabletop Expansion):** it recognises Mounted Combat by its exact build. Until it is updated for this one, its automatic escape for a mount held by Black Tentacles stays switched off.
 - The limits listed for [0.2.30](RELEASE-NOTES-0.2.30.md#known-limits) still apply.
 
 ## What we verified
 
 - **Played:** the owner played Cavalier alpha 5 and was very happy with it. The class has had small repairs since then, and 0.2.30 was merged in.
 - **Run in the game:** automatic test plans covered the class, its orders, saving and loading, and mounted charges in real time and in turn-based combat, on different earlier builds. After the merge with 0.2.30, six plans passed on a second PC: Redirect Attack, mounted charges and a charge on a Bear.
-- **This exact file:** see [the checks of this release](evidence/release-0.3.0/INDEX.md).
+- **This exact build** passed two automatic games with 17 mods installed, among them Call of the Wild, Proper Flanking 2 and Favored Class: two new Cavaliers were hired, one gained a level and both were saved; and a pair made its mounted charge in real time. All offline checks passed, one of them after its own version check was corrected ([details](evidence/release-0.3.0/INDEX.md)).
 
 **Not tried in the game:** a campaign from an earlier Cavalier alpha loaded in this version, a level-20 Cavalier raised by playing, and Redirect Attack for an ally on foot in turn-based combat.
 
