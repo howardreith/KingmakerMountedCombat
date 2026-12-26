@@ -7,7 +7,8 @@ $bite = 'WolfBite1d6:aa'; $claw = 'Claw1d4:bb'; $gore = 'Gore1d6:cc'; $hoof = 'H
 # Swings: weapon, hit. Trips: the index of the swing it names, its target.
 function New-Run([string]$Id, [string[]]$Bears, $Swings, $Trips, [bool]$Full = $true) {
     $events = New-Object System.Collections.ArrayList; $n = 0
-    [void]$events.Add([pscustomobject]@{ k = 'command'; id = 1; step = 'hit-own'; unit = 'riderMount'; phase = 'act' })   # a command names no attacker
+    [void]$events.Add([pscustomobject]@{ k = 'command'; id = 0; step = 'hit-own'; unit = 'riderMount'; phase = 'start'; command = 1 })
+    [void]$events.Add([pscustomobject]@{ k = 'command'; id = 1; step = 'hit-own'; unit = 'riderMount'; phase = 'act'; command = 1 })   # a command names no attacker
     foreach ($s in $Swings) {
         $n++; [void]$events.Add([pscustomobject]@{ k = 'attack'; id = 100 + $n; step = 'hit-own'; by = 'riderMount'; to = 't-own'; weapon = $s[0]; category = $(if ($s[0] -clike '*Bite*') { 'Bite' } else { 'Claw' }); count = $(if ($Full) { @($Swings).Count } else { 1 }); full = $Full; roll = 200 + $n; opportunity = $false; charge = $false; order = 1; turn = @(2, 'riderMount', 40.5) })
         [void]$events.Add([pscustomobject]@{ k = 'roll'; id = 200 + $n; step = 'hit-own'; hit = [bool]$s[1]; attack = 100 + $n })
@@ -95,9 +96,12 @@ function New-Skip([double]$Distance) { $made = New-Run $base @($gore, $hoof, $ho
 Test-Strike 'a mount left 5 cm short by its rider''s charge' (New-Skip 2.418) 'Elk' 'just short of its reach'
 Test-Strike 'a mount left far short by a reach weapon' (New-Skip 3.6) 'Elk'
 # Since the repair the recorded reach holds the 5 cm: short of it no strike may be missing, beyond it none is owed.
-function New-Allowed([double]$Distance) { $made = New-Skip $Distance; $made.steps[0].result.follow.reach = 2.42; $made.steps[0].result.follow | Add-Member -NotePropertyName allowance -NotePropertyValue 0.05; return $made }
+function New-Allowed([double]$Distance) { $made = New-Skip $Distance; $made.steps[0].result.follow.reach = 2.42; foreach ($f in @{ allowance = 0.05; allowanceUsed = ($Distance -gt 2.37 -and $Distance -le 2.42) }.GetEnumerator()) { $made.steps[0].result.follow | Add-Member -NotePropertyName $f.Key -NotePropertyValue $f.Value }; return $made }
 Test-Strike 'a mount inside its allowance without a strike' (New-Allowed 2.41) 'Elk' 'just short of its reach'
 Test-Strike 'a mount a centimetre beyond its allowance' (New-Allowed 2.43) 'Elk'
+Test-Strike 'a mount half a millimetre beyond its allowance' (New-Allowed 2.4205) 'Elk'
+$none = New-Allowed 2.418; $none.steps[0].result.follow.allowance = 0; Test-Strike 'a record that calls no allowance one' $none 'Elk' 'allowance of 0 m'
+$wrong = New-Allowed 2.41; $wrong.steps[0].result.follow.allowanceUsed = $false; Test-Strike 'a record that denies the allowance it used' $wrong 'Elk' 'says of its allowance'
 foreach ($case in @(@('legs astride a back that sways far aside', $false, 0.05, $false), @('both legs on one side of the back', $true, -0.2, $true), @('an older record, astride', $null, -0.2, $false), @('an older record, one side', $null, 0.05, $true))) {
     $seat = [pscustomobject]@{ leftFoot = [pscustomobject]@{ x = $case[2] }; rightFoot = [pscustomobject]@{ x = 0.3 }; leftKnee = [pscustomobject]@{ x = $case[2] }; rightKnee = [pscustomobject]@{ x = 0.3 } }
     if ($null -ne $case[1]) { $seat | Add-Member -NotePropertyName legsOnOneSide -NotePropertyValue $case[1] }
@@ -119,6 +123,11 @@ $answer.events = @($answer.events) + @([pscustomobject]@{ k = 'maneuver'; id = 3
 $second = New-Run $base @($bite) @(,@($bite, $true)) @(,@(1, 't-own')); @($second.events | Where-Object { $_.k -ceq 'attack' })[0].order = 7
 $said = $null; try { Assert-BarebackTripShown $second @('hit-own') 'Dog' } catch { $said = $_.Exception.Message }
 if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip of another order stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip of another order does not stand for the ordered bite'
+# In the ridden span the rider's order is recorded too: a bite that names the rider's order is not the animal's ordered one.
+$rider = New-Run $base @($bite) @(,@($bite, $true)) @(,@(1, 't-own')); @($rider.events | Where-Object { $_.k -ceq 'attack' })[0].order = 10
+$rider.steps = @($rider.steps) + @([pscustomobject]@{ id = 'hit-pair'; do = 'attack'; result = [pscustomobject]@{ acted = $true; order = 10 } }); $rider.events = @($rider.events) + @([pscustomobject]@{ k = 'command'; id = 2; step = 'hit-pair'; unit = 'rider'; phase = 'start'; command = 10 })
+$said = $null; try { Assert-BarebackTripShown $rider @('hit-pair','hit-own') 'Dog' } catch { $said = $_.Exception.Message }
+if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip under the rider''s order stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip under the rider''s order does not stand for the ordered bite'
 $said = $null; try { Assert-BarebackTripShown $answer @('hit-own') 'Dog' } catch { $said = $_.Exception.Message }
 if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip of a reaction stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip of a reaction does not stand for the ordered bite'
 # The Elk throws its head back while it waits: the antlers pass before the rider, never through them, and are measured in every frame.

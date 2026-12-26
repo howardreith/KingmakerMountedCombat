@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "name": "bearboar-bear-charges",
+  "purpose": "Eight mounted charges of an armoured dwarf on the stock Bear, one after another in real time: wherever the run ends, the Bear strikes too, also in the last five centimetres that only the rider had up to 0.3.1.",
+  "cases": [
+    "every charge brings one strike of the rider and one of the Bear",
+    "at least one run ended in the last five centimetres beyond the ordinary reach"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "home-1", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-1", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-1", "do": "spawn", "target": "foe", "as": "t-1", "actor": "rider", "lane": 9},
+    {"id": "charge-1", "do": "charge", "actor": "rider", "target": "t-1", "follow": "attack"},
+    {"id": "clear-1", "do": "remove", "unit": "t-1"},
+    {"id": "home-2", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-2", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-2", "do": "spawn", "target": "foe", "as": "t-2", "actor": "rider", "lane": 9},
+    {"id": "charge-2", "do": "charge", "actor": "rider", "target": "t-2", "follow": "attack"},
+    {"id": "clear-2", "do": "remove", "unit": "t-2"},
+    {"id": "home-3", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-3", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-3", "do": "spawn", "target": "foe", "as": "t-3", "actor": "rider", "lane": 9},
+    {"id": "charge-3", "do": "charge", "actor": "rider", "target": "t-3", "follow": "attack"},
+    {"id": "clear-3", "do": "remove", "unit": "t-3"},
+    {"id": "home-4", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-4", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-4", "do": "spawn", "target": "foe", "as": "t-4", "actor": "rider", "lane": 9},
+    {"id": "charge-4", "do": "charge", "actor": "rider", "target": "t-4", "follow": "attack"},
+    {"id": "clear-4", "do": "remove", "unit": "t-4"},
+    {"id": "home-5", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-5", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-5", "do": "spawn", "target": "foe", "as": "t-5", "actor": "rider", "lane": 9},
+    {"id": "charge-5", "do": "charge", "actor": "rider", "target": "t-5", "follow": "attack"},
+    {"id": "clear-5", "do": "remove", "unit": "t-5"},
+    {"id": "home-6", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-6", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-6", "do": "spawn", "target": "foe", "as": "t-6", "actor": "rider", "lane": 9},
+    {"id": "charge-6", "do": "charge", "actor": "rider", "target": "t-6", "follow": "attack"},
+    {"id": "clear-6", "do": "remove", "unit": "t-6"},
+    {"id": "home-7", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-7", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-7", "do": "spawn", "target": "foe", "as": "t-7", "actor": "rider", "lane": 9},
+    {"id": "charge-7", "do": "charge", "actor": "rider", "target": "t-7", "follow": "attack"},
+    {"id": "clear-7", "do": "remove", "unit": "t-7"},
+    {"id": "home-8", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "ready-8", "do": "wait", "unit": "rider", "for": "ready", "within": 40},
+    {"id": "spawn-8", "do": "spawn", "target": "foe", "as": "t-8", "actor": "rider", "lane": 9},
+    {"id": "charge-8", "do": "charge", "actor": "rider", "target": "t-8", "follow": "attack"},
+    {"id": "clear-8", "do": "remove", "unit": "t-8"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f6f1cdcc404f10c4493dc1e51208fd6f"}
+  ]
+}
