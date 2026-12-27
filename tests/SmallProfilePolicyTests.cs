@@ -188,6 +188,8 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.Equal(8, backs.Distinct().Count(), "Two animals share a back.");
                 TestRunner.True(SaddleSeat.RiseAhead(MountedRiderPoseProfiles.BearBack) == 0.05f && SaddleSeat.RiseAhead(MountedRiderPoseProfiles.BoarBack) == 0.20f &&
                     SaddleSeat.RiseAhead(MountedRiderPoseProfiles.HorseSaddle) == 0.05f && SaddleSeat.RiseAhead(MountedRiderPoseProfiles.MammothBack) == 0.05f, "An accepted back lost its rise.");
+                TestRunner.True(StockCompanionMounts.ElkBack.SoleDropFraction == 0.80f && StockCompanionMounts.All.All(mount => mount.Back == StockCompanionMounts.ElkBack || mount.Back.SoleDropFraction == 0.55f),
+                    "Boots on the Elk are not held above the flank it turns out while watching, or another animal changed with it.");
             });
             runner.Run("the Giant Centipede, its feature and the other dog are never one of the later companions", () =>
             {
