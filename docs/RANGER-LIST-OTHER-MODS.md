@@ -53,3 +53,21 @@ The base-only test scenarios still demand the native twelve and Mounted Combat's
   keeps that contract for old evidence and has a second one for evidence that names its captured list: base, additions, both mounts, exact restore.
 - Left as found: the reader of the base-only bootstrap runs (`Chunk7NativeBootstrapEvidence.ps1`) still expects thirteen options, though the game-side check has asked for fourteen
   since the Riding Dog. It is older than this change and has nothing to do with other mods.
+
+## Review
+
+Astra (Codex, read-only) reviewed `1a87529a`, `820f93e5` and `f4795fa8`. The last round found nothing left in the mod itself, only two faults in the evidence reader; they were corrected
+after it and not reviewed again.
+
+- **Corrected in the rule:** ids of every Mounted Combat blueprint are refused, not only those of the two companions; so are a destroyed `AddPet`, a blank id, and every feature
+  that offers a choice of its own. Ids and names of other mods are shortened in the log.
+- **Corrected in the checks:** the base-only check and the audit want Mounted Combat's own Riding Dog object under its fixed id; the evidence reader has a contract for today's evidence.
+- **Left, with reasons:** a rollback after another mod's edit would leave removed options in that mod's list. Registration and its rollback are one uninterrupted call, so no mod can edit
+  between them. And the bootstrap reader named above.
+
+## Not run in the game
+
+- **Evocation Plus with this change.** It is not installed on DATA, its GitHub page offers no build, only source marked 0.1.0 (the player has 0.1.4), and the guarded launcher stages
+  only installed mods. So nobody has seen the class list, Sir Maximus in the Ranger's list, or a save and reload with all three mods.
+- **The ordinary lists.** On 26 December DATA was in use and OLD LAPTOP was not online. Existing plans that would show them: `small-saddles` with all the laptop's mods, `turnwalk-alone` for the native twelve.
+- **The Candidate tier**, which needs a PC without a running Kingmaker.

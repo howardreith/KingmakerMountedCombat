@@ -5658,6 +5658,9 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
                 foreach ($count in @('rangerBaseOptionCount','rangerOriginalOptionCount','rangerCurrentOptionCount')) {
                     if (-not (Test-KmcExactJsonInteger $snapshot.$count)) { throw "Horse companion registration count is not an integer: $snapshotName $count" }
                 }
+                foreach ($flag in @('rangerOriginalInPlace','rangerAppendOwned','rangerSelectionDesired')) {
+                    if ($snapshot.$flag -isnot [bool]) { throw "Horse companion registration flag is not a boolean: $snapshotName $flag" }
+                }
                 foreach ($list in @('rangerAddedOptionGuids','ridingDogSelectionGuids')) {
                     if ($snapshot.$list -isnot [Array] -or @($snapshot.$list | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count -ne 0) {
                         throw "Horse companion registration ids are not a list of ids: $snapshotName $list"
@@ -5685,10 +5688,11 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
             foreach ($snapshotName in @('initial','selectionDisabled','selectionReenabled')) {
                 $snapshot = $artifact.$snapshotName
                 if ([long]$snapshot.rangerBaseOptionCount -ne $rangerBase -or [long]$snapshot.rangerOriginalOptionCount -ne $rangerOriginal -or
-                    (ConvertTo-Json @($snapshot.rangerAddedOptionGuids) -Compress) -cne (ConvertTo-Json $added -Compress) -or
-                    $snapshot.rangerOriginalInPlace -isnot [bool] -or $snapshot.rangerOriginalInPlace -ne ($snapshotName -ceq 'selectionDisabled') -or
-                    [string]$snapshot.ridingDogUnitGuid -cne 'b7a14f25d3c94e0d8e6f1a2c5d90e431' -or
-                    [string]$snapshot.ridingDogFeatureGuid -cne '5c8e2b9a417f4d63a1d07e3bf26c9184' -or $null -ne $snapshot.ridingDogFailure) {
+                    -not [string]::Equals((ConvertTo-Json @($snapshot.rangerAddedOptionGuids) -Compress), (ConvertTo-Json $added -Compress), [StringComparison]::Ordinal) -or
+                    $snapshot.rangerOriginalInPlace -ne ($snapshotName -ceq 'selectionDisabled') -or
+                    $snapshot.ridingDogUnitGuid -isnot [string] -or $snapshot.ridingDogFeatureGuid -isnot [string] -or
+                    -not [string]::Equals($snapshot.ridingDogUnitGuid, 'b7a14f25d3c94e0d8e6f1a2c5d90e431', [StringComparison]::Ordinal) -or
+                    -not [string]::Equals($snapshot.ridingDogFeatureGuid, '5c8e2b9a417f4d63a1d07e3bf26c9184', [StringComparison]::Ordinal) -or $null -ne $snapshot.ridingDogFailure) {
                     throw "Horse companion registration captured list or Riding Dog is not exact: $snapshotName"
                 }
             }
