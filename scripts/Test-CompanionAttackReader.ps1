@@ -111,6 +111,8 @@ foreach ($case in @(@('through the watchful idle', 10, 'stand@4404', 0.05, ''), 
     $said = $null; try { Assert-BarebackStood $watch 'stood' 'stand' 6 } catch { $said = $_.Exception.Message }
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL standing $($case[0]): $said" }; $passed++; Write-Output "PASS standing $($case[0])"
 }
+foreach ($case in @(@('Dog', 15), @('Wolf', 6), @('Elk', 6), @('Smilodon', 0))) { if ((Get-BarebackWatchfulTurn $case[0]) -ne $case[1]) { throw "FAIL the turn asked of the $($case[0])" }; $passed++; Write-Output "PASS the turn asked of the $($case[0])" }
+$said = $null; try { [void](Get-BarebackWatchfulTurn 'Leopard') } catch { $said = $_.Exception.Message }; if ([string]$said -cnotlike 'Nothing is known*') { throw 'FAIL an animal nobody measured was given a turn' }; $passed++; Write-Output 'PASS an animal nobody measured is given no turn'
 # The Smilodon has no watchful idle in play: nothing is asked of its trunk, and all else stays asked.
 foreach ($case in @(@('without a watchful idle to show', 0.0, 0.02, 0, ''), @('without a watchful idle, a boot 9.1 cm in the flank', 0.0, 0.091, 0, 'lay 0.091 m'), @('without a watchful idle, a step in between', 0.0, 0.02, 3, 'it was to stand'), @('without a watchful idle, no word of the trunk', $null, 0.02, 0, 'does not say'))) {
     $watch = [pscustomobject]@{ moving = $case[3]; acting = 0; maximumBackYawDegrees = $case[1]; worstYaw = $null; meshDeepest = [pscustomobject]@{ shin = 0.0; boot = $case[2] }; meshWorst = [pscustomobject]@{ shin = 'stand@1'; boot = 'stand@1' } }
