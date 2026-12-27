@@ -10993,7 +10993,7 @@ try {
         New-Item -ItemType Directory -Path $registrationRoot -Force | Out-Null
         $registrationRequest = [pscustomobject]@{
             runId='horse-companion-registration-validator';scenario='horse-companion-blueprint-registration';branch='codex/mounted-combat-phase3-horse'
-            commit=('2'*40);productVersion=$currentProductVersion;evidenceRoot=$registrationRoot
+            commit=('2'*40);productVersion='0.3.1';evidenceRoot=$registrationRoot
         }
         $initial = [ordered]@{
             state=1;failure=$null;unitGuid='4016c7db400ab721ff125aef9e65e202';featureGuid='7db7c50677e39f09feef56f3831fc723'
@@ -11048,8 +11048,42 @@ try {
         catch { $threw = $true }
         Assert-Test $threw 'horse companion registration validator accepted a false seven-option restore snapshot'
 
-        # Evidence that names its captured list: Call of the Wild's seven or the native twelve, alone or with a companion of another mod.
+        # The older format, sound but for its version, belongs to the versions before 0.3.2 alone.
         $registrationArtifact.selectionDisabled.rangerCurrentOptionCount = 7
+        $readOlder = {
+            param([string]$Version, [scriptblock]$Spoil)
+            $registrationRequest.productVersion = $Version; $registrationArtifact.productVersion = $Version
+            $copy = ($registrationArtifact | ConvertTo-Json -Depth 8) | ConvertFrom-Json
+            if ($Spoil) { & $Spoil $copy }
+            Write-KmcJsonAtomic -Path $registrationPath -Value $copy
+            $registrationRecord.length=(Get-Item -LiteralPath $registrationPath).Length
+            $registrationRecord.sha256=(Get-KmcSha256 $registrationPath)
+            [void](New-TestArtifactManifest -EvidenceRoot $registrationRoot -RunId $registrationRequest.runId -Scenario $registrationRequest.scenario -Artifacts @($registrationRecord))
+            $manifest = Read-KmcJson (Join-Path $registrationRoot 'runtime-artifacts.json')
+            try { Assert-KmcHorseCompanionBlueprintRegistrationEvidence -Request $registrationRequest -Manifest $manifest -Status PASS -SubscenarioResults @($registrationSubresult); return '' }
+            catch { return $_.Exception.Message }
+        }
+        foreach ($version in @('0.1.0-phase3a-dev.2','0.2.30','0.3.1')) {
+            $refusal = & $readOlder $version
+            Assert-Test ($refusal -ceq '') "older registration evidence of $version was refused: $refusal"
+        }
+        foreach ($version in @('0.3.2','0.3.2-alpha.1','0.3.10','0.4.0','1.0.0','unknown','0.3.1-','0.3.1-???','0.3.1-a..b',"0.3.1`n",$currentProductVersion)) {
+            Assert-Test ((& $readOlder $version) -clike '*does not name its captured Ranger list*') "registration evidence of $version was accepted in the older format"
+        }
+        foreach ($bad in @(
+            @{name='another Ranger list while disabled';spoil={param($a) $a.selectionDisabled.rangerSelectionGuid=('5'*32)}},
+            @{name='no Horse after the restore';spoil={param($a) $a.selectionReenabled.featureGuid=$null}},
+            @{name='another Horse animal while disabled';spoil={param($a) $a.selectionDisabled.unitGuid=('5'*32)}},
+            @{name='another Horse upgrade after the restore';spoil={param($a) $a.selectionReenabled.upgradeGuid=('5'*32)}},
+            @{name='the Horse animal in a list';spoil={param($a) $a.initial.unitGuid=@('4016c7db400ab721ff125aef9e65e202')}},
+            @{name='an invisible character in the Horse';spoil={param($a) $a.initial.featureGuid=$a.initial.featureGuid.Insert(4,[string][char]0xAD)}})) {
+            Assert-Test ((& $readOlder '0.3.1' $bad.spoil) -clike '*identity is not exact*') ('older registration evidence was accepted with ' + $bad.name)
+        }
+        Assert-Test ((& $readOlder '0.3.1' {param($a) $a.productVersion='0.3.1'+[char]0xAD}) -clike '*identity mismatch: productVersion*') 'older registration evidence was accepted with an invisible character in its version'
+        Assert-Test ((& $readOlder '0.3.1' {param($a) $registrationRequest.productVersion=@('0.3.1')}) -clike '*identity mismatch: productVersion*') 'older registration evidence was accepted for a request whose version is a list'
+        $registrationRequest.productVersion = $currentProductVersion; $registrationArtifact.productVersion = $currentProductVersion
+
+        # Evidence that names its captured list: Call of the Wild's seven or the native twelve, alone or with a companion of another mod.
         $readRegistration = {
             param([int]$Base, [string[]]$Added, [scriptblock]$Spoil)
             $copy = ($registrationArtifact | ConvertTo-Json -Depth 8) | ConvertFrom-Json
@@ -11090,6 +11124,12 @@ try {
             @{name='the Riding Dog animal in a list';spoil={param($a) $a.initial.ridingDogUnitGuid=@('b7a14f25d3c94e0d8e6f1a2c5d90e431')}},
             @{name='an invisible character in an addition';spoil={param($a) $a.selectionDisabled.rangerAddedOptionGuids=@($maximus.Insert(4,[string][char]0xAD))}},
             @{name='an invisible character in the Riding Dog';spoil={param($a) $a.initial.ridingDogFeatureGuid=$a.initial.ridingDogFeatureGuid.Insert(4,[string][char]0xAD)}},
+            @{name='another Ranger list while disabled';spoil={param($a) $a.selectionDisabled.rangerSelectionGuid=('5'*32)}},
+            @{name='no Horse after the restore';spoil={param($a) $a.selectionReenabled.featureGuid=$null}},
+            @{name='another Horse animal while disabled';spoil={param($a) $a.selectionDisabled.unitGuid=('5'*32)}},
+            @{name='another Horse upgrade after the restore';spoil={param($a) $a.selectionReenabled.upgradeGuid=('5'*32)}},
+            @{name='the Horse animal in a list';spoil={param($a) $a.initial.unitGuid=@('4016c7db400ab721ff125aef9e65e202')}},
+            @{name='an invisible character in the Horse';spoil={param($a) $a.initial.featureGuid=$a.initial.featureGuid.Insert(4,[string][char]0xAD)}},
             @{name='a broken count';spoil={param($a) $a.selectionDisabled.rangerCurrentOptionCount=8.3}},
             @{name='no Riding Dog animal';spoil={param($a) $a.initial.ridingDogUnitGuid=$null}},
             @{name='another Riding Dog animal';spoil={param($a) $a.selectionReenabled.ridingDogUnitGuid=('5'*32)}},

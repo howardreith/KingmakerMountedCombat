@@ -1,6 +1,6 @@
 # The Cavalier beside Evocation Plus
 
-**Corrected in code after 0.3.1 and checked offline. Evocation Plus itself has not been run in the game with it.** Independent of the companions (#147) and the charge (#153).
+**Corrected in 0.3.2 and checked offline. Evocation Plus itself has not been run in the game with it.** Independent of the companions (#147) and the charge (#153).
 
 ## What a player sees
 
@@ -56,8 +56,8 @@ The base-only test scenarios still demand the native twelve and Mounted Combat's
 
 ## Review
 
-Astra (Codex, read-only) reviewed `1a87529a`, `820f93e5` and `f4795fa8`. The last round found nothing left in the mod itself, only two faults in the evidence reader; they were corrected
-after it and not reviewed again.
+Astra (Codex, read-only) reviewed `1a87529a`, `820f93e5`, `f4795fa8` and the release source of 0.3.2. The last two rounds found nothing left in the mod itself, only faults in the evidence
+reader and in the release notes; they are corrected.
 
 - **Corrected in the rule:** ids of every Mounted Combat blueprint are refused, not only those of the two companions; so are a destroyed `AddPet`, a blank id, and every feature
   that offers a choice of its own. Ids and names of other mods are shortened in the log.
@@ -65,10 +65,10 @@ after it and not reviewed again.
 - **Left, with reasons:** a rollback after another mod's edit would leave removed options in that mod's list. Registration and its rollback are one uninterrupted call, so no mod can edit
   between them. And the bootstrap reader named above.
 
-## Not run in the game
+## In the game
 
-- **Evocation Plus with this change.** It is not installed on DATA, its GitHub page offers no build, only source marked 0.1.0 (the player has 0.1.4), and the guarded launcher stages
-  only installed mods. So nobody has seen the class list, Sir Maximus in the Ranger's list, or a save and reload with all three mods.
-- **The ordinary lists.** On 26 December DATA was in use, and OLD LAPTOP took no further job for 90 minutes because two others were waiting. Existing plans that would show them: `small-saddles` with all the laptop's mods, `turnwalk-alone` for the native twelve.
+**Not run: Evocation Plus with this change.** It is not installed on DATA, its GitHub page offers no build, only source marked 0.1.0 (the player has 0.1.4), and the guarded launcher stages
+only installed mods. So nobody has seen the class list, Sir Maximus in the Ranger's list, or a save and reload with all three mods.
 
-The Candidate tier, which starts no game, passed on 27 December on DATA: 11 of 11 steps in 4.66 minutes on `cf7084f7`.
+The ordinary lists ran in the game on 27 December 2026, on DATA and on OLD LAPTOP: Call of the Wild's seven and the native twelve, each with the Cavalier registered
+([runs and Candidate](evidence/release-0.3.2/INDEX.md)).
