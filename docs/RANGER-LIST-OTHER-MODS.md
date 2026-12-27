@@ -69,5 +69,6 @@ after it and not reviewed again.
 
 - **Evocation Plus with this change.** It is not installed on DATA, its GitHub page offers no build, only source marked 0.1.0 (the player has 0.1.4), and the guarded launcher stages
   only installed mods. So nobody has seen the class list, Sir Maximus in the Ranger's list, or a save and reload with all three mods.
-- **The ordinary lists.** On 26 December DATA was in use and OLD LAPTOP was not online. Existing plans that would show them: `small-saddles` with all the laptop's mods, `turnwalk-alone` for the native twelve.
-- **The Candidate tier**, which needs a PC without a running Kingmaker.
+- **The ordinary lists.** On 26 December DATA was in use, and OLD LAPTOP took no further job for 90 minutes because two others were waiting. Existing plans that would show them: `small-saddles` with all the laptop's mods, `turnwalk-alone` for the native twelve.
+
+The Candidate tier, which starts no game, passed on 27 December on DATA: 11 of 11 steps in 4.66 minutes on `cf7084f7`.
