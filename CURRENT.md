@@ -1,9 +1,15 @@
 # Riding the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard, 26 December 2026
 
-**In development, not released; offline tests pass, no native run has finished yet.** Six more of the game's own companions, and Ekundayo's
+**In development, not released. Offline tests pass; runs in the game on OLD LAPTOP are listed per animal, with what is still open.** Six more of the game's own companions, and Ekundayo's
 own, get the ordinary Mount / Dismount control and the fitted saddle under the same size rule: larger than the rider now. Dog and Riding
 Dog stay two animals; the Giant Centipede stays unrideable. Bear, Boar, Horse, Mammoth and Riding Dog keep every number.
 [State of each animal, identities, plans and open points](docs/COMPANION-MOUNTS.md).
+
+# The Cavalier beside Evocation Plus, 26 December 2026
+
+**Corrected in 0.3.2 (#154) and checked offline; Evocation Plus itself was not run in the game with it.** A companion that another mod adds behind the Ranger's own list (Sir
+Maximus) made Mounted Combat give up its Horse and Riding Dog, and so the Cavalier. Sound additions are now kept.
+[Cause, rule, limits and checks](docs/RANGER-LIST-OTHER-MODS.md).
 
 # Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
 
@@ -98,6 +104,12 @@ overtakes an exploration save, the party's own opening attack included, ends its
 for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
+
+# Release 0.3.2 · 27 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.2.md): one repair, companions that other mods add to the Ranger's list (#154, [cause, rule and checks](docs/RANGER-LIST-OTHER-MODS.md)), on top of 0.3.1.
+The owner ordered it on 27 December 2026. Tag `v0.3.2` identifies the release source. [Checks and hashes](docs/evidence/release-0.3.2/INDEX.md). Not included: the companions (#147) and the
+Mounted Charge change (#153).
 
 # Release 0.3.1 · 26 December 2026
 
