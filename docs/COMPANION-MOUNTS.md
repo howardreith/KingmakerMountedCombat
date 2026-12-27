@@ -95,7 +95,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
 | `textures` | the saddle first made at one texture quality and drawn at the others | Bear and Riding Dog from Low, the Boar from Medium, each through all three |
 | `ranged` | bow and spell from the saddle | Wolf |
-| `stands` | a dwarf, then a Gnome, each a minute on the animal while it only stands, until its watchful animation has come | Elk, Dog, Wolf, Smilodon |
+| `stands` | a dwarf, then a Gnome, each a minute on the animal while it only stands, until its watchful animation has come (the game never plays the Smilodon's) | Elk, Dog, Wolf, Smilodon |
 | `strikes` | base game, real time, on foot: every weapon beside the enemy, the same after walking up (an ordinary walk restricts nothing in real time), and every weapon once more in its own charge: the grown Smilodon and Leopard have Pounce. In a Mounted Charge of 0.3.0 rider and mount strike once each. The mount's Pounce does not count there: its strike is a single order, and only its roll is marked as a charge | Smilodon |
 | `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
 | `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
@@ -192,6 +192,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-elk-stands` | `ec3d0c2b` | KMC alone | 52052008684 | **PASS** on the final candidate. Ninety seconds under each rider, with the watchful idle (10 degrees) under both: the dwarf's boot at most 4.7 cm in, the Gnome's 1.3, the antlers never within 5 cm. The Gnome's hips are 4 cm above the coat instead of 23 in one sample two frames after he got on, while he still takes the seat; never again |
 | `bearboar-dog-stands` | `ec3d0c2b` | KMC alone | 52053211923 | **PASS** on the final candidate. Ninety seconds under each rider, the trunk turned 33 degrees under both: the dwarf's boot at most 6.3 cm in, the Gnome's 2.5 |
 | `bearboar-wolf-stands` | `ec3d0c2b` | KMC alone | 52054744468 | **PASS** on the final candidate. Ninety seconds under each rider, the trunk turned 15 degrees under both: the dwarf's boots clear of the coat, the Gnome's at most 2.1 cm in |
+| `bearboar-smilodon-stands` | `ec3d0c2b` | KMC alone | 52086825916 | **game PASS, check FAIL**, the check's mistake: it waited for a turn of the trunk that the game never plays for the Smilodon (its varied idles list no clip in use). Ninety seconds under each rider without a leg in the coat. The corrected check accepts this record; it was not run again |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
