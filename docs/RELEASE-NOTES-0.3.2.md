@@ -12,7 +12,7 @@ With Call of the Wild and Evocation Plus installed, the Cavalier was missing fro
 
 - See [the checks of this release](evidence/release-0.3.2/INDEX.md).
 
-**Not tried in the game:** Evocation Plus itself together with this version. If the Cavalier is still missing for you, please send us your `Player.log`: it names the entry that was refused.
+**Not tried in the game:** Evocation Plus itself together with this version. If the Cavalier is still missing for you, please send us Unity Mod Manager's log, `Kingmaker_Data\Managed\UnityModManager\Log.txt` in the game's folder, before you start the game again. It gives the reason and the place in the list.
 
 ## Known issues
 
@@ -26,4 +26,4 @@ The [known issues of 0.3.0](RELEASE-NOTES-0.3.0.md#known-issues) still apply, ex
 2. With Unity Mod Manager 0.31.1 or later installed, extract the `KingmakerMountedCombat` folder from `KingmakerMountedCombat-0.3.2-release-diagnostic.zip` into the game's `Mods` folder, replacing the previous copy.
 3. Start the game and confirm that Unity Mod Manager shows version 0.3.2.
 
-The mounted save format remains at schema 4. To roll back, close the game, restore 0.3.1 and load your save from before the upgrade. **A campaign with a Cavalier, or where a character has chosen Cavalier as the favored class, cannot go back further than 0.3.0.** See [current support](CURRENT-SUPPORT.md) and [known issues](CURRENT-KNOWN-ISSUES.md).
+The mounted save format remains at schema 4. To roll back, close the game, restore 0.3.1 **together with the other mods you had then**, and load your save from before the upgrade: 0.3.1 beside Evocation Plus loses the Horse, the Riding Dog and the Cavalier again. **A campaign with a Cavalier, or where a character has chosen Cavalier as the favored class, cannot go back further than 0.3.0.** See [current support](CURRENT-SUPPORT.md) and [known issues](CURRENT-KNOWN-ISSUES.md).

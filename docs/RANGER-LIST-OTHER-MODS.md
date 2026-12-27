@@ -56,8 +56,8 @@ The base-only test scenarios still demand the native twelve and Mounted Combat's
 
 ## Review
 
-Astra (Codex, read-only) reviewed `1a87529a`, `820f93e5` and `f4795fa8`. The last round found nothing left in the mod itself, only two faults in the evidence reader; they were corrected
-after it and not reviewed again.
+Astra (Codex, read-only) reviewed `1a87529a`, `820f93e5`, `f4795fa8` and the release source of 0.3.2. The last two rounds found nothing left in the mod itself, only faults in the evidence
+reader and in the release notes; they are corrected.
 
 - **Corrected in the rule:** ids of every Mounted Combat blueprint are refused, not only those of the two companions; so are a destroyed `AddPet`, a blank id, and every feature
   that offers a choice of its own. Ids and names of other mods are shortened in the log.
