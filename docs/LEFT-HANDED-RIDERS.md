@@ -288,7 +288,12 @@ Left-handed less right-handed at the deepest moment, all frames of both riders, 
 | Horse, second run | **+3.2 / +1.5** | 0.0 / -0.1 | -0.1 / +0.1 |
 | Mammoth | -3.8 / 0.0 | -3.8 / 0.0 | +0.4 / -0.1 |
 | Horse, elf | -0.9 / 0.0 | 0.0 / 0.0 | +0.3 / 0.0 |
-| Mammoth, elf | -5.5 / 0.0 | -2.8 / 0.0 | -0.8 / -1.7 |
+| Mammoth, elf (**not comparable**) | -5.5 / 0.0 | -2.8 / 0.0 | -0.8 / -1.7 |
+
+**The elf's Mammoth row says nothing about the hands.** The two elves did not sit at one place: the right-handed one stood 0.151 behind the animal's root, the left-handed one
+0.049, about 15 cm farther forward in the world. That is another fault of the released mod, found on 27 December: the Mammoth's seat was taken from its back in the frame of
+mounting, swinging or not (`docs/MAMMOTH-SEAT-PLACE.md`, draft #156). The check measures each leg from the rider's own root and does not see it. In the human's run both
+sat within 0.4 cm of each other, so that row stands.
 
 In the Horse's fights the left-handed boot's middle frame is 1.4 and 1.3 cm deeper, inside the 2 cm allowed.
 
