@@ -108,7 +108,7 @@ foreach ($row in $manifest.plans) {
         Check ($null -ne (Reason { Assert-KmcCavalierPlanRequest $bad })) "$($row.name): a request with an altered $field is refused"
     }
 }
-# With Call of the Wild the lasting upgrade leaves the Dog and the Monitor Lizard Medium (read from its code, not yet seen in the game): no plan that seats
+# With Call of the Wild the lasting upgrade leaves the Dog and the Monitor Lizard Medium (read from its code; the Dog seen in run 52041817370): no plan that seats
 # a rider by it may claim the machine's own mods. What stays judges the live sizes alone, or seats Small riders on the animal as it is.
 Check ((@($manifest.runs.Keys | Where-Object { $_ -cmatch '^cav07-plan-(bearboar-(dog|monitorlizard).*)-0\d$' } | ForEach-Object { $_ -creplace '^cav07-plan-|-0\d$', '' } | Sort-Object -Unique) -join ',') -ceq 'bearboar-dog-sizes,bearboar-monitorlizard-rigs,bearboar-monitorlizard-sizes') 'only the plans that hold with Call of the Wild''s sizes claim it for the Dog and the Monitor Lizard'
 # The launcher and the product bind every declared run to the same one foundation.
