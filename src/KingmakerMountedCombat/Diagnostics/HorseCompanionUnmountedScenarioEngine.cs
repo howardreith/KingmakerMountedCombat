@@ -3529,7 +3529,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var reenabled = service.SetSelectionEnabled(true);
             var reenabledSnapshot = service.CaptureSnapshot();
             Check(disabled && reenabled &&
-                    (disabledSnapshot.RangerOriginalOptionCount == 7 || disabledSnapshot.RangerOriginalOptionCount == 12) &&
+                    AdmittedRangerOriginal(disabledSnapshot) && disabledSnapshot.RangerOriginalInPlace &&
                     disabledSnapshot.RangerCurrentOptionCount == disabledSnapshot.RangerOriginalOptionCount &&
                     reenabledSnapshot.RangerOriginalOptionCount == disabledSnapshot.RangerOriginalOptionCount &&
                     reenabledSnapshot.RangerCurrentOptionCount == disabledSnapshot.RangerOriginalOptionCount + 2 &&
@@ -3537,6 +3537,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 "respec-and-uninstall-surface",
                 "After exact horse removal, the Ranger append restored its admitted original options and re-enabled once without residue.");
             BeginCleanup();
+        }
+
+        // The captured original begins with one of the two exact base lists and is a list that registration admits, companions of other mods
+        // included. Its length alone proves nothing.
+        private bool AdmittedRangerOriginal(HorseCompanionBlueprintSnapshot snapshot)
+        {
+            var original = service.CaptureRangerOriginal();
+            var library = ResourcesLibrary.LibraryObject;
+            return original != null && original.Length == snapshot.RangerOriginalOptionCount &&
+                RangerCompanionOptions.BaseCount(original) == snapshot.RangerBaseOptionCount &&
+                RangerCompanionOptions.Refusal(original, library, library?.GetAllBlueprints()) == null;
         }
 
         private void BeginCleanup()
@@ -3711,7 +3722,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 "mode-pause-selection-restoration",
                 "Native mode, pause state, and the original exact selection were restored.");
             Check(unrelatedPetsExact && relationship.State == RelationshipState.Unmounted &&
-                    (selectionSnapshot.RangerOriginalOptionCount == 7 || selectionSnapshot.RangerOriginalOptionCount == 12) &&
+                    AdmittedRangerOriginal(selectionSnapshot) &&
                     selectionSnapshot.RangerCurrentOptionCount == selectionSnapshot.RangerOriginalOptionCount + 2 &&
                     selectionSnapshot.RangerAppendOwned,
                 "non-horse-isolation",
