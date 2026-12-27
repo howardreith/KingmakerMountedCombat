@@ -93,7 +93,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `charge`, `turns`, `falls`, `sizes` | mounted charge; turn-based attacks on foot and ridden; wound and collapse; every size | all but Ekundayo's |
 | `save` | mounted save, loaded in a fresh game, carried to another area | all seven; the Dog also with a timed growth |
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
-| `textures` | the saddle first made at one texture quality and drawn at the others | Dog beside a Riding Dog (Low, High); the Bear from Low and the Boar from Medium through all three |
+| `textures` | the saddle first made at one texture quality and drawn at the others | Bear and Riding Dog from Low, the Boar from Medium, each through all three |
 | `ranged` | bow and spell from the saddle | Wolf |
 | `stands` | a dwarf, then a Gnome, each a minute on the animal while it only stands, until its watchful animation has come | Elk, Dog, Wolf, Smilodon |
 | `strikes` | base game, real time, on foot: every weapon beside the enemy, the same after walking up (an ordinary walk restricts nothing in real time), and every weapon once more in its own charge: the grown Smilodon and Leopard have Pounce. In a Mounted Charge of 0.3.0 rider and mount strike once each. The mount's Pounce does not count there: its strike is a single order, and only its roll is marked as a charge | Smilodon |
@@ -174,6 +174,10 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-smilodon-huge` | `3f4c3ad9` | with Call of the Wild | 52026337286 | **PASS.** The ridden Smilodon grows to Huge and back: a dwarf 0.15 m and a Halfling 0.10 m over the coat, no leg in it |
 | `bearboar-dog-turns` | `e283d759` | KMC alone | 52027801504 | **PASS.** Turn-based: the Dog's bite on foot hit and tripped; ridden, sword and bite each once a turn. No leg in the coat |
 | `bearboar-wolf-turns` | `e283d759` | KMC alone | 52028880861 | **PASS.** Turn-based: bite on foot, then sword and bite each once a turn from the saddle (one hit, three misses). No leg in the coat |
+| `bearboar-elk-turns` | `e283d759` | KMC alone | 52030550813 | **PASS.** Turn-based, before the boot repair: gore on foot, then the rider's sword (two hits) and the Elk's gore from the saddle. Boots at most 1.2 cm in the coat on the way |
+| `bearboar-smilodon-turns` | `e283d759` | KMC alone | 52031959910 | **PASS.** Turn-based: bite on foot, then the rider's sword and the Smilodon's bite from the saddle, each once a turn. No leg in the coat |
+| `bearboar-leopard-turns` | `e283d759` | KMC alone | 52033159942 | **PASS.** Turn-based: bite on foot (missed), then the rider's sword twice and the Leopard's full attack from the saddle, each once a turn. No leg in the coat |
+| `bearboar-elk-stands` | `05b81dd8` | KMC alone | 52034640272 | **game PASS, check FAIL on one point.** The boot repair holds: a minute standing, the trunk turned 10 degrees, the dwarf's boot at most 4.6 cm in (was 9.1; limit 8). The Gnome's boots stay clear, but the antlers came within 14.0 cm of the line through its body, under the 17 cm asked of every rider. That line says nothing of a thin body; the drawn body itself is now measured, to be seen again |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -218,6 +222,12 @@ A second review, of `17712583`, found ten more. The main ones:
 Rounds four to six looked at the readers again, after the merge with 0.3.0 and 0.3.1, and found no fault in the mod itself. The rider's strike
 in a Mounted Charge must now be free and the only one, the mount's must pay a whole standard action, Pounce counts only while the plan gives it,
 and a loaded pair must be able to mount again at the end.
+
+A later review, of `05b81dd8` (the Elk's boots), found no fault in play and five gaps in the newest checks. All are closed: a pair that only stands is
+held to 8 cm in every sampled frame, not only in the last; the turned trunk must fall into that minute and that rider's ride; dwarf and Gnome are
+told apart from other riders; the Riding Dog's saddle is made after the quality was set, and its renderer and leather are followed by identity (the
+earlier plan with two dogs could not show either and is gone); the 5 cm of a charge are read from the unrounded numbers. Known and kept: an Elk's
+rider without a saddle, which happens only when the Horse's tack cannot be read, holds the feet 1 to 2 cm higher and wider too.
 
 Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader
 would call it a fault. The enemies of these plans have 3,000 hit points, so it does not arise.
