@@ -111,6 +111,12 @@ foreach ($case in @(@('through the watchful idle', 10, 'stand@4404', 0.05, ''), 
     $said = $null; try { Assert-BarebackStood $watch 'stood' 'stand' 6 } catch { $said = $_.Exception.Message }
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL standing $($case[0]): $said" }; $passed++; Write-Output "PASS standing $($case[0])"
 }
+# The Smilodon has no watchful idle in play: nothing is asked of its trunk, and all else stays asked.
+foreach ($case in @(@('without a watchful idle to show', 0.0, 0.02, 0, ''), @('without a watchful idle, a boot 9.1 cm in the flank', 0.0, 0.091, 0, 'lay 0.091 m'), @('without a watchful idle, a step in between', 0.0, 0.02, 3, 'it was to stand'), @('without a watchful idle, no word of the trunk', $null, 0.02, 0, 'does not say'))) {
+    $watch = [pscustomobject]@{ moving = $case[3]; acting = 0; maximumBackYawDegrees = $case[1]; worstYaw = $null; meshDeepest = [pscustomobject]@{ shin = 0.0; boot = $case[2] }; meshWorst = [pscustomobject]@{ shin = 'stand@1'; boot = 'stand@1' } }
+    $said = $null; try { Assert-BarebackStood $watch 'stood' 'stand' 0 } catch { $said = $_.Exception.Message }
+    if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL standing $($case[0]): $said" }; $passed++; Write-Output "PASS standing $($case[0])"
+}
 foreach ($case in @(@('legs astride a back that sways far aside', $false, 0.05, $false), @('both legs on one side of the back', $true, -0.2, $true), @('an older record, astride', $null, -0.2, $false), @('an older record, one side', $null, 0.05, $true))) {
     $seat = [pscustomobject]@{ leftFoot = [pscustomobject]@{ x = $case[2] }; rightFoot = [pscustomobject]@{ x = 0.3 }; leftKnee = [pscustomobject]@{ x = $case[2] }; rightKnee = [pscustomobject]@{ x = 0.3 } }
     if ($null -ne $case[1]) { $seat | Add-Member -NotePropertyName legsOnOneSide -NotePropertyValue $case[1] }
