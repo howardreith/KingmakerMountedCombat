@@ -51,4 +51,10 @@ Pose, legs, identities, saves and every other animal are as they were. At rest a
 
 ## In the game
 
-Pending: `dwarf-mammoth` on the build with the repair.
+OLD LAPTOP, 27 December, Mounted Combat alone, on `c2aabe08` (the same mod source as the commits after it):
+
+- `dwarf-mammoth` 52167095166, **PASS**: six riders mounted one after another, one ride, one fight. Every one sat at exactly 0.000, 1.054, -0.150. The human's boot
+  lay 1.8 cm in the coat, where the same plan had shown 16.4 before the repair; the dwarfs' at most 2.5.
+- `saddle-legs` 52167112169, **PASS**: two humans and a dwarf, all at the same place; the humans' boots 0 and 1.0 cm. The Horse's seats are as before.
+
+Whether the back was swinging in the frame of one of these nine mountings is not recorded. That it no longer matters is shown by the offline test.
