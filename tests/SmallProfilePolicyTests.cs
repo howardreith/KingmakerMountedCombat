@@ -39,6 +39,14 @@ namespace KingmakerMountedCombat.Tests
                 gap("a tine in the same plane", 0f, new[] { at(0f, 0f, 0f), at(0.1f, 0f, 0f), at(0f, 0.1f, 0f) });
                 gap("a tine beside the edge", 0.5f, new[] { at(0f, -1.5f, 0f), at(0f, -2f, 0.1f), at(0.1f, -2f, 0f) });
                 gap("a tine crossing before an edge", 0.04f, new[] { at(0f, -1.04f, -1f), at(0f, -1.04f, 1f), at(0f, -2f, 0f) });
+                // What lies under the lap is cut away, the rest of the same face stays.
+                Func<PoseVector3[], float, float> kept = (face, height) => TriangleGap.Above(face, at(0f, 0f, 0f), at(0f, 1f, 0f), height).Sum(part => PoseVector3.Cross(part[1] - part[0], part[2] - part[0]).Magnitude / 2f);
+                var cloth = new[] { at(0f, 0.12f, 0f), at(0.1f, 0.12f, 0f), at(0f, 0.20f, 0f) };
+                TestRunner.True(Math.Abs(kept(cloth, 0.15f) - 0.0015625f) < 0.000001f && Math.Abs(kept(cloth, 0.1f) - 0.004f) < 0.000001f && kept(cloth, 0.21f) == 0f, "The lap cuts a face wrongly: " + kept(cloth, 0.15f));
+                var skirt = new[] { at(0f, 0.10f, 0f), at(0.1f, 0.20f, 0f), at(-0.1f, 0.20f, 0f) };
+                TestRunner.True(TriangleGap.Above(skirt, at(0f, 0f, 0f), at(0f, 1f, 0f), 0.15f).Length == 2 && Math.Abs(kept(skirt, 0.15f) - 0.0075f) < 0.000001f, "A face cut below two corners is not whole: " + kept(skirt, 0.15f));
+                // A long edge can pass a line nearer than both its ends.
+                gap("a line beside a long edge", 0.16f, new[] { at(0f, -1.16f, -0.2f), at(0f, -1.16f, -0.2f), at(0f, -1.16f, 0.3f) });
                 // Against many points on both triangles: never farther than the nearest two of them, never nearer than their spacing allows.
                 var chance = new Random(26);
                 Func<PoseVector3> any = () => at((float)chance.NextDouble(), (float)chance.NextDouble(), (float)chance.NextDouble());
