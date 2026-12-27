@@ -12,7 +12,7 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 |---|---|---|---|---|
 | Dog | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed, also with a given name |
 | Wolf | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
-| Ekundayo's own companion | passed | pending: no permitted save holds Ekundayo; as a plain companion it rides like the Wolf | pending | passed as a plain companion |
+| Ekundayo's own companion | passed | pending with Ekundayo: no permitted save holds them. As a plain companion: refusal by size, riding and remounting passed | pending with Ekundayo; as a plain companion passed for a dwarf | passed as a plain companion |
 | Elk | passed | riding, gore and hooves, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
 | Smilodon | passed | riding, bite and claws, Pounce on foot, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
 | Leopard | passed | riding, bite and claws, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
@@ -107,8 +107,8 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 
 ## Runs
 
-`kmtest` numbers; OLD LAPTOP unless another machine is named. The combined candidate is `a6842861`: `8a950778` plus the released 0.3.2, whose only play change is the
-Ranger's companion list. Runs on `8a950778` and earlier are not runs of `a6842861`.
+`kmtest` numbers; OLD LAPTOP unless another machine is named. The combined candidate is `68474265`: `a6842861` plus the Mammoth's
+seat (#156). `a6842861` was `8a950778` plus the released 0.3.2, whose only play change is the Ranger's companion list. A run counts for the commit it names, not for a later one.
 
 | Plan | Commit | Mods | Run | Result |
 |---|---|---|---|---|
@@ -241,6 +241,10 @@ Ranger's companion list. Runs on `8a950778` and earlier are not runs of `a684286
 | `dwarf-mammoth` | `a6842861` | KMC alone | 52160319971 | **PASS, but it shows a fault of the released mod the check did not look for.** All five dwarfs sit as before, boots at most 1.8 cm in the coat. The human was fixed 0.17 too far forward (26 cm in the world) for this ride, the boot 16.4 cm in the coat: the mod took the seat's place from the Mammoth's back while it was swinging. The same in 5 of 90 recorded mountings, older builds too. Repaired apart from this branch in #156 |
 | `bearboar-boar` | `a6842861` | KMC alone | 52162048024 | **PASS.** A dwarf on the released Boar: refused while Medium, ridden while Large, set down once when the growth ended, remounted. Boot at most 3.6 cm in the coat (limit 8) |
 | `bearboar-ekunwolf` | `a6842861` | KMC alone | 52163429373 | **PASS.** Ekundayo's kind of wolf as an ordinary companion under a dwarf: refused while Medium, ridden while Large, walked, ran, turned, set down once when the growth ended, remounted. No leg in the coat; hips 0.21 to 0.25 m over the back. Not Ekundayo himself |
+| `dwarf-mammoth` | `68474265` | KMC alone | 52169396909 | **PASS.** The candidate with the Mammoth's seat repaired (#156): five dwarfs and a human, all at exactly one place; the human's boot 0 cm in the coat, the dwarfs' at most 3.4 |
+| `bearboar-elk` | `68474265` | KMC alone | 52171309437 | **PASS.** A dwarf on the Elk: refused at Medium, ridden at Large, walk, run, turn, growth ends, remount. No leg in the coat, hips 0.23 m |
+| `bearboar-dog-party` | `68474265` | KMC alone | 52173104199 | **PASS.** Dog and Riding Dog in one party again: only the shrinking Dog's pair ends. Boots at most 3.7 cm in the coat |
+| `cav07-plan-bearboar-leopard-bodies-04` | `68474265` | all mods | 52174607382 | **PASS.** Five dwarfs and two humans on a Large Leopard with all mods. Boots 0 but for the left-handed dwarf's 1.7 cm |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -310,7 +314,7 @@ would call it a fault. The enemies of these plans have 3,000 hit points, so it d
 
 ## Open
 
-- Everything marked pending above.
+- Ekundayo with their own animal, before and after its story name.
 - How far a leg lies under the coat, and how near the animal's head comes, is measured at the corner points of its surface. Horse and Mammoth keep
   their released fixed seats, where "on one side" is still judged against the middle of the animal's place, not against its moving back.
 - Taking an animal by a real level-up as a Druid and as a Ranger: both plans ran in the game (rows above; the Druid's reader has been repaired since). Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
