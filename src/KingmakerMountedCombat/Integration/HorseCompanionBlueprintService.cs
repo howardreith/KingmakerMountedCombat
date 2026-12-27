@@ -1016,13 +1016,14 @@ namespace KingmakerMountedCombat.Integration
 
         // Base-only scenarios: the exact native twelve and Mounted Combat's own pair, nothing between them. Another mod's companion, or the
         // Call of the Wild seven with five additions (also twelve), does not pass.
-        internal static void RequireNativeRangerOptions(BlueprintFeature[] features, BlueprintFeature horse)
+        internal static void RequireNativeRangerOptions(BlueprintFeature[] features, BlueprintFeature horse, BlueprintFeature ridingDog)
         {
             var native = RangerCompanionOptions.NativeBaseCount;
-            if (features == null || features.Length != native + 2 || horse == null ||
+            if (features == null || features.Length != native + 2 || horse == null || ridingDog == null ||
                 !string.Equals(horse.AssetGuid, FeatureGuid, StringComparison.Ordinal) ||
                 !ReferenceEquals(features[native], horse) ||
-                !string.Equals(features[native + 1]?.AssetGuid, RidingDogFeatureGuid, StringComparison.Ordinal) ||
+                !string.Equals(ridingDog.AssetGuid, RidingDogFeatureGuid, StringComparison.Ordinal) ||
+                !ReferenceEquals(features[native + 1], ridingDog) ||
                 RangerCompanionOptions.BaseCount(features) != native)
             {
                 throw new InvalidOperationException("Base-only bootstrap requires the exact native Ranger append.");
@@ -1044,7 +1045,24 @@ namespace KingmakerMountedCombat.Integration
 
         // The first 32 companions of other mods in the captured list, for the log and the evidence.
         private string RangerAddedOptions(Func<BlueprintFeature, string> text) => selectionLease == null ? "" :
-            string.Join(",", selectionLease.CreateOriginalValue().Skip(rangerBaseOptionCount).Take(32).Select(text));
+            string.Join(",", selectionLease.CreateOriginalValue().Skip(rangerBaseOptionCount).Take(32).Select(feature => RangerCompanionOptions.Shown(text(feature))));
+
+        // Every blueprint id that Mounted Combat gives out, whether its part of the registration succeeded or not. Built at first use: the
+        // lists stand in other files of this class.
+        private static class OwnedIdentities
+        {
+            internal static readonly HashSet<string> All = new HashSet<string>(new[]
+            {
+                UnitGuid, FeatureGuid, UpgradeGuid, PortraitGuid,
+                RidingDogUnitGuid, RidingDogFeatureGuid, RidingDogUpgradeGuid, RidingDogSizeGuid,
+                MountedCombatFeatureGuid, MountedCombatToggleGuid, MountedCombatToggleBuffGuid, MountedCombatSpentBuffGuid, MountedCombatOwedBuffGuid, MountedCombatWindowBuffGuid,
+                MountedArcheryFeatureGuid, MountedShieldFeatureGuid,
+                NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid, NativeMountedControlService.RiderPrimaryAbilityGuid,
+                NativeMountedControlService.MountPrimaryAbilityGuid, NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
+            }.Concat(DivineMountOwnedGuids).Concat(CavalierBlueprintIds.All.Select(identity => identity.Guid)), StringComparer.OrdinalIgnoreCase);
+        }
+
+        internal static bool OwnsIdentity(string guid) => guid != null && OwnedIdentities.All.Contains(guid);
 
         private static BlueprintUnit.UnitBody CopyBody(BlueprintUnit.UnitBody source, BlueprintItemWeapon bite, BlueprintItemWeapon hoof)
         {

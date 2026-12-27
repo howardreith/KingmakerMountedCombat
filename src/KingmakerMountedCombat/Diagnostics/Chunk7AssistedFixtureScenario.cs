@@ -120,7 +120,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ResourcesLibrary.LibraryObject?.BlueprintsByAssetId.TryGetValue(
                 HorseCompanionBlueprintService.RangerSelectionGuid, out value);
             HorseCompanionBlueprintService.RequireNativeRangerOptions(
-                (value as BlueprintFeatureSelection)?.AllFeatures, horses.HorseFeature);
+                (value as BlueprintFeatureSelection)?.AllFeatures, horses.HorseFeature, horses.RidingDogFeature);
         }
         private static bool NativeMenuAlreadyEntering(MainMenu menu)
         {

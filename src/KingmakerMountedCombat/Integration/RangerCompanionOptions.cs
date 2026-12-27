@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.UnitLogic.FactLogic;
 
 namespace KingmakerMountedCombat.Integration
@@ -13,7 +14,7 @@ namespace KingmakerMountedCombat.Integration
     // Plus adds Sir Maximus). Only those additions are examined, and nothing here writes: a refused list stays as it was found.
     internal static class RangerCompanionOptions
     {
-        private const int ReportedOptions = 32;
+        private const int ReportedOptions = 32, ReportedCharacters = 64;
 
         private static readonly string[] RewrittenBase =
         {
@@ -57,8 +58,11 @@ namespace KingmakerMountedCombat.Integration
             if (refusal == null) return features;
             throw new InvalidOperationException("The Ranger companion AllFeatures list is refused: " + refusal + "; observedCount=" +
                 (features == null ? "null" : Number(features.Length)) + "; observedFirst32=" + (features == null ? "<null>" :
-                    string.Join(",", features.Take(ReportedOptions).Select(feature => feature == null ? "<null>" : feature.AssetGuid))) + ".");
+                    string.Join(",", features.Take(ReportedOptions).Select(feature => feature == null ? "<null>" : Shown(feature.AssetGuid)))) + ".");
         }
+
+        // Another mod chose this text: one value never fills the log.
+        internal static string Shown(string text) => text == null || text.Length <= ReportedCharacters ? text : text.Substring(0, ReportedCharacters) + "...";
 
         // Why the list cannot be taken, null when it can.
         internal static string Refusal(BlueprintFeature[] features, LibraryScriptableObject library, IList<BlueprintScriptableObject> allBlueprints)
@@ -85,23 +89,24 @@ namespace KingmakerMountedCombat.Integration
         {
             var feature = features[index];
             if (feature == null) return "is missing";
-            if (string.IsNullOrEmpty(feature.AssetGuid)) return "has no id";
+            if (string.IsNullOrWhiteSpace(feature.AssetGuid)) return "has no id";
             for (var earlier = 0; earlier < index; earlier++)
             {
                 if (ReferenceEquals(features[earlier], feature) || SameId(features[earlier].AssetGuid, feature.AssetGuid))
                     return "repeats the option at index " + Number(earlier);
             }
-            if (SameId(feature.AssetGuid, HorseCompanionBlueprintService.FeatureGuid) || SameId(feature.AssetGuid, HorseCompanionBlueprintService.RidingDogFeatureGuid))
-                return "has the id of a Mounted Combat companion";
+            if (HorseCompanionBlueprintService.OwnsIdentity(feature.AssetGuid)) return "has an id that belongs to Mounted Combat";
+            if (feature is BlueprintFeatureSelection) return "is a list of its own, not one companion";
             var fault = RegistrationFault(feature, library, allBlueprints);
             if (fault != null) return fault;
             var pets = feature.ComponentsArray == null ? new AddPet[0] : feature.ComponentsArray.OfType<AddPet>().ToArray();
             if (pets.Length != 1) return "has " + Number(pets.Length) + " AddPet components, not one";
+            // A destroyed component is still in the array, but no longer in the game.
+            if (pets[0] == null) return "has an AddPet that no longer exists";
             var pet = pets[0].Pet;
             if (pet == null) return "names no animal";
-            if (string.IsNullOrEmpty(pet.AssetGuid)) return "names an animal without an id";
-            if (SameId(pet.AssetGuid, HorseCompanionBlueprintService.UnitGuid) || SameId(pet.AssetGuid, HorseCompanionBlueprintService.RidingDogUnitGuid))
-                return "names an animal with the id of a Mounted Combat companion";
+            if (string.IsNullOrWhiteSpace(pet.AssetGuid)) return "names an animal without an id";
+            if (HorseCompanionBlueprintService.OwnsIdentity(pet.AssetGuid)) return "names an animal whose id belongs to Mounted Combat";
             fault = RegistrationFault(pet, library, allBlueprints);
             return fault == null ? null : "names an animal that " + fault;
         }

@@ -276,6 +276,8 @@ namespace KingmakerMountedCombat.Diagnostics
             BlueprintFeature ridingDogFeature, LibraryScriptableObject library)
         {
             return original != null && horseFeature != null && ridingDogFeature != null &&
+                string.Equals(horseFeature.AssetGuid, HorseCompanionBlueprintService.FeatureGuid, StringComparison.Ordinal) &&
+                string.Equals(ridingDogFeature.AssetGuid, HorseCompanionBlueprintService.RidingDogFeatureGuid, StringComparison.Ordinal) &&
                 RangerCompanionOptions.Refusal(original, library, library?.GetAllBlueprints()) == null &&
                 SameReferences(values, original.Concat(new[] { horseFeature, ridingDogFeature }).ToArray());
         }

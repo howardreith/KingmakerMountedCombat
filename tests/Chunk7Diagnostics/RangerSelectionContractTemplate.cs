@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
+using Kingmaker.Blueprints.Classes.Selection;
 using Kingmaker.UnitLogic.FactLogic;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
@@ -22,6 +23,7 @@ namespace Kingmaker.Blueprints
     }
 }
 namespace Kingmaker.Blueprints.Classes { public class BlueprintFeature : Kingmaker.Blueprints.BlueprintScriptableObject { } }
+namespace Kingmaker.Blueprints.Classes.Selection { public sealed class BlueprintFeatureSelection : Kingmaker.Blueprints.Classes.BlueprintFeature { } }
 namespace Kingmaker.UnitLogic.FactLogic { public class AddPet : Kingmaker.Blueprints.BlueprintComponent { public Kingmaker.Blueprints.BlueprintUnit Pet; } }
 namespace KingmakerMountedCombat.Integration
 {
@@ -33,6 +35,8 @@ namespace KingmakerMountedCombat.Integration
         internal const string UnitGuid = "4016c7db400ab721ff125aef9e65e202";
         internal const string RidingDogFeatureGuid = "5c8e2b9a417f4d63a1d07e3bf26c9184";
         internal const string RidingDogUnitGuid = "11111111111111111111111111111111";
+        // The compiled product's own complete set is played in Test-RangerCompanionAdmission.ps1.
+        internal static bool OwnsIdentity(string guid) { return new[] { FeatureGuid, UnitGuid, RidingDogFeatureGuid, RidingDogUnitGuid }.Contains(guid, StringComparer.OrdinalIgnoreCase); }
         /*NATIVE*/
     }
 }
@@ -80,8 +84,8 @@ public static class RangerSelectionContractAdapter
     }
     private static string Refusal(BlueprintFeature[] values, LibraryScriptableObject library) { string error; Admit(values, library, out error); return error; }
     private static string Refusal(BlueprintFeature[] values) { return Refusal(values, LibraryOf(values)); }
-    private static bool NativeAccepted(BlueprintFeature[] values, BlueprintFeature horse) {
-        try { HorseCompanionBlueprintService.RequireNativeRangerOptions(values, horse); return true; }
+    private static bool NativeAccepted(BlueprintFeature[] values, BlueprintFeature horse, BlueprintFeature dog = null) {
+        try { HorseCompanionBlueprintService.RequireNativeRangerOptions(values, horse, dog ?? RidingDog); return true; }
         catch (InvalidOperationException) { return false; }
     }
     private static void VerifyShape(string name, string[] ids, int baseCount) {
@@ -163,6 +167,11 @@ public static class RangerSelectionContractAdapter
         RefusesAddition(shape + " null addition", ids, "is missing", (list, library) => list[last] = null);
         RefusesAddition(shape + " addition with a null id", ids, "has no id", (list, library) => list[last].AssetGuid = null);
         RefusesAddition(shape + " addition with an empty id", ids, "has no id", (list, library) => list[last].AssetGuid = "");
+        RefusesAddition(shape + " addition with a blank id", ids, "has no id", (list, library) => { list[last].AssetGuid = "  "; register(library, list[last]); });
+        RefusesAddition(shape + " addition whose animal has a blank id", ids, "names an animal without an id", (list, library) => { pet(list).Pet.AssetGuid = "  "; register(library, pet(list).Pet); });
+        RefusesAddition(shape + " list of its own with one AddPet", ids, "is a list of its own", (list, library) => { var nested = new BlueprintFeatureSelection { AssetGuid = Other, ComponentsArray = list[last].ComponentsArray }; register(library, nested); list[last] = nested; });
+        var endless = Values(ids.Concat(Enumerable.Repeat(Maximus, 40)).ToArray()); foreach (var item in endless.Skip(last)) item.AssetGuid = new string('d', 100000);
+        var bounded = Refusal(endless); Check(bounded != null && bounded.Length < 3000, shape + " endless ids of another mod keep the message short");
         RefusesAddition(shape + " unregistered addition", ids, "is not registered", (list, library) => library.BlueprintsByAssetId.Remove(Maximus));
         RefusesAddition(shape + " equal-GUID stand-in", ids, "is not the blueprint that the library holds", (list, library) => list[last] = Companion(Maximus, MaximusUnit));
         RefusesAddition(shape + " addition absent from the list of all blueprints", ids, "is not listed exactly once", (list, library) => library.All.Remove(list[last]));
@@ -180,9 +189,9 @@ public static class RangerSelectionContractAdapter
         RefusesAddition(shape + " base option again", ids, "repeats the option at index 1", (list, library) => list.Add(list[1]));
         RefusesAddition(shape + " base option's id again", ids, "repeats the option at index 1", (list, library) => list.Add(Companion(ids[1].ToUpperInvariant(), OtherUnit)));
         foreach (var own in new[] { HorseGuid, RidingDog.AssetGuid })
-            RefusesAddition(shape + " addition with Mounted Combat's id " + own, ids, "has the id of a Mounted Combat companion", (list, library) => { var item = Companion(own, OtherUnit); register(library, item); register(library, pet(new List<BlueprintFeature>(list) { [last] = item }).Pet); list.Add(item); });
+            RefusesAddition(shape + " addition with Mounted Combat's id " + own, ids, "has an id that belongs to Mounted Combat", (list, library) => { var item = Companion(own, OtherUnit); register(library, item); register(library, pet(new List<BlueprintFeature>(list) { [last] = item }).Pet); list.Add(item); });
         foreach (var own in new[] { HorseCompanionBlueprintService.UnitGuid, HorseCompanionBlueprintService.RidingDogUnitGuid })
-            RefusesAddition(shape + " addition with Mounted Combat's animal " + own, ids, "names an animal with the id of a Mounted Combat companion", (list, library) => { var item = Companion(Other, own); register(library, item); register(library, item.ComponentsArray.OfType<AddPet>().Single().Pet); list.Add(item); });
+            RefusesAddition(shape + " addition with Mounted Combat's animal " + own, ids, "names an animal whose id belongs to Mounted Combat", (list, library) => { var item = Companion(Other, own); register(library, item); register(library, item.ComponentsArray.OfType<AddPet>().Single().Pet); list.Add(item); });
         RefusesAddition(shape + " sound addition behind an unsound one", ids, "the addition at index " + last + " is not registered", (list, library) => { library.BlueprintsByAssetId.Remove(Maximus); var item = Companion(Other, OtherUnit); register(library, item); register(library, item.ComponentsArray.OfType<AddPet>().Single().Pet); list.Add(item); });
         var sound = Values(ids.Concat(new[] { Maximus }).ToArray());
         Check(Refusal(sound, null) != null && Refusal(sound, new LibraryScriptableObject { BlueprintsByAssetId = null }) != null && Refusal(sound, new LibraryScriptableObject { All = null }) != null, shape + " addition without a readable library refuses");
@@ -208,11 +217,19 @@ public static class RangerSelectionContractAdapter
         Check(NativeAccepted(nativeAppend,nativeHorse),"base-only gate accepts exact native twelve plus owned Horse and Riding Dog");
         Check(!NativeAccepted(Values(Native).Concat(new[]{nativeHorse}).ToArray(),nativeHorse),"base-only gate refuses a missing Riding Dog");
         Check(!NativeAccepted(Values(Historical).Concat(new[]{nativeHorse, RidingDog}).ToArray(),nativeHorse),"base-only gate refuses historical seven plus additions before dispatch");
-        var sameCount = Historical.Concat(Enumerable.Range(1, 5).Select(i => "91a863d6310d4215a9bccfc8a0029f0" + i)).ToArray();
-        Check(!NativeAccepted(Values(sameCount).Concat(new[]{nativeHorse, RidingDog}).ToArray(), nativeHorse), "base-only gate refuses a modded list of the right length");
+        // Five sound companions behind the seven make twelve: ordinary play takes them, the base-only gate does not.
+        var twelve = Values(Historical).Concat(Enumerable.Range(1, 5).Select(i => Companion("91a863d6310d4215a9bccfc8a0029e0" + i, "91a863d6310d4215a9bccfc8a0029d0" + i))).ToArray();
+        Check(twelve.Length == Native.Length && Refusal(twelve) == null && RangerCompanionOptions.BaseCount(twelve) == 7, "seven and five sound companions are admitted as seven and five");
+        Check(!NativeAccepted(twelve.Concat(new[]{nativeHorse, RidingDog}).ToArray(), nativeHorse), "base-only gate refuses a modded list of the right length");
         Check(!NativeAccepted(Values(reported).Concat(new[]{nativeHorse, RidingDog}).ToArray(), nativeHorse), "base-only gate refuses the reported eight");
         Check(!NativeAccepted(Values(nativeExtra).Concat(new[]{nativeHorse, RidingDog}).ToArray(), nativeHorse), "base-only gate refuses native plus Maximus");
         Check(!NativeAccepted(nativeAppend,new BlueprintFeature{AssetGuid=HorseGuid}),"base-only gate refuses a foreign Horse object");
+        Check(!NativeAccepted(nativeAppend,nativeHorse,new BlueprintFeature{AssetGuid=RidingDog.AssetGuid}),"base-only gate refuses a foreign Riding Dog object");
+        var renamed=new BlueprintFeature{AssetGuid=new string('b',32)};
+        Check(!NativeAccepted(Values(Native).Concat(new[]{nativeHorse, renamed}).ToArray(),nativeHorse,renamed),"base-only gate refuses the owned Riding Dog under another id");
+        var auditOriginal=Values(Native);
+        Check(!HasExactHorseAppend(auditOriginal.Concat(new[]{nativeHorse, renamed}).ToArray(),auditOriginal,nativeHorse,renamed,LibraryOf(auditOriginal)),"audit refuses the owned Riding Dog under another id");
+        Check(!HasExactHorseAppend(auditOriginal.Concat(new[]{renamed, RidingDog}).ToArray(),auditOriginal,renamed,RidingDog,LibraryOf(auditOriginal)),"audit refuses the owned Horse under another id");
         Check(!NativeAccepted(Values(Native),nativeHorse),"base-only gate refuses missing append");
         Check(!NativeAccepted(nativeAppend.Concat(new[]{nativeHorse}).ToArray(),nativeHorse),"base-only gate refuses extra appended entry");
         Check(!NativeAccepted(null,nativeHorse)&&!NativeAccepted(nativeAppend,null),"base-only gate refuses absent selection or Horse");

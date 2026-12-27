@@ -114,6 +114,8 @@ internal static class RangerAdmissionProbe
             Service = type.GetConstructors()[0].Invoke(new[] { Log.GetTransparentProxy() });
             Set("blueprintList", All); Set("rangerSelection", Selection); Set("horseFeature", Horse); if (ridingDog) Set("ridingDogFeature", Dog);
         }
+        internal void Add(BlueprintScriptableObject item) { All.Add(item); Library.BlueprintsByAssetId.Add(item.AssetGuid, item); }
+        internal void Remove(BlueprintScriptableObject item) { All.Remove(item); Library.BlueprintsByAssetId.Remove(item.AssetGuid); }
         internal object Get(string field) { return type.GetField(field, Any).GetValue(Service); }
         internal void Set(string field, object value) { type.GetField(field, Any).SetValue(Service, value); }
         internal object Call(string method, params object[] values) { return type.GetMethod(method, Any).Invoke(Service, values); }
@@ -169,8 +171,10 @@ internal static class RangerAdmissionProbe
             var rolled = new World(product, row.ids, row.maximus, true); rolled.Register(); rolled.Enable(true); rolled.RollBack();
             Check(rolled.Lists() && !rolled.All.Contains(rolled.Horse) && !rolled.Library.BlueprintsByAssetId.ContainsKey(rolled.Dog.AssetGuid) &&
                 rolled.Original.All(item => rolled.All.Contains(item)), name + "a rollback returns the original objects and removes only the pair");
-            var edited = new World(product, row.ids, row.maximus, true); edited.Register(); edited.Enable(true); edited.Selection.AllFeatures = later; edited.RollBack();
-            Check(ReferenceEquals(edited.Selection.AllFeatures, later), name + "a rollback leaves another mod's later list alone");
+            var edited = new World(product, row.ids, row.maximus, true); edited.Register(); edited.Enable(true);
+            // Not possible in the game: registration and its rollback are one uninterrupted call. The list is still never overwritten.
+            var own = edited.Selection.AllFeatures.Concat(new[] { later.Last() }).ToArray(); edited.Selection.AllFeatures = own; edited.RollBack();
+            Check(ReferenceEquals(edited.Selection.AllFeatures, own) && Same(own, edited.Original.Concat(new[] { edited.Horse, edited.Dog, later.Last() }).ToArray()), name + "a rollback never overwrites a list that another mod has extended");
 
             var horseOnly = new World(product, row.ids, row.maximus, false);
             Check(horseOnly.Register() == null && horseOnly.Enable(true) && horseOnly.Lists(horseOnly.Horse) && horseOnly.Enable(false) && horseOnly.Lists(), name + "without a Riding Dog the Horse alone is offered and withdrawn");
@@ -186,6 +190,10 @@ internal static class RangerAdmissionProbe
             Refused(product, ids, "names an animal that is not registered", world => world.Library.BlueprintsByAssetId.Remove("2a17d1595ec24e878c5c58c3cb62a29f"));
             // A destroyed Unity object is still a reference, but the game treats it as null.
             Refused(product, ids, "is missing", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last(), IntPtr.Zero));
+            Refused(product, ids, "AddPet that no longer exists", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last().ComponentsArray.OfType<AddPet>().Single(), IntPtr.Zero));
+            Refused(product, ids, "is a list of its own", world => Rename(world, New<BlueprintFeatureSelection>("85e2ff1ed2c64084863a39eadc9baf2c")));
+            foreach (var pair in Owned(product)) Refused(product, ids, "has an id that belongs to Mounted Combat", world => Rename(world, New<BlueprintFeature>(pair)), " " + pair);
+            Refused(product, ids, "whose id belongs to Mounted Combat", world => { var pet = New<BlueprintUnit>("e31d6f08a95c47b2b8c4f27a6d10e5c7"); world.Add(pet); world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = pet; });
             Refused(product, ids, "does not begin with", world => { var first = world.Original[1]; world.Original[1] = world.Original[2]; world.Original[2] = first; });
         }
     }
@@ -219,17 +227,34 @@ internal static class RangerAdmissionProbe
 
     private static bool NativeOnly(Assembly product, World world)
     {
-        try { world.Call("RequireNativeRangerOptions", world.Selection.AllFeatures, world.Horse); return true; }
+        try { world.Call("RequireNativeRangerOptions", world.Selection.AllFeatures, world.Horse, world.Dog); return true; }
         catch (TargetInvocationException exception) when (exception.InnerException is InvalidOperationException) { return false; }
     }
 
-    private static void Refused(Assembly product, string[] ids, string reason, Action<World> spoil)
+    // Sir Maximus's place taken by another registered object with the same components.
+    private static void Rename(World world, BlueprintFeature item)
+    {
+        var last = world.Original.Length - 1; item.ComponentsArray = world.Original[last].ComponentsArray;
+        world.Remove(world.Original[last]); world.Add(item); world.Original[last] = item; world.Features[1] = item;
+    }
+
+    // One id of every part: the Riding Dog's upgrade, the feats, the Divine Mount, a control and the Cavalier. Native ids are not owned.
+    private static string[] Owned(Assembly product)
+    {
+        var service = product.GetType("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService", true); var owns = service.GetMethod("OwnsIdentity", Any);
+        var cavalier = (string)product.GetType("KingmakerMountedCombat.Domain.CavalierBlueprintIds", true).GetMethod("Guid", Any).Invoke(null, new object[] { "Order.Flame.Ability8" });
+        if (CallOfTheWild.Concat(Native).Any(id => (bool)owns.Invoke(null, new object[] { id }))) throw new InvalidOperationException("A native companion is called Mounted Combat's own.");
+        return new[] { "RidingDogUpgradeGuid", "MountedCombatFeatureGuid", "MountedArcheryFeatureGuid", "MountedShieldFeatureGuid", "DivineMountHorseGuid" }.Select(name => (string)service.GetField(name, Any).GetRawConstantValue())
+            .Concat(new[] { "26151090ad4744ea96dbb7e0537a4a7f", cavalier }).ToArray();
+    }
+
+    private static void Refused(Assembly product, string[] ids, string reason, Action<World> spoil, string detail = "")
     {
         var world = new World(product, ids, true, true); spoil(world);
         var before = (BlueprintFeature[])world.Original.Clone(); var refusal = world.Register();
         var untouched = ReferenceEquals(world.Selection.AllFeatures, world.Original) && Same(world.Original, before);
         world.RollBack();
         Check(refusal != null && refusal.StartsWith("InvalidOperationException") && refusal.Contains(reason) && untouched && ReferenceEquals(world.Selection.AllFeatures, world.Original) &&
-            Same(world.Original, before) && world.FeaturesUntouched, ids.Length + " + Sir Maximus refused (" + reason + "), and the list stays as it was found");
+            Same(world.Original, before) && world.FeaturesUntouched, ids.Length + " + Sir Maximus refused (" + reason + detail + "), and the list stays as it was found");
     }
 }

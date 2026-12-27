@@ -1,6 +1,6 @@
 # The Cavalier beside Evocation Plus
 
-**Corrected in code after 0.3.1 and proven offline. Evocation Plus itself has not been run in the game with it.** Independent of the companions (#147) and the charge (#153).
+**Corrected in code after 0.3.1 and checked offline. Evocation Plus itself has not been run in the game with it.** Independent of the companions (#147) and the charge (#153).
 
 ## What a player sees
 
@@ -19,7 +19,7 @@ eighth entry and rolled back, and without its mounts the Cavalier is withheld on
 
 1. The list begins with the complete twelve or the complete seven, by id and in order. Nothing may stand between them.
 2. Each option behind them is a feature that the library holds under its id, as this object and once. No option comes twice, by object or by id, and none has the id of a Mounted
-   Combat companion. It has exactly one `AddPet`, whose animal is registered in the same way.
+   Combat blueprint, whether that blueprint was registered or not. It has exactly one `AddPet`, whose animal is registered in the same way.
 3. Only these additions are examined. The base options are left alone: some of them are not ordinary companions.
 
 The mod keeps the list it found, additions included, and puts Horse and Riding Dog behind it. Every later enable, disable and rollback compares by object. If another mod has changed
@@ -28,7 +28,7 @@ the list since, nothing is overwritten. The separate list `Features` is never wr
 A refusal names its cause: the base list and the first differing place, or the place of the addition and its fault. An accepted list is logged as
 `Ranger companion options: base=7; from other mods=<name>/<id>.`
 
-**Limits.** An addition that is a list of its own, or that brings its animal without `AddPet`, is still refused, and then the Horse, the Riding Dog and the Cavalier are missing as
+**Limits.** An addition that is a list of its own, or that brings its animal without `AddPet`, is refused, and then the Horse, the Riding Dog and the Cavalier are missing as
 before. So is an addition inside the base list, or a mod that removes a base option. A companion that a mod adds after registration is not taken into the capture. Sir Maximus stays a
 Ranger's companion: he cannot be ridden and is no Cavalier's mount.
 
@@ -44,7 +44,12 @@ The base-only test scenarios still demand the native twelve and Mounted Combat's
 ## Checks
 
 - **Before the change**, main `20f92e96` with the two new lists added to its own test: 354 passed, **16 failed**, all of them for the lists of 8 and 13.
-- `chunk7/Test-Chunk7RangerSelectionContract.ps1`: the actual source of the rule, the base-only check and the audit, with stand-ins for the engine's types. 506 passed.
+- `chunk7/Test-Chunk7RangerSelectionContract.ps1`: the actual source of the rule, the base-only check and the audit, with stand-ins for the engine's types. 519 passed.
 - `Test-RangerCompanionAdmission.ps1`: the compiled mod on the game's own blueprint types, for every row of the table: take the list, on, on again, off, on, another mod's later
-  edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 69 passed.
+  edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 89 passed. It does not play the offer of the class itself:
+  `Test-CavalierPublic.ps1` does, with both mounts registered and without another mod (1428 passed).
 - `chunk7/Test-Chunk7ObservationLifetime.ps1` does not compile, here and on main `20f92e96` alike. Not repaired here.
+- The evidence reader of the in-game scenario `horse-companion-blueprint-registration` knew only the time before the Riding Dog and refused today's evidence of main as well. It
+  keeps that contract for old evidence and has a second one for evidence that names its captured list: base, additions, both mounts, exact restore.
+- Left as found: the reader of the base-only bootstrap runs (`Chunk7NativeBootstrapEvidence.ps1`) still expects thirteen options, though the game-side check has asked for fourteen
+  since the Riding Dog. It is older than this change and has nothing to do with other mods.
