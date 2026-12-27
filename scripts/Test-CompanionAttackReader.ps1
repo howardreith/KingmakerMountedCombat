@@ -96,12 +96,21 @@ function New-Skip([double]$Distance) { $made = New-Run $base @($gore, $hoof, $ho
 Test-Strike 'a mount left 5 cm short by its rider''s charge' (New-Skip 2.418) 'Elk' 'just short of its reach'
 Test-Strike 'a mount left far short by a reach weapon' (New-Skip 3.6) 'Elk'
 # Since the repair the recorded reach holds the 5 cm: short of it no strike may be missing, beyond it none is owed.
-function New-Allowed([double]$Distance) { $made = New-Skip $Distance; $made.steps[0].result.follow.reach = 2.42; foreach ($f in @{ allowance = 0.05; allowanceUsed = ($Distance -gt 2.37 -and $Distance -le 2.42) }.GetEnumerator()) { $made.steps[0].result.follow | Add-Member -NotePropertyName $f.Key -NotePropertyValue $f.Value }; return $made }
+function New-Allowed([double]$Distance) { $made = New-Skip $Distance; $made.steps[0].result.follow.reach = 2.42; foreach ($f in @{ within = ($Distance -le 2.42); allowance = 0.05; allowanceUsed = ($Distance -gt 2.37 -and $Distance -le 2.42) }.GetEnumerator()) { $made.steps[0].result.follow | Add-Member -NotePropertyName $f.Key -NotePropertyValue $f.Value }; return $made }
 Test-Strike 'a mount inside its allowance without a strike' (New-Allowed 2.41) 'Elk' 'just short of its reach'
 Test-Strike 'a mount a centimetre beyond its allowance' (New-Allowed 2.43) 'Elk'
 Test-Strike 'a mount half a millimetre beyond its allowance' (New-Allowed 2.4205) 'Elk'
 $none = New-Allowed 2.418; $none.steps[0].result.follow.allowance = 0; Test-Strike 'a record that calls no allowance one' $none 'Elk' 'allowance of 0 m'
 $wrong = New-Allowed 2.41; $wrong.steps[0].result.follow.allowanceUsed = $false; Test-Strike 'a record that denies the allowance it used' $wrong 'Elk' 'says of its allowance'
+$near = New-Allowed 2.3695; $near.steps[0].result.follow.allowanceUsed = $true; Test-Strike 'half a millimetre inside the ordinary reach that claims the allowance' $near 'Elk' 'says of its allowance'
+$past = New-Allowed 2.4205; $past.steps[0].result.follow.within = $true; Test-Strike 'half a millimetre beyond the allowance that claims to be within' $past 'Elk' 'says of its allowance'
+# A minute on an animal that only stands: held to 8 cm in every frame, and the turned trunk must fall into that minute.
+foreach ($case in @(@('through the watchful idle', 10, 'stand@4404', 0.05, ''), @('with a boot 9.1 cm in the flank', 10, 'stand@4404', 0.091, 'lay 0.091 m'), @('without the watchful idle', 2, 'stand@4404', 0.02, 'Not exercised'),
+        @('with a turn from the rider before', 10, 'off@4300', 0.02, 'Not exercised'), @('with a turn while it walked', 10, 'stand@4404:moving', 0.02, 'Not exercised'), @('that never says when', 10, $null, 0.02, 'Not exercised'))) {
+    $watch = [pscustomobject]@{ maximumBackYawDegrees = $case[1]; worstYaw = $case[2]; meshDeepest = [pscustomobject]@{ shin = 0.0; boot = $case[3] }; meshWorst = [pscustomobject]@{ shin = 'stand@1'; boot = 'stand@2' } }
+    $said = $null; try { Assert-BarebackStood $watch 'stood' 'stand' 6 } catch { $said = $_.Exception.Message }
+    if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL standing $($case[0]): $said" }; $passed++; Write-Output "PASS standing $($case[0])"
+}
 foreach ($case in @(@('legs astride a back that sways far aside', $false, 0.05, $false), @('both legs on one side of the back', $true, -0.2, $true), @('an older record, astride', $null, -0.2, $false), @('an older record, one side', $null, 0.05, $true))) {
     $seat = [pscustomobject]@{ leftFoot = [pscustomobject]@{ x = $case[2] }; rightFoot = [pscustomobject]@{ x = 0.3 }; leftKnee = [pscustomobject]@{ x = $case[2] }; rightKnee = [pscustomobject]@{ x = 0.3 } }
     if ($null -ne $case[1]) { $seat | Add-Member -NotePropertyName legsOnOneSide -NotePropertyValue $case[1] }
@@ -132,8 +141,9 @@ $said = $null; try { Assert-BarebackTripShown $answer @('hit-own') 'Dog' } catch
 if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip of a reaction stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip of a reaction does not stand for the ordered bite'
 # The Elk throws its head back while it waits: the antlers pass before the rider, never through them, and are measured in every frame.
 foreach ($case in @(@('antlers a hand before the rider', 35, 0.23, $true, ''), @('antlers through the rider', 35, 0.05, $true, 'came within 0.05 m'), @('antlers measured in some frames only', 20, 0.23, $true, 'on 20 of 35 frames'), @('a mesh that cannot be read', 0, $null, $false, ''),
-        @('frames without a distance', 35, $null, $true, 'came within'), @('a run that never asked', $null, $null, $false, 'nothing says'))) {
-    $watch = [pscustomobject]@{ frames = 35; headFrames = $case[1]; minimumHeadToTrunk = $case[2]; worstHead = 'charge@4410' }
+        @('frames without a distance', 35, $null, $true, 'came within'), @('a run that never asked', $null, $null, $false, 'nothing says'),
+        @('a tine 14 cm from a Gnome''s middle and 4 from the body', 35, 0.14, $true, '', 0.04), @('a tine 14 cm from the middle and in the body', 35, 0.14, $true, 'came within 0.14 m', -0.01), @('a tine 1 cm from the body', 35, 0.14, $true, 'came within 0.14 m', 0.01))) {
+    $watch = [pscustomobject]@{ frames = 35; headFrames = $case[1]; minimumHeadToTrunk = $case[2]; worstHead = 'charge@4410'; minimumHeadToBody = $(if ($case.Count -gt 5) { $case[5] } else { $null }) }
     $said = $null; try { Assert-BarebackHeadClear $watch 'charged' $case[3] } catch { $said = $_.Exception.Message }
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS the head and the rider: $($case[0])"
 }

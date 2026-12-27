@@ -389,7 +389,8 @@ namespace KingmakerMountedCombat.Diagnostics
             seat["headToTrunk"] = PlanMeasure(riderHead == null || headPoints.Length == 0 ? float.NaN :
                 headPoints.Min(point => PlanSegmentDistance(point, hips, root.InverseTransformPoint(riderHead.position))) * Math.Abs(root.lossyScale.y));
             // The drawn rider against the drawn mount: the bones above only say where the skeleton is.
-            seat["riderMesh"] = PlanRiderMesh(rider, mount);
+            var headAt = riderHead == null ? hips : root.InverseTransformPoint(riderHead.position);
+            seat["riderMesh"] = PlanRiderMesh(rider, mount, riderHead == null ? new Vector3[0] : headPoints.Where(point => PlanSegmentDistance(point, hips, headAt) * Math.Abs(root.lossyScale.y) < 0.30f).ToArray());
             return seat;
         }
 
@@ -430,8 +431,10 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (RidingDogTackService.IsRidingDog(mount))
             {
-                var tack = RidingDogTackService.Bindings(mount.View).FirstOrDefault();
-                row["companion"]["tack"] = new JObject { ["worn"] = tack != null, ["horseSaddle"] = tack?.WearsHorseSaddle, ["vertices"] = tack?.Renderer?.sharedMesh?.vertexCount, ["drawnWithAnimal"] = tack?.AdoptedByView, ["drawn"] = PlanDrawnDogSaddle(mount, rider) };
+                var tacks = RidingDogTackService.Bindings(mount.View).ToList(); var tack = tacks.FirstOrDefault();
+                // Its own renderer and leather by identity, so a saddle made anew shows; one dog wears one.
+                row["companion"]["tack"] = new JObject { ["worn"] = tack != null, ["count"] = tacks.Count, ["brightness"] = Math.Round(MountSaddleService.Current?.Brightness ?? 0f, 1),
+                    ["made"] = tack?.Renderer?.GetInstanceID(), ["texture"] = tack?.Renderer?.sharedMaterial?.mainTexture?.width, ["textureMade"] = tack?.Renderer?.sharedMaterial?.mainTexture?.GetInstanceID(), ["horseSaddle"] = tack?.WearsHorseSaddle, ["vertices"] = tack?.Renderer?.sharedMesh?.vertexCount, ["drawnWithAnimal"] = tack?.AdoptedByView, ["drawn"] = PlanDrawnDogSaddle(mount, rider) };
             }
             var mounted = PlanMounted(rider);
             row["mounted"] = mounted;
@@ -481,8 +484,8 @@ namespace KingmakerMountedCombat.Diagnostics
             internal float MaximumHipsBesideCentre;
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees, MaximumYawDegrees;
-            internal string WorstHips, WorstLeg, WorstHead, WorstSide, Fault;
-            internal float MinimumHeadToTrunk = float.MaxValue; internal int HeadFrames;
+            internal string WorstHips, WorstLeg, WorstHead, WorstSide, WorstYaw, Fault;
+            internal float MinimumHeadToTrunk = float.MaxValue, MinimumHeadToBody = float.MaxValue; internal string WorstHeadToBody; internal int HeadFrames;
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
@@ -498,9 +501,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
-                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1),
+                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw,
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
-                ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
+                ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["minimumHeadToBody"] = MinimumHeadToBody == float.MaxValue ? (double?)null : Math.Round(MinimumHeadToBody, 4), ["worstHeadToBody"] = WorstHeadToBody, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
@@ -563,7 +566,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     watch.MaximumFootInside = Math.Max(watch.MaximumFootInside, (float)seat["footInside"]);
                     if (seat["backTiltDegrees"] != null) watch.MaximumTiltDegrees = Math.Max(watch.MaximumTiltDegrees, (float)seat["backTiltDegrees"]);
                     // How far the back under the seat turns away from the animal's own heading: the legs turn with it, the flanks do not.
-                    if (seat["backForward"] is JObject ahead) watch.MaximumYawDegrees = Math.Max(watch.MaximumYawDegrees, Mathf.Abs(Mathf.Atan2((float)ahead["x"], (float)ahead["z"])) * Mathf.Rad2Deg);
+                    var yaw = seat["backForward"] is JObject ahead ? Mathf.Abs(Mathf.Atan2((float)ahead["x"], (float)ahead["z"])) * Mathf.Rad2Deg : 0f;
+                    if (yaw > watch.MaximumYawDegrees) { watch.MaximumYawDegrees = yaw; watch.WorstYaw = where; }
                     rearing = seat["backTiltDegrees"] != null && (float)seat["backTiltDegrees"] > 30f;
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);
@@ -585,6 +589,7 @@ namespace KingmakerMountedCombat.Diagnostics
                                     drawn["shin"]["deepest"], drawn["boot"]["deepest"], otherHand["shin"], otherHand["boot"], otherHand["samePlaceShin"], otherHand["samePlaceBoot"]));
                             }
                         }
+                        if (drawn["headToBody"].Type != JTokenType.Null && (float)drawn["headToBody"] < watch.MinimumHeadToBody) { watch.MinimumHeadToBody = (float)drawn["headToBody"]; watch.WorstHeadToBody = where + "/" + (string)drawn["headToBodyBone"]; }
                         foreach (var moved in ((JObject)drawn["byBone"]).Properties())
                         {
                             float deepestOf;

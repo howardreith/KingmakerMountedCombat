@@ -505,8 +505,9 @@ function Assert-KmcPlanMountCharges($Run) {
 function Test-KmcPlanAllowance($Seen, [string]$Step) {
     $allowance = Get-KmcPlanField $Seen 'allowance'; if ($null -eq $allowance) { return $false }
     if ([Math]::Abs([double]$allowance - 0.05) -gt 0.0001) { throw "$Step records an allowance of $allowance m, not 0.05." }
+    # These records hold the game's own numbers unrounded; only the last digits of a sum may differ.
     $gap = [double]$Seen.distance; $edge = [double]$Seen.reach - [double]$allowance; $used = Get-KmcPlanField $Seen 'allowanceUsed'
-    if ($used -isnot [bool] -or ([Math]::Abs($gap - $edge) -gt 0.001 -and [Math]::Abs($gap - [double]$Seen.reach) -gt 0.001 -and $used -ne ($gap -gt $edge -and $gap -le [double]$Seen.reach))) { throw "$Step ended at $gap m of $($Seen.reach) m and says of its allowance: $used." }
+    if ($used -isnot [bool] -or ([Math]::Abs($gap - $edge) -gt 0.00001 -and [Math]::Abs($gap - [double]$Seen.reach) -gt 0.00001 -and ($used -ne ($gap -gt $edge -and $gap -le [double]$Seen.reach) -or $Seen.within -ne ($gap -le [double]$Seen.reach)))) { throw "$Step ended at $gap m of $($Seen.reach) m and says of its allowance: $used." }
     if ([string]$Seen.strike -cne 'skipped' -and [string](Get-KmcPlanField $Seen 'measured') -cne 'mount strike') { throw "$Step does not measure the mount's own strike." }
     return $true
 }
