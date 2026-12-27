@@ -288,17 +288,22 @@ Left-handed less right-handed at the deepest moment, all frames of both riders, 
 | Horse, second run | **+3.2 / +1.5** | 0.0 / -0.1 | -0.1 / +0.1 |
 | Mammoth | -3.8 / 0.0 | -3.8 / 0.0 | +0.4 / -0.1 |
 | Horse, elf | -0.9 / 0.0 | 0.0 / 0.0 | +0.3 / 0.0 |
-| Mammoth, elf (**not comparable**) | -5.5 / 0.0 | -2.8 / 0.0 | -0.8 / -1.7 |
+| Mammoth, elf, 52114697932 (**not comparable**) | -5.5 / 0.0 | -2.8 / 0.0 | -0.8 / -1.7 |
+| Mammoth, elf, 52169418827 (seat repaired) | 0.0 / 0.0 | 0.0 / 0.0 | +0.7 / 0.0 |
 
-**The elf's Mammoth row says nothing about the hands.** The two elves did not sit at one place: the right-handed one stood 0.151 behind the animal's root, the left-handed one
+**The elf's first Mammoth row says nothing about the hands.** The two elves did not sit at one place: the right-handed one stood 0.151 behind the animal's root, the left-handed one
 0.049, about 15 cm farther forward in the world. That is another fault of the released mod, found on 27 December: the Mammoth's seat was taken from its back in the frame of
 mounting, swinging or not (`docs/MAMMOTH-SEAT-PLACE.md`, draft #156). The check measures each leg from the rider's own root and does not see it. In the human's run both
 sat within 0.4 cm of each other, so that row stands.
 
+**Run again with that seat repaired** (`left-mammoth-elf` 52169418827, OLD LAPTOP, all mods, candidate `68474265`): both elves at exactly the same place. Standing and riding no boot
+or shin lies in the coat on either hand; in the fight the boot goes 15.2 cm in left-handed and 14.5 right-handed at worst. Game PASS, **checks FAIL** for the two known reasons: at the first look the
+pelvis is 1.21 cm off along the animal (limit 1), in the idle that rocks the rider, and 3 of 413 fighting poses have no counterpart.
+
 In the Horse's fights the left-handed boot's middle frame is 1.4 and 1.3 cm deeper, inside the 2 cm allowed.
 
 **Both released seats stay.** At their deepest measured moments, the left-handed human's standing boot and shin lie about 3.2 cm and 1.5 cm deeper in the Horse. The measured
-phase statistics showed no excess left-handed depth beyond the chosen limits in motion or on the Mammoth. Some pose comparisons failed and others remain unproven. None of the five
+phase statistics showed no excess left-handed depth beyond the chosen limits in motion or on the Mammoth. Some pose comparisons failed and others remain unproven. None of the six
 runs passed. No clearly better adjustment was demonstrated.
 
 Five independent reviews; the last recomputed every number of the human's rows from the stored frames. The elf's rows came later and were not
