@@ -11,6 +11,7 @@ function Get-BarebackSeat($Run, [string]$Step, [string]$Unit = 'rider') {
 function Get-BarebackShots($Run, [string]$Step, [int]$Least) {
     $shots = @((Get-KmcPlanRow $Run $Step).result.shots)
     if ($shots.Count -lt $Least -or @($shots | Where-Object { $_.error -or [string]$_.file -cnotmatch '^movement-visuals/sprint5-bareback-[A-Za-z0-9-]+\.png$' -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' }).Count) { throw "$Step holds $($shots.Count) usable renders, not $Least." }
+    if (@($shots | ForEach-Object { [string]$_.file } | Sort-Object -Unique).Count -ne $shots.Count) { throw "$Step names one picture twice." }
     return $shots
 }
 # The rule itself, read from the two live units. On foot the control is enabled exactly when the companion is larger than the
@@ -143,17 +144,27 @@ function Test-BarebackOneSide($Seat) {
 # The animal's own head and antlers against the line from the rider's hips to their head (world metres). A body is some 15 cm thick about that line.
 # One posed measurement counts like a watched frame: a sweep of poses has no watch of its own. Both read the animal's corner points, not its faces: the
 # 0.17 m to the middle of the body leave the depth of the rider's own body and a little more.
-# A Gnome or Halfling is thinner than that. Since 26 December 2026 the drawn body itself is measured too: two centimetres clear of it is clear.
-function Test-BarebackBodyClear($Gap) { return $null -ne $Gap -and [double]$Gap -ge 0.02 }
+# A Gnome or Halfling is thinner than that, and corner points miss what passes between them. Since 26 December 2026 the drawn faces are compared too
+# (RuntimeAutomationHost.BarebackHead.cs): nothing of the head may cross the rider's body, skinned gear with it, however far from the line; a head nearer
+# than 0.17 m to the line must in that very frame be 2 cm clear of the drawn body.
 function Assert-BarebackHeadPosed($Seat, [string]$Step) {
-    $head = Get-KmcPlanField $Seat 'headToTrunk'
-    if ($null -ne $head -and [double]$head -lt 0.17 -and -not (Test-BarebackBodyClear (Get-KmcPlanField (Get-KmcPlanField $Seat 'riderMesh') 'headToBody'))) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body." }
+    $head = Get-KmcPlanField $Seat 'headToTrunk'; if ($null -eq $head) { return }
+    $faces = Get-KmcPlanField $Seat 'headContact'
+    if ($null -eq $faces) { if ([double]$head -lt 0.17) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body." }; return }
+    $fault = Get-KmcPlanField $faces 'fault'; $gap = Get-KmcPlanField $faces 'gap'
+    if ($fault -or [int]$faces.unread -ne 0) { throw "$Step the animal's head was not compared with the drawn rider: $fault, $($faces.unread) mesh(es) unread." }
+    if ([int]$faces.touching -ne 0) { throw "$Step the animal's head or antlers cross the drawn rider ($($faces.part), $($faces.touching) faces)." }
+    if ([double]$head -lt 0.17 -and ([int]$faces.headTriangles -lt 1 -or [int]$faces.riderTriangles -lt 1 -or ($null -ne $gap -and [double]$gap -lt 0.02))) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body and $gap m from its skin." }
 }
 function Assert-BarebackHeadClear($Watch, [string]$Step, [bool]$Antlers) {
     $frames = Get-KmcPlanField $Watch 'headFrames'
     if ($null -eq $frames) { throw "Before $Step nothing says how near the animal's head came to the rider." }
     if ($Antlers -and [int]$frames -ne [int]$Watch.frames) { throw "Before $Step the antlers were measured on $frames of $($Watch.frames) frames." }
-    if ([int]$frames -gt 0 -and ($null -eq $Watch.minimumHeadToTrunk -or ([double]$Watch.minimumHeadToTrunk -lt 0.17 -and -not (Test-BarebackBodyClear (Get-KmcPlanField $Watch 'minimumHeadToBody'))))) { throw "Before $Step the animal's head or antlers came within $($Watch.minimumHeadToTrunk) m of the middle of the rider's body ($($Watch.worstHead))." }
+    if ([int]$frames -eq 0) { return }
+    if ($null -eq $Watch.minimumHeadToTrunk) { throw "Before $Step the animal's head came within an unknown distance of the rider." }
+    $unclear = Get-KmcPlanField $Watch 'framesHeadUnclear'
+    if ($null -eq $unclear) { if ([double]$Watch.minimumHeadToTrunk -lt 0.17) { throw "Before $Step the animal's head or antlers came within $($Watch.minimumHeadToTrunk) m of the middle of the rider's body ($($Watch.worstHead))." }; return }
+    if ([int]$unclear -ne 0) { throw "Before $Step the animal's head or antlers touched the drawn rider or came too near in $unclear frame(s), first at $(Get-KmcPlanField $Watch 'firstHeadUnclear'); nearest $(Get-KmcPlanField $Watch 'minimumHeadGap') m." }
 }
 # Everything measured between two observations (every sixth frame of the mounted pair against the live coat).
 function Assert-BarebackWatch($Run, [string]$Step, [int]$Frames, [int]$Moving) {
@@ -211,12 +222,13 @@ function Assert-BarebackSameSeat {
 # A pair that only stood, through the idle in which the animal turns its trunk under the seat (cavalier-plans/bearboar-*-stands.json).
 function Assert-BarebackStood($Watch, [string]$Step, [string]$Wait, [double]$Least) {
     # Nobody moves or strikes here: every sampled frame is held to the depth of a posed seat, not to the 10 cm of a pair in motion.
+    if ([int]$Watch.moving -ne 0 -or [int]$Watch.acting -ne 0) { throw "Before $Step the pair moved in $($Watch.moving) and acted in $($Watch.acting) frames; it was to stand." }
     foreach ($part in 'shin','boot') { $deep = Get-KmcPlanField $Watch.meshDeepest $part; if ($null -eq $deep -or [double]$deep -gt 0.08) { throw "Before $Step the drawn $part lay $deep m under the mount's skin while it only stood ($($Watch.meshWorst.$part))." } }
     $turned = Get-KmcPlanField $Watch 'maximumBackYawDegrees'; $when = [string](Get-KmcPlanField $Watch 'worstYaw')
     if ($null -eq $turned) { throw "$Step does not say how far the trunk turned." }
     if ([double]$turned -lt $Least) { throw "Not exercised: before $Step the trunk turned at most $turned degrees, so the watchful idle was not seen." }
     # The turn belongs to this minute and this rider, not to the mounting or to the rider before.
-    if ($when -cnotmatch ('^' + [Regex]::Escape($Wait) + '@\d+(:acting)?$')) { throw "Not exercised: before $Step the trunk turned most at '$when', not while the pair stood." }
+    if ($when -cnotmatch ('^' + [Regex]::Escape($Wait) + '@\d+$')) { throw "Not exercised: before $Step the trunk turned most at '$when', not while the pair stood." }
 }
 # A Small rider on the released fixed seats: the Riding Dog and the Horse.
 function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {

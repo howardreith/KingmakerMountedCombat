@@ -23,6 +23,33 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(string.Join(",", NativeRigMergePolicy.ParentsFirst(new[] { "slot", "tip", "start", "middle" }, bone => parents[bone])) == "slot,start,middle,tip", "A missing bone came before its missing parent.");
                 TestRunner.True(NativeRigMergePolicy.ParentsFirst(new[] { "a", "b" }, bone => parents[bone]).Count == 2, "A looped parent chain lost a bone or did not end.");
             });
+            runner.Run("a tine that crosses a body between its own corners is found, and a near one is measured", () =>
+            {
+                Func<float, float, float, PoseVector3> at = (x, y, z) => new PoseVector3(x, y, z);
+                // A flat wall and a tine: through it with every corner 10 cm off, 3 cm before it, edge against edge, in its own plane, and beside it.
+                var wall = new[] { at(-1f, -1f, 0f), at(1f, -1f, 0f), at(0f, 1f, 0f) };
+                Action<string, float, PoseVector3[]> gap = (name, wanted, tine) =>
+                {
+                    float one = TriangleGap.Between(wall, tine), other = TriangleGap.Between(tine, wall);
+                    TestRunner.True(Math.Abs(one - wanted) < 0.0001f && Math.Abs(other - wanted) < 0.0001f, name + ": " + one + " and " + other + ", not " + wanted);
+                };
+                gap("a tine through the face", 0f, new[] { at(0f, 0f, -0.1f), at(0f, 0f, 0.1f), at(0.01f, 0f, 0.1f) });
+                gap("a tine before the face", 0.03f, new[] { at(0f, 0f, 0.03f), at(0f, 0.1f, 0.2f), at(0.1f, 0f, 0.2f) });
+                gap("a tine along the face", 0.02f, new[] { at(-3f, 0f, 0.02f), at(3f, 0f, 0.02f), at(0f, 0.1f, 0.5f) });
+                gap("a tine in the same plane", 0f, new[] { at(0f, 0f, 0f), at(0.1f, 0f, 0f), at(0f, 0.1f, 0f) });
+                gap("a tine beside the edge", 0.5f, new[] { at(0f, -1.5f, 0f), at(0f, -2f, 0.1f), at(0.1f, -2f, 0f) });
+                gap("a tine crossing before an edge", 0.04f, new[] { at(0f, -1.04f, -1f), at(0f, -1.04f, 1f), at(0f, -2f, 0f) });
+                // Against many points on both triangles: never farther than the nearest two of them, never nearer than their spacing allows.
+                var chance = new Random(26);
+                Func<PoseVector3> any = () => at((float)chance.NextDouble(), (float)chance.NextDouble(), (float)chance.NextDouble());
+                for (var turn = 0; turn < 60; turn++)
+                {
+                    var first = new[] { any(), any(), any() }; var second = new[] { any() + at(0.7f, 0f, 0f), any() + at(0.7f, 0f, 0f), any() + at(0.7f, 0f, 0f) };
+                    Func<PoseVector3[], PoseVector3[]> spread = corners => Enumerable.Range(0, 21).SelectMany(u => Enumerable.Range(0, 21 - u).Select(v => corners[0] + (corners[1] - corners[0]) * (u / 20f) + (corners[2] - corners[0]) * (v / 20f))).ToArray();
+                    var others = spread(second); var sampled = spread(first).Min(point => others.Min(value => PoseVector3.Distance(point, value))); var exact = TriangleGap.Between(first, second);
+                    TestRunner.True(exact <= sampled + 0.0001f && exact >= sampled - 0.13f, "Pair " + turn + " measures " + exact + ", its points " + sampled);
+                }
+            });
             runner.Run("exact declared Small observation produces one named body match", () =>
             { string error; var match = Declaration().Match(Observation(), out error); TestRunner.True(match != null && error == null && match.ProfileId == Profile, "Exact body was rejected."); });
             Refuse(runner, "original Medium reduced to Small", value => value.OriginalSizeOrdinal = 4);
