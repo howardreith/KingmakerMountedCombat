@@ -1,0 +1,42 @@
+# The Mammoth's seat no longer depends on the moment of mounting, 27 December 2026
+
+Draft, not released. The fault is in every release so far, 0.3.2 among them.
+
+## What was wrong
+
+A rider on the Mammoth is fixed at one place under the animal's root. The mod took that place from the back bone (`Spine`) as it stood in the one frame of
+mounting. If the back was swinging in that frame, the rider kept the shifted place until dismounting. The Horse, the Riding Dog and the Small seats follow their bone
+and correct for the frame of mounting; the bareback seats (Bear, Boar) declare their own place. Only the Mammoth did neither.
+
+Of 90 recorded mountings on the Mammoth in the stored runs on OLD LAPTOP (builds from before 0.2.30 up to `a6842861`), 82 lie together. Three more were 3 cm low and
+under 1 cm to one side. Five were clearly off:
+
+| Run | Build | Rider | Place, mount's own measure (x, y, z) |
+|---|---|---|---|
+| usual | | | 0.000, 1.054, -0.150 |
+| 51770430567 | `f7c8a3d9` | dwarf | 0.016, 1.058, 0.021 |
+| 51815642087 | `4214aa7b` | left-handed dwarf | 0.017, 1.057, 0.020 |
+| 51815642087 | `4214aa7b` | human | -0.053, 1.055, -0.069 |
+| 52114697932 | `e34f57bb` | left-handed elf | 0.008, 1.058, -0.049 |
+| 52160319971 | `a6842861` | human | 0.017, 1.058, 0.023 |
+
+On a Large Mammoth the largest shift, 0.17, is 26 cm in the world. There the human's boot lay 16.4 cm in the coat at rest, against 0 to 2 cm at the usual place.
+A dwarf's picture is not affected, because a dwarf sits on the measured back in every frame; the place for the rules was shifted for a dwarf too.
+
+## What changed
+
+The Mammoth's place is declared: `MountedRiderPoseProfiles.MammothRestingSeat`, the middle of the usual mountings. `SupportedMountedProfile.RestingSeat` gives it for
+the Mammoth alone, and `KingmakerMountedPairRuntime.AttachPresentation` uses it instead of the bone. The diagnostic offset of the settings (zero for players) still counts.
+Pose, legs, identities, saves and every other animal are as they were. At rest a rider sits within 1 cm of where they sat before.
+
+## Checks
+
+- Offline, the real mounting code in a stand-in scene: mounted with the back at rest and twice with it swung away, the rider gets one and the same place. On the released
+  code this test fails (0.467, 0.640 and 0.549 along the back instead of one number). 30 of 30 with the repair.
+- The game reader now refuses a rider on the Mammoth who is more than 0.5 cm from the declared place, in every seat of the dwarf and left-handed plans. On the released code it
+  would have refused both runs above that it read as passed.
+- In the game: see below.
+
+## In the game
+
+Pending: `dwarf-mammoth` on the build with the repair.

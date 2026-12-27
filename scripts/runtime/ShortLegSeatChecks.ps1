@@ -1,12 +1,20 @@
 # A rider on the Horse or the Mammoth, and a dwarf on their measured backs: shared by Assert-DwarfSeat.ps1 and Assert-LeftHandSeat.ps1,
 # whose parameters $Species, $PetUnit and $Profile these functions read.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+# The Mammoth's seat is fixed under its root for the whole ride: every rider sits at the declared resting place of its back
+# (MountedRiderPoseProfiles.MammothRestingSeat), whatever the back was doing in the frame of mounting.
+function Assert-MammothPlace($Row, [string]$Step) {
+    $place = Get-KmcPlanField $Row.seat 'riderRoot'; $rest = @{ x = 0.0; y = 1.054; z = -0.15 }
+    if ($null -eq $place) { throw "$Step does not say where the rider sits on the Mammoth." }
+    foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs([double]$place.$axis - $rest[$axis]) -le 0.005)) { throw "$Step rider sits at $($place.$axis) on $axis, not at the Mammoth's resting place $($rest[$axis])." } }
+}
 function Assert-ShortLegPair($Row, [string]$Step) {
     Assert-KmcPlanEqual $Row.companion.blueprint $PetUnit "$Step mount"
     Assert-KmcPlanEqual $Row.companion.species $Species "$Step species"
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Profile -or $Row.companion.pairProfile -cne $Profile) { throw "$Step is not a healthy seat on $Profile (pose $($Row.poseProfile), failure '$($Row.poseFailure)')." }
     # The Horse's ordinary seat still settles underneath, for every rider: what it reports is what it always was.
     if ($Species -ceq 'Horse' -and [string]$Row.presentation -cnotlike '*seatCalibration=settled;*') { throw "$Step seat has not settled." }
+    if ($Species -ceq 'Mammoth') { Assert-MammothPlace $Row $Step }
     Assert-BarebackBothLegs (Get-KmcPlanField $Row.seat 'riderMesh') $Step
     if ([double]$Row.seat.leftFoot.x * [double]$Row.seat.rightFoot.x -ge 0) { throw "$Step legs are on one side." }
 }

@@ -89,5 +89,13 @@ foreach ($case in @(@('the Bear''s own Rend', { }, $true), @('Rend of fire', { $
     $run = New-Rend; $e = $run.events; . $case[1]
     if ((Test-KmcPlanRend $run $e[5]) -eq $case[2]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0])" }
 }
+# The Mammoth's fixed place, with the places recorded in runs 52160319971 (the human's, 0.17 ahead) and 51853677589.
+. (Join-Path $RepositoryRoot 'scripts/runtime/ShortLegSeatChecks.ps1')
+foreach ($case in @(@('Mammoth: at rest', @(0.0, 1.054, -0.15), $null), @('Mammoth: mounted while its back swung forward', @(0.0173, 1.058, 0.0225), '*on x*'), @('Mammoth: ahead only', @(0.0, 1.054, 0.0225), '*on z*'),
+    @('Mammoth: mounted while its back was low', @(0.0, 1.0219, -0.15), '*on y*'), @('Mammoth: no number', @(0.0, 1.054, [double]::NaN), '*on z*'), @('Mammoth: no place', $null, '*does not say*'))) {
+    $seat = $(if ($null -eq $case[1]) { [pscustomobject]@{} } else { [pscustomobject]@{ riderRoot = [pscustomobject]@{ x = $case[1][0]; y = $case[1][1]; z = $case[1][2] } } })
+    $said = $null; try { Assert-MammothPlace ([pscustomobject]@{ seat = $seat }) 'step' } catch { $said = $_.Exception.Message }
+    if ($(if ($null -eq $case[2]) { $null -eq $said } else { $null -ne $said -and $said -clike $case[2] })) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
+}
 "SADDLE READER PASS=$($script:pass) FAIL=$($script:fail) (offline)"
 if ($script:fail) { exit 1 }
