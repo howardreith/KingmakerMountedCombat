@@ -93,7 +93,9 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `charge`, `turns`, `falls`, `sizes` | mounted charge; turn-based attacks on foot and ridden; wound and collapse; every size | all but Ekundayo's |
 | `save` | mounted save, loaded in a fresh game, carried to another area | all seven; the Dog also with a timed growth |
 | `party` | two pairs at once | Dog beside a Riding Dog, Elk beside a Horse |
+| `textures` | the saddle first made at one texture quality and drawn at the others | Dog beside a Riding Dog (Low, High); the Bear from Low and the Boar from Medium through all three |
 | `ranged` | bow and spell from the saddle | Wolf |
+| `stands` | a dwarf, then a Gnome, each a minute on the animal while it only stands, until its watchful animation has come | Elk, Dog, Wolf, Smilodon |
 | `strikes` | base game, real time, on foot: every weapon beside the enemy, the same after walking up (an ordinary walk restricts nothing in real time), and every weapon once more in its own charge: the grown Smilodon and Leopard have Pounce. In a Mounted Charge of 0.3.0 rider and mount strike once each. The mount's Pounce does not count there: its strike is a single order, and only its roll is marked as a charge | Smilodon |
 | `walks` | rides by a ground order inside the pair's own turns; `turnwalk-horse` is the same on the Horse. The clear-ground control for Black Tentacles | Elk |
 | `late` | the Mount order is given from six metres while it is legal, and the animal loses its growth on the way: nobody is mounted, the reason is the size, and the order works again once the growth is back | Dog |
@@ -167,6 +169,11 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-boar-stacked` | `3f4c3ad9` | all mods of the laptop, Call of the Wild among them | 52020190743 | **PASS.** The repeat of 52016533518: the Medium Boar refuses a dwarf, the Large one carries dwarf and Halfling, and the Halfling stays seated while it shrinks to Medium. Boots at most 3.9 cm in the coat |
 | `bearboar-bear-textures` | `3f4c3ad9` | KMC alone | 52021045185 | **PASS.** The Bear's saddle first made at Low texture quality, then Medium, High and Low again: one and the same saddle, sharp at High and at Low in the pictures; the pictures of the other two steps were not kept. The player's setting was put back |
 | `bearboar-wolf-ranged` | `3f4c3ad9` | KMC alone | 52022647867 | **PASS.** The rider shot a longbow (missed) and cast a spell from the Wolf. Both seats 0.227 m, legs clear of the coat, boots at most 0.5 cm on the way |
+| `bearboar-elk-party` | `3f4c3ad9` | KMC alone | 52023998403 | **game PASS, check FAIL: a real fault of the Elk's seat.** An Elk beside a Horse, both ridden, each keeping its own place. While they only stood, the dwarf's right boot went 9.1 cm into the Elk's flank (limit 8). Repaired below; to be seen again |
+| `bearboar-dog-late` | `3f4c3ad9` | KMC alone | 52025231894 | **PASS**, the repeat of 51970006564 with the corrected reader: the Dog loses its growth while the rider walks up. Nobody is mounted, the reason given is the size, and the order works once the growth is back |
+| `bearboar-smilodon-huge` | `3f4c3ad9` | with Call of the Wild | 52026337286 | **PASS.** The ridden Smilodon grows to Huge and back: a dwarf 0.15 m and a Halfling 0.10 m over the coat, no leg in it |
+| `bearboar-dog-turns` | `e283d759` | KMC alone | 52027801504 | **PASS.** Turn-based: the Dog's bite on foot hit and tripped; ridden, sword and bite each once a turn. No leg in the coat |
+| `bearboar-wolf-turns` | `e283d759` | KMC alone | 52028880861 | **PASS.** Turn-based: bite on foot, then sword and bite each once a turn from the saddle (one hit, three misses). No leg in the coat |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -179,6 +186,14 @@ When the Elk throws its head back in two of its standing animations, a tine pass
 it stays about 9 cm clear of a dwarf's or a human's body; arms and weapons are not part of that figure. The measurement now leaves the head and
 antlers out when it looks for the top of the back, and records in each measured frame how near they come to the middle of the rider's body
 (refused under 17 cm; the computed nearest is 23 cm).
+
+The Elk picks its standing animations by chance. In the watchful one it turns its trunk up to 10 degrees: seat and rider turn with it, the flanks
+do not, and a dwarf's toes, which reach 23 cm ahead of the ankle, went 9.1 cm into the coat. Earlier runs had not met that animation. The boots
+of riders whose feet rest on the back are now held higher (the sole is taken 0.80 instead of 0.55 of the hip width under the ankle, the Elk only):
+4.4 cm less for the dwarf, 0.6 for a Gnome in the same pose, computed; a human's legs hang beside the Elk and do not change. Raising `riseAhead`
+instead to 0.50 was tried and dropped: a Gnome on a grown Elk would have spread the legs to 82 degrees. The Dog turns its trunk 30 degrees and more in
+two of its standing animations, for which 8 cm is computed for a dwarf; the game has not been seen there yet. The `stands` plans wait for exactly
+these animations and count as not exercised without one.
 
 ## Checks of the readers
 

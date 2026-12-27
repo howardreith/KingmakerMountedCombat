@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "bearboar-smilodon-stands",
+  "purpose": "Short legs on the stock Smilodon while it only stands: a dwarf on the grown Smilodon, then a Gnome on it at its own size, each for a minute of game time. The Smilodon picks its idles by chance; in the watchful one it turns its trunk under the seat.",
+  "cases": [
+    "a dwarf sits a minute on the standing Smilodon",
+    "a Gnome sits a minute on the standing Smilodon at its own size"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "126712ef923ab204983d6f107629c895"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "stand", "do": "wait", "for": "seconds", "count": 60, "within": 120},
+    {"id": "stood", "do": "observe", "units": ["rider"], "seat": "smilodon-stands-dwarf-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "shrink", "do": "inject", "unit": "riderMount", "remove": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "shrunk", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "gnome", "do": "inject", "unit": "rider", "body": "gnome:Male"},
+    {"id": "gnome-on", "do": "mount", "actor": "rider"},
+    {"id": "gnome-stand", "do": "wait", "for": "seconds", "count": 60, "within": 120},
+    {"id": "gnome-stood", "do": "observe", "units": ["rider"], "seat": "smilodon-stands-gnome-quick"},
+    {"id": "gnome-off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}
+  ]
+}
