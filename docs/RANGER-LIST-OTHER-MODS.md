@@ -1,6 +1,6 @@
 # The Cavalier beside Evocation Plus
 
-**Corrected in code after 0.3.1 and checked offline. Evocation Plus itself has not been run in the game with it.** Independent of the companions (#147) and the charge (#153).
+**Corrected in 0.3.2 and checked offline. Evocation Plus itself has not been run in the game with it.** Independent of the companions (#147) and the charge (#153).
 
 ## What a player sees
 

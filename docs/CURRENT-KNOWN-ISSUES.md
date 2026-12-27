@@ -69,6 +69,9 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **[Release 0.3.2](RELEASE-NOTES-0.3.2.md) (2026-12-27):** the Horse, the Riding Dog and the Cavalier no longer disappear when another mod adds a companion behind the Ranger's list
+  ([cause, rule and limits](RANGER-LIST-OTHER-MODS.md)). Not run in the game with Evocation Plus itself. Still refused: a mod that removes or reorders the list's own options, or adds one that is a
+  list of its own or brings its animal without `AddPet`.
 - **[Release 0.3.1](RELEASE-NOTES-0.3.1.md) (2026-12-26):** riding in turn-based combat is repaired ([cause and runs](TURN-WALK-HOOK.md)). Not run: switching the mod off and on in
   one session, and an approach to an enemy out of reach that now spends the mount's movement.
 - **[Release 0.3.0](RELEASE-NOTES-0.3.0.md) (2026-12-26):** the Cavalier class, the mount's part in a Mounted Charge, the ranged penalty with Proper

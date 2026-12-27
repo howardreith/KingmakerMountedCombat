@@ -1,8 +1,8 @@
 # The Cavalier beside Evocation Plus, 26 December 2026
 
-**Corrected in code after 0.3.1 and checked offline; Evocation Plus itself was not run in the game with it.** A companion that another mod adds behind the Ranger's own list (Sir
+**Corrected in 0.3.2 (#154) and checked offline; Evocation Plus itself was not run in the game with it.** A companion that another mod adds behind the Ranger's own list (Sir
 Maximus) made Mounted Combat give up its Horse and Riding Dog, and so the Cavalier. Sound additions are now kept.
-[Cause, rule, limits and checks](docs/RANGER-LIST-OTHER-MODS.md). No merge, release or installation.
+[Cause, rule, limits and checks](docs/RANGER-LIST-OTHER-MODS.md).
 
 # Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
 
@@ -97,6 +97,12 @@ overtakes an exploration save, the party's own opening attack included, ends its
 for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
+
+# Release 0.3.2 · 27 December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.2.md): one repair, companions that other mods add to the Ranger's list (#154, [cause, rule and checks](docs/RANGER-LIST-OTHER-MODS.md)), on top of 0.3.1.
+The owner ordered it on 27 December 2026. Tag `v0.3.2` identifies the release source. [Checks and hashes](docs/evidence/release-0.3.2/INDEX.md). Not included: the companions (#147) and the
+Mounted Charge change (#153).
 
 # Release 0.3.1 · 26 December 2026
 
