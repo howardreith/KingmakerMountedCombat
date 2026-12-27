@@ -3,25 +3,9 @@
 # Lengths are in the mount's own frame (metres at the model's scale) unless a name says world.
 . (Join-Path $PSScriptRoot 'DogSaddle.ps1')
 $script:BarebackSizes = @{ Fine = 0; Diminutive = 1; Tiny = 2; Small = 3; Medium = 4; Large = 5; Huge = 6; Gargantuan = 7; Colossal = 8 }
-# A saddle put on in this very frame: the game takes it into the animal's list of drawn parts in its LateUpdate, after the recorder looked and before the
-# picture is drawn. That is so only where the recorder had to wait for the saddle, and a later step must show the same saddle in that list.
-function Test-BarebackSaddleJoined($Run, [string]$Step, $Row) {
-    $saddle = Get-KmcPlanField (Get-KmcPlanField $Row 'companion') 'saddle'; $made = Get-KmcPlanField $saddle 'made'
-    if ($null -eq $made -or $saddle.drawnWithAnimal -ne $false -or -not ([double](Get-KmcPlanField $Row 'saddleWaitSeconds') -gt 0)) { return $false }
-    $after = $false
-    foreach ($later in $Run.steps) {
-        if ($after) { foreach ($seat in @(Get-KmcPlanField (Get-KmcPlanField $later 'result') 'seat')) {
-            if ($null -eq $seat) { continue }; $worn = Get-KmcPlanField $seat.companion 'saddle'
-            if ($seat.companion.id -ceq $Row.companion.id -and (Get-KmcPlanField $worn 'made') -eq $made) { return $worn.drawnWithAnimal -eq $true }
-        } }
-        if ($later.id -ceq $Step) { $after = $true }
-    }
-    return $false
-}
 function Get-BarebackSeat($Run, [string]$Step, [string]$Unit = 'rider') {
     $rows = @((Get-KmcPlanRow $Run $Step).result.seat)
     if ($rows.Count -ne 1 -or $rows[0].unit -cne $Unit) { throw "$Step holds no single seat row of the $Unit." }
-    $rows[0] | Add-Member -NotePropertyName saddleJoined -NotePropertyValue (Test-BarebackSaddleJoined $Run $Step $rows[0]) -Force
     # Whatever a plan reads of its watches: what was seen of the animal's head before this step, the way into the first pose too, is always read.
     $before = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
     if ($null -ne $before -and [int](Get-KmcPlanField $before 'framesHeadUnclear') -ne 0) { Assert-BarebackHeadClear $before $Step $false }
@@ -60,7 +44,7 @@ function Assert-BarebackSaddle($Row, [string]$Step, [bool]$Due) {
     if ([bool]$saddle.worn -ne $Due) { throw "$Step saddle is wrong: worn $($saddle.worn) on a $($Row.companion.size) companion of a $($Row.riderOriginalSize) rider." }
     if ($saddle.settled -ne $true -or $null -eq $Row.saddleWaitSeconds -or [double]$Row.saddleWaitSeconds -gt 0.75) { throw "$Step saddle was not settled in time (waited $($Row.saddleWaitSeconds) s)." }
     if (-not $Due) { return }
-    if (($saddle.drawnWithAnimal -ne $true -and (Get-KmcPlanField $Row 'saddleJoined') -ne $true) -or $saddle.enabled -ne $true -or [int]$saddle.vertices -lt 500 -or [double]$saddle.brightness -lt 4) { throw "$Step saddle is not drawn with its animal." }
+    if ($saddle.drawnWithAnimal -ne $true -or $saddle.enabled -ne $true -or [int]$saddle.vertices -lt 500 -or [double]$saddle.brightness -lt 4) { throw "$Step saddle is not drawn with its animal." }
     $drawn = $saddle.drawn; $size = $(if ([string]$Row.riderOriginalSize -ceq 'Small') { 0.55 } else { 0.90 })
     if ($null -eq $drawn -or (Get-KmcPlanField $drawn 'fault') -or $null -eq $drawn.length -or $null -eq $drawn.seatHeight -or $null -eq $drawn.askewDegrees) { throw "$Step drawn saddle was not measured: $(Get-KmcPlanField $drawn 'fault')" }
     if ([Math]::Abs([double]$drawn.length / $size - 0.806) -gt 0.03) { throw "$Step drawn saddle is $($drawn.length) m long, not $([Math]::Round(0.806 * $size, 3)) m." }
@@ -239,6 +223,12 @@ function Assert-BarebackSameSeat {
         $one = $offsets[0]; $two = $offsets[1]
         if ([Math]::Abs($two - $one) -gt 0.01) { throw "The second seat sits $([Math]::Round($two - $one, 4)) away from the first on $axis, measured from the back." }
     }
+}
+# The least turn of the trunk that shows an animal's watchful idle, from its own animations: the Dog turns 30 degrees and more, the Wolf 11 to 15, the Elk 10.
+# The Smilodon has such an idle too, but the game never plays it: its varied idles (Smilodon_AnimationSet_VariantIdle) list no clip of their own, only one for
+# a class that is not named, at chance 0.
+function Get-BarebackWatchfulTurn([string]$Species) {
+    switch -CaseSensitive ($Species) { 'Dog' { return 15 } 'Wolf' { return 6 } 'Elk' { return 6 } 'Smilodon' { return 0 } default { throw "Nothing is known of a watchful idle of the $Species." } }
 }
 # A pair that only stood, through the idle in which the animal turns its trunk under the seat (cavalier-plans/bearboar-*-stands.json).
 function Assert-BarebackStood($Watch, [string]$Step, [string]$Wait, [double]$Least) {

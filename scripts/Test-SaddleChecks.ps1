@@ -28,21 +28,6 @@ $r = New-Row; $r.companion.PSObject.Properties.Remove('saddle'); Check 'a row th
 $r = New-Row; $r.companion.saddle.settled = $false; Check 'the saddle of an earlier size' $r $true 'not settled'
 $r = New-Row; $r.saddleWaitSeconds = 1.0; Check 'a late saddle' $r $true 'not settled'
 $r = New-Row; $r.companion.saddle.drawnWithAnimal = $false; Check 'a saddle outside the view''s renderers' $r $true 'not drawn'
-# The same, read in the frame it was put on: a later step must show that very saddle among the renderers, and the recorder must have waited for it.
-function New-Joined([double]$Waited, $Then, [int]$Made = 7, [string]$Animal = 'a') {
-    $rows = @(foreach ($drawn in $false, $true) { $r = New-Row; $r.saddleWaitSeconds = $Waited; $r | Add-Member -NotePropertyName unit -NotePropertyValue 'rider'; $r.companion | Add-Member -NotePropertyName id -NotePropertyValue 'a'
-        $r.companion.saddle | Add-Member -NotePropertyName made -NotePropertyValue 7; $r.companion.saddle.drawnWithAnimal = $drawn; $r })
-    $rows[1].companion.saddle.drawnWithAnimal = $Then; $rows[1].companion.saddle.made = $Made; $rows[1].companion.id = $Animal
-    return [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'step'; result = [pscustomobject]@{ seat = @($rows[0]) } }, [pscustomobject]@{ id = 'pause'; result = [pscustomobject]@{ } }, [pscustomobject]@{ id = 'later'; result = [pscustomobject]@{ seat = @($rows[1]) } }) }
-}
-function Get-KmcPlanRow($Run, [string]$Step) { return @($Run.steps | Where-Object { $_.id -ceq $Step })[0] }
-Check 'a saddle read in the frame it was put on' (Get-BarebackSeat (New-Joined 0.2 $true) 'step') $true ''
-Check 'the same without a wait' (Get-BarebackSeat (New-Joined 0 $true) 'step') $true 'not drawn'
-Check 'the same, never among the renderers' (Get-BarebackSeat (New-Joined 0.2 $false) 'step') $true 'not drawn'
-Check 'the same, but another saddle later' (Get-BarebackSeat (New-Joined 0.2 $true 8) 'step') $true 'not drawn'
-Check 'the same, but another animal later' (Get-BarebackSeat (New-Joined 0.2 $true 7 'b') 'step') $true 'not drawn'
-$r = New-Joined 0.2 $true; $r.steps = @($r.steps[2], $r.steps[1], $r.steps[0]); Check 'the same, seen among the renderers only before' (Get-BarebackSeat $r 'step') $true 'not drawn'
-$r = New-Joined 0.2 $true; $r.steps[0].result.seat[0].companion.saddle.enabled = $false; Check 'the same, hidden' (Get-BarebackSeat $r 'step') $true 'not drawn'
 $r = New-Row; $r.companion.saddle.enabled = $false; Check 'a hidden saddle' $r $true 'not drawn'
 $r = New-Row; $r.companion.saddle.brightness = 0; Check 'a black saddle' $r $true 'not drawn'
 $r = New-Row; $r.companion.saddle.drawn = $null; Check 'a saddle nobody measured' $r $true 'not measured'

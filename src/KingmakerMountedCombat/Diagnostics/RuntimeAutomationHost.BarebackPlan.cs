@@ -707,8 +707,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 var due = rider.Descriptor.Pet; var asked = Time.unscaledTime;
                 while (MountSaddleService.WearsSaddles(due) && due.View != null && !MountSaddleService.IsSettled(due) && Time.unscaledTime - asked < 1f) yield return null;
                 var saddleWait = Time.unscaledTime - asked;
+                // The game takes a new part into its view's list in LateUpdate, after this step runs: a saddle put on in this frame gets that one frame and no more.
+                var fresh = due?.View == null ? null : MountSaddleService.On(due.View);
+                var freshFrame = fresh != null && due.View.Renderers?.Contains(fresh.Renderer) != true;
+                if (freshFrame) yield return null;
                 var row = PlanSeatRow(rider, label.EndsWith("-rig", StringComparison.Ordinal));
-                row["saddleWaitSeconds"] = Math.Round(saddleWait, 3);
+                row["saddleWaitSeconds"] = Math.Round(saddleWait, 3); row["saddleFrameWaited"] = freshFrame;
                 rows.Add(row);
                 // A label ending in "-quick" keeps four renders: both sides whole, both sides close.
                 var quick = label.EndsWith("-quick", StringComparison.Ordinal);
