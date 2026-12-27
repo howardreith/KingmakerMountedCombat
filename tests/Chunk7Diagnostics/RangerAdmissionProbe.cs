@@ -152,7 +152,7 @@ internal static class RangerAdmissionProbe
             var world = new World(product, row.ids, row.maximus, true); var name = row.name + ": ";
             Check(world.Selection.AllFeatures.Length == row.before && world.Register() == null, name + "registration takes the list of " + row.before);
             Check(world.Lists() && (int)world.Snapshot("RangerBaseOptionCount") == row.ids.Length && (int)world.Snapshot("RangerOriginalOptionCount") == row.before &&
-                (string)world.Snapshot("RangerAddedOptionGuids") == (row.maximus ? "85e2ff1ed2c64084863a39eadc9baf2c" : "") && (bool)world.Snapshot("RangerOriginalInPlace"), name + "nothing is written yet, and the snapshot names the base and the additions");
+                ((string[])world.Snapshot("RangerAddedOptionGuids")).SequenceEqual(row.maximus ? new[] { "85e2ff1ed2c64084863a39eadc9baf2c" } : new string[0]) && (bool)world.Snapshot("RangerOriginalInPlace"), name + "nothing is written yet, and the snapshot names the base and the additions");
             Check(world.Enable(true) && world.Lists(world.Horse, world.Dog) && world.Selection.AllFeatures.Length == row.before + 2 && (bool)world.Snapshot("RangerAppendOwned") && !(bool)world.Snapshot("RangerOriginalInPlace"), name + "enabled offers " + (row.before + 2) + " in the original order, Horse then Riding Dog");
             Check(world.Enable(true) && world.Lists(world.Horse, world.Dog), name + "a repeated enable adds nothing");
             Check(NativeOnly(product, world) == (row.before == 12), name + "the base-only check " + (row.before == 12 ? "accepts" : "refuses"));
@@ -192,6 +192,13 @@ internal static class RangerAdmissionProbe
             Refused(product, ids, "is missing", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last(), IntPtr.Zero));
             Refused(product, ids, "AddPet that no longer exists", world => typeof(UnityEngine.Object).GetField("m_CachedPtr", Any).SetValue(world.Original.Last().ComponentsArray.OfType<AddPet>().Single(), IntPtr.Zero));
             Refused(product, ids, "is a list of its own", world => Rename(world, New<BlueprintFeatureSelection>("85e2ff1ed2c64084863a39eadc9baf2c")));
+            Refused(product, ids, "is a list of its own", world => Rename(world, New<BlueprintParametrizedFeature>("85e2ff1ed2c64084863a39eadc9baf2c")), ", parametrized");
+            // Two long ids that begin alike, and one with a comma: strange, but sound. The evidence still tells them apart.
+            var odd = new World(product, ids, false, true); var names = new[] { new string('e', 90) + "1", new string('e', 90) + "2", "one,two" };
+            var strange = names.Select((id, index) => Companion(id, "91a863d6310d4215a9bccfc8a0029c0" + index)).ToArray();
+            foreach (var item in strange) { odd.Add(item); odd.Add(item.ComponentsArray.OfType<AddPet>().Single().Pet); }
+            odd.Selection.AllFeatures = odd.Original.Concat(strange).ToArray(); var taken = odd.Register(); var told = (string[])odd.Snapshot("RangerAddedOptionGuids");
+            Check(taken == null && told.Length == 3 && told.Distinct().Count() == 3 && told.All(id => id.Length < 80) && told[2] == "one,two", ids.Length + " + three companions with strange ids: admitted, and named briefly and apart");
             foreach (var pair in Owned(product)) Refused(product, ids, "has an id that belongs to Mounted Combat", world => Rename(world, New<BlueprintFeature>(pair)), " " + pair);
             Refused(product, ids, "whose id belongs to Mounted Combat", world => { var pet = New<BlueprintUnit>("e31d6f08a95c47b2b8c4f27a6d10e5c7"); world.Add(pet); world.Original.Last().ComponentsArray.OfType<AddPet>().Single().Pet = pet; });
             Refused(product, ids, "does not begin with", world => { var first = world.Original[1]; world.Original[1] = world.Original[2]; world.Original[2] = first; });

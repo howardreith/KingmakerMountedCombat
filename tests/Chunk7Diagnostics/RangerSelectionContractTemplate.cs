@@ -23,7 +23,7 @@ namespace Kingmaker.Blueprints
     }
 }
 namespace Kingmaker.Blueprints.Classes { public class BlueprintFeature : Kingmaker.Blueprints.BlueprintScriptableObject { } }
-namespace Kingmaker.Blueprints.Classes.Selection { public sealed class BlueprintFeatureSelection : Kingmaker.Blueprints.Classes.BlueprintFeature { } }
+namespace Kingmaker.Blueprints.Classes.Selection { public interface IFeatureSelection { } public sealed class BlueprintFeatureSelection : Kingmaker.Blueprints.Classes.BlueprintFeature, IFeatureSelection { } }
 namespace Kingmaker.UnitLogic.FactLogic { public class AddPet : Kingmaker.Blueprints.BlueprintComponent { public Kingmaker.Blueprints.BlueprintUnit Pet; } }
 namespace KingmakerMountedCombat.Integration
 {

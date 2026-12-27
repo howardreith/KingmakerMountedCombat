@@ -11051,14 +11051,14 @@ try {
         # Evidence that names its captured list: Call of the Wild's seven or the native twelve, alone or with a companion of another mod.
         $registrationArtifact.selectionDisabled.rangerCurrentOptionCount = 7
         $readRegistration = {
-            param([int]$Base, [string]$Added, [scriptblock]$Spoil)
+            param([int]$Base, [string[]]$Added, [scriptblock]$Spoil)
             $copy = ($registrationArtifact | ConvertTo-Json -Depth 8) | ConvertFrom-Json
-            $addedCount = if ($Added) { $Added.Split(',').Count } else { 0 }
+            $Added = @($Added | Where-Object { $null -ne $_ }); $addedCount = $Added.Count
             foreach ($name in @('initial','selectionDisabled','selectionReenabled')) {
                 $value = $copy.$name; $off = $name -ceq 'selectionDisabled'
                 $value.rangerOriginalOptionCount = $Base + $addedCount
                 $value.rangerCurrentOptionCount = $Base + $addedCount + $(if ($off) { 0 } else { 2 })
-                foreach ($field in ([ordered]@{rangerBaseOptionCount=$Base;rangerAddedOptionGuids=$Added;rangerOriginalInPlace=$off;ridingDogUnitGuid=('5'*32)
+                foreach ($field in ([ordered]@{rangerBaseOptionCount=$Base;rangerAddedOptionGuids=$Added;rangerOriginalInPlace=$off;ridingDogUnitGuid='b7a14f25d3c94e0d8e6f1a2c5d90e431'
                     ridingDogFeatureGuid='5c8e2b9a417f4d63a1d07e3bf26c9184';ridingDogSelectionGuids=@(('6'*32));ridingDogFailure=$null}).GetEnumerator()) {
                     $value | Add-Member -NotePropertyName $field.Key -NotePropertyValue $field.Value
                 }
@@ -11073,21 +11073,29 @@ try {
             catch { return $_.Exception.Message }
         }
         $maximus = '85e2ff1ed2c64084863a39eadc9baf2c'
-        foreach ($sound in @(@(7,''),@(12,''),@(7,$maximus),@(12,$maximus))) {
+        foreach ($sound in @(@(7,@()),@(12,@()),@(7,@($maximus)),@(12,@($maximus)),@(7,@($maximus,'one,two')),@(7,@('6adc3aab7cde56b40aa189a797254271')))) {
             $refusal = & $readRegistration $sound[0] $sound[1] $null
             Assert-Test ($refusal -ceq '') ("current registration evidence with base $($sound[0]) and added '$($sound[1])' was refused: $refusal")
         }
         foreach ($bad in @(
             @{name='an unknown base';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerBaseOptionCount=8}}},
-            @{name='an addition that is not named';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids=''}}},
-            @{name='a Mounted Combat companion as an addition';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids='7db7c50677e39f09feef56f3831fc723'}}},
+            @{name='an addition that is not named';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids=@()}}},
+            @{name='a Mounted Combat companion as an addition';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids=@('7DB7C50677E39F09FEEF56F3831FC723')}}},
+            @{name='the Riding Dog upgrade as an addition';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids=@('e31d6f08a95c47b2b8c4f27a6d10e5c7')}}},
+            @{name='a base option as an addition';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids=@('f894e003d31461f48a02f5caec4e3359')}}},
+            @{name='a blank addition';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids=@('  ')}}},
+            @{name='additions as one text';spoil={param($a) foreach($n in 'initial','selectionDisabled','selectionReenabled'){$a.$n.rangerAddedOptionGuids=$maximus}}},
+            @{name='another addition after the restore';spoil={param($a) $a.selectionReenabled.rangerAddedOptionGuids=@('9'*32)}},
+            @{name='a broken count';spoil={param($a) $a.selectionDisabled.rangerCurrentOptionCount=8.3}},
+            @{name='no Riding Dog animal';spoil={param($a) $a.initial.ridingDogUnitGuid=$null}},
+            @{name='another Riding Dog animal';spoil={param($a) $a.selectionReenabled.ridingDogUnitGuid=('5'*32)}},
             @{name='a single appended option';spoil={param($a) $a.initial.rangerCurrentOptionCount=9}},
             @{name='a disabled list that keeps an option';spoil={param($a) $a.selectionDisabled.rangerCurrentOptionCount=9}},
             @{name='a disabled list that is not the original';spoil={param($a) $a.selectionDisabled.rangerOriginalInPlace=$false}},
             @{name='another captured list after the restore';spoil={param($a) $a.selectionReenabled.rangerOriginalOptionCount=9}},
             @{name='a failed Riding Dog';spoil={param($a) $a.initial.ridingDogFailure='failed'}},
             @{name='a missing captured field';spoil={param($a) $a.selectionDisabled.PSObject.Properties.Remove('rangerAddedOptionGuids')}})) {
-            Assert-Test ((& $readRegistration 7 $maximus $bad.spoil) -cne '') ('current registration evidence was accepted with ' + $bad.name)
+            Assert-Test ((& $readRegistration 7 @($maximus) $bad.spoil) -cne '') ('current registration evidence was accepted with ' + $bad.name)
         }
     }
 

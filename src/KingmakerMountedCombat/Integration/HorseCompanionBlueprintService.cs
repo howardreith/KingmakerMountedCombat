@@ -39,7 +39,7 @@ namespace KingmakerMountedCombat.Integration
         public int RangerOriginalOptionCount { get; set; }
         // 12 or 7: the exact base list the original begins with. The rest of the original came from other mods.
         public int RangerBaseOptionCount { get; set; }
-        public string RangerAddedOptionGuids { get; set; }
+        public string[] RangerAddedOptionGuids { get; set; }
         public bool RangerOriginalInPlace { get; set; }
         public int RangerCurrentOptionCount { get; set; }
         public string RidingDogUnitGuid { get; set; }
@@ -496,7 +496,7 @@ namespace KingmakerMountedCombat.Integration
                 RangerSelectionGuid = rangerSelection?.AssetGuid,
                 RangerOriginalOptionCount = selectionLease?.OriginalCount ?? 0,
                 RangerBaseOptionCount = selectionLease == null ? 0 : rangerBaseOptionCount,
-                RangerAddedOptionGuids = RangerAddedOptions(feature => feature.AssetGuid),
+                RangerAddedOptionGuids = RangerAddedOptionIds(),
                 RangerOriginalInPlace = selectionLease != null && selectionLease.MatchesOriginal(rangerSelection?.AllFeatures),
                 RangerCurrentOptionCount = rangerSelection?.AllFeatures?.Length ?? 0,
                 RidingDogUnitGuid = ridingDogUnit?.AssetGuid,
@@ -722,7 +722,7 @@ namespace KingmakerMountedCombat.Integration
             // admitted runtime selection array, so it is intentionally left
             // untouched. Lease only the exact Items-authoritative surface.
             LeaseRangerSelection(library);
-            logger.Info("Ranger companion options: base=" + rangerBaseOptionCount + "; from other mods=" + RangerAddedOptions(feature => feature.name + "/" + feature.AssetGuid) + ".");
+            logger.Info("Ranger companion options: base=" + rangerBaseOptionCount + "; from other mods=" + string.Join(",", RangerAddedOptions().Select(feature => RangerCompanionOptions.Shown(feature.name) + "/" + RangerCompanionOptions.Shown(feature.AssetGuid))) + ".");
             // Every other native selection that offers the stock Dog offers the Riding Dog too, with its own
             // class's rank progression. The Ranger's own lease above carries both of its additions.
             foreach (var selection in blueprintList.OfType<BlueprintFeatureSelection>().Where(value =>
@@ -1043,9 +1043,13 @@ namespace KingmakerMountedCombat.Integration
         // The captured list without Mounted Combat's own companions; null before registration.
         internal BlueprintFeature[] CaptureRangerOriginal() => selectionLease?.CreateOriginalValue();
 
-        // The first 32 companions of other mods in the captured list, for the log and the evidence.
-        private string RangerAddedOptions(Func<BlueprintFeature, string> text) => selectionLease == null ? "" :
-            string.Join(",", selectionLease.CreateOriginalValue().Skip(rangerBaseOptionCount).Take(32).Select(feature => RangerCompanionOptions.Shown(text(feature))));
+        // The first 32 companions of other mods in the captured list: for the log, and by id for the evidence.
+        private IEnumerable<BlueprintFeature> RangerAddedOptions() => selectionLease == null ? Enumerable.Empty<BlueprintFeature>() :
+            selectionLease.CreateOriginalValue().Skip(rangerBaseOptionCount).Take(32);
+
+        // An id too long to be shown whole keeps its place in the list behind it, so two different ids never read the same.
+        private string[] RangerAddedOptionIds() => RangerAddedOptions().Select((feature, index) => RangerCompanionOptions.Shown(feature.AssetGuid) +
+            (RangerCompanionOptions.Shown(feature.AssetGuid) == feature.AssetGuid ? "" : "#" + (rangerBaseOptionCount + index).ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
 
         // Every blueprint id that Mounted Combat gives out, whether its part of the registration succeeded or not. Built at first use: the
         // lists stand in other files of this class.

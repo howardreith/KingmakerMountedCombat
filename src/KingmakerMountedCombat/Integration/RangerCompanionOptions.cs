@@ -96,7 +96,7 @@ namespace KingmakerMountedCombat.Integration
                     return "repeats the option at index " + Number(earlier);
             }
             if (HorseCompanionBlueprintService.OwnsIdentity(feature.AssetGuid)) return "has an id that belongs to Mounted Combat";
-            if (feature is BlueprintFeatureSelection) return "is a list of its own, not one companion";
+            if (feature is IFeatureSelection) return "is a list of its own, not one companion";
             var fault = RegistrationFault(feature, library, allBlueprints);
             if (fault != null) return fault;
             var pets = feature.ComponentsArray == null ? new AddPet[0] : feature.ComponentsArray.OfType<AddPet>().ToArray();

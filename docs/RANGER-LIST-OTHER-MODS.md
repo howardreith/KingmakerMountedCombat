@@ -46,7 +46,7 @@ The base-only test scenarios still demand the native twelve and Mounted Combat's
 - **Before the change**, main `20f92e96` with the two new lists added to its own test: 354 passed, **16 failed**, all of them for the lists of 8 and 13.
 - `chunk7/Test-Chunk7RangerSelectionContract.ps1`: the actual source of the rule, the base-only check and the audit, with stand-ins for the engine's types. 519 passed.
 - `Test-RangerCompanionAdmission.ps1`: the compiled mod on the game's own blueprint types, for every row of the table: take the list, on, on again, off, on, another mod's later
-  edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 89 passed. It does not play the offer of the class itself:
+  edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 93 passed. It does not play the offer of the class itself:
   `Test-CavalierPublic.ps1` does, with both mounts registered and without another mod (1428 passed).
 - `chunk7/Test-Chunk7ObservationLifetime.ps1` does not compile, here and on main `20f92e96` alike. Not repaired here.
 - The evidence reader of the in-game scenario `horse-companion-blueprint-registration` knew only the time before the Riding Dog and refused today's evidence of main as well. It
