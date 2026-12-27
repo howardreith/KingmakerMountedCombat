@@ -478,7 +478,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal int Frames, Moving, Acting, LegsOnOneSide;
             internal float MaximumHipsBesideCentre;
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
-                MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees;
+                MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees, MaximumYawDegrees;
             internal string WorstHips, WorstLeg, WorstHead, WorstSide, Fault;
             internal float MinimumHeadToTrunk = float.MaxValue; internal int HeadFrames;
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
@@ -490,7 +490,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
-                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1),
+                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1),
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
                 ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
@@ -542,6 +542,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     watch.MaximumShinInside = Math.Max(watch.MaximumShinInside, (float)seat["shinInside"]);
                     watch.MaximumFootInside = Math.Max(watch.MaximumFootInside, (float)seat["footInside"]);
                     if (seat["backTiltDegrees"] != null) watch.MaximumTiltDegrees = Math.Max(watch.MaximumTiltDegrees, (float)seat["backTiltDegrees"]);
+                    // How far the back under the seat turns away from the animal's own heading: the legs turn with it, the flanks do not.
+                    if (seat["backForward"] is JObject ahead) watch.MaximumYawDegrees = Math.Max(watch.MaximumYawDegrees, Mathf.Abs(Mathf.Atan2((float)ahead["x"], (float)ahead["z"])) * Mathf.Rad2Deg);
                     rearing = seat["backTiltDegrees"] != null && (float)seat["backTiltDegrees"] > 30f;
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);

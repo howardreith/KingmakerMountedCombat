@@ -41,9 +41,10 @@ namespace KingmakerMountedCombat.Domain
             new PoseVector3(0f, 0.9999f, -0.0148f), new PoseVector3(0f, 0.0148f, 0.9999f), new PoseVector3(0f, 0.90f, -0.25f), 0.20f,
             0f, 0.13f, 0.18f, 0.24f, 0.29f, 0.32f, 0.39f, 0.42f, 0.43f, 0.44f);
         // Elk: high and narrow. The antlers belong to the body's mesh and are left out of the outline.
+        // Watching out, it turns its trunk ten degrees under the seat, and a dwarf's toes went 9 cm into its flank: boots on top of the back are held higher here.
         public static readonly BarebackSeatProfile ElkBack = Back("cent_back1_jnt", new PoseVector3(-0.1036f, 0.1749f, 0f),
             new PoseVector3(0f, 1f, 0f), new PoseVector3(1f, 0f, 0f), new PoseVector3(0f, 0.99f, -0.10f), 0.15f,
-            0f, 0.10f, 0.13f, 0.16f, 0.19f, 0.20f, 0.23f, 0.24f, 0.24f, 0.24f);
+            new[] { 0f, 0.10f, 0.13f, 0.16f, 0.19f, 0.20f, 0.23f, 0.24f, 0.24f, 0.24f }, 1f, 0.80f);
         // Smilodon: the dip behind the maned shoulder hump. Its forelegs swing far back in a claw strike, which sets the lower widths.
         public static readonly BarebackSeatProfile SmilodonBack = Back("LowerTorso", new PoseVector3(0f, 0.1765f, 0.1283f),
             new PoseVector3(0f, 0.9998f, -0.0193f), new PoseVector3(0f, 0.0193f, 0.9998f), new PoseVector3(0f, 1.05f, -0.15f), 0.20f,
@@ -82,8 +83,8 @@ namespace KingmakerMountedCombat.Domain
         private static BarebackSeatProfile Back(string anchorBone, PoseVector3 seatTop, PoseVector3 up, PoseVector3 forward, PoseVector3 mechanicsSeat,
             float riseAhead, params float[] halfWidths) => Back(anchorBone, seatTop, up, forward, mechanicsSeat, riseAhead, halfWidths, 1f);
         private static BarebackSeatProfile Back(string anchorBone, PoseVector3 seatTop, PoseVector3 up, PoseVector3 forward, PoseVector3 mechanicsSeat,
-            float riseAhead, float[] halfWidths, float boneUnitsPerMetre) =>
+            float riseAhead, float[] halfWidths, float boneUnitsPerMetre, float soleDrop = 0.55f) =>
             new BarebackSeatProfile(anchorBone, seatTop, up, forward, mechanicsSeat, new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
-                halfWidths, 0.18f, 0.93f, 0.05f, 0.08f, 0.55f, new PoseVector3(1f, 0.30f, 0.55f), riseAhead, boneUnitsPerMetre);
+                halfWidths, 0.18f, 0.93f, 0.05f, 0.08f, soleDrop, new PoseVector3(1f, 0.30f, 0.55f), riseAhead, boneUnitsPerMetre);
     }
 }
