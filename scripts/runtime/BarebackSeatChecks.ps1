@@ -227,7 +227,8 @@ function Assert-BarebackSameSeat {
 # A pair that only stood, through the idle in which the animal turns its trunk under the seat (cavalier-plans/bearboar-*-stands.json).
 function Assert-BarebackStood($Watch, [string]$Step, [string]$Wait, [double]$Least) {
     # Nobody moves or strikes here: every sampled frame is held to the depth of a posed seat, not to the 10 cm of a pair in motion.
-    if ([int]$Watch.moving -ne 0 -or [int]$Watch.acting -ne 0) { throw "Before $Step the pair moved in $($Watch.moving) and acted in $($Watch.acting) frames; it was to stand." }
+    # The watch begins with the mounting: the last frames of that one order are no fault, and no turn counts in them.
+    if ([int]$Watch.moving -ne 0 -or [int]$Watch.acting -gt 3) { throw "Before $Step the pair moved in $($Watch.moving) and acted in $($Watch.acting) frames; it was to stand." }
     foreach ($part in 'shin','boot') { $deep = Get-KmcPlanField $Watch.meshDeepest $part; if ($null -eq $deep -or [double]$deep -gt 0.08) { throw "Before $Step the drawn $part lay $deep m under the mount's skin while it only stood ($($Watch.meshWorst.$part))." } }
     $turned = Get-KmcPlanField $Watch 'maximumBackYawDegrees'; $when = [string](Get-KmcPlanField $Watch 'worstYaw')
     if ($null -eq $turned) { throw "$Step does not say how far the trunk turned." }

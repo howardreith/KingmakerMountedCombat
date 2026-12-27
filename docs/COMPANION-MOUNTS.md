@@ -185,6 +185,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `cav07-plan-bearboar-dog-sizes-04` | `05b81dd8` | with Call of the Wild | 52041817370 | **PASS.** With Call of the Wild the Dog is Small first, Medium after its upgrade, and Large only while something enlarges it. The control followed: a dwarf only at Large, a Halfling from Medium |
 | `bearboar-elk-stands` | `a4f506fa` | KMC alone | 52043288398 | **PASS**, with the corner points of the antlers only: they came 13.9 cm from the line through the Gnome's body, and no corner nearer than 4.9 cm to its drawn head (6.2 cm for the dwarf). The faces are compared in a run of the next build. The dwarf's boot at most 4.7 cm in |
 | `bearboar-elk-small` | `a4f506fa` | KMC alone | 52044447686 | **PASS.** A Halfling on the Medium Elk, seated through its growth to Large and back; enlarged to Medium the rider is refused, and small again rides in the same seat. A Gnome and a left-handed Halfling sit as well. No leg in the coat in any seat |
+| `bearboar-elk-stands` | `eea4a2f8` | KMC alone | 52045803001 | **game PASS, check FAIL, twice the check's own.** What it was run for is answered: compared face by face in every measured frame, the antlers never touch either rider; they pass 4.8 cm clear of the Gnome's drawn body and more than 5 cm of the dwarf's. The reader refused one frame at the end of the Gnome's own mounting (corrected), and by chance the Elk never turned its trunk in the Gnome's minute (the plan now waits 90 seconds) |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -196,8 +197,8 @@ front flaps meet the rise of the shoulders and flare out sideways. It stays wher
 When the Elk throws its head back in two of its standing animations, a tine passes in front of the rider. Computed from the game's own animations
 it stays about 9 cm clear of a dwarf's or a human's body; arms and weapons are not part of that figure. The measurement now leaves the head and
 antlers out when it looks for the top of the back, and records in each measured frame how near they come to the middle of the rider's body
-(refused under 17 cm; the computed nearest is 23 cm for a dwarf). A Gnome on the Medium Elk sits nearer: 14.0 cm in run 52034640272. Whether
-that touches the thinner body is now measured on the drawn faces; not yet seen.
+(refused under 17 cm; the computed nearest is 23 cm for a dwarf). A Gnome on the Medium Elk sits nearer: 14.0 cm in run 52034640272. It touches
+nothing there: the drawn faces stay 4.8 cm apart at the nearest (run 52045803001), so the seat stays as it is.
 
 The Elk picks its standing animations by chance. In the watchful one it turns its trunk up to 10 degrees: seat and rider turn with it, the flanks
 do not, and a dwarf's toes, which reach 23 cm ahead of the ankle, went 9.1 cm into the coat. Earlier runs had not met that animation. The boots
