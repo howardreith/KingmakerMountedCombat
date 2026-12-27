@@ -65,10 +65,10 @@ reader and in the release notes; they are corrected.
 - **Left, with reasons:** a rollback after another mod's edit would leave removed options in that mod's list. Registration and its rollback are one uninterrupted call, so no mod can edit
   between them. And the bootstrap reader named above.
 
-## Not run in the game
+## In the game
 
-- **Evocation Plus with this change.** It is not installed on DATA, its GitHub page offers no build, only source marked 0.1.0 (the player has 0.1.4), and the guarded launcher stages
-  only installed mods. So nobody has seen the class list, Sir Maximus in the Ranger's list, or a save and reload with all three mods.
-- **The ordinary lists.** On 26 December DATA was in use, and OLD LAPTOP took no further job for 90 minutes because two others were waiting. Existing plans that would show them: `small-saddles` with all the laptop's mods, `turnwalk-alone` for the native twelve.
+**Not run: Evocation Plus with this change.** It is not installed on DATA, its GitHub page offers no build, only source marked 0.1.0 (the player has 0.1.4), and the guarded launcher stages
+only installed mods. So nobody has seen the class list, Sir Maximus in the Ranger's list, or a save and reload with all three mods.
 
-The Candidate tier, which starts no game, passed on 27 December on DATA: 11 of 11 steps in 4.66 minutes on `cf7084f7`.
+The ordinary lists ran in the game on 27 December 2026, on DATA and on OLD LAPTOP: Call of the Wild's seven and the native twelve, each with the Cavalier registered
+([runs and Candidate](evidence/release-0.3.2/INDEX.md)).

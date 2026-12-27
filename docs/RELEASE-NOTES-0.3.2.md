@@ -10,7 +10,8 @@ With Call of the Wild and Evocation Plus installed, the Cavalier was missing fro
 
 ## What we verified
 
-- See [the checks of this release](evidence/release-0.3.2/INDEX.md).
+- **Run in the game** with exactly this file: two automatic games passed, one with Call of the Wild and 15 other mods, one with Mounted Combat alone. The Cavalier was registered in both, and Halfling Cavaliers rode the Horse and the Riding Dog.
+- **Checked outside the game:** the list with Sir Maximus in it, on the game's own data types. All offline checks passed ([details](evidence/release-0.3.2/INDEX.md)).
 
 **Not tried in the game:** Evocation Plus itself together with this version. If the Cavalier is still missing for you, please send us Unity Mod Manager's log, `Kingmaker_Data\Managed\UnityModManager\Log.txt` in the game's folder, before you start the game again. It gives the reason and the place in the list.
 
