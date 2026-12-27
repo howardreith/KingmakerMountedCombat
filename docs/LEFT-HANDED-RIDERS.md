@@ -248,6 +248,36 @@ What the check refused, and what remains after its corrections:
 
 None of this shows a leg that lies deeper, and none of it is a pass: that the two hands move alike in a fight on the Mammoth is not proved. The check is not loosened for it.
 
+### The elf pair on both animals: no deeper left-handed
+
+OLD LAPTOP, 27 December, both on `e34f57bb`, all mods: `left-horse-elf` 52112916910 and `left-mammoth-elf` 52114697932, each **FAIL (checks)**, game PASS.
+Right-handed elf first. Deepest moment in centimetres over all frames of both riders:
+
+| Elf | Boot, left / right | Shin, left / right |
+| --- | --- | --- |
+| Horse, standing | 7.4 / 8.3 | 0 / 0 |
+| Horse, riding | 9.2 / 9.1 | 0 / 0 |
+| Horse, fighting | 10.9 / 10.6 | 0 / 0 |
+| Mammoth, standing | 3.5 / 9.0 | 0 / 0 |
+| Mammoth, riding | 0 / 2.8 | 0 / 0 |
+| Mammoth, fighting | 13.8 / 14.6 | 0 / 1.7 |
+
+The human's 3.2 cm on the standing Horse is not there on the elf. In the Horse's fight the middle frame of both riders is 1.5 cm
+deeper on the left hand (9.1 against 7.6), inside the 2 cm allowed.
+
+The check compares the poses first and stops where they differ, so it never came to the depths of the refused phases. Its depth rules, run alone on the stored frames,
+accept five of the six. The sixth is the Mammoth, standing: there the **right-handed** boot is 9.05 cm deep, where the released seat's deepest plus the margin allows 9.0. That number is
+the mirrored leg in a frame of the left-handed rider; the right-handed elf's own boots stayed clear in all 87 of its frames.
+
+What the check refused:
+
+- *Horse:* 3 of 154 left-handed and 1 of 183 right-handed poses of the fight have no counterpart. The one it names for each hand is of the slow walk with the sword drawn, as in the human's second run.
+- *Mammoth, fight:* 7 of 146 and 7 of 147 poses have no counterpart. The one it names for each hand is of a short animation (`Human_1HSlashing_MainHand_WaistIC`) of which each rider was
+  measured in a single frame, so there is nothing else to compare it with.
+- *Mammoth, standing:* the first look finds the pelvis 1.26 cm off along the animal, where 1 is allowed. Both were in `Human_Idle`, but 4.5 and 11.1 seconds into it, and that
+  idle rocks the rider: the left-handed elf alone moved by the same 1.3 cm between three looks. The check compares the two looks without regard to the
+  moment of the animation. It was not changed, and the run stays a failure.
+
 ### Verdict
 
 Left-handed less right-handed at the deepest moment, all frames of both riders, in centimetres (boot / shin; more than 0 is deeper on the left hand):
@@ -257,14 +287,17 @@ Left-handed less right-handed at the deepest moment, all frames of both riders, 
 | Horse, first run | **+3.2 / +1.4** | -0.5 / -0.1 | -0.1 / +0.7 |
 | Horse, second run | **+3.2 / +1.5** | 0.0 / -0.1 | -0.1 / +0.1 |
 | Mammoth | -3.8 / 0.0 | -3.8 / 0.0 | +0.4 / -0.1 |
+| Horse, elf | -0.9 / 0.0 | 0.0 / 0.0 | +0.3 / 0.0 |
+| Mammoth, elf | -5.5 / 0.0 | -2.8 / 0.0 | -0.8 / -1.7 |
 
 In the Horse's fights the left-handed boot's middle frame is 1.4 and 1.3 cm deeper, inside the 2 cm allowed.
 
 **Both released seats stay.** At their deepest measured moments, the left-handed human's standing boot and shin lie about 3.2 cm and 1.5 cm deeper in the Horse. The measured
-phase statistics showed no excess left-handed depth beyond the chosen limits in motion or on the Mammoth. Some pose comparisons failed and others remain unproven. None of the three
+phase statistics showed no excess left-handed depth beyond the chosen limits in motion or on the Mammoth. Some pose comparisons failed and others remain unproven. None of the five
 runs passed. No clearly better adjustment was demonstrated.
 
-Five independent reviews; the last recomputed every number of this table from the stored frames. The recorder's and the reader's last corrections have not run in the game.
+Five independent reviews; the last recomputed every number of the human's rows from the stored frames. The elf's rows came later and were not
+reviewed; the same script gives the human's rows again. The recorder's and the reader's last corrections ran in the game with the elf.
 
 ## Pictures
 
