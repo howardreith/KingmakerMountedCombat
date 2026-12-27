@@ -10,13 +10,13 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
 | | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
 |---|---|---|---|---|
-| Dog | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for a dwarf, others pending | passed, also with a given name |
-| Wolf | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for a dwarf, others pending | passed |
+| Dog | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed, also with a given name |
+| Wolf | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
 | Ekundayo's own companion | passed | pending: no permitted save holds Ekundayo; as a plain companion it rides like the Wolf | pending | passed as a plain companion |
-| Elk | passed | riding, gore and hooves, Mounted Charge and turn-based combat passed | passed for a dwarf, others pending | passed |
-| Smilodon | passed | riding, bite and claws, Pounce on foot, Mounted Charge and turn-based combat passed | passed for a dwarf, others pending | passed |
-| Leopard | passed | riding, bite and claws, Mounted Charge and turn-based combat passed | passed for Halflings and Gnomes, others pending | passed |
-| Monitor Lizard | passed | riding, bite with trip and poison, Mounted Charge and turn-based combat passed | passed for a dwarf, others pending | passed |
+| Elk | passed | riding, gore and hooves, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
+| Smilodon | passed | riding, bite and claws, Pounce on foot, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
+| Leopard | passed | riding, bite and claws, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
+| Monitor Lizard | passed | riding, bite with trip and poison, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
 
 ## What the player gets
 
@@ -230,6 +230,11 @@ Ranger's companion list. Runs on `8a950778` and earlier are not runs of `a684286
 | `bearboar-smilodon-bodies` | `a6842861` | KMC alone | 52143690758 | **PASS.** The same five dwarf cases and two humans, on a Large Smilodon. Shins 0 cm in the coat for all, boots 0; hips 0.26 m over the back for the humans, 0.22 to 0.23 for the dwarfs. Tunic flaps up to 26 cm into the body, out of sight. Pictures looked at: they sit on the saddle |
 | `bearboar-monitorlizard-bodies` | `a6842861` | KMC alone | 52145055853 | **PASS.** The same five dwarf cases and two humans, on a Large Monitor Lizard. Shins 0 cm in the coat for all, boots 0; hips 0.24 to 0.25 m over the back for the humans, 0.21 to 0.22 for the dwarfs. Tunic flaps up to 29 cm into the body, out of sight. Pictures looked at: they sit on the saddle |
 | `cav07-plan-bearboar-leopard-bodies-04` | `a6842861` | all mods | 52146772094 | **PASS.** The same five dwarf cases and two humans, on a Large Leopard (enlarged). Shins 0 cm in the coat for all, boots 0 but for the left-handed dwarf's 1.5 cm; hips 0.17 m over the back for the humans, 0.15 for the dwarfs. Tunic flaps up to 10 cm into the body, out of sight. Pictures looked at: they sit on the saddle; mist hides the wide view from the left |
+| `bearboar-dog-rigs` | `a6842861` | KMC alone | 52148324968 | **PASS.** Ten builds of Halfling and Gnome (the other two rode it in its `small` run) on a Medium Dog. No leg or boot in the coat; hips 0.21 to 0.24 m over the back. Tunic flaps up to 10 cm into the body, out of sight. Pictures looked at: two Gnomes from both sides, sitting on the saddle; the others are measured |
+| `bearboar-wolf-rigs` | `a6842861` | KMC alone | 52150025579 | **PASS.** Ten builds of Halfling and Gnome (the other two rode it in its `small` run) on a Medium Wolf. No leg or boot in the coat; hips 0.21 to 0.23 m over the back. Tunic flaps up to 3 cm into the body, out of sight. Pictures looked at: two Gnomes from both sides, sitting on the saddle; the others are measured |
+| `bearboar-elk-rigs` | `a6842861` | KMC alone | 52151761892 | **PASS.** Ten builds of Halfling and Gnome (the other two rode it in its `small` run) on a Medium Elk. No leg or boot in the coat; hips 0.21 to 0.23 m over the back. Tunic flaps up to 11 cm into the body, out of sight. Pictures looked at: two Gnomes from both sides, sitting on the saddle; the others are measured |
+| `bearboar-smilodon-rigs` | `a6842861` | KMC alone | 52153075917 | **PASS.** Ten builds of Halfling and Gnome (the other two rode it in its `small` run) on a Medium Smilodon. No leg or boot in the coat; hips 0.21 to 0.23 m over the back. Tunic flaps up to 6 cm into the body, out of sight. Pictures looked at: two Gnomes from both sides, sitting on the saddle; the others are measured |
+| `bearboar-monitorlizard-rigs` | `a6842861` | KMC alone | 52154392841 | **PASS.** Ten builds of Halfling and Gnome (the other two rode it in its `small` run) on a Medium Monitor Lizard. No leg or boot in the coat; hips 0.20 to 0.23 m over the back. Tunic flaps 0 cm. Pictures looked at: two Gnomes from both sides, sitting on the saddle; the others are measured |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
