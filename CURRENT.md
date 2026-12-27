@@ -1,3 +1,9 @@
+# The Cavalier beside Evocation Plus, 26 December 2026
+
+**Corrected in code after 0.3.1 and proven offline; Evocation Plus itself was not run in the game with it.** A companion that another mod adds behind the Ranger's own list (Sir
+Maximus) made Mounted Combat give up its Horse and Riding Dog, and so the Cavalier. Sound additions are now kept.
+[Cause, rule, limits and checks](docs/RANGER-LIST-OTHER-MODS.md). No merge, release or installation.
+
 # Saddles for the Bear, the Boar and the Riding Dog, 25 December 2026
 
 **Released in 0.2.30 (#144). The owner played alpha 2 and accepted the look of riders and saddles.** Run in the game on OLD LAPTOP (rest, riding, real-time fights, charge, growth, reload) with the same mod code. Area change, turn-based fights and

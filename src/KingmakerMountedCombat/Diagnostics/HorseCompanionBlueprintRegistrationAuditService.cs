@@ -164,14 +164,16 @@ namespace KingmakerMountedCombat.Diagnostics
                     "localization-contract", "All five KMC horse localization keys resolve to their exact owned text, including the distinct Animal Companion — Horse selection label.", ref passed, ref failed);
 
                 var ranger = library.BlueprintsByAssetId[HorseCompanionBlueprintService.RangerSelectionGuid] as BlueprintFeatureSelection;
+                // The list that registration captured, companions of other mods included. The live list must be exactly it, with or without the append.
+                var original = service.CaptureRangerOriginal();
                 var untouchedFeaturesReference = ranger?.Features;
                 var untouchedFeaturesItems = ranger?.Features == null ? null : ranger.Features.ToArray();
                 AddAssertion(assertions, errors,
                     ranger != null && FeaturesStayedUntouched(
                         ranger.Features, untouchedFeaturesReference, untouchedFeaturesItems, horseFeature) &&
-                    HasExactHorseAppend(ranger.AllFeatures, horseFeature) && initial.RangerAppendOwned &&
+                    HasExactHorseAppend(ranger.AllFeatures, original, horseFeature, service.RidingDogFeature, library) && initial.RangerAppendOwned &&
                     ranger.Items.Count(item => ReferenceEquals(item.Feature, horseFeature)) == 1,
-                    "ranger-append", "The live Features surface remains byte-for-byte untouched; Items-authoritative AllFeatures preserves its exact historical-seven or native-twelve prefix and appends one eligible Horse.", ref passed, ref failed);
+                    "ranger-append", "The live Features surface remains byte-for-byte untouched; Items-authoritative AllFeatures preserves its captured original, an exact native-twelve or Call of the Wild-seven base with any admitted companions of other mods, and appends one eligible Horse and one Riding Dog.", ref passed, ref failed);
 
                 var disableSucceeded = service.SetSelectionEnabled(false);
                 selectionDisabled = disableSucceeded;
@@ -180,7 +182,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 AddAssertion(assertions, errors,
                     disableSucceeded && FeaturesStayedUntouched(
                         ranger.Features, untouchedFeaturesReference, untouchedFeaturesItems, horseFeature) &&
-                    HasExactStockRestore(ranger.AllFeatures, horseFeature) &&
+                    HasExactOriginalRestore(ranger.AllFeatures, original, library) && disabled.RangerOriginalInPlace &&
                     !ranger.Items.Any(item => ReferenceEquals(item.Feature, horseFeature)),
                     "exact-disable-restore", "Disabling the AllFeatures lease restores its exact original ordered options without touching Features or leaving an eligible Horse residue.", ref passed, ref failed);
 
@@ -191,7 +193,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 AddAssertion(assertions, errors,
                     enableSucceeded && FeaturesStayedUntouched(
                         ranger.Features, untouchedFeaturesReference, untouchedFeaturesItems, horseFeature) &&
-                    HasExactHorseAppend(ranger.AllFeatures, horseFeature) &&
+                    HasExactHorseAppend(ranger.AllFeatures, original, horseFeature, service.RidingDogFeature, library) &&
                     ranger.Items.Count(item => ReferenceEquals(item.Feature, horseFeature)) == 1 &&
                     reenabled.RangerAppendOwned,
                     "exact-reenable-append", "Re-enabling restores the reference-exact AllFeatures append and one eligible Horse item with no duplicate while Features remains untouched.", ref passed, ref failed);
@@ -268,31 +270,25 @@ namespace KingmakerMountedCombat.Diagnostics
                 string.Equals(item.AssetGuid, expected.AssetGuid, StringComparison.Ordinal));
         }
 
-        private static bool HasExactHorseAppend(BlueprintFeature[] values, BlueprintFeature horseFeature)
+        // The captured original is an admissible list of its own, and the live list is that original, reference by reference, followed by
+        // Mounted Combat's Horse and Riding Dog.
+        private static bool HasExactHorseAppend(BlueprintFeature[] values, BlueprintFeature[] original, BlueprintFeature horseFeature,
+            BlueprintFeature ridingDogFeature, LibraryScriptableObject library)
         {
-            if (values == null || values.Length < 3 || horseFeature == null ||
-                !ReferenceEquals(values[values.Length - 2], horseFeature) ||
-                !string.Equals(values[values.Length - 1]?.AssetGuid, HorseCompanionBlueprintService.RidingDogFeatureGuid, StringComparison.Ordinal) ||
-                values.Count(item => ReferenceEquals(item, horseFeature)) != 1) { return false; }
-            try
-            {
-                HorseCompanionBlueprintService.RequireExactRangerOptions(
-                    values.Take(values.Length - 2).ToArray(), "audit appended prefix");
-                return true;
-            }
-            catch (InvalidOperationException) { return false; }
+            return original != null && horseFeature != null && ridingDogFeature != null &&
+                RangerCompanionOptions.Refusal(original, library, library?.GetAllBlueprints()) == null &&
+                SameReferences(values, original.Concat(new[] { horseFeature, ridingDogFeature }).ToArray());
         }
 
-        private static bool HasExactStockRestore(BlueprintFeature[] values, BlueprintFeature horseFeature)
+        private static bool HasExactOriginalRestore(BlueprintFeature[] values, BlueprintFeature[] original, LibraryScriptableObject library)
         {
-            if (values == null || horseFeature == null ||
-                values.Any(item => ReferenceEquals(item, horseFeature))) { return false; }
-            try
-            {
-                HorseCompanionBlueprintService.RequireExactRangerOptions(values, "audit original restore");
-                return true;
-            }
-            catch (InvalidOperationException) { return false; }
+            return RangerCompanionOptions.Refusal(original, library, library?.GetAllBlueprints()) == null && SameReferences(values, original);
+        }
+
+        private static bool SameReferences(BlueprintFeature[] values, BlueprintFeature[] expected)
+        {
+            return values != null && expected != null && values.Length == expected.Length &&
+                !values.Where((value, index) => !ReferenceEquals(value, expected[index])).Any();
         }
 
         private static bool FeaturesStayedUntouched(
