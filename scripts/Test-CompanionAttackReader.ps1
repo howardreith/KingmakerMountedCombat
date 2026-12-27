@@ -106,8 +106,8 @@ $near = New-Allowed 2.3695; $near.steps[0].result.follow.allowanceUsed = $true; 
 $past = New-Allowed 2.4205; $past.steps[0].result.follow.within = $true; Test-Strike 'half a millimetre beyond the allowance that claims to be within' $past 'Elk' 'says of its allowance'
 # A minute on an animal that only stands: held to 8 cm in every frame, and the turned trunk must fall into that minute.
 foreach ($case in @(@('through the watchful idle', 10, 'stand@4404', 0.05, ''), @('with a boot 9.1 cm in the flank', 10, 'stand@4404', 0.091, 'lay 0.091 m'), @('without the watchful idle', 2, 'stand@4404', 0.02, 'Not exercised'),
-        @('with a turn from the rider before', 10, 'off@4300', 0.02, 'Not exercised'), @('with a turn while it walked', 10, 'stand@4404:moving', 0.02, 'Not exercised'), @('that never says when', 10, $null, 0.02, 'Not exercised'))) {
-    $watch = [pscustomobject]@{ maximumBackYawDegrees = $case[1]; worstYaw = $case[2]; meshDeepest = [pscustomobject]@{ shin = 0.0; boot = $case[3] }; meshWorst = [pscustomobject]@{ shin = 'stand@1'; boot = 'stand@2' } }
+        @('with a turn from the rider before', 10, 'off@4300', 0.02, 'Not exercised'), @('with a step in between', 10, 'stand@4404', 0.02, 'it was to stand', 3), @('with a turn in an order', 10, 'stand@4404:acting', 0.02, 'Not exercised'), @('that never says when', 10, $null, 0.02, 'Not exercised'))) {
+    $watch = [pscustomobject]@{ moving = $(if ($case.Count -gt 5) { $case[5] } else { 0 }); acting = 0; maximumBackYawDegrees = $case[1]; worstYaw = $case[2]; meshDeepest = [pscustomobject]@{ shin = 0.0; boot = $case[3] }; meshWorst = [pscustomobject]@{ shin = 'stand@1'; boot = 'stand@2' } }
     $said = $null; try { Assert-BarebackStood $watch 'stood' 'stand' 6 } catch { $said = $_.Exception.Message }
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL standing $($case[0]): $said" }; $passed++; Write-Output "PASS standing $($case[0])"
 }
@@ -141,14 +141,25 @@ $said = $null; try { Assert-BarebackTripShown $answer @('hit-own') 'Dog' } catch
 if ([string]$said -cnotlike '*Not exercised*') { throw 'FAIL a trip of a reaction stood for the ordered bite' }; $passed++; Write-Output 'PASS a trip of a reaction does not stand for the ordered bite'
 # The Elk throws its head back while it waits: the antlers pass before the rider, never through them, and are measured in every frame.
 foreach ($case in @(@('antlers a hand before the rider', 35, 0.23, $true, ''), @('antlers through the rider', 35, 0.05, $true, 'came within 0.05 m'), @('antlers measured in some frames only', 20, 0.23, $true, 'on 20 of 35 frames'), @('a mesh that cannot be read', 0, $null, $false, ''),
-        @('frames without a distance', 35, $null, $true, 'came within'), @('a run that never asked', $null, $null, $false, 'nothing says'),
-        @('a tine 14 cm from a Gnome''s middle and 4 from the body', 35, 0.14, $true, '', 0.04), @('a tine 14 cm from the middle and in the body', 35, 0.14, $true, 'came within 0.14 m', -0.01), @('a tine 1 cm from the body', 35, 0.14, $true, 'came within 0.14 m', 0.01))) {
-    $watch = [pscustomobject]@{ frames = 35; headFrames = $case[1]; minimumHeadToTrunk = $case[2]; worstHead = 'charge@4410'; minimumHeadToBody = $(if ($case.Count -gt 5) { $case[5] } else { $null }) }
+        @('frames without a distance', 35, $null, $true, 'came within'), @('a run that never asked', $null, $null, $false, 'nothing says'))) {
+    $watch = [pscustomobject]@{ frames = 35; headFrames = $case[1]; minimumHeadToTrunk = $case[2]; worstHead = 'charge@4410' }
     $said = $null; try { Assert-BarebackHeadClear $watch 'charged' $case[3] } catch { $said = $_.Exception.Message }
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS the head and the rider: $($case[0])"
 }
 foreach ($case in @(@('a posed head a hand away', 0.23, ''), @('a posed head in the rider', 0.05, 'are 0.05 m'), @('a pose without a readable mesh', $null, ''))) {
     $said = $null; try { Assert-BarebackHeadPosed ([pscustomobject]@{ headToTrunk = $case[1] }) 'pose' } catch { $said = $_.Exception.Message }
     if (($case[2] -and [string]$said -cnotlike "*$($case[2])*") -or (-not $case[2] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS one pose: $($case[0])"
+}
+# Face against face: a crossing is one however far the line is, and one frame's clearance never stands for another's.
+foreach ($case in @(@('a tine 14 cm from a Gnome''s middle, clear of the body', 0.14, 0, 0.04, ''), @('a tine through a broad rider''s arm', 0.25, 1, 0.0, 'touched the drawn rider'), @('no tine near', 0.5, 0, $null, ''))) {
+    $watch = [pscustomobject]@{ frames = 35; headFrames = 35; minimumHeadToTrunk = $case[1]; worstHead = 'stand@4410'; framesHeadNear = 3; framesHeadUnclear = $case[2]; firstHeadUnclear = 'stand@4410/body'; minimumHeadGap = $case[3] }
+    $said = $null; try { Assert-BarebackHeadClear $watch 'stood' $true } catch { $said = $_.Exception.Message }
+    if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS face against face: $($case[0])"
+}
+foreach ($case in @(@('14 cm from the middle and 4 from the skin', 0.14, 40, 900, 0, 0.04, 0, ''), @('14 cm from the middle and nothing within 5', 0.14, 40, 900, 0, $null, 0, ''), @('1 cm from the skin', 0.14, 40, 900, 0, 0.01, 0, 'm from its skin'),
+        @('through the rider far from the line', 0.25, 40, 900, 2, 0.0, 0, 'cross the drawn rider'), @('near, with no faces to compare', 0.14, 0, 0, 0, $null, 0, 'from the middle'), @('a mesh of the rider unread', 0.5, 40, 900, 0, $null, 1, 'not compared'))) {
+    $seat = [pscustomobject]@{ headToTrunk = $case[1]; headContact = [pscustomobject]@{ headTriangles = $case[2]; riderTriangles = $case[3]; touching = $case[4]; gap = $case[5]; unread = $case[6]; part = 'body' } }
+    $said = $null; try { Assert-BarebackHeadPosed $seat 'pose' } catch { $said = $_.Exception.Message }
+    if (($case[7] -and [string]$said -cnotlike "*$($case[7])*") -or (-not $case[7] -and $null -ne $said)) { throw "FAIL a pose $($case[0]): $said" }; $passed++; Write-Output "PASS a pose: $($case[0])"
 }
 Write-Output "Companion attack reader: $passed passed"

@@ -191,7 +191,8 @@ front flaps meet the rise of the shoulders and flare out sideways. It stays wher
 When the Elk throws its head back in two of its standing animations, a tine passes in front of the rider. Computed from the game's own animations
 it stays about 9 cm clear of a dwarf's or a human's body; arms and weapons are not part of that figure. The measurement now leaves the head and
 antlers out when it looks for the top of the back, and records in each measured frame how near they come to the middle of the rider's body
-(refused under 17 cm; the computed nearest is 23 cm).
+(refused under 17 cm; the computed nearest is 23 cm for a dwarf). A Gnome on the Medium Elk sits nearer: 14.0 cm in run 52034640272. Whether
+that touches the thinner body is now measured on the drawn faces; not yet seen.
 
 The Elk picks its standing animations by chance. In the watchful one it turns its trunk up to 10 degrees: seat and rider turn with it, the flanks
 do not, and a dwarf's toes, which reach 23 cm ahead of the ankle, went 9.1 cm into the coat. Earlier runs had not met that animation. The boots
@@ -230,6 +231,13 @@ held to 8 cm in every sampled frame, not only in the last; the turned trunk must
 told apart from other riders; the Riding Dog's saddle is made after the quality was set, and its renderer and leather are followed by identity (the
 earlier plan with two dogs could not show either and is gone); the 5 cm of a charge are read from the unrounded numbers. Known and kept: an Elk's
 rider without a saddle, which happens only when the Horse's tack cannot be read, holds the feet 1 to 2 cm higher and wider too.
+
+The next review, of `a4f506fa`, again found nothing in play, and rejected the first way of holding the antlers against the drawn body: it compared
+corner points, and a tine can pass through a cheek between two of them. Now the drawn faces are compared (`TriangleGap`,
+`RuntimeAutomationHost.BarebackHead.cs`): no part of the animal's head may cross the drawn rider, broad or thin, skinned gear with them, in any
+sampled frame; within 17 cm of the line through the body it must in that same frame stay 2 cm clear of the skin. Things held in the hands are not
+compared, nor anything below the lap, where a neck may touch a knee. Also closed: a standing pair may not step or act; the Riding Dog's saddle must be
+drawn and keep its mesh; a picture counts once and only for its own texture quality; a charge shows the repair only 1 mm or more past the old reach.
 
 Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader
 would call it a fault. The enemies of these plans have 3,000 hit points, so it does not arise.
