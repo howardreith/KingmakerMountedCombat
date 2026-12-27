@@ -11051,9 +11051,11 @@ try {
         # The older format, sound but for its version, belongs to the versions before 0.3.2 alone.
         $registrationArtifact.selectionDisabled.rangerCurrentOptionCount = 7
         $readOlder = {
-            param([string]$Version)
+            param([string]$Version, [scriptblock]$Spoil)
             $registrationRequest.productVersion = $Version; $registrationArtifact.productVersion = $Version
-            Write-KmcJsonAtomic -Path $registrationPath -Value $registrationArtifact
+            $copy = ($registrationArtifact | ConvertTo-Json -Depth 8) | ConvertFrom-Json
+            if ($Spoil) { & $Spoil $copy }
+            Write-KmcJsonAtomic -Path $registrationPath -Value $copy
             $registrationRecord.length=(Get-Item -LiteralPath $registrationPath).Length
             $registrationRecord.sha256=(Get-KmcSha256 $registrationPath)
             [void](New-TestArtifactManifest -EvidenceRoot $registrationRoot -RunId $registrationRequest.runId -Scenario $registrationRequest.scenario -Artifacts @($registrationRecord))
@@ -11065,8 +11067,17 @@ try {
             $refusal = & $readOlder $version
             Assert-Test ($refusal -ceq '') "older registration evidence of $version was refused: $refusal"
         }
-        foreach ($version in @('0.3.2','0.3.2-alpha.1','0.3.10','0.4.0','1.0.0','unknown',$currentProductVersion)) {
+        foreach ($version in @('0.3.2','0.3.2-alpha.1','0.3.10','0.4.0','1.0.0','unknown','0.3.1-','0.3.1-???','0.3.1-a..b',"0.3.1`n",$currentProductVersion)) {
             Assert-Test ((& $readOlder $version) -clike '*does not name its captured Ranger list*') "registration evidence of $version was accepted in the older format"
+        }
+        foreach ($bad in @(
+            @{name='another Ranger list while disabled';spoil={param($a) $a.selectionDisabled.rangerSelectionGuid=('5'*32)}},
+            @{name='no Horse after the restore';spoil={param($a) $a.selectionReenabled.featureGuid=$null}},
+            @{name='another Horse animal while disabled';spoil={param($a) $a.selectionDisabled.unitGuid=('5'*32)}},
+            @{name='another Horse upgrade after the restore';spoil={param($a) $a.selectionReenabled.upgradeGuid=('5'*32)}},
+            @{name='the Horse animal in a list';spoil={param($a) $a.initial.unitGuid=@('4016c7db400ab721ff125aef9e65e202')}},
+            @{name='an invisible character in the Horse';spoil={param($a) $a.initial.featureGuid=$a.initial.featureGuid.Insert(4,[string][char]0xAD)}})) {
+            Assert-Test ((& $readOlder '0.3.1' $bad.spoil) -clike '*identity is not exact*') ('older registration evidence was accepted with ' + $bad.name)
         }
         $registrationRequest.productVersion = $currentProductVersion; $registrationArtifact.productVersion = $currentProductVersion
 

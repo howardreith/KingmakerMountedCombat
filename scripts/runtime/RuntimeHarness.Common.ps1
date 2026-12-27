@@ -5643,7 +5643,7 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
         # the captured base list has both mounts, and may have companions of other mods behind that base.
         $capturesBase = $null -ne $artifact.initial -and $null -ne $artifact.initial.PSObject.Properties['rangerBaseOptionCount']
         # 0.3.2 is the first version that names it, so the older contract is closed to it and to everything after it.
-        if (-not $capturesBase -and ([string]$Request.productVersion -cnotmatch '^([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-|$)' -or [version]$Matches[1] -ge [version]'0.3.2')) {
+        if (-not $capturesBase -and ([string]$Request.productVersion -cnotmatch '^([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z' -or [version]$Matches[1] -ge [version]'0.3.2')) {
             throw 'Horse companion registration does not name its captured Ranger list, which this product version must do.'
         }
         $rangerOriginal = 7; $rangerAppended = 8
@@ -5697,12 +5697,17 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
                     $null -ne $snapshot.ridingDogFailure) {
                     throw "Horse companion registration captured list or Riding Dog is not exact: $snapshotName"
                 }
-                foreach ($identity in @(@('unitGuid','4016c7db400ab721ff125aef9e65e202'),@('featureGuid','7db7c50677e39f09feef56f3831fc723'),@('upgradeGuid','98e651899e6278d938de77af1d69bd32'),
-                    @('rangerSelectionGuid','ee63330662126374e8785cc901941ac7'),@('ridingDogUnitGuid','b7a14f25d3c94e0d8e6f1a2c5d90e431'),@('ridingDogFeatureGuid','5c8e2b9a417f4d63a1d07e3bf26c9184'))) {
-                    $value = $snapshot.($identity[0])
-                    if ($value -isnot [string] -or -not [string]::Equals($value, $identity[1], [StringComparison]::Ordinal)) {
-                        throw "Horse companion registration identity is not exact: $snapshotName $($identity[0])"
-                    }
+            }
+        }
+        # Both formats name these in every snapshot.
+        $identities = @(@('unitGuid','4016c7db400ab721ff125aef9e65e202'),@('featureGuid','7db7c50677e39f09feef56f3831fc723'),@('upgradeGuid','98e651899e6278d938de77af1d69bd32'),
+            @('rangerSelectionGuid','ee63330662126374e8785cc901941ac7'))
+        if ($capturesBase) { $identities += @(@('ridingDogUnitGuid','b7a14f25d3c94e0d8e6f1a2c5d90e431'),@('ridingDogFeatureGuid','5c8e2b9a417f4d63a1d07e3bf26c9184')) }
+        foreach ($snapshotName in @('initial','selectionDisabled','selectionReenabled')) {
+            foreach ($identity in $identities) {
+                $value = $artifact.$snapshotName.($identity[0])
+                if ($value -isnot [string] -or -not [string]::Equals($value, $identity[1], [StringComparison]::Ordinal)) {
+                    throw "Horse companion registration identity is not exact: $snapshotName $($identity[0])"
                 }
             }
         }
