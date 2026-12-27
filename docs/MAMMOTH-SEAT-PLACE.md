@@ -35,7 +35,19 @@ Pose, legs, identities, saves and every other animal are as they were. At rest a
   code this test fails (0.467, 0.640 and 0.549 along the back instead of one number). 30 of 30 with the repair.
 - The game reader now refuses a rider on the Mammoth who is more than 0.5 cm from the declared place, in every seat of the dwarf and left-handed plans. On the released code it
   would have refused both runs above that it read as passed.
+- Codex reviewed the change on `c2aabe08`: cause and repair confirmed, nothing found in the mod's code. Its remarks on the checks are answered in the next commit:
+  the second harness that compiles the mounting code knows the new member, and the game reader takes a real distance, the rider's place for the rules too, and refuses an empty number.
 - In the game: see below.
+
+## Known and left as it is
+
+- **The Horse and the Riding Dog have the same shift in the rider's place for the rules**, not in the picture: the drawn seat corrects itself, the point used for reach and sight keeps the
+  frame of mounting. On the Horse it was more than 10 cm off in 17 of 152 recorded mountings, 34 cm at most. Older than this change; a repair would move the point the rules use, so
+  it needs its own decision.
+- **By reading, not seen in the game:** when a Horse or Mammoth grows once more *while* a Medium rider sits on it (Large to Huge), the drawn rider probably grows with it, about one and a
+  half times, until the next mounting. Bear, Boar and the Small seats undo the mount's growth for the rider; these two seats do not. Older than this change.
+- The older movement evidence of the Mammoth still names its strategy "projection from Spine"; its reader demands that text. It was not run.
+- A save made with a shifted seat puts the rider at the right place when it is loaded. A check that compares both places closely would report that as a difference.
 
 ## In the game
 
