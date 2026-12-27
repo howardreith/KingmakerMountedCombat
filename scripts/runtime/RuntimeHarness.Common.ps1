@@ -5586,7 +5586,7 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
         throw 'Horse companion registration schema or evidence kind is invalid.'
     }
     foreach ($name in @('runId','scenario','branch','commit','productVersion')) {
-        if ($artifact.$name -isnot [string] -or [string]$artifact.$name -cne [string]$Request.$name) {
+        if ($artifact.$name -isnot [string] -or $Request.$name -isnot [string] -or -not [string]::Equals($artifact.$name, $Request.$name, [StringComparison]::Ordinal)) {
             throw "Horse companion registration identity mismatch: $name"
         }
     }

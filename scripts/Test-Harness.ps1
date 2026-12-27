@@ -11079,6 +11079,8 @@ try {
             @{name='an invisible character in the Horse';spoil={param($a) $a.initial.featureGuid=$a.initial.featureGuid.Insert(4,[string][char]0xAD)}})) {
             Assert-Test ((& $readOlder '0.3.1' $bad.spoil) -clike '*identity is not exact*') ('older registration evidence was accepted with ' + $bad.name)
         }
+        Assert-Test ((& $readOlder '0.3.1' {param($a) $a.productVersion='0.3.1'+[char]0xAD}) -clike '*identity mismatch: productVersion*') 'older registration evidence was accepted with an invisible character in its version'
+        Assert-Test ((& $readOlder '0.3.1' {param($a) $registrationRequest.productVersion=@('0.3.1')}) -clike '*identity mismatch: productVersion*') 'older registration evidence was accepted for a request whose version is a list'
         $registrationRequest.productVersion = $currentProductVersion; $registrationArtifact.productVersion = $currentProductVersion
 
         # Evidence that names its captured list: Call of the Wild's seven or the native twelve, alone or with a companion of another mod.
