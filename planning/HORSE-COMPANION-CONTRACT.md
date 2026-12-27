@@ -101,7 +101,7 @@ Save truth: a selected KMC companion blueprint is necessarily referenced by the 
 
 ## Ranger integration transaction
 
-Registration must snapshot the exact stock selection array and append the horse feature once. Disable/unload may restore the exact in-process array only when it is still the KMC-produced value; it must not overwrite later changes by another mod. Duplicate registration is idempotent. A collision, missing stock contract, or third-party mutation ambiguity is a hard failure, not permission to replace the selection.
+Registration must snapshot the exact stock selection array and append the horse feature once. Disable/unload may restore the exact in-process array only when it is still the KMC-produced value; it must not overwrite later changes by another mod. Duplicate registration is idempotent. A collision, missing stock contract, or third-party mutation ambiguity is a hard failure, not permission to replace the selection. Since 26 December 2026 the snapshot may hold sound companions of other mods behind the exact base list ([rule](../docs/RANGER-LIST-OTHER-MODS.md)).
 
 ## Implemented production checkpoint
 
