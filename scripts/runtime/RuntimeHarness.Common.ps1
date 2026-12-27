@@ -5639,17 +5639,70 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
             'hoofGuid','hoofName','naturalAttackCount','unitComponentCount','upgradeComponentCount',
             'strength','dexterity','constitution','intelligence','wisdom','charisma','speedFeet','size'
         )
+        # Evidence from before the Riding Dog keeps its own contract: these properties, and seven options plus the Horse. Evidence that names
+        # the captured base list has both mounts, and may have companions of other mods behind that base.
+        $capturesBase = $null -ne $artifact.initial -and $null -ne $artifact.initial.PSObject.Properties['rangerBaseOptionCount']
+        $rangerOriginal = 7; $rangerAppended = 8
+        if ($capturesBase) {
+            $snapshotProperties += @('rangerBaseOptionCount','rangerAddedOptionGuids','rangerOriginalInPlace',
+                'ridingDogUnitGuid','ridingDogFeatureGuid','ridingDogSelectionGuids','ridingDogFailure')
+        }
         foreach ($snapshotName in @('initial','selectionDisabled','selectionReenabled')) {
             if ($null -eq $artifact.$snapshotName) { throw "PASS horse companion registration omitted snapshot: $snapshotName" }
             Assert-KmcExactProperties $artifact.$snapshotName $snapshotProperties "horse companion registration $snapshotName snapshot"
         }
         $initial = $artifact.initial
+        if ($capturesBase) {
+            foreach ($snapshotName in @('initial','selectionDisabled','selectionReenabled')) {
+                $snapshot = $artifact.$snapshotName
+                foreach ($count in @('rangerBaseOptionCount','rangerOriginalOptionCount','rangerCurrentOptionCount')) {
+                    if (-not (Test-KmcExactJsonInteger $snapshot.$count)) { throw "Horse companion registration count is not an integer: $snapshotName $count" }
+                }
+                foreach ($flag in @('rangerOriginalInPlace','rangerAppendOwned','rangerSelectionDesired')) {
+                    if ($snapshot.$flag -isnot [bool]) { throw "Horse companion registration flag is not a boolean: $snapshotName $flag" }
+                }
+                foreach ($list in @('rangerAddedOptionGuids','ridingDogSelectionGuids')) {
+                    if ($snapshot.$list -isnot [Array] -or @($snapshot.$list | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count -ne 0) {
+                        throw "Horse companion registration ids are not a list of ids: $snapshotName $list"
+                    }
+                }
+            }
+            $rangerBase = [long]$initial.rangerBaseOptionCount
+            $rangerOriginal = [long]$initial.rangerOriginalOptionCount; $rangerAppended = $rangerOriginal + 2
+            $added = @($initial.rangerAddedOptionGuids)
+            # No addition repeats another, an option of its base list or a companion of Mounted Combat. The mod's own audit ("ranger-append",
+            # required below) holds the additions against every id of Mounted Combat and against the library.
+            $taken = @('472091361cf118049a2b4339c4ea836a','f894e003d31461f48a02f5caec4e3359','e992949eba096644784592dc7f51a5c7','aa92fea676be33d4dafd176d699d7996',
+                '2ee2ba60850dd064e8b98bf5c2c946ba','ece6bde3dfc76ba4791376428e70621a','67a9dc42b15d0954ca4689b13e8dedea',
+                '4016c7db400ab721ff125aef9e65e202','7db7c50677e39f09feef56f3831fc723','98e651899e6278d938de77af1d69bd32','6874a165bf8bda3531ee4e2abc10c899',
+                'b7a14f25d3c94e0d8e6f1a2c5d90e431','5c8e2b9a417f4d63a1d07e3bf26c9184','e31d6f08a95c47b2b8c4f27a6d10e5c7','92fb07c3d6e14a58bd23c8e1f47a0d69')
+            if ($rangerBase -eq 12) {
+                $taken += @('f6f1cdcc404f10c4493dc1e51208fd6f','afb817d80b843cc4fa7b12289e6ebe3d','f9ef7717531f5914a9b6ecacfad63f46',
+                    '6adc3aab7cde56b40aa189a797254271','126712ef923ab204983d6f107629c895')
+            }
+            $seen = [Collections.Generic.HashSet[string]]::new([string[]]$taken, [StringComparer]::OrdinalIgnoreCase)
+            if ($rangerBase -notin @(7,12) -or $rangerOriginal -lt $rangerBase -or $added.Count -ne [Math]::Min(32, $rangerOriginal - $rangerBase) -or
+                @($added | Where-Object { -not $seen.Add($_) }).Count -ne 0) {
+                throw 'Horse companion registration does not account for the captured Ranger list.'
+            }
+            foreach ($snapshotName in @('initial','selectionDisabled','selectionReenabled')) {
+                $snapshot = $artifact.$snapshotName
+                if ([long]$snapshot.rangerBaseOptionCount -ne $rangerBase -or [long]$snapshot.rangerOriginalOptionCount -ne $rangerOriginal -or
+                    -not [string]::Equals((ConvertTo-Json @($snapshot.rangerAddedOptionGuids) -Compress), (ConvertTo-Json $added -Compress), [StringComparison]::Ordinal) -or
+                    $snapshot.rangerOriginalInPlace -ne ($snapshotName -ceq 'selectionDisabled') -or
+                    $snapshot.ridingDogUnitGuid -isnot [string] -or $snapshot.ridingDogFeatureGuid -isnot [string] -or
+                    -not [string]::Equals($snapshot.ridingDogUnitGuid, 'b7a14f25d3c94e0d8e6f1a2c5d90e431', [StringComparison]::Ordinal) -or
+                    -not [string]::Equals($snapshot.ridingDogFeatureGuid, '5c8e2b9a417f4d63a1d07e3bf26c9184', [StringComparison]::Ordinal) -or $null -ne $snapshot.ridingDogFailure) {
+                    throw "Horse companion registration captured list or Riding Dog is not exact: $snapshotName"
+                }
+            }
+        }
         if (-not (Test-KmcExactJsonInteger $initial.state) -or [long]$initial.state -ne 1 -or $null -ne $initial.failure -or
             [string]$initial.unitGuid -cne '4016c7db400ab721ff125aef9e65e202' -or
             [string]$initial.featureGuid -cne '7db7c50677e39f09feef56f3831fc723' -or
             [string]$initial.upgradeGuid -cne '98e651899e6278d938de77af1d69bd32' -or
             [string]$initial.rangerSelectionGuid -cne 'ee63330662126374e8785cc901941ac7' -or
-            [long]$initial.rangerOriginalOptionCount -ne 7 -or [long]$initial.rangerCurrentOptionCount -ne 8 -or
+            [long]$initial.rangerOriginalOptionCount -ne $rangerOriginal -or [long]$initial.rangerCurrentOptionCount -ne $rangerAppended -or
             $initial.rangerAppendOwned -ne $true -or $initial.rangerSelectionDesired -ne $true -or
             [string]$initial.nativeViewAssetId -cne '5e0b93738ad54dd4ba101b3513ac4590' -or
             [long]$initial.initialClassLevels -ne 0 -or [long]$initial.stockMammothInitialClassLevels -ne 0 -or
@@ -5670,10 +5723,10 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
             [string]::IsNullOrWhiteSpace([string]$initial.biteGuid)) {
             throw 'PASS horse companion registration initial production snapshot is not exact.'
         }
-        if ([long]$artifact.selectionDisabled.rangerCurrentOptionCount -ne 7 -or
+        if ([long]$artifact.selectionDisabled.rangerCurrentOptionCount -ne $rangerOriginal -or
             $artifact.selectionDisabled.rangerAppendOwned -ne $false -or
             $artifact.selectionDisabled.rangerSelectionDesired -ne $false -or
-            [long]$artifact.selectionReenabled.rangerCurrentOptionCount -ne 8 -or
+            [long]$artifact.selectionReenabled.rangerCurrentOptionCount -ne $rangerAppended -or
             $artifact.selectionReenabled.rangerAppendOwned -ne $true -or
             $artifact.selectionReenabled.rangerSelectionDesired -ne $true) {
             throw 'PASS horse companion registration exact disable/re-enable lease snapshots are wrong.'
