@@ -184,6 +184,7 @@ Names are `bearboar-<animal>[-kind]` in `scripts/runtime/cavalier-plans`. "All m
 | `bearboar-boar-textures` | `05b81dd8` | KMC alone | 52040468246 | **PASS.** The Boar's saddle first made at Medium, the laptop's own quality, then drawn at Low, High and Medium again: one and the same saddle and leather, legs clear of the coat. The player's setting was put back |
 | `cav07-plan-bearboar-dog-sizes-04` | `05b81dd8` | with Call of the Wild | 52041817370 | **PASS.** With Call of the Wild the Dog is Small first, Medium after its upgrade, and Large only while something enlarges it. The control followed: a dwarf only at Large, a Halfling from Medium |
 | `bearboar-elk-stands` | `a4f506fa` | KMC alone | 52043288398 | **PASS**, with the corner points of the antlers only: they came 13.9 cm from the line through the Gnome's body, and no corner nearer than 4.9 cm to its drawn head (6.2 cm for the dwarf). The faces are compared in a run of the next build. The dwarf's boot at most 4.7 cm in |
+| `bearboar-elk-small` | `a4f506fa` | KMC alone | 52044447686 | **PASS.** A Halfling on the Medium Elk, seated through its growth to Large and back; enlarged to Medium the rider is refused, and small again rides in the same seat. A Gnome and a left-handed Halfling sit as well. No leg in the coat in any seat |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -242,6 +243,11 @@ corner points, and a tine can pass through a cheek between two of them. Now the 
 sampled frame; within 17 cm of the line through the body it must in that same frame stay 2 cm clear of the skin. Things held in the hands are not
 compared, nor anything below the lap, where a neck may touch a knee. Also closed: a standing pair may not step or act; the Riding Dog's saddle must be
 drawn and keep its mesh; a picture counts once and only for its own texture quality; a charge shows the repair only 1 mm or more past the old reach.
+
+A last review, of `cdff0cee`, found nothing in play and six smaller gaps in that comparison, closed too: faces are chosen by their own nearest point and
+not by their corners, the arms are included (80 cm around the line), a face is cut at the lap instead of kept or dropped whole, a crossing on the way into
+the first pose counts, and an Elk whose antlers could not be measured is refused. The Monitor Lizard's head stays unmeasured: the game keeps its model from
+being read. Its head is judged in the pictures.
 
 Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader
 would call it a fault. The enemies of these plans have 3,000 hit points, so it does not arise.

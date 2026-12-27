@@ -559,7 +559,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         watch.HeadFrames++;
                         if ((float)seat["headToTrunk"] < watch.MinimumHeadToTrunk) { watch.MinimumHeadToTrunk = (float)seat["headToTrunk"]; watch.WorstHead = where; }
                         // One frame is judged by its own faces: no other frame can lend it a clearance.
-                        var contact = (JObject)seat["headContact"]; var headGap = (float?)contact["gap"]; var headNear = (float)seat["headToTrunk"] < 0.17f;
+                        var contact = (JObject)seat["headContact"]; var headGap = (float?)contact["gap"]; var headNear = (float)seat["headToTrunk"] < 0.17f || (float?)contact["line"] < 0.17f;
                         if (headNear) watch.HeadNear++;
                         if (headGap < watch.MinimumHeadGap) { watch.MinimumHeadGap = headGap.Value; watch.WorstHeadGap = where + "/" + (string)contact["part"]; }
                         if (contact["fault"] != null || (int)contact["unread"] != 0 || (int)contact["touching"] != 0 || headNear && ((int)contact["headTriangles"] == 0 || (int)contact["riderTriangles"] == 0 || headGap < 0.02f))

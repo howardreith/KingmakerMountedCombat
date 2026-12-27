@@ -20,6 +20,21 @@ namespace KingmakerMountedCombat.Domain
             return nearest;
         }
 
+        // The part of a triangle at or above a height along up, measured from a point: none, one or two triangles.
+        public static PoseVector3[][] Above(PoseVector3[] triangle, PoseVector3 from, PoseVector3 up, float height)
+        {
+            var kept = new System.Collections.Generic.List<PoseVector3>();
+            for (var corner = 0; corner < 3; corner++)
+            {
+                PoseVector3 here = triangle[corner], next = triangle[(corner + 1) % 3];
+                float a = PoseVector3.Dot(here - from, up) - height, b = PoseVector3.Dot(next - from, up) - height;
+                if (a >= 0f) kept.Add(here);
+                if (a >= 0f != b >= 0f) kept.Add(here + (next - here) * (a / (a - b)));
+            }
+            if (kept.Count < 3) return new PoseVector3[0][];
+            return kept.Count == 3 ? new[] { kept.ToArray() } : new[] { new[] { kept[0], kept[1], kept[2] }, new[] { kept[0], kept[2], kept[3] } };
+        }
+
         private static bool Cuts(PoseVector3 from, PoseVector3 to, PoseVector3[] triangle)
         {
             var along = to - from; var edge1 = triangle[1] - triangle[0]; var edge2 = triangle[2] - triangle[0];
