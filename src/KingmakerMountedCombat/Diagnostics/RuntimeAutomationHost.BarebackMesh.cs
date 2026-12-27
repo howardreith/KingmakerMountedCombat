@@ -140,8 +140,7 @@ namespace KingmakerMountedCombat.Diagnostics
         //  - The game merges the body into one mesh whose weights cannot be read, so the body is skinned here from its own source parts
         //    (Sprint5BootObservation.DrawnBody) and held against the baked merged mesh: bodyCheck. If that fails, the baked body is
         //    sorted by the nearest bone and byNearest counts it. Other skinned meshes without readable weights count as upper.
-        // near: points of the animal's head and antlers close to the line from the rider's hips to their head; how far they stay from the drawn body.
-        private JObject PlanRiderMesh(UnitEntityData rider, UnitEntityData mount, Vector3[] near)
+        private JObject PlanRiderMesh(UnitEntityData rider, UnitEntityData mount)
         {
             var result = new JObject();
             try
@@ -196,7 +195,6 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     return "upper";
                 };
-                var bodyGap = near.Select(value => float.MaxValue).ToArray(); var bodyAt = new Vector3[near.Length]; var bodyBone = new string[near.Length]; var middle = (hipAt[0] + hipAt[1]) * 0.5f;
                 float nearHead = float.MaxValue, nearKnee = float.MaxValue, nearFoot = float.MaxValue;
                 // movers: the bone that moves each point, or null where only the nearest bone can decide.
                 Action<Vector3[], bool, Transform[]> measure = (points, skinned, movers) =>
@@ -215,11 +213,6 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (weighted)
                         {
                             var part0 = classOf(movers[index]);
-                            for (var tine = 0; tine < near.Length; tine++)
-                            {
-                                var gap = (point - near[tine]).sqrMagnitude; if (gap >= bodyGap[tine]) continue;
-                                bodyGap[tine] = gap; bodyAt[tine] = point; bodyBone[tine] = movers[index]?.name;
-                            }
                             if (part0 == "shin" || part0 == "boot")
                                 for (var side = 0; side < 2; side++) if (movers[index].IsChildOf(knees[side])) below[side]++;
                             if (part0 != "upper")
@@ -303,15 +296,6 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The bake is believed only when it puts drawn vertices where the rider's own bones are (world metres).
                 result["bakeCheck"] = new JObject { ["nearestToHead"] = PlanMeasure((float)Math.Sqrt(nearHead) * scale), ["nearestToKnee"] = PlanMeasure((float)Math.Sqrt(nearKnee) * scale),
                     ["nearestToFoot"] = PlanMeasure((float)Math.Sqrt(nearFoot) * scale) };
-                // Nearer to the body's middle than the body's own next point there: that tine is inside, and its distance counts as depth.
-                var closest = -1; var clear = float.MaxValue;
-                for (var tine = 0; tine < near.Length; tine++)
-                {
-                    if (bodyGap[tine] == float.MaxValue) continue;
-                    var gap = (float)Math.Sqrt(bodyGap[tine]) * scale; if (PlanSegmentDistance(near[tine], middle, headAt) < PlanSegmentDistance(bodyAt[tine], middle, headAt)) gap = -gap;
-                    if (gap < clear) { clear = gap; closest = tine; }
-                }
-                result["headToBody"] = closest < 0 ? JValue.CreateNull() : new JValue(Math.Round(clear, 4)); result["headToBodyBone"] = closest < 0 ? null : bodyBone[closest];
                 foreach (var part in parts) result[part.Key] = part.Value.Report();
                 result["pointsBelowKnee"] = new JArray(below[0], below[1]);
                 result["legThickness"] = new JObject(thickness.Select(entry =>

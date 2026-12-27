@@ -326,6 +326,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackHead.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackMesh.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
@@ -725,6 +726,7 @@
     <Compile Include="Domain\RidingDogTackGeometry.cs" />
     <Compile Include="Domain\SaddleFit.cs" />
     <Compile Include="Domain\StockCompanionMounts.cs" />
+    <Compile Include="Domain\TriangleGap.cs" />
     <Compile Include="Domain\RelationshipState.cs" />
     <Compile Include="Domain\ScopedPoseBaselineLease.cs" />
     <Compile Include="Domain\ScopedDiagnosticAiLease.cs" />
