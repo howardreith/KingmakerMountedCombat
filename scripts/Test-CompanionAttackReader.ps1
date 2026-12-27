@@ -162,4 +162,15 @@ foreach ($case in @(@('14 cm from the middle and 4 from the skin', 0.14, 40, 900
     $said = $null; try { Assert-BarebackHeadPosed $seat 'pose' } catch { $said = $_.Exception.Message }
     if (($case[7] -and [string]$said -cnotlike "*$($case[7])*") -or (-not $case[7] -and $null -ne $said)) { throw "FAIL a pose $($case[0]): $said" }; $passed++; Write-Output "PASS a pose: $($case[0])"
 }
+# The antlers were not measured at all; a line that a face crosses between its corners; a crossing on the way into the first pose, which no plan's own case reads.
+$said = $null; try { Assert-BarebackHeadPosed ([pscustomobject]@{ headToTrunk = $null }) 'pose' $true } catch { $said = $_.Exception.Message }
+if ([string]$said -cnotlike '*antlers were not measured*') { throw 'FAIL an Elk without measured antlers passed' }; $passed++; Write-Output 'PASS an Elk without measured antlers is refused'
+$seat = [pscustomobject]@{ headToTrunk = 0.175; headContact = [pscustomobject]@{ headTriangles = 40; riderTriangles = 900; touching = 0; gap = 0.01; unread = 0; part = 'body'; line = 0.16 } }
+$said = $null; try { Assert-BarebackHeadPosed $seat 'pose' } catch { $said = $_.Exception.Message }
+if ([string]$said -cnotlike '*m from its skin*') { throw 'FAIL a face nearer than its corners passed' }; $passed++; Write-Output 'PASS a face nearer than its corners is refused'
+foreach ($case in @(@('a crossing before the first pose', 1, 'touched the drawn rider'), @('nothing before the first pose', 0, ''))) {
+    $made = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'rest'; result = [pscustomobject]@{ seat = @([pscustomobject]@{ unit = 'rider' }); sinceLast = [pscustomobject]@{ frames = 9; headFrames = 9; minimumHeadToTrunk = 0.2; worstHead = 'settle@9'; framesHeadUnclear = $case[1]; firstHeadUnclear = 'settle@9/body'; minimumHeadGap = 0.0 } } }) }
+    $said = $null; try { [void](Get-BarebackSeat $made 'rest') } catch { $said = $_.Exception.Message }
+    if (($case[2] -and [string]$said -cnotlike "*$($case[2])*") -or (-not $case[2] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS $($case[0])"
+}
 Write-Output "Companion attack reader: $passed passed"

@@ -6,6 +6,9 @@ $script:BarebackSizes = @{ Fine = 0; Diminutive = 1; Tiny = 2; Small = 3; Medium
 function Get-BarebackSeat($Run, [string]$Step, [string]$Unit = 'rider') {
     $rows = @((Get-KmcPlanRow $Run $Step).result.seat)
     if ($rows.Count -ne 1 -or $rows[0].unit -cne $Unit) { throw "$Step holds no single seat row of the $Unit." }
+    # Whatever a plan reads of its watches: what was seen of the animal's head before this step, the way into the first pose too, is always read.
+    $before = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
+    if ($null -ne $before -and [int](Get-KmcPlanField $before 'framesHeadUnclear') -ne 0) { Assert-BarebackHeadClear $before $Step $false }
     return $rows[0]
 }
 function Get-BarebackShots($Run, [string]$Step, [int]$Least) {
@@ -108,7 +111,7 @@ function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
     if ($leg -le 0 -or $drop -lt 0.06 * $leg) { throw "$Step feet hang $drop m below the hips on a leg of $leg m: the legs are not astride." }
     # The rider's place for the rules stays within the mounted reach allowance of its mount's own place.
     if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$Step rule position is $($Row.riderEntityDistance) m from the mount's." }
-    Assert-BarebackHeadPosed $s $Step
+    Assert-BarebackHeadPosed $s $Step ([string]$Row.companion.blueprint -ceq '8e43d402ca1a2ad44ac9d2c9fe99f32c')
     Assert-BarebackMesh $Row $Step
 }
 # Both legs are drawn where they are posed. The game's female doll once left the right one hanging inside the animal.
@@ -147,14 +150,16 @@ function Test-BarebackOneSide($Seat) {
 # A Gnome or Halfling is thinner than that, and corner points miss what passes between them. Since 26 December 2026 the drawn faces are compared too
 # (RuntimeAutomationHost.BarebackHead.cs): nothing of the head may cross the rider's body, skinned gear with it, however far from the line; a head nearer
 # than 0.17 m to the line must in that very frame be 2 cm clear of the drawn body.
-function Assert-BarebackHeadPosed($Seat, [string]$Step) {
-    $head = Get-KmcPlanField $Seat 'headToTrunk'; if ($null -eq $head) { return }
+# An animal whose mesh the game keeps from being read (the Monitor Lizard) has no head to compare; an Elk without one is a fault.
+function Assert-BarebackHeadPosed($Seat, [string]$Step, [bool]$Antlers = $false) {
+    $head = Get-KmcPlanField $Seat 'headToTrunk'; if ($null -eq $head) { if ($Antlers) { throw "$Step the antlers were not measured." }; return }
     $faces = Get-KmcPlanField $Seat 'headContact'
     if ($null -eq $faces) { if ([double]$head -lt 0.17) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body." }; return }
     $fault = Get-KmcPlanField $faces 'fault'; $gap = Get-KmcPlanField $faces 'gap'
     if ($fault -or [int]$faces.unread -ne 0) { throw "$Step the animal's head was not compared with the drawn rider: $fault, $($faces.unread) mesh(es) unread." }
     if ([int]$faces.touching -ne 0) { throw "$Step the animal's head or antlers cross the drawn rider ($($faces.part), $($faces.touching) faces)." }
-    if ([double]$head -lt 0.17 -and ([int]$faces.headTriangles -lt 1 -or [int]$faces.riderTriangles -lt 1 -or ($null -ne $gap -and [double]$gap -lt 0.02))) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body and $gap m from its skin." }
+    $line = Get-KmcPlanField $faces 'line'
+    if (([double]$head -lt 0.17 -or ($null -ne $line -and [double]$line -lt 0.17)) -and ([int]$faces.headTriangles -lt 1 -or [int]$faces.riderTriangles -lt 1 -or ($null -ne $gap -and [double]$gap -lt 0.02))) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body and $gap m from its skin." }
 }
 function Assert-BarebackHeadClear($Watch, [string]$Step, [bool]$Antlers) {
     $frames = Get-KmcPlanField $Watch 'headFrames'

@@ -16,7 +16,7 @@ function Assert-Drawn([string]$Step) {
     foreach ($has in 'texture','textureMade','made','brightness') { if (-not (Get-KmcPlanField $row.companion.$worn $has)) { throw "$Step does not show the saddle's own ${has}." } }
     # Its own pictures of this very quality, not one of a step before.
     $quality = switch ($Step) { 'made-low' { 'made-low' } 'made-medium' { 'made-medium' } 'at-low' { 'low' } 'at-medium' { 'medium' } 'at-high' { 'high' } 'low-after-high' { 'low-again' } 'medium-after-high' { 'medium-again' } }
-    if (@(Get-BarebackShots $Run $Step $renders | Where-Object { [string]$_.file -cmatch "-textures-$quality(-quick)?-rider-" }).Count -lt $renders) { throw "$Step does not hold $renders pictures of its own." }
+    if (@(Get-BarebackShots $Run $Step $renders | Where-Object { [string]$_.file -cmatch "-textures-$quality(-quick)?-rider-" } | ForEach-Object { [string]$_.sha256 } | Sort-Object -Unique).Count -lt $renders) { throw "$Step does not hold $renders pictures of its own." }
     if ($worn -ceq 'tack' -and $row.companion.tack.shown -ne $true) { throw "$Step dog's saddle is not drawn." }
     return $row
 }
