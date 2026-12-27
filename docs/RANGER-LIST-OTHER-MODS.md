@@ -1,0 +1,74 @@
+# The Cavalier beside Evocation Plus
+
+**Corrected in 0.3.2 and checked offline. Evocation Plus itself has not been run in the game with it.** Independent of the companions (#147) and the charge (#153).
+
+## What a player sees
+
+With Mounted Combat 0.3.1, Call of the Wild and Evocation Plus 0.1.4 active, the Cavalier is missing from character creation, and so are the Horse and the Riding Dog. All
+three mods show a green light. With the correction the Cavalier is offered again with his mounts, and a Ranger keeps Sir Maximus and every other companion.
+
+## Cause
+
+Evocation Plus adds its leopard Sir Maximus to every companion list that holds the Leopard, the Ranger's among them. Mounted Combat took the Ranger's list only when it was
+exactly one of two: the game's twelve options, or the seven that Call of the Wild leaves. The player's log shows the seven and Sir Maximus. The companion registration refused the
+eighth entry and rolled back, and without its mounts the Cavalier is withheld on purpose. That protection stays.
+
+## Rule now
+
+`RangerCompanionOptions` decides once, at registration:
+
+1. The list begins with the complete twelve or the complete seven, by id and in order. Nothing may stand between them.
+2. Each option behind them is a feature that the library holds under its id, as this object and once. No option comes twice, by object or by id, and none has the id of a Mounted
+   Combat blueprint, whether that blueprint was registered or not. It has exactly one `AddPet`, whose animal is registered in the same way.
+3. Only these additions are examined. The base options are left alone: some of them are not ordinary companions.
+
+The mod keeps the list it found, additions included, and puts Horse and Riding Dog behind it. Every later enable, disable and rollback compares by object. If another mod has changed
+the list since, nothing is overwritten. The separate list `Features` is never written.
+
+A refusal names its cause: the base list and the first differing place, or the place of the addition and its fault. An accepted list is logged as
+`Ranger companion options: base=7; from other mods=<name>/<id>.`
+
+**Limits.** An addition that is a list of its own, or that brings its animal without `AddPet`, is refused, and then the Horse, the Riding Dog and the Cavalier are missing as
+before. So is an addition inside the base list, or a mod that removes a base option. A companion that a mod adds after registration is not taken into the capture. Sir Maximus stays a
+Ranger's companion: he cannot be ridden and is no Cavalier's mount.
+
+The base-only test scenarios still demand the native twelve and Mounted Combat's pair alone. The seven with five additions are also twelve, and are refused there.
+
+| Ranger list at registration | Before | Both mounts on | Off | Base-only check |
+| --- | ---: | ---: | ---: | --- |
+| Call of the Wild + Sir Maximus (reported) | 8 | 10 | 8 | refuses |
+| Native + Sir Maximus (predicted) | 13 | 15 | 13 | refuses |
+| Call of the Wild alone | 7 | 9 | 7 | refuses |
+| Native alone | 12 | 14 | 12 | accepts |
+
+## Checks
+
+- **Before the change**, main `20f92e96` with the two new lists added to its own test: 354 passed, **16 failed**, all of them for the lists of 8 and 13.
+- `chunk7/Test-Chunk7RangerSelectionContract.ps1`: the actual source of the rule, the base-only check and the audit, with stand-ins for the engine's types. 519 passed.
+- `Test-RangerCompanionAdmission.ps1`: the compiled mod on the game's own blueprint types, for every row of the table: take the list, on, on again, off, on, another mod's later
+  edit, rollback, Horse alone; unsound additions; and the reasons that withhold the Cavalier without his mounts. 93 passed. It does not play the offer of the class itself:
+  `Test-CavalierPublic.ps1` does, with both mounts registered and without another mod (1428 passed).
+- `chunk7/Test-Chunk7ObservationLifetime.ps1` does not compile, here and on main `20f92e96` alike. Not repaired here.
+- The evidence reader of the in-game scenario `horse-companion-blueprint-registration` knew only the time before the Riding Dog and refused today's evidence of main as well. It
+  keeps that contract for old evidence and has a second one for evidence that names its captured list: base, additions, both mounts, exact restore.
+- Left as found: the reader of the base-only bootstrap runs (`Chunk7NativeBootstrapEvidence.ps1`) still expects thirteen options, though the game-side check has asked for fourteen
+  since the Riding Dog. It is older than this change and has nothing to do with other mods.
+
+## Review
+
+Astra (Codex, read-only) reviewed `1a87529a`, `820f93e5`, `f4795fa8` and the release source of 0.3.2. The last two rounds found nothing left in the mod itself, only faults in the evidence
+reader and in the release notes; they are corrected.
+
+- **Corrected in the rule:** ids of every Mounted Combat blueprint are refused, not only those of the two companions; so are a destroyed `AddPet`, a blank id, and every feature
+  that offers a choice of its own. Ids and names of other mods are shortened in the log.
+- **Corrected in the checks:** the base-only check and the audit want Mounted Combat's own Riding Dog object under its fixed id; the evidence reader has a contract for today's evidence.
+- **Left, with reasons:** a rollback after another mod's edit would leave removed options in that mod's list. Registration and its rollback are one uninterrupted call, so no mod can edit
+  between them. And the bootstrap reader named above.
+
+## In the game
+
+**Not run: Evocation Plus with this change.** It is not installed on DATA, its GitHub page offers no build, only source marked 0.1.0 (the player has 0.1.4), and the guarded launcher stages
+only installed mods. So nobody has seen the class list, Sir Maximus in the Ranger's list, or a save and reload with all three mods.
+
+The ordinary lists ran in the game on 27 December 2026, on DATA and on OLD LAPTOP: Call of the Wild's seven and the native twelve, each with the Cavalier registered
+([runs and Candidate](evidence/release-0.3.2/INDEX.md)).

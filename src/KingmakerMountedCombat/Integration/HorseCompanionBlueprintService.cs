@@ -37,6 +37,10 @@ namespace KingmakerMountedCombat.Integration
         public string UpgradeGuid { get; set; }
         public string RangerSelectionGuid { get; set; }
         public int RangerOriginalOptionCount { get; set; }
+        // 12 or 7: the exact base list the original begins with. The rest of the original came from other mods.
+        public int RangerBaseOptionCount { get; set; }
+        public string[] RangerAddedOptionGuids { get; set; }
+        public bool RangerOriginalInPlace { get; set; }
         public int RangerCurrentOptionCount { get; set; }
         public string RidingDogUnitGuid { get; set; }
         public string RidingDogFeatureGuid { get; set; }
@@ -189,6 +193,7 @@ namespace KingmakerMountedCombat.Integration
             new List<KeyValuePair<BlueprintFeatureSelection, ExactAppendOnlyArrayLease<BlueprintFeature>>>();
         private BlueprintFeatureSelection rangerSelection;
         private ExactAppendOnlyArrayLease<BlueprintFeature> selectionLease;
+        private int rangerBaseOptionCount;
         private List<BlueprintScriptableObject> blueprintList;
         private string biteGuid;
 
@@ -490,6 +495,9 @@ namespace KingmakerMountedCombat.Integration
                 UpgradeGuid = horseUpgrade?.AssetGuid,
                 RangerSelectionGuid = rangerSelection?.AssetGuid,
                 RangerOriginalOptionCount = selectionLease?.OriginalCount ?? 0,
+                RangerBaseOptionCount = selectionLease == null ? 0 : rangerBaseOptionCount,
+                RangerAddedOptionGuids = RangerAddedOptionIds(),
+                RangerOriginalInPlace = selectionLease != null && selectionLease.MatchesOriginal(rangerSelection?.AllFeatures),
                 RangerCurrentOptionCount = rangerSelection?.AllFeatures?.Length ?? 0,
                 RidingDogUnitGuid = ridingDogUnit?.AssetGuid,
                 RidingDogFeatureGuid = ridingDogFeature?.AssetGuid,
@@ -713,9 +721,8 @@ namespace KingmakerMountedCombat.Integration
             // not Features. The live Ranger Features surface is not the same
             // admitted runtime selection array, so it is intentionally left
             // untouched. Lease only the exact Items-authoritative surface.
-            selectionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(
-                RequireExactRangerOptions(rangerSelection.AllFeatures, "AllFeatures"),
-                ridingDogFeature == null ? new[] { horseFeature } : new[] { horseFeature, ridingDogFeature });
+            LeaseRangerSelection(library);
+            logger.Info("Ranger companion options: base=" + rangerBaseOptionCount + "; from other mods=" + string.Join(",", RangerAddedOptions().Select(feature => RangerCompanionOptions.Shown(feature.name) + "/" + RangerCompanionOptions.Shown(feature.AssetGuid))) + ".");
             // Every other native selection that offers the stock Dog offers the Riding Dog too, with its own
             // class's rank progression. The Ranger's own lease above carries both of its additions.
             foreach (var selection in blueprintList.OfType<BlueprintFeatureSelection>().Where(value =>
@@ -1007,67 +1014,59 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        internal static void RequireNativeRangerOptions(BlueprintFeature[] features, BlueprintFeature horse)
+        // Base-only scenarios: the exact native twelve and Mounted Combat's own pair, nothing between them. Another mod's companion, or the
+        // Call of the Wild seven with five additions (also twelve), does not pass.
+        internal static void RequireNativeRangerOptions(BlueprintFeature[] features, BlueprintFeature horse, BlueprintFeature ridingDog)
         {
-            if (features == null || features.Length != 14 || horse == null ||
+            var native = RangerCompanionOptions.NativeBaseCount;
+            if (features == null || features.Length != native + 2 || horse == null || ridingDog == null ||
                 !string.Equals(horse.AssetGuid, FeatureGuid, StringComparison.Ordinal) ||
-                !ReferenceEquals(features[12], horse) ||
-                !string.Equals(features[13]?.AssetGuid, RidingDogFeatureGuid, StringComparison.Ordinal))
+                !ReferenceEquals(features[native], horse) ||
+                !string.Equals(ridingDog.AssetGuid, RidingDogFeatureGuid, StringComparison.Ordinal) ||
+                !ReferenceEquals(features[native + 1], ridingDog) ||
+                RangerCompanionOptions.BaseCount(features) != native)
             {
                 throw new InvalidOperationException("Base-only bootstrap requires the exact native Ranger append.");
             }
-            RequireExactRangerOptions(features.Take(12).ToArray(), "native bootstrap prefix");
         }
 
-        internal static BlueprintFeature[] RequireExactRangerOptions(BlueprintFeature[] features, string surface)
+        // The Ranger list as it is at registration, companions of other mods included, with Mounted Combat's own behind it. Every
+        // later enable, disable and rollback compares with this capture by reference.
+        private void LeaseRangerSelection(LibraryScriptableObject library)
         {
-            // These are two separately observed exact contracts. The historical
-            // seven-entry shape is a CotW rewrite; the independent native game
-            // exposes twelve. Neither admits an arbitrary extension or reordering.
-            var historicalGuids = new[]
-            {
-                "472091361cf118049a2b4339c4ea836a",
-                DogFeatureGuid,
-                "e992949eba096644784592dc7f51a5c7",
-                "aa92fea676be33d4dafd176d699d7996",
-                "2ee2ba60850dd064e8b98bf5c2c946ba",
-                "ece6bde3dfc76ba4791376428e70621a",
-                "67a9dc42b15d0954ca4689b13e8dedea"
-            };
-            var nativeGuids = new[]
-            {
-                "472091361cf118049a2b4339c4ea836a",
-                "f6f1cdcc404f10c4493dc1e51208fd6f",
-                "afb817d80b843cc4fa7b12289e6ebe3d",
-                "f9ef7717531f5914a9b6ecacfad63f46",
-                DogFeatureGuid,
-                "e992949eba096644784592dc7f51a5c7",
-                "aa92fea676be33d4dafd176d699d7996",
-                "2ee2ba60850dd064e8b98bf5c2c946ba",
-                MammothFeatureGuid,
-                "ece6bde3dfc76ba4791376428e70621a",
-                "126712ef923ab204983d6f107629c895",
-                "67a9dc42b15d0954ca4689b13e8dedea"
-            };
-            var expectedGuids = features != null && features.Length == nativeGuids.Length
-                ? nativeGuids : historicalGuids;
-            if (features == null || features.Length != expectedGuids.Length)
-            {
-                throw new InvalidOperationException("The exact Ranger companion " + surface +
-                    " surface matches neither historical seven nor native twelve options; observedCount=" +
-                    (features == null ? "null" : features.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)) +
-                    "; observedFirst32=" + (features == null ? "<null>" : string.Join(",",
-                        features.Take(32).Select(feature => feature == null ? "<null>" : feature.AssetGuid))) + ".");
-            }
-            for (var index = 0; index < expectedGuids.Length; index++)
-            {
-                if (features[index] == null || !string.Equals(features[index].AssetGuid, expectedGuids[index], StringComparison.Ordinal))
-                {
-                    throw new InvalidOperationException("The exact Ranger companion " + surface + " option order changed at index " + index + ".");
-                }
-            }
-            return features;
+            var original = RangerCompanionOptions.RequireAdmitted(rangerSelection.AllFeatures, library, blueprintList);
+            selectionLease = new ExactAppendOnlyArrayLease<BlueprintFeature>(original,
+                ridingDogFeature == null ? new[] { horseFeature } : new[] { horseFeature, ridingDogFeature });
+            rangerBaseOptionCount = RangerCompanionOptions.BaseCount(original);
         }
+
+        // The captured list without Mounted Combat's own companions; null before registration.
+        internal BlueprintFeature[] CaptureRangerOriginal() => selectionLease?.CreateOriginalValue();
+
+        // The first 32 companions of other mods in the captured list: for the log, and by id for the evidence.
+        private IEnumerable<BlueprintFeature> RangerAddedOptions() => selectionLease == null ? Enumerable.Empty<BlueprintFeature>() :
+            selectionLease.CreateOriginalValue().Skip(rangerBaseOptionCount).Take(32);
+
+        // An id too long to be shown whole keeps its place in the list behind it, so two different ids never read the same.
+        private string[] RangerAddedOptionIds() => RangerAddedOptions().Select((feature, index) => RangerCompanionOptions.Shown(feature.AssetGuid) +
+            (RangerCompanionOptions.Shown(feature.AssetGuid) == feature.AssetGuid ? "" : "#" + (rangerBaseOptionCount + index).ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+
+        // Every blueprint id that Mounted Combat gives out, whether its part of the registration succeeded or not. Built at first use: the
+        // lists stand in other files of this class.
+        private static class OwnedIdentities
+        {
+            internal static readonly HashSet<string> All = new HashSet<string>(new[]
+            {
+                UnitGuid, FeatureGuid, UpgradeGuid, PortraitGuid,
+                RidingDogUnitGuid, RidingDogFeatureGuid, RidingDogUpgradeGuid, RidingDogSizeGuid,
+                MountedCombatFeatureGuid, MountedCombatToggleGuid, MountedCombatToggleBuffGuid, MountedCombatSpentBuffGuid, MountedCombatOwedBuffGuid, MountedCombatWindowBuffGuid,
+                MountedArcheryFeatureGuid, MountedShieldFeatureGuid,
+                NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid, NativeMountedControlService.RiderPrimaryAbilityGuid,
+                NativeMountedControlService.MountPrimaryAbilityGuid, NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
+            }.Concat(DivineMountOwnedGuids).Concat(CavalierBlueprintIds.All.Select(identity => identity.Guid)), StringComparer.OrdinalIgnoreCase);
+        }
+
+        internal static bool OwnsIdentity(string guid) => guid != null && OwnedIdentities.All.Contains(guid);
 
         private static BlueprintUnit.UnitBody CopyBody(BlueprintUnit.UnitBody source, BlueprintItemWeapon bite, BlueprintItemWeapon hoof)
         {
@@ -1391,6 +1390,7 @@ namespace KingmakerMountedCombat.Integration
             horseUpgrade = null;
             rangerSelection = null;
             selectionLease = null;
+            rangerBaseOptionCount = 0;
             blueprintList = null;
         }
 
