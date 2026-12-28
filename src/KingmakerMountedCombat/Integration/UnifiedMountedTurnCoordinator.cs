@@ -212,9 +212,10 @@ namespace KingmakerMountedCombat.Integration
             MaintainPairedLifetime();
             var turnBased = CombatController.IsInTurnBasedCombat();
             var controller = Game.Instance?.TurnBasedCombatController;
+            // IsInTurnBasedCombat also reads false during a scene. The fight, its round and the exclusion go on until native ends it.
             if (UnifiedMountedTurnPolicy.ShouldRestoreSplitParticipation(
                     pendingSplitMount != null,
-                    turnBased,
+                    turnBased || controller?.Initialized == true,
                     controller?.RoundNumber ?? 0,
                     pendingSplitRound))
             {

@@ -666,13 +666,18 @@ namespace KingmakerMountedCombat.Integration
             var exclusion = pendingSplitMount?.UniqueId;
             MaintainPairedLifetime();
             if (relationship.State != RelationshipState.Mounted && exclusion == null) return;
-            logger.Info("Paired encounter end settled: rider=" + (relationship.Rider?.UniqueId ?? "none") + ";mount=" + (relationship.Mount?.UniqueId ?? "none") +
+            TryObserve(logger.Info, () => "Paired encounter end settled: rider=" + (relationship.Rider?.UniqueId ?? "none") + ";mount=" + (relationship.Mount?.UniqueId ?? "none") +
                 ";armed=" + (armedRider != null && armedRider == relationship.Rider && armedMount == relationship.Mount) +
                 ";riderInCombat=" + (relationship.Rider?.IsInCombat ?? false) + ";mountInCombat=" + (relationship.Mount?.IsInCombat ?? false) +
-                ";activation=" + (activation?.Identity ?? "none") + ";releasedExclusion=" + (exclusion ?? "none") + NativeFrame());
+                ";activation=" + (activation?.Identity ?? "none") + ";releasedExclusion=" + (exclusion ?? "none") + ";frame=" + UnityEngine.Time.frameCount);
         }
 
-        private static string NativeFrame() => MountedTurnRestriction.Guarded(() => "frame=" + UnityEngine.Time.frameCount);
+        // A failing observation never decides a native boundary: a deferred one would keep that fault and hold the fight.
+        private static void TryObserve(Action<string> write, Func<string> line)
+        {
+            try { write(line()); }
+            catch (Exception) { }
+        }
 
         internal void BeginNativeEncounter(CombatController controller, bool isPartyCombatStateChanged)
         {
@@ -682,10 +687,10 @@ namespace KingmakerMountedCombat.Integration
             {
                 // Without an activation native schedules the two apart and the rider's mounted attacks are refused: say so once, here.
                 if (PairedLifecycleEnabled && activation == null && relationship.State == RelationshipState.Mounted)
-                    logger.Warning("Mounted pair enters a native encounter without paired turns: rider=" + relationship.Rider?.UniqueId +
+                    TryObserve(logger.Warning, () => "Mounted pair enters a native encounter without paired turns: rider=" + relationship.Rider?.UniqueId +
                         ";mount=" + relationship.Mount?.UniqueId + ";armedRider=" + (armedRider?.UniqueId ?? "none") + ";armedMount=" + (armedMount?.UniqueId ?? "none") +
                         ";sameSession=" + (activationSession == Game.Instance?.Player) + ";nativeCombatStart=" + isPartyCombatStateChanged +
-                        ";split=" + LastSplitObservation + NativeFrame());
+                        ";split=" + LastSplitObservation + ";frame=" + UnityEngine.Time.frameCount);
                 return;
             }
             // The relationship was armed outside combat. This hook precedes the

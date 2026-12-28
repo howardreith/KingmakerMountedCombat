@@ -44,7 +44,8 @@ public static class EncounterRestartProbe {
  static void Is(bool ok,string expected){if(!ok)throw new Unmet("expected "+expected);}
  sealed class Logger:RealProxy {
   internal Logger(Type t):base(t){}
-  public override IMessage Invoke(IMessage m){var c=(IMethodCallMessage)m;log.Add(c.MethodName+" "+string.Join(" ",c.Args.Select(a=>""+a).ToArray()));return new ReturnMessage(null,null,0,null,c);}
+  public override IMessage Invoke(IMessage m){var c=(IMethodCallMessage)m;var line=c.MethodName+" "+string.Join(" ",c.Args.Select(a=>""+a).ToArray());log.Add(line);
+   if(broken!=null&&line.Contains(broken))return new ReturnMessage(new IOException("the log fails"),c);return new ReturnMessage(null,null,0,null,c);}
  }
  // One native world: the party's flag, its combat controller and as many mounted pairs as asked for.
  sealed class World {
@@ -82,6 +83,10 @@ public static class EncounterRestartProbe {
    Set(Controller,"Initialized",false);Set(Controller,"RoundNumber",0);
    Call(Hooks,"NativeCombatEndPostfix",Controller,state[0]);
   }
+  // The hooks of an old end that arrives late: native itself changes nothing any more.
+  internal void LateEnd(){
+   var state=new object[]{null};((Type)Hooks).GetMethod("NativeCombatEndPrefix",F).Invoke(null,state);Call(Hooks,"NativeCombatEndPostfix",Controller,state[0]);
+  }
   internal void Join(){foreach(var p in Pairs){p.Fights(true,true);}Party(true);}
   internal void FirstFight(){Update();Join();Start(true);foreach(var p in Pairs)Is(p.Activation!=null,"the first fight to be paired");}
   internal void Leave(Pair p,bool mountFirst){
@@ -91,6 +96,9 @@ public static class EncounterRestartProbe {
  // Two things need the engine. The Game type builds the whole game once: that is left out and each case sets its own. And the frame number
  // in log lines: the product is read into memory with that one engine call answered by 0; the file itself is only read.
  static bool NoGame(){return false;}
+ static string broken;
+ static bool turnBased;
+ static bool TurnBased(ref bool __result){__result=turnBased;return false;}
  static Assembly Product(string dll){
   var module=dnlib.DotNet.ModuleDefMD.Load(File.ReadAllBytes(dll));var answered=0;
   foreach(var type in module.GetTypes())foreach(var method in type.Methods)if(method.HasBody)foreach(var i in method.Body.Instructions){
@@ -130,6 +138,9 @@ public static class EncounterRestartProbe {
   native=Assembly.LoadFrom(Path.Combine(managed,"Assembly-CSharp.dll"));mod=Product(dll);
   new HarmonyLib.Harmony("kmc.test.encounter-restart").Patch(N("Kingmaker.Game").GetConstructors(F).Single(c=>!c.IsStatic),
    new HarmonyLib.HarmonyMethod(typeof(EncounterRestartProbe).GetMethod("NoGame",F)));
+  // Native reads the game's settings and mode here; the one case that needs it says what it answers.
+  new HarmonyLib.Harmony("kmc.test.encounter-restart").Patch(N("TurnBased.Controllers.CombatController").GetMethod("IsInTurnBasedCombat",F),
+   new HarmonyLib.HarmonyMethod(typeof(EncounterRestartProbe).GetMethod("TurnBased",F)));
   foreach(var mountFirst in new[]{false,true})Case("a fight that ends and starts again before any update is paired again, once ("+(mountFirst?"mount":"rider")+" leaves first)",()=>{
    var w=new World(1);var p=w.Pairs[0];w.FirstFight();var old=p.Encounter;
    w.Leave(p,mountFirst);Is(p.Activation==null&&!p.Armed,"the removal to retire the old turn ownership");
@@ -160,13 +171,27 @@ public static class EncounterRestartProbe {
    Is(!p.Armed&&Get(p.Turn,"pendingSplitMount")==null,"neither a registration nor an old exclusion");
    w.Join();w.Start(true);Is(p.Activation==null&&!log.Any(l=>l.Contains("without paired turns")),"ordinary turns for both");
   });
+  Case("the exclusion of a mount left in the fight lasts through a scene and ends with turn-based play",()=>{
+   var w=new World(1);var p=w.Pairs[0];w.FirstFight();
+   Fight(p.Rider,false);Call(w.Hooks,"PairedActorRemovalPrefix",w.Controller,p.Rider);p.State("Unmounted");
+   turnBased=false;Call(p.Turn,"Update");Is(Get(p.Turn,"pendingSplitMount")==p.Mount,"the exclusion kept while the scene interrupts the same round");
+   Set(w.Controller,"RoundNumber",2);Call(p.Turn,"Update");Is(Get(p.Turn,"pendingSplitMount")==null,"release in the next round");
+   Set(p.Turn,"pendingSplitMount",p.Mount);Set(p.Turn,"pendingSplitRound",2);Set(w.Controller,"Initialized",false);Call(p.Turn,"Update");
+   Is(Get(p.Turn,"pendingSplitMount")==null,"release when turns are switched off");
+  });
+  Case("a log that fails changes neither the end nor the start of a fight",()=>{
+   var w=new World(1);var p=w.Pairs[0];w.FirstFight();w.Leave(p,false);w.Party(false);
+   broken="Paired encounter end settled";try{w.End();}finally{broken=null;}Is(p.Armed,"the pair registered");
+   w=new World(1);p=w.Pairs[0];w.Join();broken="without paired turns";try{w.Start(true);}finally{broken=null;}Is(p.Activation==null,"ordinary turns");
+  });
   Case("another rider or mount since the fight: only the present pair is registered",()=>{
    var w=new World(1);var p=w.Pairs[0];w.FirstFight();w.Leave(p,false);w.Party(false);
    p.Mount=Unit("other mount");Set(Get(p.Relationship,"runtime"),"mount",p.Mount);w.End();Is(p.Armed,"the present pair");
   });
   Case("the end reported again in the new fight changes nothing",()=>{
-   var w=new World(1);var p=w.Pairs[0];w.FirstFight();w.Leave(p,false);w.Party(false);w.End();w.End();w.Join();w.Start(true);var now=p.Encounter;
-   w.End();Is(p.Encounter==now,"the running encounter kept");Set(w.Controller,"Initialized",true);w.Start(true);Is(p.Encounter==now,"no second encounter");
+   var w=new World(1);var p=w.Pairs[0];w.FirstFight();w.Leave(p,false);w.Party(false);w.End();w.End();w.Join();w.Start(true);var now=p.Encounter;var running=p.Activation;
+   Is(now!=null,"a new paired encounter to disturb");w.LateEnd();w.LateEnd();Is(ReferenceEquals(p.Activation,running)&&p.Encounter==now,"the running encounter kept");
+   w.Start(true);Is(ReferenceEquals(p.Activation,running)&&p.Encounter==now,"no second encounter");
   });
   Case("while a load replaces the world the end registers nothing",()=>{
    var w=new World(1);var p=w.Pairs[0];w.FirstFight();w.Leave(p,false);w.Party(false);
