@@ -541,7 +541,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees, MaximumYawDegrees;
             internal string WorstHips, WorstLeg, WorstHead, WorstSide, WorstYaw, Fault;
-            internal float MinimumHeadToTrunk = float.MaxValue, MinimumHeadGap = float.MaxValue; internal string WorstHeadGap, FirstHeadUnclear; internal int HeadFrames, HeadNear, HeadUnclear;
+            internal float MinimumHeadToTrunk = float.MaxValue, MinimumHeadGap = float.MaxValue; internal string WorstHeadGap, FirstHeadUnclear; internal JArray HeadContacts = new JArray(); internal int HeadFrames, HeadNear, HeadUnclear;
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
@@ -553,7 +553,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
                 ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw,
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
-                ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["framesHeadNear"] = HeadNear, ["framesHeadUnclear"] = HeadUnclear, ["firstHeadUnclear"] = FirstHeadUnclear, ["minimumHeadGap"] = MinimumHeadGap == float.MaxValue ? (double?)null : Math.Round(MinimumHeadGap, 4), ["worstHeadGap"] = WorstHeadGap, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
+                ["headContacts"] = HeadContacts, ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["framesHeadNear"] = HeadNear, ["framesHeadUnclear"] = HeadUnclear, ["firstHeadUnclear"] = FirstHeadUnclear, ["minimumHeadGap"] = MinimumHeadGap == float.MaxValue ? (double?)null : Math.Round(MinimumHeadGap, 4), ["worstHeadGap"] = WorstHeadGap, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
@@ -602,7 +602,11 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (headNear) watch.HeadNear++;
                         if (headGap < watch.MinimumHeadGap) { watch.MinimumHeadGap = headGap.Value; watch.WorstHeadGap = where + "/" + (string)contact["part"]; }
                         if (contact["fault"] != null || (int)contact["unread"] != 0 || (int)contact["touching"] != 0 || headNear && ((int)contact["headTriangles"] == 0 || (int)contact["riderTriangles"] == 0 || headGap < 0.02f))
-                        { watch.HeadUnclear++; if (watch.FirstHeadUnclear == null) watch.FirstHeadUnclear = where + "/" + ((string)contact["fault"] ?? (string)contact["part"] ?? "unread"); }
+                        { watch.HeadUnclear++; if (watch.FirstHeadUnclear == null) watch.FirstHeadUnclear = where + "/" + ((string)contact["fault"] ?? (string)contact["part"] ?? "unread");
+                            // What of the rider it was, for the first few: the nearest of the rider's own bones to the place.
+                            if (watch.HeadContacts.Count < 6)
+                                watch.HeadContacts.Add(new JObject { ["when"] = where, ["touching"] = contact["touching"], ["at"] = contact["at"], ["hips"] = seat["hips"], ["bone"] = PlanNearestBone(rider, mount, contact["at"] as JObject) });
+                        }
                     }
                     var legs = Math.Max(Math.Max((float)seat["thighInside"], (float)seat["kneeInside"]), Math.Max((float)seat["shinInside"], (float)seat["footInside"]));
                     if (legs > Math.Max(Math.Max(watch.MaximumThighInside, watch.MaximumKneeInside), Math.Max(watch.MaximumShinInside, watch.MaximumFootInside))) watch.WorstLeg = where;
@@ -669,6 +673,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (planSeatWatch == null) planSeatWatch = new PlanSeatWatch();
                 if (planSeatWatch.Fault == null) planSeatWatch.Fault = error.GetType().Name + ": " + error.Message;
             }
+        }
+
+        private static string PlanNearestBone(UnitEntityData rider, UnitEntityData mount, JObject at)
+        {
+            if (at == null) return null;
+            var place = mount.View.transform.TransformPoint(new Vector3((float)at["x"], (float)at["y"], (float)at["z"]));
+            var bone = rider.View.CharacterAvatar.GetComponentsInChildren<Transform>().OrderBy(value => (value.position - place).sqrMagnitude).First();
+            return bone.name + " " + Math.Round((bone.position - place).magnitude, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void PlanSeatShot(string name, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount, float yaw, float height, float distance, float fieldOfView,
