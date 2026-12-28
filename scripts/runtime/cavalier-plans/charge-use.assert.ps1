@@ -18,6 +18,8 @@ Case 'the click leaves the charge alone: one ride, paid once, and both strikes' 
     Assert-Is $given 'underWay' $false 'The order was given during the charge'; Assert-Is $given 'finished' $true 'The order was given during the charge'
     Assert-Is $given 'struck' $true 'The order was given before the strike'; Assert-Is $given 'mountStriking' $false 'The order was given before the mount had struck'
     if ([int]$given.frame -gt [int]$settled.frame) { throw 'The order was given after the end of the step.' }
+    $begun = @($commands | Where-Object { [int]$_.command -eq [int]$row.result.command -and $_.phase -ceq 'act' })
+    if ($begun.Count -ne 1 -or [int]$click.frame -lt [int]$begun[0].f) { throw 'The click came before the charge had begun.' }
     $strike = Get-KmcPlanStrike $Run 'charge-use'
     if ([int]$strike.attack.f -le [int]$click.frame) { throw 'The strike came before the click.' }
     foreach ($id in $order, $also) {
@@ -37,6 +39,7 @@ Case 'after the strikes the mount goes back to the bag and the rider uses it onc
     if ((@($orders | ForEach-Object { "$($_.step) $($_.unit) $($_.type) $($_.phase) $($_.result)" }) -join ',') -cne 'charge-use rider UnitInteractWithObject start None,charge-use rider UnitInteractWithObject act Success,charge-use rider UnitInteractWithObject end Success') { throw 'The order of the click did not run once, by the rider, to its end.' }
     # By the trace's own sequence, also within one frame: the frame in which the plan engine saw the order given may be a later one.
     foreach ($id in $order, $also) { $end = @($commands | Where-Object { [int]$_.command -eq $id -and $_.phase -ceq 'end' }); if ($end.Count -ne 1 -or [int]$orders[0].n -le [int]$end[0].n) { throw "The order of the click began before strike $id had ended." } }
+    if ([int]$settled.frame -lt [int]$orders[-1].f) { throw 'The last look came before the use had ended.' }
     $use = $uses[0]
     if ([string]$use.by -cne 'rider' -or [string]$use.what -cne 'used' -or [int]$use.order -ne $ids[0] -or [int]$use.frame -ne [int]$orders[1].f) { throw "The bag was $($use.what) by $($use.by) in frame $($use.frame), by order $($use.order)." }
     if ($use.mounted -ne $true -or $use.riderWalks -ne $false -or [double]$use.seat -gt 0.75 -or $use.inReach -ne $true) { throw 'The rider was not carried into reach of the bag.' }

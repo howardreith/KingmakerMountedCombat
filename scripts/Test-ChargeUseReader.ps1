@@ -85,6 +85,11 @@ Test-Use 'a use that begins before the last end in its frame' 'began before stri
 Test-Use 'a use that begins after the last end in its frame' '' { (Find 4 'start').f = 141; Update-Sequence }
 Test-Use 'an order seen given only after its use' '' { $d.given.frame = 283; $d.given.gap = 3.9 }
 Test-Use 'an order seen given after the end' 'after the end of the step' { $d.given.frame = 291 }
+Test-Use 'a restart hidden by the ability''s own time' 'runs back in the game''s time' { (Find 1 'act').t = (Find 2 'act').t; (Find 2 'act').paid = @(6.0, 0.0, 0.0) }
+Test-Use 'a mount whose blow costs a Move action' 'mount''s own attack left 5.567/3/0' { (Find 3 'act').paid = @(5.567, 3.0, 0.0) }
+Test-Use 'a mount whose blow costs a Swift action' 'mount''s own attack left 5.567/0/6' { (Find 3 'act').paid = @(5.567, 0.0, 6.0) }
+Test-Use 'a click before the charge began' 'before the charge had begun' { $d.click.frame = 100 }
+Test-Use 'a last look before the use' 'before the use had ended' { $d.settled.frame = 160 }
 Test-Use 'a bag nobody used' '0 use(s)' { $d.uses = @() }
 Test-Use 'a bag used twice' '2 use(s)' { $d.uses = @($d.uses) * 2 }
 Test-Use 'a second order for one click' '2 order(s)' { Add-Order 7 'rider' 'UnitInteractWithObject' }

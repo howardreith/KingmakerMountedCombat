@@ -4209,7 +4209,7 @@ namespace KingmakerMountedCombat.Integration
                 IsPairPlayerOrder(command), command?.AiAction != null,
                 commands != null && commands == relationship.Mount?.Commands,
                 commands != null && (commands.Contains(command) || commands.Queue.Contains(command)))) return;
-            groundOrderMove = command;
+            if (groundOrderMove == null) groundOrderMove = command;
             playerMove.Bind(command, relationship.MountedPairGeneration);
             LastPlayerMoveOutcome = MountedPlayerMoveOutcome.Pending;
             // The native effect of a new order on the unit it was given to, which a routed click never reaches.
@@ -4418,6 +4418,8 @@ namespace KingmakerMountedCombat.Integration
 
         public bool TryAdmitGroundCommand(UnitEntityData requestedUnit)
         {
+            // A click that threw never reached its postfix: its walk is refused before the next one is asked for.
+            if (groundOrderOpen) CompleteGroundCommandAdmission(null);
             var pairedMountInput = unifiedTurn.MaySelectPairedPartner(requestedUnit) &&
                 SelectionManager.Instance?.SingleSelectedUnit == requestedUnit;
             // The decision is MountedGroundOrderAdmissionPolicy: an order for any unit that is not
@@ -4508,7 +4510,7 @@ namespace KingmakerMountedCombat.Integration
                 // later without ever starting, and hold up both of the pair.
                 var refused = ordered ?? command;
                 var queued = refused != null && relationship.Mount.Commands.Queue.Remove(refused);
-                if (refused != null && unmarked != null) foreach (var work in unmarked) work.InterruptAsSoonAsPossible = false;
+                if (queued && unmarked != null) foreach (var work in unmarked) work.InterruptAsSoonAsPossible = false;
                 if (refused != null && !refused.IsFinished)
                 {
                     refused.Interrupt(false);

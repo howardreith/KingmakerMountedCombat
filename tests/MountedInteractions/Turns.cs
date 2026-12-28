@@ -318,7 +318,7 @@ static class Turns
         table.Select(selected);
         table.CheckSelected(selected);
         var place = table.Mount.Position;
-        if (how == "a fault") table.WalkByMapWithAFault(2, 4); else table.WalkByMap(2, 4);
+        if (how.StartsWith("a fault")) table.WalkByMapWithAFault(2, 4, how == "a fault and again"); else table.WalkByMap(2, 4);
         table.Frames(1);
         if (byMount) table.Check(waits() != null && Table.Orders(table.Rider).Contains(waits()), "the rider's order still waits: " + table.State());
         table.Seconds(1);
@@ -328,12 +328,12 @@ static class Turns
         return target;
     }
 
-    static void WalkWasRefused(Table table)
+    static void WalkWasRefused(Table table, int times = 1)
     {
-        table.Check(ErrorLog.Lines.Count(line => line.Contains("Mounted ground movement rejected")) == 1, "the walk was refused, once");
+        table.Check(ErrorLog.Lines.Count(line => line.Contains("Mounted ground movement rejected")) == times, "each walk was refused, once");
     }
 
-    [Scenario("A walk that the game can only queue, because the mount is busy, is refused in the rider's turn: it ends nothing and never comes later", Table.Chest, Table.Door, "Chest, a fault", "Door, a fault")]
+    [Scenario("A walk that the game can only queue, because the mount is busy, is refused in the rider's turn: it ends nothing and never comes later", Table.Chest, Table.Door, "Chest, a fault", "Door, a fault", "Chest, a fault and again")]
     static void RedirectRefused(string kind)
     {
         var how = kind.Contains(", ") ? kind.Substring(kind.IndexOf(", ") + 2) : "";
@@ -349,7 +349,7 @@ static class Turns
         }, 6, "it goes on to the thing");
         table.UsedOnce(target);
         Paid(table);
-        WalkWasRefused(table);
+        WalkWasRefused(table, how == "a fault and again" ? 2 : 1);
         var place = table.Mount.Position;
         table.TurnOf(enemy);
         table.Seconds(2);

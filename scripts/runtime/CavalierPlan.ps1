@@ -682,8 +682,11 @@ function Assert-KmcPlanMountPaid($Run, [string]$Step, $Swing) {
     $left = [double]@($Swing.standing.([string]$Swing.by + 'Mount'))[2]
     # One standard action is 6 seconds; in real time the act event stands up to half a second after the attack began.
     $paid = [double]@($acts[0].paid)[0]; if ($paid -lt 5 -or $paid -gt 6.01) { throw "$Step mount's own attack paid '$paid', not one standard action." }
+    # Nothing else is paid with it: no Move action in real time (in turn-based combat its walk may stand there, too), no Swift action it did not owe before.
+    $turns = $null -ne (Get-KmcPlanField $acts[0] 'turn'); $all = @($acts[0].paid); $before = @((Get-KmcPlanState $Run $Step ([string]$Swing.by + 'Mount') -Before).actions)
+    if (-not (Test-KmcPlanPaid $all) -or (-not $turns -and [double]$all[1] -ne 0) -or [double]$all[2] -gt [double]$before[2]) { throw "$Step mount's own attack left $($all -join '/')." }
     if ($acts[0].n -gt $Swing.n) { Assert-KmcPlanEqual $left 0 "$Step standard action of the mount before its own attack"; return }
-    $gone = [double]$Swing.t - [double]$acts[0].t; $turns = $null -ne (Get-KmcPlanField $acts[0] 'turn')
+    $gone = [double]$Swing.t - [double]$acts[0].t
     $want = if ($turns) { 6.0 } else { [Math]::Max(0.0, $paid - $gone) }
     if ($gone -lt 0 -or [Math]::Abs($left - $want) -gt 0.15) { throw "$Step standard action of the mount is '$left' $gone s after its own attack paid '$paid'." }
 }
@@ -701,7 +704,7 @@ function Assert-KmcPlanChargePaid($Run, [string]$Step) {
     Assert-KmcPlanEqual "$($shell[1].result) $($shell[2].result) $($order[-1].result)" 'Success Success Success' "$Step ends"; Assert-KmcPlanEqual "$($shell[1].free) $(@($order | ForEach-Object { $_.free } | Select-Object -Unique) -join ',')" 'False True' "$Step which command native charges"
     $turns = $null -ne (Get-KmcPlanField $shell[1] 'turn'); $paid = @($shell[1].paid); foreach ($i in 0,1) { Assert-KmcPlanEqual ([double]$before[$i]) 0 "$Step action $i before" }
     if ([Math]::Abs([double]$paid[0] - 6) -gt 0.15 -or [double]$paid[1] -ne $(if ($turns) { 3 } else { 0 }) -or [double]$paid[2] -gt [double]$before[2] -or -not (Test-KmcPlanPaid $paid)) { throw "The ability of $Step paid $($paid -join '/')." }
-    $since = [double]$shell[1].t
+    $since = [double]$shell[0].t; foreach ($e in $shell) { if ([double]$e.t -lt $since) { throw "The ability of $Step runs back in the game's time." }; $since = [double]$e.t }
     for ($i = 0; $i -lt $swings.Count; $i++) {
         # The game's time never runs back from the ability over each swing to its act: what is left of the action is judged by it.
         foreach ($e in $swings[$i], $order[$i + 1]) { if ([double]$e.t -lt $since) { throw "Act $i of $Step stands before what came before it in the game's time." }; $since = [double]$e.t }
