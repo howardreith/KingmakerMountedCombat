@@ -28,6 +28,9 @@ The companion's rank equals a Druid's level and is three behind a Ranger's. It i
 
 ## What we verified
 
+- **On the first PC, with the released file itself:** three games passed. In one, an enemy stood straight behind a Huge Horse at the edge of the rider's reach and was struck at once, in real time and in the rider's turn. In another, a rider stayed on through growth and shrinking, beside 16 other installed mods. In the third a dwarf rode the Large Wolf.
+- **On the second PC:** both Horse rides passed as well, and so did growing and shrinking on the Mammoth, a dwarf on the Dog, small riders on the Wolf and charges on the Bear. A dwarf on the Horse kept the same place through a save, a fresh start, another area and a second mounting. Under a test roof the rider landed on the ground.
+- **The six animals** were ridden there earlier, by riders from Halfling to human, in fights, charges, over a save and into another area. [Each animal's list](COMPANION-MOUNTS.md) says what was seen.
 - See [the checks of this release](evidence/release-0.3.4/INDEX.md).
 
 ## Known issues
@@ -35,7 +38,7 @@ The companion's rank equals a Druid's level and is three behind a Ranger's. It i
 - **Tall riders in long armour on a Dog:** the Dog's neck can brush the front of the mail skirt for a moment.
 - **Left-handed riders** on the Horse and Mammoth can have the near boot a few centimetres deeper in the coat than right-handed ones.
 - **Not tried in the game:** Half-Orcs on the six new animals, tall riders on the Wolf and the Leopard, a random encounter while riding one of them, a real roof with the repair (the test put an invisible one over the pair), and Ekundayo.
-- The [known issues of 0.3.0](https://github.com/howardreith/KingmakerMountedCombat/blob/v0.3.4/docs/RELEASE-NOTES-0.3.0.md#known-issues) still apply, except the riding in turns repaired in 0.3.1. With the Tabletop Rules Expansion, use its version 0.0.221 or later.
+- The [known issues of 0.3.0](https://github.com/howardreith/KingmakerMountedCombat/blob/v0.3.4/docs/RELEASE-NOTES-0.3.0.md#known-issues) still apply, except the riding in turns repaired in 0.3.1. With the Tabletop Rules Expansion, use its version 0.0.221 or later. This version of Mounted Combat was not run together with it.
 
 ## Install and rollback
 

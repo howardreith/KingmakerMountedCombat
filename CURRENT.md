@@ -2,7 +2,7 @@
 
 [Release notes](docs/RELEASE-NOTES-0.3.4.md): six more companions to ride (#147, [each animal](docs/COMPANION-MOUNTS.md)), and four repairs: the dismount under a roof (#159, [rule](docs/ROOF-DISMOUNT.md)), one place for the
 rules on the Horse and Riding Dog (#160, [measurements](docs/HORSE-RULES-POINT.md)), riders on a Horse or Mammoth that grows, and attacks to the rear on a Huge Horse ([cause, repair and runs](docs/GROWING-MOUNTS.md)). Test work only: #148, #149
-([a dwarf on the Horse through a reload](docs/DWARF-HORSE-RELOAD.md)). Tag `v0.3.4` identifies the release source once it is published. Not included: the draft of one service for all interactions (#161).
+([a dwarf on the Horse through a reload](docs/DWARF-HORSE-RELOAD.md)). Published on 28 December 2026: tag `v0.3.4`, [checks and package identity](docs/evidence/release-0.3.4/INDEX.md). Not installed for the owner. Not included: the draft of one service for all interactions (#161).
 
 # Riding the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard, 26 December 2026
 
