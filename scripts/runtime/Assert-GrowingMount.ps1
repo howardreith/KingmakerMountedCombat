@@ -1,4 +1,4 @@
-param($Run, [string]$Species, [double[]]$Place, [double]$PlaceLimit, [double]$BackHeight, [string]$Course = 'grows', $BackAhead = $null)
+param($Run, [string]$Species, [double[]]$Place, [double]$PlaceLimit, [double]$BackHeight, [string]$Course = 'grows', [Nullable[double]]$BackAhead = $null)
 # A Medium rider whose Horse or Mammoth grows from Large to Huge during the ride and shrinks again (cavalier-plans/horse-grows.json, mammoth-grows.json), or who mounts it
 # Huge and stays on as that wears off and comes again (horse-held.json, mammoth-held.json).
 # The rider keeps their own drawn size. On the Horse their place for the rules stays as many metres from the Horse's own point, and as many below its back, as at the usual

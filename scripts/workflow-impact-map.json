@@ -815,7 +815,8 @@
         "scripts/Test-DwarfHorseReload.ps1",
         "scripts/Test-CompanionAttackReader.ps1",
         "scripts/Test-LeftHandSeatReader.ps1",
-        "scripts/Test-PlanStepUnits.ps1"
+        "scripts/Test-PlanStepUnits.ps1",
+        "scripts/Test-GrowingMountReader.ps1"
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
@@ -824,6 +825,7 @@
         "Test-CompanionAttackReader.ps1",
         "Test-LeftHandSeatReader.ps1",
         "Test-PlanStepUnits.ps1",
+        "Test-GrowingMountReader.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",
