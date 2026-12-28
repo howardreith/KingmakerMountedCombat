@@ -1,12 +1,27 @@
 # A rider on the Horse or the Mammoth, and a dwarf on their measured backs: shared by Assert-DwarfSeat.ps1 and Assert-LeftHandSeat.ps1,
 # whose parameters $Species, $PetUnit and $Profile these functions read.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+# The Mammoth's seat is fixed under its root for the whole ride: every rider sits at the declared resting place of its back
+# (MountedRiderPoseProfiles.MammothRestingSeat), whatever the back was doing in the frame of mounting. Both the drawn rider and its place for the rules, at
+# the moments looked at; 0.005 is a distance in the mount's own measure, 0.8 cm in the world on a Large Mammoth.
+function Assert-MammothPlace($Row, [string]$Step) {
+    $rest = @{ x = 0.0; y = 1.054; z = -0.15 }
+    foreach ($kind in @(@('rider', (Get-KmcPlanField $Row.seat 'riderRoot')), @('rider''s place for the rules', (Get-KmcPlanField $Row 'riderEntityFromMount')))) {
+        $place = $kind[1]; $sum = 0.0
+        foreach ($axis in 'x','y','z') {
+            $at = Get-KmcPlanField $place $axis; if ($at -isnot [int] -and $at -isnot [long] -and $at -isnot [double] -and $at -isnot [decimal]) { throw "$Step does not say where the $($kind[0]) is on the Mammoth ($axis)." }
+            $sum += [Math]::Pow([double]$at - $rest[$axis], 2)
+        }
+        if (-not ([Math]::Sqrt($sum) -le 0.005)) { throw "$Step $($kind[0]) is at $($place.x), $($place.y), $($place.z), not at the Mammoth's resting place." }
+    }
+}
 function Assert-ShortLegPair($Row, [string]$Step) {
     Assert-KmcPlanEqual $Row.companion.blueprint $PetUnit "$Step mount"
     Assert-KmcPlanEqual $Row.companion.species $Species "$Step species"
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Profile -or $Row.companion.pairProfile -cne $Profile) { throw "$Step is not a healthy seat on $Profile (pose $($Row.poseProfile), failure '$($Row.poseFailure)')." }
     # The Horse's ordinary seat still settles underneath, for every rider: what it reports is what it always was.
     if ($Species -ceq 'Horse' -and [string]$Row.presentation -cnotlike '*seatCalibration=settled;*') { throw "$Step seat has not settled." }
+    if ($Species -ceq 'Mammoth') { Assert-MammothPlace $Row $Step }
     Assert-BarebackBothLegs (Get-KmcPlanField $Row.seat 'riderMesh') $Step
     if ([double]$Row.seat.leftFoot.x * [double]$Row.seat.rightFoot.x -ge 0) { throw "$Step legs are on one side." }
 }

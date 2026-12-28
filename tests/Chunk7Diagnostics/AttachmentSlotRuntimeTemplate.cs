@@ -318,6 +318,7 @@ namespace KingmakerMountedCombat.Integration
         public MountedRiderPoseProfile RiderPoseProfile = new MountedRiderPoseProfile();
         public object SmallRiderBody;
         public BarebackSeatProfile Bareback, ShortLegSeat;
+        public PoseVector3? RestingSeat;
         public bool SettlesSeatFromIdlePose => false;
     }
 

@@ -516,7 +516,7 @@ function Assert-KmcPlanMountCharges($Run) {
         if ([string]$roll.to -clike '*Mount' -and $free -cnotcontains [string]$roll.to -and @(Get-KmcPlanChargeRows $roll.acModifiers).Count) { throw "$what holds the penalty of the game's own charge effect." }
     }
 }
-# Since the repair after 0.3.1 the recorded reach holds the 5 cm that rider and mount both have in a charge, and the record says so. An older one does not.
+# Since the repair after 0.3.2 the recorded reach holds the 5 cm that rider and mount both have in a charge, and the record says so. An older one does not.
 function Test-KmcPlanAllowance($Seen, [string]$Step) {
     $allowance = Get-KmcPlanField $Seen 'allowance'; if ($null -eq $allowance) { return $false }
     if ([Math]::Abs([double]$allowance - 0.05) -gt 0.0001) { throw "$Step records an allowance of $allowance m, not 0.05." }

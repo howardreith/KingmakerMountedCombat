@@ -117,5 +117,16 @@ foreach ($case in @(@('a rider''s own fall', { }, $true), @('a fall after a safe
     if ($case[0] -ceq 'a fall without its calculation') { $run.events[1].deal = 77 } else { $e = $run.events; . $case[1] }
     if ((Test-KmcPlanFall $run $run.events[2]) -eq $case[2]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0])" }
 }
+# The Mammoth's fixed place, with the places recorded in runs 52160319971 (the human's, 0.17 ahead) and 51853677589.
+. (Join-Path $RepositoryRoot 'scripts/runtime/ShortLegSeatChecks.ps1')
+function New-Place($At) { if ($null -eq $At) { return $null }; return [pscustomobject]@{ x = $At[0]; y = $At[1]; z = $At[2] } }
+$rest = @(0.0, 1.054, -0.15); $gone = '*does not say*'; $off = "*not at the Mammoth's resting place*"
+foreach ($case in @(@('at rest', $rest, $rest, $null), @('mounted while its back swung forward', @(0.0173, 1.058, 0.0225), @(0.0173, 1.058, 0.0225), $off), @('ahead only', @(0.0, 1.054, 0.0225), $rest, $off),
+    @('mounted while its back was low', @(0.0, 1.0219, -0.15), $rest, $off), @('a little off on two axes', @(0.004, 1.054, -0.146), $rest, $off), @('only the place for the rules is off', $rest, @(0.0, 1.054, 0.0225), "*for the rules*$off"),
+    @('no number', @(0.0, 1.054, [double]::NaN), $rest, $off), @('an empty side', @($null, 1.054, -0.15), $rest, $gone), @('an empty text for a side', @('', 1.054, -0.15), $rest, $gone), @('a false for a side', @($false, 1.054, -0.15), $rest, $gone), @('no place', $null, $rest, $gone), @('no place for the rules', $rest, $null, $gone))) {
+    $row = [pscustomobject]@{ seat = [pscustomobject]@{ riderRoot = (New-Place $case[1]) }; riderEntityFromMount = (New-Place $case[2]) }
+    $said = $null; try { Assert-MammothPlace $row 'step' } catch { $said = $_.Exception.Message }
+    if ($(if ($null -eq $case[3]) { $null -eq $said } else { $null -ne $said -and $said -clike $case[3] })) { $script:pass++; "PASS Mammoth: $($case[0])" } else { $script:fail++; "FAIL Mammoth: $($case[0]): said '$said'" }
+}
 "SADDLE READER PASS=$($script:pass) FAIL=$($script:fail) (offline)"
 if ($script:fail) { exit 1 }
