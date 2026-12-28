@@ -102,17 +102,17 @@ namespace KingmakerMountedCombat.Domain
         private static string SizeName(int ordinal) => new[] { "Fine", "Diminutive", "Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan", "Colossal" }[Math.Max(0, Math.Min(8, ordinal))];
 
         // The shapes the reviewed game has, alone and beside Call of the Wild 1.14.4c-2.1: what the text table lists and the tests compare with.
-        internal static CavalierMountSizes Expected(CavalierMount mount, bool callOfTheWild)
+        internal static CavalierMountSizes Expected(CavalierMount mount, bool reworked)
         {
             const int small = CavalierMountSizes.Small, medium = CavalierMountSizes.Medium, large = CavalierMountSizes.Large;
             switch (mount.Key)
             {
                 case "Horse": return new CavalierMountSizes(large, 4, large, false);
                 case "RidingDog": return new CavalierMountSizes(medium, 4, medium, false);
-                case "Leopard": return new CavalierMountSizes(small, 4, medium, callOfTheWild);
-                case "Boar": case "Dog": return callOfTheWild ? new CavalierMountSizes(small, 4, medium, true) : new CavalierMountSizes(medium, 7, large, false);
-                case "MonitorLizard": return new CavalierMountSizes(medium, 7, callOfTheWild ? medium : large, callOfTheWild);
-                default: return new CavalierMountSizes(medium, 7, large, callOfTheWild);
+                case "Leopard": return new CavalierMountSizes(small, 4, medium, reworked);
+                case "Boar": case "Dog": return reworked ? new CavalierMountSizes(small, 4, medium, true) : new CavalierMountSizes(medium, 7, large, false);
+                case "MonitorLizard": return new CavalierMountSizes(medium, 7, reworked ? medium : large, reworked);
+                default: return new CavalierMountSizes(medium, 7, large, reworked);
             }
         }
     }

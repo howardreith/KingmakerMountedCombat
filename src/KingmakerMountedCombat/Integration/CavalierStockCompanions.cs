@@ -62,18 +62,25 @@ namespace KingmakerMountedCombat.Integration
             return CavalierMounts.Stock.Select(mount =>
             {
                 try { return Read(mount, byId, all == null ? null : carriers, levelRank); }
-                catch (Exception exception) { return new CavalierStockCompanion { Mount = mount, Unit = UnitOf(mount, byId), Problem = "it could not be read (" + exception.GetType().Name + ": " + exception.Message + ")" }; }
+                catch (Exception exception)
+                {
+                    // Remembers what it could not read, so the frame's look does not read the whole library again and again.
+                    var donor = DonorOf(mount, byId);
+                    return new CavalierStockCompanion { Mount = mount, Unit = UnitOf(mount, byId), Donor = donor, Parts = donor?.ComponentsArray, Problem = "it could not be read (" + exception.GetType().Name + ": " + exception.Message + ")" };
+                }
             }).ToArray();
         }
 
         private static BlueprintUnit UnitOf(CavalierMount mount, IDictionary<string, BlueprintScriptableObject> byId) =>
             byId != null && byId.TryGetValue(mount.UnitGuid, out var held) && held is BlueprintUnit unit && unit.AssetGuid == mount.UnitGuid ? unit : null;
 
+        private static BlueprintFeature DonorOf(CavalierMount mount, IDictionary<string, BlueprintScriptableObject> byId) =>
+            byId != null && byId.TryGetValue(mount.DonorGuid, out var held) ? held as BlueprintFeature : null;
+
         private static CavalierStockCompanion Read(CavalierMount mount, IDictionary<string, BlueprintScriptableObject> byId, Dictionary<string, int> carriers, BlueprintFeature levelRank)
         {
             var read = new CavalierStockCompanion { Mount = mount, Unit = UnitOf(mount, byId) };
-            byId.TryGetValue(mount.DonorGuid, out var held);
-            var donor = held as BlueprintFeature;
+            var donor = DonorOf(mount, byId);
             read.Donor = donor;
             read.Parts = donor?.ComponentsArray;
             read.Icon = ReferenceEquals(donor, null) ? null : donor.Icon;
