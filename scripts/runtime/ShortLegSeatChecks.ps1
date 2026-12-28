@@ -9,7 +9,7 @@ function Assert-MammothPlace($Row, [string]$Step) {
     foreach ($kind in @(@('rider', (Get-KmcPlanField $Row.seat 'riderRoot')), @('rider''s place for the rules', (Get-KmcPlanField $Row 'riderEntityFromMount')))) {
         $place = $kind[1]; $sum = 0.0
         foreach ($axis in 'x','y','z') {
-            $at = Get-KmcPlanField $place $axis; if ($null -eq $at) { throw "$Step does not say where the $($kind[0]) is on the Mammoth ($axis)." }
+            $at = Get-KmcPlanField $place $axis; if ($at -isnot [int] -and $at -isnot [long] -and $at -isnot [double] -and $at -isnot [decimal]) { throw "$Step does not say where the $($kind[0]) is on the Mammoth ($axis)." }
             $sum += [Math]::Pow([double]$at - $rest[$axis], 2)
         }
         if (-not ([Math]::Sqrt($sum) -le 0.005)) { throw "$Step $($kind[0]) is at $($place.x), $($place.y), $($place.z), not at the Mammoth's resting place." }

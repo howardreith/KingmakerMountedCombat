@@ -1,6 +1,6 @@
 # The Mammoth's seat no longer depends on the moment of mounting, 27 December 2026
 
-Draft, not released. The fault is in every release so far, 0.3.2 among them.
+**Repaired in 0.3.3 (#156).** The fault is in every release up to 0.3.2.
 
 ## What was wrong
 
@@ -21,7 +21,7 @@ under 1 cm to one side. Five were clearly off:
 | 52160319971 | `a6842861` | human | 0.017, 1.058, 0.023 |
 
 On a Large Mammoth the largest shift, 0.17, is 26 cm in the world. There the human's boot lay 16.4 cm in the coat at rest, against 0 to 2 cm at the usual place.
-**The place for the rules moved with it:** the point the game measures the rider's reach and sight from was as far off as the seat. That holds for every Medium rider on the Mammoth, a dwarf too,
+**The place for the rules moved with it:** the point from which the game measures the rider's sight, and which enemies the rider threatens, was as far off as the seat. The reach of an ordered melee attack is measured from the mount and was right; whether something stood in its way was asked from the shifted place. That holds for every Medium rider on the Mammoth, a dwarf too,
 whose picture is not affected because a dwarf sits on the measured back in every frame.
 
 ## What changed
@@ -42,7 +42,7 @@ Pose, legs, identities, saves and every other animal are as they were. At rest a
 
 ## Known and left as it is
 
-- **The Horse and the Riding Dog have the same shift in the rider's place for the rules**, not in the picture: the drawn seat corrects itself, the point used for reach and sight keeps the
+- **The Horse and the Riding Dog have the same shift in the rider's place for the rules**, not in the picture: the drawn seat corrects itself, the point used for sight and for the enemies the rider threatens keeps the
   frame of mounting. On the Horse it was more than 10 cm off in 17 of 152 recorded mountings, 34 cm at most. Older than this change; a repair would move the point the rules use, so
   it needs its own decision.
 - **By reading, not seen in the game:** when a Horse or Mammoth grows once more *while* a Medium rider sits on it (Large to Huge), the drawn rider probably grows with it, about one and a
