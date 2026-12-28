@@ -978,16 +978,20 @@
         "scripts/Test-SkillCheckApproachContracts.ps1",
         "scripts/Test-WorldUseReader.ps1",
         "scripts/runtime/cavalier-plans/world-use.json",
-        "scripts/runtime/cavalier-plans/world-use.assert.ps1"
+        "scripts/runtime/cavalier-plans/world-use.assert.ps1",
+        "scripts/Test-ChargeUseReader.ps1",
+        "scripts/runtime/cavalier-plans/charge-use.json",
+        "scripts/runtime/cavalier-plans/charge-use.assert.ps1"
       ],
       "focusedTests": [
         "Test-MountedInteractionBehavior.ps1",
         "Test-MountedInteractionOrders.ps1",
         "Test-SkillCheckApproachContracts.ps1",
         "Test-ChargeInteractionNativeBindings.ps1",
-        "Test-WorldUseReader.ps1"
+        "Test-WorldUseReader.ps1",
+        "Test-ChargeUseReader.ps1"
       ],
-      "nativeRoutes": ["plan world-use (a dropped bag used on foot, mounted, during a ride, and called off)"],
+      "nativeRoutes": ["plan world-use (a dropped bag used on foot, mounted, during a ride, and called off)", "plan charge-use (a dropped bag clicked during a mounted charge)"],
       "neighbors": ["a door's own ground: doorway refusal and settling (MountedDoorWatch.cs, MountedDoorOccupancySettlement.cs)"],
       "safetyChecks": []
     },

@@ -40,6 +40,75 @@ namespace KingmakerMountedCombat.Diagnostics
             public void HandleZoneLootInterraction(AreaTransition areaTransition) { Showing = false; }
         }
 
+        // A bag on the lane, made as the game makes one for a dropped item, and what the game reports of it. For a click during a charge.
+        private sealed class PlanBag
+        {
+            private readonly DroppedLoot bag;
+            private readonly PlanUses watch;
+            private readonly Vector3 at;
+            internal readonly JArray Uses = new JArray();
+            internal PlanBag(Game game, Vector3 at, BlueprintItem item, Func<UnitEntityData, string, JObject> row)
+            {
+                this.at = at;
+                bag = game.EntityCreator.SpawnEntityView(BlueprintRoot.Instance.Prefabs.DroppedLootBag, at, Quaternion.identity, game.State.LoadedAreaState.MainState);
+                watch = new PlanUses(bag.GetComponent<LootComponent>(), (unit, what) => Uses.Add(row(unit, what)));
+                EventBus.Subscribe(watch);
+                bag.Loot = new ItemsCollection();
+                bag.Loot.Add(item);
+                bag.IsDroppedByPlayer = true;
+            }
+            internal bool PeaceOnly => bag.GetComponent<LootComponent>().NotInCombat;
+            internal int Shown => watch.Shown;
+            internal bool Gone => bag == null;
+            internal bool Click() => new ClickMapObjectHandler().OnClick(bag.gameObject, at, 0);
+            // Only a window that shows this bag.
+            internal void CloseWindow()
+            {
+                var window = Game.Instance.UI.LootWindowController;
+                if (watch.Showing && window != null && window.IsShow) window.Show(false);
+            }
+            internal void Remove() { if (bag != null) bag.Data?.Destroy(); }
+            internal void Forget() => EventBus.Unsubscribe(watch);
+        }
+
+        // A mounted charge over a bag that lies on its way; during the ride the player clicks the bag.
+        private IEnumerator PlanChargePastBag(Game game, UnitEntityData actor, UnitEntityData target, float lane, BlueprintItem item, JObject result)
+        {
+            var at = PlanOnSurface(PlanLanePoint(lane));
+            var mover = PlanMountOf(actor) ?? actor;
+            var bag = new PlanBag(game, at, item, (unit, what) => PlanUseRow(unit, what, actor, mover));
+            result["bag"] = new JObject { ["at"] = StrikeXYZ(at), ["peaceOnly"] = bag.PeaceOnly };
+            try
+            {
+                yield return PlanFrames(5);
+                yield return PlanCharge(actor, target, false, result, null, "use", bag);
+                bag.CloseWindow();
+                bag.Remove();
+                yield return PlanWait(() => bag.Gone, 5, "the bag is removed");
+                result["bag"]["removed"] = true;
+                result["bag"]["mounted"] = PlanMounted(actor);
+            }
+            finally
+            {
+                ReturnWhenClear("Plan charge bag window", bag.CloseWindow);
+                ReturnWhenClear("Plan charge bag", bag.Remove);
+                // Last, so that a window that has to stay open for now is still known to be this bag's.
+                ReturnWhenClear("Plan charge bag watch", bag.Forget);
+            }
+        }
+
+        private JObject PlanUseRow(UnitEntityData unit, string what, UnitEntityData actor, UnitEntityData mover)
+        {
+            var order = unit.Commands.Standard as UnitInteractWithObject;
+            return new JObject
+            {
+                ["by"] = PlanName(unit), ["what"] = what, ["order"] = CavalierPlanTrace.Id(order), ["frame"] = Time.frameCount, ["mounted"] = PlanMounted(actor),
+                ["mover"] = StrikeXYZ(mover.Position), ["inReach"] = order?.IsUnitEnoughClose, ["radius"] = order?.ApproachRadius,
+                ["riderDistance"] = order == null ? (float?)null : BannerDistance(unit.Position, order.ApproachPoint),
+                ["seat"] = BannerDistance(actor.Position, mover.Position), ["riderWalks"] = actor.View.AgentASP.enabled
+            };
+        }
+
         // The player clicks a bag that lies on the lane. The bag is made as the game makes one for a dropped item, and the click goes to the
         // game's own click handler. riding: a ground order to that point of the lane is under way when the click comes. then: what the player
         // does once the unit is on its way; after that the unit goes right over the bag, and a second click shows that nothing is stuck.
@@ -65,17 +134,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             try
             {
-                watch = new PlanUses(bag.GetComponent<LootComponent>(), (unit, what) =>
-                {
-                    var order = unit.Commands.Standard as UnitInteractWithObject;
-                    uses.Add(new JObject
-                    {
-                        ["by"] = PlanName(unit), ["what"] = what, ["order"] = CavalierPlanTrace.Id(order), ["frame"] = Time.frameCount, ["mounted"] = PlanMounted(actor),
-                        ["mover"] = StrikeXYZ(mover.Position), ["inReach"] = order?.IsUnitEnoughClose, ["radius"] = order?.ApproachRadius,
-                        ["riderDistance"] = order == null ? (float?)null : BannerDistance(unit.Position, order.ApproachPoint),
-                        ["seat"] = BannerDistance(actor.Position, mover.Position), ["riderWalks"] = actor.View.AgentASP.enabled
-                    });
-                });
+                watch = new PlanUses(bag.GetComponent<LootComponent>(), (unit, what) => uses.Add(PlanUseRow(unit, what, actor, mover)));
                 EventBus.Subscribe(watch);
                 // Whether the game would let anybody use it in a fight, which a use during a charge would need.
                 result["peaceOnly"] = bag.GetComponent<LootComponent>().NotInCombat;

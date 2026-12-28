@@ -48,6 +48,15 @@ foreach ($case in @(
     @('admissions','two admissions',{ param($p) (Row $p 'charge-hold').result.admissions = 2 }),
     @('The pair stands','a pair that rode on afterwards',{ param($p) @((Row $p 'seen').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].at[0] += 3 })
 )) { Refuse $hold $case[0] $case[1] $case[2] }
+# Its sibling: a bag clicked during the ride. Its records altered in one way are in scripts/Test-ChargeUseReader.ps1.
+$ridden = New-KmcPlanSample $kmc 'cav08-plan-charge-use-01'; Accept $ridden 'charge-use'
+Refuse $ridden 'does not hold the orders' 'a charge without the click during its ride' { param($p) (Row $p 'charge-use').result.PSObject.Properties.Remove('during') }
+Refuse $ridden 'before the charge was over' 'a bag used during the ride' { param($p) (Row $p 'charge-use').result.during.early = 1 }
+foreach ($case in @(@('no bag','lane',$null), @('no thing in it','item',$null), @('a bag beyond the way back','lane',8), @('a bag for the other orders','during','stop-then-move'))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans 'charge-use.json'))); $step = @($plan.steps | Where-Object { $_.id -ceq 'charge-use' })[0]
+    if ($null -eq $case[2]) { $step.PSObject.Properties.Remove($case[1]) } else { $step.($case[1]) = $case[2] }; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
+    Check ($why -clike '*needs a bag on its way*') "refused: $($case[0]) ($why)"
+}
 # The field belongs to a delivered mounted charge in real time whose mount strikes beside the rider.
 foreach ($case in @(@('charge-low','stop',$true), @('charge-low','stop-then-move',$false), @('charge-first','stop-then-move',$true))) {
     $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans 'charge-tb.json'))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[0] })[0]

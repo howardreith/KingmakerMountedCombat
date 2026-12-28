@@ -460,7 +460,13 @@ sealed class GameWorld
     }), null);
 
     // The bones are where this animal's saddle goes.
-    public UnitEntityData Animal(string name, float x, float z, string blueprint, params string[] bones) => Unit(name, x, z, Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), bones.Length > 0 ? bones : new[] { "Spine" });
+    public UnitEntityData Animal(string name, float x, float z, string blueprint, params string[] bones)
+    {
+        var animal = Unit(name, x, z, Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), bones.Length > 0 ? bones : new[] { "Spine" });
+        // The game draws the companion Mammoth at this scale, the others at 1; the mod seats the rider by it.
+        if (blueprint == Table.Mounts["Mammoth"][0]) animal.View.transform.localScale = Vector3.one * 1.5152f;
+        return animal;
+    }
 
     private Action<BlueprintUnit> Mortal(bool ours, Size size, int speedFeet) => blueprint =>
     {

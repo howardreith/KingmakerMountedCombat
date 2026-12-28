@@ -85,6 +85,7 @@ foreach ($row in $manifest.plans) {
         'charge-joint' { '01','02','03','04','05','06' }
         'retrain-l1' { '01','02','03','04' }
         'charge-hold' { '01','02','03','04' }
+        'charge-use' { '01','02','03','04' }
         'lion-liege' { '01','02','03','04' }
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }

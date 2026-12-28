@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "name": "charge-use",
+  "purpose": "A thing clicked during a mounted charge in real time (docs/MOUNTED-INTERACTIONS.md): the charge goes on to its strikes, and then the pair rides back and the rider uses the thing, once. A dropped bag, by the game's own click, with the hostile still there.",
+  "cases": [
+    "the click leaves the charge alone: one ride, paid once, and both strikes",
+    "after the strikes the mount goes back to the bag and the rider uses it once"
+  ],
+  "actors": {"rider": {"level": 3, "order": "Lion", "mount": "Horse"}},
+  "targets": {"foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 11, "CMD": 12}}},
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "arena", "do": "arena", "actor": "rider"},
+    {"id": "ride", "do": "mount", "actor": "rider"},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-use", "actor": "rider", "lane": 9},
+    {"id": "calm-foe", "do": "inject", "unit": "t-use", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "ready", "do": "wait", "for": "ready", "unit": "t-use"},
+    {"id": "charge-use", "do": "charge", "actor": "rider", "target": "t-use", "follow": "attack", "during": "use", "lane": 2, "item": "6fd0a849531617844b195f452661b2cd", "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [17]}, {"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [18]}]},
+    {"id": "seen", "do": "observe", "units": ["rider", "riderMount", "t-use"]},
+    {"id": "clear", "do": "remove", "unit": "t-use"}
+  ]
+}

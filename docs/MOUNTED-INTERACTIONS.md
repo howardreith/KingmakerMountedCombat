@@ -84,7 +84,8 @@ loot event, not a window that was seen. Everything else in this document has bee
 - An ability ordered during a walk waits until the walk is over, as before; an ability in reach is used while riding.
 - Stop given to the mount in the rider's turn leaves a scene's or the party AI's order to the rider alone. Outside turns the game
   passes the Stop to the rider itself, and it ends everything, as on foot.
-- Not played: a charge against a waiting interaction and the reverse (the charge does not run offline, and no plan has both an enemy to
-  charge and a thing that may be used in a fight); the party selector for a skill check; a navmesh cut that settles
+- An object clicked during a mounted charge waits, like a walk, until the charge and the mount's strike are over; then the mount goes
+  back and the rider uses it once. The plan `charge-use` plays this in the game. The charge itself does not run offline.
+- Not played: a charge ordered while a use is waiting; the party selector for a skill check; a navmesh cut that settles
   late; a door recovery inside a turn; the native dismount ability and a death by the life controller in the middle of an order.
 - The native door and exploration probes need the KMC Working fixture, which neither test machine has.

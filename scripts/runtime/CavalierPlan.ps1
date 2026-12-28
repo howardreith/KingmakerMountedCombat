@@ -13,7 +13,7 @@ $script:KmcPlanShapes = [ordered]@{
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@(); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker'); stop = @('actor'),@()
-    charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
+    charge = @('actor','target'),@('refuse','follow','opening','during','lane','item'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@()
@@ -193,7 +193,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($owes -ne ($null -ne $follow)) { Fail "$where must say what the mount does after a mounted charge, and only then." }
                 # The player's Stop and then one ground order while the mount carries the charge. The mount's blow falls beside the rider's: after the charge the order that waited comes first.
                 $during = Get-KmcPlanField $step 'during'
-                if ($null -ne $during -and ($during -isnot [string] -or $during -cne 'stop-then-move' -or -not $owes -or $follow -cne 'attack' -or $turns -or $null -ne $opening)) { Fail "$where gives no order during a mounted charge in real time." }
+                if ($null -ne $during -and ($during -isnot [string] -or $during -cnotin @('stop-then-move','use') -or -not $owes -or $follow -cne 'attack' -or $turns -or $null -ne $opening)) { Fail "$where gives no order during a mounted charge in real time." }
+                # "use": a bag on the way of the charge, which the player clicks during the ride. The pair has to come back to it from the hostile.
+                $lane = Get-KmcPlanField $step 'lane'; $thing = Get-KmcPlanField $step 'item'
+                if (($during -ceq 'use') -ne ($null -ne $lane -and $null -ne $thing) -or ($during -cne 'use' -and ($null -ne $lane -or $null -ne $thing)) -or ($null -ne $lane -and (-not $arena -or $live.Count -ne 1 -or $lane -lt 1 -or $lane -gt 4))) { Fail "$where needs a bag on its way for a use during the ride, and only then." }
                 if ($owes -and ($follow -isnot [string] -or $script:KmcPlanFollows -cnotcontains $follow)) { Fail "$where names an unknown end of the mount's part." }
                 if ($owes -and $follow -cne 'attack' -and @((Get-KmcPlanField $step 'dice') | Where-Object { $_ -and $_.unit -ceq [string]$step.actor + 'Mount' }).Count) { Fail "$where declares a die for an attack of the mount that may not come." }
             }
@@ -1443,7 +1446,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                 Assert-KmcPlanAttackOwnership $run $row $want
                 if ($null -ne (Get-KmcPlanField $want 'follow')) { Assert-KmcPlanFollowThrough $run $row $want; if ($run.mountCharges) { Assert-KmcPlanChargeDefense $run $row } }
                 if (($null -ne (Get-KmcPlanField $want 'during')) -ne ($null -ne (Get-KmcPlanField $row.result 'during'))) { throw "Step $($row.id) does not hold the orders its plan gives during the ride." }
-                if ($null -ne (Get-KmcPlanField $want 'during')) { Assert-KmcPlanDuring $run $row $want }
+                # The use during a ride is judged by its plan's own reader (cavalier-plans/charge-use.assert.ps1).
+                if ((Get-KmcPlanField $want 'during') -ceq 'stop-then-move') { Assert-KmcPlanDuring $run $row $want }
             }
         }
     }
