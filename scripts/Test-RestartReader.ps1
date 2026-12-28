@@ -52,6 +52,8 @@ Test-Restart 'a scene outside the pair''s turn' 'did not begin in the pair' { (R
 Test-Restart 'no blow in the new fight' 'hit-next is not one ordinary attack' { $run.events = @($run.events | Where-Object { -not ($_.step -ceq 'hit-next') }) }
 Test-Restart 'the animal striking instead of the rider' 'hit-next is not one ordinary attack' { (Events 'hit-next' 'attack')[0].by = 'riderMount' }
 Test-Restart 'only an attack of opportunity' 'hit-next is not one ordinary attack' { (Events 'hit-next' 'attack')[0].opportunity = $true }
+Test-Restart 'an attack of opportunity at an enemy who is put out of reach' '' { $e = (Events 'hit-third' 'attack')[0] | Select-Object *; $e.opportunity = $true; $e.order = 99; $run.events = @($run.events | Where-Object { $_.step -cne 'hit-third' }) + $e + @($run.events | Where-Object { $_.step -ceq 'hit-third' }) }
+Test-Restart 'two ordinary blows for one order' 'hit-next is not one ordinary attack' { $run.events = @($run.events) + (Events 'hit-next' 'attack')[0] }
 Test-Restart 'a blow in the animal''s turn' 'outside the rider''s turn' { (Events 'hit-next' 'attack')[0].turn[1] = 'riderMount' }
 Test-Restart 'a blow that cost nothing' 'cost the rider no whole standard action' { @((Row 'hit-next').after)[0].actions[0] = 0.0 }
 Test-Restart 'a blow at half its price' 'hit-next paid 3' { (Events 'hit-next' 'command')[1].paid[0] = 3.0 }

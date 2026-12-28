@@ -3,10 +3,12 @@ param($Run)
 # them: each frame of the plan is one update of the mod. What the rider did comes from the game's own attack rules.
 $scene = Get-KmcPlanRow $Run 'scene'; $rows = @($scene.result.rows); $order = @($Run.plan.steps | ForEach-Object { [string]$_.id })
 function Get-EventsFrom([string]$Step) { $from = $order.IndexOf($Step); return @($Run.events | Where-Object { $order.IndexOf([string]$_.step) -ge $from }) }
-# The rider's own blow at the enemy, neither an attack of opportunity nor a charge; a miss counts. Returns the turn it fell in.
+# The rider's own blows in a step. An attack of opportunity is none of them: the game gives one when the plan puts the enemy out of reach.
+function Get-Own([string]$Step) { return @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq 'rider' -and -not $_.opportunity }) }
+# The one ordinary blow at the enemy, no charge; a miss counts. Returns the turn it fell in.
 function Get-Blow([string]$Step) {
-    $blows = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq 'rider' })
-    if ($blows.Count -ne 1 -or [string]$blows[0].to -cne 't-foe' -or $blows[0].opportunity -or $blows[0].charge) { throw "$Step is not one ordinary attack of the rider against the enemy." }
+    $blows = @(Get-Own $Step)
+    if ($blows.Count -ne 1 -or [string]$blows[0].to -cne 't-foe' -or $blows[0].charge) { throw "$Step is not one ordinary attack of the rider against the enemy." }
     $turn = @(Get-KmcPlanField $blows[0] 'turn'); if ($turn.Count -ne 3 -or [string]$turn[1] -cne 'rider') { throw "The blow of $Step fell outside the rider's turn." }
     if ([double](Get-KmcPlanState $Run $Step 'rider' -Before).actions[0] -ne 0) { throw "Before $Step the rider's standard action was already spent." }
     $act = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.phase -ceq 'act' -and [int]$_.command -eq [int]$blows[0].order })
@@ -16,8 +18,7 @@ function Get-Blow([string]$Step) {
 }
 # One shared allocation: the game prepared both of the pair exactly once in that very turn, after the scene or the blow before and before this blow.
 function Assert-Shared([string]$Turn, [string]$After, [string]$Step) {
-    $to = [int]@($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq 'rider' })[0].n
-    $from = [int](@($Run.events | Where-Object { [string]$_.step -ceq $After -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq 'rider' }) + @(@{ n = 0 }))[0].n
+    $to = [int]@(Get-Own $Step)[0].n; $from = [int]@(Get-Own $After)[0].n
     foreach ($unit in 'rider','riderMount') {
         $starts = @($Run.events | Where-Object { [int]$_.n -gt $from -and [int]$_.n -lt $to -and [string]$_.k -ceq 'turn' -and [string]$_.phase -ceq 'start' -and [string]$_.unit -ceq $unit -and (@(Get-KmcPlanField $_ 'turn') -join '/') -ceq $Turn })
         if ($starts.Count -ne 1) { throw "The $unit was prepared $($starts.Count) times for the turn $Turn." }
