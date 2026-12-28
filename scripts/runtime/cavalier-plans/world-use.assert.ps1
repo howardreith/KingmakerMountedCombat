@@ -7,6 +7,13 @@ function Get-Stage([string]$Step, [string]$What) {
     if ($found.Count -ne 1 -or $found[0].idle -ne ($What -cne 'ride')) { throw "$Step has no finished stage '$What'." }
     return $found[0]
 }
+# Every order traced in this step, whatever became of it, is one that a click of this step made. Walks are judged on their own.
+function Assert-OnlyClicked([string]$Step, $Stages) {
+    $clicked = @($Stages | Where-Object { [string]$_.what -cin @('click','again') } | ForEach-Object { [int]$_.order })
+    foreach ($order in @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.type -cne 'UnitMoveTo' })) {
+        if ($clicked -notcontains [int]$order.command) { throw "In $Step there is an unexpected order: $($order.type) $($order.command) of $($order.unit), $($order.phase) $($order.result); the click(s) made $($clicked -join ', ')." }
+    }
+}
 # So many uses in this step, all by the rider, from beside the bag; so many completed orders of the rider's own; nobody else used anything.
 function Assert-Used([string]$Step, [int]$Uses, [bool]$Mounted) {
     $row = Get-KmcPlanRow $Run $Step; $seen = @($row.result.uses)
@@ -21,7 +28,7 @@ function Assert-Used([string]$Step, [int]$Uses, [bool]$Mounted) {
     # The order the last click made is the one that was carried out, and the one the bag was used by.
     $last = [int]@($row.result.stages)[-1].order; $acted = @($orders | Where-Object { [string]$_.phase -ceq 'act' } | ForEach-Object { [int]$_.command })
     if ($last -le 0 -or @($acted | Where-Object { $_ -ne $last }).Count -or @($seen | Where-Object { [int]$_.order -ne $last }).Count) { throw "In $Step the bag was used by order $($acted -join ', '), not by order $last of the click." }
-    if ([int]@($row.result.stages)[-1].shown -ne $Uses) { throw "In $Step the loot was shown $(@($row.result.stages)[-1].shown) time(s), not $Uses." }
+    if ([int]@($row.result.stages)[-1].shown -ne $Uses) { throw "In $Step the game's loot event came $(@($row.result.stages)[-1].shown) time(s), not $Uses." }
     if ($row.result.removed -ne $true) { throw "In $Step the bag was not removed." }
     if (@($orders | Where-Object { [string]$_.unit -cne 'rider' }).Count) { throw "In $Step somebody other than the rider had the order." }
     if (@($orders | Where-Object { [string]$_.phase -ceq 'act' }).Count -ne $Uses -or @($orders | Where-Object { [string]$_.phase -ceq 'end' -and [string]$_.result -ceq 'Success' }).Count -ne $Uses) { throw "$Step does not show $Uses completed order(s) of the game's own kind." }
@@ -29,6 +36,7 @@ function Assert-Used([string]$Step, [int]$Uses, [bool]$Mounted) {
         $own = @($orders | Where-Object { [int]$_.command -eq [int]$used.command }); $phases = @($own | ForEach-Object { [string]$_.phase }) -join ','
         if ($phases -cne 'start,act,end' -or [string]$own[2].result -cne 'Success') { throw "In $Step order $($used.command) went '$phases'." }
     }
+    Assert-OnlyClicked $Step @($row.result.stages)
     # The rider never walks while the mount carries them.
     if ($Mounted -and @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq 'rider' -and [string]$_.type -cne 'UnitInteractWithObject' }).Count) { throw "In $Step the rider had another order." }
     foreach ($stage in @($row.result.stages)) { if ($stage.mounted -ne $Mounted) { throw "In $Step the rider's seat changed." } }
@@ -71,4 +79,7 @@ function Assert-CalledOff([string]$Step, [bool]$Stands) {
 Case 'a ride calls the click off' { Assert-CalledOff 'walked' $false }
 Case 'Hold calls the click off' { Assert-CalledOff 'held' $true }
 Case 'Stop calls the click off' { Assert-CalledOff 'stopped' $true }
+# Between the uses nobody clicks a thing, so nobody has an order for one.
+$stray = @($Run.events | Where-Object { [string]$_.k -ceq 'command' -and [string]$_.type -cmatch 'Interact|Loot' -and [string]$_.step -cnotin @('foot','far','near','riding','walked','held','stopped') })
+if ($stray.Count) { throw "There is an unexpected order in $($stray[0].step): $($stray[0].type) $($stray[0].command) of $($stray[0].unit)." }
 if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true -or $Run.finish.mounted -ne 0) { throw 'The pair did not dismount at the end.' }

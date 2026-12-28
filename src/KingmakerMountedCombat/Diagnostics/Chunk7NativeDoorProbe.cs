@@ -66,7 +66,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // figures keep their meaning (frozen inside a turn-based turn by native design), the bounds apply to the operational ones.
         // v6 (interaction refactor): the order stays the game's own and is bound when the mount begins to walk for it. The
         // click-while-moving record tells of that moment (moveFinishedAtBinding) and counts the travel replaced for this click
-        // alone; movingPolls counts only frames in which the mount walked for exactly this order.
+        // alone; movingPolls counts only frames in which the mount walked for exactly this order. Each input carries the mount's
+        // place at the click (interactionStart), from which the reader works out both distances and where the searches began.
         internal const string Contract = "two-pair-native-door-click-selection-change-v6";
         // Review 2026-10-31: a turn-based selection requires the probe's door to be combat-usable (shared selection predicate).
         internal bool RequireCombatUsableDoor { get; set; }
@@ -601,6 +602,7 @@ namespace KingmakerMountedCombat.Diagnostics
             row = new JObject { ["pair"] = pairIndex, ["riderId"] = rider.UniqueId, ["mountId"] = mount.UniqueId,
                 ["ownerId"] = owners[pairIndex].Id.ToString(), ["generation"] = generations[pairIndex],
                 ["commandObject"] = Id(command), ["executorId"] = command.Executor.UniqueId,
+                ["interactionStart"] = Point(interactionStart),
                 ["distanceBefore"] = Distance(interactionStart, door.transform.position), ["radius"] = Radius(door),
                 ["selectionAfterInput"] = other.UniqueId, ["accepted"] = accepted, ["unrelatedIdleAtInput"] = true };
             row["clickWhileMoving"] = mountMoving;

@@ -55,7 +55,7 @@ Test-Use 'a mount that stayed' 'did not go to the bag' { (Stage 'far' 'click').t
 Test-Use 'a needless step in reach, there and back' 'for a bag in reach' { (Stage 'near' 'click').strayed = 0.6 }
 Test-Use 'a rider beside the mount' 'was not carried' { @((Step 'far').uses)[0].seat = 1.5 }
 Test-Use 'a rider with a walk of their own' 'was not carried' { @((Step 'far').uses)[0].riderWalks = $true }
-Test-Use 'a use that showed no loot' 'the loot was shown 0' { (Stage 'far' 'click').shown = 0 }
+Test-Use 'a use that showed no loot' 'loot event came 0' { (Stage 'far' 'click').shown = 0 }
 Test-Use 'a bag left behind' 'was not removed' { (Step 'near').removed = $false }
 Test-Use 'an act and an end of two different orders' 'went ''start,act''' { @($run.events | Where-Object { $_.step -ceq 'far' -and $_.phase -ceq 'end' })[0].command = 99 }
 Test-Use 'a ride that goes on for a while after the click' 'went on after the click for 30 frames' { @($run.events | Where-Object { $_.step -ceq 'riding' -and $_.type -ceq 'UnitMoveTo' })[0].f = 130 }
@@ -63,8 +63,17 @@ Test-Use 'a mount that turns back late' 'and 2 m' { (Stage 'riding' 'click').rec
 Test-Use 'a Hold that ended nothing' 'nothing shows' { $run.events = @($run.events | Where-Object { $_.step -cne 'held' -or $_.result -cne 'Interrupt' }) }
 Test-Use 'an order that ended long after Stop' 'nothing shows' { @($run.events | Where-Object { $_.step -ceq 'stopped' -and $_.result -ceq 'Interrupt' })[0].f = 400 }
 Test-Use 'an order that was over before the ride' 'nothing shows' { (Stage 'walked' 'click').pending = 0 }
-Test-Use 'another order that ended when the waiting one had vanished' 'nothing shows' { $stage = Stage 'held' 'click'; $stage.order = 77; $stage.pending = 77 }
+Test-Use 'another order that ended when the waiting one had vanished' 'unexpected order' { $stage = Stage 'held' 'click'; $stage.order = 77; $stage.pending = 77 }
 Test-Use 'a use by an order that no click made' 'not by order' { @((Step 'far').uses)[0].order = 88 }
+# Each click makes one order. Another one, however it ended, is a second order for one click.
+Test-Use 'extra interrupted order on one click' 'unexpected order' {
+    $run.events += @(New-Order 'far' 'rider' 'UnitInteractWithObject' 'Interrupt' 110)
+}
+Test-Use 'an order besides the one that was called off' 'unexpected order' { $run.events += @(New-Order 'held' 'rider' 'UnitInteractWithObject' 'Interrupt' 121) }
+Test-Use 'an order of another kind on one click' 'unexpected order' { $run.events += @(New-Order 'foot' 'rider' 'UnitLootUnit' 'Interrupt' 110) }
+Test-Use 'an order nobody clicked for that began and was broken off' 'unexpected order' { $run.events += @(New-Order 'near' 'rider' 'UnitInteractWithObject' 'Success' 110 | Where-Object { $_.phase -cne 'act' } | ForEach-Object { $_.result = 'None'; $_ }) }
+Test-Use 'an order of a thing between the uses' 'unexpected order in home-1' { $run.events += @(New-Order 'home-1' 'rider' 'UnitInteractWithObject' 'Interrupt' 150) }
+Test-Use 'the first order used again by the second click' 'nothing shows' { $ended = @($run.events | Where-Object { $_.step -ceq 'held' -and $_.result -ceq 'Interrupt' })[0]; $run.events = @($run.events | Where-Object { $_ -ne $ended }); (Stage 'held' 'click').order = (Stage 'held' 'again').order }
 Test-Use 'a needless step that stayed' 'for a bag in reach' { (Stage 'near' 'click').to = @(0.6, 0, 0) }
 Test-Use 'a mount that goes on after Stop and comes back' 'went on for 4 m' { (Stage 'stopped' 'click').strayed = 4.0 }
 Test-Use 'a ride that was finished first' 'not by the click' { @($run.events | Where-Object { $_.step -ceq 'riding' -and $_.type -ceq 'UnitMoveTo' })[0].result = 'Success' }

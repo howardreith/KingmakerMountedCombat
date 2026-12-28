@@ -120,6 +120,7 @@ static class Ground
         Replace(harmony, typeof(AstarPath).GetMethod("GetNearest", new[] { typeof(Vector3), typeof(NNConstraint), typeof(GraphNode) }), nameof(NearestWalkable));
         Replace(harmony, typeof(TurnBased.Controllers.TurnController).GetMethod("InvokeCursorUpdate", BindingFlags.Instance | BindingFlags.NonPublic), nameof(Nothing));
         Replace(harmony, typeof(PathVisualizer).GetMethod("CalculatePathForCommand"), nameof(MeasureWay));
+        Replace(harmony, typeof(PointerController).GetProperty("InGui").GetGetMethod(), nameof(IsOverWindow));
         // Weapons are held without being shown or drawn.
         foreach (var showing in new[] { "HandleAttackCommandRun", "HandleAttackCommandEnd", "HandleEquipmentSlotUpdated" }) Replace(harmony, typeof(UnitEntityView).GetMethod(showing), nameof(Nothing));
         foreach (var drawing in new[] { "UpdateVisualPath", "UpdateActionStatesFromPath", "ClearPath", "CommitRealPath" }) Replace(harmony, typeof(PathVisualizer).GetMethod(drawing), nameof(Nothing));
@@ -165,6 +166,21 @@ static class Ground
     private static bool NoObstacles() => false;
 
     private static bool Nothing() => false;
+
+    // The mouse is over a window: a portrait, a button, the local map. There the game shows no way (PathVisualizer.Update) and previews nothing.
+    public static bool OverWindow;
+
+    private static bool IsOverWindow(ref bool __result)
+    {
+        __result = OverWindow;
+        return false;
+    }
+
+    public static void MouseToWindow()
+    {
+        OverWindow = true;
+        PathVisualizer.Instance.Set("m_CurrentPath", null).Set("m_IsOutOfRange", false);
+    }
 
     // The way the cursor shows, without drawing it: how long it is, and where it ends.
     private static bool MeasureWay(PathVisualizer __instance, ActionsState actionsState)

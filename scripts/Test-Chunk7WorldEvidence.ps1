@@ -4,6 +4,8 @@ Set-StrictMode -Version Latest
 $passed=0
 function Check([string]$Name,[scriptblock]$TrialBody){& $TrialBody;$script:passed++;Write-Host ('PASS '+$Name)}
 function Reject([string]$Name,[scriptblock]$RejectedTrial){$refused=$false;try{& $RejectedTrial}catch{$refused=$true};if(-not$refused){throw ('Unexpected acceptance: '+$Name)};$script:passed++;Write-Host ('PASS refuses '+$Name)}
+# Refused, and for the reason the test is about.
+function RejectFor([string]$Name,[string]$Reason,[scriptblock]$RejectedTrial){$said=$null;try{& $RejectedTrial}catch{$said=$_.Exception.Message};if($null-eq$said){throw ('Unexpected acceptance: '+$Name)};if($said-cnotlike('*'+$Reason+'*')){throw ('Refused for another reason: '+$Name+': '+$said)};$script:passed++;Write-Host ('PASS refuses '+$Name)}
 function Copy-TestValue($Value){return ($Value|ConvertTo-Json -Depth 90 -Compress|ConvertFrom-Json)}
 $first='b6628a77-4962-47a4-a17c-88d9836fc9d5';$mammoth='d79a4f6c-b74e-4868-95bd-533899131acb';$second='d17c8fd0-6627-40c4-bf9a-024cf001c1f7';$horse='77777777-7777-4777-8777-777777777777'
 $ids=@($first,$mammoth,$second,$horse)
@@ -420,9 +422,17 @@ $v5Mutations=@(
 )
 foreach($mutation in $v5Mutations){$copy=Copy-TestValue $doorV5;& $mutation[1] $copy;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
 # v6 door (interaction refactor): the order replaces the running move when the mount begins to walk for it, counted for that click alone.
+# A click from this place, measured to the door at (10,0,0), by a pair that ends at (8.2,0,0).
+function Set-DoorClick($Door,[int]$Pair,$Start){$v=$Door.interactions[$Pair]
+    $v.distanceBefore=[Math]::Sqrt([Math]::Pow($Start.x-10,2)+[Math]::Pow($Start.z,2));$v.distanceMoved=[Math]::Sqrt([Math]::Pow($Start.x-8.2,2)+[Math]::Pow($Start.z,2))
+    $v|Add-Member interactionStart $Start -Force}
 function New-DoorV6Fixture(){
     $copy=Copy-TestValue $doorV5;$d=$copy.observations.door;$d.contract='two-pair-native-door-click-selection-change-v6'
     $d.clickWhileMoving.PSObject.Properties.Remove('moveFinishedAtAdmission');$d.clickWhileMoving|Add-Member moveFinishedAtBinding $true
+    # One scene: the door at (10,0,0), the first pair clicks from the end of its long approach, the second beside where it stood waiting.
+    $d.longApproach.startDistanceToDoor=10.0
+    $m=$d.clickWhileMoving;$m.goalSearch=(New-TestGoalSearch (New-TestPoint 13 0 0) (New-TestPoint 0 0 1) 6.0 (New-TestPoint 13 0 6) ([Math]::Sqrt(45)));$m.goal=(New-TestPoint 13 0 6);$m.mountPositionAtClick=(New-TestPoint 13 0 1)
+    Set-DoorClick $d 0 (New-TestPoint -12 0 0);Set-DoorClick $d 1 (New-TestPoint 13 0 1)
     return $copy
 }
 $doorV6=New-DoorV6Fixture
@@ -431,7 +441,7 @@ Check 'v6 door with the move replaced at binding' {Assert-KmcChunk7WorldEvidence
 function New-DoorV6EarlyMoveFixture(){
     $copy=Copy-TestValue $doorV6;$d=$copy.observations.door;$m=$d.clickWhileMoving
     $d.clickWhileMoving=[pscustomobject]@{applicable=$false;goalSearch=$m.goalSearch;goal=$m.goal;moveCommand=$m.moveCommand;reason='the lateral move finished before the mount was observed moving'}
-    $d.interactions[1].clickWhileMoving=$false
+    $d.interactions[1].clickWhileMoving=$false;Set-DoorClick $d 1 (New-TestPoint 13 0 5.8)
     return $copy
 }
 $doorV6Early=New-DoorV6EarlyMoveFixture
@@ -457,7 +467,7 @@ function New-ExhaustedSearch($Start,$Direction,[double]$Distance){
     return [pscustomobject]@{start=$Start;direction=$Direction;distance=$Distance;selectedIndex=-1;candidates=$candidates}
 }
 $tried=@(foreach($distance in 26.0,20.0,12.0){New-ExhaustedSearch (New-TestPoint 2 0 0) (New-TestPoint -1 0 0) $distance})
-$d.interactions[0].distanceBefore=8.0;$d.interactions[0].distanceMoved=6.0
+Set-DoorClick $d 0 (New-TestPoint 2 0 0)
 $d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$tried[2];earlierSearches=@($tried[0],$tried[1]);reason='no clear native goal away from the door';requestedDistances=@(26.0,20.0,12.0)}
 $doorV6Plain.observations.factRemovalAdmission.commands=@($doorV6Plain.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1810)
 Check 'v6 door without a long approach or a moving click' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Plain) 'PASS'}
@@ -485,15 +495,45 @@ foreach($mutation in @(
  @('v6 long approach searched from far away',{param($s,$l)$far=@(foreach($distance in 26.0,20.0,12.0){New-ExhaustedSearch (New-TestPoint -50 0 0) (New-TestPoint -1 0 0) $distance});$l.earlierSearches=@($far[0],$far[1]);$l.goalSearch=$far[2]}),
  @('v6 search towards the door instead of away',{param($s,$l)$s.direction.x=1.0})
 )){$copy=Copy-TestValue $doorV6Plain;$l=$copy.observations.door.longApproach;& $mutation[1] $l.goalSearch $l;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
-# No place across the line to the door for the second pair either.
+# No place across the line to the door for the second pair either, and none near the door: it clicks from where it always stood.
 $doorV6Still=Copy-TestValue $doorV6Plain;$d=$doorV6Still.observations.door
+$d.endpointNeighbor=[pscustomobject]@{applicable=$false;reason='no clear native goal near the door approach point for the second pair'};Set-DoorClick $d 1 (New-TestPoint 2 0 0)
 $d.clickWhileMoving=[pscustomobject]@{applicable=$false;goalSearch=(New-ExhaustedSearch (New-TestPoint 2 0 0) (New-TestPoint 0 0 -1) 6.0);reason='no clear lateral native goal'}
-$doorV6Still.observations.factRemovalAdmission.commands=@($doorV6Still.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1811)
+$doorV6Still.observations.factRemovalAdmission.commands=@($doorV6Still.observations.factRemovalAdmission.commands|Where-Object{$_.commandObject-notin@(1811,1831)})
 Check 'v6 door without a place for the second pair' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Still) 'PASS'}
 $copy=Copy-TestValue $doorV6Still;$copy.observations.door.clickWhileMoving.goalSearch.candidates[4].traceResidual=0.0
 Reject 'v6 lateral search that rejected a good goal' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $copy=Copy-TestValue $doorV6Still;$copy.observations.door.clickWhileMoving.goalSearch=(New-ExhaustedSearch (New-TestPoint -50 0 0) (New-TestPoint 0 0 -1) 6.0)
 Reject 'v6 lateral search from far away' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+# The places decide, not the declared numbers (review of #161).
+$copy = Copy-TestValue $doorV6Still
+$l = $copy.observations.door.longApproach
+$mirrored = @(foreach ($metres in 26.0,20.0,12.0) {
+    New-ExhaustedSearch (New-TestPoint 18 0 0) (New-TestPoint 1 0 0) $metres
+})
+$l.earlierSearches = @($mirrored[0],$mirrored[1])
+$l.goalSearch = $mirrored[2]
+RejectFor 'same radius, wrong side of door' 'The long approach was searched from another place' {
+    Assert-KmcChunk7WorldEvidence $request $copy 'PASS'
+}
+$copy=Copy-TestValue $doorV6Still;$copy.observations.door.clickWhileMoving.goalSearch=(New-ExhaustedSearch (New-TestPoint 18 0 0) (New-TestPoint 0 0 1) 6.0)
+RejectFor 'same radius, wrong side of door, across' 'The lateral goal was searched from another place' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+foreach($mutation in @(
+ @('v6 moving click inside the range with a longer distance declared','distance before a door click',{param($d)$near=New-TestPoint 8 0 1;$d.clickWhileMoving.mountPositionAtClick=$near;$d.interactions[1].interactionStart=(Copy-TestValue $near)}),
+ @('v6 moving click inside the range, measured honestly','bounded distant approach',{param($d)$near=New-TestPoint 8 0 1;$d.clickWhileMoving.mountPositionAtClick=$near;Set-DoorClick $d 1 (Copy-TestValue $near)}),
+ @('v6 displacement that its places deny','displacement of a door click',{param($d)$d.interactions[0].distanceMoved=19.0}),
+ @('v6 settled distance that its places deny','settled distances',{param($d)$d.interactions[1].occupancy.mountDistanceToDoor=0.4}),
+ @('v6 moving click somewhere else than recorded','another place than its record',{param($d)Set-DoorClick $d 1 (New-TestPoint 13 0 3)}),
+ @('v6 second click beyond the lateral move','beyond the way of the lateral move',{param($d)$far=New-TestPoint 13 0 9;$d.clickWhileMoving.mountPositionAtClick=$far;Set-DoorClick $d 1 (Copy-TestValue $far)}),
+ @('v6 first click elsewhere than the setup ended, at the same distance','another place than the long approach ended',{param($d)Set-DoorClick $d 0 (New-TestPoint 32 0 0)}),
+ @('v6 setup distance that its places deny','distances of the long approach',{param($d)$d.longApproach.distanceToDoorAfterSetup=21.0}),
+ @('v6 second pair sent across from another place','the second pair stood at',{param($d)$d.endpointNeighbor.positionAtFirstClick=(New-TestPoint 7 0 0)}),
+ @('v6 click without its place','native mounted door input',{param($d)$d.interactions[0].PSObject.Properties.Remove('interactionStart')}),
+ @('v6 click at a place that is no number','door click start',{param($d)$d.interactions[0].interactionStart.x='-12'})
+)){$copy=Copy-TestValue $doorV6;& $mutation[2] $copy.observations.door;RejectFor $mutation[0] $mutation[1] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
+Check 'v6 door that stands apart from its approach point' {$copy=Copy-TestValue $doorV6;$d=$copy.observations.door;$d.approach.approachPoint=(New-TestPoint 8.8 0 0)
+    $d.longApproach.startDistanceToDoor=8.8;$d.longApproach.distanceToDoorAfterSetup=20.8;foreach($v in $d.interactions){$v.occupancy.mountDistanceToApproachPoint=0.6};Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+Check 'v6 lateral move that ended half way' {$copy=Copy-TestValue $doorV6Early;Set-DoorClick $copy.observations.door 1 (New-TestPoint 13 0 2.5);Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $v6Mutations=@(
  @('v6 record in the v5 shape',{param($v)$v.observations.door.contract='two-pair-native-door-click-selection-change-v5'}),
  @('v5 record under the v6 contract',{param($v)$m=$v.observations.door.clickWhileMoving;$m.PSObject.Properties.Remove('moveFinishedAtBinding');$m|Add-Member moveFinishedAtAdmission $true}),

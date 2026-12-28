@@ -368,7 +368,20 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     private static void Input(Action act) => Ground.Input.Enqueue(act);
 
     // A click on one portrait, or a frame drawn around several.
-    public void Select(params UnitEntityData[] units) => Input(() => World.Select(units));
+    public void Select(params UnitEntityData[] units) => Input(() =>
+    {
+        MouseOnWindow();
+        World.Select(units);
+    });
+
+    // In a turn it matters where the mouse is: a walk follows the way the game shows, if it shows one.
+    private void MouseOnWindow()
+    {
+        if (!TurnBased.Controllers.CombatController.IsInTurnBasedCombat() || Turn == null) return;
+        Ground.MouseToWindow();
+        Game.Instance.DefaultPointerController.Set("PointerOn", null);
+        Turn.Set("m_HighlightedObject", null).Set("m_HighlightedUnit", null).Set("m_NeedNewPredictions", true);
+    }
 
     // The player sees this one selected, and nobody else.
     public void CheckSelected(UnitEntityData unit) => Input(() =>
@@ -511,6 +524,31 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
 
     // A click on the ground, for everyone selected.
     public void Walk(float x, float z) => Input(() => new ClickGroundHandler().OnClick(null, new Vector3(x, 0, z), 0, false, false));
+
+    // A right click on the local map. It orders the walk itself, also while somebody is on the way: the game's rule that a unit with an
+    // order takes no click (TurnController.IgnoreClick) is only asked for the mouse in the world.
+    public void WalkByMap(float x, float z) => Input(() =>
+    {
+        MouseOnWindow();
+        ClickGroundHandler.MoveSelectedUnitsToPoint(new Vector3(x, 0, z));
+    });
+
+    // The mouse on open ground in a turn: the game shows the way there first, and takes the click only if it would. Says whether it did.
+    public Func<bool> ClickGround(float x, float z)
+    {
+        var taken = false;
+        Ground.OverWindow = false;
+        Game.Instance.DefaultPointerController.Set("PointerOn", null).Set("WorldPosition", new Vector3(x, 0, z));
+        Turn.Set("m_HighlightedObject", null).Set("m_HighlightedUnit", null).Set("m_NeedNewPredictions", true);
+        Frames(3);
+        Input(() =>
+        {
+            if (Turn.IgnoreClick()) return;
+            taken = true;
+            new ClickGroundHandler().OnClick(null, new Vector3(x, 0, z), 0, false, false);
+        });
+        return () => taken;
+    }
 
     // A click on an enemy.
     public void Attack(UnitEntityData enemy) => Input(() => new ClickUnitHandler().OnClick(enemy.View.gameObject, enemy.Position, 0));
@@ -678,6 +716,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // The mouse rests on the thing, and the game works out what a click would do.
     public void Hover(Target target)
     {
+        Ground.OverWindow = false;
         Game.Instance.DefaultPointerController.Set("PointerOn", target.Body);
         if (target.Part != null) Turn.Set("m_HighlightedObject", target.Body.GetComponent<MapObjectView>().Data);
         else Turn.Set("m_HighlightedUnit", target.Unit);

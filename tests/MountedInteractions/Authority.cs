@@ -145,6 +145,29 @@ static class Authority
         table.Check(table.Used.Count == 1 && table.Used[0] == "Friend:Second", "only the friend uses the second target, once");
     }
 
+    [Scenario("Where the first pair's mount is sent does not matter to the second pair", Table.Chest, Table.Door)]
+    static void OtherPairGoesOn(string kind)
+    {
+        var table = new Table();
+        var friend = table.Companion("Friend", 0, 40);
+        var horse = table.World.Animal("Horse", 1, 40, Table.Horse);
+        table.World.Join(horse);
+        table.World.Mount(friend, horse);
+        var first = table.Place(kind, 14, 0, "First");
+        var second = table.Place(kind, 14, 40, "Second");
+        table.Click(first);
+        table.Select(friend);
+        table.Click(second);
+        table.OnTheWay(first);
+        table.Check(horse.Position.x > 2, "both pairs are on their way");
+        table.Select(table.Mount);
+        table.WalkByMap(2, 3);
+        table.UntilUsed(second);
+        table.Seconds(4);
+        table.Check(table.Used.Count == 1 && table.Used[0] == "Friend:Second", "only the friend uses the second target, once");
+        table.Check(table.DistanceTo(2, 3) < 0.7f, "the first mount is where it was sent");
+    }
+
     [Scenario("With only the mount selected the order is the rider's", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap, Table.Person, Table.Corpse)]
     static void MountSelected(string kind)
     {

@@ -247,6 +247,33 @@ static class Abilities
         table.Check(table.Casts(help) == (how == "stick" ? 0 : 1), how == "stick" ? "it is not used any more" : "it is used once the rider can");
     }
 
+    [Scenario("The mount alone is sent elsewhere in the rider's turn: an ability it was carrying the rider to is forgotten, every other is used",
+        "on the way", "in reach", "a scene's in reach", "the party AI's in reach")]
+    static void MountSentAway(string which)
+    {
+        var table = new Table();
+        var far = which == "on the way";
+        var friend = table.Companion("Friend", far ? 24 : 6, 0);
+        var enemy = table.World.Enemy("Enemy", 40, 40);
+        var help = table.Teach("Help", 15);
+        table.Fight(table.Rider, table.Mount, friend, enemy);
+        var order = new Kingmaker.UnitLogic.Commands.UnitUseAbility(help, friend);
+        if (which.StartsWith("a scene")) order.Set("Cutscene", true);
+        else if (which.StartsWith("the party AI")) order.AiAction = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Controllers.Brain.Blueprints.BlueprintAiCastSpell>();
+        else order.CreatedByPlayer = true;
+        if (far) table.Cast(help, friend); else table.Gives(table.Rider, order);
+        if (far) table.Until(() => table.Came(table.Mount) > 1, 3, "the mount walks");
+        table.Select(table.Mount);
+        table.CheckSelected(table.Mount);
+        table.CheckWaits<Kingmaker.UnitLogic.Commands.UnitUseAbility>();
+        table.WalkByMap(2, 4);
+        table.Until(() => table.DistanceTo(2, 4) < 0.6f, 6, "the mount goes where it is sent");
+        table.Seconds(3);
+        table.Check(table.Casts(help) == (far ? 0 : 1), far ? "it is not used" : "it is used once");
+        table.Check(table.Idle && table.Riding && table.DistanceTo(2, 4) < 0.7f, "nothing is left to do");
+        table.Check(Table.Standard(table.Rider) == (far ? 0 : 6), "only a use is paid");
+    }
+
     [Scenario("An ability in reach is used from the saddle while the mount walks on")]
     static void WhileRiding()
     {

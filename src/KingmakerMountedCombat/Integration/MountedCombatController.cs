@@ -4170,9 +4170,10 @@ namespace KingmakerMountedCombat.Integration
         {
             groundOrderOpen = true;
             groundOrderRiderToMount = requested != null && requested == relationship.Rider && routed != null && routed == relationship.Mount;
+            groundOrderOfMount = requested != null && requested == relationship.Mount && routed == requested;
         }
 
-        private bool groundOrderRiderToMount;
+        private bool groundOrderRiderToMount, groundOrderOfMount;
 
         // Known issues M04 closeout (review of b1a88b4e, R2): the open ground order is running the exact native
         // cannot-attack click approach, as the original command object, on the mount. Native never sets its
@@ -4212,6 +4213,8 @@ namespace KingmakerMountedCombat.Integration
             // redirect the busy mount queued is the newer order too: the older rider order could only ever act after it, which
             // native promotion would end, so it ends at admission.
             if (groundOrderRiderToMount) Interactions.Orders.EndFor("ground order");
+            // An order addressed to the mount leaves the rider's own work alone, but the mount cannot also carry the rider elsewhere.
+            else if (groundOrderOfMount) Interactions.Orders.EndCarriedFor("mount's ground order");
         }
 
         private void ObservePlayerMoveOutcome()
@@ -4475,6 +4478,7 @@ namespace KingmakerMountedCombat.Integration
         {
             groundOrderOpen = false;
             groundOrderRiderToMount = false;
+            groundOrderOfMount = false;
             var clickApproach = groundOrderClickApproach;
             groundOrderClickApproach = null;
             if (!riderTurnGroundMoveAdmissionPending)

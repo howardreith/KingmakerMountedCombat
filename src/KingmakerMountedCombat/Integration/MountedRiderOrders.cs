@@ -12,6 +12,8 @@ namespace KingmakerMountedCombat.Integration
     // the other in its slots.
     //   the player walks, or attacks with the mount:  the rider's waiting interactions end (EndFor), and so does an ability that
     //                                                 the mount would have to carry the rider to; one in reach is used while riding
+    //   the player sends only the mount, in a turn:   what the mount would have to carry the rider to ends, and nothing else
+    //                                                 (EndCarriedFor); otherwise the mount would come back for it afterwards
     //   the player takes the stick:                   those that waited at that moment end, once the stick command is really running
     //   the player interacts:                         the travel the mount had at that moment ends (TakeTravel)
     internal sealed class MountedRiderOrders
@@ -92,6 +94,18 @@ namespace KingmakerMountedCombat.Integration
             if (!PairIsLive) return;
             foreach (var entry in Retire(relationship.Rider?.Commands, slots ? Yields : (Func<UnitCommand, bool>)null, YieldsInQueue,
                 pending => Interrupt(pending, newerOrder)))
+            {
+                ForgetTravel(entry.Key);
+                Note(entry, newerOrder);
+            }
+        }
+
+        // The mount's own newer walk, already accepted: what would bring the mount back afterwards ends, waiting in the slot or in the
+        // queue. An ability in reach stays in both, unlike for the rider's own walk: nobody told the rider to do something else.
+        internal void EndCarriedFor(string newerOrder)
+        {
+            if (!PairIsLive) return;
+            foreach (var entry in Retire(relationship.Rider?.Commands, Yields, Yields, pending => Interrupt(pending, newerOrder)))
             {
                 ForgetTravel(entry.Key);
                 Note(entry, newerOrder);
@@ -201,7 +215,7 @@ namespace KingmakerMountedCombat.Integration
         private void Interrupt(UnitCommand pending, string newerOrder)
         {
             ForgetTravel(pending);
-            releaseApproach(pending, "superseded by the rider's " + newerOrder);
+            releaseApproach(pending, "superseded by the pair's " + newerOrder);
             pending.Interrupt();
         }
 

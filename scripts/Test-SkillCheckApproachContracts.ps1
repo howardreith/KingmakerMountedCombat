@@ -917,6 +917,10 @@ public static class KmcSkillCheckProbe
                 need("only the rider's own ground order",Method(controller,"OpenGroundOrder").GetParameters().Length==2 &&
                     Calls(body(methods,"GroundCommandPrefix"),"MountedCombatController","OpenGroundOrder").Count==1 &&
                     ground.Any(i=>i.Field!=null && i.Field.Name=="groundOrderRiderToMount") && toOrders(ground,"EndFor")==1);
+                // The mount's own ground order: known by name, on its own way, and it spares what the rider can do from the saddle.
+                var carried=own("EndCarriedFor",1);
+                need("the mount's own ground order",ground.Any(i=>i.Field!=null && i.Field.Name=="groundOrderOfMount") && toOrders(ground,"EndCarriedFor")==1 &&
+                    toOrders(carried,"Retire")==1 && !carried.Any(i=>(i.Call!=null && i.Call.Name=="YieldsInQueue") || (i.Operand is MethodBase && ((MethodBase)i.Operand).Name=="YieldsInQueue")));
                 need("attack order",toOrders(body(controller,"AcceptStockRequest"),"EndFor")==1);
                 var end=own("EndFor",2); var interrupt=body(orders,"Interrupt");
                 need("one way to retire",toOrders(end,"Retire")==1 && toOrders(end,"ForgetTravel")==1 && Calls(body(orders,"Retire"),"LinkedList`1","Remove").Count==1 &&

@@ -199,6 +199,149 @@ static class Turns
         table.Check(Table.Standard(table.Rider) == 0, "the use was not paid");
     }
 
+    // The player redirects the walk to something on the local map with only this one of the pair selected, and the pair goes there instead.
+    static UnitEntityData Redirect(Table table, UnitEntityData selected, Target target, float x, float z)
+    {
+        table.Click(target);
+        table.OnTheWay(target);
+        table.Select(selected);
+        table.CheckSelected(selected);
+        table.WalkByMap(x, z);
+        table.Until(() => table.DistanceTo(x, z) < 0.6f, 6, "the redirect is accepted and walked to " + x + ", " + z);
+        return selected;
+    }
+
+    static void NothingLeft(Table table, Target target)
+    {
+        var place = table.Walker.Position;
+        table.Seconds(3);
+        table.NotUsed(target);
+        // On foot the mount stands by with a clock of its own.
+        table.Check(Table.Standard(table.Rider) == 0 && Table.Standard(table.Walker) == 0, "no use was paid");
+        table.Check((table.Walker.Position - place).magnitude < 0.7f, "nobody walks back to " + target.Name);
+        table.Check(table.Idle, "no older order is left");
+    }
+
+    static void RedirectedAway(string kind, bool byMount)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = table.Place(kind, 11.5f, 0);
+        Redirect(table, byMount ? table.Mount : table.Rider, target, 2, 3);
+        NothingLeft(table, target);
+        table.TurnOf(enemy);
+        table.TurnOf(table.Rider);
+        NothingLeft(table, target);
+    }
+
+    // The new way ends within reach of the thing, with movement left: the old order does not come back, and a new one works once.
+    static void RedirectedBeside(string kind, bool byMount)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = table.Place(kind, 9, 0);
+        Redirect(table, byMount ? table.Mount : table.Rider, target, 8.2f, 0.6f);
+        table.Check(Table.Walked(table.Walker) < 6, "there is movement left, " + Table.Walked(table.Walker) + " s are spent");
+        NothingLeft(table, target);
+        table.Select(table.Rider);
+        table.Click(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+        table.Check(Table.Standard(table.Rider) == 6, "the one use was paid");
+    }
+
+    [Scenario("A walk ordered with the rider selected ends the approach", Table.Door, Table.Chest, Table.SkillCheck, Table.Trap, Table.Button, Table.Corpse, AlsoOnFoot = true)]
+    static void RedirectByTheRider(string kind) => RedirectedAway(kind, false);
+
+    [Scenario("A walk ordered with only the mount selected ends the approach, too", Table.Door, Table.Chest, Table.SkillCheck, Table.Trap, Table.Button, Table.Corpse)]
+    static void RedirectByTheMount(string kind) => RedirectedAway(kind, true);
+
+    [Scenario("The new way ends beside the thing: it stays untouched until it is clicked again", Table.Door, Table.Chest, Table.SkillCheck, Table.Corpse, AlsoOnFoot = true)]
+    static void RedirectBesideByTheRider(string kind) => RedirectedBeside(kind, false);
+
+    [Scenario("The same with only the mount selected", Table.Door, Table.Chest, Table.SkillCheck, Table.Corpse)]
+    static void RedirectBesideByTheMount(string kind) => RedirectedBeside(kind, true);
+
+    [Scenario("The same outside a turn", "peace, Door", "peace, Chest", "peace, SkillCheck", "peace, Corpse", "a fight, Door", "a fight, Chest")]
+    static void RedirectOutsideTurns(string how)
+    {
+        var table = new Table();
+        if (how.StartsWith("a fight")) table.World.Enemy("Enemy", 40, 40);
+        var target = table.Place(how.Substring(how.IndexOf(", ") + 2), 11.5f, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        table.Select(table.Mount);
+        table.WalkByMap(2, 6);
+        table.Until(() => table.DistanceTo(2, 6) < 0.6f, 8, "the mount goes where it is sent");
+        table.Seconds(4);
+        table.NotUsed(target);
+        table.Check(table.Idle && table.DistanceTo(2, 6) < 0.7f, "nothing is left to do");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("The mount alone is sent elsewhere while the rider is busy: the use of a thing that waits behind it is forgotten, an ability in reach is not", "Chest", "Door", "ability")]
+    static void RedirectWhileBusy(string what)
+    {
+        var table = new Table();
+        var enemy = table.World.Enemy("Enemy", 40, 40);
+        var friend = table.Companion("Friend", 6, 0);
+        var help = table.Teach("Help", 15, Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Free);
+        table.Fight(table.Rider, table.Mount, friend, enemy);
+        var busy = table.Occupy(table.Rider, what == "ability" ? Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Free : Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard);
+        var target = what == "ability" ? null : table.Place(what, 8, 0);
+        if (target == null) table.Cast(help, friend); else table.ClickIcon(target);
+        table.Frames(2);
+        table.Check(table.Rider.Commands.Queue.Count == 1, "it waits: " + table.State());
+        table.Select(table.Mount);
+        table.CheckSelected(table.Mount);
+        table.WalkByMap(2, 4);
+        table.Until(() => table.DistanceTo(2, 4) < 0.6f, 6, "the mount goes where it is sent");
+        table.Check(table.Rider.Commands.Queue.Count == (target == null ? 1 : 0), "still waiting: " + table.State());
+        busy.Over();
+        table.Seconds(4);
+        if (target == null) table.Check(table.Casts(help) == 1, "it is used once"); else table.NotUsed(target);
+        table.Check(table.Idle && table.DistanceTo(2, 4) < 0.7f, "nobody walks back");
+    }
+
+    static void MouseOnTheWay(string kind, bool byMount)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        // On foot the way is still within one move, so that there is an action left for the use.
+        var target = table.Place(kind, 8, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        var selected = byMount ? table.Mount : table.Rider;
+        table.Select(selected);
+        table.CheckSelected(selected);
+        var taken = table.ClickGround(2, 3);
+        table.UntilUsed(target);
+        table.Check(!taken(), "the game takes no click in the world while somebody is on the way");
+        table.UsedOnce(target);
+        Paid(table);
+    }
+
+    [Scenario("In a turn a click on the ground does not reach a unit that is on its way: what it was told is done", Table.Door, Table.Chest, AlsoOnFoot = true)]
+    static void MouseByTheRider(string kind) => MouseOnTheWay(kind, false);
+
+    [Scenario("The same with only the mount selected", Table.Door, Table.Chest)]
+    static void MouseByTheMount(string kind) => MouseOnTheWay(kind, true);
+
+    [Scenario("To select the mount is no order: what the rider was told is done", Table.Door, Table.Chest, Table.SkillCheck, Table.Trap)]
+    static void SelectionAlone(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = table.Place(kind, 11.5f, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        table.Select(table.Mount);
+        table.CheckSelected(table.Mount);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+        Paid(table);
+    }
+
     [Scenario("The rider falls sick on the way: the door they no longer open is none of the pair's doing")]
     static void SickOnTheWay()
     {

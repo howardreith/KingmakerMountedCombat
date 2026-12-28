@@ -20,7 +20,7 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     internal sealed partial class RuntimeAutomationHost
     {
-        // Who used this one thing, and whether its loot was shown, by the game's own events.
+        // Who used this one thing, and how often the game asked for its loot to be shown, by the game's own events; not whether a window was seen.
         private sealed class PlanUses : IInteractionHandler, ILootInterractionHandler, IGlobalSubscriber
         {
             private readonly InteractionComponent thing;
@@ -77,6 +77,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     });
                 });
                 EventBus.Subscribe(watch);
+                // Whether the game would let anybody use it in a fight, which a use during a charge would need.
+                result["peaceOnly"] = bag.GetComponent<LootComponent>().NotInCombat;
                 bag.Loot = new ItemsCollection();
                 bag.Loot.Add(item);
                 bag.IsDroppedByPlayer = true;
