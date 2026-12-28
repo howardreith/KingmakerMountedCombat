@@ -14,7 +14,8 @@ static class Approach
         table.Check(table.Warnings.Count == 0, "the player is told nothing");
     }
 
-    [Scenario("The same on every animal there is a saddle for, in peace and in a turn", "Mammoth", "Horse", "Bear", "Boar")]
+    [Scenario("The same on every animal there is a saddle for, in peace and in a turn", "Mammoth", "Horse", "Bear", "Boar",
+        "Dog", "Wolf", "Ekundayo's Wolf", "Elk", "Smilodon", "Leopard", "Monitor Lizard")]
     static void OnEveryMount(string animal)
     {
         var table = new Table(true, animal);

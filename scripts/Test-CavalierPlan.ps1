@@ -32,15 +32,20 @@ $manifest = Get-KmcCavalierPlanManifest
 $files = @(Get-ChildItem -LiteralPath $plans -Filter '*.json' | Where-Object { $_.Name -cne 'manifest.json' } | ForEach-Object { $_.BaseName } | Sort-Object)
 Check ($files.Count -gt 0 -and ($files -join ',') -ceq (@($manifest.plans | ForEach-Object { $_.name } | Sort-Object) -join ',')) 'the manifest lists exactly the plans present'
 $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs'))
+# The mod's own companion records (the Horse and the Riding Dog), named by their GUID.
+$own = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs')), 'const string (?:Unit|Feature|Upgrade|RidingDog\w+)Guid = "([0-9a-f]{32})"') | ForEach-Object { $_.Groups[1].Value })
+$own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs')), 'const string RidingDogBlueprintGuid = "([0-9a-f]{32})"').Groups[1].Value
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
 $offered = '^(1 Tactician\.Selection|2 Order\.Sword\.Honor(Alignment|Save)Selection|(6|12|18) Gendarme\.CombatSelection|8 Order\.BonusMountedFeatSelection|([3579]|1[13579]) 247a4068296e8be42890143f451b4b45)\z'
+# The Druid's bond at 1 and the Ranger's at 4, each with the list of companions it opens.
+$druid = '^1 (3830f3630a33eba49b60f511b4c8f2a8|571f8434d98560c43935e132df65fe76)\z'; $ranger = '^4 (b705c5184a96a84428eeb35ae2517a14|ee63330662126374e8785cc901941ac7)\z'
 $paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42)\z'
 function Get-StrayChoices($Plan) {
     foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
         $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }
-        $class = $holder.PSObject.Properties['class']; $lists = if ($null -ne $class -and $class.Value -ceq 'Paladin') { $paladin } else { $offered }
+        $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ([string]$(if ($null -ne $class) { $class.Value } else { 'none' })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
         foreach ($level in $held.Value.PSObject.Properties) { foreach ($choice in $level.Value.PSObject.Properties) { if (($level.Name + ' ' + $choice.Name) -cnotmatch $lists) { $level.Name + ' ' + $choice.Name } } }
     }
 }
@@ -51,7 +56,7 @@ foreach ($row in $manifest.plans) {
     Check ($null -eq (Reason { Get-KmcCavalierPlanSelection $run })) "$($row.name): the reviewed hash, the vocabulary and the assertions hold"
     $selection = Get-KmcCavalierPlanSelection $run; $plan = ConvertFrom-Json -InputObject $selection.text
     $keys = @([regex]::Matches($selection.text, '"(?:blueprint|item|ability|fact|remove|archetype)": "([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) + @($plan.targets.PSObject.Properties | ForEach-Object { if ($_.Value.PSObject.Properties['facts']) { $_.Value.facts } })
-    $unknown = @($keys | Select-Object -Unique | Where-Object { if ($_ -cmatch '^[0-9a-f]{32}$') { $null -ne $catalog -and -not $catalog.Contains("`t$_`t") } else { -not $ids.Contains('CavalierBlueprintId("' + $_ + '"') } })
+    $unknown = @($keys | Select-Object -Unique | Where-Object { if ($_ -cmatch '^[0-9a-f]{32}$') { $null -ne $catalog -and $own -cnotcontains $_ -and -not $catalog.Contains("`t$_`t") } else { -not $ids.Contains('CavalierBlueprintId("' + $_ + '"') } })
     Check ($unknown.Count -eq 0) ("$($row.name): every blueprint is a KMC identity or a native GUID of 2.1.7b" + $(if ($null -eq $catalog) { ' (native catalog not present: KMC identities only)' }))
     $request = [pscustomobject]@{ runId = $run; scenario = 'cavalier-plan'; cavalierPlan = (ConvertFrom-Json -InputObject (ConvertTo-Json $selection)) }
     Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $request }) -and (Get-KmcCavalierPlannedScenario $run) -ceq 'cavalier-plan') "$($row.name): its request is admitted and its run is planned"
@@ -89,9 +94,10 @@ foreach ($row in $manifest.plans) {
         'lion-liege' { '01','02','03','04' }
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }
+        { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
-        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','turnwalk-horse' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|dwarf|left|turnwalk)-|^(saddle-legs|small-saddles|medium-legs|world-use)$' } { '01','02','03','04' }
+        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held' } { @(); break }   # only with the machine's own mods (cav07)
+        { $_ -cmatch '^(bearboar|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs|world-use)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -107,6 +113,9 @@ foreach ($row in $manifest.plans) {
         Check ($null -ne (Reason { Assert-KmcCavalierPlanRequest $bad })) "$($row.name): a request with an altered $field is refused"
     }
 }
+# With Call of the Wild the lasting upgrade leaves the Dog and the Monitor Lizard Medium (read from its code; the Dog seen in run 52041817370): no plan that seats
+# a rider by it may claim the machine's own mods. What stays judges the live sizes alone, or seats Small riders on the animal as it is.
+Check ((@($manifest.runs.Keys | Where-Object { $_ -cmatch '^cav07-plan-(bearboar-(dog|monitorlizard).*)-0\d$' } | ForEach-Object { $_ -creplace '^cav07-plan-|-0\d$', '' } | Sort-Object -Unique) -join ',') -ceq 'bearboar-dog-sizes,bearboar-monitorlizard-rigs,bearboar-monitorlizard-sizes') 'only the plans that hold with Call of the Wild''s sizes claim it for the Dog and the Monitor Lizard'
 # The launcher and the product bind every declared run to the same one foundation.
 $protocol = $kmc.GetType('KingmakerMountedCombat.Diagnostics.RuntimeRequest', $true); $picks = $protocol.GetMethod('Foundation', [Reflection.BindingFlags]'Static,NonPublic'); $apart = @(); $minimal = 0
 foreach ($id in @($manifest.runs.Keys)) {
@@ -122,11 +131,13 @@ foreach ($id in @($manifest.runs.Keys)) {
 Check ($apart.Count -eq 0 -and $minimal -gt 136) ("the launcher and the product bind each of the $($manifest.runs.Count) declared runs to the same foundation, $minimal of them to the minimal one" + $(if ($apart.Count) { ': not ' + (@($apart | Select-Object -Unique -First 4) -join ', ') }))
 Check ($null -ne (Reason { Get-KmcCavalierPlanSelection 'cav04-plan-unlisted-l1-01' }) -and (Get-KmcCavalierPlannedScenario 'cav04-plan-unlisted-l1-01') -ceq '') 'an unlisted run has no plan and no scenario'
 
+# In its own process: beside the product loaded here, it cannot compile the one file it tests.
+Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-PlanStepUnits.ps1'); if ($LASTEXITCODE -ne 0) { throw 'failed' } })) 'every step of every plan says whom it is about, a seat''s picture label included'
 # The engine and this validator share one vocabulary.
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 24 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 26 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 15 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
@@ -153,6 +164,24 @@ foreach ($case in @('charge-tb','charge-low','a mounted charge that says nothing
     $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$($case[0]).json"))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[1] })[0]
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) "$($case[0]) is accepted as written"; $null = & $case[3] $step; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
     Check ($why -clike "*step $($case[1]) (charge) *mount*") "refused: $($case[2]) ($why)"
+}
+# An enemy's attack that throws the ridden animal down ends the pair; it must be aimed at a ridden animal, by nobody of the party.
+foreach ($case in @(@('the rider himself as its target',{ param($s) $s.target = 'rider' }), @('the animal''s own rider as its attacker',{ param($s) $s.actor = 'rider' }))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-bear-prone.json'))); $step = @($plan.steps | Where-Object { $_.id -ceq 'trip' })[0]
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-bear-prone is accepted as written'; $null = & $case[1] $step
+    Check ($null -ne (Reason { Assert-KmcCavalierPlanDocument $plan })) "refused: a fall with $($case[0])"
+}
+foreach ($case in @('an empty name',''), @('a name with a blank at its end','Rex '), @('a name longer than the game''s field',('x' * 25))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-dog-savenamed.json'))); $step = @($plan.steps | Where-Object { $_.do -ceq 'rename' })[0]
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-dog-savenamed is accepted as written'; $step.name = $case[1]
+    Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*gives no plain name*') "refused: $($case[0])"
+}
+# Whose animal it is may be asked of an animal on foot alone, and only among units the plan has.
+foreach ($case in @(@('an owner the plan does not have',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'strange' })[0].owners = @('second') }), @('a hostile whose owner withdraws its word',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'strange' })[0].owners = @('nobody') }),
+    @('an animal that owns itself',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'own' })[0].owners = @('riderMount') }), @('the owner of a ridden animal',{ param($p) $own = @($p.steps | Where-Object { $_.id -ceq 'own' })[0]; $p.steps = @($p.steps | Where-Object { $_.id -cne 'own' } | ForEach-Object { $_; if ($_.id -ceq 'mount') { $own } }) }))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-smilodon-owner.json')))
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-smilodon-owner is accepted as written'; $null = & $case[1] $plan
+    Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*names no owners of an animal on foot*') "refused: $($case[0])"
 }
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'
@@ -353,6 +382,26 @@ Defect 'gendarme-l20' 'follow-other' 'The mount''s part of charge-spearhit ended
 Refuse $mighty 'did not strike beside the rider in charge-trip' 'a joint strike that began before the rider''s' { param($p) $r = (Row $p 'charge-trip').result
     $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -in $r.order, $r.alsoOrder }); $n = $e[0].command; $e[0].command = $e[1].command; $e[1].command = $n; $u = $e[0].unit; $e[0].unit = $e[1].unit; $e[1].unit = $u }
 Refuse $mighty 'began before the charge of charge-trip had ended' 'a joint strike the product does not call one' { param($p) (Row $p 'charge-trip').result.follow.together = $false }
+# One single paid attack of the mount, and a whole standard action for the charge itself.
+function MountAct($Plan) { $o = (Row $Plan 'charge-trip').result.alsoOrder; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
+function MountBlow($Plan) { return @($Plan.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq 'charge-trip' -and $_.by -ceq 'riderMount' })[0] }
+function ShellAct($Plan) { $o = (Row $Plan 'charge-trip').result.command; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
+Refuse $mighty 'not one single attack' 'a mount that opens a full attack in the charge' { param($p) (MountBlow $p).full = $true }
+Refuse $mighty 'not one single attack' 'a mount whose strike is one of three' { param($p) (MountBlow $p).count = 3 }
+Refuse $mighty 'was free of charge' 'a free strike of the mount' { param($p) (MountAct $p).free = $true }
+Refuse $mighty 'that debt is not its own' 'a debt the mount had before its strike' { param($p) (MountAct $p).paid[0] = 2.0 }
+Refuse $mighty 'not a whole standard action' 'a charge ability that cost nothing' { param($p) (ShellAct $p).paid[0] = 0.0 }
+Refuse $mighty 'not a whole standard action' 'a free charge ability' { param($p) (ShellAct $p).free = $true }
+function RiderAct($Plan) { $o = (Row $Plan 'charge-trip').result.order; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0] }
+Refuse $mighty 'charged rider a second time' 'a rider''s strike that is charged as well' { param($p) (RiderAct $p).free = $false }
+Refuse $mighty 'charged rider a second time' 'a rider who waits as long after his strike as after a new action' { param($p) (RiderAct $p).paid[0] = 6.0; (ShellAct $p).paid[0] = 5.6 }
+# What each command left to wait tells as well when a recording does not say which of them was free.
+Refuse $mighty 'charged rider a second time' 'a second charge in a recording that never says what was free' { param($p) (RiderAct $p).paid[0] = 6.0; (ShellAct $p).paid[0] = 5.6
+    foreach ($e in @((RiderAct $p), (ShellAct $p))) { $e.PSObject.Properties.Remove('free') } }
+Refuse $mighty 'charged rider a second time' 'a rider''s strike that alone does not say whether it was free' { param($p) Put (ShellAct $p) 'free' $false; (RiderAct $p).PSObject.Properties.Remove('free') }
+Refuse $mighty 'in different modes of combat' 'a mount''s strike that begins in one mode of combat and lands in the other' { param($p) $act = MountAct $p; Put $act 'attackAge' 0.5
+    if ($null -ne $act.PSObject.Properties['turn'] -and $null -ne $act.turn) { $act.PSObject.Properties.Remove('turn') } else { Put $act 'turn' @(1, 'rider', 0) } }
+Refuse $mighty 'who has no Pounce' 'a charging rider with a full attack and no Pounce' { param($p) (At $p 'charge-trip' 'attack').count = 2 }
 Accept (New-KmcPlanSample $kmc 'cav04-plan-gendarme-l20-01' 'spear-far') 'gendarme-l20 with the longspear''s charges ending out of the mount''s reach'
 Defect 'mighty-l11' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'
 Defect 'mighty-l11' 'extra-delivery' 'holds 2 deliveries of its attack' 'the strike deals damage twice'
@@ -736,6 +785,50 @@ foreach ($case in @(@('a mount that paid before its own attack', 5.5, 7, 5.5, $f
     @('a payment that runs off in turn-based combat', 5.4, 3, 6, $true, $null), @('an attack that cost nothing', 0, 3, 0, $false, $null), @('no order of the mount', 0, 7, 5.5, $false, { param($r) $r.steps[0].result.alsoOrder = $null }),
     @('an act of somebody else', 5.4, 3, 5.5, $false, { param($r) $r.events[0].unit = 'other' }), @('two acts', 5.4, 3, 5.5, $false, { param($r) $r.events += $r.events[0] }))) {
     Check ($null -ne (Test-MountPaid $case[1] $case[2] $case[3] $case[4] $case[5])) "the payment at the rider's swing refuses $($case[0])"
+}
+
+# A named companion after a reload: the same name on the same unit in every record, and nothing asked of a save that never recorded one.
+function Test-ReloadedNames([scriptblock]$Edit) {
+    $unit = { param($Name, $Custom) [pscustomobject]@{ name = $Name; customName = $Custom } }; $state = { [pscustomobject]@{ rider = & $unit 'Valeria' $null; mount = & $unit 'Biscuit' 'Biscuit' } }
+    $at = & $state; $cold = [pscustomobject]@{ first = [pscustomobject]@{ state = & $state }; later = [pscustomobject]@{ state = & $state }; final = [pscustomobject]@{ state = & $state } }
+    if ($Edit) { $null = & $Edit $at $cold }; return Reason { Assert-KmcBearBoarNames $at $cold }
+}
+Check ($null -eq (Test-ReloadedNames $null)) 'a companion that kept its name through the reload is accepted'
+Check ($null -eq (Test-ReloadedNames { param($at, $cold) $at.mount = [pscustomobject]@{ id = 'x' } })) 'a save of before the names were recorded is accepted'
+foreach ($case in @(@('a name lost by the load', { param($at, $cold) $cold.first.state.mount.name = 'Dog'; $cold.first.state.mount.customName = $null }), @('a name lost by the area change', { param($at, $cold) $cold.later.state.mount.customName = $null }),
+    @('a name gone at the end', { param($at, $cold) $cold.final.state.mount.name = 'Dog' }), @('a name that passed to the rider', { param($at, $cold) $cold.first.state.rider.customName = 'Biscuit' }), @('a cold record without names', { param($at, $cold) $cold.first.state.mount = [pscustomobject]@{ id = 'x' } }))) {
+    Check ((Test-ReloadedNames $case[1]) -clike 'In the * record the * has the *') "a reload is refused for $($case[0])"
+}
+# The same name judged at the save, by the reader itself and under the real nesting of Case and Step, which have a parameter $Name of their own.
+function Test-SavedName([string]$Verdict, [string]$After) {
+    $said = New-Object System.Collections.ArrayList
+    function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body } catch { [void]$said.Add("${Name}: $($_.Exception.Message)") } }
+    function Case([string]$Name, [scriptblock]$Body) { if ($Name -clike 'the companion has the name*') { Step ('case ' + $Name) $Body } }
+    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'name'; result = [pscustomobject]@{ injected = $true; before = 'Dog'; verdict = $Verdict; refusal = $null; writes = 1; after = $After; customName = $After } },
+        [pscustomobject]@{ id = 'save'; result = [pscustomobject]@{ atSave = [pscustomobject]@{ rider = [pscustomobject]@{ name = 'Valeria' }; mount = [pscustomobject]@{ name = $After; customName = $After } } } }) }
+    . (Join-Path $PSScriptRoot 'runtime/Assert-BarebackSave.ps1') $run 'Dog' 'x' 'medium-humanoid-dog-v1' 'Biscuit'; return $said -join '; '
+}
+$why = Test-SavedName 'Accepted' 'Biscuit'; Check (!$why) "the save's name case accepts the name the player gave$(if ($why) { ' -- ' + $why })"
+Check ((Test-SavedName 'Accepted' 'Dog') -clike "*The companion was called*") 'the save''s name case refuses a companion that kept its old name'
+Check ((Test-SavedName 'Refused' 'Biscuit') -clike "*(Refused*") 'the save''s name case refuses a rename the product did not accept'
+Check ($steps -cmatch 'PlanRename\(UnitEntityData unit[^}]*result\["injected"\] = true') 'the engine marks a rename as the plan''s own doing'
+# Which sizes must be larger than the first: all of them, but not the Monitor Lizard's lasting upgrade where Call of the Wild gives it.
+$grown = & { function Case { }; . (Join-Path $PSScriptRoot 'runtime/Assert-BarebackSizes.ps1') ([pscustomobject]@{ id = 'x' }) 'Dog' 'x' 'medium-humanoid-dog-v1'
+    foreach ($q in @(@('cav08-plan-x-01','Monitor Lizard'), @('cav07-plan-x-04','Monitor Lizard'), @('cav07-plan-x-04','Dog'))) { (Get-BarebackGrown $q[0] $q[1] 'upgraded' @('both','growth')) -join ',' }; '[' + ((Get-BarebackGrown 'cav07-plan-x-04' 'Monitor Lizard' 'small-upgraded' @()) -join ',') + ']' }
+Check (($grown -join '|') -ceq 'upgraded,both,growth|both,growth|upgraded,both,growth|[]') "the sizes that must have grown: $($grown -join '|')"
+# The orders counted at the end of a plan with one mount order that outlived the animal's size: the mod is bound to it only once it acts.
+function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected) {
+    $counted = [pscustomobject]@{ shells = $Shells; bindings = $Bindings; requests = 1; accepted = 0; rejected = $Rejected }
+    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'late'; result = [pscustomobject]@{ orderActed = $Acted; counted = $counted } }); finish = [pscustomobject]@{ controls = $counted } }
+    $game = [pscustomobject]@{ cavalierIsolatedCold = [pscustomobject]@{ combatFixture = [pscustomobject]@{ plan = $run } }
+        registeredRelationshipShellCount = $Shells; relationshipProcessBindingCount = $Bindings; nativeCastRequestCount = 1; dispatchAcceptedCount = 0; dispatchRejectedCount = $Rejected }
+    return Reason { Assert-KmcPlanFinalControls $game ([pscustomobject]@{ cavalierPlan = [pscustomobject]@{ text = '{"steps":[{"id":"late","do":"mount","loses":"size"}]}' } }) }
+}
+foreach ($case in @(@('that the game dropped before it began', $false, 0, 0, 0), @('that began and was ended before it acted', $false, 1, 0, 0), @('that acted and was refused', $true, 1, 1, 1))) {
+    $why = Test-LateOrder $case[1] $case[2] $case[3] $case[4]; Check ($null -eq $why) "the final count accepts a late mount order $($case[0])$(if ($why) { ' -- ' + $why })"
+}
+foreach ($case in @(@('bound to the mod without having acted', $false, 1, 1, 0), @('that acted without the mod', $true, 1, 0, 0), @('refused without having acted', $false, 1, 0, 1), @('bound without ever having begun', $true, 0, 1, 0))) {
+    Check ((Test-LateOrder $case[1] $case[2] $case[3] $case[4]) -clike 'The late mount order late was counted as*') "the final count refuses a late mount order $($case[0])"
 }
 
 # ---- 3. the compiled engine

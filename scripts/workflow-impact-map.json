@@ -811,10 +811,22 @@
         "scripts/cavalier/Start-CavalierGate.ps1",
         "scripts/cavalier/New-CavalierPlanSample.ps1",
         "scripts/Test-CavalierPlan.ps1",
-        "scripts/Test-MountedArcheryPlan.ps1"
+        "scripts/Test-MountedArcheryPlan.ps1",
+        "scripts/Test-RoofDismountReader.ps1",
+        "scripts/Test-DwarfHorseReload.ps1",
+        "scripts/Test-CompanionAttackReader.ps1",
+        "scripts/Test-LeftHandSeatReader.ps1",
+        "scripts/Test-PlanStepUnits.ps1",
+        "scripts/Test-GrowingMountReader.ps1"
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
+        "Test-RoofDismountReader.ps1",
+        "Test-DwarfHorseReload.ps1",
+        "Test-CompanionAttackReader.ps1",
+        "Test-LeftHandSeatReader.ps1",
+        "Test-PlanStepUnits.ps1",
+        "Test-GrowingMountReader.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",
@@ -827,7 +839,7 @@
         "Test-CavalierChallengeFixture.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice) and no save"
+        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice); only the 20 plans with a save step write one, each its one declared Manual in its own isolated save root"
       ],
       "neighbors": [
         "the Challenge combat fixture, its admission, the diagnostic target service and the private publication (cavalier-tactician and cavalier-party families)",
@@ -837,7 +849,7 @@
       "safetyChecks": [
         "only a plan listed by name, hash and run in the reviewed manifest is admitted, by the launcher, the request readers and the engine",
         "every injected position, stat, fact, item and die is marked in the record; a native order never is",
-        "no plan but own-save, lion-keep, mark-save and peace-mark writes a save (family cavalier-own); the dice patch, the turn-based preference, the AI flags and the selection return on every path"
+        "no plan without a save step writes a save: own-save, lion-keep, mark-save and peace-mark (family cavalier-own), dwarf-horse-save, and the save plans of the stock companions, bearboar-bear-saveroof among them; the dice patch, the turn-based preference, the AI flags and the selection return on every path"
       ]
     },
     {

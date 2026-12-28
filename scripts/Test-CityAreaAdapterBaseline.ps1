@@ -14,7 +14,7 @@ $compiler='C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuil
 $adapterScript='scripts/chunk7/Test-Chunk7AreaRestorePreflightAdapter.ps1'
 $inputs=@('src/KingmakerMountedCombat/Integration/MountedAreaPersistence.cs','tests/Chunk7Diagnostics/AreaRestorePreflightAdapterTemplate.cs',
     'src/KingmakerMountedCombat/Domain/MountedPairCandidate.cs','src/KingmakerMountedCombat/Domain/MountedRelationshipAdmission.cs',
-    'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs','src/KingmakerMountedCombat/Domain/DeclaredSmallRiderBody.cs',
+    'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs','src/KingmakerMountedCombat/Domain/StockCompanionMounts.cs','src/KingmakerMountedCombat/Domain/DeclaredSmallRiderBody.cs',
     'src/KingmakerMountedCombat/Domain/PoseVector3.cs','src/KingmakerMountedCombat/Domain/MountedRiderPoseProfile.cs')
 function Invoke-RepoGit([string[]]$Arguments){$out=@(& git.exe -C $repo @Arguments 2>&1);if($LASTEXITCODE-ne0){throw ('git '+($Arguments-join' ')+' failed: '+($out-join' '))};,$out}
 $baseFull=(Invoke-RepoGit @('rev-parse',$BaseCommit))[0].Trim();$headFull=(Invoke-RepoGit @('rev-parse','HEAD'))[0].Trim()
@@ -22,13 +22,15 @@ $baseFull=(Invoke-RepoGit @('rev-parse',$BaseCommit))[0].Trim();$headFull=(Invok
 # The adapter script's own compile step must be what this check reproduces: its source list and flags are pinned here.
 $adapterText=[IO.File]::ReadAllText((Join-Path $repo $adapterScript))
 foreach($needle in @("'internal void RestoreAreaPair()'","Replace('__METHOD__', `$method)","/nologo /target:exe /langversion:7.3 '/nowarn:0649,0414'",
-    "'MountedPairCandidate.cs'","'MountedRelationshipAdmission.cs'","'MountedRiderProfileCatalog.cs'","'DeclaredSmallRiderBody.cs'","'PoseVector3.cs'","'MountedRiderPoseProfile.cs'")){
+    "'MountedPairCandidate.cs'","'MountedRelationshipAdmission.cs'","'MountedRiderProfileCatalog.cs'","'StockCompanionMounts.cs'","'DeclaredSmallRiderBody.cs'","'PoseVector3.cs'","'MountedRiderPoseProfile.cs'")){
     if(-not$adapterText.Contains($needle)){throw "The adapter's compile step changed; this comparison no longer matches it: $needle"}
 }
 function Compile([string]$Commit,[string]$Label){
     $root=Join-Path ([IO.Path]::GetTempPath()) ('kmc-area-adapter-'+$Label+'-'+[Guid]::NewGuid().ToString('N'))
     $identities=@()
     foreach($path in $inputs){
+        # The later companions' table came after the base; a commit without it has nothing of it to compile.
+        if($path -clike '*/StockCompanionMounts.cs' -and -not(Invoke-RepoGit @('ls-tree','--name-only',$Commit,'--',$path))){continue}
         $blob=(Invoke-RepoGit @('rev-parse',($Commit+':'+$path)))[0].Trim()
         $text=(Invoke-RepoGit @('show',($Commit+':'+$path)))-join"`n"
         $target=Join-Path $root $path;[void][IO.Directory]::CreateDirectory((Split-Path $target -Parent))
@@ -41,7 +43,7 @@ function Compile([string]$Commit,[string]$Label){
     while($depth-gt0-and$end-lt$body.Length){if($body[$end]-ceq'{'){$depth++}elseif($body[$end]-ceq'}'){$depth--};$end++}
     $actual=Join-Path $root 'ActualAreaRestorePreflight.cs'
     [IO.File]::WriteAllText($actual,[IO.File]::ReadAllText((Join-Path $root $inputs[1])).Replace('__METHOD__',$body.Substring($start,$end-$start)),[Text.UTF8Encoding]::new($false))
-    $sources=@($actual)+@($inputs|Select-Object -Skip 2|ForEach-Object{Join-Path $root $_})
+    $sources=@($actual)+@($inputs|Select-Object -Skip 2|ForEach-Object{Join-Path $root $_}|Where-Object{Test-Path -LiteralPath $_})
     $output=@(& $compiler /nologo /target:exe /langversion:7.3 '/nowarn:0649,0414' ('/out:'+(Join-Path $root 'adapter.exe')) $sources 2>&1);$exit=$LASTEXITCODE
     $escaped=[regex]::Escape($root)
     $diagnostics=@($output|ForEach-Object{[string]$_}|Where-Object{$_-match'error CS\d+'}|ForEach-Object{($_-replace$escaped,'<tree>')-replace'\(\d+,\d+\)',''}|Sort-Object)

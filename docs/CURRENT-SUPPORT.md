@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.3.3](RELEASE-NOTES-0.3.3.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.3 has assembly version 0.1.0.0, and a
+For [0.3.4](RELEASE-NOTES-0.3.4.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.4 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -61,9 +61,11 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
 
 - **Mounts:** the rider's own animal companion: the KMC Horse or Riding Dog (from a Ranger's companion choice or a
   Paladin's Divine Bond), a supported stock Mammoth and, **since [0.2.30](RELEASE-NOTES-0.2.30.md)**, the stock Bear and Boar
-  ([details](BEAR-BOAR-MOUNTS.md)).
+  ([details](BEAR-BOAR-MOUNTS.md)); **since [0.3.4](RELEASE-NOTES-0.3.4.md)** also the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard and Ekundayo's own wolf
+  ([state of each animal, sizes and open points](COMPANION-MOUNTS.md)). The Giant Centipede is no mount.
 - **Riders:** Medium riders on the Horse or Mammoth; Halfling and Gnome riders on the Horse or Riding Dog
-  ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)); Medium, Halfling and Gnome riders on the Bear or Boar.
+  ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)); Medium, Halfling and Gnome riders on the Bear, the Boar
+  and the six animals of 0.3.4.
 - **Size:** the rider must be at least one size category smaller than the companion, by the sizes both have at that moment. A Medium dwarf cannot
   mount a Medium Boar and can mount a Large one. Which other mods are installed makes no difference to the rule, only to the sizes. Ownership, supported
   bodies and "neither in another form" apply as well. A pair that stops fitting while riding is dismounted without harm or cost.
@@ -131,6 +133,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
 - **Mounted Charge, mount's attack:** since [0.3.3](RELEASE-NOTES-0.3.3.md) the mount's one attack in a charge has the same 5 cm beyond its reach as the rider's. Seen in the game on the Bear in real time;
   not with a Boar, and not in turns. Its other attacks keep the game's own reach.
+- **Set down under a roof:** since [0.3.4](RELEASE-NOTES-0.3.4.md) a rider comes down on the ground beside the mount and not on the roof, where two checks agree on that ground; otherwise the game's own place stands ([rule and limits](ROOF-DISMOUNT.md)).
+- **The rider's place for the rules on the Horse and the Riding Dog** is one declared place since [0.3.4](RELEASE-NOTES-0.3.4.md), after every mounting ([cause and checks](HORSE-RULES-POINT.md)). On a Horse or Mammoth that grows, riders keep
+  their own size, seat and distance from the animal's point ([growing mounts](GROWING-MOUNTS.md)).
 - **Medium riders on the Mammoth** sit at one declared place since [0.3.3](RELEASE-NOTES-0.3.3.md), whatever the animal's back does while they mount. The game measures their line of sight, and which enemies they threaten, from there; an ordered melee attack is measured from the mount.
 - **Companions that other mods add to the Ranger's list are kept since [0.3.2](RELEASE-NOTES-0.3.2.md).** Before, one such addition (Sir Maximus of Evocation Plus) removed the Horse, the Riding Dog
   and the Cavalier. The added companion is not a mount. Checked offline, not in the game with Evocation Plus ([rule and limits](RANGER-LIST-OTHER-MODS.md)).
@@ -329,7 +334,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.3 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.4 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |

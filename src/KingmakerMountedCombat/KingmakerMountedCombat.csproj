@@ -2,6 +2,7 @@
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Compile Include="Diagnostics\Chunk7SmallFixtureSelection.cs" />
+    <Compile Include="Diagnostics\BearBoarColdCustody.cs" />
     <Compile Include="Diagnostics\NativeEngineLogTail.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.ThirdHorse.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.SixPair.cs" />
@@ -323,6 +324,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierParty.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianCombat.cs" />
     <Compile Include="Diagnostics\CavalierPlanTrace.cs" />
+    <Compile Include="Diagnostics\PlanStepUnits.cs" />
     <Compile Include="Diagnostics\CrowdedMoveEnd.cs" />
     <Compile Include="Diagnostics\CrowdedEncounterObserver.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
@@ -331,6 +333,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanUse.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackHead.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackMesh.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianLife.cs" />
@@ -729,6 +732,10 @@
     <Compile Include="Domain\CompanionNamePolicy.cs" />
     <Compile Include="Domain\RidingDogTackGeometry.cs" />
     <Compile Include="Domain\SaddleFit.cs" />
+    <Compile Include="Domain\StockCompanionMounts.cs" />
+    <Compile Include="Domain\TriangleGap.cs" />
+    <Compile Include="Domain\SetDownHeightPolicy.cs" />
+    <Compile Include="Integration\SetDownPlace.cs" />
     <Compile Include="Domain\RelationshipState.cs" />
     <Compile Include="Domain\ScopedPoseBaselineLease.cs" />
     <Compile Include="Domain\ScopedDiagnosticAiLease.cs" />

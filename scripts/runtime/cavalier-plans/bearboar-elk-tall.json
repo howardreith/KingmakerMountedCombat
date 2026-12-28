@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "name": "bearboar-elk-tall",
+  "purpose": "Tall riders on the grown stock Elk: a male Elf at rest, running, turning and through ninety seconds of its chance idles, then the same Elf in plate through an ordinary mounted attack that is kept while the Elk strikes with its own weapons, measured against the live coat and rendered.",
+  "cases": [
+    "a tall Elf rides and turns on the Elk",
+    "and sits a minute and a half on the standing Elk",
+    "an armoured Elf fights from the Elk while it strikes itself"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "elf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "aa92fea676be33d4dafd176d699d7996"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "70206f918cecc9440925dad944760928"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "plate", "do": "equip", "actor": "rider", "item": "559b0b6f194656c428c403a000ceee78"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "elk-tall-rest"},
+    {"id": "run", "do": "move", "actor": "rider", "lane": 11},
+    {"id": "ran", "do": "observe", "units": ["rider"], "seat": "elk-tall-ran"},
+    {"id": "turn", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "turned", "do": "observe", "units": ["rider"], "seat": "elk-tall-turned"},
+    {"id": "stand", "do": "wait", "for": "seconds", "count": 90, "within": 150},
+    {"id": "stood", "do": "observe", "units": ["rider"], "seat": "elk-tall-stood"},
+    {"id": "spawn-pair", "do": "spawn", "target": "foe", "as": "t-pair", "actor": "rider", "lane": 7},
+    {"id": "hit-pair", "do": "attack", "actor": "rider", "target": "t-pair", "hold": true},
+    {"id": "own-pair", "do": "wait", "for": "event", "event": "attack", "unit": "riderMount", "since": "hit-pair", "within": 25},
+    {"id": "on-pair", "do": "wait", "for": "seconds", "count": 9, "within": 60},
+    {"id": "stop-pair", "do": "stop", "actor": "rider"},
+    {"id": "fought", "do": "observe", "units": ["rider"], "seat": "elk-tall-fought"},
+    {"id": "clear-pair", "do": "remove", "unit": "t-pair"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "aa92fea676be33d4dafd176d699d7996"}
+  ]
+}

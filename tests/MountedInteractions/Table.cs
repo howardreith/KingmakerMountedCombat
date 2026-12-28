@@ -94,6 +94,10 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     {
         { "Mammoth", new[] { Mammoth, "Spine" } }, { "Horse", new[] { "4016c7db400ab721ff125aef9e65e202", "Chest", "UpperTorso" } },
         { "Bear", new[] { "a207eff7953731b44acf1a3fa4354c2d", "Spine1_M" } }, { "Boar", new[] { "3eb6ad60c8b9fe34fafa32e1f429ff5b", "MiddleTorso" } },
+        { "Dog", new[] { "918939943bf32ba4a95470ea696c2ba5", "LowerTorso" } }, { "Wolf", new[] { "eab864d9ca3415644a792792fd81bf87", "spine_0" } },
+        { "Ekundayo's Wolf", new[] { "ef4e6551044872b4cb99dff10f707971", "spine_0" } }, { "Elk", new[] { "8e43d402ca1a2ad44ac9d2c9fe99f32c", "cent_back1_jnt" } },
+        { "Smilodon", new[] { "8a6986e17799d7d4b90f0c158b31c5b9", "LowerTorso" } }, { "Leopard", new[] { "54cf380dee486ff42b803174d1b9da1b", "UpperTorso" } },
+        { "Monitor Lizard", new[] { "57381165c3f4b4740a872e54f62c3a14", "cent_spine1_jnt" } }
     };
 
     private readonly string animal;

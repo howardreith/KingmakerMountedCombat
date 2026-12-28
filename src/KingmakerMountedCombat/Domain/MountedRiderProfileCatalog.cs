@@ -38,7 +38,7 @@ namespace KingmakerMountedCombat.Domain
     {
         public const string MediumMammothId = "medium-humanoid-mammoth-v1";
         public const string MediumHorseId = "medium-humanoid-horse-v1";
-        // The stock Bear and Boar companions. One identity per species for every legal mount size: the fit is solved
+        // The stock companions. One identity per species for every legal mount size: the fit is solved
         // live from the mount's current scale, so growth never changes the saved profile.
         public const string MediumBearId = "medium-humanoid-bear-v1";
         public const string MediumBoarId = "medium-humanoid-boar-v1";
@@ -105,12 +105,22 @@ namespace KingmakerMountedCombat.Domain
             Bareback("small-gnome-male-thin-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Male", "MaleGnome_thin"),
             Bareback("small-gnome-female-fat-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Female", "FemaleGnome_fat"),
             Bareback("small-gnome-female-thin-boar-v1", BoarBlueprintGuid, "Boar", GnomeRaceGuid, "Female", "FemaleGnome_thin")
-        });
+        }.Concat(StockCompanionMounts.All.Where(mount => mount.CarriesSmallRiders).SelectMany(CompanionRigs)).ToArray());
+        // The same twelve rigs on each later companion, after the forty-eight above, whose order and IDs stay.
+        private static IEnumerable<DeclaredSmallMountedProfile> CompanionRigs(StockCompanionMount mount) =>
+            from build in new[] { "", "_fat", "_thin" }
+            from race in new[] { "Halfling", "Gnome" }
+            from sex in new[] { "Male", "Female" }
+            select new DeclaredSmallMountedProfile(new DeclaredSmallRiderBody(
+                    ("small-" + race + "-" + sex + build.Replace('_', '-') + "-" + mount.Slug + "-v1").ToLowerInvariant(), mount.UnitBlueprintGuid,
+                    race == "Halfling" ? HalflingRaceGuid : GnomeRaceGuid, sex, sex + race + build),
+                MountedRiderPoseProfiles.BarebackPose(("small-" + race + "-" + sex + build.Replace('_', '-') + "-" + mount.Slug + "-v1").ToLowerInvariant()),
+                CompanionSeatRecordSha256, new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f), mount.DisplayName, mount.Back.AnchorBoneName);
         public static IReadOnlyList<DeclaredSmallMountedProfile> Small => small;
         // Names the exact body so an unsupported form is never described by a claim that would cover it.
         public static string NoMeasuredSeatRefusal(string mountDisplayName, string skeletonName) =>
             "This Small body" + (string.IsNullOrEmpty(skeletonName) ? "" : " (" + skeletonName + ")") + " has no measured seat on a " + mountDisplayName +
-            ". Supported: Halfling and Gnome riders of either sex, in the default, fat or thin build, on a Horse, Riding Dog, Bear or Boar.";
+            ". Supported: Halfling and Gnome riders of either sex, in the default, fat or thin build, on a Horse, Riding Dog, Bear, Boar, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard.";
         // Retain the exact F09 calibration lease for reproducible diagnostics;
         // it names the same declaration as ordinary admission.
         private static readonly ReadOnlyCollection<DeclaredSmallMountedProfile> privateCalibrationSmall =
@@ -144,7 +154,7 @@ namespace KingmakerMountedCombat.Domain
         // A Small seat is a fixed offset from the mount's anchor bone, so it cannot depend on
         // the animation pose playing at the moment of mounting.
         private const string SeatRecordSha256 = "88f615962dc513334dd47cf6c3df3fee531d9ce14739181c0d7564289a22d269";
-        private const float HorseChestHeight = 1.505f, HorseChestForward = 0.468f, HorseSaddleForward = 0.22f;
+        private const float HorseChestHeight = MountedRiderPoseProfiles.HorseChestHeight, HorseChestForward = MountedRiderPoseProfiles.HorseChestForward, HorseSaddleForward = 0.22f;
         private const float HalflingSaddleHeight = 1.95f, GnomeSaddleHeight = 1.98f;
         // Explicit zero: the accepted Horse seat always ran with none, because the -0.16 once written here initialized after the profiles that read it.
         private static readonly PoseVector3 SmallHorseRootOffset = new PoseVector3(0f, 0f, 0f);
@@ -160,7 +170,7 @@ namespace KingmakerMountedCombat.Domain
         // 0.22 wide to each side, measured on the Medium dog. The seat is mount-local, so it follows native growth.
         public const string RidingDogBlueprintGuid = "b7a14f25d3c94e0d8e6f1a2c5d90e431";
         private const string RidingDogAnchor = "UpperTorso";
-        private const float DogTorsoHeight = 0.77f, DogTorsoForward = 0.08f, DogSeatForward = 0.12f;
+        private const float DogTorsoHeight = MountedRiderPoseProfiles.RidingDogTorsoHeight, DogTorsoForward = MountedRiderPoseProfiles.RidingDogTorsoForward, DogSeatForward = 0.12f;
         private const float HalflingDogBackHeight = 1.05f, GnomeDogBackHeight = 1.07f;
         // The saddle skirt is about 0.32 to each side at seat height; 0.72 clears it, and the smaller drop leaves the knee a visible bend.
         // The Dog's 0.80 and 0.52 were a mistaken answer to a boot that never followed its bones at all; see SmallRiderRigCompletion.
@@ -175,9 +185,10 @@ namespace KingmakerMountedCombat.Domain
         // A bareback rig declaration carries no numbers of its own: the seat comes from the mount's measured back
         // (MountedRiderPoseProfiles.BearBack, BoarBack) and this rig's own live legs.
         private const string BarebackSeatRecordSha256 = "4b031e67abf64e0817e3a5edda2cc18445abfd88c4ed7ba36aff28987170f2ba";
+        private const string CompanionSeatRecordSha256 = "38fc6a5ec3d9d3e7cdb5582265b8f6af23f24abbfd1dad3f0c6ce6ab0a0613a2";
         public static BarebackSeatProfile BarebackSeat(string mountBlueprintGuid) =>
             mountBlueprintGuid == BearBlueprintGuid ? MountedRiderPoseProfiles.BearBack :
-            mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : null;
+            mountBlueprintGuid == BoarBlueprintGuid ? MountedRiderPoseProfiles.BoarBack : StockCompanionMounts.ByUnit(mountBlueprintGuid)?.Back;
         private static DeclaredSmallMountedProfile Bareback(string id, string mountGuid, string mountName, string raceGuid, string gender, string skeleton) =>
             new DeclaredSmallMountedProfile(new DeclaredSmallRiderBody(id, mountGuid, raceGuid, gender, skeleton),
                 MountedRiderPoseProfiles.BarebackPose(id), BarebackSeatRecordSha256, new PoseVector3(0f, 0f, 0f), new PoseVector3(0f, 0f, 0f),
@@ -185,11 +196,18 @@ namespace KingmakerMountedCombat.Domain
         internal static bool IsDeclaredSmallProfile(string profileId) =>
             small.Any(profile => string.Equals(profile.Body.ProfileId, profileId, StringComparison.Ordinal));
 
-        // Schema 3 policy only. Historical schema 1/2 validation must keep its
+        // What an archive of schema 3 may name: the profiles that existed while it was written. The later companions were never saved in it, so one
+        // that names them is no such archive (docs/COMPANION-MOUNTS.md).
+        public static bool IsSchema3ArchiveProfile(string profileId) =>
+            IsSupportedArchiveProfile(profileId) && StockCompanionMounts.ByMediumProfile(profileId) == null &&
+            !small.Any(profile => string.Equals(profile.Body.ProfileId, profileId, StringComparison.Ordinal) && StockCompanionMounts.ByUnit(profile.Body.MountBlueprintGuid) != null);
+
+        // The current archive's policy. Historical schema 1/2 validation must keep its
         // existing independent Medium whitelist in MountedSaveData unchanged.
         // A recognized ID is data eligibility, not native restore authority.
         public static bool IsSupportedArchiveProfile(string profileId) =>
             profileId == MediumMammothId || profileId == MediumHorseId || profileId == MediumBearId || profileId == MediumBoarId ||
+            StockCompanionMounts.ByMediumProfile(profileId) != null ||
             IsDeclaredSmallProfile(profileId);
     }
 

@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "bearboar-dog-badfall",
+  "purpose": "The ridden stock Dog collapses and its dwarf fails the landing: one Mobility check with a declared 1, one fall of 1d6, on the ground and up again, and both ride on in the same seat.",
+  "cases": [
+    "the collapse of the ridden companion throws the rider, who lands badly",
+    "both recover and ride again in the same seat"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f894e003d31461f48a02f5caec4e3359"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 40},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "seated", "do": "observe", "units": ["rider"], "seat": "dog-badfall-seated-quick"},
+    {"id": "collapse", "do": "inject", "unit": "riderMount", "damage": 43, "unseats": true, "dice": [{"unit": "rider", "roll": "skill", "die": "1d20", "values": [1]}]},
+    {"id": "collapsed", "do": "observe", "units": ["rider"], "seat": "dog-badfall-down-quick"},
+    {"id": "healed", "do": "inject", "unit": "riderMount", "damage": 0},
+    {"id": "recovered", "do": "wait", "for": "seconds", "count": 12},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "dog-badfall-again-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "f894e003d31461f48a02f5caec4e3359"}
+  ]
+}

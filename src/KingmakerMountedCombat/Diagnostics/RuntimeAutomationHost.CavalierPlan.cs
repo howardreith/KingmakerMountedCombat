@@ -194,7 +194,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     rows.Add(row);
                     var result = new JObject();
                     planTrace.BeginStep(step, result);
-                    var observed = new[] { "actor", "target", "unit", "taker" }.Select(key => step[key]).Where(name => name != null && planUnits.ContainsKey((string)name)).Select(PlanUnit)
+                    var observed = PlanStepUnits.Named(step).Where(name => planUnits.ContainsKey((string)name)).Select(PlanUnit)
                         .SelectMany(unit => new[] { unit, PlanMountOf(unit) }).Where(unit => unit != null).Distinct().ToArray();
                     row["before"] = PlanStates(observed);
                     row["result"] = result;
@@ -450,6 +450,23 @@ namespace KingmakerMountedCombat.Diagnostics
             return manager.SelectedUnits.SequenceEqual(planSelection);
         }
 
+        // The game's texture quality is one engine value: High 0, Medium 1, Low 2 (its own graphics settings set the same). It is never written
+        // to the player's settings, and every path out of the plan returns it (PlanRelease).
+        private int? planTextures;
+
+        private IEnumerator PlanTextures(int limit, JObject result)
+        {
+            if (limit < 0 || limit > 2) throw new InvalidOperationException("Texture quality");
+            if (planTextures == null) planTextures = QualitySettings.masterTextureLimit;
+            result["injected"] = true;
+            result["before"] = QualitySettings.masterTextureLimit;
+            // Whether any saddle was made yet: its copy of the tack's texture is drawn once, at the quality of that moment.
+            result["saddleMade"] = (MountSaddleService.Current?.Brightness ?? 0f) > 0f;
+            QualitySettings.masterTextureLimit = limit;
+            result["limit"] = QualitySettings.masterTextureLimit;
+            return PlanFrames(5);
+        }
+
         private JObject PlanEndMode()
         {
             var row = new JObject();
@@ -482,6 +499,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["pair"] = rider == null ? null : relationship.World.ForActor(rider).Combat.LastStockAttackObservation };
         }
 
+        // On its own: only a plan that changed the setting touches the engine's call, which exists in the game alone.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void PlanTexturesBack()
+        {
+            var original = planTextures.Value;
+            planTextures = null;
+            QualitySettings.masterTextureLimit = original;
+            plan["textures"] = new JObject { ["original"] = original, ["restored"] = QualitySettings.masterTextureLimit == original };
+        }
+
         // A fault in one order's row costs that row, never the rest of the record.
         private JObject PlanOpenOrder(UnitEntityData unit, UnitCommand command)
         {
@@ -511,11 +538,16 @@ namespace KingmakerMountedCombat.Diagnostics
             var last = (plan["steps"] as JArray)?.LastOrDefault();
             if (last != null && last["done"] == null || plan["finish"] == null) { try { (last ?? plan)["stopped"] = PlanStopped(); } catch (Exception error) { (last ?? plan)["stopped"] = error.GetType().Name + ": " + error.Message; } }
             // Leaving turn-based combat lets the time run: a stopped run keeps its mode until SettlePlan may return it.
+            // Each of the three is put back whatever became of the ones before it.
             try { if (planMode != null) { if (PlayMayGoOn()) plan["abortedMode"] = PlanEndMode(); else plan["modeHeld"] = true; } }
             finally
             {
-                planTrace.Dispose();
-                plan["diceReleased"] = planTrace.DiceReleased;
+                try { if (planTextures != null) PlanTexturesBack(); }
+                finally
+                {
+                    planTrace.Dispose();
+                    plan["diceReleased"] = planTrace.DiceReleased;
+                }
             }
         }
 
