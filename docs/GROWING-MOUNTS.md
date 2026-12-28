@@ -1,0 +1,41 @@
+# Riders on a Horse or Mammoth that grows, 28 December 2026
+
+**Released in 0.3.4.** The faults are in every release up to 0.3.3.
+
+## What was wrong
+
+A Horse or Mammoth can grow from Large to Huge for a while, by a spell or another mod. The rider does not grow with it. Three things went wrong ([measurements](HORSE-RULES-POINT.md#a-mount-that-grows-under-its-rider)):
+
+- **Grown under the rider:** a Medium rider was drawn 1.5 times too large.
+- **Mounted when already Huge:** the rider kept their own size but sat too low, with a knee in the coat; when the growth ended during that ride they shrank to about two thirds.
+- **Attack to the rear on a Huge Horse:** the rider's place for the rules came forward with the Horse, 0.709 m ahead of its point. An ordered attack is taken up to 5 cm beyond the pair's reach, and the rider may
+  stand at most 75 cm farther from the enemy than that reach (`MountedCombatSpatialPolicy`). Straight behind the Horse, in the last centimetre, both together were more than the 75: the order was refused.
+
+## What changed
+
+- The rider keeps their own size at every size of the mount.
+- The hips stay as far above and behind the back's own point as at the ordinary size, in metres. The legs spread to the measured width of the larger back, without a jump: from none at the ordinary size to all at 1.25 times.
+- The place for the rules stays as many metres from the mount's own point as at the ordinary size: 46.8 cm ahead on the Horse. So the rider threatens equally far at every size, and the 75 cm are kept. **The 75 cm were not raised.**
+- At the ordinary size nothing changes: same seat, same place, same numbers.
+- Riders of the Bear, Boar and the six animals of 0.3.4 always sat on the measured back and are unchanged. Halflings and Gnomes on the Horse keep their drawn seat; only their place for the rules follows the rule above.
+
+Code: `GrownMountSeat` (`Domain/AnimatedSaddlePosition.cs`), `SupportedMountedProfile.GrownBack`, `MountedRiderPoseAdapter.FollowMountSize`.
+
+## Checks
+
+Offline: the admission rule on every side of the mount at up to two size steps, with proof that the old place fails it; and the real mounting code in a stand-in scene, mounted before and after the growth, through two
+cycles, then on foot (`Test-MountedAlpha2SeatAttachment.ps1`). Four faults were planted in copies of the code; the scene refuses each.
+
+In the game, the plans are:
+
+| Plan | What it does |
+|---|---|
+| `horse-grows`, `mammoth-grows` | mounted at the ordinary size, grown and shrunk during the ride; mounted once more while Huge |
+| `horse-held`, `mammoth-held` | mounted while Huge, still mounted as the growth ends, grown and shrunk once more, then on foot |
+| `horse-rear` | an enemy straight behind a Huge Horse, 4.5 cm beyond the reach, attacked in real time and in the rider's turn; and once 10 cm inside it |
+
+RUNS
+
+## Not tried
+
+A Halfling, Gnome or dwarf on a growing Horse, and saving while the mount is Huge.

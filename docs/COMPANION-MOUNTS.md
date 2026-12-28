@@ -1,6 +1,6 @@
 # Riding the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard
 
-**In development, not released.** Branch `codex/mounted-combat-companions`, from the 0.2.30 release (`f84d1442`). Seat numbers and
+**Released in 0.3.4 (#147); accepted by the owner on 28 December 2026.** Seat numbers and
 their sources: [COMPANION-SEATS.json](COMPANION-SEATS.json). The saddle itself: [MOUNT-SADDLES.md](MOUNT-SADDLES.md). The size rule and
 everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS.md](BEAR-BOAR-MOUNTS.md).
 

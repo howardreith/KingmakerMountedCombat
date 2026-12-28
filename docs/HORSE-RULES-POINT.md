@@ -1,6 +1,6 @@
 # The rider's place for the rules on the Horse and the Riding Dog, 28 December 2026
 
-**Repaired on this branch, not released.** The fault is in every release up to 0.3.3.
+**Released in 0.3.4 (#160).** The fault is in every release up to 0.3.3.
 
 ## What was wrong
 
@@ -40,6 +40,8 @@ shifted point stands right after the load.
 - **Not run in the game after the repair:** a rider on the Riding Dog, a Small rider or a dwarf on the Horse, a load while mounted.
 
 ## A mount that grows under its rider
+
+**Repaired since, and released in 0.3.4 too: [GROWING-MOUNTS.md](GROWING-MOUNTS.md).** What follows is the measurement of the old behaviour.
 
 Asked by the review of 27 December, and measured with the plans `horse-grows` and `mammoth-grows` (Large to Huge by a timed growth, and back):
 

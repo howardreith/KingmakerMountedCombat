@@ -1,6 +1,6 @@
 # Set down under a roof
 
-**Draft, not released.** When a ride ended under a roof, the rider could be put on top of it, 17.6 m above the mount in the one case seen.
+**Released in 0.3.4 (#159).** When a ride ended under a roof, the rider could be put on top of it, 17.6 m above the mount in the one case seen.
 
 - **Cause.** The game's helper for a free place (`FreePlaceSelector.GetRelaxedPosition`) finds the place on the walking surface and then looks for its height
   from 5 km above. Under a roof the first thing it meets is the roof. The mod has used that helper since August.

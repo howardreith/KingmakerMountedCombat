@@ -69,6 +69,9 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **[Release 0.3.4](RELEASE-NOTES-0.3.4.md):** six more stock companions can be ridden ([state and open points](COMPANION-MOUNTS.md)). Repaired: a rider set down on top of a roof ([rule and limits](ROOF-DISMOUNT.md)), the
+  shifting place for the rules on the Horse and the Riding Dog named below ([cause and checks](HORSE-RULES-POINT.md)), and riders drawn too large or too low on a Horse or Mammoth that grows, with a refused attack to the rear on a Huge Horse
+  ([growing mounts](GROWING-MOUNTS.md)). Known: a tall rider's mail skirt on the Dog can be brushed by its neck; Ekundayo, Half-Orcs on the six animals, tall riders on Wolf and Leopard and a random encounter on them were not tried in the game.
 - **[Release 0.3.3](RELEASE-NOTES-0.3.3.md):** a mount no longer stands up to 5 cm short of its own attack in a Mounted Charge ([cause and limits](CHARGE-INTERACTIONS-SURPRISE.md)), and a Medium rider's
   seat and place for the rules on the Mammoth no longer depend on the moment of mounting ([cause and checks](MAMMOTH-SEAT-PLACE.md)). Known and not changed: on the Horse and the Riding Dog the
   point used for the rider's line of sight and for the enemies the rider threatens can still be off after mounting (more than 10 cm in 17 of 152 recorded mountings on the Horse, 34 cm at most; the rider is drawn right).
