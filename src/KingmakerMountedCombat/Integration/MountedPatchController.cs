@@ -461,6 +461,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(UnitCombatPrepareController), "Tick", 0x0600936F, Type.EmptyTypes, nameof(PatchMethods.CombatPreparePrefix));
                 PatchExact(typeof(Kingmaker.Controllers.Projectiles.Projectile), "OnHit", 0x06009270,
                     Type.EmptyTypes, null, nameof(PatchMethods.ProjectileHitPostfix));
+                PatchExact(typeof(UnitInteractWithObject), "OnAction", 0x060026DE, Type.EmptyTypes, nameof(PatchMethods.ObjectUsePrefix), nameof(PatchMethods.ObjectUsePostfix));
                 PatchExact(typeof(UnitCommand), "Interrupt", 0x060027AC, new[] { typeof(bool) }, nameof(PatchMethods.CommandInterruptPrefix));
                 PatchExact(typeof(UnitAnimationManager), "Tick", 0x06001605, Type.EmptyTypes, nameof(PatchMethods.AnimationTickPrefix));
                 PatchExact(typeof(AttackHandInfo), "CreateAnimationHandleForAttack", 0x0600265A, new[] { typeof(IEnumerable<AttackHandInfo>) }, null, nameof(PatchMethods.AttackAnimationPostfix));
@@ -1881,13 +1882,13 @@ namespace KingmakerMountedCombat.Integration
                 if (combat == null) return true;
                 // The door, stock-attack and stock-command gates in their existing order. The carried approach is
                 // released only after native Run executed an admitted request, from what Run displaced (postfix).
-                return combat.AdmitPairCommandRun(__instance, ref cmd, out __state);
+                return combat.AdmitPairCommandRun(__instance, cmd, out __state);
             }
 
             internal static void UnitCommandRunPostfix(UnitCommands __instance, UnitCommand cmd, MountedCarriedRequestTicket __state)
             {
                 PatchBridge.CombatFor(__instance)?.ObserveGroundOrderRun(__instance, cmd);
-                if (__state != null) PatchBridge.CombatFor(__instance)?.CompletePairCommandRun(__state, cmd);
+                if (__state != null) PatchBridge.CombatFor(__instance)?.Interactions.Complete(__state, cmd);
                 // Entrance repair: after native Run executed the rider's own UnitAreaTransition (and its own request ticket
                 // settled), its horse, a native member of the same group that selection projected onto the rider,
                 // receives its member command.
@@ -2066,9 +2067,20 @@ namespace KingmakerMountedCombat.Integration
                 // approached by the mount. The driver runs the engine's own OnTickApproaching first and skips only the
                 // native rider approach; in range it returns false and the native code starts the command as usual.
                 var carrier = PatchBridge.CombatFor(__instance?.Executor);
-                if (carrier != null && carrier.TryTickCarriedApproach(__instance, IsRelationshipControlShell(__instance))) return false;
+                if (carrier != null && carrier.Interactions.Tick(__instance, IsRelationshipControlShell(__instance))) return false;
                 return true;
             }
+
+            // The rider uses an object: what a door does to the ground the pair stands on is the pair's to settle.
+            internal static bool ObjectUsePrefix(UnitInteractWithObject __instance, ref UnitCommand.ResultType __result)
+            {
+                if (PatchBridge.CombatFor(__instance.Executor)?.Interactions.BeginUse(__instance) != false) return true;
+                __result = UnitCommand.ResultType.Fail;
+                return false;
+            }
+
+            internal static void ObjectUsePostfix(UnitInteractWithObject __instance, UnitCommand.ResultType __result) =>
+                PatchBridge.CombatFor(__instance.Executor)?.Interactions.EndUse(__instance, __result == UnitCommand.ResultType.Success);
 
             private static bool IsRelationshipControlShell(UnitCommand command)
             {
@@ -2706,24 +2718,24 @@ namespace KingmakerMountedCombat.Integration
             // Native Hold: the Stop/Hold cancellation, then the mount's Hold recorded as the player's when it is selected.
             internal static void HoldPrefix()
             {
-                StopOrHoldPrefix();
+                StopOrHoldPrefix(true);
                 if (PointerController.SimulatingClick) return;
                 if (PatchBridge.World == null) PatchBridge.Combat?.ObserveHoldInput();
                 else PatchBridge.World.Visit(pair => pair.Combat.ObserveHoldInput());
             }
 
-            internal static void StopOrHoldPrefix()
+            private static void StopOrHoldPrefix(bool hold)
             {
                 if (PointerController.SimulatingClick) { return; }
                 if (PatchBridge.World == null)
                 {
                     if (PatchBridge.Combat?.StopLeavesCharge() == true) return;
-                    PatchBridge.Combat?.CancelSelectedInput("stop or hold"); PatchBridge.Service?.ForwardStopOrHold();
+                    PatchBridge.Combat?.StopSelectedInput(hold); PatchBridge.Service?.ForwardStopOrHold();
                 }
                 else PatchBridge.World.Visit(pair =>
                 {
                     if (pair.Combat.StopLeavesCharge()) return;
-                    pair.Combat.CancelSelectedInput("stop or hold"); pair.Relationship.ForwardStopOrHold();
+                    pair.Combat.StopSelectedInput(hold); pair.Relationship.ForwardStopOrHold();
                 });
             }
 
@@ -2748,7 +2760,7 @@ namespace KingmakerMountedCombat.Integration
                     // The unit native selects is not known here; the line is about the click, not its user.
                     foreach (var user in users)
                     {
-                        if (PatchBridge.CombatFor(user)?.ObserveDirectInteraction(user, interaction) == true) break;
+                        if (PatchBridge.CombatFor(user)?.Interactions.Journal.ObserveDirect(user, interaction) == true) break;
                     }
                 }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Direct interaction was not observed", error); }
@@ -2756,7 +2768,7 @@ namespace KingmakerMountedCombat.Integration
 
             // The icon and the gamepad: what they order is the player's, though the game does not mark it.
             internal static IEnumerable<CodeInstruction> PlayerInputTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
-                InteractionOrderOrigin.MarkOrders(instructions, __originalMethod);
+                InteractionOrderOrigin.MarkOrders(instructions, __originalMethod, message => PatchBridge.Logger?.Warning(message));
 
             internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent)
             {
@@ -2805,7 +2817,7 @@ namespace KingmakerMountedCombat.Integration
             // Stop additionally holds back the selected pair's automatic proposals (native Stop arms nothing itself).
             internal static void StopPrefix()
             {
-                StopOrHoldPrefix();
+                StopOrHoldPrefix(false);
                 if (PointerController.SimulatingClick) { return; }
                 if (PatchBridge.World == null) PatchBridge.Combat?.ObserveStopInput();
                 else PatchBridge.World.Visit(pair => pair.Combat.ObserveStopInput());

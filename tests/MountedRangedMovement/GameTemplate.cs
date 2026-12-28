@@ -205,8 +205,10 @@ namespace KingmakerMountedCombat.Integration
     {
         internal GameMountedRelationshipService CombatOwner => this;
         private GameMountedRelationshipService relationship => this;
-        internal MountedCarriedApproach carriedApproach;
-        /* CarriedCommandForMove */
+        internal GameMountedRelationshipService Interactions => this;
+        internal MountedCarriedApproach approach;
+        private bool HasLiveApproach => approach != null && approach.IsLive;
+        /* CommandCarriedBy */
         internal int Cancellations;
         internal void Cancel(string reason) => Cancellations++;
         internal readonly UnitEntityData Rider = new UnitEntityData(), Mount = new UnitEntityData();

@@ -96,6 +96,8 @@ static class Ground
     // Where one can stand, and what one can see past.
     public static Func<Vector3, bool> Open = place => true;
     public static Func<Vector3, Vector3, bool> Hidden = (eye, thing) => false;
+    // Things with a body of their own that hides them from whoever does not say what they are looking for: a door in its frame.
+    public static readonly List<Transform> Bodies = new List<Transform>();
 
     // From one point to another, first and last point included. A way that ends short is a blocked one.
     private static List<Vector3> Way(Vector3 from, Vector3 to)
@@ -196,9 +198,9 @@ static class Ground
         return false;
     }
 
-    private static bool IsHidden(Vector3 from, Vector3 to, ref bool __result)
+    private static bool IsHidden(Vector3 from, Vector3 to, int ignoreBlockerId, ref bool __result)
     {
-        __result = Hidden(from, to);
+        __result = Hidden(from, to) || Bodies.Any(body => body != null && body.GetInstanceID() != ignoreBlockerId && new Vector2(body.position.x - to.x, body.position.z - to.z).magnitude < 0.5f);
         return false;
     }
 
@@ -522,6 +524,13 @@ sealed class GameWorld
     {
         if (units.Length == 1) SelectionManager.Instance.SelectUnit(units[0].View);
         else SelectionManager.Instance.MultiSelect(units.Select(unit => unit.View).ToArray());
+    }
+
+    // The mod manager's switch.
+    public void SwitchOff()
+    {
+        if (!mod.OnToggle(mod, false)) throw new InvalidOperationException("The mod did not switch off.");
+        riding.Clear();
     }
 
     // Mounting and dismounting: the mod's own, as its actions run them.

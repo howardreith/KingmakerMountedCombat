@@ -270,7 +270,7 @@ function New-DoorV3Fixture(){
     $d|Add-Member approach ([pscustomobject]@{approachPoint=(New-TestPoint 10 0 0);nativeTargetNode=(New-TestPoint 9.5 0 0);losObjectId=-4242;mapObjectIsDoorObject=$true})
     $d|Add-Member longApproach ([pscustomobject]@{applicable=$true;goalSearch=(New-TestGoalSearch (New-TestPoint 0 0 0) (New-TestPoint -1 0 0) 12.0 (New-TestPoint -12 0 0) 22.0);goal=(New-TestPoint -12 0 0);startDistanceToDoor=8.0;setupCommand=1810;setupResult='Success';setupEnd=(New-TestPoint -12 0 0);distanceToDoorAfterSetup=22.0})
     $d.interactions[0].distanceBefore=22.0;$d.interactions[0].distanceMoved=19.0
-    $d|Add-Member clickWhileMoving ([pscustomobject]@{applicable=$true;goalSearch=(New-TestGoalSearch (New-TestPoint 8 0 0) (New-TestPoint 0 0 1) 6.0 (New-TestPoint 8 0 6) 6.3);goal=(New-TestPoint 8 0 6);moveCommand=1811;mountPositionAtClick=(New-TestPoint 8 0 1);moveRunningAtClick=$true;moveFinishedAtAdmission=$true;moveResult='Interrupt';replacedMoveCount=1})
+    $d|Add-Member clickWhileMoving ([pscustomobject]@{applicable=$true;goalSearch=(New-TestGoalSearch (New-TestPoint 8 0 0) (New-TestPoint 0 0 1) 6.0 (New-TestPoint 8 0 6) 6.3);goal=(New-TestPoint 8 0 6);moveCommand=1811;mountPositionAtClick=(New-TestPoint 8 0 1);moveRunningAtClick=$true;moveFinishedAtBinding=$true;moveResult='Interrupt';replacedMoveCount=1})
     for($i=0;$i-lt2;$i++){$v=$d.interactions[$i];$v|Add-Member clickWhileMoving ($i-eq1)
         $v|Add-Member occupancy ([pscustomobject]@{mountPosition=(New-TestPoint 8.2 0 0);riderPosition=(New-TestPoint 8.2 1.2 0);mountInsideNavmesh=$true;riderInsideNavmesh=$false;mountDistanceToApproachPoint=1.8;mountDistanceToDoor=1.8;doorOpen=$true;cutEnabled=$false;mountCanMove=$true;mountCommandsEmpty=$true})
         $o=$v.outcome;$o|Add-Member ApproachesWithoutProgress 0;$o|Add-Member ApproachElapsedGameSeconds 3.5;$o|Add-Member DistanceAtInteraction 1.8;$o|Add-Member LineOfSightAtInteraction $true
@@ -302,7 +302,7 @@ $v3Mutations=@(
  @('v3 long approach not farther from the door',{param($v)$v.observations.door.longApproach.distanceToDoorAfterSetup=5.0;$v.observations.door.interactions[0].distanceBefore=5.0}),
  @('v3 long approach disagreeing with the first click',{param($v)$v.observations.door.interactions[0].distanceBefore=10.0}),
  @('v3 long approach setup move failed',{param($v)$v.observations.door.longApproach.setupResult='Interrupt'}),
- @('v3 click while moving not replacing the move',{param($v)$v.observations.door.clickWhileMoving.moveFinishedAtAdmission=$false}),
+ @('v3 click while moving not replacing the move',{param($v)$v.observations.door.clickWhileMoving.moveFinishedAtBinding=$false}),
  @('v3 click while moving with the move still owned',{param($v)$v.observations.door.clickWhileMoving.moveResult='Success'}),
  @('v3 click while moving without the controller replacement',{param($v)$v.observations.door.clickWhileMoving.replacedMoveCount=0}),
  @('v3 click flag disagreeing with its record',{param($v)$v.observations.door.interactions[1].clickWhileMoving=$false}),

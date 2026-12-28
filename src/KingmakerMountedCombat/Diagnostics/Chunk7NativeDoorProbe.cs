@@ -508,6 +508,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 14:
                     if (stopCommand.IsFinished) { stopControl["reason"] = "the door command ended before the mount was observed moving"; stopControl["earlyResult"] = stopCommand.Result.ToString(); Next(15); break; }
                     if (!mounts[0].View.AgentASP.IsReallyMoving) return false;
+                    Require(ReferenceEquals(world.ForActor(riders[0]).Combat.Interactions.CommandCarriedBy(mounts[0].Commands.Move), stopCommand), "The mount is moving for something else than the Stop control's order.");
                     if (++stopMovingFrames < 3) return false;
                     stopControl["applicable"] = true; stopControl["mountPositionAtStop"] = Point(mounts[0].Position);
                     stopControl["commandStartedAtStop"] = stopCommand.IsStarted; stopControl["distanceMovedAtStop"] = Distance(stopStart, mounts[0].Position);
@@ -516,16 +517,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 case 15:
                     {
                         var pair = world.ForActor(riders[0]).Combat;
-                        var settled = stopCommand.IsFinished && !pair.HasActiveDoorInteraction && !pair.HasPendingDoorSettlement &&
+                        var settled = stopCommand.IsFinished && !pair.Interactions.HasLiveDoorOrder && !pair.Interactions.HasPendingSettlement &&
                             mounts[0].Commands.Empty && !mounts[0].View.AgentASP.IsReallyMoving && riders[0].Commands.Empty;
                         if (!settled) { stopSettledFrame = -1; return false; }
                         if (stopSettledFrame < 0) { stopSettledFrame = Time.frameCount; return false; }
                         if (Time.frameCount <= stopSettledFrame + 2) return false;
-                        var outcome = pair.LastDoorInteractionOutcome;
+                        var outcome = pair.Interactions.LastDoorOutcome;
                         stopControl["commandResult"] = stopCommand.Result.ToString(); stopControl["doorOpenAfter"] = door.GetState();
                         stopControl["interactionCount"] = outcome?.InteractionCount; stopControl["outcomeResult"] = outcome?.Result;
                         stopControl["mountMoveSlotRestored"] = outcome?.MountMoveSlotRestored; stopControl["mountCommandsEmpty"] = mounts[0].Commands.Empty;
-                        stopControl["riderCommandsEmpty"] = riders[0].Commands.Empty; stopControl["pendingSettlement"] = pair.HasPendingDoorSettlement;
+                        stopControl["riderCommandsEmpty"] = riders[0].Commands.Empty; stopControl["pendingSettlement"] = pair.Interactions.HasPendingSettlement;
                         stopControl["framesToSettle"] = Time.frameCount - (stopControl["stopFrame"]?.Type == JTokenType.Integer ? (int)stopControl["stopFrame"] : Time.frameCount);
                         stopControl["mountPositionAfter"] = Point(mounts[0].Position);
                         if ((bool)stopControl["applicable"])
@@ -587,7 +588,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             command = rider.Commands.Raw.OfType<UnitInteractWithObject>().SingleOrDefault(x => ReferenceEquals(x.Interaction, door));
             Require(accepted && command != null && world.ForActor(rider).Relationship.Mount == mount &&
-                ReferenceEquals(command.Executor, rider) && world.ForActor(rider).Combat.HasActiveDoorInteraction,
+                ReferenceEquals(command.Executor, rider),
                 "Native click did not admit exactly the captured rider/pair door command.");
             RequireOtherIdle(pairIndex);
             row = new JObject { ["pair"] = pairIndex, ["riderId"] = rider.UniqueId, ["mountId"] = mount.UniqueId,
@@ -600,20 +601,35 @@ namespace KingmakerMountedCombat.Diagnostics
             row["movingPolls"] = 0; row["startedWhileMoving"] = false; row["unstartedWhileMoving"] = false;
             if (mountMoving)
             {
-                // The accepted click replaced the mount's running move natively: that move is finished and the
-                // pair's new approach owns the slot.
-                clickWhileMoving["moveFinishedAtAdmission"] = lateralMove.IsFinished; clickWhileMoving["moveResult"] = lateralMove.Result.ToString();
-                clickWhileMoving["replacedMoveCount"] = world.ForActor(rider).Combat.CarriedApproachReplacedTravelCount;
-                Require(lateralMove.IsFinished, "The door click did not replace the mount's running ordinary move.");
+                // The click itself changes nothing on the mount: the order replaces the running move when its approach begins (SampleApproach).
+                Require(!lateralMove.IsFinished && ReferenceEquals(mount.Commands.Move, lateralMove), "The door click ended the mount's move before the order's approach began.");
             }
+            carriedObserved = false;
             interactions.Add(row); Chunk7NativeFixture.Select(other); Game.Instance.IsPaused = false;
         }
 
         // v4: while the routed command lives and the mount moves, the command must be unstarted (the native action
         // controller approaches unstarted commands and never ticks their nine-second clock).
+        private bool carriedObserved;
         private void SampleApproach()
         {
-            if (row == null || command == null || command.IsFinished) return;
+            if (row == null || command == null) return;
+            var pair = world.ForActor(riders[pairIndex]).Combat.Interactions;
+            if (!carriedObserved && !command.IsFinished && ReferenceEquals(pair.CommandCarriedBy(mounts[pairIndex].Commands.Move), command))
+            {
+                carriedObserved = true;
+                if ((bool)row["clickWhileMoving"])
+                {
+                    clickWhileMoving["moveFinishedAtBinding"] = lateralMove.IsFinished; clickWhileMoving["moveResult"] = lateralMove.Result.ToString();
+                    clickWhileMoving["replacedMoveCount"] = pair.ReplacedTravelCount;
+                    Require(lateralMove.IsFinished, "The door order did not replace the mount's running ordinary move.");
+                }
+            }
+            if (command.IsFinished)
+            {
+                Require(carriedObserved, "The door order ended without the mount ever walking for it.");
+                return;
+            }
             if (!mounts[pairIndex].View.AgentASP.IsReallyMoving) return;
             row["movingPolls"] = (int)row["movingPolls"] + 1;
             if (command.IsStarted) row["startedWhileMoving"] = true;
@@ -634,7 +650,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (!commands.Contains(native)) commands.Add(native);
             }
             stopCommand = rider.Commands.Raw.OfType<UnitInteractWithObject>().SingleOrDefault(x => ReferenceEquals(x.Interaction, door));
-            Require(accepted && stopCommand != null && world.ForActor(rider).Combat.HasActiveDoorInteraction, "The Stop-control click did not admit the pair's door command.");
+            Require(accepted && stopCommand != null && ReferenceEquals(stopCommand.Executor, rider), "The Stop-control click did not admit the pair's door command.");
             stopControl["commandObject"] = Id(stopCommand); stopControl["distanceBefore"] = Distance(stopStart, door.transform.position);
             stopMovingFrames = 0;
             Chunk7NativeFixture.Select(riders[1]); Game.Instance.IsPaused = false;
@@ -687,8 +703,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var selected = SelectionManager.Instance.SelectedUnits;
             Require(selected.Count == 1 && ReferenceEquals(selected[0], riders[1 - pairIndex]), "Door execution changed the deliberately different selection.");
             var pair = world.ForActor(riders[pairIndex]);
-            if (!command.IsFinished || pair.Combat.HasActiveDoorInteraction || pair.Combat.HasPendingDoorSettlement || !mounts[pairIndex].Commands.Empty) return false;
-            var outcome = pair.Combat.LastDoorInteractionOutcome;
+            if (!command.IsFinished || pair.Combat.Interactions.HasLiveDoorOrder || pair.Combat.Interactions.HasPendingSettlement || !mounts[pairIndex].Commands.Empty) return false;
+            var outcome = pair.Combat.Interactions.LastDoorOutcome;
             row["unstartedWhileMoving"] = (int)row["movingPolls"] > 0 && !(bool)row["startedWhileMoving"];
             // Explicit members: bare JObject.FromObject in the game uses the global JsonConvert.DefaultSettings
             // and serialized this outcome as an empty {"$id":"1"} shell (batch192c). Recorded before the
@@ -873,7 +889,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     "Door input lost its exact mounted owner or generation.");
         }
         private void RequireOtherIdle(int active) => Require(Chunk7NativeFixture.Idle(riders[1 - active]) &&
-            Chunk7NativeFixture.Idle(mounts[1 - active]) && !world.ForActor(riders[1 - active]).Combat.HasActiveDoorInteraction,
+            Chunk7NativeFixture.Idle(mounts[1 - active]) && !world.ForActor(riders[1 - active]).Combat.Interactions.HasLiveDoorOrder,
             "One pair's door work changed the other pair's native commands.");
         private void RequireDoor() => Require(door != null && ReferenceEquals(door.gameObject, doorObject) &&
             ReferenceEquals(door.transform, doorTransform) && ReferenceEquals(door.GetComponentInChildren<NavmeshCut>(), cut) &&

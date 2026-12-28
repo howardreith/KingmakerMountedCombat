@@ -194,8 +194,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     afterCombat = new JObject { ["turnBased"] = CombatController.IsInTurnBasedCombat(), ["playerInCombat"] = Game.Instance.Player.IsInCombat,
                         ["controllerInitialized"] = Controller.Initialized, ["actorsIdle"] = true,
                         ["pairs"] = new JArray(riders.Select((r, i) => new JObject { ["riderId"] = r.UniqueId, ["mountId"] = mounts[i].UniqueId,
-                            ["retainedPairCommands"] = world.ForActor(r).Combat.HasRetainedPairCommands, ["activeDoorInteraction"] = world.ForActor(r).Combat.HasActiveDoorInteraction,
-                            ["pendingSettlement"] = world.ForActor(r).Combat.HasPendingDoorSettlement, ["mounted"] = Mounted(i) })),
+                            ["retainedPairCommands"] = world.ForActor(r).Combat.HasRetainedPairCommands, ["activeDoorInteraction"] = world.ForActor(r).Combat.Interactions.HasLiveDoorOrder,
+                            ["pendingSettlement"] = world.ForActor(r).Combat.Interactions.HasPendingSettlement, ["mounted"] = Mounted(i) })),
                         ["cooldowns"] = Cooldowns() };
                     evidence["afterCombat"] = afterCombat;
                     Require(riders.All(r => !world.ForActor(r).Combat.HasRetainedPairCommands) && Enumerable.Range(0, riders.Length).All(Mounted),
@@ -366,9 +366,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["rejectionCodes"] = new JArray(pair.LastRejectionCodes.Select(c => c.ToString())) };
             evidence["interaction"] = interaction;
             Require(accepted && command != null && world.ForActor(riders[0]).Relationship.Mount == mounts[0] &&
-                ReferenceEquals(command.Executor, riders[0]) && pair.HasActiveDoorInteraction,
+                ReferenceEquals(command.Executor, riders[0]),
                 "The rider's own-turn click did not admit exactly the pair's door command: " + pair.LastFeedback);
-            movingPolls = 0; offTurnMovingPolls = 0; livePolls = 0; startedWhileMoving = false; turnChangedWhileLive = false; maximumTimeMoved = turn.TimeMoved;
+            carriedObserved = false; movingPolls = 0; offTurnMovingPolls = 0; livePolls = 0; startedWhileMoving = false; turnChangedWhileLive = false; maximumTimeMoved = turn.TimeMoved;
             settlementPolls = 0; settlementMovingPolls = 0; settlementOffTurnMovingPolls = 0; actionEndObserved = false; turnChangedDuringSettlement = false;
             SelectAfterInput(); Game.Instance.IsPaused = false;
         }
@@ -380,8 +380,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var pairB = world.ForActor(riders[1]).Combat; var pairA = world.ForActor(riders[0]).Combat;
             var beforeB = new[] { riders[1], mounts[1] }.Select(a => CommandIdentities(a)).ToArray();
-            var liveBefore = command != null && !command.IsFinished; var moveBefore = pairA.CarriedApproachMove;
-            var retainedBefore = pairB.CarriedApproachBindCount; var turnBefore = Controller.CurrentTurn;
+            var liveBefore = command != null && !command.IsFinished; var moveBefore = pairA.Interactions.ApproachMove;
+            var retainedBefore = pairB.Interactions.BindCount; var turnBefore = Controller.CurrentTurn;
             Game.Instance.IsPaused = true; Chunk7NativeFixture.Select(riders[1]);
             var accepted = false;
             try { accepted = new ClickMapObjectHandler().OnClick(door.gameObject, door.transform.position, 0, false, false); }
@@ -393,19 +393,19 @@ namespace KingmakerMountedCombat.Diagnostics
             var afterB = new[] { riders[1], mounts[1] }.Select(a => CommandIdentities(a)).ToArray();
             var created = riders[1].Commands.Raw.OfType<UnitInteractWithObject>().Any(x => ReferenceEquals(x.Interaction, door));
             var row = new JObject { ["label"] = label, ["riderId"] = riders[1].UniqueId, ["mountId"] = mounts[1].UniqueId, ["accepted"] = accepted,
-                ["doorCommandCreated"] = created, ["secondPairDoorInteraction"] = pairB.HasActiveDoorInteraction,
+                ["doorCommandCreated"] = created, ["secondPairDoorInteraction"] = pairB.Interactions.HasLiveDoorOrder,
                 ["feedback"] = pairB.LastFeedback, ["rejectionCodes"] = new JArray(pairB.LastRejectionCodes.Select(c => c.ToString())),
                 ["kmcWrongTurnObserved"] = pairB.LastRejectionCodes.Contains(MountedCombatRejectionCode.WrongTurn),
-                ["retainedClickCountBefore"] = retainedBefore, ["retainedClickCountAfter"] = pairB.CarriedApproachBindCount,
+                ["retainedClickCountBefore"] = retainedBefore, ["retainedClickCountAfter"] = pairB.Interactions.BindCount,
                 ["commandsBefore"] = new JArray(beforeB), ["commandsAfter"] = new JArray(afterB),
                 ["turnUnchanged"] = ReferenceEquals(Controller.CurrentTurn, turnBefore) && Controller.CurrentTurn?.Unit == riders[0],
                 ["firstPairLiveBefore"] = liveBefore,
-                ["firstPairCommandIntact"] = !liveBefore || command != null && !command.IsFinished && pairA.HasActiveDoorInteraction &&
+                ["firstPairCommandIntact"] = !liveBefore || command != null && !command.IsFinished && pairA.Interactions.HasLiveDoorOrder &&
                     ReferenceEquals(riders[0].Commands.Raw.OfType<UnitInteractWithObject>().SingleOrDefault(x => ReferenceEquals(x.Interaction, door)), command) &&
-                    ReferenceEquals(pairA.CarriedApproachMove, moveBefore) };
+                    ReferenceEquals(pairA.Interactions.ApproachMove, moveBefore) };
             Chunk7NativeFixture.Select(riders[1]); Game.Instance.IsPaused = false;
             RequirePairs();
-            Require(!created && !pairB.HasActiveDoorInteraction && JToken.DeepEquals(new JArray(beforeB), new JArray(afterB)) &&
+            Require(!created && !pairB.Interactions.HasLiveDoorOrder && JToken.DeepEquals(new JArray(beforeB), new JArray(afterB)) &&
                 riders[1].Commands.Empty && mounts[1].Commands.Empty && (bool)row["turnUnchanged"] && (bool)row["firstPairCommandIntact"],
                 "The refused off-turn click mutated the second pair, the turn or the first pair's live operation: " + row.ToString(Newtonsoft.Json.Formatting.None));
             return row;
@@ -415,9 +415,12 @@ namespace KingmakerMountedCombat.Diagnostics
             ["raw"] = new JArray(actor.Commands.Raw.Select(c => c == null ? 0 : Id(c))), ["queue"] = actor.Commands.Queue.Count,
             ["move"] = Id(actor.Commands.Move), ["standard"] = Id(actor.Commands.Standard) };
 
+        private bool carriedObserved;
         private bool PollInteraction()
         {
             var turn = Controller.CurrentTurn; var pair = world.ForActor(riders[0]).Combat;
+            if (!command.IsFinished && ReferenceEquals(pair.Interactions.CommandCarriedBy(mounts[0].Commands.Move), command)) carriedObserved = true;
+            Require(!command.IsFinished || carriedObserved, "The door order ended without the mount ever walking for it.");
             if (!command.IsFinished)
             {
                 livePolls++;
@@ -450,7 +453,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             // The settlement/recovery window: movement legality stays observed until the owned post-action lifecycle has
             // finished and the mount is idle; no off-turn movement may hide here.
-            if (pair.HasActiveDoorInteraction || pair.HasPendingDoorSettlement || !mounts[0].Commands.Empty || mounts[0].View.AgentASP.IsReallyMoving)
+            if (pair.Interactions.HasLiveDoorOrder || pair.Interactions.HasPendingSettlement || !mounts[0].Commands.Empty || mounts[0].View.AgentASP.IsReallyMoving)
             {
                 settlementPolls++;
                 if (turn != null && turn.Unit == riders[0]) maximumTimeMoved = Math.Max(maximumTimeMoved, turn.TimeMoved);
@@ -459,7 +462,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 return false;
             }
             if (!Settled(door.GetState())) return false;
-            var outcome = pair.LastDoorInteractionOutcome;
+            var outcome = pair.Interactions.LastDoorOutcome;
             interaction["outcome"] = Chunk7NativeDoorProbe.OutcomeRow(outcome);
             interaction["terminal"] = true; interaction["distanceMoved"] = Distance(interactionStart, mounts[0].Position);
             interaction["doorOpenAfter"] = door.GetState(); interaction["cooldownsAfter"] = Cooldowns(); interaction["timeMovedAfter"] = turn != null && turn.Unit == riders[0] ? (JToken)turn.TimeMoved : null;

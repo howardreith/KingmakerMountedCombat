@@ -8,6 +8,9 @@ static class Lifecycle
     [Scenario("The mount falls on the way", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
     static void MountFalls(string kind) => ComesApart(kind, table => table.MountDies());
 
+    [Scenario("The mod is switched off on the way", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap, Table.Person)]
+    static void ModSwitchedOff(string kind) => ComesApart(kind, table => table.SwitchOff());
+
     private static void ComesApart(string kind, System.Action<Table> happens)
     {
         var table = new Table();

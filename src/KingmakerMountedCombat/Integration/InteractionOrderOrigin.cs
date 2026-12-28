@@ -34,8 +34,9 @@ namespace KingmakerMountedCombat.Integration
             return command;
         }
 
-        // The input keeps its own calls and values: only the order passes through FromPlayerInput just before each native Run.
-        internal static IEnumerable<CodeInstruction> MarkOrders(IEnumerable<CodeInstruction> instructions, MethodBase input)
+        // The input keeps its own calls and values: only an interaction it has just built passes through FromPlayerInput on its way into
+        // native Run. Anything else on the way there, another mod's order or a reference to Run, is none of the input's and stays unmarked.
+        internal static IEnumerable<CodeInstruction> MarkOrders(IEnumerable<CodeInstruction> instructions, MethodBase input, Action<string> report)
         {
             var run = typeof(UnitCommands).GetMethod(nameof(UnitCommands.Run), new[] { typeof(UnitCommand) });
             var mark = typeof(InteractionOrderOrigin).GetMethod(nameof(FromPlayerInput), BindingFlags.Static | BindingFlags.NonPublic);
@@ -43,18 +44,17 @@ namespace KingmakerMountedCombat.Integration
             var marked = 0;
             foreach (var instruction in instructions)
             {
-                if (run != null && run.Equals(instruction.operand))
+                var built = output.Count == 0 ? null : output[output.Count - 1];
+                if (run != null && run.Equals(instruction.operand) && (instruction.opcode == OpCodes.Call || instruction.opcode == OpCodes.Callvirt) &&
+                    instruction.labels.Count == 0 && built != null && built.opcode == OpCodes.Newobj && Marked.Contains((built.operand as ConstructorInfo)?.DeclaringType))
                 {
-                    // A branch to the call must pass through the mark as well.
-                    var call = new CodeInstruction(OpCodes.Call, mark);
-                    call.labels.AddRange(instruction.labels);
-                    instruction.labels.Clear();
-                    output.Add(call);
+                    output.Add(new CodeInstruction(OpCodes.Call, mark));
                     marked++;
                 }
                 output.Add(instruction);
             }
-            if (marked == 0) throw new InvalidOperationException("Native player input runs no order: " + input?.DeclaringType?.Name + "." + input?.Name + ".");
+            // Another mod rewrote this input: its orders stay unmarked, which costs only that they no longer replace a walk at once.
+            if (marked == 0) report?.Invoke("Native player input runs no order that can be marked: " + input?.DeclaringType?.Name + "." + input?.Name + ".");
             return output;
         }
 
@@ -68,6 +68,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static bool IsPlayers(UnitCommand command) => Of(command) == OrderOrigin.Player;
+
+        private static readonly HashSet<Type> Marked = new HashSet<Type> { typeof(UnitInteractWithObject), typeof(UnitInteractWithUnit), typeof(UnitLootUnit) };
 
         internal static bool IsInteraction(UnitCommand command) =>
             command is UnitInteractWithObject || command is UnitInteractWithUnit || command is UnitLootUnit;

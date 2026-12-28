@@ -417,7 +417,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(MountedPlayerMoveWatch.IsExplicitGroundMove(true, true, true, false, true, true), "The ground click's own move was refused.");
             // A pair attack, carried spell or trap approach runs a UnitMoveTo with CreatedByPlayer for native routing.
             TestRunner.True(!MountedPlayerMoveWatch.IsExplicitGroundMove(false, true, true, false, true, true), "A delegated approach counted as a player move.");
-            // MountedDoorApproachMove derives from UnitMoveTo; the door's recovery move carries CreatedByPlayer false.
+            // MountedApproachMove derives from UnitMoveTo; the door's recovery move carries CreatedByPlayer false.
             TestRunner.True(!MountedPlayerMoveWatch.IsExplicitGroundMove(true, false, true, false, true, true), "A derived door approach counted as a player move.");
             TestRunner.True(!MountedPlayerMoveWatch.IsExplicitGroundMove(true, true, false, false, true, true), "A recovery move counted as a player move.");
             TestRunner.True(!MountedPlayerMoveWatch.IsExplicitGroundMove(true, true, true, true, true, true), "A brain move counted as a player move.");

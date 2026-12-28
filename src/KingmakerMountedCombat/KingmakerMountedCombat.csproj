@@ -227,15 +227,19 @@
   <ItemGroup>
     <Compile Include="BuildIdentity.cs" />
     <Compile Include="Domain\ActorAllocationLifetime.cs" />
-    <Compile Include="Domain\MountedDoorApproachPolicy.cs" />
+    <Compile Include="Domain\MountedApproachPolicy.cs" />
     <Compile Include="Domain\MountedCarrierApproachLedger.cs" />
     <Compile Include="Domain\MountedDoorOccupancyPolicy.cs" />
     <Compile Include="Domain\MountedDoorSettlementLifecycle.cs" />
-    <Compile Include="Domain\MountedDoorApproachLifecycle.cs" />
+    <Compile Include="Domain\MountedApproachLifecycle.cs" />
     <Compile Include="Integration\MountedDoorOccupancySettlement.cs" />
     <Compile Include="Domain\MountedCarriedApproachPolicy.cs" />
     <Compile Include="Domain\MountedAutomaticAttackPolicy.cs" />
     <Compile Include="Integration\MountedCarriedApproach.cs" />
+    <Compile Include="Integration\IMountedInteractionHost.cs" />
+    <Compile Include="Integration\MountedInteractionDirector.cs" />
+    <Compile Include="Integration\MountedInteractionJournal.cs" />
+    <Compile Include="Integration\MountedRiderOrders.cs" />
     <Compile Include="Integration\MountedCarriedInteractionFactReader.cs" />
     <Compile Include="Integration\InteractionOrderOrigin.cs" />
     <Compile Include="Integration\MountedFamiliarFollowAdapter.cs" />

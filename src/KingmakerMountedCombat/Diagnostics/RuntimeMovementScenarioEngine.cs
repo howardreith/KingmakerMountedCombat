@@ -423,6 +423,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private string rowUiObservationFailure;
         private Vector3 previousLegDirection;
         private StandardDoor selectedDoor;
+        private Kingmaker.UnitLogic.Commands.UnitInteractWithObject doorOrder;
         private Vector3 doorNearPoint;
         private Vector3 doorFarPoint;
         private Vector3 doorInteractionRiderStart;
@@ -1090,7 +1091,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     0,
                     false,
                     false);
-                assertions.Check(clickAccepted && combat.HasActiveDoorInteraction,
+                doorOrder = rider.Commands.Raw.OfType<Kingmaker.UnitLogic.Commands.UnitInteractWithObject>().SingleOrDefault(order => ReferenceEquals(order.Interaction, selectedDoor));
+                assertions.Check(clickAccepted && doorOrder != null && !doorOrder.IsFinished,
                     "Ordinary ClickMapObjectHandler input admitted the exact mounted distance-door command.",
                     "Ordinary door click did not admit the mounted approach-plus-interaction command. Feedback=" +
                     combat.LastFeedback + ".");
@@ -1100,7 +1102,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
             if (rowPhase == 2)
             {
-                if (combat.HasActiveDoorInteraction || combat.LastDoorInteractionOutcome == null)
+                // This very order is over, and so is what its door left the pair to settle.
+                if (doorOrder == null || !doorOrder.IsFinished || combat.Interactions.HasLiveDoorOrder || combat.Interactions.HasPendingSettlement ||
+                    !ReferenceEquals(combat.Interactions.LastDoorOrder, doorOrder))
                 {
                     return;
                 }
@@ -1108,7 +1112,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     return;
                 }
-                var outcome = combat.LastDoorInteractionOutcome;
+                var outcome = combat.Interactions.LastDoorOutcome;
                 var selected = SelectionManager.Instance?.SelectedUnits;
                 assertions.Check(string.Equals(outcome.Result, "Success", StringComparison.Ordinal) &&
                         outcome.InteractionCount == 1 && outcome.DelegatedMoveStartCount == 1 &&

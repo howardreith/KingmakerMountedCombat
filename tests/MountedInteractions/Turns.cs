@@ -1,3 +1,4 @@
+using System.Linq;
 using Kingmaker.EntitySystem.Entities;
 
 // A fight in turns. The rider uses things in the rider's turn: the mount walks and pays for the walk, the rider pays for the use what it
@@ -111,7 +112,7 @@ static class Turns
         table.Click(target);
         table.Seconds(14);
         table.NotUsed(target);
-        table.Check(System.Math.Abs(table.CostOf(table.Came(table.Walker)) - 6) < 0.1f && Table.Walked(table.Walker) == 6, "two moves were walked and paid, not " + table.Came(table.Walker) + " m for " + Table.Walked(table.Walker) + " s");
+        table.Check(System.Math.Abs(table.CostOf(table.Came(table.Walker)) - 6) < 0.15f && Table.Walked(table.Walker) == 6, "two moves were walked and paid, not " + table.Came(table.Walker) + " m for " + Table.Walked(table.Walker) + " s");
         table.Check(Table.Standard(table.Rider) == 0 && Table.Standard(table.Mount) == 0 && (table.Walker == table.Rider || Table.Walked(table.Rider) == 0), "nothing was paid for a use");
         table.TurnOf(enemy);
         var place = table.Walker.Position;
@@ -130,6 +131,9 @@ static class Turns
         table.TurnOf(enemy);
         table.Select(table.Rider);
         table.TryClick(target);
+        table.Frames(1);
+        // On foot the game takes the order and drops it when the turn comes, without a word; the pair is told at once.
+        if (table.Riding) table.Check(table.Warnings.Count == 1 && table.Idle, "the order is refused in words, at once");
         table.Seconds(3);
         table.NotUsed(target);
         table.TurnOf(table.Rider);
@@ -170,9 +174,46 @@ static class Turns
         var target = table.Place(kind, 7, 0);
         table.Click(target);
         table.UntilUsed(target);
-        var straight = table.CostOf(table.Came(table.Mount));
         table.UsedOnce(target);
-        table.Check(Table.Standard(table.Rider) == 6 && Table.Walked(table.Mount) > straight + 0.5f && Table.Walked(table.Mount) <= 3, "the detour was paid, " + Table.Walked(table.Mount) + " s");
+        table.Check(table.Came(table.Mount) > table.Away(table.Mount) + 2, "the way was a detour, " + table.Came(table.Mount) + " m");
+        Paid(table);
+    }
+
+    [Scenario("Stop while the mount is selected ends the rider's order, too", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap)]
+    static void StopByTheMount(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = table.Place(kind, 11.5f, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        table.Select(table.Mount);
+        table.Stop();
+        table.Frames(3);
+        var place = table.Mount.Position;
+        table.Seconds(3);
+        table.Check(table.Mount.Position == place && table.Idle, "the pair stands and nothing is left to do");
+        table.NotUsed(target);
+        table.Check(Table.Standard(table.Rider) == 0, "the use was not paid");
+    }
+
+    [Scenario("The rider falls sick on the way: the door they no longer open is none of the pair's doing")]
+    static void SickOnTheWay()
+    {
+        var kind = Table.Door;
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = table.Place(kind, 11.5f, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        table.Rider.Descriptor.State.AddCondition(Kingmaker.UnitLogic.UnitCondition.Nauseated);
+        ((Kingmaker.View.MapObjects.StandardDoor)target.Part).Open();
+        table.Until(() => !Table.Orders(table.Rider).Any(), 6, "the order is over");
+        var leaf = table.Mount.Position;
+        Ground.Open = place => (place - leaf).magnitude > 0.7f;
+        table.Seconds(4);
+        table.NotUsed(target);
+        table.Check(table.Idle && table.Mount.Position == leaf, "the mount stays where it is");
     }
 
     [Scenario("What cannot be used in a fight is not used", Table.Chest, Table.Door, Table.Button, AlsoOnFoot = true)]

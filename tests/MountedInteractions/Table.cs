@@ -114,6 +114,13 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         mounted = false;
     }
 
+    // The player switches the mod off in the mod manager.
+    public void SwitchOff()
+    {
+        World.SwitchOff();
+        mounted = false;
+    }
+
     public void MountDies()
     {
         Mount.Descriptor.State.IsFinallyDead = true;
@@ -178,6 +185,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
                     if (lockedBy != null) lockedBy(door.gameObject);
                 });
                 moves.Effects = () => ((StandardDoor)moves.Part).GetState() ? 1 : 0;
+                Ground.Bodies.Add(moves.Body.transform);
                 return moves;
             case Trap: return PlaceTrap(name, x, z);
             case Person: return PlacePerson(name, x, z);
@@ -405,6 +413,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // The Stop button.
     public void Stop() => Input(() => Game.Instance.UI.SelectionManager.Stop());
 
+    // The Hold button.
+    public void Hold() => Input(() => Game.Instance.UI.SelectionManager.Hold());
+
     // ---- Time ----
 
     // Looked at after every frame.
@@ -416,6 +427,11 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     {
         Vector3 rider = Rider.Position, mount = Mount.Position;
         World.Frame();
+        foreach (var unit in start.Keys.ToArray())
+        {
+            walked[unit] += Level(unit.Position - last[unit]).magnitude;
+            last[unit] = unit.Position;
+        }
         still = Rider.Position == rider && Mount.Position == mount;
         Watch();
     }
@@ -451,7 +467,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     {
         World.Fight(order);
         Check(Game.Instance.TurnBasedCombatController.SortedUnits.Where(order.Contains).SequenceEqual(order), "they act in the order given");
-        foreach (var unit in order) start[unit] = unit.Position;
+        foreach (var unit in order) Begins(unit);
         TurnOf(Rider);
     }
 
@@ -465,7 +481,13 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
             NextFrame();
         }
         Check(Turn != null && Turn.Unit == unit, "it is the turn of " + unit.UniqueId);
-        foreach (var one in start.Keys.ToArray()) start[one] = one.Position;
+        foreach (var one in start.Keys.ToArray()) Begins(one);
+    }
+
+    private void Begins(UnitEntityData unit)
+    {
+        start[unit] = last[unit] = unit.Position;
+        walked[unit] = 0;
     }
 
     // The mouse rests on the thing, and the game works out what a click would do.
@@ -478,10 +500,13 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Frames(3);
     }
 
-    private readonly Dictionary<UnitEntityData, Vector3> start = new Dictionary<UnitEntityData, Vector3>();
+    private readonly Dictionary<UnitEntityData, Vector3> start = new Dictionary<UnitEntityData, Vector3>(), last = new Dictionary<UnitEntityData, Vector3>();
+    private readonly Dictionary<UnitEntityData, float> walked = new Dictionary<UnitEntityData, float>();
 
-    // How far a unit has come since this turn began, and how many seconds of movement that costs it.
-    public float Came(UnitEntityData unit) => Level(unit.Position - start[unit]).magnitude;
+    // How far a unit has walked since this turn began, every step of it, and how many seconds of movement that costs it.
+    public float Came(UnitEntityData unit) => walked[unit];
+    // How far it is from where it began.
+    public float Away(UnitEntityData unit) => Level(unit.Position - start[unit]).magnitude;
     public float CostOf(float metres) => metres / (Walker.Blueprint.Speed.Meters / 3);
 
     // What a unit has spent of its actions, in the seconds the game counts them in.

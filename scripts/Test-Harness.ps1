@@ -10480,6 +10480,7 @@ try {
         $combatSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedCombatController.cs'))
         $relationshipSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\GameMountedRelationshipService.cs'))
         $carriedSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedCarriedApproach.cs'))
+        $directorSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedInteractionDirector.cs'))
         $factReaderSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedCarriedInteractionFactReader.cs'))
         $playerActionSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPlayerActionController.cs'))
         $overlaySource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPlayerActionOverlay.cs'))
@@ -10565,17 +10566,18 @@ try {
             $stabilizationSource.Contains('commandIsExactStockUnitAttack;')) `
             'mounted stock attack rejection is not exact-pair-local at the native UnitCommands admission seam'
         Assert-Test ($stabilizationSource.Contains('public static class MountedInteractionRoutingPolicy') -and
-            $patchSource.Contains('combat.AdmitPairCommandRun(__instance, ref cmd, out __state)') -and $combatSource.Contains('() => AllowInteractionInThisTurn(container, routed),') -and
+            $patchSource.Contains('combat.AdmitPairCommandRun(__instance, cmd, out __state)') -and $combatSource.Contains('Interactions.Admit(container, command, new Func<bool>[]') -and
+            $directorSource.Contains('() => Journal.AllowInThisTurn(container, command)') -and
             $factReaderSource.Contains('if (type == typeof(StandardDoor)) return MountedInteractionComponentKind.Door;') -and
-            $carriedSource.Contains('new MountedDoorApproachMove(approachPoint, radius, command.NeedLoS ? command.GetTargetLOSObjectId() : 0)') -and
+            $carriedSource.Contains('new MountedApproachMove(approachPoint, radius, command.NeedLoS ? command.GetTargetLOSObjectId() : 0)') -and
             $carriedSource.Contains('mount.Commands.Run(delegatedMove);') -and
             $carriedSource.Contains('mountMoveSlotRestored = release.OwnReleased;') -and
             -not $carriedSource.Contains('rider.Commands.Run(') -and
-            -not $carriedSource.Contains('.Interact(') -and -not $combatSource.Contains('.Interact(')) `
+            -not $carriedSource.Contains('.Interact(') -and -not $directorSource.Contains('.Interact(')) `
             'a door is not carried by the mount and used once by the native rider command itself'
         Assert-Test ($movementEngineSource.Contains('string.Equals(currentRow, "mounted-distance-door-interaction", StringComparison.Ordinal)') -and
             $movementEngineSource.Contains('new ClickMapObjectHandler().OnClick(') -and
-            $movementEngineSource.Contains('clickAccepted && combat.HasActiveDoorInteraction') -and
+            $movementEngineSource.Contains('clickAccepted && doorOrder != null && !doorOrder.IsFinished') -and
             $movementEngineSource.Contains('outcome.InteractionCount == 1 && outcome.DelegatedMoveStartCount == 1') -and
             $movementEngineSource.Contains('outcome.DoorStateChanged && outcome.RiderPathSuppressed && outcome.MountMoveSlotRestored') -and
             $movementEngineSource.Contains('MountedDistanceDoorFixturePolicy.CanTemporarilyEnable(') -and
@@ -13074,7 +13076,7 @@ try {
             $unifiedSource.Contains('ShouldSuppressStepOpportunity(UnitEntityData target)') -and
             $unifiedSource.Contains('settings.EnableUnifiedMountedTurn = false;')) `
             'unified-turn coordinator lost exact initiative, ledger, five-foot-step, or fallback ownership'
-        Assert-Test ($patchSource.Contains('combat.AdmitPairCommandRun(__instance, ref cmd, out __state)') -and $combatSource.Contains('() => TryRouteMountedStockAttack(container, routed),') -and
+        Assert-Test ($patchSource.Contains('combat.AdmitPairCommandRun(__instance, cmd, out __state)') -and $combatSource.Contains('() => TryRouteMountedStockAttack(container, command),') -and
             $patchSource.Contains('PatchExact(typeof(CombatController), "Tick", 0x06000BD1') -and
             $patchSource.Contains('PatchBridge.UnifiedTurn?.HandleCombatControllerTickCompleted(__instance);') -and
             $patchSource.Contains('PatchBridge.UnifiedTurn?.HandleChooseNextUnit(__instance);') -and

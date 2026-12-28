@@ -88,6 +88,45 @@ static class Replacement
         table.NextOrderWorks();
     }
 
+    [Scenario("Hold ends the walk to the target", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void Hold(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        table.Hold();
+        table.Frames(3);
+        var place = table.Walker.Position;
+        table.Seconds(3);
+        table.Check((table.Walker.Position - place).magnitude < 0.3f, "the pair stands still");
+        table.Check(table.Idle, "nothing is left to do");
+        table.NotUsed(target);
+        table.NextOrderWorks();
+    }
+
+    [Scenario("Hold leaves what is within reach", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, AlsoOnFoot = true)]
+    static void HoldWithinReach(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 1.5f, 0.5f);
+        table.Click(target);
+        table.Hold();
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+
+    [Scenario("Two clicks on the same target during a pause end the walk all the same", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void TwiceInAPause(string kind) => DuringWalk(kind, (table, target) =>
+    {
+        table.Pause(true);
+        table.Click(target);
+        table.Frames(3);
+        table.Click(target);
+        table.Frames(3);
+        table.Pause(false);
+    });
+
     [Scenario("The stick replaces the order", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
     static void Stick(string kind)
     {

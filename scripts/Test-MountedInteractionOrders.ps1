@@ -9,7 +9,7 @@ if(-not(Test-Path -LiteralPath $compiler)){$vswhere=Join-Path ${env:ProgramFiles
 if(-not$compiler -or -not(Test-Path -LiteralPath $compiler)){throw 'csc.exe not found.'}
 $dir=Join-Path $root ('obj/InteractionOrders/'+[guid]::NewGuid().ToString('N'))
 [void](New-Item -Type Directory -Path $dir)
-$files=@((Join-Path $root 'tests/Chunk7Diagnostics/InteractionOrders.cs'),(Join-Path $source 'Integration/MountedCombatController.Interactions.cs'),(Join-Path $source 'Integration/InteractionOrderOrigin.cs'))+
+$files=@((Join-Path $root 'tests/Chunk7Diagnostics/InteractionOrders.cs'),(Join-Path $source 'Integration/MountedInteractionJournal.cs'),(Join-Path $source 'Integration/IMountedInteractionHost.cs'),(Join-Path $source 'Logging/IModLogger.cs'),(Join-Path $source 'Integration/InteractionOrderOrigin.cs'))+
     @(Get-ChildItem -LiteralPath (Join-Path $source 'Domain') -Filter '*.cs' | Sort-Object Name | ForEach-Object { $_.FullName })
 & $compiler /nologo /langversion:7.3 /warn:0 /target:exe "/out:$dir/probe.exe" @files
 if ($LASTEXITCODE) { throw 'Interaction order harness compilation failed' }

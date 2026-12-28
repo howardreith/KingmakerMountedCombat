@@ -86,7 +86,7 @@ namespace KingmakerMountedCombat.Integration
         public int ApproachesWithoutProgress { get; set; }
         // Observed campaign GameTime across the approach (frozen inside a turn-based turn: 0 there by native design).
         public float ApproachElapsedGameSeconds { get; set; }
-        // Review 2026-10-31: the supervision clock's elapsed seconds across the approach (MountedDoorOperationalClock:
+        // Review 2026-10-31: the supervision clock's elapsed seconds across the approach (MountedApproachClock:
         // the engine's per-frame gameplay timestep on the frames the command was ticked). This is what the native
         // re-approach cooldown and the stall bound are measured in; it is not a movement charge.
         public float ApproachElapsedOperationalSeconds { get; set; }
@@ -144,7 +144,7 @@ namespace KingmakerMountedCombat.Integration
         // engine's gameplay timestep on the frames this settlement was ticked), never by campaign GameTime, which the
         // native turn-based controller rewinds to the turn's start on every frame of an acting turn. The wait is a
         // bounded operational wait independent of any movement opportunity; the recovery stall keeps its opportunity gate.
-        private readonly MountedDoorOperationalClock operationalClock = new MountedDoorOperationalClock();
+        private readonly MountedApproachClock operationalClock = new MountedApproachClock();
         private int phase;
         private UnitMoveTo recoveryMove;
         private Vector3 lastSampledPosition;
@@ -377,13 +377,13 @@ namespace KingmakerMountedCombat.Integration
                 // The same clock rule as the approach, on the operational clock: real time counts stillness; turn-based
                 // combat only on frames the native movement override admitted the mount; a pause, an off-turn frame or an
                 // oversized step is re-sampled, never charged.
-                var clockRuns = MountedDoorApproachPolicy.StallClockRuns(owned && !move.IsFinished, Game.Instance.IsPaused,
+                var clockRuns = MountedApproachPolicy.StallClockRuns(owned && !move.IsFinished, Game.Instance.IsPaused,
                     CombatController.IsInTurnBasedCombat(), movementOpportunity == null || movementOpportunity());
                 if (MountedFootprintProbe.Horizontal(position, lastSampledPosition) >= MountedDoorOccupancyPolicy.DisplacementEpsilonMetres)
                 {
                     lastSampledPosition = position; stalledSeconds = 0f;
                 }
-                else if (clockRuns && elapsed <= MountedDoorApproachPolicy.MaximumTickGapSeconds)
+                else if (clockRuns && elapsed <= MountedApproachPolicy.MaximumTickGapSeconds)
                 {
                     stalledSeconds += Math.Max(0f, elapsed);
                 }
@@ -406,21 +406,10 @@ namespace KingmakerMountedCombat.Integration
         {
             var move = recoveryMove;
             if (move == null) return;
-            var commands = mount.Commands;
-            var slot = commands?.GetCommand(UnitCommand.CommandType.Move);
-            // Only the mod's own move is touched: when another command (a native order, AI, a cutscene) now holds the
-            // slot, the agent is theirs and is left alone.
-            var slotOursOrEmpty = slot == null || ReferenceEquals(slot, move);
-            if (!move.IsFinished && ReferenceEquals(slot, move)) move.Interrupt(false);
-            if (slotOursOrEmpty && commands != null && commands.Contains(move) && commands.Queue.Count == 0)
-            {
-                commands.RemoveFinishedAndUpdateQueue();
-            }
-            if (slotOursOrEmpty) mount.View?.StopMoving();
-            outcome.MountMoveSlotRestored = commands != null &&
-                commands.GetCommand(UnitCommand.CommandType.Move) == null &&
-                !commands.Contains(move) && commands.Queue.Count == 0;
             recoveryMove = null;
+            // Only the mod's own move is touched: whoever holds the mount's movement once that has ended keeps the path.
+            var release = MountedOwnMovePolicy.Release(new MountedCarriedApproach.MountMoveSlotHost(mount), move);
+            outcome.MountMoveSlotRestored = release.OwnReleased && !release.SuccessorRetained;
         }
 
         private void Finish()

@@ -63,12 +63,12 @@
     <Compile Include="MountedPairOwnershipTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\DivineMountPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedPairRegistry.cs" />
-    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedDoorApproachPolicy.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedApproachPolicy.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedDoorOccupancyPolicy.cs" />
     <Compile Include="MountedDoorOccupancyPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedDoorSettlementLifecycle.cs" />
-    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedDoorApproachLifecycle.cs" />
-    <Compile Include="MountedDoorLifecycleTests.cs" />
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedApproachLifecycle.cs" />
+    <Compile Include="MountedApproachLifecycleTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedCarriedApproachPolicy.cs" />
     <Compile Include="MountedCarriedApproachPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\MountedAutomaticAttackPolicy.cs" />
@@ -164,7 +164,7 @@
     <Compile Include="SaveLoadEntranceRepairTests.cs" />
     <Compile Include="SaveRequestObservationTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\NativeSaveRequestPolicy.cs"><Link>Shared\Domain\NativeSaveRequestPolicy.cs</Link></Compile>
-    <Compile Include="MountedDoorApproachPolicyTests.cs" />
+    <Compile Include="MountedApproachPolicyTests.cs" />
     <Compile Include="NativeMountedControlPolicyTests.cs" />
     <Compile Include="NativeShellBindingPolicyTests.cs" />
     <Compile Include="ModLoadSmokePolicyTests.cs" />

@@ -129,7 +129,7 @@ namespace KingmakerMountedCombat.Domain
 
     public static class MountedCarriedInteractionClassifier
     {
-        // The single live decision (MountedCombatController.ClassifyCarriedInteraction gathers the facts). The order of the
+        // The single live decision (MountedInteractionDirector.Classify gathers the facts). The order of the
         // tests is the 0.2.21 classifier's: corpse loot, then the exact interaction command, trap, door, container.
         public static MountedCarriedInteractionClass Classify(MountedCarriedInteractionFacts facts)
         {

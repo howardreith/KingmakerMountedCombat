@@ -2,13 +2,10 @@ using System;
 
 namespace KingmakerMountedCombat.Domain
 {
-    // Sprint 2 (DOOR-01, SPACE-01). The decisions behind one mounted door click, kept free of
-    // engine types so the regressions run offline. The native shape being matched is the
-    // 2.1.7b UnitInteractWithObject lifecycle: a new Standard command replaces the executor's
-    // running player move, a repeated click on the same object merges into the accepted
-    // command instead of restarting it, an unstarted command approaches its target and only
-    // then starts, and a finished approach that still ends outside range is retried after the
-    // native 0.2-0.6 s cooldown. The one deliberate difference is a bound: a retried approach
+    // The measures of the mount's walk for one order of the rider, kept free of engine types so the
+    // regressions run offline. As in the game (2.1.7b), an unstarted command approaches its target
+    // and only then starts, and a finished approach that still ends outside range is retried after
+    // the native 0.2-0.6 s cooldown. The one deliberate difference is a bound: a retried approach
     // that makes no progress toward the interaction point is refused instead of looping.
     public enum MountedDoorOccupancyDisposition
     {
@@ -20,7 +17,7 @@ namespace KingmakerMountedCombat.Domain
         Unrecoverable
     }
 
-    public static class MountedDoorApproachPolicy
+    public static class MountedApproachPolicy
     {
         // Native UnitCommand MinApproachCooldown / MaxApproachCooldown (2.1.7b).
         public const float NativeReapproachMinimumSeconds = 0.2f;
@@ -29,7 +26,7 @@ namespace KingmakerMountedCombat.Domain
         public const float ProgressEpsilonMetres = 0.25f;
         // Approaches that end outside range without progress before the click is refused as unreachable.
         public const int MaximumApproachesWithoutProgress = 3;
-        // Operational seconds (MountedDoorOperationalClock) a running approach may hold the mount still before it is treated as stalled.
+        // Operational seconds (MountedApproachClock) a running approach may hold the mount still before it is treated as stalled.
         public const float StalledSecondsLimit = 4f;
         // The farthest walkable node a post-interaction repath may target.
         public const float RecoveryRadiusMetres = 1.5f;

@@ -54,7 +54,7 @@ namespace KingmakerMountedCombat.Integration
             runtime.Rider?.Commands?.InterruptMove();
             // Owner review of PR #93 (P2): the rider's eligible out-of-range orders, retired only if this takeover's command is admitted.
             // Codex round 6: after the established interrupts, so a capture that faults can never skip them.
-            CombatOwner?.CaptureRiderOrdersForStick();
+            CombatOwner?.Interactions.Orders.StageForStick();
         }
 
         // The commands a pair bound, each with the owner that bound it, until that owner established the command's
@@ -67,9 +67,9 @@ namespace KingmakerMountedCombat.Integration
         {
             // Codex round 8: the takeover's staged orders are taken before the drive binds (its residue Forget may run inside) and
             // published bound to this exact command after it.
-            var stagedStickOrders = CombatOwner?.TakePendingStickOrders();
+            var stagedStickOrders = CombatOwner?.Interactions.Orders.TakeStaged();
             continuousDrive.Bind(command);
-            CombatOwner?.BindStickCapture(command, stagedStickOrders);
+            CombatOwner?.Interactions.Orders.BindToStick(command, stagedStickOrders);
             MountedContinuousDriveOwner known;
             if (command != null && ReferenceEquals(continuousDrive.Command, command) && !continuousDriveCommands.TryGetValue(command, out known))
                 continuousDriveCommands.Add(command, continuousDrive);
@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Integration
         {
             continuousDrive.ObserveRun(command);
             // Codex round 6: an admission consumed the capture inside ObserveRun; one still bound to this command was not admitted.
-            CombatOwner?.DiscardStickCaptureFor(command);
+            CombatOwner?.Interactions.Orders.ForgetStick(command);
         }
 
         // After the native Run that admits commands (the internal overload both the public Run and queue promotion
@@ -108,14 +108,14 @@ namespace KingmakerMountedCombat.Integration
             continuousDrive.Settle(false);
             // Codex round 7: a stick command the drive retired (an orphan whose Run never installed it, a replacement, an end) takes its
             // capture with it.
-            CombatOwner?.DiscardStickCaptureUnlessDriveHolds(continuousDrive.Command as UnitCommand);
+            CombatOwner?.Interactions.Orders.ForgetStickUnless(continuousDrive.Command as UnitCommand);
         }
 
         // Dismount and disposal.
         internal void ReleaseContinuousDrive(string reason, bool explicitRecovery)
         {
             // Codex round 6: dismount and disposal end any stick capture this pair still holds.
-            CombatOwner?.DiscardStickCapture();
+            CombatOwner?.Interactions.Orders.ForgetStick();
             continuousDrive.Release(reason, explicitRecovery);
         }
 
@@ -194,7 +194,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var unitCommand = command as UnitCommand;
                 if (unitCommand != null) continuousDriveCommands.Remove(unitCommand);
-                owner.CombatOwner?.DiscardStickCaptureUnlessDriveHolds(owner.continuousDrive.Command as UnitCommand);
+                owner.CombatOwner?.Interactions.Orders.ForgetStickUnless(owner.continuousDrive.Command as UnitCommand);
             }
 
             public void ReleaseRiderHold()
@@ -202,11 +202,11 @@ namespace KingmakerMountedCombat.Integration
                 var rider = owner.runtime.Rider;
                 if (rider != null) rider.HoldState = false;
                 // Owner review of PR #93 (P2): the orders this exact stick command's takeover captured end now that it owns the mount.
-                owner.CombatOwner?.RetireStickCapture(owner.continuousDrive.Command as Kingmaker.UnitLogic.Commands.Base.UnitCommand);
+                owner.CombatOwner?.Interactions.Orders.EndForStick(owner.continuousDrive.Command as Kingmaker.UnitLogic.Commands.Base.UnitCommand);
                 // Mudleaf (Codex rounds 3 and 4): reached only once the exact stick command owns the mount's Move slot. The rider's
                 // queued map-object orders, which would otherwise promote after the stick released the mount, are dropped as native
                 // Run's queue clear would; the rider's slot commands keep the established stick rules (EndRiderOrdersForContinuousDrive).
-                owner.CombatOwner?.DisplaceRiderObjectOrders("stick movement", false);
+                owner.CombatOwner?.Interactions.Orders.EndFor("stick movement", false);
             }
 
             public void Report(MountedContinuousDriveSettlement settlement, string reason, bool warning)

@@ -6,9 +6,9 @@ namespace KingmakerMountedCombat.Tests
     // Sprint 2 review corrections A and B and the nine-second timer regression, driven offline with controlled time.
     // These are OFFLINE lifecycle regressions: the clock values are simulated seconds, not a native route.
     // Review 2026-10-31 (turn-based clock): the four "operational clock" cases hold the campaign clock constant, as the
-    // native turn-based controller does inside an acting turn, and drive the lifecycles through MountedDoorOperationalClock
+    // native turn-based controller does inside an acting turn, and drive the lifecycles through MountedApproachClock
     // with the engine's per-frame gameplay timestep. They are offline controlled-time evidence, not a claim of native time.
-    internal static class MountedDoorLifecycleTests
+    internal static class MountedApproachLifecycleTests
     {
         private const float FrameSeconds = 1f / 60f;
 
@@ -30,7 +30,7 @@ namespace KingmakerMountedCombat.Tests
         // The campaign clock of a turn-based acting turn: rewound to the turn's start on every frame (constant).
         private const double FrozenCampaignSeconds = 100d;
 
-        private static MountedDoorApproachObservation Tick(MountedDoorOperationalClock clock, ref int frame, MountedDoorApproachMoveState move,
+        private static MountedApproachObservation Tick(MountedApproachClock clock, ref int frame, MountedApproachMoveState move,
             float distance, float displacement, bool clockRuns = true, float gameplayDelta = FrameSeconds)
         {
             var now = clock.Observe(frame++, gameplayDelta);
@@ -42,15 +42,15 @@ namespace KingmakerMountedCombat.Tests
             // OFFLINE: campaign time stays at 100 s throughout (never read by the lifecycle); the operational clock advances by
             // the gameplay timestep on each ticked frame, so the native 0.2-0.6 s re-approach cooldown and the no-progress
             // bound both elapse. With campaign time as the basis (the former defect) the retry scheduled at 100.4 s never came.
-            var clock = new MountedDoorOperationalClock(); var life = new MountedDoorApproachLifecycle(); var frame = 1;
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.None, 10f, 0f)), "No first move.");
-            TestRunner.Equal(MountedDoorApproachAction.Retry, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Finished, 6f, 0f)), "A finished move outside range was not retried.");
+            var clock = new MountedApproachClock(); var life = new MountedApproachLifecycle(); var frame = 1;
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.None, 10f, 0f)), "No first move.");
+            TestRunner.Equal(MountedApproachAction.Retry, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Finished, 6f, 0f)), "A finished move outside range was not retried.");
             var retryAfterFrames = 0;
             for (var i = 1; i <= 120 && retryAfterFrames == 0; i++)
             {
-                var action = life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.None, 6f, 0f));
-                if (action == MountedDoorApproachAction.BeginMove) retryAfterFrames = i;
-                else TestRunner.Equal(MountedDoorApproachAction.Wait, action, "The cooldown produced another action.");
+                var action = life.Tick(Tick(clock, ref frame, MountedApproachMoveState.None, 6f, 0f));
+                if (action == MountedApproachAction.BeginMove) retryAfterFrames = i;
+                else TestRunner.Equal(MountedApproachAction.Wait, action, "The cooldown produced another action.");
             }
             // ReapproachSample 0.5 -> 0.4 s cooldown = 24 frames of 1/60 s; the bound admits the native 0.2-0.6 s range.
             TestRunner.True(retryAfterFrames >= 12 && retryAfterFrames <= 37, "The retry did not begin after the native cooldown measured in operational seconds (frames: " + retryAfterFrames + ").");
@@ -59,11 +59,11 @@ namespace KingmakerMountedCombat.Tests
             var exhausted = false;
             for (var attempt = 0; attempt < 4 && !exhausted; attempt++)
             {
-                exhausted = life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Finished, 6f, 0f)) == MountedDoorApproachAction.Exhausted;
+                exhausted = life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Finished, 6f, 0f)) == MountedApproachAction.Exhausted;
                 if (exhausted) break;
-                var action = MountedDoorApproachAction.Wait;
-                for (var i = 0; i < 120 && action == MountedDoorApproachAction.Wait; i++) action = life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.None, 6f, 0f));
-                TestRunner.Equal(MountedDoorApproachAction.BeginMove, action, "Retry " + attempt + " never began on ticked frames.");
+                var action = MountedApproachAction.Wait;
+                for (var i = 0; i < 120 && action == MountedApproachAction.Wait; i++) action = life.Tick(Tick(clock, ref frame, MountedApproachMoveState.None, 6f, 0f));
+                TestRunner.Equal(MountedApproachAction.BeginMove, action, "Retry " + attempt + " never began on ticked frames.");
             }
             TestRunner.True(exhausted && life.ExhaustedReason != null && life.ApproachesWithoutProgress == 3, "Approaches without progress were not bounded under frozen campaign time.");
             TestRunner.True(clock.Seconds > 0.6d && clock.ObservedFrames == frame - 1 && clock.SkippedSteps == 0, "The operational clock did not account its ticked frames exactly.");
@@ -72,43 +72,43 @@ namespace KingmakerMountedCombat.Tests
         private static void OperationalClockStallUnderFrozenCampaignTime()
         {
             // OFFLINE: a live move with movement opportunity (StallClockRuns true) and no displacement; campaign time frozen.
-            var clock = new MountedDoorOperationalClock(); var life = new MountedDoorApproachLifecycle(); var frame = 1;
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.None, 10f, 0f)), "No first move.");
-            var action = MountedDoorApproachAction.Wait; var frames = 0;
-            while (action == MountedDoorApproachAction.Wait && frames < 10 * 60) { action = life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Live, 10f, 0f)); frames++; }
-            TestRunner.Equal(MountedDoorApproachAction.Stalled, action, "A still mount under a live approach never stalled when campaign time was frozen.");
-            TestRunner.True(clock.Seconds > MountedDoorApproachPolicy.StalledSecondsLimit && clock.Seconds < MountedDoorApproachPolicy.StalledSecondsLimit + 0.2d,
+            var clock = new MountedApproachClock(); var life = new MountedApproachLifecycle(); var frame = 1;
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.None, 10f, 0f)), "No first move.");
+            var action = MountedApproachAction.Wait; var frames = 0;
+            while (action == MountedApproachAction.Wait && frames < 10 * 60) { action = life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Live, 10f, 0f)); frames++; }
+            TestRunner.Equal(MountedApproachAction.Stalled, action, "A still mount under a live approach never stalled when campaign time was frozen.");
+            TestRunner.True(clock.Seconds > MountedApproachPolicy.StalledSecondsLimit && clock.Seconds < MountedApproachPolicy.StalledSecondsLimit + 0.2d,
                 "The stall did not fire at its operational bound (" + clock.Seconds.ToString("F2") + " s).");
             // The first approach end is the progress baseline (ApproachesWithoutProgress 0, BestDistance recorded); the stall counter resets.
             TestRunner.True(life.ApproachesWithoutProgress == 0 && life.BestDistance == 10f && life.StalledSeconds == 0f &&
                 life.LastApproachEnd != null && life.LastApproachEnd.StartsWith("stalled for", StringComparison.Ordinal), "The stall was not recorded as one approach end.");
             // The next stall at the same distance counts as no progress, still on the operational clock.
-            var retried = MountedDoorApproachAction.Wait; frames = 0;
-            while (retried == MountedDoorApproachAction.Wait && frames < 10 * 60) { retried = life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.None, 10f, 0f)); frames++; }
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, retried, "The stalled approach was not retried after the cooldown.");
-            action = MountedDoorApproachAction.Wait; frames = 0;
-            while (action == MountedDoorApproachAction.Wait && frames < 10 * 60) { action = life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Live, 10f, 0f)); frames++; }
-            TestRunner.True(action == MountedDoorApproachAction.Stalled && life.ApproachesWithoutProgress == 1, "A second stall at the same distance was not counted as no progress.");
+            var retried = MountedApproachAction.Wait; frames = 0;
+            while (retried == MountedApproachAction.Wait && frames < 10 * 60) { retried = life.Tick(Tick(clock, ref frame, MountedApproachMoveState.None, 10f, 0f)); frames++; }
+            TestRunner.Equal(MountedApproachAction.BeginMove, retried, "The stalled approach was not retried after the cooldown.");
+            action = MountedApproachAction.Wait; frames = 0;
+            while (action == MountedApproachAction.Wait && frames < 10 * 60) { action = life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Live, 10f, 0f)); frames++; }
+            TestRunner.True(action == MountedApproachAction.Stalled && life.ApproachesWithoutProgress == 1, "A second stall at the same distance was not counted as no progress.");
         }
 
         private static void OperationalClockControlsChargeNothing()
         {
-            var clock = new MountedDoorOperationalClock(); var life = new MountedDoorApproachLifecycle(); var frame = 1;
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.None, 10f, 0f)), "No first move.");
+            var clock = new MountedApproachClock(); var life = new MountedApproachLifecycle(); var frame = 1;
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.None, 10f, 0f)), "No first move.");
             // Paused frames: the engine's gameplay timestep is zero; nothing accrues.
             var before = clock.Seconds;
-            for (var i = 0; i < 60; i++) TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Live, 10f, 0f, false, 0f)), "A paused frame acted.");
+            for (var i = 0; i < 60; i++) TestRunner.Equal(MountedApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Live, 10f, 0f, false, 0f)), "A paused frame acted.");
             TestRunner.True(clock.Seconds == before && life.StalledSeconds == 0f, "Paused frames were charged.");
             // Off-turn: the command is not ticked at all; the clock sees no frame. Modelled by skipping 20 s of frames.
             frame += 20 * 60;
             // Exhausted movement on the acting turn: ticked, the clock advances, but there is no movement opportunity.
-            for (var i = 0; i < 20 * 60; i++) TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Live, 10f, 0f, false)), "A frame without movement opportunity stalled.");
+            for (var i = 0; i < 20 * 60; i++) TestRunner.Equal(MountedApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Live, 10f, 0f, false)), "A frame without movement opportunity stalled.");
             TestRunner.True(life.StalledSeconds == 0f && clock.Seconds > 19.9d, "Frames without movement opportunity accrued stall time, or the clock stopped.");
             // Resuming with opportunity: stillness is charged from the last re-sample (the previous frame) onward, one frame per
             // frame, never the 20 s of frames the command was not ticked nor the frames without opportunity.
-            TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Live, 10f, 0f)), "The resume frame acted.");
+            TestRunner.Equal(MountedApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Live, 10f, 0f)), "The resume frame acted.");
             TestRunner.True(life.StalledSeconds <= FrameSeconds + 1e-6f, "The resume frame charged the waiting gap (" + life.StalledSeconds + ").");
-            TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedDoorApproachMoveState.Live, 10f, 0f)), "The second resumed frame acted.");
+            TestRunner.Equal(MountedApproachAction.Wait, life.Tick(Tick(clock, ref frame, MountedApproachMoveState.Live, 10f, 0f)), "The second resumed frame acted.");
             TestRunner.True(life.StalledSeconds > FrameSeconds - 1e-6f && life.StalledSeconds <= 2f * FrameSeconds + 1e-6f, "Resumed stillness was not charged frame by frame (" + life.StalledSeconds + ").");
             // The clock itself: a repeated frame adds nothing; a non-finite, negative or oversized step is skipped, never charged.
             var seconds = clock.Seconds; var frames = clock.ObservedFrames;
@@ -116,15 +116,15 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(clock.Seconds == seconds && clock.ObservedFrames == frames, "A repeated frame was charged.");
             clock.Observe(frame++, float.NaN); clock.Observe(frame++, -1f); clock.Observe(frame++, 5f);
             TestRunner.True(clock.Seconds == seconds && clock.SkippedSteps == 1 && clock.ObservedFrames == frames + 3, "An invalid or oversized step was charged.");
-            TestRunner.True(MountedDoorApproachPolicy.StallClockRuns(true, false, true, false) == false && MountedDoorApproachPolicy.StallClockRuns(true, true, false, true) == false &&
-                MountedDoorApproachPolicy.StallClockRuns(true, false, true, true) && MountedDoorApproachPolicy.StallClockRuns(true, false, false, false), "The stall gate changed.");
+            TestRunner.True(MountedApproachPolicy.StallClockRuns(true, false, true, false) == false && MountedApproachPolicy.StallClockRuns(true, true, false, true) == false &&
+                MountedApproachPolicy.StallClockRuns(true, false, true, true) && MountedApproachPolicy.StallClockRuns(true, false, false, false), "The stall gate changed.");
         }
 
         private static void OperationalClockSettlementUnresolvedUnderFrozenCampaignTime()
         {
             // OFFLINE: the door's graph update stays pending; campaign time frozen; the settlement wait is measured by the
             // operational clock and ends Unresolved at its bound: no sample, no search, no move.
-            var clock = new MountedDoorOperationalClock(); var frame = 1;
+            var clock = new MountedApproachClock(); var frame = 1;
             var life = new MountedDoorSettlementLifecycle(MountedDoorOccupancyPolicy.SettleOperationalSecondsLimit);
             var step = MountedDoorSettlementStep.Waiting; var frames = 0;
             while (step == MountedDoorSettlementStep.Waiting && frames < 20 * 60) { var now = clock.Observe(frame, FrameSeconds); step = life.Observe(false, now, frame); frame++; frames++; }
@@ -143,26 +143,26 @@ namespace KingmakerMountedCombat.Tests
             // branch finishes the delegated move. With the operational clock elapsing inside the turn, the lifecycle must
             // not retry (a zero-budget move would finish at once) nor count no-progress on that turn; it retries on the
             // next turn after the cooldown. Campaign time is frozen throughout.
-            var clock = new MountedDoorOperationalClock(); var life = new MountedDoorApproachLifecycle(); var frame = 1;
+            var clock = new MountedApproachClock(); var life = new MountedApproachLifecycle(); var frame = 1;
             var turnOne = new object(); var turnTwo = new object();
-            MountedDoorApproachObservation TurnObs(MountedDoorApproachMoveState move, float distance, object turn)
+            MountedApproachObservation TurnObs(MountedApproachMoveState move, float distance, object turn)
             { var o = Obs(clock.Observe(frame++, FrameSeconds), move, distance, 0f, false, false); o.TurnToken = turn; return o; }
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(TurnObs(MountedDoorApproachMoveState.None, 10f, turnOne)), "No first move on turn one.");
-            TestRunner.Equal(MountedDoorApproachAction.Retry, life.Tick(TurnObs(MountedDoorApproachMoveState.Finished, 4f, turnOne)), "The finished approach was not recorded.");
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(TurnObs(MountedApproachMoveState.None, 10f, turnOne)), "No first move on turn one.");
+            TestRunner.Equal(MountedApproachAction.Retry, life.Tick(TurnObs(MountedApproachMoveState.Finished, 4f, turnOne)), "The finished approach was not recorded.");
             TestRunner.True(life.ApproachesWithoutProgress == 0 && life.BestDistance == 4f, "Progress on turn one was not credited.");
             // The rest of turn one: ten seconds of ticked frames, cooldown long elapsed, still no re-attempt.
-            for (var i = 0; i < 10 * 60; i++) TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(TurnObs(MountedDoorApproachMoveState.None, 4f, turnOne)), "The approach was re-attempted on the turn it ended.");
+            for (var i = 0; i < 10 * 60; i++) TestRunner.Equal(MountedApproachAction.Wait, life.Tick(TurnObs(MountedApproachMoveState.None, 4f, turnOne)), "The approach was re-attempted on the turn it ended.");
             TestRunner.True(life.MoveStarts == 1 && life.ApproachesWithoutProgress == 0 && life.ExhaustedReason == null, "Turn one counted or exhausted a zero-budget retry.");
             // Turn two: the cooldown has elapsed, the re-attempt begins at once.
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(TurnObs(MountedDoorApproachMoveState.None, 4f, turnTwo)), "A later turn did not re-attempt.");
-            TestRunner.Equal(MountedDoorApproachAction.Retry, life.Tick(TurnObs(MountedDoorApproachMoveState.Finished, 4f, turnTwo)), "The second approach end was not recorded.");
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(TurnObs(MountedApproachMoveState.None, 4f, turnTwo)), "A later turn did not re-attempt.");
+            TestRunner.Equal(MountedApproachAction.Retry, life.Tick(TurnObs(MountedApproachMoveState.Finished, 4f, turnTwo)), "The second approach end was not recorded.");
             TestRunner.True(life.ApproachesWithoutProgress == 1, "No progress on turn two was not counted once.");
-            for (var i = 0; i < 60; i++) TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(TurnObs(MountedDoorApproachMoveState.None, 4f, turnTwo)), "Turn two re-attempted its own ended approach.");
+            for (var i = 0; i < 60; i++) TestRunner.Equal(MountedApproachAction.Wait, life.Tick(TurnObs(MountedApproachMoveState.None, 4f, turnTwo)), "Turn two re-attempted its own ended approach.");
             // Real time (no token): the cooldown alone governs, as before.
-            var rt = new MountedDoorApproachLifecycle(); var rtClock = new MountedDoorOperationalClock(); var rtFrame = 1;
-            rt.Tick(Obs(rtClock.Observe(rtFrame++, FrameSeconds), MountedDoorApproachMoveState.None, 10f, 0f));
-            rt.Tick(Obs(rtClock.Observe(rtFrame++, FrameSeconds), MountedDoorApproachMoveState.Finished, 6f, 0f));
-            var began = false; for (var i = 0; i < 60 && !began; i++) began = rt.Tick(Obs(rtClock.Observe(rtFrame++, FrameSeconds), MountedDoorApproachMoveState.None, 6f, 0f)) == MountedDoorApproachAction.BeginMove;
+            var rt = new MountedApproachLifecycle(); var rtClock = new MountedApproachClock(); var rtFrame = 1;
+            rt.Tick(Obs(rtClock.Observe(rtFrame++, FrameSeconds), MountedApproachMoveState.None, 10f, 0f));
+            rt.Tick(Obs(rtClock.Observe(rtFrame++, FrameSeconds), MountedApproachMoveState.Finished, 6f, 0f));
+            var began = false; for (var i = 0; i < 60 && !began; i++) began = rt.Tick(Obs(rtClock.Observe(rtFrame++, FrameSeconds), MountedApproachMoveState.None, 6f, 0f)) == MountedApproachAction.BeginMove;
             TestRunner.True(began, "Real time no longer retries after the cooldown.");
         }
 
@@ -239,9 +239,9 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!busy.MoveAuthorized && busy.Disposition == MountedDoorRecoveryDisposition.RefusedMountBusy, "A recovery replaced the mount's own command.");
         }
 
-        private static MountedDoorApproachObservation Obs(double now, MountedDoorApproachMoveState move, float distance, float displacement, bool inRange = false, bool clock = true)
+        private static MountedApproachObservation Obs(double now, MountedApproachMoveState move, float distance, float displacement, bool inRange = false, bool clock = true)
         {
-            return new MountedDoorApproachObservation { NowSeconds = now, Move = move, DistanceToPoint = distance, DisplacementSinceLastTick = displacement,
+            return new MountedApproachObservation { NowSeconds = now, Move = move, DistanceToPoint = distance, DisplacementSinceLastTick = displacement,
                 InRange = inRange, StallClockRuns = clock, ReapproachSample = 0.5f, MoveResult = "Success" };
         }
 
@@ -249,66 +249,66 @@ namespace KingmakerMountedCombat.Tests
         {
             // OFFLINE: simulated game seconds at 60 Hz. A 45 m approach at 3 m/s takes 15 s, well past the native
             // nine-second interrupt that applies to STARTED commands only.
-            var life = new MountedDoorApproachLifecycle();
-            var first = life.Tick(Obs(0d, MountedDoorApproachMoveState.None, 45f, 0f));
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, first, "The approach did not begin its delegated move.");
+            var life = new MountedApproachLifecycle();
+            var first = life.Tick(Obs(0d, MountedApproachMoveState.None, 45f, 0f));
+            TestRunner.Equal(MountedApproachAction.BeginMove, first, "The approach did not begin its delegated move.");
             TestRunner.True(!life.Satisfied && life.MoveStarts == 1, "The command was satisfied before any movement.");
             var satisfiedAt = -1d; var otherActions = 0;
             for (var tick = 1; tick <= 15 * 60 + 30; tick++)
             {
                 var now = tick / 60d; var distance = (float)Math.Max(1.9d, 45d - 3d * now);
                 var inRange = distance <= 2f;
-                var action = life.Tick(Obs(now, MountedDoorApproachMoveState.Live, distance, 0.05f, inRange));
-                if (action == MountedDoorApproachAction.Satisfied) { satisfiedAt = now; break; }
-                if (action != MountedDoorApproachAction.Wait) otherActions++;
-                if (now > 9d && now < 14d) TestRunner.True(!life.Satisfied && action == MountedDoorApproachAction.Wait,
+                var action = life.Tick(Obs(now, MountedApproachMoveState.Live, distance, 0.05f, inRange));
+                if (action == MountedApproachAction.Satisfied) { satisfiedAt = now; break; }
+                if (action != MountedApproachAction.Wait) otherActions++;
+                if (now > 9d && now < 14d) TestRunner.True(!life.Satisfied && action == MountedApproachAction.Wait,
                     "The approach was interrupted or satisfied at " + now.ToString("F2") + " s, past the nine-second boundary while still moving.");
             }
             TestRunner.True(satisfiedAt > 9d && satisfiedAt < 15d && life.Satisfied && otherActions == 0 && life.MoveStarts == 1 && life.ApproachesWithoutProgress == 0,
                 "The approach did not complete exactly once at valid arrival after crossing nine seconds (satisfied at " + satisfiedAt + ").");
             TestRunner.True(life.ElapsedSeconds > 9f, "The recorded approach time did not cross nine seconds.");
-            TestRunner.Equal(MountedDoorApproachAction.Satisfied, life.Tick(Obs(20d, MountedDoorApproachMoveState.None, 1f, 0f, true)), "A satisfied approach restarted.");
+            TestRunner.Equal(MountedApproachAction.Satisfied, life.Tick(Obs(20d, MountedApproachMoveState.None, 1f, 0f, true)), "A satisfied approach restarted.");
         }
 
         private static void ApproachRetryStallAndExhaustion()
         {
-            var life = new MountedDoorApproachLifecycle();
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(Obs(0d, MountedDoorApproachMoveState.None, 10f, 0f)), "No first move.");
+            var life = new MountedApproachLifecycle();
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(Obs(0d, MountedApproachMoveState.None, 10f, 0f)), "No first move.");
             // The move finished outside range at 6 m (progress): retry after the native cooldown, not before.
-            TestRunner.Equal(MountedDoorApproachAction.Retry, life.Tick(Obs(2d, MountedDoorApproachMoveState.Finished, 6f, 0f)), "A finished move outside range was not retried.");
-            TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(Obs(2.1d, MountedDoorApproachMoveState.None, 6f, 0f)), "The retry ignored the native cooldown.");
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(Obs(2.5d, MountedDoorApproachMoveState.None, 6f, 0f)), "The retry did not begin after the cooldown.");
+            TestRunner.Equal(MountedApproachAction.Retry, life.Tick(Obs(2d, MountedApproachMoveState.Finished, 6f, 0f)), "A finished move outside range was not retried.");
+            TestRunner.Equal(MountedApproachAction.Wait, life.Tick(Obs(2.1d, MountedApproachMoveState.None, 6f, 0f)), "The retry ignored the native cooldown.");
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(Obs(2.5d, MountedApproachMoveState.None, 6f, 0f)), "The retry did not begin after the cooldown.");
             TestRunner.True(life.MoveStarts == 2 && life.ApproachesWithoutProgress == 0, "Progress was not credited.");
             // A genuine stall: the live move holds the mount still for more than four game seconds (real time).
-            var action = MountedDoorApproachAction.Wait;
-            for (var tick = 0; tick <= 5 * 60 && action == MountedDoorApproachAction.Wait; tick++) action = life.Tick(Obs(2.5d + tick / 60d, MountedDoorApproachMoveState.Live, 6f, 0f));
-            TestRunner.Equal(MountedDoorApproachAction.Stalled, action, "A still mount under a live approach never stalled.");
+            var action = MountedApproachAction.Wait;
+            for (var tick = 0; tick <= 5 * 60 && action == MountedApproachAction.Wait; tick++) action = life.Tick(Obs(2.5d + tick / 60d, MountedApproachMoveState.Live, 6f, 0f));
+            TestRunner.Equal(MountedApproachAction.Stalled, action, "A still mount under a live approach never stalled.");
             TestRunner.True(life.ApproachesWithoutProgress == 1, "A stall at the same distance counted as progress.");
             // Off-turn / paused frames never count: the clock does not run.
-            var life2 = new MountedDoorApproachLifecycle();
-            life2.Tick(Obs(0d, MountedDoorApproachMoveState.None, 10f, 0f));
+            var life2 = new MountedApproachLifecycle();
+            life2.Tick(Obs(0d, MountedApproachMoveState.None, 10f, 0f));
             var stalled = false;
-            for (var tick = 0; tick <= 20 * 60; tick++) if (life2.Tick(Obs(tick / 60d, MountedDoorApproachMoveState.Live, 10f, 0f, false, false)) == MountedDoorApproachAction.Stalled) stalled = true;
+            for (var tick = 0; tick <= 20 * 60; tick++) if (life2.Tick(Obs(tick / 60d, MountedApproachMoveState.Live, 10f, 0f, false, false)) == MountedApproachAction.Stalled) stalled = true;
             TestRunner.True(!stalled, "Stillness without movement opportunity was charged as a stall.");
             // A tick gap (turn-based rounds) is re-sampled, never charged.
-            var life3 = new MountedDoorApproachLifecycle();
-            life3.Tick(Obs(0d, MountedDoorApproachMoveState.None, 10f, 0f));
-            life3.Tick(Obs(0.02d, MountedDoorApproachMoveState.Live, 10f, 0f));
-            TestRunner.Equal(MountedDoorApproachAction.Wait, life3.Tick(Obs(12d, MountedDoorApproachMoveState.Live, 10f, 0f)), "A whole round was charged as stillness.");
+            var life3 = new MountedApproachLifecycle();
+            life3.Tick(Obs(0d, MountedApproachMoveState.None, 10f, 0f));
+            life3.Tick(Obs(0.02d, MountedApproachMoveState.Live, 10f, 0f));
+            TestRunner.Equal(MountedApproachAction.Wait, life3.Tick(Obs(12d, MountedApproachMoveState.Live, 10f, 0f)), "A whole round was charged as stillness.");
             TestRunner.True(life3.StalledSeconds == 0f, "The tick gap accumulated stall time.");
             // Exhaustion: three finished approaches without 0.25 m of progress refuse the click.
-            var life4 = new MountedDoorApproachLifecycle();
+            var life4 = new MountedApproachLifecycle();
             var now = 0d; var exhausted = false;
             for (var attempt = 0; attempt < 4 && !exhausted; attempt++)
             {
-                TestRunner.Equal(MountedDoorApproachAction.BeginMove, life4.Tick(Obs(now, MountedDoorApproachMoveState.None, 7f, 0f)), "Retry " + attempt + " did not begin.");
+                TestRunner.Equal(MountedApproachAction.BeginMove, life4.Tick(Obs(now, MountedApproachMoveState.None, 7f, 0f)), "Retry " + attempt + " did not begin.");
                 now += 1d;
-                var end = life4.Tick(Obs(now, MountedDoorApproachMoveState.Finished, 7f, 0f));
-                exhausted = end == MountedDoorApproachAction.Exhausted;
+                var end = life4.Tick(Obs(now, MountedApproachMoveState.Finished, 7f, 0f));
+                exhausted = end == MountedApproachAction.Exhausted;
                 now += 1d;
             }
             TestRunner.True(exhausted && life4.ExhaustedReason != null && life4.ApproachesWithoutProgress == 3, "Approaches without progress were not bounded.");
-            TestRunner.Equal(MountedDoorApproachAction.Exhausted, life4.Tick(Obs(now, MountedDoorApproachMoveState.None, 7f, 0f)), "An exhausted approach restarted.");
+            TestRunner.Equal(MountedApproachAction.Exhausted, life4.Tick(Obs(now, MountedApproachMoveState.None, 7f, 0f)), "An exhausted approach restarted.");
         }
     }
 }
