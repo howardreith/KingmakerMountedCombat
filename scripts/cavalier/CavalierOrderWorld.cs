@@ -791,7 +791,10 @@ public static partial class CavalierChassisProbe
                     switch (kind)
                     {
                         case "arena": Arena(actor); break;
-                        case "mount": result["pair"] = new JObject { { "id", "00000000-0000-4000-8000-000000000001" }, { "generation", 1 }, { "rider", units[actor].UniqueId }, { "mount", units[actor + "Mount"].UniqueId } }; if (actor == "second") Couple(true); else Ride(true); Put(actor + "Mount", units[actor + "Mount"].Position); if (actor == "rider") Guarded(); break;
+                        case "mount":
+                            // The game links a companion and its owner both ways, and the Paw asks for both.
+                            Field(units[actor].Descriptor, "m_Pet", Ref(units[actor + "Mount"], units[actor + "Mount"].UniqueId)); Field(units[actor + "Mount"].Descriptor, "Master", Ref(units[actor], units[actor].UniqueId));
+                            result["pair"] = new JObject { { "id", "00000000-0000-4000-8000-000000000001" }, { "generation", 1 }, { "rider", units[actor].UniqueId }, { "mount", units[actor + "Mount"].UniqueId } }; if (actor == "second") Couple(true); else Ride(true); Put(actor + "Mount", units[actor + "Mount"].Position); if (actor == "rider") Guarded(); break;
                         case "dismount": StepDown(actor); Pass(1); result["dismounted"] = true; break;
                         case "equip":
                             // A two-handed weapon puts the starting shield away, and a shield the weapon (native HandSlot.OnItemInserted).
