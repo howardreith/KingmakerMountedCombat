@@ -9,9 +9,12 @@ using Kingmaker.Blueprints.Area;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
@@ -109,6 +112,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the settled pair on foot");
             yield return PlanFrames(10);
+            if (selection.Transfer != "none") yield return BearBoarGround(rider, mount);
             bearBoarCold["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
@@ -156,6 +160,29 @@ namespace KingmakerMountedCombat.Diagnostics
             // A pair whose views were not ready on arrival is put back a little later by the retained route, counted there.
             row["retainedRestores"] = persistence.RetainedRestoreCount; row["viewDeferrals"] = persistence.ArrivalViewDeferralCount;
             row["sameUnits"] = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().Count(unit => ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount)) == 2;
+        }
+
+        // Where the rider was set down after the ride, and where one ordinary walk of a few metres around the mount takes it: the heights of the unit and of its
+        // drawn body beside that of the walking surface under them and of the mount. The arrival's place lies under a roof.
+        private IEnumerator BearBoarGround(UnitEntityData rider, UnitEntityData mount)
+        {
+            var rows = new JArray();
+            bearBoarCold["ground"] = rows;
+            Action<string> read = when =>
+            {
+                var surface = new Vector3(rider.Position.x, mount.Position.y, rider.Position.z);
+                rows.Add(new JObject { ["when"] = when, ["rider"] = StrikeXYZ(rider.Position), ["drawn"] = StrikeXYZ(rider.View.transform.position), ["mount"] = StrikeXYZ(mount.Position), ["surface"] = Math.Round(PlanOnSurface(surface).y, 4) });
+            };
+            read("set down");
+            var goal = Enumerable.Range(0, 24).Select(turn => mount.Position + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * 3.5f)
+                .Where(point => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(mount.Position, point), point) < .05f)
+                .OrderByDescending(point => BannerDistance(point, rider.Position)).Cast<Vector3?>().FirstOrDefault();
+            if (goal == null) throw new InvalidOperationException("No free place to walk to around the mount");
+            var walk = new UnitMoveTo(PlanOnSurface(goal.Value), .3f) { CreatedByPlayer = true };
+            rider.Commands.Run(walk);
+            yield return PlanWait(() => walk.IsFinished && rider.Commands.Empty, 30, "the walk of the rider on foot");
+            yield return PlanFrames(10);
+            read("walked");
         }
 
         // One record: the pair's state, then the plans' own seat observation with its renders.

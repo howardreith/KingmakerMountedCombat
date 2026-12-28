@@ -282,6 +282,14 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             if ([string]$later.refusal -cnotlike '*size*') { throw "The pair is refused for another reason than its size: $($later.refusal)" }
         }
     }
+    # Under a roof the rider is set down on the floor beside the mount, drawn there as well, and an ordinary walk keeps to it.
+    if ([string]$pick.transfer -cne 'none') { Step 'ground' {
+        $rows = @(Get-KmcPlanField $b 'ground'); if ((@($rows | ForEach-Object { [string]$_.when }) -join ',') -cne 'set down,walked') { throw 'The run does not say where the rider was set down and walked.' }
+        foreach ($row in $rows) { foreach ($what in 'rider','drawn') {
+            $off = [double]$row.$what[1] - [double]$row.surface; if (-not ([Math]::Abs($off) -le 1.5)) { throw "The rider ($what, $($row.when)) is $([Math]::Round($off, 2)) m above the floor beside its mount." }
+        } }
+        $way = [Math]::Sqrt([Math]::Pow([double]$rows[1].rider[0] - [double]$rows[0].rider[0], 2) + [Math]::Pow([double]$rows[1].rider[2] - [double]$rows[0].rider[2], 2)); if ($way -lt 1) { throw "The rider walked $([Math]::Round($way, 2)) m only." }
+    } }
     if ($failures.Count -ne 0) { throw ('Bear and Boar cold evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
     if ($PassThru) { return ,$passed.ToArray() }
 }
