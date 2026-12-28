@@ -1027,8 +1027,7 @@ namespace KingmakerMountedCombat.Integration
                     var radius = Math.Max(rider.Corpulence, mount.Corpulence) + 0.25f;
                     if (global::AstarPath.active != null)
                     {
-                        FreePlaceSelector.PlaceSpawnPlaces(2, radius, mount.Position);
-                        rider.Translocate(FreePlaceSelector.GetRelaxedPosition(1, true), mount.Orientation);
+                        rider.Translocate(SetDownPlace.Beside(mount, rider, 2, radius), mount.Orientation);
                     }
                     else
                     {

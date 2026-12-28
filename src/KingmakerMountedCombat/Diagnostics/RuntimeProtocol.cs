@@ -1680,6 +1680,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // none; carry: one ordinary area change of the restored pair; expire: the same, with the mount's timed growth forced to run
         // out between the departure and the arrival (a declared clock step, not play).
         public string Transfer { get; set; }
+        // Only the loading run of a save plan named for it (bearboar-bear-saveroof): the run puts a slab over the pair before it gets off. Every other
+        // run, an ordinary area change among them, gets off under the open hall.
+        public bool Roof { get; set; }
 
         // The cold source of this scenario: the declared Manual of its one save run, the three foundation identities and no hostile.
         internal static List<string> Errors(RuntimeRequest request)
@@ -1709,6 +1712,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // The dwarf's route exists for the restart followed by an area change: without the second it proves nothing it is named for.
             if (RuntimeRequest.DwarfHorseSave(request.RunId) && (selection?.Transfer != "carry" || selection.Expect != "restored"))
                 errors.Add("The dwarf's load on the Horse carries its restored pair to another area.");
+            if (selection != null && (selection.Roof != (producer != null && producer.Contains("-saveroof-")) || selection.Roof && selection.Transfer != "carry"))
+                errors.Add("Only the loading run of the roof's own save plan, carried to another area, gets off under a roof.");
             return errors;
         }
 

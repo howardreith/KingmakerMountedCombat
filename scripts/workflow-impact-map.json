@@ -810,10 +810,12 @@
         "scripts/cavalier/Start-CavalierGate.ps1",
         "scripts/cavalier/New-CavalierPlanSample.ps1",
         "scripts/Test-CavalierPlan.ps1",
-        "scripts/Test-MountedArcheryPlan.ps1"
+        "scripts/Test-MountedArcheryPlan.ps1",
+        "scripts/Test-RoofDismountReader.ps1"
       ],
       "focusedTests": [
         "Test-CavalierPlan.ps1",
+        "Test-RoofDismountReader.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",

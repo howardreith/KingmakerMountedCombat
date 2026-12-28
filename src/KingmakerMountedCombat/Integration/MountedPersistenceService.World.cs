@@ -548,10 +548,7 @@ namespace KingmakerMountedCombat.Integration
                 if (rider?.View == null || mount?.View == null) return;
                 var radius = Math.Max(rider.Corpulence, mount.Corpulence) + 0.25f;
                 if (global::AstarPath.active != null)
-                {
-                    FreePlaceSelector.PlaceSpawnPlaces(2, radius, mount.Position);
-                    rider.Translocate(FreePlaceSelector.GetRelaxedPosition(1, true), mount.Orientation);
-                }
+                    rider.Translocate(SetDownPlace.Beside(mount, rider, 2, radius), mount.Orientation);
                 else rider.Translocate(mount.Position + Quaternion.Euler(0f, mount.Orientation, 0f) * Vector3.right * radius, mount.Orientation);
             }
             catch (Exception error) { logger.Exception("A rider left on foot by a load could not be placed beside its companion", error); }

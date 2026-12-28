@@ -10,6 +10,8 @@ using Kingmaker.Blueprints.Area;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -27,7 +29,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private bool BearBoarReload => request?.Scenario == RuntimeRequest.BearBoarColdScenario;
         private readonly JObject bearBoarCold = new JObject();
-        // The story hub, a plain area this fixture's save can be sent to without an autosave. Only looked at, never walked in.
+        // The story hub, a plain area this fixture's save can be sent to without an autosave. Only the run that declares it (BearBoarColdSelection.Roof) puts a roof over the pair there.
         private const string BearBoarEntry = "104849f5f7ea36748aeeb036551047a9", BearBoarArrival = "fd1b6fa9f788ca24e86bd922a10da080";
         private const string BearBoarGrowth = "3fca5d38053677044a7ffd9a872d3a0a";
         private bool bearBoarTravelling;
@@ -179,8 +181,23 @@ namespace KingmakerMountedCombat.Diagnostics
             if (ordered)
             {
                 var dismount = new JObject();
-                bearBoarCold["dismount"] = dismount;
-                yield return PlanDismount(rider, dismount);
+                bearBoarCold["dismount"] = dismount; dismount["rider"] = rider.UniqueId;
+                GameObject roof = null;
+                try
+                {
+                    if (selection.Roof) { roof = BearBoarRoof(mount.Position, out var made); bearBoarCold["roof"] = made; yield return PlanFrames(5); }
+                    var before = SetDownPlace.Last;
+                    yield return PlanDismount(rider, dismount);
+                    var place = SetDownPlace.Last;
+                    if (place != null && !ReferenceEquals(place, before))
+                        dismount["place"] = new JObject
+                        {
+                            ["unit"] = place.Unit, ["found"] = StrikeXYZ(place.Found), ["floor"] = place.Floor, ["surfaces"] = place.Surfaces == null ? null : new JArray(place.Surfaces),
+                            ["chosen"] = StrikeXYZ(place.Chosen), ["beside"] = StrikeXYZ(place.Beside), ["corrected"] = place.Corrected
+                        };
+                    if (roof != null) yield return BearBoarGround(rider, mount);
+                }
+                finally { if (roof != null) UnityEngine.Object.Destroy(roof); }
             }
             yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the settled pair on foot");
             yield return PlanFrames(10);
@@ -255,6 +272,43 @@ namespace KingmakerMountedCombat.Diagnostics
             // A pair whose views were not ready on arrival is put back a little later by the retained route, counted there.
             row["retainedRestores"] = persistence.RetainedRestoreCount; row["viewDeferrals"] = persistence.ArrivalViewDeferralCount;
             row["sameUnits"] = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().Count(unit => ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount)) == 2;
+        }
+
+        // A forced case: the arrival's hall has nothing overhead, so the run puts a slab over the pair, 12 m by 12 m and 5 m up, unseen but solid to the game's own
+        // search for the ground (layer 8). It is gone again after the walk.
+        private static GameObject BearBoarRoof(Vector3 over, out JObject made)
+        {
+            var roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            // If the run is broken off without its own cleanup, gone after two minutes of game time (not while the game is paused).
+            UnityEngine.Object.Destroy(roof, 120f);
+            roof.name = "KMC test roof"; roof.layer = 8; roof.GetComponent<Renderer>().enabled = false;
+            roof.transform.localScale = new Vector3(12f, .4f, 12f); roof.transform.position = over + Vector3.up * 5f;
+            made = new JObject { ["forced"] = true, ["over"] = StrikeXYZ(over), ["top"] = Math.Round(over.y + 5.2f, 4), ["bottom"] = Math.Round(over.y + 4.8f, 4) };
+            return roof;
+        }
+
+        // Where the rider was set down after the ride, and where one ordinary walk of a few metres around the mount takes it: the heights of the unit and of its
+        // drawn body beside that of the walking surface under them and of the mount.
+        private IEnumerator BearBoarGround(UnitEntityData rider, UnitEntityData mount)
+        {
+            var rows = new JArray();
+            bearBoarCold["ground"] = rows;
+            Action<string> read = when =>
+            {
+                var surface = new Vector3(rider.Position.x, mount.Position.y, rider.Position.z);
+                rows.Add(new JObject { ["when"] = when, ["rider"] = StrikeXYZ(rider.Position), ["drawn"] = StrikeXYZ(rider.View.transform.position), ["mount"] = StrikeXYZ(mount.Position), ["surface"] = Math.Round(PlanOnSurface(surface).y, 4) });
+            };
+            read("set down");
+            var goal = Enumerable.Range(0, 24).Select(turn => mount.Position + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * 3.5f)
+                .Where(point => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(mount.Position, point), point) < .05f && BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(rider.Position, point), point) < .05f)
+                .OrderByDescending(point => BannerDistance(point, rider.Position)).Cast<Vector3?>().FirstOrDefault();
+            if (goal == null) throw new InvalidOperationException("No free place to walk to around the mount");
+            var walk = new UnitMoveTo(PlanOnSurface(goal.Value), .3f) { CreatedByPlayer = true };
+            rider.Commands.Run(walk);
+            yield return PlanWait(() => walk.IsFinished && rider.Commands.Empty, 30, "the walk of the rider on foot");
+            yield return PlanFrames(10);
+            read("walked");
+            rows[1]["goal"] = StrikeXYZ(goal.Value); rows[1]["result"] = walk.Result.ToString();
         }
 
         // One record: the pair's state, then the plans' own seat observation with its renders.
