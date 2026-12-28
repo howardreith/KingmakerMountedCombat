@@ -3,6 +3,43 @@ using System.Collections.Generic;
 
 namespace KingmakerMountedCombat.Domain
 {
+    // The bone weights of a skinned body whose mesh cannot be read, from its drawn shape: once at rest, then once for every three bones with the first of
+    // them moved one unit along x, the second along y and the third along z. Skinning adds up, so a point's own move along an axis is that bone's weight.
+    public static class SkinWeights
+    {
+        public static string Solve(float[] rest, float[][] moved, int bones, out int[] indices, out float[] weights)
+        {
+            indices = null; weights = null;
+            if (rest == null || rest.Length == 0 || rest.Length % 3 != 0 || bones < 1 || moved == null || moved.Length != (bones + 2) / 3) return "its drawn shape is incomplete";
+            foreach (var shape in moved) if (shape == null || shape.Length != rest.Length) return "its drawn shape is incomplete";
+            var count = rest.Length / 3; var best = new int[count * 4]; var most = new float[count * 4];
+            for (var point = 0; point < count; point++)
+            {
+                var sum = 0f;
+                for (var bone = 0; bone < bones; bone++)
+                {
+                    var weight = moved[bone / 3][point * 3 + bone % 3] - rest[point * 3 + bone % 3];
+                    if (!(weight > -0.002f && weight < 1.002f)) return "a point of its drawn shape does not follow its bones";
+                    if (weight < 0.002f) continue;
+                    sum += weight;
+                    // Four bones hold a point at most: the smallest of them makes room.
+                    var slot = point * 4; for (var other = point * 4 + 1; other < point * 4 + 4; other++) if (most[other] < most[slot]) slot = other;
+                    if (most[slot] > 0f) return "a point of its drawn shape follows more than four bones";
+                    most[slot] = weight; best[slot] = bone;
+                }
+                if (!(Math.Abs(sum - 1f) <= 0.02f)) return "a point of its drawn shape does not follow its bones";
+                // The strongest first, as Unity keeps them.
+                for (var a = point * 4; a < point * 4 + 4; a++)
+                {
+                    for (var b = a + 1; b < point * 4 + 4; b++) if (most[b] > most[a]) { var w = most[a]; most[a] = most[b]; most[b] = w; var i = best[a]; best[a] = best[b]; best[b] = i; }
+                    most[a] /= sum;
+                }
+            }
+            indices = best; weights = most;
+            return null;
+        }
+    }
+
     // The drawn tack of the game's own riding horse, in the horse's root space (x right, y up, z forward) in its stored pose.
     public sealed class SaddleSourceMesh
     {

@@ -41,7 +41,7 @@ prepares nobody, gives back no action, replays no order and mounts nobody. No ne
 
 A held-back end also holds back the removal of rider and mount, so the game still holds the pair's old turn. That turn is now left alone until the
 game's own `End` has run for both: by the removal once the charge is settled, or, if the next fight began first, when the replaced notice reaches
-the game, before it decides whether to start a fight in turns or, with turns switched off meanwhile, none. No order of the old fight is left, and a
+the game, before it decides whether to start a fight in turns or, with turns switched off meanwhile, none. If that switch was itself held back in front of the start, it has ended the turn, and the start only lets go of the old pair. No order of the old fight is left, and a
 removal that comes late makes the animal wait for nobody in the next fight. Before, the maintenance threw the old turn away: nobody's turn was ended and nothing was paid.
 
 One difference to an ordinary end remains. Ordinarily the first of the two to leave ends the turn for both, and the second then loses its costs, because
@@ -63,15 +63,16 @@ end call the maintenance directly on an empty turn; they do not show that the qu
 
 `scripts/Invoke-EncounterRestartScenarios.ps1` judges any build (`-DllPath`) with the offline game table of draft PR #161: the game's own
 controllers, commands and rules on stand-in Unity. The table is not on main, so the script takes it from the pinned revision `a0791eebe`; the
-scenarios are in `tests/EncounterRestart/Restart.cs` and can join #161. The script is not part of a tier. 29 scenarios:
+scenarios are in `tests/EncounterRestart/Restart.cs` and can join #161. The script is not part of a tier. 30 scenarios:
 
 | Build | DLL SHA-256 | Fail |
 |---|---|---|
-| main `860f9d484` | `1be22eb6...` | 22 |
-| `6f2c193f6` | `91b5d942...` | 9 |
-| `296be878a` | `6d936a6b...` | 9 |
-| `abd93867a` | `81273dc8...` | 4 |
-| the sources of this branch, built before the commit | `ac8f1eb3...` | 0 |
+| main `860f9d484` (before 0.3.4) | `1be22eb6...` | 23 |
+| `6f2c193f6` | `91b5d942...` | 10 |
+| `296be878a` | `6d936a6b...` | 10 |
+| `abd93867a` | `81273dc8...` | 5 |
+| `855709b9a` | `aa5d1808...` | 1 |
+| this branch with 0.3.4 merged in, built before the commit | `583200c3...` | 0 |
 
 They cover: the animal or the rider leaving combat first, either one first in initiative, peace
 in between, an attack cut off by the scene, walking up and striking afterwards, two pairs, a dismounted rider, turns switched off and on, a
@@ -79,21 +80,23 @@ scene without an end of combat, and the rider alone leaving, with and without a 
 in the rider's own turn, not an attack of opportunity, against the enemy that was clicked; a miss counts. It costs a standard action, the animal
 has no turn of its own, and the next turn brings one new allocation.
 
-Fourteen of them concern the held-back end: a truly prepared pair with the animal's own turn context, the mod's own charge owner still busy, both
+Fifteen of them concern the held-back end: a truly prepared pair with the animal's own turn context, the mod's own charge owner still busy, both
 removals and the end held back by the patched handlers, then the real queue. They compare the next fight at once, after an update, with no old
 turn standing, and with the end delivered in peace, against an ordinary end, and either one leaving first. In each, exactly the two removals and the end
 are held back, the queue empties without a fault, the old turn is ended for both, the costs of both are the ones named above, no order or blow is left
-over, and two further rounds give everybody one full turn each and nobody else one.
-The rider can then dismount, and the next clean fight is shared again. The other five: turns switched off before the charge settles, a rider who stays
-out, a log that fails while the turn is ended (with the next fight, and in peace), and two pairs that both charged. The busy charge is set by the test;
+over, the game's `End` ran exactly once for each of the two, and two further rounds give everybody one full turn each and nobody else one, with
+everybody prepared once a round, an animal that shares its rider's turn too.
+The rider can then dismount, and the next clean fight is shared again. The other six: turns switched off before the charge settles, with the next fight already begun and before it begins, a rider who stays
+out, a log that fails while the turn is ended (with the next fight, and in peace), and two pairs that both charged, one of whose riders stays out. The busy charge is set by the test;
 no charge was ridden.
 
 ## Not shown
 
 - Nothing here ran in the game: neither a representative restart nor the palace fight itself. For the first there is the native plan `restart-tb`
-  (`scripts/runtime/cavalier-plans`, disposable campaign): the game's own Cutscene mode in the rider's turn, everybody out of combat, the scene's end where the
-  game puts it, and then the rider's strike beside the enemy and after a short ride. Its reader refuses a run in which the mod had an update
-  between the fights (`scripts/Test-RestartReader.ps1`, 21 made-up runs).
+  (`scripts/runtime/cavalier-plans`, disposable campaign): the game's own cutscene lock and Cutscene mode in the rider's turn, everybody out of combat, the lock given back in front of
+  the game's next tick, and then the rider's strike beside the enemy and after a short ride. Its reader takes the end and the start from the
+  game's own notices and refuses a run in which the mod had an update between them (`scripts/Test-RestartReader.ps1`, 32 checks). It uses no real
+  cutscene asset and no Charge.
 - Mounted Charge: on the first turn after the restart it gets the same answer as in the first fight, where main refuses it for the animal's
   missing action. That answer is still a refusal, because the offline table lacks the game's Charge buff, which the mod checks last. No charge
   was offered or carried out.
@@ -111,7 +114,7 @@ no charge was ridden.
 
 ## Review
 
-Codex reviewed four commits read-only.
+Codex reviewed five commits read-only.
 
 - `efdfad8c9`, six findings. Corrected: the waiting rule during a scene, a failing log line at a delayed end, the repeated-end case that also
   passed on main, the sentence about Charge. Kept as limits above: the delayed end after a charge, and the pair that becomes invalid at the last
@@ -125,6 +128,9 @@ Codex reviewed four commits read-only.
 - `abd93867a`, six findings. Corrected: the old turn left behind when turns are switched off before the held notices are replayed; a failing log line while
   the turn is ended, which stopped the fight for good (both reproduced with the offline table); a wait made by a late removal (reproduced, without
   an effect in the scenarios: the game ends it at once); loose checks in the scenarios; the path check of the runner. Written down above: the costs of a held-back end.
+- `855709b9a`, eight findings, seven of them about the tests. Corrected: the pair of the old fight that stayed when turns were switched off in the quiet
+  moment before the next fight (reproduced); the native scene, which would have ended at once and could have been left behind; the shared
+  validator, which refused every scene; the reader, which refused a whole party and could take the next round for another fight; loose counts in the scenarios.
 
 The owner forwarded a source review of `296be878a`. Its ordering concern was right and is corrected as described above: the early maintenance
 dropped the pair's old turn before the held-back removal could end it. It also asked for the drain test, for the scenarios to be kept, and for

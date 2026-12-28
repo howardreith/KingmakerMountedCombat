@@ -16,6 +16,8 @@ function ExtractExpression([string]$Text,[string]$Signature){$start=$Text.IndexO
 function ExtractRegion([string]$Text,[string]$First,[string]$Next){$start=$Text.IndexOf($First,[StringComparison]::Ordinal);if($start-lt0){throw ('Actual source region absent: '+$First)};if($Text.IndexOf($First,$start+1,[StringComparison]::Ordinal)-ge0){throw ('Actual source region is ambiguous: '+$First)};$end=$Text.IndexOf($Next,$start,[StringComparison]::Ordinal);if($end-lt0){throw ('Actual source region end absent: '+$Next)};return $Text.Substring($start,$end-$start).TrimEnd()}
 $runtimePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/KingmakerMountedPairRuntime.cs';$runtime=[IO.File]::ReadAllText($runtimePath)
 $adapterPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/MountedRiderPoseAdapter.cs';$adapter=[IO.File]::ReadAllText($adapterPath)
+# ApplyLeg is a stub in the scene below, so its choice of side on a grown back is read here: by the two hip joints, for the foot and for the knee.
+foreach($needed in 'var told = seatedBack != null ? 0f : SideByHips(binding, hip);','hip, legLength, HipWidth() / mountScale, told)));','barebackRight, barebackUp, barebackForward, hip, legLength, told)));'){if($adapter.IndexOf($needed,[StringComparison]::Ordinal)-lt0){throw ('A leg on a grown back is not told its side: '+$needed)}}
 $profilePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/SupportedMountedProfile.cs';$profile=[IO.File]::ReadAllText($profilePath)
 $domain=@('ScopedTransformAttachmentLease.cs','ScopedPoseBaselineLease.cs','AnimatedSaddlePosition.cs','AnimatedSaddleCalibration.cs','MountedRiderPoseProfile.cs','PoseVector3.cs')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_)}
 $members=[ordered]@{
@@ -23,6 +25,8 @@ $members=[ordered]@{
  'MAMMOTH_GUID'=(ExtractExpression $profile 'internal const string MammothBlueprintGuid =')
  'SHORT_LEG_SEAT'=(ExtractExpression $profile 'public BarebackSeatProfile ShortLegSeat =>')
  'RESTING_SEAT'=(ExtractExpression $profile 'public PoseVector3? RestingSeat =>')
+ 'GROWN_BACK'=(ExtractExpression $profile 'public BarebackSeatProfile GrownBack =>')
+ 'ORDINARY_SCALE'=(ExtractExpression $profile 'public float OrdinaryMountScale =>')
  'SETTLED_SEAT'=(ExtractExpression $profile 'public bool SettlesSeatFromIdlePose =>')
  'ADAPTER_STATE'=(ExtractRegion $adapter 'private ScopedPoseBaselineLease<Transform, Vector3, Quaternion, Vector3> baselineLease;' 'internal double? ObserveCurrentAnimatedSeatResidual()')
  'ADAPTER_RESTORE_STATE'=(ExtractRegion $adapter 'public bool BaselineRestoreVerified =>' 'public string BoneInventory =>')
@@ -39,6 +43,9 @@ $members=[ordered]@{
  'ADAPTER_REST'=(Extract $adapter 'private bool SeatRestEligible()')
  'ADAPTER_NOTIFY'=(Extract $adapter 'private void NotifySeatCalibration(')
  'ADAPTER_SCALE'=(Extract $adapter 'internal void CompensateMountScale(Transform exactAnchor)')
+ 'ADAPTER_FOLLOW_SIZE'=(Extract $adapter 'internal void FollowMountSize(')
+ 'ADAPTER_GROWN_ANCHOR'=(ExtractExpression $adapter 'internal static Vector3 GrownAnchor(')
+ 'ADAPTER_SEAT_ON_BONE'=(Extract $adapter 'private PoseVector3 SeatOnBone()')
  'ADAPTER_BAREBACK_CONFIGURE'=(Extract $adapter 'internal void ConfigureBarebackSeat(')
  'ADAPTER_MOUNT_SCALE'=(Extract $adapter 'private float MountScale()')
  'ADAPTER_THIGH_LENGTH'=(ExtractExpression $adapter 'private float ThighLength() =>')
@@ -50,6 +57,7 @@ $members=[ordered]@{
  'ADAPTER_BAREBACK_SEAT'=(Extract $adapter 'private void ApplyBarebackSeat()')
  'ADAPTER_SHORT_LEG_CONFIGURE'=(Extract $adapter 'internal void ConfigureShortLegSeat(')
  'ADAPTER_SHORT_LEGS'=(ExtractExpression $adapter 'private bool HasShortLegs() =>')
+ 'ADAPTER_OBSERVE_BACK'=(Extract $adapter 'private void ObserveBack(')
  'ADAPTER_SEAT_HIPS'=(Extract $adapter 'private void SeatHipsOn(')
  'ADAPTER_HIP_CENTRE'=(Extract $adapter 'private Vector3 HipCentreOn(')
  'ADAPTER_RESIDUAL'=(Extract $adapter 'internal double? ObserveCurrentAnimatedSeatResidual()')

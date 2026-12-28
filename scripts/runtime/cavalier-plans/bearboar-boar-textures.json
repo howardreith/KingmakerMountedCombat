@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "bearboar-boar-textures",
+  "purpose": "The saddle of the stock Boar, first made while the quality is Medium, then drawn at Low, High and Medium again. Every quality is measured and rendered; the player's own value returns at the end.",
+  "cases": [
+    "a saddle first made at Medium",
+    "the same saddle at Low, High and Medium again"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male:1"},
+    {"id": "medium", "do": "textures", "limit": 1},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "afb817d80b843cc4fa7b12289e6ebe3d"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "59f2a25bc27f1a2408721dc24f0589c5"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "made-medium", "do": "observe", "units": ["rider"], "seat": "boar-textures-made-medium-quick"},
+    {"id": "low", "do": "textures", "limit": 2},
+    {"id": "low-settled", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "at-low", "do": "observe", "units": ["rider"], "seat": "boar-textures-low-quick"},
+    {"id": "high", "do": "textures", "limit": 0},
+    {"id": "high-settled", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "at-high", "do": "observe", "units": ["rider"], "seat": "boar-textures-high-quick"},
+    {"id": "medium-again", "do": "textures", "limit": 1},
+    {"id": "medium-settled", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "medium-after-high", "do": "observe", "units": ["rider"], "seat": "boar-textures-medium-again-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "afb817d80b843cc4fa7b12289e6ebe3d"}
+  ]
+}

@@ -344,9 +344,9 @@ namespace KingmakerMountedCombat.Integration
             var caster = context?.Caster;
             var pet = caster?.Descriptor.Pet;
             if (pet == null || IsMountedPairMember == null || IsMountedPairMember(caster) || IsMountedPairMember(pet)) yield break;
-            FreePlaceSelector.PlaceSpawnPlaces(1, 0.5f, caster.Position);
+            var place = SetDownPlace.Beside(caster, pet, 1, 0.5f);
             pet.Commands.InterruptAll();
-            pet.Translocate(FreePlaceSelector.GetRelaxedPosition(0, projectOnGround: true), caster.Orientation);
+            pet.Translocate(place, caster.Orientation);
             yield return new AbilityDeliveryTarget(new TargetWrapper(pet));
         }
 

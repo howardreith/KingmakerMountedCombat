@@ -99,15 +99,15 @@ namespace KingmakerMountedCombat.Integration
 
         // The dog's main body: the readable skinned renderer with the most vertices, from the finest LOD when there is a group.
         // Only the view's own parts: a mounted rider's whole view hangs under the mount's and must never be fitted.
-        internal static SkinnedMeshRenderer BodyRenderer(UnitEntityView view)
+        internal static SkinnedMeshRenderer BodyRenderer(UnitEntityView view, bool unreadableToo = false)
         {
             IEnumerable<SkinnedMeshRenderer> candidates = view.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(item => OwnedBy(item, view));
             var group = view.GetComponentsInChildren<LODGroup>(true).FirstOrDefault(item => OwnedBy(item, view));
             var lods = group == null ? null : group.GetLODs();
             if (lods != null && lods.Length > 0) candidates = lods[0].renderers.OfType<SkinnedMeshRenderer>().Where(item => OwnedBy(item, view));
             return candidates.Where(item => item != null && item.GetComponent<RidingDogTackBinding>() == null && item.GetComponent<MountSaddleBinding>() == null && item.sharedMesh != null &&
-                    item.sharedMesh.isReadable && item.bones != null && item.bones.Length > 0)
-                .OrderByDescending(item => item.sharedMesh.vertexCount).FirstOrDefault();
+                    (unreadableToo || item.sharedMesh.isReadable) && item.bones != null && item.bones.Length > 0)
+                .OrderByDescending(item => item.sharedMesh.isReadable).ThenByDescending(item => item.sharedMesh.vertexCount).FirstOrDefault();
         }
 
         private static bool OwnedBy(Component item, UnitEntityView view) => item != null && item.GetComponentInParent<UnitEntityView>() == view;

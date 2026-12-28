@@ -8,6 +8,8 @@ own code is that of `72287062`; what follows it changes checks and records. The 
 played alpha 2 on 25 December: "The riders look good. I accept the saddle appearance." That accepts the look; it is not a test of the cases listed under Open. Released in
 [0.2.30](RELEASE-NOTES-0.2.30.md) (#144). Saddlebags, bedroll and front pad stay as they are.
 
+The same saddle on six more stock companions is in development: [COMPANION-MOUNTS.md](COMPANION-MOUNTS.md).
+
 ## What changes
 
 - A Bear or Boar companion wears a saddle, mounted or not, while its **current** size is at least one category above its owner's **natural** size. **The saddle does not promise

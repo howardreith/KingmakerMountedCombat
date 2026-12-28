@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "name": "dwarf-horse-save",
+  "purpose": "A dwarf mounted on the Horse: the settled seat is measured, then the game writes one guarded save of the mounted pair. A second launch loads that save in a fresh process, carries the pair to another area, and gets off and on again.",
+  "cases": [
+    "a dwarf is mounted on the Horse and measured before the save",
+    "the game wrote one save of the mounted pair"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "7db7c50677e39f09feef56f3831fc723"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "horse-saved-rig"},
+    {"id": "save", "do": "save"}
+  ]
+}

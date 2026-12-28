@@ -110,6 +110,19 @@ public static class Chunk7PersistenceTests
             "schema3 is read by its explicit historical reader and migrated explicitly: its single stored step value becomes both commitments, original preserved");
         Check(NativeMountedSaveFormat.CanRestore(schema3Read) && NativeMountedSaveFormat.CanRestore(stepRead),
             "a historical schema-3 archive and a schema-4 archive both remain restorable by the native adapter");
+        // The later companions were never written in schema 3: their profiles are read in the current schema alone.
+        foreach (var later in new[] { "medium-humanoid-wolf-v1", "medium-humanoid-ekunwolf-v1", "small-gnome-male-thin-leopard-v1" })
+        {
+            var named = JObject.Parse(stepJson); named["Pairs"][0]["ProfileId"] = later;
+            Check(MountedArchiveCodec.Decode(named.ToString(Formatting.None)).Kind == MountedSaveReadKind.Current, "schema4 reads " + later);
+            named["SchemaVersion"] = 3; named.Remove("StepTravel");
+            Reject(named.ToString(Formatting.None), "schema3 refuses " + later);
+        }
+        foreach (var known in new[] { "medium-humanoid-bear-v1", "small-halfling-male-boar-v1" })
+        {
+            var named = JObject.Parse(stepJson); named["Pairs"][0]["ProfileId"] = known; named["SchemaVersion"] = 3; named.Remove("StepTravel");
+            Check(MountedArchiveCodec.Decode(named.ToString(Formatting.None)).Kind == MountedSaveReadKind.Current, "schema3 still reads " + known);
+        }
         var schema3WithTravel = JObject.Parse(stepJson); schema3WithTravel["SchemaVersion"] = 3;
         Reject(schema3WithTravel.ToString(Formatting.None), "schema3 refuses the schema-4 StepTravel member");
         Func<Action<JObject>, string> stepWith = mutate => { var o = JObject.Parse(stepJson); mutate(o); return o.ToString(Formatting.None); };

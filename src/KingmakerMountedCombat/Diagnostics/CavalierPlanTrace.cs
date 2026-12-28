@@ -821,6 +821,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     row["first"] = attack.IsFirstAttack;
                     row["number"] = attack.AttackNumber;
                     row["count"] = attack.AttacksCount;
+                    // The game's own condition (ManeuverOnAttack): a bite trips nobody who lies already or is getting up.
+                    row["down"] = attack.Target != null && (attack.Target.Descriptor.State.Prone.Active || attack.Target.View != null && attack.Target.View.IsGetUp);
                     var command = OrderOf(attack);
                     row["order"] = Id(command);
                     if (command is UnitAttackOfOpportunity reaction)

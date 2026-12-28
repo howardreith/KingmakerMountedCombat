@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "name": "bearboar-ekunwolf-save",
+  "purpose": "A Medium dwarf mounted on the stock Wolf, Large by its lasting upgrade: the seat is measured, then the game writes one guarded save of the mounted pair. A second launch loads that save in a fresh process and compares the restored seat.",
+  "cases": [
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "e992949eba096644784592dc7f51a5c7"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "fb27e69b4ca4e904bac8e97833c4a12c"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "ekunwolf-saved-rig"},
+    {"id": "save", "do": "save"}
+  ]
+}

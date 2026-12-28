@@ -55,6 +55,27 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(CompanionRenameEligibility.ConfirmationRefusal(Owned(), null) != null, "A vanished companion was renamed.");
             });
 
+            runner.Run("a saddle is worn by the present companion of one of the player's characters alone, whatever its owner or its mind is for a moment", () =>
+            {
+                Func<CompanionRenameSubject, bool, bool, int, int, string> saddle = CompanionSaddlePolicy.Refusal;
+                TestRunner.True(saddle(Owned(), false, false, 4, 5) == null, "A Medium owner's Large companion went without.");
+                TestRunner.True(saddle(Owned(), false, false, 3, 4) == null, "A Small owner's Medium companion went without.");
+                TestRunner.True(saddle(Owned(s => s.IsPlayerFaction = false), false, false, 4, 5) == null, "A charmed companion lost its saddle.");
+                TestRunner.True(saddle(Owned(s => s.MasterIsPlayerCharacter = false), false, false, 4, 5) == "not the player's companion", "A stranger's animal of the right size got a saddle.");
+                TestRunner.True(saddle(Owned(), true, false, 4, 5) == "not the player's companion", "The animal of a companion who left for good kept its saddle.");
+                TestRunner.True(saddle(Owned(s => s.MasterOwnsThisPet = false), false, false, 4, 5) == "not its master's companion", "An exchanged animal that still names its old owner kept its saddle.");
+                TestRunner.True(saddle(Owned(s => s.MasterId = null), false, false, 4, 5) == "not its master's companion", "An animal without an owner got a saddle.");
+                TestRunner.True(saddle(Owned(s => s.IsPet = false), false, false, 4, 5) != null && saddle(Owned(s => s.IsSummoned = true), false, false, 4, 5) != null && saddle(null, false, false, 4, 5) != null, "No companion at all got a saddle.");
+                TestRunner.True(saddle(Owned(), false, true, 4, 5) != null, "An animal in another body kept its saddle.");
+                TestRunner.True(saddle(Owned(), false, false, 4, 4) == MountedSizePolicy.TooSmallRefusal && saddle(Owned(), false, false, 5, 6) != null, "The size rule was lost.");
+                // Two pairs are judged apart, and ownership that comes back brings the saddle back.
+                var first = Owned(); var second = Owned(s => { s.UnitId = "other"; s.MasterId = "another"; });
+                first.MasterOwnsThisPet = false;
+                TestRunner.True(saddle(first, false, false, 4, 5) != null && saddle(second, false, false, 4, 5) == null, "One pair's loss touched the other.");
+                first.MasterOwnsThisPet = true;
+                TestRunner.True(saddle(first, false, false, 4, 5) == null, "Ownership came back without the saddle.");
+            });
+
             runner.Run("the tack drapes over the back, clears it, keeps a low seat between its rolls and is fully skinned", () =>
             {
                 string failure;

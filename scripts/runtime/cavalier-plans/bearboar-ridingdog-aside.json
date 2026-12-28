@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "name": "bearboar-ridingdog-aside",
+  "purpose": "A check of the check: a Halfling on the Riding Dog as it sits, and moved 8 cm to either side for the time of one measure, four times while the dog idles. The measure from the dog's back bone must tell the three apart every time.",
+  "cases": [
+    "the rider sits over the back bone in every look",
+    "a rider 8 cm off is found out every time"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "halfling:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "5c8e2b9a417f4d63a1d07e3bf26c9184"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "shown", "do": "observe", "units": ["rider"], "seat": "ridingdog-aside-quick"},
+    {"id": "pause-1", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "middle-1", "do": "observe", "units": ["rider"], "seat": "ridingdog-aside-middle1-quick"},
+    {"id": "left-1", "do": "observe", "units": ["rider"], "seat": "ridingdog-1-aside-left"},
+    {"id": "right-1", "do": "observe", "units": ["rider"], "seat": "ridingdog-1-aside-right"},
+    {"id": "pause-2", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "middle-2", "do": "observe", "units": ["rider"], "seat": "ridingdog-aside-middle2-quick"},
+    {"id": "left-2", "do": "observe", "units": ["rider"], "seat": "ridingdog-2-aside-left"},
+    {"id": "right-2", "do": "observe", "units": ["rider"], "seat": "ridingdog-2-aside-right"},
+    {"id": "pause-3", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "middle-3", "do": "observe", "units": ["rider"], "seat": "ridingdog-aside-middle3-quick"},
+    {"id": "left-3", "do": "observe", "units": ["rider"], "seat": "ridingdog-3-aside-left"},
+    {"id": "right-3", "do": "observe", "units": ["rider"], "seat": "ridingdog-3-aside-right"},
+    {"id": "pause-4", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "middle-4", "do": "observe", "units": ["rider"], "seat": "ridingdog-aside-middle4-quick"},
+    {"id": "left-4", "do": "observe", "units": ["rider"], "seat": "ridingdog-4-aside-left"},
+    {"id": "right-4", "do": "observe", "units": ["rider"], "seat": "ridingdog-4-aside-right"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "5c8e2b9a417f4d63a1d07e3bf26c9184"}
+  ]
+}

@@ -116,6 +116,35 @@
         param($run,$row,$events)
         $events.Where({ $_.k -ceq 'die' -and $_.roll -ceq 'confirm' })[0].rule = $events.Where({ $_.k -ceq 'attack' -and $_.number -eq 1 })[0].roll
     } 'owner of the declared confirm die'
+    RefuseOrder $pounce 'charge-pounce' 'an attack of the rider beside his charge''s own order' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0].by = 'rider'
+    } 'beside his charge''s own order'
+    RefuseOrder $pounce 'charge-pounce' 'a second attack of the rider that only calls itself a reaction' {
+        param($run,$row,$events)
+        $second = $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0]
+        $second.by = 'rider'; $second.opportunity = $true
+    } 'beside his charge''s own order'
+    foreach ($wrong in 'unit','to') {
+        RefuseOrder $pounce 'charge-pounce' "a second attack of the rider under a reaction with another $wrong" {
+            param($run,$row,$events)
+            $second = $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0]; $second.by = 'rider'; $second.opportunity = $true
+            $act = $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $second.order })[0]
+            $act.type = 'UnitAttackOfOpportunity'; $act.unit = 'rider'; $act.$wrong = 'main'
+        } 'beside his charge''s own order'
+    }
+    RefuseOrder $pounce 'charge-pounce' 'two attacks of the rider under one reaction' {
+        param($run,$row,$events)
+        $second = $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'riderMount' })[0]; $second.by = 'rider'; $second.opportunity = $true
+        $act = $events.Where({ $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $second.order })[0]; $act.type = 'UnitAttackOfOpportunity'; $act.unit = 'rider'
+        # In the place of another record of the step: the reader takes the step's events by their places.
+        $place = [array]::IndexOf(@($run.events), $events.Where({ $_.k -cnotin 'attack','roll','deal','calc','die','command' })[0])
+        $third = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $second -Compress -Depth 9); $third.id = 987654; $third.n = $run.events[$place].n; $run.events[$place] = $third
+    } 'two attacks of rider on one reaction'
+    RefuseOrder $pounce 'charge-guarded' 'a full attack after Pounce was taken away again' {
+        param($run,$row,$events)
+        $events.Where({ $_.k -ceq 'attack' -and $_.by -ceq 'rider' })[0].count = 3
+    } 'who has no Pounce'
     RefuseOrder $pounce 'charge-pounce' 'a stock attack in place of the paired charge' {
         param($run,$row,$events)
         foreach ($cmd in $events.Where({ $_.k -ceq 'command' -and $_.command -eq $row.result.order })) { $cmd.type = 'UnitAttack' }
