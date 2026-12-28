@@ -55,8 +55,8 @@ Refuse $ridden 'before the charge was over' 'a bag used during the ride' { param
 function Act($Plan, [string]$Step, [string]$Which) { $r = (Row $Plan $Step).result; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $r.$Which })[0] }
 foreach ($one in @(@($ridden,'charge-use'), @($hold,'charge-hold'))) {
     Refuse $one[0] "The ability of $($one[1]) paid" "a mounted charge that owes a Move action, too ($($one[1]))" { param($p) (Act $p $one[1] 'command').paid[1] = 3 }
-    Refuse $one[0] "Act 0 of $($one[1]) left" "a strike that shows a second Standard action ($($one[1]))" { param($p) (Act $p $one[1] 'order').paid[0] = 12 }
-    Refuse $one[0] "Act 0 of $($one[1]) left" "a strike that starts the six seconds again ($($one[1]))" { param($p) (Act $p $one[1] 'order').paid[0] = 6 }
+    Refuse $one[0] "$($one[1]) charged rider a second time" "a strike that shows a second Standard action ($($one[1]))" { param($p) (Act $p $one[1] 'order').paid[0] = 12 }
+    Refuse $one[0] "$($one[1]) charged rider a second time" "a strike that starts the six seconds again ($($one[1]))" { param($p) (Act $p $one[1] 'order').paid[0] = 6 }
 }
 Refuse $ridden 'began before strike' 'a use that begins before the last strike''s end' { param($p) $r = (Row $p 'charge-use').result
     $s = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.type -ceq 'UnitInteractWithObject' })[0]; $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'end' -and $_.command -eq $r.alsoOrder })[0]

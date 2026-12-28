@@ -63,13 +63,13 @@ Test-Use 'an order given during the charge' 'given during the charge' { $d.given
 Test-Use 'an order given into the mount''s blow' 'before the mount had struck' { $d.given.mountStriking = $true }
 Test-Use 'an order given before the mount''s blow ended' 'until strike 3' { $d.given.frame = 140 }
 Test-Use 'a charge without the mount''s blow' 'no matching act for each attack of riderMount' { $run.events = @($run.events | Where-Object { $_.k -cne 'command' -or $_.command -ne 3 }) }
-Test-Use 'a charge that was not paid' 'The ability of charge-use paid 0/0/0' { (Find 1 'act').paid = @(0.0, 0.0, 0.0) }
+Test-Use 'a charge that was not paid' 'left 0 s to wait after its charge ability' { (Find 1 'act').paid = @(0.0, 0.0, 0.0) }
 Test-Use 'a charge that owes a Move action, too' 'The ability of charge-use paid 6/3/0' { (Find 1 'act').paid = @(6.0, 3.0, 0.0) }
-Test-Use 'a strike that shows a second Standard action' 'Act 0 of charge-use left 12/0/0' { (Find 2 'act').paid = @(12.0, 0.0, 0.0) }
-Test-Use 'a strike that starts the six seconds again' 'Act 0 of charge-use left 6/0/0' { (Find 2 'act').paid = @(6.0, 0.0, 0.0) }
+Test-Use 'a strike that shows a second Standard action' 'charged rider a second time: his strike left 12 s' { (Find 2 'act').paid = @(12.0, 0.0, 0.0) }
+Test-Use 'a strike that starts the six seconds again' 'charged rider a second time: his strike left 6 s' { (Find 2 'act').paid = @(6.0, 0.0, 0.0) }
 Test-Use 'a strike that costs a Move action' 'Act 0 of charge-use left 4.993/3/0' { (Find 2 'act').paid = @(4.993, 3.0, 0.0) }
-Test-Use 'a strike the game charges for' 'which command native charges' { foreach ($p in 'start','act','end') { (Find 2 $p).free = $false } }
-Test-Use 'an ability that nobody is charged for' 'which command native charges' { (Find 1 'act').free = $true }
+Test-Use 'a strike the game charges for' 'charged rider a second time' { foreach ($p in 'start','act','end') { (Find 2 $p).free = $false } }
+Test-Use 'an ability that nobody is charged for' 'not a whole standard action' { (Find 1 'act').free = $true }
 Test-Use 'a six seconds'' restart hidden by a wrong time' 'before what came before it' { $e = Find 2 'act'; $e.t = (Find 1 'act').t; $e.paid = @(6.0, 0.0, 0.0) }
 Test-Use 'a strike that costs a Swift action' 'Act 0 of charge-use left 4.993/0/6' { (Find 2 'act').paid = @(4.993, 0.0, 6.0) }
 Test-Use 'an ability with a fourth counter' 'The ability of charge-use paid' { (Find 1 'act').paid = @(5.96, 0.0, 0.0, 12.0) }
