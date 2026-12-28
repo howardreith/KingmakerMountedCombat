@@ -1,6 +1,6 @@
 # The Mammoth's seat no longer depends on the moment of mounting, 27 December 2026
 
-Draft, not released. The fault is in every release so far, 0.3.2 among them.
+**Repaired in 0.3.3 (#156).** The fault is in every release up to 0.3.2.
 
 ## What was wrong
 
