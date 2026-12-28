@@ -129,10 +129,10 @@ public static class KmcBindingProbe
             Check("REGISTRATION CanUseByActionType builds its replacement with SurpriseChargeSlotPostfix", error == null && skipped == before + 1, error);
             before = skipped; error = Register(mounted, interact, "TrapClickScopePrefix", "TrapClickScopePostfix");
             Check("REGISTRATION TryInteract builds its replacement with TrapClickScopePrefix and TrapClickScopePostfix", error == null && skipped == before + 1, error);
-            before = skipped; error = Register(mounted, icon, "InteractionIconPrefix", "PlayerInputPostfix");
-            Check("REGISTRATION the interaction icon's OnClick builds its replacement with InteractionIconPrefix and PlayerInputPostfix", error == null && skipped == before + 1, error);
-            before = skipped; error = Register(mounted, padLabel, "PlayerInputPrefix", "PlayerInputPostfix") ?? Register(mounted, pad, "PlayerInputPrefix", "PlayerInputPostfix");
-            Check("REGISTRATION the gamepad's label and its interact button build their replacements with PlayerInputPrefix and PlayerInputPostfix", error == null && skipped == before + 2, error);
+            before = skipped; error = Register(mounted, icon, "InteractionIconPrefix", null, "PlayerInputTranspiler");
+            Check("REGISTRATION the interaction icon's OnClick builds its replacement with InteractionIconPrefix and PlayerInputTranspiler", error == null && skipped == before + 1, error);
+            before = skipped; error = Register(mounted, padLabel, null, null, "PlayerInputTranspiler") ?? Register(mounted, pad, null, null, "PlayerInputTranspiler");
+            Check("REGISTRATION the gamepad's label and its interact button build their replacements with PlayerInputTranspiler", error == null && skipped == before + 2, error);
             before = skipped; string refusal = null;
             try { mounted.Patch(slot, null, new Harmony12.HarmonyMethod(typeof(KmcBindingProbe).GetMethod("WrongName")), null); }
             catch (Exception fault) { refusal = Root(fault).Message; }

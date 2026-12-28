@@ -809,7 +809,6 @@
     <Compile Include="Integration\MountedWorldService.cs" />
     <Compile Include="Integration\GameMountedRelationshipService.World.cs" />
     <Compile Include="Integration\MountedCombatController.cs" />
-    <Compile Include="Integration\MountedDoorInteractionCommand.cs" />
     <Compile Include="Integration\NativeSingleAttackWeaponResolver.cs" />
     <Compile Include="Integration\MountedCarrierPathObserver.cs" />
     <Compile Include="Integration\MountedPairAttackCommand.cs" />

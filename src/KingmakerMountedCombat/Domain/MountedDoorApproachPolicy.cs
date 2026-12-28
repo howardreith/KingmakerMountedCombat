@@ -10,36 +10,6 @@ namespace KingmakerMountedCombat.Domain
     // then starts, and a finished approach that still ends outside range is retried after the
     // native 0.2-0.6 s cooldown. The one deliberate difference is a bound: a retried approach
     // that makes no progress toward the interaction point is refused instead of looping.
-    public enum MountedDoorAdmissionDisposition
-    {
-        Admit,
-        // A pair attack, a rider-turn ground move or a pending turn-based ground admission owns the pair.
-        RejectOtherPairCommand,
-        // The clicked door is the one already being approached: the accepted command persists untouched.
-        RetainActiveSameDoor,
-        // Another door is clicked: the current approach yields to the new intent.
-        ReplaceActiveDoor,
-        // The mount is carrying out an ordinary real-time player move: it yields, as a native unit's own
-        // move yields to the Standard command its player just gave it.
-        ReplaceMountMovement,
-        // The mount owns another command, a queue, or a turn-based ground move that cannot be replaced here.
-        RejectMountBusy
-    }
-
-    // Review correction B: the two-phase admission plan. Phase one evaluates every gate without touching the
-    // existing operation; only an admissible plan mutates (cancels the recovery, interrupts the active door or the
-    // mount's move) and installs the new command. A click forbidden by the turn gate cancels nothing.
-    public enum MountedDoorAdmissionPlan
-    {
-        Admit,
-        ReplaceRecovery,
-        ReplaceActiveDoor,
-        ReplaceMountMovement,
-        RetainSameDoor,
-        RejectWrongTurn,
-        Reject
-    }
-
     public enum MountedDoorOccupancyDisposition
     {
         // The mount's logical position is on the navmesh after the door changed state.
@@ -67,65 +37,6 @@ namespace KingmakerMountedCombat.Domain
         public const float DisplacementEpsilonMetres = 0.02f;
         // A longer step between two samples is a hitch or a resumed process, skipped rather than charged (also the operational clock's step bound).
         public const float MaximumTickGapSeconds = 0.5f;
-
-        public static MountedDoorAdmissionDisposition DecideAdmission(
-            bool otherPairCommandActive,
-            bool activeDoorInteraction,
-            bool activeDoorIsSameDoor,
-            bool turnBasedCombat,
-            bool mountMoveSlotOccupied,
-            bool mountMoveIsPlayerMove,
-            bool mountOtherSlotOccupied,
-            bool mountQueueEmpty)
-        {
-            if (otherPairCommandActive)
-            {
-                return MountedDoorAdmissionDisposition.RejectOtherPairCommand;
-            }
-            if (activeDoorInteraction)
-            {
-                return activeDoorIsSameDoor
-                    ? MountedDoorAdmissionDisposition.RetainActiveSameDoor
-                    : MountedDoorAdmissionDisposition.ReplaceActiveDoor;
-            }
-            if (mountOtherSlotOccupied || !mountQueueEmpty)
-            {
-                return MountedDoorAdmissionDisposition.RejectMountBusy;
-            }
-            if (mountMoveSlotOccupied)
-            {
-                return mountMoveIsPlayerMove && !turnBasedCombat
-                    ? MountedDoorAdmissionDisposition.ReplaceMountMovement
-                    : MountedDoorAdmissionDisposition.RejectMountBusy;
-            }
-            return MountedDoorAdmissionDisposition.Admit;
-        }
-
-        public static MountedDoorAdmissionPlan PlanAdmission(
-            MountedDoorAdmissionDisposition disposition, bool mountBusyOnlyWithOwnRecovery, bool turnAdmissible)
-        {
-            if (!turnAdmissible)
-            {
-                return MountedDoorAdmissionPlan.RejectWrongTurn;
-            }
-            switch (disposition)
-            {
-                case MountedDoorAdmissionDisposition.Admit: return MountedDoorAdmissionPlan.Admit;
-                case MountedDoorAdmissionDisposition.RetainActiveSameDoor: return MountedDoorAdmissionPlan.RetainSameDoor;
-                case MountedDoorAdmissionDisposition.ReplaceActiveDoor: return MountedDoorAdmissionPlan.ReplaceActiveDoor;
-                case MountedDoorAdmissionDisposition.ReplaceMountMovement: return MountedDoorAdmissionPlan.ReplaceMountMovement;
-                case MountedDoorAdmissionDisposition.RejectMountBusy:
-                    return mountBusyOnlyWithOwnRecovery ? MountedDoorAdmissionPlan.ReplaceRecovery : MountedDoorAdmissionPlan.Reject;
-                default: return MountedDoorAdmissionPlan.Reject;
-            }
-        }
-
-        // Whether a plan mutates the existing operation before the new command is installed.
-        public static bool PlanMutates(MountedDoorAdmissionPlan plan)
-        {
-            return plan == MountedDoorAdmissionPlan.Admit || plan == MountedDoorAdmissionPlan.ReplaceRecovery ||
-                plan == MountedDoorAdmissionPlan.ReplaceActiveDoor || plan == MountedDoorAdmissionPlan.ReplaceMountMovement;
-        }
 
         public static bool ApproachProgressed(float bestDistanceMetres, float distanceNowMetres, float epsilonMetres)
         {
@@ -191,25 +102,6 @@ namespace KingmakerMountedCombat.Domain
                 return MountedDoorOccupancyDisposition.RepathToNearest;
             }
             return MountedDoorOccupancyDisposition.Unrecoverable;
-        }
-
-        public static string Feedback(MountedDoorAdmissionDisposition disposition, string mountDisplayName)
-        {
-            switch (disposition)
-            {
-                case MountedDoorAdmissionDisposition.RejectOtherPairCommand:
-                    return "Mounted door interaction rejected: another pair command is active.";
-                case MountedDoorAdmissionDisposition.RetainActiveSameDoor:
-                    return "Mounted door interaction already in progress for this door; the accepted approach continues.";
-                case MountedDoorAdmissionDisposition.ReplaceActiveDoor:
-                    return "Mounted door interaction replaced: the earlier door approach was cancelled.";
-                case MountedDoorAdmissionDisposition.ReplaceMountMovement:
-                    return "Mounted door interaction accepted: " + mountDisplayName + " movement replaced by the door approach.";
-                case MountedDoorAdmissionDisposition.RejectMountBusy:
-                    return "Mounted door interaction rejected: " + mountDisplayName + " is busy; wait for its current command to finish.";
-                default:
-                    return "Mounted door interaction accepted: " + mountDisplayName + " approach, rider interaction.";
-            }
         }
 
         private static bool Finite(float value)

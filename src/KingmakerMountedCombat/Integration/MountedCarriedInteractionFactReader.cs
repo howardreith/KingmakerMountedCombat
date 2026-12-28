@@ -123,7 +123,6 @@ namespace KingmakerMountedCombat.Integration
         {
             if (component is DisableTrapInteractionComponent) return MountedInteractionComponentKind.DisableTrap;
             var type = component.GetType();
-            // Only the exact door has its own route (TryRouteMountedDoorInteraction); a derived door is carried as an object.
             if (type == typeof(StandardDoor)) return MountedInteractionComponentKind.Door;
             if (type == typeof(StandardChest)) return MountedInteractionComponentKind.ExactChest;
             if (type == typeof(LootComponent)) return MountedInteractionComponentKind.ExactLoot;

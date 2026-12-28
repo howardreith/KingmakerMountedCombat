@@ -23,8 +23,6 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("door settlement deadline with a pending cut awards nothing even when a sample would be clear", SettlementDeadlineClearSampleUnresolved);
             runner.Run("door settlement deadline issues no recovery even when a candidate would be admitted", SettlementDeadlineCandidateUnresolved);
             runner.Run("door settlement normal path: clear footprint completes, blocked footprint recovers once", SettlementNormalPaths);
-            runner.Run("door admission plan rejects an off-turn click before any replacement", AdmissionPlanOffTurnMutatesNothing);
-            runner.Run("door admission plan replaces exactly once and retains the same door", AdmissionPlanReplacementAndRetention);
             runner.Run("door approach stays unstarted across the nine-second boundary and satisfies once at arrival (offline)", ApproachCrossesNineSecondsUnstarted);
             runner.Run("door approach retries after a finished move, bounds retries by progress and times out a genuine stall", ApproachRetryStallAndExhaustion);
         }
@@ -239,39 +237,6 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!offTurn.MoveAuthorized && offTurn.Disposition == MountedDoorRecoveryDisposition.RefusedTurn, "An off-turn recovery was authorized.");
             var busy = MountedDoorSettlementLifecycle.Resolve(step, () => new MountedFootprintSample(true, 8, 7, 7), () => true, false, false, false);
             TestRunner.True(!busy.MoveAuthorized && busy.Disposition == MountedDoorRecoveryDisposition.RefusedMountBusy, "A recovery replaced the mount's own command.");
-        }
-
-        private static void AdmissionPlanOffTurnMutatesNothing()
-        {
-            // A pending recovery owns the Move slot; an off-turn click must leave it (and every other operation) untouched.
-            var plan = MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.RejectMountBusy, true, false);
-            TestRunner.Equal(MountedDoorAdmissionPlan.RejectWrongTurn, plan, "An off-turn click over a pending recovery was not rejected first.");
-            TestRunner.True(!MountedDoorApproachPolicy.PlanMutates(plan), "A wrong-turn rejection mutates the existing operation.");
-            foreach (var disposition in (MountedDoorAdmissionDisposition[])Enum.GetValues(typeof(MountedDoorAdmissionDisposition)))
-            {
-                var p = MountedDoorApproachPolicy.PlanAdmission(disposition, true, false);
-                TestRunner.True(p == MountedDoorAdmissionPlan.RejectWrongTurn && !MountedDoorApproachPolicy.PlanMutates(p),
-                    "An off-turn click reached a replacement for " + disposition + ".");
-            }
-            TestRunner.True(!MountedDoorApproachPolicy.PlanMutates(MountedDoorAdmissionPlan.Reject) && !MountedDoorApproachPolicy.PlanMutates(MountedDoorAdmissionPlan.RetainSameDoor),
-                "A rejection or retention mutates the existing operation.");
-        }
-
-        private static void AdmissionPlanReplacementAndRetention()
-        {
-            TestRunner.Equal(MountedDoorAdmissionPlan.ReplaceRecovery, MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.RejectMountBusy, true, true),
-                "A legal click over the pair's own recovery did not replace it.");
-            TestRunner.Equal(MountedDoorAdmissionPlan.Reject, MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.RejectMountBusy, false, true),
-                "A busy mount (not our recovery) was replaced.");
-            TestRunner.Equal(MountedDoorAdmissionPlan.RetainSameDoor, MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.RetainActiveSameDoor, false, true),
-                "A same-door repeat did not retain the accepted command.");
-            TestRunner.Equal(MountedDoorAdmissionPlan.ReplaceActiveDoor, MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.ReplaceActiveDoor, false, true),
-                "Another door did not replace the active approach.");
-            TestRunner.Equal(MountedDoorAdmissionPlan.ReplaceMountMovement, MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.ReplaceMountMovement, false, true),
-                "A real-time player move did not yield.");
-            TestRunner.Equal(MountedDoorAdmissionPlan.Reject, MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.RejectOtherPairCommand, true, true),
-                "A pair attack was replaced by a door click.");
-            TestRunner.Equal(MountedDoorAdmissionPlan.Admit, MountedDoorApproachPolicy.PlanAdmission(MountedDoorAdmissionDisposition.Admit, false, true), "An idle pair was not admitted.");
         }
 
         private static MountedDoorApproachObservation Obs(double now, MountedDoorApproachMoveState move, float distance, float displacement, bool inRange = false, bool clock = true)

@@ -60,7 +60,6 @@ namespace KingmakerMountedCombat.Integration
         private bool groundOrderOpen;
         private const string AutomaticInputSurface = "automatic-native-target";
         private UnitEntityData automaticApproachFailedTarget;
-        private MountedDoorInteractionCommand activeDoorInteraction;
         // Sprint 2 (SPACE-01): the owned post-interaction occupancy settlement of the last door click.
         private MountedDoorOccupancySettlement pendingDoorSettlement;
         // Sprint 3 (TRAP-01, SPELL-01): the mount's delegated approach for the rider's own unstarted native
@@ -118,10 +117,12 @@ namespace KingmakerMountedCombat.Integration
         internal bool MountMovementOpportunityRecently => mountMovementOpportunityFrame >= 0 && Time.frameCount - mountMovementOpportunityFrame <= 2;
 
         internal bool HasRetainedPairCommands => HasChargeOwnership || activeCommand != null || chargeMountStrike != null || pendingChargePush != null ||
-            finishedCommandPendingSweep != null || activeDoorInteraction != null || pendingDoorSettlement != null || activeRiderTurnGroundMove != null ||
+            finishedCommandPendingSweep != null || pendingDoorSettlement != null || activeRiderTurnGroundMove != null ||
             riderTurnGroundMoveAdmissionPending || HasStockAttackIntent || HasLiveCarriedApproach || HasOutstandingCleanup;
 
         public bool HasLiveCarriedApproach => carriedApproach != null && carriedApproach.IsLive;
+
+        internal UnitMoveTo CarriedApproachMove => carriedApproach?.DelegatedMove;
 
         internal bool HasLiveCarriedApproachMove => carriedApproach != null && carriedApproach.HasLiveDelegatedMove;
 
@@ -138,7 +139,7 @@ namespace KingmakerMountedCombat.Integration
 
         public bool HasActiveGroundMovement => activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished;
 
-        public bool HasActiveDoorInteraction => activeDoorInteraction != null && !activeDoorInteraction.IsFinished;
+        public bool HasActiveDoorInteraction => HasLiveCarriedApproach && carriedApproach.Kind == MountedCarriedCommandKind.DoorInteraction;
 
         internal bool HasStockAttackIntent => stockIntentTarget != null;
 
@@ -208,7 +209,6 @@ namespace KingmakerMountedCombat.Integration
         internal bool HasExactMountMovement =>
             activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished ||
             activeCommand?.DelegatedMove != null && !activeCommand.DelegatedMove.IsFinished ||
-            activeDoorInteraction?.DelegatedMove != null && !activeDoorInteraction.DelegatedMove.IsFinished ||
             pendingDoorSettlement?.RecoveryMove != null || HasLiveCarriedApproachMove;
 
         internal bool OwnsExactUnifiedMountCommand(UnitCommand command)
@@ -224,7 +224,7 @@ namespace KingmakerMountedCombat.Integration
             var commands = relationship.Mount.Commands;
             return ReferenceEquals(commands.GetCommand(command.Type), command) &&
                 (OwnsExactUnifiedMountCommand(command) || ReferenceEquals(command, activeRiderTurnGroundMove) ||
-                 ReferenceEquals(command, activeCommand?.DelegatedMove) || ReferenceEquals(command, activeDoorInteraction?.DelegatedMove) ||
+                 ReferenceEquals(command, activeCommand?.DelegatedMove) ||
                  ReferenceEquals(command, pendingDoorSettlement?.RecoveryMove) || ReferenceEquals(command, carriedApproach?.DelegatedMove) ||
                 IsMountOwnSwiftAbility(command));
         }
@@ -329,11 +329,6 @@ namespace KingmakerMountedCombat.Integration
                 move = activeCommand.DelegatedMove;
                 source = "attack-approach";
             }
-            else if (activeDoorInteraction?.DelegatedMove != null && !activeDoorInteraction.DelegatedMove.IsFinished)
-            {
-                move = activeDoorInteraction.DelegatedMove;
-                source = "door-approach";
-            }
             else if (pendingDoorSettlement?.RecoveryMove != null)
             {
                 move = pendingDoorSettlement.RecoveryMove;
@@ -432,7 +427,7 @@ namespace KingmakerMountedCombat.Integration
             var turnIsOpen = turn != null &&
                 (turn.Status == TurnController.TurnStatus.Preparing || turn.IsActing);
             var independentMountTurn = turnIsOpen && turn.Unit == mount &&
-                activeCommand == null && activeDoorInteraction == null && activeRiderTurnGroundMove == null && !HasLiveCarriedApproach;
+                activeCommand == null && activeRiderTurnGroundMove == null && !HasLiveCarriedApproach;
             var delegatedRiderTurn = turnIsOpen && turn.Unit == rider &&
                 ReferenceEquals(command, activeRiderTurnGroundMove);
             var pathPoints = agent?.Path?.vectorPath;
@@ -1031,10 +1026,6 @@ namespace KingmakerMountedCombat.Integration
                 Time.frameCount > projectedNativeMountTurnGroundMoveFrame + 2)
             {
                 ClearProjectedNativeMountTurnGroundMove();
-            }
-            if (activeDoorInteraction != null && activeDoorInteraction.IsFinished)
-            {
-                activeDoorInteraction = null;
             }
             // A carried command that ended natively without an interrupt (acted and finished) releases its driver here.
             if (carriedApproach != null && !carriedApproach.IsLive)
@@ -1792,7 +1783,7 @@ namespace KingmakerMountedCombat.Integration
             LastFirstTickProposal = proposal;
             string refusal = null;
             if (rider == null || mount == null) refusal = "pair-unavailable";
-            else if (HasActiveCommand || activeDoorInteraction != null && !activeDoorInteraction.IsFinished || chargeOwner != null) refusal = "pair-work-live";
+            else if (HasActiveCommand || chargeOwner != null) refusal = "pair-work-live";
             // R7-F5 (round 8): a pending door settlement owns the pair; installing the provisional order would cancel it before acceptance.
             else if (pendingDoorSettlement != null) refusal = "door-settlement-pending";
             else if (!rider.Commands.Empty) refusal = "rider-holds-live-work";
@@ -2807,12 +2798,6 @@ namespace KingmakerMountedCombat.Integration
             overlayWorldInputGuard.Clear();
             ForgetContainerOrder(containerOrderCommand);
             ReleaseCarriedApproach(reason);
-            var doorInteraction = activeDoorInteraction;
-            activeDoorInteraction = null;
-            if (doorInteraction != null && !doorInteraction.IsFinished)
-            {
-                doorInteraction.Interrupt();
-            }
             var settlement = pendingDoorSettlement;
             pendingDoorSettlement = null;
             settlement?.Cancel(reason);
@@ -3065,7 +3050,7 @@ namespace KingmakerMountedCombat.Integration
             var command = p.Command;
             if (command == null || command.IsFinished || !ReferenceEquals(activeCommand, command)) return false;
             // 1. Staging.
-            if (chargeOwner != null || activeDoorInteraction != null && !activeDoorInteraction.IsFinished || pendingDoorSettlement != null ||
+            if (chargeOwner != null || pendingDoorSettlement != null ||
                 HasLiveCarriedApproach || activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished)
                 throw new InvalidOperationException("other pair work is live at the commit");
             // PR #70 R14-F4 (round 15): the exact actors and their current manual targets are staged here with the other pre-transfer facts; nothing
@@ -3559,7 +3544,7 @@ namespace KingmakerMountedCombat.Integration
 
         private bool HasMountOperationBesidesAttack(UnitEntityData mount)
         {
-            return HasActiveDoorInteraction || HasPendingDoorSettlement || HasLiveCarriedApproach ||
+            return HasPendingDoorSettlement || HasLiveCarriedApproach ||
                 HasActiveGroundMovement || riderTurnGroundMoveAdmissionPending ||
                 MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(mount?.Commands, stockIntentCommand?.DelegatedMove);
         }
@@ -4247,6 +4232,7 @@ namespace KingmakerMountedCombat.Integration
         // watched explicit move. The watch was bound only for CreatedByPlayer moves before, so no other command changes.
         internal bool IsPairPlayerOrder(UnitCommand command) =>
             command != null && (command.CreatedByPlayer || ReferenceEquals(command, groundOrderClickApproach) ||
+                InteractionOrderOrigin.IsInteraction(command) && InteractionOrderOrigin.IsPlayers(command) ||
                 playerMove.IsCurrent(command, relationship.MountedPairGeneration));
 
         internal void ObserveGroundOrderRun(UnitCommands commands, UnitCommand command)
@@ -4546,8 +4532,7 @@ namespace KingmakerMountedCombat.Integration
             // The door's occupancy recovery move is driven exactly like its approach: on the rider's acting turn.
             // The carried approach's delegated move is admitted exactly like the door approach: on the rider's acting turn.
             // PR #70 R1-F6 (round 7): a provisional order is the active pair command, so its carrier is admitted as the attack approach is.
-            var doorApproachActive = activeDoorInteraction != null && !activeDoorInteraction.IsFinished ||
-                pendingDoorSettlement?.RecoveryMove != null || HasLiveCarriedApproachMove;
+            var doorApproachActive = pendingDoorSettlement?.RecoveryMove != null || HasLiveCarriedApproachMove;
             var riderGroundMoveActive = activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished;
             if (disposed || !attackApproachActive && !doorApproachActive && !riderGroundMoveActive ||
                 agent == null || agent.Unit?.EntityData != relationship.Mount)
@@ -4733,148 +4718,6 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Rejected exact mounted pair stock UnitAttack: owner=" +
                 (ownerIsMount ? MountDisplayName : "rider") + "; feedback=" + LastFeedback);
             return false;
-        }
-
-        public bool TryRouteMountedDoorInteraction(UnitCommands commands, ref UnitCommand command)
-        {
-            var stockInteraction = command as UnitInteractWithObject;
-            var exactDoor = stockInteraction?.Interaction as StandardDoor;
-            if (disposed || !MountedInteractionRoutingPolicy.ShouldRouteExactDoor(
-                relationship.State == RelationshipState.Mounted,
-                commands != null && commands == relationship.Rider?.Commands,
-                stockInteraction != null && command.GetType() == typeof(UnitInteractWithObject),
-                exactDoor != null && stockInteraction.Interaction.GetType() == typeof(StandardDoor)))
-            {
-                return true;
-            }
-
-            var scripted = command.Cutscene;
-            // Sprint 2 (DOOR-01): native replacement semantics. A click on the door already being approached keeps
-            // the accepted command; a click on another door replaces it; the mount's ordinary real-time player move
-            // yields to the door approach exactly as a native unit's own move yields to its new Standard command.
-            // Review correction B: two phases. Phase one evaluates every gate (turn/mode, admission disposition,
-            // whether the busy Move slot is only the pair's own recovery) WITHOUT touching the existing operation;
-            // only an admissible plan mutates, in phase two, and installs the new command. A forbidden click cancels
-            // nothing: no stock intent, no active door, no recovery, no mount move.
-            var mountCommands = relationship.Mount?.Commands;
-            var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
-            var turnAdmissible = MountedInteractionRoutingPolicy.CanAdmitInCurrentTurn(
-                CombatController.IsInTurnBasedCombat(),
-                turn?.Unit == relationship.Rider,
-                turn != null && turn.Status == TurnController.TurnStatus.Preparing,
-                turn != null && turn.IsActing);
-            var disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            // The pair's own recovery move or its carried approach move is the only kind of busy Move slot a door click
-            // may replace (native: the rider's new Standard replaces its pending cast; the pair's movement follows it).
-            var ownMountMove = pendingDoorSettlement?.RecoveryMove != null ? (UnitCommand)pendingDoorSettlement.RecoveryMove : carriedApproach?.DelegatedMove;
-            var busyOnlyWithOwnRecovery = ownMountMove != null && mountCommands != null &&
-                ReferenceEquals(mountCommands.GetCommand(UnitCommand.CommandType.Move), ownMountMove) &&
-                mountCommands.Standard == null && mountCommands.GetCommand(UnitCommand.CommandType.Free) == null &&
-                mountCommands.GetCommand(UnitCommand.CommandType.Swift) == null && mountCommands.Queue.Count == 0;
-            var plan = MountedDoorApproachPolicy.PlanAdmission(disposition, busyOnlyWithOwnRecovery, turnAdmissible);
-            if (plan == MountedDoorAdmissionPlan.RejectWrongTurn)
-            {
-                LastFeedback = "Open an approached door during the rider's turn.";
-                LastRejectionCodes = new[] { MountedCombatRejectionCode.WrongTurn };
-                logger.Info("Rejected mounted door interaction (nothing replaced): " + LastFeedback);
-                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, "not the rider's turn", scripted);
-                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.WrongTurn);
-                return false;
-            }
-            if (!MountedDoorApproachPolicy.PlanMutates(plan))
-            {
-                LastFeedback = MountedDoorApproachPolicy.Feedback(disposition, MountDisplayName);
-                LastRejectionCodes = new[] { MountedCombatRejectionCode.AlreadyActiveCommand };
-                if (plan == MountedDoorAdmissionPlan.RetainSameDoor) DoorInteractionRetainedClickCount++;
-                logger.Info(LastFeedback);
-                var retained = plan == MountedDoorAdmissionPlan.RetainSameDoor;
-                ObserveDoorDecision(exactDoor, retained ? MountedInteractionDecision.Carried : MountedInteractionDecision.Declined, disposition.ToString(), scripted);
-                if (!retained) WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
-                return false;
-            }
-
-            // Phase two: the admissible plan mutates exactly what it names, then the admission is re-decided. An armed
-            // stock-attack intent yields to the door click (native: a new Standard replaces the attack); only the intent
-            // is cleared here, never the controller-wide cancel, so the recovery and mount-move branches below name
-            // their own replacements.
-            if (HasStockAttackIntent)
-            {
-                var dispatched = stockIntentCommand != null && ReferenceEquals(activeCommand, stockIntentCommand) ? activeCommand : null;
-                ClearStockAttackIntent("door interaction replaced stock attack intent", true);
-                ClearObservedStockRequest();
-                if (dispatched != null && !dispatched.ChargeMode)
-                {
-                    activeCommand = null;
-                    if (!dispatched.IsFinished)
-                    {
-                        InterruptOwnedCommand(dispatched, MountedAttackEndCause.Replaced, "door interaction replaced stock attack");
-                    }
-                }
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (plan == MountedDoorAdmissionPlan.ReplaceRecovery)
-            {
-                DoorInteractionReplacedRecoveryCount++;
-                CancelPendingDoorSettlement("replaced by a new door click");
-                ReleaseCarriedApproach("replaced by a door click");
-                if (mountCommands != null && mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (plan == MountedDoorAdmissionPlan.ReplaceActiveDoor || disposition == MountedDoorAdmissionDisposition.ReplaceActiveDoor)
-            {
-                var replaced = activeDoorInteraction;
-                activeDoorInteraction = null;
-                replaced?.Interrupt();
-                // The earlier approach's finished delegated move may still sit in the Move slot; sweep it before re-deciding.
-                if (mountCommands != null && mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                logger.Info("Mounted door interaction replaced an earlier door approach: door=" + exactDoor.name);
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (disposition == MountedDoorAdmissionDisposition.ReplaceMountMovement)
-            {
-                var mountMove = mountCommands.GetCommand(UnitCommand.CommandType.Move);
-                mountMove?.Interrupt();
-                if (mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                relationship.Mount.View?.StopMoving();
-                DoorInteractionReplacedMountMoveCount++;
-                logger.Info("Mounted door interaction replaced the " + MountDisplayName + " player move: door=" + exactDoor.name +
-                    "; slotIdle=" + (mountCommands.Empty && mountCommands.Queue.Count == 0));
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (disposition != MountedDoorAdmissionDisposition.Admit)
-            {
-                // Fail closed after a replacement that did not free the pair: reported, nothing further replaced.
-                LastFeedback = MountedDoorApproachPolicy.Feedback(disposition, MountDisplayName);
-                LastRejectionCodes = new[] { MountedCombatRejectionCode.AlreadyActiveCommand };
-                logger.Warning("Mounted door interaction replacement did not free the pair: plan=" + plan + "; " + LastFeedback);
-                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, disposition.ToString(), scripted);
-                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
-                return false;
-            }
-
-            // Admitted: a settlement still waiting on the previous click (no move yet) is superseded by this one.
-            CancelPendingDoorSettlement("superseded by a new door click");
-            ObserveDeliberateOrder();
-            var routed = new MountedDoorInteractionCommand(
-                relationship,
-                relationship.Rider,
-                relationship.Mount,
-                exactDoor,
-                logger,
-                (ended, outcome) => HandleDoorInteractionTerminal(ended, outcome, scripted));
-            routed.NativePartnerMovement = settings.EnablePairedActivation;
-            routed.MovementOpportunity = () => MountMovementOpportunityRecently;
-            activeDoorInteraction = routed;
-            unifiedTurn.RememberPairedMovementInput();
-            LastDoorInteractionOutcome = null;
-            LastRejectionCodes = new MountedCombatRejectionCode[0];
-            LastFeedback = "Mounted door interaction accepted: " + MountDisplayName + " approach, rider interaction.";
-            command = routed;
-            logger.Info("Mounted door interaction routed: riderId=" + relationship.Rider.UniqueId +
-                "; mountId=" + relationship.Mount.UniqueId +
-                "; door=" + exactDoor.name + "; feedback=" + LastFeedback);
-            ObserveDoorDecision(exactDoor, MountedInteractionDecision.Carried, "door approach", scripted);
-            return true;
         }
 
         public void Dispose()
@@ -5443,10 +5286,6 @@ namespace KingmakerMountedCombat.Integration
 
         internal long StockAttackUnexecutedRetirementCount { get; private set; }
 
-        internal long DoorInteractionReplacedMountMoveCount { get; private set; }
-
-        internal long DoorInteractionRetainedClickCount { get; private set; }
-
         // Sprint 3 (TRAP-01, SPELL-01): the last released carried approach and its counters.
         internal MountedCarriedApproachOutcome LastCarriedApproachOutcome { get; private set; }
 
@@ -5535,7 +5374,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 // Another pair operation owns the mount: the native command waits unstarted, as it did before this
                 // sprint, until that operation ends; nothing is cancelled on its behalf.
-                if (HasActiveCommand || HasActiveGroundMovement || riderTurnGroundMoveAdmissionPending || HasActiveDoorInteraction ||
+                if (HasActiveCommand || HasActiveGroundMovement || riderTurnGroundMoveAdmissionPending ||
                     pendingDoorSettlement?.RecoveryMove != null)
                 {
                     LastCarriedApproachObservation = "deferred: another pair operation owns the mount";
@@ -5585,6 +5424,7 @@ namespace KingmakerMountedCombat.Integration
                 CarriedApproachBindCount++;
                 ObserveDeliberateOrder();
                 LastCarriedApproachOutcome = null;
+                LastDoorInteractionOutcome = null;
                 LastFeedback = MountedCarriedApproachPolicy.Feedback(kind, MountDisplayName);
                 LastCarriedApproachObservation = "bound: " + command.GetType().Name;
                 // The carrier serves an order already in range too, but there the mount has nothing to do.
@@ -5612,7 +5452,7 @@ namespace KingmakerMountedCombat.Integration
             var routed = command;
             var admitted = MountedCarriedRequestFlow.Admit(carriedRequestHost, container, routed, new Func<bool>[]
             {
-                () => TryRouteMountedDoorInteraction(container, ref routed),
+                () => AllowInteractionInThisTurn(container, routed),
                 () => TryRouteMountedStockAttack(container, routed),
                 () => ShouldAllowStockCommand(container, routed)
             }, out ticket);
@@ -5638,7 +5478,7 @@ namespace KingmakerMountedCombat.Integration
                 return;
             var mountMove = relationship.Mount?.Commands?.GetCommand(UnitCommand.CommandType.Move);
             var ownTravel = mountMove is UnitMoveTo && IsPairPlayerOrder(mountMove) && !mountMove.IsFinished && !(mountMove is MountedDoorApproachMove) &&
-                !HasActiveCommand && !HasActiveDoorInteraction && chargeOwner == null && !OwnsExactPairedNativeCommand(mountMove);
+                !HasActiveCommand && chargeOwner == null && !OwnsExactPairedNativeCommand(mountMove);
             CaptureContainerTravel(command, ownTravel ? mountMove : null);
         }
 
@@ -5772,9 +5612,9 @@ namespace KingmakerMountedCombat.Integration
             var scripted = approach.Command?.Cutscene == true;
             if (outcome.TerminalReason != null && !outcome.Satisfied)
             {
-                CarriedApproachExhaustedCount++;
-                LastFeedback = MountedCarriedApproachPolicy.ExhaustedFeedback(
-                    MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
+                if (!outcome.RefusedInDoorway) CarriedApproachExhaustedCount++;
+                LastFeedback = outcome.RefusedInDoorway ? MountedCarriedApproachPolicy.DoorwayFeedback
+                    : MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
                 WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.NoPath);
             }
             else if (outcome.NativeApproachEndSignalled && !outcome.Satisfied)
@@ -5782,6 +5622,7 @@ namespace KingmakerMountedCombat.Integration
                 var shortEnd = MountedCarriedApproachPolicy.ShortEndFeedback(MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
                 if (shortEnd != null) WarnUnlessScripted(scripted, shortEnd, MountedCombatRejectionCode.NoPath);
             }
+            if (!ReferenceEquals(approach.Door, null)) SettleDoor(approach, outcome);
             LastCarriedApproachObservation = "released: " + outcome.Result + "; satisfied=" + outcome.Satisfied;
             logger.Info("Mounted carried approach terminal: kind=" + outcome.Kind + "; command=" + outcome.CommandType +
                 "; targetId=" + (outcome.TargetId ?? "<none>") +
@@ -5797,8 +5638,6 @@ namespace KingmakerMountedCombat.Integration
                 "; reason=" + (outcome.TerminalReason ?? "<none>") + ".");
         }
 
-        internal long DoorInteractionReplacedRecoveryCount { get; private set; }
-
         // The settlement yields to any admitted pair command (door click, pair attack, charge): one owner of the mount.
         private void CancelPendingDoorSettlement(string reason)
         {
@@ -5809,68 +5648,40 @@ namespace KingmakerMountedCombat.Integration
 
         internal long DoorOccupancyRecoveryCount { get; private set; }
 
-        private MountedDoorAdmissionDisposition DecideDoorAdmission(UnitCommands mountCommands, StandardDoor exactDoor)
+        // A door that opened or shut takes ground the pair may be standing on: once the order is done the pair settles there.
+        private void SettleDoor(MountedCarriedApproach approach, MountedCarriedApproachOutcome approached)
         {
-            if (mountCommands == null)
+            var command = approach.Command;
+            var door = approach.Door;
+            var used = command.IsActed && command.Result == UnitCommand.ResultType.Success;
+            var moved = used && door != null && door.GetState() != approach.DoorWasOpen;
+            LastDoorInteractionOutcome = new MountedDoorInteractionOutcome
             {
-                return MountedDoorAdmissionDisposition.RejectMountBusy;
-            }
-            var mountMove = mountCommands.GetCommand(UnitCommand.CommandType.Move);
-            var mountMoveIsPlayerMove = mountMove is UnitMoveTo && IsPairPlayerOrder(mountMove) &&
-                !(mountMove is MountedDoorApproachMove) && !mountMove.IsFinished;
-            var otherSlotOccupied = mountCommands.Standard != null ||
-                mountCommands.GetCommand(UnitCommand.CommandType.Free) != null ||
-                mountCommands.GetCommand(UnitCommand.CommandType.Swift) != null;
-            return MountedDoorApproachPolicy.DecideAdmission(
-                // A dispatched stock-attack intent is replaceable by a door click (native: a new Standard replaces the
-                // attack); it is interrupted in phase two of TryRouteMountedDoorInteraction, never here.
-                HasActiveCommand && !(HasStockAttackIntent && ReferenceEquals(activeCommand, stockIntentCommand)) ||
-                HasActiveGroundMovement || riderTurnGroundMoveAdmissionPending,
-                HasActiveDoorInteraction,
-                HasActiveDoorInteraction && ReferenceEquals(activeDoorInteraction.Door, exactDoor),
-                CombatController.IsInTurnBasedCombat(),
-                mountMove != null,
-                mountMoveIsPlayerMove,
-                otherSlotOccupied,
-                mountCommands.Queue.Count == 0);
-        }
-
-        private void HandleDoorInteractionTerminal(
-            MountedDoorInteractionCommand command,
-            MountedDoorInteractionOutcome outcome,
-            bool scripted)
-        {
-            LastDoorInteractionOutcome = outcome;
-            if (activeDoorInteraction == command)
-            {
-                activeDoorInteraction = null;
-            }
-            if (outcome.Settlement != null && !outcome.Settlement.IsFinished)
-            {
-                // The native action ended; the controller now owns the settlement (and any recovery move) until it
-                // reports a terminal result on this same outcome, or Stop/retarget/dismount/area change cancels it.
-                CancelPendingDoorSettlement("superseded by a later door interaction");
-                pendingDoorSettlement = outcome.Settlement;
-                DoorOccupancyRecoveryCount++;
-            }
-            LastFeedback = outcome.Result == UnitCommand.ResultType.Success.ToString() &&
-                outcome.InteractionCount == 1 && outcome.DoorStateChanged
-                ? "Mounted door interaction completed."
-                : "Mounted door interaction ended: " + outcome.Result + ".";
-            // A newer order or Stop leaves no reason: only a door order that failed by itself tells the player.
-            if (outcome.TerminalReason != null && outcome.Result != UnitCommand.ResultType.Success.ToString())
-                WarnUnlessScripted(scripted, MountedCarriedApproachPolicy.DoorFailureFeedback(MountDisplayName, outcome.PreventionRefused, outcome.TerminalReason), MountedCombatRejectionCode.NoPath);
-            logger.Info("Mounted door interaction terminal: result=" + outcome.Result +
-                "; interactions=" + outcome.InteractionCount +
-                "; moveStarts=" + outcome.DelegatedMoveStartCount +
-                "; moveTicks=" + outcome.DelegatedMoveTickCount +
-                "; doorStateChanged=" + outcome.DoorStateChanged +
-                "; riderPathSuppressed=" + outcome.RiderPathSuppressed +
-                "; mountMoveSlotRestored=" + outcome.MountMoveSlotRestored +
-                "; preventionRefused=" + outcome.PreventionRefused +
-                "; settlementPending=" + (outcome.Settlement != null && !outcome.Settlement.IsFinished) +
-                "; reason=" + (outcome.TerminalReason ?? "<none>") +
-                "; feedback=" + LastFeedback);
+                Result = command.IsFinished ? command.Result.ToString() : approached.Result,
+                RiderId = approached.RiderId,
+                MountId = approached.MountId,
+                InteractionCount = used ? 1 : 0,
+                DelegatedMoveStartCount = approached.DelegatedMoveStartCount,
+                DelegatedMoveTickCount = approached.DelegatedMoveTickCount,
+                DoorStateChanged = moved,
+                RiderPathSuppressed = relationship.Rider?.View?.AgentASP != null && !relationship.Rider.View.AgentASP.enabled,
+                MountMoveSlotRestored = approached.MountMoveSlotRestored,
+                TerminalReason = approached.TerminalReason,
+                ApproachesWithoutProgress = approached.ApproachesWithoutProgress,
+                ApproachElapsedGameSeconds = approached.ApproachElapsedGameSeconds,
+                ApproachElapsedOperationalSeconds = approached.ApproachElapsedOperationalSeconds,
+                DistanceAtInteraction = approached.DistanceAtSatisfaction,
+                LineOfSightAtInteraction = approached.LineOfSightAtSatisfaction,
+                PreventionRefused = approached.RefusedInDoorway,
+                OccupancyRecovery = moved ? "pending-settlement" : "not-evaluated"
+            };
+            // A newer order of the rider owns the pair's movement: it leaves the doorway or not as the player wishes.
+            if (!moved || disposed || relationship.State != RelationshipState.Mounted || relationship.Rider != command.Executor || HasActiveCommand ||
+                MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(relationship.Rider?.Commands, command)) return;
+            CancelPendingDoorSettlement("superseded by a later door interaction");
+            pendingDoorSettlement = new MountedDoorOccupancySettlement(relationship, relationship.Rider, relationship.Mount, door, !approach.DoorWasOpen,
+                logger, LastDoorInteractionOutcome, settings.EnablePairedActivation, () => MountMovementOpportunityRecently);
+            DoorOccupancyRecoveryCount++;
         }
 
         private void SweepFinishedCommand()

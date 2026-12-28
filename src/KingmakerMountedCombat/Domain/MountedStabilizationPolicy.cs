@@ -450,16 +450,6 @@ namespace KingmakerMountedCombat.Domain
 
     public static class MountedInteractionRoutingPolicy
     {
-        public static bool ShouldRouteExactDoor(
-            bool relationshipMounted,
-            bool commandOwnerIsExactRider,
-            bool commandIsExactStockInteraction,
-            bool targetIsExactStandardDoor)
-        {
-            return relationshipMounted && commandOwnerIsExactRider &&
-                commandIsExactStockInteraction && targetIsExactStandardDoor;
-        }
-
         public static bool CanAdmitInCurrentTurn(
             bool turnBasedCombat,
             bool currentTurnIsExactRider,

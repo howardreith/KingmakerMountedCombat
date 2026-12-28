@@ -1206,14 +1206,6 @@ namespace KingmakerMountedCombat.Integration
         internal static void Report(string text) { Reports.Add(text); }
     }
 
-    internal sealed class MountedDoorInteractionCommand : UnitCommand
-    {
-        public UnitMoveTo DelegatedMove;
-        public override CommandType Type => CommandType.Standard;
-        public override Vector3 ApproachPoint => Vector3.zero;
-        public void TickMountedApproach() { }
-    }
-
     internal sealed class HarnessCarrierHost { public bool TryTickCarriedApproach(UnitCommand command, bool shell) => false; }
 
 #if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
@@ -2358,7 +2350,6 @@ namespace Harness
         /* CONTROLLER_TRY_CONTAIN */
         /* CONTROLLER_CANCEL */
         private string ChargeCleanupStatus => "none";
-        private MountedDoorInteractionCommand activeDoorInteraction;
         private MountedDoorOccupancySettlement pendingDoorSettlement;
         // ---- PR #70 round 7: the state the ACTUAL OwnsExactPairedNativeCommand, TryOverrideMountTurnMovement and NativeRunKeepsHold read ----
         private UnitMoveTo activeRiderTurnGroundMove;

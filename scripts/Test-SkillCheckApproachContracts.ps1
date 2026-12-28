@@ -672,7 +672,7 @@ public static class KmcSkillCheckProbe
                 // In the mouse UI this table is an overtip, on the gamepad a label. Neither input sets CreatedByPlayer; an order
                 // remembered from one is the player's for this command and this object only. The inputs themselves run in
                 // Test-MountedInteractionBehavior.ps1 (ByIcon, ByGamepad, ByGamepadLabel).
-                var observe=Method(product.GetType("KingmakerMountedCombat.Integration.InteractionOrderOrigin",true),"Remember");
+                var observe=Method(product.GetType("KingmakerMountedCombat.Integration.InteractionOrderOrigin",true),"FromPlayerInput");
                 if(readTable(table,false,true,false)!=rejected) return false;
                 observe.Invoke(null,new[]{playerArgs[0]});
                 if((bool)interactType.GetField("CreatedByPlayer",All).GetValue(playerArgs[0]) ||
@@ -858,7 +858,7 @@ public static class KmcSkillCheckProbe
                 var live=controller.GetMethod("ClassifyCarriedInteraction",BindingFlags.Static|BindingFlags.NonPublic);
                 var destroyed=narlmarches.Where(a=>a.Class=="Kingmaker.View.MapObjects.LootComponent" || isMudleaf(a)).Select(a=>{ var args=build(a,false); return live.Invoke(null,new[]{args[0],args[1]}).ToString(); }).Distinct().ToList();
                 Console.WriteLine("INFO loot="+string.Join(",",loot.ToArray())+" door="+string.Join(",",door.ToArray())+" others="+string.Join(",",others.ToArray())+"; live entry on destroyed components="+string.Join(",",destroyed.ToArray()));
-                return loot.SequenceEqual(new[]{"Container/ContainerInteraction"}) && door.SequenceEqual(new[]{"Door/None"}) && others.All(x=>x=="Object/ObjectInteraction" || x=="Other/None") && others.Contains("Object/ObjectInteraction") &&
+                return loot.SequenceEqual(new[]{"Container/ContainerInteraction"}) && door.SequenceEqual(new[]{"Door/DoorInteraction"}) && others.All(x=>x=="Object/ObjectInteraction" || x=="Other/None") && others.Contains("Object/ObjectInteraction") &&
                     destroyed.SequenceEqual(new[]{"NotInteraction"});
             });
         Check("PRODUCT-EXECUTED one eligibility decision lets a new real-time chest or ordinary skill-check order replace the pair's own earlier player travel, with unit and kingdom clicks sharing exactly the same redirect rules",
@@ -869,7 +869,7 @@ public static class KmcSkillCheckProbe
                 var yes=new List<string>(); var ended=new List<string>();
                 foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false})) ended.Add(k.ToString()); }
                 var skill=Enum.Parse(commandKind,"SkillCheckInteraction");
-                const string expected="TrapInteraction,ContainerInteraction,SkillCheckInteraction,UnitInteraction,KingdomInteraction,ObjectInteraction";
+                const string expected="TrapInteraction,ContainerInteraction,SkillCheckInteraction,UnitInteraction,KingdomInteraction,ObjectInteraction,DoorInteraction";
                 return string.Join(",",yes.ToArray())==expected && string.Join(",",ended.ToArray())==expected &&
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});

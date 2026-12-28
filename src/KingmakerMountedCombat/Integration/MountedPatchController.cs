@@ -315,11 +315,11 @@ namespace KingmakerMountedCombat.Integration
                     0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
                 PatchExact(typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", 0x06003795,
-                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), nameof(PatchMethods.PlayerInputPostfix));
+                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), null, nameof(PatchMethods.PlayerInputTranspiler));
                 PatchExact(typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", 0x0600551A,
-                    new[] { typeof(InteractionComponent) }, nameof(PatchMethods.PlayerInputPrefix), nameof(PatchMethods.PlayerInputPostfix));
+                    new[] { typeof(InteractionComponent) }, null, null, nameof(PatchMethods.PlayerInputTranspiler));
                 PatchExact(typeof(Kingmaker.UI._ConsoleUI.InputLayers.InGameLayer.InGameInputLayer), "OnInteract", 0x06005D11,
-                    Type.EmptyTypes, nameof(PatchMethods.PlayerInputPrefix), nameof(PatchMethods.PlayerInputPostfix));
+                    Type.EmptyTypes, null, null, nameof(PatchMethods.PlayerInputTranspiler));
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
@@ -1866,7 +1866,6 @@ namespace KingmakerMountedCombat.Integration
                 // Native TB cursor prediction replaces Unit.Commands temporarily. Its fake orders
                 // must stay entirely native; routing one can cancel a real pair order or move its mount.
                 if (PointerController.SimulatingClick) { return true; }
-                InteractionOrderOrigin.ObserveRun(cmd);
                 // Cutscene continuity repair: a scripted scene operation on a mounted rider hands that one pair to native
                 // staging before any pair routing, so native Run executes the scene's command on the free rider. A
                 // fault here never blocks the scene's command: the pair then keeps its attachment.
@@ -2055,15 +2054,6 @@ namespace KingmakerMountedCombat.Integration
                 // The pair command owns its mount Move slot and drives it through
                 // the existing native/off-executor movement paths. Running the
                 // base approach too would stop that move or start rider navigation.
-                // The mounted door command approaches the same way while unstarted (Sprint 2): the
-                // mount's delegated move replaces the rider's native approach, and the native action
-                // controller starts the command only once CanStart reports the pair in range.
-                var door = __instance as MountedDoorInteractionCommand;
-                if (door != null)
-                {
-                    door.TickMountedApproach();
-                    return false;
-                }
                 var pairAttack = __instance as MountedPairAttackCommand;
                 if (pairAttack != null)
                 {
@@ -2072,7 +2062,7 @@ namespace KingmakerMountedCombat.Integration
                     // The horse striker's own native approach runs only when the command asks for it.
                     return !pairAttack.IsStarted && pairAttack.TickPreStartApproach();
                 }
-                // Sprint 3 (TRAP-01, SPELL-01): the rider's own unstarted native ability or discovered-trap interaction is
+                // Sprint 3 (TRAP-01, SPELL-01): the rider's own unstarted native ability or interaction is
                 // approached by the mount. The driver runs the engine's own OnTickApproaching first and skips only the
                 // native rider approach; in range it returns false and the native code starts the command as usual.
                 var carrier = PatchBridge.CombatFor(__instance?.Executor);
@@ -2765,13 +2755,11 @@ namespace KingmakerMountedCombat.Integration
             }
 
             // The icon and the gamepad: what they order is the player's, though the game does not mark it.
-            internal static void PlayerInputPrefix() => InteractionOrderOrigin.OpenInput();
-
-            internal static void PlayerInputPostfix() => InteractionOrderOrigin.CloseInput();
+            internal static IEnumerable<CodeInstruction> PlayerInputTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
+                InteractionOrderOrigin.MarkOrders(instructions, __originalMethod);
 
             internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent)
             {
-                InteractionOrderOrigin.OpenInput();
                 ObserveDirectClick(___m_InteractionComponent, Kingmaker.Game.Instance?.UI?.SelectionManager?.SelectedUnits);
             }
 

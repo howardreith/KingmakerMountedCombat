@@ -337,7 +337,6 @@ public static class KmcMarkerProbe
                 var expected=new[]{
                     "MountedCarriedApproach.BeginDelegatedMove:MountedDoorApproachMove:false",
                     "MountedCombatController.CarryRiderEntranceTransition:UnitAreaTransition:transition",
-                    "MountedDoorInteractionCommand.BeginDelegatedMove:MountedDoorApproachMove:false",
                     "MountedDoorOccupancySettlement.EvaluateFootprint:UnitMoveTo:false",
                     "MountedPairAttackCommand.BeginDelegatedMove:UnitMoveTo:false",
                     "MountedPairAttackCommand.NewApproachMove:UnitMoveTo:false",
@@ -426,7 +425,7 @@ public static class KmcMarkerProbe
                     Find(h,"UnitCommands","Run").Count==0,
                     Find(h,null,"get_Executor").Count>=1);
             });
-        Check("PRODUCT-IL the ground order recognises the native command by identity (review of b1a88b4e, R2): BindGroundOrderClickApproach holds it only while the order is open; CompleteGroundCommandAdmission (the turn-based admission) accepts it by reference and clears it, and the controller's boundary clears it; IsPairPlayerOrder is CreatedByPlayer, that identity, or the watched explicit move; the watch binding, the turn-based path-end bridge, door admission, the container-order travel, the carried-request player test and the marker observer ask it; the group-pace order classification keeps CreatedByPlayer (native accelerates no cannot-attack approach)",
+        Check("PRODUCT-IL the ground order recognises the native command by identity (review of b1a88b4e, R2): BindGroundOrderClickApproach holds it only while the order is open; CompleteGroundCommandAdmission (the turn-based admission) accepts it by reference and clears it, and the controller's boundary clears it; IsPairPlayerOrder is CreatedByPlayer, that identity, or the watched explicit move; the watch binding, the turn-based path-end bridge, the container-order travel, the carried-request player test and the marker observer ask it; the group-pace order classification keeps CreatedByPlayer (native accelerates no cannot-attack approach)",
             ()=>{
                 var combat=product.GetType("KingmakerMountedCombat.Integration.MountedCombatController",true);
                 var field=combat.GetField("groundOrderClickApproach",Any);
@@ -434,7 +433,7 @@ public static class KmcMarkerProbe
                 var bind=body("BindGroundOrderClickApproach"); var complete=body("CompleteGroundCommandAdmission"); var player=body("IsPairPlayerOrder");
                 Func<List<Ins>,bool> clears=b2=>{ for(var i=1;i<b2.Count;i++) if(b2[i].Op==OpCodes.Stfld && Equals(b2[i].Operand,field) && b2[i-1].Op==OpCodes.Ldnull) return true; return false; };
                 var clearing=combat.GetMethods(All).Count(m=>m.GetMethodBody()!=null && clears(Body(m)));
-                var askers=new[]{"ObserveGroundOrderRun","TryCompleteNativeMountTurnMoveAtReachedPathEnd","DecideDoorAdmission","ObserveContainerOrderRun"}.All(n=>Find(body(n),null,"IsPairPlayerOrder").Count==1);
+                var askers=new[]{"ObserveGroundOrderRun","TryCompleteNativeMountTurnMoveAtReachedPathEnd","ObserveContainerOrderRun"}.All(n=>Find(body(n),null,"IsPairPlayerOrder").Count==1);
                 var host=combat.GetNestedType("MountedCarriedRequestHost",Any);
                 var observer=product.GetType("KingmakerMountedCombat.Integration.MountedExplorationObserver",true);
                 var pace=combat.GetMethod("ClassifyMountGroupOrder",Any);

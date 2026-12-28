@@ -29,11 +29,15 @@ namespace KingmakerMountedCombat.Integration
         public bool Satisfied { get; set; }
         public bool NativeApproachEndSignalled { get; set; }
         public bool TrapSafePointApplied { get; set; }
+        // The pair stands where the open door would close: the order was refused before it started.
+        public bool RefusedInDoorway { get; set; }
         // Satisfaction geometry: the rider's mechanics distance to the command's approach point and the native
         // line-of-sight test from the rider's eye position (what UnitCommand.IsUnitEnoughClose evaluates).
         public float DistanceAtSatisfaction { get; set; } = float.NaN;
         public bool LineOfSightAtSatisfaction { get; set; }
         public float ApproachElapsedOperationalSeconds { get; set; }
+        // Campaign time of the same approach (it stands still inside a turn).
+        public float ApproachElapsedGameSeconds { get; set; }
         // The carrier's own delegated move is finished and released (review correction B: our work, not "no commands").
         public bool MountMoveSlotRestored { get; set; }
         // Another command owned the mount's movement at a release and was left untouched (path, target and queue).
@@ -44,9 +48,27 @@ namespace KingmakerMountedCombat.Integration
         public string Result { get; set; }
     }
 
+    // The mount's delegated approach carries the target's own native LOS id, exactly as the rider's command does, so an object
+    // whose radius ends the path through the native LosPathCondition is not treated as an obstacle to itself.
+    internal sealed class MountedDoorApproachMove : UnitMoveTo
+    {
+        private readonly int losObjectId;
+
+        public MountedDoorApproachMove(Vector3 target, float approachRadius, int losObjectId)
+            : base(target, approachRadius)
+        {
+            this.losObjectId = losObjectId;
+        }
+
+        public override int GetTargetLOSObjectId()
+        {
+            return losObjectId;
+        }
+    }
+
     // Sprint 3 (TRAP-01, SPELL-01). The mount's delegated approach for the rider's OWN unstarted native
-    // command: a UnitUseAbility (spell, item, held touch delivery) or a UnitInteractWithObject on a
-    // discovered trap. The native command is never replaced: it starts, acts, spends, rolls and ends through
+    // command: a UnitUseAbility (spell, item, held touch delivery) or an order to use an object or a unit,
+    // doors included. The native command is never replaced: it starts, acts, spends, rolls and ends through
     // its own code. What this driver replaces is the native per-tick rider approach, which paths the carried
     // rider's disabled stock agent and therefore never moves the pair. On every approach tick it first runs
     // the engine's own OnTickApproaching (the turn-based sticky-touch range rule, the trap safe-point rule),
@@ -57,6 +79,8 @@ namespace KingmakerMountedCombat.Integration
     {
         private static readonly Action<UnitCommand> NativeOnTickApproaching = CreateNativeOnTickApproachingBridge();
         private const float MountSaddleMarginMetres = 0.5f;
+        // A door is used from as far away as the rider's reach allows: nearer, the mount could stand where the door closes.
+        private const float DoorMarginMetres = 0.1f;
         private const float MinimumDelegatedRadiusMetres = 0.3f;
 
         private readonly GameMountedRelationshipService relationship;
@@ -77,6 +101,7 @@ namespace KingmakerMountedCombat.Integration
         private bool terminalReported;
         private bool nativeApproachEndSignalled;
         private string terminalReason;
+        private TimeSpan? beganAt;
 
         public MountedCarriedApproach(
             GameMountedRelationshipService relationship,
@@ -95,6 +120,8 @@ namespace KingmakerMountedCombat.Integration
             Kind = kind;
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             this.terminal = terminal ?? throw new ArgumentNullException(nameof(terminal));
+            Door = (command as UnitInteractWithObject)?.Interaction as StandardDoor;
+            DoorWasOpen = Door != null && Door.GetState();
             outcome.Kind = kind.ToString();
             outcome.CommandType = command.GetType().Name;
             outcome.RiderId = rider.UniqueId;
@@ -104,6 +131,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal UnitCommand Command { get; }
         internal MountedCarriedCommandKind Kind { get; }
+        internal StandardDoor Door { get; }
+        // Whether the door stood open when the rider came within reach of it.
+        internal bool DoorWasOpen { get; private set; }
         internal UnitMoveTo DelegatedMove => delegatedMove;
         internal bool NativePartnerMovement { get; set; }
         internal Func<bool> MovementOpportunity { get; set; }
@@ -127,11 +157,24 @@ namespace KingmakerMountedCombat.Integration
                 if (!command.ShouldUnitApproach)
                 {
                     if (delegatedMove != null) StopDelegatedMove();
+                    if (Door != null)
+                    {
+                        if (MountedFootprintProbe.ClosingWouldEmbed(Door, mount))
+                        {
+                            outcome.RefusedInDoorway = true;
+                            outcome.Satisfied = false;
+                            terminalReason = "closing " + Door.name + " would embed the pair standing in its doorway";
+                            command.Interrupt();
+                            return true;
+                        }
+                        DoorWasOpen = Door.GetState();
+                    }
                     if (!outcome.Satisfied)
                     {
                         outcome.Satisfied = true;
                         outcome.ApproachElapsedOperationalSeconds = lifecycle.BeganAt.HasValue
                             ? (float)Math.Max(0d, operationalClock.Seconds - lifecycle.BeganAt.Value) : 0f;
+                        outcome.ApproachElapsedGameSeconds = ElapsedGameSeconds();
                         var point = command.ApproachPoint;
                         outcome.DistanceAtSatisfaction = Kingmaker.Utility.GeometryUtils.MechanicsDistance(point, rider.Position);
                         outcome.LineOfSightAtSatisfaction = !command.NeedLoS ||
@@ -279,7 +322,9 @@ namespace KingmakerMountedCombat.Integration
             plannedPoint = approachPoint;
             // The native start gate measures the RIDER's position; the mount stops a saddle margin inside the
             // command's radius so a settled mount never leaves the rider a few centimetres out of range.
-            var radius = Math.Max(MinimumDelegatedRadiusMetres, command.ApproachRadius - MountSaddleMarginMetres);
+            var margin = Door == null ? MountSaddleMarginMetres : DoorMarginMetres + HorizontalDistance(rider.Position, mount.Position);
+            var radius = Math.Max(MinimumDelegatedRadiusMetres, command.ApproachRadius - margin);
+            if (!beganAt.HasValue) beganAt = Game.Instance.TimeController.GameTime;
             outcome.ApproachRadius = command.ApproachRadius;
             delegatedMove = new MountedDoorApproachMove(approachPoint, radius, command.NeedLoS ? command.GetTargetLOSObjectId() : 0)
             {
@@ -384,11 +429,15 @@ namespace KingmakerMountedCombat.Integration
             {
                 outcome.ApproachElapsedOperationalSeconds = (float)Math.Max(0d, operationalClock.Seconds - lifecycle.BeganAt.Value);
             }
+            if (!outcome.Satisfied) outcome.ApproachElapsedGameSeconds = ElapsedGameSeconds();
             outcome.MountMoveSlotRestored = mountMoveSlotRestored;
             outcome.TerminalReason = terminalReason;
             outcome.Result = Command.IsFinished ? Command.Result.ToString() : "released:" + (reason ?? "unspecified");
             terminal(this, outcome);
         }
+
+        private float ElapsedGameSeconds() =>
+            beganAt.HasValue ? (float)Math.Max(0d, (Game.Instance.TimeController.GameTime - beganAt.Value).TotalSeconds) : 0f;
 
         private static float HorizontalDistance(Vector3 a, Vector3 b)
         {

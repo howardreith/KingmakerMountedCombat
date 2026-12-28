@@ -72,7 +72,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private int stage;
         private double stageStarted, started;
         private UnitMoveTo setupMove;
-        private MountedDoorInteractionCommand command;
+        private UnitInteractWithObject command;
         private UnitCommand controlCommand;
         private UnitEntityData controlActor;
         private DiagnosticCombatTargetService targetService;
@@ -313,11 +313,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (controlCommand != null && !commands.Contains(controlCommand)) commands.Add(controlCommand);
             }
             control["actorId"] = controlActor.UniqueId; control["accepted"] = accepted; control["commandType"] = controlCommand?.GetType().FullName;
-            control["commandObject"] = Id(controlCommand); control["routedByKmc"] = controlCommand is MountedDoorInteractionCommand;
+            control["commandObject"] = Id(controlCommand); control["routedByKmc"] = controlCommand?.GetType() != typeof(UnitInteractWithObject);
             control["distanceBefore"] = Distance(start, ApproachPoint); control["round"] = Controller.RoundNumber; control["turn"] = Id(turn);
             control["cooldownsBefore"] = before; control["timeMovedBefore"] = turn.TimeMoved;
             SelectAfterInput(); Game.Instance.IsPaused = false;
-            if (!accepted || !(controlCommand is UnitInteractWithObject) || controlCommand is MountedDoorInteractionCommand || !ReferenceEquals(controlCommand.Executor, controlActor))
+            if (!accepted || controlCommand?.GetType() != typeof(UnitInteractWithObject) || !ReferenceEquals(controlCommand.Executor, controlActor))
             { control["reason"] = "the native click did not admit a stock interaction command on the unmounted member in turn-based combat"; return; }
             control["applicable"] = true; control.Remove("reason"); controlPending = true;
         }
@@ -354,10 +354,10 @@ namespace KingmakerMountedCombat.Diagnostics
             try { accepted = new ClickMapObjectHandler().OnClick(door.gameObject, door.transform.position, 0, false, false); }
             finally
             {
-                foreach (var native in riders[0].Commands.Raw.OfType<MountedDoorInteractionCommand>().Where(x => ReferenceEquals(x.Door, door)))
+                foreach (var native in riders[0].Commands.Raw.OfType<UnitInteractWithObject>().Where(x => ReferenceEquals(x.Interaction, door)))
                     if (!commands.Contains(native)) commands.Add(native);
             }
-            command = riders[0].Commands.Raw.OfType<MountedDoorInteractionCommand>().SingleOrDefault(x => ReferenceEquals(x.Door, door));
+            command = riders[0].Commands.Raw.OfType<UnitInteractWithObject>().SingleOrDefault(x => ReferenceEquals(x.Interaction, door));
             var pair = world.ForActor(riders[0]).Combat;
             interaction = new JObject { ["riderId"] = riders[0].UniqueId, ["mountId"] = mounts[0].UniqueId, ["ownerId"] = owners[0].Id.ToString(), ["generation"] = generations[0],
                 ["accepted"] = accepted, ["commandObject"] = Id(command), ["executorId"] = command?.Executor?.UniqueId, ["round"] = roundAtClick, ["turn"] = Id(turn),
@@ -365,7 +365,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["timeMovedAtClick"] = turn.TimeMoved, ["selectionAfterInput"] = (SinglePair ? SelectionActor : riders[1]).UniqueId, ["feedback"] = pair.LastFeedback,
                 ["rejectionCodes"] = new JArray(pair.LastRejectionCodes.Select(c => c.ToString())) };
             evidence["interaction"] = interaction;
-            Require(accepted && command != null && ReferenceEquals(command.Rider, riders[0]) && ReferenceEquals(command.Mount, mounts[0]) &&
+            Require(accepted && command != null && world.ForActor(riders[0]).Relationship.Mount == mounts[0] &&
                 ReferenceEquals(command.Executor, riders[0]) && pair.HasActiveDoorInteraction,
                 "The rider's own-turn click did not admit exactly the pair's door command: " + pair.LastFeedback);
             movingPolls = 0; offTurnMovingPolls = 0; livePolls = 0; startedWhileMoving = false; turnChangedWhileLive = false; maximumTimeMoved = turn.TimeMoved;
@@ -380,29 +380,29 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var pairB = world.ForActor(riders[1]).Combat; var pairA = world.ForActor(riders[0]).Combat;
             var beforeB = new[] { riders[1], mounts[1] }.Select(a => CommandIdentities(a)).ToArray();
-            var liveBefore = command != null && !command.IsFinished; var moveBefore = command?.DelegatedMove;
-            var retainedBefore = pairB.DoorInteractionRetainedClickCount; var turnBefore = Controller.CurrentTurn;
+            var liveBefore = command != null && !command.IsFinished; var moveBefore = pairA.CarriedApproachMove;
+            var retainedBefore = pairB.CarriedApproachBindCount; var turnBefore = Controller.CurrentTurn;
             Game.Instance.IsPaused = true; Chunk7NativeFixture.Select(riders[1]);
             var accepted = false;
             try { accepted = new ClickMapObjectHandler().OnClick(door.gameObject, door.transform.position, 0, false, false); }
             finally
             {
-                foreach (var native in riders[1].Commands.Raw.OfType<MountedDoorInteractionCommand>())
+                foreach (var native in riders[1].Commands.Raw.OfType<UnitInteractWithObject>())
                     if (!commands.Contains(native)) commands.Add(native);
             }
             var afterB = new[] { riders[1], mounts[1] }.Select(a => CommandIdentities(a)).ToArray();
-            var created = riders[1].Commands.Raw.OfType<MountedDoorInteractionCommand>().Any(x => ReferenceEquals(x.Door, door));
+            var created = riders[1].Commands.Raw.OfType<UnitInteractWithObject>().Any(x => ReferenceEquals(x.Interaction, door));
             var row = new JObject { ["label"] = label, ["riderId"] = riders[1].UniqueId, ["mountId"] = mounts[1].UniqueId, ["accepted"] = accepted,
                 ["doorCommandCreated"] = created, ["secondPairDoorInteraction"] = pairB.HasActiveDoorInteraction,
                 ["feedback"] = pairB.LastFeedback, ["rejectionCodes"] = new JArray(pairB.LastRejectionCodes.Select(c => c.ToString())),
                 ["kmcWrongTurnObserved"] = pairB.LastRejectionCodes.Contains(MountedCombatRejectionCode.WrongTurn),
-                ["retainedClickCountBefore"] = retainedBefore, ["retainedClickCountAfter"] = pairB.DoorInteractionRetainedClickCount,
+                ["retainedClickCountBefore"] = retainedBefore, ["retainedClickCountAfter"] = pairB.CarriedApproachBindCount,
                 ["commandsBefore"] = new JArray(beforeB), ["commandsAfter"] = new JArray(afterB),
                 ["turnUnchanged"] = ReferenceEquals(Controller.CurrentTurn, turnBefore) && Controller.CurrentTurn?.Unit == riders[0],
                 ["firstPairLiveBefore"] = liveBefore,
                 ["firstPairCommandIntact"] = !liveBefore || command != null && !command.IsFinished && pairA.HasActiveDoorInteraction &&
-                    ReferenceEquals(riders[0].Commands.Raw.OfType<MountedDoorInteractionCommand>().SingleOrDefault(x => ReferenceEquals(x.Door, door)), command) &&
-                    ReferenceEquals(command.DelegatedMove, moveBefore) };
+                    ReferenceEquals(riders[0].Commands.Raw.OfType<UnitInteractWithObject>().SingleOrDefault(x => ReferenceEquals(x.Interaction, door)), command) &&
+                    ReferenceEquals(pairA.CarriedApproachMove, moveBefore) };
             Chunk7NativeFixture.Select(riders[1]); Game.Instance.IsPaused = false;
             RequirePairs();
             Require(!created && !pairB.HasActiveDoorInteraction && JToken.DeepEquals(new JArray(beforeB), new JArray(afterB)) &&

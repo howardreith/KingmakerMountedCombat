@@ -9,6 +9,7 @@ using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.Utility;
 using Kingmaker.View.MapObjects;
 using KingmakerMountedCombat.Domain;
+using TurnBased.Controllers;
 using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
@@ -115,14 +116,20 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        private void ObserveDoorDecision(StandardDoor door, MountedInteractionDecision decision, string reason, bool scripted)
+        // The rider acts only in the rider's own turn. An order the player gives at any other time is refused in words and replaces
+        // nothing; the game itself would take it and quietly drop it when the turn begins.
+        private bool AllowInteractionInThisTurn(UnitCommands container, UnitCommand command)
         {
-            if (PointerController.SimulatingClick) return;
-            TryLog(() => "Mounted interaction decision: part=" + door.GetType().Name + "; type=" + door.Type +
-                "; command=" + nameof(MountedDoorInteractionCommand) + "; origin=" + (scripted ? "cutscene" : "player") + "; decision=" + MountedInteractionDecisionPolicy.Text(decision) +
-                "; reason=" + reason + "; outcome=door; riderId=" + relationship.Rider?.UniqueId + "; target=" + ObjectName(door) +
-                "; targetId=" + ObjectId(door) + "; distance=" + ObjectDistance(relationship.Rider, door) + "; radius=" + ObjectRadius(door) +
-                "; frame=" + Time.frameCount + ".");
+            if (disposed || PointerController.SimulatingClick || !InteractionOrderOrigin.IsInteraction(command) ||
+                relationship.State != RelationshipState.Mounted || container == null || container != relationship.Rider?.Commands) return true;
+            var origin = InteractionOrderOrigin.Of(command);
+            if (origin == OrderOrigin.Scene || origin == OrderOrigin.PartyAi) return true;
+            var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
+            if (MountedInteractionRoutingPolicy.CanAdmitInCurrentTurn(CombatController.IsInTurnBasedCombat(), turn?.Unit == relationship.Rider,
+                turn != null && turn.Status == TurnController.TurnStatus.Preparing, turn != null && turn.IsActing)) return true;
+            TryLog(() => "Mounted interaction refused (nothing replaced): not the rider's turn; command=" + command.GetType().Name + "; frame=" + Time.frameCount + ".");
+            WarnPlayer(MountedCarriedApproachPolicy.WrongTurnFeedback, MountedCombatRejectionCode.WrongTurn);
+            return false;
         }
 
         private static string ObjectDistance(UnitEntityData unit, InteractionComponent target) => unit == null || target == null ? "<unreadable>"

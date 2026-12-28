@@ -52,11 +52,68 @@ namespace KingmakerMountedCombat.Integration
             return bounds.SqrDistance(flat) <= radius * radius;
         }
 
+        // Closing a door whose cut follows its state while the pair stands in that cut would leave the pair off the navmesh.
+        internal static bool ClosingWouldEmbed(StandardDoor door, UnitEntityData mount)
+        {
+            var agent = mount.View?.AgentASP;
+            var corpulence = agent != null && agent.Corpulence > 0f ? agent.Corpulence : 0.5f;
+            return MountedDoorOccupancyPolicy.ClosingWouldEmbed(door.DisableNavmeshCutWhenOpen, door.GetState(),
+                IntersectsCut(door.GetComponentInChildren<NavmeshCut>(), mount.Position, corpulence));
+        }
+
         internal static float Horizontal(Vector3 a, Vector3 b)
         {
             a.y = 0f; b.y = 0f;
             return Vector3.Distance(a, b);
         }
+    }
+
+    // What became of one mounted door order: how the pair got there, what the door did and where that left the pair. The approach
+    // and the native order fill the first part, the settlement the rest, on the same instance.
+    internal sealed class MountedDoorInteractionOutcome
+    {
+        public string Result { get; set; }
+        public string RiderId { get; set; }
+        public string MountId { get; set; }
+        public int InteractionCount { get; set; }
+        public int DelegatedMoveStartCount { get; set; }
+        public int DelegatedMoveTickCount { get; set; }
+        public bool DoorStateChanged { get; set; }
+        public bool RiderPathSuppressed { get; set; }
+        public bool MountMoveSlotRestored { get; set; }
+        public string TerminalReason { get; set; }
+        // Sprint 2 additions: the approach's own progress record and the post-interaction occupancy check.
+        public int ApproachesWithoutProgress { get; set; }
+        // Observed campaign GameTime across the approach (frozen inside a turn-based turn: 0 there by native design).
+        public float ApproachElapsedGameSeconds { get; set; }
+        // Review 2026-10-31: the supervision clock's elapsed seconds across the approach (MountedDoorOperationalClock:
+        // the engine's per-frame gameplay timestep on the frames the command was ticked). This is what the native
+        // re-approach cooldown and the stall bound are measured in; it is not a movement charge.
+        public float ApproachElapsedOperationalSeconds { get; set; }
+        public float DistanceAtInteraction { get; set; }
+        public bool LineOfSightAtInteraction { get; set; }
+        public bool? OccupancyInsideNavmesh { get; set; }
+        public string OccupancyRecovery { get; set; }
+        public float OccupancyNearestNodeDistance { get; set; }
+        // Sprint 2 completion (SPACE-01): the owned post-interaction settlement. These fields are filled by
+        // MountedDoorOccupancySettlement after the native action ended, on the same outcome instance.
+        public bool PreventionRefused { get; set; }
+        public bool OccupancySettled { get; set; }
+        // Observed campaign GameTime across the settlement wait (frozen inside a turn-based turn).
+        public float OccupancySettleGameSeconds { get; set; }
+        // The settlement wait's own operational seconds (the bound MountedDoorOccupancyPolicy.SettleOperationalSecondsLimit applies to this).
+        public float OccupancySettleOperationalSeconds { get; set; }
+        public float MountCorpulence { get; set; }
+        public bool? FootprintClear { get; set; }
+        public int FootprintRingInside { get; set; }
+        public int FootprintRingReachable { get; set; }
+        public string RecoveryDisposition { get; set; } = "not-evaluated";
+        public string RecoveryTerminal { get; set; } = "None";
+        public int RecoveryCandidatesEvaluated { get; set; }
+        public string RecoveryCandidateReasons { get; set; } = "";
+        public float RecoveryDestinationDistance { get; set; } = float.NaN;
+        public bool? FootprintClearAfterRecovery { get; set; }
+        public string RecoveryCancelReason { get; set; }
     }
 
     // The owned post-interaction lifecycle of one mounted door click. The command's native action ends

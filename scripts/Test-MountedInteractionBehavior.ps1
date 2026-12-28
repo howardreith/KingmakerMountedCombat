@@ -13,6 +13,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path $PSScriptRoot
 if (-not $DllPath) { $DllPath = Join-Path $root "bin/$Configuration/KingmakerMountedCombat.dll" }
+foreach ($path in $DllPath, $ManagedPath) { if ($path -match '^[\\/]{2}') { throw "Only local files are judged: $path" } }
 if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) { throw "The mod DLL to judge is missing: $DllPath" }
 $DllPath = (Resolve-Path -LiteralPath $DllPath).ProviderPath
 if (-not $ManagedPath) {
@@ -21,7 +22,9 @@ if (-not $ManagedPath) {
 }
 if (-not (Test-Path -LiteralPath (Join-Path $ManagedPath 'Assembly-CSharp.dll') -PathType Leaf)) { throw "The game's assemblies are missing: $ManagedPath" }
 $ManagedPath = (Resolve-Path -LiteralPath $ManagedPath).ProviderPath
-foreach ($path in $DllPath, $ManagedPath) { if ($path.StartsWith('\\')) { throw "Only local files are judged: $path" } }
+foreach ($path in $DllPath, $ManagedPath) {
+    if ($path -match '^[\\/]{2}' -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($path)).DriveType -ne 'Fixed') { throw "Only local files are judged: $path" }
+}
 $compiler = 'C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'

@@ -8,64 +8,11 @@ namespace KingmakerMountedCombat.Tests
     {
         public static void Register(TestRunner runner)
         {
-            runner.Run("mounted door click replaces the mount's real-time player move", ClickReplacesRealTimePlayerMove);
-            runner.Run("mounted door click on the same door retains the accepted approach", SameDoorClickRetainsAccepted);
-            runner.Run("mounted door click on another door replaces the active approach", OtherDoorClickReplacesActive);
-            runner.Run("mounted door click refuses other pair commands and busy mounts", RefusalsAreExact);
             runner.Run("mounted door re-approach is bounded by progress, not elapsed time", ReapproachIsProgressBounded);
             runner.Run("mounted door stall clock needs a running approach and a positive limit", StallDetectionIsExact);
             runner.Run("mounted door stall clock follows the mode and movement opportunity, not the paired-activation toggle", StallClockFollowsModeNotToggle);
             runner.Run("mounted door re-approach delay stays inside the native cooldown", ReapproachDelayIsNative);
             runner.Run("mounted door occupancy recovery is nearby-only and never transports", OccupancyDispositionIsExact);
-            runner.Run("mounted door admission feedback names each disposition", FeedbackIsPerDisposition);
-        }
-
-        private static MountedDoorAdmissionDisposition Decide(
-            bool otherPairCommandActive = false, bool activeDoor = false, bool sameDoor = false, bool turnBased = false,
-            bool moveSlotOccupied = false, bool playerMove = false, bool otherSlotOccupied = false, bool queueEmpty = true)
-        {
-            return MountedDoorApproachPolicy.DecideAdmission(otherPairCommandActive, activeDoor, sameDoor, turnBased,
-                moveSlotOccupied, playerMove, otherSlotOccupied, queueEmpty);
-        }
-
-        private static void ClickReplacesRealTimePlayerMove()
-        {
-            TestRunner.Equal(MountedDoorAdmissionDisposition.ReplaceMountMovement, Decide(moveSlotOccupied: true, playerMove: true),
-                "A real-time player move on the mount did not yield to the door click.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RejectMountBusy, Decide(moveSlotOccupied: true, playerMove: true, turnBased: true),
-                "A turn-based mount move was replaced outside the rider-turn gates.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RejectMountBusy, Decide(moveSlotOccupied: true, playerMove: false),
-                "A non-player mount move was replaced.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.Admit, Decide(), "An idle mount was not admitted.");
-        }
-
-        private static void SameDoorClickRetainsAccepted()
-        {
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RetainActiveSameDoor, Decide(activeDoor: true, sameDoor: true),
-                "A repeated click on the approached door did not retain the accepted command.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RetainActiveSameDoor,
-                Decide(activeDoor: true, sameDoor: true, moveSlotOccupied: true, playerMove: true),
-                "A repeated click while the delegated approach moves did not retain the accepted command.");
-        }
-
-        private static void OtherDoorClickReplacesActive()
-        {
-            TestRunner.Equal(MountedDoorAdmissionDisposition.ReplaceActiveDoor, Decide(activeDoor: true, sameDoor: false),
-                "A click on another door did not replace the active approach.");
-        }
-
-        private static void RefusalsAreExact()
-        {
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RejectOtherPairCommand, Decide(otherPairCommandActive: true),
-                "An active pair attack or ground admission did not refuse the door click.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RejectOtherPairCommand, Decide(otherPairCommandActive: true, activeDoor: true, sameDoor: true),
-                "Pair command ownership was not decided before door retention.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RejectMountBusy, Decide(otherSlotOccupied: true),
-                "A mount Standard/Free/Swift command was replaced by the door click.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RejectMountBusy, Decide(queueEmpty: false),
-                "A queued mount command was replaced by the door click.");
-            TestRunner.Equal(MountedDoorAdmissionDisposition.RejectMountBusy, Decide(moveSlotOccupied: true, playerMove: true, queueEmpty: false),
-                "A player move with a queue behind it was replaced.");
         }
 
         private static void ReapproachIsProgressBounded()
@@ -146,19 +93,6 @@ namespace KingmakerMountedCombat.Tests
                 "An unwalkable nearest node was used for recovery.");
             TestRunner.Equal(MountedDoorOccupancyDisposition.Unrecoverable, MountedDoorApproachPolicy.DecideOccupancy(false, true, float.NaN, 1.5f),
                 "A non-finite node distance was used for recovery.");
-        }
-
-        private static void FeedbackIsPerDisposition()
-        {
-            foreach (MountedDoorAdmissionDisposition disposition in Enum.GetValues(typeof(MountedDoorAdmissionDisposition)))
-            {
-                var feedback = MountedDoorApproachPolicy.Feedback(disposition, "Horse");
-                TestRunner.True(!string.IsNullOrWhiteSpace(feedback), "No feedback for " + disposition + ".");
-            }
-            TestRunner.True(MountedDoorApproachPolicy.Feedback(MountedDoorAdmissionDisposition.ReplaceMountMovement, "Horse").Contains("Horse"),
-                "Replacement feedback does not name the mount.");
-            TestRunner.True(MountedDoorApproachPolicy.Feedback(MountedDoorAdmissionDisposition.RetainActiveSameDoor, "Horse").Contains("continues"),
-                "Retention feedback does not say the accepted approach continues.");
         }
     }
 }

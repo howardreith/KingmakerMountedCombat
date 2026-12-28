@@ -20,15 +20,29 @@ namespace UnityEngine
 }
 namespace Kingmaker
 {
-    public sealed class Game { public static readonly Game Instance = new Game(); public readonly Clock TimeController = new Clock(); }
+    public sealed class Game { public static readonly Game Instance = new Game(); public readonly Clock TimeController = new Clock(); public readonly TurnBased.Controllers.CombatController TurnBasedCombatController = new TurnBased.Controllers.CombatController(); }
     public sealed class Clock { public TimeSpan GameTime; }
+}
+namespace TurnBased.Controllers
+{
+    public sealed class CombatController { public static bool Fighting; public TurnController CurrentTurn; public static bool IsInTurnBasedCombat() => Fighting; }
+    public sealed class TurnController { public enum TurnStatus { None, Preparing, Acting } public UnitEntityData Unit; public TurnStatus Status; public bool IsActing => Status == TurnStatus.Acting; }
+}
+namespace Harmony12
+{
+    // Only what the order marker rewrites with; it runs for real in Test-MountedInteractionBehavior.ps1.
+    public sealed class CodeInstruction
+    {
+        public System.Reflection.Emit.OpCode opcode; public object operand; public readonly List<System.Reflection.Emit.Label> labels = new List<System.Reflection.Emit.Label>();
+        public CodeInstruction(System.Reflection.Emit.OpCode opcode, object operand = null) { this.opcode = opcode; this.operand = operand; }
+    }
 }
 namespace Kingmaker.Utility
 {
     public static class GeometryUtils { public static float MechanicsDistance(Vector3 a, Vector3 b) => (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
 }
 namespace Kingmaker.Controllers.Clicks { public static class PointerController { public static bool SimulatingClick; } }
-namespace Kingmaker.EntitySystem.Entities { public sealed class UnitEntityData { public string UniqueId, CharacterName; public Vector3 Position; } }
+namespace Kingmaker.EntitySystem.Entities { public sealed class UnitEntityData { public string UniqueId, CharacterName; public Vector3 Position; public readonly UnitCommands Commands = new UnitCommands(); } }
 namespace Kingmaker.View.MapObjects
 {
     public enum InteractionType { Approach, Direct, Proximity }
@@ -52,6 +66,7 @@ namespace Kingmaker.View.MapObjects
 }
 namespace Kingmaker.UnitLogic.Commands.Base
 {
+    public sealed class UnitCommands { public void Run(UnitCommand command) { } }
     public abstract class UnitCommand
     {
         public enum ResultType { None, Success, Fail, Interrupt }
@@ -79,7 +94,6 @@ namespace Kingmaker.UnitLogic.Commands
 }
 namespace KingmakerMountedCombat.Integration
 {
-    internal sealed class MountedDoorInteractionCommand { }
     internal sealed class Relation { public RelationshipState State = RelationshipState.Mounted; public UnitEntityData Rider = new UnitEntityData { UniqueId = "rider", CharacterName = "Rider" }; }
     internal sealed partial class MountedCombatController
     {
@@ -94,11 +108,7 @@ namespace KingmakerMountedCombat.Integration
         internal void Decide(UnitCommand command, MountedInteractionDecision decision, string reason) =>
             ObserveInteraction(command, command as UnitInteractWithObject, decision, reason, new MountedCarriedInteractionFacts(), null);
         internal void Update() => SettleObservedInteractions();
-        internal void Door(StandardDoor door, bool scripted = false)
-        {
-            ObserveDoorDecision(door, MountedInteractionDecision.Declined, "not the rider's turn", scripted);
-            WarnUnlessScripted(scripted, "door refused", MountedCombatRejectionCode.WrongTurn);
-        }
+        internal bool Allows(UnitCommand command) => AllowInteractionInThisTurn(relationship.Rider.Commands, command);
         internal int Observed => observedInteractions.Count;
     }
 }
@@ -168,16 +178,20 @@ internal static class Program
         for (var index = 0; index < 20; index++) pair.Decide(Order(pair, new StandardButton()), MountedInteractionDecision.Deferred, "waiting");
         Check(pair.Observed == 8, "the observed orders stay bounded: " + pair.Observed);
 
+        TurnBased.Controllers.CombatController.Fighting = true;
+        var turns = new MountedCombatController();
+        Check(!turns.Allows(Order(turns, new StandardDoor())) && turns.Warnings.Count == 1 && turns.Log.Count == 1 && turns.Log[0].Contains("nothing replaced"),
+            "an order the player gives outside the rider's turn is refused with one message");
+        var scripted = Order(turns, new StandardDoor()); scripted.CreatedByPlayer = false; scripted.Cutscene = true;
+        Check(turns.Allows(scripted) && turns.Warnings.Count == 1, "a cutscene's order is the game's own business in any turn");
+        TurnBased.Controllers.CombatController.Fighting = false;
+        Check(turns.Allows(Order(turns, new StandardDoor())), "outside a turn-based fight there is no wrong turn");
+
         pair = new MountedCombatController();
-        var doors = new MountedCombatController(); doors.Door(new StandardDoor(), true);
-        Check(doors.Warnings.Count == 0 && doors.Log.Count == 1 && doors.Log[0].Contains("origin=cutscene"), "a refused door order of a cutscene is recorded as one and shows no message");
-        doors.Door(new StandardDoor());
-        Check(doors.Warnings.Count == 1 && doors.Log.Last().Contains("origin=player"), "a refused door order of the player shows its message");
-        pair.Door(new StandardDoor());
         var direct = pair.ObserveDirectInteraction(pair.relationship.Rider, new StandardButton { Type = InteractionType.Direct });
         var other = pair.ObserveDirectInteraction(new UnitEntityData(), new StandardButton { Type = InteractionType.Direct });
-        Check(direct && !other && pair.Log.Count == 2 && pair.Log.All(l => l.Contains("distance=10.00; radius=4.00; frame=7.")) && pair.Log[0].Contains("part=StandardDoor;") && pair.Log[0].Contains("decision=declined;") &&
-            pair.Log[1].Contains("type=Direct; command=none;") && pair.Log[1].Contains("decision=native;"), "door and Direct lines carry the shared fields: " + string.Join(" | ", pair.Log));
+        Check(direct && !other && pair.Log.Count == 1 && pair.Log[0].Contains("distance=10.00; radius=4.00; frame=7.") &&
+            pair.Log[0].Contains("type=Direct; command=none;") && pair.Log[0].Contains("decision=native;"), "a Direct use is recorded with the shared fields: " + string.Join(" | ", pair.Log));
 
         Console.WriteLine("INTERACTION ORDERS PASS=" + passed + " FAIL=" + failed + "; simulated engine boundary, not native gameplay evidence");
         return failed == 0 ? 0 : 1;

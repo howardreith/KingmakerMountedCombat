@@ -10479,7 +10479,8 @@ try {
         $stabilizationSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Domain\MountedStabilizationPolicy.cs'))
         $combatSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedCombatController.cs'))
         $relationshipSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\GameMountedRelationshipService.cs'))
-        $doorSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedDoorInteractionCommand.cs'))
+        $carriedSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedCarriedApproach.cs'))
+        $factReaderSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedCarriedInteractionFactReader.cs'))
         $playerActionSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPlayerActionController.cs'))
         $overlaySource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPlayerActionOverlay.cs'))
         $patchSource = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\KingmakerMountedCombat\Integration\MountedPatchController.cs'))
@@ -10564,21 +10565,14 @@ try {
             $stabilizationSource.Contains('commandIsExactStockUnitAttack;')) `
             'mounted stock attack rejection is not exact-pair-local at the native UnitCommands admission seam'
         Assert-Test ($stabilizationSource.Contains('public static class MountedInteractionRoutingPolicy') -and
-            $stabilizationSource.Contains('relationshipMounted && commandOwnerIsExactRider &&') -and
-            $combatSource.Contains('command.GetType() == typeof(UnitInteractWithObject)') -and
-            $combatSource.Contains('stockInteraction.Interaction.GetType() == typeof(StandardDoor)') -and
-            $patchSource.Contains('combat.AdmitPairCommandRun(__instance, ref cmd, out __state)') -and $combatSource.Contains('() => TryRouteMountedDoorInteraction(container, ref routed),') -and
-            $doorSource.Contains('new MountedDoorApproachMove(NativeApproachPoint, approachRadius, GetTargetLOSObjectId())') -and
-            $doorSource.Contains('public override bool CanStart => approachSatisfied;') -and
-            $doorSource.Contains('IsUnitCloseEnough(NativeApproachPoint, mount.Position, mount.EyePosition, approachRadius, true, GetTargetLOSObjectId())') -and
-            -not $doorSource.Contains('MaximumElapsedSeconds') -and
-            $doorSource.Contains('mount.Commands.Run(delegatedMove);') -and
-            $doorSource.Contains('door.Interact(rider);') -and
-            $doorSource.Contains('interactionCount != 0') -and
-            $doorSource.Contains('mountMoveSlotRestored = mount.Commands != null') -and
-            -not $doorSource.Contains('rider.Commands.Run(') -and
-            -not $doorSource.Contains('door.Interact(mount)')) `
-            'distant door routing is not exact StandardDoor-only with Mammoth path and rider interaction ownership'
+            $patchSource.Contains('combat.AdmitPairCommandRun(__instance, ref cmd, out __state)') -and $combatSource.Contains('() => AllowInteractionInThisTurn(container, routed),') -and
+            $factReaderSource.Contains('if (type == typeof(StandardDoor)) return MountedInteractionComponentKind.Door;') -and
+            $carriedSource.Contains('new MountedDoorApproachMove(approachPoint, radius, command.NeedLoS ? command.GetTargetLOSObjectId() : 0)') -and
+            $carriedSource.Contains('mount.Commands.Run(delegatedMove);') -and
+            $carriedSource.Contains('mountMoveSlotRestored = release.OwnReleased;') -and
+            -not $carriedSource.Contains('rider.Commands.Run(') -and
+            -not $carriedSource.Contains('.Interact(') -and -not $combatSource.Contains('.Interact(')) `
+            'a door is not carried by the mount and used once by the native rider command itself'
         Assert-Test ($movementEngineSource.Contains('string.Equals(currentRow, "mounted-distance-door-interaction", StringComparison.Ordinal)') -and
             $movementEngineSource.Contains('new ClickMapObjectHandler().OnClick(') -and
             $movementEngineSource.Contains('clickAccepted && combat.HasActiveDoorInteraction') -and

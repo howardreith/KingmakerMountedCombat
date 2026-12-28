@@ -962,7 +962,6 @@
         "src/KingmakerMountedCombat/Integration/MountedCombatController.cs",
         "src/KingmakerMountedCombat/Integration/MountedPatchController.cs",
         "src/KingmakerMountedCombat/Integration/MountedDoorOccupancySettlement.cs",
-        "src/KingmakerMountedCombat/Integration/MountedDoorInteractionCommand.cs",
         "tests/MountedInteractions/*.cs",
         "scripts/Test-MountedInteractionBehavior.ps1",
         "tests/Chunk7Diagnostics/InteractionOrders.cs",
@@ -977,7 +976,7 @@
         "Test-ChargeInteractionNativeBindings.ps1"
       ],
       "nativeRoutes": [],
-      "neighbors": ["mounted doors keep their own route (MountedDoorInteractionCommand.cs)", "carried approach driver (MountedCarriedApproach.cs)"],
+      "neighbors": ["a door's own ground: doorway refusal and settling (MountedDoorOccupancySettlement.cs)"],
       "safetyChecks": []
     },
     {

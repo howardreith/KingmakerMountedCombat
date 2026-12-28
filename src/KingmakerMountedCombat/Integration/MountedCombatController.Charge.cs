@@ -343,8 +343,8 @@ namespace KingmakerMountedCombat.Integration
                 TargetHostile = rider != null && target != null && rider.IsEnemy(target),
                 TargetAttackable = rider != null && target != null && rider.CanAttack(target),
                 // Like the stock charge, a new charge replaces the pair's ordinary attack or move. The native brain has one running
-                // most of the time in real-time combat. A door, a running charge or a mount's swing already released cannot be replaced.
-                AlreadyActiveCommand = HasActiveDoorInteraction || pendingDoorSettlement?.RecoveryMove != null || !startingChild && context == null && chargeOwner?.Command != null ||
+                // most of the time in real-time combat. A step out of a door's way, a running charge or a mount's swing already released cannot be replaced.
+                AlreadyActiveCommand = pendingDoorSettlement?.RecoveryMove != null || !startingChild && context == null && chargeOwner?.Command != null ||
                     chargeOwner != null && context != null && !OwnsChargeDelivery(context),
                 MountCommandsIdle = mount?.Commands != null && mount.Commands.Raw.All(command => command == null || command.IsInterruptible),
                 DeliveringOwnShell = delivering,
