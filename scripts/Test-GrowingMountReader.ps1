@@ -8,8 +8,8 @@ function Case([string]$Name, [scriptblock]$Body) { & $Body }
 function Copy-Json($Value) { return (ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Value -Depth 20 -Compress)) }
 function V($x, $y, $z) { return @{ x = [double]$x; y = [double]$y; z = [double]$z } }
 $animals = @{
-    Horse = @{ usual = 1.0; huge = 1.5152; place = @{ Large = (V 0 1.425 0.468); Huge = (V 0 1.5457 0.3089) }; ahead = @{ Large = 2.0764; Huge = 2.0764 }; behind = @{ Large = 1.1405; Huge = 1.1405 }; hips = @{ Large = 0.365; Huge = 0.231 } }
-    Mammoth = @{ usual = 1.5152; huge = 2.2957; place = @{ Large = (V 0 1.054 -0.15); Huge = (V 0 1.1308 -0.1602) }; ahead = @{ Large = 1.3822; Huge = 1.2412 }; behind = @{ Large = 1.8361; Huge = 1.9771 }; hips = @{ Large = 0.3719; Huge = 0.2389 } }
+    Horse = @{ usual = 1.0; huge = 1.5152; place = @{ Large = (V 0 1.425 0.468); Huge = (V 0 1.5457 0.3089) }; ahead = @{ Large = 2.0764; Huge = 2.0764 }; behind = @{ Large = 1.1405; Huge = 1.1405 }; hips = @{ Large = 0.365; Huge = 0.231 }; high = @{ Large = 2.182; Huge = 2.045 } }
+    Mammoth = @{ usual = 1.5152; huge = 2.2957; place = @{ Large = (V 0 1.054 -0.15); Huge = (V 0 1.1308 -0.1602) }; ahead = @{ Large = 1.3822; Huge = 1.2412 }; behind = @{ Large = 1.8361; Huge = 1.9771 }; hips = @{ Large = 0.3719; Huge = 0.2389 }; high = @{ Large = 1.6564; Huge = 1.5283 } }
 }
 $courses = @{ held = @('already:Huge:1','shrunk:Large:1','grew:Huge:1','normal:Large:1'); grows = @('normal:Large:1','grew:Huge:1','rode:Huge:1','shrunk:Large:1','already:Huge:2') }
 function New-Run([string]$Animal, [string]$Course) {
@@ -17,7 +17,7 @@ function New-Run([string]$Animal, [string]$Course) {
     foreach ($look in $courses[$Course]) {
         $step, $size, $pair = $look.Split(':'); $scale = $(if ($size -ceq 'Huge') { $a.huge } else { $a.usual })
         $row = @{ unit = 'rider'; mounted = $true; riderSize = 'Medium'; poseHealthy = $true; poseFailure = $null; pair = @{ id = "pair-$pair" }; companion = @{ species = $Animal; size = $size }; rig = @{ worldScale = (V 1 1 1) }; riderEntityFromMount = $a.place[$size]
-            seat = @{ mountWorldScale = (V $scale $scale $scale); hipsAboveSurface = $a.hips[$size]; hipsInside = 0.0; kneeInside = 0.0; leftKneeOutside = 0.09; rightKneeOutside = 0.09; legsOnOneSide = $false } }
+            seat = @{ mountWorldScale = (V $scale $scale $scale); hips = (V 0 $a.high[$size] 0.1); hipsAboveSurface = $a.hips[$size]; hipsInside = 0.0; kneeInside = 0.0; leftKneeOutside = 0.09; rightKneeOutside = 0.09; legsOnOneSide = $false } }
         $steps += @{ id = $step; do = 'observe'; result = @{ seat = @($row); sinceLast = $(if ($first) { $null } else { @{ frames = 23; fault = $null; framesLegsOnOneSide = 0 } }) } }
         $steps += @{ id = "$step-rules"; do = 'observe'; result = @{ rules = @{ threatAhead = $a.ahead[$size]; threatBehind = $a.behind[$size] } } }; $first = $false
     }
@@ -51,6 +51,12 @@ foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
     Refused "$n`: another pair" 'The pair changed' { Read-Growth $animal $course { (& $at 'shrunk').seat[0].pair.id = 'pair-9' } }
     Refused "$n`: still mounted at the end" 'did not end on foot' { Read-Growth $animal $course { $run.finish.mounted = 1 } }
 }
+    # Seen in job 52368786330 (Mammoth, its back sunk while it trumpets) and never on the Horse, whose rider follows the back.
+    if ($animal -ceq 'Mammoth') {
+        Good 'Mammoth, grows: the back sinks under a rider who stays in place' { Read-Growth $animal 'grows' { (& $at 'grew').seat[0].seat.hipsAboveSurface = 0.3199 } }
+        Refused 'Mammoth, grows: 30 cm too high, as until 0.3.3' 'm over the ground' { Read-Growth $animal 'grows' { (& $at 'grew').seat[0].seat.hips.y = 3.804 / 2.2957 } }
+        Refused 'Mammoth, grows: 18 cm too low, as until 0.3.3' 'm over the ground' { Read-Growth $animal 'grows' { (& $at 'already').seat[0].seat.hips.y = 3.333 / 2.2957 } }
+    } else { Refused 'Horse, grows: 15 cm higher over the coat' 'has the hips' { Read-Growth $animal 'grows' { (& $at 'grew').seat[0].seat.hipsAboveSurface = 0.34 } } }
     Good "$animal, held: no frame between the last look and the dismount" { Read-Growth $animal 'held' { (& $at 'foot').sinceLast = $null } }
     Refused "$animal, held: another size on foot" 'On foot the rider is drawn' { Read-Growth $animal 'held' { (& $at 'foot').seat[0].rig.worldScale.y = 0.66 } }
 }
