@@ -88,9 +88,9 @@ foreach ($row in $manifest.plans) {
         'lion-liege' { '01','02','03','04' }
         'liege-mounted' { '01','02','03','04' }
         'liege-turns' { '01','02','03','04' }
-        { $_ -cin 'horse-point','horse-grows' } { '01','02','03','04' }
+        { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
-        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','turnwalk-horse','mammoth-grows' } { @(); break }   # only with the machine's own mods (cav07)
+        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','turnwalk-horse','mammoth-grows','mammoth-held' } { @(); break }   # only with the machine's own mods (cav07)
         { $_ -cmatch '^(bearboar|dwarf|left|turnwalk)-|^(saddle-legs|small-saddles|medium-legs)$' } { '01','02','03','04' }
         default { '01','02' }
     }

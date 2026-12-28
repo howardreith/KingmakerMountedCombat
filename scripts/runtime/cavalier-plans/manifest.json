@@ -103,6 +103,9 @@
     { "name": "turnwalk-controls", "sha256": "1bad960104c39e1ce681719b68b1488c219f2bfd8cee8c2cb638c53cf7fc8f55", "runs": ["cav08-plan-turnwalk-controls-01", "cav08-plan-turnwalk-controls-02", "cav08-plan-turnwalk-controls-03", "cav08-plan-turnwalk-controls-04"] },
     { "name": "horse-point", "sha256": "0f31ed2a73b126f526931940d79618b6f6776675d93afc87860231cc501ff7d4", "runs": ["cav08-plan-horse-point-01", "cav08-plan-horse-point-02", "cav08-plan-horse-point-03", "cav08-plan-horse-point-04", "cav07-plan-horse-point-01", "cav07-plan-horse-point-02", "cav07-plan-horse-point-03", "cav07-plan-horse-point-04"] },
     { "name": "horse-grows", "sha256": "b4b35a05c9957b459c9ea2afbe8fab28ea5f7107c305af4c88e64c2ef8603431", "runs": ["cav08-plan-horse-grows-01", "cav08-plan-horse-grows-02", "cav08-plan-horse-grows-03", "cav08-plan-horse-grows-04"] },
-    { "name": "mammoth-grows", "sha256": "64c531bba143322542cf3924d0dc11e018bf11421147e39974bea26bb4363e19", "runs": ["cav07-plan-mammoth-grows-01", "cav07-plan-mammoth-grows-02", "cav07-plan-mammoth-grows-03", "cav07-plan-mammoth-grows-04"] }
+    { "name": "mammoth-grows", "sha256": "64c531bba143322542cf3924d0dc11e018bf11421147e39974bea26bb4363e19", "runs": ["cav07-plan-mammoth-grows-01", "cav07-plan-mammoth-grows-02", "cav07-plan-mammoth-grows-03", "cav07-plan-mammoth-grows-04"] },
+    { "name": "horse-held", "sha256": "dd601367845d21ef76a118871d618b69327170b47e86666c90e3906b700fe4f6", "runs": ["cav08-plan-horse-held-01", "cav08-plan-horse-held-02", "cav08-plan-horse-held-03", "cav08-plan-horse-held-04"] },
+    { "name": "mammoth-held", "sha256": "59900b2274100c2817739c80853b6bf3b4c722bf7578885159abdf03e766aca6", "runs": ["cav07-plan-mammoth-held-01", "cav07-plan-mammoth-held-02", "cav07-plan-mammoth-held-03", "cav07-plan-mammoth-held-04"] },
+    { "name": "horse-rear", "sha256": "33fc8f837da98645081ad1d5f56857e92cd438e3be4e735b03701efe0f3f7d92", "runs": ["cav08-plan-horse-rear-01", "cav08-plan-horse-rear-02", "cav08-plan-horse-rear-03", "cav08-plan-horse-rear-04"] }
   ]
 }
