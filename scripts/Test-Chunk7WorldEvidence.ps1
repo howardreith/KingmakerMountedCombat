@@ -439,9 +439,18 @@ Check 'v6 door whose lateral move ended before the click' {Assert-KmcChunk7World
 foreach($mutation in @(
  @('v6 early lateral move excluded from the fact-removal fence',{param($v)$v.observations.factRemovalAdmission.commands=@($v.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1811)}),
  @('v6 moving click without its record',{param($v)$v.observations.door.interactions[1].clickWhileMoving=$true}),
- @('v6 moving click without its record nor a long approach',{param($v)$d=$v.observations.door;$d.interactions[1].clickWhileMoving=$true;$d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$d.longApproach.goalSearch;reason='no clear native goal away from the door';requestedDistances=$d.longApproach.requestedDistances}}),
+ @('v6 early lateral move that left no trace of its command',{param($v)$v.observations.door.clickWhileMoving.PSObject.Properties.Remove('moveCommand');$v.observations.factRemovalAdmission.commands=@($v.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1811)}),
+ @('v6 early lateral move without an identity',{param($v)$v.observations.door.clickWhileMoving.moveCommand=0}),
+ @('v6 unknown reason for no moving click',{param($v)$v.observations.door.clickWhileMoving.reason='none'}),
  @('v6 first click marked as moving',{param($v)$v.observations.door.interactions[0].clickWhileMoving=$true})
 )){$copy=Copy-TestValue $doorV6Early;& $mutation[1] $copy;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
+# Neither a long approach nor a moving click: valid as it is, and refused once the second click alone claims to have been one.
+$doorV6Plain=Copy-TestValue $doorV6Early;$d=$doorV6Plain.observations.door
+$d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$d.longApproach.goalSearch;reason='no clear native goal away from the door';requestedDistances=$d.longApproach.requestedDistances}
+$doorV6Plain.observations.factRemovalAdmission.commands=@($doorV6Plain.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1810)
+Check 'v6 door without a long approach or a moving click' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Plain) 'PASS'}
+$copy=Copy-TestValue $doorV6Plain;$copy.observations.door.interactions[1].clickWhileMoving=$true
+Reject 'v6 second click marked as moving without a record or a long approach' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $v6Mutations=@(
  @('v6 record in the v5 shape',{param($v)$v.observations.door.contract='two-pair-native-door-click-selection-change-v5'}),
  @('v5 record under the v6 contract',{param($v)$m=$v.observations.door.clickWhileMoving;$m.PSObject.Properties.Remove('moveFinishedAtBinding');$m|Add-Member moveFinishedAtAdmission $true}),

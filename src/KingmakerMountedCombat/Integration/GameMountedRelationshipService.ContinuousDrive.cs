@@ -50,11 +50,11 @@ namespace KingmakerMountedCombat.Integration
         internal void EndRiderOrdersForContinuousDrive()
         {
             if (!ContinuousDrivePairMounted) return;
-            CombatOwner?.InterruptRiderApproachingOrders("stick movement", false);
+            CombatOwner?.InterruptRiderApproachingOrders("stick movement");
             runtime.Rider?.Commands?.InterruptMove();
             // Owner review of PR #93 (P2): the rider's eligible out-of-range orders, retired only if this takeover's command is admitted.
             // Codex round 6: after the established interrupts, so a capture that faults can never skip them.
-            CombatOwner?.Interactions.Orders.StageForStick();
+            CombatOwner?.Interactions.Orders.StageForStick(Time.frameCount);
         }
 
         // The commands a pair bound, each with the owner that bound it, until that owner established the command's
@@ -98,9 +98,11 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!continuousDrive.IsBound || container == null || command == null) return;
             var rider = runtime.Rider;
-            continuousDrive.ObserveRiderOrder(
-                rider != null && ReferenceEquals(container, rider.Commands) && container.Contains(command),
+            var riders = rider != null && ReferenceEquals(container, rider.Commands) && container.Contains(command);
+            continuousDrive.ObserveRiderOrder(riders,
                 command.Type == UnitCommand.CommandType.Move || command.Type == UnitCommand.CommandType.Standard);
+            // A stick that is still held drives on from the next frame.
+            if (riders && !continuousDrive.IsBound) CombatOwner?.Interactions.Orders.GivenUnderStick(command, Time.frameCount);
         }
 
         private void SettleContinuousDrive()

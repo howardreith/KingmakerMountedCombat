@@ -183,8 +183,6 @@ namespace KingmakerMountedCombat.Integration
         internal bool IsFinished => phase >= 2;
         internal bool HasBegunToMove => phase >= 1;
         internal UnitMoveTo RecoveryMove => recoveryMove != null && !recoveryMove.IsFinished ? recoveryMove : null;
-        internal UnitEntityData Mount => mount;
-        internal MountedDoorInteractionOutcome Outcome => outcome;
 
         internal void Tick()
         {

@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }, { "use", "actor lane item riding then" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -105,6 +105,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
+                case "use": return PlanUse(game, actor, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), (float?)step["riding"], (string)step["then"], result);
             }
             throw new InvalidOperationException("Plan vocabulary");
         }

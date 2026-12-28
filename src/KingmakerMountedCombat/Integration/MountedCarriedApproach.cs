@@ -135,7 +135,6 @@ namespace KingmakerMountedCombat.Integration
         internal bool IsLive => !released && Command != null && !Command.IsFinished;
         internal bool HasSetOut => outcome.DelegatedMoveStartCount > 0;
         internal bool HasLiveDelegatedMove => delegatedMove != null && !delegatedMove.IsFinished;
-        internal bool Satisfied => outcome.Satisfied;
 
         // Called from the TickApproaching prefix on every native approach tick of the carried command. Returns true
         // when the native approach must be skipped (the mount is approaching), false when the native code should

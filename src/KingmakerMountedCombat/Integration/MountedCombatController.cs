@@ -5109,11 +5109,11 @@ namespace KingmakerMountedCombat.Integration
         // F4 review MINOR-2: native UnitCommands.InterruptMove interrupts every command still approaching (IsMoveUnit).
         // The rider's own approaching orders never run native TickApproaching (the mount carries them), so the trap-order
         // group stop ends them here: an unstarted carried command, and a pair attack still approaching before any strike.
-        internal int InterruptRiderApproachingOrders(string reason, bool walkingOnly)
+        internal int InterruptRiderApproachingOrders(string reason)
         {
             if (disposed) return 0;
             var count = 0;
-            if (Interactions.InterruptApproaching(walkingOnly)) count++;
+            if (Interactions.InterruptApproaching()) count++;
             var active = activeCommand;
             if (active != null && !active.ChargeMode && active.IsApproachingBeforeAttack)
             {

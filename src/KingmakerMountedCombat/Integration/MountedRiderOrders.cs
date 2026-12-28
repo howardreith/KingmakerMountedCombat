@@ -22,6 +22,8 @@ namespace KingmakerMountedCombat.Integration
         private readonly Action<UnitCommand, string> releaseApproach;
         private readonly MountedStickOrderCapture stickCapture = new MountedStickOrderCapture();
         private List<object> stagedForStick;
+        private UnitCommand underStick;
+        private int underStickFrame;
         private UnitCommand travelOrder, travel;
 
         internal MountedRiderOrders(GameMountedRelationshipService relationship, IMountedInteractionHost host, IModLogger logger,
@@ -54,7 +56,7 @@ namespace KingmakerMountedCombat.Integration
 
         private bool Yields(UnitCommand pending) => YieldsInQueue(pending) && (!(pending is UnitUseAbility) || MountedInteractionJournal.NeedsApproach(pending));
 
-        // Native Run clears the queue for a newer order, in reach or not.
+        // Native Run clears the queue for a newer order, in reach or not, and the stick's command takes the slot as well.
         private bool YieldsInQueue(UnitCommand pending) => IsOrdinary(pending) &&
             (pending is UnitUseAbility ? !pending.IsStarted && !pending.IsFinished : YieldsToNewerOrder(pending));
 
@@ -96,12 +98,14 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // Before the native stick layer creates its command: the waiting orders that are still out of reach. Native ends only those that
-        // already ticked an approach, so one clicked just before the stick would come back once the mount stands. An order in reach
-        // stays: a held stick never cancels a newly clicked chest. Staged until that command exists, so an aborted takeover ends nothing.
-        internal void StageForStick()
+        // Before the native stick layer creates its command: the waiting orders whose place it takes, as native Run does to the unit it
+        // drives on foot, in reach or not. Staged until that command exists, so an aborted takeover ends nothing.
+        // An order given under a held stick interrupts its drive for a frame. That is no new stick: what is in reach is used.
+        internal void StageForStick(int frame)
         {
             stagedForStick = null;
+            var given = frame - underStickFrame <= 1 ? underStick : null;
+            underStick = null;
             if (!PairIsLive) { stickCapture.Discard(); return; }
             var waiting = new List<object>();
             var raw = relationship.Rider?.Commands?.Raw;
@@ -110,16 +114,16 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var pending in raw)
                 {
                     if (pending == null) continue;
-                    try
-                    {
-                        if (pending is UnitUseAbility ? Yields(pending) : MountedCarriedApproachPolicy.StickCapturesRiderOrder(Kind(pending),
-                            pending.IsStarted, pending.IsFinished, pending.AiAction != null, pending.IsUnitEnoughClose)) waiting.Add(pending);
-                    }
-                    // An order whose range cannot be read stays with the game.
-                    catch (Exception) { }
+                    if (YieldsInQueue(pending) && !(ReferenceEquals(pending, given) && !MountedInteractionJournal.NeedsApproach(pending))) waiting.Add(pending);
                 }
             }
             stagedForStick = waiting;
+        }
+
+        internal void GivenUnderStick(UnitCommand order, int frame)
+        {
+            underStick = order;
+            underStickFrame = frame;
         }
 
         internal List<object> TakeStaged()

@@ -216,14 +216,8 @@ namespace KingmakerMountedCombat.Tests
 
         private static void StickTakeoverCapture()
         {
-            bool Captures(MountedCarriedCommandKind kind = MountedCarriedCommandKind.SkillCheckInteraction, bool started = false, bool finished = false,
-                bool ai = false, bool inRange = false) => MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, started, finished, ai, inRange);
-            TestRunner.True(Captures(), "An unticked out-of-range plant order present at a stick takeover must be captured.");
-            TestRunner.True(Captures(MountedCarriedCommandKind.ContainerInteraction), "An out-of-range chest order is captured as well.");
-            TestRunner.True(!Captures(inRange: true), "An in-range chest clicked under a held stick is never captured (Codex round 4 F2).");
-            TestRunner.True(!Captures(started: true) && !Captures(finished: true) && !Captures(ai: true), "Started, finished and AI orders are never captured.");
-            TestRunner.True(!Captures(MountedCarriedCommandKind.Ability) && Captures(MountedCarriedCommandKind.TrapInteraction), "Spells keep their handling; a trap order is one like any other.");
-
+            // Which orders a takeover captures is the rule above, whatever their range (scenarios Replacement.NotYet and Abilities.NotYet, played on
+            // foot too). A chest clicked under a held stick stays, because a held stick takes nothing over (Replacement.WithinReachUnderTheStick).
             object plant = new object(), stick = new object(), otherStick = new object();
             var capture = new MountedStickOrderCapture();
             capture.Begin(7, new[] { plant });

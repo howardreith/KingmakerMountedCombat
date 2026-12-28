@@ -425,7 +425,16 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
         if(($m.moveCommand -eq 0) -or ($m.moveResult -cne 'Interrupt')){throw 'The door click did not replace the running mount move natively.'}
         Assert-KmcChunk7Boolean $Door.interactions[1].clickWhileMoving $true
     } else { if($l.applicable-and$Door.interactions[1].clickWhileMoving-ne$false){throw 'Click-while-moving flag disagrees with its record.'}
-        foreach($k in @('applicable','reason')){if($null-eq$m.PSObject.Properties[$k]){throw 'Door click-while-moving (not applicable) is missing '+$k+'.'}};if($m.reason-isnot[string]){throw 'Door click-while-moving reason is missing.'} }
+        foreach($k in @('applicable','reason')){if($null-eq$m.PSObject.Properties[$k]){throw 'Door click-while-moving (not applicable) is missing '+$k+'.'}};if($m.reason-isnot[string]){throw 'Door click-while-moving reason is missing.'}
+        # v6 knows two ways to have no moving click: no place to send the mount to, or a move that was issued and ended too early.
+        if($V6){
+            if($m.reason-ceq'no clear lateral native goal'){Assert-KmcExactProperties $m @('applicable','goalSearch','reason') 'door click while moving without a goal'}
+            elseif($m.reason-ceq'the lateral move finished before the mount was observed moving'){
+                Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','reason') 'door click after the lateral move'
+                Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7WorldInt32 $m.moveCommand
+                if($m.moveCommand-eq0){throw 'The early lateral move has no command identity.'}
+            }else{throw 'Door click-while-moving reason is unknown.'}
+        } }
 }
 function Assert-KmcChunk7DoorOccupancy($Occupancy,$Fixture,$Outcome=$null){
     Assert-KmcExactProperties $Occupancy @('mountPosition','riderPosition','mountInsideNavmesh','riderInsideNavmesh','mountDistanceToApproachPoint','mountDistanceToDoor','doorOpen','cutEnabled','mountCanMove','mountCommandsEmpty') 'door occupancy'

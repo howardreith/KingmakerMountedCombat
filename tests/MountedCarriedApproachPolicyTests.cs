@@ -75,8 +75,7 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, true, false, true, true, false, true) &&
                     !MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, true, false, true, true, true, true), "Travel ownership lost.");
                 TestRunner.True(MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, false, false, false) &&
-                    !MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, true, false, false) &&
-                    !MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, false, false, false, true), "Incorrect redirect.");
+                    !MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, true, false, false), "Incorrect redirect.");
                 TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse").Contains("ability"),
                     "An unreachable interaction was reported as an ability.");
             }

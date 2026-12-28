@@ -17,12 +17,13 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@()
+    use = @('actor','lane','item'),@('riding','then')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
-$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','use')
+$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move','use')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
 
 # ---- plans and their reviewed list
@@ -155,11 +156,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($kept -and $do -cin @('attack','charge')) { Fail "$where breaks the peace of $kept." }
         if ($saved -and [string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where follows the save, which is a plan's last step." }
         foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
-        if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
+        if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
         foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
-        foreach ($key in 'min','max','least','most','lane','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
+        foreach ($key in 'min','max','least','most','lane','riding','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -cin @('place','spawn')) {
             $lane = $null -ne (Get-KmcPlanField $step 'lane'); $near = @('of','min','max' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count
@@ -176,6 +177,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         }
         switch ($do) {
             'arena' { $arena = $true }
+            'use' {
+                # A bag on the lane, out of combat; the pair needs the way to it and back.
+                if (-not $arena -or $turns -or $live.Count -or $step.lane -lt 1 -or $step.lane -gt 11) { Fail "$where needs an arena, real time and no hostile." }
+                $then = Get-KmcPlanField $step 'then'; if ($null -ne $then -and ($then -isnot [string] -or $then -cnotin @('walk','hold','stop'))) { Fail "$where ends in an unknown way." }
+                $riding = Get-KmcPlanField $step 'riding'; if ($null -ne $riding -and ($riding -lt 0 -or $riding -gt 11 -or $null -ne $then)) { Fail "$where has no usable ride before the click." }
+            }
             'mount' { $ridden[[string]$step.actor] = $true }
             'dismount' { $ridden[[string]$step.actor] = $false; if ($held) { Fail "$where leaves the held order of $held." } }
             'charge' {

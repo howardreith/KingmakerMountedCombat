@@ -782,6 +782,7 @@
         "scripts/Test-CavalierCotw.ps1",
         "scripts/cavalier/CavalierInstalledOrder.ps1",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanUse.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BearBoarSave.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BearBoarCold.cs",
         "scripts/runtime/CavalierPlan.ps1",
@@ -974,15 +975,19 @@
         "tests/Chunk7Diagnostics/InteractionOrders.cs",
         "scripts/Test-MountedInteractionOrders.ps1",
         "scripts/Test-ChargeInteractionNativeBindings.ps1",
-        "scripts/Test-SkillCheckApproachContracts.ps1"
+        "scripts/Test-SkillCheckApproachContracts.ps1",
+        "scripts/Test-WorldUseReader.ps1",
+        "scripts/runtime/cavalier-plans/world-use.json",
+        "scripts/runtime/cavalier-plans/world-use.assert.ps1"
       ],
       "focusedTests": [
         "Test-MountedInteractionBehavior.ps1",
         "Test-MountedInteractionOrders.ps1",
         "Test-SkillCheckApproachContracts.ps1",
-        "Test-ChargeInteractionNativeBindings.ps1"
+        "Test-ChargeInteractionNativeBindings.ps1",
+        "Test-WorldUseReader.ps1"
       ],
-      "nativeRoutes": [],
+      "nativeRoutes": ["plan world-use (a dropped bag used on foot, mounted, during a ride, and called off)"],
       "neighbors": ["a door's own ground: doorway refusal and settling (MountedDoorWatch.cs, MountedDoorOccupancySettlement.cs)"],
       "safetyChecks": []
     },

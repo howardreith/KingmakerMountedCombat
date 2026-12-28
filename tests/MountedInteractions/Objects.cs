@@ -121,7 +121,7 @@ static class Objects
         table.SetsOff(target,
             what == "everybody is put elsewhere" ? table.PartyGoesTo(40, 0) :
             what == "a scene sends the rider away" ? (System.Action)(() => table.Rider.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitMoveTo(new UnityEngine.Vector3(20, 0, 8), 0.3f).Set("Cutscene", true))) :
-            () => target.Body.SetActive(false));
+            () => target.Body.SetActive(false), what != "it is gone");
         table.Click(target);
         table.Until(() => table.Uses(target) > 0, 8, "it is used");
         // Long enough for the scene's errand and for the mount to follow.
@@ -299,23 +299,45 @@ static class Objects
         table.Check(!then.Contains("chest") || table.Used.Contains("Rider:Chest beside"), "the chest was used too");
     }
 
-    [Scenario("A fault in the middle of the use neither leaves the pair in the door's way nor blocks it for good")]
-    static void DoorThatFails()
+    [Scenario("A fault in the middle of the use neither leaves the pair in the door's way nor blocks it for good", "the use throws", "the order is lost")]
+    static void DoorThatFails(string how)
     {
         var table = new Table();
         var target = table.Place(Table.Door, 2.5f, 0);
         var door = (StandardDoor)target.Part;
         var leaf = table.Mount.Position;
-        table.FailsAfterMoving(door);
+        table.FailsAfterMoving(door, how == "the use throws");
         table.Click(target);
         table.Until(() => door.GetState(), 4, "the door moves");
         Ground.Open = place => (place - leaf).magnitude > 0.7f;
         table.Until(() => (table.Mount.Position - leaf).magnitude > 0.7f, 6, "the mount steps out of its way");
-        table.Seconds(3);
-        table.Check(ErrorLog.Errors.Count == 1 && ErrorLog.Errors[0].Contains("a fault of another mod"), "the game reported the fault, and nothing else went wrong");
-        ErrorLog.Errors.Clear();
+        // The game itself gives an order nine seconds that threw in its middle.
+        table.Seconds(how == "the use throws" ? 11 : 3);
+        if (how == "the use throws")
+        {
+            table.Check(ErrorLog.Errors.Count == 1 && ErrorLog.Errors[0].Contains("a fault of another mod"), "the game reported the fault, and nothing else went wrong");
+            ErrorLog.Errors.Clear();
+        }
         table.Check(table.Idle && table.Riding, "nothing is left to do");
         table.NextOrderWorks();
+    }
+
+    [Scenario("After a use that throws the next order is carried out at once", "mounted", AlsoOnFoot = true)]
+    static void NextOrderAfterAFault(string how)
+    {
+        var table = Table.For(ref how);
+        var target = table.Place(Table.Door, 2.5f, 0);
+        var chest = table.Place(Table.Chest, -10, 0);
+        var door = (StandardDoor)target.Part;
+        table.FailsAfterMoving(door, true);
+        table.Click(target);
+        table.Until(() => door.GetState(), 4, "the door moves");
+        table.Seconds(0.5);
+        ErrorLog.Errors.Clear();
+        table.Click(chest);
+        table.Until(() => table.Uses(chest) == 1, 6, "the chest is used long before the game gives the old order up");
+        table.Seconds(1);
+        table.Check(table.Idle, "nothing is left to do");
     }
 
     [Scenario("The pair settles nowhere for a door that is gone, or once the mount has left", "the door is gone", "the mount has left", "a friend shut it")]
@@ -345,6 +367,12 @@ static class Objects
         busy.Over();
         table.Seconds(3);
         table.Check(table.Mount.Position == place && table.Idle && table.Riding, "the pair stays where it is");
+        if (why != "a friend shut it") return;
+        // Far longer than the pair waits for the door it used; the same door opens again later, and nobody acts on the old use.
+        table.Seconds(12);
+        ((StandardDoor)target.Part).Interact(table.Companion("Other friend", 3, -1));
+        table.Seconds(4);
+        table.Check(table.Mount.Position == place && table.Idle && table.Riding, "nor does it move much later");
     }
 
     [Scenario("Without a reach of its own an object is used from four metres", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, AlsoOnFoot = true)]

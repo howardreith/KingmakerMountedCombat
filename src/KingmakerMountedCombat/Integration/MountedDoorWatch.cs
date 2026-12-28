@@ -96,9 +96,9 @@ namespace KingmakerMountedCombat.Integration
         internal void Update()
         {
             ConcludeAbandoned();
-            if (unfinished != null && unfinished.IsFinished)
+            if (unfinished != null && (unfinished.IsFinished || IsDropped(unfinished)))
             {
-                unfinishedOutcome.Result = unfinished.Result.ToString();
+                unfinishedOutcome.Result = ResultOf(unfinished);
                 unfinished = null;
                 unfinishedOutcome = null;
             }
@@ -127,7 +127,6 @@ namespace KingmakerMountedCombat.Integration
             var use = current;
             current = null;
             if (use == null) return;
-            // The order may never finish now.
             use.Abandoned = true;
             use.Done();
             if (use.Moved) Conclude(use);
@@ -170,7 +169,7 @@ namespace KingmakerMountedCombat.Integration
                 }
                 // Its ground and its clocks count only from the moment on which the mount is free.
                 if (MountIsBusy || !IsOver(use)) { settlement = null; return; }
-                if (use.Command.IsFinished) use.Outcome.Result = use.Command.Result.ToString();
+                if (use.Command.IsFinished || IsDropped(use.Command)) use.Outcome.Result = ResultOf(use.Command);
                 if (settlement == null)
                     settlement = new MountedDoorOccupancySettlement(relationship, relationship.Rider, mount, use.Door, use.IsOpen,
                         logger, use.Outcome, host.PairedActivation, () => host.MovementOpportunityRecently);
@@ -190,9 +189,12 @@ namespace KingmakerMountedCombat.Integration
         // A mount that has come this far from where a door was used is no longer in that door's way.
         private const float LeftMetres = 0.3f;
 
-        // Native can drop an order without finishing it, and one whose use threw may stay as it is for good.
-        private bool IsOver(MountedDoorUse use) =>
-            use.Abandoned || use.Command.IsFinished || !MountedInteractionDirector.Holds(relationship.Rider?.Commands, use.Command);
+        // An order whose use threw stands still until native interrupts it, nine seconds later. The door has moved all the same.
+        private bool IsOver(MountedDoorUse use) => use.Abandoned || use.Command.IsFinished || IsDropped(use.Command);
+
+        // Native can drop an order without finishing it; it never has a result.
+        private bool IsDropped(UnitCommand command) => !MountedInteractionDirector.Holds(relationship.Rider?.Commands, command);
+        private static string ResultOf(UnitCommand command) => command.IsFinished ? command.Result.ToString() : "dropped";
 
         private bool MountIsBusy =>
             host.HasActiveCommand || MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(relationship.Mount?.Commands, null);

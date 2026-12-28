@@ -30,6 +30,8 @@ namespace KingmakerMountedCombat.Integration
         // One per pair, released when its command ends or is replaced or the pair's ownership ends.
         private MountedCarriedApproach approach;
         private UnitCommand lastCarried;
+        // Native is carrying out this order right now; between two frames only if that threw.
+        private UnitCommand inUse;
 
         internal MountedInteractionDirector(GameMountedRelationshipService relationship, IMountedInteractionHost host, IModLogger logger)
         {
@@ -195,8 +197,26 @@ namespace KingmakerMountedCombat.Integration
                 " order replaced the " + host.MountName + " travel: command=" + command.GetType().Name + ".");
         }
 
+        // Around the native use of an object. False: the order fails without touching it.
+        internal bool BeginUse(UnitInteractWithObject command)
+        {
+            if (!Doors.Begin(command)) return false;
+            inUse = command;
+            return true;
+        }
+
+        internal void EndUse(UnitCommand command, bool used)
+        {
+            if (ReferenceEquals(inUse, command)) inUse = null;
+            Doors.End(command, used);
+        }
+
         internal void Update()
         {
+            // An order whose use threw keeps its place for nine more seconds; the mount has nothing left to do for it.
+            var thrown = inUse;
+            inUse = null;
+            if (thrown != null) ReleaseApproachOf(thrown, "the use threw");
             // Native can finish or drop an order without interrupting it or ticking its approach.
             Orders.CheckTravel();
             if (approach != null && (!approach.IsLive || !Holds(relationship.Rider?.Commands, approach.Command))) Release("carried command ended");
@@ -210,12 +230,12 @@ namespace KingmakerMountedCombat.Integration
             ReleaseApproachOf(command, "carried command interrupted");
         }
 
-        // What the native calls do to a rider's own order they cannot reach, because the mount walks for it. The stick puts its own
-        // command in the place of every order that has not started; a trap order's group stop ends only one that is walking.
-        internal bool InterruptApproaching(bool walkingOnly)
+        // The native InterruptMove, before the stick takes over and at a trap order's group stop, reaches only an order that ticked its
+        // own approach, which a carried one never does.
+        internal bool InterruptApproaching()
         {
             var carried = approach?.Command;
-            if (carried == null || carried.IsStarted || carried.IsFinished || walkingOnly && !IsWalking(carried)) return false;
+            if (carried == null || carried.IsStarted || carried.IsFinished || !IsWalking(carried)) return false;
             carried.Interrupt();
             return true;
         }
@@ -230,8 +250,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The game's IsMoveUnit: an order that has set out. For a carried one the mount did.
-        private bool IsWalking(UnitCommand command) => command.IsMoveUnit || approach != null && ReferenceEquals(approach.Command, command) &&
-            (approach.HasSetOut || MountedInteractionJournal.NeedsApproach(command));
+        private bool IsWalking(UnitCommand command) =>
+            command.IsMoveUnit || approach != null && ReferenceEquals(approach.Command, command) && approach.HasSetOut;
 
         // Still in a slot or in the queue. The game drops an order without a word when another takes its place in some ways.
         internal static bool Holds(UnitCommands commands, UnitCommand command)

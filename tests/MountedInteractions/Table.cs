@@ -85,8 +85,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public readonly List<string> Opened = new List<string>();
     // Uses that found the rider out of the saddle.
     private readonly List<string> unseated = new List<string>();
-    // An effect of the use moves the pair or parts it: the game tells of the use only after that.
-    private bool rode, movesThePair;
+    private bool rode;
+    // Things whose effect moves the pair or parts it: the game tells of the use only after that.
+    private readonly HashSet<string> movers = new HashSet<string>();
 
     public Table(bool mounted = true)
     {
@@ -233,14 +234,14 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public void LeadsTo(Target check, float x, float z)
     {
         var point = new BlueprintReference(World.ArrivalAt("beyond " + check.Name, x, z));
-        movesThePair = true;
+        movers.Add(check.Name);
         check.Part.Set("m_TeleportOnSuccess", point).Set("m_TeleportOnFail", point);
     }
 
     // What this skill check sets off while it is being used, whatever the roll.
-    public void SetsOff(Target check, Action deed)
+    public void SetsOff(Target check, Action deed, bool movesThePair)
     {
-        movesThePair = true;
+        if (movesThePair) movers.Add(check.Name);
         var deeds = ScriptableObject.CreateInstance<ActionsHolder>();
         var one = ScriptableObject.CreateInstance<Deed>();
         one.Does = deed;
@@ -255,11 +256,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         public override string GetCaption() => "a deed";
     }
 
-    // Another mod's fault: right after the door has moved it throws, and the order is lost without having ended. Only the first time.
-    public void FailsAfterMoving(StandardDoor door)
+    // Another mod's fault: right after the door has moved it throws, or it takes the order out of the rider's hands without ending it.
+    // Only the first time.
+    public void FailsAfterMoving(StandardDoor door, bool throws)
     {
         faulty = door;
-        user = Rider;
+        user = throws ? null : Rider;
         Harmony12.HarmonyInstance.Create("kmc.tests.fault").Patch(typeof(StandardDoor).GetMethod("Open"), null, new Harmony12.HarmonyMethod(typeof(Table).GetMethod(nameof(Fault), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
     }
 
@@ -270,9 +272,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     {
         if (!ReferenceEquals(__instance, faulty)) return;
         faulty = null;
+        if (user == null) throw new InvalidOperationException("a fault of another mod");
         var slots = user.Commands.Raw;
         for (var slot = 0; slot < slots.Length; slot++) slots[slot] = null;
-        throw new InvalidOperationException("a fault of another mod");
     }
 
     // A scene puts everybody there at once.
@@ -357,9 +359,20 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public void CheckSelected(UnitEntityData unit) => Input(() =>
         Check(Game.Instance.UI.SelectionManager.SelectedUnits.Count == 1 && Game.Instance.UI.SelectionManager.SelectedUnits[0] == unit, unit.UniqueId + " alone is selected"));
 
-    // At this point of what the player does, the rider has exactly this left to do.
-    public void CheckWaits<T>() where T : UnitCommand => Input(() =>
-        Check(Orders(Rider).Count() == 1 && Orders(Rider).All(order => order is T && !order.IsStarted), "only the order waits"));
+    // At this point of what the player does, the rider has exactly this left to do. The order itself, to ask later what became of it.
+    public Func<UnitCommand> CheckWaits<T>() where T : UnitCommand
+    {
+        UnitCommand found = null;
+        Input(() =>
+        {
+            Check(Orders(Rider).Count() == 1 && Orders(Rider).All(order => order is T && !order.IsStarted), "only the order waits");
+            found = Orders(Rider).Single();
+        });
+        return () => found;
+    }
+
+    // Neither in a slot nor in the queue, and never carried out.
+    public void CheckGone(Func<UnitCommand> order) => Input(() => Check(order() != null && !order().IsStarted && !Orders(Rider).Contains(order()), "the older order is gone"));
 
     // The mouse on the thing itself.
     public void Click(Target target)
@@ -522,6 +535,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Frames(2);
         Until(() => DistanceTo(x, z) < 0.6f && Idle, 15, "the pair arrives at " + x + ", " + z);
     }
+
+    // Somebody is suddenly elsewhere, at this point of what the player does.
+    public void Moves(UnitEntityData unit, float x, float z) => Input(() => unit.Position = unit.View.transform.position = new Vector3(x, 0, z));
 
     // An order that is not given with the mouse, at this point of what the player does.
     public void Gives(UnitEntityData unit, UnitCommand order) => Input(() => unit.Commands.Run(order));
@@ -699,7 +715,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     {
         Used.Add(user.UniqueId + ":" + target);
         // The game tells of a use after its effects, and one of them may just have moved everybody.
-        if (user == Rider && mounted && !Riding && !(movesThePair && rode)) unseated.Add(target);
+        if (user == Rider && mounted && !Riding && !(movers.Contains(target) && rode)) unseated.Add(target);
     }
 
     void IInteractionHandler.OnInteract(UnitEntityData user, InteractionComponent interaction) => Use(user, interaction.gameObject.name);

@@ -359,14 +359,6 @@ namespace KingmakerMountedCombat.Domain
             return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated;
         }
 
-        // Owner review of PR #93 (P2): whether a fresh stick takeover captures one of the rider's pending orders, to retire it when
-        // that exact stick command is admitted. Only an eligible order (NewerOrderDisplacesRiderOrder) that is still out of range:
-        // an in-range chest clicked under a held stick (Codex round 4 F2) is never captured and resolves once.
-        public static bool StickCapturesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated, bool inRange)
-        {
-            return NewerOrderDisplacesRiderOrder(kind, started, finished, aiOriginated) && !inRange;
-        }
-
         // F4 review MAJOR-1: whether a new real-time player object order replaces the pair's own travel (the mount's
         // player-created UnitMoveTo alone, no other slot or queued command) on its first approach tick.
         public static bool NewOrderReplacesOwnTravel(MountedCarriedCommandKind kind, bool firstApproachTick, bool turnBasedCombat,

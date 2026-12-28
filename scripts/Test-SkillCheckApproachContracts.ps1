@@ -760,7 +760,7 @@ public static class KmcSkillCheckProbe
                 Console.WriteLine("INFO P3: ifFalse="+rows[0][0]+" / control "+rows[0][1]+"; failed list="+rows[1][0]+" / control "+rows[1][1]+"; holder="+rows[2][0]+" / control "+rows[2][1]);
                 return rows.All(r=>r[0]=="SkillCheck/SkillCheckInteraction (scripted action)" && r[1]=="SkillCheck/SkillCheckInteraction");
             });
-        Check("PRODUCT-EXECUTED (owner review of PR #93, P2) on a genuine rider UnitCommands container built without the game, the product's MountedRiderOrders.Retire, stick capture and decisions: (1) a stick takeover before the first approach tick ends the older distant plant in the rider's slot and nothing else; (2) a stick admission that fails leaves the slot and the queued interaction; (3) an in-range chest under a held stick is not captured and survives; (4) a ground redirect or accepted attack ends the eligible slot and queued object orders and leaves unrelated slot and queued work, (5) redirects also retire a player NPC click in the slot and queue while a scripted one stays",
+        Check("PRODUCT-EXECUTED (owner review of PR #93, P2) on a genuine rider UnitCommands container built without the game, the product's MountedRiderOrders.Retire, stick capture and decisions: (1) a stick takeover before the first approach tick ends the older distant plant in the rider's slot and nothing else; (2) a stick admission that fails leaves the slot and the queued interaction; (3) a chest that waits when the stick takes over is ended as well, in reach or not, as on foot; (4) a ground redirect or accepted attack ends the eligible slot and queued object orders and leaves unrelated slot and queued work, (5) redirects also retire a player NPC click in the slot and queue while a scripted one stays",
             ()=>{
                 var unitType=native.GetType("Kingmaker.EntitySystem.Entities.UnitEntityData",true); var descriptorType=native.GetType("Kingmaker.UnitLogic.UnitDescriptor",true);
                 var stateType=native.GetType("Kingmaker.UnitLogic.UnitState",true); var commandsType=native.GetType("Kingmaker.UnitLogic.Commands.UnitCommands",true);
@@ -780,7 +780,6 @@ public static class KmcSkillCheckProbe
                 Func<object,bool> started=cmd=>(bool)commandBase.GetProperty("IsStarted").GetValue(cmd,null);
                 Func<object,bool> finished=cmd=>(bool)commandBase.GetProperty("IsFinished").GetValue(cmd,null);
                 Func<object,bool> eligible=cmd=>(bool)policy.GetMethod("NewerOrderDisplacesRiderOrder").Invoke(null,new object[]{kindOf(cmd),started(cmd),finished(cmd),false});
-                Func<object,bool,bool> captures=(cmd,inRange)=>(bool)policy.GetMethod("StickCapturesRiderOrder").Invoke(null,new object[]{kindOf(cmd),started(cmd),finished(cmd),false,inRange});
                 // Typed delegates for Retire(UnitCommands, Func<UnitCommand,bool>, Func<UnitCommand,bool>, Action<UnitCommand>).
                 Func<Func<object,bool>,Delegate> predicate=f=>{ if(f==null) return null; var p=System.Linq.Expressions.Expression.Parameter(commandBase,"c");
                     return System.Linq.Expressions.Expression.Lambda(typeof(Func<,>).MakeGenericType(commandBase,typeof(bool)),System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(f),System.Linq.Expressions.Expression.Convert(p,typeof(object))),p).Compile(); };
@@ -806,7 +805,7 @@ public static class KmcSkillCheckProbe
                 // (1) The stick takes over before the plant's first approach tick: unstarted, unbound, out of range, queue empty.
                 var c1=newContainer(); var plant1=build(mudleaf,false)[0]; putSlot(c1,standard,plant1);
                 var cap1=newCapture(); var stick1=blank(stickType);
-                begin(cap1,1L,new[]{plant1}.Where(p=>captures(p,false)));
+                begin(cap1,1L,new[]{plant1}.Where(eligible));
                 bind(cap1,stick1);
                 var taken1=take(cap1,stick1,1L);
                 var r1=run(c1,o=>taken1.Contains(o) && !started(o) && !finished(o),null);
@@ -815,20 +814,21 @@ public static class KmcSkillCheckProbe
                 // (2) The stick admission fails (another command admitted, or none): the slot plant and the queued plant survive.
                 var c2=newContainer(); var plant2=build(mudleaf,false)[0]; var queuedPlant2=build(mudleaf,false)[0]; putSlot(c2,standard,plant2); enqueue(c2,queuedPlant2);
                 var cap2=newCapture(); var stick2=blank(stickType);
-                begin(cap2,1L,new[]{plant2}.Where(p=>captures(p,false))); bind(cap2,stick2);
+                begin(cap2,1L,new[]{plant2}.Where(eligible)); bind(cap2,stick2);
                 // Native Run observed the stick without admitting it: the product discards the capture bound to it (Codex round 6).
                 var discarded2=(bool)captureType.GetMethod("DiscardIfBoundTo").Invoke(cap2,new[]{stick2});
                 var taken2=take(cap2,stick2,1L);
                 var r2=run(c2,o=>taken2.Contains(o),null);
                 ok&=discarded2 && !(bool)captureType.GetProperty("IsBound").GetValue(cap2,null) && (int)captureType.GetProperty("Count").GetValue(cap2,null)==0 && r2.Count==0 && interrupted.Count==0 && queued(c2).Count==1 && ReferenceEquals(queued(c2)[0],queuedPlant2); outcomes.Add("refused="+r2.Count+"/queue "+queued(c2).Count);
 
-                // (3) Stick held, a new in-range chest clicked: never captured, so it resolves natively once.
+                // (3) A chest that waits at the takeover, in reach or not: the stick takes its place, as native Run does on foot. (A stick that is
+                // already held takes nothing over; the scenario Replacement.WithinReachUnderTheStick plays that.)
                 var c3=newContainer(); var chest3=build(chest,false)[0]; putSlot(c3,standard,chest3);
                 var cap3=newCapture(); var stick3=blank(stickType);
-                begin(cap3,1L,new[]{chest3}.Where(p=>captures(p,true))); bind(cap3,stick3);
+                begin(cap3,1L,new[]{chest3}.Where(eligible)); bind(cap3,stick3);
                 var taken3=take(cap3,stick3,1L);
                 var r3=run(c3,o=>taken3.Contains(o),null);
-                ok&=taken3.Count==0 && r3.Count==0 && interrupted.Count==0; outcomes.Add("inRangeChest captured="+taken3.Count);
+                ok&=taken3.Count==1 && r3.Count==1 && interrupted.Count==1 && ReferenceEquals(interrupted[0],chest3); outcomes.Add("waiting chest captured="+taken3.Count);
 
                 // (4) A ground redirect or an accepted rider attack: eligible slot and queued object orders end; unrelated work survives.
                 var c4=newContainer(); var plant4=build(mudleaf,false)[0]; var queuedChest4=build(chest,false)[0];
@@ -898,7 +898,7 @@ public static class KmcSkillCheckProbe
                     Calls(takeover,"MountedRiderOrders","StageForStick").Single()>Calls(takeover,"UnitCommands","InterruptMove").Single());
                 var stage=body(orders,"StageForStick");
                 need("staging binds nothing",writes(stage,"stagedForStick") && Calls(stage,"MountedStickOrderCapture","Begin").Count==0 &&
-                    Calls(stage,"MountedCarriedApproachPolicy","StickCapturesRiderOrder").Count==1);
+                    toOrders(stage,"YieldsInQueue")==1);
                 var bind=body(relationshipType,"BindContinuousDrive");
                 var driveBind=Calls(bind,"MountedContinuousDriveOwner","Bind").Single();
                 need("taken before the drive binds, bound after",Calls(bind,"MountedRiderOrders","TakeStaged").Single()<driveBind && driveBind<Calls(bind,"MountedRiderOrders","BindToStick").Single());

@@ -2071,16 +2071,16 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
 
-            // The rider uses an object: what a door does to the ground the pair stands on is the pair's to settle.
+            // The rider uses an object: the mount is needed no longer, and what a door does to the ground is the pair's to settle.
             internal static bool ObjectUsePrefix(UnitInteractWithObject __instance, ref UnitCommand.ResultType __result)
             {
-                if (PatchBridge.CombatFor(__instance.Executor)?.Interactions.Doors.Begin(__instance) != false) return true;
+                if (PatchBridge.CombatFor(__instance.Executor)?.Interactions.BeginUse(__instance) != false) return true;
                 __result = UnitCommand.ResultType.Fail;
                 return false;
             }
 
             internal static void ObjectUsePostfix(UnitInteractWithObject __instance, UnitCommand.ResultType __result) =>
-                PatchBridge.CombatFor(__instance.Executor)?.Interactions.Doors.End(__instance, __result == UnitCommand.ResultType.Success);
+                PatchBridge.CombatFor(__instance.Executor)?.Interactions.EndUse(__instance, __result == UnitCommand.ResultType.Success);
 
             private static bool IsRelationshipControlShell(UnitCommand command)
             {

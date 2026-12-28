@@ -12,8 +12,8 @@ mount do the walking.
 | `MountedInteractionDirector.cs` | The service. Admits an order, binds it when the mount can walk for it, ticks it, ends it. |
 | `MountedCarriedApproach.cs` | One order's walk: the mount's move, progress, stalls, retries, arrival. |
 | `MountedRiderOrders.cs` | A newer order ends an older one although the two run on different units; the stick; the travel an order replaces. |
-| `MountedDoorWatch.cs` | A pair does not shut a door on itself, and steps aside for one that moved. One report for each use. |
-| `MountedDoorOccupancySettlement.cs` | The stepping aside: waits for the navmesh and for a busy mount, then moves at most 2.5 m. |
+| `MountedDoorWatch.cs` | A pair does not shut a door on itself, and settles for one that moved as soon as the order is over and the mount is free. One report for each use. |
+| `MountedDoorOccupancySettlement.cs` | The settling itself: waits for the navmesh, then steps aside if need be, at most 2.5 m. |
 | `MountedInteractionJournal.cs` | Turn rule, messages to the player, log records. |
 | `InteractionOrderOrigin.cs` | Who gave the order: the player, a scene, or the party AI. |
 | `IMountedInteractionHost.cs` | The few facts the service needs from the combat controller. |
@@ -27,12 +27,14 @@ command and no new gate.
 ## What changes for the player
 
 - A door is opened by the game's own order, like everything else.
-- An armed trap, a door in a turn and an ability out of reach end when the player walks, attacks, takes the stick, presses Stop or
-  Hold. Before, a trap order went on against the walk, and an ability was used after it.
+- An armed trap, a door in a turn and an ability out of reach end when the player walks, attacks, presses Stop or Hold, or takes the
+  stick (which the game ignores in a fight). Before, a trap order went on against the walk, and an ability was used after it.
 - A gamepad order given during a walk turns the pair at once, as a mouse click does. Before, it waited for the walk's end.
-- Stop and Hold work with the mount selected. Hold leaves alone what is in reach or has not begun to walk, as on foot. So does the
+- Stop and Hold work with the mount selected. Hold leaves alone what has not set out, as on foot. So does the
   stop that a trap order gives everybody who is selected.
 - An order given in another unit's turn is refused in words for every kind of object, not only for doors.
+- The stick replaces every order that still waits, in reach or not, as a walk does on foot. An order given while the stick is already held
+  is used if it is in reach.
 - A door that moves while the mount is busy is settled afterwards. So is one whose use another mod's fault cut short; before, such a
   use left the pair standing in the door's way.
 
@@ -51,6 +53,19 @@ Contract scripts guard the seams the scenarios cannot show: `Test-SkillCheckAppr
 
 Door evidence of the native probes has a new contract, `two-pair-native-door-click-selection-change-v6`. Records of v1 to v5 keep their
 reader and their verdict.
+
+## In the game: the plan `world-use`
+
+`cavalier-plan world-use` drops a real bag on the plan arena and uses it with the game's own click: on foot as the measure, then
+mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each it rides past the bag and
+clicks again. It needs no KMC fixture and no other mod. Not run yet.
+
+## Review decisions that are not visible in the code
+
+- Declined: "the stick keeps orders in reach". On foot the game drops every waiting order for the stick, in reach or not.
+- Declined: an ability in reach ends for a walk. From the saddle it is used while the mount walks, as in 0.3.x.
+- Left alone: after a use that throws, the game keeps the order in its slot for nine seconds, on foot as well. The mount is free at once,
+  but the pair's automatic attacks wait for the rider's order.
 
 ## Known limits
 

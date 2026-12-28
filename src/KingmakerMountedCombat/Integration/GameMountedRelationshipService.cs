@@ -656,7 +656,7 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             // The charge is no travel of the pair's to stop.
             if (CombatOwner?.ChargeUnderWay == true) return false;
-            CombatOwner?.InterruptRiderApproachingOrders("native trap-order group stop", true);
+            CombatOwner?.InterruptRiderApproachingOrders("native trap-order group stop");
             runtime.CancelMountMovement();
             TrapGroupStopForwardCount++;
             logger.Info("Native trap-order group stop forwarded to the mount: riderId=" + runtime.Rider.UniqueId +

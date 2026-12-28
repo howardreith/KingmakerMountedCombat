@@ -329,6 +329,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBondAfter.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanUse.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackMesh.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackPlan.cs" />
