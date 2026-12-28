@@ -49,7 +49,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }, { "scene", "actor" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -105,6 +105,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
+                case "scene": return PlanScene(game, actor, result);
             }
             throw new InvalidOperationException("Plan vocabulary");
         }
@@ -1754,13 +1755,61 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, turns ? "turn-based mode" : "real-time mode");
         }
 
+        // A scene in the pair's own turn takes everybody out of the fight and gives them back to their enemies: the game's own Cutscene mode, no
+        // cutscene asset. Its end goes where the game puts one that a running scene asks for, in front of its next tick, so the game closes the
+        // old fight and starts the next one by itself. Each plan frame is one update of the mod: a row that shows peace after the scene means
+        // that the mod had an ordinary update between the fights.
+        private IEnumerator PlanScene(Game game, UnitEntityData actor, JObject result)
+        {
+            const Kingmaker.GameModes.GameModeType scene = Kingmaker.GameModes.GameModeType.Cutscene;
+            var controller = game.TurnBasedCombatController;
+            if (!PlanTurnOf(actor) || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) throw new InvalidOperationException("A scene needs the turn of " + PlanName(actor));
+            var fighters = game.State.Units.Where(unit => unit.IsInCombat).ToArray();
+            if (fighters.Any(unit => PlanName(unit) == null)) throw new InvalidOperationException("Foreign fighter");
+            var old = controller.CurrentTurn;
+            var began = controller.RoundStartTime;
+            var rows = new JArray();
+            result["injected"] = true;
+            result["fighters"] = new JArray(fighters.Select(PlanName).Cast<object>().ToArray());
+            result["rows"] = rows;
+            Action<string> row = what => rows.Add(new JObject { ["at"] = what, ["f"] = Time.frameCount, ["mode"] = game.CurrentMode.ToString(), ["party"] = game.Player.IsInCombat,
+                ["fight"] = controller.Initialized, ["round"] = controller.RoundNumber, ["turn"] = PlanName(controller.CurrentTurn?.Unit), ["oldTurn"] = old != null && ReferenceEquals(controller.CurrentTurn, old),
+                ["fighting"] = fighters.Count(unit => unit.IsInCombat) });
+            row("before");
+            var ended = false;
+            try
+            {
+                game.StartMode(scene);
+                yield return PlanWait(() => game.CurrentMode == scene, 5, "the scene");
+                foreach (var unit in fighters) unit.LeaveCombat();
+                row("left");
+                yield return PlanFrames(5);
+                row("scene");
+                var waiting = (List<Action>)typeof(Game).GetField("m_BeforeTickActions", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(game);
+                var stop = (Action<Kingmaker.GameModes.GameModeType>)Delegate.CreateDelegate(typeof(Action<Kingmaker.GameModes.GameModeType>), game,
+                    typeof(Game).GetMethod("DoStopMode", BindingFlags.Instance | BindingFlags.NonPublic));
+                lock (waiting) { waiting.Add(() => stop(scene)); }
+                ended = true;
+                yield return PlanWait(() =>
+                {
+                    if (game.CurrentMode == scene) return false;
+                    if (rows.Count < 40) row("after");
+                    return game.Player.IsInCombat && controller.Initialized && fighters.All(unit => unit.IsInCombat);
+                }, 10, "the next fight");
+                result["another"] = controller.RoundStartTime != began;
+            }
+            finally { if (!ended && game.CurrentMode == scene) game.StopMode(scene); }
+        }
+
         // In Flame's opening wait the controller can already hold the rider's
         // first turn before its native start event. Wait for input on that turn
         // too, or the harness itself ends it. Later waits still require a new turn.
         private static bool PlanRequestedTurn(UnitEntityData actor, UnitEntityData active, bool alreadyCurrent, string name, JObject step)
         {
             return ReferenceEquals(active, actor) && (!alreadyCurrent ||
-                (name == "flame-turns" && (string)step["id"] == "turn-one" && (string)step["unit"] == "rider"));
+                (name == "flame-turns" && (string)step["id"] == "turn-one" && (string)step["unit"] == "rider") ||
+                // The scene before it ends with the next fight, whose first turn may already stand.
+                (name == "restart-tb" && (string)step["id"] == "turn-next" && (string)step["unit"] == "rider"));
         }
 
         private IEnumerator PlanNextTurn(Game game, UnitEntityData actor, double within, JObject result, JObject step)

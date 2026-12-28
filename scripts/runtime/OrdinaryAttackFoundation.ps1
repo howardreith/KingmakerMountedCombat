@@ -2,10 +2,11 @@
 # companions at their own sizes, without a mod that changes them; their cav07 attempts use the full profile instead). The two
 # dwarf seat plans are split the same way: cav08-plan-dwarf-* with Mounted Combat alone, cav07-plan-dwarf-* with the machine's own mods.
 # The rides in turns too: cav08-plan-turnwalk-alone-* and -controls-* with Mounted Combat alone, cav08-plan-turnwalk-tabletop-* beside one other mod (Get-KmcBesideMod).
+# A fight that a scene ends and starts again: cav08-plan-restart-tb-* with Mounted Combat alone.
 # No other plan or profile inherits this selection.
 function Test-KmcOrdinaryRun([string]$Id) {
     return $Id -cin @('cav08-plan-ordinary-tb-01','cav08-plan-ordinary-tb-02','cav08-plan-ordinary-rt-01','cav08-plan-ordinary-rt-02') -or
-        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth)|turnwalk-(alone|tabletop|controls))-0[1-4]$'
+        $Id -cmatch '^cav08-plan-(bearboar-(bear|boar)(-[a-z]+)?|dwarf-(horse|mammoth)|turnwalk-(alone|tabletop|controls)|restart-tb)-0[1-4]$'
 }
 # The one other installed mod that a run keeps beside Mounted Combat, or nothing. It is staged from the run's own verified copy of the live Mods folder, as
 # a retained dependency: never installed, and put away with everything else at the end.

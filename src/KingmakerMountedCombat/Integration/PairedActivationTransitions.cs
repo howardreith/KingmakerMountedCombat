@@ -132,16 +132,16 @@ namespace KingmakerMountedCombat.Integration
             EndPairedBoundary();
             // Removal may choose/dispose without End. Finish before that selector
             // boundary, then retain only the survivor's participation exclusion.
-            if (actor == pair.Principal && pair.Partner.IsInCombat)
+            if (actor == pair.Principal && pair.Partner.IsInCombat && !ReferenceEquals(pair, endedEncounter))
             {
                 pendingSplitMount = pair.Partner;
                 pendingSplitRound = Game.Instance?.TurnBasedCombatController?.RoundNumber ?? -1;
             }
             DisposePartnerContext();
             nativePreparationCommands.Clear();
-            activation = null; armedRider = null; armedMount = null; resumingContext = null;
+            activation = null; endedEncounter = null; armedRider = null; armedMount = null; resumingContext = null;
             LastSplitObservation = "native-actor-removal-ended-pair;actor=" + actor.UniqueId + ";identity=" + pair.Identity;
-            logger.Info(LastSplitObservation);
+            TryObserve(logger.Info, () => LastSplitObservation);
         }
     }
 }

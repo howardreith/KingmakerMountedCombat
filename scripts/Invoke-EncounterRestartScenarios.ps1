@@ -7,7 +7,6 @@ $ErrorActionPreference = 'Stop'
 $table = 'a0791eebe709589ed540e2c325478007072339e9'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if (-not $DllPath) { $DllPath = Join-Path $root 'bin/Release/KingmakerMountedCombat.dll' }
-$DllPath = (Resolve-Path -LiteralPath $DllPath).ProviderPath
 & git -C $root cat-file -e "$table^{commit}" 2>$null
 if ($LASTEXITCODE) { throw "The pinned table is not in this clone. Fetch it first: git fetch origin codex/mounted-combat-exploration" }
 $work = Join-Path $root ('obj/EncounterRestart/' + [guid]::NewGuid().ToString('N'))

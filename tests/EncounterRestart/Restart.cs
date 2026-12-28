@@ -461,14 +461,26 @@ static class Restart
     static object Pair => Read(Turns, "activation");
     static TurnController Partner => (TurnController)Read(Turns, "partnerContext");
     static string Queue() => ("" + Bridge("Combat").GetType().GetMethod("CaptureChargeNativeBoundaries", All).Invoke(Bridge("Combat"), null)).Replace("\r\n", "");
+    // What is held back, in its order.
+    static string HeldBack()
+    {
+        var combat = Bridge("Combat");
+        var queue = Read(combat.GetType().GetProperty("BoundaryCoordinator", All).GetValue(combat, null), "chargeBoundaries");
+        return queue == null ? "" : string.Join(",", ((System.Collections.IEnumerable)Read(queue, "requests")).Cast<object>().Select(one => "" + Read(one, "Kind")).ToArray());
+    }
+    static string Paid(UnitEntityData unit)
+    {
+        var paid = unit.CombatState.Cooldown;
+        return Math.Round(paid.StandardAction) + "/" + Math.Round(paid.MoveAction) + "/" + Math.Round(paid.SwiftAction);
+    }
     static bool Drained => Queue().Contains("\"pending\": false") && Queue().Contains("\"fault\": null");
 
     // A charge of this pair whose native action is still running: the product's own owner and its own cleanup barrier. Returns its end.
-    static Action UnfinishedCharge(Table table, UnitEntityData enemy)
+    static Action UnfinishedCharge(Table table, UnitEntityData enemy) => UnfinishedCharge(Bridge("Combat"), table.Rider, table.Mount, enemy);
+    static Action UnfinishedCharge(object combat, UnitEntityData rider, UnitEntityData mount, UnitEntityData enemy)
     {
-        var combat = Bridge("Combat");
         var generation = Read(combat, "relationship").GetType().GetProperty("MountedPairGeneration", All).GetValue(Read(combat, "relationship"), null);
-        var owner = combat.GetType().GetMethod("CreateChargeOwner", All).Invoke(combat, new object[] { table.Rider, table.Mount, enemy, table.Rider.Commands, table.Mount.Commands, null, generation, 0 });
+        var owner = combat.GetType().GetMethod("CreateChargeOwner", All).Invoke(combat, new object[] { rider, mount, enemy, rider.Commands, mount.Commands, null, generation, 0 });
         Write(owner, "NativeActionInProgress", true);
         Write(owner, "AdmittedTurnBased", true);
         Write(combat, "chargeOwner", owner);
@@ -504,16 +516,30 @@ static class Restart
         return seen;
     }
 
+    // One full turn each in both rounds, and nobody else.
+    static void Everybody(Table table, List<string> turns, string[] all)
+    {
+        foreach (var round in new[] { "1:", "2:" })
+        {
+            var had = turns.Where(turn => turn.StartsWith(round)).Select(turn => turn.Substring(2)).OrderBy(turn => turn, StringComparer.Ordinal).ToArray();
+            table.Check(had.SequenceEqual(all), "one full turn each in round " + round + " " + string.Join(", ", had));
+        }
+    }
+
     // "ordinary": nothing is held back; the measure for the others. "at once": the next fight starts before any update. "one update": a quiet
     // moment with updates while the old turn stands. "no old turn": the same with no turn standing. "settles in peace": the held end is delivered.
     [Scenario("An unfinished charge holds back both removals and the end of the fight: every held event is worked off and the fights go on",
-        "ordinary at once", "ordinary peace", "at once", "one update", "no old turn", "settles in peace")]
+        "ordinary at once", "ordinary at once, mount leaves first", "ordinary peace", "at once", "at once, mount leaves first", "one update", "no old turn", "settles in peace", "settles in peace, mount leaves first")]
     static void Held(string kind)
     {
+        const string reversed = ", mount leaves first";
+        var mountFirst = kind.EndsWith(reversed);
+        if (mountFirst) kind = kind.Substring(0, kind.Length - reversed.Length);
         var table = Prepare();
         var enemy = table.World.Enemy("Enemy", 2.6f, 0);
         Rolls rolls; Meet(table, enemy, out rolls);
         table.Fight(table.Rider, table.Mount, enemy);
+        var leaving = mountFirst ? new[] { table.Mount, table.Rider, enemy } : new[] { table.Rider, table.Mount, enemy };
         var quiet = kind != "at once" && kind != "ordinary at once";
         table.Check(Pair != null && Partner != null && Partner.Unit == table.Mount, "the pair is truly prepared, the horse has its own native context");
         var finalPartner = Partner;
@@ -531,16 +557,20 @@ static class Restart
         var partner = finalPartner; var old = Fight.CurrentTurn; var oldPair = Pair;
         var release = kind.StartsWith("ordinary") ? null : UnfinishedCharge(table, enemy);
         string ended = null;
-        table.Watch = () => { if (ended == null && old != null && old.Status == TurnController.TurnStatus.Ended) ended = Table.Standard(table.Rider) > 5 && table.Rider.CombatState.Cooldown.MoveAction > 2.5f ? "paid" : "unpaid: " + Costs(table.Rider); };
+        table.Watch = () => { if (ended == null && old != null && old.Status == TurnController.TurnStatus.Ended) ended = Paid(table.Rider) + " " + Paid(table.Mount); };
         State(table, "before");
+        var struck = rolls.All.Count;
         SceneStarts(table);
-        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        foreach (var unit in leaving) unit.LeaveCombat();
+        // Without a delay the removals have ended the turn by now; the one who left last then left its costs behind too, by the game's own rule.
+        var ordinary = Paid(table.Rider) + " " + Paid(table.Mount);
         table.Frames(3);
         State(table, "in the scene");
-        table.Check(release == null || Queue().Contains("\"pending\": true"), "the events are held back");
+        table.Check(HeldBack() == (release == null ? "" : mountFirst ? "MountRemoval,RiderRemoval" : "RiderRemoval,MountRemoval"), "exactly the two removals are held back: " + HeldBack());
         if (quiet) enemy.Descriptor.State.IsIgnoredByCombat.Retain();
         SceneEnds(table);
         State(table, "scene over");
+        table.Check(HeldBack().StartsWith(mountFirst || release == null ? "" : "RiderRemoval,MountRemoval,PartyCombat") && (release == null || HeldBack().EndsWith("PartyCombat")), "the end of the fight is held back too: " + HeldBack());
         var began = Prepared;
         if (!quiet) table.Frames(1);
         if (quiet)
@@ -548,7 +578,7 @@ static class Restart
             table.Frames(1);
             State(table, "after one update");
             table.Check(!Game.Instance.Player.IsInCombat, "nobody fights for a moment");
-            if (kind == "settles in peace") { release(); table.Frames(3); State(table, "settled"); table.Check(Drained, "the held end is delivered: " + Queue()); }
+            if (kind == "settles in peace") { release(); table.Frames(3); State(table, "settled"); table.Check(Drained && !Fight.Initialized && Fight.CurrentTurn == null, "the held end is delivered to the game: " + Queue()); }
             enemy.Descriptor.State.IsIgnoredByCombat.Release();
             table.Frames(2);
         }
@@ -563,20 +593,16 @@ static class Restart
         table.Check((old == null || old.Status == TurnController.TurnStatus.Ended) && partner.Status == TurnController.TurnStatus.Ended &&
             (bool)oldPair.GetType().GetProperty("Finalized", All).GetValue(oldPair, null), "native ended the old turn for both and the old pair is final");
         table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order of the first fight is left");
-        table.Check(old == null || ended == "paid", "the rider paid for the old turn as in an ordinary end: " + ended);
+        // Rider, then animal, standard/move/swift.
+        var costs = old == null ? null : release == null ? (mountFirst ? "0/0/0 6/3/6" : "6/3/6 0/0/0") : "6/3/6 6/3/6";
+        table.Check(old == null || (release == null ? ordinary : ended) == costs, "the turn was paid once, as native ends it: " + ordinary + " | " + ended);
         table.Watch = () => { };
-        table.Check(rolls.All.Count(roll => roll == "Rider>Enemy") <= 1, "no blow is repeated");
-        var before = rolls.All.Count;
+        table.Check(rolls.All.Count == struck, "no blow of the first fight lands after it");
         var turns = Rounds(table, 2);
-        table.Check(rolls.All.Count == before, "nobody strikes unasked");
+        table.Check(rolls.All.Count == struck, "nobody strikes unasked");
         var paired = Prepared > began;
         Runner.Trace((paired ? "PAIRED" : "FALLBACK") + "; warned " + Lines("without paired turns").Count);
-        table.Check(turns.GroupBy(turn => turn).All(turn => turn.Count() == 1), "nobody has two turns in one round");
-        foreach (var round in new[] { "1", "2" })
-        {
-            table.Check(turns.Contains(round + ":Rider"), "the rider has a full turn in round " + round);
-            table.Check(turns.Contains(round + ":Mount") == !paired, "the horse has its own turn exactly if the pair has none, round " + round);
-        }
+        Everybody(table, turns, paired ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" });
         table.Check(paired == (kind != "at once" && kind != "one update"), "the fallback is only used while the old turn stands");
         // Out of the fallback by hand, and the next clean fight is shared again.
         table.GetOff(); table.Frames(2);
@@ -594,5 +620,84 @@ static class Restart
         table.Attack(enemy);
         var hits = rolls.Of(table.Rider, enemy); var foe = enemy;
         table.Until(() => rolls.Of(table.Rider, foe) > hits, 8, "the rider strikes from the saddle");
+    }
+
+    private static string broken;
+    private static void Breaks(string str) { if (broken != null && str.Contains(broken)) throw new System.IO.IOException("the log fails"); }
+
+    // Between the scene and the end of the charge: the player switches turns off and later on again; the rider does not come back into the fight;
+    // every line about an ended turn fails to be written.
+    [Scenario("Something else happens while the end of the fight is held back: nothing of the old fight reaches the next", "turns switched off", "rider stays out", "log fails", "log fails in peace")]
+    static void HeldAnd(string kind)
+    {
+        var table = Prepare();
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Rolls rolls; Meet(table, enemy, out rolls);
+        table.Fight(table.Rider, table.Mount, enemy);
+        table.Check(Pair != null && Partner != null, "the pair is truly prepared");
+        var old = Fight.CurrentTurn; var partner = Partner;
+        var release = UnfinishedCharge(table, enemy);
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        if (kind == "rider stays out") table.Rider.Descriptor.State.IsIgnoredByCombat.Retain();
+        if (kind == "log fails in peace") enemy.Descriptor.State.IsIgnoredByCombat.Retain();
+        SceneEnds(table); table.Frames(2);
+        var setting = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode;
+        var camera = Game.Instance.CameraController;
+        Action<bool> turnBased = on => { setting.CurrentValue = on; EventBus.RaiseEvent<Kingmaker.PubSubSystem.ITurnBasedModeEnabledHandler>(handler => handler.HandleTurnBasedModeStateChanged(on)); Game.Instance.IsPaused = false; Game.Instance.Set("CameraController", camera); };
+        if (kind == "turns switched off") turnBased(false);
+        if (kind.StartsWith("log fails"))
+        {
+            HarmonyInstance.Create("kmc.tests.brokenlog").Patch(typeof(UnityModManagerNet.UnityModManager.ModEntry.ModLogger).GetMethod("Log", new[] { typeof(string) }),
+                new HarmonyMethod(typeof(Restart).GetMethod(nameof(Breaks), BindingFlags.Static | BindingFlags.NonPublic)));
+            broken = kind == "log fails" ? "Paired activation ended" : "ended";
+        }
+        State(table, "before the charge settles; held " + HeldBack());
+        release(); table.Frames(3);
+        broken = null;
+        State(table, "charge settled");
+        ErrorLog.Errors.RemoveAll(line => line.Contains("Mounted charge cleanup remains owned") || line.Contains("Mounted owner boundary did not settle"));
+        table.Check(Drained, "nothing is held back any more: " + Queue());
+        table.Check(old.Status == TurnController.TurnStatus.Ended && partner.Status == TurnController.TurnStatus.Ended, "native ended the old turn for both");
+        if (kind == "rider stays out") table.Check((int)Read(Turns, "pendingSplitRound") < 0, "the late removal makes the animal wait for nobody");
+        if (kind == "turns switched off")
+        {
+            table.Check(!Fight.Initialized && Pair == null, "the fight goes on in real time without the old turn");
+            table.Frames(5); turnBased(true); table.Frames(2);
+        }
+        if (kind == "log fails in peace") { table.Check(!Game.Instance.Player.IsInCombat, "peace"); enemy.Descriptor.State.IsIgnoredByCombat.Release(); table.Frames(2); }
+        table.Check(Fight.Initialized, "a fight in turns");
+        var turns = Rounds(table, 2);
+        Everybody(table, turns, kind == "rider stays out" ? new[] { "Enemy", "Mount" } : kind == "log fails in peace" ? new[] { "Enemy", "Rider" } : new[] { "Enemy", "Mount", "Rider" });
+    }
+
+    // A wait made by the late removal had no effect in either scenario, with one pair or two: the game starts another round while it removes the
+    // rider, and that ends the wait. So "rider stays out" asks whether one was made at all.
+    [Scenario("Two pairs with unfinished charges and one rider who stays out of the next fight: the animal does not wait there for the first one")]
+    static void HeldPairs()
+    {
+        var table = Prepare();
+        var second = table.Companion("Second", 0, 6);
+        var horse = table.World.Animal("SecondMount", 1, 6, Table.Mounts["Mammoth"][0], Table.Mounts["Mammoth"].Skip(1).ToArray());
+        table.World.Join(horse);
+        table.World.Mount(second, horse);
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Rolls rolls; Meet(table, enemy, out rolls, second, horse);
+        table.Fight(table.Rider, table.Mount, second, horse, enemy);
+        var world = Read(Bridge("Combat"), "relationship").GetType().GetProperty("World", All).GetValue(Read(Bridge("Combat"), "relationship"), null);
+        var other = world.GetType().GetMethod("ForActor", All).Invoke(world, new object[] { second });
+        var releases = new[] { UnfinishedCharge(table, enemy), UnfinishedCharge(Read(other, "Combat"), second, horse, enemy) };
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, second, horse, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        table.Check(HeldBack() == "RiderRemoval,MountRemoval,RiderRemoval,MountRemoval", "all four removals are held back: " + HeldBack());
+        table.Rider.Descriptor.State.IsIgnoredByCombat.Retain(); second.Descriptor.State.IsIgnoredByCombat.Retain();
+        SceneEnds(table); table.Frames(2);
+        foreach (var release in releases) release();
+        table.Frames(3);
+        ErrorLog.Errors.RemoveAll(line => line.Contains("Mounted charge cleanup remains owned") || line.Contains("Mounted owner boundary did not settle"));
+        table.Check(Drained, "nothing is held back any more: " + Queue());
+        Everybody(table, Rounds(table, 2), new[] { "Enemy", "Mount", "SecondMount" });
     }
 }

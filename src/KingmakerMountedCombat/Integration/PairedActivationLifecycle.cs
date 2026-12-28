@@ -20,6 +20,8 @@ namespace KingmakerMountedCombat.Integration
         private TurnController partnerContext;
         private UnitEntityData preparingConfusionActor;
         private int splitReleaseRound = -1;
+        // The activation whose fight is over while its removal is still held back: it leaves no wait behind in the next fight.
+        private PairedActivation<UnitEntityData, TurnController> endedEncounter;
         private long pairedRenewalNotBefore;
         private TurnController resumingContext;
         private static readonly MethodInfo NativeToEnd = ResolveMethod(typeof(TurnController), "ToEnd", 0x06000C45, Type.EmptyTypes);
@@ -698,16 +700,18 @@ namespace KingmakerMountedCombat.Integration
             NativeEnd.Invoke(boundary, null);
         }
 
+        // The party's start or end of a fight is about to reach native, which drops its current turn without ending it. The removals end the
+        // pair's turn first, unless a held-back end was replaced. This comes before native decides: with turns switched off it starts nothing.
+        internal void SettleOldTurn()
+        {
+            if (!PairedLifecycleEnabled || !OldTurnStands) return;
+            try { EndPairedBoundary(); }
+            finally { RetirePairedParticipation(); }
+            LastSplitObservation = "held-back-end-superseded";
+        }
+
         internal void BeginNativeEncounter(CombatController controller, bool isPartyCombatStateChanged)
         {
-            // The party enters a new fight while the old turn stands: this start replaces a held-back end and is about to drop that turn
-            // without ending it. A mode switch within the same fight is not that.
-            if (PairedLifecycleEnabled && isPartyCombatStateChanged && OldTurnStands)
-            {
-                EndPairedBoundary();
-                RetirePairedParticipation();
-                LastSplitObservation = "held-back-end-superseded";
-            }
             if (!UnifiedMountedTurnPolicy.ShouldOwnNativeEncounterStart(PairedLifecycleEnabled, activation != null,
                     armedRider != null && armedMount != null, activationSession == Game.Instance?.Player,
                     relationship.State == RelationshipState.Mounted, relationship.Rider == armedRider && relationship.Mount == armedMount))
@@ -962,8 +966,9 @@ namespace KingmakerMountedCombat.Integration
             activation.EndActor(activation.Principal); activation.EndActor(activation.Partner);
             activation.FinalizeActivation();
             nativePreparationCommands.Clear();
-            logger.Info("Paired activation ended: " + activation.Identity);
             DisposePartnerContext();
+            var identity = activation.Identity;
+            TryObserve(logger.Info, () => "Paired activation ended: " + identity);
         }
 
         private void SplitPairedActivation(CleanupTrigger trigger) =>
@@ -1012,6 +1017,7 @@ namespace KingmakerMountedCombat.Integration
             var sessionChanged = activationSession != null && activationSession != player;
             // A turn that native still holds is ended by the held-back removal, or by the start that replaces it. Dropping it here would lose
             // its costs and leave its orders.
+            if (!partyInCombat && OldTurnStands) endedEncounter = activation;
             var encounterOver = activation != null && !partyInCombat && !OldTurnStands;
             if (sessionChanged || encounterOver)
             {
@@ -1047,7 +1053,7 @@ namespace KingmakerMountedCombat.Integration
             // represent any real-time recovery; removing these supplemental
             // references never clears or refunds those native costs.
             nativePreparationCommands.Clear();
-            DisposePartnerContext(); activation = null; activationSession = null;
+            DisposePartnerContext(); activation = null; activationSession = null; endedEncounter = null;
             armedRider = null; armedMount = null; splitReleaseRound = -1; pairedRenewalNotBefore = 0; resumingContext = null;
         }
 
