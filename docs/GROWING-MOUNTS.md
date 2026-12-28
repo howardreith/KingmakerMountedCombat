@@ -37,7 +37,12 @@ In the game, the plans are:
 | `horse-held`, `mammoth-held` | mounted while Huge, still mounted as the growth ends, grown and shrunk once more, then on foot |
 | `horse-rear` | an enemy straight behind a Huge Horse, 4.5 cm beyond the reach, attacked in real time and in the rider's turn; and once 10 cm inside it |
 
-RUNS
+On OLD LAPTOP the old code failed `horse-rear` (52342411189: the strike refused in real time and in the turn, the Horse stepped 28 and 18 cm) and `horse-held` (52342444995: 0.66 of the own size after the growth, a knee
+5 cm in the coat). With the repair both pass (52345458490, 52345637020): the strikes land from 2.718 m, 4.5 cm beyond the reach of 2.673 m, with the Horse unmoved and no movement spent; the rider is drawn 1.00 times at
+every size, the hips 35 to 37 cm over the coat in the world, no knee in it, and threatens 2.076 m ahead and 1.141 m behind at every size. All runs of the release are in [its evidence](evidence/release-0.3.4/INDEX.md).
+
+On the Huge Horse the legs hang straighter than in the ordinary seat, so the rider looks a little as if standing in the stirrups. Between the start of a strike and its end only changes of the order's verdict are recorded, so
+a Horse that left its place and came back within one unchanged moment would not be seen in real time; in the turn its metres are counted.
 
 ## Not tried
 

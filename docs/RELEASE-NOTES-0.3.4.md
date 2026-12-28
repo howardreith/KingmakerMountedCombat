@@ -28,7 +28,7 @@ The companion's rank equals a Druid's level and is three behind a Ranger's. It i
 
 ## What we verified
 
-EVIDENCE
+- See [the checks of this release](evidence/release-0.3.4/INDEX.md).
 
 ## Known issues
 
