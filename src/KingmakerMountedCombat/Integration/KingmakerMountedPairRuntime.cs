@@ -614,9 +614,9 @@ namespace KingmakerMountedCombat.Integration
             positionAnchorObject.hideFlags = HideFlags.HideAndDontSave;
             positionAnchor = positionAnchorObject.transform;
             positionAnchor.SetParent(mountView.transform, false);
-            // A bareback seat (Bear, Boar) takes nothing from the animated bone here: its anchor starts at the declared
+            // A bareback seat (the stock companions) takes nothing from the animated bone here: its anchor starts at the declared
             // seat on the mount root's own frame, and ConfigureBarebackSeat lowers it by the rider's own standing height.
-            // The Mammoth's declared resting place keeps the diagnostic offset, measured from the bone as before.
+            // A declared resting place (Horse, Riding Dog, Mammoth) stands in for the bone; the offsets from the bone stay as they were.
             positionAnchor.localPosition = supportedProfile.Bareback != null
                 ? ToUnity(supportedProfile.Bareback.MechanicsSeat)
                 : supportedProfile.RestingSeat is PoseVector3 resting
@@ -628,7 +628,12 @@ namespace KingmakerMountedCombat.Integration
             // carried an already enlarged mount's scale, the rider's own local scale became its inverse, and a Small rider's rig check
             // read that as another body and ended the pair.
             var enlarged = mountView.transform.lossyScale;
-            positionAnchor.localScale = supportedProfile.Bareback != null || supportedProfile.SmallRiderBody != null
+            // An animal that is already larger than usual: the rider starts where they would be after it had grown under them.
+            var ordinaryAnchor = positionAnchor.localPosition;
+            if (supportedProfile.GrownBack != null)
+                positionAnchor.localPosition = MountedRiderPoseAdapter.GrownAnchor(ordinaryAnchor, supportedProfile.GrownBack, supportedProfile.UsesAnimatedSaddle,
+                    GrownMountSeat.Of(enlarged.y, supportedProfile.OrdinaryMountScale));
+            positionAnchor.localScale = supportedProfile.Bareback != null || supportedProfile.SmallRiderBody != null || supportedProfile.GrownBack != null
                 ? ToUnity(MountScaleCompensation.AnchorScale(new PoseVector3(1f, 1f, 1f), new PoseVector3(enlarged.x, enlarged.y, enlarged.z)))
                 : Vector3.one;
             // Lowered by the rider's own standing height before the rider is moved onto it, so its root and entity
@@ -649,6 +654,9 @@ namespace KingmakerMountedCombat.Integration
             poseComponentOwned = true;
             poseBaselineRestoreVerified = false;
             poseAdapter.Configure(riderView, supportedProfile.RiderPoseProfile);
+            if (supportedProfile.GrownBack != null)
+                poseAdapter.FollowMountSize(mountView.transform, positionAnchor, ordinaryAnchor, supportedProfile.GrownBack, supportedProfile.OrdinaryMountScale,
+                    supportedProfile.UsesAnimatedSaddle, supportedProfile.SmallRiderBody == null);
             if (supportedProfile.Bareback != null)
             {
                 poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
@@ -664,8 +672,9 @@ namespace KingmakerMountedCombat.Integration
                 // Review R5-F3: the adapter normalizes the seat by the rider position anchor this attachment placed.
                 poseAdapter.ConfigureAnimatedSaddle(mountView.transform, sourceAnchor,
                     ToUnity(supportedProfile.AnimatedSeatCorrection), supportedProfile.SmallRiderBody != null,
-                    supportedProfile.SettlesSeatFromIdlePose, positionAnchor);
-                if (supportedProfile.SmallRiderBody != null)
+                    supportedProfile.SettlesSeatFromIdlePose, positionAnchor,
+                    supportedProfile.RestingSeat is PoseVector3 rest ? ToUnity(rest) : (Vector3?)null);
+                if (supportedProfile.SmallRiderBody != null && supportedProfile.GrownBack == null)
                 {
                     poseAdapter.CompensateMountScale(positionAnchor);
                 }
@@ -1027,8 +1036,7 @@ namespace KingmakerMountedCombat.Integration
                     var radius = Math.Max(rider.Corpulence, mount.Corpulence) + 0.25f;
                     if (global::AstarPath.active != null)
                     {
-                        FreePlaceSelector.PlaceSpawnPlaces(2, radius, mount.Position);
-                        rider.Translocate(FreePlaceSelector.GetRelaxedPosition(1, true), mount.Orientation);
+                        rider.Translocate(SetDownPlace.Beside(mount, rider, 2, radius), mount.Orientation);
                     }
                     else
                     {

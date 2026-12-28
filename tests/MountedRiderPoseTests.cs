@@ -33,6 +33,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("bareback legs follow the tilt of the back while the hips stay where they are", BarebackLegsFollowTheBackTilt);
             runner.Run("a bareback rider keeps its own height for the rules while the mount grows", BarebackAnchorKeepsRiderHeight);
             runner.Run("the bareback rule position stays inside the mounted reach allowance", BarebackRulePositionWithinReachAllowance);
+            runner.Run("a grown Horse or Mammoth keeps the rider's place inside the reach allowance on every side", GrownRulesPlaceWithinReachAllowance);
+            runner.Run("a rider stays as far from a grown back as from the ordinary one, and nothing changes at the ordinary size", GrownSeatHoldsItsDistance);
             runner.Run("a bareback profile refuses unbounded or malformed measurements", BarebackProfileRefusesMalformedValues);
             runner.Run("only a rider with short legs leaves the fixed Horse and Mammoth pose", ShortLegsAlone);
             runner.Run("the Horse's saddle and the Mammoth's back keep a dwarf's hips above and its feet outside", DwarfSitsAstride);
@@ -393,7 +395,8 @@ namespace KingmakerMountedCombat.Tests
                 (node, value) => node.Scale = value);
         }
 
-        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack };
+        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack, StockCompanionMounts.DogBack, StockCompanionMounts.WolfBack,
+            StockCompanionMounts.ElkBack, StockCompanionMounts.SmilodonBack, StockCompanionMounts.LeopardBack, StockCompanionMounts.MonitorLizardBack };
         // Thigh plus shin in metres: Halfling, Gnome, a short Medium rig and a tall one. The model's own scale, then one and two size steps.
         private static readonly float[] RiderLegs = { 0.324f, 0.465f, 0.62f, 0.90f };
         private static readonly float[] MountScales = { 1f, 1f / 0.66f, 1f / (0.66f * 0.66f) };
@@ -621,6 +624,58 @@ namespace KingmakerMountedCombat.Tests
                     "A bareback rider's rule position is too far from its mount's own position: " + back.AnchorBoneName);
         }
 
+        // The Horse's anchor (its resting Chest and the root offset) and the Mammoth's, as the pair runtime places them.
+        private static PoseVector3 HorseAnchor => MountedRiderPoseProfiles.HorseRestingSeat + MountedRiderPoseProfiles.MediumHumanoidOnHorseMountRootPositionOffset;
+
+        private static void GrownRulesPlaceWithinReachAllowance()
+        {
+            foreach (var horse in new[] { true, false }) foreach (var step in MountScales)
+            {
+                var usual = horse ? 1f : MountedRiderPoseProfiles.MammothOrdinaryScale; var grown = GrownMountSeat.Of(usual * step, usual);
+                var place = horse ? GrownMountSeat.RulesPlace(HorseAnchor, MountedRiderPoseProfiles.HorseSaddle.MechanicsSeat, grown)
+                    : GrownMountSeat.Hold(MountedRiderPoseProfiles.MammothRestingSeat, MountedRiderPoseProfiles.MammothBack.MechanicsSeat, grown);
+                var x = place.X * usual * step; var z = place.Z * usual * step;
+                if (horse) Near(0.468f, z, 0.0001f, "The Horse carries the rider's place ahead of itself as it grows.");
+                // An enemy on every side, at the last distance at which the pair itself is still in reach: the rider's own attack must be admitted there.
+                const float reach = 2.7f;
+                for (var turn = 0; turn < 72; turn++)
+                {
+                    var angle = turn * Math.PI / 36; var far = reach + MountedCombatSpatialPolicy.RangeTolerance - 0.0002f;
+                    var dx = (float)(Math.Sin(angle) * far) - x; var dz = (float)(Math.Cos(angle) * far) - z; float admitted;
+                    TestRunner.True(MountedCombatSpatialPolicy.TryCalculateNativeExecutorAdmissionRadius(reach, far, (float)Math.Sqrt(dx * dx + dz * dz), out admitted),
+                        "An enemy in the pair's reach cannot be attacked: " + (horse ? "Horse" : "Mammoth") + " x" + step + " at " + turn * 5 + " degrees.");
+                }
+            }
+            // The place that grew with the Horse, as until 0.3.3: an enemy straight behind a Huge Horse was threatened by the pair and out of the rider's admitted reach.
+            float ignored; var old = 0.468f / 0.66f;
+            TestRunner.True(!MountedCombatSpatialPolicy.TryCalculateNativeExecutorAdmissionRadius(2.7f, 2.7f + 0.0495f, 2.7f + 0.0495f + old, out ignored), "The old place no longer shows the fault this test is for.");
+        }
+
+        private static void GrownSeatHoldsItsDistance()
+        {
+            TestRunner.True(GrownMountSeat.Of(1.0004f, 1f) == 1f && GrownMountSeat.Of(1.515151f, MountedRiderPoseProfiles.MammothOrdinaryScale) == 1f && GrownMountSeat.Of(1.515f, 1f) == 1.515f, "The ordinary size is not recognised.");
+            TestRunner.True(GrownMountSeat.MeasuredShare(1f) == 0f && GrownMountSeat.MeasuredShare(0.7f) == 0f && GrownMountSeat.MeasuredShare(1.515f) == 1f, "The passage to the measured back is wrong at its ends.");
+            var ordinary = new PoseVector3(0.02f, 2.16f, 0.286f); var back = MountedRiderPoseProfiles.HorseSaddle.MechanicsSeat;
+            foreach (var grown in new[] { 0.66f, 1f, 1.1f, 1.515f, 2.2957f })
+            {
+                var held = GrownMountSeat.Hold(ordinary, back, grown);
+                TestRunner.True(((held - back) * grown - (ordinary - back)).Magnitude < 0.0001f, "The rider moved away from the back at x" + grown);
+            }
+            // Hips at -0.029 and 0.064 over a back that has swayed to -0.040: both stand right of it. Told by their own joints the legs stay on two sides.
+            var saddle = MountedRiderPoseProfiles.HorseSaddle; var x = new PoseVector3(1f, 0f, 0f); var y = new PoseVector3(0f, 1f, 0f); var z = new PoseVector3(0f, 0f, 1f);
+            var top = new PoseVector3(-0.040f, saddle.MechanicsSeat.Y, saddle.MechanicsSeat.Z);
+            Func<float, float, float> foot = (hip, side) => BarebackSeatSolver.FootTarget(saddle, top, x, y, z, new PoseVector3(hip, top.Y + 0.15f, top.Z), 0.6f, 0.06f, side).X - top.X;
+            Func<float, float, float> knee = (hip, side) => BarebackSeatSolver.KneeHint(saddle, top, x, y, z, new PoseVector3(hip, top.Y + 0.15f, top.Z), 0.6f, side).X - hip;
+            TestRunner.True(foot(-0.029f, 0f) > 0f && foot(0.064f, 0f) > 0f, "The swayed back no longer shows the fault this test is for.");
+            TestRunner.True(foot(-0.029f, -1f) < 0f && foot(0.064f, 1f) > 0f && knee(-0.029f, -1f) < 0f && knee(0.064f, 1f) > 0f, "Both legs went to one side of a grown, swaying back.");
+            Near(foot(0.064f, 0f), foot(0.064f, 1f), 0.000001f, "A told side changed the leg that was right already.");
+            foreach (var bad in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+            {
+                var refused = false; try { GrownMountSeat.Of(bad, 1f); } catch (InvalidOperationException) { refused = true; }
+                TestRunner.True(refused, "A scale of " + bad + " was accepted.");
+            }
+        }
+
         private static void BarebackProfileRefusesMalformedValues()
         {
             var zero = new PoseVector3(0f, 0f, 0f); var knee = new PoseVector3(1f, 0.3f, 0.5f);
@@ -636,6 +691,11 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, float.NaN }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "A width that is not a number was accepted.");
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 1.2f, 0.1f, 0.08f, 0.4f, knee)), "A leg stretched past its length was accepted.");
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, new PoseVector3(-1f, 0f, 0f))), "A knee bending into the mount was accepted.");
+            var far = new PoseVector3(0f, 4f, 0f);
+            TestRunner.True(refused(() => new BarebackSeatProfile("Spine", far, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)) &&
+                refused(() => new BarebackSeatProfile("Spine", new PoseVector3(0f, 301f, 0f), up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee, 0.05f, 100f)) &&
+                refused(() => new BarebackSeatProfile("Spine", zero, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee, 0.05f, 50f)) &&
+                !refused(() => new BarebackSeatProfile("Spine", far, up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee, 0.05f, 100f)), "A seat four metres from its bone was accepted, or one in centimetres refused.");
             TestRunner.True(refused(() => new BarebackSeatProfile("Spine", new PoseVector3(float.PositiveInfinity, 0f, 0f), up, ahead, zero, new[] { 0f, 0.1f }, new[] { 0f, 0.2f }, 0.2f, 0.9f, 0.1f, 0.08f, 0.4f, knee)), "An unbounded seat point was accepted.");
             var back = MountedRiderPoseProfiles.BearBack;
             Func<Action, bool> throws = action => { try { action(); return false; } catch (ArgumentException) { return true; } };

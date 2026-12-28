@@ -151,7 +151,7 @@ namespace KingmakerMountedCombat.Domain
 
         public BarebackSeatProfile(string anchorBoneName, PoseVector3 seatTopInAnchorBone, PoseVector3 upInAnchorBone,
             PoseVector3 forwardInAnchorBone, PoseVector3 mechanicsSeat, float[] crossSectionDepths, float[] crossSectionHalfWidths, float seatPadFraction, float legExtension,
-            float footForwardFraction, float bootClearanceFraction, float soleDropFraction, PoseVector3 kneeHintDirection)
+            float footForwardFraction, float bootClearanceFraction, float soleDropFraction, PoseVector3 kneeHintDirection, float riseAhead = 0.05f, float boneUnitsPerMetre = 1f)
         {
             if (string.IsNullOrWhiteSpace(anchorBoneName)) throw new ArgumentException("The back's anchor bone is required.");
             if (crossSectionDepths == null || crossSectionHalfWidths == null || crossSectionDepths.Length < 2 ||
@@ -167,7 +167,8 @@ namespace KingmakerMountedCombat.Domain
             if (!upInAnchorBone.IsFinite || !forwardInAnchorBone.IsFinite || Math.Abs(upInAnchorBone.Magnitude - 1f) > 0.05f ||
                 Math.Abs(forwardInAnchorBone.Magnitude - 1f) > 0.05f || Math.Abs(PoseVector3.Dot(upInAnchorBone, forwardInAnchorBone)) > 0.3f)
                 throw new ArgumentException("The back's up and forward in its anchor bone must be unit directions at a right angle.");
-            if (!seatTopInAnchorBone.IsFinite || seatTopInAnchorBone.Magnitude > 3f || !mechanicsSeat.IsFinite || mechanicsSeat.Magnitude > 6f ||
+            // The seat point is in the bone's own units: metres, but centimetres on the Dog's skeleton, which says so.
+            if (boneUnitsPerMetre != 1f && boneUnitsPerMetre != 100f || !seatTopInAnchorBone.IsFinite || seatTopInAnchorBone.Magnitude > 3f * boneUnitsPerMetre || !Bounded(riseAhead, 0f, 0.5f) || !mechanicsSeat.IsFinite || mechanicsSeat.Magnitude > 6f ||
                 !Bounded(seatPadFraction, 0f, 1f) || !Bounded(legExtension, 0.5f, 0.99f) || !Bounded(footForwardFraction, -1f, 1f) ||
                 !Bounded(bootClearanceFraction, 0f, 0.5f) || !Bounded(soleDropFraction, 0f, 1f) || !kneeHintDirection.IsFinite || kneeHintDirection.Magnitude < 0.1f ||
                 kneeHintDirection.Magnitude > 4f || kneeHintDirection.X <= 0f)
@@ -176,7 +177,7 @@ namespace KingmakerMountedCombat.Domain
             UpInAnchorBone = upInAnchorBone; ForwardInAnchorBone = forwardInAnchorBone;
             depths = (float[])crossSectionDepths.Clone(); halfWidths = (float[])crossSectionHalfWidths.Clone();
             SeatPadFraction = seatPadFraction; LegExtension = legExtension; FootForwardFraction = footForwardFraction;
-            BootClearanceFraction = bootClearanceFraction; SoleDropFraction = soleDropFraction; KneeHintDirection = kneeHintDirection;
+            BootClearanceFraction = bootClearanceFraction; SoleDropFraction = soleDropFraction; KneeHintDirection = kneeHintDirection; RiseAhead = riseAhead;
         }
 
         // The spine bone under the seat.
@@ -206,6 +207,8 @@ namespace KingmakerMountedCombat.Domain
         public float SoleDropFraction { get; }
         // Outward (X, away from the mount's centre line), up and forward, in leg lengths from the hip.
         public PoseVector3 KneeHintDirection { get; }
+        // How steeply the coat climbs ahead of the seat, where the toes of short legs are: height per length.
+        public float RiseAhead { get; }
         public int CrossSectionSampleCount => depths.Length;
         public float DeepestSample => depths[depths.Length - 1];
 
@@ -307,27 +310,29 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // The same foot, on a back that is tilted: the outline is the profile's, held in the back's own frame, and the hip
-        // is wherever the upright rider's hip joint is. The leg's side is the side of the back the hip is on.
+        // is wherever the upright rider's hip joint is. The leg's side is the side of the back the hip is on, unless
+        // the caller tells it (1 right, -1 left): hips that do not follow the back can both stand on one side of it for a moment.
         public static PoseVector3 FootTarget(BarebackSeatProfile profile, PoseVector3 backTop, PoseVector3 right, PoseVector3 up,
-            PoseVector3 forward, PoseVector3 hip, float legLength, float hipWidth)
+            PoseVector3 forward, PoseVector3 hip, float legLength, float hipWidth, float side = 0f)
         {
             if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite)
                 throw new ArgumentException("A bareback leg needs finite joints and a finite back frame.");
             var offset = hip - backTop;
             var local = new PoseVector3(PoseVector3.Dot(offset, right), PoseVector3.Dot(offset, up), PoseVector3.Dot(offset, forward));
-            var foot = FootTarget(profile, new PoseVector3(0f, 0f, 0f), local, local.X >= 0f ? 1f : -1f, legLength, hipWidth);
+            var foot = FootTarget(profile, new PoseVector3(0f, 0f, 0f), local, side != 0f ? side : local.X >= 0f ? 1f : -1f, legLength, hipWidth);
             return backTop + right * foot.X + up * foot.Y + forward * foot.Z;
         }
 
         // The knee's bend on a tilted back: outward on the hip's own side of it, up and forward along it.
         public static PoseVector3 KneeHint(BarebackSeatProfile profile, PoseVector3 backTop, PoseVector3 right, PoseVector3 up,
-            PoseVector3 forward, PoseVector3 hip, float legLength)
+            PoseVector3 forward, PoseVector3 hip, float legLength, float side = 0f)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             RequireLength(legLength);
+            if (side != 0f && side != 1f && side != -1f) throw new ArgumentException("A bareback knee needs a side.");
             if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite)
                 throw new ArgumentException("A bareback knee needs finite joints and a finite back frame.");
-            var side = PoseVector3.Dot(hip - backTop, right) >= 0f ? 1f : -1f;
+            if (side == 0f) side = PoseVector3.Dot(hip - backTop, right) >= 0f ? 1f : -1f;
             var direction = profile.KneeHintDirection;
             return hip + right * (side * direction.X * legLength) + up * (direction.Y * legLength) + forward * (direction.Z * legLength);
         }
@@ -378,7 +383,8 @@ namespace KingmakerMountedCombat.Domain
         // The measured outline is the coat's at the seat. Ahead of it the Boar's back climbs to its crest, a fifth of the way forward, and the toes of
         // short legs are there, for their feet end on top of it. A longer leg hangs beside the back and needs no more room: seen in the game. The Bear's back
         // stays level (coat heights 0 to 0.4 ahead of the seat and 0.15 beside it, on the idle models), but its shoulders come up when it swings a claw.
-        public static float RiseAhead(BarebackSeatProfile back) => ReferenceEquals(back, MountedRiderPoseProfiles.BoarBack) ? 0.20f : 0.05f;
+        // Every back carries its own measured value.
+        public static float RiseAhead(BarebackSeatProfile back) => back.RiseAhead;
 
         public static float WorldScale(bool smallRider) => smallRider ? SmallScale : MediumScale;
 
@@ -475,6 +481,14 @@ namespace KingmakerMountedCombat.Domain
         // Where the Mammoth's Spine rests, in the mount root's own frame: the middle of 82 of 90 recorded mountings, which lie within 0.05 in
         // height and 0.01 across and along. In five others the bone was swinging as the rider mounted, and the seat stayed up to 0.17 ahead for the whole ride.
         public static readonly PoseVector3 MammothRestingSeat = new PoseVector3(0f, 1.054f, -0.15f);
+        // The scale at which the companion Mammoth is drawn while it is Large (the Horse's is 1): the size its seat was measured at.
+        public const float MammothOrdinaryScale = 1.5152f;
+        // Where the anchor bones of the Horse (Chest) and the Riding Dog (UpperTorso) rest, likewise. The declared Small seats are built on these
+        // numbers, and the rider's place for the rules is taken from them. Of 149 recorded mountings of a Medium rider on the Horse 109 lie within 1 cm along
+        // the back of each other, at 1.504 and 0.472; the others were made while the back swung, up to 0.34 behind.
+        public const float HorseChestHeight = 1.505f, HorseChestForward = 0.468f, RidingDogTorsoHeight = 0.77f, RidingDogTorsoForward = 0.08f;
+        public static readonly PoseVector3 HorseRestingSeat = new PoseVector3(0f, HorseChestHeight, HorseChestForward);
+        public static readonly PoseVector3 RidingDogRestingSeat = new PoseVector3(0f, RidingDogTorsoHeight, RidingDogTorsoForward);
 
         // Visual mount-root basis only. Preview.3 measured pelvis X=-0.1892,
         // Chest X=0, and anatomical rider-right aligned with positive root X. Measured on a right-handed rider: a left-handed one
@@ -510,7 +524,7 @@ namespace KingmakerMountedCombat.Domain
             new PoseVector3(0f, 1.25f, -0.30f),
             new[] { 0f, 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f, 0.70f },
             new[] { 0f, 0.11f, 0.11f, 0.23f, 0.30f, 0.34f, 0.41f, 0.44f, 0.47f, 0.48f },
-            0.18f, 0.97f, 0.05f, 0.05f, 0.45f, new PoseVector3(1f, 0.30f, 0.55f));
+            0.18f, 0.97f, 0.05f, 0.05f, 0.45f, new PoseVector3(1f, 0.30f, 0.55f), 0.20f);
         // The bones a bareback seat poses. The leg targets written here are a placeholder for a 0.8 m leg: every frame's
         // real targets come from BarebackSeatSolver with the rider's own measured legs.
         public static MountedRiderPoseProfile BarebackPose(string id) => new MountedRiderPoseProfile(id, "Pelvis",

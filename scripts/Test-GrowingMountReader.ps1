@@ -1,0 +1,57 @@
+# The reader of the growing-mount plans (runtime/Assert-GrowingMount.ps1: horse-grows, horse-held, mammoth-grows, mammoth-held) through the plans' own
+# assert files, on made-up evidence with the numbers of jobs 52345637020 (Horse) and 52347267013 (Mammoth). Offline; needs no game.
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/RuntimeHarness.Common.ps1')
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+$script:passed = 0
+function Case([string]$Name, [scriptblock]$Body) { & $Body }
+function Copy-Json($Value) { return (ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Value -Depth 20 -Compress)) }
+function V($x, $y, $z) { return @{ x = [double]$x; y = [double]$y; z = [double]$z } }
+$animals = @{
+    Horse = @{ usual = 1.0; huge = 1.5152; place = @{ Large = (V 0 1.425 0.468); Huge = (V 0 1.5457 0.3089) }; ahead = @{ Large = 2.0764; Huge = 2.0764 }; behind = @{ Large = 1.1405; Huge = 1.1405 }; hips = @{ Large = 0.365; Huge = 0.231 } }
+    Mammoth = @{ usual = 1.5152; huge = 2.2957; place = @{ Large = (V 0 1.054 -0.15); Huge = (V 0 1.1308 -0.1602) }; ahead = @{ Large = 1.3822; Huge = 1.2412 }; behind = @{ Large = 1.8361; Huge = 1.9771 }; hips = @{ Large = 0.3719; Huge = 0.2389 } }
+}
+$courses = @{ held = @('already:Huge:1','shrunk:Large:1','grew:Huge:1','normal:Large:1'); grows = @('normal:Large:1','grew:Huge:1','rode:Huge:1','shrunk:Large:1','already:Huge:2') }
+function New-Run([string]$Animal, [string]$Course) {
+    $a = $animals[$Animal]; $steps = @(); $first = $true
+    foreach ($look in $courses[$Course]) {
+        $step, $size, $pair = $look.Split(':'); $scale = $(if ($size -ceq 'Huge') { $a.huge } else { $a.usual })
+        $row = @{ unit = 'rider'; mounted = $true; riderSize = 'Medium'; poseHealthy = $true; poseFailure = $null; pair = @{ id = "pair-$pair" }; companion = @{ species = $Animal; size = $size }; rig = @{ worldScale = (V 1 1 1) }; riderEntityFromMount = $a.place[$size]
+            seat = @{ mountWorldScale = (V $scale $scale $scale); hipsAboveSurface = $a.hips[$size]; hipsInside = 0.0; kneeInside = 0.0; leftKneeOutside = 0.09; rightKneeOutside = 0.09; legsOnOneSide = $false } }
+        $steps += @{ id = $step; do = 'observe'; result = @{ seat = @($row); sinceLast = $(if ($first) { $null } else { @{ frames = 23; fault = $null; framesLegsOnOneSide = 0 } }) } }
+        $steps += @{ id = "$step-rules"; do = 'observe'; result = @{ rules = @{ threatAhead = $a.ahead[$size]; threatBehind = $a.behind[$size] } } }; $first = $false
+    }
+    if ($Course -ceq 'held') { $steps += @{ id = 'foot'; do = 'observe'; result = @{ seat = @(@{ unit = 'rider'; mounted = $false; riderSize = 'Medium'; rig = @{ worldScale = (V 1 1 1) } }); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } } }
+    return Copy-Json @{ steps = $steps; finish = @{ mounted = 0 } }
+}
+function Read-Growth([string]$Animal, [string]$Course, [scriptblock]$Change = { }) {
+    $run = New-Run $Animal $Course; $at = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }
+    & $Change; & (Join-Path $PSScriptRoot "runtime/cavalier-plans/$($Animal.ToLowerInvariant())-$Course.assert.ps1") $run
+}
+function Good([string]$What, [scriptblock]$Body) { try { $null = & $Body } catch { throw "FAIL ${What}: $($_.Exception.Message)" }; $script:passed++; Write-Output "PASS $What" }
+function Refused([string]$What, [string]$Reason, [scriptblock]$Body) {
+    $said = $null; try { $null = & $Body } catch { $said = $_.Exception.Message }
+    if ($null -eq $said -or $said -cnotlike "*$Reason*") { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
+    $script:passed++; Write-Output "PASS refused: $What"
+}
+foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
+    $n = "$animal, $course"; $huge = 'grew'
+    Good "$n" { Read-Growth $animal $course }
+    Refused "$n`: drawn 1.5 times too large after the growth" 'times their own size' { Read-Growth $animal $course { (& $at $huge).seat[0].rig.worldScale = [pscustomobject](V 1.515 1.515 1.515) } }
+    Refused "$n`: shrunk with the animal" 'times their own size' { Read-Growth $animal $course { (& $at 'shrunk').seat[0].rig.worldScale = [pscustomobject](V 0.66 0.66 0.66) } }
+    Refused "$n`: the place that grows with the animal" "puts the rider's point at" { Read-Growth $animal $course { (& $at $huge).seat[0].riderEntityFromMount = Copy-Json $animals[$animal].place.Large } }
+    Refused "$n`: a place beside the declared one at the ordinary size" "puts the rider's point at" { Read-Growth $animal $course { $p = (& $at 'normal').seat[0].riderEntityFromMount; $p.z = $p.z + 0.006 } }
+    Refused "$n`: threatens 5 cm less behind" 'has threatBehind at' { Read-Growth $animal $course { $r = (& $at "$huge-rules").rules; $r.threatBehind = $r.threatBehind - 0.05 } }
+    Refused "$n`: a knee in the animal" 'a knee' { Read-Growth $animal $course { (& $at $huge).seat[0].seat.kneeInside = 0.05 } }
+    Refused "$n`: hips 15 cm lower" 'has the hips' { Read-Growth $animal $course { $s = (& $at $huge).seat[0].seat; $s.hipsAboveSurface = $s.hipsAboveSurface - 0.1 } }
+    Refused "$n`: both legs on one side" 'both legs on one side of the animal' { Read-Growth $animal $course { (& $at $huge).seat[0].seat.legsOnOneSide = $true } }
+    Refused "$n`: both legs on one side on the way" 'both legs were on one side in 3 frames' { Read-Growth $animal $course { (& $at 'shrunk').sinceLast.framesLegsOnOneSide = 3 } }
+    Refused "$n`: nothing measured on the way" 'Nothing was measured' { Read-Growth $animal $course { (& $at 'shrunk').sinceLast = $null } }
+    Refused "$n`: an animal that did not grow" 'Not exercised' { Read-Growth $animal $course { (& $at $huge).seat[0].companion.size = 'Large' } }
+    Refused "$n`: another pair" 'The pair changed' { Read-Growth $animal $course { (& $at 'shrunk').seat[0].pair.id = 'pair-9' } }
+    Refused "$n`: still mounted at the end" 'did not end on foot' { Read-Growth $animal $course { $run.finish.mounted = 1 } }
+}
+    Good "$animal, held: no frame between the last look and the dismount" { Read-Growth $animal 'held' { (& $at 'foot').sinceLast = $null } }
+    Refused "$animal, held: another size on foot" 'On foot the rider is drawn' { Read-Growth $animal 'held' { (& $at 'foot').seat[0].rig.worldScale.y = 0.66 } }
+}
+Write-Output "Growing mount reader: $script:passed checks passed."

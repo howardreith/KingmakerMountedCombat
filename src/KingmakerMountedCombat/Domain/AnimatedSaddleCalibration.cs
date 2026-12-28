@@ -7,11 +7,11 @@ namespace KingmakerMountedCombat.Domain
     // the Horse mount root's local frame (metres; X anatomical right, Y up, Z forward).
     //
     // The basis is the rider's OWN settled pose in a NORMALIZED frame (review R5-F3). Production places the rider position
-    // anchor once, from the Chest as it stood in the attachment frame (KingmakerMountedPairRuntime.AttachPresentation:
-    // Chest.TransformPoint(SourceAnchorOffset) + MountRootPositionOffset, fixed under the mount root), and RiderMovementAgent
+    // anchor once, from the Chest's declared resting place (SupportedMountedProfile.RestingSeat; until 0.3.3 from the Chest as it
+    // stood in the attachment frame) + SourceAnchorOffset + MountRootPositionOffset, fixed under the mount root, and RiderMovementAgent
     // keeps the rider root on that anchor. A raw pelvis-minus-current-Chest sample therefore carries the Chest's displacement
     // at attachment. The normalized sample is instead
-    //   seatFromSource = (anchor - Chest), both taken in the attachment frame (the declared anchor relation: for the Horse
+    //   seatFromSource = (anchor - Chest at rest), the place the anchor was put from (the declared anchor relation: for the Horse
     //                    exactly MountRootPositionOffset), plus
     //                    (pelvis - rider root) in the current frame (the rider's own rig pose, rider-local),
     // so two attachments made with the Chest at different heights settle on the same pelvis relative to the Chest once the

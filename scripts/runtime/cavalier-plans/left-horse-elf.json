@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "name": "left-horse-elf",
+  "purpose": "Left-handed riders on the Horse: an elf sits as the mirror image of the same body right-handed, at rest, through a ride and through a mounted attack.",
+  "cases": [
+    "elf right-handed at rest",
+    "elf right-handed through a ride and an attack",
+    "elf left-handed at rest",
+    "elf left-handed through a ride and an attack"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "elf:Male"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on-elf-right", "do": "mount", "actor": "rider"},
+    {"id": "settle-elf-right", "do": "wait", "for": "seconds", "count": 12},
+    {"id": "seat-elf-right", "do": "observe", "units": ["rider"], "seat": "horse-elf-right-quick"},
+    {"id": "rest-elf-right", "do": "wait", "for": "seconds", "count": 16},
+    {"id": "still-elf-right", "do": "observe", "units": ["rider"], "seat": "horse-elf-right-still-quick"},
+    {"id": "ride-elf-right", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "back-elf-right", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "rode-elf-right", "do": "observe", "units": ["rider"], "seat": "horse-elf-right-rode-quick"},
+    {"id": "spawn-elf-right", "do": "spawn", "target": "foe", "as": "t-elf-right", "actor": "rider", "lane": 7},
+    {"id": "hit-elf-right", "do": "attack", "actor": "rider", "target": "t-elf-right"},
+    {"id": "after-elf-right", "do": "wait", "for": "seconds", "count": 6},
+    {"id": "fought-elf-right", "do": "observe", "units": ["rider"], "seat": "horse-elf-right-fought-quick"},
+    {"id": "clear-elf-right", "do": "remove", "unit": "t-elf-right"},
+    {"id": "off-elf-right", "do": "dismount", "actor": "rider"},
+    {"id": "body-elf-left", "do": "inject", "unit": "rider", "body": "elf:Male:left"},
+    {"id": "on-elf-left", "do": "mount", "actor": "rider"},
+    {"id": "settle-elf-left", "do": "wait", "for": "seconds", "count": 12},
+    {"id": "seat-elf-left", "do": "observe", "units": ["rider"], "seat": "horse-elf-left"},
+    {"id": "rest-elf-left", "do": "wait", "for": "seconds", "count": 16},
+    {"id": "still-elf-left", "do": "observe", "units": ["rider"], "seat": "horse-elf-left-still-quick"},
+    {"id": "ride-elf-left", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "back-elf-left", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "rode-elf-left", "do": "observe", "units": ["rider"], "seat": "horse-elf-left-rode-quick"},
+    {"id": "spawn-elf-left", "do": "spawn", "target": "foe", "as": "t-elf-left", "actor": "rider", "lane": 7},
+    {"id": "hit-elf-left", "do": "attack", "actor": "rider", "target": "t-elf-left"},
+    {"id": "after-elf-left", "do": "wait", "for": "seconds", "count": 6},
+    {"id": "fought-elf-left", "do": "observe", "units": ["rider"], "seat": "horse-elf-left-fought-quick"},
+    {"id": "clear-elf-left", "do": "remove", "unit": "t-elf-left"},
+    {"id": "off-elf-left", "do": "dismount", "actor": "rider"}
+  ]
+}

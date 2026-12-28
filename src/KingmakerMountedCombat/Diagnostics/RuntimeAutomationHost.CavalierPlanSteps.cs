@@ -8,6 +8,7 @@ using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.Controllers.Combat;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Designers;
@@ -44,12 +45,13 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" }
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
+            { "textures", "limit" }, { "rename", "unit name" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -82,17 +84,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "inject": return PlanInject(step, unit, result);
                 case "spawn": return PlanSpawn(game, step, actor, result);
                 case "remove": return PlanWithdraw(game, unit, result);
-                case "mount": return PlanMount(actor, result);
+                case "mount": return step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result);
+                case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"]);
                 case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result) :
                     PlanLeave(actor, PlanOnSurface(PlanLanePoint((float?)step["lane"] ?? 0f)), (bool)step["step"], result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
                 case "end": return PlanEndTurn(game, actor);
+                case "textures": return PlanTextures((int)step["limit"], result);
+                case "rename": return PlanRename(PlanUnit(step["unit"]), (string)step["name"], result);
                 case "wait": return PlanAwait(game, step, unit, result);
                 case "levelUp": return PlanLevelUp(game, graph, step, actor, result);
                 case "bench": return PlanBench(game, graph, step, actor, result);
@@ -103,6 +107,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["ability"] != null) result["targets"] = PlanTargets(PlanAbility(actor, PlanBlueprint<BlueprintAbility>(step["ability"])), step["units"].Select(PlanUnit), PlanName);
                     // Bear and Boar: the seat of each named rider, measured and rendered (RuntimeAutomationHost.BarebackPlan.cs).
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
+                    // What the game makes of the rider's own point: how far it threatens and what it sees.
+                    if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
             }
@@ -357,6 +363,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (step["lane"] != null) return PlanLanePoint((float)step["lane"]);
             var of = PlanUnit(step["of"]);
+            if (step["behind"] != null) return PlanBehind(of, moving, (float)step["behind"]);
             if (FlameBarrierPlan && (string)step["id"] == "behind-wall" && moving == PlanUnit("t-foe"))
             {
                 var rider = PlanUnit("rider");
@@ -391,6 +398,35 @@ namespace KingmakerMountedCombat.Diagnostics
                 found = TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within);
             return found ?? throw new InvalidOperationException("No free point near " + step["of"] + "; free but on other ground: " + planUnjoined.ToString(Newtonsoft.Json.Formatting.None));
         }
+
+        // Straight behind a standing mount, so many metres beyond the reach its rider's melee order is measured by (both bodies and the weapon, from the
+        // mount's own point). What the game's own order makes of that distance is the question of the step that follows.
+        private Vector3 PlanBehind(UnitEntityData rider, UnitEntityData moving, float beyond)
+        {
+            var mount = PlanMountOf(rider);
+            var hand = mount == null ? null : rider.GetThreatHand();
+            if (hand == null || moving == null) throw new InvalidOperationException("Only a unit is put behind an armed mounted rider");
+            var back = -mount.View.transform.forward; back.y = 0f; back.Normalize();
+            var wanted = mount.Position + back * (mount.View.Corpulence + moving.View.Corpulence + hand.Weapon.AttackRange.Meters + beyond);
+            if (!PlanGround(wanted, out var ground)) throw new InvalidOperationException("No ground straight behind the mount");
+            return new Vector3(wanted.x, ground.y, wanted.z);
+        }
+
+        // One moment of an order at the edge of reach: the distances its admission compares, the mount's place, and what movement was spent.
+        private static JObject PlanEdge(UnitEntityData rider, UnitEntityData mount, UnitEntityData target)
+        {
+            var reach = mount.View.Corpulence + target.View.Corpulence + rider.GetThreatHand().Weapon.AttackRange.Meters;
+            var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
+            return new JObject
+            {
+                ["frame"] = Time.frameCount, ["mount"] = StrikeXYZ(mount.Position), ["heading"] = mount.Orientation, ["scale"] = mount.View.transform.lossyScale.y, ["reach"] = reach,
+                ["pair"] = GeometryUtils.MechanicsDistance(mount.Position, target.Position), ["rider"] = GeometryUtils.MechanicsDistance(rider.Position, target.Position),
+                ["threatened"] = rider.IsReach(target, rider.GetThreatHand()), ["target"] = StrikeXYZ(target.Position),
+                ["moveSpent"] = new JArray(rider.CombatState.Cooldown.MoveAction, mount.CombatState.Cooldown.MoveAction),
+                ["standard"] = rider.CombatState.Cooldown.StandardAction, ["turnOf"] = turn == null ? null : PlanUnitName(turn.Unit), ["stepped"] = turn?.MetersMovedByFiveFootStep
+            };
+        }
+        private static string PlanUnitName(UnitEntityData unit) => unit?.UniqueId;
 
         // The otherwise free spots the last search passed over for their ground, at most eight, for the record of the step.
         private JArray planUnjoined;
@@ -830,16 +866,31 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static void PlanAdd(ModifiableValue stat, int value) => stat.AddModifier(value, (Fact)null, null, ModifierDescriptor.UntypedStackable);
 
+        // A companion's new name, by the service behind the sheet's Rename button; its dialog is not opened here.
+        private IEnumerator PlanRename(UnitEntityData unit, string name, JObject result)
+        {
+            var service = CompanionNameService.Current; var before = service.Writes;
+            result["injected"] = true;
+            result["before"] = unit.CharacterName;
+            result["verdict"] = service.Rename(unit, CompanionNameService.Subject(unit), name, out var refusal).ToString();
+            result["refusal"] = refusal; result["writes"] = service.Writes - before;
+            result["after"] = unit.CharacterName; result["customName"] = unit.Descriptor.CustomName;
+            return PlanFrames(2);
+        }
+
         // unseats: the injected change is declared to end the unit's mounted pair by its own invariants (a size lost while
         // seated). The step then waits for that end, which no order of the plan makes.
-        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result)
+        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) => PlanUnseating(step, unit, result, () => PlanInjectCore(step, unit, result));
+
+        // The same for an attack on the ridden animal that is declared to throw it down.
+        private IEnumerator PlanUnseating(JObject step, UnitEntityData unit, JObject result, Func<IEnumerator> change)
         {
             var unseats = (bool?)step["unseats"] == true;
             if (unseats && !PlanMounted(unit)) throw new InvalidOperationException("Only a mounted pair is unseated");
-            yield return PlanInjectCore(step, unit, result);
+            yield return change();   // only now: another body ends the ride within the very call that gives it
             if (!unseats) yield break;
             // Up to a minute: the change may leave the pair legal until a timed effect of its own runs out.
-            yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the injected change");
+            yield return PlanWait(() => !PlanMounted(unit) && PlanControlsSettled(), 60, "the pair unseated by the declared change");
             result["unseated"] = true;
         }
 
@@ -867,6 +918,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (buff == null && alone) return PlanAdopt(unit, result);
             }
             else if (step["body"] != null) return PlanBody(unit, (string)step["body"], result);
+            else if (step["owners"] != null) return PlanOwners(unit, step["owners"].Select(name => (string)name == "nobody" ? null : PlanUnit(name)).ToArray(), result);
             else if (step["remove"] != null)
             {
                 var taken = PlanBlueprint<BlueprintUnitFact>(step["remove"]);
@@ -1046,6 +1098,40 @@ namespace KingmakerMountedCombat.Diagnostics
             if (actor.CombatState.ManualTarget != null) throw new InvalidOperationException("The finished order did not stop");
         }
 
+        // A mounted rider's point for the rules, and what it decides, by the game's own questions: from how far ahead of and behind the standing mount a
+        // body like the named unit's is still in the rider's reach (UnitEngagementExtension.IsReach, the test behind every threatened enemy; it asks for distance and
+        // sight only), and which of 1,440 fixed places within 8 m of the mount the rider sees. Nobody is moved.
+        private IEnumerator PlanRules(UnitEntityData rider, UnitEntityData like, JObject result)
+        {
+            var mount = PlanMountOf(rider);
+            var hand = mount == null ? null : rider.GetThreatHand();
+            if (hand == null) throw new InvalidOperationException("The rules' point is that of an armed mounted rider");
+            var body = mount.View.transform; var ahead = body.forward; ahead.y = 0f; ahead.Normalize();
+            var rules = new JObject(); result["rules"] = rules;
+            rules["mount"] = StrikeXYZ(mount.Position); rules["heading"] = mount.Orientation; rules["scale"] = body.lossyScale.y;
+            rules["rider"] = StrikeXYZ(body.InverseTransformPoint(rider.Position)); rules["ahead"] = Vector3.Dot(rider.Position - mount.Position, ahead);
+            rules["weapon"] = CavalierPlanTrace.Of(hand.Weapon.Blueprint); rules["bodies"] = rider.View.Corpulence + like.View.Corpulence; rules["range"] = hand.Weapon.AttackRange.Meters;
+            var seen = new System.Text.StringBuilder();
+            for (var turn = 0; turn < 90; turn++)
+                for (var far = 1; far <= 16; far++)
+                    seen.Append(rider.HasLOS(mount.Position + Quaternion.Euler(0f, turn * 4f, 0f) * Vector3.forward * (far * .5f) + Vector3.up) ? '1' : '0');
+            rules["seen"] = seen.ToString();
+            foreach (var way in new[] { 1f, -1f })
+            {
+                float near = .5f, off = 6f;
+                while (off - near > .002f)
+                {
+                    var middle = (near + off) / 2f;
+                    if (rider.IsReach(like, hand, mount.Position + ahead * (way * middle))) near = middle; else off = middle;
+                }
+                rules[way > 0f ? "threatAhead" : "threatBehind"] = Math.Round(near, 4);
+            }
+            yield return PlanFrames(2);
+            rules["mountAfter"] = StrikeXYZ(mount.Position);
+        }
+
+        // The pair the last mount order made: what a save at the plan's end has to be of.
+        private string planPair;
         private IEnumerator PlanMount(UnitEntityData rider, JObject result)
         {
             var mount = rider.Descriptor.Pet;
@@ -1062,6 +1148,32 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 30, "the mounted pair");
             var owner = relationship.World.Registry.FindActive(rider);
             result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
+            planPair = owner.Id.ToString("D");
+        }
+
+        // An ordinary mount order that is legal when given and no longer when it would begin: while the rider is still on the way, the companion loses
+        // the declared growth. What the game and the mod then do is recorded; a mounted pair fails the step.
+        private IEnumerator PlanLateMount(UnitEntityData rider, BlueprintUnitFact growth, JObject result)
+        {
+            var mount = rider.Descriptor.Pet;
+            yield return PlanReady(rider, false);
+            if (!mount.Descriptor.HasFact(growth)) throw new InvalidOperationException("The companion does not have " + growth.name);
+            var earlier = nativeControls.LastDispatchRefusal; var before = ChallengeControlCounters();
+            if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
+            yield return PlanFrames(6);
+            var order = rider.Commands.Raw.FirstOrDefault(command => command != null && !command.IsFinished);
+            result["pending"] = new JObject { ["type"] = order?.GetType().Name, ["acted"] = order?.IsActed, ["apart"] = Math.Round((rider.Position - mount.Position).magnitude, 3), ["size"] = mount.Descriptor.State.Size.ToString(), ["mounted"] = PlanMounted(rider) };
+            if (order == null || order.IsActed || PlanMounted(rider)) throw new InvalidOperationException("The mount order was over before the size could change");
+            mount.Descriptor.RemoveFact(growth);
+            result["size"] = mount.Descriptor.State.Size.ToString();
+            yield return PlanWait(() => rider.Commands.Empty && mount.Commands.Empty && PlanControlsSettled(), 30, "the end of the late mount order");
+            yield return PlanFrames(10);
+            var refusal = nativeControls.LastDispatchRefusal; var after = ChallengeControlCounters();
+            result["orderResult"] = order.Result.ToString(); result["orderActed"] = order.IsActed;
+            result["refusal"] = ReferenceEquals(refusal, earlier) ? null : refusal.Reason;
+            result["counted"] = new JObject(after.Properties().Select(value => new JProperty(value.Name, (long)value.Value - (long)before[value.Name])));
+            result["mounted"] = PlanMounted(rider) || relationship.World.Registry.FindActive(rider) != null;
+            if ((bool)result["mounted"]) throw new InvalidOperationException("The order mounted a companion of the wrong size");
         }
 
         private IEnumerator PlanDismount(UnitEntityData rider, JObject result)
@@ -1210,6 +1322,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var samples = crowd ? new JArray() : null;
                 var origin = mount.Position;
                 var victim = target.Position;
+                var edge = name == "horse-rear" ? new JObject { ["before"] = PlanEdge(actor, mount, target), ["gates"] = new JArray() } : null;
+                if (edge != null) result["edge"] = edge;
                 var previousTarget = MountedPairSingleAttack.ObservedTarget;
                 bool displaced = false, released = false;
                 MountedPairAttackCommand observed = null;
@@ -1228,6 +1342,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         r?.Unit == actor ? r.MetersMovedByFiveFootStep : (float?)null,
                         h?.Unit == mount ? h.MetersMovedByFiveFootStep : (float?)null);
                 }
+                // Cooldowns and five-foot steps of both: the Horse spends its step through a context of its own.
+                if (edge != null) edge["before"]["movement"] = Movement();
                 UnitCommand previousSlot = null;
                 bool slotLive = false;
                 Vector3? stopped = null;
@@ -1285,6 +1401,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     yield return PlanWait(() =>
                     {
+                        if (edge != null && ((JArray)edge["gates"]).Count < 64)
+                        {
+                            var gate = pair.CurrentPairCommand == null ? "no order" : pair.CurrentPairCommand.LastNativeAdmissionState.ToString();
+                            if ((string)(((JArray)edge["gates"]).Last as JObject)?["gate"] != gate)
+                                ((JArray)edge["gates"]).Add(new JObject { ["gate"] = gate, ["frame"] = Time.frameCount, ["moved"] = BannerDistance(origin, mount.Position), ["heading"] = mount.Orientation });
+                        }
                         // A reaction against this enemy can precede the ordered swing.
                         // Do not send Stop on the reaction and interrupt the paid order.
                         // The crowd plans count every ordinary swing at the target; the others only their own order's.
@@ -1361,6 +1483,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally
                 {
                     if (crowd) MountedPairSingleAttack.ObservedTarget = previousTarget;
+                    if (edge != null) { edge["after"] = PlanEdge(actor, mount, target); edge["after"]["movement"] = Movement(); }
                 }
                 if (!hold && (crowd || planTrace.PlanAttacks != 0)) yield return PlanStop(actor, result);
             }
@@ -1368,6 +1491,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var actors = also == null ? new[] { actor } : new[] { actor, also };
                 foreach (var one in actors) yield return PlanReady(one, full);
+                // An animal's own weapons at this very order: a mod may give or take one between two steps.
+                if (actor.Descriptor.IsPet) result["weapons"] = PlanNaturalWeapons(actor);
                 var commands = actors.Select(_ => new UnitAttack(target) { CreatedByPlayer = true, IsSingleAttack = !full }).ToArray();
                 result["command"] = CavalierPlanTrace.Id(commands[0]);
                 for (var i = 0; i < actors.Length; i++)
@@ -1589,6 +1714,9 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanReady(actor, true);
             var since = planTrace.Events.Count;
             result["mounted"] = PlanMounted(actor);
+            // The animal's own weapons at this very order, its own charge or its part in its rider's.
+            var animal = actor.Descriptor.IsPet ? actor : PlanMountOf(actor);
+            if (animal != null) result["weapons"] = PlanNaturalWeapons(animal);
             if (during != null && (during != "stop-then-move" || refuse || !(bool)result["mounted"])) throw new InvalidOperationException("Only a delivered mounted charge has orders during its ride");
             if (!(bool)result["mounted"])
             {
@@ -1833,7 +1961,9 @@ namespace KingmakerMountedCombat.Diagnostics
                         unit.Descriptor.Buffs.Enumerable.Any(b => ReferenceEquals(b.Blueprint, fact) && ReferenceEquals(b.Context?.MaybeCaster, caster)));
                     case "condition": return present == (condition == UnitCondition.Prone ? unit.Descriptor.State.Prone.Active : unit.Descriptor.State.HasCondition(condition));
                     case "combat": return present ? game.Player.IsInCombat : PlanPeace(game);
+                    // A die declared for the kept order's own attack: a reaction neither uses it nor ends the wait for it.
                     case "event": return planTrace.Events.Skip(since).Count(row => (string)row["k"] == (string)step["event"] &&
+                        (step["dice"] == null || (string)row["k"] != "attack" || (bool?)row["opportunity"] != true) &&
                         (unit == null || (string)row["by"] == PlanName(unit) || (string)row["unit"] == PlanName(unit))) >= count;
                 }
                 throw new InvalidOperationException("Nothing to wait for");
@@ -1870,20 +2000,59 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!PlanPeace(game)) throw new InvalidOperationException("No level-up in combat");
             var build = planBuilds[PlanName(actor)];
             var before = build.Levels.Count;
-            // Each SelectClass is a new choice. The offer used to hire this rider has
-            // already been withdrawn. Use the same guarded scope around the native levels.
-            var publication = new JObject();
-            result["publication"] = publication;
-            var levels = step["class"] == null ? PlanLevel(game, graph, actor, build, step, (int)step["to"], result)
-                : PlanPaladinLevels(game, graph, step, actor, build, result);
-            yield return PlanPublished(game, graph, publication, PlanFlatten(levels, PlanLive));
-            RequireRestoredPublication(publication);
+            var own = build.ClassFor(1);
+            if (step["class"] == null && !ReferenceEquals(own, graph.Class)) yield return PlanOwnerLevel(game, actor, own, build, step, (int)step["to"], result);
+            else
+            {
+                // Each SelectClass is a new choice. The offer used to hire this rider has
+                // already been withdrawn. Use the same guarded scope around the native levels.
+                var publication = new JObject();
+                result["publication"] = publication;
+                var levels = step["class"] == null ? PlanLevel(game, graph, actor, build, step, (int)step["to"], result)
+                    : PlanPaladinLevels(game, graph, step, actor, build, result);
+                yield return PlanPublished(game, graph, publication, PlanFlatten(levels, PlanLive));
+                RequireRestoredPublication(publication);
+            }
             result["levels"] = new JArray(build.Levels.Skip(before));
             result["sheet"] = PlanSheet(actor, graph);
         }
 
+        // The game's own classes that take a stock animal companion by an ordinary choice of a level.
+        private static Kingmaker.Blueprints.Classes.BlueprintCharacterClass PlanOwnerClass(string name) =>
+            name == "Druid" ? PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>("610d836f3a3a9ed42a4349b62f002e96") : name == "Ranger" ? PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintCharacterClass>("cda0615668a6df14eb36ba19ee881af6") : null;
+
+        // Further levels of such an owner by the native builder. Its companion's level, rank and growth are the game's own work (AddPet), only recorded.
+        private IEnumerator PlanOwnerLevel(Game game, UnitEntityData actor, Kingmaker.Blueprints.Classes.BlueprintCharacterClass own, Sprint8Build build, JObject step, int to, JObject into)
+        {
+            var progression = actor.Descriptor.Progression; var rows = new JArray(); into["companionLevels"] = rows;
+            while (progression.CharacterLevel < to)
+            {
+                var pet = actor.Descriptor.Pet;
+                fixtureAdmission.AssertTacticianHire(actor, pet);
+                var next = progression.CharacterLevel + 1; var due = Kingmaker.Blueprints.Root.BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
+                if (next > fixtureAdmission.TacticianCeiling(actor) || game.Player.ExperienceRatePercent != 100 || progression.Experience > due) throw new InvalidOperationException("The owner is not due for level " + next);
+                if (due > progression.Experience) progression.GainExperience(due - progression.Experience, false);
+                PlanChoices(build, step, next);
+                build.CommitOwnLevel(actor.Descriptor);
+                yield return PlanFrames(4);
+                if (progression.CharacterLevel != next || progression.GetClassLevel(own) != next || !ReferenceEquals(actor.Descriptor.Pet, pet)) throw new InvalidOperationException("The owner's level or companion changed otherwise");
+                rows.Add(PlanCompanionRow(actor));
+            }
+        }
+
+        // The companion as its owner's chosen feature has it: the feature, the rank the owner's class gave, and what the game made of both.
+        private static JObject PlanCompanionRow(UnitEntityData owner)
+        {
+            var fact = owner.Descriptor.Progression.Features.Enumerable.Single(value => value.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null);
+            var source = fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>(); var pet = owner.Descriptor.Pet;
+            return new JObject { ["ownerLevel"] = owner.Descriptor.Progression.CharacterLevel, ["feature"] = fact.Blueprint.AssetGuid, ["rank"] = owner.Descriptor.GetFact(source.LevelRank)?.GetRank() ?? 0,
+                ["upgradeAt"] = source.UpgradeLevel, ["id"] = pet.UniqueId, ["blueprint"] = pet.Blueprint.AssetGuid, ["level"] = pet.Descriptor.Progression.CharacterLevel,
+                ["size"] = pet.Descriptor.State.Size.ToString(), ["upgraded"] = source.UpgradeFeature != null && pet.Descriptor.Progression.Features.HasFact(source.UpgradeFeature) };
+        }
+
         // The direct native respec (Player.RespecCompanion and the native builder's own commits; never its day advance and party rest), into
-        // Fighter or into a Cavalier of either path. The rider's old companion leaves natively; a new bond brings its own.
+        // Fighter, into a Cavalier of either path, or into a Druid or Ranger whose declared choices take a stock companion. The rider's old
+        // companion leaves natively; a new bond or choice brings its own.
         private IEnumerator PlanRetrain(Game game, CavalierClassGraph graph, JObject step, UnitEntityData actor, JObject result)
         {
             var sequence = PlanRetrainCore(game, graph, step, actor, result);
@@ -1915,9 +2084,10 @@ namespace KingmakerMountedCombat.Diagnostics
             fixtureAdmission.AssertTacticianHire(actor, old);
             PlanLease(fixturePair.Where(unit => unit != actor && unit != old).ToArray());
             var cavalier = (string)step["class"] == "Cavalier";
-            var build = cavalier ? PlanBuild(graph, step, actor.CharacterName) : new Sprint8Build(logger) { ClassFor = _ => graph.Fighter, Name = actor.CharacterName, AvoidOption = CreateFaultingForeignOption };
+            var own = PlanOwnerClass((string)step["class"]);
+            var build = cavalier ? PlanBuild(graph, step, actor.CharacterName) : new Sprint8Build(logger) { ClassFor = _ => own ?? graph.Fighter, Name = actor.CharacterName, Offers = own != null, AvoidOption = CreateFaultingForeignOption };
             build.Race = actor.Descriptor.Progression.Race;
-            result["levels"] = build.Levels;
+            result["levels"] = build.Levels;   // live, so that a rebuilding that fails halfway still shows how far it came
             result["before"] = PlanSheet(actor, graph);
             var publication = new JObject();
             result["publication"] = publication;
@@ -1933,7 +2103,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() =>
             {
                 var linked = actor.Descriptor.Pet;
-                var ready = cavalier ? linked != null && linked.IsInState : linked == null;
+                var ready = cavalier || own != null ? linked != null && linked.IsInState : linked == null;
                 if (observe != null && (++polls == 1 || (polls & (polls - 1)) == 0 || ready))
                     observe(ready ? "returned" : "waiting", null, linked);
                 // If the wait ends the run, the step keeps every animal whose master is the rider: a missing link differs from a missing animal.
@@ -1950,10 +2120,17 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanBind(key + "Mount", pet);
                 yield return PlanLevel(game, graph, actor, build, step, level, result);
             }
+            else if (own != null)
+            {
+                fixtureAdmission.AdmitPlanOwner(actor, own, Math.Max(level, PlanCeiling(key)));
+                yield return PlanAdopt(actor, result);
+                result["companionLevels"] = new JArray(PlanCompanionRow(actor));
+            }
+            result["levels"] = new JArray(build.Levels);   // from here a copy: a later level of this hire is not this step's
             result["sheet"] = PlanSheet(actor, graph);
             result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");
-            PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).ToArray());
+            PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
 
         private IEnumerator PlanRebuild(Game game, JObject step, UnitEntityData actor, Sprint8Build build, int level)
