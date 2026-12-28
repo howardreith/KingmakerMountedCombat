@@ -28,6 +28,9 @@ The game's own summons and new companions use the same helper and are left as th
 | `cav08-bearboar-cold-bear-save-04b`, carried to another area, `cf33c843` | OLD LAPTOP, job 52230622326 | passed, but proves nothing about roofs: the run found none over the places within 25 m. The rider came down at 13.794 m |
 | the same with a forced roof, `10ae24ee` | OLD LAPTOP, job 52239909411 | passed. The run puts an unseen solid slab over the pair. The game proposed its top, 17.557 m; the rider was set down at 13.794 m, as in the open, and an ordinary walk ended on the ground 6.4 m away |
 
+Since then the slab belongs to a run of its own: the load `cav08-bearboar-cold-bear-saveroof-*` of the save plan `bearboar-bear-saveroof`. An ordinary area change gets off
+without a roof, and the reader refuses a run that shows a roof it did not declare (`scripts/Test-RoofDismountReader.ps1`).
+
 **Not run:** a real roof with the repair, a bridge, a mount that falls unconscious or shrinks under a roof, and a mount called to its owner's side there. All of them use the same helper.
 
 The arrival hall's floor rises, so a difference in height there is no fault: the riders of 15 earlier stored runs stood on it, at most 1.7 m higher or 1.2 m lower than their mounts.

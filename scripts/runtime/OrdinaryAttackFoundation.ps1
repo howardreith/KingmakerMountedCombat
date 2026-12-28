@@ -51,6 +51,8 @@ function Get-KmcBearBoarProducer([string]$RunId) {
     if ($RunId -cmatch '^(cav0[78])-bearboar-cold-((bear|boar)-save[a-z]*-0[1-4])[b-d]?$') { return $Matches[1] + '-plan-bearboar-' + $Matches[2] }
     return $null
 }
+# The one loading run that puts a roof over its pair is the one whose save plan is named for it (bearboar-bear-saveroof). An ordinary area change has none.
+function Test-KmcRoofRun([string]$RunId) { return [string](Get-KmcBearBoarProducer $RunId) -clike '*-saveroof-*' }
 
 # Same producer checks as the isolated minimal Horse workflow (f4ae53ad).
 # This reader consumes only the creation receipt. There is no writer route.

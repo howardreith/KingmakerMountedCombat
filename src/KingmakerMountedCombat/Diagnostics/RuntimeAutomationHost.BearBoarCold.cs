@@ -28,7 +28,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private bool BearBoarReload => request?.Scenario == RuntimeRequest.BearBoarColdScenario;
         private readonly JObject bearBoarCold = new JObject();
-        // The story hub, a plain area this fixture's save can be sent to without an autosave. The carried pair gets off under a roof there, if there is one to ride to.
+        // The story hub, a plain area this fixture's save can be sent to without an autosave. Only the run that declares it (BearBoarColdSelection.Roof) puts a roof over the pair there.
         private const string BearBoarEntry = "104849f5f7ea36748aeeb036551047a9", BearBoarArrival = "fd1b6fa9f788ca24e86bd922a10da080";
         private const string BearBoarGrowth = "3fca5d38053677044a7ffd9a872d3a0a";
         private bool bearBoarTravelling;
@@ -111,7 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 GameObject roof = null;
                 try
                 {
-                    if (selection.Transfer == "carry") { roof = BearBoarRoof(mount.Position, out var made); bearBoarCold["roof"] = made; yield return PlanFrames(5); }
+                    if (selection.Roof) { roof = BearBoarRoof(mount.Position, out var made); bearBoarCold["roof"] = made; yield return PlanFrames(5); }
                     var before = SetDownPlace.Last;
                     yield return PlanDismount(rider, dismount);
                     var place = SetDownPlace.Last;
