@@ -21,7 +21,8 @@ under 1 cm to one side. Five were clearly off:
 | 52160319971 | `a6842861` | human | 0.017, 1.058, 0.023 |
 
 On a Large Mammoth the largest shift, 0.17, is 26 cm in the world. There the human's boot lay 16.4 cm in the coat at rest, against 0 to 2 cm at the usual place.
-A dwarf's picture is not affected, because a dwarf sits on the measured back in every frame; the place for the rules was shifted for a dwarf too.
+**The place for the rules moved with it:** the point the game measures the rider's reach and sight from was as far off as the seat. That holds for every Medium rider on the Mammoth, a dwarf too,
+whose picture is not affected because a dwarf sits on the measured back in every frame.
 
 ## What changed
 
@@ -33,7 +34,7 @@ Pose, legs, identities, saves and every other animal are as they were. At rest a
 
 - Offline, the real mounting code in a stand-in scene: mounted with the back at rest and twice with it swung away, the rider gets one and the same place. On the released
   code this test fails (0.467, 0.640 and 0.549 along the back instead of one number). 30 of 30 with the repair.
-- The game reader now refuses a rider on the Mammoth who is more than 0.5 cm from the declared place, in every seat of the dwarf and left-handed plans. On the released code it
+- The game reader now refuses a rider on the Mammoth who is more than 0.005 in the mount's own measure from the declared place (about 0.8 cm in the world on a Large Mammoth), in every seat of the dwarf and left-handed plans. On the released code it
   would have refused both runs above that it read as passed.
 - Codex reviewed the change on `c2aabe08`: cause and repair confirmed, nothing found in the mod's code. Its remarks on the checks are answered in the next commit:
   the second harness that compiles the mounting code knows the new member, and the game reader takes a real distance, the rider's place for the rules too, and refuses an empty number.
