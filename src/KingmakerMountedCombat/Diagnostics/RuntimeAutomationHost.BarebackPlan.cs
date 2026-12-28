@@ -447,8 +447,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (headPoints.Length == 0 && riderHead != null)
             {
                 var trunkEnd = root.InverseTransformPoint(riderHead.position);
-                var skulls = root.GetComponentsInChildren<Transform>().Where(value => !value.IsChildOf(rider.View.transform) &&
+                // Switched-off nodes too, as the seat's own bone is found: a search without them found none on the Monitor Lizard (run 52255371648).
+                var nodes = root.GetComponentsInChildren<Transform>(true); var skulls = nodes.Where(value => !value.IsChildOf(rider.View.transform) &&
                     (value.name.IndexOf("head", StringComparison.OrdinalIgnoreCase) >= 0 || value.name.IndexOf("jaw", StringComparison.OrdinalIgnoreCase) >= 0)).ToArray();
+                seat["headBones"] = skulls.Length + " of " + nodes.Length + " nodes, " + skulls.Count(value => value.gameObject.activeInHierarchy) + " switched on";
                 if (skulls.Length > 0) seat["headBoneToTrunk"] = Math.Round(skulls.Min(value => PlanSegmentDistance(root.InverseTransformPoint(value.position), hips, trunkEnd)) * Math.Abs(root.lossyScale.y), 4);
             }
             // The drawn rider against the drawn mount: the bones above only say where the skeleton is.

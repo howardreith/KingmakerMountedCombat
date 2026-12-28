@@ -10,13 +10,13 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
 
 | | Implementation (offline tests) | Behaviour in the game | Visual fit | Save and transfer |
 |---|---|---|---|---|
-| Dog | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed, also with a given name |
+| Dog | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; a tall Elf passed but for one brush of a mail skirt; half-orcs not tried | passed, also with a given name |
 | Wolf | passed | riding, bites, trip, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
 | Ekundayo's own companion | passed | pending with Ekundayo: no permitted save holds them. As a plain companion: refusal by size, riding and remounting passed | pending with Ekundayo; as a plain companion passed for a dwarf | passed as a plain companion |
-| Elk | passed | riding, gore and hooves, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
-| Smilodon | passed | riding, bite and claws, Pounce on foot, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
+| Elk | passed | riding, gore and hooves, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; a tall Elf in plate passed; half-orcs not tried | passed |
+| Smilodon | passed | riding, bite and claws, Pounce on foot, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; a tall Elf passed; half-orcs not tried | passed |
 | Leopard | passed | riding, bite and claws, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
-| Monitor Lizard | passed | riding, bite with trip and poison, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; elves, half-orcs and other tall races not tried | passed |
+| Monitor Lizard | passed | riding, bite with trip and poison, Mounted Charge and turn-based combat passed | passed for Halflings, Gnomes, dwarfs and humans; a tall Elf passed; half-orcs not tried | passed |
 
 ## What the player gets
 
@@ -246,6 +246,16 @@ seat (#156). `a6842861` was `8a950778` plus the released 0.3.2, whose only play 
 | `bearboar-elk` | `68474265` | KMC alone | 52171309437 | **PASS.** A dwarf on the Elk: refused at Medium, ridden at Large, walk, run, turn, growth ends, remount. No leg in the coat, hips 0.23 m |
 | `bearboar-dog-party` | `68474265` | KMC alone | 52173104199 | **PASS.** Dog and Riding Dog in one party again: only the shrinking Dog's pair ends. Boots at most 3.7 cm in the coat |
 | `cav07-plan-bearboar-leopard-bodies-04` | `68474265` | all mods | 52174607382 | **PASS.** Five dwarfs and two humans on a Large Leopard with all mods. Boots 0 but for the left-handed dwarf's 1.7 cm |
+| `bearboar-smilodon-owner` | `b4c3197b` | KMC alone | 52230647664 | **PASS.** Whose animal wears a saddle: taken off when the link is withdrawn, none on a stranger's animal |
+| `bearboar-smilodon-owner` | `db5a78e5` | KMC alone | 52232999788 | **PASS.** The same with an exchange: the new Smilodon wears the saddle, the former one, which still names its old owner, does not |
+| `bearboar-dog-badfall` | `db5a78e5` | KMC alone | 52231867274 | **PASS.** The Dog collapses, the rider fails the landing (die 1), takes the 1d6 and lies on the ground; both recover and ride again |
+| `bearboar-elk-tall` | `db5a78e5` | KMC alone | 52238005873 | **game PASS, check FAIL, then PASS with the corrected check:** the first check looked for the time spent standing in a place that does not hold it. A tall Elf in plate rides, turns, stands 90 s and fights while the Elk strikes. Boots at most 3.6 cm in the coat, the antlers never near. Pictures looked at |
+| `bearboar-smilodon-tall` | `db5a78e5` | KMC alone | 52243041121 | **game PASS, check FAIL, then PASS with the corrected check** (as above). Claws and bite; no leg in the coat, hips 0.25 to 0.29 m over the back, the head never nearer than 84 cm to the body's middle. Pictures looked at |
+| `bearboar-dog-tall` | `db5a78e5` | KMC alone | 52241948587 | **FAIL, a small flaw of the picture.** In one of 90 measured frames of the fight the Dog's neck touches the drawn rider as it throws up its head to bite. Riding, turning, 90 s of standing: nothing |
+| `bearboar-dog-tall` | `69accaa7` | KMC alone | 52250236807 | **FAIL, the same flaw,** again in one frame, of 105. The place is now recorded: half a metre before the hips, 30 cm from every bone of the rider, nearest to one of the hanging skirt. The pictures show the stiff front of the mail skirt over the Dog's neck. The body is clear, and an unarmoured rider has no such skirt. The check is left as it is. While it scratches itself the Dog tips its back 30 degrees; the Elf stays on the saddle, a boot 7.3 cm in the coat at most, the head never nearer than 57 cm. Pictures looked at |
+| `bearboar-ridingdog-aside` | `25820f78` | KMC alone | 52244646862 | **PASS.** Is a rider beside the middle found out? A Halfling on the Riding Dog reads 1 cm off its back bone; moved 8 cm to either side for one measurement, 9.0 and 7.0 cm, all eight times. This measure does not fail as the coat's middle did in 52157344563 above |
+| `bearboar-monitorlizard-tall` | `25820f78` | KMC alone | 52247222742 | **PASS, but silent about the head:** in none of 699 frames was it measured. No leg in the coat, hips 0.23 to 0.31 m over the back. In the pictures, on a slope too, the head stays far before the rider |
+@@LIZARD@@
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -306,8 +316,8 @@ drawn and keep its mesh; a picture counts once and only for its own texture qual
 
 A last review, of `cdff0cee`, found nothing in play and six smaller gaps in that comparison, closed too: faces are chosen by their own nearest point and
 not by their corners, the arms are included (80 cm around the line), a face is cut at the lap instead of kept or dropped whole, a crossing on the way into
-the first pose counts, and an Elk whose antlers could not be measured is refused. The Monitor Lizard's head stays unmeasured: the game keeps its model from
-being read. Its head is judged in the pictures.
+the first pose counts, and an Elk whose antlers could not be measured is refused. The Monitor Lizard's skin stays unmeasured there: the game keeps its model from
+being read. Its head was judged in the pictures; since the review of 27 December its head bones are followed too.
 
 Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader
 would call it a fault. The enemies of these plans have 3,000 hit points, so it does not arise.
@@ -328,10 +338,13 @@ would call it a fault. The enemies of these plans have 3,000 hit points, so it d
   pictured while the animal's own strike is playing, and a run without such a moment does not count.
 - **Codex reviewed the answers** on `b4c3197b`: no fault in the mod; one fault in the readers that would have refused every sound failed landing, and eight smaller gaps in what the new
   plans prove. All are corrected in the commit after it.
+- **Codex reviewed those corrections** on `6c53d55c`: no fault in the mod, nothing lost in the merge of 0.3.3, and one real gap in the checks: the distance of the animal's head could pass without having
+  been measured. Now every frame and every pose must have it. Where the skin cannot be read (the Monitor Lizard) the bones of the head are followed instead and must stay half a metre from the middle of the rider's
+  body, because they lie up to 30 cm inside the head. A declared die must be the landing's own, and damage counts as a fall only if the ridden animal goes down in the same moment. Runs of older builds keep their verdict.
 
 ## Open
 
 - Ekundayo with their own animal, before and after its story name.
-- How far a leg lies under the coat is measured at the corner points of its surface; antlers and head are compared with the rider face by face, except the Monitor Lizard's, which cannot be read. Horse and Mammoth keep
+- How far a leg lies under the coat is measured at the corner points of its surface; antlers and head are compared with the rider face by face, except the Monitor Lizard's, whose skin cannot be read: there the bones of the head are followed. Horse and Mammoth keep
   their released fixed seats, where "on one side" is still judged against the middle of the animal's place, not against its moving back.
 - Taking an animal by a real level-up as a Druid and as a Ranger: both plans ran in the game (rows above; the Druid's reader has been repaired since). Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.
