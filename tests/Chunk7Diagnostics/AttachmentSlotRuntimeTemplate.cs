@@ -350,7 +350,7 @@ namespace KingmakerMountedCombat.Integration
         internal Action<string, PoseVector3, PoseVector3, int, float, PoseVector3> SeatCalibrationNotice;
         internal PoseVector3 AppliedSeatCorrection => default(PoseVector3);
         public void ConfigureAnimatedSaddle(Transform root, Transform source, Vector3 correction, bool seatIsFixedFromSource = false,
-            bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null) { }
+            bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null, Vector3? sourceAtAnchor = null) { }
         internal void CompensateMountScale(Transform anchor) { }
         internal void ConfigureBarebackSeat(Transform root, Transform source, BarebackSeatProfile profile, Transform anchor) { }
         internal void ConfigureShortLegSeat(Transform root, Transform source, BarebackSeatProfile profile) { }

@@ -616,7 +616,7 @@ namespace KingmakerMountedCombat.Integration
             positionAnchor.SetParent(mountView.transform, false);
             // A bareback seat (Bear, Boar) takes nothing from the animated bone here: its anchor starts at the declared
             // seat on the mount root's own frame, and ConfigureBarebackSeat lowers it by the rider's own standing height.
-            // The Mammoth's declared resting place keeps the diagnostic offset, measured from the bone as before.
+            // A declared resting place (Horse, Riding Dog, Mammoth) stands in for the bone; the offsets from the bone stay as they were.
             positionAnchor.localPosition = supportedProfile.Bareback != null
                 ? ToUnity(supportedProfile.Bareback.MechanicsSeat)
                 : supportedProfile.RestingSeat is PoseVector3 resting
@@ -664,7 +664,8 @@ namespace KingmakerMountedCombat.Integration
                 // Review R5-F3: the adapter normalizes the seat by the rider position anchor this attachment placed.
                 poseAdapter.ConfigureAnimatedSaddle(mountView.transform, sourceAnchor,
                     ToUnity(supportedProfile.AnimatedSeatCorrection), supportedProfile.SmallRiderBody != null,
-                    supportedProfile.SettlesSeatFromIdlePose, positionAnchor);
+                    supportedProfile.SettlesSeatFromIdlePose, positionAnchor,
+                    supportedProfile.RestingSeat is PoseVector3 rest ? ToUnity(rest) : (Vector3?)null);
                 if (supportedProfile.SmallRiderBody != null)
                 {
                     poseAdapter.CompensateMountScale(positionAnchor);

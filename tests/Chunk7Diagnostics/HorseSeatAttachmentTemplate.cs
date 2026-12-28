@@ -453,6 +453,7 @@ namespace KingmakerMountedCombat.Integration
     {
         /* HORSE_GUID */
         /* MAMMOTH_GUID */
+        internal const string RidingDogBlueprintGuid = "b7a14f25d3c94e0d8e6f1a2c5d90e431";
     }
 
     // The fields AttachPresentation reads, with the production Horse/Mammoth/Small values supplied by the program; the
@@ -751,7 +752,8 @@ internal static class Program
         internal Transform Chest;
     }
 
-    private static readonly Vector3 ChestLocal = new Vector3(0f, 1.5024f, 0.4674f);
+    // The Chest at rest, where production puts the rider anchor from: only then is the rider root the profile offset under it.
+    private static readonly Vector3 ChestLocal = U(MountedRiderPoseProfiles.HorseRestingSeat);
 
     private static Mount NewMount(string id, string sourceName, Vector3 root)
     {
@@ -1080,12 +1082,12 @@ internal static class Program
             var lines = SeatLines("rider-h");
             runtime.RestorePresentation(PairOf(rider, mount));
             Engine.EndOfFrame();
-            // The counterexample's raw input: the synchronized rider roots (anchors) differ by the 10 cm Chest displacement, which a
-            // raw pelvis-minus-current-Chest sample would have carried into the seat.
+            // The rider roots (anchors) are one place since the anchor is put from the Chest's resting place; until 0.3.3 they
+            // differed by the 10 cm Chest displacement, which a raw pelvis-minus-current-Chest sample would have carried into the seat.
             var anchorDifference = anchorHigh.y - anchorLow.y;
             Console.WriteLine("  high=" + high + " low=" + low + " expected=" + expectedFromChest + " anchorDifference=" + anchorDifference +
                 " lines=" + string.Join(" | ", lines));
-            return highSettled && lowSettled && NearSeat(high, low) && NearSeat(high, expectedFromChest) && Math.Abs(anchorDifference - 0.10f) < 0.0001f &&
+            return highSettled && lowSettled && NearSeat(high, low) && NearSeat(high, expectedFromChest) && Math.Abs(anchorDifference) < 0.0001f &&
                 lines.Count == 4 && lines.All(line => line.Contains("anchorFromSource=(0.0000,-0.0800,0.0000)")) &&
                 Near(rider.Pelvis.localPosition, new Vector3(0f, IdleHeight, 0f));
         });
@@ -1478,7 +1480,38 @@ internal static class Program
                 Engine.EndOfFrame();
             }
             Console.WriteLine("  places=" + string.Join(" ", places));
-            return ok && places.All(place => Near(place, places[0])) && Near(places[0], U(MountedRiderPoseProfiles.MammothRestingSeat)) && Horse().RestingSeat == null && Small().RestingSeat == null && Bear().RestingSeat == null;
+            return ok && places.All(place => Near(place, places[0])) && Near(places[0], U(MountedRiderPoseProfiles.MammothRestingSeat)) && Small().RestingSeat == null && Bear().RestingSeat == null;
+        });
+
+        Check("Horse and Riding Dog: mounted while the back swings, the rider's place for the rules is the declared one, and the drawn rider sits on the back as before", () =>
+        {
+            // Run 52252457084: 24 mountings on one Horse put the rider's point between 0.133 and 0.475 along the back, and what it threatens ahead between 1.74 and 2.08 m.
+            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> smallHorse = () => { var p = Small(); p.BlueprintGuid = Horse().BlueprintGuid; return p; };
+            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> dog = () => { var p = Small(); p.BlueprintGuid = KingmakerMountedCombat.Integration.SupportedMountedProfiles.RidingDogBlueprintGuid; p.MountRootPositionOffset = new PoseVector3(0f, -0.40f, 0f); return p; };
+            var ok = true; var number = 0;
+            foreach (var make in new[] { Horse, smallHorse, dog })
+            {
+                var places = new List<Vector3>(); var seats = new List<Vector3>(); var declared = make();
+                foreach (var swing in new[] { Vector3.zero, new Vector3(0.0353f, -0.03f, -0.342f), new Vector3(-0.05f, 0.04f, 0.03f) })
+                {
+                    var mount = NewMount("horse-swing-" + number, "Chest", mountRoot);
+                    mount.Chest.localPosition = ChestLocal + swing;
+                    var rider = NewRider("rider-back-" + number++, MountedRiderPoseProfiles.MediumHumanoidOnHorse, new Vector3(9f, 0f, 4f), IdleHeight);
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, make());
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    places.Add(rider.Unit.View.transform.position - mount.Root.position);
+                    mount.Chest.localPosition = ChestLocal;
+                    Drive(runtime, rider.Pelvis, mount, Rig(IdleHeight, ChestLocal.y, settleBudget));
+                    seats.Add(pelvisFromChest(mount, rider));
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                }
+                Console.WriteLine("  places=" + string.Join(" ", places) + " seats=" + string.Join(" ", seats));
+                ok &= places.All(place => Near(place, U(declared.RestingSeat.Value + declared.MountRootPositionOffset))) &&
+                    seats.All(seat => NearSeat(seat, declared.SmallRiderBody == null ? expectedFromChest : U(SmallCorrection)));
+            }
+            return ok;
         });
 
         Check("every mount: a Medium rider on the Horse and on the Mammoth gets the native merge repair once per ride, and loses it on dismounting", () =>

@@ -219,7 +219,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         public void ConfigureAnimatedSaddle(Transform exactMountRoot, Transform exactSource, Vector3 anatomicalCorrection, bool seatIsFixedFromSource = false,
-            bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null)
+            bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null, Vector3? sourceAtAnchor = null)
         {
             if (!configured || exactMountRoot == null || exactSource == null ||
                 !exactSource.IsChildOf(exactMountRoot) ||
@@ -233,7 +233,7 @@ namespace KingmakerMountedCombat.Integration
             baselineLease.PrimeFrame(() =>
             {
                 ApplyPose();
-                AcquireSaddleCalibration(anatomicalCorrection, seatIsFixedFromSource, settleSeatFromIdlePose);
+                AcquireSaddleCalibration(anatomicalCorrection, seatIsFixedFromSource, settleSeatFromIdlePose, sourceAtAnchor);
             });
             animatedSaddleRequired = true;
         }
@@ -241,7 +241,7 @@ namespace KingmakerMountedCombat.Integration
         // MMR-01 (review R1-F12): the attachment calibration of the animated saddle, inside the primed frame after the profile
         // pose. Small profiles keep their fixed-from-source seat. Otherwise the posed pelvis is sampled; the Horse treats that
         // sample as provisional and settles on the rider's own still pose later (ObserveSettlingSeat, AnimatedSaddleCalibration).
-        private void AcquireSaddleCalibration(Vector3 anatomicalCorrection, bool seatIsFixedFromSource, bool settleSeatFromIdlePose)
+        private void AcquireSaddleCalibration(Vector3 anatomicalCorrection, bool seatIsFixedFromSource, bool settleSeatFromIdlePose, Vector3? sourceAtAnchor)
         {
             var source = ToPose(saddleMountRoot.InverseTransformPoint(saddleSource.position));
             seatSampler = null;
@@ -255,9 +255,10 @@ namespace KingmakerMountedCombat.Integration
             else if (settleSeatFromIdlePose)
             {
                 // Review R5-F3: the normalized sample (AnimatedSaddleCalibration.NormalizedSeatFromSource): the anchor relation
-                // taken in this attachment frame, plus the rider's own rider-local pelvis.
+                // plus the rider's own rider-local pelvis. The anchor was placed from sourceAtAnchor, the bone's declared resting place, so the
+                // relation is taken to that; without one it was placed from the bone in this very frame.
                 seatCorrection = OwnSide(ToPose(anatomicalCorrection));
-                CalibrationAnchorFromSource = ToPose(saddleMountRoot.InverseTransformPoint(seatRiderAnchor.position)) - source;
+                CalibrationAnchorFromSource = ToPose(saddleMountRoot.InverseTransformPoint(seatRiderAnchor.position)) - (sourceAtAnchor is Vector3 rest ? ToPose(rest) : source);
                 var normalized = NormalizedSeatSample();
                 CalibrationObservedSeatFromSource = normalized;
                 CalibrationAppliedSeatFromSource = normalized;

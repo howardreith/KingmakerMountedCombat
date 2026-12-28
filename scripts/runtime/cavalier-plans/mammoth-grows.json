@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "name": "mammoth-grows",
+  "purpose": "For an installation that adds growth up: a Medium rider on the Mammoth, Large by its lasting upgrade, which grows to Huge under them for a time and shrinks again, and is mounted once more while Huge.",
+  "cases": [
+    "at normal size",
+    "after growing to Huge under the rider",
+    "after the ride on the Huge companion",
+    "back to normal size under the rider",
+    "after mounting the Huge companion"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "6adc3aab7cde56b40aa189a797254271"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "6a23d16a4476af644af89d91f9f96790"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "on", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "normal", "do": "observe", "units": ["rider"], "seat": "mammoth-grows-normal-quick"},
+    {"id": "normal-rules", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "timed", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 24},
+    {"id": "swollen", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "grew", "do": "observe", "units": ["rider"], "seat": "mammoth-grows-grew-quick"},
+    {"id": "grew-rules", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "rode", "do": "observe", "units": ["rider"], "seat": "mammoth-grows-rode-quick"},
+    {"id": "rode-rules", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "expired", "do": "wait", "for": "seconds", "count": 26},
+    {"id": "shrunk", "do": "observe", "units": ["rider"], "seat": "mammoth-grows-shrunk-quick"},
+    {"id": "shrunk-rules", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "timed-again", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 24},
+    {"id": "swollen-again", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "held", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "already", "do": "observe", "units": ["rider"], "seat": "mammoth-grows-already-quick"},
+    {"id": "already-rules", "do": "observe", "units": ["rider"], "rules": "main"},
+    {"id": "off-again", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "6adc3aab7cde56b40aa189a797254271"}
+  ]
+}
