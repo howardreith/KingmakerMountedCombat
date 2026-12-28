@@ -9,14 +9,14 @@ $script:KmcPlanBlueprintPattern = '^([0-9a-f]{32}|[A-Z][A-Za-z0-9]*(\.[A-Za-z0-9
 $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 # Each step's properties beside id, do and dice: required, then optional. The engine keeps the same list (PlanShapes); the gate compares them.
 $script:KmcPlanShapes = [ordered]@{
-    arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen'); rest = @('actor'),@()
+    arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen','behind'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses'); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
@@ -159,9 +159,14 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove','loses') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
         foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
-        foreach ($key in 'min','max','least','most','lane','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
+        foreach ($key in 'min','max','least','most','lane','behind','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
-        if ($do -cin @('place','spawn')) {
+        if ($do -ceq 'place' -and $null -ne (Get-KmcPlanField $step 'behind')) {
+            # Straight behind a mounted rider's mount, by the reach of their weapon: a hand's breadth either way, of the attack's own edge only.
+            if (@('min','max','lane','beside','least','most','seen' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -or $null -eq (Get-KmcPlanField $step 'of') -or -not $ridden[[string]$step.of] -or
+                [string]$step.unit -cnotlike 't-*' -or [Math]::Abs([double]$step.behind) -gt 0.5) { Fail "$where needs a mounted rider and at most half a metre beyond their reach." }
+        }
+        elseif ($do -cin @('place','spawn')) {
             $lane = $null -ne (Get-KmcPlanField $step 'lane'); $near = @('of','min','max' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count
             if ($lane -eq ($near -ne 0) -or $near -notin @(0,3)) { Fail "$where needs a lane distance or a band (of, min, max)." }
             if ($lane -and -not $arena) { Fail "$where uses a lane before any arena." }
@@ -294,7 +299,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     if ([string](Get-KmcPlanField $taken $bond) -cne $list -or $null -eq (Get-KmcPlanField $taken $list) -or [int]$at -gt $level[[string]$step.actor]) { Fail "$where takes no companion at level $at." }
                 }
             }
-            'observe' { if ($null -ne (Get-KmcPlanField $step 'seat') -and [string]$step.seat -cnotmatch '^[a-z0-9]+(-[a-z0-9]+){0,5}$') { Fail "$where names its seat renders wrongly." }; if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." }; if (($null -eq (Get-KmcPlanField $step 'actor')) -ne ($null -eq (Get-KmcPlanField $step 'ability'))) { Fail "$where asks an ability without its actor." } }
+            'observe' { if ($null -ne (Get-KmcPlanField $step 'rules') -and ($null -ne (Get-KmcPlanField $step 'seat') -or @($step.units).Count -ne 1 -or -not $ridden[[string]@($step.units)[0]] -or $known -cnotcontains [string]$step.rules)) { Fail "$where measures the point of one mounted rider against the body of one known unit." }
+                if ($null -ne (Get-KmcPlanField $step 'seat') -and [string]$step.seat -cnotmatch '^[a-z0-9]+(-[a-z0-9]+){0,5}$') { Fail "$where names its seat renders wrongly." }; if ($step.units -isnot [array] -or @($step.units | Where-Object { $known -cnotcontains [string]$_ }).Count) { Fail "$where observes an unknown unit." }; if (($null -eq (Get-KmcPlanField $step 'actor')) -ne ($null -eq (Get-KmcPlanField $step 'ability'))) { Fail "$where asks an ability without its actor." } }
         }
         foreach ($dice in @(Get-KmcPlanField $step 'dice')) {
             if ($null -eq $dice) { continue }

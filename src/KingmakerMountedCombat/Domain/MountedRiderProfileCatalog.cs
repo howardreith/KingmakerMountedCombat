@@ -154,7 +154,7 @@ namespace KingmakerMountedCombat.Domain
         // A Small seat is a fixed offset from the mount's anchor bone, so it cannot depend on
         // the animation pose playing at the moment of mounting.
         private const string SeatRecordSha256 = "88f615962dc513334dd47cf6c3df3fee531d9ce14739181c0d7564289a22d269";
-        private const float HorseChestHeight = 1.505f, HorseChestForward = 0.468f, HorseSaddleForward = 0.22f;
+        private const float HorseChestHeight = MountedRiderPoseProfiles.HorseChestHeight, HorseChestForward = MountedRiderPoseProfiles.HorseChestForward, HorseSaddleForward = 0.22f;
         private const float HalflingSaddleHeight = 1.95f, GnomeSaddleHeight = 1.98f;
         // Explicit zero: the accepted Horse seat always ran with none, because the -0.16 once written here initialized after the profiles that read it.
         private static readonly PoseVector3 SmallHorseRootOffset = new PoseVector3(0f, 0f, 0f);
@@ -170,7 +170,7 @@ namespace KingmakerMountedCombat.Domain
         // 0.22 wide to each side, measured on the Medium dog. The seat is mount-local, so it follows native growth.
         public const string RidingDogBlueprintGuid = "b7a14f25d3c94e0d8e6f1a2c5d90e431";
         private const string RidingDogAnchor = "UpperTorso";
-        private const float DogTorsoHeight = 0.77f, DogTorsoForward = 0.08f, DogSeatForward = 0.12f;
+        private const float DogTorsoHeight = MountedRiderPoseProfiles.RidingDogTorsoHeight, DogTorsoForward = MountedRiderPoseProfiles.RidingDogTorsoForward, DogSeatForward = 0.12f;
         private const float HalflingDogBackHeight = 1.05f, GnomeDogBackHeight = 1.07f;
         // The saddle skirt is about 0.32 to each side at seat height; 0.72 clears it, and the smaller drop leaves the knee a visible bend.
         // The Dog's 0.80 and 0.52 were a mistaken answer to a boot that never followed its bones at all; see SmallRiderRigCompletion.

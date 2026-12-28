@@ -319,6 +319,8 @@ namespace KingmakerMountedCombat.Integration
         public object SmallRiderBody;
         public BarebackSeatProfile Bareback, ShortLegSeat;
         public PoseVector3? RestingSeat;
+        public BarebackSeatProfile GrownBack;
+        public float OrdinaryMountScale = 1f;
         public bool SettlesSeatFromIdlePose => false;
     }
 
@@ -350,8 +352,10 @@ namespace KingmakerMountedCombat.Integration
         internal Action<string, PoseVector3, PoseVector3, int, float, PoseVector3> SeatCalibrationNotice;
         internal PoseVector3 AppliedSeatCorrection => default(PoseVector3);
         public void ConfigureAnimatedSaddle(Transform root, Transform source, Vector3 correction, bool seatIsFixedFromSource = false,
-            bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null) { }
+            bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null, Vector3? sourceAtAnchor = null) { }
         internal void CompensateMountScale(Transform anchor) { }
+        internal void FollowMountSize(Transform root, Transform anchor, Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, float ordinaryScale, bool rulesPlaceOnly, bool refitsSeat) { }
+        internal static Vector3 GrownAnchor(Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, bool rulesPlaceOnly, float size) => anchorAtOrdinarySize;
         internal void ConfigureBarebackSeat(Transform root, Transform source, BarebackSeatProfile profile, Transform anchor) { }
         internal void ConfigureShortLegSeat(Transform root, Transform source, BarebackSeatProfile profile) { }
         internal static bool TryPlaceBarebackAnchor(UnitEntityView view, MountedRiderPoseProfile pose, BarebackSeatProfile profile, Transform root, Transform anchor) => false;

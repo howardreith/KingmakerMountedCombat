@@ -141,21 +141,23 @@ namespace UnityEngine
         public Transform parent => parentNode;
         public int childCount => children.Count;
         public Transform GetChild(int index) => children[index];
-        // Translation-only hierarchy (MMR-01 seat harness): a world position is the parent's world position plus the local
-        // position, as Unity's for unrotated, unscaled parents. Rotation and scale stay per node, unchained.
+        // Hierarchy of translations and scales (MMR-01 seat harness): a world position is the parent's world position plus the local
+        // position at the parent's world scale, as Unity's for unrotated parents. Rotation stays per node, unchained.
         private Vector3 local;
         public Vector3 localPosition { get { return local; } set { local = value; } }
         public Vector3 position
         {
-            get { return parentNode == null ? local : parentNode.position + local; }
-            set { local = parentNode == null ? value : value - parentNode.position; }
+            get { return parentNode == null ? local : parentNode.TransformPoint(local); }
+            set { local = parentNode == null ? value : parentNode.InverseTransformPoint(value); }
         }
         public Quaternion rotation { get; set; }
         public Vector3 localScale { get; set; } = Vector3.one;
-        public Vector3 lossyScale => localScale;
+        public Vector3 lossyScale => parentNode == null ? localScale : Times(parentNode.lossyScale, localScale);
+        private static Vector3 Times(Vector3 a, Vector3 b) => new Vector3(a.x * b.x, a.y * b.y, a.z * b.z);
+        private static Vector3 Over(Vector3 a, Vector3 b) => new Vector3(a.x / b.x, a.y / b.y, a.z / b.z);
         public Quaternion localRotation { get; set; }
-        public Vector3 TransformPoint(Vector3 point) => position + point;
-        public Vector3 InverseTransformPoint(Vector3 point) => point - position;
+        public Vector3 TransformPoint(Vector3 point) => position + Times(lossyScale, point);
+        public Vector3 InverseTransformPoint(Vector3 point) => Over(point - position, lossyScale);
         // Unrotated in this double: a direction is the same in every frame.
         public Vector3 TransformDirection(Vector3 direction) => direction;
         public Vector3 InverseTransformDirection(Vector3 direction) => direction;
@@ -166,9 +168,9 @@ namespace UnityEngine
         }
         public void SetParent(Transform parent, bool worldPositionStays)
         {
-            var world = position;
+            var world = position; var size = lossyScale;
             Engine.SetParent(this, parent);
-            if (worldPositionStays) position = world;
+            if (worldPositionStays) { localScale = parentNode == null ? size : Over(size, parentNode.lossyScale); position = world; }
         }
         // The game's own player keeps no order of scene roots: a parentless transform always reads 0, and placing it does nothing.
         public int GetSiblingIndex() => parentNode == null ? 0 : Engine.Container(this).IndexOf(this);
@@ -453,6 +455,7 @@ namespace KingmakerMountedCombat.Integration
     {
         /* HORSE_GUID */
         /* MAMMOTH_GUID */
+        internal const string RidingDogBlueprintGuid = "b7a14f25d3c94e0d8e6f1a2c5d90e431";
     }
 
     // The fields AttachPresentation reads, with the production Horse/Mammoth/Small values supplied by the program; the
@@ -468,6 +471,8 @@ namespace KingmakerMountedCombat.Integration
         /* SETTLED_SEAT */
         /* SHORT_LEG_SEAT */
         /* RESTING_SEAT */
+        /* GROWN_BACK */
+        /* ORDINARY_SCALE */
     }
 
     internal sealed class SmallRiderRigCompletion : IDisposable
@@ -507,6 +512,9 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_REST */
         /* ADAPTER_NOTIFY */
         /* ADAPTER_SCALE */
+        /* ADAPTER_FOLLOW_SIZE */
+        /* ADAPTER_GROWN_ANCHOR */
+        /* ADAPTER_SEAT_ON_BONE */
         /* ADAPTER_BAREBACK_CONFIGURE */
         /* ADAPTER_MOUNT_SCALE */
         /* ADAPTER_THIGH_LENGTH */
@@ -520,6 +528,7 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_SHORT_LEGS */
         /* ADAPTER_MIRRORED */
         /* ADAPTER_OWN_SIDE */
+        /* ADAPTER_OBSERVE_BACK */
         /* ADAPTER_SEAT_HIPS */
         /* ADAPTER_HIP_CENTRE */
         /* ADAPTER_RESIDUAL */
@@ -751,13 +760,16 @@ internal static class Program
         internal Transform Chest;
     }
 
-    private static readonly Vector3 ChestLocal = new Vector3(0f, 1.5024f, 0.4674f);
+    // The Chest at rest, where production puts the rider anchor from: only then is the rider root the profile offset under it.
+    private static readonly Vector3 ChestLocal = U(MountedRiderPoseProfiles.HorseRestingSeat);
 
     private static Mount NewMount(string id, string sourceName, Vector3 root)
     {
         var view = new GameObject(id);
         SceneManager.MoveGameObjectToScene(view, new Scene(Engine.Mounts));
         view.transform.position = root;
+        // The companion Mammoth is drawn at this scale while it is Large; the Horse and the Bear at 1.
+        if (sourceName == MountedRiderPoseProfiles.MammothBack.AnchorBoneName) view.transform.localScale = Vector3.one * MountedRiderPoseProfiles.MammothOrdinaryScale;
         var source = new GameObject(sourceName);
         source.transform.SetParent(view.transform, false);
         source.transform.localPosition = ChestLocal;
@@ -1080,12 +1092,12 @@ internal static class Program
             var lines = SeatLines("rider-h");
             runtime.RestorePresentation(PairOf(rider, mount));
             Engine.EndOfFrame();
-            // The counterexample's raw input: the synchronized rider roots (anchors) differ by the 10 cm Chest displacement, which a
-            // raw pelvis-minus-current-Chest sample would have carried into the seat.
+            // The rider roots (anchors) are one place since the anchor is put from the Chest's resting place; until 0.3.3 they
+            // differed by the 10 cm Chest displacement, which a raw pelvis-minus-current-Chest sample would have carried into the seat.
             var anchorDifference = anchorHigh.y - anchorLow.y;
             Console.WriteLine("  high=" + high + " low=" + low + " expected=" + expectedFromChest + " anchorDifference=" + anchorDifference +
                 " lines=" + string.Join(" | ", lines));
-            return highSettled && lowSettled && NearSeat(high, low) && NearSeat(high, expectedFromChest) && Math.Abs(anchorDifference - 0.10f) < 0.0001f &&
+            return highSettled && lowSettled && NearSeat(high, low) && NearSeat(high, expectedFromChest) && Math.Abs(anchorDifference) < 0.0001f &&
                 lines.Count == 4 && lines.All(line => line.Contains("anchorFromSource=(0.0000,-0.0800,0.0000)")) &&
                 Near(rider.Pelvis.localPosition, new Vector3(0f, IdleHeight, 0f));
         });
@@ -1473,13 +1485,103 @@ internal static class Program
                 runtime.Seed(rider.Unit, mammoth.Unit, Mammoth());
                 runtime.AttachPresentation(PairOf(rider, mammoth));
                 Frames(runtime, rider.Pelvis, Hold(0.95f, 3));
-                places.Add(rider.Unit.View.transform.position - mammoth.Root.position);
+                places.Add(mammoth.Root.InverseTransformPoint(rider.Unit.View.transform.position));
                 runtime.RestorePresentation(PairOf(rider, mammoth));
                 Engine.EndOfFrame();
             }
             Console.WriteLine("  places=" + string.Join(" ", places));
-            return ok && places.All(place => Near(place, places[0])) && Near(places[0], U(MountedRiderPoseProfiles.MammothRestingSeat)) && Horse().RestingSeat == null && Small().RestingSeat == null && Bear().RestingSeat == null;
+            return ok && places.All(place => Near(place, places[0])) && Near(places[0], U(MountedRiderPoseProfiles.MammothRestingSeat)) && Small().RestingSeat == null && Bear().RestingSeat == null;
         });
+
+        Check("Horse and Riding Dog: mounted while the back swings, the rider's place for the rules is the declared one, and the drawn rider sits on the back as before", () =>
+        {
+            // Run 52252457084: 24 mountings on one Horse put the rider's point between 0.133 and 0.475 along the back, and what it threatens ahead between 1.74 and 2.08 m.
+            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> smallHorse = () => { var p = Small(); p.BlueprintGuid = Horse().BlueprintGuid; return p; };
+            Func<KingmakerMountedCombat.Integration.SupportedMountedProfile> dog = () => { var p = Small(); p.BlueprintGuid = KingmakerMountedCombat.Integration.SupportedMountedProfiles.RidingDogBlueprintGuid; p.MountRootPositionOffset = new PoseVector3(0f, -0.40f, 0f); return p; };
+            var ok = true; var number = 0;
+            foreach (var make in new[] { Horse, smallHorse, dog })
+            {
+                var places = new List<Vector3>(); var seats = new List<Vector3>(); var declared = make();
+                foreach (var swing in new[] { Vector3.zero, new Vector3(0.0353f, -0.03f, -0.342f), new Vector3(-0.05f, 0.04f, 0.03f) })
+                {
+                    var mount = NewMount("horse-swing-" + number, "Chest", mountRoot);
+                    mount.Chest.localPosition = ChestLocal + swing;
+                    var rider = NewRider("rider-back-" + number++, MountedRiderPoseProfiles.MediumHumanoidOnHorse, new Vector3(9f, 0f, 4f), IdleHeight);
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, make());
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    places.Add(rider.Unit.View.transform.position - mount.Root.position);
+                    mount.Chest.localPosition = ChestLocal;
+                    Drive(runtime, rider.Pelvis, mount, Rig(IdleHeight, ChestLocal.y, settleBudget));
+                    seats.Add(pelvisFromChest(mount, rider));
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                }
+                Console.WriteLine("  places=" + string.Join(" ", places) + " seats=" + string.Join(" ", seats));
+                ok &= places.All(place => Near(place, U(declared.RestingSeat.Value + declared.MountRootPositionOffset))) &&
+                    seats.All(seat => NearSeat(seat, declared.SmallRiderBody == null ? expectedFromChest : U(SmallCorrection)));
+            }
+            return ok;
+        });
+
+        foreach (var onHorse in new[] { true, false })
+        {
+            var animal = onHorse ? "Horse" : "Mammoth";
+            // Places in world metres from the mount's own point.
+            Check("a Medium rider on a growing " + animal + ": mounted before or after the growth, through two cycles, they keep their own size and one seat, and dismounting puts all back", () =>
+            {
+                var profile = onHorse ? Horse() : Mammoth(); var back = onHorse ? MountedRiderPoseProfiles.HorseSaddle : MountedRiderPoseProfiles.MammothBack; var usual = profile.OrdinaryMountScale;
+                var ok = ReferenceEquals(profile.GrownBack, back) && Bear().GrownBack == null && Near(new Vector3(usual, 0f, 0f), new Vector3(onHorse ? 1f : 1.5152f, 0f, 0f));
+                var seen = new Dictionary<string, Vector3>(); var parts = new List<string>();
+                foreach (var startsHuge in new[] { false, true })
+                {
+                    // The frames move the bone called Chest; the measured back has its own, as both animals do.
+                    var mount = NewMount("grows-" + animal + startsHuge, "Chest", mountRoot);
+                    var bone = new GameObject(back.AnchorBoneName).transform; bone.SetParent(mount.Root, false);
+                    bone.localPosition = U(back.MechanicsSeat - back.SeatTopInAnchorBone);
+                    var rider = NewStraddlingRider("rider-grows-" + animal + startsHuge, profile.RiderPoseProfile, new Vector3(9f, 0f, 4f), IdleHeight);
+                    Action<float> size = grown => mount.Root.localScale = Vector3.one * (usual * grown);
+                    size(startsHuge ? 1.5151f : 1f);
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, profile);
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    var anchor = rider.Unit.View.transform.parent; var last = Vector3.zero; var jump = 0f; var first = true;
+                    Func<float, int, Vector3> ride = (grown, frames) =>
+                    {
+                        size(grown);
+                        var pelvis = Drive(runtime, rider.Pelvis, mount, Rig(IdleHeight, mount.Chest.localPosition.y, frames));
+                        var place = pelvis - mount.Root.position;
+                        if (!first) jump = Math.Max(jump, Vector3.Distance(place, last)); first = false; last = place;
+                        // The rider stands at the world's own scale at every moment.
+                        ok &= Near(rider.Unit.View.transform.lossyScale, Vector3.one) && Near(rider.Unit.View.transform.localScale, Vector3.one) && runtime.PoseAdapter.IsHealthy && (!onHorse || runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual() < 0.0001);
+                        return place;
+                    };
+                    Action<string, Vector3> look = (what, place) =>
+                    {
+                        parts.Add(startsHuge + " " + what + " seat=" + place + " rules=" + anchor.localPosition);
+                        Vector3 before; if (seen.TryGetValue(what, out before)) ok &= NearSeat(before, place); else seen[what] = place;
+                        if (seen.TryGetValue(what + "-rules", out before)) ok &= Near(before, anchor.localPosition); else seen[what + "-rules"] = anchor.localPosition;
+                    };
+                    foreach (var what in startsHuge ? new[] { "huge", "large", "huge", "large" } : new[] { "large", "huge", "large", "huge", "large" })
+                    {
+                        // The game changes the size over some frames.
+                        for (var step = 1; step < 40; step++) if (!first) ride(what == "huge" ? 1f + 0.5151f * step / 40f : 1.5151f - 0.5151f * step / 40f, 1);
+                        look(what, ride(what == "huge" ? 1.5151f : 1f, settleBudget));
+                    }
+                    parts.Add("jump=" + jump); ok &= jump < 0.03f;
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                    ok &= Adapters(rider.Unit.View.gameObject) == 0 && Near(rider.Unit.View.transform.localScale, Vector3.one) && runtime.NoPreparedPairResidue;
+                    if (startsHuge) continue;
+                    // As far from the back's top as at the ordinary size, in metres.
+                    ok &= NearSeat(seen["huge"] - U(back.MechanicsSeat) * (usual * 1.5151f), seen["large"] - U(back.MechanicsSeat) * usual);
+                }
+                Console.WriteLine("  " + string.Join(Environment.NewLine + "  ", parts));
+                // Metres from the mount's own point: the Horse's as at the ordinary size, the Mammoth's as far from its back.
+                ok &= Math.Abs(seen["huge-rules"].z * usual * 1.5151f) <= (onHorse ? 0.4681f : 0.70f) && !Near(seen["huge-rules"], seen["large-rules"]);
+                return ok;
+            });
+        }
 
         Check("every mount: a Medium rider on the Horse and on the Mammoth gets the native merge repair once per ride, and loses it on dismounting", () =>
         {
@@ -1591,7 +1693,7 @@ internal static class Program
             var hips = pelvis - new Vector3(0f, BarebackHipDrop, 0f);
             var after = Near(anchor.localScale, new Vector3(1f / grown, 1f / grown, 1f / grown)) &&
                 Near(anchor.localPosition, U(BarebackSeatSolver.MechanicsAnchor(back, BarebackThigh / grown, (BarebackThigh + BarebackShin) / grown))) &&
-                Near(hips, bear.Root.position + ChestLocal + U(back.SeatTopInAnchorBone) + new Vector3(0f, back.SeatPadFraction * BarebackThigh / grown, 0f));
+                Near(hips, bear.Root.position + (ChestLocal + U(back.SeatTopInAnchorBone)) * grown + new Vector3(0f, back.SeatPadFraction * BarebackThigh, 0f));
             Console.WriteLine("  repaired=" + repaired + " before=" + before + " after=" + after + " anchor=" + anchor.localPosition + " scale=" + anchor.localScale);
             runtime.RestorePresentation(PairOf(rider, bear));
             Engine.EndOfFrame();
@@ -1702,7 +1804,7 @@ internal static class Program
                     {
                         var hips = pelvis - new Vector3(0f, BarebackHipDrop, 0f);
                         ok &= ReferenceEquals(runtime.PoseAdapter.SeatedBack, back) &&
-                            Near(hips, bone.position + U(back.SeatTopInAnchorBone) + new Vector3(0f, back.SeatPadFraction * 0.25f, 0f));
+                            Near(hips, bone.position + U(back.SeatTopInAnchorBone) * profile.OrdinaryMountScale + new Vector3(0f, back.SeatPadFraction * 0.25f, 0f));
                         // The game finishes a longer skeleton after the attachment: the same ride goes back to the ordinary seat.
                         runtime.PoseAdapter.HarnessFrame(() =>
                         {

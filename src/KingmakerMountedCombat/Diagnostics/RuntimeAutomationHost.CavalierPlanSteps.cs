@@ -8,6 +8,7 @@ using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.Blueprints.Items.Equipment;
 using Kingmaker.Controllers.Clicks.Handlers;
+using Kingmaker.Controllers.Combat;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Designers;
@@ -44,12 +45,12 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat" }, { "save", "" },
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }
         };
 
@@ -106,6 +107,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["ability"] != null) result["targets"] = PlanTargets(PlanAbility(actor, PlanBlueprint<BlueprintAbility>(step["ability"])), step["units"].Select(PlanUnit), PlanName);
                     // Bear and Boar: the seat of each named rider, measured and rendered (RuntimeAutomationHost.BarebackPlan.cs).
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
+                    // What the game makes of the rider's own point: how far it threatens and what it sees.
+                    if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
             }
@@ -360,6 +363,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (step["lane"] != null) return PlanLanePoint((float)step["lane"]);
             var of = PlanUnit(step["of"]);
+            if (step["behind"] != null) return PlanBehind(of, moving, (float)step["behind"]);
             if (FlameBarrierPlan && (string)step["id"] == "behind-wall" && moving == PlanUnit("t-foe"))
             {
                 var rider = PlanUnit("rider");
@@ -394,6 +398,35 @@ namespace KingmakerMountedCombat.Diagnostics
                 found = TacticianBand(of.Position, (float)step["min"], (float)step["max"], true, 0, taken, default(Vector3), 0f, within);
             return found ?? throw new InvalidOperationException("No free point near " + step["of"] + "; free but on other ground: " + planUnjoined.ToString(Newtonsoft.Json.Formatting.None));
         }
+
+        // Straight behind a standing mount, so many metres beyond the reach its rider's melee order is measured by (both bodies and the weapon, from the
+        // mount's own point). What the game's own order makes of that distance is the question of the step that follows.
+        private Vector3 PlanBehind(UnitEntityData rider, UnitEntityData moving, float beyond)
+        {
+            var mount = PlanMountOf(rider);
+            var hand = mount == null ? null : rider.GetThreatHand();
+            if (hand == null || moving == null) throw new InvalidOperationException("Only a unit is put behind an armed mounted rider");
+            var back = -mount.View.transform.forward; back.y = 0f; back.Normalize();
+            var wanted = mount.Position + back * (mount.View.Corpulence + moving.View.Corpulence + hand.Weapon.AttackRange.Meters + beyond);
+            if (!PlanGround(wanted, out var ground)) throw new InvalidOperationException("No ground straight behind the mount");
+            return new Vector3(wanted.x, ground.y, wanted.z);
+        }
+
+        // One moment of an order at the edge of reach: the distances its admission compares, the mount's place, and what movement was spent.
+        private static JObject PlanEdge(UnitEntityData rider, UnitEntityData mount, UnitEntityData target)
+        {
+            var reach = mount.View.Corpulence + target.View.Corpulence + rider.GetThreatHand().Weapon.AttackRange.Meters;
+            var turn = Game.Instance.TurnBasedCombatController?.CurrentTurn;
+            return new JObject
+            {
+                ["frame"] = Time.frameCount, ["mount"] = StrikeXYZ(mount.Position), ["heading"] = mount.Orientation, ["scale"] = mount.View.transform.lossyScale.y, ["reach"] = reach,
+                ["pair"] = GeometryUtils.MechanicsDistance(mount.Position, target.Position), ["rider"] = GeometryUtils.MechanicsDistance(rider.Position, target.Position),
+                ["threatened"] = rider.IsReach(target, rider.GetThreatHand()), ["target"] = StrikeXYZ(target.Position),
+                ["moveSpent"] = new JArray(rider.CombatState.Cooldown.MoveAction, mount.CombatState.Cooldown.MoveAction),
+                ["standard"] = rider.CombatState.Cooldown.StandardAction, ["turnOf"] = turn == null ? null : PlanUnitName(turn.Unit), ["stepped"] = turn?.MetersMovedByFiveFootStep
+            };
+        }
+        private static string PlanUnitName(UnitEntityData unit) => unit?.UniqueId;
 
         // The otherwise free spots the last search passed over for their ground, at most eight, for the record of the step.
         private JArray planUnjoined;
@@ -1065,6 +1098,38 @@ namespace KingmakerMountedCombat.Diagnostics
             if (actor.CombatState.ManualTarget != null) throw new InvalidOperationException("The finished order did not stop");
         }
 
+        // A mounted rider's point for the rules, and what it decides, by the game's own questions: from how far ahead of and behind the standing mount a
+        // body like the named unit's is still in the rider's reach (UnitEngagementExtension.IsReach, the test behind every threatened enemy; it asks for distance and
+        // sight only), and which of 1,440 fixed places within 8 m of the mount the rider sees. Nobody is moved.
+        private IEnumerator PlanRules(UnitEntityData rider, UnitEntityData like, JObject result)
+        {
+            var mount = PlanMountOf(rider);
+            var hand = mount == null ? null : rider.GetThreatHand();
+            if (hand == null) throw new InvalidOperationException("The rules' point is that of an armed mounted rider");
+            var body = mount.View.transform; var ahead = body.forward; ahead.y = 0f; ahead.Normalize();
+            var rules = new JObject(); result["rules"] = rules;
+            rules["mount"] = StrikeXYZ(mount.Position); rules["heading"] = mount.Orientation; rules["scale"] = body.lossyScale.y;
+            rules["rider"] = StrikeXYZ(body.InverseTransformPoint(rider.Position)); rules["ahead"] = Vector3.Dot(rider.Position - mount.Position, ahead);
+            rules["weapon"] = CavalierPlanTrace.Of(hand.Weapon.Blueprint); rules["bodies"] = rider.View.Corpulence + like.View.Corpulence; rules["range"] = hand.Weapon.AttackRange.Meters;
+            var seen = new System.Text.StringBuilder();
+            for (var turn = 0; turn < 90; turn++)
+                for (var far = 1; far <= 16; far++)
+                    seen.Append(rider.HasLOS(mount.Position + Quaternion.Euler(0f, turn * 4f, 0f) * Vector3.forward * (far * .5f) + Vector3.up) ? '1' : '0');
+            rules["seen"] = seen.ToString();
+            foreach (var way in new[] { 1f, -1f })
+            {
+                float near = .5f, off = 6f;
+                while (off - near > .002f)
+                {
+                    var middle = (near + off) / 2f;
+                    if (rider.IsReach(like, hand, mount.Position + ahead * (way * middle))) near = middle; else off = middle;
+                }
+                rules[way > 0f ? "threatAhead" : "threatBehind"] = Math.Round(near, 4);
+            }
+            yield return PlanFrames(2);
+            rules["mountAfter"] = StrikeXYZ(mount.Position);
+        }
+
         // The pair the last mount order made: what a save at the plan's end has to be of.
         private string planPair;
         private IEnumerator PlanMount(UnitEntityData rider, JObject result)
@@ -1257,6 +1322,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var samples = crowd ? new JArray() : null;
                 var origin = mount.Position;
                 var victim = target.Position;
+                var edge = name == "horse-rear" ? new JObject { ["before"] = PlanEdge(actor, mount, target), ["gates"] = new JArray() } : null;
+                if (edge != null) result["edge"] = edge;
                 var previousTarget = MountedPairSingleAttack.ObservedTarget;
                 bool displaced = false, released = false;
                 MountedPairAttackCommand observed = null;
@@ -1332,6 +1399,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     }
                     yield return PlanWait(() =>
                     {
+                        if (edge != null && ((JArray)edge["gates"]).Count < 64)
+                        {
+                            var gate = pair.CurrentPairCommand == null ? "no order" : pair.CurrentPairCommand.LastNativeAdmissionState.ToString();
+                            if ((string)(((JArray)edge["gates"]).Last as JObject)?["gate"] != gate)
+                                ((JArray)edge["gates"]).Add(new JObject { ["gate"] = gate, ["frame"] = Time.frameCount, ["moved"] = BannerDistance(origin, mount.Position), ["heading"] = mount.Orientation });
+                        }
                         // A reaction against this enemy can precede the ordered swing.
                         // Do not send Stop on the reaction and interrupt the paid order.
                         // The crowd plans count every ordinary swing at the target; the others only their own order's.
@@ -1408,6 +1481,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally
                 {
                     if (crowd) MountedPairSingleAttack.ObservedTarget = previousTarget;
+                    if (edge != null) edge["after"] = PlanEdge(actor, mount, target);
                 }
                 if (!hold && (crowd || planTrace.PlanAttacks != 0)) yield return PlanStop(actor, result);
             }
