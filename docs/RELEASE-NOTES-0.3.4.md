@@ -4,17 +4,17 @@ Six more animals to ride, and four repairs for riders on every mount.
 
 ## Ride the Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard
 
-- **New mounts.** If your character's own animal companion is one of these, you get the usual Mount / Dismount control, and the animal wears the fitted saddle. Companions in existing campaigns work as they are. There is no new class choice, feat or setting.
-- **The size rule is the same.** The rider must be at least one size category smaller than the animal is right now. If the animal is too small, the control says so and names both sizes.
+- **New mounts.** If your character's own animal companion is one of these, you get the usual Mount / Dismount control. The animal wears the fitted saddle while it is larger than its owner's own size. Companions in existing campaigns work as they are. There is no new class choice, feat or setting.
+- **The size rule is the same.** The rider must be at least one size category smaller than the animal is right now. If the animal is too small, the control says how large it is now and, where growing would help, which size it needs.
 
 | Animal | Without Call of the Wild | With Call of the Wild |
 | --- | --- | --- |
-| Wolf, Elk, Smilodon | Medium at first: Halflings and Gnomes. Large from companion level 7: everyone | the same |
-| Dog | the same as the Wolf | Small at first: nobody. Medium from level 4: Halflings and Gnomes |
+| Wolf, Elk, Smilodon | Medium at first: Halflings and Gnomes. Large from companion rank 7: everyone | the same |
+| Dog | the same as the Wolf | Small at first: nobody. Medium from rank 4: Halflings and Gnomes |
 | Monitor Lizard | the same as the Wolf | Medium for good: Halflings and Gnomes |
-| Leopard | Small at first: nobody. Medium from level 4: Halflings and Gnomes | the same |
+| Leopard | Small at first: nobody. Medium from rank 4: Halflings and Gnomes | the same |
 
-A Druid's companion has the Druid's level; a Ranger's is three levels behind. A growth spell counts while it lasts.
+The companion's rank equals a Druid's level and is three behind a Ranger's. It is not the level on the animal's own sheet. A growth spell counts while it lasts.
 
 - **The Dog and the Riding Dog stay two different animals.** The Giant Centipede cannot be ridden.
 - **Ekundayo's own wolf** is meant to work like the Wolf. We could not test it with Ekundayo.

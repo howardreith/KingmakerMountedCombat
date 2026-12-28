@@ -39,8 +39,10 @@ function New-Unit([string]$Id, [string]$Name, [string]$Blueprint, [string]$Size)
 function New-State([string]$Pair) {
     $on = -not [string]::IsNullOrEmpty($Pair)
     $left = @{ views = $true; poses = [int]$on; carried = $on; points = $(if ($on) { 2 } else { 0 }); owned = [int]$on; held = $on }
-    return @{ frame = 0; residue = $left; pairGeneration = $(if ($on) { 1 }); paused = $false; inCombat = $false; mode = 'Default'; gameSeconds = 100.0; rider = (New-Unit $rider 'A dwarf' ('b' * 32) 'Medium'); mount = (New-Unit $horse 'A horse' $unit 'Large'); petOfRider = $horse; masterOfMount = $rider
-        activePair = $on; pairState = $(if ($on) { 'Mounted' }); mounted = $on; pairId = $(if ($on) { $Pair } else { $null }); pairRider = $(if ($on) { $rider }); pairMount = $(if ($on) { $horse }); profile = $profileId; refusal = $null }
+    $horseAt = V 10 5 20; $riderAt = $(if ($on) { V 10 6.425 20.468 } else { V 11.8 5 20 })
+    $man = New-Unit $rider 'A dwarf' ('b' * 32) 'Medium'; $man.position = $riderAt; $beast = New-Unit $horse 'A horse' $unit 'Large'; $beast.position = $horseAt
+    return @{ frame = 0; residue = $left; pairGeneration = $(if ($on) { 1 }); paused = $false; inCombat = $false; mode = 'Default'; gameSeconds = 100.0; rider = $man; mount = $beast; petOfRider = $horse; masterOfMount = $rider
+        activePair = $on; pairState = $(if ($on) { 'Mounted' }); mounted = $on; pairId = $(if ($on) { $Pair } else { $null }); pairRider = $(if ($on) { $rider }); pairMount = $(if ($on) { $horse }); profile = $profileId; refusal = $null; flatDistance = $(if ($on) { 0.468 } else { 1.8 }) }
 }
 function New-Seat([bool]$Mounted) {
     $row = @{ unit = 'rider'; riderSize = 'Medium'; riderOriginalSize = 'Medium'; mounted = $Mounted; rig = @{ race = 'DwarfRace'; thigh = 0.25; shin = 0.25; worldScale = (V 1 1 1) }
@@ -157,8 +159,16 @@ Refused 'a pose left behind' 'left something of the mounting behind' { Read-Load
 Refused 'a carrying point left behind' 'left something of the mounting behind' { Read-Load { $b.again.final.state.residue.points = 1 } }
 Refused 'hips 8 mm off on two axes' 'away from the first seat' { Read-Load { $b.later.seat[0].seat.hips.y += 0.008; $b.later.seat[0].seat.hips.z += 0.008 } }
 # The fault of the released versions: the second mounting put the rider's place for the rules at 23 cm along the Horse instead of 47, with the hips unmoved.
-Refused 'the rule position moved from 47 to 23 cm by the second mounting' 'rule position is at 0.23 m along z' { Read-Load { $s = $b.again.seat[0]; $s.seat.riderRoot.z = 0.23; $s.riderEntityFromMount.z = 0.23; $s.riderEntityDistance = 0.23 } }
-Refused 'the unit elsewhere than its body' 'rule position is at 0.23 m along z' { Read-Load { $b.again.seat[0].riderEntityFromMount.z = 0.23; $b.again.seat[0].riderEntityDistance = 0.23 } }
+Refused 'the rule position moved from 47 to 23 cm by the second mounting' 'rule position is at 0.23 m along z' { Read-Load { $s = $b.again.seat[0]; $s.seat.riderRoot.z = 0.23; $s.riderEntityFromMount.z = 0.23 } }
+Refused 'the unit elsewhere than its body' 'rule position is at 0.23 m along z' { Read-Load { $b.again.seat[0].riderEntityFromMount.z = 0.23 } }
+Refused 'both drawn at 47 cm while the units stand 23 apart' 'rule position is 0.23 m from' { Read-Load { $b.again.seat[0].riderEntityDistance = 0.23 } }
+foreach ($name in 'first','later','again') { foreach ($when in 'state','stateAfterRenders') {
+    Refused "the units 23 cm apart in $name, $when" "The $name record has the rider's unit 0.23 m from" { Read-Load { $b.$name.$when.flatDistance = 0.23 } }
+    Refused "the rider's unit moved to 23 cm in $name, $when" "The $name record has the rider's unit 0.23 m from" { Read-Load { $b.$name.$when.rider.position.z = 20.23 } }
+} }
+Refused 'the rider''s unit lower after the pictures' 'above the mount' { Read-Load { $b.later.stateAfterRenders.rider.position.y = 6.3 } }
+Refused 'no word of where the units stand after the pictures' 'where its two units stand' { Read-Load { $b.later.stateAfterRenders.PSObject.Properties.Remove('flatDistance') } }
+Refused 'the unit 18 mm from the first seat, each within its own centimetre' 'from the first seat' { Read-Load { $b.first.seat[0].riderEntityFromMount.z = 0.459; $b.later.seat[0].riderEntityFromMount.z = 0.477; $b.again.seat[0].riderEntityFromMount.z = 0.477 } }
 Refused 'the body elsewhere than its unit' 'rule position is at 0.23 m along z' { Read-Load { $b.again.seat[0].seat.riderRoot.z = 0.23 } }
 Refused 'the rule position moved by the load' 'rule position is at 0.4 m along z' { Read-Load { $b.first.seat[0].seat.riderRoot.z = 0.4; $b.first.seat[0].riderEntityFromMount.z = 0.4 } }
 Refused 'the rule position moved by the area change' 'rule position is at 1.5 m along y' { Read-Load { $b.later.seat[0].riderEntityFromMount.y = 1.5 } }

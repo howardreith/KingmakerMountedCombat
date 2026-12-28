@@ -17,6 +17,10 @@ function Assert-Rear([string]$Step, [double]$Least, [double]$Most) {
     if (-not ($off -le 3)) { throw "Not exercised: in $Step the enemy stands $([Math]::Round($off, 1)) degrees off the line behind the Horse." }
     if (@($edge.gates | Where-Object { [string]$_.gate -ceq 'UnsupportedExecutorOffset' }).Count) { throw "$Step was refused: the rider's point is $([Math]::Round((Get-RearNumber $before 'rider' $Step) - $reach, 4)) m beyond the reach." }
     if ($row.attacks -lt 1) { throw "$Step made no attack." }
+    # At this very attack: the enemy stands straight behind, so the rider is as much farther from it as their point lies ahead.
+    $ahead = (Get-RearNumber $before 'rider' $Step) - $pair; if (-not ($ahead -le 0.699)) { throw "The rider's point lies $([Math]::Round($ahead, 4)) m ahead in $Step." }
+    # Neither on the way nor in the end does the Horse leave its place.
+    foreach ($gate in $edge.gates) { if (-not ((Get-RearNumber $gate 'moved' $Step) -le 0.002)) { throw "The Horse went $([Math]::Round([double]$gate.moved, 3)) m before the order of $Step was taken." } }
     $moved = [Math]::Sqrt([Math]::Pow([double]$after.mount[0] - [double]$before.mount[0], 2) + [Math]::Pow([double]$after.mount[2] - [double]$before.mount[2], 2))
     if (-not ($moved -le 0.002)) { throw "The Horse went $([Math]::Round($moved, 3)) m before $Step." }
     return $row

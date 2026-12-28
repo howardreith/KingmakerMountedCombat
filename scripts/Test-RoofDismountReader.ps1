@@ -38,6 +38,10 @@ Good 'a rider set down under the declared roof' { Read-Roof $true }
 Good 'an ordinary area change without a roof' { Assert-KmcColdRoof ([pscustomobject]@{ roof = $false; transfer = 'carry' }) (Copy-Json @{ dismount = @{ rider = 'd' } }) }
 Refused 'a roof in an ordinary area change' 'declares none' { Read-Roof $false }
 Refused 'a walk under a roof in an ordinary area change' 'declares none' { Read-Roof $false { $b.PSObject.Properties.Remove('roof') } }
+Good 'an ordinary area change whose place on the open ground is recorded' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.found[1] = 13.8; $b.dismount.place.corrected = $false } }
+Refused 'a corrected roof that only the place shows' 'got off under a roof' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) } } }
+Refused 'a kept roof that only the place shows' 'got off under a roof' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.corrected = $false } }
+Refused 'a corrected place on the open ground' 'got off under a roof' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.found[1] = 13.8 } }
 Refused 'a roof run without a roof' 'did not put a roof' { Read-Roof $true { $b.PSObject.Properties.Remove('roof') } }
 Refused 'a place the roof did not touch' 'Not exercised' { Read-Roof $true { $b.dismount.place.found[1] = 13.79 } }
 Refused 'the roof kept as the place' 'it was kept' { Read-Roof $true { $b.dismount.place.corrected = $false } }

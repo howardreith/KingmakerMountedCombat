@@ -14,6 +14,12 @@ function Get-GrowthRow([string]$Step) {
     if ($rows.Count -ne 1 -or $rows[0].unit -cne 'rider' -or $rows[0].mounted -ne $true -or [string]$rows[0].companion.species -cne $Species) { throw "$Step holds no rider on the $Species." }
     return $rows[0]
 }
+function Assert-GrowthWatch([string]$Step) {
+    $w = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
+    if ($null -eq $w) { if ($Step -cne $(if ($Course -ceq 'held') { 'already' } else { 'normal' })) { throw "Nothing was measured before $Step." }; return }
+    if ($w.fault -or [int]$w.frames -lt 1) { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
+    if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $Step both legs were on one side in $(Get-KmcPlanField $w 'framesLegsOnOneSide') frames." }
+}
 function Assert-GrowthRow([string]$Step, [string]$Size) {
     $row = Get-GrowthRow $Step
     if ([string]$row.companion.size -cne $Size) { throw "Not exercised: $Step shows a $($row.companion.size) $Species, not a $Size one." }
@@ -21,6 +27,9 @@ function Assert-GrowthRow([string]$Step, [string]$Size) {
     # The animal really is drawn larger, not only called so.
     $scale = Get-GrowthNumber $row.seat.mountWorldScale 'y' $Step; $usual = Get-GrowthNumber (Get-GrowthRow 'normal').seat.mountWorldScale 'y' 'normal'
     if ($(if ($Size -ceq 'Huge') { -not ($scale -ge 1.2 * $usual) } else { -not ([Math]::Abs($scale - $usual) -le 0.01) })) { throw "Not exercised: $Step draws the $Size $Species $scale times, at normal size $usual times." }
+    # A leg on each side of the animal, now and in every measured frame since the look before, the change of size and the ride among them.
+    if ((Get-KmcPlanField $row.seat 'legsOnOneSide') -isnot [bool] -or $row.seat.legsOnOneSide) { throw "$Step has both legs on one side of the animal." }
+    Assert-GrowthWatch $Step
     $own = $row.rig.worldScale; if ([string]$row.riderSize -cne 'Medium') { throw "$Step shows a $($row.riderSize) rider." }
     foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs((Get-GrowthNumber $own $axis $Step) - 1) -le 0.01)) { throw "$Step draws the rider $([Math]::Round([double]$own.$axis, 3)) times their own size on a $Size $Species." } }
     # At the usual size it is the declared place itself, whatever the last decimals of the drawn size say.
@@ -56,6 +65,7 @@ if ($Course -ceq 'held') {
     }
     Case 'after the second growth wore off' { Assert-GrowthRow 'normal' 'Large'; Assert-GrowthPair 'already','shrunk','grew','normal' }
     Case 'on foot again' {
+        Assert-GrowthWatch 'foot'
         $rows = @((Get-KmcPlanRow $Run 'foot').result.seat)
         if ($rows.Count -ne 1 -or $rows[0].unit -cne 'rider' -or $rows[0].mounted -ne $false -or [string]$rows[0].riderSize -cne 'Medium') { throw 'The rider is not on foot.' }
         foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs((Get-GrowthNumber $rows[0].rig.worldScale $axis 'foot') - 1) -le 0.001)) { throw "On foot the rider is drawn $($rows[0].rig.worldScale.$axis) times their own size." } }

@@ -190,6 +190,9 @@ function Assert-KmcBearBoarColdRequest($Request) {
 function Assert-KmcColdRoof($Pick, $B) {
     if ($Pick.roof -ne $true) {
         if ($null -ne (Get-KmcPlanField $B 'roof') -or $null -ne (Get-KmcPlanField $B 'ground')) { throw 'A roof was put over a pair whose run declares none.' }
+        # Nor does the record of the place show one: a place high over the ground beside the mount, or one corrected, which only a roof causes.
+        $place = Get-KmcPlanField $B.dismount 'place'
+        if ($null -ne $place -and ($place.corrected -isnot [bool] -or $place.corrected -or ($null -ne $place.floor -and [double]$place.found[1] - [double]$place.floor -gt 1.5))) { throw "The rider got off under a roof, at $($place.found[1]) m over a floor at $($place.floor) m; this run declares none." }
         return
     }
     $roof = Get-KmcPlanField $B 'roof'; $place = Get-KmcPlanField $B.dismount 'place'
@@ -248,7 +251,8 @@ function Assert-KmcSavedSeat($Row, [string]$What, [string]$SeatProfile) {
     if ([string]$Row.rig.race -cnotlike '*Dwarf*' -or [string]$Row.riderSize -cne 'Medium' -or [string]$Row.companion.size -cne 'Large') { throw "$What seats a $($Row.riderSize) $($Row.rig.race) on a $($Row.companion.size) Horse." }
     Assert-DwarfSeated $Row $What
     foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$Row.seat.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$What changed the rider's size: $($Row.seat.riderWorldScale.$axis)." } }
-    if ([double]$Row.riderEntityDistance -gt 0.70) { throw "$What rule position is $($Row.riderEntityDistance) m from the mount's." }
+    # Between the two units themselves, not by what is drawn.
+    if (-not ([Math]::Abs([double]$Row.riderEntityDistance - $script:KmcHorseRulesPlace.z) -le 0.01)) { throw "$What rule position is $($Row.riderEntityDistance) m from the mount's, not $($script:KmcHorseRulesPlace.z)." }
     # The place the game fights from is the declared one, the same after every mounting (docs/HORSE-RULES-POINT.md): the unit's own, and the body's that hangs there.
     $entity = Get-KmcPlanField $Row 'riderEntityFromMount'; if ($null -eq $entity) { throw "$What does not say where the game places the rider." }
     foreach ($place in $entity, $Row.seat.riderRoot) { foreach ($axis in 'x','y','z') {
@@ -257,6 +261,15 @@ function Assert-KmcSavedSeat($Row, [string]$What, [string]$SeatProfile) {
     } }
 }
 $script:KmcHorseRulesPlace = @{ x = 0.0; y = 1.425; z = 0.468 }
+# One state of a pair on the Horse, before or after its pictures: the two units stand as far apart as declared.
+function Assert-KmcSavedPlace($State, [string]$What) {
+    if ($State.mounted -ne $true -or [string]$State.mount.blueprint -cne $script:KmcHorseUnit) { return }
+    $flat = Get-KmcPlanField $State 'flatDistance'; $rider = Get-KmcPlanField $State.rider 'position'; $mount = Get-KmcPlanField $State.mount 'position'
+    if ($null -eq $flat -or $null -eq $rider -or $null -eq $mount) { throw "$What does not say where its two units stand." }
+    $along = [Math]::Sqrt([Math]::Pow([double]$rider.x - [double]$mount.x, 2) + [Math]::Pow([double]$rider.z - [double]$mount.z, 2))
+    foreach ($at in [double]$flat, $along) { if (-not ([Math]::Abs($at - $script:KmcHorseRulesPlace.z) -le 0.01)) { throw "$What has the rider's unit $([Math]::Round($at, 4)) m from the mount's, not $($script:KmcHorseRulesPlace.z)." } }
+    if (-not ([Math]::Abs([double]$rider.y - [double]$mount.y - $script:KmcHorseRulesPlace.y) -le 0.01)) { throw "$What has the rider's unit $([Math]::Round([double]$rider.y - [double]$mount.y, 4)) m above the mount's, not $($script:KmcHorseRulesPlace.y)." }
+}
 # The same place on the animal: the dwarf's hips over the Horse's measured back, within 1 cm as one distance. And the
 # same place for the rules, within 1 cm: until the Horse's place was made one place, eight stored runs had it anywhere from 0.22 to 0.50 m along the
 # animal, after a second mounting too, while the hips stayed within a millimetre. This check passed them then.
@@ -269,7 +282,10 @@ function Assert-KmcSavedSameSeat($First, $Second) {
     }
     $apart = [Math]::Sqrt($apart)
     if (-not ($apart -le 0.01)) { throw "The hips sit $([Math]::Round($apart, 4)) away from the first seat's, measured from the back." }
-    $rule = [Math]::Sqrt((@(foreach ($axis in 'x','y','z') { [Math]::Pow([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis, 2) }) | Measure-Object -Sum).Sum)
+    $rule = 0.0
+    foreach ($two in @($Second.seat.riderRoot, $First.seat.riderRoot), @($Second.riderEntityFromMount, $First.riderEntityFromMount)) {
+        $rule = [Math]::Max($rule, [Math]::Sqrt((@(foreach ($axis in 'x','y','z') { [Math]::Pow([double]$two[0].$axis - [double]$two[1].$axis, 2) }) | Measure-Object -Sum).Sum))
+    }
     if (-not ($rule -le 0.01)) { throw "The rider's place for the rules is $([Math]::Round($rule, 4)) m from the first seat's." }
     Write-Host "Horse seat: hips $([Math]::Round($apart, 4)) apart, rule position $([Math]::Round($rule, 4)) apart"
 }
@@ -356,6 +372,7 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             }
             foreach ($state in $states) {
             Assert-KmcBearBoarPairRecord $state "The $name record"
+            Assert-KmcSavedPlace $state "The $name record"
             if ([string]$state.rider.id -cne [string]$pick.riderId -or [string]$state.mount.id -cne [string]$pick.mountId) { throw "The $name record is not of the saved rider and mount." }
             if ($state.rider.conscious -ne $true -or $state.rider.dead -ne $false -or $state.rider.inGame -ne $true) { throw "The rider is not alive and present in the $name record." }
             if ($state.mount.dead -ne $false -or $state.mount.inGame -ne $true) { throw "The mount is not present in the $name record." }
@@ -548,6 +565,11 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         if ([string]$at.mount.blueprint -ceq $script:KmcHorseUnit) { if ([string]$row.companion.blueprint -cne $script:KmcHorseUnit -or [string]$row.companion.species -cne 'Horse') { throw "The $name record's seat is not on the Horse." } }
         else { [void](Test-BarebackRule $row "The $name record" ([string]$kept.companion.species) ([string]$at.mount.blueprint) ([string]$at.rider.originalSize)) }
         if ($row.mounted -eq $true) { try { Assert-KmcSavedSameSeat $kept $row } catch { throw "The $name record against the save run: $($_.Exception.Message)" } }
+        # On the Horse one place means one: the loaded seats are compared with each other too, or two that lie to either side of the saved one would pass.
+        if ($name -cne 'first' -and $row.mounted -eq $true -and [string]$row.companion.blueprint -ceq $script:KmcHorseUnit) {
+            $before = Get-KmcBearBoarColdSeat $b.first 'The first record'
+            if ($before.mounted -eq $true) { try { Assert-KmcSavedSameSeat $before $row } catch { throw "The $name record against the first: $($_.Exception.Message)" } }
+        }
     }
     # The game clock does not run between the write and the load.
     if ([double]$b.loadedGameSeconds -lt [double]$saved.gameSeconds - 1 -or [double]$b.loadedGameSeconds -gt [double]$saved.gameSeconds + 30) { throw "The load arrived at game second $($b.loadedGameSeconds), the save was asked at $($saved.gameSeconds)." }
