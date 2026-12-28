@@ -25,7 +25,7 @@ The game's own summons and new companions use the same helper and are left as th
 |---|---|---|
 | Tabletop session `20261226T185145Z`, launch 03, throne room, public 0.3.1 | DATA | the fault: the rider 17.6 m above the Horse. The only real roof seen |
 | `cav08-bearboar-cold-bear-save-04b`, carried to another area, `cf33c843` | OLD LAPTOP, job 52230622326 | passed, but proves nothing about roofs: the hall has none. The rider came down at 13.794 m |
-| the same with a forced roof, `10ae24ee` | OLD LAPTOP, job 52239909411 | passed. The run puts an unseen solid slab over the pair. The game proposed its top, 17.557 m; the rider was set down at 13.794 m, as in the open, and an ordinary walk of 5.5 m kept to the ground |
+| the same with a forced roof, `10ae24ee` | OLD LAPTOP, job 52239909411 | passed. The run puts an unseen solid slab over the pair. The game proposed its top, 17.557 m; the rider was set down at 13.794 m, as in the open, and an ordinary walk of 6.4 m kept to the ground |
 
 **Not run:** a real roof with the repair, a bridge, a mount that falls unconscious or shrinks under a roof, and a mount called to its owner's side there. All of them use the same helper.
 
