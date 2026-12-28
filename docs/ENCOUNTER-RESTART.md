@@ -1,6 +1,6 @@
 # A fight that a scene ends and starts again
 
-Status: corrected on `codex/mounted-combat-encounter-restart`, proven offline, **not run in the game**. Not merged, not released.
+Status: corrected on `codex/mounted-combat-encounter-restart`, proven offline and in a stand-in fight in the game. **The palace fight itself was not run.** Not merged, not released.
 
 ## What the player saw
 
@@ -90,13 +90,27 @@ The rider can then dismount, and the next clean fight is shared again. The other
 out, a log that fails while the turn is ended (with the next fight, and in peace), and two pairs that both charged, one of whose riders stays out. The busy charge is set by the test;
 no charge was ridden.
 
+## In the game
+
+The native plan `restart-tb` (`scripts/runtime/cavalier-plans`, disposable campaign, Mounted Combat alone, on the old laptop): the game's own cutscene lock and Cutscene mode in the rider's turn, everybody out of combat, the lock given back in front of
+the game's next tick, and then the rider's strike beside the enemy and after a short ride. Its reader takes the end and the start from the
+game's own notices and refuses a run in which the mod had an update between them (`scripts/Test-RestartReader.ps1`, 39 checks).
+
+| Run | Commit | Result |
+|---|---|---|
+| 52392963814 | `3d51c929e` | failed by the reader: it took an attack of opportunity for a second ordered blow. The plan moves the enemy out of reach, and the game rightly grants one for that. The corrected reader accepts the saved run |
+| 52399276253 | `78e4c62cd` | **pass** |
+
+Both used the same DLL (`b9d2528f...`), and the laptop was restored exactly. In both, the party stayed marked as fighting during the scene, and the game announced the end
+of the first fight and the start of the second in one frame, with no update of the mod in between: the cause as described, now seen in the game. The
+rider and the animal were each prepared once in the rider's first turn of the new fight; the rider struck from the saddle for one standard action, and
+again after riding up in the next round. The animal had no turn of its own.
+
+The Candidate tier passed on `6fdfbc83f` (11 of 11, no game). Only the plan's reader, its test and this record changed after it.
+
 ## Not shown
 
-- Nothing here ran in the game: neither a representative restart nor the palace fight itself. For the first there is the native plan `restart-tb`
-  (`scripts/runtime/cavalier-plans`, disposable campaign): the game's own cutscene lock and Cutscene mode in the rider's turn, everybody out of combat, the lock given back in front of
-  the game's next tick, and then the rider's strike beside the enemy and after a short ride. Its reader takes the end and the start from the
-  game's own notices and refuses a run in which the mod had an update between them (`scripts/Test-RestartReader.ps1`, 37 checks). It uses no real
-  cutscene asset and no Charge.
+- The palace fight itself: that needs the player's save. The plan uses no real cutscene asset and no Charge.
 - Mounted Charge: on the first turn after the restart it gets the same answer as in the first fight, where main refuses it for the animal's
   missing action. That answer is still a refusal, because the offline table lacks the game's Charge buff, which the mod checks last. No charge
   was offered or carried out.

@@ -1,6 +1,6 @@
 # Attacking from the saddle after a scene in a fight, 28 December 2026
 
-**Corrected on a draft branch, checked offline, not run in the game.** When a scene ended a turn-based fight and the enemies attacked again at
+**Corrected on a draft branch (#163) and shown in the game in a stand-in fight; the palace fight itself was not run.** When a scene ended a turn-based fight and the enemies attacked again at
 once (Irovetti in Pitax), the rider could not attack without dismounting. The pair now shares its turn in the new fight.
 [Cause, rule, checks and limits](docs/ENCOUNTER-RESTART.md).
 
