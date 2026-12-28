@@ -18,7 +18,7 @@ function Assert-Tall([string]$Step, [int]$Frames, [int]$Moving, [int]$Shots, [bo
 }
 Case "a tall Elf rides and turns on the $Species" { [void](Assert-Tall 'rest' 0 0 4); [void](Assert-Tall 'ran' 5 3 4); [void](Assert-Tall 'turned' 5 3 4) }
 Case "and sits a minute and a half on the standing $Species" { [void](Assert-Tall 'stood' 120 0 4); Assert-BarebackStood (Get-KmcPlanRow $Run 'stood').result.sinceLast 'stood' 'stand' $watchful
-    $wait = Get-KmcPlanRow $Run 'stand'; $long = [double]@($wait.after | Where-Object { $_.unit -ceq 'rider' })[0].t - [double]@($wait.before | Where-Object { $_.unit -ceq 'rider' })[0].t
+    $long = [double](Get-KmcPlanRow $Run 'stood').t - [double](Get-KmcPlanRow $Run 'stand').t
     if ($long -lt 88) { throw "The pair stood $([Math]::Round($long, 1)) s, not 90." } }
 Case "an armoured Elf fights from the $Species while it strikes itself" {
     $span = @('hit-pair','own-pair','on-pair','stop-pair')

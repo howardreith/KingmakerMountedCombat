@@ -728,6 +728,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 var fresh = due?.View == null ? null : MountSaddleService.On(due.View);
                 var freshFrame = fresh != null && due.View.Renderers?.Contains(fresh.Renderer) != true;
                 if (freshFrame) yield return null;
+                // A forced case for the checks: "-aside-left" or "-aside-right" measures the rider moved 8 cm to that side of the animal, for the time of the measure.
+                // Nothing is rendered: by the end of the frame the seat has put the rider back.
+                var side = label.EndsWith("-aside-left", StringComparison.Ordinal) ? -1f : label.EndsWith("-aside-right", StringComparison.Ordinal) ? 1f : 0f;
+                if (side != 0f)
+                {
+                    if (!PlanMounted(rider)) throw new InvalidOperationException("Only a mounted rider can be moved aside");
+                    var root = PlanMountOf(rider).View.transform; var body = rider.View.transform; var home = body.localPosition;
+                    JObject moved;
+                    try { body.position += root.TransformVector(new Vector3(.08f * side, 0f, 0f)); moved = PlanSeatRow(rider, false); }
+                    finally { body.localPosition = home; }
+                    moved["movedAside"] = .08 * side; rows.Add(moved);
+                    continue;
+                }
                 var row = PlanSeatRow(rider, label.EndsWith("-rig", StringComparison.Ordinal));
                 row["saddleWaitSeconds"] = Math.Round(saddleWait, 3); row["saddleFrameWaited"] = freshFrame;
                 rows.Add(row);
