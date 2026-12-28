@@ -442,6 +442,14 @@ namespace KingmakerMountedCombat.Diagnostics
             seat["headPoints"] = headPoints.Length;
             seat["headToTrunk"] = PlanMeasure(riderHead == null || headPoints.Length == 0 ? float.NaN :
                 headPoints.Min(point => PlanSegmentDistance(point, hips, root.InverseTransformPoint(riderHead.position))) * Math.Abs(root.lossyScale.y));
+            // A skin whose weights cannot be read (the Monitor Lizard's) names no head: there the head bones themselves are followed, which lie inside it.
+            if (headPoints.Length == 0 && riderHead != null)
+            {
+                var trunkEnd = root.InverseTransformPoint(riderHead.position);
+                var skulls = root.GetComponentsInChildren<Transform>().Where(value => !value.IsChildOf(rider.View.transform) &&
+                    (value.name.IndexOf("head", StringComparison.OrdinalIgnoreCase) >= 0 || value.name.IndexOf("jaw", StringComparison.OrdinalIgnoreCase) >= 0)).ToArray();
+                if (skulls.Length > 0) seat["headBoneToTrunk"] = Math.Round(skulls.Min(value => PlanSegmentDistance(root.InverseTransformPoint(value.position), hips, trunkEnd)) * Math.Abs(root.lossyScale.y), 4);
+            }
             // The drawn rider against the drawn mount: the bones above only say where the skeleton is.
             seat["riderMesh"] = PlanRiderMesh(rider, mount);
             // The line says nothing of a thin or a broad body, nor of what passes between two corners: the drawn faces do.
@@ -541,7 +549,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees, MaximumYawDegrees;
             internal string WorstHips, WorstLeg, WorstHead, WorstSide, WorstYaw, Fault;
-            internal float MinimumHeadToTrunk = float.MaxValue, MinimumHeadGap = float.MaxValue; internal string WorstHeadGap, FirstHeadUnclear; internal JArray HeadContacts = new JArray(); internal int HeadFrames, HeadNear, HeadUnclear;
+            internal float MinimumHeadToTrunk = float.MaxValue, MinimumHeadGap = float.MaxValue; internal string WorstHeadGap, FirstHeadUnclear; internal JArray HeadContacts = new JArray(); internal float MinimumHeadBone = float.MaxValue; internal string WorstHeadBone; internal int HeadBoneFrames; internal int HeadFrames, HeadNear, HeadUnclear;
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
@@ -553,7 +561,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
                 ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw,
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
-                ["headContacts"] = HeadContacts, ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["framesHeadNear"] = HeadNear, ["framesHeadUnclear"] = HeadUnclear, ["firstHeadUnclear"] = FirstHeadUnclear, ["minimumHeadGap"] = MinimumHeadGap == float.MaxValue ? (double?)null : Math.Round(MinimumHeadGap, 4), ["worstHeadGap"] = WorstHeadGap, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
+                ["headContacts"] = HeadContacts, ["headBoneFrames"] = HeadBoneFrames, ["minimumHeadBoneToTrunk"] = HeadBoneFrames == 0 ? (double?)null : Math.Round(MinimumHeadBone, 4), ["worstHeadBone"] = WorstHeadBone, ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["framesHeadNear"] = HeadNear, ["framesHeadUnclear"] = HeadUnclear, ["firstHeadUnclear"] = FirstHeadUnclear, ["minimumHeadGap"] = MinimumHeadGap == float.MaxValue ? (double?)null : Math.Round(MinimumHeadGap, 4), ["worstHeadGap"] = WorstHeadGap, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
@@ -593,6 +601,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }
                     watch.MaximumHipsAboveSurface = Math.Max(watch.MaximumHipsAboveSurface, hips);
                     watch.MaximumHipsInside = Math.Max(watch.MaximumHipsInside, (float)seat["hipsInside"]);
+                    if (seat["headBoneToTrunk"] != null)
+                    {
+                        watch.HeadBoneFrames++;
+                        if ((float)seat["headBoneToTrunk"] < watch.MinimumHeadBone) { watch.MinimumHeadBone = (float)seat["headBoneToTrunk"]; watch.WorstHeadBone = where; }
+                    }
                     if (seat["headToTrunk"].Type != JTokenType.Null)
                     {
                         watch.HeadFrames++;

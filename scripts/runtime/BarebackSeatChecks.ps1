@@ -165,7 +165,14 @@ function Assert-BarebackHeadClear($Watch, [string]$Step, [bool]$Antlers) {
     $frames = Get-KmcPlanField $Watch 'headFrames'
     if ($null -eq $frames) { throw "Before $Step nothing says how near the animal's head came to the rider." }
     if ($Antlers -and [int]$frames -ne [int]$Watch.frames) { throw "Before $Step the antlers were measured on $frames of $($Watch.frames) frames." }
-    if ([int]$frames -eq 0) { return }
+    if ([int]$frames -eq 0) {
+        # A head whose skin cannot be read (the Monitor Lizard's) is followed by its bones, which lie up to 0.3 m inside it. Runs before that say nothing of it.
+        $bones = Get-KmcPlanField $Watch 'headBoneFrames'
+        if ($null -eq $bones -or [int]$Watch.frames -eq 0) { return }
+        if ([int]$bones -ne [int]$Watch.frames) { throw "Before $Step neither the skin nor the bones of the animal's head were followed on $([int]$Watch.frames - [int]$bones) of $($Watch.frames) frames." }
+        if ([double]$Watch.minimumHeadBoneToTrunk -lt 0.5) { throw "Before $Step the bones of the animal's head came within $($Watch.minimumHeadBoneToTrunk) m of the middle of the rider's body ($($Watch.worstHeadBone))." }
+        return
+    }
     if ($null -eq $Watch.minimumHeadToTrunk) { throw "Before $Step the animal's head came within an unknown distance of the rider." }
     $unclear = Get-KmcPlanField $Watch 'framesHeadUnclear'
     if ($null -eq $unclear) { if ([double]$Watch.minimumHeadToTrunk -lt 0.17) { throw "Before $Step the animal's head or antlers came within $($Watch.minimumHeadToTrunk) m of the middle of the rider's body ($($Watch.worstHead))." }; return }
