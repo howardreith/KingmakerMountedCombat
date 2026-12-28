@@ -19,7 +19,7 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
-- **[0.3.3](docs/RELEASE-NOTES-0.3.3.md)** gives the mount its attack in every Mounted Charge that brings the rider's, and seats every Medium rider at the same place on the Mammoth.
+- **[0.3.3](docs/RELEASE-NOTES-0.3.3.md)** no longer leaves the mount a few centimetres short of its own attack in a Mounted Charge, and seats every Medium rider at the same place on the Mammoth.
 - **[0.3.2](docs/RELEASE-NOTES-0.3.2.md)** keeps the Horse, the Riding Dog and the Cavalier when another mod, such as Evocation Plus, adds a companion to the Ranger's list.
 - **[0.3.1](docs/RELEASE-NOTES-0.3.1.md)** repairs riding in turn-based combat, which earlier versions could refuse.
 - **[0.3.0](docs/RELEASE-NOTES-0.3.0.md)** adds the **Cavalier** class with six orders and the Gendarme archetype. The mount now charges together with

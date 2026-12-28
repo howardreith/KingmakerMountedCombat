@@ -71,7 +71,7 @@ Current material comes first; the detail and the reconciliation history follow i
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
 - **[Release 0.3.3](RELEASE-NOTES-0.3.3.md):** a mount no longer stands up to 5 cm short of its own attack in a Mounted Charge ([cause and limits](CHARGE-INTERACTIONS-SURPRISE.md)), and a Medium rider's
   seat and place for the rules on the Mammoth no longer depend on the moment of mounting ([cause and checks](MAMMOTH-SEAT-PLACE.md)). Known and not changed: on the Horse and the Riding Dog the
-  point used for the rider's reach and sight can still be off after mounting (more than 10 cm in 17 of 152 recorded mountings on the Horse, 34 cm at most; the rider is drawn right).
+  point used for the rider's line of sight and for the enemies the rider threatens can still be off after mounting (more than 10 cm in 17 of 152 recorded mountings on the Horse, 34 cm at most; the rider is drawn right).
 - **[Release 0.3.2](RELEASE-NOTES-0.3.2.md) (2026-12-27):** the Horse, the Riding Dog and the Cavalier no longer disappear when another mod adds a companion behind the Ranger's list
   ([cause, rule and limits](RANGER-LIST-OTHER-MODS.md)). Not run in the game with Evocation Plus itself. Still refused: a mod that removes or reorders the list's own options, or adds one that is a
   list of its own or brings its animal without `AddPet`.

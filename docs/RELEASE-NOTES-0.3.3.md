@@ -2,13 +2,13 @@
 
 Two repairs. Nothing new to learn, and no change to your saves.
 
-## Your mount attacks in every charge that brings your own strike
+## Your mount no longer stops just short of its own attack in a charge
 
 In a Mounted Charge, now and then only the rider struck. A Bear or Boar stood next to the enemy and did nothing, and a message said it could not reach the target.
 
 - **Cause:** a charge ends as soon as the rider can strike, and the rider is allowed 5 cm beyond the normal reach. The mount was not. A charge that ended inside those 5 cm left the mount just short.
 - **Now:** the mount's one attack in the charge has the same 5 cm. It costs what it did before, and all its other attacks keep the game's own reach.
-- **Still so:** a mount left farther away, for example because the rider charges with a reach weapon, does not attack, and the message says so.
+- **Still so:** a mount left farther away, for example because the rider charges with a reach weapon, does not attack, and the message says so. A mount whose own reaction is still waiting does not attack either.
 
 ## Medium riders sit at the same place on the Mammoth every time
 
@@ -16,7 +16,7 @@ A Medium rider could sit up to 26 cm too far forward for a whole ride, with the 
 
 - **Cause:** the seat was taken from the Mammoth's back in the one moment of mounting. If the animal was swinging its back just then, the seat stayed wrong until dismounting.
 - **Now:** the seat has one fixed place.
-- **It also matters in combat:** the game measures the rider's reach and line of sight from that place, so both could be off by the same distance. They no longer are.
+- **It also matters in combat:** the game uses that place for the rider's line of sight and for which enemies the rider threatens. Both could be off by the same distance; they no longer are. A melee attack you order is measured from the mount and was not affected.
 
 ## What we verified
 
@@ -24,9 +24,9 @@ A Medium rider could sit up to 26 cm too far forward for a whole ride, with the 
 
 ## Known issues
 
-- On the **Horse** and the **Riding Dog** the rider is drawn in the right place, but the point used for reach and sight can still be off after mounting. In our recorded test rides on the Horse it was more than 10 cm off in about one of nine, 34 cm at most.
+- On the **Horse** and the **Riding Dog** the rider is drawn in the right place, but the point used for line of sight and for the enemies the rider threatens can still be off after mounting. In our recorded test rides on the Horse it was more than 10 cm off in about one of nine, 34 cm at most.
 - **Dismounting under a roof** can put the rider on top of it. We saw it once.
-- The [known issues of 0.3.0](RELEASE-NOTES-0.3.0.md#known-issues) still apply, except the riding in turns repaired in 0.3.1. With the Gunslinger mod (Tabletop Expansion), the automatic escape for a mount held by Black Tentacles stays switched off until that mod is updated for this version.
+- The [known issues of 0.3.0](RELEASE-NOTES-0.3.0.md#known-issues) still apply, except the riding in turns repaired in 0.3.1. With the Tabletop Rules Expansion, use its version 0.0.221 or later: with 0.0.220 the automatic escape for a mount held by Black Tentacles stays switched off. The two mods were not run together with this version of Mounted Combat.
 
 ## Install and rollback
 

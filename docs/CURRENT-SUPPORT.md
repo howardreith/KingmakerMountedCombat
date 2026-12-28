@@ -131,7 +131,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
 - **Mounted Charge, mount's attack:** since [0.3.3](RELEASE-NOTES-0.3.3.md) the mount's one attack in a charge has the same 5 cm beyond its reach as the rider's. Seen in the game on the Bear in real time;
   not with a Boar, and not in turns. Its other attacks keep the game's own reach.
-- **Medium riders on the Mammoth** sit at one declared place since [0.3.3](RELEASE-NOTES-0.3.3.md), whatever the animal's back does while they mount. The game measures their reach and sight from there.
+- **Medium riders on the Mammoth** sit at one declared place since [0.3.3](RELEASE-NOTES-0.3.3.md), whatever the animal's back does while they mount. The game measures their line of sight, and which enemies they threaten, from there; an ordered melee attack is measured from the mount.
 - **Companions that other mods add to the Ranger's list are kept since [0.3.2](RELEASE-NOTES-0.3.2.md).** Before, one such addition (Sir Maximus of Evocation Plus) removed the Horse, the Riding Dog
   and the Cavalier. The added companion is not a mount. Checked offline, not in the game with Evocation Plus ([rule and limits](RANGER-LIST-OTHER-MODS.md)).
 - **Riding in turns works again since [0.3.1](RELEASE-NOTES-0.3.1.md).** 0.3.0, 0.2.30 and probably earlier versions could refuse it: "The mount has no movement
