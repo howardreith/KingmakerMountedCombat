@@ -51,7 +51,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
-            { "textures", "limit" }, { "rename", "unit name" }
+            { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -111,6 +111,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
+                case "scene": return PlanScene(game, actor, result);
             }
             throw new InvalidOperationException("Plan vocabulary");
         }
@@ -1882,13 +1883,77 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, turns ? "turn-based mode" : "real-time mode");
         }
 
+        // A scene in the pair's own turn takes everybody out of the fight and gives them back to their enemies: the game's own cutscene lock, which
+        // starts and holds the Cutscene mode, without a cutscene asset. The lock is given back where a running scene's end takes effect, in front
+        // of the game's next tick, so the game closes the old fight and starts the next one by itself. The game's own notices of both are recorded
+        // with their frame and the number of plan frames before them. Each plan frame is one update of the mod, and each leaves a row.
+        private sealed class SceneFights : Kingmaker.PubSubSystem.IPartyCombatHandler
+        {
+            private readonly Action<bool> seen;
+            internal SceneFights(Action<bool> seen) { this.seen = seen; }
+            public void HandlePartyCombatStateChanged(bool inCombat) => seen(inCombat);
+        }
+
+        private IEnumerator PlanScene(Game game, UnitEntityData actor, JObject result)
+        {
+            const Kingmaker.GameModes.GameModeType scene = Kingmaker.GameModes.GameModeType.Cutscene;
+            var controller = game.TurnBasedCombatController;
+            if (!PlanTurnOf(actor) || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock) throw new InvalidOperationException("A scene needs the turn of " + PlanName(actor));
+            var fighters = game.State.Units.Where(unit => unit.IsInCombat).ToArray();
+            if (fighters.Any(unit => PlanName(unit) == null)) throw new InvalidOperationException("Foreign fighter");
+            var old = controller.CurrentTurn;
+            var began = controller.RoundStartTime;
+            var rows = new JArray(); var notices = new JArray(); var updates = 0; var frames = 0;
+            result["injected"] = true;
+            result["fighters"] = new JArray(fighters.Select(PlanName).Cast<object>().ToArray());
+            result["rows"] = rows;
+            result["notices"] = notices;
+            Action<string> row = what => rows.Add(new JObject { ["at"] = what, ["f"] = Time.frameCount, ["u"] = updates, ["mode"] = game.CurrentMode.ToString(), ["party"] = game.Player.IsInCombat,
+                ["fight"] = controller.Initialized, ["round"] = controller.RoundNumber, ["turn"] = PlanName(controller.CurrentTurn?.Unit), ["oldTurn"] = old != null && ReferenceEquals(controller.CurrentTurn, old),
+                ["fighting"] = fighters.Count(unit => unit.IsInCombat) });
+            var locked = false;
+            Action release = () => { if (locked) { locked = false; game.SetCutsceneLock(false); } };
+            var fights = new SceneFights(inCombat => notices.Add(new JObject { ["party"] = inCombat, ["f"] = Time.frameCount, ["u"] = updates }));
+            row("before");
+            Kingmaker.PubSubSystem.EventBus.Subscribe(fights);
+            try
+            {
+                locked = true;
+                game.SetCutsceneLock(true);
+                yield return PlanWait(() => { updates++; return game.CurrentMode == scene; }, 5, "the scene");
+                foreach (var unit in fighters) unit.LeaveCombat();
+                row("left");
+                yield return PlanWait(() => { updates++; row("scene"); return ++frames > 5; }, 5, "the scene to go on");
+                game.ScheduleAction(() => { if (PlayMayGoOn()) release(); });
+                yield return PlanWait(() =>
+                {
+                    updates++;
+                    if (rows.Count >= 1000) throw new InvalidOperationException("The next fight did not begin");
+                    row(game.CurrentMode == scene ? "scene" : "after");
+                    return game.CurrentMode != scene && game.Player.IsInCombat && controller.Initialized && fighters.All(unit => unit.IsInCombat);
+                }, 10, "the next fight");
+                result["another"] = controller.RoundStartTime != began;
+            }
+            finally
+            {
+                Kingmaker.PubSubSystem.EventBus.Unsubscribe(fights);
+                if (locked) ReturnWhenClear("Scene", () =>
+                {
+                    release();
+                    if (game.CutsceneLock || game.IsModeActive(scene)) coldFailures.Add("Scene: the game did not leave it at once");
+                });
+            }
+        }
+
         // In Flame's opening wait the controller can already hold the rider's
         // first turn before its native start event. Wait for input on that turn
         // too, or the harness itself ends it. Later waits still require a new turn.
         private static bool PlanRequestedTurn(UnitEntityData actor, UnitEntityData active, bool alreadyCurrent, string name, JObject step)
         {
             return ReferenceEquals(active, actor) && (!alreadyCurrent ||
-                (name == "flame-turns" && (string)step["id"] == "turn-one" && (string)step["unit"] == "rider"));
+                (name == "flame-turns" && (string)step["id"] == "turn-one" && (string)step["unit"] == "rider") ||
+                // The scene before it ends with the next fight, whose first turn may already stand.
+                (name == "restart-tb" && (string)step["id"] == "turn-next" && (string)step["unit"] == "rider"));
         }
 
         private IEnumerator PlanNextTurn(Game game, UnitEntityData actor, double within, JObject result, JObject step)

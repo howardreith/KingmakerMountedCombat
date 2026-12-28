@@ -3916,6 +3916,10 @@ namespace KingmakerMountedCombat.Integration
                     ? ownRefusal.Feedback
                     : UnifiedMountedStockAttackPolicy.NoStandardFeedback(
                         spent?.CharacterName, partner?.CharacterName, partner != null && partner.HasStandardAction()));
+                // The line below calls every refusal a spent actor. This actor still has its action: name the real reason beside it.
+                if (distinctActorRefusal)
+                    TryLog(() => "Mounted stock attack refused with its action unspent: actor=" + spent.UniqueId + ";target=" + target?.UniqueId +
+                        ";codes=" + string.Join("|", ownRefusal.RejectionCodes.Select(code => code.ToString()).ToArray()));
                 FinishTurnBasedIntent(feedback, "actor=" + spent?.UniqueId +
                     ";riderStandard=" + rider?.CombatState.Cooldown.StandardAction.ToString("R") +
                     ";riderMove=" + rider?.CombatState.Cooldown.MoveAction.ToString("R") +

@@ -203,6 +203,7 @@
     { "name": "mammoth-grows", "sha256": "64c531bba143322542cf3924d0dc11e018bf11421147e39974bea26bb4363e19", "runs": ["cav07-plan-mammoth-grows-01", "cav07-plan-mammoth-grows-02", "cav07-plan-mammoth-grows-03", "cav07-plan-mammoth-grows-04"] },
     { "name": "horse-held", "sha256": "dd601367845d21ef76a118871d618b69327170b47e86666c90e3906b700fe4f6", "runs": ["cav08-plan-horse-held-01", "cav08-plan-horse-held-02", "cav08-plan-horse-held-03", "cav08-plan-horse-held-04"] },
     { "name": "mammoth-held", "sha256": "59900b2274100c2817739c80853b6bf3b4c722bf7578885159abdf03e766aca6", "runs": ["cav07-plan-mammoth-held-01", "cav07-plan-mammoth-held-02", "cav07-plan-mammoth-held-03", "cav07-plan-mammoth-held-04"] },
-    { "name": "horse-rear", "sha256": "33fc8f837da98645081ad1d5f56857e92cd438e3be4e735b03701efe0f3f7d92", "runs": ["cav08-plan-horse-rear-01", "cav08-plan-horse-rear-02", "cav08-plan-horse-rear-03", "cav08-plan-horse-rear-04"] }
+    { "name": "horse-rear", "sha256": "33fc8f837da98645081ad1d5f56857e92cd438e3be4e735b03701efe0f3f7d92", "runs": ["cav08-plan-horse-rear-01", "cav08-plan-horse-rear-02", "cav08-plan-horse-rear-03", "cav08-plan-horse-rear-04"] },
+    { "name": "restart-tb", "sha256": "65a3c9f11c093739b678adbe3ac8180ad0bba92652924ae348c2ad8310f46b7f", "runs": ["cav08-plan-restart-tb-01", "cav08-plan-restart-tb-02", "cav08-plan-restart-tb-03", "cav08-plan-restart-tb-04"] }
   ]
 }

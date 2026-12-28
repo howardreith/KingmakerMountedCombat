@@ -1,3 +1,9 @@
+# Attacking from the saddle after a scene in a fight, 28 December 2026
+
+**Corrected on a draft branch (#163) and shown in the game in a stand-in fight; the palace fight itself was not run.** When a scene ended a turn-based fight and the enemies attacked again at
+once (Irovetti in Pitax), the rider could not attack without dismounting. The pair now shares its turn in the new fight.
+[Cause, rule, checks and limits](docs/ENCOUNTER-RESTART.md).
+
 # Release 0.3.4 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.4.md): six more companions to ride (#147, [each animal](docs/COMPANION-MOUNTS.md)), and four repairs: the dismount under a roof (#159, [rule](docs/ROOF-DISMOUNT.md)), one place for the
