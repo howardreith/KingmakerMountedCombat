@@ -16,8 +16,8 @@ namespace KingmakerMountedCombat.Integration
     // master's m_Pet even when it already pointed to the replacement. At L1
     // there is no later level to refresh it. Repair only that lost forward
     // reference. SetMaster would replay faction, group and master side effects.
-    // The old animal may be any single companion, of another class too. The new
-    // one must be an animal the Cavalier's own bond grants.
+    // The old or the new animal must be one the Cavalier's own bond grants; the
+    // other may be any single companion, of another class too.
     internal static class CavalierHorseRetraining
     {
         private static readonly FieldInfo Link = typeof(UnitDescriptor).GetField("m_Pet", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -30,10 +30,10 @@ namespace KingmakerMountedCombat.Integration
             return source != null && ReferenceEquals(source.Owner, owner) && source.Fact.Active && !source.Fact.Deactivating ? source : null;
         }
 
-        private static HorseCompanionAddPet OnlyMount(UnitDescriptor owner, BlueprintFeature bond)
+        private static AddPet OnlySource(UnitDescriptor owner, BlueprintFeature granting)
         {
-            var mount = ReferenceEquals(bond, null) ? null : OnlySource(owner) as HorseCompanionAddPet;
-            return mount != null && ReferenceEquals(mount.Fact.Blueprint, bond) ? mount : null;
+            var source = ReferenceEquals(granting, null) ? null : OnlySource(owner);
+            return source != null && ReferenceEquals(source.Fact.Blueprint, granting) ? source : null;
         }
 
         private static BlueprintFeature[] Bonds()
@@ -54,14 +54,16 @@ namespace KingmakerMountedCombat.Integration
                 CavalierExistingPetPrerequisite.SpawnedPetId(prior) != old.UniqueId ||
                 !ReferenceEquals(old.Descriptor.Master.Value, rider) || old.Descriptor.Master.UniqueId != rider.UniqueId) return original;
 
+            var ours = Bonds().Contains(prior.Fact.Blueprint as BlueprintFeature);
             return () =>
             {
                 try
                 {
                     // The freshly spawned animal enters State.Units on the next frame.
                     var game = Game.Instance;
-                    var bond = Bonds().FirstOrDefault(b => OnlyMount(owner, b) != null);
-                    var current = OnlyMount(owner, bond);
+                    var current = OnlySource(owner);
+                    var granting = current?.Fact.Blueprint as BlueprintFeature;
+                    if (!ours && !Bonds().Contains(granting)) current = null;
                     var id = CavalierExistingPetPrerequisite.SpawnedPetId(current);
                     if (game != null && current != null && !ReferenceEquals(prior, current) &&
                         string.IsNullOrEmpty(owner.PetUniqueId) && !string.IsNullOrEmpty(id) && id != old.UniqueId &&
@@ -71,9 +73,9 @@ namespace KingmakerMountedCombat.Integration
                         {
                             try
                             {
-                                if (ReferenceEquals(game, Game.Instance) && Bonds().Any(b => ReferenceEquals(b, bond)) &&
+                                if (ReferenceEquals(game, Game.Instance) && CavalierTacticianService.Graph != null &&
                                     game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, rider)))
-                                    Restore(rider, owner, old, bond, current, id, game.State.Units);
+                                    Restore(rider, owner, old, granting, current, id, game.State.Units);
                             }
                             catch (Exception error) { CavalierTacticianService.Report("Horse retraining check failed: " + error); }
                         }, 1);
@@ -84,15 +86,15 @@ namespace KingmakerMountedCombat.Integration
             };
         }
 
-        private static void Restore(UnitEntityData rider, UnitDescriptor owner, UnitEntityData old, BlueprintFeature bond,
-            HorseCompanionAddPet current, string id, IEnumerable<UnitEntityData> units)
+        private static void Restore(UnitEntityData rider, UnitDescriptor owner, UnitEntityData old, BlueprintFeature granting,
+            AddPet current, string id, IEnumerable<UnitEntityData> units)
         {
             if (Link == null || Link.FieldType != typeof(UnitReference) || Link.MetadataToken != 0x04001575 ||
                 CavalierPetBenefit.WriteAllowed?.Invoke() != true || rider.Destroyed || rider.ShouldBeDestroyed || !rider.IsInState ||
                 string.IsNullOrEmpty(rider.UniqueId) || !ReferenceEquals(rider.Descriptor, owner) || !ReferenceEquals(owner.Unit, rider) ||
                 !string.IsNullOrEmpty(owner.PetUniqueId) || owner.Pet != null || !(old.Destroyed || old.ShouldBeDestroyed) ||
                 !string.IsNullOrEmpty(old.Descriptor?.Master.UniqueId) || string.IsNullOrEmpty(id) || id == old.UniqueId ||
-                current == null || !ReferenceEquals(current, OnlyMount(owner, bond)) ||
+                current == null || !ReferenceEquals(current, OnlySource(owner, granting)) ||
                 CavalierExistingPetPrerequisite.SpawnedPetId(current) != id) return;
             // Find it among live units first. Resolving a destroyed reference
             // through AddPet can ask the game to look it up again.

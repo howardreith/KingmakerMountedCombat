@@ -17,12 +17,18 @@ function Assert-ChosenHire($Run, [string]$Who) {
     if ((@($refused | ForEach-Object { [string]$_.name } | Sort-Object) -join ',') -cne (@($rows | Sort-Object) -join ',') -or @($refused | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count) { throw "$Who could continue a companion he does not have." }
     Assert-ChosenGrant $Run.actors.$Who.granted ([string]$want.mount) ([int]$want.level) ([string]$Run.units.($Who + 'Mount').id) "hire $Who"
 }
+# The companion rank an animal grows at: beside Call of the Wild (runs called cav07) the Boar and the Dog grow at 4 too.
+function Get-ChosenGrowth([string]$Mount) {
+    $wild = [string]$Request.runId -clike 'cav07-*'; if (-not $wild -and [string]$Request.runId -cnotlike 'cav08-*') { throw "Unknown run $($Request.runId)." }
+    if ($Mount -cin 'Horse','RidingDog','Leopard' -or ($wild -and $Mount -cin 'Boar','Dog')) { return 4 }; return 7
+}
 function Assert-ChosenGrant($Row, [string]$Mount, [int]$Rank, [string]$Id, [string]$What) {
     if ($null -eq $Row) { throw "$What has not exactly one companion from one feature." }
     $own = $script:KmcPlanMounts[$Mount]
     if ([string]$Row.feature -cne $own[0] -or [string]$Row.blueprint -cne $own[1]) { throw "$What has $($Row.blueprint) from $($Row.feature), not the $Mount." }
     if ($Row.rank -ne $Rank -or [string]$Row.id -cne $Id) { throw "$What has companion $($Row.id) at rank $($Row.rank), not $Id at $Rank." }
-    if ($Row.upgraded -isnot [bool] -or $Row.upgraded -ne ($Rank -ge $Row.upgradeAt)) { throw "$What shows the growth $($Row.upgraded) at rank $Rank; it comes at $($Row.upgradeAt)." }
+    $grows = Get-ChosenGrowth $Mount
+    if ($Row.upgradeAt -ne $grows -or $Row.upgraded -isnot [bool] -or $Row.upgraded -ne ($Rank -ge $grows)) { throw "$What shows the growth $($Row.upgraded) at rank $Rank, set for $($Row.upgradeAt); the $Mount grows at $grows." }
 }
 # Orders and animals taken and taken back on the first page: every one offered the same eleven, and its preview held that order, that animal's feature
 # and no other. The last one is the declared build.

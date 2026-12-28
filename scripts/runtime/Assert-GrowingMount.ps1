@@ -73,7 +73,7 @@ if ($Course -ceq 'held') {
             $heightA = $scaleA * (Get-GrowthNumber $a.seat.hips 'y' 'already')
             $heightB = $scaleB * (Get-GrowthNumber $b.seat.hips 'y' 'grew')
         } else {
-            $heightA = $scaleA * (Get-GrowthNumber $a.seat 'hipsAboveSurface' 'already')
+            $heightA = $scaleB * (Get-GrowthNumber $a.seat 'hipsAboveSurface' 'already')   # the Horse's reading as it always was: both at one scale
             $heightB = $scaleB * (Get-GrowthNumber $b.seat 'hipsAboveSurface' 'grew')
         }
         $apart = [Math]::Abs($heightA - $heightB)

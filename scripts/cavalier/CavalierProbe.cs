@@ -178,6 +178,7 @@ public static partial class CavalierChassisProbe
     {
         StockAnimal made = new StockAnimal { Donor = New<BlueprintFeature>("AnimalCompanionFeature" + row[0]), Growth = New<BlueprintFeature>("AnimalCompanionUpgrade" + row[0]), Unit = New<BlueprintUnit>("AnimalCompanionUnit" + row[0]) };
         made.Unit.Size = (Size)Enum.Parse(typeof(Size), row[6]); made.Unit.AddFacts = new BlueprintUnitFact[0];
+        AddClassLevels levels = New<AddClassLevels>("$Levels" + row[0]); levels.CharacterClass = New<BlueprintCharacterClass>("AnimalClass"); made.Unit.ComponentsArray = new BlueprintComponent[] { levels };
         made.Growth.ComponentsArray = new BlueprintComponent[] { Growing(1) };
         made.Pet = New<AddPet>("$Pet" + row[0]); made.Pet.Pet = made.Unit; made.Pet.LevelRank = rank; made.Pet.UpgradeFeature = made.Growth; made.Pet.UpgradeLevel = int.Parse(row[5]);
         PrerequisitePet none = New<PrerequisitePet>("$None" + row[0]); none.NoCompanion = true;
@@ -3277,6 +3278,7 @@ public static partial class CavalierChassisProbe
             { "growth at no rank", (n, x) => x.Pet.UpgradeLevel = 0 },
             { "a foreign growth", (n, x) => x.Pet.UpgradeFeature = New<BlueprintFeature>("Unregistered") },
             { "listed twice", (n, x) => n.All.Add(x.Donor) },
+            { "a pet that cannot advance", (n, x) => x.Unit.ComponentsArray = new BlueprintComponent[0] },
             { "its unit missing", (n, x) => { n.ById.Remove(x.Unit.AssetGuid); n.All.Remove(x.Unit); } } };
         foreach (string key in new[] { "Bear", "MonitorLizard" })
             foreach (KeyValuePair<string, Action<Natives, StockAnimal>> damage in damages)
@@ -3294,6 +3296,10 @@ public static partial class CavalierChassisProbe
         Natives live = NativeLibrary(); object service = NewService(false); InvokeOn(service, "TryRegister", live.ById, live.All, Host(), live.Animal, BondInputs(live));
         object liveGraph = Get(service, "Graph"); BlueprintFeatureSelection liveBond = (BlueprintFeatureSelection)Get(liveGraph, "BondSelection"); BlueprintCharacterClass[] classes = { live.Fighter };
         Func<int> offeredNow = () => { string no = Publish(service, () => classes, v => classes = v); if (no != null) return -1; Withdraw(service); return Offered(liveBond, Unit(live.Halfling, false, null, 0)).Length; };
+        // An open level keeps its list: an animal damaged meanwhile leaves the choice only when the level is closed.
+        { bool level = true; SetMember(service, "LevelIsOpen", new Func<bool>(() => level)); BlueprintComponent[] held = live.Stock["Elk"].Donor.ComponentsArray; live.Stock["Elk"].Donor.ComponentsArray = new BlueprintComponent[0];
+          int during = offeredNow(); level = false; int after = offeredNow(); live.Stock["Elk"].Donor.ComponentsArray = held; int mended = offeredNow();
+          Check(during == 11 && after == 10 && mended == 11, "MC-6 an animal damaged while a level is open stays in that level's choice and leaves it afterwards (" + during + "," + after + "," + mended + ")"); }
         BlueprintFeature liveWolf = (BlueprintFeature)live.ById[Animals[6][4]], bear = (BlueprintFeature)live.ById[Animals[2][4]]; BlueprintComponent[] sound = live.Stock["Wolf"].Donor.ComponentsArray;
         int before = offeredNow(); live.Stock["Wolf"].Donor.ComponentsArray = new BlueprintComponent[0]; int broken = offeredNow(); AddPet kept = liveWolf.ComponentsArray.OfType<AddPet>().Single();
         bool grows = ReferenceEquals(kept.Pet, live.Stock["Wolf"].Unit) && ReferenceEquals(kept.UpgradeFeature, live.Stock["Wolf"].Growth) && kept.UpgradeLevel == 7;
@@ -3308,6 +3314,12 @@ public static partial class CavalierChassisProbe
             Func<object, bool> same = x => (bool)Invoke(reader, "Unchanged", x, watched.ById);
             object good = read(); bool quiet = same(good); donor.ComponentsArray = new BlueprintComponent[0]; bool noticed = !same(good); object bad = read(); bool still = same(bad) && Get(bad, "Problem") != null;
             donor.ComponentsArray = whole; Check(quiet && noticed && still && !same(bad) && Get(read(), "Problem") == null, "MC-6 an animal damaged in place is noticed, left alone while it stays so, and noticed again when mended");
+            StockAnimal elk = watched.Stock["Elk"]; BlueprintFeature rank = elk.Pet.LevelRank, growth = elk.Pet.UpgradeFeature; BlueprintUnit pet = elk.Pet.Pet; BlueprintComponent[] grown = growth.ComponentsArray; string missed = "";
+            var edits = new Dictionary<string, Action[]> {
+                { "rank", new Action[] { () => elk.Pet.LevelRank = null, () => elk.Pet.LevelRank = rank } }, { "growth", new Action[] { () => elk.Pet.UpgradeFeature = null, () => elk.Pet.UpgradeFeature = growth } },
+                { "pet", new Action[] { () => elk.Pet.Pet = watched.HorseUnit, () => elk.Pet.Pet = pet } }, { "growth's parts", new Action[] { () => growth.ComponentsArray = new BlueprintComponent[0], () => growth.ComponentsArray = grown } } };
+            foreach (var edit in edits) { object at = read(); edit.Value[0](); if (same(at)) missed += edit.Key + " changed; "; at = read(); if (!same(at)) missed += edit.Key + " read again; "; edit.Value[1](); if (same(at)) missed += edit.Key + " mended; "; }
+            Check(missed == "", "MC-6 a value changed or mended inside the same component is noticed at once (" + missed + ")");
         }
         // A foreign addition to a mount choice is not taken over and refuses the offer, as before.
         liveBond.AllFeatures = liveBond.AllFeatures.Concat(new[] { New<BlueprintFeature>("ForeignMount") }).ToArray(); liveBond.Features = liveBond.AllFeatures.ToArray(); int foreign = offeredNow();
@@ -3781,7 +3793,7 @@ public static partial class CavalierChassisProbe
                 new { From = dog, To = dog, Also = "", Linked = true, Checks = 1 }, new { From = horse, To = horse, Also = "", Linked = true, Checks = 1 },
                 new { From = wolf, To = horse, Also = "", Linked = true, Checks = 1 }, new { From = wolf, To = dog, Also = "", Linked = true, Checks = 1 },
                 new { From = horse, To = none, Also = "", Linked = false, Checks = 0 }, new { From = dog, To = none, Also = "", Linked = false, Checks = 0 },
-                new { From = horse, To = wolf, Also = "", Linked = false, Checks = 0 }, new { From = none, To = horse, Also = "", Linked = false, Checks = 0 },
+                new { From = horse, To = wolf, Also = "", Linked = true, Checks = 1 }, new { From = dog, To = wolf, Also = "", Linked = true, Checks = 1 }, new { From = wolf, To = wolf, Also = "", Linked = false, Checks = 0 }, new { From = none, To = horse, Also = "", Linked = false, Checks = 0 },
                 new { From = dog, To = horse, Also = "the link stood already", Linked = true, Checks = 0 }, new { From = dog, To = horse, Also = "a later level linked it", Linked = true, Checks = 1 },
                 new { From = dog, To = horse, Also = "it belongs to somebody else", Linked = false, Checks = 1 }, new { From = dog, To = horse, Also = "the old animal stayed", Linked = false, Checks = 0 },
                 new { From = dog, To = horse, Also = "the rider left the party", Linked = false, Checks = 1 }, new { From = dog, To = horse, Also = "another game was loaded", Linked = false, Checks = 1 } })

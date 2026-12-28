@@ -316,7 +316,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.class -cnotin @('Fighter','Cavalier','Druid','Ranger')) { Fail "$where class." }
                 $owned[[string]$step.actor] = [string]$step.class -cin 'Druid','Ranger'
                 if ([string]$step.class -ceq 'Cavalier') { Build $step $where (Get-KmcPlanField $Plan.actors.([string]$step.actor) 'race'); if ($null -ne (Get-KmcPlanField $step 'race')) { Fail "$where cannot change the race." } }
-                elseif ([string]$step.class -ceq 'Fighter') { [void]$known.Remove([string]$step.actor + 'Mount') }
+                elseif ([string]$step.class -ceq 'Fighter') {
+                    foreach ($key in 'archetype','order','mount','race') { if ($null -ne $step.PSObject.Properties[$key]) { Fail "$where has no use for $key." } }
+                    [void]$known.Remove([string]$step.actor + 'Mount')
+                }
                 else {
                     # A Druid (level 1) or Ranger (level 4) takes one companion by the class's own bond and list, and nothing else decides about it.
                     $choices = Get-KmcPlanField $step 'choices'; Choices $choices "$where choices"

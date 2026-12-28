@@ -325,8 +325,13 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The game's own animals, read again: what another mod did to one of them changes that one choice and nothing else.
+        // While a level with a choice of this mod is open nothing changes: the native commit drops, without a word, a choice its list no longer has.
+        // The frame that finds the level closed reads them.
+        internal Func<bool> LevelIsOpen = CavalierLevelSessions.Pending;
+
         private void ReadCompanions()
         {
+            if (LevelIsOpen()) return;
             if (!CavalierBondBlueprints.ReadStock(Graph, libraryById, libraryAll)) return;
             EnsureLocalization();
             var problems = string.Join("; ", CavalierBondBlueprints.StockProblems(Graph));

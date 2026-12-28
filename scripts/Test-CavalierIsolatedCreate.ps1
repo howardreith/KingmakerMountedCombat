@@ -163,7 +163,7 @@ try {
         $g = New-PawGameResult; & $pawMutations[$name] $g
         Check (Refused { Test-PawGameResult $g }) "game-result reader refuses a Paw-case PASS $name"
     }
-    # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners; A's dog continued by Paw, B's Horse refused by Paw.
+    # The Paladin case (cavalier-isolated-paladin): two halfling Paladin 5 owners; A's dog continued by Paw, B's Horse continued by Paw in a preview.
     function New-PaladinSnapshot([string]$Owner, [string]$Pet, [string]$Blueprint, [string]$Choice, [int]$Level, [string[]]$Classes, [int]$Paladin) {
         [ordered]@{ owner = [ordered]@{ id = $Owner; characterLevel = $Level; paladinLevel = $Paladin; classes = $Classes; rank = $Level; ownedPets = 1; mountChoice = $Choice }
             pet = [ordered]@{ id = $Pet; blueprint = $Blueprint; master = $Owner; characterLevel = $Level }; features = @('A'); petFeatures = @('B:1')
@@ -188,8 +188,9 @@ try {
                     divineOnly = @([ordered]@{ featureGuid = ('1e' * 16); feature = 'DivineMountIntelligence'; divineStillClaims = $true }) }
                 secondPass = [ordered]@{ before = $afterA; after = $afterA; petCommits = 0 } }
             caseB = [ordered]@{ race = 'Halfling'; baseline = $baseB; experience = $xp; beforePreview = $baseB; afterCancel = $baseB
-                preview = [ordered]@{ nextLevel = 6; complete = $true; choices = @('CavalierOrderSelection=CavalierOrderSwordProgression', 'CavalierMountSelection=CavalierMountContinue')
-                    CavalierOrderSelectionIllegalAttempts = @([ordered]@{ name = 'CavalierOrderPawProgression'; accepted = $false }) } } }
+                preview = [ordered]@{ nextLevel = 6; complete = $true; choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierPawMountSelection=CavalierMountContinue')
+                    CavalierOrderSelectionIllegalAttempts = @()
+                    CavalierPawMountSelectionIllegalAttempts = @('ContinueRidingDog','Horse','RidingDog','Bear','Boar','Mammoth','Dog','Wolf','Elk','Smilodon','Leopard','MonitorLizard' | ForEach-Object { [ordered]@{ name = "CavalierMount$_"; accepted = $false } }) } } }
         $rows = @(New-ControlOwners 'pal-a')
         $ci.controlOwners = @($rows[0], [ordered]@{ unit = 'pal-b'; hotbarSlots = 1; facts = @($rows[0].facts) }, $rows[1], [ordered]@{ unit = 'dog-a'; hotbarSlots = 0; facts = @() }, [ordered]@{ unit = 'horse-b'; hotbarSlots = 0; facts = @() })
         $g.managedControlFactCount = 4; $g.managedHotbarSlotCount = 2
@@ -205,7 +206,7 @@ try {
     }
     $paladinRequest = New-Request; $paladinRequest.scenario = 'cavalier-isolated-paladin'
     Check (-not (Refused { Test-Request $paladinRequest })) 'request reader accepts the exact Paladin-case request'
-    Check (-not (Refused { Test-PaladinGameResult (New-PaladinGameResult) })) 'game-result reader accepts an exact Paladin-case PASS (two Paladin 5 owners, the dog continued by Paw to rank 6, the Horse refused by Paw and the Sword preview cancelled, four owner controls)'
+    Check (-not (Refused { Test-PaladinGameResult (New-PaladinGameResult) })) 'game-result reader accepts an exact Paladin-case PASS (two Paladin 5 owners, the dog continued by Paw to rank 6, the Horse continued by Paw in a cancelled preview, four owner controls)'
     $paladinMutations = [ordered]@{
         'without the Paladin cases' = { param($g) $g.cavalierIsolatedCreate.Remove('paladin') }
         'carrying the human pair' = { param($g) $g.cavalierIsolatedCreate['owner'] = [ordered]@{ id = 'hired-1' } }
@@ -223,9 +224,12 @@ try {
         'whose host reported no join though the snapshots show one' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.sharedClaims.observed = $false; $g.cavalierIsolatedCreate.paladin.caseA.sharedClaims.joins = @() }
         'with only one experience grant recorded' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.experience = @($g.cavalierIsolatedCreate.paladin.caseB.experience[4]) }
         'whose second pass committed a pet level' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.secondPass.petCommits = 1 }
-        'whose Paw was accepted for the Horse' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierOrderSelectionIllegalAttempts[0].accepted = $true }
+        'whose Paw was refused for the Horse' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierOrderSelectionIllegalAttempts = @([ordered]@{ name = 'CavalierOrderPawProgression'; accepted = $false }) }
+        'without the record of refused orders' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.Remove('CavalierOrderSelectionIllegalAttempts') }
+        'whose Paw accepted a second animal' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierPawMountSelectionIllegalAttempts[6].accepted = $true }
+        'whose Paw never tried the Smilodon' = { param($g) $p = $g.cavalierIsolatedCreate.paladin.caseB.preview; $p.CavalierPawMountSelectionIllegalAttempts = @($p.CavalierPawMountSelectionIllegalAttempts | Where-Object { $_.name -cne 'CavalierMountSmilodon' }) }
         'whose preview was incomplete' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.complete = $false }
-        'whose preview lacks the Horse continuation' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.choices = @('CavalierOrderSelection=CavalierOrderSwordProgression', 'CavalierMountSelection=CavalierMountHorse') }
+        'whose preview lacks the Horse continuation' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierPawMountSelection=CavalierMountHorse') }
         'whose cancel left a Cavalier level' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.afterCancel = (New-PaladinSnapshot 'pal-b' 'horse-b' '4016c7db400ab721ff125aef9e65e202' 'Horse' 6 @('PaladinClass:5', 'CavalierClass:1') 5) }
         'with an experience grant at another rate' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.experience[0].rate = 150 }
         'with an experience grant beyond its threshold' = { param($g) $g.cavalierIsolatedCreate.paladin.caseA.experience[2].after = 9500 }

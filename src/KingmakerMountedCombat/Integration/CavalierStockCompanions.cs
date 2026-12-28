@@ -21,7 +21,7 @@ namespace KingmakerMountedCombat.Integration
         internal CavalierMount Mount;
         internal BlueprintFeature Donor;
         internal AddPet Source;
-        internal BlueprintComponent[] Parts;
+        internal CavalierStockSeen Seen;
         internal BlueprintUnit Unit;
         internal BlueprintFeature Upgrade;
         internal int UpgradeLevel;
@@ -29,6 +29,37 @@ namespace KingmakerMountedCombat.Integration
         internal UnityEngine.Sprite Icon;
         internal CavalierMountSizes? Sizes;
         internal string Problem;
+    }
+
+    // Everything of one animal that another mod could change and that decides the choice, taken without garbage: the frame compares it.
+    internal struct CavalierStockSeen
+    {
+        private object donor, parts, source, pet, rank, growth, growthParts, unit, unitParts, unitFacts, race;
+        private string donorId, unitId;
+        private int sources, level;
+        private Size size;
+
+        internal static CavalierStockSeen Of(CavalierMount mount, IDictionary<string, BlueprintScriptableObject> byId)
+        {
+            var seen = new CavalierStockSeen();
+            byId.TryGetValue(mount.DonorGuid, out var held); byId.TryGetValue(mount.UnitGuid, out var body);
+            seen.donor = held; seen.unit = body;
+            if (!ReferenceEquals(held, null)) { seen.donorId = held.AssetGuid; seen.parts = held.ComponentsArray; }
+            var components = seen.parts as BlueprintComponent[];
+            for (var index = 0; components != null && index < components.Length; index++)
+                if (components[index] is AddPet found)
+                {
+                    seen.sources++; seen.source = found; seen.pet = found.Pet; seen.rank = found.LevelRank; seen.growth = found.UpgradeFeature; seen.level = found.UpgradeLevel;
+                    seen.growthParts = ReferenceEquals(found.UpgradeFeature, null) ? null : found.UpgradeFeature.ComponentsArray;
+                }
+            if (body is BlueprintUnit animal) { seen.unitId = animal.AssetGuid; seen.unitParts = animal.ComponentsArray; seen.unitFacts = animal.AddFacts; seen.race = animal.Race; seen.size = animal.Size; }
+            return seen;
+        }
+
+        internal bool Same(CavalierStockSeen other) =>
+            ReferenceEquals(donor, other.donor) && ReferenceEquals(parts, other.parts) && ReferenceEquals(source, other.source) && ReferenceEquals(pet, other.pet) && ReferenceEquals(rank, other.rank) &&
+            ReferenceEquals(growth, other.growth) && ReferenceEquals(growthParts, other.growthParts) && ReferenceEquals(unit, other.unit) && ReferenceEquals(unitParts, other.unitParts) &&
+            ReferenceEquals(unitFacts, other.unitFacts) && ReferenceEquals(race, other.race) && donorId == other.donorId && unitId == other.unitId && sources == other.sources && level == other.level && size == other.size;
     }
 
     // The Cavalier's own granting feature for one of them. The feature and its parts stay the same objects while the process lives.
@@ -62,12 +93,8 @@ namespace KingmakerMountedCombat.Integration
             return CavalierMounts.Stock.Select(mount =>
             {
                 try { return Read(mount, byId, all == null ? null : carriers, levelRank); }
-                catch (Exception exception)
-                {
-                    // Remembers what it could not read, so the frame's look does not read the whole library again and again.
-                    var donor = DonorOf(mount, byId);
-                    return new CavalierStockCompanion { Mount = mount, Unit = UnitOf(mount, byId), Donor = donor, Parts = donor?.ComponentsArray, Problem = "it could not be read (" + exception.GetType().Name + ": " + exception.Message + ")" };
-                }
+                // Remembers what it could not read, so the frame's look does not read the whole library again and again.
+                catch (Exception exception) { return new CavalierStockCompanion { Mount = mount, Unit = UnitOf(mount, byId), Seen = CavalierStockSeen.Of(mount, byId), Problem = "it could not be read (" + exception.GetType().Name + ": " + exception.Message + ")" }; }
             }).ToArray();
         }
 
@@ -82,7 +109,7 @@ namespace KingmakerMountedCombat.Integration
             var read = new CavalierStockCompanion { Mount = mount, Unit = UnitOf(mount, byId) };
             var donor = DonorOf(mount, byId);
             read.Donor = donor;
-            read.Parts = donor?.ComponentsArray;
+            read.Seen = CavalierStockSeen.Of(mount, byId);
             read.Icon = ReferenceEquals(donor, null) ? null : donor.Icon;
             read.Reapply = !ReferenceEquals(donor, null) && donor.ReapplyOnLevelUp;
             var sources = donor?.ComponentsArray?.OfType<AddPet>().ToArray() ?? new AddPet[0];
@@ -95,6 +122,7 @@ namespace KingmakerMountedCombat.Integration
             else if (ReferenceEquals(levelRank, null) || !ReferenceEquals(sources[0].LevelRank, levelRank)) read.Problem = "its companion feature does not follow the common companion rank";
             else if (ReferenceEquals(sources[0].UpgradeFeature, null) || !byId.TryGetValue(sources[0].UpgradeFeature.AssetGuid ?? "", out var upgrade) || !ReferenceEquals(upgrade, sources[0].UpgradeFeature) ||
                 sources[0].UpgradeLevel < 1 || sources[0].UpgradeLevel > CavalierBondPolicy.RankCap) read.Problem = "its growth is missing or stands at no companion rank";
+            else if (ReferenceEquals(read.Unit.GetComponent<AddClassLevels>()?.CharacterClass, null)) read.Problem = "its pet unit has no class levels, so it could never advance";
             if (read.Problem != null) return read;
             read.Source = sources[0];
             read.Upgrade = read.Source.UpgradeFeature;
@@ -104,19 +132,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Whether the library still holds what was read (asked for one animal each frame, so without garbage).
-        internal static bool Unchanged(CavalierStockCompanion read, IDictionary<string, BlueprintScriptableObject> byId)
-        {
-            if (read == null || byId == null) return false;
-            byId.TryGetValue(read.Mount.DonorGuid, out var donor);
-            byId.TryGetValue(read.Mount.UnitGuid, out var unit);
-            if (!ReferenceEquals(donor as BlueprintFeature, read.Donor) || !ReferenceEquals(unit as BlueprintUnit, read.Unit)) return false;
-            if (read.Problem != null) return ReferenceEquals(read.Donor?.ComponentsArray, read.Parts);
-            AddPet source = null; var sources = 0;
-            var components = read.Donor.ComponentsArray;
-            for (var index = 0; components != null && index < components.Length; index++) if (components[index] is AddPet pet) { source = pet; sources++; }
-            return sources == 1 && ReferenceEquals(source, read.Source) && ReferenceEquals(source.Pet, read.Unit) && ReferenceEquals(source.UpgradeFeature, read.Upgrade) &&
-                source.UpgradeLevel == read.UpgradeLevel && read.Donor.AssetGuid == read.Mount.DonorGuid;
-        }
+        internal static bool Unchanged(CavalierStockCompanion read, IDictionary<string, BlueprintScriptableObject> byId) =>
+            read != null && byId != null && read.Seen.Same(CavalierStockSeen.Of(read.Mount, byId));
 
         // The size the pet has at first and after its growth. Null when a part this cannot read sets one of them.
         internal static CavalierMountSizes? SizesOf(BlueprintUnit unit, BlueprintFeature upgrade, int upgradeLevel)

@@ -362,10 +362,13 @@ if ($schemaVersion -eq 1) {
                     throw 'Cavalier isolated-paladin PASS does not show a second settlement pass that adds nothing.'
                 }
                 $preview = $B.preview; $choicesB = @(@($preview.choices) | ForEach-Object { [string]$_ })
-                $refusedB = @(@($preview.CavalierOrderSelectionIllegalAttempts) | Where-Object { [string]$_.name -ceq 'CavalierOrderPawProgression' -and $_.accepted -eq $false })
-                if ($null -eq $preview -or $preview.complete -ne $true -or $refusedB.Count -ne 1 -or $choicesB -cnotcontains 'CavalierOrderSelection=CavalierOrderSwordProgression' -or
-                    $choicesB -cnotcontains 'CavalierMountSelection=CavalierMountContinue' -or @(@($preview.CavalierOrderSelectionIllegalAttempts) | Where-Object { $_.accepted -ne $false }).Count -ne 0) {
-                    throw 'Cavalier isolated-paladin PASS does not show Paw refused for the Horse while a complete Sword preview continues it.'
+                # The Paw is open to a halfling with any companion that advances (owner, 28 December 2026): the Horse goes on, and no second animal can be taken.
+                $ordersB = $preview.PSObject.Properties['CavalierOrderSelectionIllegalAttempts']; $secondB = $preview.PSObject.Properties['CavalierPawMountSelectionIllegalAttempts']; $refusedB = @($(if ($null -ne $secondB) { $secondB.Value }) | Where-Object { $null -ne $_ })
+                $closedB = @('Horse','RidingDog','Bear','Boar','Mammoth','Dog','Wolf','Elk','Smilodon','Leopard','MonitorLizard' | ForEach-Object { "CavalierMount$_" }) + 'CavalierMountContinueRidingDog'
+                if ($null -eq $preview -or $preview.complete -ne $true -or $null -eq $ordersB -or @($ordersB.Value).Count -ne 0 -or $choicesB -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or
+                    $choicesB -cnotcontains 'CavalierPawMountSelection=CavalierMountContinue' -or @($refusedB | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count -ne 0 -or
+                    (@($refusedB | ForEach-Object { [string]$_.name } | Sort-Object) -join ',') -cne (@($closedB | Sort-Object) -join ',')) {
+                    throw 'Cavalier isolated-paladin PASS does not show the Paw continuing the Horse in a complete preview that refuses every second animal.'
                 }
                 if ($null -eq $B.beforePreview -or ($B.beforePreview | ConvertTo-Json -Depth 8 -Compress) -cne ($B.afterCancel | ConvertTo-Json -Depth 8 -Compress) -or
                     @($B.afterCancel.owner.classes).Count -ne 1 -or [long]$B.afterCancel.owner.rank -ne 5) {

@@ -21,6 +21,7 @@ foreach ($name in $script:KmcPlanMounts.Keys) {
     Check ($unit -ceq $script:KmcPlanMounts[$name][1]) "$name is the registered pet unit"
 }
 
+$Request = [pscustomobject]@{ runId = 'cav08-plan-chosen-paw-01' }
 $names = @($script:KmcPlanMounts.Keys | ForEach-Object { "CavalierMount$_" })
 function Offer { @($script:KmcPlanMounts.Keys | ForEach-Object { [ordered]@{ feature = $script:KmcPlanMounts[$_][0]; name = "CavalierMount$_" } }) }
 function Try-Row([string]$Order, [string]$Mount) { [ordered]@{ order = $Order; mount = $Mount; offered = @(Offer); preview = [ordered]@{ orders = @($Order); bonds = @($Mount); complete = $true } } }
@@ -42,6 +43,7 @@ foreach ($case in @(
     @('a Horse in the place of the Wolf','*not the Wolf*',{ param($r) $r.actors.rider.granted.blueprint = '4016c7db400ab721ff125aef9e65e202' }),
     @('the Druid''s feature as the source','*not the Wolf*',{ param($r) $r.actors.rider.granted.feature = '67a9dc42b15d0954ca4689b13e8dedea' }),
     @('two sources or none','*exactly one companion*',{ param($r) $r.actors.rider.granted = $null }), @('a rank too many','*rank 8*',{ param($r) $r.actors.rider.granted.rank = 8 }),
+    @('a growth set for another rank','*the Wolf grows at 7*',{ param($r) $r.actors.rider.granted.upgradeAt = 4 }), @('a growth set for a later rank','*the Wolf grows at 7*',{ param($r) $r.actors.rider.granted.upgradeAt = 9 }),
     @('no growth at its rank','*shows the growth*',{ param($r) $r.actors.rider.granted.upgraded = $false }), @('another pet','*has companion other*',{ param($r) $r.actors.rider.granted.id = 'other' }),
     @('Continue without a companion','*does not have*',{ param($r) $r.actors.rider.levels[0].CavalierPawMountSelectionIllegalAttempts[0].accepted = $true }),
     @('a try that kept the other order','*previews the orders*',{ param($r) $r.actors.rider.levels[0].tries[1].preview.orders = @('Paw','Sword') }),
@@ -51,5 +53,10 @@ foreach ($case in @(
     @('a refusal for another reason','*refused with*',{ param($r) $r.steps[0].result.reason = 'He is busy.' }), @('a refusal outside the fight','*in a fight*',{ param($r) $r.steps[0].result.inCombat = $false }))) {
     $why = Judge $case[2]; Check ($null -ne $why -and $why -clike $case[1]) "refused: $($case[0])$(if ($why -cnotlike $case[1]) { ' - said: ' + $why })"
 }
+# The growth ranks, written apart from the product: alone, and beside Call of the Wild.
+foreach ($side in @('cav08','Boar',7), @('cav07','Boar',4), @('cav08','Dog',7), @('cav07','Dog',4), @('cav08','Leopard',4), @('cav07','Leopard',4), @('cav07','Elk',7), @('cav08','Horse',4), @('cav08','RidingDog',4)) {
+    $Request.runId = $side[0] + '-plan-x-01'; Check ((Get-ChosenGrowth $side[1]) -eq $side[2]) "$($side[0]): the $($side[1]) grows at $($side[2])"
+}
+$Request.runId = 'other'; Check ((Reason { Get-ChosenGrowth 'Dog' }) -clike 'Unknown run*') 'a run of an unknown installation is refused'
 Write-Output "  Chosen companion reader: PASS=$($script:pass) FAIL=$($script:fail)"
 if ($script:fail) { exit 1 }

@@ -76,8 +76,9 @@ before the update if you may go back.
   more. It may be an animal that cannot be ridden. A companion that Cavalier levels cannot advance still bars the first level.
 - **Order of the Paw.** It keeps its halfling rule and offers the same eleven. This is the owner's decision of 28 December and replaces this page's
   former advice to keep the Riding Dog alone; the printed rules allow a dog or wolf only. The order's bonuses apply to whatever animal of his own
-  the cavalier rides: the dodge bonus while it threatens his challenged foe, and +4 to a trip the animal itself makes. In the game the Boar,
-  Mammoth, Dog, Wolf, Leopard, Monitor Lizard and Riding Dog have a tripping bite or gore. The Horse, Bear, Elk and Smilodon have none and get nothing in its place.
+  the cavalier rides: the dodge bonus while it threatens his challenged foe, and +4 to a trip the animal itself makes. In the game the Dog,
+  Wolf, Leopard, Monitor Lizard and Riding Dog trip with a bite. The base game's Boar and Mammoth carry the same fact but have no bite, so it never
+  works for them; they, the Horse, Bear, Elk and Smilodon get nothing in its place.
 - **Not offered, on purpose:** Ekundayo's wolf (a story animal behind its own prerequisite), the Giant Centipede, wild and summoned creatures, and
   companions other mods add. The list is this mod's own and never copied from another class.
 

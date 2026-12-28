@@ -68,7 +68,7 @@ namespace KingmakerMountedCombat.Integration
                 { "KMC.Cavalier.Paw.Reaction.Name", "Danger Ward Reaction" },
                 { "KMC.Cavalier.Paw.Reaction.Description", "While this is on, the character uses an immediate action to reroll the first failed saving throw protected by Danger Ward. It is off until you turn it on. The setting also applies to later wards from the same cavalier." },
                 { "KMC.Cavalier.Paw.Ferocity.Name", "Canine Ferocity" },
-                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier rides his mount, the mount gains a +4 bonus on trip combat maneuver checks, including the free trip attempt some animals make when an attack hits. A mount without a trip attack, such as a horse, bear, elk or smilodon, gains nothing from this. The cavalier also gains a bonus mounted feat." },
+                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier rides his mount, the mount gains a +4 bonus on trip combat maneuver checks, including the free trip attempt some animals make when a bite hits. A mount without such a bite, such as a horse, bear, boar, mammoth, elk or smilodon, gains nothing from this. The cavalier also gains a bonus mounted feat." },
                 { "KMC.Cavalier.Paw.Slayer.Name", "Giant Slayer" },
                 { "KMC.Cavalier.Paw.Slayer.Description", "At 15th level, the cavalier adds half his cavalier level on melee damage rolls against the target of his challenge if it is at least two size categories larger than he is. This damage is multiplied on a critical hit." },
             };
@@ -237,7 +237,7 @@ namespace KingmakerMountedCombat.Integration
         internal static UnitEntityData RiddenBy(UnitEntityData rider)
         {
             var mount = MountedPatchController.MountOf(rider);
-            return mount != null && ReferenceEquals(mount.Descriptor?.Master.Value, rider) ? mount : null;
+            return mount != null && ReferenceEquals(mount.Descriptor?.Master.Value, rider) && ReferenceEquals(rider.Descriptor.Pet, mount) ? mount : null;
         }
     }
 
@@ -261,7 +261,7 @@ namespace KingmakerMountedCombat.Integration
         public void OnEventDidTrigger(RuleCalculateAC evt) { }
     }
 
-    // Level 8: the maneuver a ridden animal really has is the free trip of its own attack (native TrippingBite). Its Bull Rush needs a feat and a
+    // Level 8: the maneuver a ridden animal really has is the free trip of its own bite (native TrippingBite; the Boar and the Mammoth have the fact but no bite). Its Bull Rush needs a feat and a
     // dismount in turn-based combat, and it has no Overrun, so the charter's Trip rule applies. An animal without a trip gains nothing instead.
     // The rider's own maneuvers never match.
     internal sealed class CavalierCanineFerocity : OwnedGameLogicComponent<UnitDescriptor>, IGlobalRulebookHandler<RuleCalculateCMB>

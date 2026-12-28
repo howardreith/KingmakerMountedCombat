@@ -263,7 +263,7 @@ public static partial class CavalierPawProbe
         Set(runtime, "rider", rider); Set(runtime, "mount", mount); Set(pair, "runtime", runtime);
         coordinator = Blank(service.GetField("coordinator", F).FieldType);
         Set(pair, "coordinator", coordinator);
-        Set(mount.Descriptor, "Master", (UnitReference)rider); // a cavalier rides his own companion
+        Set(mount.Descriptor, "Master", (UnitReference)rider); Set(rider.Descriptor, "m_Pet", (UnitReference)mount); // a cavalier rides his own companion, and the game links both ways
         PairState("Mounted");
         bridge.SetValue(null, pair);
     }
@@ -510,6 +510,7 @@ public static partial class CavalierPawProbe
             foreach (string[] animal in Species)
             {
                 horse.Descriptor.Blueprint.AssetGuid = animal[0]; Ride(rider, horse); if (AC(mark, horse) != 13) lost.Add(animal[1]);
+                Set(rider.Descriptor, "m_Pet", (UnitReference)second); if (AC(mark, horse) != 10) lost.Add("a former " + animal[1]); Set(rider.Descriptor, "m_Pet", (UnitReference)horse);
                 Set(horse.Descriptor, "Master", (UnitReference)stranger); if (AC(mark, horse) != 10) lost.Add("another cavalier's " + animal[1]);
             }
             Ride(rider, dog); expect("ridden again", 14);
