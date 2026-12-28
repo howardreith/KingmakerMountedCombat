@@ -256,6 +256,7 @@ seat (#156). `a6842861` was `8a950778` plus the released 0.3.2, whose only play 
 | `bearboar-ridingdog-aside` | `25820f78` | KMC alone | 52244646862 | **PASS.** Is a rider beside the middle found out? A Halfling on the Riding Dog reads 1 cm off its back bone; moved 8 cm to either side for one measurement, 9.0 and 7.0 cm, all eight times. This measure does not fail as the coat's middle did in 52157344563 above |
 | `bearboar-monitorlizard-tall` | `25820f78` | KMC alone | 52247222742 | **PASS, but silent about the head:** in none of 699 frames was it measured. No leg in the coat, hips 0.23 to 0.31 m over the back. In the pictures, on a slope too, the head stays far before the rider |
 | `bearboar-monitorlizard-tall` | `6c53d55c` | KMC alone | 52255371648 | **game PASS, check FAIL: the head was still not measured.** The new check for the head bones found none and said so. The seat itself as in 52247222742: no leg in the coat, hips 0.23 to 0.31 m over the back |
+| `bearboar-monitorlizard-tall` | `7380fdbe` | KMC alone | 52262030523 | **PASS.** The head bones are switched off while the game runs, so the first search missed them. Now followed in all 683 frames: never nearer than 1.45 m to the middle of the rider's body, standing, running and biting |
 
 The Monitor Lizard's is the only one of the six models whose points the game keeps from being read, and a saddle is fitted to those points. The
 rider then kept the bareback seat, as intended for a model that cannot be read. The mod now gets the shape from Unity's own drawing of the stored
@@ -267,7 +268,7 @@ front flaps meet the rise of the shoulders and flare out sideways. It stays wher
 When the Elk throws its head back in two of its standing animations, a tine passes in front of the rider. Every measured frame now compares the drawn
 antlers with the drawn rider, arms included, face by face; a frame in which they cross, or come within 2 cm where the head is near the body, is refused. The
 nearest seen is 4.8 cm, a Gnome on the Medium Elk (run 52045803001). The first estimates, from corner points and from the middle of the body, are
-superseded. A tall rider in armour is judged by the plan `bearboar-elk-tall`.
+superseded. A tall Elf in plate rode, stood and fought on it without the antlers coming near (`bearboar-elk-tall`, run 52238005873).
 
 The Elk picks its standing animations by chance. In the watchful one it turns its trunk up to 10 degrees: seat and rider turn with it, the flanks
 do not, and a dwarf's toes, which reach 23 cm ahead of the ankle, went 9.1 cm into the coat. Earlier runs had not met that animation. The boots
@@ -340,7 +341,7 @@ would call it a fault. The enemies of these plans have 3,000 hit points, so it d
   plans prove. All are corrected in the commit after it.
 - **Codex reviewed those corrections** on `6c53d55c`: no fault in the mod, nothing lost in the merge of 0.3.3, and one real gap in the checks: the distance of the animal's head could pass without having
   been measured. Now every frame and every pose must have it. Where the skin cannot be read (the Monitor Lizard) the bones of the head are followed instead and must stay half a metre from the middle of the rider's
-  body, because they lie up to 30 cm inside the head. A declared die must be the landing's own, and damage counts as a fall only if the ridden animal goes down in the same moment. Runs of older builds keep their verdict.
+  body, because they lie up to 30 cm inside the head (seen: never nearer than 1.45 m, run 52262030523). A declared die must be the landing's own, and damage counts as a fall only if the ridden animal goes down in the same moment. Runs of older builds keep their verdict.
 
 ## Open
 
