@@ -3301,6 +3301,14 @@ public static partial class CavalierChassisProbe
         AsCallOfTheWild(live); int beside = offeredNow(); string changed = Text(liveGraph, (BlueprintFeature)live.ById[Animals[5][4]], "Description");
         Check(before == 11 && broken == 10 && grows && again == 11 && beside == 11 && alone.Contains("becomes Large at companion rank 7") && changed.Contains("Small at first and becomes Medium at companion rank 4") && ((AddPet)((BlueprintFeature)live.ById[Animals[5][4]]).ComponentsArray[1]).UpgradeLevel == 4,
             "MC-6 an animal another mod damages later leaves the choice, still grows for a cavalier who has it, and returns when repaired; a changed growth changes its description (" + before + "," + broken + "," + again + "," + beside + ")");
+        // The frame's own look at one animal: damaged and mended in place, both are noticed; an animal still damaged is not read again and again.
+        {
+            Natives watched = NativeLibrary(); BlueprintFeature donor = watched.Stock["Elk"].Donor; BlueprintComponent[] whole = donor.ComponentsArray; Type reader = K("KingmakerMountedCombat.Integration.CavalierStockCompanions");
+            Func<object> read = () => ((Array)Invoke(reader, "Read", watched.ById, watched.All, watched.LevelRank)).Cast<object>().Single(x => (string)Get(Get(x, "Mount"), "Key") == "Elk");
+            Func<object, bool> same = x => (bool)Invoke(reader, "Unchanged", x, watched.ById);
+            object good = read(); bool quiet = same(good); donor.ComponentsArray = new BlueprintComponent[0]; bool noticed = !same(good); object bad = read(); bool still = same(bad) && Get(bad, "Problem") != null;
+            donor.ComponentsArray = whole; Check(quiet && noticed && still && !same(bad) && Get(read(), "Problem") == null, "MC-6 an animal damaged in place is noticed, left alone while it stays so, and noticed again when mended");
+        }
         // A foreign addition to a mount choice is not taken over and refuses the offer, as before.
         liveBond.AllFeatures = liveBond.AllFeatures.Concat(new[] { New<BlueprintFeature>("ForeignMount") }).ToArray(); liveBond.Features = liveBond.AllFeatures.ToArray(); int foreign = offeredNow();
         Check(foreign == 11 && liveBond.AllFeatures.Length == 12, "MC-6 another mod's animal does not stay in the mount choice: the offer holds the eleven supported ones");

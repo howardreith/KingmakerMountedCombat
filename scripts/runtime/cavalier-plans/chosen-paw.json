@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "name": "chosen-paw",
+  "purpose": "Two halflings of the Order of the Paw. A Gendarme of level 8 takes the stock Wolf at level 1, after an Elk of another order, a Bear and the Riding Dog were taken and taken back on the page; mounted on it he challenges a foe, and the Wolf has the order's dodge bonus and trips with Canine Ferocity. A base Cavalier of level 1 takes the Riding Dog, mounts, dismounts and mounts the same dog again.",
+  "cases": [
+    "the Paw's list offers the eleven animals: a Gendarme takes the Wolf, a Cavalier the Riding Dog",
+    "an animal that is no dog, and another order, are taken and taken back on the page",
+    "the ridden Wolf has the Paw's dodge while it threatens the mark",
+    "the ridden Wolf's tripping bite has the Paw's bonus",
+    "the Riding Dog is mounted, left and mounted again"
+  ],
+  "actors": {
+    "rider": {"level": 8, "order": "Paw", "mount": "Wolf", "race": "halfling", "archetype": "Archetype.Gendarme", "choices": {"8": {"Order.BonusMountedFeatSelection": "a7d2e94c6f1b4830b5c9e28d17f3a604"}}, "tries": [{"order": "Sword", "mount": "Elk"}, {"order": "Paw", "mount": "Bear"}, {"order": "Paw", "mount": "RidingDog"}]},
+    "second": {"level": 1, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "fit": {"AC": 2, "CMD": 12, "by": "riderMount"}}
+  },
+  "steps": [
+    {"id": "real-time", "do": "mode", "turnBased": false},
+    {"id": "weapon", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "rest", "do": "rest", "actor": "rider"},
+    {"id": "arena-one", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "spawn-mark", "do": "spawn", "target": "foe", "as": "t-mark", "actor": "rider", "of": "rider", "min": 3.2, "max": 4.8},
+    {"id": "challenge", "do": "cast", "actor": "rider", "ability": "Challenge.Ability", "target": "t-mark"},
+    {"id": "bite", "do": "attack", "actor": "rider", "target": "t-mark", "hold": true, "dice": [{"unit": "rider", "roll": "attack", "die": "1d20", "values": [12]}]},
+    {"id": "trip", "do": "wait", "for": "event", "event": "maneuver", "unit": "riderMount", "within": 25, "dice": [{"unit": "riderMount", "roll": "attack", "die": "1d20", "values": [19]}, {"unit": "riderMount", "roll": "maneuver", "die": "1d20", "values": [15]}]},
+    {"id": "stop-bite", "do": "stop", "actor": "rider"},
+    {"id": "standing", "do": "wait", "for": "condition", "unit": "t-mark", "condition": "Prone", "present": false, "within": 20},
+    {"id": "stood", "do": "wait", "for": "seconds", "unit": "rider", "count": 2},
+    {"id": "dog-mark", "do": "attack", "actor": "t-mark", "target": "riderMount", "dice": [{"unit": "t-mark", "roll": "attack", "die": "1d20", "values": [1]}]},
+    {"id": "clear-mark", "do": "remove", "unit": "t-mark"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "arena-two", "do": "arena", "actor": "second"},
+    {"id": "dog-up", "do": "mount", "actor": "second"},
+    {"id": "dog-off", "do": "dismount", "actor": "second"},
+    {"id": "dog-again", "do": "mount", "actor": "second"},
+    {"id": "last", "do": "observe", "units": ["rider", "second"]}
+  ]
+}

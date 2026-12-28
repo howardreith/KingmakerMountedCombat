@@ -171,16 +171,18 @@ namespace KingmakerMountedCombat.Diagnostics
         }
         // A plan's hire: one native Cavalier 1 with the one companion its declared bond grants, levelled only to its declared ceiling. A
         // retrained hire is admitted again with the companion its new bond grants.
-        internal void AdmitPlanHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling, bool dog)
+        internal void AdmitPlanHire(UnitEntityData unit, UnitEntityData[] priorParty, int ceiling, string mount)
         {
             AssertLive();
+            // The animal by its exact name: an unknown one is an error, never a Horse.
+            var chosen = CavalierMounts.ByKey(mount) ?? throw new InvalidOperationException("Unknown plan mount " + mount);
+            var grants = unit?.Descriptor.Progression.Features.Enumerable.Where(fact => fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null).Select(fact => fact.Blueprint.AssetGuid).ToArray();
             var pet = unit?.Descriptor.Pet;
             var again = unit != null && tacticianHires.ContainsKey(unit);
             if (!Plan || unit == null || pet == null || ceiling < 1 || ceiling > 20 || !again && (tacticianHires.Count >= 2 || priorParty.Contains(unit)) ||
                 ReferenceEquals(unit, Rider) || !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)) ||
                 unit.Descriptor.Progression.GetClassLevel(graph.Class) != unit.Descriptor.Progression.CharacterLevel || !again && unit.Descriptor.Progression.CharacterLevel != 1 ||
-                !unit.Descriptor.Progression.Features.HasFact(dog ? graph.BondRidingDog : graph.BondHorse) ||
-                pet.Blueprint.AssetGuid != (dog ? HorseCompanionBlueprintService.RidingDogUnitGuid : HorseCompanionBlueprintService.UnitGuid) ||
+                grants.Length != 1 || grants[0] != CavalierBlueprintIds.Guid(chosen.IdentityKey) || pet.Blueprint.AssetGuid != chosen.UnitGuid ||
                 !ReferenceEquals(pet.Descriptor.Master.Value, unit))
                 throw new InvalidOperationException("Plan hire admission");
             tacticianHires[unit] = ceiling;

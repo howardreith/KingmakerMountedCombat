@@ -548,6 +548,11 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
     Assert-KmcBearBoarNames $at $b
+    # A companion the Cavalier chose himself comes back from the same one feature, at the same rank and growth, and stays so in every record.
+    if ([string]$Request.cavalierCold.producerRunId -clike '*-savechosen-0?') { foreach ($entry in $records) {
+        $now = Get-KmcPlanField $entry[2] 'granted'; $was = Get-KmcPlanField $at 'granted'
+        foreach ($field in 'feature','blueprint','id','rank','upgraded','upgradeAt') { if ($null -eq $was -or $null -eq $now -or $null -eq $was.$field -or [string]$now.$field -cne [string]$was.$field) { throw "In the $($entry[0]) record the chosen companion has another $field than the saved one." } }
+    } }
     # The same two units to the end, not only at the load: what they are by nature never changes, whatever the wait or the area change did.
     $later = [ordered]@{ 'first, rendered' = $b.first.stateAfterRenders; later = $b.later.state; 'later, rendered' = $b.later.stateAfterRenders; final = $b.final.state }
     if ($null -ne (Get-KmcPlanField $b 'again')) { $later['again'] = $b.again.state; $later['again, rendered'] = $b.again.stateAfterRenders; $later['last'] = $b.again.final.state }

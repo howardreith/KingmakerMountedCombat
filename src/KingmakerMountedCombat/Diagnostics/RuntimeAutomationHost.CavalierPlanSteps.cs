@@ -47,9 +47,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
-            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
+            { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }
         };
@@ -84,7 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "inject": return PlanInject(step, unit, result);
                 case "spawn": return PlanSpawn(game, step, actor, result);
                 case "remove": return PlanWithdraw(game, unit, result);
-                case "mount": return step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
+                case "mount": return refuse ? PlanRefusedMount(actor, result) : step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
@@ -2009,12 +2009,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 var publication = new JObject();
                 result["publication"] = publication;
                 var levels = step["class"] == null ? PlanLevel(game, graph, actor, build, step, (int)step["to"], result)
+                    : (string)step["class"] == "Cavalier" ? PlanContinue(game, graph, step, actor, build, result)
                     : PlanPaladinLevels(game, graph, step, actor, build, result);
                 yield return PlanPublished(game, graph, publication, PlanFlatten(levels, PlanLive));
                 RequireRestoredPublication(publication);
             }
             result["levels"] = new JArray(build.Levels.Skip(before));
             result["sheet"] = PlanSheet(actor, graph);
+            result["granted"] = PlanGranted(actor);
         }
 
         // The game's own classes that take a stock animal companion by an ordinary choice of a level.
@@ -2115,7 +2117,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var pet = actor.Descriptor.Pet;
             if (cavalier)
             {
-                fixtureAdmission.AdmitPlanHire(actor, new UnitEntityData[0], Math.Max(level, PlanCeiling(key)), (string)step["mount"] == "RidingDog");
+                fixtureAdmission.AdmitPlanHire(actor, new UnitEntityData[0], Math.Max(level, PlanCeiling(key)), (string)step["mount"]);
                 planNames.Remove(pet);
                 PlanBind(key + "Mount", pet);
                 yield return PlanLevel(game, graph, actor, build, step, level, result);

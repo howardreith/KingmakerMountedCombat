@@ -249,13 +249,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 var unit = build.Hired.Unit;
                 Sprint8Build.BringToField(unit, game.Player.MainCharacter.Value.Position);
                 yield return PlanWait(() => unit.Descriptor.Pet != null && unit.Descriptor.Pet.IsInState, 20, "the hire's companion");
-                fixtureAdmission.AdmitPlanHire(unit, prior, PlanCeiling(actor.Name), (string)spec["mount"] == "RidingDog");
+                fixtureAdmission.AdmitPlanHire(unit, prior, PlanCeiling(actor.Name), (string)spec["mount"]);
                 PlanChosen(unit, spec, 1);
                 planBuilds.Add(actor.Name, build);
                 PlanBind(actor.Name, unit);
                 PlanBind(actor.Name + "Mount", unit.Descriptor.Pet);
                 yield return PlanLevel(game, graph, unit, build, spec, (int)spec["level"], record);
                 record["sheet"] = PlanSheet(unit, graph);
+                record["granted"] = PlanGranted(unit);
             }
         }
 
@@ -270,8 +271,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 Race = (string)spec["race"] == "halfling" ? graph.HalflingRace : ResourcesLibrary.TryGetBlueprint<BlueprintRace>(CreateHumanRaceGuid),
                 Archetype = spec["archetype"] == null ? null : PlanBlueprint<BlueprintArchetype>(spec["archetype"]).AssetGuid };
             build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[order].AssetGuid;
-            build.Choices[(order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection).AssetGuid] =
-                ((string)spec["mount"] == "RidingDog" ? graph.BondRidingDog : graph.BondHorse).AssetGuid;
+            build.Choices[(order == CavalierOrder.Paw ? graph.BondPawSelection : graph.BondSelection).AssetGuid] = PlanMountGrant(graph, (string)spec["mount"]).AssetGuid;
+            if (spec["tries"] is JArray tries) build.Filled = (controller, record) => PlanTries(controller, graph, tries, order, (string)spec["mount"], record);
             return build;
         }
 

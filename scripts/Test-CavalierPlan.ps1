@@ -95,8 +95,8 @@ foreach ($row in $manifest.plans) {
         'liege-turns' { '01','02','03','04' }
         { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
-        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs)$' } { '01','02','03','04' }
+        { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
+        { $_ -cmatch '^(bearboar|chosen|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -181,6 +181,17 @@ foreach ($case in @(@('an owner the plan does not have',{ param($p) @($p.steps |
     $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-smilodon-owner.json')))
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-smilodon-owner is accepted as written'; $null = & $case[1] $plan
     Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*names no owners of an animal on foot*') "refused: $($case[0])"
+}
+# The Cavalier's animals: each by its exact name and no other, and a companion of another class continued only as the first level of Cavalier.
+foreach ($name in 'chosen-smilodon','chosen-paw','chosen-dogs','chosen-continue') { Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$name.json")))) })) "$name is accepted as written" }
+foreach ($case in @(@('chosen-smilodon','an unknown animal','*no known order*',{ param($p) $p.actors.rider.mount = 'Centipede' }), @('chosen-smilodon','an animal in other letters','*no known order*',{ param($p) $p.actors.rider.mount = 'smilodon' }),
+    @('chosen-smilodon','an animal as a list','*no known order*',{ param($p) $p.actors.rider.mount = @('Smilodon') }), @('chosen-smilodon','an unknown animal among the tries','*no known order*',{ param($p) $p.actors.rider.tries[0].mount = 'Continue' }),
+    @('chosen-smilodon','no try at all','*tries nothing*',{ param($p) $p.actors.rider.tries = @() }), @('chosen-paw','a human Paw','*without its halfling*',{ param($p) $p.actors.rider.race = 'human' }),
+    @('chosen-smilodon','a refused mount of a rider who rides','*refused to a rider on foot*',{ param($p) $p.steps = @($p.steps | ForEach-Object { $_; if ($_.id -ceq 'mount') { [pscustomobject]@{ id = 'mount-more'; do = 'mount'; actor = 'rider'; refuse = $true } } }) }),
+    @('chosen-continue','a new animal beside another class''s','*continues no companion*',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'level' })[0].mount = 'Wolf' }), @('chosen-continue','two levels at once','*continues no companion*',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'level' })[0].to = 6 }),
+    @('chosen-continue','a first level of Cavalier for a Cavalier','*continues no companion*',{ param($p) $p.steps = @($p.steps | Where-Object { $_.id -cne 'take' }) }), @('chosen-smilodon','an order at a later level','*at a later level*',{ param($p) $p.steps | Where-Object { $_.id -ceq 'level' } | ForEach-Object { $_ | Add-Member order 'Lion' } }))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$($case[0]).json"))); $null = & $case[3] $plan
+    $why = Reason { Assert-KmcCavalierPlanDocument $plan }; Check ($null -ne $why -and $why -clike $case[2]) "refused: $($case[1])$(if ($why -cnotlike $case[2]) { ' - said: ' + $why })"
 }
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'

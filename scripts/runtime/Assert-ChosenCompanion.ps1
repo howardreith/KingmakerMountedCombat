@@ -1,0 +1,45 @@
+# What the plans of a Cavalier's own choice of an animal share (cavalier-plans/chosen-*.json, bearboar-elk-savechosen.json): the list the game offered,
+# the animal that was taken, the one feature that grants it, and what a refused, a ridden and a continued companion must show.
+# The animals and their identities are the reader's own table (CavalierPlan.ps1), written apart from the product.
+. (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
+$script:ChosenNames = @($script:KmcPlanMounts.Keys)
+function Assert-ChosenList($Names, [string]$What) {
+    $have = @($Names | ForEach-Object { ([string]$_) -creplace '^CavalierMount', '' }); $extra = @($have | Where-Object { $script:ChosenNames -cnotcontains $_ }); $missing = @($script:ChosenNames | Where-Object { $have -cnotcontains $_ })
+    if ($have.Count -ne 11 -or $extra.Count -or $missing.Count) { throw "$What offers $($have.Count) animals: missing '$($missing -join ', ')', not among the eleven '$($extra -join ', ')'." }
+}
+# The first level of a hire: his order's mount choice offered the eleven animals and nothing else, and he took the declared one.
+function Assert-ChosenHire($Run, [string]$Who) {
+    $want = $Run.plan.actors.$Who; $list = $(if ([string]$want.order -ceq 'Paw') { 'CavalierPawMountSelection' } else { 'CavalierMountSelection' }); $first = @($Run.actors.$Who.levels)[0]
+    Assert-ChosenList @(Get-KmcPlanField $first ($list + 'Offered')) "$Who $list"
+    if (@($first.choices | Where-Object { [string]$_ -clike 'Cavalier*MountSelection=*' }) -join ',' -cne "$list=CavalierMount$($want.mount)") { throw "$Who chose $(@($first.choices) -join ', ')." }
+    # What continues a companion he does not have was refused when it was tried all the same.
+    $refused = @(Get-KmcPlanField $first ($list + 'IllegalAttempts')); $rows = @('CavalierMountContinue') + $(if ([string]$want.order -ceq 'Paw') { 'CavalierMountContinueRidingDog' })
+    if ((@($refused | ForEach-Object { [string]$_.name } | Sort-Object) -join ',') -cne (@($rows | Sort-Object) -join ',') -or @($refused | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count) { throw "$Who could continue a companion he does not have." }
+    Assert-ChosenGrant $Run.actors.$Who.granted ([string]$want.mount) ([int]$want.level) ([string]$Run.units.($Who + 'Mount').id) "hire $Who"
+}
+function Assert-ChosenGrant($Row, [string]$Mount, [int]$Rank, [string]$Id, [string]$What) {
+    if ($null -eq $Row) { throw "$What has not exactly one companion from one feature." }
+    $own = $script:KmcPlanMounts[$Mount]
+    if ([string]$Row.feature -cne $own[0] -or [string]$Row.blueprint -cne $own[1]) { throw "$What has $($Row.blueprint) from $($Row.feature), not the $Mount." }
+    if ($Row.rank -ne $Rank -or [string]$Row.id -cne $Id) { throw "$What has companion $($Row.id) at rank $($Row.rank), not $Id at $Rank." }
+    if ($Row.upgraded -isnot [bool] -or $Row.upgraded -ne ($Rank -ge $Row.upgradeAt)) { throw "$What shows the growth $($Row.upgraded) at rank $Rank; it comes at $($Row.upgradeAt)." }
+}
+# Orders and animals taken and taken back on the first page: every one offered the same eleven, and its preview held that order, that animal's feature
+# and no other. The last one is the declared build.
+function Assert-ChosenTries($Run, [string]$Who) {
+    $want = $Run.plan.actors.$Who; $rows = @(Get-KmcPlanField @($Run.actors.$Who.levels)[0] 'tries'); $all = @($want.tries) + @([pscustomobject]@{ order = $want.order; mount = $want.mount })
+    if ($rows.Count -ne $all.Count) { throw "$Who tried $($rows.Count) builds, not $($all.Count)." }
+    for ($i = 0; $i -lt $rows.Count; $i++) {
+        $row = $rows[$i]; $what = "$Who try $($i + 1)"
+        if ([string]$row.order -cne [string]$all[$i].order -or [string]$row.mount -cne [string]$all[$i].mount) { throw "$what took $($row.order) with $($row.mount)." }
+        Assert-ChosenList @($row.offered | ForEach-Object { $_.name }) $what
+        foreach ($offer in $row.offered) { if ([string]$offer.feature -cne $script:KmcPlanMounts[([string]$offer.name) -creplace '^CavalierMount', ''][0]) { throw "$what offers $($offer.name) by another feature." } }
+        if ((@($row.preview.orders) -join ',') -cne [string]$row.order -or (@($row.preview.bonds) -join ',') -cne [string]$row.mount -or $row.preview.complete -ne $true) { throw "$what previews the orders $(@($row.preview.orders) -join ',') with $(@($row.preview.bonds) -join ',')." }
+    }
+}
+# The click of Mount that the size forbids: the reader of the step itself holds it to one refusal and nothing spent.
+function Assert-ChosenRefusal($Run, [string]$Step, [string]$Rider, [string]$Mount, [bool]$Fight) {
+    $r = (Get-KmcPlanRow $Run $Step).result
+    Assert-KmcPlanEqual $r.riderSize $Rider "$Step rider's size"; Assert-KmcPlanEqual $r.mountSize $Mount "$Step companion's size"; Assert-KmcPlanEqual $r.inCombat $Fight "$Step in a fight"
+    if ([string]$r.reason -cnotlike '*at least one size category larger*') { throw "$Step was refused with: $($r.reason)" }
+}

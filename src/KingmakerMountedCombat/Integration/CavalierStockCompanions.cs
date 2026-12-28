@@ -21,6 +21,7 @@ namespace KingmakerMountedCombat.Integration
         internal CavalierMount Mount;
         internal BlueprintFeature Donor;
         internal AddPet Source;
+        internal BlueprintComponent[] Parts;
         internal BlueprintUnit Unit;
         internal BlueprintFeature Upgrade;
         internal int UpgradeLevel;
@@ -74,6 +75,7 @@ namespace KingmakerMountedCombat.Integration
             byId.TryGetValue(mount.DonorGuid, out var held);
             var donor = held as BlueprintFeature;
             read.Donor = donor;
+            read.Parts = donor?.ComponentsArray;
             read.Icon = ReferenceEquals(donor, null) ? null : donor.Icon;
             read.Reapply = !ReferenceEquals(donor, null) && donor.ReapplyOnLevelUp;
             var sources = donor?.ComponentsArray?.OfType<AddPet>().ToArray() ?? new AddPet[0];
@@ -101,7 +103,7 @@ namespace KingmakerMountedCombat.Integration
             byId.TryGetValue(read.Mount.DonorGuid, out var donor);
             byId.TryGetValue(read.Mount.UnitGuid, out var unit);
             if (!ReferenceEquals(donor as BlueprintFeature, read.Donor) || !ReferenceEquals(unit as BlueprintUnit, read.Unit)) return false;
-            if (read.Problem != null) return true;
+            if (read.Problem != null) return ReferenceEquals(read.Donor?.ComponentsArray, read.Parts);
             AddPet source = null; var sources = 0;
             var components = read.Donor.ComponentsArray;
             for (var index = 0; components != null && index < components.Length; index++) if (components[index] is AddPet pet) { source = pet; sources++; }
