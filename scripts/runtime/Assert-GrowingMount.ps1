@@ -18,7 +18,7 @@ function Assert-GrowthWatch([string]$Step) {
     $w = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
     if ($null -eq $w) { if ($Step -cne $(if ($Course -ceq 'held') { 'already' } else { 'normal' }) -and $Step -cne 'foot') { throw "Nothing was measured before $Step." }; return }
     # Every sixth frame is measured: between the last look from the saddle and the dismount there may be none.
-    if ($w.fault -or [int]$w.frames -lt 1 -and $Step -cne 'foot') { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
+    if ($w.fault -or ([int]$w.frames -lt 1 -and $Step -cne 'foot')) { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
     if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $Step both legs were on one side in $(Get-KmcPlanField $w 'framesLegsOnOneSide') frames." }
 }
 function Assert-GrowthRow([string]$Step, [string]$Size) {
@@ -53,7 +53,7 @@ function Assert-GrowthRow([string]$Step, [string]$Size) {
         $high = $scale * (Get-GrowthNumber $row.seat.hips 'y' $Step); $due = $usual * (Get-GrowthNumber (Get-GrowthRow 'normal').seat.hips 'y' 'normal') + $BackHeight * ($scale - $usual)
         if (-not ([Math]::Abs($high - $due) -le 0.03)) { throw "$Step has the hips $([Math]::Round($high, 3)) m over the ground, not $([Math]::Round($due, 3))." }
     }
-    if ($scale * (Get-GrowthNumber $row.seat 'hipsInside' $Step) -gt 0.03 -or $was - $up -gt 0.10 -or $null -eq $BackAhead -and $up - $was -gt 0.10) { throw "$Step has the hips $up m above the coat ($($row.seat.hipsInside) m in it), at normal size $was m." }
+    if ($scale * (Get-GrowthNumber $row.seat 'hipsInside' $Step) -gt 0.03 -or $was - $up -gt 0.10 -or ($null -eq $BackAhead -and $up - $was -gt 0.10)) { throw "$Step has the hips $up m above the coat ($($row.seat.hipsInside) m in it), at normal size $was m." }
     # No leg in the animal: the seat is refitted to its broader back.
     if ($scale * (Get-GrowthNumber $row.seat 'kneeInside' $Step) -gt 0.03) { throw "$Step has a knee $([Math]::Round($scale * [double]$row.seat.kneeInside, 3)) m in the animal." }
     foreach ($knee in 'leftKneeOutside','rightKneeOutside') { if ($scale * (Get-GrowthNumber $row.seat $knee $Step) -lt -0.03) { throw "$Step has $knee $([Math]::Round($scale * [double]$row.seat.$knee, 3)) m from the animal's side." } }

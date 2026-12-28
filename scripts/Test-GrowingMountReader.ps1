@@ -58,6 +58,7 @@ foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
         Refused 'Mammoth, grows: 18 cm too low, as until 0.3.3' 'm over the ground' { Read-Growth $animal 'grows' { (& $at 'already').seat[0].seat.hips.y = 3.333 / 2.2957 } }
     } else { Refused 'Horse, grows: 15 cm higher over the coat' 'has the hips' { Read-Growth $animal 'grows' { (& $at 'grew').seat[0].seat.hipsAboveSurface = 0.34 } } }
     Good "$animal, held: no frame between the last look and the dismount" { Read-Growth $animal 'held' { (& $at 'foot').sinceLast = $null } }
+    Refused "$animal, held: a fault in the last measurement" 'frames were measured' { Read-Growth $animal 'held' { (& $at 'foot').sinceLast.fault = 'x' } }
     Refused "$animal, held: another size on foot" 'On foot the rider is drawn' { Read-Growth $animal 'held' { (& $at 'foot').seat[0].rig.worldScale.y = 0.66 } }
 }
 Write-Output "Growing mount reader: $script:passed checks passed."
