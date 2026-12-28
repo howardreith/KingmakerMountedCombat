@@ -9,13 +9,17 @@ function Get-Blow([string]$Step) {
     if ($blows.Count -ne 1 -or [string]$blows[0].to -cne 't-foe' -or $blows[0].opportunity -or $blows[0].charge) { throw "$Step is not one ordinary attack of the rider against the enemy." }
     $turn = @(Get-KmcPlanField $blows[0] 'turn'); if ($turn.Count -ne 3 -or [string]$turn[1] -cne 'rider') { throw "The blow of $Step fell outside the rider's turn." }
     if ([double](Get-KmcPlanState $Run $Step 'rider' -Before).actions[0] -ne 0) { throw "Before $Step the rider's standard action was already spent." }
-    if ([double](Get-KmcPlanState $Run $Step 'rider').actions[0] -le 0) { throw "$Step cost the rider no standard action." }
+    $act = @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.phase -ceq 'act' -and [int]$_.command -eq [int]$blows[0].order })
+    if ($act.Count -ne 1) { throw "$Step holds no single act of its order." }; Assert-KmcPlanPaid $Run $act[0] 0 $Step
+    if ([double](Get-KmcPlanState $Run $Step 'rider').actions[0] -lt 5.5) { throw "$Step cost the rider no whole standard action." }
     return $turn -join '/'
 }
-# One shared allocation: the game prepared both of the pair exactly once in that very turn.
-function Assert-Shared([string]$Turn) {
+# One shared allocation: the game prepared both of the pair exactly once in that very turn, after the scene or the blow before and before this blow.
+function Assert-Shared([string]$Turn, [string]$After, [string]$Step) {
+    $to = [int]@($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq 'rider' })[0].n
+    $from = [int](@($Run.events | Where-Object { [string]$_.step -ceq $After -and [string]$_.k -ceq 'attack' -and [string]$_.by -ceq 'rider' }) + @(@{ n = 0 }))[0].n
     foreach ($unit in 'rider','riderMount') {
-        $starts = @($Run.events | Where-Object { [string]$_.k -ceq 'turn' -and [string]$_.phase -ceq 'start' -and [string]$_.unit -ceq $unit -and (@(Get-KmcPlanField $_ 'turn') -join '/') -ceq $Turn })
+        $starts = @($Run.events | Where-Object { [int]$_.n -gt $from -and [int]$_.n -lt $to -and [string]$_.k -ceq 'turn' -and [string]$_.phase -ceq 'start' -and [string]$_.unit -ceq $unit -and (@(Get-KmcPlanField $_ 'turn') -join '/') -ceq $Turn })
         if ($starts.Count -ne 1) { throw "The $unit was prepared $($starts.Count) times for the turn $Turn." }
     }
 }
@@ -35,13 +39,16 @@ Case 'the game ended one fight and began another without an update of the mod in
     $notices = @($scene.result.notices)
     if ($after.Count -eq 0 -or $scene.result.another -ne $true -or $notices.Count -ne 2 -or $notices[0].party -ne $false -or $notices[1].party -ne $true) { throw 'The game did not announce the end of one fight and the start of another.' }
     if (@($after | Where-Object { -not $_.party }).Count -or [int]$notices[0].f -ne [int]$notices[1].f -or [int]$notices[0].u -ne [int]$notices[1].u) { throw 'The mod had an update between the two fights: only the spaced case was shown.' }
+    # Both came between the last update inside the scene and the first one after it, not at some other moment.
+    $in = @($rows | Where-Object { $_.at -ceq 'scene' })[-1]; $out = $after[0]
+    if ([int]$notices[0].u -ne [int]$in.u -or [int]$out.u -ne [int]$in.u + 1 -or [int]$notices[0].f -lt [int]$in.f -or [int]$notices[0].f -gt [int]$out.f) { throw 'The fights did not change as the scene ended.' }
     if (-not $after[-1].fight -or $after[-1].oldTurn -or [int]$after[-1].fighting -ne $fighters.Count) { throw 'The first fight''s turn still stood in the second, or somebody did not come back.' }
 }
 $turns = @{}
 Case 'the rider strikes from the saddle in the first shared turn of the new fight' {
     if ((Get-KmcPlanState $Run 'hit-next' 'rider' -Before).combat -ne $true -or (Get-KmcPlanState $Run 'hit-next' 'riderMount' -Before).combat -ne $true) { throw 'The pair was not in the new fight.' }
     if ([double](Get-KmcPlanState $Run 'hit-next' 'riderMount' -Before).actions[0] -ne 0) { throw 'The animal could not act beside its rider.' }
-    $turns.next = Get-Blow 'hit-next'; Assert-Shared $turns.next
+    $turns.next = Get-Blow 'hit-next'; Assert-Shared $turns.next 'hit-first' 'hit-next'
     # Between the end of the first fight and the order in the new one nobody of the pair strikes.
     if (@($Run.events | Where-Object { [string]$_.step -cin 'scene','turn-next' -and [string]$_.k -ceq 'attack' -and [string]$_.by -cin 'rider','riderMount' -and -not $_.opportunity }).Count) { throw 'An attack of the first fight went on.' }
 }
@@ -49,7 +56,8 @@ Case 'the animal has no turn of its own and the next turn brings one new allocat
     $later = Get-EventsFrom 'turn-next'
     if (@($later | Where-Object { $t = @(Get-KmcPlanField $_ 'turn'); $t.Count -eq 3 -and [string]$t[1] -ceq 'riderMount' }).Count) { throw 'The animal had a turn of its own.' }
     if (@($Run.steps | Where-Object { [string]$_.id -clike 'turn-*' } | ForEach-Object { @($_.result.ended) } | Where-Object { $_ -and [string]@($_)[1] -ceq 'riderMount' }).Count) { throw 'A turn of the animal had to be passed.' }
-    Assert-Shared (Get-Blow 'hit-third')
+    $third = Get-Blow 'hit-third'; Assert-Shared $third 'hit-next' 'hit-third'
+    if ([int]($third -split '/')[0] -ne [int]($turns.next -split '/')[0] + 1) { throw 'The two blows did not fall in consecutive rounds.' }
     # Nor is anybody of the pair prepared outside these two turns.
     if (@((Get-EventsFrom 'scene') | Where-Object { [string]$_.step -cin 'scene','turn-next','hit-next','end-next','turn-third','away','hit-third' -and [string]$_.k -ceq 'turn' -and [string]$_.phase -ceq 'start' -and [string]$_.unit -cin 'rider','riderMount' }).Count -ne 4) { throw 'The pair was prepared outside its two turns.' }
 }

@@ -84,8 +84,8 @@ Fifteen of them concern the held-back end: a truly prepared pair with the animal
 removals and the end held back by the patched handlers, then the real queue. They compare the next fight at once, after an update, with no old
 turn standing, and with the end delivered in peace, against an ordinary end, and either one leaving first. In each, exactly the two removals and the end
 are held back, the queue empties without a fault, the old turn is ended for both, the costs of both are the ones named above, no order or blow is left
-over, the game's `End` ran exactly once for each of the two, and two further rounds give everybody one full turn each and nobody else one, with
-everybody prepared once a round, an animal that shares its rider's turn too.
+over, the game's `End` ran exactly once for each of the two, and two further rounds give everybody one full turn each (standard, move and
+swift) and nobody else one, with everybody prepared once a round, an animal that shares its rider's turn too.
 The rider can then dismount, and the next clean fight is shared again. The other six: turns switched off before the charge settles, with the next fight already begun and before it begins, a rider who stays
 out, a log that fails while the turn is ended (with the next fight, and in peace), and two pairs that both charged, one of whose riders stays out. The busy charge is set by the test;
 no charge was ridden.
@@ -95,7 +95,7 @@ no charge was ridden.
 - Nothing here ran in the game: neither a representative restart nor the palace fight itself. For the first there is the native plan `restart-tb`
   (`scripts/runtime/cavalier-plans`, disposable campaign): the game's own cutscene lock and Cutscene mode in the rider's turn, everybody out of combat, the lock given back in front of
   the game's next tick, and then the rider's strike beside the enemy and after a short ride. Its reader takes the end and the start from the
-  game's own notices and refuses a run in which the mod had an update between them (`scripts/Test-RestartReader.ps1`, 32 checks). It uses no real
+  game's own notices and refuses a run in which the mod had an update between them (`scripts/Test-RestartReader.ps1`, 37 checks). It uses no real
   cutscene asset and no Charge.
 - Mounted Charge: on the first turn after the restart it gets the same answer as in the first fight, where main refuses it for the animal's
   missing action. That answer is still a refusal, because the offline table lacks the game's Charge buff, which the mod checks last. No charge
@@ -114,7 +114,7 @@ no charge was ridden.
 
 ## Review
 
-Codex reviewed five commits read-only.
+Codex reviewed six commits read-only.
 
 - `efdfad8c9`, six findings. Corrected: the waiting rule during a scene, a failing log line at a delayed end, the repeated-end case that also
   passed on main, the sentence about Charge. Kept as limits above: the delayed end after a charge, and the pair that becomes invalid at the last
@@ -131,10 +131,15 @@ Codex reviewed five commits read-only.
 - `855709b9a`, eight findings, seven of them about the tests. Corrected: the pair of the old fight that stayed when turns were switched off in the quiet
   moment before the next fight (reproduced); the native scene, which would have ended at once and could have been left behind; the shared
   validator, which refused every scene; the reader, which refused a whole party and could take the next round for another fight; loose counts in the scenarios.
+- `3d51c929e`, six findings, none in the mod and nothing lost in the merge of 0.3.4. Corrected: the native reader now ties the notices to the end of the scene,
+  the preparations to the blow that follows them and the price to a whole standard action; the scenarios check all three actions of both, the turn of a
+  rider's blow and the end of a turn that no longer stood.
 
 The owner forwarded a source review of `296be878a`. Its ordering concern was right and is corrected as described above: the early maintenance
 dropped the pair's old turn before the held-back removal could end it. It also asked for the drain test, for the scenarios to be kept, and for
 the more careful wording of the cause.
 
 Older neighbours that Codex named and this branch leaves alone: the older "spent actor" log line is not guarded against a failing log, and a
-repeated, outdated end notice can push out a waiting start in the charge queue (not known to happen in the game).
+repeated, outdated end notice can push out a waiting start in the charge queue (not known to happen in the game). The information line after the mod takes
+the pair's AI back is not guarded either. If turns are switched off before the scene and on again in the next fight, the pair keeps its registration
+from the first fight. That serves the player: one scenario shows the shared turn and the blow from the saddle after it.

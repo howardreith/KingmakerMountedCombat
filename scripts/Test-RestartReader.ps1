@@ -10,10 +10,15 @@ function New-Frame([string]$At, [string]$Mode, [bool]$Party, [bool]$Fight, [int]
 $script:n = 0
 function New-Event([string]$Step, [string]$Kind, $Turn, $More) { $script:n++; return @{ n = $script:n; step = $Step; k = $Kind; turn = $Turn } + $More }
 $blow = @{ by = 'rider'; to = 't-foe'; opportunity = $false; charge = $false }
+$script:order = 0
+function New-Blow([string]$Step, $Turn) {
+    $script:order++; $c = $script:order
+    New-Event $Step 'command' $Turn @{ unit = 'rider'; phase = 'start'; command = $c; t = 1.0 }; New-Event $Step 'attack' $Turn ($blow + @{ order = $c }); New-Event $Step 'command' $Turn @{ unit = 'rider'; phase = 'act'; command = $c; t = 1.5; paid = @(6.0, 0.0, 0.0) }
+}
 $one = @(1, 'rider', 100.5); $two = @(1, 'rider', 110.5); $foe = @(1, 't-foe', 110.5); $three = @(2, 'rider', 116.5)
-$events = @((New-Event 'hit-first' 'attack' $one $blow), (New-Event 'turn-next' 'turn' $two @{ unit = 'rider'; phase = 'start' }), (New-Event 'turn-next' 'turn' $two @{ unit = 'riderMount'; phase = 'start' }),
-    (New-Event 'hit-next' 'attack' $two $blow), (New-Event 'end-next' 'turn' $foe @{ unit = 't-foe'; phase = 'start' }), (New-Event 'turn-third' 'turn' $three @{ unit = 'rider'; phase = 'start' }),
-    (New-Event 'turn-third' 'turn' $three @{ unit = 'riderMount'; phase = 'start' }), (New-Event 'hit-third' 'attack' $three $blow))
+$events = @(@(New-Blow 'hit-first' $one) + @(New-Event 'turn-next' 'turn' $two @{ unit = 'rider'; phase = 'start' }) + @(New-Event 'turn-next' 'turn' $two @{ unit = 'riderMount'; phase = 'start' }) +
+    @(New-Blow 'hit-next' $two) + @(New-Event 'end-next' 'turn' $foe @{ unit = 't-foe'; phase = 'start' }) + @(New-Event 'turn-third' 'turn' $three @{ unit = 'rider'; phase = 'start' }) +
+    @(New-Event 'turn-third' 'turn' $three @{ unit = 'riderMount'; phase = 'start' }) + @(New-Blow 'hit-third' $three))
 $scene = @{ id = 'scene'; do = 'scene'; result = @{ injected = $true; another = $true; notices = @(@{ party = $false; f = 18; u = 7 }, @{ party = $true; f = 18; u = 7 }); fighters = @('rider','riderMount','t-foe'); rows = @((New-Frame 'before' 'Default' $true $true 3 'rider' $true), (New-Frame 'left' 'Cutscene' $true $true 0 $null $false 1)) +
     @(foreach ($u in 2..7) { New-Frame 'scene' 'Cutscene' $true $true 0 $null $false $u }) + @(New-Frame 'after' 'Default' $true $true 3 $null $false 8) } }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ plan = $plan; finish = @{ mounted = 0 }; events = $events
@@ -48,14 +53,19 @@ Test-Restart 'no blow in the new fight' 'hit-next is not one ordinary attack' { 
 Test-Restart 'the animal striking instead of the rider' 'hit-next is not one ordinary attack' { (Events 'hit-next' 'attack')[0].by = 'riderMount' }
 Test-Restart 'only an attack of opportunity' 'hit-next is not one ordinary attack' { (Events 'hit-next' 'attack')[0].opportunity = $true }
 Test-Restart 'a blow in the animal''s turn' 'outside the rider''s turn' { (Events 'hit-next' 'attack')[0].turn[1] = 'riderMount' }
-Test-Restart 'a blow that cost nothing' 'cost the rider no standard action' { @((Row 'hit-next').after)[0].actions[0] = 0.0 }
+Test-Restart 'a blow that cost nothing' 'cost the rider no whole standard action' { @((Row 'hit-next').after)[0].actions[0] = 0.0 }
+Test-Restart 'a blow at half its price' 'hit-next paid 3' { (Events 'hit-next' 'command')[1].paid[0] = 3.0 }
+Test-Restart 'half a standard action left after the blow' 'no whole standard action' { @((Row 'hit-next').after)[0].actions[0] = 3.0 }
+Test-Restart 'the blows in each other''s turns' 'prepared 0 times' { foreach ($e in @($run.events | Where-Object { $_.step -ceq 'hit-next' })) { $e.turn = @(2, 'rider', 116.5) }; foreach ($e in @($run.events | Where-Object { $_.step -ceq 'hit-third' })) { $e.turn = @(1, 'rider', 110.5) } }
+Test-Restart 'a round without the pair' 'consecutive rounds' { foreach ($e in @($run.events | Where-Object { $_.step -cin 'turn-third','hit-third' })) { $e.turn[0] = 3 } }
+Test-Restart 'fights that changed before the scene' 'as the scene ended' { foreach ($e in (Row 'scene').result.notices) { $e.f = 10; $e.u = 0 } }
 Test-Restart 'a rider who had already acted' 'already spent' { @((Row 'hit-next').before)[0].actions[0] = 6.0 }
 Test-Restart 'an animal that had already acted' 'could not act beside' { @((Row 'hit-next').before)[1].actions[0] = 6.0 }
 Test-Restart 'the first attack going on by itself' 'went on' { $e = (Events 'hit-first' 'attack')[0] | Select-Object *; $e.step = 'turn-next'; $run.events = @($run.events) + $e }
 Test-Restart 'a turn of the animal' 'had a turn of its own' { (Events 'end-next' 'turn')[0].turn[1] = 'riderMount' }
 Test-Restart 'a turn of the animal that the plan passed' 'had to be passed' { (Row 'turn-next').result.ended = @(, @(1, 'riderMount')) }
 Test-Restart 'two allocations for one turn' 'prepared 2 times' { $run.events = @($run.events) + (Events 'turn-third' 'turn')[1] }
-Test-Restart 'both blows in one turn' 'Both blows fell in one turn' { (Events 'hit-third' 'attack')[0].turn = @(1, 'rider', 110.5) }
+Test-Restart 'both blows in one turn' 'prepared 0 times' { (Events 'hit-third' 'attack')[0].turn = @(1, 'rider', 110.5) }
 Test-Restart 'no ride before the last blow' 'did not ride up' { foreach ($s in @((Row 'hit-third').after)) { $s.at[0] = 0.5 } }
 Test-Restart 'a pair still mounted at the end' 'did not dismount' { $run.finish.mounted = 1 }
 # The shared validator takes the scene as the engine records it, marked as arranged by the plan, and not without the mark.

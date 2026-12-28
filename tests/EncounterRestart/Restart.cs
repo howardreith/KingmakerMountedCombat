@@ -26,7 +26,9 @@ static class Restart
         public void OnEventDidTrigger(RuleAttackWithWeapon rule)
         {
             if (rule.AttackRoll == null || (int)rule.AttackRoll.Roll < 1) return;
-            All.Add(rule.Initiator.UniqueId + ">" + rule.Target.UniqueId + (rule.IsAttackOfOpportunity ? " aoo" : ""));
+            // A rider's own blow counts only in that rider's own turn.
+            var astray = !rule.IsAttackOfOpportunity && Fight.Initialized && (rule.Initiator.UniqueId == "Rider" || rule.Initiator.UniqueId == "Second") && Fight.CurrentTurn?.Unit != rule.Initiator;
+            All.Add(rule.Initiator.UniqueId + ">" + rule.Target.UniqueId + (rule.IsAttackOfOpportunity ? " aoo" : astray ? " astray" : ""));
         }
         public int Of(UnitEntityData by, UnitEntityData on) => All.Count(roll => roll == by.UniqueId + ">" + on.UniqueId);
     }
@@ -123,9 +125,7 @@ static class Restart
     // The first fight, to the middle of the rider's full attack, and the scene that ends it.
     static Table Interrupted(bool mountLeavesFirst, bool peace, out UnitEntityData enemy, out Rolls rolls, bool mountFirst = false, bool leaves = true)
     {
-        // Before the mod loads: what it hooks is compiled then, with small calls such as the sound's built in.
-        Install();
-        var table = new Table();
+        var table = Prepare();
         table.World.Arm(table.Rider);
         var club = table.Rider.Body.PrimaryHand.Weapon.Blueprint;
         club.Type.Set("m_DamageType", new DamageTypeDescription()).Set("m_BaseDamage", new DiceFormula(1, DiceType.D4)).Set("m_CriticalRollEdge", 20);
@@ -227,6 +227,7 @@ static class Restart
         var turn = Fight.CurrentTurn;
         SceneStarts(table); table.Frames(5); SceneEnds(table); table.Frames(2);
         Runner.Trace("same turn " + (turn == Fight.CurrentTurn) + ", of " + (turn == null ? "nobody" : turn.Unit.UniqueId) + ", paid " + paid + " -> " + Table.Standard(table.Rider) + ", prepared " + before + " -> " + Prepared);
+        table.Check(turn != null && turn.Unit == table.Rider && ReferenceEquals(turn, Fight.CurrentTurn), "the rider's turn goes on");
         table.Check(Game.Instance.Player.IsInCombat && Prepared == before && paid == 6 && Table.Standard(table.Rider) > 5.5f, "nothing is prepared or given back");
     }
 
@@ -277,6 +278,7 @@ static class Restart
 
     static Table Prepare()
     {
+        // Before the mod loads: what it hooks is compiled then, with small calls such as the sound's built in.
         Install();
         var table = new Table();
         // As in the game, turn-based mode is on before any scene. Otherwise the scene's own activation switches it on and rebuilds the fight.
@@ -342,11 +344,14 @@ static class Restart
             table.Frames(5);
             var before = Prepared; var settled = Lines("Paired encounter end settled").Count;
             var setting = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode;
+            // Switching pauses the game; the stand-in pause has no camera of its own.
+            var camera = Game.Instance.CameraController;
             foreach (var on in new[] { false, true })
             {
                 setting.CurrentValue = on;
                 EventBus.RaiseEvent<Kingmaker.PubSubSystem.ITurnBasedModeEnabledHandler>(handler => handler.HandleTurnBasedModeStateChanged(on));
-                Game.Instance.IsPaused = false;
+                Game.Instance.IsPaused = false; Game.Instance.Set("CameraController", camera);
+                table.Check(Fight.Initialized == on, "the switch is a real one");
             }
             table.Check(Lines("Paired encounter end settled").Count == settled && Prepared == before, "the fight goes on: nothing is registered or prepared by the switch");
             var waited = 0;
@@ -519,7 +524,9 @@ static class Restart
             if (turn != null && turn != last && (turn.Status == TurnController.TurnStatus.Preparing || turn.Status == TurnController.TurnStatus.Acting))
             {
                 last = turn; table.Frames(3);
-                seen.Add(Fight.RoundNumber + ":" + turn.Unit.UniqueId + (Table.Standard(turn.Unit) == 0 ? "" : " spent"));
+                // Everything to spend: standard, move and swift, and for a shared turn the animal's too.
+                var shared = Pair != null && Partner != null && turn.Unit == table.Rider ? Partner.Unit : turn.Unit;
+                seen.Add(Fight.RoundNumber + ":" + turn.Unit.UniqueId + (Paid(turn.Unit) == "0/0/0" && Paid(shared) == "0/0/0" ? "" : " spent " + Paid(turn.Unit) + " " + Paid(shared)));
                 if (turn.Status != TurnController.TurnStatus.Ending && turn.Status != TurnController.TurnStatus.Ended) turn.ForceToEnd();
             }
             table.Frames(1);
@@ -558,10 +565,12 @@ static class Restart
         var leaving = mountFirst ? new[] { table.Mount, table.Rider, enemy } : new[] { table.Rider, table.Mount, enemy };
         var quiet = kind != "at once" && kind != "ordinary at once";
         table.Check(Pair != null && Partner != null && Partner.Unit == table.Mount, "the pair is truly prepared, the horse has its own native context");
-        var finalPartner = Partner;
+        var partner = Partner; var old = Fight.CurrentTurn; var oldPair = Pair;
+        string ended = null;
+        table.Watch = () => { if (ended == null && old.Status == TurnController.TurnStatus.Ended) ended = Paid(table.Rider) + " " + Paid(table.Mount); };
         if (kind == "no old turn")
         {
-            Fight.CurrentTurn.ForceToEnd();
+            old.ForceToEnd();
             for (var frame = 0; frame < 200 && Fight.CurrentTurn != null; frame++) table.Frames(1);
             table.Check(Fight.CurrentTurn == null, "nobody's turn stands");
         }
@@ -570,10 +579,8 @@ static class Restart
             table.Attack(enemy);
             table.Until(() => Table.Orders(table.Rider).Any(order => order.IsStarted), 4, "the rider's attack has begun");
         }
-        var partner = finalPartner; var old = Fight.CurrentTurn; var oldPair = Pair;
+        table.Check(kind == "no old turn" || ReferenceEquals(old, Fight.CurrentTurn), "it is still the same turn");
         var release = kind.StartsWith("ordinary") ? null : UnfinishedCharge(table, enemy);
-        string ended = null;
-        table.Watch = () => { if (ended == null && old != null && old.Status == TurnController.TurnStatus.Ended) ended = Paid(table.Rider) + " " + Paid(table.Mount); };
         State(table, "before");
         var struck = rolls.All.Count;
         SceneStarts(table);
@@ -602,17 +609,17 @@ static class Restart
         State(table, "next fight");
         if (release != null && kind != "settles in peace") { release(); table.Frames(3); State(table, "charge settled"); }
         table.Check(Drained, "nothing is held back any more: " + Queue());
-        Runner.Trace("OLD TURN " + (old == null ? "none" : "" + old.Status) + "; old partner " + (partner == null ? "none" : "" + partner.Status) + "; pair finalized " +
+        Runner.Trace("OLD TURN " + old.Status + "; old partner " + partner.Status + "; pair finalized " +
             oldPair.GetType().GetProperty("Finalized", All).GetValue(oldPair, null));
         // The mod reports a charge that is not settled at once. That is what this scenario is about; any other report still fails it.
         ErrorLog.Errors.RemoveAll(line => release != null && (line.Contains("Mounted charge cleanup remains owned") || line.Contains("Mounted owner boundary did not settle")));
-        table.Check((old == null || old.Status == TurnController.TurnStatus.Ended) && partner.Status == TurnController.TurnStatus.Ended &&
+        table.Check(old.Status == TurnController.TurnStatus.Ended && partner.Status == TurnController.TurnStatus.Ended &&
             (bool)oldPair.GetType().GetProperty("Finalized", All).GetValue(oldPair, null), "native ended the old turn for both and the old pair is final");
-        table.Check(ends.Count(one => ReferenceEquals(one, partner)) == 1 && (old == null || ends.Count(one => ReferenceEquals(one, old)) == 1), "native ended each of the two exactly once");
+        table.Check(ends.Count(one => ReferenceEquals(one, partner)) == 1 && ends.Count(one => ReferenceEquals(one, old)) == 1, "native ended each of the two exactly once");
         table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order of the first fight is left");
         // Rider, then animal, standard/move/swift.
-        var costs = old == null ? null : release == null ? (mountFirst ? "0/0/0 6/3/6" : "6/3/6 0/0/0") : "6/3/6 6/3/6";
-        table.Check(old == null || (release == null ? ordinary : ended) == costs, "the turn was paid once, as native ends it: " + ordinary + " | " + ended);
+        var costs = release == null ? (mountFirst ? "0/0/0 6/3/6" : "6/3/6 0/0/0") : "6/3/6 6/3/6";
+        table.Check((release == null ? ordinary : ended) == costs, "the turn was paid once, as native ends it: " + ordinary + " | " + ended);
         table.Watch = () => { };
         table.Check(rolls.All.Count == struck, "no blow of the first fight lands after it");
         var turns = Rounds(table, 2);
