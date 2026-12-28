@@ -2199,7 +2199,7 @@ namespace KingmakerMountedCombat.Integration
             internal static bool ChargeCombatBoundaryPrefix(CombatController __instance, bool inCombat)
             {
                 var admitted = PatchBridge.Combat?.AdmitChargeNativeBoundary(__instance, MountedChargeBoundaryKind.PartyCombat, inCombat) ?? true;
-                if (!admitted && !inCombat && OrdinaryEncounterBoundary(__instance)) PatchBridge.UnifiedTurn?.ReleaseDeferredEncounterEnd();
+                if (!admitted && !inCombat && OrdinaryEncounterBoundary(__instance)) PatchBridge.UnifiedTurn?.CompleteNativeEncounterEnd();
                 return admitted;
             }
             // The guards of the mod's own update, for native's controller of this world.

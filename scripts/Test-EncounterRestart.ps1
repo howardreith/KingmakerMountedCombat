@@ -187,15 +187,18 @@ public static class EncounterRestartProbe {
    Set(w.Controller,"RoundNumber",2);Is((bool)Call(p.Turn,"CanReplaceActivationForAdoption"),"release in the next round");
    Set(w.Controller,"RoundNumber",1);Set(w.Controller,"Initialized",false);Is((bool)Call(p.Turn,"CanReplaceActivationForAdoption"),"release when turns are switched off");
   });
-  Case("an end that a charge holds back leaves nothing of the old fight, and registers nobody yet",()=>{
+  foreach(var peace in new[]{false,true})Case("an end that a charge holds back leaves nothing of the old fight, and nobody is registered over its turn ("+(peace?"updates in between":"next fight at once")+")",()=>{
    var w=new World(2);var p=w.Pairs[0];var q=w.Pairs[1];w.FirstFight();
    Fight(p.Rider,false);Call(w.Hooks,"PairedActorRemovalPrefix",w.Controller,p.Rider);p.State("Unmounted");
    foreach(var one in w.Pairs)one.Fights(false,false);
-   w.Party(true);Call(w.Turns,"ReleaseDeferredEncounterEnd");Is(q.Activation!=null&&Get(p.Turn,"pendingSplitMount")==p.Mount,"nothing released while the party fights");
-   w.Party(false);Call(w.Turns,"ReleaseDeferredEncounterEnd");
+   var turn=Set(Blank(N("TurnBased.Controllers.TurnController")),"Unit",q.Rider);Set(w.Controller,"m_CurrentTurn",turn);
+   Call(w.Turns,"CompleteNativeEncounterEnd");Is(q.Activation!=null&&Get(p.Turn,"pendingSplitMount")==p.Mount,"nothing released while the party fights");
+   w.Party(false);Call(w.Turns,"CompleteNativeEncounterEnd");
+   Is(log.Any(l=>l.Contains("releasedExclusion="+Id(p.Mount))),"the released wait in the log");
+   if(peace){w.Update();w.Update();}
    Is(q.Activation==null&&!q.Armed&&Get(p.Turn,"pendingSplitMount")==null,"neither the old turn, a registration nor the old wait");
    w.Join();Is((bool)Call(w.Hooks,"PairedEncounterPrefix",w.Controller,true)&&q.Activation==null,"the next start to run");
-   foreach(var one in w.Pairs)one.Fights(false,false);w.Party(false);w.End();Is(q.Armed,"the pair registered at the next real end");
+   Set(w.Controller,"m_CurrentTurn",null);foreach(var one in w.Pairs)one.Fights(false,false);w.Party(false);w.End();Is(q.Armed,"the pair registered at the next real end");
   });
   Case("a log that fails changes neither the end nor the start of a fight",()=>{
    var w=new World(1);var p=w.Pairs[0];w.FirstFight();w.Leave(p,false);w.Party(false);

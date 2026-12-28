@@ -641,6 +641,8 @@ namespace KingmakerMountedCombat.Integration
         {
             if (!UnifiedMountedTurnPolicy.ShouldArmPairedEncounter(PairedLifecycleEnabled, rider != null, mount != null,
                     rider?.IsInCombat ?? false, mount?.IsInCombat ?? false, Game.Instance?.Player?.IsInCombat ?? true)) return;
+            // An unsettled charge can hold back native's end of the last fight. Its turn still stands then, and a start refuses to replace it.
+            if (Game.Instance.TurnBasedCombatController?.CurrentTurn != null) return;
             armedRider = rider;
             armedMount = mount;
             activationSession = Game.Instance.Player;
@@ -659,7 +661,8 @@ namespace KingmakerMountedCombat.Integration
                 ReferenceEquals(armedMount, relationship.Mount);
         }
 
-        // Native has just shut its turn-based combat down (CombatController.HandleCombatEnd). When a scene ends a fight, that happens
+        // Native has just shut its turn-based combat down (CombatController.HandleCombatEnd), or an unsettled charge holds that end back
+        // and the next start may replace it for good: nothing of the old fight may reach the next one either way. When a scene ends a fight, that happens
         // as Default mode comes back, and the same Game.Tick may start the next fight: no mod update runs between the two, and during
         // the scene the party still counted as fighting. So the ordinary out-of-combat maintenance runs here, before the next roster.
         // It is only that: a mode change inside a fight leaves the party fighting and changes nothing; no actor is prepared here.
@@ -673,17 +676,6 @@ namespace KingmakerMountedCombat.Integration
                 ";armed=" + (armedRider != null && armedRider == relationship.Rider && armedMount == relationship.Mount) +
                 ";riderInCombat=" + (relationship.Rider?.IsInCombat ?? false) + ";mountInCombat=" + (relationship.Mount?.IsInCombat ?? false) +
                 ";activation=" + (activation?.Identity ?? "none") + ";releasedExclusion=" + (exclusion ?? "none") + ";frame=" + UnityEngine.Time.frameCount);
-        }
-
-        // The party's fight is over, but an unsettled charge holds back native's end, and the next start may replace that end for good.
-        // Its participation and exclusion must not reach the next fight. The pair is not registered while native still holds the old
-        // roster and turn: a start would refuse to replace that turn. The next update out of combat registers it.
-        internal void ReleaseDeferredEncounterEnd()
-        {
-            if (disposed || !PairedLifecycleEnabled || Game.Instance?.Player == null || Game.Instance.Player.IsInCombat ||
-                Game.Instance.TurnBasedCombatController?.Initialized != true) return;
-            MaintainPairedLifetime();
-            armedRider = null; armedMount = null;
         }
 
         // A failing observation never decides a native boundary: a deferred one would keep that fault and hold the fight.
