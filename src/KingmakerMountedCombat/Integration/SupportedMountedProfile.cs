@@ -63,6 +63,10 @@ namespace KingmakerMountedCombat.Integration
         public BarebackSeatProfile ShortLegSeat => SmallRiderBody != null || Bareback != null ? null :
             BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseSaddle :
             BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid ? MountedRiderPoseProfiles.MammothBack : null;
+        // The Mammoth's seat is fixed under its root, so it takes the back's resting place and not the place the bone has in the frame of mounting.
+        // The Horse's and the Small seats follow their bone and correct for that frame themselves; a bareback seat declares its own.
+        public PoseVector3? RestingSeat => BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid && SmallRiderBody == null && Bareback == null ?
+            MountedRiderPoseProfiles.MammothRestingSeat : (PoseVector3?)null;
         // MMR-01 (review R1-F12): the Horse seat settles on the rider's own still pose instead of the attachment frame's
         // sample (Domain/AnimatedSaddleCalibration.cs). Other animated-saddle profiles keep the attachment sample.
         public bool SettlesSeatFromIdlePose =>

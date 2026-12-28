@@ -22,6 +22,7 @@ $members=[ordered]@{
  'HORSE_GUID'=(ExtractExpression $profile 'internal const string HorseBlueprintGuid =')
  'MAMMOTH_GUID'=(ExtractExpression $profile 'internal const string MammothBlueprintGuid =')
  'SHORT_LEG_SEAT'=(ExtractExpression $profile 'public BarebackSeatProfile ShortLegSeat =>')
+ 'RESTING_SEAT'=(ExtractExpression $profile 'public PoseVector3? RestingSeat =>')
  'SETTLED_SEAT'=(ExtractExpression $profile 'public bool SettlesSeatFromIdlePose =>')
  'ADAPTER_STATE'=(ExtractRegion $adapter 'private ScopedPoseBaselineLease<Transform, Vector3, Quaternion, Vector3> baselineLease;' 'internal double? ObserveCurrentAnimatedSeatResidual()')
  'ADAPTER_RESTORE_STATE'=(ExtractRegion $adapter 'public bool BaselineRestoreVerified =>' 'public string BoneInventory =>')
