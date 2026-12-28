@@ -3536,6 +3536,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var mountStrike = action == MountedCombatActionKind.MountPrimaryNatural;
                 var probe = new MountedPairSingleAttack(target, rider, mount, !mountStrike);
+                if (mountStrike) probe.MountChargeTarget = ChargedByMount(target);
                 probe.Init(mountStrike ? mount : rider);
                 lastPlannedStrikeAdmission = probe.EvaluateCurrentNativeAdmission();
                 return lastPlannedStrikeAdmission == MountedPairNativeAdmissionState.Admitted;

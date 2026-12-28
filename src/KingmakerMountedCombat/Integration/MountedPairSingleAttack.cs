@@ -27,6 +27,8 @@ namespace KingmakerMountedCombat.Integration
         private readonly bool usesMountedRiderReach;
         private float pairApproachRadius;
         private float? projectionMinimum;
+        // Set by the controller on the mount's one strike of a delivered charge, and on the probe that asks for it: the enemy the pair charged.
+        internal UnitEntityData MountChargeTarget;
         private bool automaticOrigin;
 
         // UnitCommands.UpdateCombatTarget marks a command without AiAction as the player's manual target. PR #70 R6-F1 (round 7): a provisional
@@ -213,7 +215,9 @@ namespace KingmakerMountedCombat.Integration
 
             if (!usesMountedRiderReach)
             {
-                ApproachRadius = pairApproachRadius;
+                // The rider's charge strike is admitted RangeTolerance beyond the reach (below), and the charge ends its run on it. The mount's
+                // one strike in the same charge has the same few centimetres, or it would stand beside the enemy just short of its own attack.
+                ApproachRadius = pairApproachRadius + (MountChargeTarget != null && ReferenceEquals(target, MountChargeTarget) ? MountedCombatSpatialPolicy.RangeTolerance : 0f);
                 return EvaluateExactNativeGate();
             }
 

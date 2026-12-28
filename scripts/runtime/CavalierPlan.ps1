@@ -476,6 +476,16 @@ function Assert-KmcPlanMountCharges($Run) {
         if ([string]$roll.to -clike '*Mount' -and @(Get-KmcPlanChargeRows $roll.acModifiers).Count) { throw "$what holds the penalty of the game's own charge effect." }
     }
 }
+# Since the repair after 0.3.2 the recorded reach holds the 5 cm that rider and mount both have in a charge, and the record says so. An older one does not.
+function Test-KmcPlanAllowance($Seen, [string]$Step) {
+    $allowance = Get-KmcPlanField $Seen 'allowance'; if ($null -eq $allowance) { return $false }
+    if ([Math]::Abs([double]$allowance - 0.05) -gt 0.0001) { throw "$Step records an allowance of $allowance m, not 0.05." }
+    # These records hold the game's own numbers unrounded; only the last digits of a sum may differ.
+    $gap = [double]$Seen.distance; $edge = [double]$Seen.reach - [double]$allowance; $used = Get-KmcPlanField $Seen 'allowanceUsed'
+    if ($used -isnot [bool] -or ([Math]::Abs($gap - $edge) -gt 0.000001 -and [Math]::Abs($gap - [double]$Seen.reach) -gt 0.000001 -and ($used -ne ($gap -gt $edge -and $gap -le [double]$Seen.reach) -or $Seen.within -ne ($gap -le [double]$Seen.reach)))) { throw "$Step ended at $gap m of $($Seen.reach) m and says of its allowance: $used." }
+    if ([string]$Seen.strike -cne 'skipped' -and [string](Get-KmcPlanField $Seen 'measured') -cne 'mount strike') { throw "$Step does not measure the mount's own strike." }
+    return $true
+}
 # After a mounted charge the mount makes exactly one attack on the charged foe, a charge attack too, by a command of its own that begins when the charge has
 # ended and costs its own standard action, or none for the reason the plan declares. The product's own summary must say the same.
 function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
@@ -485,6 +495,7 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     $gap = Get-KmcPlanField $seen 'distance'; $reach = Get-KmcPlanField $seen 'reach'; $within = Get-KmcPlanField $seen 'within'
     if ($within -isnot [bool] -or @($gap,$reach | Where-Object { $_ -isnot [double] -and $_ -isnot [decimal] -and !(Test-KmcPlanInteger $_) }).Count -or $null -eq $gap -or $null -eq $reach -or $gap -le 0 -or $reach -le 0 -or
         ([Math]::Abs([double]$gap - [double]$reach) -gt 0.001 -and $within -ne ([double]$gap -le [double]$reach))) { throw "$step does not measure the mount's reach." }
+    [void](Test-KmcPlanAllowance $seen $step)
     if ($within -ne ($follow -ceq 'attack')) { throw "After $step the mount stood $gap m from the target and reaches $reach m, but the plan says: $follow." }
     $own = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $step -and $_.by -ceq $mount -and -not $_.opportunity })
     if ($follow -cne 'attack') {
