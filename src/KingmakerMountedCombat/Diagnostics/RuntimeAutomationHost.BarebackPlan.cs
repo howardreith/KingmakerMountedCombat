@@ -41,6 +41,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // How many renders earlier observations have already reported: the next one also reports the moving frames before it.
         private int planSeatShotsReported;
         private PlanSeatWatch planSeatWatch;
+        // The last frame a watch measured: a step's last tick and the next step's first can fall into one frame.
+        private int planSeatSampled = -1;
 
         // race:Sex[:preset index][:left], for example dwarf:Female, halfling:Male:1, gnome:Female:2:left.
         private IEnumerator PlanBody(UnitEntityData unit, string body, JObject result)
@@ -558,6 +560,12 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
+            // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
+            // time, then the depth of the drawn shin and boot, and the depth of the other hand's shin and boot in the same frame. The reader wants
+            // one row for every measured frame (meshFrames): a row that is not kept, or not whole, is counted and refuses the watch.
+            internal readonly JArray Hands = new JArray(); internal bool ComparesHands; internal int HandsDropped, HandsBroken;
+            // The rider's own leg bones on every second frame, and on every frame of a blow: a swing is over in a second, and a leg moves four centimetres in it.
+            internal readonly JArray Poses = new JArray(); internal int PosesLost, PoseFrame = -1;
             internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["striking"] = Striking, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
@@ -592,8 +600,20 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The animal's own strike is being played.
                 var striking = mount.Commands.Raw.Any(command => command is Kingmaker.UnitLogic.Commands.UnitAttack && command.IsRunning && command.IsAnimating);
                 var rearing = false;
-                if (Time.frameCount % 6 == 0)
+                if (PlanComparesHands && planSeatFixed && Time.frameCount != watch.PoseFrame)
                 {
+                    watch.PoseFrame = Time.frameCount;
+                    float poseTime; var poseClip = PlanLeadingClip(rider, out poseTime); // A blow's own clip in every frame, all else in every second one.
+                    var kept = Time.frameCount % 2 == 0 || poseClip != null && poseClip.IndexOf("_attack", StringComparison.OrdinalIgnoreCase) >= 0;
+                    var places = kept ? PlanLegPlaces(rider, mount) : null;
+                    if (!kept) { }
+                    else if (places == null || watch.Poses.Count >= 1500) watch.PosesLost++;
+                    else watch.Poses.Add(new JArray(step, Time.frameCount, poseClip, Math.Round(poseTime, 3), places));
+                }
+                // In the left-handed plans one drawn frame counts once, however often the plan asks within it; elsewhere all stays as it was.
+                if (Time.frameCount % 6 == 0 && (!PlanComparesHands || Time.frameCount != planSeatSampled))
+                {
+                    planSeatSampled = Time.frameCount;
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "") + (striking ? ":striking" : "");
@@ -642,6 +662,19 @@ namespace KingmakerMountedCombat.Diagnostics
                     else
                     {
                         watch.MeshFrames++;
+                        var otherHand = drawn["otherHand"] as JObject;
+                        if (otherHand != null)
+                        {
+                            watch.ComparesHands = true;
+                            if (!(bool)otherHand["whole"]) watch.HandsBroken++;
+                            if (watch.Hands.Count >= 1500) watch.HandsDropped++;
+                            else
+                            {
+                                float mountTime, riderTime; var mountClip = PlanLeadingClip(mount, out mountTime); var riderClip = PlanLeadingClip(rider, out riderTime);
+                                watch.Hands.Add(new JArray(step, Time.frameCount, mountClip, Math.Round(mountTime, 3), riderClip, Math.Round(riderTime, 3),
+                                    drawn["shin"]["deepest"], drawn["boot"]["deepest"], otherHand["shin"], otherHand["boot"], otherHand["samePlaceShin"], otherHand["samePlaceBoot"]));
+                            }
+                        }
                         foreach (var moved in ((JObject)drawn["byBone"]).Properties())
                         {
                             float deepestOf;
@@ -697,6 +730,21 @@ namespace KingmakerMountedCombat.Diagnostics
             var place = mount.View.transform.TransformPoint(new Vector3((float)at["x"], (float)at["y"], (float)at["z"]));
             var bone = rider.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => value.enabled && value.bones != null).SelectMany(value => value.bones).Where(value => value != null).OrderBy(value => (value.position - place).sqrMagnitude).FirstOrDefault();
             return bone == null ? null : bone.name + " " + Math.Round((bone.position - place).magnitude, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        // The clip that weighs most in the unit's drawn pose now, and how far it has run. Read only.
+        private static string PlanLeadingClip(UnitEntityData unit, out float time)
+        {
+            time = 0f; string name = null; var most = 0f;
+            var playing = unit.View?.AnimationManager?.ActiveAnimations;
+            if (playing == null) return null;
+            foreach (var animation in playing)
+            {
+                var clip = animation?.GetActiveClip(); var weight = animation?.GetWeight() ?? 0f;
+                if (clip == null || !(weight > most)) continue;
+                most = weight; name = clip.name; time = animation.GetTime();
+            }
+            return name;
         }
 
         private void PlanSeatShot(string name, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount, float yaw, float height, float distance, float fieldOfView,
@@ -808,6 +856,9 @@ namespace KingmakerMountedCombat.Diagnostics
             planSeatFixed = seated.Length != 0 && seated.All(unit => PlanSeatedBack(unit, PlanMountOf(unit)) == null);
             if (planSeatFixed) planSeatArmed = true;
             result["sinceLast"] = planSeatWatch?.Report();
+            if (planSeatWatch?.ComparesHands == true)
+                result["sinceLast"]["hands"] = new JObject { ["rows"] = planSeatWatch.Hands, ["dropped"] = planSeatWatch.HandsDropped, ["broken"] = planSeatWatch.HandsBroken,
+                    ["poses"] = planSeatWatch.Poses, ["posesLost"] = planSeatWatch.PosesLost };
             result["sharpRenders"] = planSeatSharpRenders;
             planSeatWatch = null;
             var first = planSeatShotsReported;
