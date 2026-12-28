@@ -8,7 +8,7 @@ function Get-BarebackSeat($Run, [string]$Step, [string]$Unit = 'rider') {
     if ($rows.Count -ne 1 -or $rows[0].unit -cne $Unit) { throw "$Step holds no single seat row of the $Unit." }
     # Whatever a plan reads of its watches: what was seen of the animal's head before this step, the way into the first pose too, is always read.
     $before = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
-    if ($null -ne $before -and [int](Get-KmcPlanField $before 'framesHeadUnclear') -ne 0) { Assert-BarebackHeadClear $before $Step $false }
+    if ($null -ne $before -and ($null -ne (Get-KmcPlanField $before 'headBoneFrames') -or [int](Get-KmcPlanField $before 'framesHeadUnclear') -ne 0)) { Assert-BarebackHeadClear $before $Step $false }
     return $rows[0]
 }
 function Get-BarebackShots($Run, [string]$Step, [int]$Least) {
@@ -152,7 +152,14 @@ function Test-BarebackOneSide($Seat) {
 # than 0.17 m to the line must in that very frame be 2 cm clear of the drawn body.
 # An animal whose mesh the game keeps from being read (the Monitor Lizard) has no head to compare; an Elk without one is a fault.
 function Assert-BarebackHeadPosed($Seat, [string]$Step, [bool]$Antlers = $false) {
-    $head = Get-KmcPlanField $Seat 'headToTrunk'; if ($null -eq $head) { if ($Antlers) { throw "$Step the antlers were not measured." }; return }
+    $head = Get-KmcPlanField $Seat 'headToTrunk'; if ($null -eq $head) { if ($Antlers) { throw "$Step the antlers were not measured." }
+        # Without a readable skin the head's bones stand for it (half a metre: they lie up to 0.3 m inside). Only rows of older runs lack the field.
+        if ($Seat.PSObject.Properties.Name -cnotcontains 'headBoneToTrunk') { return }
+        $bone = $Seat.headBoneToTrunk
+        if ($null -eq $bone) { throw "$Step neither the skin nor the bones of the animal's head were measured." }
+        if (-not ([double]$bone -ge 0.5)) { throw "$Step the bones of the animal's head are $bone m from the middle of the rider's body." }
+        return
+    }
     $faces = Get-KmcPlanField $Seat 'headContact'
     if ($null -eq $faces) { if ([double]$head -lt 0.17) { throw "$Step the animal's head or antlers are $head m from the middle of the rider's body." }; return }
     $fault = Get-KmcPlanField $faces 'fault'; $gap = Get-KmcPlanField $faces 'gap'
@@ -165,14 +172,14 @@ function Assert-BarebackHeadClear($Watch, [string]$Step, [bool]$Antlers) {
     $frames = Get-KmcPlanField $Watch 'headFrames'
     if ($null -eq $frames) { throw "Before $Step nothing says how near the animal's head came to the rider." }
     if ($Antlers -and [int]$frames -ne [int]$Watch.frames) { throw "Before $Step the antlers were measured on $frames of $($Watch.frames) frames." }
-    if ([int]$frames -eq 0) {
-        # A head whose skin cannot be read (the Monitor Lizard's) is followed by its bones, which lie up to 0.3 m inside it. Runs before that say nothing of it.
-        $bones = Get-KmcPlanField $Watch 'headBoneFrames'
-        if ($null -eq $bones -or [int]$Watch.frames -eq 0) { return }
-        if ([int]$bones -ne [int]$Watch.frames) { throw "Before $Step neither the skin nor the bones of the animal's head were followed on $([int]$Watch.frames - [int]$bones) of $($Watch.frames) frames." }
-        if ([double]$Watch.minimumHeadBoneToTrunk -lt 0.5) { throw "Before $Step the bones of the animal's head came within $($Watch.minimumHeadBoneToTrunk) m of the middle of the rider's body ($($Watch.worstHeadBone))." }
-        return
+    # A head whose skin cannot be read (the Monitor Lizard's) is followed by its bones, which lie up to 0.3 m inside it. Every frame has the one or the
+    # other. Runs of a build without that field (before 28 December 2026) keep their verdict: of the Monitor Lizard's head they say nothing.
+    $bones = Get-KmcPlanField $Watch 'headBoneFrames'
+    if ($null -ne $bones) {
+        if ([int]$bones + [int]$frames -ne [int]$Watch.frames) { throw "Before $Step neither the skin nor the bones of the animal's head were followed on $([int]$Watch.frames - [int]$bones - [int]$frames) of $($Watch.frames) frames." }
+        if ([int]$bones -gt 0 -and ($null -eq $Watch.minimumHeadBoneToTrunk -or -not ([double]$Watch.minimumHeadBoneToTrunk -ge 0.5))) { throw "Before $Step the bones of the animal's head came within $($Watch.minimumHeadBoneToTrunk) m of the middle of the rider's body ($($Watch.worstHeadBone))." }
     }
+    if ([int]$frames -eq 0) { return }
     if ($null -eq $Watch.minimumHeadToTrunk) { throw "Before $Step the animal's head came within an unknown distance of the rider." }
     $unclear = Get-KmcPlanField $Watch 'framesHeadUnclear'
     if ($null -eq $unclear) { if ([double]$Watch.minimumHeadToTrunk -lt 0.17) { throw "Before $Step the animal's head or antlers came within $($Watch.minimumHeadToTrunk) m of the middle of the rider's body ($($Watch.worstHead))." }; return }
@@ -206,6 +213,9 @@ function Assert-BarebackLanding($Run, [string]$Step, [bool]$Safe, [string[]]$Fal
     if ($passed -isnot [bool] -or ($total -isnot [int] -and $total -isnot [long])) { throw "$Step does not say how the landing went." }
     $dice = @($Run.events | Where-Object { [string]$_.k -ceq 'die' -and [string](Get-KmcPlanField $_ 'roll') -ceq 'skill' -and [string]$_.by -ceq 'rider' -and [string]$_.step -ceq $Step -and $_.rule -eq $check.id -and $_.die -eq 20 })
     if ($dice.Count -ne 1 -or $dice[0].value -ne $check.d20) { throw "$Step shows a d20 of $($check.d20) that was never rolled for it." }
+    # A die the plan declares for the landing must be the landing's own: another check of the rider that took it would leave the outcome to chance.
+    if (@($Run.events | Where-Object { [string]$_.k -ceq 'die' -and [string](Get-KmcPlanField $_ 'roll') -ceq 'skill' -and [string]$_.by -ceq 'rider' -and [string]$_.step -ceq $Step -and $null -ne (Get-KmcPlanField $_ 'forced') }).Count -and
+        $null -eq (Get-KmcPlanField $dice[0] 'forced')) { throw "$Step gave its declared die to another check of the rider." }
     $more = 0; foreach ($bonus in @($check.modifiers)) { if ($null -ne $bonus) { $more += [int]$bonus.v } }
     if ([int]$check.d20 + [int]$check.value + $more -ne $total) { throw "$Step makes $total of a $($check.d20) and $([int]$check.value + $more)." }
     if ($passed -ne ($total -ge 15)) { throw "$Step calls a landing with $total against 15 $(if ($passed) { 'passed' } else { 'failed' })." }

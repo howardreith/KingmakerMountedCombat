@@ -69,7 +69,8 @@ foreach ($case in @(@('a safe landing', 20, { }, $true, ''), @('another skill', 
     @('a landing of another step', 20, { $e[1].step = 'earlier' }, $true, 'not one in each'), @('a second landing as the mount recovers', 20, { $second = $e[1].PSObject.Copy(); $second.step = 'recovered'; $script:e += $second }, $true, 'not one in each'),
     @('another skill rolled besides', 20, { $lore = $e[1].PSObject.Copy(); $lore.stat = 'SkillLoreNature'; $script:e += $lore }, $true, ''), @('a die other than the thrown one', 20, { $e[1].d20 = 1 }, $true, 'never rolled'), @('a die of another check', 20, { $e[0].rule = 9 }, $true, 'never rolled'),
     @('a total that its die denies', 20, { $e[1].total = 25 }, $true, 'makes 25'), @('a landing with a named bonus', 12, { $e[1].modifiers = @([pscustomobject]@{ v = 2 }); $e[1].total = 15; $e[1].passed = $true }, $true, ''),
-    @('a bad landing that was asked for', 5, { }, $false, ''), @('a safe landing where a bad one was asked for', 20, { }, $false, 'the plan sets the other'))) {
+    @('a landing with its declared die', 20, { $e[0] | Add-Member forced 1 }, $true, ''),
+    @('a declared die that another check took', 20, { $lost = $e[0].PSObject.Copy(); $lost.rule = 9; $lost | Add-Member forced 1; $script:e += $lost }, $true, 'gave its declared die to another check'), @('a bad landing that was asked for', 5, { }, $false, ''), @('a safe landing where a bad one was asked for', 20, { }, $false, 'the plan sets the other'))) {
     $script:e = New-Landing $case[1]; . $case[2]
     $said = $null; try { Assert-BarebackLanding ([pscustomobject]@{ events = $e }) 'collapse' $case[3] } catch { $said = $_.Exception.Message }
     if ($(if ($case[4]) { $said -clike "*$($case[4])*" } else { $null -eq $said })) { $script:pass++; "PASS landing: $($case[0])" } else { $script:fail++; "FAIL landing: $($case[0]): said '$said'" }
@@ -89,7 +90,7 @@ foreach ($case in @(@('hips in the saddle on a level back', 0, 0, 0, 0, $false),
 $r = New-Hips 0; $r.seat.PSObject.Properties.Remove('backForward'); $said = $null; try { Assert-BarebackSaddleSeat $r 'step' } catch { $said = $_.Exception.Message }
 if ($said -clike '*does not say where the hips are*') { $script:pass++; 'PASS a row without the back''s direction' } else { $script:fail++; "FAIL a row without the back's direction: said '$said'" }
 # The Bear's Rend, the one delivery without an attack of its own (Test-KmcPlanRend in CavalierPlan.ps1), as recorded in run 51867660732, and falsified in every part.
-foreach ($name in 'Get-KmcPlanGuid','Test-KmcPlanRend','Test-KmcPlanFall') {
+foreach ($name in 'Get-KmcPlanGuid','Test-KmcPlanRend','Test-KmcPlanFall','Get-KmcPlanField') {
     $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $RepositoryRoot 'scripts/runtime/CavalierPlan.ps1'), [ref]$null, [ref]$null)
     . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
 }
@@ -110,10 +111,12 @@ foreach ($case in @(@('the Bear''s own Rend', { }, $true), @('Rend of fire', { $
 # The fall itself, the other delivery without an attack (Test-KmcPlanFall), as MountedRiderFallService deals it.
 foreach ($case in @(@('a rider''s own fall', { }, $true), @('a fall after a safe landing', { $e[0].passed = $true }, $false), @('a fall without a check', { $e[0].stat = 'SkillAthletics' }, $false), @('a fall against another difficulty', { $e[0].dc = 10 }, $false),
     @('a fall of another die', { $e[1].chunks[0].dice = '2d6' }, $false), @('a fall with a weapon', { $e[1].chunks[0].weapon = $true }, $false), @('a fall of fire', { $e[1].chunks[0].type = 'Fire' }, $false), @('a fall dealt by another', { $e[2].by = 'foe' }, $false), @('a fall of an attack', { $e[2].attack = 4 }, $false),
-    @('a fall that was not real', { $e[2].fake = $true }, $false), @('a fall before its check', { $e[0].n = 9 }, $false), @('a fall in another step than its check', { $e[0].step = 'earlier' }, $false), @('two falls for one check', { $run.events += $e[2] }, $false), @('a fall without its calculation', { $e[1].deal = 5 }, $false))) {
-    $run = ConvertFrom-Json (@{ events = @(@{ n = 1; k = 'skill'; id = 2; by = 'rider'; step = 'collapse'; stat = 'SkillMobility'; dc = 15; d20 = 1; total = 2; passed = $false },
+    @('a fall that was not real', { $e[2].fake = $true }, $false), @('a fall before its check', { $e[0].n = 9 }, $false), @('a fall in another step than its check', { $e[0].step = 'earlier' }, $false), @('two falls for one check', { $run.events += $e[2] }, $false), @('a fall without its calculation', { $e[1].deal = 5 }, $false),
+    @('a fall without a fallen mount', { $e[3].state = 'Conscious' }, $false), @('a fall while the mount goes down in another frame', { $e[3].f = 90 }, $false), @('a fall as another''s mount goes down', { $e[3].unit = 'friendMount' }, $false))) {
+    $run = ConvertFrom-Json (@{ events = @(@{ n = 1; f = 77; k = 'skill'; id = 2; by = 'rider'; step = 'collapse'; stat = 'SkillMobility'; dc = 15; d20 = 1; total = 2; passed = $false },
         @{ n = 3; k = 'calc'; id = 6; deal = 5; by = 'rider'; to = 'rider'; step = 'collapse'; chunks = @(@{ dice = '1d6'; type = 'Physical'; weapon = $false; precision = $false }) },
-        @{ n = 4; k = 'deal'; id = 5; calc = 6; attack = 0; roll = 0; by = 'rider'; to = 'rider'; step = 'collapse'; fake = $false; damage = 3 }) } | ConvertTo-Json -Depth 6)
+        @{ n = 4; k = 'deal'; id = 5; calc = 6; attack = 0; roll = 0; by = 'rider'; to = 'rider'; step = 'collapse'; fake = $false; damage = 3 },
+        @{ n = 5; f = 77; k = 'life'; unit = 'riderMount'; step = 'collapse'; state = 'Unconscious' }) } | ConvertTo-Json -Depth 6)
     if ($case[0] -ceq 'a fall without its calculation') { $run.events[1].deal = 77 } else { $e = $run.events; . $case[1] }
     if ((Test-KmcPlanFall $run $run.events[2]) -eq $case[2]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0])" }
 }

@@ -401,12 +401,16 @@ function Assert-KmcPlanDelivery($Run, $Deal) {
 }
 
 # The fall of a rider whose mount went down (Integration/MountedRiderFallService.cs): one 1d6 of the unit to itself, after its own failed Mobility check
-# against DC 15 in the same step, and one only for that check. No attack and no weapon.
+# against DC 15 in the same step, and one only for that check. No attack and no weapon. The mount went down in
+# the very frame of the check: prone, unconscious or dead (the game reports the latter two just after it).
 function Test-KmcPlanFall($Run, $Deal) {
     if ($Deal.attack -ne 0 -or $Deal.roll -ne 0 -or $Deal.fake -ne $false -or [string]::IsNullOrEmpty([string]$Deal.by) -or [string]$Deal.by -cne [string]$Deal.to) { return $false }
     $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.step -ceq $Deal.step })
     if ($calc.Count -ne 1 -or @($calc[0].chunks).Count -ne 1 -or $calc[0].chunks[0].weapon -ne $false -or $calc[0].chunks[0].precision -ne $false -or [string]$calc[0].chunks[0].dice -cne '1d6' -or [string]$calc[0].chunks[0].type -cne 'Physical') { return $false }
     $checks = @($Run.events | Where-Object { $_.k -ceq 'skill' -and $_.by -ceq $Deal.by -and $_.step -ceq $Deal.step -and [string]$_.stat -ceq 'SkillMobility' -and $_.dc -eq 15 })
+    if ([string]$Deal.by -cne 'rider') { return $false }
+    if ($checks.Count -eq 1 -and @($Run.events | Where-Object { $_.step -ceq $Deal.step -and (Get-KmcPlanField $_ 'unit') -ceq 'riderMount' -and $null -ne (Get-KmcPlanField $_ 'f') -and $_.f -eq (Get-KmcPlanField $checks[0] 'f') -and
+        ($_.k -ceq 'prone' -or ($_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'state') -cin @('Unconscious','Dead'))) }).Count -eq 0) { return $false }
     if ($checks.Count -ne 1 -or $checks[0].passed -isnot [bool] -or $checks[0].passed -or -not ([int]$checks[0].n -lt [int]$calc[0].n) -or -not ([int]$calc[0].n -lt [int]$Deal.n)) { return $false }
     return @($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.step -ceq $Deal.step }).Count -eq 1
 }

@@ -155,10 +155,22 @@ foreach ($case in @(@('antlers a hand before the rider', 35, 0.23, $true, ''), @
     if (($case[4] -and [string]$said -cnotlike "*$($case[4])*") -or (-not $case[4] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS the head and the rider: $($case[0])"
 }
 # A skin that cannot be read: the bones of the head stand for it, in every frame and half a metre off, because they lie inside the head.
-foreach ($case in @(@('head bones far before the rider', 35, 0.9, ''), @('head bones at the rider', 35, 0.4, 'came within 0.4 m'), @('head bones followed in some frames only', 20, 0.9, 'on 15 of 35 frames'), @('neither skin nor bones', 0, $null, 'on 35 of 35 frames'))) {
+foreach ($case in @(@('head bones far before the rider', 35, 0.9, ''), @('bones followed without a distance', 35, $null, 'came within'), @('head bones at the rider', 35, 0.4, 'came within 0.4 m'), @('head bones followed in some frames only', 20, 0.9, 'on 15 of 35 frames'), @('neither skin nor bones', 0, $null, 'on 35 of 35 frames'))) {
     $watch = [pscustomobject]@{ frames = 35; headFrames = 0; minimumHeadToTrunk = $null; worstHead = $null; headBoneFrames = $case[1]; minimumHeadBoneToTrunk = $case[2]; worstHeadBone = 'fought@4410' }
     $said = $null; try { Assert-BarebackHeadClear $watch 'fought' $false } catch { $said = $_.Exception.Message }
     if (($case[3] -and [string]$said -cnotlike "*$($case[3])*") -or (-not $case[3] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS an unread skin: $($case[0])"
+}
+foreach ($case in @(@('the skin in one frame and the bones in the others', 34, ''), @('the skin in one frame and nothing in the others', 0, 'on 34 of 35 frames'))) {
+    $watch = [pscustomobject]@{ frames = 35; headFrames = 1; minimumHeadToTrunk = 0.9; worstHead = 'x'; framesHeadUnclear = 0; headBoneFrames = $case[1]; minimumHeadBoneToTrunk = 0.9; worstHeadBone = 'x' }
+    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'rest'; result = [pscustomobject]@{ seat = @([pscustomobject]@{ unit = 'rider' }); sinceLast = $watch } }) }
+    foreach ($way in { Assert-BarebackHeadClear $watch 'rest' $false }, { [void](Get-BarebackSeat $run 'rest') }) {
+        $said = $null; try { & $way } catch { $said = $_.Exception.Message }
+        if (($case[2] -and [string]$said -cnotlike "*$($case[2])*") -or (-not $case[2] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS a skin read in part: $($case[0])"
+    }
+}
+foreach ($case in @(@('head bones far off', 0.9, ''), @('head bones at the rider', 0.4, 'are 0.4 m'), @('neither skin nor bones', $null, 'neither the skin nor the bones'))) {
+    $said = $null; try { Assert-BarebackHeadPosed ([pscustomobject]@{ headToTrunk = $null; headBoneToTrunk = $case[1] }) 'pose' } catch { $said = $_.Exception.Message }
+    if (($case[2] -and [string]$said -cnotlike "*$($case[2])*") -or (-not $case[2] -and $null -ne $said)) { throw "FAIL $($case[0]): $said" }; $passed++; Write-Output "PASS one pose of an unread skin: $($case[0])"
 }
 foreach ($case in @(@('a posed head a hand away', 0.23, ''), @('a posed head in the rider', 0.05, 'are 0.05 m'), @('a pose without a readable mesh', $null, ''))) {
     $said = $null; try { Assert-BarebackHeadPosed ([pscustomobject]@{ headToTrunk = $case[1] }) 'pose' } catch { $said = $_.Exception.Message }

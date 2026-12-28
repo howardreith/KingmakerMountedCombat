@@ -443,6 +443,7 @@ namespace KingmakerMountedCombat.Diagnostics
             seat["headToTrunk"] = PlanMeasure(riderHead == null || headPoints.Length == 0 ? float.NaN :
                 headPoints.Min(point => PlanSegmentDistance(point, hips, root.InverseTransformPoint(riderHead.position))) * Math.Abs(root.lossyScale.y));
             // A skin whose weights cannot be read (the Monitor Lizard's) names no head: there the head bones themselves are followed, which lie inside it.
+            seat["headBoneToTrunk"] = null;
             if (headPoints.Length == 0 && riderHead != null)
             {
                 var trunkEnd = root.InverseTransformPoint(riderHead.position);
@@ -601,7 +602,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }
                     watch.MaximumHipsAboveSurface = Math.Max(watch.MaximumHipsAboveSurface, hips);
                     watch.MaximumHipsInside = Math.Max(watch.MaximumHipsInside, (float)seat["hipsInside"]);
-                    if (seat["headBoneToTrunk"] != null)
+                    if (seat["headBoneToTrunk"].Type != JTokenType.Null)
                     {
                         watch.HeadBoneFrames++;
                         if ((float)seat["headBoneToTrunk"] < watch.MinimumHeadBone) { watch.MinimumHeadBone = (float)seat["headBoneToTrunk"]; watch.WorstHeadBone = where; }
@@ -616,7 +617,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (headGap < watch.MinimumHeadGap) { watch.MinimumHeadGap = headGap.Value; watch.WorstHeadGap = where + "/" + (string)contact["part"]; }
                         if (contact["fault"] != null || (int)contact["unread"] != 0 || (int)contact["touching"] != 0 || headNear && ((int)contact["headTriangles"] == 0 || (int)contact["riderTriangles"] == 0 || headGap < 0.02f))
                         { watch.HeadUnclear++; if (watch.FirstHeadUnclear == null) watch.FirstHeadUnclear = where + "/" + ((string)contact["fault"] ?? (string)contact["part"] ?? "unread");
-                            // What of the rider it was, for the first few: the nearest of the rider's own bones to the place.
+                            // What of the rider it was, for the first few: the bone of the rider's drawn meshes that lies nearest to the middle of the nearest face. A hint, not a proof: the face may hang on another.
                             if (watch.HeadContacts.Count < 6)
                                 watch.HeadContacts.Add(new JObject { ["when"] = where, ["touching"] = contact["touching"], ["at"] = contact["at"], ["hips"] = seat["hips"], ["bone"] = PlanNearestBone(rider, mount, contact["at"] as JObject) });
                         }
@@ -692,8 +693,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (at == null) return null;
             var place = mount.View.transform.TransformPoint(new Vector3((float)at["x"], (float)at["y"], (float)at["z"]));
-            var bone = rider.View.CharacterAvatar.GetComponentsInChildren<Transform>().OrderBy(value => (value.position - place).sqrMagnitude).First();
-            return bone.name + " " + Math.Round((bone.position - place).magnitude, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var bone = rider.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => value.enabled && value.bones != null).SelectMany(value => value.bones).Where(value => value != null).OrderBy(value => (value.position - place).sqrMagnitude).FirstOrDefault();
+            return bone == null ? null : bone.name + " " + Math.Round((bone.position - place).magnitude, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void PlanSeatShot(string name, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount, float yaw, float height, float distance, float fieldOfView,
