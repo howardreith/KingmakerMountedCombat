@@ -181,7 +181,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static GameObject BearBoarRoof(Vector3 over, out JObject made)
         {
             var roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            // Gone after two minutes at the latest, whatever becomes of the run.
+            // If the run is broken off without its own cleanup, gone after two minutes of game time (not while the game is paused).
             UnityEngine.Object.Destroy(roof, 120f);
             roof.name = "KMC test roof"; roof.layer = 8; roof.GetComponent<Renderer>().enabled = false;
             roof.transform.localScale = new Vector3(12f, .4f, 12f); roof.transform.position = over + Vector3.up * 5f;

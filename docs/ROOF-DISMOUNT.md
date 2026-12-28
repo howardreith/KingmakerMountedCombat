@@ -8,12 +8,13 @@
   walking on the roof.
 - **When.** Every end of a ride that sets the rider down in a running area goes the same way: the Dismount control, a lost size, a fallen or dead mount, a
   forced end. So do a rider whom a load leaves on foot because the size no longer fits, and a mount called to its owner's side. While an area unloads nobody is
-  set down, and without a walking surface the rider is put at the mount's side at its height.
+  set down, and in an area without any walking map the rider is put at the mount's side at its height.
 - **Now** (`SetDownPlace`, `SetDownHeightPolicy`). The place is still the game's, and so is its height, unless two things agree that it is a roof. The ground is
   looked for every 25 cm from the mount to the place, by the game's own walking step: it must be there each time, never more than 75 cm higher or lower than the
   last, and end more than 75 cm below the game's height. And a walking surface over or under the place must lie within 1.5 m of that ground, and nearer to it
   than to the game's height. Then the rider is set down on that ground.
-- **When in doubt, as before.** Where one of the two is missing the game's own place stands. So a roof lower than 2 m, or one beyond a gap, is not repaired.
+- **When in doubt, as before.** Where one of the two is missing the game's own place stands. So a roof lower than about 2 m, one beyond a gap, or one lower than 3 m to which the coarse walking surface lies
+  nearer than to the ground, is not repaired.
 - **What it cannot know.** The looks are 25 cm apart and only downward: they do not see a thin wall or a narrow gap between them. No such wrong landing is known;
   the broken road of the last dungeon, where two floors lie over each other, was calculated from the installed map and keeps its right one.
 
@@ -24,8 +25,8 @@ The game's own summons and new companions use the same helper and are left as th
 | Run | Where | Result |
 |---|---|---|
 | Tabletop session `20261226T185145Z`, launch 03, throne room, public 0.3.1 | DATA | the fault: the rider 17.6 m above the Horse. The only real roof seen |
-| `cav08-bearboar-cold-bear-save-04b`, carried to another area, `cf33c843` | OLD LAPTOP, job 52230622326 | passed, but proves nothing about roofs: the hall has none. The rider came down at 13.794 m |
-| the same with a forced roof, `10ae24ee` | OLD LAPTOP, job 52239909411 | passed. The run puts an unseen solid slab over the pair. The game proposed its top, 17.557 m; the rider was set down at 13.794 m, as in the open, and an ordinary walk of 6.4 m kept to the ground |
+| `cav08-bearboar-cold-bear-save-04b`, carried to another area, `cf33c843` | OLD LAPTOP, job 52230622326 | passed, but proves nothing about roofs: the run found none over the places within 25 m. The rider came down at 13.794 m |
+| the same with a forced roof, `10ae24ee` | OLD LAPTOP, job 52239909411 | passed. The run puts an unseen solid slab over the pair. The game proposed its top, 17.557 m; the rider was set down at 13.794 m, as in the open, and an ordinary walk ended on the ground 6.4 m away |
 
 **Not run:** a real roof with the repair, a bridge, a mount that falls unconscious or shrinks under a roof, and a mount called to its owner's side there. All of them use the same helper.
 
