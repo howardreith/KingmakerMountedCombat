@@ -32,6 +32,8 @@ $manifest = Get-KmcCavalierPlanManifest
 $files = @(Get-ChildItem -LiteralPath $plans -Filter '*.json' | Where-Object { $_.Name -cne 'manifest.json' } | ForEach-Object { $_.BaseName } | Sort-Object)
 Check ($files.Count -gt 0 -and ($files -join ',') -ceq (@($manifest.plans | ForEach-Object { $_.name } | Sort-Object) -join ',')) 'the manifest lists exactly the plans present'
 $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs'))
+# The mod's own companion records (the Riding Dog), named by their GUID.
+$own = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs')), 'const string RidingDog\w+Guid = "([0-9a-f]{32})"') | ForEach-Object { $_.Groups[1].Value })
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
@@ -53,7 +55,7 @@ foreach ($row in $manifest.plans) {
     Check ($null -eq (Reason { Get-KmcCavalierPlanSelection $run })) "$($row.name): the reviewed hash, the vocabulary and the assertions hold"
     $selection = Get-KmcCavalierPlanSelection $run; $plan = ConvertFrom-Json -InputObject $selection.text
     $keys = @([regex]::Matches($selection.text, '"(?:blueprint|item|ability|fact|remove|archetype)": "([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) + @($plan.targets.PSObject.Properties | ForEach-Object { if ($_.Value.PSObject.Properties['facts']) { $_.Value.facts } })
-    $unknown = @($keys | Select-Object -Unique | Where-Object { if ($_ -cmatch '^[0-9a-f]{32}$') { $null -ne $catalog -and -not $catalog.Contains("`t$_`t") } else { -not $ids.Contains('CavalierBlueprintId("' + $_ + '"') } })
+    $unknown = @($keys | Select-Object -Unique | Where-Object { if ($_ -cmatch '^[0-9a-f]{32}$') { $null -ne $catalog -and $own -cnotcontains $_ -and -not $catalog.Contains("`t$_`t") } else { -not $ids.Contains('CavalierBlueprintId("' + $_ + '"') } })
     Check ($unknown.Count -eq 0) ("$($row.name): every blueprint is a KMC identity or a native GUID of 2.1.7b" + $(if ($null -eq $catalog) { ' (native catalog not present: KMC identities only)' }))
     $request = [pscustomobject]@{ runId = $run; scenario = 'cavalier-plan'; cavalierPlan = (ConvertFrom-Json -InputObject (ConvertTo-Json $selection)) }
     Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $request }) -and (Get-KmcCavalierPlannedScenario $run) -ceq 'cavalier-plan') "$($row.name): its request is admitted and its run is planned"
