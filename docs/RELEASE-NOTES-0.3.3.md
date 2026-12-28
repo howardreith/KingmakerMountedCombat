@@ -20,13 +20,16 @@ A Medium rider could sit up to 26 cm too far forward for a whole ride, with the 
 
 ## What we verified
 
+- **On the first PC, with the released file itself:** three games passed. In one the Bear struck in eight charges, three of them 1 to 4 cm beyond its ordinary reach. In the other two, riders of several builds sat right on the Mammoth and the Horse, once alone and once beside 16 other installed mods.
+- **On the second PC:** the same tests passed. One charge run there does not count: by chance none of its charges ended in the last 5 cm.
+- **Not run in the game:** the charge in turn-based combat and with a Boar. Offline checks cover both.
 - See [the checks of this release](evidence/release-0.3.3/INDEX.md).
 
 ## Known issues
 
 - On the **Horse** and the **Riding Dog** the rider is drawn in the right place, but the point used for line of sight and for the enemies the rider threatens can still be off after mounting. In our recorded test rides on the Horse it was more than 10 cm off in about one of nine, 34 cm at most.
 - **Dismounting under a roof** can put the rider on top of it. We saw it once.
-- The [known issues of 0.3.0](RELEASE-NOTES-0.3.0.md#known-issues) still apply, except the riding in turns repaired in 0.3.1. With the Tabletop Rules Expansion, use its version 0.0.221 or later: with 0.0.220 the automatic escape for a mount held by Black Tentacles stays switched off. The two mods were not run together with this version of Mounted Combat.
+- The [known issues of 0.3.0](RELEASE-NOTES-0.3.0.md#known-issues) still apply, except the riding in turns repaired in 0.3.1. With the Tabletop Rules Expansion, use its version 0.0.221 or later: with 0.0.220 the automatic escape for a mount held by Black Tentacles stays switched off. This version of Mounted Combat was not run together with 0.0.221.
 
 ## Install and rollback
 
