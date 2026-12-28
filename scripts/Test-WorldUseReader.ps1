@@ -23,7 +23,7 @@ foreach ($step in 'walked','held','stopped') {
     $first = New-Stage 'click' 0 $(if ($step -ceq 'walked') { 0.1 } else { 1.5 }) 0; $first.interrupted = @(1.3, 0.0, 0.0); $first.calledOff = 121
     $steps += New-Row $step 10 10 $true @($first, (New-Stage 'pass' 1.5 10 0), (New-Stage 'again' 10 10 1))
 }
-foreach ($seat in @(@('mount','KMC_MountCompanionAbility:a'), @('off','KMC_DismountAbility:b'))) { $events += @(New-Order $seat[0] 'rider' 'UnitUseAbility' 'Success' 50 | ForEach-Object { $_.ability = $seat[1]; $_ }) }
+foreach ($seat in @(@('mount','KMC_MountCompanionAbility:f053faad986631688defa003cd7bda0e'), @('off','KMC_DismountAbility:3af2b81f4d72bbb30501fa730fcdf36e'))) { $events += @(New-Order $seat[0] 'rider' 'UnitUseAbility' 'Success' 50 | ForEach-Object { $_.ability = $seat[1]; $_ }) }
 # Each click made one order: the last one was carried out and used the bag, an earlier one was waiting when it was called off.
 foreach ($step in $steps) {
     $own = @($events | Where-Object { $_.step -ceq $step.id -and $_.type -ceq 'UnitInteractWithObject' -and $_.phase -ceq 'end' })
@@ -76,7 +76,9 @@ Test-Use 'an order nobody clicked for that began and was broken off' 'unexpected
 Test-Use 'an order of a thing between the uses' 'unexpected order in home-1' { $run.events += @(New-Order 'home-1' 'rider' 'UnitInteractWithObject' 'Interrupt' 150) }
 Test-Use 'an ability between the uses' 'unexpected order in home-1' { $run.events += @(New-Order 'home-1' 'rider' 'UnitUseAbility' 'Interrupt' 150) }
 Test-Use 'another ability while getting on' 'unexpected order in mount' { $run.events += @(New-Order 'mount' 'rider' 'UnitUseAbility' 'Success' 55) }
-Test-Use 'getting off twice' 'unexpected order in off' { $run.events += @(New-Order 'off' 'rider' 'UnitUseAbility' 'Success' 55 | ForEach-Object { $_.ability = 'KMC_DismountAbility:b'; $_ }) }
+Test-Use 'getting off twice' 'unexpected order in off' { $run.events += @(New-Order 'off' 'rider' 'UnitUseAbility' 'Success' 55 | ForEach-Object { $_.ability = 'KMC_DismountAbility:3af2b81f4d72bbb30501fa730fcdf36e'; $_ }) }
+Test-Use 'an ability that only bears the name of the mounting one' 'unexpected order in mount' { foreach ($e in $run.events) { if ($e.step -ceq 'mount' -and $e.ability) { $e.ability = 'KMC_MountCompanionAbility:3af2b81f4d72bbb30501fa730fcdf36e' } } }
+Test-Use 'a click recorded for a walk' 'recorded a click' { (Step 'home-1') | Add-Member stages @([pscustomobject]@{ what = 'again'; clicked = $true }) -Force }
 Test-Use 'a second click that the plan does not have' 'the player did' {
     $extra = @(New-Order 'far' 'rider' 'UnitInteractWithObject' 'Interrupt' 110); $run.events += $extra; $stages = (Step 'far').stages; $first = ConvertFrom-Json (ConvertTo-Json -Depth 5 $stages[0]); $first.order = $extra[0].command
     $stages[0].what = 'again'; (Step 'far').stages = @($first, $stages[0])

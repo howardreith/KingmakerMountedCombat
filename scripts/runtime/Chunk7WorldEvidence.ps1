@@ -449,6 +449,7 @@ function Assert-KmcChunk7DoorV6Places($Door,$Fixture){
     if($m.applicable-and(Apart $m.mountPositionAtClick $second)-gt$sameTick){throw 'The click while moving was given at another place than its record says.'}
     if($null-ne$m.PSObject.Properties['goal']){
         $found=if($m.goalSearch.selectedIndex-ge0){$m.goalSearch.candidates[$m.goalSearch.selectedIndex]}else{$null}
+        if($null-ne$found-and$found.walkable){Assert-KmcChunk7DoorPoint $found.clamped 'door lateral candidate clamped point'}
         if($null-eq$found-or-not$found.walkable-or(Apart $found.clamped $m.goal)-gt$sameTick){throw 'The lateral move went to another place than its search admitted.'}
         # It was on its straight way to the goal, or had ended it, wherever that was.
         if((Apart $from $second)-gt(Apart $from $m.goal)+1.0){throw 'The second click was given beyond the way of the lateral move.'}

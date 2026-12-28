@@ -82,11 +82,13 @@ function Assert-CalledOff([string]$Step, [bool]$Stands) {
 Case 'a ride calls the click off' { Assert-CalledOff 'walked' $false }
 Case 'Hold calls the click off' { Assert-CalledOff 'held' $true }
 Case 'Stop calls the click off' { Assert-CalledOff 'stopped' $true }
+# Only a use has clicks.
+foreach ($row in @($Run.steps | Where-Object { [string]$_.do -cne 'use' })) { if (@(Get-KmcPlanField $row.result 'stages').Where({ $null -ne $_ }).Count) { throw "$($row.id) is no use and recorded a click." } }
 # Between the uses there are walks, and the rider gets on once and off once.
 $seat = @{}
 foreach ($order in @($Run.events | Where-Object { [string]$_.k -ceq 'command' -and [string]$_.type -cne 'UnitMoveTo' })) {
     $do = [string](Get-KmcPlanRow $Run ([string]$order.step)).do; if ($do -ceq 'use') { continue }
-    $ability = [string](Get-KmcPlanField $order 'ability'); $own = ($do -ceq 'mount' -and $ability -clike 'KMC_MountCompanionAbility:*') -or ($do -ceq 'dismount' -and $ability -clike 'KMC_DismountAbility:*')
+    $ability = [string](Get-KmcPlanField $order 'ability'); $own = ($do -ceq 'mount' -and $ability -ceq 'KMC_MountCompanionAbility:f053faad986631688defa003cd7bda0e') -or ($do -ceq 'dismount' -and $ability -ceq 'KMC_DismountAbility:3af2b81f4d72bbb30501fa730fcdf36e')
     if (-not $own -or [string]$order.type -cne 'UnitUseAbility' -or [string]$order.unit -cne 'rider' -or ($seat.ContainsKey($do) -and $seat[$do] -ne [int]$order.command)) {
         throw "There is an unexpected order in $($order.step): $($order.type) $($order.command) of $($order.unit)."
     }
