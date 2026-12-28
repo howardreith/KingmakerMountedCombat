@@ -1,0 +1,135 @@
+// The player's newest order counts. What it replaced is over: it neither finishes first nor comes back later.
+// Every rule is the game's own for a character on foot ("on foot" cases), and holds for a mounted pair.
+static class Replacement
+{
+    [Scenario("A click during a walk: the pair turns to the target at once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void ClickDuringWalk(string kind) => DuringWalk(kind, (table, target) => table.Click(target));
+
+    [Scenario("An icon click during a walk: the pair turns to the target at once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, AlsoOnFoot = true)]
+    static void IconDuringWalk(string kind) => DuringWalk(kind, (table, target) => table.ClickIcon(target));
+
+    [Scenario("The gamepad during a walk: the pair turns to the target at once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void GamepadDuringWalk(string kind) => DuringWalk(kind, (table, target) => table.PressLabelOrPad(target));
+
+    private static void DuringWalk(string kind, System.Action<Table, Target> order)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 10, 0);
+        table.Walk(1, 30);
+        table.Seconds(1);
+        table.Check(table.Walker.Position.z > 1, "the pair is on its way");
+        order(table, target);
+        var turned = table.Walker.Position.z;
+        table.Seconds(0.7);
+        table.Check(table.Walker.Position.z < turned + 1.5f, "the pair turns to the target at once");
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+        table.Check(table.DistanceTo(1, 30) > 15, "the walk is over");
+    }
+
+    [Scenario("A walk replaces the order: the target is never used, not even in passing", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void WalkInstead(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        table.Seconds(0.7);
+        table.WalkAndArrive(1, 8);
+        table.Seconds(1);
+        table.Check(table.Uses(target) == 0, "the target is not used");
+        if (kind != Table.Trap) table.PassingDoesNothing(target);
+        table.NextOrderWorks();
+    }
+
+    [Scenario("A walk right after the click replaces it too", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void WalkInTheSameFrame(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 10, 0);
+        table.Click(target);
+        table.WalkAndArrive(1, 8);
+        table.Seconds(3);
+        table.Check(table.Uses(target) == 0, "the target is not used");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("Stop ends the order for good", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void Stop(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        table.Seconds(0.7);
+        table.Stop();
+        table.Frames(3);
+        var place = table.Walker.Position;
+        table.Seconds(3);
+        table.Check((table.Walker.Position - place).magnitude < 0.3f, "the pair stands still");
+        table.Check(table.Idle, "nothing is left to do");
+        if (kind != Table.Trap) table.PassingDoesNothing(target);
+        table.Check(table.Uses(target) == 0, "the target is not used");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("Stop right after the click ends the order too", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void StopInTheSameFrame(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 10, 0);
+        var place = table.Walker.Position;
+        table.Click(target);
+        table.Stop();
+        table.Seconds(4);
+        table.Check(table.Uses(target) == 0, "the target is not used");
+        table.Check((table.Walker.Position - place).magnitude < 0.3f, "the pair stays");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("The stick replaces the order", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void Stick(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        table.Seconds(0.7);
+        table.HoldStick(0, 1, 1.5);
+        table.Check(table.Walker.Position.z > 2, "the pair follows the stick");
+        table.Seconds(4);
+        table.Check(table.Uses(target) == 0, "the target is not used");
+        table.Check(table.Idle, "nothing is left to do");
+    }
+
+    [Scenario("Another target replaces the first, whatever the two are",
+        "Chest-Chest", "Chest-Door", "Chest-Person", "Chest-Trap", "Door-Chest", "Door-Door", "Door-Corpse", "Door-Trap", "Door-Button", "SkillCheck-Door", "Trap-Chest", "Trap-Door",
+        "Person-Door", "Person-SkillCheck", "Corpse-Door", "Corpse-Corpse", "Button-Person", AlsoOnFoot = true)]
+    static void AnotherTarget(string kind)
+    {
+        var table = Table.For(ref kind);
+        var kinds = kind.Split('-');
+        var first = table.Place(kinds[0], 14, 0, "First");
+        var second = table.Place(kinds[1], 0, 10, "Second");
+        table.Click(first);
+        table.Seconds(0.7);
+        table.Click(second);
+        table.UntilUsed(second);
+        table.UsedOnce(second);
+        table.Check(table.Uses(first) == 0, "the first target is not used");
+        if (kinds[0] != Table.Trap) table.PassingDoesNothing(first);
+        table.Check(table.Uses(second) == 1, "the second target is not used again");
+    }
+
+    [Scenario("The same target again on the way there: it is used once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void SameTargetAgain(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        for (var click = 0; click < 3; click++)
+        {
+            table.Seconds(0.4);
+            table.Click(target);
+        }
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+}

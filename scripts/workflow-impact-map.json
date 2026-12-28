@@ -957,12 +957,17 @@
         "src/KingmakerMountedCombat/Domain/MountedCarriedApproachPolicy.cs",
         "src/KingmakerMountedCombat/Integration/MountedCarriedInteractionFactReader.cs",
         "src/KingmakerMountedCombat/Integration/MountedCombatController.Interactions.cs",
+        "src/KingmakerMountedCombat/Integration/MountedCarriedApproach.cs",
+        "src/KingmakerMountedCombat/Integration/MountedDoorInteractionCommand.cs",
+        "tests/MountedInteractions/*.cs",
+        "scripts/Test-MountedInteractionBehavior.ps1",
         "tests/Chunk7Diagnostics/InteractionOrders.cs",
         "scripts/Test-MountedInteractionOrders.ps1",
         "scripts/Test-ChargeInteractionNativeBindings.ps1",
         "scripts/Test-SkillCheckApproachContracts.ps1"
       ],
       "focusedTests": [
+        "Test-MountedInteractionBehavior.ps1",
         "Test-MountedInteractionOrders.ps1",
         "Test-SkillCheckApproachContracts.ps1",
         "Test-ChargeInteractionNativeBindings.ps1"

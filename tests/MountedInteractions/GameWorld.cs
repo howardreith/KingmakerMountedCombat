@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using Harmony12;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Area;
+using Kingmaker.Blueprints.DirectSerialization;
+using Kingmaker.Blueprints.GameDifficulties;
+using Kingmaker.Blueprints.Root;
+using Kingmaker.Controllers;
+using Kingmaker.Controllers.Clicks;
+using Kingmaker.Controllers.Units;
+using Kingmaker.EntitySystem;
+using Kingmaker.Formations;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Enums;
+using Kingmaker.GameModes;
+using Kingmaker.UI;
+using Kingmaker.UI.Common;
+using Kingmaker.UI.Selection;
+using Kingmaker.UI.SettingsUI;
+using Kingmaker.Utility;
+using Kingmaker.View;
+using Kingmaker.View.MapObjects;
+using Kingmaker.Visual.CharacterSystem;
+using Pathfinding;
+using UnityEngine;
+using UnityModManagerNet;
+
+// Access to the engine's private state, by name.
+static class Engine
+{
+    private const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+    public static FieldInfo Field(Type type, string name)
+    {
+        for (var owner = type; owner != null; owner = owner.BaseType)
+        {
+            var field = owner.GetField(name, Declared) ?? owner.GetField("<" + name + ">k__BackingField", Declared);
+            if (field != null) return field;
+        }
+        throw new MissingFieldException(type.FullName, name);
+    }
+
+    public static T Set<T>(this T target, string name, object value) where T : class
+    {
+        Field(target.GetType(), name).SetValue(target, value);
+        return target;
+    }
+
+    public static object Get(this object target, string name)
+    {
+        for (var type = target.GetType(); type != null; type = type.BaseType)
+        {
+            var property = type.GetProperty(name, Declared);
+            if (property != null) return property.GetValue(target, null);
+        }
+        return Field(target.GetType(), name).GetValue(target);
+    }
+
+    public static object Call(this object target, string name, params object[] arguments)
+    {
+        for (var type = target as Type ?? target.GetType(); type != null; type = type.BaseType)
+            foreach (var method in type.GetMethods(Declared))
+                if (method.Name == name && Accepts(method, arguments)) return method.Invoke(target is Type ? null : target, arguments);
+        throw new MissingMethodException(target + "." + name);
+    }
+
+    private static bool Accepts(MethodInfo method, object[] arguments)
+    {
+        var parameters = method.GetParameters();
+        return parameters.Length == arguments.Length && parameters.Select((parameter, index) => arguments[index] == null
+            ? !parameter.ParameterType.IsValueType || Nullable.GetUnderlyingType(parameter.ParameterType) != null : parameter.ParameterType.IsInstanceOfType(arguments[index])).All(accepted => accepted);
+    }
+}
+
+// Pathfinding needs a scene's navigation mesh. In its place the scenario's ground answers: a straight line, unless the scenario
+// says otherwise. As in the game, the answer arrives on a later frame.
+static class Ground
+{
+    public static readonly List<Action> Answers = new List<Action>();
+    // The way from one point to another, first and last point included. A way that ends short is a blocked one.
+    public static Func<Vector3, Vector3, List<Vector3>> Way = StraightLine;
+    public static int Searches;
+
+    public static List<Vector3> StraightLine(Vector3 from, Vector3 to) => new List<Vector3> { from, to };
+
+    public static void Install()
+    {
+        var harmony = HarmonyInstance.Create("kmc.tests.ground");
+        Replace(harmony, typeof(Seeker).GetMethod("StartPath", new[] { typeof(Vector3), typeof(Vector3), typeof(OnPathDelegate), typeof(int) }), nameof(Search));
+        Replace(harmony, typeof(Seeker).GetMethod("StartPath", new[] { typeof(Path), typeof(OnPathDelegate), typeof(int) }), nameof(SearchByPath));
+        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("AddNavmeshObstacles"), nameof(NoObstacles));
+        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("GetNearestNode", new[] { typeof(Vector3) }), nameof(EverywhereWalkable));
+        Replace(harmony, typeof(AstarPath).GetMethod("GetNearest", new[] { typeof(Vector3), typeof(NNConstraint), typeof(GraphNode) }), nameof(NearestWalkable));
+        Replace(harmony, typeof(FreePlaceSelector).GetMethod("UpdateNavmeshArea", BindingFlags.Static | BindingFlags.NonPublic), nameof(Nothing));
+        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmesh"), nameof(NothingInTheWay));
+        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmeshWithWallSlide"), nameof(NothingInTheWay));
+        Replace(harmony, typeof(PointerController).GetMethod("Tick"), nameof(Nothing));
+    }
+
+    private static void Replace(HarmonyInstance harmony, MethodBase native, string stand)
+    {
+        if (native == null) throw new MissingMethodException(stand);
+        harmony.Patch(native, new HarmonyMethod(typeof(Ground).GetMethod(stand, BindingFlags.Static | BindingFlags.NonPublic)));
+    }
+
+    private static bool Search(Vector3 start, Vector3 end, OnPathDelegate callback, ref Path __result)
+    {
+        Searches++;
+        var path = new ForcedPath(Way(start, end));
+        __result = path;
+        Answers.Add(() => callback(path));
+        return false;
+    }
+
+    private static bool SearchByPath(Path p, OnPathDelegate callback, ref Path __result)
+    {
+        var search = p as ABPath;
+        if (search == null) throw new NotSupportedException("No ground for " + p);
+        return Search(search.originalStartPoint, search.originalEndPoint, callback, ref __result);
+    }
+
+    private static bool NoObstacles() => false;
+
+    private static bool Nothing() => false;
+
+    private static bool NothingInTheWay(Vector3 end, ref Vector3 __result)
+    {
+        __result = end;
+        return false;
+    }
+
+    private static bool NearestWalkable(Vector3 position, ref NNInfo __result) => EverywhereWalkable(position, ref __result);
+
+    private static bool EverywhereWalkable(Vector3 pos, ref NNInfo __result)
+    {
+        __result = new NNInfo { clampedPosition = pos };
+        return false;
+    }
+}
+
+// The errors the game reports about itself; a scenario that causes one fails.
+sealed class ErrorLog : UberLogger.ILogger
+{
+    public static readonly List<string> Errors = new List<string>();
+
+    public static void Install()
+    {
+        // The logger's own stack reader cannot name the frames of a patched method.
+        var reader = typeof(UberLogger.Logger).GetMethod("GetCallstack", BindingFlags.Static | BindingFlags.NonPublic);
+        HarmonyInstance.Create("kmc.tests.log").Patch(reader, new HarmonyMethod(typeof(ErrorLog).GetMethod(nameof(NoCallstack), BindingFlags.Static | BindingFlags.NonPublic)));
+        UberLogger.Logger.AddLogger(new ErrorLog(), false);
+        AppDomain.CurrentDomain.FirstChanceException += (sender, thrown) => LastThrown = !(thrown.Exception is NullReferenceException) ? LastThrown : thrown.Exception.GetType().Name + "\n" + new System.Diagnostics.StackTrace(1);
+    }
+
+    // The game logs what it catches without saying where it was thrown.
+    public static string LastThrown = "";
+
+    private static bool NoCallstack(ref List<UberLogger.LogStackFrame> callstack, ref bool __result)
+    {
+        __result = true;
+        callstack = new List<UberLogger.LogStackFrame>();
+        return false;
+    }
+
+    void UberLogger.ILogger.Log(UberLogger.LogInfo entry)
+    {
+        if (entry.Severity == UberLogger.LogSeverity.Error) Errors.Add(entry.Message + "\n" + new System.Diagnostics.StackTrace(4) + "last thrown: " + LastThrown);
+    }
+
+    void UberLogger.ILogger.Destroy() { }
+}
+
+// The installed game with the mod loaded through its own entry point, and one empty area. Its clock, unit movement and command
+// controllers are the game's and tick in the game's order.
+sealed class GameWorld
+{
+    public const float FrameSeconds = 0.05f;
+
+    private readonly Dictionary<string, BlueprintScriptableObject> library = new Dictionary<string, BlueprintScriptableObject>();
+    private readonly BlueprintRoot root;
+    private readonly UnityModManager.ModEntry mod;
+    private readonly Assembly modAssembly;
+    private readonly GameMode mode;
+    private readonly SceneEntitiesState scene;
+    private readonly BlueprintFaction townsfolk;
+    private readonly ClickPointerManager markers;
+
+    public static Game Game => Game.Instance;
+
+    public GameWorld(string modPath)
+    {
+        ErrorLog.Install();
+        Ground.Install();
+        root = Blueprint<BlueprintRoot>("root");
+        FillAssets(root, 0);
+        var resources = ScriptableObject.CreateInstance<LibraryScriptableObject>().Set("BlueprintsByAssetId", library).Set("m_Root", new BlueprintReference(root));
+        Engine.Field(typeof(ResourcesLibrary), "s_LibraryObject").SetValue(null, resources);
+
+        modAssembly = Assembly.LoadFrom(modPath);
+        mod = LoadMod(modPath);
+
+        root.Set("PlayerFaction", Blueprint<BlueprintFaction>("player-faction", faction => faction.IsDirectlyControllable = true));
+        townsfolk = Blueprint<BlueprintFaction>("townsfolk", faction => faction.Peaceful = true);
+        var area = Blueprint<BlueprintArea>("area");
+        Game.Get("m_SceneLoader").Set("CurrentlyLoadedArea", area).Set("DynamicRoot", new GameObject("dynamic").transform);
+        Game.State.LoadedAreaState = new AreaPersistentState(area);
+        scene = Game.State.LoadedAreaState.MainState;
+        Game.Player.Set("GameId", "test-campaign");
+        Game.Player.GameTime = TimeSpan.FromHours(10);
+
+        var graphs = new AstarData().Set("graphs", new NavGraph[] { new RecastGraph(), new GridGraph() });
+        AstarPath.active = ((AstarPath)FormatterServices.GetUninitializedObject(typeof(AstarPath))).Set("astarData", graphs);
+        new GameObject("selection").AddComponent<SelectionManager>();
+        root.DifficultyList = Blueprint<BlueprintDifficultyList>("difficulties", list =>
+            list.StatsAdjustmentPresets = new[] { new BlueprintDifficultyList.StatsAdjustmentPreset { Preset = Game.Player.Difficulty.StatsAdjustmentsType } });
+        // Side by side, two metres apart.
+        Game.Player.SelectedFormation = Blueprint<BlueprintPartyFormation>("formation", formation => formation.Positions = Enumerable.Range(0, 8).Select(place => new Vector2(place * 2f, 0)).ToArray());
+        var sounds = ScriptableObject.CreateInstance<UISoundManager>();
+        sounds.Sounds.Add(new UISoundManager.UISound { Type = UISoundType.ButtonClick });
+        sounds.Sounds.Add(new UISoundManager.UISound { Type = UISoundType.AddPoint });
+        Game.UI.Common = UnityStandIn.AddAsleep<UICommon>(new GameObject("interface")).Set("UISound", sounds);
+        var camera = UnityStandIn.AddAsleep<CameraRig>(new GameObject("camera"));
+        camera.Right = Vector3.right;
+        camera.Up = Vector3.forward;
+        Game.UI.SetCameraRig(camera);
+        markers = new GameObject("markers").AddComponent<ClickPointerManager>();
+        markers.PreviewArrow = new GameObject("arrow");
+
+        // GameModesFactory's order for the controllers an interaction needs. The pointer is there for whoever asks; its input is the scenario's.
+        var hands = new UnitHandEquipmentController();
+        var zones = (IController)Activator.CreateInstance(typeof(Game).Assembly.GetType("Kingmaker.Controllers.MapObjects.ScriptZoneController", true), true);
+        mode = new GameMode(GameModeType.Default, new IController[] { new PointerController(), new Kingmaker.Controllers.Combat.UnitCombatEngagementController(), Game.TimeController, new UnitMoveController(), new UnitActionController(), Game.GroupCommands, hands, zones });
+        ((Stack<GameMode>)Game.Get("m_GameModes")).Push(mode);
+        Game.Set("HandsEquipmentController", hands);
+        Game.TimeController.Activate();
+    }
+
+    private UnityModManager.ModEntry LoadMod(string modPath)
+    {
+        var info = new UnityModManager.ModInfo { Id = "KingmakerMountedCombat", Version = "0" };
+        var entry = (UnityModManager.ModEntry)Activator.CreateInstance(typeof(UnityModManager.ModEntry), info, System.IO.Path.GetDirectoryName(modPath) + "\\");
+        var load = modAssembly.GetType("KingmakerMountedCombat.Main", true).GetMethod("Load");
+        if (!(bool)load.Invoke(null, new object[] { entry }) || !entry.OnToggle(entry, true)) throw new InvalidOperationException("The mod did not load.");
+        return entry;
+    }
+
+    public T Blueprint<T>(string id, Action<T> fill = null) where T : BlueprintScriptableObject
+    {
+        var blueprint = ScriptableObject.CreateInstance<T>();
+        blueprint.name = id;
+        blueprint.AssetGuid = id;
+        library[id] = blueprint;
+        if (fill != null) fill(blueprint);
+        return blueprint;
+    }
+
+    // The settings and root assets the game ships: empty instances, so every value has its type's default.
+    private static void FillAssets(object target, int depth)
+    {
+        if (target == null || depth > 5) return;
+        for (var type = target.GetType(); type != null && type != typeof(ScriptableObject) && type != typeof(object); type = type.BaseType)
+        {
+            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            {
+                var kind = field.FieldType;
+                if (field.IsInitOnly || field.IsNotSerialized) continue;
+                if (typeof(ScriptableObject).IsAssignableFrom(kind) && !kind.IsAbstract)
+                {
+                    if (field.GetValue(target) != null || typeof(BlueprintScriptableObject).IsAssignableFrom(kind) && !kind.Name.EndsWith("Root")) continue;
+                    var asset = ScriptableObject.CreateInstance(kind);
+                    asset.name = field.Name;
+                    field.SetValue(target, asset);
+                    if (asset is SettingsEntityDropdownBase) OfferOneValue(asset);
+                    FillAssets(asset, depth + 1);
+                }
+                else if (kind.IsClass && kind.IsSerializable && kind != typeof(string) && !kind.IsArray && !kind.IsGenericType &&
+                    kind.Namespace != null && kind.Namespace.StartsWith("Kingmaker")) FillAssets(field.GetValue(target), depth + 1);
+            }
+        }
+    }
+
+    // A choice setting reads its value from its list, so the list needs its first entry.
+    private static void OfferOneValue(ScriptableObject setting)
+    {
+        var values = setting.GetType().GetField("m_Values", BindingFlags.Instance | BindingFlags.NonPublic);
+        var entry = values == null ? null : values.FieldType.GetElementType();
+        if (entry == null || entry == typeof(string)) return;
+        var offered = Array.CreateInstance(entry, 1);
+        offered.SetValue(UnityStandIn.Create(entry), 0);
+        values.SetValue(setting, offered);
+    }
+
+    // ---- Units ----
+
+    public UnitEntityData Person(string name, float x, float z, bool ours) => Unit(name, x, z, Blueprint<BlueprintUnit>(name, Mortal(ours, Size.Medium, 30)), false);
+
+    public UnitEntityData Animal(string name, float x, float z, string blueprint) => Unit(name, x, z, Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), true);
+
+    private Action<BlueprintUnit> Mortal(bool ours, Size size, int speedFeet) => blueprint =>
+    {
+        blueprint.Faction = ours ? root.PlayerFaction : townsfolk;
+        blueprint.Speed = new Feet(speedFeet);
+        blueprint.Size = size;
+    };
+
+    private UnitEntityData Unit(string name, float x, float z, BlueprintUnit blueprint, bool animal)
+    {
+        var unit = new UnitEntityData(name, true, blueprint);
+        var body = new GameObject(name);
+        var view = body.AddComponent<UnitEntityView>();
+        view.UniqueId = name;
+        Engine.Field(typeof(EntityDataBase), "View").SetValue(unit, view);
+        Engine.Field(typeof(EntityViewBase), "m_Data").SetValue(view, unit);
+        view.Set("AgentASP", body.GetComponent<UnitMovementAgent>()).Set("Animator", UnityStandIn.AddAsleep<Animator>(body));
+        view.AgentASP.Init(body);
+        if (animal) Bone(body.transform, "Spine", 0, 1.5f, 0);
+        else
+        {
+            view.Set("CharacterAvatar", UnityStandIn.AddAsleep<Character>(body));
+            Legs(Bone(body.transform, "Pelvis", 0, 1, 0));
+        }
+        view.Set("m_Highlighter", UnityStandIn.AddAsleep<Kingmaker.Visual.UnitMultiHighlight>(body));
+        // The mark on the ground that shows where the unit is going.
+        var marker = UnityStandIn.AddAsleep<ClickPointerPrefab>(new GameObject("marker of " + name));
+        marker.Decals = new Kingmaker.Visual.Decals.GUIDecal[0];
+        markers.UnitMarks.Add(unit, marker);
+        scene.AddEntityData(unit);
+        Game.State.Units.Add(unit);
+        Game.State.AwakeUnits.Add(unit);
+        unit.Position = body.transform.position = new Vector3(x, 0, z);
+        return unit;
+    }
+
+    private static Transform Bone(Transform parent, string name, float x, float y, float z)
+    {
+        var bone = new GameObject(name).transform;
+        bone.SetParent(parent, false);
+        bone.localPosition = new Vector3(x, y, z);
+        return bone;
+    }
+
+    private static void Legs(Transform pelvis)
+    {
+        foreach (var side in new[] { "L", "R" })
+        {
+            var thigh = Bone(pelvis, side + "_Up_leg", side == "L" ? -0.1f : 0.1f, 0, 0);
+            Bone(Bone(Bone(thigh, side + "_leg", 0, -0.45f, 0), side + "_foot", 0, -0.45f, 0), side + "_toe", 0, 0, 0.1f);
+        }
+    }
+
+    public void Join(UnitEntityData unit)
+    {
+        var player = Game.Player;
+        player.PartyCharacters.Add(unit);
+        if (player.PartyCharacters.Count == 1) player.Set("m_MainCharacter", (UnitReference)unit);
+        player.InvalidateCharacterLists();
+    }
+
+    public void Select(params UnitEntityData[] units)
+    {
+        SelectionManager.Instance.SelectedUnits.Clear();
+        SelectionManager.Instance.SelectedUnits.AddRange(units);
+    }
+
+    // Mounting and dismounting: the mod's own, as its actions run them.
+    public void Mount(UnitEntityData rider, UnitEntityData mount)
+    {
+        mount.Descriptor.SetMaster(rider);
+        riding.Add(rider, PairService(rider, mount));
+        Settled(riding[rider].Call("MountRiderOn", rider, mount));
+    }
+
+    public void Dismount(UnitEntityData rider)
+    {
+        var manual = Enum.ToObject(modAssembly.GetType("KingmakerMountedCombat.Domain.CleanupTrigger"), 0);
+        Settled(riding[rider].Call("Dismount", manual));
+        riding.Remove(rider);
+    }
+
+    private readonly Dictionary<UnitEntityData, object> riding = new Dictionary<UnitEntityData, object>();
+
+    private object PairService(UnitEntityData rider, UnitEntityData mount)
+    {
+        var world = Engine.Field(modAssembly.GetType("KingmakerMountedCombat.Main"), "root").GetValue(null).Get("world");
+        return world.Call("GetOrCreateAdmission", rider, mount);
+    }
+
+    private static void Settled(object transition)
+    {
+        if (!(bool)transition.Get("Succeeded")) throw new InvalidOperationException("Mounting failed: " + string.Join("; ", ((IEnumerable<string>)transition.Get("Errors")).ToArray()));
+    }
+
+    // ---- Map objects ----
+
+    // A map object as a scene holds it: its parts are authored before anything of it runs.
+    public T Place<T>(string name, float x, float z, Action<T> author) where T : MapObjectComponent
+    {
+        var body = new GameObject(name);
+        body.SetActive(false);
+        body.transform.position = new Vector3(x, 0, z);
+        author(body.AddComponent<T>());
+        Enter(body.GetComponent<MapObjectView>() ?? body.AddComponent<MapObjectView>());
+        return body.GetComponent<T>();
+    }
+
+    public void Enter(MapObjectView view)
+    {
+        view.UniqueId = view.name;
+        view.gameObject.SetActive(true);
+        ((EntityViewBase)view).Data = view.CreateEntityData(false);
+        view.Data.IsRevealed = true;
+        view.Data.Set("IsPerceptionCheckPassed", true);
+        scene.AddEntityData(view.Data);
+        Game.State.MapObjects.Add(view.Data);
+        foreach (var part in view.Interactions) UnityStandIn.Message(part, "Start");
+        view.OnAreaDidLoad();
+    }
+
+    // ---- Time ----
+
+    // One frame: Unity's clock, the answers of last frame's path searches, the game's controllers, the mod's update and the
+    // mod's own components on the units.
+    public void Frame()
+    {
+        UnityStandIn.Advance(FrameSeconds);
+        var answers = Ground.Answers.ToArray();
+        Ground.Answers.Clear();
+        foreach (var answer in answers) answer();
+        // The controllers of a pause move nobody and act for nobody.
+        if (!Game.IsPaused) mode.Tick();
+        mod.OnUpdate(mod, FrameSeconds);
+        foreach (var message in new[] { "Update", "LateUpdate" })
+            foreach (var unit in Game.State.Units.ToArray())
+                foreach (var behaviour in UnityStandIn.EnabledBehaviours(unit.View.gameObject))
+                    if (behaviour.GetType().Assembly == modAssembly) UnityStandIn.Message(behaviour, message);
+    }
+}

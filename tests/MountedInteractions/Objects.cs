@@ -1,0 +1,149 @@
+using System.Linq;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.View.MapObjects;
+using Kingmaker.View.MapObjects.InteractionRestrictions;
+using UnityEngine;
+
+// What the objects themselves decide: locks, keys, traps, doorways and things that act at once.
+static class Objects
+{
+    [Scenario("Something that acts at once does so from any distance and nobody moves for it", Table.Chest, Table.SkillCheck, Table.Button, AlsoOnFoot = true)]
+    static void Direct(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 30, 0);
+        target.Part.Type = InteractionType.Direct;
+        var place = table.Walker.Position;
+        table.Click(target);
+        table.Check(table.Uses(target) == 1, "it is used at once");
+        table.UsedOnce(target);
+        table.Check(table.Walker.Position == place, "nobody moves");
+    }
+
+    [Scenario("Something that acts at once does not end a walk", Table.Chest, Table.SkillCheck, Table.Button, AlsoOnFoot = true)]
+    static void DirectDuringWalk(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 30, 0);
+        target.Part.Type = InteractionType.Direct;
+        table.Walk(1, 20);
+        table.Seconds(1);
+        table.Click(target);
+        table.Until(() => table.DistanceTo(1, 20) < 0.6f, 10, "the walk goes on to its end");
+        table.UsedOnce(target);
+    }
+
+    [Scenario("Without the key it stays shut after one refusal; with the key it opens and the key is spent once", Table.Chest, Table.Door, AlsoOnFoot = true)]
+    static void Key(string kind)
+    {
+        var table = Table.For(ref kind);
+        var key = table.NewItem("Key");
+        var target = table.Place(kind, 10, 0, kind, lockedBy: body => body.AddComponent<KeyRestriction>().Set("m_Key", new Kingmaker.Blueprints.DirectSerialization.BlueprintReference(key)));
+        table.Click(target);
+        table.Until(() => table.Refused.Count > 0, 8, "the lock refuses");
+        table.Seconds(3);
+        table.Check(table.Refused.Count == 1 && table.Uses(target) == 0, "one refusal, no effect");
+        table.Check(table.Idle, "nothing is left to do");
+        table.WalkAndArrive(1, 0);
+        table.Rider.Inventory.Add(key);
+        table.Rider.Inventory.Add(key);
+        table.Click(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+        table.Check(table.Rider.Inventory.Count(key) == 1, "one of two keys is spent");
+    }
+
+    [Scenario("A lock is tried once per order", Table.Chest, Table.Door, AlsoOnFoot = true)]
+    static void Lock(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 10, 0, kind, lockedBy: body => { var device = body.AddComponent<DisableDeviceRestriction>(); device.DC = 100; device.Exact = true; });
+        table.Click(target);
+        table.Until(() => table.Refused.Count > 0, 8, "the lock refuses");
+        table.Seconds(5);
+        table.Check(table.Refused.Count == 1 && table.Uses(target) == 0, "one attempt, no effect");
+        table.Check(table.Rolls.Count(roll => roll == "Rider:SkillThievery") == 1, "one roll, by the rider");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("A skill check rolls once", Table.SkillCheck, AlsoOnFoot = true)]
+    static void OneRoll(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 10, 0);
+        table.Click(target);
+        table.UntilUsed(target);
+        table.Seconds(3);
+        table.Check(table.Rolls.Count == 1 && table.Rolls[0] == "Rider:SkillAthletics", "one roll, by the rider");
+    }
+
+    [Scenario("A trap is disarmed from outside the ground that sets it off", "mounted", AlsoOnFoot = true)]
+    static void TrapGround(string kind)
+    {
+        var table = Table.For(ref kind);
+        var trap = table.Place(Table.Trap, 14, 0);
+        table.Click(trap);
+        table.Until(() => table.Uses(trap) > 0 || table.Distance(trap) < Table.TrapReach, 8, "the trap is disarmed");
+        table.UsedOnce(trap);
+        table.Check(table.Distance(trap) >= Table.TrapReach + table.Walker.View.Corpulence * 0.9f, "with the whole body outside");
+        table.Check(table.Rolls.Count == 1 && table.Rolls[0] == "Rider:SkillThievery", "one roll, by the rider");
+    }
+
+    [Scenario("A trapped object is disarmed by the first order and used by the second", Table.Chest, Table.Door, AlsoOnFoot = true)]
+    static void Trapped(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 10, 0);
+        var trap = table.TrapOn(target);
+        table.Walk(1, 30);
+        table.Seconds(1);
+        table.Click(target);
+        table.Until(() => !trap.TrapActive, 10, "the trap is disarmed");
+        table.Seconds(2);
+        table.Check(table.Uses(target) == 0, "the object itself is not used yet");
+        table.Check(table.Idle, "nothing is left to do");
+        table.Click(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+
+    [Scenario("A door opens with one order and closes with the next", "mounted", AlsoOnFoot = true)]
+    static void DoorOpensAndCloses(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(Table.Door, 10, 0);
+        var door = (StandardDoor)target.Part;
+        table.Click(target);
+        table.UntilUsed(target);
+        table.Seconds(2);
+        table.Check(door.GetState(), "the door is open");
+        table.WalkAndArrive(1, 5);
+        table.Click(target);
+        table.Until(() => table.Uses(target) == 2, 8, "it is used again");
+        table.Seconds(2);
+        table.Check(!door.GetState() && table.Uses(target) == 2, "the door is shut, once");
+    }
+
+    [Scenario("The pair does not shut a door on itself: it is refused in the doorway and done from beside it")]
+    static void Doorway()
+    {
+        var table = new Table();
+        var target = table.Place(Table.Door, 10, 0);
+        var door = (StandardDoor)target.Part;
+        table.Doorway(door, 2, 0.4f);
+        target.Part.ProximityRadius = 3;
+        table.Click(target);
+        table.UntilUsed(target);
+        table.WalkAndArrive(10, 0);
+        table.Click(target);
+        table.Seconds(3);
+        table.Check(door.GetState(), "the door stays open");
+        table.Check(table.Idle, "nothing is left to do");
+        table.Check(table.Warnings.Count == 1, "the player is told why");
+        table.WalkAndArrive(15, 0);
+        table.Click(target);
+        table.Until(() => !door.GetState(), 8, "the door shuts");
+        table.Seconds(2);
+        table.Check(table.Uses(target) == 2, "once");
+    }
+}

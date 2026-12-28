@@ -1,0 +1,80 @@
+// One legitimate click brings the pair to what the rider was told to use, and the rider uses it once.
+static class Approach
+{
+    [Scenario("Out of reach: the mount goes there and the rider uses it once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
+    static void OutOfReach(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 10, 0);
+        table.Click(target);
+        table.UntilUsed(target);
+        // A trap is disarmed from outside the ground that sets it off.
+        table.Check(table.Distance(target) <= (kind == Table.Trap ? 3.5f : 2.5f), "the pair stands at the " + kind);
+        table.UsedOnce(target);
+        table.Check(table.Warnings.Count == 0, "the player is told nothing");
+    }
+
+    [Scenario("Within reach: the rider uses it and the mount stays where it is", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
+    static void WithinReach(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 2, 0);
+        var place = table.Mount.Position;
+        table.Click(target);
+        table.UntilUsed(target, 2);
+        table.UsedOnce(target);
+        table.Check((table.Mount.Position - place).magnitude < 0.01f, "the mount did not move");
+    }
+
+    [Scenario("The icon above an object gives the same order as the object itself", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap)]
+    static void ByIcon(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 10, 0);
+        table.ClickIcon(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+
+    [Scenario("The gamepad gives the same order as the mouse", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
+    static void ByGamepad(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 10, 0);
+        table.PressPad(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+
+    [Scenario("The gamepad's label gives the same order as the object itself", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap)]
+    static void ByGamepadLabel(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 10, 0);
+        table.PressPadLabel(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+
+    [Scenario("The way leads around a wall: the pair takes it and the rider uses the target once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Person, Table.Corpse)]
+    static void AroundAWall(string kind)
+    {
+        var table = new Table();
+        Ground.Way = (from, to) => from.z < 7 && from.x < 5 && to.x > 5 ? new System.Collections.Generic.List<UnityEngine.Vector3> { from, new UnityEngine.Vector3(5, 0, 8), to } : Ground.StraightLine(from, to);
+        var target = table.Place(kind, 10, 0);
+        table.Click(target);
+        table.UntilUsed(target, 12);
+        table.UsedOnce(target);
+    }
+
+    [Scenario("On foot the same click has the same effect", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
+    static void OnFoot(string kind)
+    {
+        var table = new Table(false);
+        var target = table.Place(kind, 10, 0);
+        table.Click(target);
+        table.UntilUsed(target, 12);
+        table.UsedOnce(target);
+        table.Check(table.Mount.Position.x == 1 && table.Mount.Position.z == 0, "the animal stays where it is");
+    }
+}
