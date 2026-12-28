@@ -5,7 +5,9 @@ using System.Runtime.Serialization;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Area;
+using Kingmaker.Blueprints.DirectSerialization;
 using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Loot;
 using Kingmaker.Controllers.Clicks.Handlers;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
@@ -38,7 +40,18 @@ sealed class Target
     // A map object; null for a person or a corpse.
     public InteractionComponent Part;
     public UnitEntityData Unit;
-    public Vector3 Position => Body.transform.position;
+    // How often the rider's use of it had its effect on the thing itself, where there is one to see: loot shown, a door moved, a
+    // check rolled, a trap made safe. The game's notice that something was used is counted apart from it.
+    public Func<int> Effects;
+    public Vector3 Position { get; private set; }
+
+    // From how far away it can be used.
+    public void Reach(float metres) { if (Part != null) Part.ProximityRadius = metres; }
+
+    public Target(GameObject body) { Body = body; Name = body.name; Position = body.transform.position; }
+
+    // Where a person is changes.
+    public Target Follow() { Position = Body.transform.position; return this; }
 }
 
 // One mounted pair in an empty area, what the player can do with it, and what the player and the world see of it.
@@ -50,27 +63,32 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public const string Horse = Mammoth;
 
     // Everything an order can have as its object. A person and a corpse are units, the others are map objects.
-    public const string Chest = "Chest", Door = "Door", SkillCheck = "SkillCheck", Button = "Button", Trap = "Trap", Person = "Person", Corpse = "Corpse";
+    public const string Chest = "Chest", OldChest = "OldChest", Door = "Door", SkillCheck = "SkillCheck", Button = "Button", Trap = "Trap", Person = "Person", Corpse = "Corpse";
 
     public readonly GameWorld World = new GameWorld(ModPath);
     public readonly UnitEntityData Rider, Mount;
+    // Whether the rider is, and has to stay, in the saddle.
+    private bool mounted;
     // Who walks: the mount, or the rider when the scenario is played on foot.
-    public readonly UnitEntityData Walker;
+    public UnitEntityData Walker => mounted ? Mount : Rider;
     // Every completed interaction, in order: "user:target".
     public readonly List<string> Used = new List<string>();
     public readonly List<string> Warnings = new List<string>();
     // Every order an object refused, and every skill check rolled: "user:object", "user:skill".
     public readonly List<string> Refused = new List<string>(), Rolls = new List<string>();
+    // Every time the contents of a chest are shown: "user:object".
+    public readonly List<string> Opened = new List<string>();
+    // Uses that found the rider out of the saddle.
+    private readonly List<string> unseated = new List<string>();
 
     public Table(bool mounted = true)
     {
         Rider = Companion("Rider", 0, 0);
         Mount = World.Animal("Mount", 1, 0, Mammoth);
         World.Join(Mount);
-        if (mounted) World.Mount(Rider, Mount);
-        Walker = mounted ? Mount : Rider;
-        World.Select(Rider);
+        if (mounted) GetOn();
         EventBus.Subscribe(this);
+        Select(Rider);
         Frames(2);
     }
 
@@ -81,6 +99,28 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         if (!mounted) item = item.Substring(0, item.Length - ScenarioAttribute.OnFoot.Length);
         return new Table(mounted);
     }
+
+    // ---- The pair ----
+
+    public void GetOn()
+    {
+        World.Mount(Rider, Mount);
+        mounted = true;
+    }
+
+    public void GetOff()
+    {
+        World.Dismount(Rider);
+        mounted = false;
+    }
+
+    public void MountDies()
+    {
+        Mount.Descriptor.State.IsFinallyDead = true;
+        mounted = false;
+    }
+
+    public bool Riding => Level(Rider.Position - Mount.Position).magnitude < 0.8f && Rider.Position.y > Mount.Position.y + 1;
 
     // ---- What the world offers ----
 
@@ -93,29 +133,52 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         return unit;
     }
 
-    // From now on every way ends where it meets a wall across the whole area at this x.
-    public void Wall(float x) => Ground.Way = (from, to) => (from.x < x) == (to.x < x) ? Ground.StraightLine(from, to) : new List<Vector3> { from, Vector3.Lerp(from, to, (x - from.x) / (to.x - from.x) - 0.05f) };
+    // From now on a wall across the whole area stands at this x, or one that leaves the area beyond this z free.
+    public void Wall(float x, float endsAt = float.MaxValue)
+    {
+        Ground.Barrier = (from, to) =>
+        {
+            if ((from.x < x) == (to.x < x)) return null;
+            var share = (x - from.x) / (to.x - from.x);
+            return Mathf.Lerp(from.z, to.z, share) < endsAt ? share - 0.05f : (float?)null;
+        };
+        Ground.Around = endsAt < float.MaxValue ? new Vector3(x, 0, endsAt + 1) : (Vector3?)null;
+    }
 
-    public void NoWall() => Ground.Way = Ground.StraightLine;
+    public void NoWall() => Ground.Barrier = (from, to) => null;
+
+    // How often a way was searched and there was none.
+    public int BlockedWays => Ground.Blocked;
 
     public Target Place(string kind, float x, float z, string name = null, Action<GameObject> lockedBy = null)
     {
         name = name ?? kind;
         switch (kind)
         {
-            case Chest: return Thing<LootComponent>(name, x, z, chest =>
+            case Chest: return Shows(Thing<LootComponent>(name, x, z, chest =>
             {
                 chest.LootContainerType = LootContainerType.Chest;
                 if (lockedBy != null) lockedBy(chest.gameObject);
-            });
-            case SkillCheck: return Thing<InteractionSkillCheck>(name, x, z, check => check.Skill = StatType.SkillAthletics);
-            case Button: return Thing<StandardButton>(name, x, z, button => { });
-            case Door: return Thing<StandardDoor>(name, x, z, door =>
+            }));
+            case OldChest: return Shows(Thing<StandardChest>(name, x, z, chest =>
             {
-                UnityStandIn.AddAsleep<Animator>(door.gameObject);
-                door.ObstacleAnimation = new AnimationClip();
-                if (lockedBy != null) lockedBy(door.gameObject);
-            });
+                chest.Set("m_Loot", new List<GameobjectLootEntry> { new GameobjectLootEntry { m_ItemReference = new BlueprintReference(NewItem("Coin")) } });
+                if (lockedBy != null) lockedBy(chest.gameObject);
+            }));
+            case SkillCheck:
+                var rolled = Thing<InteractionSkillCheck>(name, x, z, check => check.Skill = StatType.SkillAthletics);
+                rolled.Effects = () => Rolls.Count(roll => roll == "Rider:SkillAthletics");
+                return rolled;
+            case Button: return Thing<StandardButton>(name, x, z, button => { });
+            case Door:
+                var moves = Thing<StandardDoor>(name, x, z, door =>
+                {
+                    UnityStandIn.AddAsleep<Animator>(door.gameObject);
+                    door.ObstacleAnimation = new AnimationClip();
+                    if (lockedBy != null) lockedBy(door.gameObject);
+                });
+                moves.Effects = () => ((StandardDoor)moves.Part).GetState() ? 1 : 0;
+                return moves;
             case Trap: return PlaceTrap(name, x, z);
             case Person: return PlacePerson(name, x, z);
             case Corpse: return PlaceCorpse(name, x, z);
@@ -123,10 +186,16 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         }
     }
 
+    private Target Shows(Target chest)
+    {
+        chest.Effects = () => Opened.Count(opened => opened == "Rider:" + chest.Name);
+        return chest;
+    }
+
     private Target Thing<T>(string name, float x, float z, Action<T> fill) where T : InteractionComponent
     {
         var part = World.Place<T>(name, x, z, component => { component.Type = InteractionType.Approach; component.ProximityRadius = 2f; fill(component); });
-        return new Target { Name = name, Body = part.gameObject, Part = part };
+        return new Target(part.gameObject) { Part = part };
     }
 
     public BlueprintItem NewItem(string name) => World.Blueprint<BlueprintItem>(name);
@@ -174,14 +243,14 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         trap.ScriptZoneTrigger = zone;
         body.AddComponent<DisableTrapInteractionComponent>().Type = InteractionType.Approach;
         World.Enter(trap);
-        return new Target { Name = name, Body = body, Part = body.GetComponent<DisableTrapInteractionComponent>() };
+        return new Target(body) { Part = body.GetComponent<DisableTrapInteractionComponent>(), Effects = () => trap.TrapActive ? 0 : 1 };
     }
 
     private Target PlacePerson(string name, float x, float z)
     {
         var unit = World.Person(name, x, z, false);
-        unit.Ensure<UnitPartInteractions>().AddInteraction(new Conversation(user => Used.Add(user.UniqueId + ":" + name)));
-        return new Target { Name = name, Body = unit.View.gameObject, Unit = unit };
+        unit.Ensure<UnitPartInteractions>().AddInteraction(new Conversation(user => Use(user, name)));
+        return new Target(unit.View.gameObject) { Unit = unit };
     }
 
     private Target PlaceCorpse(string name, float x, float z)
@@ -189,7 +258,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         var unit = World.Person(name, x, z, false);
         unit.Inventory.Add(new ItemEntitySimple(World.Blueprint<BlueprintItem>("Coin")));
         unit.Descriptor.State.IsFinallyDead = true;
-        return new Target { Name = name, Body = unit.View.gameObject, Unit = unit };
+        return new Target(unit.View.gameObject) { Unit = unit };
     }
 
     private sealed class Conversation : IUnitInteraction
@@ -209,31 +278,36 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     }
 
     // ---- What the player does ----
+    // It reaches the game in the next frame, in the order given, where the game reads the mouse.
+
+    private static void Input(Action act) => Ground.Input.Enqueue(act);
+
+    // A click on one portrait, or a frame drawn around several.
+    public void Select(params UnitEntityData[] units) => Input(() => World.Select(units));
 
     // The mouse on the thing itself.
-    public void Click(Target target)
-    {
-        var accepted = target.Part != null
-            ? ClickMapObjectHandler.Interact(target.Body, new List<UnitEntityData>(Game.Instance.UI.SelectionManager.SelectedUnits))
-            : new ClickUnitHandler().OnClick(target.Body, target.Position, 0);
-        Check(accepted, "the game accepts the click on " + target.Name);
-    }
+    public void Click(Target target) => Input(() => Check((target.Part != null
+        ? new ClickMapObjectHandler().OnClick(target.Body, target.Position, 0) : new ClickUnitHandler().OnClick(target.Body, target.Position, 0)),
+        "the game accepts the click on " + target.Name));
+
+    // The mouse on something the game may refuse.
+    public void TryClick(Target target) => Input(() => new ClickMapObjectHandler().OnClick(target.Body, target.Position, 0));
 
     // The mouse on the icon the game shows above a map object.
-    public void ClickIcon(Target target) => new GameObject("icon").AddComponent<InteractiveObjectOvertipController>().Set("m_InteractionComponent", target.Part).Call("OnClick");
+    public void ClickIcon(Target target) => Input(() => new GameObject("icon").AddComponent<InteractiveObjectOvertipController>().Set("m_InteractionComponent", target.Part).Call("OnClick"));
 
     // The gamepad's confirm button with the target chosen.
     public void PressPad(Target target)
     {
         TakePad();
-        Uninitialized<InGameInputLayer>().Set("m_ChoosenInteractableObject", target.Body).OnInteract();
+        Input(() => Uninitialized<InGameInputLayer>().Set("m_ChoosenInteractableObject", target.Body).OnInteract());
     }
 
     // The gamepad on the label the game shows above a map object.
     public void PressPadLabel(Target target)
     {
         TakePad();
-        Uninitialized<EntityOvertipVM>().Interact(target.Part);
+        Input(() => Uninitialized<EntityOvertipVM>().Interact(target.Part));
     }
 
     public void PressLabelOrPad(Target target)
@@ -243,19 +317,27 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     }
 
     // The gamepad's stick, held in one direction and let go.
-    public void HoldStick(float x, float z, double seconds)
+    public void HoldStick(float x, float z, double seconds, Action halfway = null)
     {
         TakePad();
         var stick = Uninitialized<InGameInputLayer>().Set("m_InteractableObjects", new List<GameObject>());
-        for (var frame = 0; frame < seconds / GameWorld.FrameSeconds; frame++) Push(stick, new Vector2(x, z).normalized);
+        for (var time = 0d; time < seconds; time += GameWorld.FrameSeconds)
+        {
+            if (halfway != null && time >= seconds / 2)
+            {
+                halfway();
+                halfway = null;
+            }
+            Push(stick, new Vector2(x, z).normalized);
+        }
         Push(stick, Vector2.zero);
         Frames(2);
     }
 
     private void Push(InGameInputLayer stick, Vector2 direction)
     {
-        stick.Set("m_MoveVector", direction).Call("UpdateMovement");
-        World.Frame();
+        Input(() => stick.Set("m_MoveVector", direction).Call("UpdateMovement"));
+        Frames(1);
     }
 
     private void TakePad()
@@ -275,15 +357,16 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     }
 
     // A click on the ground, for everyone selected.
-    public void Walk(float x, float z) => new ClickGroundHandler().OnClick(null, new Vector3(x, 0, z), 0, false, false);
+    public void Walk(float x, float z) => Input(() => new ClickGroundHandler().OnClick(null, new Vector3(x, 0, z), 0, false, false));
 
-    // Somebody walks there on their own.
+    // Somebody walks there on their own; the player did not order it.
     public void Send(UnitEntityData unit, float x, float z) => unit.Commands.Run(new UnitMoveTo(new Vector3(x, 0, z), 0.3f));
 
     // A click on the ground, and time to get there.
     public void WalkAndArrive(float x, float z)
     {
         Walk(x, z);
+        Frames(2);
         Until(() => DistanceTo(x, z) < 0.6f && Idle, 15, "the pair arrives at " + x + ", " + z);
     }
 
@@ -294,14 +377,29 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Rider.Commands.Run(order.Set("Cutscene", true));
     }
 
-    public void Pause(bool paused) => Game.Instance.IsPaused = paused;
+    public void Pause(bool paused)
+    {
+        Game.Instance.IsPaused = paused;
+        Check(Game.Instance.IsPaused == paused, "the game is " + (paused ? "paused" : "running"));
+    }
 
     // The Stop button.
-    public void Stop() => Game.Instance.UI.SelectionManager.Stop();
+    public void Stop() => Input(() => Game.Instance.UI.SelectionManager.Stop());
 
     // ---- Time ----
 
-    public void Frames(int count) { for (var frame = 0; frame < count; frame++) World.Frame(); }
+    // Looked at after every frame.
+    public Action Watch = () => { };
+
+    public void Frames(int count) { for (var frame = 0; frame < count; frame++) NextFrame(); }
+
+    private void NextFrame()
+    {
+        Vector3 rider = Rider.Position, mount = Mount.Position;
+        World.Frame();
+        still = Rider.Position == rider && Mount.Position == mount;
+        Watch();
+    }
 
     public void Seconds(double seconds) => Frames((int)Math.Ceiling(seconds / GameWorld.FrameSeconds));
 
@@ -310,12 +408,20 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         for (var frame = 0; frame < seconds / GameWorld.FrameSeconds; frame++)
         {
             if (reached()) return;
-            World.Frame();
+            NextFrame();
         }
         Check(reached(), "not within " + seconds + " s: " + what);
     }
 
     public void UntilUsed(Target target, double seconds = 8) => Until(() => Uses(target) > 0, seconds, target.Name + " is used");
+
+    // The walk to the target has begun and has not ended: what comes next meets a live order.
+    public void OnTheWay(Target target)
+    {
+        var from = Distance(target);
+        Until(() => Distance(target) < from - 1.5f, 3, "on the way to " + target.Name);
+        Check(!Idle && Uses(target) == 0, "the order is still under way");
+    }
 
     // ---- What is seen ----
 
@@ -332,15 +438,18 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public void NextOrderWorks()
     {
         var next = Place(Chest, Walker.Position.x - 8, Walker.Position.z - 3, "Next");
+        Select(Rider);
         Click(next);
         UntilUsed(next);
         UsedOnce(next);
     }
 
     public int Uses(Target target) => Used.Count(use => use.EndsWith(":" + target.Name));
-    public float Distance(Target target) => Level(Walker.Position - target.Position).magnitude;
+    public float Distance(Target target) => Level(Walker.Position - (target.Unit != null ? target.Follow() : target).Position).magnitude;
     public float DistanceTo(float x, float z) => Level(Walker.Position - new Vector3(x, 0, z)).magnitude;
-    public bool Idle => !Orders(Rider).Any() && !Orders(Mount).Any();
+    // No order, no way being searched, nobody walking.
+    public bool Idle => !Orders(Rider).Any() && !Orders(Mount).Any() && Ground.Answers.Count == 0 && still;
+    private bool still = true;
     public static IEnumerable<UnitCommand> Orders(UnitEntityData unit) => unit.Commands.Raw.Where(command => command != null && !command.IsFinished).Concat(unit.Commands.Queue);
     private static Vector3 Level(Vector3 v) => new Vector3(v.x, 0, v.z);
     private static string Names(UnitEntityData unit) => string.Join(", ", Orders(unit).Select(order => order.GetType().Name + (order.IsStarted ? "*" : "")).ToArray());
@@ -358,20 +467,30 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // The rider used the target exactly once and nothing is left over.
     public void UsedOnce(Target target)
     {
-        Seconds(2);
+        // Longer than anything the mod still has to settle afterwards.
+        Seconds(3.5);
         Check(Used.Count(use => use == "Rider:" + target.Name) == 1 && Uses(target) == 1, target.Name + " is used exactly once, by the rider");
+        Check(target.Effects == null || target.Effects() == 1, "it had its effect once");
+        Check(unseated.Count == 0 && Riding == mounted, mounted ? "the rider stayed in the saddle" : "the rider is on foot");
         Check(Idle, "nothing is left to do");
     }
 
-    void IInteractionHandler.OnInteract(UnitEntityData user, InteractionComponent interaction) => Used.Add(user.UniqueId + ":" + interaction.gameObject.name);
+    private void Use(UnitEntityData user, string target)
+    {
+        Used.Add(user.UniqueId + ":" + target);
+        if (user == Rider && mounted && !Riding) unseated.Add(target);
+    }
+
+    void IInteractionHandler.OnInteract(UnitEntityData user, InteractionComponent interaction) => Use(user, interaction.gameObject.name);
     void IInteractionHandler.OnInteractionRestricted(UnitEntityData user, InteractionComponent interaction) => Refused.Add(user.UniqueId + ":" + interaction.gameObject.name);
     void IRulebookHandler<RuleSkillCheck>.OnEventAboutToTrigger(RuleSkillCheck check) { }
     void IRulebookHandler<RuleSkillCheck>.OnEventDidTrigger(RuleSkillCheck check) => Rolls.Add(check.Initiator.UniqueId + ":" + check.StatType);
     void ILootInterractionHandler.HandleLootInterraction(UnitEntityData unit, EntityViewBase[] objects, LootContainerType containerType, Action closeCallback)
     {
-        if (containerType == LootContainerType.Unit) Used.Add(unit.UniqueId + ":" + objects[0].gameObject.name);
+        if (containerType == LootContainerType.Unit) Use(unit, objects[0].gameObject.name);
+        else Opened.Add(unit.UniqueId + ":" + objects[0].gameObject.name);
     }
-    void ILootInterractionHandler.HandleLootInterraction(UnitEntityData unit, ItemsCollection loot, string containerName) { }
+    void ILootInterractionHandler.HandleLootInterraction(UnitEntityData unit, ItemsCollection loot, string containerName) => Opened.Add(unit.UniqueId + ":" + OldChest);
     void ILootInterractionHandler.HandleZoneLootInterraction(AreaTransition areaTransition) { }
     void IWarningNotificationUIHandler.HandleWarning(WarningNotificationType warningType, bool addToLog) => Warnings.Add(warningType.ToString());
     void IWarningNotificationUIHandler.HandleWarning(string text, bool addToLog) => Warnings.Add(text);

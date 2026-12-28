@@ -69,10 +69,13 @@ static class UnityRewriter
             }
             body.Instructions.Add(Instruction.Create(OpCodes.Call, target));
         }
-        else if (method.MethodSig.RetType.RemoveModifiers().ElementType != ElementType.Void)
+        else if (Answers(method))
         {
             body.Instructions.Add(Instruction.Create(OpCodes.Ldstr, name));
             body.Instructions.Add(Instruction.Create(OpCodes.Call, new MemberRefUser(module, noAnswer.Name, Signature(module, noAnswer.MethodSig), module.Import(noAnswer.DeclaringType))));
+        }
+        if (standIn == null && method.MethodSig.RetType.RemoveModifiers().ElementType != ElementType.Void)
+        {
             var value = new Local(method.MethodSig.RetType);
             body.Variables.Add(value);
             body.Instructions.Add(Instruction.Create(OpCodes.Ldloc, value));
@@ -80,6 +83,10 @@ static class UnityRewriter
         body.Instructions.Add(Instruction.Create(OpCodes.Ret));
         method.Body = body;
     }
+
+    // Whoever calls it expects to learn something: a result, or what it writes into its arguments.
+    static bool Answers(MethodDef method) => method.MethodSig.RetType.RemoveModifiers().ElementType != ElementType.Void ||
+        method.MethodSig.Params.Any(parameter => parameter.RemoveModifiers() is ByRefSig && !method.Name.String.StartsWith("INTERNAL_CALL_Set") && !method.Name.String.StartsWith("set_"));
 
     static MethodSig Signature(ModuleDef module, MethodSig source)
     {

@@ -26,15 +26,16 @@ sealed class CheckFailed : Exception
 }
 
 // Runs every scenario in a process of its own, several at a time: the game keeps its whole state in static fields.
-//   MountedInteractions.exe <Managed folder> <mod DLL> [filter]          all scenarios whose name contains the filter
-//   MountedInteractions.exe <Managed folder> <mod DLL> =<name>           one scenario in this process, with its trace
+//   MountedInteractions.exe <Managed folder> <mod DLL> [filter]     all scenarios whose name contains the filter
+//   MountedInteractions.exe <Managed folder> <mod DLL> =<name>      exactly this scenario, with everything it printed
+//   MountedInteractions.exe <Managed folder> <mod DLL> --run <name> what the runner starts for each scenario
 static class Runner
 {
     private static readonly string Here = AppDomain.CurrentDomain.BaseDirectory;
 
     static int Main(string[] args)
     {
-        string managed = args[0], modPath = Path.GetFullPath(args[1]), selection = args.Length > 2 ? args[2] : "";
+        string managed = Path.GetFullPath(args[0]).TrimEnd('\\', '/'), modPath = Path.GetFullPath(args[1]);
         var folders = new[] { Path.Combine(Here, "unity"), Here, managed, Path.Combine(managed, "UnityModManager") };
         AppDomain.CurrentDomain.AssemblyResolve += (sender, wanted) =>
         {
@@ -43,7 +44,7 @@ static class Runner
         };
         // The rewritten Unity modules first: later the game's own folder would supply its originals.
         foreach (var file in Directory.GetFiles(folders[0], "*.dll")) Assembly.LoadFrom(file);
-        return selection.StartsWith("=") ? RunOne(modPath, selection.Substring(1)) : RunAll(args, selection);
+        return args.Length == 4 && args[2] == "--run" ? RunOne(modPath, args[3]) : RunAll(managed, modPath, args.Length > 2 ? args[2] : "");
     }
 
     private sealed class Scenario
@@ -64,9 +65,6 @@ static class Runner
         }
     }
 
-    // KMC_UNANSWERED=1 with one scenario lists what the game asked of Unity and got no real answer to.
-    private static bool Asked => Environment.GetEnvironmentVariable("KMC_UNANSWERED") == "1";
-
     private static int RunOne(string modPath, string name)
     {
         Trace("mod: " + modPath);
@@ -76,8 +74,10 @@ static class Runner
             Table.ModPath = modPath;
             Scenarios(true).Single(scenario => scenario.Name == name).Run();
             if (ErrorLog.Errors.Count > 0) throw new CheckFailed("the game reported an error: " + ErrorLog.Errors[0]);
-            if (Asked) foreach (var native in UnityStandIn.Unanswered.OrderBy(native => native)) Trace("no answer: " + native);
-            Console.WriteLine("PASS");
+            // The type's default is not an answer: whoever adds a scenario that needs a new one decides what Unity would say.
+            var unanswered = UnityStandIn.Unanswered.Except(UnityStandIn.Harmless).OrderBy(native => native).ToArray();
+            if (unanswered.Length > 0) throw new CheckFailed("the game asked Unity something the stand-in does not answer: " + string.Join(", ", unanswered));
+            Console.WriteLine(Passed);
             return 0;
         }
         catch (Exception error)
@@ -91,26 +91,39 @@ static class Runner
 
     public static void Trace(string line) => Console.WriteLine("    " + line);
 
-    private static int RunAll(string[] args, string filter)
+    private const string Passed = "SCENARIO PASSED";
+
+    private struct Result
     {
-        var scenarios = Scenarios(Environment.GetEnvironmentVariable("KMC_EVERY_ON_FOOT") == "1").Where(scenario => scenario.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0).OrderBy(scenario => scenario.Name).ToArray();
+        public bool Passed;
+        public string Output;
+    }
+
+    private static int RunAll(string managed, string modPath, string filter)
+    {
+        var exact = filter.StartsWith("=");
+        var scenarios = Scenarios(exact || Environment.GetEnvironmentVariable("KMC_EVERY_ON_FOOT") == "1").Where(scenario => exact ? scenario.Name == filter.Substring(1) : scenario.Name.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0).OrderBy(scenario => scenario.Name).ToArray();
         if (scenarios.Length == 0) { Console.WriteLine("No scenario matches '" + filter + "'."); return 2; }
         var clock = Stopwatch.StartNew();
-        var results = new string[scenarios.Length];
+        var results = new Result[scenarios.Length];
         var next = -1;
-        var workers = Enumerable.Range(0, Math.Max(2, Environment.ProcessorCount * 3 / 4)).Select(_ => new Thread(() =>
+        var workers = Enumerable.Range(0, Math.Max(2, Environment.ProcessorCount * 3 / 4)).Select(worker => new Thread(() =>
         {
-            for (int index; (index = Interlocked.Increment(ref next)) < scenarios.Length;) results[index] = RunChild(args[0], args[1], scenarios[index].Name);
+            // The mod may write beside itself and into the current folder: each worker has its own.
+            var folder = Directory.CreateDirectory(Path.Combine(Here, "worker" + worker)).FullName;
+            var copy = Path.Combine(folder, Path.GetFileName(modPath));
+            File.Copy(modPath, copy);
+            for (int index; (index = Interlocked.Increment(ref next)) < scenarios.Length;) results[index] = RunChild(managed, copy, folder, scenarios[index].Name);
         })).ToArray();
         foreach (var worker in workers) worker.Start();
         foreach (var worker in workers) worker.Join();
         var failed = 0;
         for (var index = 0; index < scenarios.Length; index++)
         {
-            var passed = results[index].EndsWith("PASS");
+            var passed = results[index].Passed;
             if (!passed) failed++;
             Console.WriteLine((passed ? "PASS " : "FAIL ") + scenarios[index].Name + " - " + scenarios[index].Title);
-            if (!passed) Console.WriteLine(AfterStart(results[index]));
+            if (!passed || exact) Console.WriteLine(exact ? results[index].Output : AfterStart(results[index].Output));
         }
         Console.WriteLine("Mounted interaction behaviour: " + (scenarios.Length - failed) + " passed, " + failed + " failed, " + clock.Elapsed.TotalSeconds.ToString("F0") + " s.");
         return failed == 0 ? 0 : 1;
@@ -123,10 +136,11 @@ static class Runner
         return mounted < 0 ? output : output.Substring(output.IndexOf('\n', mounted) + 1);
     }
 
-    private static string RunChild(string managed, string modPath, string name)
+    private static Result RunChild(string managed, string modPath, string folder, string name)
     {
-        var start = new ProcessStartInfo(typeof(Runner).Assembly.Location, "\"" + managed + "\" \"" + modPath + "\" \"=" + name + "\"")
+        var start = new ProcessStartInfo(typeof(Runner).Assembly.Location, "\"" + managed + "\" \"" + modPath + "\" --run \"" + name + "\"")
         {
+            WorkingDirectory = folder,
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         using (var child = new Process { StartInfo = start })
@@ -138,14 +152,19 @@ static class Runner
             child.Start();
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
-            if (!child.WaitForExit(60000))
+            var ended = child.WaitForExit(60000);
+            if (!ended)
             {
                 child.Kill();
                 child.WaitForExit();
                 lock (output) output.AppendLine("FAIL no end after 60 s");
             }
             child.WaitForExit();
-            lock (output) return output.ToString().TrimEnd();
+            string text;
+            lock (output) text = output.ToString().TrimEnd();
+            var passed = ended && child.ExitCode == 0 && text.EndsWith(Passed);
+            if (!passed && text.EndsWith(Passed)) text += "\nFAIL the process ended with " + child.ExitCode;
+            return new Result { Passed = passed, Output = text };
         }
     }
 }

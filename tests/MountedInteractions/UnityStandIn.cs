@@ -137,6 +137,25 @@ public static class UnityStandIn
     // The native methods the game asked that nothing here answers; they gave the default of their type.
     public static readonly HashSet<string> Unanswered = new HashSet<string>();
 
+    // Asked by the scenarios and reviewed: the default is what Unity would say here, or nobody listens to it.
+    public static readonly HashSet<string> Harmless = new HashSet<string>
+    {
+        // Drawing.
+        "UnityEngine.AnimationCurve::Internal_Create", "UnityEngine.Gradient::Init", "UnityEngine.Debug::DrawLine_Injected", "UnityEngine.Shader::PropertyToID",
+        // No key is pressed, nothing is remembered, and no body stands in the way of a sphere cast.
+        "UnityEngine.Input::GetKeyInt", "UnityEngine.PlayerPrefs::HasKey", "UnityEngine.Physics::get_defaultPhysicsScene_Injected", "UnityEngine.Physics::Query_SphereCast_Injected",
+        // Nothing is scattered at random, and the scene has no name.
+        "UnityEngine.Random::GetRandomUnitCircle", "UnityEngine.SceneManagement.Scene::GetNameInternal", "UnityEngine.SceneManagement.SceneManager::GetActiveScene_Injected",
+        // A door's animation takes no time.
+        "UnityEngine.AnimationClip::get_length", "UnityEngine.Animations.AnimationClipPlayable::CreateHandleInternal_Injected",
+        "UnityEngine.Animations.AnimationPlayableGraphExtensions::InternalCreateAnimationOutput", "UnityEngine.Animator::GetCurrentGraph",
+        "UnityEngine.Playables.PlayableGraph::Create_Injected", "UnityEngine.Playables.PlayableGraph::IsValid_Injected", "UnityEngine.Playables.PlayableGraph::SetTimeUpdateMode_Injected",
+        "UnityEngine.Playables.PlayableHandle::GetTime_Injected", "UnityEngine.Playables.PlayableHandle::IsValid_Injected", "UnityEngine.Playables.PlayableHandle::SetDuration_Injected",
+        "UnityEngine.Playables.PlayableHandle::SetSpeed_Injected", "UnityEngine.Playables.PlayableHandle::SetTime_Injected",
+        "UnityEngine.Playables.PlayableOutputHandle::IsValid_Injected", "UnityEngine.Playables.PlayableOutputHandle::SetSourceOutputPort_Injected",
+        "UnityEngine.Playables.PlayableOutputHandle::SetSourcePlayable_Injected",
+    };
+
     [Native("")]
     public static void NoAnswer(string native) { lock (Unanswered) Unanswered.Add(native); }
 
@@ -337,6 +356,8 @@ public static class UnityStandIn
     [Native("UnityEngine.Transform::InverseTransformPoint_Injected")] public static void InverseTransformPoint(Transform t, ref Vector3 p, out Vector3 r) => r = ToLocal(t, p);
     [Native("UnityEngine.Transform::TransformDirection_Injected")] public static void TransformDirection(Transform t, ref Vector3 d, out Vector3 r) => r = WorldRotation(t) * d;
     [Native("UnityEngine.Transform::InverseTransformDirection_Injected")] public static void InverseTransformDirection(Transform t, ref Vector3 d, out Vector3 r) => r = Opposite(WorldRotation(t)) * d;
+    [Native("UnityEngine.Transform::TransformVector_Injected")] public static void TransformVector(Transform t, ref Vector3 v, out Vector3 r) => r = ToWorld(t, v) - ToWorld(t, Vector3.zero);
+    [Native("UnityEngine.Transform::InverseTransformVector_Injected")] public static void InverseTransformVector(Transform t, ref Vector3 v, out Vector3 r) => r = ToLocal(t, v) - ToLocal(t, Vector3.zero);
     [Native("UnityEngine.Transform::GetParent()")] public static Transform GetParent(Transform t) => Of(t).Parent;
     [Native("UnityEngine.Transform::get_childCount")] public static int GetChildCount(Transform t) => Of(t).Children.Count;
     [Native("UnityEngine.Transform::GetChild")] public static Transform GetChild(Transform t, int index) => Of(t).Children[index];
@@ -423,6 +444,14 @@ public static class UnityStandIn
     private static double ArcCosine(double value) => Math.Acos(Math.Max(-1, Math.Min(1, value)));
 
     [Native("UnityEngine.Quaternion::AngleAxis_Injected")] public static void AngleAxis(float degrees, ref Vector3 axis, out Quaternion r) => r = Around(axis, degrees * Mathf.Deg2Rad);
+    [Native("UnityEngine.Quaternion::FromToRotation_Injected")]
+    public static void FromTo(ref Vector3 from, ref Vector3 to, out Quaternion r)
+    {
+        var axis = Vector3.Cross(from, to);
+        var opposite = Vector3.Dot(from, to) < 0;
+        if (axis.sqrMagnitude < 1e-10f) axis = opposite ? Vector3.Cross(from, Mathf.Abs(from.x) > Mathf.Abs(from.y) ? Vector3.up : Vector3.right) : Vector3.up;
+        r = Around(axis, Vector3.Angle(from, to) * Mathf.Deg2Rad);
+    }
     [Native("UnityEngine.Quaternion::Inverse_Injected")] public static void Inverse(ref Quaternion q, out Quaternion r) => r = Opposite(q);
     [Native("UnityEngine.Quaternion::Internal_FromEulerRad_Injected")] public static void FromEuler(ref Vector3 e, out Quaternion r) => r = Around(Vector3.up, e.y) * Around(Vector3.right, e.x) * Around(Vector3.forward, e.z);
 

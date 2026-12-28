@@ -5,19 +5,23 @@
 param(
     [string]$DllPath,
     [string]$Scenario = '',
+    [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [string]$ManagedPath,
     [switch]$EveryOnFoot
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path $PSScriptRoot
-if (-not $DllPath) { $DllPath = Join-Path $root 'bin/Release/KingmakerMountedCombat.dll' }
+if (-not $DllPath) { $DllPath = Join-Path $root "bin/$Configuration/KingmakerMountedCombat.dll" }
 if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) { throw "The mod DLL to judge is missing: $DllPath" }
+$DllPath = (Resolve-Path -LiteralPath $DllPath).ProviderPath
 if (-not $ManagedPath) {
     [xml]$paths = Get-Content -Raw -LiteralPath (Join-Path $root 'LocalGamePaths.props')
     $ManagedPath = Join-Path $paths.Project.PropertyGroup.KingmakerInstallDir 'Kingmaker_Data/Managed'
 }
 if (-not (Test-Path -LiteralPath (Join-Path $ManagedPath 'Assembly-CSharp.dll') -PathType Leaf)) { throw "The game's assemblies are missing: $ManagedPath" }
+$ManagedPath = (Resolve-Path -LiteralPath $ManagedPath).ProviderPath
+foreach ($path in $DllPath, $ManagedPath) { if ($path.StartsWith('\\')) { throw "Only local files are judged: $path" } }
 $compiler = 'C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/Roslyn/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -28,6 +32,7 @@ if (-not $compiler -or -not (Test-Path -LiteralPath $compiler)) { throw 'csc.exe
 $tests = Join-Path $root 'tests/MountedInteractions'
 $out = Join-Path $root ('obj/MountedInteractions/' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path (Join-Path $out 'unity'))
+$callersChoice = $env:KMC_EVERY_ON_FOOT
 $loader = Join-Path $ManagedPath 'UnityModManager'
 function Compile([string]$Output, [string]$Target, [string[]]$References, [string[]]$Sources) {
     & $compiler /nologo /langversion:7.3 /platform:x64 /nowarn:0618,0649 "/target:$Target" "/out:$Output" @($References | ForEach-Object { "/reference:$_" }) @Sources
@@ -43,15 +48,19 @@ try {
     if ($LASTEXITCODE) { throw 'The Unity modules could not be prepared.' }
     $sources = @(Get-ChildItem -LiteralPath $tests -Filter '*.cs' | Where-Object { $_.Name -notin 'UnityRewriter.cs', 'UnityStandIn.cs' } | ForEach-Object { $_.FullName })
     Compile (Join-Path $out 'MountedInteractions.exe') 'exe' ($unity + $game + @((Join-Path $loader 'UnityModManager.dll'), (Join-Path $loader '0Harmony12.dll'), (Join-Path $out 'UnityStandIn.dll'))) $sources
-    # The mod may write beside itself, so it runs from a copy.
     [void](New-Item -ItemType Directory -Path (Join-Path $out 'mod'))
     $judged = Copy-Item -LiteralPath $DllPath -Destination (Join-Path $out 'mod/KingmakerMountedCombat.dll') -PassThru
-    Write-Host ("Judged DLL: {0} (SHA-256 {1})" -f (Resolve-Path -LiteralPath $DllPath), (Get-FileHash -LiteralPath $judged.FullName -Algorithm SHA256).Hash.ToLowerInvariant())
+    Write-Host ("Judged DLL: {0} (SHA-256 {1})" -f $DllPath, (Get-FileHash -LiteralPath $judged.FullName -Algorithm SHA256).Hash.ToLowerInvariant())
     $env:KMC_EVERY_ON_FOOT = if ($EveryOnFoot) { '1' } else { $null }
     & (Join-Path $out 'MountedInteractions.exe') $ManagedPath $judged.FullName $Scenario
     if ($LASTEXITCODE) { throw 'Mounted interaction behaviour regression' }
 }
 finally {
-    # The prepared Unity modules hold the game's code; they never outlive the run.
-    Remove-Item -LiteralPath $out -Recurse -Force -ErrorAction SilentlyContinue
+    $env:KMC_EVERY_ON_FOOT = $callersChoice
+    # The prepared Unity modules hold the game's code; they never outlive the run. A process that just ended may hold a file briefly.
+    for ($try = 0; $try -lt 20 -and (Test-Path -LiteralPath $out); $try++) {
+        if ($try) { Start-Sleep -Milliseconds 500 }
+        Remove-Item -LiteralPath $out -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $out) { throw "Prepared Unity modules are left behind; delete this folder: $out" }
 }

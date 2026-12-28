@@ -1,7 +1,7 @@
 // One legitimate click brings the pair to what the rider was told to use, and the rider uses it once.
 static class Approach
 {
-    [Scenario("Out of reach: the mount goes there and the rider uses it once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
+    [Scenario("Out of reach: the mount goes there and the rider uses it once", Table.Chest, Table.OldChest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
     static void OutOfReach(string kind)
     {
         var table = new Table();
@@ -60,10 +60,25 @@ static class Approach
     static void AroundAWall(string kind)
     {
         var table = new Table();
-        Ground.Way = (from, to) => from.z < 7 && from.x < 5 && to.x > 5 ? new System.Collections.Generic.List<UnityEngine.Vector3> { from, new UnityEngine.Vector3(5, 0, 8), to } : Ground.StraightLine(from, to);
+        table.Wall(5, endsAt: 7);
         var target = table.Place(kind, 10, 0);
         table.Click(target);
+        var furthest = 0f;
+        table.Watch = () => furthest = System.Math.Max(furthest, table.Mount.Position.z);
         table.UntilUsed(target, 12);
+        table.UsedOnce(target);
+        table.Check(furthest > 6, "the pair went around the wall");
+    }
+
+    [Scenario("Near enough but out of sight: the pair goes on until the rider sees it", Table.Chest, Table.Door, Table.Button, AlsoOnFoot = true)]
+    static void OutOfSight(string kind)
+    {
+        var table = Table.For(ref kind);
+        Ground.Hidden = (eye, thing) => eye.x < 8.9f;
+        var target = table.Place(kind, 10, 0);
+        table.Click(target);
+        table.UntilUsed(target, 10);
+        table.Check(table.Walker.Position.x > 8.5f, "from where it can be seen");
         table.UsedOnce(target);
     }
 

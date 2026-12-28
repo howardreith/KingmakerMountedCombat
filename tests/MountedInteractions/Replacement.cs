@@ -2,11 +2,14 @@
 // Every rule is the game's own for a character on foot ("on foot" cases), and holds for a mounted pair.
 static class Replacement
 {
-    [Scenario("A click during a walk: the pair turns to the target at once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    [Scenario("A click during a walk: the pair turns to the target at once", Table.Chest, Table.OldChest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
     static void ClickDuringWalk(string kind) => DuringWalk(kind, (table, target) => table.Click(target));
 
     [Scenario("An icon click during a walk: the pair turns to the target at once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, AlsoOnFoot = true)]
     static void IconDuringWalk(string kind) => DuringWalk(kind, (table, target) => table.ClickIcon(target));
+
+    [Scenario("The gamepad's confirm button during a walk: the pair turns to the target at once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, AlsoOnFoot = true)]
+    static void ConfirmDuringWalk(string kind) => DuringWalk(kind, (table, target) => table.PressPad(target));
 
     [Scenario("The gamepad during a walk: the pair turns to the target at once", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
     static void GamepadDuringWalk(string kind) => DuringWalk(kind, (table, target) => table.PressLabelOrPad(target));
@@ -19,9 +22,9 @@ static class Replacement
         table.Seconds(1);
         table.Check(table.Walker.Position.z > 1, "the pair is on its way");
         order(table, target);
-        var turned = table.Walker.Position.z;
+        float turned = table.Walker.Position.z, away = table.Distance(target);
         table.Seconds(0.7);
-        table.Check(table.Walker.Position.z < turned + 1.5f, "the pair turns to the target at once");
+        table.Check(table.Walker.Position.z < turned + 1.5f && table.Distance(target) < away - 1, "the pair turns to the target at once");
         table.UntilUsed(target);
         table.UsedOnce(target);
         table.Check(table.DistanceTo(1, 30) > 15, "the walk is over");
@@ -33,7 +36,7 @@ static class Replacement
         var table = Table.For(ref kind);
         var target = table.Place(kind, 14, 0);
         table.Click(target);
-        table.Seconds(0.7);
+        table.OnTheWay(target);
         table.WalkAndArrive(1, 8);
         table.Seconds(1);
         table.Check(table.Uses(target) == 0, "the target is not used");
@@ -59,7 +62,7 @@ static class Replacement
         var table = Table.For(ref kind);
         var target = table.Place(kind, 14, 0);
         table.Click(target);
-        table.Seconds(0.7);
+        table.OnTheWay(target);
         table.Stop();
         table.Frames(3);
         var place = table.Walker.Position;
@@ -91,12 +94,36 @@ static class Replacement
         var table = Table.For(ref kind);
         var target = table.Place(kind, 14, 0);
         table.Click(target);
-        table.Seconds(0.7);
+        table.OnTheWay(target);
         table.HoldStick(0, 1, 1.5);
         table.Check(table.Walker.Position.z > 2, "the pair follows the stick");
         table.Seconds(4);
         table.Check(table.Uses(target) == 0, "the target is not used");
         table.Check(table.Idle, "nothing is left to do");
+    }
+
+    [Scenario("The stick right after the click replaces the order too", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void StickInTheSameFrame(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        table.HoldStick(0, 1, 1.5);
+        table.Check(table.Walker.Position.z > 2, "the pair follows the stick");
+        table.Seconds(4);
+        table.NotUsed(target);
+        table.Check(table.Idle, "nothing is left to do");
+    }
+
+    [Scenario("Something within reach is used while the stick is held", Table.Chest, Table.SkillCheck, Table.Button)]
+    static void WithinReachUnderTheStick(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, table.Walker.Position.x, 5.5f);
+        target.Reach(4);
+        table.HoldStick(0, 1, 1, () => table.Click(target));
+        table.UntilUsed(target, 2);
+        table.UsedOnce(target);
     }
 
     [Scenario("Another target replaces the first, whatever the two are",
@@ -109,7 +136,7 @@ static class Replacement
         var first = table.Place(kinds[0], 14, 0, "First");
         var second = table.Place(kinds[1], 0, 10, "Second");
         table.Click(first);
-        table.Seconds(0.7);
+        table.OnTheWay(first);
         table.Click(second);
         table.UntilUsed(second);
         table.UsedOnce(second);

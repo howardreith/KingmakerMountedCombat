@@ -3,17 +3,17 @@
 static class Lifecycle
 {
     [Scenario("Dismounting on the way", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
-    static void Dismount(string kind) => ComesApart(kind, table => table.World.Dismount(table.Rider));
+    static void Dismount(string kind) => ComesApart(kind, table => table.GetOff());
 
     [Scenario("The mount falls on the way", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
-    static void MountFalls(string kind) => ComesApart(kind, table => table.Mount.Descriptor.State.IsFinallyDead = true);
+    static void MountFalls(string kind) => ComesApart(kind, table => table.MountDies());
 
     private static void ComesApart(string kind, System.Action<Table> happens)
     {
         var table = new Table();
         var target = table.Place(kind, 14, 0);
         table.Click(target);
-        table.Seconds(0.7);
+        table.OnTheWay(target);
         happens(table);
         table.Frames(5);
         var place = table.Mount.Position;
@@ -32,6 +32,21 @@ static class Lifecycle
         table.OrderFromAScene(target);
         table.UntilUsed(target);
         table.Check(table.Rider.Position.x > 7 && table.Mount.Position.x < 4, "the rider went there without the mount");
-        table.Check(table.Uses(target) == 1, "once");
+        table.Seconds(3.5);
+        table.Check(table.Uses(target) == 1 && table.Idle, "once, and nothing is left to do");
+    }
+
+    [Scenario("An order given on foot survives getting on, or ends; it never blocks the pair", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
+    static void GettingOnOnTheWay(string kind)
+    {
+        var table = new Table(false);
+        var target = table.Place(kind, 12, 0);
+        table.Click(target);
+        table.Frames(4);
+        table.GetOn();
+        table.Seconds(8);
+        table.Check(table.Uses(target) <= 1, "the target is not used twice");
+        table.Check(table.Idle, "nothing is left to do");
+        table.NextOrderWorks();
     }
 }

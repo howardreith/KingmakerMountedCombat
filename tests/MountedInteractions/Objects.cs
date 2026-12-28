@@ -15,6 +15,7 @@ static class Objects
         target.Part.Type = InteractionType.Direct;
         var place = table.Walker.Position;
         table.Click(target);
+        table.Frames(1);
         table.Check(table.Uses(target) == 1, "it is used at once");
         table.UsedOnce(target);
         table.Check(table.Walker.Position == place, "nobody moves");
@@ -29,6 +30,8 @@ static class Objects
         table.Walk(1, 20);
         table.Seconds(1);
         table.Click(target);
+        table.Frames(1);
+        table.Check(table.Uses(target) == 1, "it is used at once");
         table.Until(() => table.DistanceTo(1, 20) < 0.6f, 10, "the walk goes on to its end");
         table.UsedOnce(target);
     }
@@ -83,9 +86,12 @@ static class Objects
         var table = Table.For(ref kind);
         var trap = table.Place(Table.Trap, 14, 0);
         table.Click(trap);
-        table.Until(() => table.Uses(trap) > 0 || table.Distance(trap) < Table.TrapReach, 8, "the trap is disarmed");
+        var closest = float.MaxValue;
+        table.Check(trap.Effects() == 0, "the trap is set");
+        table.Watch = () => { if (trap.Effects() == 0) closest = System.Math.Min(closest, table.Distance(trap)); };
+        table.UntilUsed(trap);
         table.UsedOnce(trap);
-        table.Check(table.Distance(trap) >= Table.TrapReach + table.Walker.View.Corpulence * 0.9f, "with the whole body outside");
+        table.Check(closest >= Table.TrapReach + table.Walker.View.Corpulence * 0.9f, "the whole body stayed outside until then");
         table.Check(table.Rolls.Count == 1 && table.Rolls[0] == "Rider:SkillThievery", "one roll, by the rider");
     }
 
@@ -97,6 +103,7 @@ static class Objects
         var trap = table.TrapOn(target);
         table.Walk(1, 30);
         table.Seconds(1);
+        table.Check(trap.TrapActive, "the trap is set");
         table.Click(target);
         table.Until(() => !trap.TrapActive, 10, "the trap is disarmed");
         table.Seconds(2);
@@ -122,6 +129,23 @@ static class Objects
         table.Until(() => table.Uses(target) == 2, 8, "it is used again");
         table.Seconds(2);
         table.Check(!door.GetState() && table.Uses(target) == 2, "the door is shut, once");
+    }
+
+    [Scenario("A door that opens onto the pair: the mount steps out of its way, or obeys the player who is quicker", "left alone", "sent away")]
+    static void DoorOntoThePair(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(Table.Door, 10, 0);
+        table.Click(target);
+        table.UntilUsed(target);
+        var leaf = table.Mount.Position;
+        Ground.Open = place => (place - leaf).magnitude > 0.7f;
+        if (kind == "sent away") table.WalkAndArrive(1, 8);
+        else table.Seconds(4);
+        table.Check((table.Mount.Position - leaf).magnitude > 0.7f, "the mount left the place the door takes");
+        table.UsedOnce(target);
+        if (kind == "sent away") table.Check(table.DistanceTo(1, 8) < 0.6f, "the pair is where the player sent it");
+        table.NextOrderWorks();
     }
 
     [Scenario("The pair does not shut a door on itself: it is refused in the doorway and done from beside it")]

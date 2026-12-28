@@ -84,11 +84,25 @@ static class Engine
 static class Ground
 {
     public static readonly List<Action> Answers = new List<Action>();
-    // The way from one point to another, first and last point included. A way that ends short is a blocked one.
-    public static Func<Vector3, Vector3, List<Vector3>> Way = StraightLine;
-    public static int Searches;
+    // Where a straight line from one point to another is stopped, as a share of it; null where it is free.
+    public static Func<Vector3, Vector3, float?> Barrier = (from, to) => null;
+    // A place the way may lead by when the straight one is not free.
+    public static Vector3? Around;
+    // How often a way was searched and there was none.
+    public static int Blocked;
+    // Where one can stand, and what one can see past.
+    public static Func<Vector3, bool> Open = place => true;
+    public static Func<Vector3, Vector3, bool> Hidden = (eye, thing) => false;
 
-    public static List<Vector3> StraightLine(Vector3 from, Vector3 to) => new List<Vector3> { from, to };
+    // From one point to another, first and last point included. A way that ends short is a blocked one.
+    private static List<Vector3> Way(Vector3 from, Vector3 to)
+    {
+        var stop = Barrier(from, to);
+        if (stop == null) return new List<Vector3> { from, to };
+        if (Around != null && Barrier(from, Around.Value) == null && Barrier(Around.Value, to) == null) return new List<Vector3> { from, Around.Value, to };
+        Blocked++;
+        return new List<Vector3> { from, Vector3.Lerp(from, to, stop.Value) };
+    }
 
     public static void Install()
     {
@@ -99,9 +113,11 @@ static class Ground
         Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("GetNearestNode", new[] { typeof(Vector3) }), nameof(EverywhereWalkable));
         Replace(harmony, typeof(AstarPath).GetMethod("GetNearest", new[] { typeof(Vector3), typeof(NNConstraint), typeof(GraphNode) }), nameof(NearestWalkable));
         Replace(harmony, typeof(FreePlaceSelector).GetMethod("UpdateNavmeshArea", BindingFlags.Static | BindingFlags.NonPublic), nameof(Nothing));
-        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmesh"), nameof(NothingInTheWay));
-        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmeshWithWallSlide"), nameof(NothingInTheWay));
-        Replace(harmony, typeof(PointerController).GetMethod("Tick"), nameof(Nothing));
+        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmesh"), nameof(ToTheBarrier));
+        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmeshWithWallSlide"), nameof(ToTheBarrier));
+        Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("IsPointInsideNavMesh"), nameof(IsOpen));
+        Replace(harmony, typeof(Kingmaker.Visual.FogOfWar.LineOfSightGeometry).GetMethod("HasObstacle", new[] { typeof(Vector3), typeof(Vector3), typeof(int) }), nameof(IsHidden));
+        Replace(harmony, typeof(PointerController).GetMethod("Tick"), nameof(PlayerActs));
     }
 
     private static void Replace(HarmonyInstance harmony, MethodBase native, string stand)
@@ -112,7 +128,6 @@ static class Ground
 
     private static bool Search(Vector3 start, Vector3 end, OnPathDelegate callback, ref Path __result)
     {
-        Searches++;
         var path = new ForcedPath(Way(start, end));
         __result = path;
         Answers.Add(() => callback(path));
@@ -130,17 +145,61 @@ static class Ground
 
     private static bool Nothing() => false;
 
-    private static bool NothingInTheWay(Vector3 end, ref Vector3 __result)
+    private static bool ToTheBarrier(Vector3 start, Vector3 end, ref Vector3 __result)
     {
-        __result = end;
+        __result = Vector3.Lerp(start, end, Barrier(start, end) ?? 1);
         return false;
+    }
+
+    private static bool IsOpen(Vector3 point, ref bool __result)
+    {
+        __result = Open(point);
+        return false;
+    }
+
+    private static bool IsHidden(Vector3 from, Vector3 to, ref bool __result)
+    {
+        __result = Hidden(from, to);
+        return false;
+    }
+
+    // What the player does with the mouse, the gamepad and the keyboard reaches the game here in the frame.
+    public static readonly Queue<Action> Input = new Queue<Action>();
+    public static Exception InputFailure;
+
+    private static bool PlayerActs()
+    {
+        try { while (Input.Count > 0) Input.Dequeue()(); }
+        catch (Exception error) { InputFailure = error; }
+        return false;
+    }
+
+    // All open ground hangs together.
+    private static readonly GraphNode OpenNode = Connected();
+
+    private static GraphNode Connected()
+    {
+        var node = (GraphNode)FormatterServices.GetUninitializedObject(typeof(GridNode));
+        node.Walkable = true;
+        return node;
+    }
+
+    private static Vector3 Nearest(Vector3 place)
+    {
+        for (var radius = 0f; radius < 5; radius += 0.05f)
+            for (var side = 0; side < 16; side++)
+            {
+                var candidate = place + Quaternion.AngleAxis(side * 22.5f, Vector3.up) * Vector3.forward * radius;
+                if (Open(candidate)) return candidate;
+            }
+        throw new NotSupportedException("No open ground near " + place);
     }
 
     private static bool NearestWalkable(Vector3 position, ref NNInfo __result) => EverywhereWalkable(position, ref __result);
 
     private static bool EverywhereWalkable(Vector3 pos, ref NNInfo __result)
     {
-        __result = new NNInfo { clampedPosition = pos };
+        __result = new NNInfo { clampedPosition = Nearest(pos), node = OpenNode };
         return false;
     }
 }
@@ -156,11 +215,22 @@ sealed class ErrorLog : UberLogger.ILogger
         var reader = typeof(UberLogger.Logger).GetMethod("GetCallstack", BindingFlags.Static | BindingFlags.NonPublic);
         HarmonyInstance.Create("kmc.tests.log").Patch(reader, new HarmonyMethod(typeof(ErrorLog).GetMethod(nameof(NoCallstack), BindingFlags.Static | BindingFlags.NonPublic)));
         UberLogger.Logger.AddLogger(new ErrorLog(), false);
+        // What the mod catches and reports goes to the mod manager's log.
+        var reports = typeof(UnityModManager.ModEntry.ModLogger);
+        Listen(reports.GetMethod("Error"), nameof(ModError));
+        Listen(reports.GetMethod("Critical"), nameof(ModError));
+        Listen(reports.GetMethod("LogException", new[] { typeof(string), typeof(Exception) }), nameof(ModException));
         AppDomain.CurrentDomain.FirstChanceException += (sender, thrown) => LastThrown = !(thrown.Exception is NullReferenceException) ? LastThrown : thrown.Exception.GetType().Name + "\n" + new System.Diagnostics.StackTrace(1);
     }
 
     // The game logs what it catches without saying where it was thrown.
     public static string LastThrown = "";
+
+    private static void Listen(MethodBase report, string listener) =>
+        HarmonyInstance.Create("kmc.tests.modlog").Patch(report, new HarmonyMethod(typeof(ErrorLog).GetMethod(listener, BindingFlags.Static | BindingFlags.NonPublic)));
+
+    private static void ModError(string str) => Errors.Add("the mod: " + str);
+    private static void ModException(string key, Exception e) => Errors.Add("the mod: " + key + ": " + e);
 
     private static bool NoCallstack(ref List<UberLogger.LogStackFrame> callstack, ref bool __result)
     {
@@ -233,10 +303,10 @@ sealed class GameWorld
         markers = new GameObject("markers").AddComponent<ClickPointerManager>();
         markers.PreviewArrow = new GameObject("arrow");
 
-        // GameModesFactory's order for the controllers an interaction needs. The pointer is there for whoever asks; its input is the scenario's.
+        // GameModesFactory's order for the controllers an interaction needs. The pointer's input is the scenario's.
         var hands = new UnitHandEquipmentController();
         var zones = (IController)Activator.CreateInstance(typeof(Game).Assembly.GetType("Kingmaker.Controllers.MapObjects.ScriptZoneController", true), true);
-        mode = new GameMode(GameModeType.Default, new IController[] { new PointerController(), new Kingmaker.Controllers.Combat.UnitCombatEngagementController(), Game.TimeController, new UnitMoveController(), new UnitActionController(), Game.GroupCommands, hands, zones });
+        mode = new GameMode(GameModeType.Default, new IController[] { Game.TimeController, new PointerController(), new UnitMoveController(), new Kingmaker.Controllers.Combat.UnitCombatEngagementController(), new UnitActionController(), Game.GroupCommands, hands, zones });
         ((Stack<GameMode>)Game.Get("m_GameModes")).Push(mode);
         Game.Set("HandsEquipmentController", hands);
         Game.TimeController.Activate();
@@ -363,10 +433,11 @@ sealed class GameWorld
         player.InvalidateCharacterLists();
     }
 
+    // A click on one portrait, or a frame drawn around several.
     public void Select(params UnitEntityData[] units)
     {
-        SelectionManager.Instance.SelectedUnits.Clear();
-        SelectionManager.Instance.SelectedUnits.AddRange(units);
+        if (units.Length == 1) SelectionManager.Instance.SelectUnit(units[0].View);
+        else SelectionManager.Instance.MultiSelect(units.Select(unit => unit.View).ToArray());
     }
 
     // Mounting and dismounting: the mod's own, as its actions run them.
@@ -433,12 +504,14 @@ sealed class GameWorld
         var answers = Ground.Answers.ToArray();
         Ground.Answers.Clear();
         foreach (var answer in answers) answer();
-        // The controllers of a pause move nobody and act for nobody.
+        // The controllers of a pause take input, but move nobody and act for nobody.
         if (!Game.IsPaused) mode.Tick();
+        else Game.DefaultPointerController.Tick();
+        if (Ground.InputFailure != null) throw Ground.InputFailure;
         mod.OnUpdate(mod, FrameSeconds);
+        // The rider hangs below the mount, so what is found below each of them is found twice.
         foreach (var message in new[] { "Update", "LateUpdate" })
-            foreach (var unit in Game.State.Units.ToArray())
-                foreach (var behaviour in UnityStandIn.EnabledBehaviours(unit.View.gameObject))
-                    if (behaviour.GetType().Assembly == modAssembly) UnityStandIn.Message(behaviour, message);
+            foreach (var behaviour in Game.State.Units.ToArray().SelectMany(unit => UnityStandIn.EnabledBehaviours(unit.View.gameObject)).Distinct().ToArray())
+                if (behaviour.GetType().Assembly == modAssembly) UnityStandIn.Message(behaviour, message);
     }
 }

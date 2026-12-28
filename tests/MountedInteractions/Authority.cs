@@ -6,13 +6,32 @@ static class Authority
     {
         var table = Table.For(ref kind);
         var target = table.Place(kind, 10, 0);
+        var place = table.Walker.Position;
         table.Pause(true);
         table.Click(target);
         table.Seconds(1);
-        table.NotUsed(target);
+        table.Check(table.Walker.Position == place && table.Used.Count == 0 && table.Warnings.Count == 0, "nothing happens during the pause");
         table.Pause(false);
         table.UntilUsed(target);
         table.UsedOnce(target);
+    }
+
+    [Scenario("A long pause on the way changes nothing", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void PauseOnTheWay(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        table.Pause(true);
+        table.Frames(1);
+        var place = table.Walker.Position;
+        table.Seconds(10);
+        table.Check(table.Walker.Position == place && table.Used.Count == 0 && table.Warnings.Count == 0, "nothing happens during the pause");
+        table.Pause(false);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+        table.Check(table.Warnings.Count == 0, "no complaint");
     }
 
     [Scenario("During a pause the last of two clicks counts", "Chest-Door", "Door-Chest", "Door-Door", "Person-Chest", "Trap-Chest", "SkillCheck-Button", AlsoOnFoot = true)]
@@ -27,6 +46,7 @@ static class Authority
         table.Frames(3);
         table.Click(second);
         table.Frames(3);
+        table.Check(table.Used.Count == 0, "nothing happens during the pause");
         table.Pause(false);
         table.UntilUsed(second);
         table.UsedOnce(second);
@@ -38,7 +58,7 @@ static class Authority
     {
         var table = new Table();
         var friend = table.Companion("Friend", -20, 0);
-        table.World.Select(table.Rider, friend);
+        table.Select(table.Rider, friend);
         table.Walk(-10, 30);
         table.Seconds(1);
         var target = table.Place(kind, 9, 3);
@@ -55,13 +75,30 @@ static class Authority
         var table = new Table();
         var friend = table.Companion("Friend", 18, 0);
         var target = table.Place(kind, 20, 5);
-        table.World.Select(table.Rider, friend);
+        table.Select(table.Rider, friend);
         table.Walk(1, 20);
         table.Frames(10);
         table.Click(target);
         table.UntilUsed(target);
         table.Seconds(3);
         table.Check(table.Used.Count == 1 && table.Used[0] == "Friend:" + kind, "the friend uses it once");
+        table.Check(table.Mount.Position.z > 12, "the pair goes on walking");
+    }
+
+    [Scenario("With a group selected the friend who is better at it makes the skill check and the pair keeps its order", Table.SkillCheck)]
+    static void FriendIsBetter(string kind)
+    {
+        var table = new Table();
+        var friend = table.Companion("Friend", 24, 0);
+        friend.Stats.SkillAthletics.BaseValue = 15;
+        var target = table.Place(kind, 12, 0);
+        table.Select(table.Rider, friend);
+        table.Walk(1, 20);
+        table.Seconds(1);
+        table.Click(target);
+        table.UntilUsed(target, 12);
+        table.Seconds(3.5);
+        table.Check(table.Used.Count == 1 && table.Used[0] == "Friend:" + kind && table.Rolls.Count == 1, "the friend makes it, once");
         table.Check(table.Mount.Position.z > 12, "the pair goes on walking");
     }
 
@@ -73,7 +110,7 @@ static class Authority
         var other = table.Companion("Other", -40, 0);
         var trap = table.Place(Table.Trap, 9, 0);
         table.Send(other, -40, 40);
-        table.World.Select(table.Rider, friend);
+        table.Select(table.Rider, friend);
         table.Walk(-10, 40);
         table.Seconds(1);
         var place = friend.Position;
@@ -97,21 +134,48 @@ static class Authority
         var first = table.Place(kind, 14, 0, "First");
         var second = table.Place(kind, 14, 40, "Second");
         table.Click(first);
-        table.World.Select(friend);
+        table.Select(friend);
         table.Click(second);
-        table.Seconds(0.7);
-        table.World.Select(table.Rider);
+        table.OnTheWay(first);
+        table.Check(horse.Position.x > 2, "both pairs are on their way");
+        table.Select(table.Rider);
         table.Stop();
         table.UntilUsed(second);
         table.Seconds(3);
         table.Check(table.Used.Count == 1 && table.Used[0] == "Friend:Second", "only the friend uses the second target, once");
     }
 
+    [Scenario("With only the mount selected the order is the rider's", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap, Table.Person, Table.Corpse)]
+    static void MountSelected(string kind)
+    {
+        var table = new Table();
+        table.Select(table.Mount);
+        var target = table.Place(kind, 10, 0);
+        table.Click(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+
+    [Scenario("What somebody else ordered the mount to do is finished first", Table.Chest, Table.SkillCheck, Table.Button, Table.Person, Table.Corpse)]
+    static void MountIsBusy(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 12, 0);
+        table.Send(table.Mount, 1, 6);
+        table.Frames(3);
+        var arrived = false;
+        table.Watch = () => arrived |= table.DistanceTo(1, 6) < 0.7f;
+        table.Click(target);
+        table.UntilUsed(target, 12);
+        table.Check(arrived, "the mount got where it was sent");
+        table.UsedOnce(target);
+    }
+
     [Scenario("With rider and mount selected together the rider uses the target", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap, Table.Person, Table.Corpse)]
     static void BothSelected(string kind)
     {
         var table = new Table();
-        table.World.Select(table.Rider, table.Mount);
+        table.Select(table.Rider, table.Mount);
         var target = table.Place(kind, 10, 0);
         table.Click(target);
         table.UntilUsed(target);
