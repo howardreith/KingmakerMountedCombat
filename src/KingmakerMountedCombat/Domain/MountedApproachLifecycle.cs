@@ -167,7 +167,7 @@ namespace KingmakerMountedCombat.Domain
             ResetStall();
             if (MountedApproachPolicy.ApproachExhausted(ApproachesWithoutProgress, MountedApproachPolicy.MaximumApproachesWithoutProgress))
             {
-                ExhaustedReason = "Mount door approach cannot reach the exact interaction point: " + ApproachesWithoutProgress +
+                ExhaustedReason = "The mount's approach cannot reach the exact interaction point: " + ApproachesWithoutProgress +
                     " approaches " + why + " without progress; nearest " + BestDistance.ToString("F2") + " m.";
                 return true;
             }

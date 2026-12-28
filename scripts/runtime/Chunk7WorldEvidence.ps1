@@ -305,6 +305,15 @@ function Assert-KmcChunk7GoalSearchShape($Search,[string]$Label){
     $last=$Search.candidates[$Search.candidates.Count-1]
     if(($Search.selectedIndex-ge0)-ne($last.reason-ceq'admitted')-or($Search.selectedIndex-ge0-and$Search.selectedIndex-ne$Search.candidates.Count-1)){throw ($Label+' goal search selection disagrees with its candidates.')}
 }
+# v6: a search that found nothing tried all twelve bearings, and what it recorded of each bears out the reason it gave.
+function Assert-KmcChunk7ExhaustedSearch($Search,[double]$DoorMargin,[double]$Radius,[string]$Label){
+    if($Search.candidates.Count-ne12){throw ($Label+' goal search gave up before its last bearing.')}
+    foreach($c in $Search.candidates){
+        $why=if(-not$c.walkable){'no-walkable-native-node'}elseif($c.clampResidual-gt0.5){'clamp-residual'}elseif($c.traceResidual-gt0.5){'trace-unreachable'}
+            elseif($c.doorDistance-le$Radius+$DoorMargin){'inside-door-approach'}elseif($c.doorDistance-gt28){'outside-door-scan-radius'}elseif($c.minimumSlack-lt0){'blocked-by-unit'}else{'admitted'}
+        if($why-ceq'admitted'-or$c.reason-cne$why){throw ($Label+' goal search rejected a goal without cause.')}
+    }
+}
 # v4 (Sprint 2 completion): the owned settlement fields on the terminal outcome. The settled body footprint is clear
 # either as found (no recovery) or after exactly one completed owned recovery that left it clear; refusal, an
 # unrecoverable footprint, an interrupted/replaced/stalled recovery and a prevention refusal all fail the row.
@@ -413,7 +422,9 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
         if([Math]::Abs([double]$Door.interactions[0].distanceBefore-[double]$l.distanceToDoorAfterSetup)-gt1.0){throw 'Door long approach setup does not match the first click distance.'}
     } else { Assert-KmcExactProperties $l $longSkippedKeys 'door long approach (not applicable)';if($l.reason-isnot[string]){throw 'Door long approach reason is missing.'}
         if($V6){if($l.reason-cne'no clear native goal away from the door'){throw 'Door long approach reason is unknown.'}
-            Assert-KmcChunk7GoalSearchShape $l.goalSearch 'long approach';if($l.goalSearch.selectedIndex-ne-1){throw 'The long approach search found a goal that its record denies.'}} }
+            Assert-KmcChunk7GoalSearchShape $l.goalSearch 'long approach';if($l.goalSearch.selectedIndex-ne-1){throw 'The long approach search found a goal that its record denies.'}
+            Assert-KmcChunk7ExhaustedSearch $l.goalSearch 0.5 $Fixture.radius 'long approach'
+            if($l.requestedDistances.Count-ne3){throw 'The long approach was given up before its three distances were tried.'}} }
     $m=$Door.clickWhileMoving
     if($null-eq$m-or$m.applicable-isnot[bool]){throw 'Door click-while-moving record is missing or malformed.'}
     if($m.applicable){
@@ -431,7 +442,8 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
         # v6 knows two ways to have no moving click: no place to send the mount to, or a move that was issued and ended too early.
         if($V6){Assert-KmcChunk7GoalSearchShape $m.goalSearch 'click while moving'
             if($m.reason-ceq'no clear lateral native goal'){Assert-KmcExactProperties $m @('applicable','goalSearch','reason') 'door click while moving without a goal'
-                if($m.goalSearch.selectedIndex-ne-1){throw 'The lateral goal search found a goal that its record denies.'}}
+                if($m.goalSearch.selectedIndex-ne-1){throw 'The lateral goal search found a goal that its record denies.'}
+                Assert-KmcChunk7ExhaustedSearch $m.goalSearch 0.5 $Fixture.radius 'click while moving'}
             elseif($m.reason-ceq'the lateral move finished before the mount was observed moving'){
                 Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','reason') 'door click after the lateral move'
                 Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7WorldInt32 $m.moveCommand

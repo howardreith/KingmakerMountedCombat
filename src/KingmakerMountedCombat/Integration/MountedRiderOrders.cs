@@ -127,9 +127,9 @@ namespace KingmakerMountedCombat.Integration
         // driving: the stick had the mount until this order. Otherwise it is held only if the game asked for it just now.
         internal void GivenUnderStick(UnitCommand order, bool driving, int frame)
         {
-            if (!driving && frame - underStickFrame > 1) return;
+            if (driving) underStickFrame = frame;
+            else if (frame - underStickFrame > 1) return;
             underStick = order;
-            underStickFrame = frame;
         }
 
         internal List<object> TakeStaged()

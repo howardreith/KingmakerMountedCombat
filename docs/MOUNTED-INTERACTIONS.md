@@ -59,7 +59,7 @@ reader and their verdict.
 `cavalier-plan world-use` drops a real bag on the plan arena and uses it with the game's own click: on foot as the measure, then
 mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each of
 those three it rides over the bag and clicks again. It needs the pinned minimal Horse save, like the other Horse plans, not the KMC
-Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06` and `ddd0f7673`: seven cases, each with the
+Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06`, `ddd0f7673` and `5f70aa6bf`: seven cases, each with the
 game's own order and one use. Everything else in this document has been played offline only.
 
 ## Review decisions that are not visible in the code

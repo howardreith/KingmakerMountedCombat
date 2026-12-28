@@ -196,7 +196,7 @@ static class Replacement
         table.Until(() => table.Idle, 5, "it stands when the stick is let go");
     }
 
-    [Scenario("The same when the mount cannot follow the stick at once, but not when the stick was let go meanwhile", "held", "clicked while it cannot", "let go")]
+    [Scenario("The same when the mount cannot follow the stick at once, but not when the stick was let go meanwhile", "held", "clicked while it cannot", "clicked with an ability", "let go", "let go while it cannot")]
     static void WithinReachUnderARefusedStick(string how)
     {
         var table = new Table();
@@ -205,11 +205,22 @@ static class Replacement
         Table.Occupation busy = null;
         table.RiderCannotAct(true);
         System.Action occupy = () => table.Mount.Commands.Run(busy = new Table.Occupation(Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard));
-        if (how == "clicked while it cannot") table.Later(0.5, occupy);
-        table.HoldStick(0, 1, how == "let go" ? 0.6 : 2, () =>
+        var help = how == "clicked with an ability" ? table.Teach("Help", 15, Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Free) : null;
+        var letGo = how.StartsWith("let go");
+        if (how.EndsWith("cannot") || help != null) table.Later(0.3, occupy);
+        if (how == "let go while it cannot")
+        {
+            // Let go, a click, and the stick again, each one frame after the other.
+            table.HoldStick(0, 1, 0.6, thenFrames: 0);
+            table.PressLabelOrPad(target);
+            table.Later(0.4, () => busy.Over());
+            table.HoldStick(0, 1, 1);
+        }
+        else table.HoldStick(0, 1, letGo ? 0.6 : 2, () =>
         {
             table.PressLabelOrPad(target);
             if (how == "held") table.Later(0, occupy);
+            if (help != null) table.Cast(help, table.Rider);
             table.Later(0.4, () => busy?.Over());
         }, () => table.Check(Table.Orders(table.Rider).Any(), "the chest waits"));
         if (how == "let go")
@@ -220,7 +231,7 @@ static class Replacement
         table.RiderCannotAct(false);
         table.Seconds(3);
         table.Check((how == "let go") == (table.Stumbles == 0), "the mount could not follow the stick for a while");
-        table.Check(table.Uses(target) == (how == "let go" ? 0 : 1), how != "let go" ? "the chest is used" : "the new stick has taken its place");
+        table.Check(table.Uses(target) == (letGo ? 0 : 1), !letGo ? "the chest is used" : "the new stick has taken its place");
     }
 
     [Scenario("Another target replaces the first, whatever the two are",

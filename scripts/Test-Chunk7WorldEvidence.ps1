@@ -448,8 +448,9 @@ foreach($mutation in @(
 )){$copy=Copy-TestValue $doorV6Early;& $mutation[1] $copy;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
 # Neither a long approach nor a moving click: valid as it is, and refused once the second click alone claims to have been one.
 $doorV6Plain=Copy-TestValue $doorV6Early;$d=$doorV6Plain.observations.door
-$none=Copy-TestValue $d.longApproach.goalSearch;$none.selectedIndex=-1;$none.candidates[0].reason='outside the click bound'
-$d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$none;reason='no clear native goal away from the door';requestedDistances=$d.longApproach.requestedDistances}
+$none=Copy-TestValue $d.longApproach.goalSearch;$none.selectedIndex=-1
+$none.candidates=@(for($i=0;$i-lt12;$i++){$c=Copy-TestValue $d.longApproach.goalSearch.candidates[0];$c.index=$i;$c.traceResidual=4.0;$c.reason='trace-unreachable';$c})
+$d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$none;reason='no clear native goal away from the door';requestedDistances=@(26.0,20.0,12.0)}
 $doorV6Plain.observations.factRemovalAdmission.commands=@($doorV6Plain.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1810)
 Check 'v6 door without a long approach or a moving click' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Plain) 'PASS'}
 $copy=Copy-TestValue $doorV6Plain;$copy.observations.door.interactions[1].clickWhileMoving=$true
@@ -458,6 +459,12 @@ $copy=Copy-TestValue $doorV6Plain;$copy.observations.door.longApproach.goalSearc
 Reject 'v6 long approach that denies the goal it found' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $copy=Copy-TestValue $doorV6Plain;$copy.observations.door.longApproach.reason+=' '
 Reject 'v6 long approach skipped for an unknown reason' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+$copy=Copy-TestValue $doorV6Plain;$copy.observations.door.longApproach.goalSearch.candidates[5].traceResidual=0.0
+Reject 'v6 long approach that rejected a good goal' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+$copy=Copy-TestValue $doorV6Plain;$s=$copy.observations.door.longApproach.goalSearch;$s.candidates=@($s.candidates[0..6])
+Reject 'v6 long approach that stopped looking' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+$copy=Copy-TestValue $doorV6Plain;$copy.observations.door.longApproach.requestedDistances=@(26.0)
+Reject 'v6 long approach given up after one distance' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $v6Mutations=@(
  @('v6 record in the v5 shape',{param($v)$v.observations.door.contract='two-pair-native-door-click-selection-change-v5'}),
  @('v5 record under the v6 contract',{param($v)$m=$v.observations.door.clickWhileMoving;$m.PSObject.Properties.Remove('moveFinishedAtBinding');$m|Add-Member moveFinishedAtAdmission $true}),

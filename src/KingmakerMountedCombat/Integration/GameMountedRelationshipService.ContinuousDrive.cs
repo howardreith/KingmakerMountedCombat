@@ -99,11 +99,12 @@ namespace KingmakerMountedCombat.Integration
             if (container == null || command == null) return;
             var rider = runtime.Rider;
             var riders = rider != null && ReferenceEquals(container, rider.Commands) && container.Contains(command);
+            // Any other order runs beside the stick's.
+            var sharesSlots = command.Type == UnitCommand.CommandType.Move || command.Type == UnitCommand.CommandType.Standard;
             var driving = continuousDrive.IsBound;
-            if (driving) continuousDrive.ObserveRiderOrder(riders,
-                command.Type == UnitCommand.CommandType.Move || command.Type == UnitCommand.CommandType.Standard);
+            if (driving) continuousDrive.ObserveRiderOrder(riders, sharesSlots);
             // A stick that is still held drives on from the next frame, or asks again if the mount could not follow it yet.
-            if (riders && !continuousDrive.IsBound) CombatOwner?.Interactions.Orders.GivenUnderStick(command, driving, Time.frameCount);
+            if (riders && sharesSlots && !continuousDrive.IsBound) CombatOwner?.Interactions.Orders.GivenUnderStick(command, driving, Time.frameCount);
         }
 
         private void SettleContinuousDrive()

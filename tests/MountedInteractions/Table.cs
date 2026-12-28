@@ -461,7 +461,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     }
 
     // The gamepad's stick, held in one direction and let go.
-    public void HoldStick(float x, float z, double seconds, Action halfway = null, Action atTheEnd = null)
+    public void HoldStick(float x, float z, double seconds, Action halfway = null, Action atTheEnd = null, int thenFrames = 2)
     {
         TakePad();
         var stick = Uninitialized<InGameInputLayer>().Set("m_InteractableObjects", new List<GameObject>());
@@ -476,7 +476,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         }
         if (atTheEnd != null) atTheEnd();
         Push(stick, Vector2.zero);
-        Frames(2);
+        Frames(thenFrames);
     }
 
     // How often the game's own stick code threw, because the unit could not follow at once.
