@@ -1049,40 +1049,34 @@ namespace KingmakerMountedCombat.Diagnostics
             if (actor.CombatState.ManualTarget != null) throw new InvalidOperationException("The finished order did not stop");
         }
 
-        // A mounted rider's point for the rules, and what it decides, by the game's own questions: from how far ahead of and behind the standing mount the named
-        // enemy is still in the rider's reach (UnitEngagementExtension.IsReach, the test behind every threatened enemy), and which of 1,440 fixed places within
-        // 8 m of the mount the rider sees. The enemy is moved for the measure and put back.
-        private IEnumerator PlanRules(UnitEntityData rider, UnitEntityData foe, JObject result)
+        // A mounted rider's point for the rules, and what it decides, by the game's own questions: from how far ahead of and behind the standing mount a
+        // body like the named unit's is still in the rider's reach (UnitEngagementExtension.IsReach, the test behind every threatened enemy; it asks for distance and
+        // sight only), and which of 1,440 fixed places within 8 m of the mount the rider sees. Nobody is moved.
+        private IEnumerator PlanRules(UnitEntityData rider, UnitEntityData like, JObject result)
         {
             var mount = PlanMountOf(rider);
             var hand = mount == null ? null : rider.GetThreatHand();
             if (hand == null) throw new InvalidOperationException("The rules' point is that of an armed mounted rider");
-            var home = foe.Position; var body = mount.View.transform; var ahead = body.forward; ahead.y = 0f; ahead.Normalize();
+            var body = mount.View.transform; var ahead = body.forward; ahead.y = 0f; ahead.Normalize();
             var rules = new JObject(); result["rules"] = rules;
             rules["mount"] = StrikeXYZ(mount.Position); rules["heading"] = mount.Orientation; rules["scale"] = body.lossyScale.y;
             rules["rider"] = StrikeXYZ(body.InverseTransformPoint(rider.Position)); rules["ahead"] = Vector3.Dot(rider.Position - mount.Position, ahead);
-            rules["weapon"] = CavalierPlanTrace.Of(hand.Weapon.Blueprint); rules["bodies"] = rider.View.Corpulence + foe.View.Corpulence; rules["range"] = hand.Weapon.AttackRange.Meters;
+            rules["weapon"] = CavalierPlanTrace.Of(hand.Weapon.Blueprint); rules["bodies"] = rider.View.Corpulence + like.View.Corpulence; rules["range"] = hand.Weapon.AttackRange.Meters;
             var seen = new System.Text.StringBuilder();
             for (var turn = 0; turn < 90; turn++)
                 for (var far = 1; far <= 16; far++)
                     seen.Append(rider.HasLOS(mount.Position + Quaternion.Euler(0f, turn * 4f, 0f) * Vector3.forward * (far * .5f) + Vector3.up) ? '1' : '0');
             rules["seen"] = seen.ToString();
-            try
+            foreach (var way in new[] { 1f, -1f })
             {
-                foreach (var way in new[] { 1f, -1f })
+                float near = .5f, off = 6f;
+                while (off - near > .002f)
                 {
-                    float near = .5f, off = 6f;
-                    while (off - near > .004f)
-                    {
-                        var middle = (near + off) / 2f;
-                        foe.Position = mount.Position + ahead * (way * middle);
-                        yield return PlanFrames(2);
-                        if (rider.IsReach(foe, hand)) near = middle; else off = middle;
-                    }
-                    rules[way > 0f ? "threatAhead" : "threatBehind"] = Math.Round(near, 4);
+                    var middle = (near + off) / 2f;
+                    if (rider.IsReach(like, hand, mount.Position + ahead * (way * middle))) near = middle; else off = middle;
                 }
+                rules[way > 0f ? "threatAhead" : "threatBehind"] = Math.Round(near, 4);
             }
-            finally { foe.Position = home; }
             yield return PlanFrames(2);
             rules["mountAfter"] = StrikeXYZ(mount.Position);
         }
