@@ -169,7 +169,7 @@ foreach ($name in 'first','later','again') { foreach ($when in 'state','stateAft
 Refused 'the rider''s unit lower after the pictures' 'above the mount' { Read-Load { $b.later.stateAfterRenders.rider.position.y = 6.3 } }
 Refused 'no word of where the units stand after the pictures' 'where its two units stand' { Read-Load { $b.later.stateAfterRenders.PSObject.Properties.Remove('flatDistance') } }
 Refused 'the unit 18 mm from the first seat, each within its own centimetre' 'from the first seat' { Read-Load { $b.first.seat[0].riderEntityFromMount.z = 0.459; $b.later.seat[0].riderEntityFromMount.z = 0.477; $b.again.seat[0].riderEntityFromMount.z = 0.477 } }
-Refused 'the same between the area change and the second mounting' 'against the again' { Read-Load { $b.later.seat[0].riderEntityFromMount.z = 0.459; $b.again.seat[0].riderEntityFromMount.z = 0.477 } }
+Refused 'the same between the area change and the second mounting' 'against the later' { Read-Load { $b.later.seat[0].riderEntityFromMount.z = 0.459; $b.again.seat[0].riderEntityFromMount.z = 0.477 } }
 Refused 'the body elsewhere than its unit' 'rule position is at 0.23 m along z' { Read-Load { $b.again.seat[0].seat.riderRoot.z = 0.23 } }
 Refused 'the rule position moved by the load' 'rule position is at 0.4 m along z' { Read-Load { $b.first.seat[0].seat.riderRoot.z = 0.4; $b.first.seat[0].riderEntityFromMount.z = 0.4 } }
 Refused 'the rule position moved by the area change' 'rule position is at 1.5 m along y' { Read-Load { $b.later.seat[0].riderEntityFromMount.y = 1.5 } }

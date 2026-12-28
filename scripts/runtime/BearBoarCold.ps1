@@ -570,7 +570,7 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         if ($row.mounted -eq $true) { try { Assert-KmcSavedSameSeat $kept $row } catch { throw "The $name record against the save run: $($_.Exception.Message)" } }
         # On the Horse one place means one: the loaded seats are compared with each other too, or two that lie to either side of the saved one would pass.
         if ($row.mounted -eq $true -and [string]$row.companion.blueprint -ceq $script:KmcHorseUnit) {
-            foreach ($before in @('first','later','again' | Where-Object { $_ -cne $name -and $null -ne (Get-KmcPlanField $b $_) })) {
+            foreach ($before in @{ first = @(); later = @('first'); again = @('first','later') }[$name]) {
                 $other = Get-KmcBearBoarColdSeat $b.$before "The $before record"
                 if ($other.mounted -eq $true) { try { Assert-KmcSavedSameSeat $other $row } catch { throw "The $name record against the $before`: $($_.Exception.Message)" } }
             }
