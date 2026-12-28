@@ -363,6 +363,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // A click on the ground, for everyone selected.
     public void Walk(float x, float z) => Input(() => new ClickGroundHandler().OnClick(null, new Vector3(x, 0, z), 0, false, false));
 
+    // A click on an enemy.
+    public void Attack(UnitEntityData enemy) => Input(() => new ClickUnitHandler().OnClick(enemy.View.gameObject, enemy.Position, 0));
+
     // Somebody walks there on their own; the player did not order it.
     public void Send(UnitEntityData unit, float x, float z) => unit.Commands.Run(new UnitMoveTo(new Vector3(x, 0, z), 0.3f));
 

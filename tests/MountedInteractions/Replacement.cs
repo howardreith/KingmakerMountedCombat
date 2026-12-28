@@ -159,4 +159,36 @@ static class Replacement
         table.UntilUsed(target);
         table.UsedOnce(target);
     }
+
+    [Scenario("An attack on the way gives way to the target", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void InsteadOfAnAttack(string kind)
+    {
+        var table = Table.For(ref kind);
+        var enemy = table.World.Enemy("Enemy", 25, 0);
+        table.World.Arm(table.Rider);
+        table.Attack(enemy);
+        table.Until(() => table.Walker.Position.x > 5, 5, "on the way to the enemy");
+        var target = table.Place(kind, 3, 10);
+        table.Click(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+        table.Check(table.Walker.Position.x < 8, "the attack is over");
+    }
+
+    [Scenario("An attack replaces the order", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void AttackInstead(string kind)
+    {
+        var table = Table.For(ref kind);
+        table.World.Arm(table.Rider);
+        var target = table.Place(kind, 14, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        var enemy = table.World.Enemy("Enemy", 4, 30);
+        table.Attack(enemy);
+        table.Until(() => table.Walker.Position.z > 15, 10, "on the way to the enemy");
+        table.NotUsed(target);
+        table.Stop();
+        table.Seconds(1);
+        table.PassingDoesNothing(target);
+    }
 }

@@ -118,6 +118,8 @@ static class Ground
         Replace(harmony, typeof(AstarPath).GetMethod("GetNearest", new[] { typeof(Vector3), typeof(NNConstraint), typeof(GraphNode) }), nameof(NearestWalkable));
         Replace(harmony, typeof(TurnBased.Controllers.TurnController).GetMethod("InvokeCursorUpdate", BindingFlags.Instance | BindingFlags.NonPublic), nameof(Nothing));
         Replace(harmony, typeof(PathVisualizer).GetMethod("CalculatePathForCommand"), nameof(MeasureWay));
+        // Weapons are held without being shown or drawn.
+        foreach (var showing in new[] { "HandleAttackCommandRun", "HandleAttackCommandEnd", "HandleEquipmentSlotUpdated" }) Replace(harmony, typeof(UnitEntityView).GetMethod(showing), nameof(Nothing));
         foreach (var drawing in new[] { "UpdateVisualPath", "UpdateActionStatesFromPath", "ClearPath", "CommitRealPath" }) Replace(harmony, typeof(PathVisualizer).GetMethod(drawing), nameof(Nothing));
         Replace(harmony, typeof(TurnBased.Controllers.CombatController).GetMethod("UpdateNavigationGridTags", BindingFlags.Instance | BindingFlags.NonPublic), nameof(Nothing));
         Replace(harmony, typeof(AstarPath).GetMethod("UpdateGraphs", new[] { typeof(GraphUpdateObject) }), nameof(Nothing));
@@ -278,7 +280,7 @@ sealed class GameWorld
     private readonly Assembly modAssembly;
     private readonly GameMode mode;
     private readonly SceneEntitiesState scene;
-    private readonly BlueprintFaction townsfolk;
+    private readonly BlueprintFaction townsfolk, bandits;
     private readonly ClickPointerManager markers;
     private readonly Kingmaker.Controllers.Combat.UnitCombatPrepareController prepare;
 
@@ -298,6 +300,7 @@ sealed class GameWorld
 
         root.Set("PlayerFaction", Blueprint<BlueprintFaction>("player-faction", faction => faction.IsDirectlyControllable = true));
         townsfolk = Blueprint<BlueprintFaction>("townsfolk", faction => faction.Peaceful = true);
+        bandits = Blueprint<BlueprintFaction>("bandits", faction => faction.AttackFactions = new[] { root.PlayerFaction });
         var area = Blueprint<BlueprintArea>("area");
         Game.Get("m_SceneLoader").Set("CurrentlyLoadedArea", area).Set("DynamicRoot", new GameObject("dynamic").transform);
         Game.State.LoadedAreaState = new AreaPersistentState(area);
@@ -400,6 +403,20 @@ sealed class GameWorld
     // ---- Units ----
 
     public UnitEntityData Person(string name, float x, float z, bool ours) => Unit(name, x, z, Blueprint<BlueprintUnit>(name, Mortal(ours, Size.Medium, 30)), false);
+
+    // A plain weapon for one hand.
+    public void Arm(UnitEntityData unit)
+    {
+        var type = Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintWeaponType>("club", club => club.Set("m_AttackType", Kingmaker.RuleSystem.AttackType.Melee).Set("m_AttackRange", new Feet(5)).Set("m_VisualParameters", new Kingmaker.Blueprints.Items.Weapons.WeaponVisualParameters()));
+        var weapon = Blueprint<Kingmaker.Blueprints.Items.Weapons.BlueprintItemWeapon>("a club", club => club.Set("m_Type", type).Set("m_VisualParameters", new Kingmaker.Blueprints.Items.Weapons.WeaponVisualParameters()));
+        unit.Body.PrimaryHand.InsertItem(new Kingmaker.Items.ItemEntityWeapon(weapon));
+    }
+
+    public UnitEntityData Enemy(string name, float x, float z) => Unit(name, x, z, Blueprint<BlueprintUnit>(name, blueprint =>
+    {
+        Mortal(false, Size.Medium, 30)(blueprint);
+        blueprint.Faction = bandits;
+    }), false);
 
     public UnitEntityData Animal(string name, float x, float z, string blueprint) => Unit(name, x, z, Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), true);
 
@@ -556,7 +573,7 @@ sealed class GameWorld
         // The controllers of a pause take input, but move nobody and act for nobody.
         if (!Game.IsPaused) mode.Tick();
         else Game.DefaultPointerController.Tick();
-        if (Ground.InputFailure != null) throw Ground.InputFailure;
+        if (Ground.InputFailure != null) throw Ground.InputFailure is CheckFailed ? Ground.InputFailure : new InvalidOperationException("The input failed.", Ground.InputFailure);
         mod.OnUpdate(mod, FrameSeconds);
         // The rider hangs below the mount, so what is found below each of them is found twice.
         foreach (var message in new[] { "Update", "LateUpdate" })
