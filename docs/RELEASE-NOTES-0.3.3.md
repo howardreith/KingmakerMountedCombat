@@ -16,7 +16,7 @@ A Medium rider could sit up to 26 cm too far forward for a whole ride, with the 
 
 - **Cause:** the seat was taken from the Mammoth's back in the one moment of mounting. If the animal was swinging its back just then, the seat stayed wrong until dismounting.
 - **Now:** the seat has one fixed place.
-- **It also matters in combat:** the game uses that place for the rider's line of sight and for which enemies the rider threatens. Both could be off by the same distance; they no longer are. A melee attack you order is measured from the mount and was not affected.
+- **It also matters in combat:** the game uses that place for the rider's line of sight and for which enemies the rider threatens. Both could be off by the same distance; they no longer are. The reach of a melee attack you order is measured from the mount and was right all along.
 
 ## What we verified
 

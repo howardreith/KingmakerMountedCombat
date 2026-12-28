@@ -21,7 +21,7 @@ under 1 cm to one side. Five were clearly off:
 | 52160319971 | `a6842861` | human | 0.017, 1.058, 0.023 |
 
 On a Large Mammoth the largest shift, 0.17, is 26 cm in the world. There the human's boot lay 16.4 cm in the coat at rest, against 0 to 2 cm at the usual place.
-**The place for the rules moved with it:** the point from which the game measures the rider's sight, and which enemies the rider threatens, was as far off as the seat. An ordered melee attack is measured from the mount and was not affected. That holds for every Medium rider on the Mammoth, a dwarf too,
+**The place for the rules moved with it:** the point from which the game measures the rider's sight, and which enemies the rider threatens, was as far off as the seat. The reach of an ordered melee attack is measured from the mount and was right; whether something stood in its way was asked from the shifted place. That holds for every Medium rider on the Mammoth, a dwarf too,
 whose picture is not affected because a dwarf sits on the measured back in every frame.
 
 ## What changed

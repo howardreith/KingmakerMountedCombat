@@ -10,7 +10,7 @@ function Case([string]$Name, [scriptblock]$Body) { & $Body }
 function Read-Charges($Run) { & (Join-Path $PSScriptRoot 'runtime\cavalier-plans\bearboar-bear-charges.assert.ps1') $Run }
 # Eight charges; the mount strikes at $Distance in the first and well inside its reach in the others.
 function New-Charges([double]$Distance, [hashtable]$Change = @{}) {
-    $steps = @([pscustomobject]@{ id = 'companion'; result = [pscustomobject]@{ companion = [pscustomobject]@{ blueprint = 'a207eff7953731b44acf1a3fa4354c2d' } } }); $events = @(); $n = 0
+    $steps = @([pscustomobject]@{ id = 'companion'; result = [pscustomobject]@{ companion = [pscustomobject]@{ id = 'bear'; blueprint = 'a207eff7953731b44acf1a3fa4354c2d' } } }); $events = @(); $n = 0
     foreach ($i in 1..8) {
         $gap = $(if ($i -eq 1) { $Distance } else { 2.31 })
         $follow = @{ strike = 'delivered'; distance = $gap; measured = 'mount strike'; reach = 2.4202; within = ($gap -le 2.4202); allowance = 0.05; allowanceUsed = ($gap -gt 2.3702 -and $gap -le 2.4202) }
@@ -18,7 +18,7 @@ function New-Charges([double]$Distance, [hashtable]$Change = @{}) {
         $steps += [pscustomobject]@{ id = "charge-$i"; result = [pscustomobject]@{ acted = $true; follow = [pscustomobject]$follow } }
         foreach ($by in 'rider','riderMount') { $n++; $events += [pscustomobject]@{ n = $n; k = 'attack'; step = "charge-$i"; by = $by; to = "t-$i"; weapon = 'Claw1d4:118fdd03e569a66459ab01a20af6811a'; opportunity = $false } }
     }
-    return [pscustomobject]@{ steps = $steps; events = $events }
+    return [pscustomobject]@{ steps = $steps; events = $events; units = [pscustomobject]@{ riderMount = [pscustomobject]@{ id = 'bear' } } }
 }
 function Test-Charges([string]$What, $Run, [string]$Refusal) {
     $said = $null; try { Read-Charges $Run } catch { $said = $_.Exception.Message }
@@ -42,6 +42,9 @@ Test-Swing 'a strike at another enemy' 'to' 't-9' 'not t-1 with its claw'
 Test-Swing 'a strike with another weapon than the measured one' 'weapon' 'Bite1d6:a000716f88c969c499a535dadcf09286' 'not t-1 with its claw'
 Test-Charges 'a reach that is not the claw''s' (New-Charges 2.36 @{ reach = 2.37; within = $true; allowanceUsed = $true }) 'ordinary reach is recorded as'
 $dog = New-Charges 2.41; $dog.steps[0].result.companion.blueprint = '918939943bf32ba4a95470ea696c2ba5'; Test-Charges 'another animal than the Bear' $dog 'not the stock Bear'
+$other = New-Charges 2.41; $other.units.riderMount.id = 'another'; Test-Charges 'a Bear in the plan and another animal under the rider' $other 'not the Bear of this plan'
+Test-Charges 'a strike that never landed as an attack' (New-Charges 2.41 @{ strike = 'not-delivered' }) 'does not measure a strike of the Bear'
+Test-Charges 'five hundredths of a millimetre beyond the five centimetres' (New-Charges 2.42025 @{ reach = 2.42028; allowance = 0.05008; within = $true; allowanceUsed = $true }) 'more than 5 cm beyond'
 foreach ($path in $StoredResult) {
     $run = (Get-Content -Raw -LiteralPath $path | ConvertFrom-Json).cavalierIsolatedCold.combatFixture.plan
     Test-Charges "stored run $path" $run ''
