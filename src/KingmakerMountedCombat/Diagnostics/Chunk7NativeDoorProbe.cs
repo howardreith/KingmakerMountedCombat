@@ -418,16 +418,18 @@ namespace KingmakerMountedCombat.Diagnostics
                     // click distance). Recorded before any assertion; not applicable when no clear goal exists.
                     if (!Settled(false)) return false;
                     {
-                        var search = new JObject(); longApproach["goalSearch"] = search;
+                        var search = new JObject(); var searches = new JArray();
                         var away = mounts[0].Position - ApproachPoint;
                         var found = false; Vector3 goal = mounts[0].Position; var requested = new JArray();
                         foreach (var distance in LongApproachDistancesMetres)
                         {
-                            requested.Add(distance);
+                            requested.Add(distance); search = new JObject(); searches.Add(search);
                             goal = SearchClearGoal(mounts[0], riders[0], away, distance, 0.5f, search, out found);
                             if (found) break;
                         }
                         longApproach["requestedDistances"] = requested;
+                        // The last search is the one that counts; one that gave up shows the others too.
+                        searches.Remove(search); longApproach["goalSearch"] = search; if (!found) longApproach["earlierSearches"] = searches;
                         if (!found) { longApproach["reason"] = "no clear native goal away from the door"; }
                         else
                         {

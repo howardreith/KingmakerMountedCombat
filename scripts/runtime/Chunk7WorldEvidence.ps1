@@ -305,12 +305,33 @@ function Assert-KmcChunk7GoalSearchShape($Search,[string]$Label){
     $last=$Search.candidates[$Search.candidates.Count-1]
     if(($Search.selectedIndex-ge0)-ne($last.reason-ceq'admitted')-or($Search.selectedIndex-ge0-and$Search.selectedIndex-ne$Search.candidates.Count-1)){throw ($Label+' goal search selection disagrees with its candidates.')}
 }
-# v6: a search that found nothing tried all twelve bearings, and what it recorded of each bears out the reason it gave.
-function Assert-KmcChunk7ExhaustedSearch($Search,[double]$DoorMargin,[double]$Radius,[string]$Label){
-    if($Search.candidates.Count-ne12){throw ($Label+' goal search gave up before its last bearing.')}
-    foreach($c in $Search.candidates){
-        $why=if(-not$c.walkable){'no-walkable-native-node'}elseif($c.clampResidual-gt0.5){'clamp-residual'}elseif($c.traceResidual-gt0.5){'trace-unreachable'}
-            elseif($c.doorDistance-le$Radius+$DoorMargin){'inside-door-approach'}elseif($c.doorDistance-gt28){'outside-door-scan-radius'}elseif($c.minimumSlack-lt0){'blocked-by-unit'}else{'admitted'}
+# v6: a search that found nothing tried its twelve bearings in order around the direction and distance the probe uses, and what it
+# recorded of each point recomputes and bears out the reason it gave.
+function Assert-KmcChunk7ExhaustedSearch($Search,[double]$Distance,$Direction,$ApproachPoint,[double]$Radius,[string]$Label){
+    $eps=0.001;$bearings=@(0,30,-30,60,-60,90,-90,120,-120,150,-150,180)
+    if($Search.selectedIndex-ne-1-or$Search.candidates.Count-ne12){throw ($Label+' goal search found a goal or gave up before its last bearing.')}
+    if([Math]::Abs([double]$Search.distance-$Distance)-gt$eps){throw ($Label+' goal search looked at another distance.')}
+    $length=[Math]::Sqrt([Math]::Pow([double]$Direction.x,2)+[Math]::Pow([double]$Direction.z,2))
+    if($length-le0.01){throw ($Label+' goal search has no direction to check.')}
+    $x=$Direction.x/$length;$z=$Direction.z/$length
+    if([Math]::Abs($Search.direction.x-$x)-gt$eps-or[Math]::Abs($Search.direction.z-$z)-gt$eps-or[Math]::Abs($Search.direction.y)-gt$eps){throw ($Label+' goal search looked in another direction.')}
+    for($i=0;$i-lt12;$i++){$c=$Search.candidates[$i]
+        $keys=@('index','bearingOffset','requested','walkable','reason');if($c.walkable){$keys+=@('clamped','clampResidual','traceResidual','doorDistance','minimumSlack')}
+        Assert-KmcExactProperties $c $keys ($Label+' goal candidate')
+        if(-not(Test-KmcChunk7FiniteNumber $c.bearingOffset)-or[Math]::Abs([double]$c.bearingOffset-$bearings[$i])-gt$eps){throw ($Label+' goal search left out a bearing.')}
+        Assert-KmcChunk7DoorPoint $c.requested ($Label+' requested point')
+        $t=$bearings[$i]*[Math]::PI/180;$cos=[Math]::Cos($t);$sin=[Math]::Sin($t)
+        $at=[pscustomobject]@{x=$Search.start.x+$Distance*($x*$cos+$z*$sin);z=$Search.start.z+$Distance*($z*$cos-$x*$sin)}
+        if((Get-KmcChunk7HorizontalDistance $c.requested $at)-gt$eps*2-or[Math]::Abs([double]$c.requested.y-[double]$Search.start.y)-gt$eps){throw ($Label+' requested point is off its bearing.')}
+        $why='no-walkable-native-node'
+        if($c.walkable){
+            Assert-KmcChunk7DoorPoint $c.clamped ($Label+' clamped point')
+            foreach($field in @('clampResidual','traceResidual','doorDistance')){if(-not(Test-KmcChunk7FiniteNumber $c.$field)-or$c.$field-lt0){throw ($Label+' goal candidate value is invalid.')}}
+            if([Math]::Abs((Get-KmcChunk7HorizontalDistance $c.requested $c.clamped)-$c.clampResidual)-gt$eps-or
+               [Math]::Abs((Get-KmcChunk7HorizontalDistance $c.clamped $ApproachPoint)-$c.doorDistance)-gt$eps){throw ($Label+' goal candidate residual or door distance does not recompute.')}
+            $why=if($c.clampResidual-gt0.5){'clamp-residual'}elseif($c.traceResidual-gt0.5){'trace-unreachable'}elseif($c.doorDistance-le$Radius+0.5){'inside-door-approach'}
+                elseif($c.doorDistance-gt28){'outside-door-scan-radius'}elseif((Test-KmcChunk7FiniteNumber $c.minimumSlack)-and$c.minimumSlack-lt0){'blocked-by-unit'}else{'admitted'}
+        }
         if($why-ceq'admitted'-or$c.reason-cne$why){throw ($Label+' goal search rejected a goal without cause.')}
     }
 }
@@ -412,6 +433,7 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
     if($V4){$longKeys+=@('requestedDistances');$longSkippedKeys+=@('requestedDistances')
         if($l.requestedDistances-isnot[Array]-or$l.requestedDistances.Count-lt1-or$l.requestedDistances.Count-gt3){throw 'Door long approach requested distances are missing or unbounded.'}
         foreach($d in $l.requestedDistances){if(-not(Test-KmcChunk7FiniteNumber $d)-or$d-le0-or$d-gt28){throw 'Door long approach requested distance is outside the click bound.'}}}
+    if($V6){$longSkippedKeys+=@('earlierSearches')}
     if($l.applicable){
         Assert-KmcExactProperties $l $longKeys 'door long approach'
         Assert-KmcChunk7GoalSearchShape $l.goalSearch 'long approach';Assert-KmcChunk7DoorPoint $l.goal 'long approach goal';Assert-KmcChunk7DoorPoint $l.setupEnd 'long approach setup end'
@@ -422,9 +444,13 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
         if([Math]::Abs([double]$Door.interactions[0].distanceBefore-[double]$l.distanceToDoorAfterSetup)-gt1.0){throw 'Door long approach setup does not match the first click distance.'}
     } else { Assert-KmcExactProperties $l $longSkippedKeys 'door long approach (not applicable)';if($l.reason-isnot[string]){throw 'Door long approach reason is missing.'}
         if($V6){if($l.reason-cne'no clear native goal away from the door'){throw 'Door long approach reason is unknown.'}
-            Assert-KmcChunk7GoalSearchShape $l.goalSearch 'long approach';if($l.goalSearch.selectedIndex-ne-1){throw 'The long approach search found a goal that its record denies.'}
-            Assert-KmcChunk7ExhaustedSearch $l.goalSearch 0.5 $Fixture.radius 'long approach'
-            if($l.requestedDistances.Count-ne3){throw 'The long approach was given up before its three distances were tried.'}} }
+            $tried=@(26,20,12)
+            if($l.requestedDistances.Count-ne3-or$l.earlierSearches-isnot[Array]-or$l.earlierSearches.Count-ne2){throw 'The long approach was given up before its three distances were tried.'}
+            $searches=@($l.earlierSearches[0],$l.earlierSearches[1],$l.goalSearch)
+            for($i=0;$i-lt3;$i++){$s=$searches[$i];Assert-KmcChunk7GoalSearchShape $s 'long approach'
+                if($l.requestedDistances[$i]-ne$tried[$i]){throw 'The long approach tried other distances than the probe does.'}
+                if((Get-KmcChunk7HorizontalDistance $s.start $l.goalSearch.start)-gt0.001){throw 'The long approach searches do not share their start.'}
+                Assert-KmcChunk7ExhaustedSearch $s $tried[$i] ([pscustomobject]@{x=$s.start.x-$a.approachPoint.x;z=$s.start.z-$a.approachPoint.z}) $a.approachPoint $Fixture.radius 'long approach'}} }
     $m=$Door.clickWhileMoving
     if($null-eq$m-or$m.applicable-isnot[bool]){throw 'Door click-while-moving record is missing or malformed.'}
     if($m.applicable){
@@ -442,8 +468,8 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
         # v6 knows two ways to have no moving click: no place to send the mount to, or a move that was issued and ended too early.
         if($V6){Assert-KmcChunk7GoalSearchShape $m.goalSearch 'click while moving'
             if($m.reason-ceq'no clear lateral native goal'){Assert-KmcExactProperties $m @('applicable','goalSearch','reason') 'door click while moving without a goal'
-                if($m.goalSearch.selectedIndex-ne-1){throw 'The lateral goal search found a goal that its record denies.'}
-                Assert-KmcChunk7ExhaustedSearch $m.goalSearch 0.5 $Fixture.radius 'click while moving'}
+                # Across the line to the door.
+                $s=$m.goalSearch.start;Assert-KmcChunk7ExhaustedSearch $m.goalSearch 6 ([pscustomobject]@{x=$a.approachPoint.z-$s.z;z=$s.x-$a.approachPoint.x}) $a.approachPoint $Fixture.radius 'click while moving'}
             elseif($m.reason-ceq'the lateral move finished before the mount was observed moving'){
                 Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','reason') 'door click after the lateral move'
                 Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7WorldInt32 $m.moveCommand

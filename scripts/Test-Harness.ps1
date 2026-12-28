@@ -13086,7 +13086,8 @@ try {
             $worldTurnSource.Contains('Find(target)?.ShouldSuppressStepOpportunity(target)') -and
             $patchSource.Contains('var owner = PatchBridge.Owner(executor);') -and
             $patchSource.Contains('if (owner?.IsExactActivePairUnit(executor) == true)') -and
-            $patchSource.Contains('owner.CombatOwner.Cancel("continuous movement replaced the active mounted combat intent");') -and
+            $patchSource.Contains('owner.CombatOwner.CancelForStick("continuous movement replaced the active mounted combat intent");') -and
+            $combatSource.Contains('internal void CancelForStick(string reason) => CancelCore(reason, false, false, true);') -and
             $patchSource.Contains('return owner == null || owner.RouteContinuousMove(ref executor);') -and
             -not $patchSource.Contains('Dismount(CleanupTrigger.UnexpectedCommand)')) `
             'Phase 3D exact-token orchestration lost stock-input, tracker, step, or continuous-move isolation'
