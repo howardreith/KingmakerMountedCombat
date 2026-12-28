@@ -722,6 +722,8 @@
     <Compile Include="Domain\CompanionNamePolicy.cs" />
     <Compile Include="Domain\RidingDogTackGeometry.cs" />
     <Compile Include="Domain\SaddleFit.cs" />
+    <Compile Include="Domain\SetDownHeightPolicy.cs" />
+    <Compile Include="Integration\SetDownPlace.cs" />
     <Compile Include="Domain\RelationshipState.cs" />
     <Compile Include="Domain\ScopedPoseBaselineLease.cs" />
     <Compile Include="Domain\ScopedDiagnosticAiLease.cs" />
