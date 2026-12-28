@@ -1755,50 +1755,66 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, turns ? "turn-based mode" : "real-time mode");
         }
 
-        // A scene in the pair's own turn takes everybody out of the fight and gives them back to their enemies: the game's own Cutscene mode, no
-        // cutscene asset. Its end goes where the game puts one that a running scene asks for, in front of its next tick, so the game closes the
-        // old fight and starts the next one by itself. Each plan frame is one update of the mod: a row that shows peace after the scene means
-        // that the mod had an ordinary update between the fights.
+        // A scene in the pair's own turn takes everybody out of the fight and gives them back to their enemies: the game's own cutscene lock, which
+        // starts and holds the Cutscene mode, without a cutscene asset. The lock is given back where a running scene's end takes effect, in front
+        // of the game's next tick, so the game closes the old fight and starts the next one by itself. The game's own notices of both are recorded
+        // with their frame and the number of plan frames before them. Each plan frame is one update of the mod, and each leaves a row.
+        private sealed class SceneFights : Kingmaker.PubSubSystem.IPartyCombatHandler
+        {
+            private readonly Action<bool> seen;
+            internal SceneFights(Action<bool> seen) { this.seen = seen; }
+            public void HandlePartyCombatStateChanged(bool inCombat) => seen(inCombat);
+        }
+
         private IEnumerator PlanScene(Game game, UnitEntityData actor, JObject result)
         {
             const Kingmaker.GameModes.GameModeType scene = Kingmaker.GameModes.GameModeType.Cutscene;
             var controller = game.TurnBasedCombatController;
-            if (!PlanTurnOf(actor) || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default) throw new InvalidOperationException("A scene needs the turn of " + PlanName(actor));
+            if (!PlanTurnOf(actor) || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock) throw new InvalidOperationException("A scene needs the turn of " + PlanName(actor));
             var fighters = game.State.Units.Where(unit => unit.IsInCombat).ToArray();
             if (fighters.Any(unit => PlanName(unit) == null)) throw new InvalidOperationException("Foreign fighter");
             var old = controller.CurrentTurn;
             var began = controller.RoundStartTime;
-            var rows = new JArray();
+            var rows = new JArray(); var notices = new JArray(); var updates = 0; var frames = 0;
             result["injected"] = true;
             result["fighters"] = new JArray(fighters.Select(PlanName).Cast<object>().ToArray());
             result["rows"] = rows;
-            Action<string> row = what => rows.Add(new JObject { ["at"] = what, ["f"] = Time.frameCount, ["mode"] = game.CurrentMode.ToString(), ["party"] = game.Player.IsInCombat,
+            result["notices"] = notices;
+            Action<string> row = what => rows.Add(new JObject { ["at"] = what, ["f"] = Time.frameCount, ["u"] = updates, ["mode"] = game.CurrentMode.ToString(), ["party"] = game.Player.IsInCombat,
                 ["fight"] = controller.Initialized, ["round"] = controller.RoundNumber, ["turn"] = PlanName(controller.CurrentTurn?.Unit), ["oldTurn"] = old != null && ReferenceEquals(controller.CurrentTurn, old),
                 ["fighting"] = fighters.Count(unit => unit.IsInCombat) });
+            var locked = false;
+            Action release = () => { if (locked) { locked = false; game.SetCutsceneLock(false); } };
+            var fights = new SceneFights(inCombat => notices.Add(new JObject { ["party"] = inCombat, ["f"] = Time.frameCount, ["u"] = updates }));
             row("before");
-            var ended = false;
+            Kingmaker.PubSubSystem.EventBus.Subscribe(fights);
             try
             {
-                game.StartMode(scene);
-                yield return PlanWait(() => game.CurrentMode == scene, 5, "the scene");
+                locked = true;
+                game.SetCutsceneLock(true);
+                yield return PlanWait(() => { updates++; return game.CurrentMode == scene; }, 5, "the scene");
                 foreach (var unit in fighters) unit.LeaveCombat();
                 row("left");
-                yield return PlanFrames(5);
-                row("scene");
-                var waiting = (List<Action>)typeof(Game).GetField("m_BeforeTickActions", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(game);
-                var stop = (Action<Kingmaker.GameModes.GameModeType>)Delegate.CreateDelegate(typeof(Action<Kingmaker.GameModes.GameModeType>), game,
-                    typeof(Game).GetMethod("DoStopMode", BindingFlags.Instance | BindingFlags.NonPublic));
-                lock (waiting) { waiting.Add(() => stop(scene)); }
-                ended = true;
+                yield return PlanWait(() => { updates++; row("scene"); return ++frames > 5; }, 5, "the scene to go on");
+                game.ScheduleAction(() => { if (PlayMayGoOn()) release(); });
                 yield return PlanWait(() =>
                 {
-                    if (game.CurrentMode == scene) return false;
-                    if (rows.Count < 40) row("after");
-                    return game.Player.IsInCombat && controller.Initialized && fighters.All(unit => unit.IsInCombat);
+                    updates++;
+                    if (rows.Count >= 1000) throw new InvalidOperationException("The next fight did not begin");
+                    row(game.CurrentMode == scene ? "scene" : "after");
+                    return game.CurrentMode != scene && game.Player.IsInCombat && controller.Initialized && fighters.All(unit => unit.IsInCombat);
                 }, 10, "the next fight");
                 result["another"] = controller.RoundStartTime != began;
             }
-            finally { if (!ended && game.CurrentMode == scene) game.StopMode(scene); }
+            finally
+            {
+                Kingmaker.PubSubSystem.EventBus.Unsubscribe(fights);
+                if (locked) ReturnWhenClear("Scene", () =>
+                {
+                    release();
+                    if (game.CutsceneLock || game.IsModeActive(scene)) coldFailures.Add("Scene: the game did not leave it at once");
+                });
+            }
         }
 
         // In Flame's opening wait the controller can already hold the rider's

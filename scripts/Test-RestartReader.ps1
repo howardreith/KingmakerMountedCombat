@@ -6,7 +6,7 @@ $reader = Join-Path $PSScriptRoot 'runtime/cavalier-plans/restart-tb.assert.ps1'
 $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/restart-tb.json')))
 function New-States([double]$X, [double]$Spent) { return @(foreach ($u in 'rider','riderMount') { @{ unit = $u; life = 'Conscious'; combat = $true; at = @($X, 0.0, 0.0); actions = @($(if ($u -ceq 'rider') { $Spent } else { 0.0 }), 0.0, 0.0) } }) }
 function New-Hit([string]$Id, [double]$From, [double]$To) { return @{ id = $Id; do = 'attack'; before = (New-States $From 0); after = (New-States $To 6); result = @{ } } }
-function New-Frame([string]$At, [string]$Mode, [bool]$Party, [bool]$Fight, [int]$Fighting, $Turn, [bool]$Old) { return @{ at = $At; f = 1; mode = $Mode; party = $Party; fight = $Fight; round = 1; turn = $Turn; oldTurn = $Old; fighting = $Fighting } }
+function New-Frame([string]$At, [string]$Mode, [bool]$Party, [bool]$Fight, [int]$Fighting, $Turn, [bool]$Old, [int]$U = 0) { return @{ at = $At; f = 10 + $U; u = $U; mode = $Mode; party = $Party; fight = $Fight; round = 1; turn = $Turn; oldTurn = $Old; fighting = $Fighting } }
 $script:n = 0
 function New-Event([string]$Step, [string]$Kind, $Turn, $More) { $script:n++; return @{ n = $script:n; step = $Step; k = $Kind; turn = $Turn } + $More }
 $blow = @{ by = 'rider'; to = 't-foe'; opportunity = $false; charge = $false }
@@ -14,8 +14,8 @@ $one = @(1, 'rider', 100.5); $two = @(1, 'rider', 110.5); $foe = @(1, 't-foe', 1
 $events = @((New-Event 'hit-first' 'attack' $one $blow), (New-Event 'turn-next' 'turn' $two @{ unit = 'rider'; phase = 'start' }), (New-Event 'turn-next' 'turn' $two @{ unit = 'riderMount'; phase = 'start' }),
     (New-Event 'hit-next' 'attack' $two $blow), (New-Event 'end-next' 'turn' $foe @{ unit = 't-foe'; phase = 'start' }), (New-Event 'turn-third' 'turn' $three @{ unit = 'rider'; phase = 'start' }),
     (New-Event 'turn-third' 'turn' $three @{ unit = 'riderMount'; phase = 'start' }), (New-Event 'hit-third' 'attack' $three $blow))
-$scene = @{ id = 'scene'; do = 'scene'; result = @{ another = $true; fighters = @('rider','riderMount','t-foe'); rows = @((New-Frame 'before' 'Default' $true $true 3 'rider' $true), (New-Frame 'left' 'Cutscene' $true $true 0 $null $false),
-    (New-Frame 'scene' 'Cutscene' $true $true 0 $null $false), (New-Frame 'after' 'Default' $true $true 3 $null $false)) } }
+$scene = @{ id = 'scene'; do = 'scene'; result = @{ injected = $true; another = $true; notices = @(@{ party = $false; f = 18; u = 7 }, @{ party = $true; f = 18; u = 7 }); fighters = @('rider','riderMount','t-foe'); rows = @((New-Frame 'before' 'Default' $true $true 3 'rider' $true), (New-Frame 'left' 'Cutscene' $true $true 0 $null $false 1)) +
+    @(foreach ($u in 2..7) { New-Frame 'scene' 'Cutscene' $true $true 0 $null $false $u }) + @(New-Frame 'after' 'Default' $true $true 3 $null $false 8) } }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ plan = $plan; finish = @{ mounted = 0 }; events = $events
     steps = @((New-Hit 'hit-first' 0 0), $scene, @{ id = 'turn-next'; do = 'wait'; result = @{ ended = @() } }, (New-Hit 'hit-next' 0 0), @{ id = 'turn-third'; do = 'wait'; result = @{ ended = @() } }, (New-Hit 'hit-third' 0 3), @{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
 $passed = 0
@@ -28,11 +28,21 @@ function Test-Restart([string]$What, [string]$Refusal, [scriptblock]$Change = { 
     $script:passed++; Write-Output "PASS $What"
 }
 Test-Restart 'a restart and two blows' ''
-Test-Restart 'an update of the mod in peace between the fights' 'only the spaced case' { $r = (Row 'scene').result; $r.rows = @($r.rows[0..2]) + @(($r.rows[3] | Select-Object *)) + @($r.rows[3]); $r.rows[3].party = $false }
-Test-Restart 'the party out of combat during the scene' 'not the reported case' { (Row 'scene').result.rows[2].party = $false }
+Test-Restart 'the whole party in the fight' '' { $r = (Row 'scene').result; $r.fighters = @($r.fighters) + 'owner','ownerMount','main'; $r.rows[0].fighting = 6; $r.rows[-1].fighting = 6 }
+Test-Restart 'one of the party who did not come back' 'did not come back' { $r = (Row 'scene').result; $r.fighters = @($r.fighters) + 'main'; $r.rows[0].fighting = 4 }
+Test-Restart 'a stranger in the fight' 'did not begin in the pair' { $r = (Row 'scene').result; $r.fighters = @($r.fighters) + 'x'; $r.rows[0].fighting = 4; $r.rows[-1].fighting = 4 }
+Test-Restart 'the next round of the same fight' 'did not announce' { (Row 'scene').result.notices = @() }
+Test-Restart 'a start without an end' 'did not announce' { $r = (Row 'scene').result; $r.notices = @($r.notices[1]) }
+Test-Restart 'notices in different updates of one frame' 'only the spaced case' { (Row 'scene').result.notices[1].u = 8 }
+Test-Restart 'notices in different frames' 'only the spaced case' { (Row 'scene').result.notices[1].f = 19 }
+Test-Restart 'an update without a row' 'left no row' { $r = (Row 'scene').result; $r.rows = @($r.rows | Where-Object { $_.u -ne 4 }) }
+Test-Restart 'an animal that was never prepared for the first shared turn' 'riderMount was prepared 0 times' { $run.events = @($run.events | Where-Object { -not ($_.step -ceq 'turn-next' -and $_.unit -ceq 'riderMount') }) }
+Test-Restart 'an animal prepared during the scene as well' 'outside its two turns' { $e = (Events 'turn-next' 'turn')[1] | Select-Object *; $e.step = 'scene'; $e.turn = @(2, 'rider', 105.5); $run.events = @($e) + @($run.events) }
+Test-Restart 'an update of the mod in peace between the fights' 'only the spaced case' { $r = (Row 'scene').result; $last = $r.rows[-1] | Select-Object *; $last.u = 9; $r.rows[-1].party = $false; $r.rows = @($r.rows) + $last }
+Test-Restart 'the party out of combat during the scene' 'not the reported case' { (Row 'scene').result.rows[1].party = $false }
 Test-Restart 'a scene that left the animal fighting' 'did not take everybody out' { (Row 'scene').result.rows[1].fighting = 1 }
-Test-Restart 'the same fight going on' 'No other fight began' { (Row 'scene').result.another = $false }
-Test-Restart 'the old turn still standing' 'still stood in the second' { (Row 'scene').result.rows[3].oldTurn = $true }
+Test-Restart 'the same fight going on' 'did not announce' { (Row 'scene').result.another = $false }
+Test-Restart 'the old turn still standing' 'still stood in the second' { (Row 'scene').result.rows[-1].oldTurn = $true }
 Test-Restart 'a scene outside the pair''s turn' 'did not begin in the pair' { (Row 'scene').result.rows[0].turn = 't-foe' }
 Test-Restart 'no blow in the new fight' 'hit-next is not one ordinary attack' { $run.events = @($run.events | Where-Object { -not ($_.step -ceq 'hit-next') }) }
 Test-Restart 'the animal striking instead of the rider' 'hit-next is not one ordinary attack' { (Events 'hit-next' 'attack')[0].by = 'riderMount' }
@@ -48,4 +58,8 @@ Test-Restart 'two allocations for one turn' 'prepared 2 times' { $run.events = @
 Test-Restart 'both blows in one turn' 'Both blows fell in one turn' { (Events 'hit-third' 'attack')[0].turn = @(1, 'rider', 110.5) }
 Test-Restart 'no ride before the last blow' 'did not ride up' { foreach ($s in @((Row 'hit-third').after)) { $s.at[0] = 0.5 } }
 Test-Restart 'a pair still mounted at the end' 'did not dismount' { $run.finish.mounted = 1 }
+# The shared validator takes the scene as the engine records it, marked as arranged by the plan, and not without the mark.
+$run = ConvertFrom-Json -InputObject $healthy; Assert-KmcPlanInjected 'scene' 'scene' (Row 'scene').result
+(Row 'scene').result.PSObject.Properties.Remove('injected'); $said = $null; try { Assert-KmcPlanInjected 'scene' 'scene' (Row 'scene').result } catch { $said = $_.Exception.Message }
+if ($said -cnotlike '*injected setup*') { throw 'FAIL an unmarked scene: accepted' }; $passed++; Write-Output 'PASS the mark of the scene in the shared validator'
 Write-Output "Restart reader: $passed passed"

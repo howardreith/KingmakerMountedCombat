@@ -102,7 +102,7 @@ namespace KingmakerMountedCombat.Integration
             // number reset must not keep a detached actor suppressed indefinitely.
             if (activation.Split) splitReleaseRound = -1;
             LastSplitObservation = "native-mode-exit-forfeits-pair;identity=" + activation.Identity;
-            logger.Info(LastSplitObservation);
+            TryObserve(logger.Info, () => LastSplitObservation);
         }
 
         private void RefreshPartnerNativeState()

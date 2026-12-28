@@ -21,7 +21,11 @@ $script:KmcPlanShapes = [ordered]@{
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','scene')
+# What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
+function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
+    if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
+}
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
 
@@ -1322,9 +1326,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             }
             if ($want.do -cin @('cast','attack','charge','toggle') -and ($row.result.acted -isnot [bool] -or $row.result.acted -eq $refuse)) { throw "Step $($row.id) did not end as declared." }
             if ($want.do -ceq 'charge') { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') (Test-KmcPlanRidden $plan $row.id) "Step $($row.id) mounted charge" }
-            # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
-            $marked = @(Get-KmcPlanNames $row.result) -ccontains 'injected'
-            if ($marked -ne ($want.do -cin $script:KmcPlanInjected)) { throw "Step $($row.id) does not record its injected setup." }
+            Assert-KmcPlanInjected $row.id $want.do $row.result
         }
     }
     Step 'events' {

@@ -702,9 +702,10 @@ namespace KingmakerMountedCombat.Integration
 
         // The party's start or end of a fight is about to reach native, which drops its current turn without ending it. The removals end the
         // pair's turn first, unless a held-back end was replaced. This comes before native decides: with turns switched off it starts nothing.
+        // A mode change that was held back before it has ended the turn, but left the pair of that ended fight in place.
         internal void SettleOldTurn()
         {
-            if (!PairedLifecycleEnabled || !OldTurnStands) return;
+            if (!PairedLifecycleEnabled || activation == null || !OldTurnStands && !ReferenceEquals(activation, endedEncounter)) return;
             try { EndPairedBoundary(); }
             finally { RetirePairedParticipation(); }
             LastSplitObservation = "held-back-end-superseded";
