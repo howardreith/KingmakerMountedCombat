@@ -263,7 +263,7 @@ With a gamepad, a Direct interaction chosen from the object's label is not logge
   attacks in that case. Give the order again.
 - With a reach weapon the pair stops at the rider's reach. If the mount is then out of its own reach, its attack is skipped
   with that reason and a message on screen. It does not walk closer.
-- Up to release 0.3.1 the same skip could happen with an ordinary sword: the rider may strike up to 5 cm beyond the reach, the mount could
+- Up to release 0.3.2 the same skip could happen with an ordinary sword: the rider may strike up to 5 cm beyond the reach, the mount could
   not. A charge that ended inside those 5 cm left a Bear or Boar (and every other stock animal, whose reach is shorter than the Horse's)
   beside its target without an attack. Seen in laptop run 51998280014: 2.418 m away, reach 2.370 m. The mount's one strike in the charge
   now has the same 5 cm as the rider's. Its other attacks keep the game's own reach.
