@@ -130,7 +130,7 @@ namespace KingmakerMountedCombat.Integration
     // The helper RestoreMovementAuthority asks for the rider's place; without an A* graph it is never reached.
     internal static class SetDownPlace
     {
-        internal static Vector3 Beside(UnitEntityData other, UnitEntityData unit, int places, float radius) { throw new InvalidOperationException("no A* graph offline"); }
+        internal static Vector3 Beside(Kingmaker.EntitySystem.Entities.UnitEntityData other, Kingmaker.EntitySystem.Entities.UnitEntityData unit, int places, float radius) { throw new InvalidOperationException("no A* graph offline"); }
     }
 }
 
