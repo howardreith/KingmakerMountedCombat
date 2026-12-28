@@ -36,7 +36,9 @@ using Kingmaker.UnitLogic.Abilities.Components.Base;
 using Kingmaker.ResourceLinks;
 using Kingmaker.UnitLogic.Buffs.Blueprints;
 using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.Designers.Mechanics.Buffs;
 using Kingmaker.UnitLogic.Mechanics;
+using Kingmaker.UnitLogic.Class.LevelUp;
 using Kingmaker.EntitySystem.Persistence.JsonUtility;
 
 public static partial class CavalierChassisProbe
@@ -141,6 +143,8 @@ public static partial class CavalierChassisProbe
         // The Mounted Combat companions the bond binds to, and other companions a character may already own.
         public BlueprintUnit HorseUnit, DogUnit, StockDogUnit, WolfUnit; public BlueprintFeature HorseUpgrade, DogUpgrade, LevelRank, StockBenefit;
         public BlueprintFeatureSelection StockSelection;
+        // The game's own nine companions by their key: the companion feature, its pet unit and its growth.
+        public Dictionary<string, StockAnimal> Stock = new Dictionary<string, StockAnimal>();
         // Sprint 03A: the native Vanguard Tactician as 2.1.7b has it: twelve variants, eleven naming one rank-1 teamwork feat each and
         // the twelfth (Volley Fire) naming VolleyFireFeature, which has no feature group, carries an aura and is in no feat selection.
         // The native TeamworkFeat selection lists exactly the eleven.
@@ -150,6 +154,49 @@ public static partial class CavalierChassisProbe
         public Dictionary<string, BlueprintScriptableObject> ById = new Dictionary<string, BlueprintScriptableObject>();
         public List<BlueprintScriptableObject> All = new List<BlueprintScriptableObject>();
         public void Add(string guid, BlueprintScriptableObject value) { value.AssetGuid = guid; ById.Add(guid, value); All.Add(value); }
+    }
+
+    sealed class StockAnimal { public BlueprintFeature Donor, Growth; public BlueprintUnit Unit; public AddPet Pet; }
+    // The companions a Cavalier can choose, written out here independently of the product: key, name, the game's companion feature, the pet
+    // unit, the Cavalier's own granting feature; then growth rank and first size in the game alone.
+    static readonly string[][] Animals =
+    {
+        new[] { "Horse", "Horse", "", "4016c7db400ab721ff125aef9e65e202", "b9cfcda10883b8e6a33f85f7ba829127" },
+        new[] { "RidingDog", "Riding Dog", "", "b7a14f25d3c94e0d8e6f1a2c5d90e431", "ddc68d9a8dd9645929f41037a8efdb9d" },
+        new[] { "Bear", "Bear", "f6f1cdcc404f10c4493dc1e51208fd6f", "a207eff7953731b44acf1a3fa4354c2d", "9f772604f5d5fc5ac5bd052b28afaadb", "7", "Medium" },
+        new[] { "Boar", "Boar", "afb817d80b843cc4fa7b12289e6ebe3d", "3eb6ad60c8b9fe34fafa32e1f429ff5b", "17e365de9078c473392d059f50a0baa2", "7", "Medium" },
+        new[] { "Mammoth", "Mammoth", "6adc3aab7cde56b40aa189a797254271", "e7aa96d15a45238438ae4cfb476f6bb9", "f9de2a269c46d5f29903dc6149ac7c2d", "7", "Medium" },
+        new[] { "Dog", "Dog", "f894e003d31461f48a02f5caec4e3359", "918939943bf32ba4a95470ea696c2ba5", "b094085febe29674a35cfcbe383cda93", "7", "Medium" },
+        new[] { "Wolf", "Wolf", "67a9dc42b15d0954ca4689b13e8dedea", "eab864d9ca3415644a792792fd81bf87", "0c3c515e4886f2d570d2586595f5e702", "7", "Medium" },
+        new[] { "Elk", "Elk", "aa92fea676be33d4dafd176d699d7996", "8e43d402ca1a2ad44ac9d2c9fe99f32c", "9e37cc7b3780d082d251f28f5aa6e6fe", "7", "Medium" },
+        new[] { "Smilodon", "Smilodon", "126712ef923ab204983d6f107629c895", "8a6986e17799d7d4b90f0c158b31c5b9", "3fb4702cf3c22f2284c87c2a00cb171c", "7", "Medium" },
+        new[] { "Leopard", "Leopard", "2ee2ba60850dd064e8b98bf5c2c946ba", "54cf380dee486ff42b803174d1b9da1b", "d79b344b21cc4ad545ec6ded6a3f290b", "4", "Small" },
+        new[] { "MonitorLizard", "Monitor Lizard", "ece6bde3dfc76ba4791376428e70621a", "57381165c3f4b4740a872e54f62c3a14", "ac3ac1ec160a7f74b9e647e541d2a345", "7", "Medium" }
+    };
+    // As in the installed 2.1.7b data: one AddPet and one native pet prerequisite, and a growth of one step.
+    static StockAnimal NewStock(string[] row, BlueprintFeature rank)
+    {
+        StockAnimal made = new StockAnimal { Donor = New<BlueprintFeature>("AnimalCompanionFeature" + row[0]), Growth = New<BlueprintFeature>("AnimalCompanionUpgrade" + row[0]), Unit = New<BlueprintUnit>("AnimalCompanionUnit" + row[0]) };
+        made.Unit.Size = (Size)Enum.Parse(typeof(Size), row[6]); made.Unit.AddFacts = new BlueprintUnitFact[0];
+        made.Growth.ComponentsArray = new BlueprintComponent[] { Growing(1) };
+        made.Pet = New<AddPet>("$Pet" + row[0]); made.Pet.Pet = made.Unit; made.Pet.LevelRank = rank; made.Pet.UpgradeFeature = made.Growth; made.Pet.UpgradeLevel = int.Parse(row[5]);
+        PrerequisitePet none = New<PrerequisitePet>("$None" + row[0]); none.NoCompanion = true;
+        made.Donor.ComponentsArray = new BlueprintComponent[] { made.Pet, none }; made.Donor.Ranks = 1; made.Donor.ReapplyOnLevelUp = true; SetIcon(made.Donor);
+        return made;
+    }
+    static ChangeUnitSize Growing(int steps) { ChangeUnitSize grow = New<ChangeUnitSize>("$Grow"); grow.SizeDelta = steps; return grow; }
+    // Call of the Wild 1.14.4c-2.1: its lasting size component by name and field; the Boar and the Dog start Small and grow at 4, the Monitor stays Medium.
+    public sealed class PermanentSizeOverride : OwnedGameLogicComponent<UnitDescriptor> { public Size size; }
+    static BlueprintComponent Lasting(Size size) { PermanentSizeOverride made = New<PermanentSizeOverride>("$Lasting"); made.size = size; return made; }
+    static void AsCallOfTheWild(Natives n)
+    {
+        BlueprintFeature small = New<BlueprintFeature>("AnimalCompanionSmallSizeFeature"); small.ComponentsArray = new BlueprintComponent[] { Lasting(Size.Small) };
+        foreach (KeyValuePair<string, StockAnimal> animal in n.Stock)
+        {
+            bool late = animal.Key == "Boar" || animal.Key == "Dog", medium = late || animal.Key == "Leopard" || animal.Key == "MonitorLizard";
+            animal.Value.Growth.ComponentsArray = new BlueprintComponent[] { Lasting(medium ? Size.Medium : Size.Large) };
+            if (late) { animal.Value.Unit.AddFacts = new BlueprintUnitFact[] { small }; animal.Value.Pet.UpgradeLevel = 4; }
+        }
     }
 
     static BlueprintStatProgression Table(string name, Func<int, int> value)
@@ -322,9 +369,11 @@ public static partial class CavalierChassisProbe
         n.Add((string)Get(b, "CombatPickGuid"), n.CombatPick); n.Add((string)Get(b, "HalflingRaceGuid"), n.Halfling);
         n.Add("0000000000000000000000000000a001", n.Human); n.Add("0000000000000000000000000000a002", n.Gnome);
         n.HorseUnit = New<BlueprintUnit>("AnimalCompanionUnitHorse"); n.DogUnit = New<BlueprintUnit>("AnimalCompanionUnitRidingDog");
-        n.StockDogUnit = New<BlueprintUnit>("AnimalCompanionUnitDog"); n.WolfUnit = New<BlueprintUnit>("AnimalCompanionUnitWolf");
         n.HorseUpgrade = New<BlueprintFeature>("AnimalCompanionUpgradeHorse"); n.DogUpgrade = New<BlueprintFeature>("AnimalCompanionUpgradeRidingDog");
         n.LevelRank = New<BlueprintFeature>("AnimalCompanionRank"); n.LevelRank.Ranks = 20;
+        foreach (string[] row in Animals.Where(x => x[2] != "")) { StockAnimal animal = NewStock(row, n.LevelRank); n.Stock.Add(row[0], animal); n.Add(row[2], animal.Donor); n.Add(row[3], animal.Unit); n.Add("5" + row[2].Substring(1), animal.Growth); }
+        n.HorseUnit.AssetGuid = Animals[0][3]; n.DogUnit.AssetGuid = Animals[1][3];
+        n.StockDogUnit = n.Stock["Dog"].Unit; n.WolfUnit = n.Stock["Wolf"].Unit;
         n.StockBenefit = New<BlueprintFeature>("StockCompanionBenefit");
         n.StockSelection = New<BlueprintFeatureSelection>("AnimalCompanionSelectionRanger");
         AddFeatureToCompanion toPet = New<AddFeatureToCompanion>("$StockToPet"); toPet.Feature = n.StockBenefit;
@@ -3154,6 +3203,122 @@ public static partial class CavalierChassisProbe
         typeof(UnitDescriptor).GetField("Master").SetValue(owner.Pet.Descriptor, master);
     }
 
+    static bool Admits(BlueprintCharacterClass candidate, UnitDescriptor unit) { return candidate.ComponentsArray.OfType<Prerequisite>().Where(p => p.Group == Prerequisite.GroupType.All && p.GetType().Name == "CavalierExistingPetPrerequisite").All(p => p.Check(null, unit, null)); }
+    // What this mount choice lets the character take, asked as the native level-up asks: with the choice itself, and what was taken in it.
+    static BlueprintFeature[] Offered(BlueprintFeatureSelection selection, UnitDescriptor unit, BlueprintFeature taken = null)
+    {
+        FeatureSelectionState state = new FeatureSelectionState(null, null, selection, 0, 1); if (taken != null) state.Select(taken, null);
+        return selection.AllFeatures.Where(choice => choice.ComponentsArray.OfType<Prerequisite>().All(p => p.Check(state, unit, null))).ToArray();
+    }
+    // The English text a Cavalier feature shows: from the shared table, or the graph's own.
+    static string Text(object graph, BlueprintFeature feature, string kind)
+    {
+        LocalizedString held = (LocalizedString)typeof(BlueprintUnitFact).GetField(kind == "Name" ? "m_DisplayName" : "m_Description", F).GetValue(feature); string key = held.Key, text;
+        if (((IDictionary<string, string>)Get(graph, "BondTexts")).TryGetValue(key, out text) || ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText")).TryGetValue(key, out text)) return text;
+        return "<no text for " + key + ">";
+    }
+    static int Priority(BlueprintFeature choice, BlueprintFeatureSelection asking)
+    {
+        LevelUpState state = (LevelUpState)FormatterServices.GetUninitializedObject(typeof(LevelUpState));
+        typeof(LevelUpState).GetField("Selections", F).SetValue(state, new List<FeatureSelectionState> { new FeatureSelectionState(null, null, asking, 0, 1) });
+        return choice.GetRecommendationPriority(state);
+    }
+
+    // The companion choices added after 0.3.4, compared with the table above, which the product does not read.
+    static void CompanionChoices(Natives a, object graph, Dictionary<string, BlueprintProgression> byName, BlueprintFeatureSelection bond, BlueprintFeatureSelection pawBond,
+        Dictionary<string, BlueprintFeature> grants, BlueprintFeature keep, BlueprintFeature keepDog)
+    {
+        // 1. Exactly eleven, in every order, for the base class and the Gendarme (which keeps the class's own order choice).
+        BlueprintArchetype gendarme = (BlueprintArchetype)Get(graph, "Gendarme"); BlueprintFeatureSelection orderChoice = (BlueprintFeatureSelection)Get(graph, "OrderSelection");
+        Check(gendarme.RemoveFeatures.Concat(gendarme.AddFeatures).SelectMany(e => e.Features).All(f => !ReferenceEquals(f, orderChoice) && !ReferenceEquals(f, bond) && !ReferenceEquals(f, pawBond)) &&
+            orderChoice.AllFeatures.OrderBy(x => names[x]).SequenceEqual(byName.Values.OrderBy(x => names[x])), "MC-1 the Gendarme keeps the class's order choice, so both paths meet the same six mount choices");
+        UnitDescriptor fresh = Unit(a.Halfling, false, null, 0);
+        foreach (KeyValuePair<string, BlueprintProgression> order in byName)
+        {
+            BlueprintFeatureSelection asked = (BlueprintFeatureSelection)order.Value.LevelEntries.Single(e => e.Level == 1).Features[0];
+            BlueprintFeature[] open = Offered(asked, fresh);
+            string wrong = string.Join(", ", Animals.Where(row => open.Count(f => f.AssetGuid == row[4] && f.ComponentsArray.OfType<AddPet>().Single().Pet.AssetGuid == row[3]) != 1).Select(row => row[0]).ToArray());
+            Check(open.Length == 11 && open.Distinct().Count() == 11 && wrong == "" && asked.AllFeatures.SequenceEqual(asked.Features) && open.Last().AssetGuid == Animals[10][4] && asked.Obligatory && !asked.IgnorePrerequisites,
+                "MC-1 " + order.Key + ": a halfling without a companion can take exactly eleven different animals, each its own pet unit, to the last row " + wrong);
+        }
+        // 2. Each grant: names, pictures, the live growth, no other parts, never the Horse in another's place.
+        foreach (string[] row in Animals.Where(x => x[2] != ""))
+        {
+            BlueprintFeature grant = grants[row[0]]; StockAnimal animal = a.Stock[row[0]]; AddPet pet = grant.ComponentsArray.OfType<AddPet>().Single();
+            Check(pet.GetType().Name == "HorseCompanionAddPet" && ReferenceEquals(pet.Pet, animal.Unit) && ReferenceEquals(pet.UpgradeFeature, animal.Growth) && pet.UpgradeLevel == int.Parse(row[5]) && ReferenceEquals(pet.LevelRank, a.LevelRank) &&
+                grant.ReapplyOnLevelUp && grant.ComponentsArray.Length == 2 && ReferenceEquals(grant.Icon, animal.Donor.Icon) && Text(graph, grant, "Name") == "Mount: " + row[1] && animal.Donor.ComponentsArray.Length == 2 && ReferenceEquals(animal.Donor.ComponentsArray[0], animal.Pet),
+                "MC-2 " + row[1] + ": the game's own pet, its growth at rank " + row[5] + ", its icon and its own name; the game's feature is untouched");
+        }
+        Check(grants.Values.Select(f => Text(graph, f, "Name")).Distinct().Count() == 11 && grants.Values.Select(f => Text(graph, f, "Description")).Distinct().Count() == 11 && !ReferenceEquals(grants["Dog"].Icon, grants["RidingDog"].Icon) &&
+            Text(graph, grants["Dog"], "Description").Contains("not the riding dog") && !grants.Values.Any(f => Text(graph, f, "Description").Contains("<no text")), "MC-2 eleven names and eleven descriptions, and the two dogs differ in name, icon and description");
+        // 3. The familiar first choice: the game sorts by recommendation, then by name.
+        foreach (BlueprintFeatureSelection asking in new[] { bond, pawBond })
+        {
+            string first = asking.AllFeatures.OrderByDescending(f => Priority(f, asking)).ThenBy(f => Text(graph, f, "Name"), StringComparer.Ordinal).Select(f => f.AssetGuid).First(guid => grants.Values.Any(g => g.AssetGuid == guid));
+            Check(asking.AllFeatures.Count(f => Priority(f, asking) > 0) == 1 && first == Animals[ReferenceEquals(asking, bond) ? 0 : 1][4], "MC-3 " + names[asking] + " shows its familiar mount first and takes nothing by itself");
+        }
+        // 4. Another animal can be taken while one is taken; the taken animal of the preview counts for nothing in the class and the orders.
+        foreach (string taken in new[] { "Horse", "Wolf", "MonitorLizard" })
+        {
+            UnitDescriptor preview = Unit(a.Halfling, false, null, 0, grants[taken]);
+            Check(Offered(bond, preview, grants[taken]).Length == 11 && Offered(pawBond, preview, grants[taken]).Length == 11 && byName.Values.All(order => Admits(order, preview)) && Admits((BlueprintCharacterClass)Get(graph, "Class"), preview) &&
+                Offered(bond, preview).SequenceEqual(new[] { keep }), "MC-4 with the " + taken + " taken in the preview, every animal, every order and the class stay open; committed, only continuing it is left");
+        }
+        // 5. A damaged companion feature takes away that animal and nothing else; the class is still offered, and every identity stands.
+        var damages = new Dictionary<string, Action<Natives, StockAnimal>> {
+            { "missing", (n, x) => { n.ById.Remove(x.Donor.AssetGuid); n.All.Remove(x.Donor); } },
+            { "another kind", (n, x) => { BlueprintBuff other = New<BlueprintBuff>("Impostor"); other.AssetGuid = x.Donor.AssetGuid; n.ById[x.Donor.AssetGuid] = other; n.All[n.All.IndexOf(x.Donor)] = other; } },
+            { "without a pet", (n, x) => x.Donor.ComponentsArray = new BlueprintComponent[0] },
+            { "without parts", (n, x) => x.Donor.ComponentsArray = null },
+            { "two pets", (n, x) => x.Donor.ComponentsArray = x.Donor.ComponentsArray.Concat(new BlueprintComponent[] { New<AddPet>("$Second") }).ToArray() },
+            { "the Horse's unit", (n, x) => x.Pet.Pet = n.HorseUnit },
+            { "another rank", (n, x) => x.Pet.LevelRank = New<BlueprintFeature>("OtherRank") },
+            { "no growth", (n, x) => x.Pet.UpgradeFeature = null },
+            { "growth at no rank", (n, x) => x.Pet.UpgradeLevel = 0 },
+            { "a foreign growth", (n, x) => x.Pet.UpgradeFeature = New<BlueprintFeature>("Unregistered") },
+            { "listed twice", (n, x) => n.All.Add(x.Donor) },
+            { "its unit missing", (n, x) => { n.ById.Remove(x.Unit.AssetGuid); n.All.Remove(x.Unit); } } };
+        foreach (string key in new[] { "Bear", "MonitorLizard" })
+            foreach (KeyValuePair<string, Action<Natives, StockAnimal>> damage in damages)
+            {
+                Natives n = NativeLibrary(); damage.Value(n, n.Stock[key]);
+                string refused = OfferRefusal(n); object damaged = lastOfferGraph;
+                BlueprintFeature grant = (BlueprintFeature)n.ById[Animals.Single(row => row[0] == key)[4]]; AddPet left = grant.ComponentsArray.OfType<AddPet>().SingleOrDefault();
+                BlueprintFeatureSelection[] both = { (BlueprintFeatureSelection)Get(damaged, "BondSelection"), (BlueprintFeatureSelection)Get(damaged, "BondPawSelection") };
+                bool others = both.All(choice => Offered(choice, Unit(n.Halfling, false, null, 0)).Select(f => f.AssetGuid).OrderBy(x => x).SequenceEqual(Animals.Where(row => row[0] != key).Select(row => row[4]).OrderBy(x => x)));
+                bool own = damage.Key == "its unit missing" ? left == null : left != null && ReferenceEquals(left.Pet, n.Stock[key].Unit) && left.UpgradeLevel > 20;
+                string why = string.Join("; ", ((IEnumerable<string>)Invoke(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "StockProblems", damaged)).ToArray());
+                Check(refused == null && others && own && why.Contains(Animals.Single(row => row[0] == key)[1] + " is not offered") && AloneIds().All(n.ById.ContainsKey), "MC-5 " + key + ", " + damage.Key + ": the class is offered with the ten others, and a saved choice still loads as its own animal (" + refused + why + ")");
+            }
+        // 6. The same after the class was offered: one animal leaves, comes back, and grows as another mod now says.
+        Natives live = NativeLibrary(); object service = NewService(false); InvokeOn(service, "TryRegister", live.ById, live.All, Host(), live.Animal, BondInputs(live));
+        object liveGraph = Get(service, "Graph"); BlueprintFeatureSelection liveBond = (BlueprintFeatureSelection)Get(liveGraph, "BondSelection"); BlueprintCharacterClass[] classes = { live.Fighter };
+        Func<int> offeredNow = () => { string no = Publish(service, () => classes, v => classes = v); if (no != null) return -1; Withdraw(service); return Offered(liveBond, Unit(live.Halfling, false, null, 0)).Length; };
+        BlueprintFeature liveWolf = (BlueprintFeature)live.ById[Animals[6][4]], bear = (BlueprintFeature)live.ById[Animals[2][4]]; BlueprintComponent[] sound = live.Stock["Wolf"].Donor.ComponentsArray;
+        int before = offeredNow(); live.Stock["Wolf"].Donor.ComponentsArray = new BlueprintComponent[0]; int broken = offeredNow(); AddPet kept = liveWolf.ComponentsArray.OfType<AddPet>().Single();
+        bool grows = ReferenceEquals(kept.Pet, live.Stock["Wolf"].Unit) && ReferenceEquals(kept.UpgradeFeature, live.Stock["Wolf"].Growth) && kept.UpgradeLevel == 7;
+        live.Stock["Wolf"].Donor.ComponentsArray = sound; int again = offeredNow(); string alone = Text(liveGraph, (BlueprintFeature)live.ById[Animals[5][4]], "Description"); object bearText = typeof(BlueprintUnitFact).GetField("m_Description", F).GetValue(bear);
+        AsCallOfTheWild(live); int beside = offeredNow(); string changed = Text(liveGraph, (BlueprintFeature)live.ById[Animals[5][4]], "Description");
+        Check(before == 11 && broken == 10 && grows && again == 11 && beside == 11 && alone.Contains("becomes Large at companion rank 7") && changed.Contains("Small at first and becomes Medium at companion rank 4") && ((AddPet)((BlueprintFeature)live.ById[Animals[5][4]]).ComponentsArray[1]).UpgradeLevel == 4,
+            "MC-6 an animal another mod damages later leaves the choice, still grows for a cavalier who has it, and returns when repaired; a changed growth changes its description (" + before + "," + broken + "," + again + "," + beside + ")");
+        // A foreign addition to a mount choice is not taken over and refuses the offer, as before.
+        liveBond.AllFeatures = liveBond.AllFeatures.Concat(new[] { New<BlueprintFeature>("ForeignMount") }).ToArray(); liveBond.Features = liveBond.AllFeatures.ToArray(); int foreign = offeredNow();
+        Check(foreign == 11 && liveBond.AllFeatures.Length == 12, "MC-6 another mod's animal does not stay in the mount choice: the offer holds the eleven supported ones");
+        // 7. Beside Call of the Wild, from the start: the same eleven, with its sizes in their descriptions; the Ranger's own list decides nothing.
+        Natives wild = NativeLibrary(); AsCallOfTheWild(wild); wild.StockSelection.AllFeatures = new[] { wild.Stock["Wolf"].Donor, wild.Stock["Dog"].Donor }; wild.StockSelection.Features = wild.StockSelection.AllFeatures;
+        string wildRefusal = OfferRefusal(wild); object wildGraph = lastOfferGraph;
+        Func<Natives, object, string, string> says = (n, g, key) => Text(g, (BlueprintFeature)n.ById[Animals.Single(row => row[0] == key)[4]], "Description");
+        Check(wildRefusal == null && Offered((BlueprintFeatureSelection)Get(wildGraph, "BondSelection"), Unit(wild.Human, false, null, 0)).Length == 11 && Offered((BlueprintFeatureSelection)Get(wildGraph, "BondPawSelection"), Unit(wild.Halfling, false, null, 0)).Length == 11 && wild.StockSelection.AllFeatures.Length == 2 &&
+            new[] { "Boar", "Dog", "Leopard" }.All(key => says(wild, wildGraph, key).Contains("riders (halflings and gnomes) normally cannot ride it before companion rank 4") && says(wild, wildGraph, key).Contains("Medium riders can ride it only while a spell or another effect makes it Large, from companion rank 4")) &&
+            says(wild, wildGraph, "MonitorLizard").Contains("Medium and does not grow") && says(wild, wildGraph, "MonitorLizard").Contains("Medium riders can ride it only while a spell or another effect makes it Large.") && says(wild, wildGraph, "Wolf") == says(a, graph, "Wolf"),
+            "MC-7 beside Call of the Wild: eleven in both choices whatever the Ranger's list holds, and the Boar, Dog, Leopard and Monitor Lizard say what its sizes mean " + wildRefusal);
+        Check(says(a, graph, "Leopard").Contains("Medium riders normally cannot ride it at any rank") && says(a, graph, "Mammoth").Contains("Small riders (halflings and gnomes) can never ride it") && says(a, graph, "Mammoth").Contains("Medium riders normally cannot ride it before companion rank 7") && says(a, graph, "RidingDog").Contains("Medium riders can never ride it") &&
+            says(a, graph, "Horse").Contains("Medium and Small riders (halflings and gnomes) can ride it at once"), "MC-7 in the game alone: the Leopard, the Mammoth, the Riding Dog and the Horse say who can ride and when");
+        // 8. The same species with two owners, and an animal that belongs to somebody else.
+        UnitDescriptor one = Unit(a.Human, false, null, 0, grants["Wolf"]), two = Unit(a.Halfling, false, null, 0, grants["Wolf"]); LinkPet(two, a.WolfUnit, "wolf-of-two");
+        Check(Offered(bond, one).SequenceEqual(new[] { keep }) && Offered(bond, two).Length + Offered(pawBond, two).Length == 0, "MC-8 the same species with two owners: each is judged by its own animal; a linked wolf that the owner's source never brought is continued by nobody");
+    }
+
     static bool Offers(BlueprintFeatureSelection selection, BlueprintFeature choice, UnitDescriptor unit)
     {
         return selection.AllFeatures.Contains(choice) && Admits(choice, unit);
@@ -3181,7 +3346,10 @@ public static partial class CavalierChassisProbe
         BlueprintProgression classProgression = (BlueprintProgression)Get(graph, "Progression");
         CheckHorseRetraining(a.Human, horse, dog);
         CheckHorseRetraining(a.Human, dog, horse);
-        CheckRetrainingCallback(a, graph, horse, dog);
+        Dictionary<string, BlueprintFeature> grants = Animals.ToDictionary(row => row[0], row => (BlueprintFeature)a.ById[row[4]]);
+        CheckHorseRetraining(a.Human, grants["Dog"], dog); CheckHorseRetraining(a.Human, grants["MonitorLizard"], grants["Wolf"]);
+        CheckRetrainingCallback(a, graph, horse, dog); CheckRetrainingCallback(a, graph, grants["Wolf"], grants["Dog"]);
+        CompanionChoices(a, graph, byName, bond, pawBond, grants, keep, keepDog);
 
         // C01B-1: one effective rank per Cavalier level on the shared native rank feature.
         foreach (BlueprintFeatureSelection selection in new[] { bond, pawBond })
@@ -3202,7 +3370,7 @@ public static partial class CavalierChassisProbe
         Check((int)Invoke(policy, "EffectiveRank", 1, 5, 0) == 6 && (int)Invoke(policy, "EffectiveRank", 5, 5, 0) == 10 && (int)Invoke(policy, "EffectiveRank", 3, 4, 0) == 3,
             "C01B-1 Paladin 5 and Cavalier add on the same rank in either order (Paladin 5 + Cavalier 1 = 6; Paladin 4 contributes nothing yet)");
         Check((int)Invoke(policy, "EffectiveRank", 20, 20, 0) == 20 && (int)Invoke(policy, "ExpectedPetHitDice", 20, 20, 0) == 16, "C01B-1 the native cap holds (rank 20, 16 Hit Dice)");
-        Check(new[] { horse, dog }.All(f => f.ComponentsArray.OfType<AddPet>().Single().LevelRank == a.LevelRank), "C01B-1 both companions read the same native rank feature the bond adds");
+        Check(grants.Values.All(f => f.ComponentsArray.OfType<AddPet>().Single().LevelRank == a.LevelRank), "C01B-1 all eleven companions read the same native rank feature the bond adds");
         Check(((IEnumerable<BlueprintScriptableObject>)Get(graph, "Registered")).OfType<BlueprintFeature>().All(x => x.Ranks == 1), "C01B-1 no Cavalier-owned ranked feature: the rank, its other contributors and its cap stay native");
 
         // C01B-2: Paw and the bond choice, decided by the native prerequisites on characters with and without companions.
@@ -3219,19 +3387,21 @@ public static partial class CavalierChassisProbe
         UnitDescriptor otherRankOwnerEarly = Unit(a.Human, false, null, 0, eidolonEarly);
         BlueprintProgression paw = byName["Paw"];
         Check(Admits(paw, freshHalfling) && Admits(paw, halflingWithKmcDog) && Admits(paw, halflingWithDivineDog), "C01B-2 Paw accepts a fresh halfling and a halfling continuing the KMC Riding Dog (its own or the Divine Mount's)");
-        Check(!Admits(paw, halflingWithHorse) && !Admits(paw, halflingWithStockDog) && !Admits(paw, halflingWithWolf), "C01B-2 Paw refuses a halfling with the Horse, a generic Dog or another companion, before commit");
-        foreach (string order in new[] { "Sword", "Lion", "Cockatrice", "Shroud", "Flame" })
-            Check(Admits(byName[order], halflingWithHorse) && Admits(byName[order], halflingWithStockDog) && Admits(byName[order], halflingWithWolf) && Admits(byName[order], humanWithWolf),
-                "C01B-2 " + order + " stays open whatever the companion (the legal alternative)");
-        Check(Offers(pawBond, dog, freshHalfling) && !Offers(pawBond, keepDog, freshHalfling), "C01B-2 Paw without a companion: only the new Riding Dog");
-        Check(Offers(pawBond, keepDog, halflingWithKmcDog) && !Offers(pawBond, dog, halflingWithKmcDog), "C01B-2 Paw with the Riding Dog: only continuing it (no second dog)");
-        Check(Offers(bond, horse, freshHuman) && !Offers(bond, keep, freshHuman) && !bond.AllFeatures.Contains(dog), "C01B-2 another order without a companion: only the Horse");
+        foreach (string order in new[] { "Sword", "Lion", "Cockatrice", "Shroud", "Flame", "Paw" })
+            Check(Admits(byName[order], halflingWithHorse) && Admits(byName[order], halflingWithStockDog) && Admits(byName[order], halflingWithWolf) && Admits(byName[order], humanWithWolf) == (order != "Paw"),
+                "C01B-2 " + order + " stays open whatever the advancing companion" + (order == "Paw" ? ", to a halfling only" : ""));
+        Check(!Offers(pawBond, keepDog, freshHalfling) && !Offers(pawBond, keep, freshHalfling) && !Offers(bond, keep, freshHuman), "C01B-2 without a companion there is nothing to continue");
         foreach (UnitDescriptor owner in new[] { humanWithWolf, halflingWithHorse, halflingWithStockDog, halflingWithKmcDog })
-            Check(Offers(bond, keep, owner) && !Offers(bond, horse, owner), "C01B-2 another order with a companion continues it once; no Horse is added beside it");
-        Check(new[] { true, false }.All(small => (bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "KmcHorse"), small)) &&
-            !(bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "Other"), true) &&
-            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("He cannot ride any other companion."),
-            "C01B-2 a companion Mounted Combat cannot seat the rider still continues, and its choice says so before commit");
+            Check(Offered(bond, owner).SequenceEqual(new[] { keep }), "C01B-2 an ordinary order with a companion: only continuing it, once; no animal is added beside it");
+        foreach (UnitDescriptor owner in new[] { halflingWithKmcDog, halflingWithDivineDog })
+            Check(Offered(pawBond, owner).SequenceEqual(new[] { keepDog }), "C01B-2 Paw with the Riding Dog: only continuing it, by the feature older saves name; never two rows");
+        foreach (UnitDescriptor owner in new[] { halflingWithHorse, halflingWithStockDog, halflingWithWolf })
+            Check(Offered(pawBond, owner).SequenceEqual(new[] { keep }), "C01B-2 Paw with another companion: only continuing it, once");
+        foreach (UnitDescriptor owner in new[] { otherRankOwnerEarly, twoDogSourcesEarly })
+            Check(byName.Values.All(order => !Admits(order, owner)) && !Admits((BlueprintCharacterClass)Get(graph, "Class"), owner) && Offered(bond, owner).Length + Offered(pawBond, owner).Length == 0, "C01B-2 a companion no cavalier level can advance, or two sources of one, are refused at the class and at every order, before anything is committed");
+        string continues = Text(graph, keep, "Description");
+        Check(Animals.All(row => continues.Contains(row[1].ToLowerInvariant())) && continues.Contains("the mammoth only Medium riders") && continues.Contains("the riding dog only halflings and gnomes") && continues.Contains("still advances") && !continues.Contains("Ekundayo"),
+            "C01B-2 continuing a companion names every animal that can be ridden, and by whom, before the choice is made");
 
         // C01B-3: the order resolves the bond inside the same level-up; no class-level bond; removal guards.
         Check(classProgression.LevelEntries.SelectMany(e => e.Features).All(f => !ReferenceEquals(f, bond) && !ReferenceEquals(f, pawBond)), "C01B-3 structural check: the class's own level entries hold no bond choice (each order's entry holds it); switching or cancelling an order in the native preview is pending");
@@ -3243,7 +3413,7 @@ public static partial class CavalierChassisProbe
                 "C01B-3 " + pair.Key + " resolves its own bond at Cavalier level 1 (applied by the native SelectFeature when the order is chosen)");
         }
         string[] guarded = (string[])Get(K("KingmakerMountedCombat.Integration.MountedRemovalPreparation"), "RegisteredBlueprintGuids");
-        Check(new BlueprintScriptableObject[] { bond, pawBond, bondProgression, horse, dog, keep, keepDog }.All(x => guarded.Contains(x.AssetGuid)), "C01B-3 the serialized removal scan names every bond identity");
+        Check(new BlueprintScriptableObject[] { bond, pawBond, bondProgression, keep, keepDog }.Concat(grants.Values).All(x => guarded.Contains(x.AssetGuid)), "C01B-3 the serialized removal scan names every bond identity");
         BlueprintCharacterClass cavalierClass = (BlueprintCharacterClass)Get(graph, "Class");
         UnitDescriptor benchedCavalier = Unit(a.Human, false, cavalierClass, 3, byName["Lion"], bond, keep, PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false));
         UnitDescriptor cleanOwner = Unit(a.Human, false, null, 0, PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false));
@@ -3263,7 +3433,7 @@ public static partial class CavalierChassisProbe
         SetMember(service, "emptyCompanionList", list); SetMember(service, "emptyCompanionLease", lease); SetMember(service, "emptyCompanionItems", new[] { kmcHorse });
         list.Features = (BlueprintFeature[])leaseType.GetMethod("CreateAppendedValue").Invoke(lease, null);
         MethodInfo attach = service.GetType().GetMethod("AttachCavalierBond", F);
-        Check((bool)attach.Invoke(service, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null }) && list.Features.SequenceEqual(new[] { stockA, kmcHorse, horse, dog }),
+        Check((bool)attach.Invoke(service, new object[] { new[] { horse, dog }, new[] { bond, pawBond }, null, null, null }) && list.Features.SequenceEqual(new[] { stockA, kmcHorse, horse, dog }),
             "C01B-3 an applied mixed-class list gains the Cavalier Horse and Riding Dog after the existing KMC companions");
         object grown = Get(service, "emptyCompanionLease");
         Check((bool)leaseType.GetMethod("MatchesAppended").Invoke(grown, new object[] { list.Features }) && ((BlueprintFeature[])leaseType.GetMethod("CreateOriginalValue").Invoke(grown, null)).SequenceEqual(original),
@@ -3274,7 +3444,7 @@ public static partial class CavalierChassisProbe
         BlueprintFeature foreign = New<BlueprintFeature>("ForeignCompanion");
         drifted.Features = new[] { stockA, foreign };
         SetMember(service2, "emptyCompanionList", drifted); SetMember(service2, "emptyCompanionLease", lease2); SetMember(service2, "emptyCompanionItems", new[] { kmcHorse });
-        Check(!(bool)attach.Invoke(service2, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null }) && drifted.Features.SequenceEqual(new[] { stockA, foreign }), "C01B-3 a list another mod changed is reported and not overwritten");
+        Check(!(bool)attach.Invoke(service2, new object[] { new[] { horse, dog }, new[] { bond, pawBond }, null, null, null }) && drifted.Features.SequenceEqual(new[] { stockA, foreign }), "C01B-3 a list another mod changed is reported and not overwritten");
 
         // Chassis round 18 note 2: donors that carry their own prerequisite or an AddFacts granting nothing are offered too.
         Natives valid = NativeLibrary();
@@ -3289,7 +3459,7 @@ public static partial class CavalierChassisProbe
         string noDogOffer = OfferRefusal(noDog);
         object noDogGraph = lastOfferGraph;
         Check(noDogRegistration == null && AloneIds().Where(g => g != (string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.RidingDog")).All(g => noDog.ById.ContainsKey(g)) &&
-            noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 1,
+            noDogOffer != null && noDogOffer.Contains("Riding Dog") && ((BlueprintFeatureSelection)Get(noDogGraph, "BondPawSelection")).AllFeatures.Length == 12,
             "C01B-3 without the KMC Riding Dog the Cavalier still registers (registration evidence: the identities a saved Cavalier names stay registered), Paw offers no new dog and the class is not offered: " + noDogOffer);
         // Round 10 corrections.
         MethodInfo admits = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetMethod("FiltersAdmitEachCompanion", F);
@@ -3375,14 +3545,14 @@ public static partial class CavalierChassisProbe
         object pendingLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { kmcHorseOnly } });
         SetMember(keepService, "emptyCompanionList", pendingList); SetMember(keepService, "emptyCompanionLease", pendingLease); SetMember(keepService, "emptyCompanionItems", new[] { kmcHorseOnly });
         BlueprintFeature intruder = New<BlueprintFeature>("Intruder"); pendingList.Features = new[] { stockOnly, intruder };
-        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, bondProgression, null });
+        bool firstAttach = (bool)keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { new[] { horse, dog }, new[] { bond, pawBond }, null, bondProgression, null });
         pendingList.Features = new[] { stockOnly, kmcHorseOnly };
         keepService.GetType().GetMethod("RetryCavalierAttach", F).Invoke(keepService, null);
         Check(!firstAttach && pendingList.Features.SequenceEqual(new[] { stockOnly, kmcHorseOnly, horse, dog }) && Get(keepService, "CavalierBondFailure") == null,
             "C01B-3 a refused first attachment is retried at the next enable once the list is exact again, and its failure clears");
         Check(ReferenceEquals(keepService.GetType().GetField("cavalierBondProgression", F).GetValue(keepService), bondProgression),
             "C01B-3 the retried attachment keeps the bond progression for the mixed-class check");
-        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
+        keepService.GetType().GetMethod("AttachCavalierBond", F).Invoke(keepService, new object[] { new[] { horse, dog }, new[] { bond, pawBond }, null, null, null });
         Check(pendingList.Features.Count(x => ReferenceEquals(x, horse)) == 1 && pendingList.Features.Count(x => ReferenceEquals(x, dog)) == 1, "C01B-3 attaching again (a readoption) adds no duplicate companion to the list");
         PrerequisiteFeaturesFromList ownList = New<PrerequisiteFeaturesFromList>("$OwnList"); ownList.Features = new[] { stockOnly };
         object ownLease = Activator.CreateInstance(K("KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1").MakeGenericType(typeof(BlueprintFeature)), new object[] { new[] { stockOnly }, new[] { horse } });
@@ -3393,12 +3563,12 @@ public static partial class CavalierChassisProbe
         // Round 3 corrections.
         Natives noHorse = NativeLibrary(); noHorse.HorseUnit = null; noHorse.HorseUpgrade = null;
         string noHorseRegistration = Refusal(noHorse.ById, noHorse.All); string noHorseOffer = OfferRefusal(noHorse);
-        Check(noHorseRegistration == null && noHorseOffer != null && noHorseOffer.Contains("KMC Horse") && ((BlueprintFeatureSelection)Get(lastOfferGraph, "BondSelection")).AllFeatures.Length == 1 &&
+        Check(noHorseRegistration == null && noHorseOffer != null && noHorseOffer.Contains("KMC Horse") && ((BlueprintFeatureSelection)Get(lastOfferGraph, "BondSelection")).AllFeatures.Length == 11 && Get(lastOfferGraph, "BondHorse") == null &&
             noHorse.ById.ContainsKey((string)Invoke(K("KingmakerMountedCombat.Domain.CavalierBlueprintIds"), "Guid", "Bond.Continue")),
             "C01B-3 without the KMC Horse the Cavalier still registers (registration evidence for a continued stock companion, not a load), no new Horse is offered and the class is not offered: " + noHorseOffer);
         Prerequisite pawRuleOnly = paw.ComponentsArray.OfType<Prerequisite>().Single(p => p.GetType().Name == "CavalierExistingPetPrerequisite");
-        Check(pawRuleOnly.Check(null, Unit(a.Halfling, false, null, 0, horse), null) && !pawRuleOnly.Check(null, halflingWithHorse, null),
-            "C01B-2 revisiting the order in the preview, the bond's own provisional Horse does not count as an existing companion (an older KMC Horse still does)");
+        Check(grants.Values.All(taken => pawRuleOnly.Check(null, Unit(a.Halfling, false, null, 0, taken), null) && !pawRuleOnly.Check(null, Unit(a.Halfling, false, null, 0, taken, eidolonEarly), null)) && pawRuleOnly.Check(null, halflingWithHorse, null),
+            "C01B-2 revisiting the order in the preview, none of the bond's own provisional animals counts as an existing companion; one the character already had is judged by itself, whatever was taken in the preview");
         Check(!Admits(byName["Lion"], otherRankOwnerEarly) && Admits(byName["Lion"], humanWithWolf) && Admits(byName["Lion"], freshHuman),
             "C01B-2 an order whose bond could only fail (a companion Cavalier ranks cannot advance) is refused before commit; ordinary cases stay open");
         // Follow-up review item 1: the class carries the union of the order rules, so no admitted first-level candidate is left
@@ -3435,7 +3605,7 @@ public static partial class CavalierChassisProbe
         typeof(UnitEntityData).GetProperty("Descriptor", F).GetSetMethod(true).Invoke(horseOwner, new object[] { horseOwnerDescriptor });
         MethodInfo companionFact = syncService.GetType().GetMethod("CavalierCompanionFact", F);
         bool beforeAttach = companionFact.Invoke(syncService, new object[] { horseOwner }) == null;
-        syncService.GetType().GetMethod("AttachCavalierBond", F).Invoke(syncService, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
+        syncService.GetType().GetMethod("AttachCavalierBond", F).Invoke(syncService, new object[] { new[] { horse, dog }, new[] { bond, pawBond }, null, null, null });
         object foundFact = companionFact.Invoke(syncService, new object[] { horseOwner });
         Check(beforeAttach && foundFact != null && ReferenceEquals(((Fact)foundFact).Blueprint, horse), "C01B-3 the live synchronization lookup finds an owner's Cavalier Horse once the bond is attached");
         // Round 2 corrections.
@@ -3469,17 +3639,13 @@ public static partial class CavalierChassisProbe
         BlueprintFeatureSelection registeredBond = (BlueprintFeatureSelection)Get(Get(registeredService, "Graph"), "BondSelection");
         registeredBond.IgnorePrerequisites = true;
         BlueprintCharacterClass[] il = { zi.Fighter }; string ignoring = Publish(registeredService, () => il, v => il = v);
-        Check(Get(registeredService, "State").ToString() == "Registered" && ignoring != null && ignoring.StartsWith("The Cavalier class is not offered") && ignoring.Contains("continue or the Horse") && il.Length == 1,
+        Check(Get(registeredService, "State").ToString() == "Registered" && ignoring != null && ignoring.StartsWith("The Cavalier class is not offered") && ignoring.Contains("bond choice") && il.Length == 1,
             "C01B-2 on a registered service, a bond choice changed to ignore its prerequisites refuses the publication: " + ignoring);
         Feature rankFact = (Feature)FormatterServices.GetUninitializedObject(typeof(Feature)); typeof(Fact).GetField("Blueprint", F).SetValue(rankFact, a.LevelRank);
         typeof(Fact).GetField("m_Components", F).SetValue(rankFact, new List<GameLogicComponent>()); rankFact.Source = bondProgression;
         UnitDescriptor retrained = Unit(a.Human, false, null, 0); retrained.Progression.Features.RawFacts.Add(rankFact);
         string[] sourced = ((IEnumerable<string>)cavalierReferences.Invoke(null, new object[] { retrained })).ToArray();
         Check(sourced.Any(x => x.Contains("granted by the KMC Cavalier Bond.Progression")), "C01B-3 the live removal scan names a native fact whose source is a Cavalier blueprint: " + string.Join("; ", sourced));
-        Check(!(bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), true) &&
-            (bool)Invoke(policy, "CanRide", Enum.Parse(K("KingmakerMountedCombat.Domain.CavalierExistingPet"), "SupportedMammoth"), false) &&
-            ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("larger than he is and is a horse, bear or boar (Medium riders and halfling or gnome riders)") && ((IDictionary<string, string>)Get(K("KingmakerMountedCombat.Integration.CavalierBondBlueprints"), "EnglishText"))["KMC.Cavalier.Bond.Continue.Description"].Contains("a riding dog (halfling or gnome riders) or a mammoth (Medium riders)"),
-            "C01B-2 a Small rider is told before commit that the Mammoth cannot carry them");
         object leaseService = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         BlueprintFeature emptyCompanion = New<BlueprintFeature>("AnimalCompanionEmptyCompanion"); PrerequisiteFeaturesFromList emptyList = New<PrerequisiteFeaturesFromList>("$EmptyList");
         BlueprintFeature stockCompanion = New<BlueprintFeature>("StockCompanionFeature"); emptyList.Features = new[] { stockCompanion }; emptyCompanion.ComponentsArray = new BlueprintComponent[] { emptyList };
@@ -3487,7 +3653,7 @@ public static partial class CavalierChassisProbe
         leaseLibrary.Add((string)Get(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService"), "EmptyCompanionGuid"), emptyCompanion);
         SetMember(leaseService, "selectionDesired", true); // the services are on, as in play
         MethodInfo attachWith = leaseService.GetType().GetMethod("AttachCavalierBond", F);
-        attachWith.Invoke(leaseService, new object[] { horse, dog, new[] { bond, pawBond }, leaseLibrary, null, null });
+        attachWith.Invoke(leaseService, new object[] { new[] { horse, dog }, new[] { bond, pawBond }, leaseLibrary, null, null });
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion, horse, dog }), "C01B-3 without the Divine Mount's lease the Cavalier leases Call of the Wild's mixed-class list itself");
         leaseService.GetType().GetMethod("ApplyCavalierEmptyLease", F).Invoke(leaseService, new object[] { false });
         Check(emptyList.Features.SequenceEqual(new[] { stockCompanion }), "C01B-3 disabling the services withdraws the Cavalier's own lease");
@@ -3585,7 +3751,7 @@ public static partial class CavalierChassisProbe
         FieldInfo write = K("KingmakerMountedCombat.Integration.CavalierPetBenefit").GetField("WriteAllowed", F), link = typeof(UnitDescriptor).GetField("m_Pet", F), instance = typeof(Kingmaker.Game).GetField("s_Instance", F);
         FieldInfo master = typeof(UnitDescriptor).GetField("Master"), report = K("KingmakerMountedCombat.Integration.CavalierTacticianService").GetField("report", F);
         object saved = write.GetValue(null), heldReport = report.GetValue(null), heldGame = null;
-        BlueprintFeature wolf = PetFeature("AnimalCompanionFeatureWolf", a.WolfUnit, false), none = null;
+        BlueprintFeature wolf = PetFeature("AnimalCompanionFeatureCentipede", New<BlueprintUnit>("AnimalCompanionUnitCentipede"), false), none = null;
         var harmony = Harmony12.HarmonyInstance.Create("probe.cavalier.retraining");
         var said = new List<string>();
         try
@@ -3745,7 +3911,7 @@ public static partial class CavalierChassisProbe
     {
         object svc = K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder() });
         svc.GetType().GetProperty("InheritedFactRepairAllowed", F).SetValue(svc, (Func<bool>)seam.Gate, null);
-        svc.GetType().GetMethod("AttachCavalierBond", F).Invoke(svc, new object[] { horse, dog, new[] { bond, pawBond }, null, null, null });
+        svc.GetType().GetMethod("AttachCavalierBond", F).Invoke(svc, new object[] { new[] { horse, dog }.Where(x => x != null).ToArray(), new[] { bond, pawBond }, null, null, null });
         if (divineSelection != null) svc.GetType().GetField("divineMountSelection", F).SetValue(svc, divineSelection);
         return svc;
     }
@@ -4069,21 +4235,24 @@ public static partial class CavalierChassisProbe
         BlueprintCharacterClass[] classes = { n.Fighter };
         Func<string> offer = () => { string refusal = Publish(service, () => classes, v => classes = v); if (refusal == null) Withdraw(service); return refusal; };
         BlueprintFeature[] companionFeatures = (BlueprintFeature[])Get(companions, "cavalierCompanionFeatures");
-        Check(attached && (bool)Get(companions, "selectionDesired") && horse != null && dog != null && companionFeatures.Length == 2 && list.Features.SequenceEqual(new[] { stock, kmcHorse, horse, dog }),
-            "C01B-3 service: the services are enabled, and the registration's own attachment put both Cavalier companions on the live list (no early return can decide the cases below)");
-        PrerequisiteFeaturesFromList horseOrPaw = Filter("$SvcHorseOrPaw", 1, horse, paw), dogOrOrdinary = Filter("$SvcDogOrOrdinary", 1, dog, bond);
+        Check(attached && (bool)Get(companions, "selectionDesired") && horse != null && dog != null && companionFeatures.Length == 11 && companionFeatures.Distinct().Count() == 11 && ReferenceEquals(companionFeatures[0], horse) && ReferenceEquals(companionFeatures[1], dog) && list.Features.SequenceEqual(new[] { stock, kmcHorse }.Concat(companionFeatures)),
+            "C01B-3 service: the services are enabled, and the registration's own attachment put all eleven Cavalier companions on the live list, each once (no early return can decide the cases below)");
+        // Every animal can be taken in the ordinary choice and in Paw's, so each of the twenty-two owners must meet every filter.
         PrerequisiteFeaturesFromList rankProgression = Filter("$SvcRankProgression", 2, n.LevelRank, progression), rankOther = Filter("$SvcRankOther", 2, n.LevelRank, New<BlueprintFeature>("CotwOther"));
+        PrerequisiteFeaturesFromList animalAndChoice = Filter("$SvcAnimalAndChoice", 2, companionFeatures.Concat(new BlueprintFeature[] { bond, paw }).Reverse().ToArray());
         live = new[] { list }; string plain = offer();
-        live = new[] { list, horseOrPaw, dogOrOrdinary, rankProgression }; string crossed = offer();
+        live = new[] { animalAndChoice, list, rankProgression }; string crossed = offer();
         live = new[] { list, rankOther }; string omitted = offer();
         Check(plain == null && crossed == null && omitted != null && omitted.Contains("does not admit the Cavalier companions") && classes.Length == 1,
-            "C01B-3 service: the crossed one-match filters and the two-match [rank, bond progression] filter are admitted; a filter needing a grant no owner has refuses the offer: " + omitted);
-        // A deliberately swapped attachment (manual), then the production attachment again (a readoption through the service).
-        attach.Invoke(companions, new object[] { horse, dog, new[] { paw, bond }, null, progression, n.LevelRank });
-        live = new[] { list, horseOrPaw, dogOrOrdinary }; string swapped = offer();
-        InvokeOn(service, "AttachBond", new object[] { null }); string restored = offer();
-        Check(swapped != null && swapped.Contains("does not admit") && restored == null && list.Features.Count(x => ReferenceEquals(x, horse)) == 1 && list.Features.Count(x => ReferenceEquals(x, dog)) == 1,
-            "C01B-3 service: attached with the bond choices swapped, the crossed filters refuse the offer; reattached correctly they admit it, with no duplicate list entries");
+            "C01B-3 service: the reordered [animal, mount choice] filter and the two-match [rank, bond progression] filter are admitted; a filter needing a grant no owner has refuses the offer: " + omitted);
+        List<string> passed22 = new List<string>();
+        foreach (BlueprintFeature missing in companionFeatures) { live = new[] { list, Filter("$SvcWithout", 1, companionFeatures.Where(x => !ReferenceEquals(x, missing)).ToArray()) }; if (offer() == null) passed22.Add(names[missing]); }
+        foreach (BlueprintFeatureSelection missing in new[] { bond, paw }) { live = new[] { list, Filter("$SvcOneChoice", 1, missing) }; if (offer() == null) passed22.Add("only " + names[missing]); }
+        // One owner alone fails: the last animal, taken in Paw's choice.
+        live = new[] { list, Filter("$SvcLastRow", 1, companionFeatures.Take(10).Concat(new BlueprintFeature[] { bond }).ToArray()) }; string last = offer();
+        Check(passed22.Count == 0 && last != null && last.Contains("does not admit"), "C01B-3 service: a filter that leaves out any one animal, either mount choice, or only the last animal taken in Paw's, refuses the offer " + string.Join(", ", passed22.ToArray()));
+        live = new[] { list }; InvokeOn(service, "AttachBond", new object[] { null }); string restored = offer();
+        Check(restored == null && list.Features.SequenceEqual(new[] { stock, kmcHorse }.Concat(companionFeatures)), "C01B-3 service: attached again (a readoption), the list holds every animal once");
         // A refused first attachment (another mod's edit), the exact list restored, then the retry at the next enable: the
         // progression is kept, so the rank-plus-progression filter is still admitted.
         object retryService = NewService(false); Natives r = NativeLibrary(); object retryCompanions = Get(retryService, "companions");
@@ -4105,7 +4274,7 @@ public static partial class CavalierChassisProbe
         retryCompanions.GetType().GetMethod("RetryCavalierAttach", F).Invoke(retryCompanions, null);
         rLive = new[] { rList, Filter("$RetryRankProgression", 2, r.LevelRank, rprog) }; string afterRetry = Publish(retryService, () => rClasses, v => rClasses = v);
         if (afterRetry == null) Withdraw(retryService);
-        Check(refusedFirst && whileRefused != null && afterRetry == null && rList.Features.SequenceEqual(new[] { rStock, rKmc, rh, rd }),
+        Check(refusedFirst && whileRefused != null && afterRetry == null && ReferenceEquals(rList.Features[2], rh) && ReferenceEquals(rList.Features[3], rd) && rList.Features.SequenceEqual(new[] { rStock, rKmc }.Concat((BlueprintFeature[])Get(retryCompanions, "cavalierCompanionFeatures"))) && rList.Features.Length == 13,
             "C01B-3 service: a refused first attachment refuses the offer; after the exact list returns and the retry runs, the rank-plus-progression filter is admitted (the progression survived the retry): " + whileRefused);
     }
 

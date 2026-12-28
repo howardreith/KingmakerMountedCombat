@@ -17,7 +17,7 @@ namespace KingmakerMountedCombat.Integration
     // there is no later level to refresh it. Repair only that lost forward
     // reference. SetMaster would replay faction, group and master side effects.
     // The old animal may be any single companion, of another class too. The new
-    // one must be the Horse or the Riding Dog of the Cavalier's bond.
+    // one must be an animal the Cavalier's own bond grants.
     internal static class CavalierHorseRetraining
     {
         private static readonly FieldInfo Link = typeof(UnitDescriptor).GetField("m_Pet", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -39,7 +39,7 @@ namespace KingmakerMountedCombat.Integration
         private static BlueprintFeature[] Bonds()
         {
             var graph = CavalierTacticianService.Graph;
-            return graph == null ? new BlueprintFeature[0] : new[] { graph.BondHorse, graph.BondRidingDog };
+            return graph == null ? new BlueprintFeature[0] : graph.BondGrants();
         }
 
         internal static Action Wrap(UnitEntityData rider, Action original)

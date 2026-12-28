@@ -221,6 +221,9 @@
     <EmbeddedResource Include="Assets\CavalierOrderPaw.png">
       <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderPaw.png</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Assets\CavalierRidingDog.png">
+      <LogicalName>KingmakerMountedCombat.Assets.CavalierRidingDog.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Assets\CavalierOrderFlame.png">
       <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderFlame.png</LogicalName>
     </EmbeddedResource>
@@ -578,6 +581,7 @@
     <Compile Include="Domain\CavalierCockatriceRules.cs" />
     <Compile Include="Domain\CavalierPawRules.cs" />
     <Compile Include="Domain\CavalierBondPolicy.cs" />
+    <Compile Include="Domain\CavalierMounts.cs" />
     <Compile Include="Domain\CavalierFlameRules.cs" />
     <Compile Include="Domain\HorseCompanionScenarioDeadlinePolicy.cs" />
     <Compile Include="Domain\IMountedPairRuntime.cs" />
@@ -785,6 +789,7 @@
     <Compile Include="Integration\CavalierClassService.cs" />
     <Compile Include="Integration\CavalierLevelSessions.cs" />
     <Compile Include="Integration\CavalierBondBlueprints.cs" />
+    <Compile Include="Integration\CavalierStockCompanions.cs" />
     <Compile Include="Integration\CavalierHorseRetraining.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.CavalierBond.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.MountedCombatFeat.cs" />
