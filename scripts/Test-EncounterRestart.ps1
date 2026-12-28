@@ -93,8 +93,8 @@ public static class EncounterRestartProbe {
    foreach(var mount in new[]{mountFirst,!mountFirst}){var unit=mount?p.Mount:p.Rider;Fight(unit,false);Call(Hooks,"PairedActorRemovalPrefix",Controller,unit);}
   }
  }
- // Two things need the engine. The Game type builds the whole game once: that is left out and each case sets its own. And the frame number
- // in log lines: the product is read into memory with that one engine call answered by 0; the file itself is only read.
+ // Three things need the engine. The Game type builds the whole game once: that is left out and each case sets its own. And the frame number
+ // in log lines and the loading screen: the product is read into memory with these two reads answered by 0 and by none; the file is only read.
  static bool NoGame(){return false;}
  static string broken;
  static bool turnBased;
@@ -104,6 +104,7 @@ public static class EncounterRestartProbe {
   foreach(var type in module.GetTypes())foreach(var method in type.Methods)if(method.HasBody)foreach(var i in method.Body.Instructions){
    var called=i.Operand as dnlib.DotNet.IMethod;
    if(called!=null&&called.FullName=="System.Int32 UnityEngine.Time::get_frameCount()"){i.OpCode=dnlib.DotNet.Emit.OpCodes.Ldc_I4_0;i.Operand=null;answered++;}
+   if(called!=null&&called.Name=="get_Instance"&&called.DeclaringType.FullName=="Kingmaker.EntitySystem.Persistence.LoadingProcess"){i.OpCode=dnlib.DotNet.Emit.OpCodes.Ldnull;i.Operand=null;}
   }
   if(answered==0)throw new InvalidOperationException("The product reads no frame number any more: load it unchanged.");
   using(var bytes=new MemoryStream()){module.Write(bytes);return Assembly.Load(bytes.ToArray());}
@@ -179,9 +180,28 @@ public static class EncounterRestartProbe {
    Set(p.Turn,"pendingSplitMount",p.Mount);Set(p.Turn,"pendingSplitRound",2);Set(w.Controller,"Initialized",false);Call(p.Turn,"Update");
    Is(Get(p.Turn,"pendingSplitMount")==null,"release when turns are switched off");
   });
+  Case("a rider who dismounts keeps the mount waiting through a scene",()=>{
+   var w=new World(1);var p=w.Pairs[0];w.FirstFight();
+   Call(p.Turn,"SplitPairedActivationAtRound",Enum.Parse(T("Domain.CleanupTrigger"),"Manual"),1);p.State("Unmounted");
+   turnBased=false;Is(!(bool)Call(p.Turn,"CanReplaceActivationForAdoption"),"the shared round kept during the scene");
+   Set(w.Controller,"RoundNumber",2);Is((bool)Call(p.Turn,"CanReplaceActivationForAdoption"),"release in the next round");
+   Set(w.Controller,"RoundNumber",1);Set(w.Controller,"Initialized",false);Is((bool)Call(p.Turn,"CanReplaceActivationForAdoption"),"release when turns are switched off");
+  });
+  Case("an end that a charge holds back leaves nothing of the old fight, and registers nobody yet",()=>{
+   var w=new World(2);var p=w.Pairs[0];var q=w.Pairs[1];w.FirstFight();
+   Fight(p.Rider,false);Call(w.Hooks,"PairedActorRemovalPrefix",w.Controller,p.Rider);p.State("Unmounted");
+   foreach(var one in w.Pairs)one.Fights(false,false);
+   w.Party(true);Call(w.Turns,"ReleaseDeferredEncounterEnd");Is(q.Activation!=null&&Get(p.Turn,"pendingSplitMount")==p.Mount,"nothing released while the party fights");
+   w.Party(false);Call(w.Turns,"ReleaseDeferredEncounterEnd");
+   Is(q.Activation==null&&!q.Armed&&Get(p.Turn,"pendingSplitMount")==null,"neither the old turn, a registration nor the old wait");
+   w.Join();Is((bool)Call(w.Hooks,"PairedEncounterPrefix",w.Controller,true)&&q.Activation==null,"the next start to run");
+   foreach(var one in w.Pairs)one.Fights(false,false);w.Party(false);w.End();Is(q.Armed,"the pair registered at the next real end");
+  });
   Case("a log that fails changes neither the end nor the start of a fight",()=>{
    var w=new World(1);var p=w.Pairs[0];w.FirstFight();w.Leave(p,false);w.Party(false);
-   broken="Paired encounter end settled";try{w.End();}finally{broken=null;}Is(p.Armed,"the pair registered");
+   broken="Paired ";try{w.End();}finally{broken=null;}Is(p.Armed,"the pair registered");
+   w=new World(1);p=w.Pairs[0];w.FirstFight();p.Fights(false,false);w.Party(false);broken="Paired ";try{w.End();}finally{broken=null;}
+   Is(p.Armed&&p.Activation==null,"the old turn retired and the pair registered");
    w=new World(1);p=w.Pairs[0];w.Join();broken="without paired turns";try{w.Start(true);}finally{broken=null;}Is(p.Activation==null,"ordinary turns");
   });
   Case("another rider or mount since the fight: only the present pair is registered",()=>{

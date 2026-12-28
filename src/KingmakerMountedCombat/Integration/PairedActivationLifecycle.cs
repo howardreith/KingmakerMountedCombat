@@ -341,11 +341,14 @@ namespace KingmakerMountedCombat.Integration
             return !CanReplaceActivationForAdoption();
         }
 
+        // IsInTurnBasedCombat also reads false during a scene. The fight, its round and a split mount's wait go on until native ends it.
+        private static bool NativeFightRuns => CombatController.IsInTurnBasedCombat() || Game.Instance?.TurnBasedCombatController?.Initialized == true;
+
         private bool CanReplaceActivationForAdoption()
         {
             if (activation == null) return partnerContext == null;
             if (!activation.Split) return false;
-            if (!CombatController.IsInTurnBasedCombat()) return true;
+            if (!NativeFightRuns) return true;
             var round = Game.Instance?.TurnBasedCombatController?.RoundNumber ?? -1;
             return splitReleaseRound < 0 || round > splitReleaseRound;
         }
@@ -670,6 +673,17 @@ namespace KingmakerMountedCombat.Integration
                 ";armed=" + (armedRider != null && armedRider == relationship.Rider && armedMount == relationship.Mount) +
                 ";riderInCombat=" + (relationship.Rider?.IsInCombat ?? false) + ";mountInCombat=" + (relationship.Mount?.IsInCombat ?? false) +
                 ";activation=" + (activation?.Identity ?? "none") + ";releasedExclusion=" + (exclusion ?? "none") + ";frame=" + UnityEngine.Time.frameCount);
+        }
+
+        // The party's fight is over, but an unsettled charge holds back native's end, and the next start may replace that end for good.
+        // Its participation and exclusion must not reach the next fight. The pair is not registered while native still holds the old
+        // roster and turn: a start would refuse to replace that turn. The next update out of combat registers it.
+        internal void ReleaseDeferredEncounterEnd()
+        {
+            if (disposed || !PairedLifecycleEnabled || Game.Instance?.Player == null || Game.Instance.Player.IsInCombat ||
+                Game.Instance.TurnBasedCombatController?.Initialized != true) return;
+            MaintainPairedLifetime();
+            armedRider = null; armedMount = null;
         }
 
         // A failing observation never decides a native boundary: a deferred one would keep that fault and hold the fight.
@@ -1001,7 +1015,7 @@ namespace KingmakerMountedCombat.Integration
                 }
                 PairedLifetimeRetirementCount++;
                 LastPairedLifetimeRetirement = "retired;count=" + PairedLifetimeRetirementCount + description;
-                logger.Info("Paired lifetime retirement: " + LastPairedLifetimeRetirement);
+                TryObserve(logger.Info, () => "Paired lifetime retirement: " + LastPairedLifetimeRetirement);
                 // Encounter participation is over. Native cooldowns continue to
                 // represent any real-time recovery; removing these supplemental
                 // references never clears or refunds those native costs.

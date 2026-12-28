@@ -2196,8 +2196,19 @@ namespace KingmakerMountedCombat.Integration
                 if (__state) PatchBridge.Combat?.CompleteChargeNativeMode(enabled);
                 if (!enabled) PatchBridge.Defense?.ObserveMode();
             }
-            internal static bool ChargeCombatBoundaryPrefix(CombatController __instance, bool inCombat) =>
-                PatchBridge.Combat?.AdmitChargeNativeBoundary(__instance, MountedChargeBoundaryKind.PartyCombat, inCombat) ?? true;
+            internal static bool ChargeCombatBoundaryPrefix(CombatController __instance, bool inCombat)
+            {
+                var admitted = PatchBridge.Combat?.AdmitChargeNativeBoundary(__instance, MountedChargeBoundaryKind.PartyCombat, inCombat) ?? true;
+                if (!admitted && !inCombat && OrdinaryEncounterBoundary(__instance)) PatchBridge.UnifiedTurn?.ReleaseDeferredEncounterEnd();
+                return admitted;
+            }
+            // The guards of the mod's own update, for native's controller of this world.
+            private static bool OrdinaryEncounterBoundary(CombatController controller)
+            {
+                var persistence = PatchBridge.Persistence;
+                return ReferenceEquals(controller, Kingmaker.Game.Instance?.TurnBasedCombatController) && persistence?.LoadingWorld != true &&
+                    persistence?.SaveSuspended != true && persistence?.AreaTransitionPending != true && persistence?.CombatRestorationPending != true;
+            }
             internal static bool ChargeTransitionTickPrefix() => PatchBridge.Combat?.ChargeNativeBoundaryPending != true;
             internal static bool CombatControllerTickPrefix() => ChargeTransitionTickPrefix() && (PatchBridge.Persistence?.BeforeCombatTick() ?? true);
             internal static void PairedWaitingPostfix(TurnController __instance, ref bool __result) =>
@@ -2868,14 +2879,8 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var pair in __state)
                     try { pair.Key.CompleteNativeCombatEndMountLease(__instance, pair.Value); }
                     catch (Exception error) { errors.Add(error); }
-                // Turn ownership does not depend on the AI lease above, nor on its success. Same guards as the mod's update.
-                try
-                {
-                    var persistence = PatchBridge.Persistence;
-                    if (ReferenceEquals(__instance, Kingmaker.Game.Instance?.TurnBasedCombatController) && !__instance.Initialized && persistence?.LoadingWorld != true &&
-                        persistence?.SaveSuspended != true && persistence?.AreaTransitionPending != true && persistence?.CombatRestorationPending != true)
-                        PatchBridge.UnifiedTurn?.CompleteNativeEncounterEnd();
-                }
+                // Turn ownership does not depend on the AI lease above, nor on its success.
+                try { if (!__instance.Initialized && OrdinaryEncounterBoundary(__instance)) PatchBridge.UnifiedTurn?.CompleteNativeEncounterEnd(); }
                 catch (Exception error) { errors.Add(error); }
                 if (errors.Count != 0) throw new AggregateException("Native combat-end restoration failed.", errors);
             }

@@ -1031,6 +1031,7 @@
         "src/KingmakerMountedCombat/Integration/PairedActivationLifecycle.cs",
         "src/KingmakerMountedCombat/Integration/PairedActivationTransitions.cs",
         "src/KingmakerMountedCombat/Integration/MountedWorldTurnCoordinator.cs",
+        "src/KingmakerMountedCombat/Integration/UnifiedMountedTurnCoordinator.cs",
         "scripts/Test-EncounterRestart.ps1"
       ],
       "focusedTests": [
@@ -1042,7 +1043,7 @@
       "nativeRoutes": [],
       "neighbors": [
         "the hooks on CombatController.HandleCombatStart, HandleCombatEnd and RemoveUnit (MountedPatchController.cs)",
-        "the AI lease that the same end-of-fight hook gives back (MountedCombatController.cs)"
+        "the AI lease that the same end-of-fight hook gives back (GameMountedRelationshipService.cs)"
       ],
       "safetyChecks": [
         "a pair is registered only while the party, the rider and the mount are all out of combat; nothing is prepared, refunded or replayed there"

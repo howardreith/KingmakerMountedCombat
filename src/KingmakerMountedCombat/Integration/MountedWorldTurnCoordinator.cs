@@ -234,6 +234,7 @@ namespace KingmakerMountedCombat.Integration
         internal void BeginNativeEncounter(CombatController controller, bool changed) =>
             Visit(p => p.BeginNativeEncounter(controller, changed));
         internal void CompleteNativeEncounterEnd() => Visit(p => p.CompleteNativeEncounterEnd());
+        internal void ReleaseDeferredEncounterEnd() => Visit(p => p.ReleaseDeferredEncounterEnd());
         internal void ObserveModeChanged(bool enabled) => Visit(p => p.ObserveModeChanged(enabled));
         internal void BeforeNativeModeExit(CombatController controller) => Visit(p => p.BeforeNativeModeExit(controller));
         internal void BeforePairedActorRemoval(UnitEntityData actor) => Find(actor)?.BeforePairedActorRemoval(actor);

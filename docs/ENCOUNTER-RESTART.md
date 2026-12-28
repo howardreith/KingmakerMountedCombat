@@ -22,14 +22,17 @@ combat. The mod did that in its own update.
 Two neighbours of the same gap concern the rule that a mount whose rider drops out of the fight waits for the next round:
 
 - it could outlive its fight and cost the animal its first turn in the next one;
-- a scene that only interrupts a fight lifted it too early, and the animal could get a turn in a round it had already shared.
+- a scene that only interrupts a fight lifted it too early, and the animal could get a turn in a round it had already shared. That
+  held for a rider who fell out of the fight and for one who dismounted.
 
 ## Correction
 
 The hook the mod already had on the end of a turn-based fight (`CombatController.HandleCombatEnd`) now also runs the ordinary
 out-of-combat maintenance of each pair: forget the old fight, register the seated pair. The rule for registering is unchanged. The hook does
 nothing while the party still fights (turns switched off in a fight), during a load, a save, an area change or a combat restoration, or
-for another controller. The waiting rule now lasts as long as the game's turn-based fight does, scene or not. It prepares nobody, gives back no action, replays no order and mounts nobody. No new hook, setting or save data.
+for another controller. The waiting rule now lasts as long as the game's turn-based fight does, scene or not. If an unsettled charge
+holds back the end of the fight, the hook that holds it back drops the old fight's shared turn and wait at once, and registers nobody. It
+prepares nobody, gives back no action, replays no order and mounts nobody. No new hook, setting or save data.
 
 New log lines, one per event:
 
@@ -40,11 +43,11 @@ New log lines, one per event:
 
 ## Checks
 
-`scripts/Test-EncounterRestart.ps1` runs the product's own hooks and turn service on real game types, without the game: 14 cases. On main
-`860f9d484` 9 fail, on this branch none (two of the nine only miss the new log lines or their guard). It is in `scripts/Test.ps1` and in the impact map (family `paired-encounter`).
+`scripts/Test-EncounterRestart.ps1` runs the product's own hooks and turn service on real game types, without the game: 16 cases. On main
+`860f9d484` 11 fail, on this branch none (two of the eleven only because main lacks the new log line or method). It is in `scripts/Test.ps1` and in the impact map (family `paired-encounter`).
 
-The same was judged with the offline game table of draft PR #161 (the game's own controllers, commands and rules on stand-in Unity): 14
-scenarios. On main 10 fail, on this branch none. They cover: the animal or the rider leaving combat first, either one first in initiative, peace
+The same was judged with the offline game table of draft PR #161 (the game's own controllers, commands and rules on stand-in Unity): 16
+scenarios. On main 12 fail, on this branch none. They cover: the animal or the rider leaving combat first, either one first in initiative, peace
 in between, an attack cut off by the scene, walking up and striking afterwards, two pairs, a dismounted rider, turns switched off and on, a
 scene without an end of combat, and the rider alone leaving, with and without a return. A strike there is a real `RuleAttackWithWeapon` of the rider
 in the rider's own turn. These scenarios are not in this branch, because the table is not on main. They can join #161.
@@ -56,9 +59,10 @@ in the rider's own turn. These scenarios are not in this branch, because the tab
   missing action. That answer is still a refusal, because the offline table lacks the game's Charge buff, which the mod checks last. No charge
   was offered or carried out.
 - Save, load and area change right around such a scene: the hook stands back there by its conditions; one case checks the load.
-- A Mounted Charge that is still being cleaned up when the scene ends delays the end of the fight inside the mod, and the pair could then enter
-  the next fight unregistered as before. The game keeps running charges during a scene and the mod keeps clearing them, so this needs a
-  scene of a few frames or a failed cleanup. Registering there could stop the delayed start with an error. The new warning would show it.
+- If unsettled work (a charge still being cleaned up) holds back the end of the fight past the start of the next one, the pair enters that
+  fight unregistered: turns are sound, but the animal has its own and the rider's mounted attacks are refused, as before. On main the rider's
+  turn broke with an error. The game keeps running charges during a scene and the mod keeps clearing them, so this needs a scene of a few
+  frames or a failed cleanup. Registering at that moment would stop the delayed start with an error. The new warning shows the case.
 - A pair that stops being valid (the animal shrinks) after the mod's last update and before the new fight is still registered; it dismounts on the
   next update and the animal waits one round. The start of every ordinary fight has the same moment.
 - If the rider or the animal alone leaves a fight that goes on, and returns, the pair still has no shared turn for the rest of that fight.
@@ -66,6 +70,11 @@ in the rider's own turn. These scenarios are not in this branch, because the tab
 
 ## Review
 
-Codex reviewed `efdfad8c9` read-only: six findings. Four corrected: the waiting rule during a scene, a failing log line at a delayed end, the
-repeated-end case that also passed on main, and the sentence about Charge. Two kept as limits above, with the reasons: the delayed end
-after a charge, and the pair that becomes invalid at the last moment.
+Codex reviewed two commits read-only.
+
+- `efdfad8c9`, six findings. Corrected: the waiting rule during a scene, a failing log line at a delayed end, the repeated-end case that also
+  passed on main, the sentence about Charge. Kept as limits above: the delayed end after a charge, and the pair that becomes invalid at the last
+  moment (Codex agreed with the latter in round two).
+- `23048f5a6`, five findings. Corrected: the old shared turn and the old wait carried over a delayed end (reproduced on main with the offline
+  table), the wait after a voluntary dismount, the retirement log line, the impact map. Not taken: registering the pair in the delayed start itself.
+  It would add a second way to register, in the middle of the game's start, for a case not known to happen.
