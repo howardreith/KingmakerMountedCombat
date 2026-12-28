@@ -9,6 +9,10 @@ they dismounted. The rule was general: any scene that ends a turn-based fight an
 
 ## Cause
 
+This is the mechanism reproduced offline, and it fits the player's log: the first fight had a shared turn, the second had none. The log does not
+show the exact tick, a separate turn of the animal, or which enemy the refused click named. The player's last order before the scene was an
+ordinary attack, one swing of a full attack; their charge had ended earlier.
+
 A mounted pair shares one turn only if it was registered before the fight begins, while the party, the rider and the mount are all out of
 combat. The mod did that in its own update.
 
@@ -35,6 +39,11 @@ holds back the end of the fight, the same maintenance runs when the end is held 
 the game still holds a turn of the old fight. It
 prepares nobody, gives back no action, replays no order and mounts nobody. No new hook, setting or save data.
 
+A held-back end also holds back the removal of rider and mount, so the game still holds the pair's old turn. That turn is now left alone until the
+game's own `End` has run for both: by the removal once the charge is settled, or, if the next fight begins first, at the start that replaces the
+held-back end and would drop the turn. The rider pays what an ordinary end costs, and no order of the old fight is left. Before, the
+maintenance threw the old turn away: nobody's turn was ended and the rider paid nothing.
+
 New log lines, one per event:
 
 - `Paired encounter end settled: ...` when a fight ends for a seated pair, or when an old exclusion is dropped
@@ -45,13 +54,31 @@ New log lines, one per event:
 ## Checks
 
 `scripts/Test-EncounterRestart.ps1` runs the product's own hooks and turn service on real game types, without the game: 17 cases. On main
-`860f9d484` 12 fail, on this branch none (three of the twelve only because main lacks the new log line or method). It is in `scripts/Test.ps1` and in the impact map (family `paired-encounter`).
+`860f9d484` 12 fail, on this branch none (three of the twelve only because main lacks the new log line or method). Its two cases of a held-back
+end call the maintenance directly on an empty turn; they do not show that the queue drains. The scenarios below do. It is in `scripts/Test.ps1` and in the impact map (family `paired-encounter`).
 
-The same was judged with the offline game table of draft PR #161 (the game's own controllers, commands and rules on stand-in Unity): 17
-scenarios. On main 13 fail, on this branch none. They cover: the animal or the rider leaving combat first, either one first in initiative, peace
+`scripts/Invoke-EncounterRestartScenarios.ps1` judges any build (`-DllPath`) with the offline game table of draft PR #161: the game's own
+controllers, commands and rules on stand-in Unity. The table is not on main, so the script takes it from the pinned revision `a0791eebe`; the
+scenarios are in `tests/EncounterRestart/Restart.cs` and can join #161. The script is not part of a tier. 21 scenarios:
+
+| Build | DLL SHA-256 | Fail |
+|---|---|---|
+| main `860f9d484` | `1be22eb6...` | 14 |
+| `6f2c193f6` | `91b5d942...` | 3 |
+| `296be878a` | `6d936a6b...` | 3 |
+| this branch | `d8b324fc...` | 0 |
+
+They cover: the animal or the rider leaving combat first, either one first in initiative, peace
 in between, an attack cut off by the scene, walking up and striking afterwards, two pairs, a dismounted rider, turns switched off and on, a
 scene without an end of combat, and the rider alone leaving, with and without a return. A strike there is a real `RuleAttackWithWeapon` of the rider
-in the rider's own turn. These scenarios are not in this branch, because the table is not on main. They can join #161.
+in the rider's own turn, not an attack of opportunity, against the enemy that was clicked; a miss counts. It costs a standard action, the animal
+has no turn of its own, and the next turn brings one new allocation.
+
+Six of them concern the held-back end: a truly prepared pair with the animal's own turn context, the mod's own charge owner still busy, both
+removals and the end held back by the patched handlers, then the real queue. They compare the next fight at once, after an update, with no old
+turn standing, and with the end delivered in peace, against an ordinary end. In each the queue empties without a fault, the old turn is ended
+for both, the costs are those of an ordinary end, no order or blow is left over, and two further rounds give everybody one full turn each.
+The rider can then dismount, and the next clean fight is shared again. The busy charge is set by the test; no charge was ridden.
 
 ## Not shown
 
@@ -61,7 +88,9 @@ in the rider's own turn. These scenarios are not in this branch, because the tab
   was offered or carried out.
 - Save, load and area change right around such a scene: the hook stands back there by its conditions; one case checks the load.
 - If unsettled work (a charge still being cleaned up) holds back the end of the fight past the start of the next one, the pair enters that
-  fight unregistered: turns are sound, but the animal has its own and the rider's mounted attacks are refused, as before. On main the rider's
+  fight unregistered if its old turn still stood, one or several updates later too: turns are sound, but the animal has its own and the
+  rider's mounted attacks are refused until they dismount, as before. Without an old turn, or once the end is delivered in peace, the pair shares its
+  turn normally. Other pairs are not affected by this one's old turn being ended, but no pair is registered while the game holds a turn. On main the rider's
   turn broke, or the fight stopped for good with an error. The game keeps running charges during a scene and the mod keeps clearing them, so this needs a scene of a few
   frames or a failed cleanup. The new warning shows the case.
 - A pair that stops being valid (the animal shrinks) after the mod's last update and before the new fight is still registered; it dismounts on the
@@ -71,7 +100,7 @@ in the rider's own turn. These scenarios are not in this branch, because the tab
 
 ## Review
 
-Codex reviewed two commits read-only.
+Codex reviewed three commits read-only.
 
 - `efdfad8c9`, six findings. Corrected: the waiting rule during a scene, a failing log line at a delayed end, the repeated-end case that also
   passed on main, the sentence about Charge. Kept as limits above: the delayed end after a charge, and the pair that becomes invalid at the last
@@ -81,6 +110,10 @@ Codex reviewed two commits read-only.
   It would add a second way to register, in the middle of the game's start, for a case not known to happen.
 - `6f2c193f6`, two findings. Corrected: the ordinary update registered the pair while the old turn still stood, and the delayed start then stopped
   for good (reproduced on main with the offline table); the released wait is now in the log. Codex accepts the limit on the delayed start.
+
+The owner forwarded a source review of `296be878a`. Its ordering concern was right and is corrected as described above: the early maintenance
+dropped the pair's old turn before the held-back removal could end it. It also asked for the drain test, for the scenarios to be kept, and for
+the more careful wording of the cause.
 
 Older neighbours that Codex named and this branch leaves alone: the older "spent actor" log line is not guarded against a failing log, and a
 repeated, outdated end notice can push out a waiting start in the charge queue (not known to happen in the game).

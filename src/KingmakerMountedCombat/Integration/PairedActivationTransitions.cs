@@ -129,12 +129,7 @@ namespace KingmakerMountedCombat.Integration
             if (!PairedLifecycleEnabled || activation == null ||
                 actor != activation.Principal && actor != activation.Partner) return;
             var pair = activation;
-            var boundary = pair.Boundary;
-            if (boundary != null && !pair.Finalized)
-            {
-                boundary.ForceToEnd();
-                NativeEnd.Invoke(boundary, null);
-            }
+            EndPairedBoundary();
             // Removal may choose/dispose without End. Finish before that selector
             // boundary, then retain only the survivor's participation exclusion.
             if (actor == pair.Principal && pair.Partner.IsInCombat)

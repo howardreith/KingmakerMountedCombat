@@ -685,8 +685,29 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception) { }
         }
 
+        // Native still holds this pair's own unfinished turn: only an end of the fight that an unsettled charge holds back leaves it standing.
+        private bool OldTurnStands => activation?.Boundary != null && !activation.Finalized &&
+            ReferenceEquals(Game.Instance?.TurnBasedCombatController?.CurrentTurn, activation.Boundary);
+
+        // The turn ends as native ends it: costs, orders and the partner's context (FinishPairedActivation follows from End).
+        private void EndPairedBoundary()
+        {
+            var boundary = activation?.Boundary;
+            if (boundary == null || activation.Finalized) return;
+            boundary.ForceToEnd();
+            NativeEnd.Invoke(boundary, null);
+        }
+
         internal void BeginNativeEncounter(CombatController controller, bool isPartyCombatStateChanged)
         {
+            // The party enters a new fight while the old turn stands: this start replaces a held-back end and is about to drop that turn
+            // without ending it. A mode switch within the same fight is not that.
+            if (PairedLifecycleEnabled && isPartyCombatStateChanged && OldTurnStands)
+            {
+                EndPairedBoundary();
+                RetirePairedParticipation();
+                LastSplitObservation = "held-back-end-superseded";
+            }
             if (!UnifiedMountedTurnPolicy.ShouldOwnNativeEncounterStart(PairedLifecycleEnabled, activation != null,
                     armedRider != null && armedMount != null, activationSession == Game.Instance?.Player,
                     relationship.State == RelationshipState.Mounted, relationship.Rider == armedRider && relationship.Mount == armedMount))
@@ -989,7 +1010,9 @@ namespace KingmakerMountedCombat.Integration
             var partyInCombat = player?.IsInCombat ?? false;
             if (!partyInCombat) pendingSplitMount = null;
             var sessionChanged = activationSession != null && activationSession != player;
-            var encounterOver = activation != null && !partyInCombat;
+            // A turn that native still holds is ended by the held-back removal, or by the start that replaces it. Dropping it here would lose
+            // its costs and leave its orders.
+            var encounterOver = activation != null && !partyInCombat && !OldTurnStands;
             if (sessionChanged || encounterOver)
             {
                 var loading = Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance?.IsLoadingInProcess ?? false;
@@ -1008,13 +1031,7 @@ namespace KingmakerMountedCombat.Integration
                 PairedLifetimeRetirementCount++;
                 LastPairedLifetimeRetirement = "retired;count=" + PairedLifetimeRetirementCount + description;
                 TryObserve(logger.Info, () => "Paired lifetime retirement: " + LastPairedLifetimeRetirement);
-                // Encounter participation is over. Native cooldowns continue to
-                // represent any real-time recovery; removing these supplemental
-                // references never clears or refunds those native costs.
-                nativePreparationCommands.Clear();
-                DisposePartnerContext(); activation = null; activationSession = null;
-                armedRider = null; armedMount = null; splitReleaseRound = -1; pairedRenewalNotBefore = 0; resumingContext = null;
-               
+                RetirePairedParticipation();
             }
             // Native removal can already have retired activation ownership while
             // the relationship survives combat exit. Arm the next encounter even
@@ -1022,6 +1039,16 @@ namespace KingmakerMountedCombat.Integration
             // combat and never prepares actors or writes native resources.
             if (activation == null && relationship.State == RelationshipState.Mounted)
                 ArmPairedEncounter(relationship.Rider, relationship.Mount);
+        }
+
+        private void RetirePairedParticipation()
+        {
+            // Encounter participation is over. Native cooldowns continue to
+            // represent any real-time recovery; removing these supplemental
+            // references never clears or refunds those native costs.
+            nativePreparationCommands.Clear();
+            DisposePartnerContext(); activation = null; activationSession = null;
+            armedRider = null; armedMount = null; splitReleaseRound = -1; pairedRenewalNotBefore = 0; resumingContext = null;
         }
 
         private void DisposePartnerContext()

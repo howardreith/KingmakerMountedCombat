@@ -1032,7 +1032,9 @@
         "src/KingmakerMountedCombat/Integration/PairedActivationTransitions.cs",
         "src/KingmakerMountedCombat/Integration/MountedWorldTurnCoordinator.cs",
         "src/KingmakerMountedCombat/Integration/UnifiedMountedTurnCoordinator.cs",
-        "scripts/Test-EncounterRestart.ps1"
+        "scripts/Test-EncounterRestart.ps1",
+        "scripts/Invoke-EncounterRestartScenarios.ps1",
+        "tests/EncounterRestart/Restart.cs"
       ],
       "focusedTests": [
         "Test-EncounterRestart.ps1",

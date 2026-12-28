@@ -1,0 +1,598 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Harmony12;
+using Kingmaker;
+using Kingmaker.Controllers;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.GameModes;
+using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem;
+using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Damage;
+using TurnBased.Controllers;
+
+// A scene in the middle of a fight takes everybody out of combat and hands them back to their enemies. The game notices the end of the
+// fight only when the scene ends (UnitCombatJoinController.Activate) and starts the next fight in that same Game.Tick, so no update of
+// the mod runs between the two. Fights end and begin here through the game's own mode switch and its own join controller.
+static class Restart
+{
+    sealed class Rolls : IGlobalSubscriber, IGlobalRulebookHandler<RuleAttackWithWeapon>
+    {
+        public readonly List<string> All = new List<string>();
+        public void OnEventAboutToTrigger(RuleAttackWithWeapon rule) { }
+        // Only a blow for which the game threw its die.
+        public void OnEventDidTrigger(RuleAttackWithWeapon rule)
+        {
+            if (rule.AttackRoll == null || (int)rule.AttackRoll.Roll < 1) return;
+            All.Add(rule.Initiator.UniqueId + ">" + rule.Target.UniqueId + (rule.IsAttackOfOpportunity ? " aoo" : ""));
+        }
+        public int Of(UnitEntityData by, UnitEntityData on) => All.Count(roll => roll == by.UniqueId + ">" + on.UniqueId);
+    }
+
+    private static GameMode scene;
+    private static bool SceneMode(GameModeType type, ref GameMode __result)
+    {
+        if (type != GameModeType.Cutscene) return true;
+        __result = scene;
+        return false;
+    }
+    private static bool Quiet() => false;
+
+    private static void Install()
+    {
+        var harmony = HarmonyInstance.Create("kmc.tests.scene");
+        const BindingFlags any = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        Action<MethodBase, string> replace = (native, stand) => harmony.Patch(native, new HarmonyMethod(typeof(Restart).GetMethod(stand, BindingFlags.Static | BindingFlags.NonPublic)));
+        replace(typeof(GameModesFactory).GetMethod("Create", any), nameof(SceneMode));
+        // Drawn weapons and their sounds.
+        replace(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment).GetMethod("OnCombatStateChanged", any), nameof(Quiet));
+        // Sparks and blood where a blow lands.
+        replace(typeof(Kingmaker.Visual.HitSystem.HitPlayer).GetMethod("PlayDamageHit", any), nameof(Quiet));
+        // What native leaves for Unity's next frame.
+        replace(typeof(UniRx.MainThreadDispatcher).GetMethod("Post", any), nameof(NextFrame));
+        replace(typeof(AkSoundEngine).GetMethod("SetSwitch", new[] { typeof(string), typeof(string), typeof(UnityEngine.GameObject) }), nameof(Quiet));
+        replace(typeof(AkGameObj).GetMethod("Awake", any), nameof(Quiet));
+        replace(typeof(AkGameObj).GetMethod("OnEnable", any), nameof(Quiet));
+    }
+
+    private static bool NextFrame(Action<object> action, object state) { Ground.Answers.Add(() => action(state)); return false; }
+
+    static CombatController Fight => Game.Instance.TurnBasedCombatController;
+
+    static void Mode(Table table, string change, GameModeType type)
+    {
+        // The stand-in modes have no camera of their own.
+        var camera = Game.Instance.CameraController;
+        Game.Instance.Call(change, type);
+        Game.Instance.Set("CameraController", camera);
+        table.World.Set("mode", ((Stack<GameMode>)Game.Instance.Get("m_GameModes")).Peek());
+    }
+
+    static void Knows(UnitEntityData one, UnitEntityData other) { one.Memory.Add(other); other.Memory.Add(one); }
+
+    static List<string> Lines(string start) => ErrorLog.Lines.Where(line => line.Contains(start)).ToList();
+    static int Prepared => Lines("Paired activation prepared: ").Count;
+
+    static void SceneStarts(Table table)
+    {
+        scene = new GameMode(GameModeType.Cutscene, new IController[] { Fight });
+        Mode(table, "DoStartMode", GameModeType.Cutscene);
+    }
+
+    // As Game.Tick: the queued end of the scene, then the controllers of the ordinary mode, then the mod's update.
+    static void SceneEnds(Table table)
+    {
+        Mode(table, "DoStopMode", GameModeType.Cutscene);
+        Runner.Trace("scene over: party in combat " + Game.Instance.Player.IsInCombat + ", controller initialized " + Fight.Initialized);
+    }
+
+    // Everybody else passes until it is the rider's turn; who had one on the way.
+    static List<string> RidersTurn(Table table)
+    {
+        var turns = new List<string>();
+        for (var frame = 0; frame < 2000 && !(Fight.CurrentTurn != null && Fight.CurrentTurn.Unit == table.Rider && Fight.CurrentTurn.Status == TurnController.TurnStatus.Preparing); frame++)
+        {
+            var turn = Fight.CurrentTurn;
+            if (turn != null && turn.Unit != table.Rider)
+            {
+                if (turns.Count == 0 || turns.Last() != turn.Unit.UniqueId) turns.Add(turn.Unit.UniqueId);
+                if (turn.Status != TurnController.TurnStatus.Ending) turn.ForceToEnd();
+            }
+            table.Frames(1);
+        }
+        table.Check(Fight.CurrentTurn != null && Fight.CurrentTurn.Unit == table.Rider, "it is the rider's turn");
+        table.Frames(3);
+        return turns;
+    }
+
+    // The first fight, to the middle of the rider's full attack, and the scene that ends it.
+    static Table Interrupted(bool mountLeavesFirst, bool peace, out UnitEntityData enemy, out Rolls rolls, bool mountFirst = false, bool leaves = true)
+    {
+        // Before the mod loads: what it hooks is compiled then, with small calls such as the sound's built in.
+        Install();
+        var table = new Table();
+        table.World.Arm(table.Rider);
+        var club = table.Rider.Body.PrimaryHand.Weapon.Blueprint;
+        club.Type.Set("m_DamageType", new DamageTypeDescription()).Set("m_BaseDamage", new DiceFormula(1, DiceType.D4)).Set("m_CriticalRollEdge", 20);
+        club.Set("m_DamageType", new DamageTypeDescription());
+        foreach (var looks in new object[] { club.Get("m_VisualParameters"), club.Type.VisualParameters })
+            looks.Set("m_Projectiles", new Kingmaker.Blueprints.BlueprintProjectile[0]);
+        enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        enemy.Stats.HitPoints.BaseValue = 100000;
+        foreach (var one in new[] { table.Rider, table.Mount, enemy })
+            one.View.Set("HandsEquipment", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment)));
+        rolls = new Rolls();
+        EventBus.Subscribe(rolls);
+        foreach (var one in new[] { table.Rider, table.Mount }) Knows(one, enemy);
+        if (mountFirst) table.Fight(table.Mount, table.Rider, enemy); else table.Fight(table.Rider, table.Mount, enemy);
+        table.Check(Prepared == 1, "the first fight begins with one paired turn");
+        table.Attack(enemy);
+        var by = table.Rider; var on = enemy; var seen = rolls;
+        table.Until(() => Table.Standard(by) > 0 || seen.Of(by, on) > 0, 6, "the rider attacks in the first fight");
+        if (!leaves) return table;
+        SceneStarts(table);
+        table.Frames(3);
+        foreach (var unit in mountLeavesFirst ? new[] { table.Mount, table.Rider, enemy } : new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        table.Frames(5);
+        table.Check(Game.Instance.Player.IsInCombat, "during the scene the game still takes the party for fighting");
+        table.Check(!table.Rider.IsInCombat && !table.Mount.IsInCombat, "nobody is in combat");
+        table.Check(table.Riding, "the rider stays in the saddle");
+        rolls.All.Clear();
+        if (peace)
+        {
+            enemy.Descriptor.State.IsIgnoredByCombat.Retain();
+            SceneEnds(table);
+            table.Frames(3);
+            table.Check(!Game.Instance.Player.IsInCombat, "there is peace for a moment");
+            enemy.Descriptor.State.IsIgnoredByCombat.Release();
+            table.Frames(1);
+        }
+        else { SceneEnds(table); table.Frames(1); }
+        table.Check(Game.Instance.Player.IsInCombat && table.Rider.IsInCombat && table.Mount.IsInCombat && Fight.Initialized, "the next fight has begun");
+        table.Check(rolls.All.Count == 0, "no blow of the first fight is struck in the second");
+        return table;
+    }
+
+    [Scenario("A scene ends one fight and the next begins at once: the rider attacks from the saddle", "rider leaves first", "mount leaves first", "peace between", "mount acts first")]
+    static void Attack(string kind)
+    {
+        UnitEntityData enemy; Rolls rolls;
+        var table = Interrupted(kind == "mount leaves first", kind == "peace between", out enemy, out rolls, kind == "mount acts first");
+        var before = Prepared;
+        var first = RidersTurn(table);
+        Runner.Trace("turns " + string.Join(",", first.ToArray()) + "; prepared " + before + " -> " + Prepared + "; round " + Fight.RoundNumber);
+        table.Check(Table.Standard(table.Rider) == 0, "the rider can act");
+        table.Check(rolls.Of(table.Rider, enemy) == 0 && !Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "nothing of the first fight goes on by itself");
+        table.Attack(enemy);
+        var foe = enemy;
+        table.Until(() => rolls.Of(table.Rider, foe) > 0 || Lines("refused for its spent actor").Count > 0, 8, "the click is answered");
+        foreach (var line in Lines("refused for its spent actor")) Runner.Trace("REFUSED " + line);
+        table.Check(rolls.Of(table.Rider, enemy) > 0, "the rider's own blow falls on the enemy in this turn");
+        table.Check(Prepared == before + 1, "one paired turn is prepared in the new fight");
+        table.Check(Table.Standard(table.Mount) == 0, "the horse can act beside the rider");
+        table.Check(!first.Contains(table.Mount.UniqueId), "the horse has no turn of its own before it");
+        table.Check(Fight.CurrentTurn != null && Fight.CurrentTurn.Unit == table.Rider, "it is still the rider's turn");
+        table.Check(Table.Standard(table.Rider) == 6, "the blow cost the rider a standard action");
+        table.Check(table.Riding, "the rider stayed in the saddle");
+        // The turn ends, the enemy acts, and the next one brings one new allocation: the horse never acts alone.
+        table.TurnOf(enemy);
+        var turns = new List<string>();
+        table.Watch = () => { if (Fight.CurrentTurn != null && (turns.Count == 0 || turns.Last() != Fight.CurrentTurn.Unit.UniqueId)) turns.Add(Fight.CurrentTurn.Unit.UniqueId); };
+        table.TurnOf(table.Rider);
+        table.Frames(3);
+        table.Check(!turns.Contains(table.Mount.UniqueId), "the horse has no turn of its own: " + string.Join(",", turns.ToArray()));
+        table.Check(Prepared == before + 2 && Table.Standard(table.Rider) == 0, "the next turn is prepared once and the rider can act again");
+    }
+
+    [Scenario("The rider dismounted in the first fight: both act for themselves in the next")]
+    static void Dismounted()
+    {
+        UnitEntityData enemy; Rolls rolls;
+        var table = Interrupted(false, false, out enemy, out rolls, false, false);
+        table.GetOff();
+        table.Frames(2);
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        // No update of the mod: the scene is over in the frame in which it began.
+        SceneEnds(table);
+        table.Frames(1);
+        var turns = new List<string>();
+        table.Watch = () => { if (Fight.CurrentTurn != null) { turns.Add(Fight.CurrentTurn.Unit.UniqueId); if (Fight.CurrentTurn.Unit != table.Rider || turns.Count > 3) Fight.CurrentTurn.ForceToEnd(); } };
+        table.Until(() => turns.Contains(table.Rider.UniqueId) && turns.Contains(table.Mount.UniqueId) || Fight.RoundNumber > 1, 20, "both had a turn");
+        table.Check(turns.Contains(table.Mount.UniqueId) && Fight.RoundNumber == 1, "the horse acts in the first round of the new fight: " + string.Join(",", turns.Distinct().ToArray()));
+    }
+
+    [Scenario("A scene inside one fight gives nobody a second turn")]
+    static void SameFight()
+    {
+        UnitEntityData enemy; Rolls rolls;
+        var table = Interrupted(false, false, out enemy, out rolls, false, false);
+        table.Frames(5);
+        var before = Prepared; var paid = Table.Standard(table.Rider);
+        var turn = Fight.CurrentTurn;
+        SceneStarts(table); table.Frames(5); SceneEnds(table); table.Frames(2);
+        Runner.Trace("same turn " + (turn == Fight.CurrentTurn) + ", of " + (turn == null ? "nobody" : turn.Unit.UniqueId) + ", paid " + paid + " -> " + Table.Standard(table.Rider) + ", prepared " + before + " -> " + Prepared);
+        table.Check(Game.Instance.Player.IsInCombat && Prepared == before && paid == 6 && Table.Standard(table.Rider) > 5.5f, "nothing is prepared or given back");
+    }
+
+    [Scenario("The rider alone leaves the fight and comes back while the enemy goes on: nothing is given back")]
+    static void LeavesAndRejoins()
+    {
+        UnitEntityData enemy; Rolls rolls;
+        var table = Interrupted(false, false, out enemy, out rolls, false, false);
+        table.Frames(5);
+        var before = Prepared;
+        SceneStarts(table);
+        table.Rider.LeaveCombat();
+        table.Frames(3);
+        table.Rider.JoinCombat();
+        table.Frames(2);
+        SceneEnds(table);
+        table.Frames(3);
+        table.Check(Game.Instance.Player.IsInCombat && Prepared == before, "no new paired turn is prepared for a rider who only stepped out");
+    }
+
+    [Scenario("The scene cuts the rider off in the middle of an attack: the next fight owes no blow, and a new order walks up and strikes")]
+    static void MidAttackThenApproach()
+    {
+        var table = Prepare();
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Rolls rolls; Meet(table, enemy, out rolls);
+        table.Fight(table.Rider, table.Mount, enemy);
+        table.Attack(enemy);
+        table.Until(() => Table.Orders(table.Rider).Any(order => order.IsStarted), 4, "the attack has begun");
+        table.Check(rolls.All.Count == 0, "no blow has fallen yet");
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        table.Moves(enemy, 9, 0); table.Frames(1);
+        SceneEnds(table); table.Frames(1);
+        var before = Prepared;
+        RidersTurn(table);
+        table.Seconds(1);
+        table.Check(rolls.All.Count == 0 && !Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "nothing of the first fight is left to do");
+        table.Check(Prepared == before + 1, "one paired turn");
+        var from = table.Mount.Position;
+        var foe = enemy;
+        table.Attack(enemy);
+        table.Until(() => rolls.Of(table.Rider, foe) > 0 || Lines("refused for its spent actor").Count > 0, 10, "the click is answered");
+        table.Check(rolls.Of(table.Rider, enemy) == 1 && (table.Mount.Position - from).magnitude > 2, "the horse walks up and the rider strikes");
+        table.Check(Table.Standard(table.Rider) == 6 && Table.Walked(table.Mount) > 0 && Table.Standard(table.Mount) == 0, "the rider paid the blow, the horse the way");
+    }
+
+    static Table Prepare()
+    {
+        Install();
+        var table = new Table();
+        // As in the game, turn-based mode is on before any scene. Otherwise the scene's own activation switches it on and rebuilds the fight.
+        Fight.Set("m_Enabled", true);
+        return table;
+    }
+
+    static void Meet(Table table, UnitEntityData enemy, out Rolls rolls, params UnitEntityData[] more)
+    {
+        var party = new[] { table.Rider, table.Mount }.Concat(more).ToArray();
+        foreach (var one in party) Knows(one, enemy);
+        foreach (var one in party.Concat(new[] { enemy }))
+            one.View.Set("HandsEquipment", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.View.Equipment.UnitViewHandsEquipment)));
+        table.World.Arm(table.Rider);
+        var club = table.Rider.Body.PrimaryHand.Weapon.Blueprint;
+        club.Type.Set("m_DamageType", new DamageTypeDescription()).Set("m_BaseDamage", new DiceFormula(1, DiceType.D4)).Set("m_CriticalRollEdge", 20);
+        club.Set("m_DamageType", new DamageTypeDescription());
+        foreach (var looks in new object[] { club.Get("m_VisualParameters"), club.Type.VisualParameters }) looks.Set("m_Projectiles", new Kingmaker.Blueprints.BlueprintProjectile[0]);
+        enemy.Stats.HitPoints.BaseValue = 100000;
+        rolls = new Rolls();
+        EventBus.Subscribe(rolls);
+    }
+
+    [Scenario("Two pairs: each has its one turn in the next fight")]
+    static void TwoPairs()
+    {
+        var table = Prepare();
+        var second = table.Companion("Second", 0, 6);
+        var horse = table.World.Animal("SecondMount", 1, 6, Table.Mounts["Mammoth"][0], Table.Mounts["Mammoth"].Skip(1).ToArray());
+        table.World.Join(horse);
+        table.World.Mount(second, horse);
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Rolls rolls; Meet(table, enemy, out rolls, second, horse);
+        table.Fight(table.Rider, table.Mount, second, horse, enemy);
+        var first = Prepared;
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, horse, table.Mount, second, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        SceneEnds(table); table.Frames(1);
+        var turns = new List<string>();
+        for (var frame = 0; frame < 3000 && Fight.RoundNumber < 2; frame++)
+        {
+            var turn = Fight.CurrentTurn;
+            if (turn != null && turn.Status != TurnController.TurnStatus.Ending && turn.Status != TurnController.TurnStatus.Ended)
+            {
+                if (turns.Count == 0 || turns.Last() != turn.Unit.UniqueId) turns.Add(turn.Unit.UniqueId);
+                if (turn.Status == TurnController.TurnStatus.Preparing || turn.Status == TurnController.TurnStatus.Acting) turn.ForceToEnd();
+            }
+            table.Frames(1);
+        }
+        Runner.Trace("turns " + string.Join(",", turns.ToArray()) + "; prepared " + first + " -> " + Prepared);
+        table.Check(turns.Count == 3 && turns.Contains("Rider") && turns.Contains("Second") && turns.Contains("Enemy"), "one turn each: " + string.Join(",", turns.ToArray()));
+        table.Check(Prepared == first + 2, "each pair is prepared once");
+    }
+
+    [Scenario("Turns switched off and on inside a fight, and the end of a fight reported twice, give nobody anything", "switch", "twice")]
+    static void NothingExtra(string kind)
+    {
+        UnitEntityData enemy; Rolls rolls;
+        if (kind == "switch")
+        {
+            var table = Interrupted(false, false, out enemy, out rolls, false, false);
+            table.Frames(5);
+            var before = Prepared; var settled = Lines("Paired encounter end settled").Count;
+            var setting = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode;
+            foreach (var on in new[] { false, true })
+            {
+                setting.CurrentValue = on;
+                EventBus.RaiseEvent<Kingmaker.PubSubSystem.ITurnBasedModeEnabledHandler>(handler => handler.HandleTurnBasedModeStateChanged(on));
+                Game.Instance.IsPaused = false;
+            }
+            table.Check(Lines("Paired encounter end settled").Count == settled && Prepared == before, "the fight goes on: nothing is registered or prepared by the switch");
+            var waited = 0;
+            for (; waited < 600 && Prepared == before; waited++) { if (Fight.CurrentTurn != null && Fight.CurrentTurn.Unit != table.Rider) Fight.CurrentTurn.ForceToEnd(); table.Frames(1); }
+            Runner.Trace("next paired turn after " + waited * GameWorld.FrameSeconds + " s");
+            table.Check(waited * GameWorld.FrameSeconds > 4, "a whole round passes before the pair acts again");
+            return;
+        }
+        var again = Interrupted(false, false, out enemy, out rolls);
+        var prepared = Prepared;
+        RidersTurn(again);
+        again.Check(Prepared == prepared + 1, "one paired turn");
+        // A late or repeated notice of the old end while the new fight runs.
+        foreach (var repeat in new[] { 1, 2 }) PostEnd();
+        again.Frames(3);
+        again.Check(Prepared == prepared + 1 && Fight.CurrentTurn != null && Fight.CurrentTurn.Unit == again.Rider, "the running turn is untouched");
+    }
+
+    // The mod's own end-of-fight hook, once more and out of order.
+    static void PostEnd()
+    {
+        var patches = AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat").GetTypes().Single(type => type.Name == "PatchMethods");
+        var before = patches.GetMethod("NativeCombatEndPrefix", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        var after = patches.GetMethod("NativeCombatEndPostfix", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+        var state = new object[] { null };
+        before.Invoke(null, state);
+        after.Invoke(null, new[] { Fight, state[0] });
+    }
+
+    // What the product answers when Mounted Charge is aimed at the enemy.
+    static string Charge(Table table, UnitEntityData enemy)
+    {
+        var bridge = AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat").GetTypes().Single(type => type.Name == "PatchBridge");
+        var combat = bridge.GetField("Combat", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        var answer = combat.GetType().GetMethod("ObserveMountedChargeTarget", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(combat, new object[] { table.Rider, enemy });
+        var said = string.Join("; ", answer.GetType().GetProperties().Select(one => { var value = one.GetValue(answer, null); var list = value as System.Collections.IEnumerable;
+            return one.Name + "=" + (value is string || list == null ? value : string.Join("|", list.Cast<object>().Select(x => "" + x).ToArray())); }).ToArray());
+        Runner.Trace("CHARGE " + said);
+        return said;
+    }
+
+    [Scenario("Mounted Charge is offered on the rider's first turn of the next fight as in any fight")]
+    static void ChargeOffered()
+    {
+        var table = Prepare();
+        var enemy = table.World.Enemy("Enemy", 9, 0);
+        Rolls rolls; Meet(table, enemy, out rolls);
+        table.Fight(table.Rider, table.Mount, enemy);
+        RidersTurn(table);
+        var before = Charge(table, enemy);
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        SceneEnds(table); table.Frames(1);
+        RidersTurn(table);
+        // The mod asks for the game's Charge buff last, after its own conditions. This table has no such buff.
+        table.Check(before.Contains("Charge buff surface differs"), "only the missing buff stands against it in the first fight");
+        table.Check(Charge(table, enemy) == before, "the same answer as in the first fight");
+    }
+
+    [Scenario("The same with turns switched off: after the scene turns are switched on and the pair has one turn")]
+    static void RealTime()
+    {
+        var table = Prepare();
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Rolls rolls; Meet(table, enemy, out rolls);
+        var setting = Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode;
+        // Switching pauses the game; the stand-in pause has no camera of its own.
+        var camera = Game.Instance.CameraController;
+        Action<bool> turns = on => { setting.CurrentValue = on; EventBus.RaiseEvent<Kingmaker.PubSubSystem.ITurnBasedModeEnabledHandler>(handler => handler.HandleTurnBasedModeStateChanged(on)); Game.Instance.IsPaused = false; Game.Instance.Set("CameraController", camera); };
+        table.Fight(table.Rider, table.Mount, enemy);
+        table.Frames(5);
+        turns(false);
+        table.Frames(5);
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        SceneEnds(table); table.Frames(5);
+        table.Check(Game.Instance.Player.IsInCombat && !Fight.Initialized, "the next fight runs in real time");
+        turns(true);
+        var had = RidersTurn(table);
+        table.Check(!had.Contains(table.Mount.UniqueId), "the horse has no turn of its own: " + string.Join(",", had.ToArray()));
+        var foe = enemy; var hits = rolls.Of(table.Rider, enemy);
+        table.Attack(enemy);
+        table.Until(() => rolls.Of(table.Rider, foe) > hits, 8, "the rider strikes");
+    }
+
+    [Scenario("The rider alone falls out of the fight and a scene interrupts it without ending it: the horse still waits for the next round", "falls out", "dismounts")]
+    static void SplitThroughScene(string kind)
+    {
+        var table = Prepare();
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Rolls rolls; Meet(table, enemy, out rolls);
+        table.Fight(table.Rider, enemy, table.Mount);
+        RidersTurn(table);
+        var round = Fight.RoundNumber;
+        if (kind == "falls out") table.Rider.LeaveCombat();
+        table.GetOff();
+        table.Frames(1);
+        var same = Fight.CurrentTurn; State(table, "dismounted");
+        SceneStarts(table); table.Frames(3); State(table, "in the scene"); SceneEnds(table); State(table, "scene over");
+        Runner.Trace("SAME TURN " + (same == Fight.CurrentTurn) + "; split round " + Read(Turns, "splitReleaseRound") + "; " + Read(Turns, "<LastSplitObservation>k__BackingField"));
+        table.Check(Fight.Initialized && Fight.RoundNumber == round, "the same fight and round go on");
+        var early = false;
+        for (var frame = 0; frame < 2000 && Fight.RoundNumber == round; frame++)
+        {
+            var turn = Fight.CurrentTurn;
+            if (turn != null && turn.Unit == table.Mount && !early) { early = true; State(table, "early horse"); Runner.Trace("split round " + Read(Turns, "splitReleaseRound") + "; " + Read(Turns, "<LastSplitObservation>k__BackingField")); }
+            if (turn != null && (turn.Status == TurnController.TurnStatus.Preparing || turn.Status == TurnController.TurnStatus.Acting)) turn.ForceToEnd();
+            table.Frames(1);
+        }
+        table.Check(!early, "the horse has no turn in the round it shared");
+    }
+
+    const BindingFlags All = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+    static object Bridge(string field) => AppDomain.CurrentDomain.GetAssemblies().Single(one => one.GetName().Name == "KingmakerMountedCombat").GetTypes()
+        .Single(type => type.Name == "PatchBridge").GetField(field, All).GetValue(null);
+    static object Read(object from, string field)
+    {
+        for (var type = from.GetType(); type != null; type = type.BaseType) { var found = type.GetField(field, All); if (found != null) return found.GetValue(from); }
+        throw new MissingFieldException(field);
+    }
+    static void Write(object to, string field, object value) => to.GetType().GetField(field, All).SetValue(to, value);
+    static object Turns => ((System.Collections.IEnumerable)Read(Bridge("UnifiedTurn"), "participants")).Cast<object>().First();
+    static object Pair => Read(Turns, "activation");
+    static TurnController Partner => (TurnController)Read(Turns, "partnerContext");
+    static string Queue() => ("" + Bridge("Combat").GetType().GetMethod("CaptureChargeNativeBoundaries", All).Invoke(Bridge("Combat"), null)).Replace("\r\n", "");
+    static bool Drained => Queue().Contains("\"pending\": false") && Queue().Contains("\"fault\": null");
+
+    // A charge of this pair whose native action is still running: the product's own owner and its own cleanup barrier. Returns its end.
+    static Action UnfinishedCharge(Table table, UnitEntityData enemy)
+    {
+        var combat = Bridge("Combat");
+        var generation = Read(combat, "relationship").GetType().GetProperty("MountedPairGeneration", All).GetValue(Read(combat, "relationship"), null);
+        var owner = combat.GetType().GetMethod("CreateChargeOwner", All).Invoke(combat, new object[] { table.Rider, table.Mount, enemy, table.Rider.Commands, table.Mount.Commands, null, generation, 0 });
+        Write(owner, "NativeActionInProgress", true);
+        Write(owner, "AdmittedTurnBased", true);
+        Write(combat, "chargeOwner", owner);
+        return () => Write(owner, "NativeActionInProgress", false);
+    }
+
+    static string Costs(UnitEntityData unit)
+    {
+        var paid = unit.CombatState.Cooldown;
+        return unit.UniqueId + " " + paid.StandardAction.ToString("0.##") + "/" + paid.MoveAction.ToString("0.##") + "/" + paid.SwiftAction.ToString("0.##") + " orders " + Table.Orders(unit).Count();
+    }
+    static void State(Table table, string when) => Runner.Trace("STATE " + when + ": " + Costs(table.Rider) + "; " + Costs(table.Mount) + "; old turn " +
+        (Fight.CurrentTurn == null ? "none" : Fight.CurrentTurn.Unit.UniqueId + " " + Fight.CurrentTurn.Status) + "; pair " + (Pair != null) + "; armed " + (Read(Turns, "armedRider") != null) +
+        "; party fights " + Game.Instance.Player.IsInCombat + "; queue " + Queue());
+
+    // Everybody passes for some rounds: who had a turn, and what each could still spend when it began.
+    static List<string> Rounds(Table table, int rounds)
+    {
+        var until = Fight.RoundNumber + rounds; var seen = new List<string>(); TurnController last = null;
+        for (var frame = 0; frame < 4000 && Fight.RoundNumber < until; frame++)
+        {
+            var turn = Fight.CurrentTurn;
+            if (turn != null && turn != last && (turn.Status == TurnController.TurnStatus.Preparing || turn.Status == TurnController.TurnStatus.Acting))
+            {
+                last = turn; table.Frames(3);
+                seen.Add(Fight.RoundNumber + ":" + turn.Unit.UniqueId + (Table.Standard(turn.Unit) == 0 ? "" : " spent"));
+                if (turn.Status != TurnController.TurnStatus.Ending && turn.Status != TurnController.TurnStatus.Ended) turn.ForceToEnd();
+            }
+            table.Frames(1);
+        }
+        Runner.Trace("ROUNDS " + string.Join(", ", seen.ToArray()));
+        table.Check(Fight.RoundNumber >= until, "the rounds go on: " + string.Join(", ", seen.ToArray()) + " " + Queue());
+        return seen;
+    }
+
+    // "ordinary": nothing is held back; the measure for the others. "at once": the next fight starts before any update. "one update": a quiet
+    // moment with updates while the old turn stands. "no old turn": the same with no turn standing. "settles in peace": the held end is delivered.
+    [Scenario("An unfinished charge holds back both removals and the end of the fight: every held event is worked off and the fights go on",
+        "ordinary at once", "ordinary peace", "at once", "one update", "no old turn", "settles in peace")]
+    static void Held(string kind)
+    {
+        var table = Prepare();
+        var enemy = table.World.Enemy("Enemy", 2.6f, 0);
+        Rolls rolls; Meet(table, enemy, out rolls);
+        table.Fight(table.Rider, table.Mount, enemy);
+        var quiet = kind != "at once" && kind != "ordinary at once";
+        table.Check(Pair != null && Partner != null && Partner.Unit == table.Mount, "the pair is truly prepared, the horse has its own native context");
+        var finalPartner = Partner;
+        if (kind == "no old turn")
+        {
+            Fight.CurrentTurn.ForceToEnd();
+            for (var frame = 0; frame < 200 && Fight.CurrentTurn != null; frame++) table.Frames(1);
+            table.Check(Fight.CurrentTurn == null, "nobody's turn stands");
+        }
+        else
+        {
+            table.Attack(enemy);
+            table.Until(() => Table.Orders(table.Rider).Any(order => order.IsStarted), 4, "the rider's attack has begun");
+        }
+        var partner = finalPartner; var old = Fight.CurrentTurn; var oldPair = Pair;
+        var release = kind.StartsWith("ordinary") ? null : UnfinishedCharge(table, enemy);
+        string ended = null;
+        table.Watch = () => { if (ended == null && old != null && old.Status == TurnController.TurnStatus.Ended) ended = Table.Standard(table.Rider) > 5 && table.Rider.CombatState.Cooldown.MoveAction > 2.5f ? "paid" : "unpaid: " + Costs(table.Rider); };
+        State(table, "before");
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        State(table, "in the scene");
+        table.Check(release == null || Queue().Contains("\"pending\": true"), "the events are held back");
+        if (quiet) enemy.Descriptor.State.IsIgnoredByCombat.Retain();
+        SceneEnds(table);
+        State(table, "scene over");
+        var began = Prepared;
+        if (!quiet) table.Frames(1);
+        if (quiet)
+        {
+            table.Frames(1);
+            State(table, "after one update");
+            table.Check(!Game.Instance.Player.IsInCombat, "nobody fights for a moment");
+            if (kind == "settles in peace") { release(); table.Frames(3); State(table, "settled"); table.Check(Drained, "the held end is delivered: " + Queue()); }
+            enemy.Descriptor.State.IsIgnoredByCombat.Release();
+            table.Frames(2);
+        }
+        table.Check(Game.Instance.Player.IsInCombat, "the next fight has begun");
+        State(table, "next fight");
+        if (release != null && kind != "settles in peace") { release(); table.Frames(3); State(table, "charge settled"); }
+        table.Check(Drained, "nothing is held back any more: " + Queue());
+        Runner.Trace("OLD TURN " + (old == null ? "none" : "" + old.Status) + "; old partner " + (partner == null ? "none" : "" + partner.Status) + "; pair finalized " +
+            oldPair.GetType().GetProperty("Finalized", All).GetValue(oldPair, null));
+        // The mod reports a charge that is not settled at once. That is what this scenario is about; any other report still fails it.
+        ErrorLog.Errors.RemoveAll(line => release != null && (line.Contains("Mounted charge cleanup remains owned") || line.Contains("Mounted owner boundary did not settle")));
+        table.Check((old == null || old.Status == TurnController.TurnStatus.Ended) && partner.Status == TurnController.TurnStatus.Ended &&
+            (bool)oldPair.GetType().GetProperty("Finalized", All).GetValue(oldPair, null), "native ended the old turn for both and the old pair is final");
+        table.Check(!Table.Orders(table.Rider).Any() && !Table.Orders(table.Mount).Any(), "no order of the first fight is left");
+        table.Check(old == null || ended == "paid", "the rider paid for the old turn as in an ordinary end: " + ended);
+        table.Watch = () => { };
+        table.Check(rolls.All.Count(roll => roll == "Rider>Enemy") <= 1, "no blow is repeated");
+        var before = rolls.All.Count;
+        var turns = Rounds(table, 2);
+        table.Check(rolls.All.Count == before, "nobody strikes unasked");
+        var paired = Prepared > began;
+        Runner.Trace((paired ? "PAIRED" : "FALLBACK") + "; warned " + Lines("without paired turns").Count);
+        table.Check(turns.GroupBy(turn => turn).All(turn => turn.Count() == 1), "nobody has two turns in one round");
+        foreach (var round in new[] { "1", "2" })
+        {
+            table.Check(turns.Contains(round + ":Rider"), "the rider has a full turn in round " + round);
+            table.Check(turns.Contains(round + ":Mount") == !paired, "the horse has its own turn exactly if the pair has none, round " + round);
+        }
+        table.Check(paired == (kind != "at once" && kind != "one update"), "the fallback is only used while the old turn stands");
+        // Out of the fallback by hand, and the next clean fight is shared again.
+        table.GetOff(); table.Frames(2);
+        table.Check(Read(Turns, "activation") == null || (bool)Pair.GetType().GetProperty("Split", All).GetValue(Pair, null), "the rider has dismounted");
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        enemy.Descriptor.State.IsIgnoredByCombat.Retain();
+        table.Frames(5);
+        table.Check(!Game.Instance.Player.IsInCombat, "the second fight is over");
+        table.GetOn(); table.Frames(3);
+        enemy.Descriptor.State.IsIgnoredByCombat.Release();
+        var clean = Prepared;
+        table.Frames(3);
+        var had = RidersTurn(table);
+        table.Check(Prepared == clean + 1 && !had.Contains("Mount"), "the next clean fight is shared again");
+        table.Attack(enemy);
+        var hits = rolls.Of(table.Rider, enemy); var foe = enemy;
+        table.Until(() => rolls.Of(table.Rider, foe) > hits, 8, "the rider strikes from the saddle");
+    }
+}
