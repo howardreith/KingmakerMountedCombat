@@ -1833,8 +1833,6 @@ namespace KingmakerMountedCombat.Integration
         // if the command finished, before it calls OnAction; reaching here is therefore the delivery itself.
         internal CavalierChargeEffects Strike;
 
-        // Set by the controller on the mount's one strike of a delivered charge: the enemy the pair charged.
-        internal UnitEntityData MountChargeTarget;
         // The mount's strike whose blow is being resolved now, for MountedChargeMountService. A command nested in it has its own answer.
         [ThreadStatic] internal static MountedPairAttackCommand DeliveringMountCharge;
 

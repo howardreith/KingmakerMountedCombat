@@ -64,6 +64,10 @@ namespace KingmakerMountedCombat.Integration
             IsChargeFollowThroughOrder && action == MountedCombatActionKind.MountPrimaryNatural && target == chargeFollowThroughTarget &&
             chargeRecord != null && (chargeRecord.MountStrike == null || chargeRecord.MountStrike == NotDelivered) ? target : null;
 
+        // The enemy the mount's own strike of the charge under way is owed against: beside the rider's strike, or after it.
+        private UnitEntityData ChargedByMount(UnitEntityData target) =>
+            chargeOwner != null && ReferenceEquals(chargeOwner.Target, target) ? target : LateChargeTarget(MountedCombatActionKind.MountPrimaryNatural, target);
+
         private string DescribeOrder(bool ordinaryIntent, FirstTickProposal provisional)
         {
             var origin = MountedOrderOrigin.PlayerClick;
