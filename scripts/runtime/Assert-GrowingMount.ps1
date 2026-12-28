@@ -88,3 +88,27 @@ Case 'after mounting the Huge companion' {
     Assert-GrowthRow 'already' 'Huge'; if ([string](Get-GrowthRow 'already').pair.id -ceq [string](Get-GrowthRow 'normal').pair.id) { throw 'The second mounting reused the first pair.' }
     if ($Run.finish.mounted -ne 0) { throw 'The plan did not end on foot.' }
 }
+Case 'a Large rider mounts the Huge companion and stays on when Enlarge Person ends' {
+    $foot = @((Get-KmcPlanRow $Run 'large-foot').result.seat)
+    if ($foot.Count -ne 1 -or $foot[0].unit -cne 'rider' -or $foot[0].mounted -ne $false -or $foot[0].mountControl.visible -ne $true -or $foot[0].mountControl.enabled -ne $true) { throw 'Mount was unavailable to the Large rider.' }
+    $pair = (Get-KmcPlanRow $Run 'large-on').result.pair; $prior = Get-GrowthRow 'already'
+    if ($pair.rider -cne $Run.units.rider.id -or $pair.mount -cne $prior.companion.id -or $pair.id -ceq $prior.pair.id) { throw 'The enlarged rider did not mount the same animal in a new pair.' }
+    $profile = 'medium-humanoid-' + $Species.ToLowerInvariant() + '-v1'
+    foreach ($step in 'large-foot','large-seat','returned') {
+        $row = if ($step -ceq 'large-foot') { $foot[0] } else { Get-GrowthRow $step }
+        $size = if ($step -ceq 'returned') { 'Medium' } else { 'Large' }
+        if ($row.riderOriginalSize -cne 'Medium' -or $row.riderSize -cne $size -or $row.companion.size -cne 'Huge' -or $row.companion.id -cne $pair.mount -or $row.companion.pairProfile -cne $profile) { throw "$step lost the $size rider, Huge $Species or original profile." }
+        # Compare each unit with its own scale. On the Mammoth even the ordinary Large mount has a scale above one.
+        $expected = if ($size -ceq 'Large') { 1 / 0.66 } else { 1 }
+        foreach ($axis in 'x','y','z') {
+            if ([Math]::Abs((Get-GrowthNumber $row.rig.worldScale $axis $step) - $expected) -gt 0.01) { throw "$step drew the rider at the wrong scale on $axis." }
+            if ([Math]::Abs((Get-GrowthNumber $row.companion.viewScale $axis $step) - (Get-GrowthNumber $prior.seat.mountWorldScale $axis 'already')) -gt 0.01) { throw "$step changed the Huge companion's scale on $axis." }
+        }
+        if ($step -ceq 'large-foot') { continue }
+        if ($row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw "$step replaced the mounted pair." }
+        if ($row.poseProfile -cne $profile -or $row.poseHealthy -ne $true -or $null -ne $row.poseFailure -or $row.seat.legsOnOneSide -ne $false) { throw "$step lost the original seat or its pose." }
+    }
+    # The first mounted observation starts the watch on fixed seats. It covers the rider's return to Medium.
+    Assert-GrowthRow 'returned' 'Huge'
+    if ((Get-KmcPlanRow $Run 'returned-off').result.dismounted -ne $true) { throw 'Dismount after Enlarge Person failed.' }
+}

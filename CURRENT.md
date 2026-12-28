@@ -1,3 +1,27 @@
+# Resized riders · 28 December 2026 · draft after 0.3.4
+
+Based on #162 at `ab990e1f`. Keep this separate from that release. An enlarged Medium character on a Huge Horse reproduced the player's
+exact native-size refusal. The button, mount command, ongoing relationship and restoration now use both current sizes. The original body still
+chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
+appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
+
+The Horse and Mammoth visuals use the relative growth of the two bodies while their rules anchor still follows the mount. Dismount preserves
+the rider's own change of scale through cleanup retries. Small rigs keep the existing skeleton and shape checks.
+
+**Offline development checks.** Linux, Roslyn C# 7.3 on .NET 10. The temporary runners below were outside the project. No game files or saves touched.
+
+| Check | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py final-focus .` | 321 passed in 4.27 s across nine suites covering profiles, actions, relationships, ownership, presentation, saddles, combat, post-load readiness and attachment slots. |
+| `python3 ../validation/profile.py final-profile .` and `gates.py final-gates .` | Actual profile resolver with stand-in game data, then extracted action and candidate paths. 131 seats across 12 companion blueprints × 81 current-size pairs. 10,644 profile checks including edge cases (0.92 s) and 21,222 admission checks (1.28 s) passed. On the base, 4,083 and 8,144 failed respectively under the new expectations. |
+| `python3 ../validation/seats.py final-seats .` | Test-MountedAlpha2SeatAttachment 35/35 (2.28 s), Test-Chunk7AttachmentSlotRuntime 17/17 (1.34 s) with Linux compiler substitution. Both new seat tests failed before the relative fit correction. |
+| `pwsh -File scripts/Test-GrowingMountReader.ps1` and `scripts/Test-SaddleChecks.ps1` | 78/78 (5.8 s) and 110/110 (2.1 s). Selection, request and ordered cases validated for four Horse/Mammoth plans (3.9 s) and seven Small plans (7.1 s). |
+| `python3 ../validation/run.py final-core .` | 1,801 passed, 27 failed (5.96 s). Same 27 failing cases as unmodified #162 (1,794 passed), covering Windows paths and interop plus the tack symmetry check. |
+
+**Pending.** Windows Fast build against Kingmaker and guarded game runs of `horse-grows`, `mammoth-grows`, `bearboar-bear-small` and
+`bearboar-boar-small`. Inspect the pose during transitions, especially Small fixed seats and extreme size differences. Verify cold reload
+with both effects active and dismount when the mount's growth ends first and closes the gap. No package, deployment or release.
+
 # Release 0.3.4 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.4.md): six more companions to ride (#147, [each animal](docs/COMPANION-MOUNTS.md)), and four repairs: the dismount under a roof (#159, [rule](docs/ROOF-DISMOUNT.md)), one place for the

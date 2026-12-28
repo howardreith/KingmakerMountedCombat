@@ -424,6 +424,7 @@ namespace KingmakerMountedCombat.Integration
     internal sealed class UnitEntityView : MonoBehaviour
     {
         public object Animator => this;
+        public Vector3 OriginalScale => Vector3.one;
         public Character CharacterAvatar { get; set; }
         public HarnessAnimationManager AnimationManager { get; set; }
     }
@@ -1728,6 +1729,47 @@ internal static class Program
         foreach (var horse in new[] { true, false })
         {
             var where = horse ? "Horse" : "Mammoth";
+            Check("a resized rider on the " + where + " keeps a consistent seat before and after mounting and through dismount", () =>
+            {
+                const float grown = 1f / 0.66f;
+                var profile = horse ? Horse() : Mammoth();
+                var mount = NewMount("grown-" + where, profile.SourceAnchorName, mountRoot);
+                mount.Chest.localPosition = U(profile.RestingSeat.Value);
+                var usual = profile.OrdinaryMountScale;
+                var back = U(profile.GrownBack.MechanicsSeat);
+                var rider = NewStraddlingRider("grown-rider-" + where, profile.RiderPoseProfile, new Vector3(9f, 0f, 4f), IdleHeight);
+                var body = rider.Unit.View.transform;
+                var parent = body.parent;
+                var ok = true;
+                Vector3? clearance = null;
+                foreach (var start in new[] { grown, 1f })
+                {
+                    mount.Root.localScale = Vector3.one * (usual * grown);
+                    body.localScale = Vector3.one * start;
+                    var runtime = NewRuntime();
+                    runtime.Seed(rider.Unit, mount.Unit, profile);
+                    runtime.AttachPresentation(PairOf(rider, mount));
+                    var anchor = body.parent;
+                    var place = anchor.localPosition;
+                    ok &= anchor.parent == mount.Root && Near(anchor.lossyScale, Vector3.one) && Near(body.lossyScale, Vector3.one * start);
+                    Frames(runtime, rider.Pelvis, Hold(IdleHeight, settleBudget));
+                    // One seat for the same proportions, whether the spell was on before mounting or cast during the ride.
+                    var end = start == 1f ? grown : 1f;
+                    foreach (var scale in new[] { start, 1.25f, 1f, 0.66f, 1f, grown, end })
+                    {
+                        body.localScale = Vector3.one * scale;
+                        var pelvis = Frames(runtime, rider.Pelvis, Hold(IdleHeight, 2));
+                        var relative = (pelvis - mount.Root.TransformPoint(back)) * (1f / scale);
+                        if (!clearance.HasValue) clearance = relative;
+                        ok &= NearSeat(clearance.Value, relative) && Near(anchor.localPosition, place) &&
+                            Near(body.lossyScale, Vector3.one * scale) && runtime.PoseAdapter.IsHealthy;
+                    }
+                    runtime.RestorePresentation(PairOf(rider, mount));
+                    Engine.EndOfFrame();
+                    ok &= body.parent == parent && Near(body.localScale, Vector3.one * end) && Adapters(rider.Unit.View.gameObject) == 0;
+                }
+                return ok;
+            });
             Check("a left-handed Medium rider on the " + where + " is the exact mirror of the same body right-handed, and that one keeps the measured numbers to the last digit", () =>
             {
                 var profile = horse ? Horse() : Mammoth(); var pose = profile.RiderPoseProfile;

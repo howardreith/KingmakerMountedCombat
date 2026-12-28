@@ -48,6 +48,7 @@ namespace KingmakerMountedCombat.Domain
         private TPosition originalWorldPosition;
         private TRotation originalWorldRotation;
         private TScale originalLocalScale;
+        private TScale restoreLocalScale;
         private TNode reservation;
         private bool reservationVerified;
         private bool detachStarted;
@@ -170,7 +171,7 @@ namespace KingmakerMountedCombat.Domain
             originalSiblingIndex = getSiblingIndex(target);
             originalWorldPosition = getWorldPosition(target);
             originalWorldRotation = getWorldRotation(target);
-            originalLocalScale = getLocalScale(target);
+            restoreLocalScale = originalLocalScale = getLocalScale(target);
             reservation = null;
             reservationVerified = false;
             detachStarted = false;
@@ -205,6 +206,15 @@ namespace KingmakerMountedCombat.Domain
             {
                 throw new InvalidOperationException("The sibling slot reservation did not take over the vacated slot.");
             }
+        }
+
+        // A native resize under a scale-neutral parent belongs to the unit. Keep the restore target across
+        // cleanup retries without changing the acquisition snapshot or the slot and pose verification.
+        internal void RetainLocalScale(TScale scale)
+        {
+            if (!IsAcquired || !detachStarted || slotVerified || !nodeComparer.Equals(getParent(node), attachmentParent))
+                throw new InvalidOperationException("A scale change requires the active attachment.");
+            restoreLocalScale = scale;
         }
 
         public void Restore()
@@ -343,10 +353,10 @@ namespace KingmakerMountedCombat.Domain
         {
             TryRestore(() => setWorldPosition(node, originalWorldPosition), "world position", failures);
             TryRestore(() => setWorldRotation(node, originalWorldRotation), "world rotation", failures);
-            TryRestore(() => setLocalScale(node, originalLocalScale), "local scale", failures);
+            TryRestore(() => setLocalScale(node, restoreLocalScale), "local scale", failures);
             TryVerify(() => positionComparer.Equals(getWorldPosition(node), originalWorldPosition), "world position", failures);
             TryVerify(() => rotationComparer.Equals(getWorldRotation(node), originalWorldRotation), "world rotation", failures);
-            TryVerify(() => scaleComparer.Equals(getLocalScale(node), originalLocalScale), "local scale", failures);
+            TryVerify(() => scaleComparer.Equals(getLocalScale(node), restoreLocalScale), "local scale", failures);
         }
 
         private TNode SlotReservation()

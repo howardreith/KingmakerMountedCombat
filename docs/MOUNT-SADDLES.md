@@ -13,7 +13,7 @@ The same saddle on six more stock companions is in development: [COMPANION-MOUNT
 ## What changes
 
 - A Bear or Boar companion wears a saddle, mounted or not, while its **current** size is at least one category above its owner's **natural** size. **The saddle does not promise
-  that the owner can mount now.** Mounting compares both current sizes and has further rules, so an owner who is enlarged or transformed still sees the saddle and is refused.
+  that the owner can mount now.** On the [unreleased branch](CURRENT-SUPPORT.md#riders-mounts-and-pairs), an enlarged owner can ride if the animal is still larger. A polymorphed owner cannot ride.
   It is drawn that way so that it does not vanish because its owner is a wolf for a minute. An animal that shrinks loses it; a polymorphed animal has none.
   An owner with one of the few Small bodies for which no seat was ever measured cannot ride, but its animal wears the saddle too.
 - A rider on a saddled Bear or Boar sits higher, thighs forward and shins down beside the coat.

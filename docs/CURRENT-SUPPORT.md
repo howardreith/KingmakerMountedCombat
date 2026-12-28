@@ -63,15 +63,15 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   Paladin's Divine Bond), a supported stock Mammoth and, **since [0.2.30](RELEASE-NOTES-0.2.30.md)**, the stock Bear and Boar
   ([details](BEAR-BOAR-MOUNTS.md)); **since [0.3.4](RELEASE-NOTES-0.3.4.md)** also the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard and Ekundayo's own wolf
   ([state of each animal, sizes and open points](COMPANION-MOUNTS.md)). The Giant Centipede is no mount.
-- **Riders:** Medium riders on the Horse or Mammoth; Halfling and Gnome riders on the Horse or Riding Dog
-  ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)); Medium, Halfling and Gnome riders on the Bear, the Boar
-  and the six animals of 0.3.4.
-- **Size:** the rider must be at least one size category smaller than the companion, by the sizes both have at that moment. A Medium dwarf cannot
-  mount a Medium Boar and can mount a Large one. Which other mods are installed makes no difference to the rule, only to the sizes. Ownership, supported
-  bodies and "neither in another form" apply as well. A pair that stops fitting while riding is dismounted without harm or cost.
-- **Saddles (since 0.2.30, drawing only):** a Bear or Boar wears one when its current size is above its owner's **natural** size. That is not a promise
-  that the owner can mount: an enlarged or transformed owner still sees the saddle and is refused ([rules and limits](MOUNT-SADDLES.md)). The Riding
-  Dog wears the same saddle; the Mammoth has none.
+- **Rider bodies.** Native Medium characters have seats on the Horse and Mammoth. Halflings and Gnomes have seats on the Horse and Riding Dog
+  ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)). All three groups have seats on the Bear, Boar and six animals added in 0.3.4.
+- **Current sizes (unreleased change after 0.3.4).** A size spell preserves the rider's original seat. The companion must be at least one size
+  category larger than the rider now. An enlarged Large rider can mount a Huge Horse. If Enlarge Person ends first the rider stays mounted.
+  If Animal Growth ends first and leaves both Large, the rider dismounts without harm or action cost. The same rule applies on loading a save.
+  Both bodies must still be supported, the rider must own the companion and neither can be polymorphed.
+- **Saddles (since 0.2.30, drawing only).** A Bear or Boar wears one when its current size exceeds its owner's **natural** size. An enlarged
+  owner may still see a saddle when both are Large. A reduced owner can ride a larger companion bareback ([details](MOUNT-SADDLES.md)).
+  The Riding Dog wears the same saddle. The Mammoth has none.
 - **Seats of dwarves and left-handed riders** on the Horse and the Mammoth are corrected since 0.2.30 ([dwarves](DWARF-SEAT.md),
   [left-handed riders](LEFT-HANDED-RIDERS.md), with the measurements that stayed over their limits).
 - **Evidence for 0.2.30:** the owner accepted the look of riders and saddles in alpha 2. Test plans ran the same mod code on a second PC with Mounted Combat

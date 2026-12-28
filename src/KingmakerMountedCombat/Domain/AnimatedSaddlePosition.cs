@@ -7,6 +7,17 @@ namespace KingmakerMountedCombat.Domain
     // that moment. Only a later change of the mount's scale (native growth) still has to be undone.
     public static class MountScaleCompensation
     {
+        // Native size effects animate all three axes together, including the frames after the size category
+        // changes back. A stretched, collapsed or reflected view is a different change.
+        public static bool IsUniformResize(PoseVector3 original, PoseVector3 current)
+        {
+            if (!original.IsFinite || !current.IsFinite || Math.Abs(original.X) < 0.0001f || Math.Abs(current.X) < 0.0001f ||
+                original.Y < 0.0001f || original.Z < 0.0001f || current.Y < 0.0001f || current.Z < 0.0001f) return false;
+            if (Math.Sign(original.X) != Math.Sign(current.X)) return false;
+            var ratio = current.Y / original.Y;
+            return Math.Abs(current.X / original.X - ratio) <= 0.0001f && Math.Abs(current.Z / original.Z - ratio) <= 0.0001f;
+        }
+
         public static PoseVector3 AnchorScale(PoseVector3 mountScaleAtAttach, PoseVector3 currentMountScale)
         {
             if (!mountScaleAtAttach.IsFinite || !currentMountScale.IsFinite || currentMountScale.X == 0f || currentMountScale.Y == 0f || currentMountScale.Z == 0f)

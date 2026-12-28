@@ -17,15 +17,14 @@ function Get-BarebackShots($Run, [string]$Step, [int]$Least) {
     if (@($shots | ForEach-Object { [string]$_.file } | Sort-Object -Unique).Count -ne $shots.Count) { throw "$Step names one picture twice." }
     return $shots
 }
-# The rule itself, read from the two live units. On foot the control is enabled exactly when the companion is larger than the
-# rider and the rider is its own native size; seated, the pair has its profile.
+# The two live sizes decide whether the companion can carry the rider. The rider's original body still names its saddle.
 function Test-BarebackRule($Row, [string]$Step, [string]$Species, [string]$PetUnit, [string]$RiderOwnSize) {
     $rider = $script:BarebackSizes[[string]$Row.riderSize]; $mount = $script:BarebackSizes[[string]$Row.companion.size]
     if ($null -eq $rider -or $null -eq $mount) { throw "$Step shows an unknown size." }
     Assert-KmcPlanEqual $Row.companion.blueprint $PetUnit "$Step companion unit"
     Assert-KmcPlanEqual $Row.companion.species $Species "$Step species"
     Assert-KmcPlanEqual $Row.riderOriginalSize $RiderOwnSize "$Step rider's own size"
-    $legal = $mount -gt $rider -and [string]$Row.riderSize -ceq $RiderOwnSize
+    $legal = $mount -gt $rider
     if ($Row.mounted) { if (-not $legal -or [string]::IsNullOrEmpty([string]$Row.companion.pairProfile)) { throw "$Step is seated against the rule: $($Row.riderSize) on $($Row.companion.size)." } }
     else {
         Assert-KmcPlanEqual ([bool]$Row.mountControl.enabled) $legal "$Step control against the sizes $($Row.riderSize) and $($Row.companion.size)"
@@ -75,13 +74,16 @@ function Assert-BarebackSaddleSeat($Row, [string]$Step) {
     }
     $off = [Math]::Sqrt($off); if (-not ($off -le 0.01)) { throw "$Step hips are $off m off their place on the saddle." }
 }
-function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile) {
+function Assert-BarebackSeated($Row, [string]$Step, [string]$Profile, [double]$RiderScale = 1) {
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Profile -or $Row.companion.pairProfile -cne $Profile -or
         [string]$Row.presentation -cnotlike '*seatCalibration=bareback;*' -or $Row.footClamps -ne 0) { throw "$Step is not a healthy bareback seat on $Profile (pose $($Row.poseProfile), failure '$($Row.poseFailure)')." }
     $s = $Row.seat
     if ($s.surfacePoints -lt 500 -or $null -eq $s.hipsAboveSurface) { throw "$Step measured no live surface." }
-    # The rider keeps its own size on a mount of any size.
-    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - [Math]::Abs([double]$Row.rig.worldScale.$axis)) -gt 0.002 -or [Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis)." } }
+    # The rider keeps its own scale, including its own spell, on a mount of any size.
+    foreach ($axis in 'x','y','z') {
+        $scale = [Math]::Abs([double]$s.riderWorldScale.$axis)
+        if (-not ([Math]::Abs($scale - [Math]::Abs([double]$Row.rig.worldScale.$axis)) -le 0.002 -and [Math]::Abs($scale - $RiderScale) -le 0.002)) { throw "$Step changed the rider's scale on $axis to $scale, expected $RiderScale." }
+    }
     # The declared seat point lies on the live coat, and the hips rest a thigh's thickness above it.
     # The live coat is read in a column 0.08 to either side along the spine: on a back tilted by the ground its highest point
     # lies up to 0.08 x tan(tilt) above the seat's own place. Only that side is excused, never a seat above the coat.
