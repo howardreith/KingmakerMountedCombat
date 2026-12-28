@@ -128,7 +128,7 @@ $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $s
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
 Check ($engine.Count -eq 24 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
-Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 14 -and
+Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 15 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
     $steps.Contains('CrowdedMoveEnd.Capture(CavalierPlanTrace.Id(lastCarrier)') -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["move"] = CavalierPlanTrace.Id(move)') -and

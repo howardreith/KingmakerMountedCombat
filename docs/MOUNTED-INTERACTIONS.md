@@ -60,15 +60,19 @@ reader and their verdict. In v6 every click carries the mount's place (`interact
 starts of the searches from the places, to a centimetre, or a quarter of a metre where the pair only stood between two polls. No run
 has written v6 evidence yet.
 
-## In the game: the plan `world-use`
+## In the game: the plans `world-use` and `charge-use`
 
 `cavalier-plan world-use` drops a real bag on the plan arena and uses it with the game's own click: on foot as the measure, then
 mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each of
 those three it rides over the bag and clicks again. It needs the pinned minimal Horse save, like the other Horse plans, not the KMC
-Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06`, `ddd0f7673`, `5f70aa6bf`, `82a0acf55` and `7081be940`: seven
+Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06`, `ddd0f7673`, `5f70aa6bf`, `82a0acf55`, `7081be940` and `0152a4fce`: seven
 cases, each with the game's own order and one use. Since the review of #161 the reader accounts for every order that is no walk, also
 one that was broken off; the kept trace of `7081be940` (run 52290872897) passes that reader, too. "Shown" in its records is the game's
-loot event, not a window that was seen. Everything else in this document has been played offline only.
+loot event, not a window that was seen.
+
+`cavalier-plan charge-use` clicks such a bag 2 m along the way of a mounted charge, after the first metre of the ride. It passed on the test
+laptop on 28 December 2026 for source `e7317b8a0` (run 52363071076): the charge ended in both strikes, paid once; only then did the horse
+go back to the bag, and the rider used it once, with the enemy still there. Everything else in this document has been played offline only.
 
 ## Review decisions that are not visible in the code
 
