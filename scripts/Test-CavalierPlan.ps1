@@ -773,18 +773,20 @@ foreach ($case in @(
 # The mount's standard action at the rider's first swing of a charge: untouched before its own act, exactly that act's payment after it.
 function Test-MountPaid([double]$Left, [int]$ActAt, [double]$Paid, [bool]$Turns, [scriptblock]$Edit) {
     $act = [ordered]@{ n = $ActAt; t = 10.0; step = 'charge'; k = 'command'; unit = 'riderMount'; command = 3; phase = 'act'; paid = @($Paid, 0.0, 0.0) }; if ($Turns) { $act.turn = @(1, 'rider', 0) }
-    $made = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'charge'; result = [pscustomobject]@{ order = 2; alsoOrder = 3 } }); events = @([pscustomobject]$act) }
+    $made = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'charge'; before = @([pscustomobject]@{ unit = 'riderMount'; actions = @(0.0, 0.0, 1.5, 1) }); result = [pscustomobject]@{ order = 2; alsoOrder = 3 } }); events = @([pscustomobject]$act) }
     $swing = [pscustomobject]@{ n = 5; t = 10.1; by = 'rider'; standing = [pscustomobject]@{ rider = @(0.0, 0.0, 6.0); riderMount = @(0.0, 0.0, $Left, 0.0, 0.0, 1) } }
     if ($Edit) { & $Edit $made $swing }
     return Reason { Assert-KmcPlanMountPaid $made 'charge' $swing }
 }
-foreach ($case in @(@('a mount that strikes later', 0, 7, 5.9, $false), @('a mount that struck first in real time', 5.4, 3, 5.5, $false), @('a mount that struck first in turn-based combat', 6, 3, 6, $true))) {
-    $why = Test-MountPaid $case[1] $case[2] $case[3] $case[4]; Check ($null -eq $why) "the payment at the rider's swing accepts $($case[0])$(if ($why) { ' -- ' + $why })"
+foreach ($case in @(@('a mount that strikes later', 0, 7, 5.9, $false), @('a mount that owes a Move action for its walk in turn-based combat', 6, 3, 6, $true, { param($r) $r.events[0].paid = @(6.0, 3.0, 1.5) }), @('a mount that struck first in real time', 5.4, 3, 5.5, $false), @('a mount that struck first in turn-based combat', 6, 3, 6, $true))) {
+    $why = Test-MountPaid $case[1] $case[2] $case[3] $case[4] $(if ($case.Count -gt 5) { $case[5] }); Check ($null -eq $why) "the payment at the rider's swing accepts $($case[0])$(if ($why) { ' -- ' + $why })"
 }
-foreach ($case in @(@('a mount that paid before its own attack', 5.5, 7, 5.5, $false, $null), @('a mount that paid twice', 11.0, 3, 5.5, $false, $null), @('a payment given back', 0, 3, 5.5, $false, $null), @('two actions in one act', 11.0, 3, 11.0, $false, $null), @('two actions in one later act', 0, 7, 11.0, $false, $null), @('a third of an action', 2.0, 3, 2.0, $false, $null),
-    @('a payment that runs off in turn-based combat', 5.4, 3, 6, $true, $null), @('an attack that cost nothing', 0, 3, 0, $false, $null), @('no order of the mount', 0, 7, 5.5, $false, { param($r) $r.steps[0].result.alsoOrder = $null }),
-    @('an act of somebody else', 5.4, 3, 5.5, $false, { param($r) $r.events[0].unit = 'other' }), @('two acts', 5.4, 3, 5.5, $false, { param($r) $r.events += $r.events[0] }))) {
-    Check ($null -ne (Test-MountPaid $case[1] $case[2] $case[3] $case[4] $case[5])) "the payment at the rider's swing refuses $($case[0])"
+foreach ($case in @(@('of the mount before its own attack', 'a mount that paid before its own attack', 5.5, 7, 5.5, $false, $null), @('is ''11''', 'a mount that paid twice', 11.0, 3, 5.5, $false, $null), @('is ''0''', 'a payment given back', 0, 3, 5.5, $false, $null), @('paid ''11''', 'two actions in one act', 11.0, 3, 11.0, $false, $null), @('paid ''11''', 'two actions in one later act', 0, 7, 11.0, $false, $null), @('paid ''2''', 'a third of an action', 2.0, 3, 2.0, $false, $null),
+    @('is ''5.4''', 'a payment that runs off in turn-based combat', 5.4, 3, 6, $true, $null), @('paid ''0''', 'an attack that cost nothing', 0, 3, 0, $false, $null), @('names no order', 'no order of the mount', 0, 7, 5.5, $false, { param($r) $r.steps[0].result.alsoOrder = $null }),
+    @('no single act', 'an act of somebody else', 5.4, 3, 5.5, $false, { param($r) $r.events[0].unit = 'other' }), @('no single act', 'two acts', 5.4, 3, 5.5, $false, { param($r) $r.events += $r.events[0] }),
+    @('left 5.5/3/0', 'a Move action paid with it', 5.4, 3, 5.5, $false, { param($r) $r.events[0].paid = @(5.5, 3.0, 0.0) }), @('left 5.5/0/6', 'a Swift action paid with it', 5.4, 3, 5.5, $false, { param($r) $r.events[0].paid = @(5.5, 0.0, 6.0) }),
+    @('left 5.5/0', 'an act without its third counter', 5.4, 3, 5.5, $false, { param($r) $r.events[0].paid = @(5.5, 0.0) }))) {
+    $why = Test-MountPaid $case[2] $case[3] $case[4] $case[5] $case[6]; Check ([string]$why -clike "*$($case[0])*") "the payment at the rider's swing refuses $($case[1])$(if ([string]$why -cnotlike "*$($case[0])*") { ' -- ' + $why })"
 }
 
 # A named companion after a reload: the same name on the same unit in every record, and nothing asked of a save that never recorded one.
