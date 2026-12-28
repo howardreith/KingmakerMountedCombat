@@ -9,6 +9,9 @@ function Get-Stage([string]$Step, [string]$What) {
 }
 # Every order traced in this step, whatever became of it, is one that a click of this step made. Walks are judged on their own.
 function Assert-OnlyClicked([string]$Step, $Stages) {
+    # What the player did in this step, in this order: no click more than the plan has.
+    $played = @($Stages | ForEach-Object { [string]$_.what }) -join ','; $planned = $(if ($Step -cin @('walked','held','stopped')) { 'click,pass,again' } elseif ($Step -ceq 'riding') { 'ride,click' } else { 'click' })
+    if ($played -cne $planned) { throw "In $Step the player did '$played', not '$planned'." }
     $clicked = @($Stages | Where-Object { [string]$_.what -cin @('click','again') } | ForEach-Object { [int]$_.order })
     foreach ($order in @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.type -cne 'UnitMoveTo' })) {
         if ($clicked -notcontains [int]$order.command) { throw "In $Step there is an unexpected order: $($order.type) $($order.command) of $($order.unit), $($order.phase) $($order.result); the click(s) made $($clicked -join ', ')." }
@@ -79,7 +82,14 @@ function Assert-CalledOff([string]$Step, [bool]$Stands) {
 Case 'a ride calls the click off' { Assert-CalledOff 'walked' $false }
 Case 'Hold calls the click off' { Assert-CalledOff 'held' $true }
 Case 'Stop calls the click off' { Assert-CalledOff 'stopped' $true }
-# Between the uses nobody clicks a thing, so nobody has an order for one.
-$stray = @($Run.events | Where-Object { [string]$_.k -ceq 'command' -and [string]$_.type -cmatch 'Interact|Loot' -and [string]$_.step -cnotin @('foot','far','near','riding','walked','held','stopped') })
-if ($stray.Count) { throw "There is an unexpected order in $($stray[0].step): $($stray[0].type) $($stray[0].command) of $($stray[0].unit)." }
+# Between the uses there are walks, and the rider gets on once and off once.
+$seat = @{}
+foreach ($order in @($Run.events | Where-Object { [string]$_.k -ceq 'command' -and [string]$_.type -cne 'UnitMoveTo' })) {
+    $do = [string](Get-KmcPlanRow $Run ([string]$order.step)).do; if ($do -ceq 'use') { continue }
+    $ability = [string](Get-KmcPlanField $order 'ability'); $own = ($do -ceq 'mount' -and $ability -clike 'KMC_MountCompanionAbility:*') -or ($do -ceq 'dismount' -and $ability -clike 'KMC_DismountAbility:*')
+    if (-not $own -or [string]$order.type -cne 'UnitUseAbility' -or [string]$order.unit -cne 'rider' -or ($seat.ContainsKey($do) -and $seat[$do] -ne [int]$order.command)) {
+        throw "There is an unexpected order in $($order.step): $($order.type) $($order.command) of $($order.unit)."
+    }
+    $seat[$do] = [int]$order.command
+}
 if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true -or $Run.finish.mounted -ne 0) { throw 'The pair did not dismount at the end.' }

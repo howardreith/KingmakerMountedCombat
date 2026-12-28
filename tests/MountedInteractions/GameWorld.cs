@@ -443,7 +443,7 @@ sealed class GameWorld
 
     // ---- Units ----
 
-    public UnitEntityData Person(string name, float x, float z, bool ours) => Unit(name, x, z, Blueprint<BlueprintUnit>(name, Mortal(ours, Size.Medium, 30)), false);
+    public UnitEntityData Person(string name, float x, float z, bool ours) => Unit(name, x, z, Blueprint<BlueprintUnit>(name, Mortal(ours, Size.Medium, 30)), null);
 
     // A plain weapon for one hand.
     public void Arm(UnitEntityData unit)
@@ -457,9 +457,10 @@ sealed class GameWorld
     {
         Mortal(false, Size.Medium, 30)(blueprint);
         blueprint.Faction = bandits;
-    }), false);
+    }), null);
 
-    public UnitEntityData Animal(string name, float x, float z, string blueprint) => Unit(name, x, z, Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), true);
+    // The bones are where this animal's saddle goes.
+    public UnitEntityData Animal(string name, float x, float z, string blueprint, params string[] bones) => Unit(name, x, z, Blueprint<BlueprintUnit>(blueprint, Mortal(true, Size.Large, 50)), bones.Length > 0 ? bones : new[] { "Spine" });
 
     private Action<BlueprintUnit> Mortal(bool ours, Size size, int speedFeet) => blueprint =>
     {
@@ -468,7 +469,7 @@ sealed class GameWorld
         blueprint.Size = size;
     };
 
-    private UnitEntityData Unit(string name, float x, float z, BlueprintUnit blueprint, bool animal)
+    private UnitEntityData Unit(string name, float x, float z, BlueprintUnit blueprint, string[] animalBones)
     {
         var unit = new UnitEntityData(name, true, blueprint);
         var body = new GameObject(name);
@@ -479,7 +480,7 @@ sealed class GameWorld
         Engine.Field(typeof(EntityViewBase), "m_Data").SetValue(view, unit);
         view.Set("AgentASP", body.GetComponent<UnitMovementAgent>()).Set("Animator", UnityStandIn.AddAsleep<Animator>(body));
         view.AgentASP.Init(body);
-        if (animal) Bone(body.transform, "Spine", 0, 1.5f, 0);
+        if (animalBones != null) foreach (var bone in animalBones) Bone(body.transform, bone, 0, 1.5f, 0);
         else
         {
             view.Set("CharacterAvatar", UnityStandIn.AddAsleep<Character>(body));

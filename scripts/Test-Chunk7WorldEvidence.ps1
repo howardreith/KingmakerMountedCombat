@@ -426,13 +426,17 @@ foreach($mutation in $v5Mutations){$copy=Copy-TestValue $doorV5;& $mutation[1] $
 function Set-DoorClick($Door,[int]$Pair,$Start){$v=$Door.interactions[$Pair]
     $v.distanceBefore=[Math]::Sqrt([Math]::Pow($Start.x-10,2)+[Math]::Pow($Start.z,2));$v.distanceMoved=[Math]::Sqrt([Math]::Pow($Start.x-8.2,2)+[Math]::Pow($Start.z,2))
     $v|Add-Member interactionStart $Start -Force}
+# The whole search for the way back, moved to where the first pair clicked from.
+function Move-DoorReturn($Door,$To){$r=$Door.firstPairReturn;$s=$r.goalSearch;$dx=$To.x-$s.start.x;$dz=$To.z-$s.start.z
+    foreach($p in @($s.start,$r.goal,$r.commandTarget,$r.position)+@($s.units|ForEach-Object{$_.position})+@($s.candidates|ForEach-Object{$_.requested;$_.clamped})){$p.x+=$dx;$p.z+=$dz}
+    foreach($c in $s.candidates){$c.doorDistance=[Math]::Sqrt([Math]::Pow($c.clamped.x-10,2)+[Math]::Pow($c.clamped.z,2))}}
 function New-DoorV6Fixture(){
     $copy=Copy-TestValue $doorV5;$d=$copy.observations.door;$d.contract='two-pair-native-door-click-selection-change-v6'
     $d.clickWhileMoving.PSObject.Properties.Remove('moveFinishedAtAdmission');$d.clickWhileMoving|Add-Member moveFinishedAtBinding $true
     # One scene: the door at (10,0,0), the first pair clicks from the end of its long approach, the second beside where it stood waiting.
     $d.longApproach.startDistanceToDoor=10.0
     $m=$d.clickWhileMoving;$m.goalSearch=(New-TestGoalSearch (New-TestPoint 13 0 0) (New-TestPoint 0 0 1) 6.0 (New-TestPoint 13 0 6) ([Math]::Sqrt(45)));$m.goal=(New-TestPoint 13 0 6);$m.mountPositionAtClick=(New-TestPoint 13 0 1)
-    Set-DoorClick $d 0 (New-TestPoint -12 0 0);Set-DoorClick $d 1 (New-TestPoint 13 0 1)
+    Set-DoorClick $d 0 (New-TestPoint -12 0 0);Set-DoorClick $d 1 (New-TestPoint 13 0 1);Move-DoorReturn $d (New-TestPoint -12 0 0)
     return $copy
 }
 $doorV6=New-DoorV6Fixture
@@ -467,7 +471,7 @@ function New-ExhaustedSearch($Start,$Direction,[double]$Distance){
     return [pscustomobject]@{start=$Start;direction=$Direction;distance=$Distance;selectedIndex=-1;candidates=$candidates}
 }
 $tried=@(foreach($distance in 26.0,20.0,12.0){New-ExhaustedSearch (New-TestPoint 2 0 0) (New-TestPoint -1 0 0) $distance})
-Set-DoorClick $d 0 (New-TestPoint 2 0 0)
+Set-DoorClick $d 0 (New-TestPoint 2 0 0);Move-DoorReturn $d (New-TestPoint 2 0 0)
 $d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$tried[2];earlierSearches=@($tried[0],$tried[1]);reason='no clear native goal away from the door';requestedDistances=@(26.0,20.0,12.0)}
 $doorV6Plain.observations.factRemovalAdmission.commands=@($doorV6Plain.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1810)
 Check 'v6 door without a long approach or a moving click' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Plain) 'PASS'}
@@ -516,6 +520,8 @@ $l.goalSearch = $mirrored[2]
 RejectFor 'same radius, wrong side of door' 'The long approach was searched from another place' {
     Assert-KmcChunk7WorldEvidence $request $copy 'PASS'
 }
+$copy=Copy-TestValue $doorV6Still;Move-DoorReturn $copy.observations.door (New-TestPoint 0 0 0)
+RejectFor 'v6 way back searched from another place without a long approach' 'The return was searched from another place than the first click' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $copy=Copy-TestValue $doorV6Still;$copy.observations.door.clickWhileMoving.goalSearch=(New-ExhaustedSearch (New-TestPoint 18 0 0) (New-TestPoint 0 0 1) 6.0)
 RejectFor 'same radius, wrong side of door, across' 'The lateral goal was searched from another place' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 foreach($mutation in @(
@@ -524,6 +530,8 @@ foreach($mutation in @(
  @('v6 displacement that its places deny','displacement of a door click',{param($d)$d.interactions[0].distanceMoved=19.0}),
  @('v6 settled distance that its places deny','settled distances',{param($d)$d.interactions[1].occupancy.mountDistanceToDoor=0.4}),
  @('v6 moving click somewhere else than recorded','another place than its record',{param($d)Set-DoorClick $d 1 (New-TestPoint 13 0 3)}),
+ @('v6 lateral goal that its search did not admit','another place than its search admitted',{param($d)$far=New-TestPoint 13 0 9;$d.clickWhileMoving.mountPositionAtClick=$far;$d.clickWhileMoving.goal=(Copy-TestValue $far);Set-DoorClick $d 1 (Copy-TestValue $far)}),
+ @('v6 way back searched from another place','return was searched from another place',{param($d)Move-DoorReturn $d (New-TestPoint 0 0 0)}),
  @('v6 second click beyond the lateral move','beyond the way of the lateral move',{param($d)$far=New-TestPoint 13 0 9;$d.clickWhileMoving.mountPositionAtClick=$far;Set-DoorClick $d 1 (Copy-TestValue $far)}),
  @('v6 first click elsewhere than the setup ended, at the same distance','another place than the long approach ended',{param($d)Set-DoorClick $d 0 (New-TestPoint 32 0 0)}),
  @('v6 setup distance that its places deny','distances of the long approach',{param($d)$d.longApproach.distanceToDoorAfterSetup=21.0}),

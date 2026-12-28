@@ -4214,7 +4214,8 @@ namespace KingmakerMountedCombat.Integration
             // native promotion would end, so it ends at admission.
             if (groundOrderRiderToMount) Interactions.Orders.EndFor("ground order");
             // An order addressed to the mount leaves the rider's own work alone, but the mount cannot also carry the rider elsewhere.
-            else if (groundOrderOfMount) Interactions.Orders.EndCarriedFor("mount's ground order");
+            // One that the game only queued ends nothing: CompleteGroundCommandAdmission refuses it.
+            else if (groundOrderOfMount && !commands.Queue.Contains(command)) Interactions.Orders.EndCarriedFor("mount's ground order");
         }
 
         private void ObservePlayerMoveOutcome()

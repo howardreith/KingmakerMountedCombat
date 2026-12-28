@@ -89,10 +89,20 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // Things whose effect moves the pair or parts it: the game tells of the use only after that.
     private readonly HashSet<string> movers = new HashSet<string>();
 
-    public Table(bool mounted = true)
+    // The animals a Medium rider can ride: the game's own blueprint and the bones of its model that carry the saddle.
+    public static readonly Dictionary<string, string[]> Mounts = new Dictionary<string, string[]>
     {
+        { "Mammoth", new[] { Mammoth, "Spine" } }, { "Horse", new[] { "4016c7db400ab721ff125aef9e65e202", "Chest", "UpperTorso" } },
+        { "Bear", new[] { "a207eff7953731b44acf1a3fa4354c2d", "Spine1_M" } }, { "Boar", new[] { "3eb6ad60c8b9fe34fafa32e1f429ff5b", "MiddleTorso" } },
+    };
+
+    private readonly string animal;
+
+    public Table(bool mounted = true, string animal = "Mammoth")
+    {
+        this.animal = animal;
         Rider = Companion("Rider", 0, 0);
-        Mount = World.Animal("Mount", 1, 0, Mammoth);
+        Mount = World.Animal("Mount", 1, 0, Mounts[animal][0], Mounts[animal].Skip(1).ToArray());
         World.Join(Mount);
         if (mounted) GetOn();
         EventBus.Subscribe(this);
@@ -135,7 +145,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         mounted = false;
     }
 
-    public bool Riding => Level(Rider.Position - Mount.Position).magnitude < 0.8f && Rider.Position.y > Mount.Position.y + 1;
+    // Up on the Mammoth. The fitted saddles have no true height on a stand-in skeleton: there, a carried rider has no walk of their own.
+    public bool Riding => Level(Rider.Position - Mount.Position).magnitude < 0.8f &&
+        (animal == "Mammoth" ? Rider.Position.y > Mount.Position.y + 1 : !Rider.View.AgentASP.enabled);
 
     // ---- What the world offers ----
 

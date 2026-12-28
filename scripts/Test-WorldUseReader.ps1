@@ -6,7 +6,7 @@ $reader = Join-Path $PSScriptRoot 'runtime/cavalier-plans/world-use.assert.ps1'
 $script:n = 0
 function New-Order([string]$Step, [string]$Unit, [string]$Type, [string]$Result, [int]$Frame) {
     $script:n++; $id = $script:n
-    foreach ($phase in $(if ($Result -ceq 'Success') { 'start','act','end' } else { 'end' })) { @{ k = 'command'; f = $Frame; step = $Step; command = $id; unit = $Unit; type = $Type; phase = $phase; result = $(if ($phase -ceq 'end') { $Result } else { 'None' }) } }
+    foreach ($phase in $(if ($Result -ceq 'Success') { 'start','act','end' } else { 'end' })) { @{ k = 'command'; f = $Frame; step = $Step; command = $id; unit = $Unit; type = $Type; ability = $null; phase = $phase; result = $(if ($phase -ceq 'end') { $Result } else { 'None' }) } }
 }
 function New-Stage([string]$What, [double]$From, [double]$To, [int]$Uses, [bool]$Mounted = $true, [int]$Frame = 100) { return @{ frame = $Frame; shown = $Uses; strayed = [Math]::Abs($To - $From); receded = 0.0; what = $What; from = @($From, 0.0, 0.0); to = @($To, 0.0, 0.0); uses = $Uses; mounted = $Mounted; idle = ($What -cne 'ride'); clicked = $true } }
 function New-Row([string]$Step, [double]$At, [double]$UsedAt, [bool]$Mounted, $Stages) {
@@ -23,6 +23,7 @@ foreach ($step in 'walked','held','stopped') {
     $first = New-Stage 'click' 0 $(if ($step -ceq 'walked') { 0.1 } else { 1.5 }) 0; $first.interrupted = @(1.3, 0.0, 0.0); $first.calledOff = 121
     $steps += New-Row $step 10 10 $true @($first, (New-Stage 'pass' 1.5 10 0), (New-Stage 'again' 10 10 1))
 }
+foreach ($seat in @(@('mount','KMC_MountCompanionAbility:a'), @('off','KMC_DismountAbility:b'))) { $events += @(New-Order $seat[0] 'rider' 'UnitUseAbility' 'Success' 50 | ForEach-Object { $_.ability = $seat[1]; $_ }) }
 # Each click made one order: the last one was carried out and used the bag, an earlier one was waiting when it was called off.
 foreach ($step in $steps) {
     $own = @($events | Where-Object { $_.step -ceq $step.id -and $_.type -ceq 'UnitInteractWithObject' -and $_.phase -ceq 'end' })
@@ -31,7 +32,7 @@ foreach ($step in $steps) {
         else { @($step.result.stages)[0].order = $order.command; @($step.result.stages)[0].pending = $order.command }
     }
 }
-$healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ finish = @{ mounted = 0 }; events = $events; steps = $steps + @(@{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
+$healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ finish = @{ mounted = 0 }; events = $events; steps = $steps + @(@{ id = 'mount'; do = 'mount'; result = @{} }, @{ id = 'home-1'; do = 'move'; result = @{} }, @{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
 $passed = 0
 function Test-Use([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
     $run = ConvertFrom-Json -InputObject $healthy; & $Change
@@ -73,6 +74,13 @@ Test-Use 'an order besides the one that was called off' 'unexpected order' { $ru
 Test-Use 'an order of another kind on one click' 'unexpected order' { $run.events += @(New-Order 'foot' 'rider' 'UnitLootUnit' 'Interrupt' 110) }
 Test-Use 'an order nobody clicked for that began and was broken off' 'unexpected order' { $run.events += @(New-Order 'near' 'rider' 'UnitInteractWithObject' 'Success' 110 | Where-Object { $_.phase -cne 'act' } | ForEach-Object { $_.result = 'None'; $_ }) }
 Test-Use 'an order of a thing between the uses' 'unexpected order in home-1' { $run.events += @(New-Order 'home-1' 'rider' 'UnitInteractWithObject' 'Interrupt' 150) }
+Test-Use 'an ability between the uses' 'unexpected order in home-1' { $run.events += @(New-Order 'home-1' 'rider' 'UnitUseAbility' 'Interrupt' 150) }
+Test-Use 'another ability while getting on' 'unexpected order in mount' { $run.events += @(New-Order 'mount' 'rider' 'UnitUseAbility' 'Success' 55) }
+Test-Use 'getting off twice' 'unexpected order in off' { $run.events += @(New-Order 'off' 'rider' 'UnitUseAbility' 'Success' 55 | ForEach-Object { $_.ability = 'KMC_DismountAbility:b'; $_ }) }
+Test-Use 'a second click that the plan does not have' 'the player did' {
+    $extra = @(New-Order 'far' 'rider' 'UnitInteractWithObject' 'Interrupt' 110); $run.events += $extra; $stages = (Step 'far').stages; $first = ConvertFrom-Json (ConvertTo-Json -Depth 5 $stages[0]); $first.order = $extra[0].command
+    $stages[0].what = 'again'; (Step 'far').stages = @($first, $stages[0])
+}
 Test-Use 'the first order used again by the second click' 'nothing shows' { $ended = @($run.events | Where-Object { $_.step -ceq 'held' -and $_.result -ceq 'Interrupt' })[0]; $run.events = @($run.events | Where-Object { $_ -ne $ended }); (Stage 'held' 'click').order = (Stage 'held' 'again').order }
 Test-Use 'a needless step that stayed' 'for a bag in reach' { (Stage 'near' 'click').to = @(0.6, 0, 0) }
 Test-Use 'a mount that goes on after Stop and comes back' 'went on for 4 m' { (Stage 'stopped' 'click').strayed = 4.0 }

@@ -29,6 +29,10 @@ command and no new gate.
 - A door is opened by the game's own order, like everything else.
 - An armed trap, a door in a turn and an ability out of reach end when the player walks, attacks, presses Stop or Hold, or takes the
   stick (which the game ignores in a fight). Before, a trap order went on against the walk, and an ability was used after it.
+- In a turn a walk ordered with only the mount selected (right click on the local map) ends what the mount was carrying the rider to, as
+  the rider's own walk does. Before, the mount came back for it after the walk; in 0.3.x only a door was spared that. Whatever the rider
+  can do from the saddle stays, and so does everything when only the selection changes. A mouse click in the world is ignored by the
+  game while somebody walks.
 - A gamepad order given during a walk turns the pair at once, as a mouse click does. Before, it waited for the walk's end.
 - Stop and Hold work with the mount selected. Hold leaves alone what has not set out, even if its target has just gone out of reach, as on
   foot. So does the stop that a trap order gives everybody who is selected.
@@ -52,15 +56,19 @@ Contract scripts guard the seams the scenarios cannot show: `Test-SkillCheckAppr
 `Test-MountedInteractionOrders.ps1`, `Test-ChargeInteractionNativeBindings.ps1`.
 
 Door evidence of the native probes has a new contract, `two-pair-native-door-click-selection-change-v6`. Records of v1 to v5 keep their
-reader and their verdict.
+reader and their verdict. In v6 every click carries the mount's place (`interactionStart`), and the reader works out distances and the
+starts of the searches from the places, to a centimetre, or a quarter of a metre where the pair only stood between two polls. No run
+has written v6 evidence yet.
 
 ## In the game: the plan `world-use`
 
 `cavalier-plan world-use` drops a real bag on the plan arena and uses it with the game's own click: on foot as the measure, then
 mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each of
 those three it rides over the bag and clicks again. It needs the pinned minimal Horse save, like the other Horse plans, not the KMC
-Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06`, `ddd0f7673`, `5f70aa6bf` and `82a0acf55`: seven cases, each with the
-game's own order and one use. Everything else in this document has been played offline only.
+Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06`, `ddd0f7673`, `5f70aa6bf`, `82a0acf55` and `7081be940`: seven
+cases, each with the game's own order and one use. Since the review of #161 the reader accounts for every order that is no walk, also
+one that was broken off; the kept trace of `7081be940` (run 52290872897) passes that reader, too. "Shown" in its records is the game's
+loot event, not a window that was seen. Everything else in this document has been played offline only.
 
 ## Review decisions that are not visible in the code
 

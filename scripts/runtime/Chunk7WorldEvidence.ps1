@@ -439,12 +439,17 @@ function Assert-KmcChunk7DoorV6Places($Door,$Fixture){
     if($l.applicable){
         if([Math]::Abs((Apart $l.goalSearch.start $at)-[double]$l.startDistanceToDoor)-gt$sameTick-or[Math]::Abs((Apart $l.setupEnd $at)-[double]$l.distanceToDoorAfterSetup)-gt$sameTick){throw 'The distances of the long approach do not recompute from its places.'}
         if((Apart $l.setupEnd $first)-gt$standing){throw 'The first click was given at another place than the long approach ended.'}
+        # The way back is searched from where the setup ended, read in the same poll.
+        if((Apart $l.setupEnd $Door.firstPairReturn.goalSearch.start)-gt$sameTick){throw 'The return was searched from another place than the long approach ended.'}
     }elseif((Apart $l.goalSearch.start $first)-gt$standing){throw 'The long approach was searched from another place than the first click.'}
+    elseif((Apart $Door.firstPairReturn.goalSearch.start $first)-gt$standing){throw 'The return was searched from another place than the first click.'}
     $m=$Door.clickWhileMoving;$from=$m.goalSearch.start
     # The second pair stood where the first click found it until it was sent across.
     if($Door.endpointNeighbor.applicable-and(Apart $Door.endpointNeighbor.positionAtFirstClick $from)-gt$standing){throw 'The lateral goal was searched from another place than the second pair stood at.'}
     if($m.applicable-and(Apart $m.mountPositionAtClick $second)-gt$sameTick){throw 'The click while moving was given at another place than its record says.'}
     if($null-ne$m.PSObject.Properties['goal']){
+        $found=if($m.goalSearch.selectedIndex-ge0){$m.goalSearch.candidates[$m.goalSearch.selectedIndex]}else{$null}
+        if($null-eq$found-or-not$found.walkable-or(Apart $found.clamped $m.goal)-gt$sameTick){throw 'The lateral move went to another place than its search admitted.'}
         # It was on its straight way to the goal, or had ended it, wherever that was.
         if((Apart $from $second)-gt(Apart $from $m.goal)+1.0){throw 'The second click was given beyond the way of the lateral move.'}
     }elseif((Apart $from $second)-gt$standing){throw 'The lateral goal was searched from another place than the second click.'}

@@ -14,6 +14,28 @@ static class Approach
         table.Check(table.Warnings.Count == 0, "the player is told nothing");
     }
 
+    [Scenario("The same on every animal there is a saddle for, in peace and in a turn", "Mammoth", "Horse", "Bear", "Boar")]
+    static void OnEveryMount(string animal)
+    {
+        var table = new Table(true, animal);
+        table.Check(table.Riding, "the rider sits on the " + animal);
+        var enemy = table.World.Enemy("Enemy", 60, 60);
+        foreach (var kind in new[] { Table.Chest, Table.Door, Table.SkillCheck })
+        {
+            var target = table.Place(kind, table.Mount.Position.x + 9, 0);
+            table.Click(target);
+            table.UntilUsed(target);
+            table.UsedOnce(target);
+            table.WalkAndArrive(table.Mount.Position.x, 4);
+        }
+        table.Fight(table.Rider, table.Mount, enemy);
+        var last = table.Place(Table.Door, table.Mount.Position.x + 7, 4, "Last");
+        table.Click(last);
+        table.UntilUsed(last);
+        table.UsedOnce(last);
+        table.Check(table.Riding, "the rider still sits on the " + animal);
+    }
+
     [Scenario("Within reach: the rider uses it and the mount stays where it is", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Trap, Table.Person, Table.Corpse)]
     static void WithinReach(string kind)
     {
