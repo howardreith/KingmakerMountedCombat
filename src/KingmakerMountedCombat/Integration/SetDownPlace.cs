@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
@@ -8,14 +10,16 @@ using UnityEngine;
 namespace KingmakerMountedCombat.Integration
 {
     // A unit is set down on foot beside another: a rider beside the mount after a ride or a load, a called mount beside its owner. The place is the game's own
-    // choice (FreePlaceSelector); its height is that of the floor the other one stands on (Domain/SetDownHeightPolicy).
+    // choice (FreePlaceSelector); under a roof its height is that of the floor (Domain/SetDownHeightPolicy).
     internal static class SetDownPlace
     {
         // What the last one was, for the runtime evidence.
         internal sealed class Choice
         {
+            internal string Unit;
             internal Vector3 Found, Chosen, Beside;
-            internal float? Surface;
+            internal float? Floor;
+            internal float[] Surfaces;
             internal bool Corrected;
         }
 
@@ -25,14 +29,17 @@ namespace KingmakerMountedCombat.Integration
         {
             FreePlaceSelector.PlaceSpawnPlaces(places, radius, other.Position);
             var found = FreePlaceSelector.GetRelaxedPosition(places - 1, true);
-            var choice = new Choice { Found = found, Chosen = found, Beside = other.Position };
+            var from = other.Position;
+            var choice = new Choice { Unit = unit.UniqueId, Found = found, Chosen = found, Beside = from };
             try
             {
-                choice.Surface = SurfaceAt(new Vector3(found.x, other.Position.y, found.z));
-                var away = new Vector2(found.x - other.Position.x, found.z - other.Position.z).magnitude;
-                var height = SetDownHeightPolicy.Correction(found.y, choice.Surface, other.Position.y, away);
-                // The ground as the game's own walking step finds it: from 2 m above the given height downwards.
-                if (height.HasValue) { choice.Chosen = UnitMovementAgentBase.Move(new Vector3(found.x, height.Value, found.z), Vector3.zero, unit.Corpulence); choice.Corrected = true; }
+                var away = new Vector2(found.x - from.x, found.z - from.z).magnitude;
+                choice.Floor = SetDownHeightPolicy.Follow(from.y, away, (part, height) => GroundAt(new Vector3(Mathf.Lerp(from.x, found.x, part), height, Mathf.Lerp(from.z, found.z, part))));
+                if (SetDownHeightPolicy.IsRoof(found.y, choice.Floor))
+                {
+                    choice.Surfaces = SurfacesAt(found).ToArray();
+                    if (SetDownHeightPolicy.IsWalkedOn(choice.Floor.Value, choice.Surfaces)) { choice.Chosen = new Vector3(found.x, choice.Floor.Value, found.z); choice.Corrected = true; }
+                }
             }
             // The game's own place is better than none.
             catch (Exception) { choice.Chosen = found; choice.Corrected = false; }
@@ -40,13 +47,44 @@ namespace KingmakerMountedCombat.Integration
             return choice.Chosen;
         }
 
-        // The walking surface right above or below a point, or null where there is none.
-        internal static float? SurfaceAt(Vector3 point)
+        // The ground as the game's own walking step finds it, from 2 m above the given height downwards, or null where the step meets none. The step adds the
+        // fly height it is given only where it met ground: a great one tells the two apart.
+        private static float? GroundAt(Vector3 point)
         {
-            var near = ObstacleAnalyzer.GetNearestNode(point); var node = near.node as TriangleMeshNode;
-            if (node == null || !node.Walkable || new Vector2(near.clampedPosition.x - point.x, near.clampedPosition.z - point.z).sqrMagnitude > 0.09f) return null;
-            Vector3 a = (Vector3)node.GetVertex(0), b = (Vector3)node.GetVertex(1), c = (Vector3)node.GetVertex(2); var normal = Vector3.Cross(b - a, c - a);
-            return Mathf.Abs(normal.y) < 1e-6f ? (float?)null : a.y - (normal.x * (point.x - a.x) + normal.z * (point.z - a.z)) / normal.y;
+            const float mark = 1000f;
+            var height = UnitMovementAgentBase.Move(point, Vector3.zero, mark).y;
+            return height - point.y > mark / 2f ? height - mark : (float?)null;
+        }
+
+        // The heights of every walking surface over or under a place: where floors lie over each other, the game's own nearest one may be any of them.
+        private static List<float> SurfacesAt(Vector3 point)
+        {
+            var heights = new List<float>();
+            foreach (var graph in global::AstarPath.active.graphs.Where(graph => graph != null))
+                graph.GetNodes(any =>
+                {
+                    var node = any as TriangleMeshNode;
+                    if (node == null || !node.Walkable) return true;
+                    Vector3 a = (Vector3)node.GetVertex(0), b = (Vector3)node.GetVertex(1), c = (Vector3)node.GetVertex(2);
+                    var normal = Vector3.Cross(b - a, c - a);
+                    if (Mathf.Abs(normal.y) < 1e-6f || !Holds(a, b, c, point)) return true;
+                    heights.Add(a.y - (normal.x * (point.x - a.x) + normal.z * (point.z - a.z)) / normal.y);
+                    return true;
+                });
+            return heights;
+        }
+
+        // Seen from above, the place lies in the triangle or at most 10 cm outside: the game's free places often lie on an edge.
+        private static bool Holds(Vector3 a, Vector3 b, Vector3 c, Vector3 point)
+        {
+            float ab = Aside(a, b, point), bc = Aside(b, c, point), ca = Aside(c, a, point);
+            return Mathf.Min(ab, Mathf.Min(bc, ca)) >= -.1f || Mathf.Max(ab, Mathf.Max(bc, ca)) <= .1f;
+        }
+
+        private static float Aside(Vector3 from, Vector3 to, Vector3 point)
+        {
+            float x = to.x - from.x, z = to.z - from.z;
+            return (x * (point.z - from.z) - z * (point.x - from.x)) / Mathf.Max(1e-4f, Mathf.Sqrt(x * x + z * z));
         }
     }
 }

@@ -91,7 +91,6 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return BearBoarLook(game, rider, mount, "cold-first-rig", first);
 
             bearBoarCold["transferMode"] = selection.Transfer;
-            if (selection.Transfer != "none") bearBoarCold["coveredBefore"] = BearBoarCovered(mount, out _);
             if (selection.Transfer != "none") yield return BearBoarTransfer(game, rider, mount, selection.Transfer == "expire");
 
             // Game time, not real time: only that lets a timed effect run out.
@@ -108,25 +107,26 @@ namespace KingmakerMountedCombat.Diagnostics
             if (ordered)
             {
                 var dismount = new JObject();
-                bearBoarCold["dismount"] = dismount;
-                if (selection.Transfer == "carry")
+                bearBoarCold["dismount"] = dismount; dismount["rider"] = rider.UniqueId;
+                GameObject roof = null;
+                try
                 {
-                    var covered = BearBoarCovered(mount, out var goal);
-                    bearBoarCold["covered"] = covered;
-                    if (goal != null)
-                    {
-                        var ride = new JObject();
-                        covered["ride"] = ride;
-                        yield return PlanWalk(rider, goal.Value, ride);
-                    }
+                    if (selection.Transfer == "carry") { roof = BearBoarRoof(mount.Position, out var made); bearBoarCold["roof"] = made; yield return PlanFrames(5); }
+                    var before = SetDownPlace.Last;
+                    yield return PlanDismount(rider, dismount);
+                    var place = SetDownPlace.Last;
+                    if (place != null && !ReferenceEquals(place, before))
+                        dismount["place"] = new JObject
+                        {
+                            ["unit"] = place.Unit, ["found"] = StrikeXYZ(place.Found), ["floor"] = place.Floor, ["surfaces"] = place.Surfaces == null ? null : new JArray(place.Surfaces),
+                            ["chosen"] = StrikeXYZ(place.Chosen), ["beside"] = StrikeXYZ(place.Beside), ["corrected"] = place.Corrected
+                        };
+                    if (roof != null) yield return BearBoarGround(rider, mount);
                 }
-                yield return PlanDismount(rider, dismount);
-                var place = SetDownPlace.Last;
-                if (place != null) dismount["place"] = new JObject { ["found"] = StrikeXYZ(place.Found), ["surface"] = place.Surface, ["chosen"] = StrikeXYZ(place.Chosen), ["beside"] = StrikeXYZ(place.Beside), ["corrected"] = place.Corrected };
+                finally { if (roof != null) UnityEngine.Object.Destroy(roof); }
             }
             yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the settled pair on foot");
             yield return PlanFrames(10);
-            if (selection.Transfer != "none") yield return BearBoarGround(rider, mount);
             bearBoarCold["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
@@ -176,29 +176,19 @@ namespace KingmakerMountedCombat.Diagnostics
             row["sameUnits"] = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().Count(unit => ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount)) == 2;
         }
 
-        // The places the mount can walk to, up to 25 m off, that have something at least 2.5 m over them and over most of what lies 2 m around them. The nearest
-        // one is the goal of a ride.
-        private static JObject BearBoarCovered(UnitEntityData mount, out Vector3? goal)
+        // A forced case: the arrival's hall has nothing overhead, so the run puts a slab over the pair, 12 m by 12 m and 5 m up, unseen but solid to the game's own
+        // search for the ground (layer 8). It is gone again after the walk.
+        private static GameObject BearBoarRoof(Vector3 over, out JObject made)
         {
-            Func<Vector3, float> over = point => Kingmaker.Utility.GeometryUtils.ProjectToGround(point).y - point.y;
-            var from = ObstacleAnalyzer.GetNearestNode(mount.Position).node;
-            var near = new List<Vector3>(); var nodes = 0;
-            foreach (var graph in AstarPath.active.graphs.Where(graph => graph != null))
-                graph.GetNodes(node =>
-                {
-                    nodes++;
-                    if (node.Walkable && from != null && node.Area == from.Area && BannerDistance((Vector3)node.position, mount.Position) <= 25f) near.Add((Vector3)node.position);
-                    return true;
-                });
-            var covered = near.Where(point => over(point) >= 2.5f).ToArray();
-            var goals = covered.Where(point => Enumerable.Range(0, 8).Count(turn => over(PlanOnSurface(point + Quaternion.Euler(0f, turn * 45f, 0f) * Vector3.forward * 2f)) >= 2.5f) >= 6)
-                .OrderBy(point => BannerDistance(point, mount.Position)).ToArray();
-            goal = goals.Length == 0 ? (Vector3?)null : goals[0];
-            return new JObject { ["nodes"] = nodes, ["near"] = near.Count, ["covered"] = covered.Length, ["goals"] = goals.Length, ["goal"] = goal == null ? null : StrikeXYZ(goal.Value), ["roof"] = goal == null ? (double?)null : Math.Round(over(goal.Value), 3) };
+            var roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            roof.name = "KMC test roof"; roof.layer = 8; roof.GetComponent<Renderer>().enabled = false;
+            roof.transform.localScale = new Vector3(12f, .4f, 12f); roof.transform.position = over + Vector3.up * 5f;
+            made = new JObject { ["forced"] = true, ["over"] = StrikeXYZ(over), ["top"] = Math.Round(over.y + 5.2f, 4), ["bottom"] = Math.Round(over.y + 4.8f, 4) };
+            return roof;
         }
 
         // Where the rider was set down after the ride, and where one ordinary walk of a few metres around the mount takes it: the heights of the unit and of its
-        // drawn body beside that of the walking surface under them and of the mount. The arrival's place lies under a roof.
+        // drawn body beside that of the walking surface under them and of the mount.
         private IEnumerator BearBoarGround(UnitEntityData rider, UnitEntityData mount)
         {
             var rows = new JArray();

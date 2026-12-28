@@ -6,13 +6,13 @@
   from 5 km above. Under a roof the first thing it meets is the roof. The mod has used that helper since August.
 - **Why it matters.** The unit itself is up there, not only its picture. A walking unit looks for the ground from 2 m above its own feet, so it goes on
   walking on the roof.
-- **When.** Every end of a ride goes the same way: the Dismount control, a lost size, a fallen or dead mount, a forced end. So do a rider whom a load leaves on
-  foot and a mount called to its owner's side.
-- **Now** (`SetDownPlace`, `SetDownHeightPolicy`). The place is still the game's. Its height stands too, unless it lies more than 1.5 m from the walking surface
-  the mount stands on; then the ground is looked for there, in the way of the game's own walking step. In the open nothing changes: of 743 recorded
-  dismounts the steepest put the rider 2.2 m above the mount, 3.7 m away, and the rule leaves that one alone.
-- **Two floors.** On a bridge or under one the walking surface may name the other floor. One that lies steeper than 45 degrees from the mount does not count;
-  then the mount's own height decides.
+- **When.** Every end of a ride that sets the rider down in a running area goes the same way: the Dismount control, a lost size, a fallen or dead mount, a
+  forced end. So do a rider whom a load leaves on foot and a mount called to its owner's side. While an area unloads nobody is set down.
+- **Now** (`SetDownPlace`, `SetDownHeightPolicy`). The place is still the game's, and so is its height, unless two things agree that it is a roof: the ground,
+  followed from the mount in steps of 25 cm by the game's own walking step, leads without a break to a floor more than 75 cm lower, and the walking surface has
+  a floor within 1.5 m of that height. Then the rider is set down on that floor.
+- **When in doubt, as before.** Where the ground has a break on the way (a gap, a wall, a ceiling lower than 2 m), or nobody can walk on the floor found, the
+  game's own place stands. So such a roof is not repaired, but a right landing on the upper of two floors is not moved to the lower one.
 
 The game's own summons and new companions use the same helper and are left as they are.
 

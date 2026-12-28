@@ -282,22 +282,19 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             if ([string]$later.refusal -cnotlike '*size*') { throw "The pair is refused for another reason than its size: $($later.refusal)" }
         }
     }
-    # Under a roof the rider is set down on the floor beside the mount, drawn there as well, and an ordinary walk keeps to it.
-    if ([string]$pick.transfer -cne 'none') { Step 'ground' {
+    # Under a roof (a slab the run puts over the pair) the rider is set down on the floor beside the mount, drawn there as well, and an ordinary walk keeps to it.
+    if ([string]$pick.transfer -ceq 'carry') { Step 'roof' {
+        $roof = Get-KmcPlanField $b 'roof'; $place = Get-KmcPlanField $b.dismount 'place'
+        if ($null -eq $roof -or $roof.forced -ne $true) { throw 'The run did not put a roof over the pair.' }
+        if ($null -eq $place -or [string]$place.unit -cne [string]$b.dismount.rider) { throw 'The run does not record where its own rider was set down.' }
+        if ([Math]::Abs([double]$place.found[1] - [double]$roof.top) -gt 0.05) { throw "Not exercised: the game itself proposed $($place.found[1]) m and not the roof at $($roof.top) m." }
+        if ($place.corrected -ne $true) { throw 'The game proposed the roof and it was kept.' }
         $rows = @(Get-KmcPlanField $b 'ground'); if ((@($rows | ForEach-Object { [string]$_.when }) -join ',') -cne 'set down,walked') { throw 'The run does not say where the rider was set down and walked.' }
         foreach ($row in $rows) { foreach ($what in 'rider','drawn') {
-            $off = [double]$row.$what[1] - [double]$row.surface; if (-not ([Math]::Abs($off) -le 1.5)) { throw "The rider ($what, $($row.when)) is $([Math]::Round($off, 2)) m above the floor beside its mount." }
+            if (-not ([double]$row.$what[1] -lt [double]$roof.bottom - 1)) { throw "The rider ($what, $($row.when)) is not under the roof." }
+            $off = [double]$row.$what[1] - [double]$row.surface; if (-not ([Math]::Abs($off) -le 1.5)) { throw "The rider ($what, $($row.when)) is $([Math]::Round($off, 2)) m from the floor beside its mount." }
         } }
-        # A ride to a covered place counts only if the game's own proposal there was the roof.
-        $covered = Get-KmcPlanField $b 'covered'
-        if ([string]$pick.transfer -ceq 'carry' -and $null -eq $covered) { throw 'The run does not say whether the area has a covered place.' }
-        if ($null -ne $covered -and $null -ne $covered.goal) {
-            $place = Get-KmcPlanField $b.dismount 'place'
-            if ($null -eq $place -or $null -eq $place.surface) { throw 'The run does not record how the place under the roof was chosen.' }
-            $roof = [double]$place.found[1] - [double]$place.surface
-            if ($roof -le 1.5) { throw "Not exercised: the game itself proposed a place $([Math]::Round($roof, 2)) m above the floor." }
-            if ($place.corrected -ne $true) { throw "The game proposed the roof, $([Math]::Round($roof, 2)) m above the floor, and it was kept." }
-        }
+        $off = [double]$rows[0].rider[1] - [double]$place.floor; if (-not ([Math]::Abs($off) -le 0.3)) { throw "The rider was set down $([Math]::Round($off, 2)) m from the ground that leads there from the mount." }
         $way = [Math]::Sqrt([Math]::Pow([double]$rows[1].rider[0] - [double]$rows[0].rider[0], 2) + [Math]::Pow([double]$rows[1].rider[2] - [double]$rows[0].rider[2], 2)); if ($way -lt 1) { throw "The rider walked $([Math]::Round($way, 2)) m only." }
     } }
     if ($failures.Count -ne 0) { throw ('Bear and Boar cold evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
