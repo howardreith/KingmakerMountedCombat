@@ -28,7 +28,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private bool BearBoarReload => request?.Scenario == RuntimeRequest.BearBoarColdScenario;
         private readonly JObject bearBoarCold = new JObject();
-        // The story hub, a plain area this fixture's save can be sent to without an autosave. Only looked at, never walked in.
+        // The story hub, a plain area this fixture's save can be sent to without an autosave. The carried pair gets off under a roof there, if there is one to ride to.
         private const string BearBoarEntry = "104849f5f7ea36748aeeb036551047a9", BearBoarArrival = "fd1b6fa9f788ca24e86bd922a10da080";
         private const string BearBoarGrowth = "3fca5d38053677044a7ffd9a872d3a0a";
         private bool bearBoarTravelling;
@@ -91,6 +91,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return BearBoarLook(game, rider, mount, "cold-first-rig", first);
 
             bearBoarCold["transferMode"] = selection.Transfer;
+            if (selection.Transfer != "none") bearBoarCold["coveredBefore"] = BearBoarCovered(mount, out _);
             if (selection.Transfer != "none") yield return BearBoarTransfer(game, rider, mount, selection.Transfer == "expire");
 
             // Game time, not real time: only that lets a timed effect run out.
@@ -108,7 +109,20 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var dismount = new JObject();
                 bearBoarCold["dismount"] = dismount;
+                if (selection.Transfer == "carry")
+                {
+                    var covered = BearBoarCovered(mount, out var goal);
+                    bearBoarCold["covered"] = covered;
+                    if (goal != null)
+                    {
+                        var ride = new JObject();
+                        covered["ride"] = ride;
+                        yield return PlanWalk(rider, goal.Value, ride);
+                    }
+                }
                 yield return PlanDismount(rider, dismount);
+                var place = SetDownPlace.Last;
+                if (place != null) dismount["place"] = new JObject { ["found"] = StrikeXYZ(place.Found), ["surface"] = place.Surface, ["chosen"] = StrikeXYZ(place.Chosen), ["beside"] = StrikeXYZ(place.Beside), ["corrected"] = place.Corrected };
             }
             yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the settled pair on foot");
             yield return PlanFrames(10);
@@ -160,6 +174,27 @@ namespace KingmakerMountedCombat.Diagnostics
             // A pair whose views were not ready on arrival is put back a little later by the retained route, counted there.
             row["retainedRestores"] = persistence.RetainedRestoreCount; row["viewDeferrals"] = persistence.ArrivalViewDeferralCount;
             row["sameUnits"] = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).Distinct().Count(unit => ReferenceEquals(unit, rider) || ReferenceEquals(unit, mount)) == 2;
+        }
+
+        // The places the mount can walk to, up to 25 m off, that have something at least 2.5 m over them and over most of what lies 2 m around them. The nearest
+        // one is the goal of a ride.
+        private static JObject BearBoarCovered(UnitEntityData mount, out Vector3? goal)
+        {
+            Func<Vector3, float> over = point => Kingmaker.Utility.GeometryUtils.ProjectToGround(point).y - point.y;
+            var from = ObstacleAnalyzer.GetNearestNode(mount.Position).node;
+            var near = new List<Vector3>(); var nodes = 0;
+            foreach (var graph in AstarPath.active.graphs.Where(graph => graph != null))
+                graph.GetNodes(node =>
+                {
+                    nodes++;
+                    if (node.Walkable && from != null && node.Area == from.Area && BannerDistance((Vector3)node.position, mount.Position) <= 25f) near.Add((Vector3)node.position);
+                    return true;
+                });
+            var covered = near.Where(point => over(point) >= 2.5f).ToArray();
+            var goals = covered.Where(point => Enumerable.Range(0, 8).Count(turn => over(PlanOnSurface(point + Quaternion.Euler(0f, turn * 45f, 0f) * Vector3.forward * 2f)) >= 2.5f) >= 6)
+                .OrderBy(point => BannerDistance(point, mount.Position)).ToArray();
+            goal = goals.Length == 0 ? (Vector3?)null : goals[0];
+            return new JObject { ["nodes"] = nodes, ["near"] = near.Count, ["covered"] = covered.Length, ["goals"] = goals.Length, ["goal"] = goal == null ? null : StrikeXYZ(goal.Value), ["roof"] = goal == null ? (double?)null : Math.Round(over(goal.Value), 3) };
         }
 
         // Where the rider was set down after the ride, and where one ordinary walk of a few metres around the mount takes it: the heights of the unit and of its
