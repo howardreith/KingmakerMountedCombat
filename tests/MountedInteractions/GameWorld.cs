@@ -20,6 +20,9 @@ using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Enums;
 using Kingmaker.GameModes;
+using Kingmaker.Controllers.Rest;
+using Kingmaker.PubSubSystem;
+using Kingmaker.TurnBasedMode;
 using Kingmaker.UI;
 using Kingmaker.UI.Common;
 using Kingmaker.UI.Selection;
@@ -109,9 +112,15 @@ static class Ground
         var harmony = HarmonyInstance.Create("kmc.tests.ground");
         Replace(harmony, typeof(Seeker).GetMethod("StartPath", new[] { typeof(Vector3), typeof(Vector3), typeof(OnPathDelegate), typeof(int) }), nameof(Search));
         Replace(harmony, typeof(Seeker).GetMethod("StartPath", new[] { typeof(Path), typeof(OnPathDelegate), typeof(int) }), nameof(SearchByPath));
+        Replace(harmony, typeof(Kingmaker.TurnBasedMode.Pathfinding.SeekerWithClearance).GetMethod("StartPathWithClerance"), nameof(SearchInATurn));
         Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("AddNavmeshObstacles"), nameof(NoObstacles));
         Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("GetNearestNode", new[] { typeof(Vector3) }), nameof(EverywhereWalkable));
         Replace(harmony, typeof(AstarPath).GetMethod("GetNearest", new[] { typeof(Vector3), typeof(NNConstraint), typeof(GraphNode) }), nameof(NearestWalkable));
+        Replace(harmony, typeof(TurnBased.Controllers.TurnController).GetMethod("InvokeCursorUpdate", BindingFlags.Instance | BindingFlags.NonPublic), nameof(Nothing));
+        Replace(harmony, typeof(PathVisualizer).GetMethod("CalculatePathForCommand"), nameof(MeasureWay));
+        foreach (var drawing in new[] { "UpdateVisualPath", "UpdateActionStatesFromPath", "ClearPath", "CommitRealPath" }) Replace(harmony, typeof(PathVisualizer).GetMethod(drawing), nameof(Nothing));
+        Replace(harmony, typeof(TurnBased.Controllers.CombatController).GetMethod("UpdateNavigationGridTags", BindingFlags.Instance | BindingFlags.NonPublic), nameof(Nothing));
+        Replace(harmony, typeof(AstarPath).GetMethod("UpdateGraphs", new[] { typeof(GraphUpdateObject) }), nameof(Nothing));
         Replace(harmony, typeof(FreePlaceSelector).GetMethod("UpdateNavmeshArea", BindingFlags.Static | BindingFlags.NonPublic), nameof(Nothing));
         Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmesh"), nameof(ToTheBarrier));
         Replace(harmony, typeof(ObstacleAnalyzer).GetMethod("TraceAlongNavmeshWithWallSlide"), nameof(ToTheBarrier));
@@ -141,9 +150,19 @@ static class Ground
         return Search(search.originalStartPoint, search.originalEndPoint, callback, ref __result);
     }
 
+    private static bool SearchInATurn(Vector3 start, Vector3 end, OnPathDelegate callback, ref Path __result) => Search(start, end, callback, ref __result);
+
     private static bool NoObstacles() => false;
 
     private static bool Nothing() => false;
+
+    // The way the cursor shows, without drawing it: only its length counts.
+    private static bool MeasureWay(PathVisualizer __instance, ActionsState actionsState)
+    {
+        var walker = Game.Instance.TurnBasedCombatController.CurrentTurn.Unit.Position;
+        __instance.Set("m_TotalPathLength", Mathf.Max(0, Kingmaker.Utility.GeometryUtils.MechanicsDistance(walker, actionsState.ApproachPoint) - actionsState.ApproachRadius));
+        return false;
+    }
 
     private static bool ToTheBarrier(Vector3 start, Vector3 end, ref Vector3 __result)
     {
@@ -261,6 +280,7 @@ sealed class GameWorld
     private readonly SceneEntitiesState scene;
     private readonly BlueprintFaction townsfolk;
     private readonly ClickPointerManager markers;
+    private readonly Kingmaker.Controllers.Combat.UnitCombatPrepareController prepare;
 
     public static Game Game => Game.Instance;
 
@@ -283,7 +303,8 @@ sealed class GameWorld
         Game.State.LoadedAreaState = new AreaPersistentState(area);
         scene = Game.State.LoadedAreaState.MainState;
         Game.Player.Set("GameId", "test-campaign");
-        Game.Player.GameTime = TimeSpan.FromHours(10);
+        // In the first seconds of a minute the game takes everybody for a surprise attacker.
+        Game.Player.GameTime = new TimeSpan(10, 0, 20);
 
         var graphs = new AstarData().Set("graphs", new NavGraph[] { new RecastGraph(), new GridGraph() });
         AstarPath.active = ((AstarPath)FormatterServices.GetUninitializedObject(typeof(AstarPath))).Set("astarData", graphs);
@@ -292,6 +313,8 @@ sealed class GameWorld
             list.StatsAdjustmentPresets = new[] { new BlueprintDifficultyList.StatsAdjustmentPreset { Preset = Game.Player.Difficulty.StatsAdjustmentsType } });
         // Side by side, two metres apart.
         Game.Player.SelectedFormation = Blueprint<BlueprintPartyFormation>("formation", formation => formation.Positions = Enumerable.Range(0, 8).Select(place => new Vector2(place * 2f, 0)).ToArray());
+        root.UITutorials = Blueprint<BlueprintUITutorials>("tutorials");
+        FillAssets(root.UITutorials, 0);
         var sounds = ScriptableObject.CreateInstance<UISoundManager>();
         sounds.Sounds.Add(new UISoundManager.UISound { Type = UISoundType.ButtonClick });
         sounds.Sounds.Add(new UISoundManager.UISound { Type = UISoundType.AddPoint });
@@ -300,17 +323,24 @@ sealed class GameWorld
         camera.Right = Vector3.right;
         camera.Up = Vector3.forward;
         Game.UI.SetCameraRig(camera);
+        Engine.Field(typeof(PathVisualizer), "Instance").SetValue(null, UnityStandIn.AddAsleep<PathVisualizer>(new GameObject("paths")));
         markers = new GameObject("markers").AddComponent<ClickPointerManager>();
         markers.PreviewArrow = new GameObject("arrow");
 
         // GameModesFactory's order for the controllers an interaction needs. The pointer's input is the scenario's.
         var hands = new UnitHandEquipmentController();
-        var zones = (IController)Activator.CreateInstance(typeof(Game).Assembly.GetType("Kingmaker.Controllers.MapObjects.ScriptZoneController", true), true);
-        mode = new GameMode(GameModeType.Default, new IController[] { Game.TimeController, new PointerController(), new UnitMoveController(), new Kingmaker.Controllers.Combat.UnitCombatEngagementController(), new UnitActionController(), Game.GroupCommands, hands, zones });
+        prepare = new Kingmaker.Controllers.Combat.UnitCombatPrepareController();
+        var zones = Hidden("Kingmaker.Controllers.MapObjects.ScriptZoneController");
+        mode = new GameMode(GameModeType.Default, new IController[] { Game.TimeController, new PointerController(), Hidden("TurnBased.Controllers.TurnBasedCommandCancelController"), Game.TurnBasedCombatController,
+            new UnitMoveController(), new Kingmaker.Controllers.Combat.UnitCombatJoinController(), prepare, new Kingmaker.Controllers.Combat.UnitCombatCooldownsController(),
+            new Kingmaker.Controllers.Combat.UnitCombatEngagementController(), new UnitActionController(), Game.GroupCommands, hands, zones });
         ((Stack<GameMode>)Game.Get("m_GameModes")).Push(mode);
         Game.Set("HandsEquipmentController", hands);
-        Game.TimeController.Activate();
+        Game.Set("CameraController", new CameraController());
+        mode.OnActivate();
     }
+
+    private static IController Hidden(string controller) => (IController)Activator.CreateInstance(typeof(Game).Assembly.GetType(controller, true), true);
 
     private UnityModManager.ModEntry LoadMod(string modPath)
     {
@@ -386,6 +416,7 @@ sealed class GameWorld
         var body = new GameObject(name);
         var view = body.AddComponent<UnitEntityView>();
         view.UniqueId = name;
+        view.Set("IsVisible", true);
         Engine.Field(typeof(EntityDataBase), "View").SetValue(unit, view);
         Engine.Field(typeof(EntityViewBase), "m_Data").SetValue(view, unit);
         view.Set("AgentASP", body.GetComponent<UnitMovementAgent>()).Set("Animator", UnityStandIn.AddAsleep<Animator>(body));
@@ -406,6 +437,24 @@ sealed class GameWorld
         Game.State.AwakeUnits.Add(unit);
         unit.Position = body.transform.position = new Vector3(x, 0, z);
         return unit;
+    }
+
+    // A turn-based fight in which everybody acts in the order given.
+    public void Fight(params UnitEntityData[] order)
+    {
+        Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue = true;
+        Game.Player.UISettings.DefaultTimeScaleInPlayerTurn = Game.Player.UISettings.DefaultTimeScaleInNonPlayerTurn = 1;
+        var initiative = (Dictionary<string, int>)Game.TurnBasedCombatController.Get("m_KnownInitiative");
+        // UnitEntityData.JoinCombat without the drawn weapon.
+        foreach (var unit in order)
+        {
+            unit.CombatState.JoinCombat();
+            EventBus.RaiseEvent<IUnitCombatHandler>(handler => handler.HandleUnitJoinCombat(unit));
+        }
+        Game.Player.UpdateIsInCombat();
+        EventBus.RaiseEvent<IPartyCombatHandler>(handler => handler.HandlePartyCombatStateChanged(true));
+        for (var place = 0; place < order.Length; place++) initiative[order[place].UniqueId] = 30 - place;
+        prepare.Tick();
     }
 
     private static Transform Bone(Transform parent, string name, float x, float y, float z)

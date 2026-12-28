@@ -291,7 +291,11 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         "the game accepts the click on " + target.Name));
 
     // The mouse on something the game may refuse.
-    public void TryClick(Target target) => Input(() => new ClickMapObjectHandler().OnClick(target.Body, target.Position, 0));
+    public void TryClick(Target target) => Input(() =>
+    {
+        if (target.Part != null) new ClickMapObjectHandler().OnClick(target.Body, target.Position, 0);
+        else new ClickUnitHandler().OnClick(target.Body, target.Position, 0);
+    });
 
     // The mouse on the icon the game shows above a map object.
     public void ClickIcon(Target target) => Input(() => new GameObject("icon").AddComponent<InteractiveObjectOvertipController>().Set("m_InteractionComponent", target.Part).Call("OnClick"));
@@ -422,6 +426,42 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Until(() => Distance(target) < from - 1.5f, 3, "on the way to " + target.Name);
         Check(!Idle && Uses(target) == 0, "the order is still under way");
     }
+
+    // ---- A fight in turns ----
+
+    public TurnBased.Controllers.TurnController Turn => Game.Instance.TurnBasedCombatController.CurrentTurn;
+
+    // Everybody acts in this order.
+    public void Fight(params UnitEntityData[] order)
+    {
+        World.Fight(order);
+        TurnOf(Rider);
+    }
+
+    // The others end their turns until it is this one's.
+    public void TurnOf(UnitEntityData unit)
+    {
+        for (var frame = 0; frame < 2000 && !(Turn != null && Turn.Unit == unit && (Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Preparing || Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Acting)); frame++)
+        {
+            if (Turn != null && Turn.Unit != unit && Turn.Status != TurnBased.Controllers.TurnController.TurnStatus.Ending) Turn.ForceToEnd();
+            NextFrame();
+        }
+        Check(Turn != null && Turn.Unit == unit, "it is the turn of " + unit.UniqueId);
+    }
+
+    // The mouse rests on the thing, and the game works out what a click would do.
+    public void Hover(Target target)
+    {
+        Game.Instance.DefaultPointerController.Set("PointerOn", target.Body);
+        if (target.Part != null) Turn.Set("m_HighlightedObject", target.Body.GetComponent<MapObjectView>().Data);
+        else Turn.Set("m_HighlightedUnit", target.Unit);
+        Turn.Set("m_NeedNewPredictions", true);
+        Frames(3);
+    }
+
+    // What a unit has spent of its actions, in the seconds the game counts them in.
+    public static float Standard(UnitEntityData unit) => unit.CombatState.Cooldown.StandardAction;
+    public static float Walked(UnitEntityData unit) => unit.CombatState.Cooldown.MoveAction;
 
     // ---- What is seen ----
 

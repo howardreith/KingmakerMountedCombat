@@ -159,6 +159,14 @@ public static class UnityStandIn
     [Native("")]
     public static void NoAnswer(string native) { lock (Unanswered) Unanswered.Add(native); }
 
+    // Nobody holds a mouse button.
+    [Native("UnityEngine.Input::GetMouseButton")] public static bool GetMouseButton(int button) => false;
+
+    // Settings are taken and forgotten.
+    [Native("UnityEngine.PlayerPrefs::TrySetSetString")] public static bool KeepText(string key, string value) => true;
+    [Native("UnityEngine.PlayerPrefs::TrySetInt")] public static bool KeepNumber(string key, int value) => true;
+    [Native("UnityEngine.PlayerPrefs::TrySetFloat")] public static bool KeepFraction(string key, float value) => true;
+
     // ---- Object ----
 
     [Native("UnityEngine.Object::GetInstanceID()")] public static int InstanceId(Object o) => Of(o).Destroyed ? 0 : Of(o).Id;
