@@ -24,7 +24,7 @@ static class Lifecycle
         table.NextOrderWorks();
     }
 
-    [Scenario("A scene gives the rider an order: they get off and carry it out alone", Table.Chest, Table.SkillCheck, Table.Button, Table.Person, Table.Corpse)]
+    [Scenario("A scene gives the rider an order: they get off and carry it out alone", Table.Chest, Table.Door, Table.Trap, Table.SkillCheck, Table.Button, Table.Person, Table.Corpse)]
     static void SceneOrder(string kind)
     {
         var table = new Table();

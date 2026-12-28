@@ -115,14 +115,13 @@ static class Replacement
         table.Check(table.Idle, "nothing is left to do");
     }
 
-    [Scenario("Something within reach is used while the stick is held", Table.Chest, Table.SkillCheck, Table.Button)]
+    [Scenario("Something within reach is used while the stick is held", Table.Chest, Table.Door, Table.SkillCheck, Table.Button)]
     static void WithinReachUnderTheStick(string kind)
     {
         var table = new Table();
         var target = table.Place(kind, table.Walker.Position.x, 5.5f);
         target.Reach(4);
-        table.HoldStick(0, 1, 1, () => table.Click(target));
-        table.UntilUsed(target, 2);
+        table.HoldStick(0, 1, 1, () => table.PressLabelOrPad(target), () => table.Check(table.Uses(target) == 1, target.Name + " is used while the stick is still held"));
         table.UsedOnce(target);
     }
 
@@ -151,12 +150,17 @@ static class Replacement
         var table = Table.For(ref kind);
         var target = table.Place(kind, 14, 0);
         table.Click(target);
+        table.OnTheWay(target);
+        var stood = 0;
+        var last = table.Walker.Position;
+        table.Watch = () => { if (table.Uses(target) == 0 && table.Walker.Position == last) stood++; last = table.Walker.Position; };
         for (var click = 0; click < 3; click++)
         {
             table.Seconds(0.4);
             table.Click(target);
         }
         table.UntilUsed(target);
+        table.Check(stood < 4, "the walk went on without a stop, not " + stood + " frames of standing");
         table.UsedOnce(target);
     }
 

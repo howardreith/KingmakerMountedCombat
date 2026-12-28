@@ -18,7 +18,7 @@ static class Approach
     static void WithinReach(string kind)
     {
         var table = new Table();
-        var target = table.Place(kind, 2, 0);
+        var target = table.Place(kind, 1.7f, 0);
         var place = table.Mount.Position;
         table.Click(target);
         table.UntilUsed(target, 2);

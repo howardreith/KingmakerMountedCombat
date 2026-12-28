@@ -7,7 +7,7 @@ static class Turns
     static Table Fight(ref string kind, out UnitEntityData enemy, bool mountFirst = false)
     {
         var table = Table.For(ref kind);
-        enemy = table.World.Person("Enemy", 80, 0, false);
+        enemy = table.World.Enemy("Enemy", 80, 0);
         if (mountFirst) table.Fight(table.Mount, table.Rider, enemy);
         else table.Fight(table.Rider, table.Mount, enemy);
         return table;
@@ -16,7 +16,9 @@ static class Turns
     static void Paid(Table table)
     {
         table.Check(Table.Standard(table.Rider) == 6, "the rider paid a standard action");
-        table.Check(Table.Walked(table.Walker) > 0 && Table.Walked(table.Walker) <= 3, "the walk cost whoever walked no more than one move action, not " + Table.Walked(table.Walker));
+        // On foot the use ends the move action the walk began; the mount pays for what it walked.
+        var cost = table.Walker == table.Rider ? 3 : table.CostOf(table.Came(table.Walker));
+        table.Check(cost > 0 && System.Math.Abs(Table.Walked(table.Walker) - cost) < 0.1f, "the walk of " + table.Came(table.Walker) + " m cost " + cost + " s, not " + Table.Walked(table.Walker));
         if (table.Walker != table.Rider) table.Check(Table.Walked(table.Rider) == 0 && Table.Standard(table.Mount) == 0, "each paid for their own part only");
     }
 
@@ -109,7 +111,8 @@ static class Turns
         table.Click(target);
         table.Seconds(14);
         table.NotUsed(target);
-        table.Check(table.Distance(target) < 36 && Table.Walked(table.Walker) <= 6, "the turn's movement was spent on the way, " + Table.Walked(table.Walker));
+        table.Check(System.Math.Abs(table.CostOf(table.Came(table.Walker)) - 6) < 0.1f && Table.Walked(table.Walker) == 6, "two moves were walked and paid, not " + table.Came(table.Walker) + " m for " + Table.Walked(table.Walker) + " s");
+        table.Check(Table.Standard(table.Rider) == 0 && Table.Standard(table.Mount) == 0 && (table.Walker == table.Rider || Table.Walked(table.Rider) == 0), "nothing was paid for a use");
         table.TurnOf(enemy);
         var place = table.Walker.Position;
         table.TurnOf(table.Rider);
@@ -156,5 +159,53 @@ static class Turns
         table.UntilUsed(target);
         table.UsedOnce(target);
         Paid(table);
+    }
+
+    [Scenario("The way in a turn leads around a wall and costs what it is long", Table.Chest, Table.Door, Table.SkillCheck)]
+    static void AroundAWall(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        table.Wall(4, endsAt: 4);
+        var target = table.Place(kind, 7, 0);
+        table.Click(target);
+        table.UntilUsed(target);
+        var straight = table.CostOf(table.Came(table.Mount));
+        table.UsedOnce(target);
+        table.Check(Table.Standard(table.Rider) == 6 && Table.Walked(table.Mount) > straight + 0.5f && Table.Walked(table.Mount) <= 3, "the detour was paid, " + Table.Walked(table.Mount) + " s");
+    }
+
+    [Scenario("What cannot be used in a fight is not used", Table.Chest, Table.Door, Table.Button, AlsoOnFoot = true)]
+    static void NotInAFight(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = table.Place(kind, 7, 0);
+        target.Part.NotInCombat = true;
+        table.TryClick(target);
+        table.Seconds(6);
+        table.NotUsed(target);
+        table.Check(table.Idle, "the order is over");
+    }
+
+    [Scenario("In a turn, too, the pair does not shut a door on itself, and the refusal costs no action")]
+    static void Doorway()
+    {
+        var kind = Table.Door;
+        UnitEntityData enemy;
+        var table = Table.For(ref kind);
+        enemy = table.World.Enemy("Enemy", 80, 0);
+        var target = table.Place(kind, 10, 0);
+        var door = (Kingmaker.View.MapObjects.StandardDoor)target.Part;
+        table.Doorway(door, 2, 0.4f);
+        table.Click(target);
+        table.UntilUsed(target);
+        table.WalkAndArrive(10, 0);
+        table.Fight(table.Rider, table.Mount, enemy);
+        table.Click(target);
+        table.Seconds(3);
+        table.Check(door.GetState() && table.Uses(target) == 1, "the door stays open");
+        table.Check(table.Idle && table.Warnings.Count == 1, "the player is told why");
+        PaidNothing(table);
     }
 }

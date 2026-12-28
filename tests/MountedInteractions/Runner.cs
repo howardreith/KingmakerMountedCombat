@@ -109,11 +109,14 @@ static class Runner
         var next = -1;
         var workers = Enumerable.Range(0, Math.Max(2, Environment.ProcessorCount * 3 / 4)).Select(worker => new Thread(() =>
         {
-            // The mod may write beside itself and into the current folder: each worker has its own.
-            var folder = Directory.CreateDirectory(Path.Combine(Here, "worker" + worker)).FullName;
-            var copy = Path.Combine(folder, Path.GetFileName(modPath));
-            File.Copy(modPath, copy);
-            for (int index; (index = Interlocked.Increment(ref next)) < scenarios.Length;) results[index] = RunChild(managed, copy, folder, scenarios[index].Name);
+            for (int index; (index = Interlocked.Increment(ref next)) < scenarios.Length;)
+            {
+                // The mod may write beside itself and into the current folder: each scenario has its own.
+                var folder = Directory.CreateDirectory(Path.Combine(Here, "scenario" + index)).FullName;
+                var copy = Path.Combine(folder, Path.GetFileName(modPath));
+                File.Copy(modPath, copy);
+                results[index] = RunChild(managed, copy, folder, scenarios[index].Name);
+            }
         })).ToArray();
         foreach (var worker in workers) worker.Start();
         foreach (var worker in workers) worker.Join();

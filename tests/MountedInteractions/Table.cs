@@ -286,9 +286,20 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public void Select(params UnitEntityData[] units) => Input(() => World.Select(units));
 
     // The mouse on the thing itself.
-    public void Click(Target target) => Input(() => Check((target.Part != null
+    public void Click(Target target)
+    {
+        if (TurnBased.Controllers.CombatController.IsInTurnBasedCombat())
+        {
+            // In a turn the game takes a click only on what the mouse has rested on, as long as nobody is busy.
+            Hover(target);
+            var predicted = Turn.ActionsStates.ApproachPoint;
+            Check(Level(predicted - target.Position).magnitude < TrapReach + 1.5f, "the game shows the way to " + target.Name);
+            Input(() => Check(!Turn.IgnoreClick(), "the game takes a click on " + target.Name + " now"));
+        }
+        Input(() => Check((target.Part != null
         ? new ClickMapObjectHandler().OnClick(target.Body, target.Position, 0) : new ClickUnitHandler().OnClick(target.Body, target.Position, 0)),
         "the game accepts the click on " + target.Name));
+    }
 
     // The mouse on something the game may refuse.
     public void TryClick(Target target) => Input(() =>
@@ -321,7 +332,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     }
 
     // The gamepad's stick, held in one direction and let go.
-    public void HoldStick(float x, float z, double seconds, Action halfway = null)
+    public void HoldStick(float x, float z, double seconds, Action halfway = null, Action atTheEnd = null)
     {
         TakePad();
         var stick = Uninitialized<InGameInputLayer>().Set("m_InteractableObjects", new List<GameObject>());
@@ -334,6 +345,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
             }
             Push(stick, new Vector2(x, z).normalized);
         }
+        if (atTheEnd != null) atTheEnd();
         Push(stick, Vector2.zero);
         Frames(2);
     }
@@ -438,6 +450,8 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public void Fight(params UnitEntityData[] order)
     {
         World.Fight(order);
+        Check(Game.Instance.TurnBasedCombatController.SortedUnits.Where(order.Contains).SequenceEqual(order), "they act in the order given");
+        foreach (var unit in order) start[unit] = unit.Position;
         TurnOf(Rider);
     }
 
@@ -446,10 +460,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     {
         for (var frame = 0; frame < 2000 && !(Turn != null && Turn.Unit == unit && (Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Preparing || Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Acting)); frame++)
         {
+            Check(!Riding || Turn == null || Turn.Unit != Mount, "the mount has no turn of its own");
             if (Turn != null && Turn.Unit != unit && Turn.Status != TurnBased.Controllers.TurnController.TurnStatus.Ending) Turn.ForceToEnd();
             NextFrame();
         }
         Check(Turn != null && Turn.Unit == unit, "it is the turn of " + unit.UniqueId);
+        foreach (var one in start.Keys.ToArray()) start[one] = one.Position;
     }
 
     // The mouse rests on the thing, and the game works out what a click would do.
@@ -461,6 +477,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Turn.Set("m_NeedNewPredictions", true);
         Frames(3);
     }
+
+    private readonly Dictionary<UnitEntityData, Vector3> start = new Dictionary<UnitEntityData, Vector3>();
+
+    // How far a unit has come since this turn began, and how many seconds of movement that costs it.
+    public float Came(UnitEntityData unit) => Level(unit.Position - start[unit]).magnitude;
+    public float CostOf(float metres) => metres / (Walker.Blueprint.Speed.Meters / 3);
 
     // What a unit has spent of its actions, in the seconds the game counts them in.
     public static float Standard(UnitEntityData unit) => unit.CombatState.Cooldown.StandardAction;

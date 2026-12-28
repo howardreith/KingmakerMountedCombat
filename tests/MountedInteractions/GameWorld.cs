@@ -149,7 +149,13 @@ static class Ground
     {
         var search = p as ABPath;
         if (search == null) throw new NotSupportedException("No ground for " + p);
-        return Search(search.originalStartPoint, search.originalEndPoint, callback, ref __result);
+        // Who asks with a path of their own waits for that very path, which stays claimed until it is delivered.
+        search.Claim(Answers);
+        search.vectorPath = Way(search.originalStartPoint, search.originalEndPoint);
+        __result = search;
+        search.Set("pathCompleteState", PathCompleteState.Complete);
+        Answers.Add(() => { callback(search); search.Release(Answers, true); });
+        return false;
     }
 
     private static bool SearchInATurn(Vector3 start, Vector3 end, OnPathDelegate callback, ref Path __result) => Search(start, end, callback, ref __result);
@@ -158,11 +164,23 @@ static class Ground
 
     private static bool Nothing() => false;
 
-    // The way the cursor shows, without drawing it: only its length counts.
+    // The way the cursor shows, without drawing it: how long it is, and where it ends.
     private static bool MeasureWay(PathVisualizer __instance, ActionsState actionsState)
     {
-        var walker = Game.Instance.TurnBasedCombatController.CurrentTurn.Unit.Position;
-        __instance.Set("m_TotalPathLength", Mathf.Max(0, Kingmaker.Utility.GeometryUtils.MechanicsDistance(walker, actionsState.ApproachPoint) - actionsState.ApproachRadius));
+        // A way runs on the ground, wherever the walker sits.
+        var from = Game.Instance.TurnBasedCombatController.CurrentTurn.Unit.Position;
+        var way = Way(new Vector3(from.x, 0, from.z), new Vector3(actionsState.ApproachPoint.x, 0, actionsState.ApproachPoint.z));
+        var length = 0f;
+        for (var next = 1; next < way.Count; next++)
+        {
+            var step = (way[next] - way[next - 1]).magnitude;
+            var left = Kingmaker.Utility.GeometryUtils.MechanicsDistance(way[next - 1], actionsState.ApproachPoint) - Mathf.Max(0, actionsState.ApproachRadius - 0.05f);
+            if (next == way.Count - 1 && step > Mathf.Max(0, left)) way[next] = Vector3.MoveTowards(way[next - 1], way[next], step = Mathf.Max(0, left));
+            length += step;
+        }
+        var path = (Path)FormatterServices.GetUninitializedObject(typeof(ABPath));
+        path.vectorPath = way;
+        __instance.Set("m_CurrentPath", path).Set("m_TotalPathLength", length);
         return false;
     }
 

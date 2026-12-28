@@ -156,7 +156,7 @@ static class Authority
         table.UsedOnce(target);
     }
 
-    [Scenario("What somebody else ordered the mount to do is finished first", Table.Chest, Table.SkillCheck, Table.Button, Table.Person, Table.Corpse)]
+    [Scenario("What somebody else ordered the mount to do is finished first", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, Table.Person, Table.Corpse)]
     static void MountIsBusy(string kind)
     {
         var table = new Table();

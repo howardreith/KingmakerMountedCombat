@@ -88,7 +88,7 @@ static class Objects
         table.Click(trap);
         var closest = float.MaxValue;
         table.Check(trap.Effects() == 0, "the trap is set");
-        table.Watch = () => { if (trap.Effects() == 0) closest = System.Math.Min(closest, table.Distance(trap)); };
+        table.Watch = () => { if (table.Uses(trap) == 0 || closest == float.MaxValue || trap.Effects() == 1 && !table.Idle) closest = System.Math.Min(closest, table.Distance(trap)); };
         table.UntilUsed(trap);
         table.UsedOnce(trap);
         table.Check(closest >= Table.TrapReach + table.Walker.View.Corpulence * 0.9f, "the whole body stayed outside until then");
@@ -131,7 +131,7 @@ static class Objects
         table.Check(!door.GetState() && table.Uses(target) == 2, "the door is shut, once");
     }
 
-    [Scenario("A door that opens onto the pair: the mount steps out of its way, or obeys the player who is quicker", "left alone", "sent away")]
+    [Scenario("A door that opens onto the pair: the mount steps out of its way, or obeys the player who is quicker", "left alone", "sent away", "sent away while it steps aside")]
     static void DoorOntoThePair(string kind)
     {
         var table = new Table();
@@ -140,11 +140,13 @@ static class Objects
         table.UntilUsed(target);
         var leaf = table.Mount.Position;
         Ground.Open = place => (place - leaf).magnitude > 0.7f;
-        if (kind == "sent away") table.WalkAndArrive(1, 8);
-        else table.Seconds(4);
-        table.Check((table.Mount.Position - leaf).magnitude > 0.7f, "the mount left the place the door takes");
+        if (kind == "sent away while it steps aside") table.Until(() => (table.Mount.Position - leaf).magnitude > 0.2f, 4, "the mount steps aside");
+        if (kind == "left alone") table.Seconds(4);
+        else table.WalkAndArrive(1, 8);
+        for (var side = 0; side < 8; side++)
+            table.Check(Ground.Open(table.Mount.Position + UnityEngine.Quaternion.AngleAxis(side * 45, UnityEngine.Vector3.up) * UnityEngine.Vector3.forward * table.Mount.View.Corpulence), "the whole mount left the place the door takes");
         table.UsedOnce(target);
-        if (kind == "sent away") table.Check(table.DistanceTo(1, 8) < 0.6f, "the pair is where the player sent it");
+        if (kind != "left alone") table.Check(table.DistanceTo(1, 8) < 0.6f, "the pair is where the player sent it");
         table.NextOrderWorks();
     }
 
@@ -169,5 +171,17 @@ static class Objects
         table.Until(() => !door.GetState(), 8, "the door shuts");
         table.Seconds(2);
         table.Check(table.Uses(target) == 2, "once");
+    }
+
+    [Scenario("Without a reach of its own an object is used from four metres", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, AlsoOnFoot = true)]
+    static void NoReachOfItsOwn(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 17, 0);
+        target.Part.ProximityRadius = 0;
+        table.Click(target);
+        table.UntilUsed(target);
+        table.Check(table.Distance(target) > 3 && table.Distance(target) < 4.3f, "used from about four metres, not " + table.Distance(target));
+        table.UsedOnce(target);
     }
 }
