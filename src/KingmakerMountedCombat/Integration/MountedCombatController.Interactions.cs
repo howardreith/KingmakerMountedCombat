@@ -30,20 +30,18 @@ namespace KingmakerMountedCombat.Integration
             internal double At;
         }
 
-        private static bool IsInteractionOrder(UnitCommand command) =>
-            command is UnitInteractWithObject || command is UnitInteractWithUnit || command is UnitLootUnit;
-
         private static double GameSeconds => Game.Instance?.TimeController?.GameTime.TotalSeconds ?? 0d;
 
         // Returns true when the order was declined and interrupted; the native approach must then be skipped.
         private bool SettleUncarriedInteraction(UnitCommand command, UnitInteractWithObject interaction, MountedCarriedInteractionFacts facts, string detail)
         {
-            if (!IsInteractionOrder(command) || PointerController.SimulatingClick || relationship.State != RelationshipState.Mounted ||
+            if (!InteractionOrderOrigin.IsInteraction(command) || PointerController.SimulatingClick || relationship.State != RelationshipState.Mounted ||
                 command.Executor == null || command.Executor != relationship.Rider || command.IsStarted || command.IsFinished) return false;
+            var origin = InteractionOrderOrigin.Of(command);
             // The game marks what a cutscene issues. Those orders and the party AI's are not the player's to be told about.
-            var decision = MountedInteractionDecisionPolicy.Uncarried(command.AiAction != null || command.Cutscene, NeedsApproach(command));
+            var decision = MountedInteractionDecisionPolicy.Uncarried(origin == OrderOrigin.PartyAi || origin == OrderOrigin.Scene, NeedsApproach(command));
             var reason = decision == MountedInteractionDecision.Native
-                ? command.AiAction != null ? "party AI order" : command.Cutscene ? "cutscene order" : "already in range"
+                ? origin == OrderOrigin.PartyAi ? "party AI order" : origin == OrderOrigin.Scene ? "cutscene order" : "already in range"
                 : MountedInteractionDecisionPolicy.DeclineReason(facts);
             var declinedBefore = observedInteractions.Exists(entry => ReferenceEquals(entry.Command, command) && entry.Decision == MountedInteractionDecision.Declined);
             ObserveInteraction(command, interaction, decision, reason, facts, detail);
@@ -65,7 +63,7 @@ namespace KingmakerMountedCombat.Integration
         private void ObserveInteraction(UnitCommand command, UnitInteractWithObject interaction, MountedInteractionDecision decision, string reason,
             MountedCarriedInteractionFacts facts, string detail)
         {
-            if (!IsInteractionOrder(command) || PointerController.SimulatingClick) return;
+            if (!InteractionOrderOrigin.IsInteraction(command) || PointerController.SimulatingClick) return;
             var known = observedInteractions.Find(entry => ReferenceEquals(entry.Command, command));
             if (known != null && known.Decision == decision && known.Reason == reason) return;
             if (known == null)
@@ -77,12 +75,15 @@ namespace KingmakerMountedCombat.Integration
             known.Reason = reason;
             TryLog(() => "Mounted interaction decision: part=" + (interaction == null ? "unit" : interaction.Interaction?.GetType().Name ?? "<none>") +
                 "; type=" + (interaction?.Interaction?.Type.ToString() ?? "Approach") + "; command=" + command.GetType().Name +
-                "; origin=" + (command.AiAction != null ? "party-ai" : command.Cutscene ? "cutscene" : MountedCarriedInteractionFactReader.IsPlayerOrder(command) ? "player" : "unmarked") +
+                "; origin=" + OriginText(InteractionOrderOrigin.Of(command)) +
                 "; decision=" + MountedInteractionDecisionPolicy.Text(decision) + "; reason=" + reason +
                 "; outcome=" + MountedCarriedInteractionClassifier.DescribeOutcome(facts) + (detail != null ? "(" + detail + ")" : string.Empty) +
                 DescribeInteractionTarget(command, interaction) + "; radius=" + command.ApproachRadius.ToString("F2", CultureInfo.InvariantCulture) +
                 "; frame=" + Time.frameCount + ".");
         }
+
+        private static string OriginText(OrderOrigin origin) =>
+            origin == OrderOrigin.PartyAi ? "party-ai" : origin == OrderOrigin.Scene ? "cutscene" : origin == OrderOrigin.Player ? "player" : "unmarked";
 
         private string DescribeInteractionTarget(UnitCommand command, UnitInteractWithObject interaction) =>
             "; riderId=" + relationship.Rider?.UniqueId + "; target=" + (command.TargetUnit?.CharacterName ?? ObjectName(interaction?.Interaction)) +

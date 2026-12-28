@@ -237,6 +237,7 @@
     <Compile Include="Domain\MountedAutomaticAttackPolicy.cs" />
     <Compile Include="Integration\MountedCarriedApproach.cs" />
     <Compile Include="Integration\MountedCarriedInteractionFactReader.cs" />
+    <Compile Include="Integration\InteractionOrderOrigin.cs" />
     <Compile Include="Integration\MountedFamiliarFollowAdapter.cs" />
     <Compile Include="Domain\MountedFamiliarFollowPolicy.cs" />
     <Compile Include="Domain\MountedRetainedIntentPolicy.cs" />

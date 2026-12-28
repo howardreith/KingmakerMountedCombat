@@ -893,7 +893,9 @@ if($Target-eq'Kingmaker'){
         @('Kingmaker.UnitLogic.Commands.Base.UnitCommand',0x060027A7,'Tick','System.Void','',''),
         # Harmony binds these parameters by name when it builds the replacement.
         @('Kingmaker.UI.UnitSettings.MechanicActionBarSlot',0x06002F3C,'CanUseByActionType','System.Boolean','System.Boolean,Kingmaker.UnitLogic.Commands.Base.UnitCommand+CommandType','requiredFullRound,actionType'),
-        @('Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController',0x06003795,'OnClick','System.Void','','')
+        @('Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController',0x06003795,'OnClick','System.Void','',''),
+        @('Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM',0x0600551A,'Interact','System.Void','Kingmaker.View.MapObjects.InteractionComponent','interactionComponent'),
+        @('Kingmaker.UI._ConsoleUI.InputLayers.InGameLayer.InGameInputLayer',0x06005D11,'OnInteract','System.Void','','')
     )
     foreach($signature in $chargeHookSignatures) {
         $members=@(Find-Token $signature[0] $signature[1]); $matches=$members.Count-eq1

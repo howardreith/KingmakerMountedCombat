@@ -116,8 +116,8 @@ public static class KmcBindingProbe
         product = Assembly.LoadFrom(dll);
         Console.WriteLine("INFO product MVID " + product.ManifestModule.ModuleVersionId + "; Harmony12 " + typeof(Harmony12.HarmonyInstance).Assembly.GetName().Version);
 
-        var slot = At(0x06002F3C); var interact = At(0x060093E5); var icon = At(0x06003795);
-        foreach (var method in new[] { slot, interact, icon }) boundary.Add(method);
+        var slot = At(0x06002F3C); var interact = At(0x060093E5); var icon = At(0x06003795); var padLabel = At(0x0600551A); var pad = At(0x06005D11);
+        foreach (var method in new[] { slot, interact, icon, padLabel, pad }) boundary.Add(method);
         var probe = Harmony12.HarmonyInstance.Create("probe.boundary");
         probe.Patch(typeof(HarmonyLib.CodeInstruction).Assembly.GetType("HarmonyLib.PatchTools", true).GetMethod("DetourMethod", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic),
             new Harmony12.HarmonyMethod(typeof(KmcBindingProbe).GetMethod("SkipDetour")), null, null);
@@ -129,8 +129,10 @@ public static class KmcBindingProbe
             Check("REGISTRATION CanUseByActionType builds its replacement with SurpriseChargeSlotPostfix", error == null && skipped == before + 1, error);
             before = skipped; error = Register(mounted, interact, "TrapClickScopePrefix", "TrapClickScopePostfix");
             Check("REGISTRATION TryInteract builds its replacement with TrapClickScopePrefix and TrapClickScopePostfix", error == null && skipped == before + 1, error);
-            before = skipped; error = Register(mounted, icon, "InteractionIconPrefix", null, "InteractionIconTranspiler");
-            Check("REGISTRATION the interaction icon's OnClick builds its replacement with InteractionIconPrefix and InteractionIconTranspiler", error == null && skipped == before + 1, error);
+            before = skipped; error = Register(mounted, icon, "InteractionIconPrefix", "PlayerInputPostfix");
+            Check("REGISTRATION the interaction icon's OnClick builds its replacement with InteractionIconPrefix and PlayerInputPostfix", error == null && skipped == before + 1, error);
+            before = skipped; error = Register(mounted, padLabel, "PlayerInputPrefix", "PlayerInputPostfix") ?? Register(mounted, pad, "PlayerInputPrefix", "PlayerInputPostfix");
+            Check("REGISTRATION the gamepad's label and its interact button build their replacements with PlayerInputPrefix and PlayerInputPostfix", error == null && skipped == before + 2, error);
             before = skipped; string refusal = null;
             try { mounted.Patch(slot, null, new Harmony12.HarmonyMethod(typeof(KmcBindingProbe).GetMethod("WrongName")), null); }
             catch (Exception fault) { refusal = Root(fault).Message; }

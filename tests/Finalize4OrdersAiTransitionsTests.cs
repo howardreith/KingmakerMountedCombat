@@ -209,8 +209,9 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!Displaces(ai: true), "An AI order is not the player's to replace.");
             // Codex round 2 F4: no range exception. Native InterruptAndRemoveCommand(Move) removes the paired Standard slot whatever the range,
             // so even a short redirect ends the pending plant order (the decision has no range input).
-            TestRunner.True(!Displaces(MountedCarriedCommandKind.Ability) && !Displaces(MountedCarriedCommandKind.TrapInteraction) && !Displaces(MountedCarriedCommandKind.None),
-                "Spells, traps and uncarried commands keep their existing handling.");
+            TestRunner.True(!Displaces(MountedCarriedCommandKind.Ability) && !Displaces(MountedCarriedCommandKind.None),
+                "Spells and uncarried commands keep their existing handling.");
+            TestRunner.True(Displaces(MountedCarriedCommandKind.TrapInteraction), "On foot a walk ends a trap order; mounted it must too (X107).");
         }
 
         private static void StickTakeoverCapture()
@@ -221,7 +222,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(Captures(MountedCarriedCommandKind.ContainerInteraction), "An out-of-range chest order is captured as well.");
             TestRunner.True(!Captures(inRange: true), "An in-range chest clicked under a held stick is never captured (Codex round 4 F2).");
             TestRunner.True(!Captures(started: true) && !Captures(finished: true) && !Captures(ai: true), "Started, finished and AI orders are never captured.");
-            TestRunner.True(!Captures(MountedCarriedCommandKind.Ability) && !Captures(MountedCarriedCommandKind.TrapInteraction), "Spells and traps keep their handling.");
+            TestRunner.True(!Captures(MountedCarriedCommandKind.Ability) && Captures(MountedCarriedCommandKind.TrapInteraction), "Spells keep their handling; a trap order is one like any other.");
 
             object plant = new object(), stick = new object(), otherStick = new object();
             var capture = new MountedStickOrderCapture();
@@ -278,9 +279,7 @@ namespace KingmakerMountedCombat.Tests
         {
             var skill = MountedCarriedCommandKind.SkillCheckInteraction;
             foreach (MountedCarriedCommandKind kind in Enum.GetValues(typeof(MountedCarriedCommandKind)))
-                TestRunner.Equal(kind == MountedCarriedCommandKind.ContainerInteraction || kind == skill ||
-                    kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction ||
-                    kind == MountedCarriedCommandKind.ObjectInteraction,
+                TestRunner.Equal(kind != MountedCarriedCommandKind.None && kind != MountedCarriedCommandKind.Ability,
                     MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(kind),
                     "The shared travel eligibility changed for " + kind + ".");
             bool Replace(bool first = true, bool tb = false, bool player = true, bool ownTravel = true, bool otherSlot = false, bool queueEmpty = true) =>

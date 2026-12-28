@@ -80,7 +80,6 @@ namespace Kingmaker.UnitLogic.Commands
 namespace KingmakerMountedCombat.Integration
 {
     internal sealed class MountedDoorInteractionCommand { }
-    internal static class MountedCarriedInteractionFactReader { internal static bool IsPlayerOrder(UnitCommand command) => command.AiAction == null && command.CreatedByPlayer; }
     internal sealed class Relation { public RelationshipState State = RelationshipState.Mounted; public UnitEntityData Rider = new UnitEntityData { UniqueId = "rider", CharacterName = "Rider" }; }
     internal sealed partial class MountedCombatController
     {

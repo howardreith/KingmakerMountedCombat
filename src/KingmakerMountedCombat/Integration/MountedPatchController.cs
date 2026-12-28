@@ -315,7 +315,11 @@ namespace KingmakerMountedCombat.Integration
                     0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
                 PatchExact(typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", 0x06003795,
-                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), null, nameof(PatchMethods.InteractionIconTranspiler));
+                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), nameof(PatchMethods.PlayerInputPostfix));
+                PatchExact(typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", 0x0600551A,
+                    new[] { typeof(InteractionComponent) }, nameof(PatchMethods.PlayerInputPrefix), nameof(PatchMethods.PlayerInputPostfix));
+                PatchExact(typeof(Kingmaker.UI._ConsoleUI.InputLayers.InGameLayer.InGameInputLayer), "OnInteract", 0x06005D11,
+                    Type.EmptyTypes, nameof(PatchMethods.PlayerInputPrefix), nameof(PatchMethods.PlayerInputPostfix));
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
@@ -1478,26 +1482,6 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception error) { PatchBridge.Logger?.Exception("Manual-target click was not observed", error); }
             }
 
-            // The mouse overtip's Approach branch constructs its own command and immediately runs it.
-            // Observe the exact object on the stack without changing the native command or Run call.
-            internal static IEnumerable<CodeInstruction> InteractionIconTranspiler(IEnumerable<CodeInstruction> instructions)
-            {
-                var code = instructions.ToList();
-                var ctor = typeof(UnitInteractWithObject).GetConstructor(new[] { typeof(InteractionComponent) });
-                var run = AccessTools.Method(typeof(UnitCommands), "Run", new[] { typeof(UnitCommand) });
-                var observe = AccessTools.Method(typeof(MountedCarriedInteractionFactReader), nameof(MountedCarriedInteractionFactReader.ObserveIconOrder));
-                var sites = Enumerable.Range(1, Math.Max(0, code.Count - 1)).Where(index =>
-                    code[index - 1].opcode == OpCodes.Newobj && Equals(code[index - 1].operand, ctor) &&
-                    code[index].opcode == OpCodes.Callvirt && Equals(code[index].operand, run)).ToArray();
-                if (ctor == null || run == null || observe == null || sites.Length != 1)
-                {
-                    PatchBridge.Logger?.Error("Missing unique interaction icon command site. Keeping native behavior.");
-                    return code;
-                }
-                code.InsertRange(sites[0], new[] { new CodeInstruction(OpCodes.Dup), new CodeInstruction(OpCodes.Call, observe) });
-                return code;
-            }
-
             // PR-1 review R1-F11 (round 8): installed ClickUnitHandler.OnClick has exactly one call to UnitCombatState.set_ManualTarget (IL_0363,
             // after each non-skipped unit's Run). It is replaced by ClickManualTargetAssignment (same stack: the unit's combat state, the clicked
             // unit), which performs the identical native assignment and reports it. Any other count leaves OnClick unchanged (no assignment is
@@ -1882,6 +1866,7 @@ namespace KingmakerMountedCombat.Integration
                 // Native TB cursor prediction replaces Unit.Commands temporarily. Its fake orders
                 // must stay entirely native; routing one can cancel a real pair order or move its mount.
                 if (PointerController.SimulatingClick) { return true; }
+                InteractionOrderOrigin.ObserveRun(cmd);
                 // Cutscene continuity repair: a scripted scene operation on a mounted rider hands that one pair to native
                 // staging before any pair routing, so native Run executes the scene's command on the free rider. A
                 // fault here never blocks the scene's command: the pair then keeps its attachment.
@@ -2779,8 +2764,16 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception error) { PatchBridge.Logger?.Exception("Direct interaction was not observed", error); }
             }
 
-            internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent) =>
+            // The icon and the gamepad: what they order is the player's, though the game does not mark it.
+            internal static void PlayerInputPrefix() => InteractionOrderOrigin.OpenInput();
+
+            internal static void PlayerInputPostfix() => InteractionOrderOrigin.CloseInput();
+
+            internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent)
+            {
+                InteractionOrderOrigin.OpenInput();
                 ObserveDirectClick(___m_InteractionComponent, Kingmaker.Game.Instance?.UI?.SelectionManager?.SelectedUnits);
+            }
 
             internal static void TrapClickScopePrefix(InteractionComponent interaction, List<UnitEntityData> users, bool muteEvents)
             {

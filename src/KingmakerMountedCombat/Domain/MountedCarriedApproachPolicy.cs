@@ -335,14 +335,12 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // The one eligibility decision both travel sites use (the travel capture when the order runs and the replacement on
-        // its first approach tick): these rider interactions (including unit and kingdom clicks) use a
-        // native Standard command, which native Run makes an unmounted unit's own earlier move yield to. Spells keep the
-        // existing deferral; traps get the native group stop instead.
+        // its first approach tick): every rider interaction is a native Standard command, which native Run makes an unmounted
+        // unit's own earlier move yield to. Spells keep the existing deferral. Traps belong here too: the native group stop
+        // comes with a mouse click only, not with the trap's icon or the gamepad, and it never ends the order itself.
         public static bool ReplacesOwnPlayerTravel(MountedCarriedCommandKind kind)
         {
-            return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction ||
-                kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction ||
-                kind == MountedCarriedCommandKind.ObjectInteraction;
+            return kind != MountedCarriedCommandKind.None && kind != MountedCarriedCommandKind.Ability;
         }
 
         // Codex rounds 1 to 3: whether the rider's newer player order that the pair runs elsewhere (the ground order rewritten to the
@@ -352,7 +350,7 @@ namespace KingmakerMountedCombat.Domain
         // (InterruptAndRemoveCommand), and a fresh Run clears the queue. A routed click never reaches the rider, so without this
         // the rider's pending map-object order (a Standard command) survived the redirect and bound again when the new move
         // ended: a delayed check on an abandoned bush. Only the ordinary map-object orders the carrier owns (the travel
-        // eligibility's kinds); spells and traps keep their existing handling; an interaction already acting stays native's.
+        // eligibility's kinds); spells keep their existing handling; an interaction already acting stays native's.
         public static bool NewerOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated)
         {
             return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated;

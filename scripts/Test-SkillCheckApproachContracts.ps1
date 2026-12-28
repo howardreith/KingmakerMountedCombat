@@ -669,25 +669,10 @@ public static class KmcSkillCheckProbe
                     readTable(table,true,table.KingdomMarker,false)!=rejected) return false;
                 components=null;
                 if(readTable(table,true,table.KingdomMarker,false)!=carried) return false;
-                // In the mouse UI this table is an overtip. Its native OnClick does not set CreatedByPlayer.
-                var icon=native.GetType("Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController",true);
-                var click=Method(icon,"OnClick");
-                var methods=product.GetType("KingmakerMountedCombat.Integration.MountedPatchController",true).GetNestedType("PatchMethods",BindingFlags.NonPublic);
-                var patch=Method(methods,"InteractionIconTranspiler");
-                // The detached disassembler emits HarmonyLib instructions. Replay their exact
-                // opcodes and operands with the installed Harmony12 type the product consumes.
-                var instruction=patch.GetParameters()[0].ParameterType.GetGenericArguments()[0];
-                var original=(IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(instruction));
-                foreach(var ins in Body(click))
-                    original.Add(Activator.CreateInstance(instruction,new object[]{ins.Op,ins.Operand}));
-                var patched=((IEnumerable)patch.Invoke(null,new object[]{original})).Cast<object>().ToList();
-                var observe=Method(reader,"ObserveIconOrder");
-                Func<object,object> operand=i=>i.GetType().GetField("operand").GetValue(i);
-                var at=patched.FindIndex(i=>Equals(operand(i),observe));
-                if(click.MetadataToken!=0x06003795 || at<2 || at+1>=patched.Count ||
-                    (OpCode)patched[at-1].GetType().GetField("opcode").GetValue(patched[at-1])!=OpCodes.Dup ||
-                    ((ConstructorInfo)operand(patched[at-2])).DeclaringType!=interactType ||
-                    ((MethodInfo)operand(patched[at+1])).Name!="Run") return false;
+                // In the mouse UI this table is an overtip, on the gamepad a label. Neither input sets CreatedByPlayer; an order
+                // remembered from one is the player's for this command and this object only. The inputs themselves run in
+                // Test-MountedInteractionBehavior.ps1 (ByIcon, ByGamepad, ByGamepadLabel).
+                var observe=Method(product.GetType("KingmakerMountedCombat.Integration.InteractionOrderOrigin",true),"Remember");
                 if(readTable(table,false,true,false)!=rejected) return false;
                 observe.Invoke(null,new[]{playerArgs[0]});
                 if((bool)interactType.GetField("CreatedByPlayer",All).GetValue(playerArgs[0]) ||
@@ -884,7 +869,7 @@ public static class KmcSkillCheckProbe
                 var yes=new List<string>(); var ended=new List<string>();
                 foreach(var k in Enum.GetValues(commandKind)){ if((bool)replaces.Invoke(null,new[]{k})) yes.Add(k.ToString()); if((bool)displaces.Invoke(null,new[]{k,false,false,false})) ended.Add(k.ToString()); }
                 var skill=Enum.Parse(commandKind,"SkillCheckInteraction");
-                const string expected="ContainerInteraction,SkillCheckInteraction,UnitInteraction,KingdomInteraction,ObjectInteraction";
+                const string expected="TrapInteraction,ContainerInteraction,SkillCheckInteraction,UnitInteraction,KingdomInteraction,ObjectInteraction";
                 return string.Join(",",yes.ToArray())==expected && string.Join(",",ended.ToArray())==expected &&
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});
