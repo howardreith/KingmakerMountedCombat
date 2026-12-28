@@ -303,6 +303,26 @@ static class Turns
         table.Check(table.Idle && table.DistanceTo(2, 4) < 0.7f, "nobody walks back");
     }
 
+    [Scenario("A walk that the game can only queue, because the mount is busy, is refused in the rider's turn and ends nothing", Table.Chest, Table.Door)]
+    static void RedirectRefused(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = table.Place(kind, 8, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        var waits = table.CheckWaits<Kingmaker.UnitLogic.Commands.Base.UnitCommand>();
+        // The game queues behind anything that cannot be interrupted, begun or not.
+        var busy = new Table.Occupation(Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Free);
+        table.Mount.Commands.Run(busy);
+        table.Frames(1);
+        table.Select(table.Mount);
+        table.CheckSelected(table.Mount);
+        table.WalkByMap(2, 4);
+        table.Frames(1);
+        table.Check(waits() != null && Table.Orders(table.Rider).Contains(waits()), "the rider's order still waits: " + table.State());
+    }
+
     static void MouseOnTheWay(string kind, bool byMount)
     {
         UnitEntityData enemy;
