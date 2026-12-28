@@ -30,9 +30,9 @@ it is the test camera's near limit and not the seat.
   every frame, from the one after the product gave them back their state to the last record. A missed frame, a late start or a record that shows more
   than the watch saw is refused.
 - A settled dwarf's seat each time: hips within 1 cm of the saved place over the Horse's back, boots at most 8 cm in its skin, rider at its own size.
-  The 1 cm is one distance, not one per direction. The Horse's own seat underneath settles anew at each mounting, which puts the rule position
-  anywhere from 22 to 50 cm along the animal (eight stored runs) while the hips stay within a millimetre. That position is held to its limit of
-  0.70 m and printed.
+  The 1 cm is one distance, not one per direction. The place the game fights from is held as well: the declared place on the Horse (1.425 m up, 46.8 cm
+  ahead), within 1 cm, after the load, after the area change and after the second mounting. Up to 0.3.3 each mounting put it anywhere from 22 to
+  50 cm along the animal while the hips stayed within a millimetre (eight stored runs); this check used to print that and pass it.
 - One pair carried to the other area once, nobody failed, nothing written. A load without the area change is refused before it starts.
 - Each look names the pair it is of, and the second mounting is the pair its own order made, with pictures of its own:
   one from each of the eight places (five for a rider on foot), taken during that look, no two alike, each in the game's list of what the run left.

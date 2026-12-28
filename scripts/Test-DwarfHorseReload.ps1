@@ -46,9 +46,9 @@ function New-Seat([bool]$Mounted) {
     $row = @{ unit = 'rider'; riderSize = 'Medium'; riderOriginalSize = 'Medium'; mounted = $Mounted; rig = @{ race = 'DwarfRace'; thigh = 0.25; shin = 0.25; worldScale = (V 1 1 1) }
         companion = @{ id = $horse; blueprint = $unit; species = 'Horse'; size = 'Large'; originalSize = 'Large'; level = 1; pairProfile = $profileId } }
     if (-not $Mounted) { $row.mountControl = @{ visible = $true; enabled = $true }; return $row }
-    $row.poseHealthy = $true; $row.poseFailure = $null; $row.poseProfile = $profileId; $row.footClamps = 2; $row.presentation = 'x;seatCalibration=settled;y'; $row.riderEntityDistance = 0.47
+    $row.poseHealthy = $true; $row.poseFailure = $null; $row.poseProfile = $profileId; $row.footClamps = 2; $row.presentation = 'x;seatCalibration=settled;y'; $row.riderEntityDistance = 0.468; $row.riderEntityFromMount = (V 0 1.425 0.468)
     $none = @{ deepest = 0.0; over5cm = 0 }
-    $row.seat = @{ hips = (V 0 1.90 0.25); leftKnee = (V -0.36 1.80 0.31); rightKnee = (V 0.36 1.80 0.30); leftFoot = (V -0.47 1.58 0.26); rightFoot = (V 0.47 1.58 0.25); riderRoot = (V 0 1.44 0.47); riderWorldScale = (V 1 1 1); mountWorldScale = (V 1 1 1)
+    $row.seat = @{ hips = (V 0 1.90 0.25); leftKnee = (V -0.36 1.80 0.31); rightKnee = (V 0.36 1.80 0.30); leftFoot = (V -0.47 1.58 0.26); rightFoot = (V 0.47 1.58 0.25); riderRoot = (V 0 1.425 0.468); riderWorldScale = (V 1 1 1); mountWorldScale = (V 1 1 1)
         surfacePoints = 3000; hipsAboveSurface = 0.13; declaredSeatTop = (V 0 1.765 0.25); declaredTopMinusSurface = -0.01; hipsInside = 0.0; thighInside = 0.0; kneeInside = 0.0; shinInside = 0.0; footInside = 0.0; leftKneeBendDegrees = 137.0; rightKneeBendDegrees = 137.0
         riderMesh = @{ vertices = 3600; mountTriangles = 5000; skinCheck = @{ spineBoneDepth = 0.28; underBellyDepth = 0.0 }; bakeCheck = @{ nearestToHead = 0.05; nearestToKnee = 0.03; nearestToFoot = 0.08 }
             bodyCheck = @{ skinned = $true; points = 2800; merged = 2800; farthestFromBaked = 0.0 }; byNearest = 0; pointsBelowKnee = @(310, 308); shin = $none; boot = $none } }
@@ -156,7 +156,14 @@ Refused 'a pair left behind on foot' 'rider on foot' { Read-Load { $b.again.fina
 Refused 'a pose left behind' 'left something of the mounting behind' { Read-Load { $b.final.state.residue.poses = 1 } }
 Refused 'a carrying point left behind' 'left something of the mounting behind' { Read-Load { $b.again.final.state.residue.points = 1 } }
 Refused 'hips 8 mm off on two axes' 'away from the first seat' { Read-Load { $b.later.seat[0].seat.hips.y += 0.008; $b.later.seat[0].seat.hips.z += 0.008 } }
-Good 'a rule position the Horse''s own seat settled elsewhere' { Read-Load { $b.again.seat[0].seat.riderRoot.z = 0.23; $b.again.seat[0].riderEntityDistance = 0.23 } }
+# The fault of the released versions: the second mounting put the rider's place for the rules at 23 cm along the Horse instead of 47, with the hips unmoved.
+Refused 'the rule position moved from 47 to 23 cm by the second mounting' 'rule position is at 0.23 m along z' { Read-Load { $s = $b.again.seat[0]; $s.seat.riderRoot.z = 0.23; $s.riderEntityFromMount.z = 0.23; $s.riderEntityDistance = 0.23 } }
+Refused 'the unit elsewhere than its body' 'rule position is at 0.23 m along z' { Read-Load { $b.again.seat[0].riderEntityFromMount.z = 0.23; $b.again.seat[0].riderEntityDistance = 0.23 } }
+Refused 'the body elsewhere than its unit' 'rule position is at 0.23 m along z' { Read-Load { $b.again.seat[0].seat.riderRoot.z = 0.23 } }
+Refused 'the rule position moved by the load' 'rule position is at 0.4 m along z' { Read-Load { $b.first.seat[0].seat.riderRoot.z = 0.4; $b.first.seat[0].riderEntityFromMount.z = 0.4 } }
+Refused 'the rule position moved by the area change' 'rule position is at 1.5 m along y' { Read-Load { $b.later.seat[0].riderEntityFromMount.y = 1.5 } }
+Refused 'no word of the rule position' 'where the game places the rider' { Read-Load { $b.again.seat[0].PSObject.Properties.Remove('riderEntityFromMount') } }
+Good 'a rule position within a centimetre' { Read-Load { $b.again.seat[0].seat.riderRoot.z = 0.472; $b.again.seat[0].riderEntityFromMount.z = 0.472 } }
 Refused 'a rule position beyond its limit' 'rule position is 0.72' { Read-Load { $b.again.seat[0].riderEntityDistance = 0.72 } }
 Good 'a back tilted by 35 degrees' { Read-Load { $s = $b.later.seat[0].seat; $s | Add-Member backTiltDegrees 35.0; $s.declaredTopMinusSurface = -0.10 } }
 Refused 'the same gap on a level back' 'declared seat point' { Read-Load { $s = $b.later.seat[0].seat; $s | Add-Member backTiltDegrees 0.0; $s.declaredTopMinusSurface = -0.10 } }
