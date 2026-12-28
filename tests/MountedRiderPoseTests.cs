@@ -661,6 +661,14 @@ namespace KingmakerMountedCombat.Tests
                 var held = GrownMountSeat.Hold(ordinary, back, grown);
                 TestRunner.True(((held - back) * grown - (ordinary - back)).Magnitude < 0.0001f, "The rider moved away from the back at x" + grown);
             }
+            // Hips at -0.029 and 0.064 over a back that has swayed to -0.040: both stand right of it. Told by their own joints the legs stay on two sides.
+            var saddle = MountedRiderPoseProfiles.HorseSaddle; var x = new PoseVector3(1f, 0f, 0f); var y = new PoseVector3(0f, 1f, 0f); var z = new PoseVector3(0f, 0f, 1f);
+            var top = new PoseVector3(-0.040f, saddle.MechanicsSeat.Y, saddle.MechanicsSeat.Z);
+            Func<float, float, float> foot = (hip, side) => BarebackSeatSolver.FootTarget(saddle, top, x, y, z, new PoseVector3(hip, top.Y + 0.15f, top.Z), 0.6f, 0.06f, side).X - top.X;
+            Func<float, float, float> knee = (hip, side) => BarebackSeatSolver.KneeHint(saddle, top, x, y, z, new PoseVector3(hip, top.Y + 0.15f, top.Z), 0.6f, side).X - hip;
+            TestRunner.True(foot(-0.029f, 0f) > 0f && foot(0.064f, 0f) > 0f, "The swayed back no longer shows the fault this test is for.");
+            TestRunner.True(foot(-0.029f, -1f) < 0f && foot(0.064f, 1f) > 0f && knee(-0.029f, -1f) < 0f && knee(0.064f, 1f) > 0f, "Both legs went to one side of a grown, swaying back.");
+            Near(foot(0.064f, 0f), foot(0.064f, 1f), 0.000001f, "A told side changed the leg that was right already.");
             foreach (var bad in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
             {
                 var refused = false; try { GrownMountSeat.Of(bad, 1f); } catch (InvalidOperationException) { refused = true; }

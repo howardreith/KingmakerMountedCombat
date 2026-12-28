@@ -24,7 +24,7 @@ A Druid's companion has the Druid's level; a Ranger's is three levels behind. A 
 - **Dismounting under a roof** no longer puts the rider on top of it. The rider now comes down on the ground beside the mount. If the mod cannot be sure which height is right, for example under a very low roof, the game's own place stands, as before.
 - **Horse and Riding Dog: one place for the rules.** The game measures a rider's line of sight, and which enemies the rider threatens, from one point on the animal. That point could be up to 34 cm off for a whole ride, depending on the moment of mounting. It is now the same after every mounting. After some mountings you will threaten a little farther ahead than before, and as much less behind.
 - **Growing Horse and Mammoth.** When the animal grew during the ride, a Medium rider was drawn half again too large; mounted on a Huge one, the rider sat too low and shrank when the growth ended. Riders now keep their own size and seat, whatever the animal does.
-- **Huge Horse: attacks to the rear.** With an enemy straight behind a Huge Horse, at the very end of the rider's reach, an ordered attack could be refused. It is now made.
+- **Huge Horse: attacks to the rear.** With an enemy straight behind a Huge Horse, at the very end of the rider's reach, an ordered attack was not accepted from where the pair stood. The Horse first turned and took a small step, which in turn-based combat costs movement. The attack is now made at once.
 
 ## What we verified
 

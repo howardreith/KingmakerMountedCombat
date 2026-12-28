@@ -1342,6 +1342,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         r?.Unit == actor ? r.MetersMovedByFiveFootStep : (float?)null,
                         h?.Unit == mount ? h.MetersMovedByFiveFootStep : (float?)null);
                 }
+                // Cooldowns and five-foot steps of both: the Horse spends its step through a context of its own.
+                if (edge != null) edge["before"]["movement"] = Movement();
                 UnitCommand previousSlot = null;
                 bool slotLive = false;
                 Vector3? stopped = null;
@@ -1481,7 +1483,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 finally
                 {
                     if (crowd) MountedPairSingleAttack.ObservedTarget = previousTarget;
-                    if (edge != null) edge["after"] = PlanEdge(actor, mount, target);
+                    if (edge != null) { edge["after"] = PlanEdge(actor, mount, target); edge["after"]["movement"] = Movement(); }
                 }
                 if (!hold && (crowd || planTrace.PlanAttacks != 0)) yield return PlanStop(actor, result);
             }

@@ -686,6 +686,10 @@ namespace KingmakerMountedCombat.Integration
                 : BarebackSeatSolver.HipCentre(back, barebackTop, ThighLength() / mountScale)));
         }
 
+        // Left or right by the two hip joints, so a mirrored avatar needs no special case and a rolling or swaying back changes nothing.
+        private float SideByHips(LegBinding binding, PoseVector3 hip) => PoseVector3.Dot(hip - ToPose(saddleMountRoot.InverseTransformPoint(
+            (ReferenceEquals(binding, leftLeg) ? rightLeg : leftLeg).Thigh.position)), barebackRight) >= 0f ? 1f : -1f;
+
         private void ApplyLeg(LegBinding binding, MountedRiderLegPoseProfile legProfile)
         {
             var firstLengthBefore = Vector3.Distance(binding.Thigh.position, binding.LowerLeg.position);
@@ -703,9 +707,8 @@ namespace KingmakerMountedCombat.Integration
             if (seatedBack != null && seatedBack == bareback && saddleSize > 0f)
             {
                 var mountScale = MountScale();
-                // Left or right by the two hip joints, so a mirrored avatar needs no special case and a rolling back changes nothing.
-                var hip = ToPose(saddleMountRoot.InverseTransformPoint(root)); var other = ReferenceEquals(binding, leftLeg) ? rightLeg : leftLeg;
-                side = PoseVector3.Dot(hip - ToPose(saddleMountRoot.InverseTransformPoint(other.Thigh.position)), barebackRight) >= 0f ? 1f : -1f;
+                var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
+                side = SideByHips(binding, hip);
                 SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, hip, side, saddleSize / mountScale,
                     firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
@@ -721,10 +724,12 @@ namespace KingmakerMountedCombat.Integration
                 var mountScale = MountScale();
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 var legLength = (firstLengthBefore + secondLengthBefore) / mountScale;
+                // The hips of a fixed seat do not follow a grown animal's back from side to side: there each leg keeps the side of its own hip joint.
+                var told = seatedBack != null ? 0f : SideByHips(binding, hip);
                 var onBack = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.FootTarget(back, barebackTop,
-                    barebackRight, barebackUp, barebackForward, hip, legLength, HipWidth() / mountScale)));
+                    barebackRight, barebackUp, barebackForward, hip, legLength, HipWidth() / mountScale, told)));
                 var bendOnBack = saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.KneeHint(back, barebackTop,
-                    barebackRight, barebackUp, barebackForward, hip, legLength)));
+                    barebackRight, barebackUp, barebackForward, hip, legLength, told)));
                 requestedTarget = share < 1f ? requestedTarget + (onBack - requestedTarget) * share : onBack;
                 bendHint = share < 1f ? bendHint + (bendOnBack - bendHint) * share : bendOnBack;
             }

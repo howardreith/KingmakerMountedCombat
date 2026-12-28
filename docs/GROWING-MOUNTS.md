@@ -9,14 +9,17 @@ A Horse or Mammoth can grow from Large to Huge for a while, by a spell or anothe
 - **Grown under the rider:** a Medium rider was drawn 1.5 times too large.
 - **Mounted when already Huge:** the rider kept their own size but sat too low, with a knee in the coat; when the growth ended during that ride they shrank to about two thirds.
 - **Attack to the rear on a Huge Horse:** the rider's place for the rules came forward with the Horse, 0.709 m ahead of its point. An ordered attack is taken up to 5 cm beyond the pair's reach, and the rider may
-  stand at most 75 cm farther from the enemy than that reach (`MountedCombatSpatialPolicy`). Straight behind the Horse, in the last centimetre, both together were more than the 75: the order was refused.
+  stand at most 75 cm farther from the enemy than that reach (`MountedCombatSpatialPolicy`). Straight behind the Horse, in the last centimetre, both together were more than the 75: the strike was refused
+  from where the pair stood. The Horse then turned and stepped closer, 28 cm in real time and 18 cm in the rider's turn, where it cost movement (run 52342411189 on the old code). Without any movement left the attack would not come.
 
 ## What changed
 
 - The rider keeps their own size at every size of the mount.
 - The hips stay as far above and behind the back's own point as at the ordinary size, in metres. The legs spread to the measured width of the larger back, without a jump: from none at the ordinary size to all at 1.25 times.
 - The place for the rules stays as many metres from the mount's own point as at the ordinary size: 46.8 cm ahead on the Horse. So the rider threatens equally far at every size, and the 75 cm are kept. **The 75 cm were not raised.**
-- At the ordinary size nothing changes: same seat, same place, same numbers.
+  On the Mammoth the drawn rider hangs on that place, so it keeps its distance from the back instead, and the back lies farther behind on a Huge one: 36.8 cm behind the Mammoth's point, at the ordinary size 22.7, before this change 34.4. All are far inside the limit.
+- At the ordinary size nothing changes: same seat, same place, same numbers. One thing by the way: the game draws effects that cling to a rider's body by the rider's own scale. On the Mammoth that number was
+  two thirds of the one on foot, and is now the same.
 - Riders of the Bear, Boar and the six animals of 0.3.4 always sat on the measured back and are unchanged. Halflings and Gnomes on the Horse keep their drawn seat; only their place for the rules follows the rule above.
 
 Code: `GrownMountSeat` (`Domain/AnimatedSaddlePosition.cs`), `SupportedMountedProfile.GrownBack`, `MountedRiderPoseAdapter.FollowMountSize`.

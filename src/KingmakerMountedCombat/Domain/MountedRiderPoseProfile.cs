@@ -310,27 +310,29 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // The same foot, on a back that is tilted: the outline is the profile's, held in the back's own frame, and the hip
-        // is wherever the upright rider's hip joint is. The leg's side is the side of the back the hip is on.
+        // is wherever the upright rider's hip joint is. The leg's side is the side of the back the hip is on, unless
+        // the caller tells it (1 right, -1 left): hips that do not follow the back can both stand on one side of it for a moment.
         public static PoseVector3 FootTarget(BarebackSeatProfile profile, PoseVector3 backTop, PoseVector3 right, PoseVector3 up,
-            PoseVector3 forward, PoseVector3 hip, float legLength, float hipWidth)
+            PoseVector3 forward, PoseVector3 hip, float legLength, float hipWidth, float side = 0f)
         {
             if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite)
                 throw new ArgumentException("A bareback leg needs finite joints and a finite back frame.");
             var offset = hip - backTop;
             var local = new PoseVector3(PoseVector3.Dot(offset, right), PoseVector3.Dot(offset, up), PoseVector3.Dot(offset, forward));
-            var foot = FootTarget(profile, new PoseVector3(0f, 0f, 0f), local, local.X >= 0f ? 1f : -1f, legLength, hipWidth);
+            var foot = FootTarget(profile, new PoseVector3(0f, 0f, 0f), local, side != 0f ? side : local.X >= 0f ? 1f : -1f, legLength, hipWidth);
             return backTop + right * foot.X + up * foot.Y + forward * foot.Z;
         }
 
         // The knee's bend on a tilted back: outward on the hip's own side of it, up and forward along it.
         public static PoseVector3 KneeHint(BarebackSeatProfile profile, PoseVector3 backTop, PoseVector3 right, PoseVector3 up,
-            PoseVector3 forward, PoseVector3 hip, float legLength)
+            PoseVector3 forward, PoseVector3 hip, float legLength, float side = 0f)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             RequireLength(legLength);
+            if (side != 0f && side != 1f && side != -1f) throw new ArgumentException("A bareback knee needs a side.");
             if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite)
                 throw new ArgumentException("A bareback knee needs finite joints and a finite back frame.");
-            var side = PoseVector3.Dot(hip - backTop, right) >= 0f ? 1f : -1f;
+            if (side == 0f) side = PoseVector3.Dot(hip - backTop, right) >= 0f ? 1f : -1f;
             var direction = profile.KneeHintDirection;
             return hip + right * (side * direction.X * legLength) + up * (direction.Y * legLength) + forward * (direction.Z * legLength);
         }

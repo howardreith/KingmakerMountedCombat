@@ -1,8 +1,9 @@
-param($Run, [string]$Species, [double[]]$Place, [double]$PlaceLimit, [double]$BackHeight, [string]$Course = 'grows')
+param($Run, [string]$Species, [double[]]$Place, [double]$PlaceLimit, [double]$BackHeight, [string]$Course = 'grows', $BackAhead = $null)
 # A Medium rider whose Horse or Mammoth grows from Large to Huge during the ride and shrinks again (cavalier-plans/horse-grows.json, mammoth-grows.json), or who mounts it
 # Huge and stays on as that wears off and comes again (horse-held.json, mammoth-held.json).
-# The rider keeps their own drawn size. Their place for the rules stays as many metres from the mount's own point, and as many below its back, as at the usual size, so
-# they threaten equally far at every size. The pair lives on, and on foot the rider has their own size again.
+# The rider keeps their own drawn size. On the Horse their place for the rules stays as many metres from the Horse's own point, and as many below its back, as at the usual
+# size, so they threaten equally far at every size. On the Mammoth the body hangs on that place, so it keeps its distance from the back ($BackAhead), which itself moves back as
+# the animal grows, and what the rider threatens moves with it. The pair lives on, and on foot the rider has their own size again.
 function Get-GrowthNumber($Of, [string]$Name, [string]$Step) {
     $value = Get-KmcPlanField $Of $Name
     if ($null -eq $value -or $value -is [bool] -or $value -is [string] -or [double]::IsNaN([double]$value) -or [double]::IsInfinity([double]$value)) { throw "$Step does not say $Name." }
@@ -22,7 +23,10 @@ function Assert-GrowthRow([string]$Step, [string]$Size) {
     if ($(if ($Size -ceq 'Huge') { -not ($scale -ge 1.2 * $usual) } else { -not ([Math]::Abs($scale - $usual) -le 0.01) })) { throw "Not exercised: $Step draws the $Size $Species $scale times, at normal size $usual times." }
     $own = $row.rig.worldScale; if ([string]$row.riderSize -cne 'Medium') { throw "$Step shows a $($row.riderSize) rider." }
     foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs((Get-GrowthNumber $own $axis $Step) - 1) -le 0.01)) { throw "$Step draws the rider $([Math]::Round([double]$own.$axis, 3)) times their own size on a $Size $Species." } }
-    $grown = $scale / $usual; $wanted = @(($Place[0] / $grown), ($BackHeight + ($Place[1] - $BackHeight) / $grown), ($Place[2] / $grown))
+    # At the usual size it is the declared place itself, whatever the last decimals of the drawn size say.
+    $grown = $(if ($Size -ceq 'Huge') { $scale / $usual } else { 1.0 })
+    $wanted = @(($Place[0] / $grown), ($BackHeight + ($Place[1] - $BackHeight) / $grown), $(if ($null -eq $BackAhead) { $Place[2] / $grown } else { $BackAhead + ($Place[2] - $BackAhead) / $grown }))
+    $moved = $(if ($Size -ceq 'Huge') { $scale * $wanted[2] - $usual * $Place[2] } else { 0.0 })
     foreach ($axis in 0..2) {
         $name = @('x','y','z')[$axis]; $at = Get-GrowthNumber $row.riderEntityFromMount $name $Step
         if (-not ([Math]::Abs($at - $wanted[$axis]) -le $PlaceLimit)) { throw "$Step puts the rider's point at $at along $name, not at $([Math]::Round($wanted[$axis], 4))." }
@@ -30,7 +34,7 @@ function Assert-GrowthRow([string]$Step, [string]$Size) {
     $rules = (Get-KmcPlanRow $Run "$Step-rules").result.rules
     if ($null -eq $rules -or -not ([double]$rules.threatAhead -gt 0.6 -and [double]$rules.threatBehind -gt 0.6)) { throw "$Step does not say what the rider threatens." }
     $first = (Get-KmcPlanRow $Run 'normal-rules').result.rules
-    foreach ($way in 'threatAhead','threatBehind') { if (-not ([Math]::Abs([double]$rules.$way - [double]$first.$way) -le 0.02)) { throw "$Step has $way at $($rules.$way) m, at normal size $($first.$way) m." } }
+    foreach ($way in 'threatAhead','threatBehind') { $due = [double]$first.$way + $(if ($way -ceq 'threatAhead') { $moved } else { -$moved }); if (-not ([Math]::Abs([double]$rules.$way - $due) -le 0.02)) { throw "$Step has $way at $($rules.$way) m, not at $([Math]::Round($due, 4)) (at normal size $($first.$way) m)." } }
     # The hips above the coat, in the world: as at normal size, or a little more where the back is broader.
     $up = $scale * (Get-GrowthNumber $row.seat 'hipsAboveSurface' $Step); $was = $usual * (Get-GrowthNumber (Get-GrowthRow 'normal').seat 'hipsAboveSurface' 'normal')
     if ($scale * (Get-GrowthNumber $row.seat 'hipsInside' $Step) -gt 0.03 -or [Math]::Abs($up - $was) -gt 0.10) { throw "$Step has the hips $up m above the coat ($($row.seat.hipsInside) m in it), at normal size $was m." }
