@@ -4185,6 +4185,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private UnitCommand groundOrderClickApproach;
+        // The exact walk that the open ground order ran on the mount, in its slot or only queued.
+        private UnitCommand groundOrderMove;
 
         // A player order of this pair: CreatedByPlayer, or the exact native cannot-attack click approach the pair's ground
         // order ran (native never marks it CreatedByPlayer): by identity while that order is open, afterwards as the
@@ -4203,6 +4205,7 @@ namespace KingmakerMountedCombat.Integration
                 IsPairPlayerOrder(command), command?.AiAction != null,
                 commands != null && commands == relationship.Mount?.Commands,
                 commands != null && (commands.Contains(command) || commands.Queue.Contains(command)))) return;
+            groundOrderMove = command;
             playerMove.Bind(command, relationship.MountedPairGeneration);
             LastPlayerMoveOutcome = MountedPlayerMoveOutcome.Pending;
             // The native effect of a new order on the unit it was given to, which a routed click never reaches.
@@ -4482,6 +4485,8 @@ namespace KingmakerMountedCombat.Integration
             groundOrderOfMount = false;
             var clickApproach = groundOrderClickApproach;
             groundOrderClickApproach = null;
+            var ordered = groundOrderMove;
+            groundOrderMove = null;
             if (!riderTurnGroundMoveAdmissionPending)
             {
                 return;
@@ -4493,13 +4498,18 @@ namespace KingmakerMountedCombat.Integration
             if (routedUnit != relationship.Mount || command == null || command.Executor != relationship.Mount ||
                 !(command.CreatedByPlayer || ReferenceEquals(command, clickApproach)) || relationship.Mount.Commands.Queue.Contains(command))
             {
-                if (command != null && !command.IsFinished)
+                // Exactly the refused walk ends, also one that the busy mount only queued: left there, it would take the mount's slot
+                // later without ever starting, and hold up both of the pair.
+                var refused = ordered ?? command;
+                var queued = refused != null && relationship.Mount.Commands.Queue.Remove(refused);
+                if (refused != null && !refused.IsFinished)
                 {
-                    command.Interrupt(false);
+                    refused.Interrupt(false);
                 }
                 relationship.Runtime.CancelMountMovement();
                 LastFeedback = "Mounted ground movement rejected: exact " + MountDisplayName + " command admission failed.";
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.CommandAdmissionFailure };
+                logger.Info(LastFeedback + " queued=" + queued + ".");
                 return;
             }
 

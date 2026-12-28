@@ -1,32 +1,52 @@
-# The reader of the plan charge-use (runtime/cavalier-plans/charge-use.assert.ps1) on made-up runs: it accepts a sound one and names each defect. Offline.
+# The reader of the plan charge-use (runtime/cavalier-plans/charge-use.assert.ps1) on made-up runs, with the generic reader's own checks: it accepts
+# a sound one and names each defect. Offline.
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
-# The two of the generic reader that need a whole run; they have their own tests (Test-CavalierPlan.ps1).
-function Get-KmcPlanStrike($Run, [string]$Step) { return @{ attack = @{ f = 130; n = 6 } } }
-function Assert-KmcPlanMountPaid($Run, [string]$Step, $Swing) { }
 function Case([string]$Name, [scriptblock]$Body) { & $Body }
 $reader = Join-Path $PSScriptRoot 'runtime/cavalier-plans/charge-use.assert.ps1'
-$script:n = 0
-function New-Order([int]$Id, [string]$Unit, [string]$Type, [int]$Act, [int]$End) {
-    foreach ($phase in 'start','act','end') { $script:n++; @{ n = $script:n; k = 'command'; step = 'charge-use'; command = $Id; unit = $Unit; type = $Type; phase = $phase; f = $(if ($phase -ceq 'end') { $End } else { $Act }); result = $(if ($phase -ceq 'start') { 'None' } else { 'Success' }); paid = @(6.0, 0.0, 0.0) } }
+# Thirty frames a second. What a unit has left of a Standard action falls with the time, as in the game: the charge's own strike shows the rest of
+# what its ability paid. Both strikes miss, so there is no damage to bind; the generic checks of the strike and of both payments are the real ones.
+function Get-Time([int]$Frame) { return [Math]::Round(43200 + $Frame / 30, 3) }
+function New-Order([int]$Id, [string]$Unit, [string]$Type, [int]$Start, [int]$Act, [int]$End, [double]$Left, [bool]$Free, $To) {
+    foreach ($phase in 'start','act','end') {
+        $f = switch ($phase) { 'start' { $Start } 'act' { $Act } default { $End } }
+        $e = @{ n = 0; k = 'command'; step = 'charge-use'; command = $Id; unit = $Unit; type = $Type; action = 'Standard'; to = $To; ability = $(if ($Type -ceq 'UnitUseAbility') { 'KMC_MountedChargeAbility:d79eaec224a7a832e738eb81baef9d49' }); free = $Free; phase = $phase; f = $f; t = (Get-Time $f); result = $(if ($phase -ceq 'start') { 'None' } else { 'Success' }) }
+        if ($phase -ceq 'act') { $e.paid = @($Left, 0.0, 0.0) }; $e
+    }
 }
-$events = @(New-Order 1 'rider' 'UnitUseAbility' 101 131) + @(New-Order 2 'rider' 'MountedPairAttackCommand' 130 140) + @(New-Order 3 'riderMount' 'MountedPairAttackCommand' 132 141) +
-    @(New-Order 5 'riderMount' 'UnitMoveTo' 180 180) + @(New-Order 4 'rider' 'UnitInteractWithObject' 180 180)
+function New-Swing([int]$Id, [string]$By, [int]$Order, [int]$Frame, [double]$RiderLeft, [double]$MountLeft) {
+    $own = @{ step = 'charge-use'; n = 0; f = $Frame; t = (Get-Time $Frame); by = $By; to = 't-use' }
+    $own + @{ k = 'weapon'; id = $Id + 1; attack = $Id; weapon = 'W' }
+    $own + @{ k = 'roll'; id = $Id + 2; parent = $Id; attack = $Id; charge = $true; hit = $false; d20 = 2 }
+    $own + @{ k = 'attack'; id = $Id; weapon = 'W'; roll = $Id + 2; deal = 0; charge = $true; opportunity = $false; full = $false; first = $true; number = 0; count = 1; order = $Order; qualifies = ($By -ceq 'rider'); standing = @{ rider = @(0.0, 8.0, $RiderLeft, 0.0, 0.0, 1); riderMount = @(0.0, 7.5, $MountLeft, 0.0, 0.0, 1) } }
+}
+# By frame, and within a frame in the order given, numbered like a trace.
+function Set-Sequence($Events) { $at = 0; $all = @($Events | ForEach-Object { [pscustomobject]@{ e = $_; f = [int]$_.f; at = $at++ } } | Sort-Object f, at | ForEach-Object { $_.e }); $n = 0; foreach ($e in $all) { $e.n = ++$n }; return $all }
+$charge = @(New-Order 1 'rider' 'UnitUseAbility' 101 101 101 5.96 $false 't-use')
+$mounts = @(New-Order 3 'riderMount' 'MountedPairAttackCommand' 116 129 141 5.567 $false 't-use'); $strike = @(New-Order 2 'rider' 'MountedPairAttackCommand' 103 130 140 4.993 $true 't-use')
+$events = @(Set-Sequence (@($charge) + @($mounts[0]) + @(New-Swing 20 'riderMount' 3 129 5.027 0.0) + @($mounts[1..2]) + @($strike[0]) + @(New-Swing 30 'rider' 2 130 4.993 5.533) + @($strike[1..2]) +
+    @(New-Order 5 'riderMount' 'UnitMoveTo' 143 180 180 0 $false $null) + @(New-Order 4 'rider' 'UnitInteractWithObject' 282 282 282 5.967 $false $null)))
 $during = @{ from = @(0.0, 0.0, 0.0); waited = 20; early = 0
     click = @{ frame = 115; order = 2; ridden = 1.2; charging = $true; moving = $true; clicked = $true; waits = $true; feedback = 'The pair does this after the charge.'; underWay = $true; struck = $false; uses = 0 }
     given = @{ frame = 142; underWay = $false; finished = $true; struck = $true; mountStriking = $false; gap = 6.5 }
-    uses = @(@{ by = 'rider'; what = 'used'; order = 4; frame = 180; mounted = $true; mover = @(3.9, 0.0, 0.0); inReach = $true; radius = 2.0; riderDistance = 1.9; seat = 0.2; riderWalks = $false })
-    settled = @{ frame = 200; owned = $false; waits = $false; uses = 1; shown = 1; idle = $true } }
-$healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ events = $events; steps = @(@{ id = 'charge-use'; do = 'charge'; f = 100; result = @{ command = 1; order = 2; alsoOrder = 3; bag = @{ at = @(2.0, 0.0, 0.0); peaceOnly = $false; removed = $true; mounted = $true }; during = $during } }) }
+    uses = @(@{ by = 'rider'; what = 'used'; order = 4; frame = 282; mounted = $true; mover = @(3.9, 0.0, 0.0); inReach = $true; radius = 2.0; riderDistance = 1.9; seat = 0.2; riderWalks = $false })
+    settled = @{ frame = 290; owned = $false; waits = $false; uses = 1; shown = 1; idle = $true } }
+function New-State([string]$Unit) { return @{ unit = $Unit; hp = 3000; actions = @(0.0, 0.0, 0.0, 1) } }
+$states = @('rider','riderMount','t-use' | ForEach-Object { New-State $_ })
+$healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ mountCharges = $true; forced = @(); events = $events
+    plan = @{ name = 'charge-use'; steps = @(@{ id = 'ride'; do = 'mount'; actor = 'rider' }, @{ id = 'charge-use'; do = 'charge'; actor = 'rider'; target = 't-use'; follow = 'attack' }) }
+    steps = @(@{ id = 'charge-use'; do = 'charge'; f = 100; events = 0; done = @{ f = 291; events = $events.Count }; before = $states; after = $states
+        result = @{ command = 1; order = 2; alsoOrder = 3; issued = 0; admissions = 1; attacks = 1; mounted = $true; follow = @{ strike = 'miss'; within = $true }; bag = @{ at = @(2.0, 0.0, 0.0); peaceOnly = $false; removed = $true; mounted = $true }; during = $during } }) }
 $passed = 0
 function Test-Use([string]$What, [string]$Refusal, [scriptblock]$Change = { }) {
-    $run = ConvertFrom-Json -InputObject $healthy; $r = $run.steps[0].result; $d = $r.during; & $Change
-    $said = $null; try { [void](& $reader $run) } catch { $said = $_.Exception.Message }
+    $run = ConvertFrom-Json -InputObject $healthy; $r = $run.steps[0].result; $d = $r.during; & $Change; $run.steps[0].done.events = $run.events.Count
+    $said = $null; try { [void](& { . $reader $run }) } catch { $said = $_.Exception.Message }
     if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
     $script:passed++; Write-Output "PASS $What"
 }
-function Find([int]$Command, [string]$Phase) { return @($run.events | Where-Object { $_.command -eq $Command -and $_.phase -ceq $Phase })[0] }
-function Add-Order([int]$Id, [string]$Unit, [string]$Type) { $run.events += @(ConvertFrom-Json (ConvertTo-Json -Depth 5 @(New-Order $Id $Unit $Type 190 190)) | ForEach-Object { $_ }) }
+function Find([int]$Command, [string]$Phase) { return @($run.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $Command -and $_.phase -ceq $Phase })[0] }
+function Update-Sequence { $run.events = @(Set-Sequence $run.events) }
+function Add-Order([int]$Id, [string]$Unit, [string]$Type) { $run.events += @(ConvertFrom-Json (ConvertTo-Json -Depth 5 @(New-Order $Id $Unit $Type 285 285 285 0 $false $null)) | ForEach-Object { $_ }); Update-Sequence }
 Test-Use 'a sound run' ''
 Test-Use 'a run without the click' 'does not show ''click''' { $d.PSObject.Properties.Remove('click') }
 Test-Use 'an order that was never given' 'does not show ''given''' { $d.PSObject.Properties.Remove('given') }
@@ -42,8 +62,23 @@ Test-Use 'a use during the ride' 'before the charge was over' { $d.early = 1 }
 Test-Use 'an order given during the charge' 'given during the charge' { $d.given.underWay = $true }
 Test-Use 'an order given into the mount''s blow' 'before the mount had struck' { $d.given.mountStriking = $true }
 Test-Use 'an order given before the mount''s blow ended' 'until strike 3' { $d.given.frame = 140 }
-Test-Use 'a charge without the mount''s blow' 'until strike 3' { $run.events = @($run.events | Where-Object { $_.command -ne 3 }) }
-Test-Use 'a charge that was not paid' 'The charge paid' { (Find 1 'act').paid = @(0.0, 0.0, 0.0) }
+Test-Use 'a charge without the mount''s blow' 'no matching act for each attack of riderMount' { $run.events = @($run.events | Where-Object { $_.k -cne 'command' -or $_.command -ne 3 }) }
+Test-Use 'a charge that was not paid' 'The ability of charge-use paid 0/0/0' { (Find 1 'act').paid = @(0.0, 0.0, 0.0) }
+Test-Use 'a charge that owes a Move action, too' 'The ability of charge-use paid 6/3/0' { (Find 1 'act').paid = @(6.0, 3.0, 0.0) }
+Test-Use 'a strike that shows a second Standard action' 'Act 0 of charge-use left 12/0/0' { (Find 2 'act').paid = @(12.0, 0.0, 0.0) }
+Test-Use 'a strike that starts the six seconds again' 'Act 0 of charge-use left 6/0/0' { (Find 2 'act').paid = @(6.0, 0.0, 0.0) }
+Test-Use 'a strike that costs a Move action' 'Act 0 of charge-use left 4.993/3/0' { (Find 2 'act').paid = @(4.993, 3.0, 0.0) }
+Test-Use 'a strike the game charges for' 'which command native charges' { foreach ($p in 'start','act','end') { (Find 2 $p).free = $false } }
+Test-Use 'an ability that nobody is charged for' 'which command native charges' { (Find 1 'act').free = $true }
+Test-Use 'a charge admitted twice' 'charge-use admissions' { $r.admissions = 2 }
+Test-Use 'a mount that strikes for nothing' 'mount''s own attack paid' { (Find 3 'act').paid = @(0.0, 0.0, 0.0) }
+Test-Use 'a rider who had not all of the action before' 'charge-use action 0 before' { $r = $run.steps[0].before[0]; $r.actions[0] = 2.0 }
+# The sequence of the trace decides, not the frame in which the plan engine looked.
+Test-Use 'a use that begins before the strikes end' 'began before strike 2 had ended' { (Find 4 'start').f = 135; Update-Sequence }
+Test-Use 'a use that begins between the two ends' 'began before strike 3 had ended' { (Find 4 'start').f = 140; Update-Sequence }
+Test-Use 'a use that begins before the last end in its frame' 'began before strike 3 had ended' { $run.events = @((Find 4 'start')) + @($run.events | Where-Object { $_.k -cne 'command' -or $_.command -ne 4 -or $_.phase -cne 'start' }); (Find 4 'start').f = 141; Update-Sequence }
+Test-Use 'a use that begins after the last end in its frame' '' { (Find 4 'start').f = 141; Update-Sequence }
+Test-Use 'an order seen given only after its use' '' { $d.given.frame = 283 }
 Test-Use 'a bag nobody used' '0 use(s)' { $d.uses = @() }
 Test-Use 'a bag used twice' '2 use(s)' { $d.uses = @($d.uses) * 2 }
 Test-Use 'a second order for one click' '2 order(s)' { Add-Order 7 'rider' 'UnitInteractWithObject' }

@@ -599,7 +599,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
             base.OnTick();
             if (over) ForceFinish(ResultType.Success);
         }
-        public void Over() => over = true;
+        // One that never began gets no tick of its own: the game takes it away as soon as it is finished.
+        public void Over()
+        {
+            over = true;
+            if (!IsStarted) ForceFinish(ResultType.Success);
+        }
     }
 
     // A click on the ground, and time to get there.
@@ -728,6 +733,8 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // The mouse rests on the thing, and the game works out what a click would do.
     public void Hover(Target target)
     {
+        // What the player did before, on a portrait for instance, comes first; it would take the mouse away again.
+        if (Ground.Input.Count > 0) Frames(1);
         Ground.OverWindow = false;
         Game.Instance.DefaultPointerController.Set("PointerOn", target.Body);
         if (target.Part != null) Turn.Set("m_HighlightedObject", target.Body.GetComponent<MapObjectView>().Data);

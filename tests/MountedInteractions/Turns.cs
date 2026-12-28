@@ -303,24 +303,71 @@ static class Turns
         table.Check(table.Idle && table.DistanceTo(2, 4) < 0.7f, "nobody walks back");
     }
 
-    [Scenario("A walk that the game can only queue, because the mount is busy, is refused in the rider's turn and ends nothing", Table.Chest, Table.Door)]
-    static void RedirectRefused(string kind)
+    // On its way to the thing the mount is held up by something that cannot be interrupted, and is sent elsewhere meanwhile. The game can only
+    // queue that walk, behind anything of the kind, begun or not, and in the rider's turn the mod refuses it.
+    static Target RefusedWalk(Table table, string kind, bool byMount)
     {
-        UnitEntityData enemy;
-        var table = Fight(ref kind, out enemy);
         var target = table.Place(kind, 8, 0);
         table.Click(target);
         table.OnTheWay(target);
         var waits = table.CheckWaits<Kingmaker.UnitLogic.Commands.Base.UnitCommand>();
-        // The game queues behind anything that cannot be interrupted, begun or not.
         var busy = new Table.Occupation(Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Free);
         table.Mount.Commands.Run(busy);
         table.Frames(1);
-        table.Select(table.Mount);
-        table.CheckSelected(table.Mount);
+        var selected = byMount ? table.Mount : table.Rider;
+        table.Select(selected);
+        table.CheckSelected(selected);
+        var place = table.Mount.Position;
         table.WalkByMap(2, 4);
         table.Frames(1);
-        table.Check(waits() != null && Table.Orders(table.Rider).Contains(waits()), "the rider's order still waits: " + table.State());
+        if (byMount) table.Check(waits() != null && Table.Orders(table.Rider).Contains(waits()), "the rider's order still waits: " + table.State());
+        table.Seconds(1);
+        table.Check((table.Mount.Position - place).magnitude < 0.1f, "the mount is held up");
+        table.Check(Table.Orders(table.Mount).All(order => order == busy), "nothing waits behind it");
+        busy.Over();
+        return target;
+    }
+
+    static void WalkWasRefused(Table table)
+    {
+        table.Check(ErrorLog.Lines.Count(line => line.Contains("Mounted ground movement rejected") && line.Contains("queued=True")) == 1, "the walk was refused, once, out of the queue");
+    }
+
+    [Scenario("A walk that the game can only queue, because the mount is busy, is refused in the rider's turn: it ends nothing and never comes later", Table.Chest, Table.Door)]
+    static void RedirectRefused(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = RefusedWalk(table, kind, true);
+        // Every frame from here to the use: the mount goes straight on, never towards the point it was refused.
+        table.Until(() =>
+        {
+            table.Check(System.Math.Abs(table.Mount.Position.z) < 0.7f, "no detour");
+            return table.Uses(target) > 0;
+        }, 6, "it goes on to the thing");
+        table.UsedOnce(target);
+        Paid(table);
+        WalkWasRefused(table);
+        var place = table.Mount.Position;
+        table.TurnOf(enemy);
+        table.Seconds(2);
+        table.TurnOf(table.Rider);
+        table.Seconds(2);
+        table.Check((table.Mount.Position - place).magnitude < 0.1f && table.Idle, "the refused walk does not come in a later turn");
+        table.NextOrderWorks();
+        table.Check(table.Uses(target) == 1, "the first thing stays used once");
+    }
+
+    [Scenario("The same with the rider selected: the newer order ends the older one, is refused itself, and the pair is free", Table.Chest, Table.Door)]
+    static void RedirectOfTheRiderRefused(string kind)
+    {
+        UnitEntityData enemy;
+        var table = Fight(ref kind, out enemy);
+        var target = RefusedWalk(table, kind, false);
+        NothingLeft(table, target);
+        WalkWasRefused(table);
+        table.NextOrderWorks();
+        table.NotUsed(target);
     }
 
     static void MouseOnTheWay(string kind, bool byMount)

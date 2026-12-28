@@ -628,6 +628,24 @@ function Assert-KmcPlanMountPaid($Run, [string]$Step, $Swing) {
     $want = if ($turns) { 6.0 } else { [Math]::Max(0.0, $paid - $gone) }
     if ($gone -lt 0 -or [Math]::Abs($left - $want) -gt 0.15) { throw "$Step standard action of the mount is '$left' $gone s after its own attack paid '$paid'." }
 }
+# Who paid: the mounted charge's own ability starts, acts and ends once and is charged the whole full-round action (native writes its move action in
+# turn-based combat only); the order it gave is marked as paid for, starts after it, acts once for each swing, ends once in success, and no act of it
+# leaves more of the ability's cooldown than time has.
+function Assert-KmcPlanChargePaid($Run, [string]$Step) {
+    $r = (Get-KmcPlanRow $Run $Step).result; $before = @((Get-KmcPlanState $Run $Step 'rider' -Before).actions)
+    function Ran([string]$Step, $Command) { return @(Get-KmcPlanEvents $Run $Step 'command' | Where-Object { $_.command -eq $Command } | Sort-Object n) }
+    $shell = @(Ran $Step $r.command); $order = @(Ran $Step $r.order); $swings = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'rider' } | Where-Object { -not $_.opportunity })
+    Assert-KmcPlanEqual (@($shell | ForEach-Object { $_.phase }) -join ',') 'start,act,end' "$Step phases of the ability"; Assert-KmcPlanEqual (@($order | ForEach-Object { $_.phase }) -join ',') ((@('start') + @($swings | ForEach-Object { 'act' }) + @('end')) -join ',') "$Step phases of the order"
+    if ([string]$shell[1].ability -cnotlike 'KMC_MountedChargeAbility:*' -or $shell[1].type -cne 'UnitUseAbility' -or $order[0].type -cne 'MountedPairAttackCommand' -or @(@($shell) + @($order) | Where-Object { $_.unit -cne 'rider' -or $_.to -cne $swings[0].to }).Count) { throw "$Step is not the mounted charge's own ability and order." }
+    Assert-KmcPlanEqual "$($shell[1].result) $($shell[2].result) $($order[-1].result)" 'Success Success Success' "$Step ends"; Assert-KmcPlanEqual "$($shell[1].free) $(@($order | ForEach-Object { $_.free } | Select-Object -Unique) -join ',')" 'False True' "$Step which command native charges"
+    $turns = $null -ne (Get-KmcPlanField $shell[1] 'turn'); $paid = @($shell[1].paid); foreach ($i in 0,1) { Assert-KmcPlanEqual ([double]$before[$i]) 0 "$Step action $i before" }
+    if ([Math]::Abs([double]$paid[0] - 6) -gt 0.15 -or [double]$paid[1] -ne $(if ($turns) { 3 } else { 0 }) -or [double]$paid[2] -gt [double]$before[2]) { throw "The ability of $Step paid $($paid -join '/')." }
+    for ($i = 0; $i -lt $swings.Count; $i++) {
+        $act = $order[$i + 1]; if ($swings[$i].order -ne $r.order -or $swings[$i].n -gt $act.n -or ($i -and $swings[$i].n -lt $order[$i].n) -or $act.n -lt $shell[2].n -or $act.result -cne $(if ($i -eq $swings.Count - 1) { 'Success' } else { 'None' })) { throw "Act $i of $Step is not its own swing's." }
+        $gone = [double]$act.t - [double]$shell[1].t; $now = @($act.paid); if ([Math]::Abs([double]$now[0] - $(if ($turns) { 6 } else { [Math]::Max(0.0, [double]$paid[0] - $gone) })) -gt 0.15 -or [double]$now[1] -ne [double]$paid[1]) { throw "Act $i of $Step left $($now -join '/') $gone s after $($paid -join '/')." }
+    }
+    return $swings
+}
 
 # The end of an attack order that never began: finished by the game without a start event. Native does that in turn-based combat when the standard action is
 # used up or the unit cannot act, or when the approach stands still (UnitActionController.TickCommandTurnBased).

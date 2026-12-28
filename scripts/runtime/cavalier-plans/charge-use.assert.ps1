@@ -23,16 +23,18 @@ Case 'the click leaves the charge alone: one ride, paid once, and both strikes' 
         $act = @($commands | Where-Object { [int]$_.command -eq $id -and $_.phase -ceq 'act' }); $end = @($commands | Where-Object { [int]$_.command -eq $id -and $_.phase -ceq 'end' })
         if ($act.Count -ne 1 -or $end.Count -ne 1 -or [int]$act[0].f -le [int]$click.frame -or [int]$end[0].f -gt [int]$given.frame) { throw "The order was not kept until strike $id was over." }
     }
-    $paid = @(@(Get-KmcPlanEvents $Run 'charge-use' 'command' @{ command = $row.result.command; phase = 'act' })[0].paid)
-    if ($paid.Count -ne 3 -or [Math]::Abs([double]$paid[0] - 6) -gt 0.15) { throw "The charge paid $($paid -join '/')." }
+    # The ability paid the one Standard action; the strike shows what time has left of it, and nobody owes a Move action.
+    Assert-KmcPlanEqual $row.result.admissions 1 'charge-use admissions'; [void](Assert-KmcPlanChargePaid $Run 'charge-use')
     Assert-KmcPlanMountPaid $Run 'charge-use' $strike.attack
 }
 Case 'after the strikes the mount goes back to the bag and the rider uses it once' {
     $ids = @($orders | ForEach-Object { [int]$_.command } | Sort-Object -Unique); $uses = @($during.uses)
     if ($ids.Count -ne 1 -or $uses.Count -ne 1) { throw "One click made $($ids.Count) order(s) and $($uses.Count) use(s)." }
     if ((@($orders | ForEach-Object { "$($_.step) $($_.unit) $($_.type) $($_.phase) $($_.result)" }) -join ',') -cne 'charge-use rider UnitInteractWithObject start None,charge-use rider UnitInteractWithObject act Success,charge-use rider UnitInteractWithObject end Success') { throw 'The order of the click did not run once, by the rider, to its end.' }
+    # By the trace's own sequence, also within one frame: the frame in which the plan engine saw the order given may be a later one.
+    foreach ($id in $order, $also) { $end = @($commands | Where-Object { [int]$_.command -eq $id -and $_.phase -ceq 'end' }); if ($end.Count -ne 1 -or [int]$orders[0].n -le [int]$end[0].n) { throw "The order of the click began before strike $id had ended." } }
     $use = $uses[0]
-    if ([string]$use.by -cne 'rider' -or [string]$use.what -cne 'used' -or [int]$use.order -ne $ids[0] -or [int]$use.frame -lt [int]$given.frame -or [int]$use.frame -ne [int]$orders[1].f) { throw "The bag was $($use.what) by $($use.by) in frame $($use.frame), by order $($use.order)." }
+    if ([string]$use.by -cne 'rider' -or [string]$use.what -cne 'used' -or [int]$use.order -ne $ids[0] -or [int]$use.frame -ne [int]$orders[1].f) { throw "The bag was $($use.what) by $($use.by) in frame $($use.frame), by order $($use.order)." }
     if ($use.mounted -ne $true -or $use.riderWalks -ne $false -or [double]$use.seat -gt 0.75 -or $use.inReach -ne $true) { throw 'The rider was not carried into reach of the bag.' }
     # From the hostile back to the bag: nearer to where the ride began by more than a metre, and beside the bag.
     if ([double]$given.gap - (Get-Flat $use.mover $during.from) -lt 1 -or (Get-Flat $use.mover $row.result.bag.at) -gt [double]$use.radius + 1) { throw 'The mount did not go back to the bag.' }
