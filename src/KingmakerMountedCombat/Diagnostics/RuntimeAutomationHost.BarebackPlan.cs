@@ -16,7 +16,7 @@ using UnityModManagerNet;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
-    // Bear and Boar: what the native plan engine needs to put a rider of a chosen body on a stock companion and to record
+    // Stock companions: what the native plan engine needs to put a rider of a chosen body on a stock companion and to record
     // the seat. Fixture setup and evidence only; never ordinary play.
     //  - inject body: a native Doll and race on a disposable hire (Sprint5Fixture.ApplyBody), recorded as injected setup.
     //  - inject fact that creates a companion: the game's own AddPet makes the pet; the plan only names it "<owner>Mount".
@@ -89,6 +89,61 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanLease(fixturePair.Concat(new[] { pet }).Distinct().ToArray());
         }
 
+        // Who owns an animal, changed for two seconds each and put back in the same step: first with its owner's own word for it withdrawn (it still names that
+        // owner, as an exchanged animal does), then under each named owner in turn. What it wears is read each time. Only the two references of the pair are
+        // written, never a faction or a fact, and both ends are restored whatever happens.
+        private IEnumerator PlanOwners(UnitEntityData animal, UnitEntityData[] owners, JObject result)
+        {
+            if (PlanMounted(animal) || owners.Concat(new[] { animal.Descriptor.Master.Value }).Any(owner => owner != null && PlanMounted(owner))) throw new InvalidOperationException("An owner is changed on foot, and only for one on foot");
+            var held = typeof(UnitDescriptor).GetField("m_Pet", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (held == null || held.FieldType != typeof(UnitReference)) throw new InvalidOperationException("The game's link from an owner to its animal differs");
+            var first = animal.Descriptor.Master; var former = first.Value;
+            var before = owners.Concat(new[] { former }).Where(owner => owner != null).Distinct().ToDictionary(owner => owner, owner => (UnitReference)held.GetValue(owner.Descriptor));
+            var rows = new JArray(); result["owners"] = rows;
+            Func<UnitEntityData, bool> drawn = unit => unit.IsInGame && unit.View != null && unit.View.GetComponentsInChildren<SkinnedMeshRenderer>().Any(part => part.enabled);
+            Action<string> read = name =>
+            {
+                var owner = animal.Descriptor.Master.Value;
+                rows.Add(new JObject { ["as"] = name, ["owner"] = owner == null ? null : PlanName(owner) ?? owner.UniqueId, ["mutual"] = owner != null && ReferenceEquals(owner.Descriptor.Pet, animal),
+                    ["size"] = animal.Descriptor.State.Size.ToString(), ["ownerSize"] = owner?.Descriptor.OriginalSize.ToString(),
+                    ["due"] = MountSaddleService.IsDue(animal), ["worn"] = MountSaddleService.On(animal.View) != null, ["drawn"] = drawn(animal),
+                    ["others"] = new JArray(planUnits.Where(entry => entry.Value != animal && entry.Value.IsInState && MountSaddleService.WearsSaddles(entry.Value)).Select(entry => (object)new JObject { ["unit"] = entry.Key,
+                        ["due"] = MountSaddleService.IsDue(entry.Value), ["worn"] = MountSaddleService.On(entry.Value.View) != null, ["drawn"] = drawn(entry.Value) }).ToArray()) });
+            };
+            try
+            {
+                yield return PlanSeconds(2f);
+                read("found");
+                foreach (var owner in owners)
+                {
+                    animal.Descriptor.Master = owner ?? former;
+                    held.SetValue((owner ?? former).Descriptor, owner == null ? default(UnitReference) : (UnitReference)animal);
+                    yield return PlanSeconds(2f);
+                    read(owner == null ? "withdrawn" : "given");
+                    foreach (var pair in before) held.SetValue(pair.Key.Descriptor, pair.Value);
+                    animal.Descriptor.Master = first;
+                }
+                yield return PlanSeconds(2f);
+                read("returned");
+            }
+            finally
+            {
+                // Each is put back on its own: one that fails keeps none of the others.
+                Exception fault = null;
+                foreach (var pair in before) try { held.SetValue(pair.Key.Descriptor, pair.Value); } catch (Exception error) { fault = fault ?? error; }
+                try { animal.Descriptor.Master = first; } catch (Exception error) { fault = fault ?? error; }
+                if (fault != null) result["restoreFault"] = fault.GetType().Name + ": " + fault.Message;
+            }
+            if (result["restoreFault"] != null) throw new InvalidOperationException("The owners were not put back: " + result["restoreFault"]);
+            yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls after the owners' return");
+        }
+
+        private IEnumerator PlanSeconds(float seconds)
+        {
+            var until = Time.unscaledTime + seconds;
+            return PlanWait(() => Time.unscaledTime >= until, 20, "a short while");
+        }
+
         // The owner's companion feature is removed. The disposable pet first leaves the plan's AI lease, exactly restored
         // while it still has its master (as a retraining drops a unit before it leaves); then the game releases it
         // (AddPet.OnFactDeactivate), it leaves the world, and its owner holds no mount control any more.
@@ -126,7 +181,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var rig = new JObject { ["available"] = true, ["skeleton"] = avatar.Skeleton?.name, ["race"] = unit.Descriptor.Progression.Race?.name,
                 ["gender"] = unit.Descriptor.Doll?.Gender.ToString(), ["preset"] = unit.Descriptor.Doll?.RacePreset?.name, ["mirror"] = avatar.Mirror,
                 ["originalSize"] = unit.Descriptor.OriginalSize.ToString(), ["effectiveSize"] = unit.Descriptor.State.Size.ToString(),
-                ["worldScale"] = PlanVector(view.lossyScale), ["avatarLocalScale"] = PlanVector(avatar.transform.localScale), ["avatarIsView"] = avatar.transform == view, ["corpulence"] = unit.View.Corpulence };
+                ["worldScale"] = PlanVector(view.lossyScale), ["avatarLocalScale"] = PlanVector(avatar.transform.localScale), ["avatarIsView"] = avatar.transform == view, ["corpulence"] = unit.View.Corpulence,
+                ["armor"] = unit.Body.Armor.MaybeItem?.Blueprint.AssetGuid };
             if (pelvis == null || left == null || right == null || leftKnee == null || leftFoot == null || rightKnee == null || rightFoot == null) { rig["bones"] = false; return rig; }
             var hips = 0.5f * (left.position + right.position);
             rig["bones"] = true;
@@ -144,6 +200,11 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             internal Vector3[] Points = new Vector3[0];
             internal int[] Triangles = new int[0];
+            // Which points the head and neck carry. An Elk that throws its head back holds an antler over its own spine: that is no back to sit on.
+            // None is known for a mesh whose weights cannot be read (the Monitor Lizard's).
+            internal bool[] Head = new bool[0];
+            internal IEnumerable<Vector3> HeadPoints => Points.Where((point, index) => Head[index]);
+            internal Vector3[] Body => Points.Where((point, index) => !Head[index]).ToArray();
 
             // How deep a point lies under the skin: zero outside it. Inside is decided by three rays through the triangles
             // (two of three must cross an odd number), the depth is the distance to the nearest vertex.
@@ -178,7 +239,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static PlanSurface PlanMountSurface(UnitEntityData mount, UnitEntityData rider)
         {
             var root = mount.View.transform;
-            var points = new List<Vector3>(); var triangles = new List<int>();
+            var points = new List<Vector3>(); var triangles = new List<int>(); var head = new List<bool>();
             foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false)
                 .Where(value => value.sharedMesh != null && !MountSaddleService.IsSaddle(value) && value.GetComponentInParent<Kingmaker.View.UnitEntityView>() == mount.View && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
                 .OrderByDescending(value => value.sharedMesh.vertexCount).Take(2))
@@ -191,12 +252,35 @@ namespace KingmakerMountedCombat.Diagnostics
                     var first = points.Count;
                     foreach (var vertex in mesh.vertices) points.Add(root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertex)));
                     foreach (var index in mesh.triangles) triangles.Add(first + index);
+                    head.AddRange(PlanHeadPoints(renderer, root, points.Count - first));
                 }
                 // A mesh that cannot be baked leaves no surface: the seat row then says so instead of measuring against nothing.
                 catch (Exception) { }
                 finally { UnityEngine.Object.Destroy(mesh); }
             }
-            return new PlanSurface { Points = points.ToArray(), Triangles = triangles.ToArray() };
+            while (head.Count < points.Count) head.Add(false);
+            return new PlanSurface { Points = points.ToArray(), Triangles = triangles.ToArray(), Head = head.ToArray() };
+        }
+
+        // The points of one mesh that bones from the neck on carry by more than half.
+        private static bool[] PlanHeadPoints(SkinnedMeshRenderer renderer, Transform root, int count)
+        {
+            var result = new bool[count];
+            var bones = renderer.bones; var weights = renderer.sharedMesh.isReadable ? renderer.sharedMesh.boneWeights : null;
+            if (weights == null || weights.Length != count || bones == null) return result;
+            var carried = bones.Select(bone =>
+            {
+                for (var up = bone; up != null && up != root; up = up.parent)
+                    if (up.name.IndexOf("neck", StringComparison.OrdinalIgnoreCase) >= 0 || up.name.IndexOf("head", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                return false;
+            }).ToArray();
+            Func<int, float, float> share = (bone, weight) => bone >= 0 && bone < carried.Length && carried[bone] ? weight : 0f;
+            for (var index = 0; index < count; index++)
+            {
+                var weight = weights[index];
+                result[index] = share(weight.boneIndex0, weight.weight0) + share(weight.boneIndex1, weight.weight1) + share(weight.boneIndex2, weight.weight2) + share(weight.boneIndex3, weight.weight3) > 0.5f;
+            }
+            return result;
         }
 
         // The surface's cut near one z: its top, its centre line and how far it reaches sideways at a height.
@@ -292,7 +376,7 @@ namespace KingmakerMountedCombat.Diagnostics
             Func<string, Vector3> at = name => root.InverseTransformPoint(Sprint5Fixture.Bone(avatar, name).position);
             var leftHip = at("L_Up_leg"); var rightHip = at("R_Up_leg"); var hips = 0.5f * (leftHip + rightHip);
             var leftKnee = at("L_leg"); var rightKnee = at("R_leg"); var leftFoot = at("L_foot"); var rightFoot = at("R_foot");
-            var cut = new PlanSurfaceCut(surface, hips.z, 0.10f);
+            var body = skin.Body; var cut = new PlanSurfaceCut(body, hips.z, 0.10f);
             var kneeCut = new PlanSurfaceCut(surface, 0.5f * (leftKnee.z + rightKnee.z), 0.10f);
             var footCut = new PlanSurfaceCut(surface, 0.5f * (leftFoot.z + rightFoot.z), 0.10f);
             var seat = new JObject
@@ -328,22 +412,57 @@ namespace KingmakerMountedCombat.Diagnostics
                 seat["backForward"] = PlanVector(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.ForwardInAnchorBone.X, back.ForwardInAnchorBone.Y, back.ForwardInAnchorBone.Z))).normalized);
                 seat["backUp"] = PlanVector(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))).normalized);
                 // The declared seat point against the live coat under it, and the declared outline against the live one.
-                var own = new PlanSurfaceCut(surface, top.z, 0.08f);
+                var own = new PlanSurfaceCut(body, top.z, 0.08f);
                 seat["declaredTopMinusSurface"] = PlanMeasure(own.Count == 0 ? float.NaN : top.y - own.Top);
                 var outline = new JArray();
                 foreach (var depth in new[] { 0.03f, 0.06f, 0.10f, 0.16f, 0.20f, 0.30f, 0.40f, 0.50f })
                     outline.Add(new JArray(depth, Math.Round(back.HalfWidthAt(depth), 3), Math.Round(own.HalfWidthAt(own.Top - depth), 3)));
                 seat["outlineDepthDeclaredLive"] = outline;
             }
+            // Both legs on one side of the back they sit on. A measured back sways by up to 36 cm and rolls in the animal's own animations (the Dog's)
+            // and the rider with it, so its own middle and its own right are asked, not the animal's standing place.
+            var middle = Vector3.zero; var across = Vector3.right;
+            if (bone != null)
+            {
+                middle = root.InverseTransformPoint(bone.TransformPoint(new Vector3(back.SeatTopInAnchorBone.X, back.SeatTopInAnchorBone.Y, back.SeatTopInAnchorBone.Z)));
+                across = Vector3.Cross(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))),
+                    root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.ForwardInAnchorBone.X, back.ForwardInAnchorBone.Y, back.ForwardInAnchorBone.Z)))).normalized;
+            }
+            Func<Vector3, float> beside = point => Vector3.Dot(point - middle, across);
+            seat["besideBack"] = new JObject { ["leftKnee"] = Math.Round(beside(leftKnee), 4), ["rightKnee"] = Math.Round(beside(rightKnee), 4), ["leftFoot"] = Math.Round(beside(leftFoot), 4), ["rightFoot"] = Math.Round(beside(rightFoot), 4) };
+            seat["legsOnOneSide"] = beside(leftFoot) * beside(rightFoot) >= 0f || beside(leftKnee) * beside(rightKnee) >= 0f;
             // How far the hips are beside what the seat hangs from: the live source bone of an animated seat (the Horse's whole back sways by
             // some centimetres while it idles, and the seat with it), else the rider's own root.
             var profile = SupportedMountedProfiles.Resolve(rider, mount);
             var source = profile != null && profile.UsesAnimatedSaddle ? Sprint5Fixture.Bone(root, profile.SourceAnchorName) : null;
             seat["hipsBesideSeat"] = Math.Round(hips.x - root.InverseTransformPoint(source != null ? source.position : rider.View.transform.position).x, 4);
+            // How near the animal's own head (its antlers with it) comes to the line from the rider's hips to their head: world metres.
+            // A tine thinner than the body it enters lies under no skin of the rider's, so this is asked apart from the mesh depths below.
+            var riderHead = Sprint5Fixture.Bone(avatar, "Head"); var headPoints = skin.HeadPoints.ToArray();
+            seat["headPoints"] = headPoints.Length;
+            seat["headToTrunk"] = PlanMeasure(riderHead == null || headPoints.Length == 0 ? float.NaN :
+                headPoints.Min(point => PlanSegmentDistance(point, hips, root.InverseTransformPoint(riderHead.position))) * Math.Abs(root.lossyScale.y));
+            // A skin whose weights cannot be read (the Monitor Lizard's) names no head: there the head bones themselves are followed, which lie inside it.
+            seat["headBoneToTrunk"] = null;
+            if (headPoints.Length == 0 && riderHead != null)
+            {
+                var trunkEnd = root.InverseTransformPoint(riderHead.position);
+                // Switched-off nodes too, as the seat's own bone is found: a search without them found none on the Monitor Lizard (run 52255371648).
+                var nodes = root.GetComponentsInChildren<Transform>(true); var skulls = nodes.Where(value => !value.IsChildOf(rider.View.transform) &&
+                    (value.name.IndexOf("head", StringComparison.OrdinalIgnoreCase) >= 0 || value.name.IndexOf("jaw", StringComparison.OrdinalIgnoreCase) >= 0)).ToArray();
+                seat["headBones"] = skulls.Length + " of " + nodes.Length + " nodes, " + skulls.Count(value => value.gameObject.activeInHierarchy) + " switched on";
+                if (skulls.Length > 0) seat["headBoneToTrunk"] = Math.Round(skulls.Min(value => PlanSegmentDistance(root.InverseTransformPoint(value.position), hips, trunkEnd)) * Math.Abs(root.lossyScale.y), 4);
+            }
             // The drawn rider against the drawn mount: the bones above only say where the skeleton is.
             seat["riderMesh"] = PlanRiderMesh(rider, mount);
+            // The line says nothing of a thin or a broad body, nor of what passes between two corners: the drawn faces do.
+            if (riderHead != null && headPoints.Length != 0) seat["headContact"] = PlanHeadContact(rider, mount, skin, hips, root.InverseTransformPoint(riderHead.position));
             return seat;
         }
+
+        private static JArray PlanNaturalWeapons(UnitEntityData animal) =>
+            new JArray(new[] { animal.Body.PrimaryHand.MaybeWeapon, animal.Body.SecondaryHand.MaybeWeapon }.Concat(animal.Body.AdditionalLimbs.Select(limb => limb.MaybeWeapon))
+                .Where(weapon => weapon != null && weapon.Blueprint.Category != Kingmaker.Enums.WeaponCategory.UnarmedStrike).Select(weapon => (object)CavalierPlanTrace.Of(weapon.Blueprint)).ToArray());
 
         private JObject PlanSeatRow(UnitEntityData rider, bool wholeRig)
         {
@@ -363,7 +482,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["viewScale"] = PlanVector(mount.View.transform.lossyScale), ["corpulence"] = mount.View.Corpulence,
                 ["level"] = mount.Descriptor.Progression.CharacterLevel, ["hp"] = mount.HPLeft,
                 ["species"] = SupportedMountedProfiles.Resolve(mount)?.DisplayName, ["pairProfile"] = profile?.Id,
-                ["pairRefusal"] = SupportedMountedProfiles.DescribeRefusal(rider, mount) };
+                ["pairRefusal"] = SupportedMountedProfiles.DescribeRefusal(rider, mount),
+                // The animal's own weapons as the game holds them now: what one full attack on foot has to swing, whatever a mod gave it.
+                ["naturalWeapons"] = PlanNaturalWeapons(mount) };
             if (MountSaddleService.WearsSaddles(mount))
             {
                 var saddle = MountSaddleService.On(mount.View);
@@ -371,12 +492,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["companion"]["saddle"] = new JObject { ["worn"] = saddle != null, ["size"] = saddle == null ? 0.0 : Math.Round(saddle.FitScale * mount.View.transform.lossyScale.y, 4), ["key"] = saddle?.Key,
                     ["settled"] = MountSaddleService.IsSettled(mount), ["brightness"] = Math.Round(MountSaddleService.Current?.Brightness ?? 0f, 1), ["drawn"] = PlanDrawnSaddle(mount, rider, saddle), ["vertices"] = saddle?.Renderer.sharedMesh?.vertexCount,
                     ["drawnWithAnimal"] = saddle != null && mount.View.Renderers != null && mount.View.Renderers.Contains(saddle.Renderer), ["enabled"] = saddle?.Renderer.enabled,
-                    ["material"] = saddle?.Renderer.sharedMaterial?.shader?.name, ["texture"] = saddle?.Renderer.sharedMaterial?.mainTexture?.width };
+                    ["material"] = saddle?.Renderer.sharedMaterial?.shader?.name, ["texture"] = saddle?.Renderer.sharedMaterial?.mainTexture?.width,
+                    ["made"] = saddle?.Renderer.GetInstanceID(), ["textureMade"] = saddle?.Renderer.sharedMaterial?.mainTexture?.GetInstanceID() };
             }
             if (RidingDogTackService.IsRidingDog(mount))
             {
-                var tack = RidingDogTackService.Bindings(mount.View).FirstOrDefault();
-                row["companion"]["tack"] = new JObject { ["worn"] = tack != null, ["horseSaddle"] = tack?.WearsHorseSaddle, ["vertices"] = tack?.Renderer?.sharedMesh?.vertexCount, ["drawnWithAnimal"] = tack?.AdoptedByView, ["drawn"] = PlanDrawnDogSaddle(mount, rider) };
+                var tacks = RidingDogTackService.Bindings(mount.View).ToList(); var tack = tacks.FirstOrDefault();
+                // Its own renderer and leather by identity, so a saddle made anew shows; one dog wears one.
+                row["companion"]["tack"] = new JObject { ["worn"] = tack != null, ["count"] = tacks.Count, ["shown"] = tack?.Renderer != null && tack.Renderer.enabled && tack.Renderer.gameObject.activeInHierarchy, ["meshMade"] = tack?.Renderer?.sharedMesh?.GetInstanceID(), ["brightness"] = Math.Round(MountSaddleService.Current?.Brightness ?? 0f, 1),
+                    ["made"] = tack?.Renderer?.GetInstanceID(), ["texture"] = tack?.Renderer?.sharedMaterial?.mainTexture?.width, ["textureMade"] = tack?.Renderer?.sharedMaterial?.mainTexture?.GetInstanceID(), ["horseSaddle"] = tack?.WearsHorseSaddle, ["vertices"] = tack?.Renderer?.sharedMesh?.vertexCount, ["drawnWithAnimal"] = tack?.AdoptedByView, ["drawn"] = PlanDrawnDogSaddle(mount, rider) };
             }
             var mounted = PlanMounted(rider);
             row["mounted"] = mounted;
@@ -422,23 +546,25 @@ namespace KingmakerMountedCombat.Diagnostics
         // Everything measured between two seat observations: only a mounted bareback pair, every sixth frame.
         private sealed class PlanSeatWatch
         {
-            internal int Frames, Moving, Acting, LegsOnOneSide;
+            internal int Frames, Moving, Acting, LegsOnOneSide, Striking, Strikes;
+            internal double Struck = double.MinValue;
             internal float MaximumHipsBesideCentre;
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
-                MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees;
-            internal string WorstHips, WorstLeg, Fault;
+                MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees, MaximumYawDegrees;
+            internal string WorstHips, WorstLeg, WorstHead, WorstSide, WorstYaw, Fault;
+            internal float MinimumHeadToTrunk = float.MaxValue, MinimumHeadGap = float.MaxValue; internal string WorstHeadGap, FirstHeadUnclear; internal JArray HeadContacts = new JArray(); internal float MinimumHeadBone = float.MaxValue; internal string WorstHeadBone; internal int HeadBoneFrames; internal int HeadFrames, HeadNear, HeadUnclear;
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
-            internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared;
+            internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
-            internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
-                ["framesLegsOnOneSide"] = LegsOnOneSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
+            internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["striking"] = Striking, ["fault"] = Fault,
+                ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
-                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1),
+                ["maximumShinInside"] = Math.Round(MaximumShinInside, 4), ["maximumFootInside"] = Math.Round(MaximumFootInside, 4), ["maximumBackTiltDegrees"] = Math.Round(MaximumTiltDegrees, 1), ["maximumBackYawDegrees"] = Math.Round(MaximumYawDegrees, 1), ["worstYaw"] = WorstYaw,
                 ["maximumDeclaredTopError"] = Math.Round(MaximumDeclaredTopError, 4), ["maximumRiderEntityDistance"] = Math.Round(MaximumRootDistance, 4),
-                ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
+                ["headContacts"] = HeadContacts, ["headBoneFrames"] = HeadBoneFrames, ["minimumHeadBoneToTrunk"] = HeadBoneFrames == 0 ? (double?)null : Math.Round(MinimumHeadBone, 4), ["worstHeadBone"] = WorstHeadBone, ["headFrames"] = HeadFrames, ["minimumHeadToTrunk"] = HeadFrames == 0 ? (double?)null : Math.Round(MinimumHeadToTrunk, 4), ["worstHead"] = WorstHead, ["framesHeadNear"] = HeadNear, ["framesHeadUnclear"] = HeadUnclear, ["firstHeadUnclear"] = FirstHeadUnclear, ["minimumHeadGap"] = MinimumHeadGap == float.MaxValue ? (double?)null : Math.Round(MinimumHeadGap, 4), ["worstHeadGap"] = WorstHeadGap, ["worstHips"] = WorstHips, ["worstLeg"] = WorstLeg, ["meshFrames"] = MeshFrames, ["meshFault"] = MeshFault,
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
@@ -460,22 +586,44 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (rider == null || mount?.View == null || rider.View?.CharacterAvatar == null || !planSeatFixed && PlanSeatedBack(rider, mount) == null) return;
                 var watch = planSeatWatch ?? (planSeatWatch = new PlanSeatWatch());
                 var step = planTrace.Step;
-                if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; }
+                if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; watch.StepRuns = 0; watch.StepRan = 0; }
                 var moving = mount.View.AgentASP != null && mount.View.AgentASP.Speed > 0.05f;
                 var acting = !mount.Commands.Empty || !rider.Commands.Empty;
+                // The animal's own strike is being played.
+                var striking = mount.Commands.Raw.Any(command => command is Kingmaker.UnitLogic.Commands.UnitAttack && command.IsRunning && command.IsAnimating);
                 var rearing = false;
                 if (Time.frameCount % 6 == 0)
                 {
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
-                    var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "");
-                    watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++;
-                    if ((float)seat["leftFoot"]["x"] * (float)seat["rightFoot"]["x"] >= 0f || (float)seat["leftKnee"]["x"] * (float)seat["rightKnee"]["x"] >= 0f) watch.LegsOnOneSide++;
+                    var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "") + (striking ? ":striking" : "");
+                    watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
+                    if ((bool)seat["legsOnOneSide"]) { watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
                     if (hips < watch.MinimumHipsAboveSurface) { watch.MinimumHipsAboveSurface = hips; watch.WorstHips = where; }
                     watch.MaximumHipsAboveSurface = Math.Max(watch.MaximumHipsAboveSurface, hips);
                     watch.MaximumHipsInside = Math.Max(watch.MaximumHipsInside, (float)seat["hipsInside"]);
+                    if (seat["headBoneToTrunk"].Type != JTokenType.Null)
+                    {
+                        watch.HeadBoneFrames++;
+                        if ((float)seat["headBoneToTrunk"] < watch.MinimumHeadBone) { watch.MinimumHeadBone = (float)seat["headBoneToTrunk"]; watch.WorstHeadBone = where; }
+                    }
+                    if (seat["headToTrunk"].Type != JTokenType.Null)
+                    {
+                        watch.HeadFrames++;
+                        if ((float)seat["headToTrunk"] < watch.MinimumHeadToTrunk) { watch.MinimumHeadToTrunk = (float)seat["headToTrunk"]; watch.WorstHead = where; }
+                        // One frame is judged by its own faces: no other frame can lend it a clearance.
+                        var contact = (JObject)seat["headContact"]; var headGap = (float?)contact["gap"]; var headNear = (float)seat["headToTrunk"] < 0.17f || (float?)contact["line"] < 0.17f;
+                        if (headNear) watch.HeadNear++;
+                        if (headGap < watch.MinimumHeadGap) { watch.MinimumHeadGap = headGap.Value; watch.WorstHeadGap = where + "/" + (string)contact["part"]; }
+                        if (contact["fault"] != null || (int)contact["unread"] != 0 || (int)contact["touching"] != 0 || headNear && ((int)contact["headTriangles"] == 0 || (int)contact["riderTriangles"] == 0 || headGap < 0.02f))
+                        { watch.HeadUnclear++; if (watch.FirstHeadUnclear == null) watch.FirstHeadUnclear = where + "/" + ((string)contact["fault"] ?? (string)contact["part"] ?? "unread");
+                            // What of the rider it was, for the first few: the bone of the rider's drawn meshes that lies nearest to the middle of the nearest face. A hint, not a proof: the face may hang on another.
+                            if (watch.HeadContacts.Count < 6)
+                                watch.HeadContacts.Add(new JObject { ["when"] = where, ["touching"] = contact["touching"], ["at"] = contact["at"], ["hips"] = seat["hips"], ["bone"] = PlanNearestBone(rider, mount, contact["at"] as JObject) });
+                        }
+                    }
                     var legs = Math.Max(Math.Max((float)seat["thighInside"], (float)seat["kneeInside"]), Math.Max((float)seat["shinInside"], (float)seat["footInside"]));
                     if (legs > Math.Max(Math.Max(watch.MaximumThighInside, watch.MaximumKneeInside), Math.Max(watch.MaximumShinInside, watch.MaximumFootInside))) watch.WorstLeg = where;
                     watch.MaximumThighInside = Math.Max(watch.MaximumThighInside, (float)seat["thighInside"]);
@@ -483,6 +631,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     watch.MaximumShinInside = Math.Max(watch.MaximumShinInside, (float)seat["shinInside"]);
                     watch.MaximumFootInside = Math.Max(watch.MaximumFootInside, (float)seat["footInside"]);
                     if (seat["backTiltDegrees"] != null) watch.MaximumTiltDegrees = Math.Max(watch.MaximumTiltDegrees, (float)seat["backTiltDegrees"]);
+                    // How far the back under the seat turns away from the animal's own heading: the legs turn with it, the flanks do not.
+                    var yaw = seat["backForward"] is JObject ahead ? Mathf.Abs(Mathf.Atan2((float)ahead["x"], (float)ahead["z"])) * Mathf.Rad2Deg : 0f;
+                    if (yaw > watch.MaximumYawDegrees) { watch.MaximumYawDegrees = yaw; watch.WorstYaw = where; }
                     rearing = seat["backTiltDegrees"] != null && (float)seat["backTiltDegrees"] > 30f;
                     if (seat["declaredTopMinusSurface"] != null && seat["declaredTopMinusSurface"].Type != JTokenType.Null) watch.MaximumDeclaredTopError = Math.Max(watch.MaximumDeclaredTopError, PlanTopError((float)seat["declaredTopMinusSurface"], (float)seat["backTiltDegrees"]));
                     watch.MaximumRootDistance = Math.Max(watch.MaximumRootDistance, (PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude);
@@ -511,6 +662,20 @@ namespace KingmakerMountedCombat.Diagnostics
                     watch.StepReared = true;
                     PlanSeatShot(step + "-reared", mount, rider, mount, 90f, 1.8f, 9f, 26f, 1.2f, false);
                 }
+                // Up to four of the animal's own strikes, in different moments of the stroke.
+                if (striking && !planSeatCaptureActive && watch.Strikes < 4 && elapsedSeconds - watch.Struck >= 0.35)
+                {
+                    watch.Strikes++; watch.Struck = elapsedSeconds;
+                    PlanSeatShot(step + "-strike" + watch.Strikes, mount, rider, mount, watch.Strikes % 2 == 0 ? 45f : 90f, 1.6f, 9f, 26f, 1.0f, false);
+                }
+                // Two more once the animal has gone a tenth of a second and again a quarter later: a charge waits for combat longer than the timed
+                // renders last, and its whole run takes under a second.
+                if (moving && watch.StepRan == 0) watch.StepRan = elapsedSeconds;
+                if (moving && !planSeatCaptureActive && watch.StepRuns < 2 && elapsedSeconds - watch.StepRan >= 0.1 + 0.25 * watch.StepRuns)
+                {
+                    watch.StepRuns++;
+                    PlanSeatShot(step + "-moving" + watch.StepRuns, mount, rider, mount, watch.StepRuns == 2 ? 45f : 90f, 1.6f, 9f, 26f, 1.0f, false);
+                }
                 // Renders of the pair in motion or acting: at most three per step, about half a second apart.
                 var since = elapsedSeconds - watch.StepStarted;
                 if ((moving || acting) && !planSeatCaptureActive && watch.StepShots < 3 && since >= 0.35 + 0.5 * watch.StepShots)
@@ -524,6 +689,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (planSeatWatch == null) planSeatWatch = new PlanSeatWatch();
                 if (planSeatWatch.Fault == null) planSeatWatch.Fault = error.GetType().Name + ": " + error.Message;
             }
+        }
+
+        private static string PlanNearestBone(UnitEntityData rider, UnitEntityData mount, JObject at)
+        {
+            if (at == null) return null;
+            var place = mount.View.transform.TransformPoint(new Vector3((float)at["x"], (float)at["y"], (float)at["z"]));
+            var bone = rider.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => value.enabled && value.bones != null).SelectMany(value => value.bones).Where(value => value != null).OrderBy(value => (value.position - place).sqrMagnitude).FirstOrDefault();
+            return bone == null ? null : bone.name + " " + Math.Round((bone.position - place).magnitude, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void PlanSeatShot(string name, UnitEntityData focus, UnitEntityData rider, UnitEntityData mount, float yaw, float height, float distance, float fieldOfView,
@@ -579,8 +752,25 @@ namespace KingmakerMountedCombat.Diagnostics
                 var due = rider.Descriptor.Pet; var asked = Time.unscaledTime;
                 while (MountSaddleService.WearsSaddles(due) && due.View != null && !MountSaddleService.IsSettled(due) && Time.unscaledTime - asked < 1f) yield return null;
                 var saddleWait = Time.unscaledTime - asked;
+                // The game takes a new part into its view's list in LateUpdate, after this step runs: a saddle put on in this frame gets that one frame and no more.
+                var fresh = due?.View == null ? null : MountSaddleService.On(due.View);
+                var freshFrame = fresh != null && due.View.Renderers?.Contains(fresh.Renderer) != true;
+                if (freshFrame) yield return null;
+                // A forced case for the checks: "-aside-left" or "-aside-right" measures the rider moved 8 cm to that side of the animal, for the time of the measure.
+                // Nothing is rendered: by the end of the frame the seat has put the rider back.
+                var side = label.EndsWith("-aside-left", StringComparison.Ordinal) ? -1f : label.EndsWith("-aside-right", StringComparison.Ordinal) ? 1f : 0f;
+                if (side != 0f)
+                {
+                    if (!PlanMounted(rider)) throw new InvalidOperationException("Only a mounted rider can be moved aside");
+                    var root = PlanMountOf(rider).View.transform; var body = rider.View.transform; var home = body.localPosition;
+                    JObject moved;
+                    try { body.position += root.TransformVector(new Vector3(.08f * side, 0f, 0f)); moved = PlanSeatRow(rider, false); }
+                    finally { body.localPosition = home; }
+                    moved["movedAside"] = .08 * side; rows.Add(moved);
+                    continue;
+                }
                 var row = PlanSeatRow(rider, label.EndsWith("-rig", StringComparison.Ordinal));
-                row["saddleWaitSeconds"] = Math.Round(saddleWait, 3);
+                row["saddleWaitSeconds"] = Math.Round(saddleWait, 3); row["saddleFrameWaited"] = freshFrame;
                 rows.Add(row);
                 // A label ending in "-quick" keeps four renders: both sides whole, both sides close.
                 var quick = label.EndsWith("-quick", StringComparison.Ordinal);
@@ -623,7 +813,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var first = planSeatShotsReported;
             planSeatShotsReported = planSeatShots.Count;
             result["shots"] = new JArray(planSeatShots.Skip(first).Select(shot => new JObject { ["name"] = shot["name"], ["file"] = shot["file"], ["sha256"] = shot["sha256"],
-                ["clear"] = shot["clear"], ["silhouette"] = shot["silhouette"], ["error"] = shot["error"], ["seat"] = shot["seat"] }));
+                ["frame"] = shot["frame"], ["clear"] = shot["clear"], ["silhouette"] = shot["silhouette"], ["error"] = shot["error"], ["seat"] = shot["seat"] }));
         }
     }
 }

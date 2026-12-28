@@ -15,11 +15,40 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a saddle laid on a wider back lies outside its coat, stands at its lift and is rigid on the seat's bone", Fits);
             runner.Run("a saddle lies along the back it is given, not along the model's own axes", Turned);
             runner.Run("a saddle is refused on bodies it cannot read, never half built", Refuses);
+            runner.Run("the bone weights of a body that cannot be read come out of its drawn shape, or not at all", DrawnWeights);
             runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider moves over to another saddle without a jump while its animal grows", EasedSaddle);
             runner.Run("a rider in a saddle spreads its legs far less than the same rider bareback", LessSpread);
+        }
+
+        private static void DrawnWeights()
+        {
+            // Forty-one bones, as the Monitor Lizard has; each point on one to four of them.
+            const int bones = 41, count = 300; var random = new Random(7); var rest = new float[count * 3]; var truth = new float[count, bones];
+            for (var i = 0; i < rest.Length; i++) rest[i] = (float)(random.NextDouble() * 3 - 1.5);
+            for (var p = 0; p < count; p++)
+            {
+                var held = Enumerable.Range(0, bones).OrderBy(_ => random.Next()).Take(1 + p % 4).ToArray(); var parts = held.Select(_ => 0.1 + random.NextDouble()).ToArray();
+                for (var h = 0; h < held.Length; h++) truth[p, held[h]] = (float)(parts[h] / parts.Sum());
+            }
+            Func<float[][]> drawn = () => Enumerable.Range(0, (bones + 2) / 3).Select(g => { var shape = (float[])rest.Clone(); for (var p = 0; p < count; p++) for (var a = 0; a < 3 && g * 3 + a < bones; a++) shape[p * 3 + a] += truth[p, g * 3 + a]; return shape; }).ToArray();
+            int[] index; float[] weight;
+            TestRunner.True(SkinWeights.Solve(rest, drawn(), bones, out index, out weight) == null, "A sound drawn shape was refused.");
+            for (var p = 0; p < count; p++)
+            {
+                var found = new float[bones]; for (var k = 0; k < 4; k++) found[index[p * 4 + k]] += weight[p * 4 + k];
+                for (var b = 0; b < bones; b++) TestRunner.True(Math.Abs(found[b] - truth[p, b]) < 0.0001f, "Point " + p + " has another weight on bone " + b + ".");
+                TestRunner.True(weight[p * 4] >= weight[p * 4 + 1] && weight[p * 4 + 1] >= weight[p * 4 + 2] && weight[p * 4 + 2] >= weight[p * 4 + 3], "The strongest bone is not first.");
+            }
+            Action<string, Func<float[][], float[][]>> refused = (what, change) => { TestRunner.True(SkinWeights.Solve(rest, change(drawn()), bones, out index, out weight) != null && index == null && weight == null, "Taken: " + what + "."); };
+            refused("a shape that never moved", m => m.Select(_ => (float[])rest.Clone()).ToArray());
+            refused("a missing shape", m => m.Take(m.Length - 1).ToArray());
+            refused("a shorter shape", m => { m[3] = m[3].Take(9).ToArray(); return m; });
+            refused("a point that is no number", m => { m[2][10] = float.NaN; return m; });
+            refused("a point that jumps", m => { m[2][10] += 0.5f; return m; });
+            refused("a point on five bones", m => { var held = Enumerable.Range(0, bones).Where(b => truth[3, b] > 0f).ToArray(); var free = Enumerable.Range(0, bones).First(b => truth[3, b] == 0f); m[held[0] / 3][9 + held[0] % 3] -= 0.05f; m[free / 3][9 + free % 3] += 0.05f; return m; });
         }
 
         // A barrel along z, its top at the origin's height: half width follows a circle.
@@ -143,13 +172,15 @@ namespace KingmakerMountedCombat.Tests
         // Thigh, shin and hip width in metres, as measured in the game (docs/BEAR-BOAR-SEATS.json, the elf from the left-handed plans): human, elf, dwarf,
         // Halfling, Halfling woman, Gnome, Gnome woman. The last four are Small.
         private const int FirstSmall = 3;
+        private static readonly BarebackSeatProfile[] Backs = { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack, StockCompanionMounts.DogBack, StockCompanionMounts.WolfBack,
+            StockCompanionMounts.ElkBack, StockCompanionMounts.SmilodonBack, StockCompanionMounts.LeopardBack, StockCompanionMounts.MonitorLizardBack };
         private static readonly float[][] Rigs = { new[] { 0.404f, 0.431f, 0.236f }, new[] { 0.465f, 0.493f, 0.214f }, new[] { 0.251f, 0.251f, 0.275f }, new[] { 0.170f, 0.181f, 0.117f },
             new[] { 0.154f, 0.170f, 0.124f }, new[] { 0.224f, 0.240f, 0.112f }, new[] { 0.214f, 0.237f, 0.135f } };
         private static readonly PoseVector3 Right = new PoseVector3(1f, 0f, 0f), Up = new PoseVector3(0f, 1f, 0f), Ahead = new PoseVector3(0f, 0f, 1f);
 
         private static void Legs()
         {
-            foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++) foreach (var scale in new[] { 1f, 1f / 0.66f, 1f / 0.4356f })
+            foreach (var back in Backs) for (var rig = 0; rig < Rigs.Length; rig++) foreach (var scale in new[] { 1f, 1f / 0.66f, 1f / 0.4356f })
             {
                 var small = rig >= FirstSmall; float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale; var top = new PoseVector3(0.01f, 1.2f, -0.3f);
                 var hips = SaddleSeat.HipCentre(top, Up, Ahead, SaddleSeat.WorldScale(small) / scale, thigh);
@@ -163,7 +194,7 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(knee.Z - hip.Z > 0.6f * thigh && knee.Y <= hip.Y + 0.0001f && foot.Y < knee.Y, "The knee is not forward or the foot not below it.");
                 // The boot reaches below the ankle: the first dwarf in a saddle stood 13 cm deep in the Bear's back because only the ankle was kept out.
                 // Toes reach ahead of it, where the Boar's back climbs: a Halfling's lay 10 cm deep there.
-                var depth = top.Y - foot.Y + back.SoleDropFraction * 2f * half + (rig < 2 ? 0f : back == MountedRiderPoseProfiles.BoarBack ? 0.20f : 0.05f) * Math.Max(0f, foot.Z - top.Z + 0.6f * shin);
+                var depth = top.Y - foot.Y + back.SoleDropFraction * 2f * half + (rig < 2 ? 0f : back.RiseAhead) * Math.Max(0f, foot.Z - top.Z + 0.6f * shin);
                 TestRunner.True(depth < 0f || foot.X - top.X >= back.HalfWidthAt(depth), "A boot lies in the coat: rig " + rig + " scale " + scale + ".");
                 TestRunner.True(Math.Abs(foot.X - top.X + (otherFoot.X - top.X)) < 0.0001f && Math.Abs(foot.Y - otherFoot.Y) < 0.0001f && Math.Abs(knee.Z - otherKnee.Z) < 0.0001f, "The legs are not mirror images.");
             }
@@ -215,7 +246,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(SaddleSeat.Ease(0f, 0.9f, 0.01f) == 0.9f && SaddleSeat.Ease(0.9f, 0f, 0.01f) == 0f && SaddleSeat.Ease(0.9f, 0.6f, 0f) == 0.9f && SaddleSeat.Ease(0.9f, 0.899f, 0.01f) == 0.899f, "A first saddle, none, a pause or a small rest is wrong.");
             // Without the easing a human's feet go 34 cm in one frame here and a Gnome's 18; with it the legs come down within a sixth of a second, at most 6.4 cm in a frame.
             // The animal is drawn at 1.2 of its older size when the saddle for its next size replaces the grown older one.
-            foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++)
+            foreach (var back in Backs) for (var rig = 0; rig < Rigs.Length; rig++)
             {
                 var small = rig >= FirstSmall; var before = small ? 1f : 1f / 0.66f; var drawn = before * 1.2f; var after = before / 0.66f;
                 float size = SaddleSeat.WorldScale(small) / before * drawn, goal = SaddleSeat.WorldScale(small) / after * drawn, thigh = Rigs[rig][0] / drawn, shin = Rigs[rig][1] / drawn, half = 0.5f * Rigs[rig][2] / drawn; var last = new PoseVector3(); var frames = 0;
@@ -233,7 +264,7 @@ namespace KingmakerMountedCombat.Tests
         private static void SmoothLegs()
         {
             // A back sways by some degrees as the animal breathes and walks. The boots must follow without jumps.
-            foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++)
+            foreach (var back in Backs) for (var rig = 0; rig < Rigs.Length; rig++)
             {
                 var small = rig >= FirstSmall; var scale = small ? 1f : 1f / 0.66f; float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale, level = 0f; var last = new PoseVector3();
                 for (var step = -500; step <= 500; step++)
@@ -259,7 +290,7 @@ namespace KingmakerMountedCombat.Tests
             // The angle between the two lines from hip joint to foot, seen from ahead, for every pair the size rule allows. The owner's pictures of
             // 25 December show the bareback one: 106 degrees for a human on a Large Bear, 119 for a Halfling on a Medium Boar. The least gain is an elf's on a
             // Boar, 86 to 74, which was never a split. Until the measured rigs stood here the least gain asked was 15 degrees, met by an elf that does not exist.
-            foreach (var back in new[] { MountedRiderPoseProfiles.BearBack, MountedRiderPoseProfiles.BoarBack }) for (var rig = 0; rig < Rigs.Length; rig++) foreach (var scale in new[] { 1f, 1f / 0.66f, 1f / 0.4356f })
+            foreach (var back in Backs) for (var rig = 0; rig < Rigs.Length; rig++) foreach (var scale in new[] { 1f, 1f / 0.66f, 1f / 0.4356f })
             {
                 var small = rig >= FirstSmall; if (!small && scale == 1f) continue;
                 float thigh = Rigs[rig][0] / scale, shin = Rigs[rig][1] / scale, half = 0.5f * Rigs[rig][2] / scale; var top = new PoseVector3(0f, 1.2f, 0f);
@@ -269,7 +300,8 @@ namespace KingmakerMountedCombat.Tests
                 SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, 1f, SaddleSeat.WorldScale(small) / scale, thigh, shin, 2f * half, out knee, out foot);
                 var after = Spread(hip, foot);
                 // A Huge animal needs a mod whose growth adds up (Call of the Wild); its back is so broad that a human still sits at 98 degrees.
-                TestRunner.True(after < (scale > 2f ? 99.0 : 88.0) && after < before - 10.0, "Rig " + rig + " at scale " + scale + " spreads " + after + " degrees, bareback " + before + ".");
+                // The Elk's and the Leopard's backs are so narrow that nobody's legs are split on them bareback either: there is nothing to gain below 65 degrees.
+                TestRunner.True(after < (scale > 2f ? 99.0 : 88.0) && (after < before - 10.0 || after < 65.0 && (back == StockCompanionMounts.ElkBack || back == StockCompanionMounts.LeopardBack)), "Rig " + rig + " at scale " + scale + " spreads " + after + " degrees, bareback " + before + ".");
             }
         }
 

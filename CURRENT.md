@@ -1,3 +1,10 @@
+# Riding the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard, 26 December 2026
+
+**In development, not released. Offline tests pass; runs in the game on OLD LAPTOP are listed per animal, with what is still open.** Six more of the game's own companions, and Ekundayo's
+own, get the ordinary Mount / Dismount control and the fitted saddle under the same size rule: larger than the rider now. Dog and Riding
+Dog stay two animals; the Giant Centipede stays unrideable. Bear, Boar, Horse, Mammoth and Riding Dog keep every number.
+[State of each animal, identities, plans and open points](docs/COMPANION-MOUNTS.md).
+
 # The Cavalier beside Evocation Plus, 26 December 2026
 
 **Corrected in 0.3.2 (#154) and checked offline; Evocation Plus itself was not run in the game with it.** A companion that another mod adds behind the Ranger's own list (Sir

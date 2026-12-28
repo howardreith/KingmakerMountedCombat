@@ -31,9 +31,13 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!planUnits.TryGetValue("rider", out rider) || rider.Descriptor.Pet == null || !ReferenceEquals(PlanUnit("riderMount"), rider.Descriptor.Pet))
                 throw new InvalidOperationException("The save needs the rider and its kept companion");
             var mount = rider.Descriptor.Pet;
+            BearBoarRoute(rider, mount);
             yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();
             var clear = PlanSaveConditions(game);
+            var pair = relationship.World.Registry.FindActive(rider);
+            var lost = BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPair);
+            if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);
             planSaving = true;
@@ -60,6 +64,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 persistence.SaveEffectsReady(), SavesOutstanding(out working) == null };
         }
 
+        // A run saves and loads only the pair its name says: the Horse's route a dwarf on the Horse, every other run never a Horse.
+        private void BearBoarRoute(UnitEntityData rider, UnitEntityData mount)
+        {
+            var horse = string.Equals(mount.Blueprint.AssetGuid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal);
+            var route = RuntimeRequest.DwarfHorseSave(request.RunId);
+            if (horse != route || route && !string.Equals(rider.Descriptor.Progression.Race?.AssetGuid, "c4faf439f0e70bd40b5e36ee80d06be7", StringComparison.Ordinal))
+                throw new InvalidOperationException("This run's saved pair is not the one it is named for");
+        }
+
         private bool PlanSaveEnded(Game game, CavalierClassGraph graph)
         {
             bool working;
@@ -82,14 +95,31 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["pairRider"] = mounted ? owner.Rider.UniqueId : null, ["pairMount"] = mounted ? owner.Mount.UniqueId : null,
                 ["profile"] = both ? SupportedMountedProfiles.Resolve(rider, mount)?.Id : null,
                 ["refusal"] = both ? SupportedMountedProfiles.DescribeRefusal(rider, mount) : null,
+                ["residue"] = both ? BearBoarResidue(rider, mount) : null,
                 ["flatDistance"] = both ? (double?)Math.Round((PlanFlat(rider.Position) - PlanFlat(mount.Position)).magnitude, 3) : null };
+        }
+
+        // What a mounting puts on the two views, read from the views themselves: the rider's pose component, its place under the animal, and the
+        // carrying points, which are counted in the whole game: the place kept for the rider stands beside him, under neither model. Then what the product
+        // still owns: every pair of its register, an ended one that owes a cleanup included, and what the last pair seen here still holds. On foot there is
+        // none of it.
+        private GameMountedRelationshipService bearBoarLastPair;
+        private JObject BearBoarResidue(UnitEntityData rider, UnitEntityData mount)
+        {
+            if (rider.View == null || mount.View == null) return new JObject { ["views"] = false };
+            var registry = relationship.World.Registry; bearBoarLastPair = registry.FindActive(rider)?.Boundary ?? bearBoarLastPair;
+            return new JObject { ["views"] = true, ["poses"] = rider.View.GetComponents<MountedRiderPoseAdapter>().Length, ["carried"] = rider.View.transform.IsChildOf(mount.View.transform),
+                ["points"] = Resources.FindObjectsOfTypeAll<Transform>().Count(node => node != null && node.name.StartsWith("KMC_Rider", StringComparison.Ordinal)),
+                ["owned"] = registry.Owners.Length + registry.EarlierWorldCleanupOwners.Length, ["held"] = bearBoarLastPair == null ? (bool?)null : !bearBoarLastPair.Runtime.NoPreparedPairResidue };
         }
 
         private static JObject BearBoarUnit(UnitEntityData unit)
         {
             if (unit == null) return null;
             var state = unit.Descriptor.State;
-            return new JObject { ["id"] = unit.UniqueId, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
+            var cooldown = unit.CombatState.Cooldown;
+            return new JObject { ["id"] = unit.UniqueId, ["name"] = unit.CharacterName, ["customName"] = unit.Descriptor.CustomName,
+                ["actions"] = new JArray(Math.Round(cooldown.StandardAction, 3), Math.Round(cooldown.MoveAction, 3), Math.Round(cooldown.SwiftAction, 3)), ["reactionWait"] = Math.Round(cooldown.AttackOfOpportunity, 3), ["reactions"] = unit.CombatState.AttackOfOpportunityCount, ["blueprint"] = unit.Blueprint.AssetGuid, ["size"] = state.Size.ToString(), ["originalSize"] = unit.Descriptor.OriginalSize.ToString(),
                 ["level"] = unit.Descriptor.Progression.CharacterLevel, ["hp"] = unit.HPLeft, ["conscious"] = state.IsConscious, ["dead"] = state.IsDead,
                 ["inGame"] = unit.IsInGame, ["inState"] = unit.IsInState, ["commands"] = unit.Commands.Raw.Count(command => command != null),
                 ["position"] = PlanVector(unit.Position) };

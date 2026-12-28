@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "name": "bearboar-wolf-stands",
+  "purpose": "Short legs on the stock Wolf while it only stands: a dwarf on the grown Wolf, then a Gnome on it at its own size, each for a minute of game time. The Wolf picks its idles by chance; in the watchful one it turns its trunk under the seat.",
+  "cases": [
+    "a dwarf sits a minute on the standing Wolf",
+    "a Gnome sits a minute on the standing Wolf at its own size"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "67a9dc42b15d0954ca4689b13e8dedea"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "fb27e69b4ca4e904bac8e97833c4a12c"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "stand", "do": "wait", "for": "seconds", "count": 90, "within": 150},
+    {"id": "stood", "do": "observe", "units": ["rider"], "seat": "wolf-stands-dwarf-quick"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "shrink", "do": "inject", "unit": "riderMount", "remove": "fb27e69b4ca4e904bac8e97833c4a12c"},
+    {"id": "shrunk", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "gnome", "do": "inject", "unit": "rider", "body": "gnome:Male"},
+    {"id": "gnome-on", "do": "mount", "actor": "rider"},
+    {"id": "gnome-stand", "do": "wait", "for": "seconds", "count": 90, "within": 150},
+    {"id": "gnome-stood", "do": "observe", "units": ["rider"], "seat": "wolf-stands-gnome-quick"},
+    {"id": "gnome-off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "67a9dc42b15d0954ca4689b13e8dedea"}
+  ]
+}

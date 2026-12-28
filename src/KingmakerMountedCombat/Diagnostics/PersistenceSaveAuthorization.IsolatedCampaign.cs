@@ -35,8 +35,9 @@ namespace KingmakerMountedCombat.Diagnostics
         // Bear and Boar: the checkpoint of a plan that ends in save, the same plan again under its own name and leaf
         // (ForBearBoarCheckpoint, RuntimeAutomationHost.BearBoarSave.cs).
         internal bool BearBoarCheckpoint { get; private set; }
-        internal string CheckpointName => RemovalCheckpoint ? CavalierPublic.CleanupName : BearBoarCheckpoint ? CavalierColdSource.BearBoarName : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : OwnCheckpoint ? CavalierColdSource.OwnName : CavalierColdSource.SpentName;
-        internal string CheckpointLeaf => RemovalCheckpoint ? CavalierPublic.CleanupLeaf : BearBoarCheckpoint ? CavalierColdSource.BearBoarLeaf : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : OwnCheckpoint ? CavalierColdSource.OwnLeaf : CavalierColdSource.SpentLeaf;
+        private string planSaveRun;
+        internal string CheckpointName => RemovalCheckpoint ? CavalierPublic.CleanupName : BearBoarCheckpoint ? CavalierColdSource.PlanSaveName(planSaveRun) : ChargeCheckpoint ? CavalierColdSource.ChargeName : PartyCheckpoint ? CavalierColdSource.PartyName : OwnCheckpoint ? CavalierColdSource.OwnName : CavalierColdSource.SpentName;
+        internal string CheckpointLeaf => RemovalCheckpoint ? CavalierPublic.CleanupLeaf : BearBoarCheckpoint ? CavalierColdSource.PlanSaveLeaf(planSaveRun) : ChargeCheckpoint ? CavalierColdSource.ChargeLeaf : PartyCheckpoint ? CavalierColdSource.PartyLeaf : OwnCheckpoint ? CavalierColdSource.OwnLeaf : CavalierColdSource.SpentLeaf;
 
         internal static PersistenceSaveAuthorization ForRemovalCleanup(string runRoot, string runId, RuntimeSaveDescriptor input)
         {
@@ -59,6 +60,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var scope = CreateColdAuthority(runRoot, runId, input.FileName, input.InternalName, input.Area, input.Sha256,
                 input.GameId, input.GameName, true);
             scope.BearBoarCheckpoint = true;
+            scope.planSaveRun = runId;
             return scope;
         }
 

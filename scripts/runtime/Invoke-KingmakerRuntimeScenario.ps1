@@ -526,6 +526,7 @@ $f1Budget=Read-KmcWorkflowBudget $repoRoot (Get-KmcWorkflowBudgetId '')
 # Before admission: an inadmissible producer refuses here, without a ledger entry, evidence, lock, copy or launch.
 if([string]$Scenario -cin @('cavalier-challenge-reload','cavalier-strike-cold','cavalier-party-cold','cavalier-own-cold','bearboar-cold','cavalier-isolated-cold','cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')){
     $cavalierColdSource=Get-KmcCavalierColdSource $labRoot $f1Budget.Record $PersistenceSourceRunId $ExpectedPersistenceSourceSha256 -SpentCheckpoint:($Scenario -ceq 'cavalier-challenge-reload') -ChargeCheckpoint:($Scenario -ceq 'cavalier-strike-cold') -PartyCheckpoint:($Scenario -ceq 'cavalier-party-cold') -OwnCheckpoint:($Scenario -ceq 'cavalier-own-cold') -ConsumerRunId $RunId
+    if ($Scenario -ceq 'bearboar-cold' -and (Test-KmcDwarfHorseSave $RunId) -and ($BearBoarColdTransfer -cne 'carry' -or $BearBoarColdExpect -cne 'restored')) { throw 'The dwarf''s load on the Horse needs -BearBoarColdTransfer carry and -BearBoarColdExpect restored.' }
     if (Test-KmcBoundProducerRun $RunId) {
         if (!$PackagePath -or ![IO.Path]::IsPathRooted($PackagePath)) {throw 'Use the exact absolute checkpoint package path.'}
         Assert-KmcStrikeProducerPackage $labRoot $RunId $PersistenceSourceRunId $PackagePath (Read-KmcJson ($PackagePath+'.manifest.json'))
@@ -1085,6 +1086,7 @@ try{
             Assert-KmcStrikeProducerPackage $labRoot $RunId $PersistenceSourceRunId $PackagePath $manifest
         }
         if((ConvertTo-Json $currentColdSource.request -Depth 6 -Compress)-cne(ConvertTo-Json $cavalierColdSource.request -Depth 6 -Compress)){throw 'The cold producer changed before locked staging.'}
+        if($Scenario -ceq 'bearboar-cold'){Assert-KmcBearBoarSameSource $cavalierColdSource $currentColdSource}
         # Ordinary cold uses the identical candidate. The combat selection accepts only the verified foundation producer.
         if($Scenario -cin @('cavalier-challenge-fixture','cavalier-challenge-rules','cavalier-challenge-life','cavalier-demanding-eleven','cavalier-demanding-twelve','cavalier-demanding-overlap','cavalier-challenge-mounted','cavalier-challenge-types','cavalier-tactician-share','cavalier-tactician-swift','cavalier-tactician-life','cavalier-tactician-combat','cavalier-banner-aura','cavalier-banner-charge','cavalier-party-save','cavalier-plan','cavalier-strike-low','cavalier-strike-base','cavalier-strike-high','cavalier-strike-rider','cavalier-strike-horse','cavalier-strike-stop','cavalier-strike-pounce','cavalier-strike-miss','cavalier-strike-save','cavalier-strike-dual','cavalier-strike-company','cavalier-strike-ranger','cavalier-strike-foot','cavalier-challenge-spent')) { Assert-KmcCavalierCombatProducer $currentColdSource $RunId }
         elseif($currentColdSource.dllSha256-cne[string]$manifest.dllSha256-or$currentColdSource.commit-cne[string]$manifest.commit){throw 'The cold producer ran another candidate than this package.'}
@@ -1095,7 +1097,7 @@ try{
         [void][IO.Directory]::CreateDirectory((Join-Path $coldRoot 'Areas'))
         Assert-KmcNotReparsePoint $coldRoot 'owned isolated cold root'
         $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-own-cold') { $script:KmcOwnLeaf } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = $script:KmcBearBoarLeaf }
+        if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
         if ($currentColdSource.request.manual.fileName -cne $inputLeaf) { throw 'Wrong verified Manual for locked staging.' }
         $coldCopy=Join-Path (Join-Path $coldRoot 'Saved Games') $inputLeaf
         Copy-Item -LiteralPath $currentColdSource.path -Destination $coldCopy
@@ -1109,9 +1111,12 @@ try{
         if ($Scenario -ceq 'cavalier-plan' -and (Test-KmcOwnWriter $actualRunId)) { $coldOperations += 'own-manual-save' }
         if ($Scenario -ceq 'cavalier-challenge-spent') { $coldOperations += 'spent-manual-save' }
         if ($Scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $actualRunId)) { $coldOperations += 'bearboar-manual-save' }
-        Write-KmcJsonAtomic (Join-Path $coldRoot 'owner.json') ([ordered]@{runId=$actualRunId;transactionToken=[string]$lock.Token;scenario=$Scenario
+        $coldOwner = [ordered]@{runId=$actualRunId;transactionToken=[string]$lock.Token;scenario=$Scenario
             sourceSha256=$ExpectedPersistenceSourceSha256;producerRunId=$PersistenceSourceRunId;saveRoot=(Join-Path $coldRoot 'Saved Games')
-            packageSha256=[string]$manifest.packageSha256;dllSha256=[string]$manifest.dllSha256;declaredOperations=$coldOperations})
+            packageSha256=[string]$manifest.packageSha256;dllSha256=[string]$manifest.dllSha256;declaredOperations=$coldOperations}
+        # The pair and the build as the producer was read again under the lock: the game compares both with its request before it loads.
+        if ($Scenario -ceq 'bearboar-cold') { $coldOwner['commit'] = [string]$currentColdSource.commit; $coldOwner['pair'] = $currentColdSource.pair }
+        Write-KmcJsonAtomic (Join-Path $coldRoot 'owner.json') $coldOwner
     }
     if($isSaveBacked){
         [void](Assert-KmcRuntimeLockOwner $lock)
@@ -1973,7 +1978,7 @@ finally{
                 [ordered]@{name=$_.Name;directory=[bool]$_.PSIsContainer;length=$(if($_.PSIsContainer){0}else{[long]$_.Length});sha256=$(if($_.PSIsContainer){$null}else{Get-KmcSha256 $_.FullName})} })
             $expectedLeaves = @{}
             $inputLeaf=if ($Scenario -ceq 'cavalier-strike-cold') { 'Manual_2_KMC_CAV_CHARGE.zks' } elseif ($Scenario -ceq 'cavalier-party-cold') { 'Manual_2_KMC_CAV_PARTY.zks' } elseif ($Scenario -ceq 'cavalier-own-cold') { $script:KmcOwnLeaf } elseif ($Scenario -ceq 'cavalier-challenge-reload') { 'Manual_2_KMC_CAV_SPENT.zks' } else { 'Manual_1_KMC_CAV.zks' }
-            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = $script:KmcBearBoarLeaf }
+            if ($Scenario -ceq 'bearboar-cold') { $inputLeaf = Get-KmcPlanSaveLeaf $actualRunId }
             $expectedLeaves[$inputLeaf] = $ExpectedPersistenceSourceSha256
             # Bear and Boar: a plan that ended in save leaves its one declared Manual beside its input.
             if ($Scenario -ceq 'cavalier-plan' -and (Test-KmcBearBoarWriter $actualRunId)) {
@@ -1981,7 +1986,7 @@ finally{
                 try { $bearBoarHash = [string](Read-KmcJson (Join-Path $evidenceRoot 'runtime-game-result.json')).cavalierIsolatedCold.combatFixture.checkpoint.manual.sha256 }
                 catch { $errors.Add('Bear and Boar Manual receipt unavailable: ' + $_.Exception.Message) }
                 if ($bearBoarHash -cnotmatch '^[0-9a-f]{64}$') { $errors.Add('Missing native Bear and Boar Manual digest.') }
-                $expectedLeaves[$script:KmcBearBoarLeaf] = $bearBoarHash
+                $expectedLeaves[(Get-KmcPlanSaveLeaf $actualRunId)] = $bearBoarHash
             }
             if ($Scenario -cin @('cavalier-challenge-spent','cavalier-strike-save','cavalier-party-save') -or ($Scenario -ceq 'cavalier-plan' -and (Test-KmcOwnWriter $actualRunId))) {
                 $spentHash = ''

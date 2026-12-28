@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "name": "bearboar-monitorlizard",
+  "purpose": "A Medium dwarf and the stock Monitor Lizard companion: refused while the sizes are equal, mounted through the ordinary control once the Monitor Lizard is larger, the seat measured and rendered at rest and through a walk, on foot again when a timed growth runs out while it is ridden, and mounted again when the size returns. The Monitor Lizard is the game's own pet, made by its own companion feature on a disposable Fighter; its lasting growth is the game's own upgrade feature and its timed growth the Animal Growth effect, both given by the plan.",
+  "cases": [
+    "a Horse rides in this build",
+    "refused while the sizes are equal",
+    "the ordinary control mounts the larger companion",
+    "the seat at rest",
+    "the seat through a walk",
+    "the seat through a long ride and a turn back",
+    "on foot when a timed growth runs out",
+    "mounted again when the size returns"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "control-on", "do": "mount", "actor": "rider"},
+    {"id": "control-ride", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "control-seat", "do": "observe", "units": ["rider"], "seat": "horse-control-quick"},
+    {"id": "control-off", "do": "dismount", "actor": "rider"},
+    {"id": "start-again", "do": "place", "unit": "rider", "lane": 0},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "ece6bde3dfc76ba4791376428e70621a"},
+    {"id": "equal", "do": "observe", "units": ["rider"], "seat": "monitorlizard-equal"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "beb608c45bb2aef42802e2afdf018a32"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "larger", "do": "observe", "units": ["rider"], "seat": "monitorlizard-larger"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "monitorlizard-rest-rig"},
+    {"id": "walk", "do": "move", "actor": "rider", "lane": 9},
+    {"id": "walked", "do": "observe", "units": ["rider"], "seat": "monitorlizard-walked"},
+    {"id": "far", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "run", "do": "move", "actor": "rider", "lane": 11},
+    {"id": "ran", "do": "observe", "units": ["rider"], "seat": "monitorlizard-ran"},
+    {"id": "turn", "do": "move", "actor": "rider", "lane": 2},
+    {"id": "turned", "do": "observe", "units": ["rider"], "seat": "monitorlizard-turned-quick"},
+    {"id": "timed", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a", "seconds": 20},
+    {"id": "expire", "do": "inject", "unit": "riderMount", "remove": "beb608c45bb2aef42802e2afdf018a32", "unseats": true},
+    {"id": "lost", "do": "observe", "units": ["rider"], "seat": "monitorlizard-lost"},
+    {"id": "regrow", "do": "inject", "unit": "riderMount", "fact": "beb608c45bb2aef42802e2afdf018a32"},
+    {"id": "regrown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "again", "do": "mount", "actor": "rider"},
+    {"id": "reseat", "do": "observe", "units": ["rider"], "seat": "monitorlizard-again"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "ece6bde3dfc76ba4791376428e70621a"}
+  ]
+}

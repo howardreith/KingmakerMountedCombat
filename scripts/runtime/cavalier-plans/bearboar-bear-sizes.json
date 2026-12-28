@@ -29,7 +29,7 @@
     {"id": "less", "do": "inject", "unit": "riderMount", "remove": "abda5a76b8a5901478495ffdc5450c9e"},
     {"id": "less-settled", "do": "wait", "for": "seconds", "count": 5},
     {"id": "growth", "do": "observe", "units": ["rider"], "seat": "bear-size-growth-quick"},
-    {"id": "expired", "do": "wait", "for": "seconds", "count": 32},
+    {"id": "expired", "do": "wait", "for": "seconds", "count": 32, "within": 120},
     {"id": "after", "do": "observe", "units": ["rider"], "seat": "bear-size-after-quick"},
     {"id": "small", "do": "inject", "unit": "rider", "body": "halfling:Male"},
     {"id": "small-base", "do": "observe", "units": ["rider"], "seat": "bear-size-small-base-quick"},

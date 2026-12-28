@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // A Bear or Boar companion that is large enough for its owner to ride wears a saddle; one that is not, does not. Cosmetic only:
+    // A Bear, Boar or other stock companion (Domain/StockCompanionMounts) that is its owner's own and large enough to ride wears a saddle; any other does not. Cosmetic only:
     // nothing is saved, no fact or stat is written, and it goes with the view. The saddle is cut at run time out of the horse tack of
     // the player's own installation (Domain/SaddleFit), into a mesh, texture and material of our own, because the game unloads a model's
     // bundle, with everything in it, when an area no longer asks for it.
@@ -51,7 +51,7 @@ namespace KingmakerMountedCombat.Integration
         internal static bool IsSettled(UnitEntityData pet)
         {
             var worn = On(pet.View);
-            return IsLargeEnough(pet) ? worn != null && worn.Key == KeyOf(pet, out _, out _) : worn == null;
+            return IsDue(pet) ? worn != null && worn.Key == KeyOf(pet, out _, out _) : worn == null;
         }
 
         private static string KeyOf(UnitEntityData pet, out bool small, out float viewScale)
@@ -69,15 +69,17 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal static bool WearsSaddles(UnitEntityData unit) =>
-            unit?.Blueprint?.AssetGuid == SupportedMountedProfiles.BearBlueprintGuid || unit?.Blueprint?.AssetGuid == SupportedMountedProfiles.BoarBlueprintGuid;
+            MountedRiderProfileCatalog.BarebackSeat(unit?.Blueprint?.AssetGuid) != null;
 
-        // The size rule alone, against the owner's own size: a saddle does not vanish because its owner is a wolf for a minute.
-        internal static bool IsLargeEnough(UnitEntityData pet)
+        // The owner's own companion now, and large enough for it (CompanionSaddlePolicy). An animal that was exchanged for another, or whose owner is not
+        // one of the player's characters, wears none.
+        internal static bool IsDue(UnitEntityData pet)
         {
             var owner = pet?.Descriptor?.Master.Value;
-            if (owner?.Descriptor == null || pet.Descriptor.State == null || pet.Descriptor.Body.IsPolymorphed) return false;
-            var size = owner.Descriptor.OriginalSize;
-            return (size == Size.Small || size == Size.Medium) && MountedSizePolicy.Refusal((int)size, (int)pet.Descriptor.State.Size) == null;
+            var player = Game.Instance?.Player;
+            if (owner?.Descriptor == null || pet.Descriptor.State == null || player == null) return false;
+            return CompanionSaddlePolicy.Refusal(CompanionNameService.Subject(pet), player.ExCompanions.Exists(reference => ReferenceEquals(reference.Value, owner)),
+                pet.Descriptor.Body.IsPolymorphed, (int)owner.Descriptor.OriginalSize, (int)pet.Descriptor.State.Size) == null;
         }
 
         internal void Update()
@@ -95,6 +97,9 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception exception)
                 {
                     if (refused.Add(pet.UniqueId)) logger?.Warning("Saddle failed on " + pet.UniqueId + ": " + exception.GetType().Name + ": " + exception.Message);
+                    // An older saddle goes at once, as after any refusal: it would give the rider's height at a size the animal no longer has.
+                    var worn = live.FirstOrDefault(item => item != null && item.View == pet.View);
+                    if (worn != null) try { Remove(worn); } catch (Exception second) { logger?.Warning("The older saddle of " + pet.UniqueId + " could not be taken off: " + second.Message); }
                 }
             }
         }
@@ -104,9 +109,9 @@ namespace KingmakerMountedCombat.Integration
             if (RidingDogTackService.IsRidingDog(pet)) { ImproveRidingDog(pet); return; }
             var view = pet.View;
             var worn = live.FirstOrDefault(item => item.View == view);
-            var source = RidingDogTackService.BodyRenderer(view);
+            var source = RidingDogTackService.BodyRenderer(view, true);
             // After a refusal an older saddle would stay at the wrong size, so it goes too and the rider sits bareback; so on a view that shows no body now.
-            if (!IsLargeEnough(pet) || source == null || refused.Contains(pet.UniqueId)) { if (worn != null) Remove(worn); return; }
+            if (!IsDue(pet) || source == null || refused.Contains(pet.UniqueId)) { if (worn != null) Remove(worn); return; }
             // The saddle fits the rider, so an animal of another size needs another one, and so does another owner's size.
             var key = KeyOf(pet, out var small, out var viewScale);
             if (!(viewScale > 0.0001f)) return;
@@ -176,17 +181,18 @@ namespace KingmakerMountedCombat.Integration
             if (refused.Contains(model)) return null;
             key += "|" + model;
             if (fits.TryGetValue(key, out var known) && known.Mesh != null) return known;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var back = MountedRiderProfileCatalog.BarebackSeat(pet.Blueprint.AssetGuid); var dog = RidingDogTackService.IsRidingDog(pet);
             var prefab = pet.Blueprint.Prefab?.Load();
             var stored = prefab == null ? null : prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).FirstOrDefault(item => item.sharedMesh == source.sharedMesh);
             if (back == null && !dog || stored == null) return Refuse(pet, model, "its stored model was not found");
-            var body = Read(stored, prefab.transform, out var skin, out var failure);
+            Matrix4x4[] skin; string failure; var bindposes = stored.sharedMesh.isReadable ? stored.sharedMesh.bindposes : null;
+            var body = bindposes != null ? Read(stored, prefab.transform, out skin, out failure) : ReadBaked(stored, prefab.transform, out skin, out bindposes, out failure);
             var anchorName = dog ? SaddleSeat.RidingDogAnchor : back.AnchorBoneName;
             var seatBone = Array.FindIndex(stored.bones, bone => bone != null && bone.name == anchorName);
             if (body == null || seatBone < 0) return Refuse(pet, model, failure ?? "its model has no " + anchorName + " bone");
             // The view's bones must be the stored model's, one by one, for the weights to mean the same.
             if (source.bones.Length != stored.bones.Length || !source.bones.Select(b => b?.name).SequenceEqual(stored.bones.Select(b => b?.name))) return Refuse(pet, model, "its bones differ from the stored model's");
-            var clock = System.Diagnostics.Stopwatch.StartNew();
             var local = dog ? SaddleSeat.RidingDogSeatTop : back.SeatTopInAnchorBone;
             var place = prefab.transform.InverseTransformPoint(stored.bones[seatBone].TransformPoint(new Vector3(local.X, local.Y, local.Z)));
             var scale = worldScale / viewScale;
@@ -197,7 +203,7 @@ namespace KingmakerMountedCombat.Integration
             };
             var data = pattern.Fit(body, new PoseVector3(place.x, place.y, place.z), direction(dog ? SaddleSeat.RidingDogUp : back.UpInAnchorBone), direction(dog ? SaddleSeat.RidingDogForward : back.ForwardInAnchorBone), seatBone, scale, (dog ? SaddleSeat.RidingDogLiftPerScale : SaddleSeat.LiftPerScale) * scale, out failure);
             if (data == null) return Refuse(pet, model, failure);
-            var mesh = RidingDogTackService.ToMesh(data, skin, stored.sharedMesh.bindposes);
+            var mesh = RidingDogTackService.ToMesh(data, skin, bindposes);
             mesh.name = ObjectName;
             MeshBuilds++;
             var fit = new WornSaddle { Mesh = mesh, Data = data, Body = source.sharedMesh };
@@ -249,7 +255,7 @@ namespace KingmakerMountedCombat.Integration
         {
             sourceFailed = true; pattern = null;
             DestroyMaterial();
-            logger?.Warning("No saddles this session: " + reason + ". Bear and Boar riders keep the bareback seat.");
+            logger?.Warning("No saddles this session: " + reason + ". Riders of every animal but the Horse and the Mammoth keep the bareback seat.");
             return false;
         }
 
@@ -276,6 +282,60 @@ namespace KingmakerMountedCombat.Integration
                 result.BoneWeights[i * 4] = w.weight0; result.BoneWeights[i * 4 + 1] = w.weight1; result.BoneWeights[i * 4 + 2] = w.weight2; result.BoneWeights[i * 4 + 3] = w.weight3;
             }
             return result;
+        }
+
+        // The game keeps one stock model's points to the graphics card alone (the Monitor Lizard's); Unity still hands out the skinned shape. The stored
+        // pose is rebuilt on bones of our own and drawn into a mesh once, then again with three bones at a time moved one unit along x, y and z: how far
+        // a point follows a bone is that bone's weight. The saddle gets its own bind poses, those of this pose.
+        private static TackSourceMesh ReadBaked(SkinnedMeshRenderer part, Transform root, out Matrix4x4[] skin, out Matrix4x4[] bindposes, out string failure)
+        {
+            skin = null; bindposes = null; failure = null;
+            var bones = part.bones; var count = part.sharedMesh.vertexCount;
+            if (bones.Any(bone => bone == null)) { failure = part.name + " has incomplete bones"; return null; }
+            var holder = new GameObject(ObjectName); var baked = new Mesh();
+            try
+            {
+                var toRoot = root.worldToLocalMatrix; var turn = Quaternion.Inverse(root.rotation);
+                var own = new Transform[bones.Length]; skin = new Matrix4x4[bones.Length]; bindposes = new Matrix4x4[bones.Length];
+                for (var b = 0; b < bones.Length; b++)
+                {
+                    var wanted = toRoot * bones[b].localToWorldMatrix; var size = bones[b].lossyScale; var whole = root.lossyScale;
+                    own[b] = new GameObject("bone").transform; own[b].SetParent(holder.transform, false);
+                    own[b].localPosition = wanted.GetColumn(3); own[b].localRotation = turn * bones[b].rotation;
+                    own[b].localScale = new Vector3(size.x / whole.x, size.y / whole.y, size.z / whole.z);
+                    var made = own[b].localToWorldMatrix;
+                    for (var e = 0; e < 16; e++) if (!(Math.Abs(made[e] - wanted[e]) <= 0.001f * Math.Max(1f, Math.Abs(wanted[e])))) { failure = part.name + " has a skewed bone"; return null; }
+                    // A bone squeezed flat has no way back: Unity then hands out a matrix that is no inverse, and the saddle would hang on it.
+                    skin[b] = Matrix4x4.identity; bindposes[b] = made.inverse; var both = bindposes[b] * made;
+                    for (var e = 0; e < 16; e++) if (!(Math.Abs(both[e] - Matrix4x4.identity[e]) <= 0.001f)) { failure = part.name + " has a flattened bone"; return null; }
+                }
+                var renderer = holder.AddComponent<SkinnedMeshRenderer>();
+                renderer.sharedMesh = part.sharedMesh; renderer.bones = own; renderer.quality = SkinQuality.Bone4;
+                Func<float[]> bake = () =>
+                {
+                    renderer.BakeMesh(baked); var points = baked.vertices; var flat = new float[points.Length * 3];
+                    for (var i = 0; i < points.Length; i++) { flat[i * 3] = points[i].x; flat[i * 3 + 1] = points[i].y; flat[i * 3 + 2] = points[i].z; }
+                    return flat;
+                };
+                var result = new TackSourceMesh { Positions = bake(), Triangles = baked.triangles };
+                if (result.Positions.Length != count * 3 || result.Triangles.Length == 0) { failure = part.name + " cannot be read, nor drawn into a mesh"; return null; }
+                var moved = new float[(bones.Length + 2) / 3][];
+                for (var g = 0; g < moved.Length; g++)
+                {
+                    for (var a = 0; a < 3 && g * 3 + a < own.Length; a++) { var step = Vector3.zero; step[a] = 1f; own[g * 3 + a].localPosition += step; }
+                    moved[g] = bake();
+                    for (var a = 0; a < 3 && g * 3 + a < own.Length; a++) own[g * 3 + a].localPosition = (toRoot * bones[g * 3 + a].localToWorldMatrix).GetColumn(3);
+                }
+                failure = SkinWeights.Solve(result.Positions, moved, bones.Length, out var indices, out var weights);
+                if (failure != null) { failure = part.name + ": " + failure; return null; }
+                result.BoneIndices = indices; result.BoneWeights = weights;
+                return result;
+            }
+            finally
+            {
+                // Out of the picture at once; Unity takes it away at the end of the frame.
+                holder.SetActive(false); Object.Destroy(holder); Object.Destroy(baked);
+            }
         }
 
         // The tack's own material and shader, with textures of our own that stay when the game unloads the Horse's bundle. The game's cannot be read

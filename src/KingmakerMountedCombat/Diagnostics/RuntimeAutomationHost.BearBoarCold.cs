@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Kingmaker;
@@ -12,6 +13,7 @@ using Kingmaker.GameModes;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 
 namespace KingmakerMountedCombat.Diagnostics
 {
@@ -39,7 +41,73 @@ namespace KingmakerMountedCombat.Diagnostics
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Bear and Boar cold custody");
         }
 
-        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => BearBoarCustody(game));
+        // Before the one load: the launcher still holds this launch, and the root is this run's own, made for this producer, pair and build.
+        private void BearBoarAdmit(Game game)
+        {
+            var evidence = new DirectoryInfo(Path.GetFullPath(request.EvidenceRoot));
+            if (evidence.Name != request.RunId || evidence.Parent?.Name != "runtime-evidence" || !LockStillHeld(evidence.FullName)) throw new InvalidOperationException("Bear and Boar cold run without its transaction lock");
+            // A list, or a group asked for whole, reads as its JSON text.
+            Func<string, Func<string, string>> read = path =>
+            {
+                if (!File.Exists(path)) return null;
+                var record = JObject.Parse(File.ReadAllText(path));
+                return name => { var value = record.SelectToken(name); return value is JContainer ? value.ToString(Newtonsoft.Json.Formatting.None) : (string)value; };
+            };
+            int pid; using (var process = System.Diagnostics.Process.GetCurrentProcess()) pid = process.Id;
+            var refusal = BearBoarColdCustody.Refusal(request, coldIsolation.Authority.Root, read(Path.Combine(Directory.GetParent(coldIsolation.Authority.Root).FullName, "owner.json")),
+                read(Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", request.RunId + ".json")), read(Path.Combine(evidence.FullName, "runtime-request.json")),
+                read(Path.Combine(evidence.FullName, "orchestration.json")), pid);
+            if (refusal != null) throw new InvalidOperationException("Bear and Boar cold custody before the load: " + refusal);
+            bearBoarCold["admitted"] = true;
+        }
+
+        // The most either has shown as spent and the fewest reactions left, once a frame. The first watch begins in the first frame after the product gave
+        // both their saved state back, before the shared loader has waited for anything, and ends with the first order; the second runs from there to the
+        // end. A cost that runs off again between two records is seen here.
+        private readonly Dictionary<UnitEntityData, JObject> bearBoarSpent = new Dictionary<UnitEntityData, JObject>();
+        private int bearBoarSpentFrame = -1, bearBoarUnrestored = -1, bearBoarMissed;
+        private JObject bearBoarWatched;
+        private void BearBoarWatchFrom(string name, UnitEntityData rider, UnitEntityData mount)
+        {
+            // unrestored: the last frame in which nothing had been given back yet; missed: frames after that without one of the two. until and gap: the last
+            // frame looked at and the most frames between two looks.
+            bearBoarSpent.Clear(); var spent = new JObject { ["from"] = Time.frameCount, ["until"] = Time.frameCount, ["gap"] = 0, ["unrestored"] = bearBoarUnrestored, ["missed"] = bearBoarMissed,
+                ["semanticRestores"] = persistence.SemanticRestoreCount }; bearBoarCold[name] = bearBoarWatched = spent;
+            foreach (var pair in new[] { new KeyValuePair<string, UnitEntityData>("rider", rider), new KeyValuePair<string, UnitEntityData>("mount", mount) })
+            {
+                var row = new JObject { ["id"] = pair.Value.UniqueId, ["most"] = new JArray(0.0, 0.0, 0.0, 0.0), ["reactions"] = pair.Value.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
+                spent[pair.Key] = row; bearBoarSpent[pair.Value] = row;
+            }
+            bearBoarSpentFrame = -1; BearBoarWatch();
+        }
+
+        // Called from every frame of the shared wait for the loaded world.
+        private void BearBoarWatchLoad(Game game)
+        {
+            if (bearBoarSpent.Count != 0) { BearBoarWatch(); return; }
+            if (persistence.SemanticRestoreCount == 0) { bearBoarUnrestored = Time.frameCount; return; }
+            // Every place the product itself takes a saved unit from, so that none is ready for it and not yet for the watch.
+            var units = (game.State?.Units ?? Enumerable.Empty<UnitEntityData>()).Concat(game.Player?.CrossSceneState?.AllEntityData.OfType<UnitEntityData>() ?? Enumerable.Empty<UnitEntityData>())
+                .Concat(game.Player?.AllCharacters ?? Enumerable.Empty<UnitEntityData>()).Where(unit => unit != null).Distinct().ToArray();
+            var rider = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.RiderId); var mount = units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.MountId);
+            if (rider != null && mount != null) BearBoarWatchFrom("spent", rider, mount); else bearBoarMissed++;
+        }
+
+        private void BearBoarWatch()
+        {
+            if (Time.frameCount == bearBoarSpentFrame) return;
+            bearBoarSpentFrame = Time.frameCount;
+            bearBoarWatched["gap"] = Math.Max((int)bearBoarWatched["gap"], Time.frameCount - (int)bearBoarWatched["until"]); bearBoarWatched["until"] = Time.frameCount;
+            foreach (var row in bearBoarSpent)
+            {
+                var c = row.Key.CombatState.Cooldown; var seen = new[] { c.StandardAction, c.MoveAction, c.SwiftAction, c.AttackOfOpportunity }; var most = (JArray)row.Value["most"];
+                for (var i = 0; i < 4; i++) if (Math.Round(seen[i], 3) > (double)most[i]) most[i] = Math.Round(seen[i], 3);
+                if (row.Key.CombatState.AttackOfOpportunityCount < (int)row.Value["reactions"]) row.Value["reactions"] = row.Key.CombatState.AttackOfOpportunityCount;
+                row.Value["looks"] = (int)row.Value["looks"] + 1;
+            }
+        }
+
+        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => { BearBoarCustody(game); BearBoarWatch(); });
 
         // Nothing of the load or of the product's restoration is under way any more.
         private bool BearBoarSettled() => !IsLoadingProcessActive() && persistence.ControlPlacementSettled && !persistence.CombatRestorationPending &&
@@ -73,9 +141,12 @@ namespace KingmakerMountedCombat.Diagnostics
             bearBoarCold["riderFound"] = rider != null;
             bearBoarCold["mountFound"] = mount != null;
             if (rider == null || mount == null) throw new InvalidOperationException("The saved rider or its mount is not in the loaded world");
+            BearBoarRoute(rider, mount);
             // The seat observation names its rows and renders by the plan's unit names; nothing else of a plan run exists here.
             planUnits["rider"] = rider; planNames[rider] = "rider";
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
+
+            if (!bearBoarSpent.ContainsKey(rider) || !bearBoarSpent.ContainsKey(mount)) throw new InvalidOperationException("The saved rider and its mount were not watched from their restoration on");
 
             var started = elapsedSeconds;
             var quiet = 0;
@@ -83,6 +154,7 @@ namespace KingmakerMountedCombat.Diagnostics
             bearBoarCold["settleSeconds"] = Math.Round(elapsedSeconds - started, 2);
             bearBoarCold["restoration"] = BearBoarRestoration();
 
+            yield return BearBoarSettle();
             var first = new JObject();
             bearBoarCold["first"] = first;
             yield return BearBoarLook(game, rider, mount, "cold-first-rig", first);
@@ -94,12 +166,15 @@ namespace KingmakerMountedCombat.Diagnostics
             var since = game.TimeController.GameTime.TotalSeconds;
             yield return PlanWait(() => game.TimeController.GameTime.TotalSeconds - since >= selection.WaitSeconds, selection.WaitSeconds + 40, "the game time after the load");
             bearBoarCold["waitedGameSeconds"] = Math.Round(game.TimeController.GameTime.TotalSeconds - since, 3);
+            yield return BearBoarSettle();
             var later = new JObject();
             bearBoarCold["later"] = later;
             yield return BearBoarLook(game, rider, mount, "cold-later-rig", later);
 
             // The ordinary Dismount control, only for a pair that is still mounted.
             var ordered = PlanMounted(rider);
+            BearBoarWatchFrom("ordered", rider, mount);
+            bearBoarCold["restorationLater"] = BearBoarRestoration();
             bearBoarCold["dismountOrdered"] = ordered;
             if (ordered)
             {
@@ -110,9 +185,33 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the settled pair on foot");
             yield return PlanFrames(10);
             bearBoarCold["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
+            // A pair that was carried here still mounted gets on again by the ordinary Mount control, is looked at, and gets off: the seat a
+            // load restores and the seat a new mounting makes have to be one.
+            if (ordered)
+            {
+                var again = new JObject { ["mount"] = new JObject(), ["dismount"] = new JObject() };
+                bearBoarCold["again"] = again;
+                yield return PlanMount(rider, (JObject)again["mount"]);
+                var since2 = elapsedSeconds;
+                yield return PlanWait(() => elapsedSeconds - since2 >= 3, 10, "the new seat");
+                yield return BearBoarSettle();
+                yield return BearBoarLook(game, rider, mount, "cold-again-rig", again);
+                yield return PlanDismount(rider, (JObject)again["dismount"]);
+                yield return PlanWait(() => PlanControlsSettled() && rider.Commands.Empty && mount.Commands.Empty, 30, "the pair on foot again");
+                yield return PlanFrames(10);
+                again["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
+            }
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
             bearBoarCold["finished"] = true;
+        }
+
+        // The Horse's fixed seat settles on the standing pose over the first seconds after a mounting, a load and an arrival; the plans wait eight there.
+        private IEnumerator BearBoarSettle()
+        {
+            if (!RuntimeRequest.DwarfHorseSave(request.RunId)) yield break;
+            var since = elapsedSeconds;
+            yield return PlanWait(() => elapsedSeconds - since >= 8, 20, "the settled Horse seat");
         }
 
         // One area change by the game's own call, asking for no autosave (the run may write nothing). With expire, the mount's timed

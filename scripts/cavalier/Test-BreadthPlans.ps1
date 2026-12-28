@@ -61,6 +61,7 @@ Check ($null -eq (Read-Sample (New-KmcPlanSample $kmc 'cav08-plan-charge-tb-01' 
 Wide 'charge-tb' 'follow-lost' 'lacks an order for riderMount' 'the mount makes no attack after a charge it stands beside'
 Wide 'charge-tb' 'follow-twice' 'made 2 attacks after charge-low' 'the mount attacks twice after a charge'
 Wide 'charge-tb' 'follow-unpaid' 'cost no standard action' 'the mount''s attack costs it nothing'
+Alter 'charge-tb' 'that debt is not its own' 'a mount that pays half a second too little in its rider''s turn' { param($p) $o = (Row $p 'charge-first').result.alsoOrder; @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $o })[0].paid[0] = 5.5 }
 Wide 'charge-tb' 'follow-silent' 'does not show how its mount''s part ended' 'the product says nothing of the mount''s part'
 foreach ($side in 'spear-near','spear-far') { Accept (New-KmcPlanSample $kmc 'cav08-plan-orders-gendarme-01' $side) "orders-gendarme with the longspear's charge ending at $side" }
 Wide 'charge-tb' 'follow-misread' 'does not measure the mount''s reach' 'the measured reach contradicts its own distance'
