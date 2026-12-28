@@ -10,7 +10,7 @@ Budget and logs: `release-0.3.3`.
 - **Independent review** (Codex, read-only) of the release source: no blocker and no fault in the mod. One major and three minor remarks concerned the reader of the charge test and two sentences; all are corrected in the
   last commit, which was not reviewed again. It changes no file of the mod, and the DLL is byte for byte the same.
 - **Candidate** on the release source: PASS, with the seat, saddle, charge and Ranger list checks beside the ordinary ones. The installed game's contracts: 851 of 851.
-- **The other offline suites**, side by side on the same DLL bytes: 92 of 92 passed on `86d3f0d1`, among them the plan suite in six parts (1102 cases, each run once, none failed). After the last commit the cases of
+- **The other offline suites of the usual release selection**, side by side on the same DLL bytes: 92 of 92 passed on `86d3f0d1`, among them the plan suite in six parts (1102 cases, each run once, none failed). After the last commit the cases of
   the changed charge test ran again and passed.
 - **Package:** `Package.ps1 -ArtifactQualifier release` on the clean release source, then `Validate-Package.ps1`. Its DLL is, byte for byte, the DLL of Candidate and of the suites.
 - **Games on DATA, with this packaged file** (Kingmaker 2.1.7b, Unity Mod Manager 0.33.0), each after a development-scoped dry run:
@@ -35,7 +35,12 @@ Budget and logs: `release-0.3.3`.
 
 **Not run in the game:** the charge in turn-based combat and with a Boar (both covered offline), and the mod together with the current Tabletop Rules Expansion (0.0.221) or with Evocation Plus.
 
-Not in the selection, as before: `Test-OrdinaryAttackControls.ps1` is blocked by a missing policy script; `chunk7/Test-Chunk7OwnedAreaAutosaveBoundary.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1` do not compile.
+**Not everything.** The selection leaves out more than 400 test scripts, mostly of the finished persistence and turn-order campaigns; they belong to a Full qualification. After the
+release five of them that touch combat ran on the release source and passed: `Test-MmrAttackOrdersFocused.ps1`, `Test-MmrHorseBiteFocused.ps1`, `Test-MmrHorseTripFocused.ps1`,
+`Test-MountedShieldFocused.ps1` and `Test-MountedArcheryPlan.ps1`. In a sixth, `Test-MmrTbApproachFocused.ps1`, one check fails:
+`chunk7/Test-Chunk7SmallManualWiring.ps1` loads the request validator without its folder. The fault is in that test and not in the mod; a repair waits in the roof draft.
+
+Known not to run, as before: `Test-OrdinaryAttackControls.ps1` is blocked by a missing policy script; `chunk7/Test-Chunk7OwnedAreaAutosaveBoundary.ps1` and `chunk7/Test-Chunk7ObservationLifetime.ps1` do not compile.
 
 ## KingmakerMountedCombat-0.3.3-release-diagnostic.zip
 
