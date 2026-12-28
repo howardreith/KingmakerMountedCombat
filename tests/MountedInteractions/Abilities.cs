@@ -137,7 +137,7 @@ static class Abilities
         table.Cast(help, friend);
         var waits = table.CheckWaits<Kingmaker.UnitLogic.Commands.UnitUseAbility>();
         if (enemy != null) table.Attack(enemy);
-        else table.HoldStick(0, 1, 1);
+        else table.HoldStick(0, 1, 1, () => table.CheckGone(waits));
         table.CheckGone(waits);
         table.Seconds(2);
         table.Check(table.Walker.Position.z > 2 && table.Walker.Position.x < 3, "the newer order is carried out");
@@ -175,12 +175,25 @@ static class Abilities
         table.Seconds(0.5);
         table.Cast(help, friend);
         var waits = table.CheckWaits<Kingmaker.UnitLogic.Commands.UnitUseAbility>();
-        table.HoldStick(1, 0, 0.5);
-        table.CheckGone(waits);
+        table.HoldStick(1, 0, 0.5, () => table.CheckGone(waits));
         table.Seconds(1);
         table.RiderCannotAct(false);
         table.Seconds(3);
         table.Check(table.Casts(help) == 0, "it is not used any more");
+    }
+
+    [Scenario("The stick leaves an ability in reach alone that takes no standard action", "Swift", "Free", AlsoOnFoot = true)]
+    static void NotInTheWay(string takes)
+    {
+        var table = Table.For(ref takes);
+        var friend = table.Companion("Friend", 6, 0);
+        var help = table.Teach("Help", 15, takes == "Swift" ? Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Swift : Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Free);
+        table.RiderCannotAct(true);
+        table.Cast(help, friend);
+        table.CheckWaits<Kingmaker.UnitLogic.Commands.UnitUseAbility>();
+        table.HoldStick(0, 1, 0.3);
+        table.RiderCannotAct(false);
+        table.Until(() => table.Casts(help) == 1, 3, "it is used once the rider can");
     }
 
     [Scenario("Hold leaves an ability alone that was in reach until then", "mounted", AlsoOnFoot = true)]

@@ -1498,8 +1498,8 @@ public static class KmcContinuousDriveProbe
                     foreach(var ins in Body(Required(relationship,name,name=="ContinuousDriveMover"?1:2)))
                         if(Is(ins,null,"Run") || Is(ins,null,"Interrupt") || Is(ins,null,"InterruptMove") || Is(ins,null,"set_AgentOverride") || Is(ins,null,"Bind"))
                             throw new InvalidOperationException(name+" calls "+ins.Call.Name);
-                return One(prefix,"GameMountedRelationshipService","EndRiderOrdersForContinuousDrive")<One(prefix,"MountedCombatController","Cancel") &&
-                    One(prefix,"MountedCombatController","Cancel")<One(prefix,"GameMountedRelationshipService","RouteContinuousMove") &&
+                return One(prefix,"GameMountedRelationshipService","EndRiderOrdersForContinuousDrive")<One(prefix,"MountedCombatController","CancelForStick") &&
+                    One(prefix,"MountedCombatController","CancelForStick")<One(prefix,"GameMountedRelationshipService","RouteContinuousMove") &&
                     Count(end,"MountedCombatController","InterruptRiderApproachingOrders")==1 && Count(end,"UnitCommands","InterruptMove")==1;
             });
         Check("PRODUCT-IL the rider's mounted agent mirrors the agent that moves the mount (UnitEntityView.MovementAgent) for its moving state and velocity",

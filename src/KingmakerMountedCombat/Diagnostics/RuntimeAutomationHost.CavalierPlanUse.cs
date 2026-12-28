@@ -1,7 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints.Items;
 using Kingmaker.Blueprints.Root;
@@ -10,6 +8,8 @@ using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UI.Selection;
+using Kingmaker.UnitLogic.Commands;
+using Kingmaker.View;
 using Kingmaker.View.MapObjects;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
@@ -20,14 +20,21 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     internal sealed partial class RuntimeAutomationHost
     {
-        // Who used this one thing, by the game's own event.
-        private sealed class PlanUses : IInteractionHandler, IGlobalSubscriber
+        // Who used this one thing, and whether its loot was shown, by the game's own events.
+        private sealed class PlanUses : IInteractionHandler, ILootInterractionHandler, IGlobalSubscriber
         {
             private readonly InteractionComponent thing;
             private readonly Action<UnitEntityData, string> seen;
             internal PlanUses(InteractionComponent thing, Action<UnitEntityData, string> seen) { this.thing = thing; this.seen = seen; }
+            internal int Shown { get; private set; }
             public void OnInteract(UnitEntityData unit, InteractionComponent interaction) { if (ReferenceEquals(thing, interaction)) seen(unit, "used"); }
             public void OnInteractionRestricted(UnitEntityData unit, InteractionComponent interaction) { if (ReferenceEquals(thing, interaction)) seen(unit, "refused"); }
+            public void HandleLootInterraction(UnitEntityData unit, EntityViewBase[] objects, LootContainerType containerType, Action closeCallback)
+            {
+                if (Array.Exists(objects, shown => ReferenceEquals(shown, thing.MapObject))) Shown++;
+            }
+            public void HandleLootInterraction(UnitEntityData unit, ItemsCollection loot, string lootContainerName) { }
+            public void HandleZoneLootInterraction(AreaTransition areaTransition) { }
         }
 
         // The player clicks a bag that lies on the lane. The bag is made as the game makes one for a dropped item, and the click goes to the
@@ -41,20 +48,35 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanReady(actor, false);
             result["injected"] = true;
             result["at"] = StrikeXYZ(at);
-            result["area"] = PlanThings(game, mover);
             var uses = new JArray();
             var stages = new JArray();
             result["uses"] = uses;
             result["stages"] = stages;
             var bag = game.EntityCreator.SpawnEntityView(BlueprintRoot.Instance.Prefabs.DroppedLootBag, at, Quaternion.identity, game.State.LoadedAreaState.MainState);
-            var watch = new PlanUses(bag.GetComponent<LootComponent>(), (unit, what) => uses.Add(new JObject
+            PlanUses watch = null;
+            var closed = 0;
+            // Only a window that this bag has opened.
+            void CloseWindow()
             {
-                ["by"] = PlanName(unit), ["what"] = what, ["frame"] = Time.frameCount, ["mounted"] = PlanMounted(actor),
-                ["distance"] = BannerDistance(mover.Position, at), ["mover"] = StrikeXYZ(mover.Position)
-            }));
-            EventBus.Subscribe(watch);
+                var window = game.UI.LootWindowController;
+                if (watch == null || watch.Shown == closed || window == null || !window.IsShow) return;
+                window.Show(false);
+                closed = watch.Shown;
+            }
             try
             {
+                watch = new PlanUses(bag.GetComponent<LootComponent>(), (unit, what) =>
+                {
+                    var order = unit.Commands.Standard as UnitInteractWithObject;
+                    uses.Add(new JObject
+                    {
+                        ["by"] = PlanName(unit), ["what"] = what, ["frame"] = Time.frameCount, ["mounted"] = PlanMounted(actor),
+                        ["mover"] = StrikeXYZ(mover.Position), ["inReach"] = order?.IsUnitEnoughClose, ["radius"] = order?.ApproachRadius,
+                        ["riderDistance"] = order == null ? (float?)null : BannerDistance(unit.Position, order.ApproachPoint),
+                        ["seat"] = BannerDistance(actor.Position, mover.Position), ["riderWalks"] = actor.View.AgentASP.enabled
+                    });
+                });
+                EventBus.Subscribe(watch);
                 bag.Loot = new ItemsCollection();
                 bag.Loot.Add(item);
                 bag.IsDroppedByPlayer = true;
@@ -68,6 +90,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 void End(JObject stage)
                 {
                     stage["to"] = StrikeXYZ(mover.Position);
+                    stage["shown"] = watch.Shown;
                     stage["uses"] = uses.Count - (int)stage["usesBefore"];
                     stage["mounted"] = PlanMounted(actor);
                     stage["idle"] = PlanQuiet(actor) && PlanQuiet(mover);
@@ -82,11 +105,23 @@ namespace KingmakerMountedCombat.Diagnostics
                     SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
                     ClickGroundHandler.MoveSelectedUnitsToPoint(PlanOnSurface(PlanLanePoint(to)), false);
                 }
-                // Quiet for two seconds, so that something late would still be seen.
-                IEnumerator Rest(string what)
+                // Quiet for two seconds, so that something late would still be seen. strayed: the farthest the mover was from where the
+                // stage began; receded: how much farther from the bag than it began.
+                IEnumerator Rest(JObject stage, string what)
                 {
                     var since = elapsedSeconds;
-                    return PlanWait(() => { if (!PlanQuiet(actor) || !PlanQuiet(mover)) since = elapsedSeconds; PlanCloseLoot(game); return elapsedSeconds - since > 2; }, 25, what);
+                    var from = mover.Position;
+                    float strayed = 0f, receded = 0f;
+                    return PlanWait(() =>
+                    {
+                        if (!PlanQuiet(actor) || !PlanQuiet(mover)) since = elapsedSeconds;
+                        strayed = Math.Max(strayed, BannerDistance(mover.Position, from));
+                        receded = Math.Max(receded, BannerDistance(mover.Position, at) - BannerDistance(from, at));
+                        stage["strayed"] = strayed;
+                        stage["receded"] = receded;
+                        CloseWindow();
+                        return elapsedSeconds - since > 2;
+                    }, 25, what);
                 }
                 IEnumerator UnderWay(string what)
                 {
@@ -106,43 +141,38 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     yield return UnderWay("the way to the bag");
                     first["interrupted"] = StrikeXYZ(mover.Position);
+                    first["calledOff"] = Time.frameCount;
+                    first["pending"] = actor.Commands.Standard is UnitInteractWithObject order && !order.IsStarted && !order.IsFinished;
                     if (then == "walk") Ride(0f);
                     else if (then == "hold") SelectionManager.Instance.Hold();
                     else SelectionManager.Instance.Stop();
                 }
-                yield return Rest("the click on the bag");
+                yield return Rest(first, "the click on the bag");
                 End(first);
-                if (then == null) yield break;
-                var pass = Stage("pass");
-                Ride(lane);
-                yield return Rest("the ride over the bag");
-                End(pass);
-                var again = Stage("again");
-                Click(again);
-                yield return Rest("the second click on the bag");
-                End(again);
+                if (then != null)
+                {
+                    var pass = Stage("pass");
+                    Ride(lane);
+                    yield return Rest(pass, "the ride over the bag");
+                    End(pass);
+                    var again = Stage("again");
+                    Click(again);
+                    yield return Rest(again, "the second click on the bag");
+                    End(again);
+                }
+                bag.Data.Destroy();
+                yield return PlanWait(() => bag == null, 5, "the bag is removed");
+                result["removed"] = true;
             }
             finally
             {
-                EventBus.Unsubscribe(watch);
-                PlanCloseLoot(game);
-                if (bag != null) bag.Data?.Destroy();
+                if (watch != null) EventBus.Unsubscribe(watch);
+                if (bag != null)
+                {
+                    ReturnWhenClear("Plan bag window", CloseWindow);
+                    ReturnWhenClear("Plan bag", () => { if (bag != null) bag.Data?.Destroy(); });
+                }
             }
         }
-
-        private static void PlanCloseLoot(Game game)
-        {
-            var window = game.UI.LootWindowController;
-            if (window != null && window.IsShow) window.Show(false);
-        }
-
-        // What else there is to use in this area, nearest first: for a later plan with a door or a chest of the game's own.
-        private static JArray PlanThings(Game game, UnitEntityData from) => new JArray(UnityEngine.Object.FindObjectsOfType<InteractionComponent>()
-            .Where(thing => thing.isActiveAndEnabled).OrderBy(thing => BannerDistance(thing.transform.position, from.Position)).Take(12)
-            .Select(thing => new JObject
-            {
-                ["type"] = thing.GetType().Name, ["name"] = thing.name, ["distance"] = Math.Round(BannerDistance(thing.transform.position, from.Position), 1),
-                ["usable"] = thing.Enabled, ["order"] = thing.Type.ToString()
-            }));
     }
 }

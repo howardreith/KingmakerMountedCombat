@@ -67,7 +67,13 @@ namespace Kingmaker.View.MapObjects
 }
 namespace Kingmaker.UnitLogic.Commands.Base
 {
-    public sealed class UnitCommands { public void Run(UnitCommand command) { } }
+    public sealed class UnitCommands
+    {
+        public readonly System.Collections.Generic.List<UnitCommand> Slots = new System.Collections.Generic.List<UnitCommand>(), Queue = new System.Collections.Generic.List<UnitCommand>();
+        public UnitCommand PreviousCommand;
+        public void Run(UnitCommand command) { }
+        public bool Contains(UnitCommand command) => Slots.Contains(command);
+    }
     public abstract class UnitCommand
     {
         public enum ResultType { None, Success, Fail, Interrupt }

@@ -411,7 +411,8 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
             $l.distanceToDoorAfterSetup-le$l.startDistanceToDoor-or$l.distanceToDoorAfterSetup-le($Fixture.radius+4)){throw 'Door long approach did not move the first pair farther from the door through its own native move.'}
         # The first click then starts from (about) the setup end: a meaningful approach, not an immediate interaction.
         if([Math]::Abs([double]$Door.interactions[0].distanceBefore-[double]$l.distanceToDoorAfterSetup)-gt1.0){throw 'Door long approach setup does not match the first click distance.'}
-    } else { Assert-KmcExactProperties $l $longSkippedKeys 'door long approach (not applicable)';if($l.reason-isnot[string]){throw 'Door long approach reason is missing.'} }
+    } else { Assert-KmcExactProperties $l $longSkippedKeys 'door long approach (not applicable)';if($l.reason-isnot[string]){throw 'Door long approach reason is missing.'}
+        if($V6-and$l.reason-ceq'no clear native goal away from the door'){Assert-KmcChunk7GoalSearchShape $l.goalSearch 'long approach';if($l.goalSearch.selectedIndex-ne-1){throw 'The long approach search found a goal that its record denies.'}} }
     $m=$Door.clickWhileMoving
     if($null-eq$m-or$m.applicable-isnot[bool]){throw 'Door click-while-moving record is missing or malformed.'}
     if($m.applicable){
@@ -427,12 +428,16 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
     } else { if($l.applicable-and$Door.interactions[1].clickWhileMoving-ne$false){throw 'Click-while-moving flag disagrees with its record.'}
         foreach($k in @('applicable','reason')){if($null-eq$m.PSObject.Properties[$k]){throw 'Door click-while-moving (not applicable) is missing '+$k+'.'}};if($m.reason-isnot[string]){throw 'Door click-while-moving reason is missing.'}
         # v6 knows two ways to have no moving click: no place to send the mount to, or a move that was issued and ended too early.
-        if($V6){
-            if($m.reason-ceq'no clear lateral native goal'){Assert-KmcExactProperties $m @('applicable','goalSearch','reason') 'door click while moving without a goal'}
+        if($V6){Assert-KmcChunk7GoalSearchShape $m.goalSearch 'click while moving'
+            if($m.reason-ceq'no clear lateral native goal'){Assert-KmcExactProperties $m @('applicable','goalSearch','reason') 'door click while moving without a goal'
+                if($m.goalSearch.selectedIndex-ne-1){throw 'The lateral goal search found a goal that its record denies.'}}
             elseif($m.reason-ceq'the lateral move finished before the mount was observed moving'){
                 Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','reason') 'door click after the lateral move'
                 Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7WorldInt32 $m.moveCommand
                 if($m.moveCommand-eq0){throw 'The early lateral move has no command identity.'}
+                if($m.goalSearch.selectedIndex-lt0){throw 'The early lateral move had no admitted goal.'}
+                $found=$m.goalSearch.candidates[$m.goalSearch.selectedIndex].clamped
+                if([Math]::Abs([double]$found.x-[double]$m.goal.x)-gt0.01-or[Math]::Abs([double]$found.z-[double]$m.goal.z)-gt0.01){throw 'The early lateral move went to another place than its search admitted.'}
             }else{throw 'Door click-while-moving reason is unknown.'}
         } }
 }

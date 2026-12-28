@@ -258,6 +258,7 @@ sealed class ErrorLog : UberLogger.ILogger
         UberLogger.Logger.AddLogger(new ErrorLog(), false);
         // What the mod catches and reports goes to the mod manager's log.
         var reports = typeof(UnityModManager.ModEntry.ModLogger);
+        Listen(reports.GetMethod("Log", new[] { typeof(string) }), nameof(ModLine));
         Listen(reports.GetMethod("Error"), nameof(ModError));
         Listen(reports.GetMethod("Critical"), nameof(ModError));
         Listen(reports.GetMethod("LogException", new[] { typeof(string), typeof(Exception) }), nameof(ModException));
@@ -270,6 +271,9 @@ sealed class ErrorLog : UberLogger.ILogger
     private static void Listen(MethodBase report, string listener) =>
         HarmonyInstance.Create("kmc.tests.modlog").Patch(report, new HarmonyMethod(typeof(ErrorLog).GetMethod(listener, BindingFlags.Static | BindingFlags.NonPublic)));
 
+    // What the mod writes down for whoever reads the log.
+    public static readonly List<string> Lines = new List<string>();
+    private static void ModLine(string str) => Lines.Add(str);
     private static void ModError(string str) => Errors.Add("the mod: " + str);
     private static void ModException(string key, Exception e) => Errors.Add("the mod: " + key + ": " + e);
 

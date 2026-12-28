@@ -2727,10 +2727,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         public void Cancel(string reason) => CancelCore(reason, false);
+        internal void CancelForStick(string reason) => CancelCore(reason, false, false, true);
 
         // PR-1 review R4-F1: ordinaryRetarget is a fresh player order replacing the current one (not a hard lifecycle boundary): a
         // command whose strike was already delivered stays native's until it completes; every other boundary keeps its hard cleanup.
-        private void CancelCore(string reason, bool ordinaryRetarget, bool modDisableYieldsSuccessor = false)
+        private void CancelCore(string reason, bool ordinaryRetarget, bool modDisableYieldsSuccessor = false, bool forStick = false)
         {
             if (disposed)
             {
@@ -2749,7 +2750,7 @@ namespace KingmakerMountedCombat.Integration
             ArmedAction = MountedCombatActionKind.None;
             ClearProjectedNativeMountTurnGroundMove();
             overlayWorldInputGuard.Clear();
-            Interactions.Cancel(reason);
+            if (forStick) Interactions.CancelForStick(reason); else Interactions.Cancel(reason);
             // PR #70 R12-F4 (round 16): at mod disable the player's admitted ground order (native's own command) is released from this pair's
             // accounting without being interrupted.
             if (modDisableYieldsSuccessor) ReleaseRiderTurnGroundMovementForModDisable();

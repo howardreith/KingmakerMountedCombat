@@ -2833,7 +2833,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     try { owner.EndRiderOrdersForContinuousDrive(); }
                     catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: the rider's orders were not ended", error); }
-                    owner.CombatOwner.Cancel("continuous movement replaced the active mounted combat intent");
+                    owner.CombatOwner.CancelForStick("continuous movement replaced the active mounted combat intent");
                 }
                 return owner == null || owner.RouteContinuousMove(ref executor);
             }

@@ -2185,6 +2185,7 @@ namespace Harness
         internal bool OwnsMove(UnitCommand command) => command != null && ReferenceEquals(command, SettlementMove);
         internal bool Tick(UnitCommand command, bool shell) => false;
         internal void CancelSettlement(string reason) { var yielding = Settlement; Settlement = null; if (yielding != null && !yielding.IsFinished) yielding.Cancel(reason); }
+        internal void CancelForStick(string reason) => Cancel(reason);
         internal void Cancel(string reason)
         {
             if (MountedCombatController.FaultInRetirement) throw new InvalidOperationException("simulated failure between acceptance mutations");

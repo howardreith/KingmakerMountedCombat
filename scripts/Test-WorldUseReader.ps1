@@ -4,21 +4,23 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 function Case([string]$Name, [scriptblock]$Body) { & $Body }
 $reader = Join-Path $PSScriptRoot 'runtime/cavalier-plans/world-use.assert.ps1'
 $script:n = 0
-function New-Order([string]$Step, [string]$Unit, [string]$Type, [string]$Result) {
+function New-Order([string]$Step, [string]$Unit, [string]$Type, [string]$Result, [int]$Frame) {
     $script:n++; $id = $script:n
-    foreach ($phase in $(if ($Result -ceq 'Success') { 'start','act','end' } else { 'end' })) { @{ k = 'command'; step = $Step; command = $id; unit = $Unit; type = $Type; phase = $phase; result = $(if ($phase -ceq 'end') { $Result } else { 'None' }) } }
+    foreach ($phase in $(if ($Result -ceq 'Success') { 'start','act','end' } else { 'end' })) { @{ k = 'command'; f = $Frame; step = $Step; command = $id; unit = $Unit; type = $Type; phase = $phase; result = $(if ($phase -ceq 'end') { $Result } else { 'None' }) } }
 }
-function New-Stage([string]$What, [double]$From, [double]$To, [int]$Uses, [bool]$Mounted = $true) { return @{ what = $What; from = @($From, 0.0, 0.0); to = @($To, 0.0, 0.0); uses = $Uses; mounted = $Mounted; idle = ($What -cne 'ride'); clicked = $true } }
+function New-Stage([string]$What, [double]$From, [double]$To, [int]$Uses, [bool]$Mounted = $true, [int]$Frame = 100) { return @{ frame = $Frame; shown = $Uses; strayed = [Math]::Abs($To - $From); receded = 0.0; what = $What; from = @($From, 0.0, 0.0); to = @($To, 0.0, 0.0); uses = $Uses; mounted = $Mounted; idle = ($What -cne 'ride'); clicked = $true } }
 function New-Row([string]$Step, [double]$At, [double]$UsedAt, [bool]$Mounted, $Stages) {
-    return @{ id = $Step; do = 'use'; result = @{ at = @($At, 0.0, 0.0); stages = @($Stages); uses = @(@{ by = 'rider'; what = 'used'; mounted = $Mounted; distance = [Math]::Abs($At - $UsedAt) }) } }
+    return @{ id = $Step; do = 'use'; result = @{ removed = $true; at = @($At, 0.0, 0.0); stages = @($Stages); uses = @(@{ by = 'rider'; what = 'used'; mounted = $Mounted; inReach = $true; radius = 2.0; riderDistance = [Math]::Abs($At - $UsedAt); seat = 0.1; riderWalks = -not $Mounted }) } }
 }
 $steps = @((New-Row 'foot' 9 7 $false @(New-Stage 'click' 0 7 1 $false)), (New-Row 'far' 10 8 $true @(New-Stage 'click' 0 8 1)), (New-Row 'near' 1 0 $true @(New-Stage 'click' 0 0 1)),
     (New-Row 'riding' 11 9 $true @((New-Stage 'ride' 6 4.7 0), (New-Stage 'click' 4.7 9 1))))
-$events = @(foreach ($step in 'foot','far','near','riding','walked','held','stopped') { New-Order $step 'rider' 'UnitInteractWithObject' 'Success' })
-$events += New-Order 'riding' 'riderMount' 'UnitMoveTo' 'Interrupt'
+$events = @(foreach ($step in 'foot','far','near') { New-Order $step 'rider' 'UnitInteractWithObject' 'Success' 140 })
+$events += New-Order 'riding' 'riderMount' 'UnitMoveTo' 'Interrupt' 100
+$events += New-Order 'riding' 'rider' 'UnitInteractWithObject' 'Success' 140
 foreach ($step in 'walked','held','stopped') {
-    $events += New-Order $step 'rider' 'UnitInteractWithObject' 'Interrupt'
-    $first = New-Stage 'click' 0 $(if ($step -ceq 'walked') { 0.1 } else { 1.5 }) 0; $first.interrupted = @(1.3, 0.0, 0.0)
+    $events += New-Order $step 'rider' 'UnitInteractWithObject' 'Interrupt' 121
+    $events += New-Order $step 'rider' 'UnitInteractWithObject' 'Success' 300
+    $first = New-Stage 'click' 0 $(if ($step -ceq 'walked') { 0.1 } else { 1.5 }) 0; $first.interrupted = @(1.3, 0.0, 0.0); $first.calledOff = 121; $first.pending = $true
     $steps += New-Row $step 10 10 $true @($first, (New-Stage 'pass' 1.5 10 0), (New-Stage 'again' 10 10 1))
 }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ finish = @{ mounted = 0 }; events = $events; steps = $steps + @(@{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
@@ -36,13 +38,23 @@ Test-Use 'a bag that nobody used' 'used 0 time(s)' { (Step 'far').uses = @() }
 Test-Use 'a bag used twice' 'used 2 time(s)' { (Step 'far').uses = @((Step 'far').uses) * 2 }
 Test-Use 'the mount as user' 'used by riderMount' { @((Step 'far').uses)[0].by = 'riderMount' }
 Test-Use 'a use refused by the game' 'refused by rider' { @((Step 'far').uses)[0].what = 'refused' }
-Test-Use 'a use from afar' 'used from 6 m' { @((Step 'far').uses)[0].distance = 6.0 }
+Test-Use 'a use from afar' 'used from 6 m' { $use = @((Step 'far').uses)[0]; $use.inReach = $false; $use.riderDistance = 6.0 }
 Test-Use 'a rider who got off for it' 'mounted: False' { @((Step 'far').uses)[0].mounted = $false }
 Test-Use 'a rider who fell off afterwards' 'seat changed' { (Stage 'far' 'click').mounted = $false }
 Test-Use 'a use without the game''s own order' 'completed order' { $run.events = @($run.events | Where-Object { $_.step -cne 'far' }) }
 Test-Use 'a rider who walked' 'another order' { @($run.events | Where-Object { $_.step -ceq 'riding' -and $_.type -ceq 'UnitMoveTo' })[0].unit = 'rider' }
 Test-Use 'a mount that stayed' 'did not go to the bag' { (Stage 'far' 'click').to = @(0, 0, 0) }
-Test-Use 'a needless step in reach' 'for a bag in reach' { (Stage 'near' 'click').to = @(0.6, 0, 0) }
+Test-Use 'a needless step in reach, there and back' 'for a bag in reach' { (Stage 'near' 'click').strayed = 0.6 }
+Test-Use 'a rider beside the mount' 'was not carried' { @((Step 'far').uses)[0].seat = 1.5 }
+Test-Use 'a rider with a walk of their own' 'was not carried' { @((Step 'far').uses)[0].riderWalks = $true }
+Test-Use 'a use that showed no loot' 'the loot was shown 0' { (Stage 'far' 'click').shown = 0 }
+Test-Use 'a bag left behind' 'was not removed' { (Step 'near').removed = $false }
+Test-Use 'an act and an end of two different orders' 'went ''start,act''' { @($run.events | Where-Object { $_.step -ceq 'far' -and $_.phase -ceq 'end' })[0].command = 99 }
+Test-Use 'a ride that goes on for a while after the click' 'went on after the click for 30 frames' { @($run.events | Where-Object { $_.step -ceq 'riding' -and $_.type -ceq 'UnitMoveTo' })[0].f = 130 }
+Test-Use 'a mount that turns back late' 'and 2 m' { (Stage 'riding' 'click').receded = 2.0 }
+Test-Use 'a Hold that ended nothing' 'nothing shows' { $run.events = @($run.events | Where-Object { $_.step -cne 'held' -or $_.result -cne 'Interrupt' }) }
+Test-Use 'an order that ended long after Stop' 'nothing shows' { @($run.events | Where-Object { $_.step -ceq 'stopped' -and $_.result -ceq 'Interrupt' })[0].f = 400 }
+Test-Use 'an order that was over before the ride' 'nothing shows' { (Stage 'walked' 'click').pending = $false }
 Test-Use 'a ride that was finished first' 'not by the click' { @($run.events | Where-Object { $_.step -ceq 'riding' -and $_.type -ceq 'UnitMoveTo' })[0].result = 'Success' }
 Test-Use 'a use after the ride instead' 'not called off' { (Stage 'walked' 'click').uses = 1 }
 Test-Use 'a mount that goes on after Hold' 'went on for' { (Stage 'held' 'click').to = @(8, 0, 0) }

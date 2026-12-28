@@ -30,7 +30,7 @@ namespace KingmakerMountedCombat.Integration
         // One per pair, released when its command ends or is replaced or the pair's ownership ends.
         private MountedCarriedApproach approach;
         private UnitCommand lastCarried;
-        // Native is carrying out this order right now; between two frames only if that threw.
+        // Native is carrying out the order the approach is for right now; between two frames only if that threw.
         private UnitCommand inUse;
 
         internal MountedInteractionDirector(GameMountedRelationshipService relationship, IMountedInteractionHost host, IModLogger logger)
@@ -201,7 +201,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool BeginUse(UnitInteractWithObject command)
         {
             if (!Doors.Begin(command)) return false;
-            inUse = command;
+            if (approach != null && ReferenceEquals(approach.Command, command)) inUse = command;
             return true;
         }
 
@@ -219,7 +219,7 @@ namespace KingmakerMountedCombat.Integration
             if (thrown != null) ReleaseApproachOf(thrown, "the use threw");
             // Native can finish or drop an order without interrupting it or ticking its approach.
             Orders.CheckTravel();
-            if (approach != null && (!approach.IsLive || !Holds(relationship.Rider?.Commands, approach.Command))) Release("carried command ended");
+            if (approach != null && (!approach.IsLive || !MountedInteractionJournal.Holds(relationship.Rider?.Commands, approach.Command))) Release("carried command ended");
             Doors.Update();
             Journal.Settle();
         }
@@ -253,18 +253,21 @@ namespace KingmakerMountedCombat.Integration
         private bool IsWalking(UnitCommand command) =>
             command.IsMoveUnit || approach != null && ReferenceEquals(approach.Command, command) && approach.HasSetOut;
 
-        // Still in a slot or in the queue. The game drops an order without a word when another takes its place in some ways.
-        internal static bool Holds(UnitCommands commands, UnitCommand command)
-        {
-            return commands != null && (commands.Contains(command) || commands.Queue.Contains(command) || ReferenceEquals(commands.PreviousCommand, command));
-        }
-
         // Dismount, load, mod disable and whatever else ends the pair's work: nothing of an interaction outlives it.
         internal void Cancel(string reason)
         {
             Orders.ForgetTravel();
             Release(reason);
             Doors.Cancel(reason);
+        }
+
+        // The stick wants the mount and may yet be refused. A door that has moved is not forgotten for that: the pair settles once the
+        // mount is free, or not at all if the mount has left by then.
+        internal void CancelForStick(string reason)
+        {
+            Orders.ForgetTravel();
+            Release(reason);
+            if (SettlementMove != null) CancelSettlement(reason);
         }
 
         internal void Release(string reason)
@@ -324,7 +327,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var carried = (owner as MountedCarriedApproach)?.Command;
             var commands = relationship.Rider?.Commands;
-            return carried == null || carried.IsFinished || !Holds(commands, carried);
+            return carried == null || carried.IsFinished || !MountedInteractionJournal.Holds(commands, carried);
         }
 
         bool IMountedCarriedRequestHost.OwnMoveHeld(object owner) => MountedMovementDisplacementPolicy.OwnMoveHeld(MountSlots(owner));

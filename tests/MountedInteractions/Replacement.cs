@@ -183,6 +183,30 @@ static class Replacement
         table.UsedOnce(target);
     }
 
+    [Scenario("The same when the mount cannot follow the stick at once, but not when the stick was let go meanwhile", "held", "let go")]
+    static void WithinReachUnderARefusedStick(string how)
+    {
+        var table = new Table();
+        var target = table.Place(Table.Chest, table.Walker.Position.x, 4.5f);
+        target.Reach(9);
+        Table.Occupation busy = null;
+        table.RiderCannotAct(true);
+        table.HoldStick(0, 1, how == "held" ? 2 : 0.6, () =>
+        {
+            table.PressLabelOrPad(target);
+            if (how == "held") table.Later(0, () => table.Mount.Commands.Run(busy = new Table.Occupation(Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard)));
+            table.Later(0.4, () => busy?.Over());
+        }, () => table.Check(Table.Orders(table.Rider).Any(), "the chest waits"));
+        if (how == "let go")
+        {
+            table.Frames(3);
+            table.HoldStick(0, -1, 0.5);
+        }
+        table.RiderCannotAct(false);
+        table.Seconds(3);
+        table.Check(table.Uses(target) == (how == "held" ? 1 : 0), how == "held" ? "the chest is used" : "the new stick has taken its place");
+    }
+
     [Scenario("Another target replaces the first, whatever the two are",
         "Chest-Chest", "Chest-Door", "Chest-Person", "Chest-Trap", "Door-Chest", "Door-Door", "Door-Corpse", "Door-Trap", "Door-Button", "SkillCheck-Door", "Trap-Chest", "Trap-Door",
         "Person-Door", "Person-SkillCheck", "Corpse-Door", "Corpse-Corpse", "Button-Person", AlsoOnFoot = true)]

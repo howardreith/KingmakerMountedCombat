@@ -1,8 +1,8 @@
 # One service for everything a mounted rider does to the world, 28 December 2026
 
-**On branch `codex/mounted-combat-exploration` for the owner's review. Checked offline, not run in the game, not released.** Doors, skill
+**On branch `codex/mounted-combat-exploration` for the owner's review. Checked offline; in the game only a loot bag. Not released.** Doors, skill
 checks, traps, chests, corpses, people, buttons and abilities no longer have a repair each: the game keeps its own order and one service
-lets the mount do the walking. 696 scenarios play in the game's own code without the game; release 0.3.2 fails 57 of them, among them a
+lets the mount do the walking. 709 scenarios play in the game's own code without the game; release 0.3.2 fails 65 of them (six only for new log lines), among them a
 trap order that a walk cannot call off, Hold without effect, and a gamepad order that waits until the current walk is over.
 [Design, tests and known limits](docs/MOUNTED-INTERACTIONS.md).
 

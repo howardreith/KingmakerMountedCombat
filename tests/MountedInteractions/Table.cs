@@ -256,25 +256,40 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         public override string GetCaption() => "a deed";
     }
 
-    // Another mod's fault: right after the door has moved it throws, or it takes the order out of the rider's hands without ending it.
-    // Only the first time.
-    public void FailsAfterMoving(StandardDoor door, bool throws)
+    // Another mod's fault: right after the door has moved, or the chest has shown what is in it, it throws, and with "loses" it has also taken the order out of the rider's
+    // hands without ending it. Only the first time.
+    public void FailsDuringUse(Target target, bool loses)
     {
-        faulty = door;
-        user = throws ? null : Rider;
-        Harmony12.HarmonyInstance.Create("kmc.tests.fault").Patch(typeof(StandardDoor).GetMethod("Open"), null, new Harmony12.HarmonyMethod(typeof(Table).GetMethod(nameof(Fault), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
+        faulty = target.Part;
+        user = loses ? Rider : null;
+        Harmony12.HarmonyInstance.Create("kmc.tests.fault").Patch(target.Part is StandardDoor ? typeof(StandardDoor).GetMethod("Open") : target.Part.GetType().GetMethod("OnInteract", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic), null, new Harmony12.HarmonyMethod(typeof(Table).GetMethod(nameof(Fault), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
     }
 
-    private static StandardDoor faulty;
+    private static InteractionComponent faulty;
     private static UnitEntityData user;
 
-    private static void Fault(StandardDoor __instance)
+    private static void Fault(InteractionComponent __instance)
     {
         if (!ReferenceEquals(__instance, faulty)) return;
         faulty = null;
-        if (user == null) throw new InvalidOperationException("a fault of another mod");
-        var slots = user.Commands.Raw;
+        if (user != null) Loses(user);
+        throw new InvalidOperationException(AFault);
+    }
+
+    public const string AFault = "a fault of another mod";
+
+    // Another mod empties the unit's hands: the orders are gone without having ended.
+    public static void Loses(UnitEntityData unit)
+    {
+        var slots = unit.Commands.Raw;
         for (var slot = 0; slot < slots.Length; slot++) slots[slot] = null;
+    }
+
+    // Exactly the fault of the other mod was reported, and nothing else. It may be reported again from now on.
+    public void CheckFault()
+    {
+        Check(ErrorLog.Errors.Count == 1 && ErrorLog.Errors[0].Contains(AFault), "the game reported the fault, and nothing else went wrong");
+        ErrorLog.Errors.Clear();
     }
 
     // A scene puts everybody there at once.
@@ -391,11 +406,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     }
 
     // Something the rider can do to one of their own from this many metres away.
-    public AbilityData Teach(string name, float metres)
+    public AbilityData Teach(string name, float metres, UnitCommand.CommandType takes = UnitCommand.CommandType.Standard)
     {
         var blueprint = World.Blueprint<BlueprintAbility>(name, ability =>
         {
             ability.Type = AbilityType.Extraordinary;
+            ability.ActionType = takes;
             ability.Range = AbilityRange.Custom;
             ability.CustomRange = new Feet(metres / 0.3048f);
             ability.CanTargetFriends = true;
@@ -465,7 +481,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
 
     private void Push(InGameInputLayer stick, Vector2 direction)
     {
-        Input(() => stick.Set("m_MoveVector", direction).Call("UpdateMovement"));
+        Input(() =>
+        {
+            try { stick.Set("m_MoveVector", direction).Call("UpdateMovement"); }
+            // The game stumbles when the unit cannot take the stick's command at once and queues it. It asks again on the next frame.
+            catch (System.Reflection.TargetInvocationException error) when (error.InnerException is NullReferenceException && Walker.Commands.Queue.Any(order => order is UnitMoveContiniously)) { }
+        });
         Frames(1);
     }
 
@@ -568,8 +589,23 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
 
     public void Frames(int count) { for (var frame = 0; frame < count; frame++) NextFrame(); }
 
+    // The same as an input, so many seconds from now, while something else goes on.
+    public void Later(double seconds, Action act)
+    {
+        if (seconds <= 0) Input(act);
+        else later.Add(new KeyValuePair<int, Action>(frames + (int)Math.Ceiling(seconds / GameWorld.FrameSeconds), act));
+    }
+    private readonly List<KeyValuePair<int, Action>> later = new List<KeyValuePair<int, Action>>();
+    private int frames;
+
     private void NextFrame()
     {
+        frames++;
+        foreach (var due in later.Where(due => due.Key <= frames).ToArray())
+        {
+            later.Remove(due);
+            Input(due.Value);
+        }
         Vector3 rider = Rider.Position, mount = Mount.Position;
         World.Frame();
         foreach (var unit in start.Keys.ToArray())

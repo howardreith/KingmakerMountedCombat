@@ -52,6 +52,12 @@ namespace KingmakerMountedCombat.Integration
             catch (Exception) { return true; }
         }
 
+        // Still in a slot or in the queue. The game drops an order without a word when another takes its place in some ways.
+        internal static bool Holds(UnitCommands commands, UnitCommand command)
+        {
+            return commands != null && (commands.Contains(command) || commands.Queue.Contains(command) || ReferenceEquals(commands.PreviousCommand, command));
+        }
+
         // The rider acts only in the rider's own turn. An order the player gives at any other time is refused in words and replaces
         // nothing; the game itself would take it and quietly drop it when the turn begins.
         internal bool AllowInThisTurn(UnitCommands container, UnitCommand command)
@@ -113,17 +119,18 @@ namespace KingmakerMountedCombat.Integration
                 "; frame=" + Time.frameCount + ".");
         }
 
-        // The end of each interaction that was not carried (a carried one has its own terminal line).
+        // The end of each interaction that was not carried (a carried one has its own terminal line). Native can drop one without a result.
         internal void Settle()
         {
             for (var index = entries.Count - 1; index >= 0; index--)
             {
                 var entry = entries[index];
-                if (!entry.Command.IsFinished) continue;
+                var finished = entry.Command.IsFinished;
+                if (!finished && Holds(relationship.Rider?.Commands, entry.Command)) continue;
                 entries.RemoveAt(index);
                 if (entry.Decision == MountedInteractionDecision.Carried) continue;
                 logger.TryInfo(() => "Mounted interaction terminal: command=" + entry.Command.GetType().Name + "; decision=" +
-                    MountedInteractionDecisionPolicy.Text(entry.Decision) + "; reason=" + entry.Reason + "; outcome=" + entry.Command.Result +
+                    MountedInteractionDecisionPolicy.Text(entry.Decision) + "; reason=" + entry.Reason + "; outcome=" + (finished ? entry.Command.Result.ToString() : "dropped") +
                     DescribeTarget(entry.Command) + "; elapsedSeconds=" + (GameSeconds - entry.At).ToString("F2", CultureInfo.InvariantCulture) +
                     "; frame=" + Time.frameCount + ".");
             }

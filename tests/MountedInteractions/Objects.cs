@@ -299,25 +299,21 @@ static class Objects
         table.Check(!then.Contains("chest") || table.Used.Contains("Rider:Chest beside"), "the chest was used too");
     }
 
-    [Scenario("A fault in the middle of the use neither leaves the pair in the door's way nor blocks it for good", "the use throws", "the order is lost")]
+    [Scenario("A fault in the middle of the use neither leaves the pair in the door's way nor blocks it for good", "the use throws", "the order is lost with it")]
     static void DoorThatFails(string how)
     {
         var table = new Table();
         var target = table.Place(Table.Door, 2.5f, 0);
         var door = (StandardDoor)target.Part;
         var leaf = table.Mount.Position;
-        table.FailsAfterMoving(door, how == "the use throws");
+        table.FailsDuringUse(target, how != "the use throws");
         table.Click(target);
         table.Until(() => door.GetState(), 4, "the door moves");
         Ground.Open = place => (place - leaf).magnitude > 0.7f;
         table.Until(() => (table.Mount.Position - leaf).magnitude > 0.7f, 6, "the mount steps out of its way");
         // The game itself gives an order nine seconds that threw in its middle.
         table.Seconds(how == "the use throws" ? 11 : 3);
-        if (how == "the use throws")
-        {
-            table.Check(ErrorLog.Errors.Count == 1 && ErrorLog.Errors[0].Contains("a fault of another mod"), "the game reported the fault, and nothing else went wrong");
-            ErrorLog.Errors.Clear();
-        }
+        table.CheckFault();
         table.Check(table.Idle && table.Riding, "nothing is left to do");
         table.NextOrderWorks();
     }
@@ -329,15 +325,65 @@ static class Objects
         var target = table.Place(Table.Door, 2.5f, 0);
         var chest = table.Place(Table.Chest, -10, 0);
         var door = (StandardDoor)target.Part;
-        table.FailsAfterMoving(door, true);
+        table.FailsDuringUse(target, false);
         table.Click(target);
         table.Until(() => door.GetState(), 4, "the door moves");
         table.Seconds(0.5);
-        ErrorLog.Errors.Clear();
+        table.CheckFault();
         table.Click(chest);
         table.Until(() => table.Uses(chest) == 1, 6, "the chest is used long before the game gives the old order up");
         table.Seconds(1);
         table.Check(table.Idle, "nothing is left to do");
+    }
+
+    [Scenario("The mount is done with a use that throws, while the game still keeps the order", Table.Door, Table.Chest, Table.SkillCheck)]
+    static void MountIsDoneWithAFault(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 2.5f, 0);
+        table.FailsDuringUse(target, false);
+        table.Click(target);
+        var waits = table.CheckWaits<Kingmaker.UnitLogic.Commands.UnitInteractWithObject>();
+        table.Until(() => ErrorLog.Errors.Count > 0, 4, "the use throws");
+        table.Frames(2);
+        table.CheckFault();
+        table.Check(Table.Orders(table.Rider).Contains(waits()) && waits().IsStarted, "the game keeps the order");
+        table.Check(ErrorLog.Lines.Exists(line => line.Contains("carried approach terminal") && line.Contains("the use threw")), "the walk to it is written off");
+    }
+
+    [Scenario("An order that somebody takes out of the rider's hands leaves nothing behind", Table.Door, Table.Chest, Table.SkillCheck)]
+    static void LostOrder(string kind)
+    {
+        var table = new Table();
+        var target = table.Place(kind, 2.5f, 0);
+        table.RiderCannotAct(true);
+        table.Click(target);
+        var waits = table.CheckWaits<Kingmaker.UnitLogic.Commands.UnitInteractWithObject>();
+        table.Seconds(0.3);
+        Table.Loses(table.Rider);
+        table.Frames(2);
+        table.RiderCannotAct(false);
+        table.Seconds(2);
+        table.Check(!waits().IsFinished && table.Uses(target) == 0 && table.Idle, "the order never ended and was not carried out");
+        table.Check(ErrorLog.Lines.Exists(line => line.Contains("interaction terminal") && line.Contains("outcome=dropped")), "the log tells what became of it");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("A stick that the mount cannot follow yet does not make the pair forget the door it used")]
+    static void DoorAndARefusedStick()
+    {
+        var table = new Table();
+        var target = table.Place(Table.Door, 2.5f, 0);
+        var leaf = table.Mount.Position;
+        var busy = table.Occupy(table.Mount, Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard);
+        table.Click(target);
+        table.UntilUsed(target);
+        Ground.Open = place => (place - leaf).magnitude > 0.7f;
+        table.HoldStick(0, 1, 0.3);
+        table.Check(table.Mount.Position == leaf, "the mount has not moved");
+        busy.Over();
+        table.Until(() => (table.Mount.Position - leaf).magnitude > 0.7f, 6, "the mount steps out of the door's way");
+        table.Until(() => table.Idle && table.Riding, 4, "and stands");
     }
 
     [Scenario("The pair settles nowhere for a door that is gone, or once the mount has left", "the door is gone", "the mount has left", "a friend shut it")]
@@ -354,6 +400,7 @@ static class Objects
         {
             table.Seconds(1);
             ((StandardDoor)target.Part).Interact(table.Companion("Friend", 3, 1));
+            table.Check(!((StandardDoor)target.Part).GetState(), "the friend has shut it");
         }
         else
         {
@@ -371,6 +418,7 @@ static class Objects
         // Far longer than the pair waits for the door it used; the same door opens again later, and nobody acts on the old use.
         table.Seconds(12);
         ((StandardDoor)target.Part).Interact(table.Companion("Other friend", 3, -1));
+        table.Check(((StandardDoor)target.Part).GetState(), "it is open again");
         table.Seconds(4);
         table.Check(table.Mount.Position == place && table.Idle && table.Riding, "nor does it move much later");
     }

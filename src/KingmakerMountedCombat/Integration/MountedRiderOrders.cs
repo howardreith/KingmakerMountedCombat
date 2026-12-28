@@ -99,13 +99,15 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Before the native stick layer creates its command: the waiting orders whose place it takes, as native Run does to the unit it
-        // drives on foot, in reach or not. Staged until that command exists, so an aborted takeover ends nothing.
-        // An order given under a held stick interrupts its drive for a frame. That is no new stick: what is in reach is used.
+        // drives on foot: what waits in its own slots, in reach or not, and elsewhere what is out of reach. Staged until that command
+        // exists, so an aborted takeover ends nothing.
+        // An order given under a held stick interrupts its drive until the stick has the mount again. That is no new stick: what is in
+        // reach is used. The game asks on every frame while the stick is held, so a frame without that means it was let go.
         internal void StageForStick(int frame)
         {
             stagedForStick = null;
-            var given = frame - underStickFrame <= 1 ? underStick : null;
-            underStick = null;
+            if (frame - underStickFrame > 1) underStick = null;
+            underStickFrame = frame;
             if (!PairIsLive) { stickCapture.Discard(); return; }
             var waiting = new List<object>();
             var raw = relationship.Rider?.Commands?.Raw;
@@ -114,7 +116,9 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var pending in raw)
                 {
                     if (pending == null) continue;
-                    if (YieldsInQueue(pending) && !(ReferenceEquals(pending, given) && !MountedInteractionJournal.NeedsApproach(pending))) waiting.Add(pending);
+                    if (!YieldsInQueue(pending)) continue;
+                    var sharesSlots = pending.Type == UnitCommand.CommandType.Standard || pending.Type == UnitCommand.CommandType.Move;
+                    if (MountedInteractionJournal.NeedsApproach(pending) || sharesSlots && !ReferenceEquals(pending, underStick)) waiting.Add(pending);
                 }
             }
             stagedForStick = waiting;
@@ -142,12 +146,13 @@ namespace KingmakerMountedCombat.Integration
 
         // The stick command was not admitted, or the pair parts.
         internal void ForgetStick(UnitCommand stick) => stickCapture.DiscardIfBoundTo(stick);
-        internal void ForgetStick() { stagedForStick = null; stickCapture.Discard(); }
+        internal void ForgetStick() { stagedForStick = null; underStick = null; stickCapture.Discard(); }
         internal void ForgetStickUnless(UnitCommand running) { stagedForStick = null; stickCapture.DiscardUnlessBoundTo(running); }
 
         // The stick command owns the mount's Move slot now.
         internal void EndForStick(UnitCommand admitted)
         {
+            underStick = null;
             var orders = stickCapture.TakeForAdmission(admitted, relationship.MountedPairGeneration);
             if (orders.Count == 0 || !PairIsLive) return;
             foreach (var entry in Retire(relationship.Rider?.Commands, pending => orders.Contains(pending) && !pending.IsStarted && !pending.IsFinished,

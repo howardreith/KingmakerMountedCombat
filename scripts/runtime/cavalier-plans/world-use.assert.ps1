@@ -13,11 +13,19 @@ function Assert-Used([string]$Step, [int]$Uses, [bool]$Mounted) {
     if ($seen.Count -ne $Uses) { throw "In $Step the bag was used $($seen.Count) time(s), not $Uses." }
     foreach ($use in $seen) {
         if ([string]$use.by -cne 'rider' -or [string]$use.what -cne 'used' -or $use.mounted -ne $Mounted) { throw "In $Step the bag was $($use.what) by $($use.by), mounted: $($use.mounted)." }
-        if ([double]$use.distance -gt 3.5) { throw "In $Step the bag was used from $([Math]::Round([double]$use.distance, 2)) m." }
+        # The game's own measure of its own order; a carried rider sits on the mount and has no walk of their own.
+        if ($use.inReach -ne $true) { throw "In $Step the bag was used from $([Math]::Round([double]$use.riderDistance, 2)) m, out of the order's reach of $([Math]::Round([double]$use.radius, 2)) m." }
+        if ($Mounted -and ($use.riderWalks -ne $false -or [double]$use.seat -gt 0.75)) { throw "In $Step the rider was not carried: seat $([Math]::Round([double]$use.seat, 2)) m from the mount, own walk $($use.riderWalks)." }
     }
+    if ([int]@($row.result.stages)[-1].shown -ne $Uses) { throw "In $Step the loot was shown $(@($row.result.stages)[-1].shown) time(s), not $Uses." }
+    if ($row.result.removed -ne $true) { throw "In $Step the bag was not removed." }
     $orders = Get-Orders $Step 'UnitInteractWithObject'
     if (@($orders | Where-Object { [string]$_.unit -cne 'rider' }).Count) { throw "In $Step somebody other than the rider had the order." }
     if (@($orders | Where-Object { [string]$_.phase -ceq 'act' }).Count -ne $Uses -or @($orders | Where-Object { [string]$_.phase -ceq 'end' -and [string]$_.result -ceq 'Success' }).Count -ne $Uses) { throw "$Step does not show $Uses completed order(s) of the game's own kind." }
+    foreach ($used in @($orders | Where-Object { [string]$_.phase -ceq 'act' })) {
+        $own = @($orders | Where-Object { [int]$_.command -eq [int]$used.command }); $phases = @($own | ForEach-Object { [string]$_.phase }) -join ','
+        if ($phases -cne 'start,act,end' -or [string]$own[2].result -cne 'Success') { throw "In $Step order $($used.command) went '$phases'." }
+    }
     # The rider never walks while the mount carries them.
     if ($Mounted -and @($Run.events | Where-Object { [string]$_.step -ceq $Step -and [string]$_.k -ceq 'command' -and [string]$_.unit -ceq 'rider' -and [string]$_.type -cne 'UnitInteractWithObject' }).Count) { throw "In $Step the rider had another order." }
     foreach ($stage in @($row.result.stages)) { if ($stage.mounted -ne $Mounted) { throw "In $Step the rider's seat changed." } }
@@ -33,7 +41,7 @@ Case 'mounted the mount goes there and the rider uses it once' {
 }
 Case 'in reach the mount stays where it is' {
     [void](Assert-Used 'near' 1 $true); $click = Get-Stage 'near' 'click'
-    if ($click.clicked -ne $true -or (Get-Gap $click.from $click.to) -gt 0.1) { throw "The mount moved $([Math]::Round((Get-Gap $click.from $click.to), 2)) m for a bag in reach." }
+    if ($click.clicked -ne $true -or [double]$click.strayed -gt 0.1) { throw "The mount moved $([Math]::Round([double]$click.strayed, 2)) m for a bag in reach." }
 }
 Case 'a click during a ride turns the pair at once' {
     $row = Assert-Used 'riding' 1 $true; $ride = Get-Stage 'riding' 'ride'; $click = Get-Stage 'riding' 'click'
@@ -41,11 +49,16 @@ Case 'a click during a ride turns the pair at once' {
     # The ride went the other way, to the start of the lane, and was not finished first.
     $cut = @(Get-Orders 'riding' 'UnitMoveTo' | Where-Object { [string]$_.unit -ceq 'riderMount' -and [string]$_.phase -ceq 'end' })
     if (-not $cut.Count -or [string]$cut[0].result -cne 'Interrupt') { throw "The ride ended with $(if ($cut.Count) { $cut[0].result } else { 'nothing' }), not by the click." }
+    if ([int]$cut[0].f -lt [int]$click.frame -or [int]$cut[0].f - [int]$click.frame -gt 3 -or [double]$click.receded -gt 1) { throw "The ride went on after the click for $([int]$cut[0].f - [int]$click.frame) frames and $([Math]::Round([double]$click.receded, 2)) m." }
     if ((Get-Gap $click.from $click.to) -lt 3 -or (Get-Gap $click.to $row.result.at) -ge (Get-Gap $click.from $row.result.at)) { throw 'The pair did not turn to the bag.' }
 }
 function Assert-CalledOff([string]$Step, [bool]$Stands) {
     $row = Assert-Used $Step 1 $true; $click = Get-Stage $Step 'click'; $pass = Get-Stage $Step 'pass'; $again = Get-Stage $Step 'again'
     if ($click.clicked -ne $true -or [int]$click.uses -ne 0 -or (Get-Gap $click.from $click.interrupted) -lt 1) { throw "In $Step the click was not called off on the way." }
+    # The first order was still to come when it was called off, ended there and then, and never acted; the second click made another one.
+    $orders = Get-Orders $Step 'UnitInteractWithObject'; $ended = @($orders | Where-Object { [string]$_.phase -ceq 'end' -and [string]$_.result -ceq 'Interrupt' })
+    if ($click.pending -ne $true -or $ended.Count -ne 1 -or [int]$ended[0].f -lt [int]$click.calledOff -or [int]$ended[0].f - [int]$click.calledOff -gt 3) { throw "In $Step nothing shows that the waiting order was ended at that moment." }
+    if (@($orders | Where-Object { [int]$_.command -eq [int]$ended[0].command }).Count -ne 1) { throw "In $Step the order that was called off was carried out after all." }
     if ($Stands -and (Get-Gap $click.interrupted $click.to) -gt 1.5) { throw "In $Step the mount went on for $([Math]::Round((Get-Gap $click.interrupted $click.to), 2)) m." }
     if (-not $Stands -and (Get-Gap $click.to $click.from) -gt 1) { throw "In $Step the mount did not go where it was sent instead." }
     if ([int]$pass.uses -ne 0 -or (Get-Gap $pass.to $row.result.at) -gt 1) { throw "In $Step the bag was used in passing, or the pair did not pass it." }

@@ -193,7 +193,7 @@ namespace KingmakerMountedCombat.Integration
         private bool IsOver(MountedDoorUse use) => use.Abandoned || use.Command.IsFinished || IsDropped(use.Command);
 
         // Native can drop an order without finishing it; it never has a result.
-        private bool IsDropped(UnitCommand command) => !MountedInteractionDirector.Holds(relationship.Rider?.Commands, command);
+        private bool IsDropped(UnitCommand command) => !MountedInteractionJournal.Holds(relationship.Rider?.Commands, command);
         private static string ResultOf(UnitCommand command) => command.IsFinished ? command.Result.ToString() : "dropped";
 
         private bool MountIsBusy =>

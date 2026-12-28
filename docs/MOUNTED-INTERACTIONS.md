@@ -1,6 +1,6 @@
 # What a mounted rider does to the world: one service, 28 December 2026
 
-**Offline work, not run in the game and not released.** Doors, skill checks, traps, chests, corpses, people, buttons and abilities
+**Offline work; in the game only a loot bag was used (see below). Not released.** Doors, skill checks, traps, chests, corpses, people, buttons and abilities
 used to be repaired one at a time, each with its own command, gate and clean-up. They now go through one service. The game's own
 order stays installed and decides everything that is a rule: selection, range, sight, cost, checks, outcome. The mod only lets the
 mount do the walking.
@@ -30,11 +30,11 @@ command and no new gate.
 - An armed trap, a door in a turn and an ability out of reach end when the player walks, attacks, presses Stop or Hold, or takes the
   stick (which the game ignores in a fight). Before, a trap order went on against the walk, and an ability was used after it.
 - A gamepad order given during a walk turns the pair at once, as a mouse click does. Before, it waited for the walk's end.
-- Stop and Hold work with the mount selected. Hold leaves alone what has not set out, as on foot. So does the
-  stop that a trap order gives everybody who is selected.
+- Stop and Hold work with the mount selected. Hold leaves alone what has not set out, even if its target has just gone out of reach, as on
+  foot. So does the stop that a trap order gives everybody who is selected.
 - An order given in another unit's turn is refused in words for every kind of object, not only for doors.
-- The stick replaces every order that still waits, in reach or not, as a walk does on foot. An order given while the stick is already held
-  is used if it is in reach.
+- The stick replaces every standard action that still waits, in reach or not, and anything else that is out of reach, as on foot. An order
+  given while the stick is already held is used if it is in reach.
 - A door that moves while the mount is busy is settled afterwards. So is one whose use another mod's fault cut short; before, such a
   use left the pair standing in the door's way.
 
@@ -57,8 +57,10 @@ reader and their verdict.
 ## In the game: the plan `world-use`
 
 `cavalier-plan world-use` drops a real bag on the plan arena and uses it with the game's own click: on foot as the measure, then
-mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each it rides past the bag and
-clicks again. It needs no KMC fixture and no other mod. Not run yet.
+mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each of
+those three it rides over the bag and clicks again. It needs the pinned minimal Horse save, like the other Horse plans, not the KMC
+Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for source `8c38f2b06`: seven cases, each with the
+game's own order and one use. Everything else in this document has been played offline only.
 
 ## Review decisions that are not visible in the code
 
