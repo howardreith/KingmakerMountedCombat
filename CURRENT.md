@@ -1,3 +1,9 @@
+# Attacking from the saddle after a scene in a fight, 28 December 2026
+
+**Corrected on a draft branch, proven offline, not run in the game.** When a scene ended a turn-based fight and the enemies attacked again at
+once (Irovetti in Pitax), the rider could not attack without dismounting. The pair now shares its turn in the new fight.
+[Cause, rule, checks and limits](docs/ENCOUNTER-RESTART.md).
+
 # The Cavalier beside Evocation Plus, 26 December 2026
 
 **Corrected in 0.3.2 (#154) and checked offline; Evocation Plus itself was not run in the game with it.** A companion that another mod adds behind the Ranger's own list (Sir

@@ -2868,7 +2868,16 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var pair in __state)
                     try { pair.Key.CompleteNativeCombatEndMountLease(__instance, pair.Value); }
                     catch (Exception error) { errors.Add(error); }
-                if (errors.Count != 0) throw new AggregateException("Native combat-end lease restoration failed.", errors);
+                // Turn ownership does not depend on the AI lease above, nor on its success. Same guards as the mod's update.
+                try
+                {
+                    var persistence = PatchBridge.Persistence;
+                    if (ReferenceEquals(__instance, Kingmaker.Game.Instance?.TurnBasedCombatController) && !__instance.Initialized && persistence?.LoadingWorld != true &&
+                        persistence?.SaveSuspended != true && persistence?.AreaTransitionPending != true && persistence?.CombatRestorationPending != true)
+                        PatchBridge.UnifiedTurn?.CompleteNativeEncounterEnd();
+                }
+                catch (Exception error) { errors.Add(error); }
+                if (errors.Count != 0) throw new AggregateException("Native combat-end restoration failed.", errors);
             }
 
             internal static bool ForcePlaceAboveGroundPrefix(UnitEntityView __instance)

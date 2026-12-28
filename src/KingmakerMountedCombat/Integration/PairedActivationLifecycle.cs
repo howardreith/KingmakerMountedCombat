@@ -656,11 +656,38 @@ namespace KingmakerMountedCombat.Integration
                 ReferenceEquals(armedMount, relationship.Mount);
         }
 
+        // Native has just shut its turn-based combat down (CombatController.HandleCombatEnd). When a scene ends a fight, that happens
+        // as Default mode comes back, and the same Game.Tick may start the next fight: no mod update runs between the two, and during
+        // the scene the party still counted as fighting. So the ordinary out-of-combat maintenance runs here, before the next roster.
+        // It is only that: a mode change inside a fight leaves the party fighting and changes nothing; no actor is prepared here.
+        internal void CompleteNativeEncounterEnd()
+        {
+            if (disposed || !PairedLifecycleEnabled || Game.Instance?.Player == null || Game.Instance.Player.IsInCombat) return;
+            var exclusion = pendingSplitMount?.UniqueId;
+            MaintainPairedLifetime();
+            if (relationship.State != RelationshipState.Mounted && exclusion == null) return;
+            logger.Info("Paired encounter end settled: rider=" + (relationship.Rider?.UniqueId ?? "none") + ";mount=" + (relationship.Mount?.UniqueId ?? "none") +
+                ";armed=" + (armedRider != null && armedRider == relationship.Rider && armedMount == relationship.Mount) +
+                ";riderInCombat=" + (relationship.Rider?.IsInCombat ?? false) + ";mountInCombat=" + (relationship.Mount?.IsInCombat ?? false) +
+                ";activation=" + (activation?.Identity ?? "none") + ";releasedExclusion=" + (exclusion ?? "none") + NativeFrame());
+        }
+
+        private static string NativeFrame() => MountedTurnRestriction.Guarded(() => "frame=" + UnityEngine.Time.frameCount);
+
         internal void BeginNativeEncounter(CombatController controller, bool isPartyCombatStateChanged)
         {
             if (!UnifiedMountedTurnPolicy.ShouldOwnNativeEncounterStart(PairedLifecycleEnabled, activation != null,
                     armedRider != null && armedMount != null, activationSession == Game.Instance?.Player,
-                    relationship.State == RelationshipState.Mounted, relationship.Rider == armedRider && relationship.Mount == armedMount)) return;
+                    relationship.State == RelationshipState.Mounted, relationship.Rider == armedRider && relationship.Mount == armedMount))
+            {
+                // Without an activation native schedules the two apart and the rider's mounted attacks are refused: say so once, here.
+                if (PairedLifecycleEnabled && activation == null && relationship.State == RelationshipState.Mounted)
+                    logger.Warning("Mounted pair enters a native encounter without paired turns: rider=" + relationship.Rider?.UniqueId +
+                        ";mount=" + relationship.Mount?.UniqueId + ";armedRider=" + (armedRider?.UniqueId ?? "none") + ";armedMount=" + (armedMount?.UniqueId ?? "none") +
+                        ";sameSession=" + (activationSession == Game.Instance?.Player) + ";nativeCombatStart=" + isPartyCombatStateChanged +
+                        ";split=" + LastSplitObservation + NativeFrame());
+                return;
+            }
             // The relationship was armed outside combat. This hook precedes the
             // controller roster and first native selection, including fixture TB entry.
             if (controller.CurrentTurn != null) throw new InvalidOperationException("Paired ownership cannot replace a running native turn.");
