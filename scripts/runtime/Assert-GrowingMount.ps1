@@ -16,8 +16,9 @@ function Get-GrowthRow([string]$Step) {
 }
 function Assert-GrowthWatch([string]$Step) {
     $w = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
-    if ($null -eq $w) { if ($Step -cne $(if ($Course -ceq 'held') { 'already' } else { 'normal' })) { throw "Nothing was measured before $Step." }; return }
-    if ($w.fault -or [int]$w.frames -lt 1) { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
+    if ($null -eq $w) { if ($Step -cne $(if ($Course -ceq 'held') { 'already' } else { 'normal' }) -and $Step -cne 'foot') { throw "Nothing was measured before $Step." }; return }
+    # Every sixth frame is measured: between the last look from the saddle and the dismount there may be none.
+    if ($w.fault -or [int]$w.frames -lt 1 -and $Step -cne 'foot') { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
     if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $Step both legs were on one side in $(Get-KmcPlanField $w 'framesLegsOnOneSide') frames." }
 }
 function Assert-GrowthRow([string]$Step, [string]$Size) {

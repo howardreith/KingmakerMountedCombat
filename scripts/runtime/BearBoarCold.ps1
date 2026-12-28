@@ -190,9 +190,12 @@ function Assert-KmcBearBoarColdRequest($Request) {
 function Assert-KmcColdRoof($Pick, $B) {
     if ($Pick.roof -ne $true) {
         if ($null -ne (Get-KmcPlanField $B 'roof') -or $null -ne (Get-KmcPlanField $B 'ground')) { throw 'A roof was put over a pair whose run declares none.' }
-        # Nor does the record of the place show one: a place high over the ground beside the mount, or one corrected, which only a roof causes.
-        $place = Get-KmcPlanField $B.dismount 'place'
-        if ($null -ne $place -and ($place.corrected -isnot [bool] -or $place.corrected -or ($null -ne $place.floor -and [double]$place.found[1] - [double]$place.floor -gt 1.5))) { throw "The rider got off under a roof, at $($place.found[1]) m over a floor at $($place.floor) m; this run declares none." }
+        # Nor does the record of the place show one: a corrected place, which only a roof causes, or one high over the ground beside the mount where the game knows no
+        # walking surface (it does on a platform). A pair whose growth ran out was given no order to get off and has no such record.
+        $off = Get-KmcPlanField $B 'dismount'; $place = $(if ($null -ne $off) { Get-KmcPlanField $off 'place' })
+        $high = $null -ne $place -and $null -ne $place.floor -and [double]$place.found[1] - [double]$place.floor -gt 1.5 -and
+            @(Get-KmcPlanField $place 'surfaces' | Where-Object { $null -ne $_ -and [Math]::Abs([double]$_ - [double]$place.found[1]) -lt [Math]::Abs([double]$_ - [double]$place.floor) }).Count -eq 0
+        if ($null -ne $place -and ($place.corrected -isnot [bool] -or $place.corrected -or $high)) { throw "The rider got off under a roof, at $($place.found[1]) m over a floor at $($place.floor) m; this run declares none." }
         return
     }
     $roof = Get-KmcPlanField $B 'roof'; $place = Get-KmcPlanField $B.dismount 'place'
@@ -566,9 +569,11 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         else { [void](Test-BarebackRule $row "The $name record" ([string]$kept.companion.species) ([string]$at.mount.blueprint) ([string]$at.rider.originalSize)) }
         if ($row.mounted -eq $true) { try { Assert-KmcSavedSameSeat $kept $row } catch { throw "The $name record against the save run: $($_.Exception.Message)" } }
         # On the Horse one place means one: the loaded seats are compared with each other too, or two that lie to either side of the saved one would pass.
-        if ($name -cne 'first' -and $row.mounted -eq $true -and [string]$row.companion.blueprint -ceq $script:KmcHorseUnit) {
-            $before = Get-KmcBearBoarColdSeat $b.first 'The first record'
-            if ($before.mounted -eq $true) { try { Assert-KmcSavedSameSeat $before $row } catch { throw "The $name record against the first: $($_.Exception.Message)" } }
+        if ($row.mounted -eq $true -and [string]$row.companion.blueprint -ceq $script:KmcHorseUnit) {
+            foreach ($before in @('first','later','again' | Where-Object { $_ -cne $name -and $null -ne (Get-KmcPlanField $b $_) })) {
+                $other = Get-KmcBearBoarColdSeat $b.$before "The $before record"
+                if ($other.mounted -eq $true) { try { Assert-KmcSavedSameSeat $other $row } catch { throw "The $name record against the $before`: $($_.Exception.Message)" } }
+            }
         }
     }
     # The game clock does not run between the write and the load.

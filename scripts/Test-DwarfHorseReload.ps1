@@ -169,6 +169,7 @@ foreach ($name in 'first','later','again') { foreach ($when in 'state','stateAft
 Refused 'the rider''s unit lower after the pictures' 'above the mount' { Read-Load { $b.later.stateAfterRenders.rider.position.y = 6.3 } }
 Refused 'no word of where the units stand after the pictures' 'where its two units stand' { Read-Load { $b.later.stateAfterRenders.PSObject.Properties.Remove('flatDistance') } }
 Refused 'the unit 18 mm from the first seat, each within its own centimetre' 'from the first seat' { Read-Load { $b.first.seat[0].riderEntityFromMount.z = 0.459; $b.later.seat[0].riderEntityFromMount.z = 0.477; $b.again.seat[0].riderEntityFromMount.z = 0.477 } }
+Refused 'the same between the area change and the second mounting' 'against the again' { Read-Load { $b.later.seat[0].riderEntityFromMount.z = 0.459; $b.again.seat[0].riderEntityFromMount.z = 0.477 } }
 Refused 'the body elsewhere than its unit' 'rule position is at 0.23 m along z' { Read-Load { $b.again.seat[0].seat.riderRoot.z = 0.23 } }
 Refused 'the rule position moved by the load' 'rule position is at 0.4 m along z' { Read-Load { $b.first.seat[0].seat.riderRoot.z = 0.4; $b.first.seat[0].riderEntityFromMount.z = 0.4 } }
 Refused 'the rule position moved by the area change' 'rule position is at 1.5 m along y' { Read-Load { $b.later.seat[0].riderEntityFromMount.y = 1.5 } }
@@ -213,7 +214,7 @@ Refused 'refused for something else' 'another reason than its size' { New-Refuse
 # The whole outcome of a pair whose growth ran out on the way: on foot and refused when it is first looked at, and still so after its pictures.
 function Read-Ended([scriptblock]$Change = { }) {
     $q = Copy-Json $request; $c = Copy-Json $cold; $b = $c.bearBoarCold; $q.bearBoarCold.expect = $b.expect = 'on-foot'; $q.bearBoarCold.transfer = $b.transferMode = 'expire'
-    $b.transfer.resumes = 0; $b.transfer.retiredPairs = 1; $b.transfer.forced = Copy-Json @{ sizeBefore = 'Large'; sizeAfter = 'Medium' }; $b.dismountOrdered = $false; $b.again = $null
+    $b.transfer.resumes = 0; $b.transfer.retiredPairs = 1; $b.transfer.forced = Copy-Json @{ sizeBefore = 'Large'; sizeAfter = 'Medium' }; $b.dismountOrdered = $false; $b.again = $null; $b.PSObject.Properties.Remove('dismount')
     foreach ($s in $b.later.state, $b.later.stateAfterRenders, $b.final.state) { $was = $s.frame; $n = Copy-Json (New-State ''); foreach ($p in $n.PSObject.Properties) { $s.($p.Name) = $p.Value }; $s.frame = $was; $s.profile = $null; $s.refusal = 'Wrong size.'; $s.mount.size = 'Medium' }
     foreach ($look in 'later','final') { $r = New-Seat $false; $r.companion.pairProfile = $null; $r.companion.size = 'Medium'; $r.mountControl = @{ visible = $true; enabled = $false }; $r = Copy-Json $r; if ($look -ceq 'later') { $b.later.seat = @($r) } else { $b.final.row = $r } }
     $b.later.shots = @($b.later.shots | Where-Object { $_.file -cnotlike '*-close-*' })

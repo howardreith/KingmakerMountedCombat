@@ -31,7 +31,7 @@ Refused 'a roof run that stays where it is' $own { Assert-KmcBearBoarColdRequest
 Refused 'a request that does not say' 'selection' { $q = New-Request $openRun $false 'carry'; $q.bearBoarCold.PSObject.Properties.Remove('roof'); Assert-KmcBearBoarColdRequest $q }
 
 # The numbers of job 52239909411: the slab's top at 17.56 m over a floor at 13.79 m.
-$record = @{ roof = @{ forced = $true; top = 17.557; bottom = 17.157 }; dismount = @{ rider = 'd'; place = @{ unit = 'd'; found = @(1.0, 17.557, 1.0); floor = 13.79; corrected = $true } }
+$record = @{ roof = @{ forced = $true; top = 17.557; bottom = 17.157 }; dismount = @{ rider = 'd'; place = @{ unit = 'd'; found = @(1.0, 17.557, 1.0); floor = 13.79; surfaces = @(14.24); corrected = $true } }
     ground = @(@{ when = 'set down'; rider = @(1.0, 13.79, 1.0); drawn = @(1.0, 13.79, 1.0); surface = 13.8 }, @{ when = 'walked'; rider = @(7.0, 13.9, 1.0); drawn = @(7.0, 13.9, 1.0); surface = 13.8; goal = @(7.2, 13.9, 1.0); result = 'Success' }) }
 function Read-Roof([bool]$Declared, [scriptblock]$Change) { $b = Copy-Json $record; if ($Change) { . $Change }; Assert-KmcColdRoof ([pscustomobject]@{ roof = $Declared; transfer = 'carry' }) $b }
 Good 'a rider set down under the declared roof' { Read-Roof $true }
@@ -41,6 +41,9 @@ Refused 'a walk under a roof in an ordinary area change' 'declares none' { Read-
 Good 'an ordinary area change whose place on the open ground is recorded' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.found[1] = 13.8; $b.dismount.place.corrected = $false } }
 Refused 'a corrected roof that only the place shows' 'got off under a roof' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) } } }
 Refused 'a kept roof that only the place shows' 'got off under a roof' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.corrected = $false } }
+Good 'a platform the game knows as ground' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.corrected = $false; $b.dismount.place.found[1] = 3.0; $b.dismount.place.floor = 0.0; $b.dismount.place.surfaces = @(3.0) } }
+Refused 'a kept roof over ground the game knows' 'got off under a roof' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.corrected = $false; $b.dismount.place.surfaces = @(13.8) } }
+Good 'a pair whose growth ran out, with no order to get off' { Read-Roof $false { foreach ($n in 'roof','ground','dismount') { $b.PSObject.Properties.Remove($n) } } }
 Refused 'a corrected place on the open ground' 'got off under a roof' { Read-Roof $false { foreach ($n in 'roof','ground') { $b.PSObject.Properties.Remove($n) }; $b.dismount.place.found[1] = 13.8 } }
 Refused 'a roof run without a roof' 'did not put a roof' { Read-Roof $true { $b.PSObject.Properties.Remove('roof') } }
 Refused 'a place the roof did not touch' 'Not exercised' { Read-Roof $true { $b.dismount.place.found[1] = 13.79 } }

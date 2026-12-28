@@ -19,7 +19,8 @@ function Assert-Rear([string]$Step, [double]$Least, [double]$Most) {
     if ($row.attacks -lt 1) { throw "$Step made no attack." }
     # At this very attack: the enemy stands straight behind, so the rider is as much farther from it as their point lies ahead.
     $ahead = (Get-RearNumber $before 'rider' $Step) - $pair; if (-not ($ahead -le 0.699)) { throw "The rider's point lies $([Math]::Round($ahead, 4)) m ahead in $Step." }
-    # Neither on the way nor in the end does the Horse leave its place.
+    # The Horse stands where it stood whenever the verdict on the order changed, when it was taken, and after the strike. In the rider's turn its metres are counted too.
+    if (@($edge.gates).Count -eq 0 -or [string]@($edge.gates)[-1].gate -cne 'Admitted') { throw "$Step does not say that its order was taken." }
     foreach ($gate in $edge.gates) { if (-not ((Get-RearNumber $gate 'moved' $Step) -le 0.002)) { throw "The Horse went $([Math]::Round([double]$gate.moved, 3)) m before the order of $Step was taken." } }
     $moved = [Math]::Sqrt([Math]::Pow([double]$after.mount[0] - [double]$before.mount[0], 2) + [Math]::Pow([double]$after.mount[2] - [double]$before.mount[2], 2))
     if (-not ($moved -le 0.002)) { throw "The Horse went $([Math]::Round($moved, 3)) m before $Step." }
