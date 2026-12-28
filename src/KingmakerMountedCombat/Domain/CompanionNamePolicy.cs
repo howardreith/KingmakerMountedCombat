@@ -80,6 +80,24 @@ namespace KingmakerMountedCombat.Domain
         public bool IsSummoned { get; set; }
     }
 
+    // Which animal wears a saddle: a companion that is its owner's own now, whose owner is one of the player's characters and could ride it by size.
+    public static class CompanionSaddlePolicy
+    {
+        // Null when the saddle is due. The animal's faction does not count: an animal that is charmed for a round keeps its saddle. Sizes: the owner's own,
+        // because a saddle does not vanish while its owner is a wolf for a minute, and the animal's present one.
+        public static string Refusal(CompanionRenameSubject subject, bool masterLeftTheParty, bool polymorphed, int masterNativeSize, int petSize)
+        {
+            if (subject == null || string.IsNullOrEmpty(subject.UnitId)) return "no unit";
+            if (!subject.IsPet) return "not a companion animal";
+            if (subject.IsSummoned) return "a temporary summon";
+            if (string.IsNullOrEmpty(subject.MasterId) || !subject.MasterOwnsThisPet) return "not its master's companion";
+            if (!subject.MasterIsPlayerCharacter || masterLeftTheParty) return "not the player's companion";
+            if (polymorphed) return "another body";
+            if (masterNativeSize != 3 && masterNativeSize != 4) return "no saddle for this owner's size";
+            return MountedSizePolicy.Refusal(masterNativeSize, petSize);
+        }
+    }
+
     public static class CompanionRenameEligibility
     {
         // Null when the unit is a permanent animal companion the player owns; otherwise the reason it is refused.

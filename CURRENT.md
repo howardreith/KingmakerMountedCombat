@@ -105,6 +105,11 @@ for good. Three reviews are answered. A save that Mounted Combat refuses
 no longer returns the player to the main menu, with the mod enabled or disabled. No live run or
 installation. Next: the owner plays section 6 of the handoff on a copy of the save, or approves a guarded run.
 
+# Release 0.3.3 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.3.md): two repairs on top of 0.3.2, the mount's attack in a Mounted Charge (#153, [cause, rule and limits](docs/CHARGE-INTERACTIONS-SURPRISE.md)) and the Medium rider's place
+on the Mammoth (#156, [cause and checks](docs/MAMMOTH-SEAT-PLACE.md)). Tag `v0.3.3` identifies the release source once it is published. Not included: the companions (#147) and their test work (#148, #149).
+
 # Release 0.3.2 · 27 December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.2.md): one repair, companions that other mods add to the Ranger's list (#154, [cause, rule and checks](docs/RANGER-LIST-OTHER-MODS.md)), on top of 0.3.1.

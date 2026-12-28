@@ -14,8 +14,7 @@ Case 'the bite throws the ridden companion down' {
 }
 Case 'its rider falls once and lands' {
     # From the trip to the end of the plan: the later callbacks of the same fall, the recovery and the second mounting replay nothing.
-    $checks = @($Run.events | Where-Object { [string]$_.k -ceq 'skill' -and [string]$_.by -ceq 'rider' })
-    if ($checks.Count -ne 1 -or $checks[0].step -cne 'trip' -or $checks[0].passed -ne $true) { throw "The rider made $($checks.Count) landing checks, in $(@($checks | ForEach-Object { $_.step }) -join ', ')." }
+    Assert-BarebackLanding $Run 'trip' $true
     if (@($Run.events | Where-Object { [string]$_.k -ceq 'deal' -and [string]$_.to -ceq 'rider' }).Count) { throw 'The rider was hurt.' }
     $row = Get-BarebackSeat $Run 'fallen'; if ($row.mounted -ne $false -or $row.companion.id -cne $first.companion.id) { throw 'The rider is still shown mounted.' }
     # The Wolf struck the animal; what the fall did to the rider shows in the first look after it.

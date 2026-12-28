@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // A Bear, Boar or other stock companion (Domain/StockCompanionMounts) that is large enough for its owner to ride wears a saddle; one that is not, does not. Cosmetic only:
+    // A Bear, Boar or other stock companion (Domain/StockCompanionMounts) that is its owner's own and large enough to ride wears a saddle; any other does not. Cosmetic only:
     // nothing is saved, no fact or stat is written, and it goes with the view. The saddle is cut at run time out of the horse tack of
     // the player's own installation (Domain/SaddleFit), into a mesh, texture and material of our own, because the game unloads a model's
     // bundle, with everything in it, when an area no longer asks for it.
@@ -51,7 +51,7 @@ namespace KingmakerMountedCombat.Integration
         internal static bool IsSettled(UnitEntityData pet)
         {
             var worn = On(pet.View);
-            return IsLargeEnough(pet) ? worn != null && worn.Key == KeyOf(pet, out _, out _) : worn == null;
+            return IsDue(pet) ? worn != null && worn.Key == KeyOf(pet, out _, out _) : worn == null;
         }
 
         private static string KeyOf(UnitEntityData pet, out bool small, out float viewScale)
@@ -71,13 +71,15 @@ namespace KingmakerMountedCombat.Integration
         internal static bool WearsSaddles(UnitEntityData unit) =>
             MountedRiderProfileCatalog.BarebackSeat(unit?.Blueprint?.AssetGuid) != null;
 
-        // The size rule alone, against the owner's own size: a saddle does not vanish because its owner is a wolf for a minute.
-        internal static bool IsLargeEnough(UnitEntityData pet)
+        // The owner's own companion now, and large enough for it (CompanionSaddlePolicy). An animal that was exchanged for another, or whose owner is not
+        // one of the player's characters, wears none.
+        internal static bool IsDue(UnitEntityData pet)
         {
             var owner = pet?.Descriptor?.Master.Value;
-            if (owner?.Descriptor == null || pet.Descriptor.State == null || pet.Descriptor.Body.IsPolymorphed) return false;
-            var size = owner.Descriptor.OriginalSize;
-            return (size == Size.Small || size == Size.Medium) && MountedSizePolicy.Refusal((int)size, (int)pet.Descriptor.State.Size) == null;
+            var player = Game.Instance?.Player;
+            if (owner?.Descriptor == null || pet.Descriptor.State == null || player == null) return false;
+            return CompanionSaddlePolicy.Refusal(CompanionNameService.Subject(pet), player.ExCompanions.Exists(reference => ReferenceEquals(reference.Value, owner)),
+                pet.Descriptor.Body.IsPolymorphed, (int)owner.Descriptor.OriginalSize, (int)pet.Descriptor.State.Size) == null;
         }
 
         internal void Update()
@@ -109,7 +111,7 @@ namespace KingmakerMountedCombat.Integration
             var worn = live.FirstOrDefault(item => item.View == view);
             var source = RidingDogTackService.BodyRenderer(view, true);
             // After a refusal an older saddle would stay at the wrong size, so it goes too and the rider sits bareback; so on a view that shows no body now.
-            if (!IsLargeEnough(pet) || source == null || refused.Contains(pet.UniqueId)) { if (worn != null) Remove(worn); return; }
+            if (!IsDue(pet) || source == null || refused.Contains(pet.UniqueId)) { if (worn != null) Remove(worn); return; }
             // The saddle fits the rider, so an animal of another size needs another one, and so does another owner's size.
             var key = KeyOf(pet, out var small, out var viewScale);
             if (!(viewScale > 0.0001f)) return;

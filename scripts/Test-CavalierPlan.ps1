@@ -32,8 +32,9 @@ $manifest = Get-KmcCavalierPlanManifest
 $files = @(Get-ChildItem -LiteralPath $plans -Filter '*.json' | Where-Object { $_.Name -cne 'manifest.json' } | ForEach-Object { $_.BaseName } | Sort-Object)
 Check ($files.Count -gt 0 -and ($files -join ',') -ceq (@($manifest.plans | ForEach-Object { $_.name } | Sort-Object) -join ',')) 'the manifest lists exactly the plans present'
 $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs'))
-# The Horse and Riding Dog companions are this mod's own blueprints, not the game's.
-$companions = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs'))
+# The mod's own companion records (the Horse and the Riding Dog), named by their GUID.
+$own = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs')), 'const string (?:Unit|Feature|Upgrade|RidingDog\w+)Guid = "([0-9a-f]{32})"') | ForEach-Object { $_.Groups[1].Value })
+$own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs')), 'const string RidingDogBlueprintGuid = "([0-9a-f]{32})"').Groups[1].Value
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
@@ -55,7 +56,7 @@ foreach ($row in $manifest.plans) {
     Check ($null -eq (Reason { Get-KmcCavalierPlanSelection $run })) "$($row.name): the reviewed hash, the vocabulary and the assertions hold"
     $selection = Get-KmcCavalierPlanSelection $run; $plan = ConvertFrom-Json -InputObject $selection.text
     $keys = @([regex]::Matches($selection.text, '"(?:blueprint|item|ability|fact|remove|archetype)": "([^"]+)"') | ForEach-Object { $_.Groups[1].Value }) + @($plan.targets.PSObject.Properties | ForEach-Object { if ($_.Value.PSObject.Properties['facts']) { $_.Value.facts } })
-    $unknown = @($keys | Select-Object -Unique | Where-Object { if ($_ -cmatch '^[0-9a-f]{32}$') { $null -ne $catalog -and -not $catalog.Contains("`t$_`t") -and -not $companions.Contains('"' + $_ + '"') } else { -not $ids.Contains('CavalierBlueprintId("' + $_ + '"') } })
+    $unknown = @($keys | Select-Object -Unique | Where-Object { if ($_ -cmatch '^[0-9a-f]{32}$') { $null -ne $catalog -and $own -cnotcontains $_ -and -not $catalog.Contains("`t$_`t") } else { -not $ids.Contains('CavalierBlueprintId("' + $_ + '"') } })
     Check ($unknown.Count -eq 0) ("$($row.name): every blueprint is a KMC identity or a native GUID of 2.1.7b" + $(if ($null -eq $catalog) { ' (native catalog not present: KMC identities only)' }))
     $request = [pscustomobject]@{ runId = $run; scenario = 'cavalier-plan'; cavalierPlan = (ConvertFrom-Json -InputObject (ConvertTo-Json $selection)) }
     Check ($null -eq (Reason { Assert-KmcCavalierPlanRequest $request }) -and (Get-KmcCavalierPlannedScenario $run) -ceq 'cavalier-plan') "$($row.name): its request is admitted and its run is planned"
@@ -172,6 +173,13 @@ foreach ($case in @('an empty name',''), @('a name with a blank at its end','Rex
     $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-dog-savenamed.json'))); $step = @($plan.steps | Where-Object { $_.do -ceq 'rename' })[0]
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-dog-savenamed is accepted as written'; $step.name = $case[1]
     Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*gives no plain name*') "refused: $($case[0])"
+}
+# Whose animal it is may be asked of an animal on foot alone, and only among units the plan has.
+foreach ($case in @(@('an owner the plan does not have',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'strange' })[0].owners = @('second') }), @('a hostile whose owner withdraws its word',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'strange' })[0].owners = @('nobody') }),
+    @('an animal that owns itself',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'own' })[0].owners = @('riderMount') }), @('the owner of a ridden animal',{ param($p) $own = @($p.steps | Where-Object { $_.id -ceq 'own' })[0]; $p.steps = @($p.steps | Where-Object { $_.id -cne 'own' } | ForEach-Object { $_; if ($_.id -ceq 'mount') { $own } }) }))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-smilodon-owner.json')))
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-smilodon-owner is accepted as written'; $null = & $case[1] $plan
+    Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*names no owners of an animal on foot*') "refused: $($case[0])"
 }
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'

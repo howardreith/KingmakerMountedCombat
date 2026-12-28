@@ -476,6 +476,9 @@ namespace KingmakerMountedCombat.Domain
     {
         public static readonly PoseVector3 MediumHumanoidOnMammothMountRootPositionOffset =
             new PoseVector3(0f, 0f, 0f);
+        // Where the Mammoth's Spine rests, in the mount root's own frame: the middle of 82 of 90 recorded mountings, which lie within 0.05 in
+        // height and 0.01 across and along. In five others the bone was swinging as the rider mounted, and the seat stayed up to 0.17 ahead for the whole ride.
+        public static readonly PoseVector3 MammothRestingSeat = new PoseVector3(0f, 1.054f, -0.15f);
 
         // Visual mount-root basis only. Preview.3 measured pelvis X=-0.1892,
         // Chest X=0, and anatomical rider-right aligned with positive root X. Measured on a right-handed rider: a left-handed one
