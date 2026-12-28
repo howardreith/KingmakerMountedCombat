@@ -17,6 +17,7 @@ Case 'the click leaves the charge alone: one ride, paid once, and both strikes' 
     if ([int]$during.waited -lt 1 -or [int]$during.early -ne 0) { throw 'The bag was used before the charge was over.' }
     Assert-Is $given 'underWay' $false 'The order was given during the charge'; Assert-Is $given 'finished' $true 'The order was given during the charge'
     Assert-Is $given 'struck' $true 'The order was given before the strike'; Assert-Is $given 'mountStriking' $false 'The order was given before the mount had struck'
+    if ([int]$given.frame -gt [int]$settled.frame) { throw 'The order was given after the end of the step.' }
     $strike = Get-KmcPlanStrike $Run 'charge-use'
     if ([int]$strike.attack.f -le [int]$click.frame) { throw 'The strike came before the click.' }
     foreach ($id in $order, $also) {
@@ -26,6 +27,9 @@ Case 'the click leaves the charge alone: one ride, paid once, and both strikes' 
     # The ability paid the one Standard action; the strike shows what time has left of it, and nobody owes a Move action.
     Assert-KmcPlanEqual $row.result.admissions 1 'charge-use admissions'; [void](Assert-KmcPlanChargePaid $Run 'charge-use')
     Assert-KmcPlanMountPaid $Run 'charge-use' $strike.attack
+    # The mount's own blow in its order: begun, struck, done, ended.
+    $blow = @(@($commands | Where-Object { [int]$_.command -eq $also }) + @(Get-KmcPlanEvents $Run 'charge-use' 'attack' @{ by = 'riderMount' }) | Sort-Object n | ForEach-Object { if ($_.k -ceq 'attack') { 'attack' } else { [string]$_.phase } })
+    if (($blow -join ',') -cne 'start,attack,act,end') { throw "The mount's blow ran $($blow -join ', ')." }
 }
 Case 'after the strikes the mount goes back to the bag and the rider uses it once' {
     $ids = @($orders | ForEach-Object { [int]$_.command } | Sort-Object -Unique); $uses = @($during.uses)
@@ -36,8 +40,9 @@ Case 'after the strikes the mount goes back to the bag and the rider uses it onc
     $use = $uses[0]
     if ([string]$use.by -cne 'rider' -or [string]$use.what -cne 'used' -or [int]$use.order -ne $ids[0] -or [int]$use.frame -ne [int]$orders[1].f) { throw "The bag was $($use.what) by $($use.by) in frame $($use.frame), by order $($use.order)." }
     if ($use.mounted -ne $true -or $use.riderWalks -ne $false -or [double]$use.seat -gt 0.75 -or $use.inReach -ne $true) { throw 'The rider was not carried into reach of the bag.' }
-    # From the hostile back to the bag: nearer to where the ride began by more than a metre, and beside the bag.
-    if ([double]$given.gap - (Get-Flat $use.mover $during.from) -lt 1 -or (Get-Flat $use.mover $row.result.bag.at) -gt [double]$use.radius + 1) { throw 'The mount did not go back to the bag.' }
+    # From where it stood at the strike back to the bag: nearer to where the ride began by more than a metre, and beside the bag.
+    $at = (Get-KmcPlanStrike $Run 'charge-use').attack.standing.riderMount; $stood = @([double]$at[0], 0.0, [double]$at[1])
+    if ((Get-Flat $stood $during.from) - (Get-Flat $use.mover $during.from) -lt 1 -or (Get-Flat $use.mover $row.result.bag.at) -gt [double]$use.radius + 1) { throw 'The mount did not go back to the bag.' }
     # The charge, its strike, the mount's and the use: nobody of the pair did anything else, walks and opportunities apart.
     $acts = @($commands | Where-Object { $_.step -ceq 'charge-use' -and $_.phase -ceq 'act' -and [string]$_.unit -cin 'rider','riderMount' -and [string]$_.type -cnotin 'UnitMoveTo','UnitAttackOfOpportunity' } | ForEach-Object { [int]$_.command } | Sort-Object)
     if (($acts -join ',') -cne (@([int]$row.result.command, $order, $also, $ids[0] | Sort-Object) -join ',')) { throw "The pair did more than the charge and the one use: $($acts -join ',')." }

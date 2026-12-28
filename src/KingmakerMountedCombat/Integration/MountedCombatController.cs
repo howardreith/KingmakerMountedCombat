@@ -980,8 +980,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 return;
             }
-            // The ground click is synchronous; one that threw never reached its postfix.
-            groundOrderOpen = false;
+            // The ground click is synchronous; one that threw never reached its postfix. Its walk is refused, wherever the game has put it since.
+            if (groundOrderOpen) CompleteGroundCommandAdmission(null);
             automaticGate.Tick(relationship.MountedPairGeneration, relationship.State == RelationshipState.Mounted,
                 IsPairInCombat(), CombatController.IsInTurnBasedCombat(), relationship.Rider?.IsAIEnabled == true);
             ObservePlayerMoveOutcome();
@@ -4171,6 +4171,8 @@ namespace KingmakerMountedCombat.Integration
             groundOrderOpen = true;
             groundOrderRiderToMount = requested != null && requested == relationship.Rider && routed != null && routed == relationship.Mount;
             groundOrderOfMount = requested != null && requested == relationship.Mount && routed == requested;
+            groundOrderMove = null;
+            groundOrderUnmarked = relationship.Mount?.Commands?.Raw.Where(work => work != null && !work.InterruptAsSoonAsPossible).ToArray();
         }
 
         private bool groundOrderRiderToMount, groundOrderOfMount;
@@ -4187,6 +4189,8 @@ namespace KingmakerMountedCombat.Integration
         private UnitCommand groundOrderClickApproach;
         // The exact walk that the open ground order ran on the mount, in its slot or only queued.
         private UnitCommand groundOrderMove;
+        // What the mount was doing before that order and was not already to end early: native marks it so when it queues a walk behind it.
+        private UnitCommand[] groundOrderUnmarked;
 
         // A player order of this pair: CreatedByPlayer, or the exact native cannot-attack click approach the pair's ground
         // order ran (native never marks it CreatedByPlayer): by identity while that order is open, afterwards as the
@@ -4487,6 +4491,8 @@ namespace KingmakerMountedCombat.Integration
             groundOrderClickApproach = null;
             var ordered = groundOrderMove;
             groundOrderMove = null;
+            var unmarked = groundOrderUnmarked;
+            groundOrderUnmarked = null;
             if (!riderTurnGroundMoveAdmissionPending)
             {
                 return;
@@ -4502,6 +4508,7 @@ namespace KingmakerMountedCombat.Integration
                 // later without ever starting, and hold up both of the pair.
                 var refused = ordered ?? command;
                 var queued = refused != null && relationship.Mount.Commands.Queue.Remove(refused);
+                if (refused != null && unmarked != null) foreach (var work in unmarked) work.InterruptAsSoonAsPossible = false;
                 if (refused != null && !refused.IsFinished)
                 {
                     refused.Interrupt(false);

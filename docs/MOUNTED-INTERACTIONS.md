@@ -37,7 +37,8 @@ command and no new gate.
 - Stop and Hold work with the mount selected. Hold leaves alone what has not set out, even if its target has just gone out of reach, as on
   foot. So does the stop that a trap order gives everybody who is selected.
 - In the rider's turn a walk that the game can only queue, because the mount is busy with something that cannot be interrupted, is refused and
-  taken out of the mount's queue. In 0.3.3 it stayed there, took the mount's slot without ever starting, and the pair stood until the turn ended.
+  taken out of the mount's queue, also when the click itself ends in a fault. What the mount is doing goes on: the game's mark to end it early
+  is taken back. In 0.3.3 the walk stayed there, took the mount's slot without ever starting, and the pair stood until the turn ended.
 - An order given in another unit's turn is refused in words for every kind of object, not only for doors.
 - The stick replaces every standard action that still waits, in reach or not, and anything else that is out of reach, as on foot. An order
   given while the stick is already held is used if it is in reach.

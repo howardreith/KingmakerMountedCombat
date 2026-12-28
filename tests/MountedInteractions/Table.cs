@@ -545,6 +545,16 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         ClickGroundHandler.MoveSelectedUnitsToPoint(new Vector3(x, 0, z));
     });
 
+    // The same, but the game's click ends in a fault right after it has given the order: showing where the walk goes fails.
+    public void WalkByMapWithAFault(float x, float z) => Input(() =>
+    {
+        MouseOnWindow();
+        Ground.SearchFails = true;
+        try { ClickGroundHandler.MoveSelectedUnitsToPoint(new Vector3(x, 0, z)); Check(false, "the click ends in a fault"); }
+        catch (InvalidOperationException error) when (error.Message == AFault) { }
+        finally { Ground.SearchFails = false; }
+    });
+
     // The mouse on open ground in a turn: the game shows the way there first, and takes the click only if it would. Says whether it did.
     public Func<bool> ClickGround(float x, float z)
     {

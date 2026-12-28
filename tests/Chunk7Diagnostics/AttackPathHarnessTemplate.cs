@@ -754,6 +754,7 @@ namespace Kingmaker.UnitLogic.Commands.Base
         public bool IsFinished { get; private set; }
         public bool IsActed { get; protected set; }
         public bool IsRunning => IsStarted && !IsFinished;
+        public bool InterruptAsSoonAsPossible { get; set; }
         public ResultType Result { get; private set; }
         public float ApproachRadius;
         public float MaxApproachRadius;
@@ -2408,10 +2409,10 @@ namespace Harness
         internal static bool FaultInRetirement;
         // PR #70 R12-F4 (round 16): the production ground-order admission completion, its cancellation, the mod-disable release and the
         // Dismounting handler (spliced), over the fields they read.
-        private bool groundOrderOpen; private UnitCommand groundOrderClickApproach; private HarnessGroundOwner groundMoveOwner;
+        private bool groundOrderOpen; private UnitCommand groundOrderClickApproach, groundOrderMove; private UnitCommand[] groundOrderUnmarked; private HarnessGroundOwner groundMoveOwner;
         // Mudleaf (Codex round 3): the spliced ground completion clears the rider-to-mount mark; the spliced stock acceptance ends the
         // rider's pending map-object orders, which these attack scenarios never hold (counted, not modelled).
-        private bool groundOrderRiderToMount;
+        private bool groundOrderRiderToMount, groundOrderOfMount;
         internal int DisplaceRiderObjectOrdersCount => Interactions.Orders.EndedFor;
         /* CONTROLLER_CHARGE_FOLLOW_THROUGH */
         /* CONTROLLER_CHARGE_SLOT */

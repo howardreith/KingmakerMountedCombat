@@ -18,7 +18,7 @@ function New-Swing([int]$Id, [string]$By, [int]$Order, [int]$Frame, [double]$Rid
     $own = @{ step = 'charge-use'; n = 0; f = $Frame; t = (Get-Time $Frame); by = $By; to = 't-use' }
     $own + @{ k = 'weapon'; id = $Id + 1; attack = $Id; weapon = 'W' }
     $own + @{ k = 'roll'; id = $Id + 2; parent = $Id; attack = $Id; charge = $true; hit = $false; d20 = 2 }
-    $own + @{ k = 'attack'; id = $Id; weapon = 'W'; roll = $Id + 2; deal = 0; charge = $true; opportunity = $false; full = $false; first = $true; number = 0; count = 1; order = $Order; qualifies = ($By -ceq 'rider'); standing = @{ rider = @(0.0, 8.0, $RiderLeft, 0.0, 0.0, 1); riderMount = @(0.0, 7.5, $MountLeft, 0.0, 0.0, 1) } }
+    $own + @{ k = 'attack'; id = $Id; weapon = 'W'; roll = $Id + 2; deal = 0; charge = $true; opportunity = $false; full = $false; first = $true; number = 0; count = 1; order = $Order; qualifies = ($By -ceq 'rider'); standing = @{ rider = @(6.5, 0.5, $RiderLeft, 0.0, 0.0, 1); riderMount = @(6.5, 0.0, $MountLeft, 0.0, 0.0, 1) } }
 }
 # By frame, and within a frame in the order given, numbered like a trace.
 function Set-Sequence($Events) { $at = 0; $all = @($Events | ForEach-Object { [pscustomobject]@{ e = $_; f = [int]$_.f; at = $at++ } } | Sort-Object f, at | ForEach-Object { $_.e }); $n = 0; foreach ($e in $all) { $e.n = ++$n }; return $all }
@@ -70,6 +70,11 @@ Test-Use 'a strike that starts the six seconds again' 'Act 0 of charge-use left 
 Test-Use 'a strike that costs a Move action' 'Act 0 of charge-use left 4.993/3/0' { (Find 2 'act').paid = @(4.993, 3.0, 0.0) }
 Test-Use 'a strike the game charges for' 'which command native charges' { foreach ($p in 'start','act','end') { (Find 2 $p).free = $false } }
 Test-Use 'an ability that nobody is charged for' 'which command native charges' { (Find 1 'act').free = $true }
+Test-Use 'a six seconds'' restart hidden by a wrong time' 'before what came before it' { $e = Find 2 'act'; $e.t = (Find 1 'act').t; $e.paid = @(6.0, 0.0, 0.0) }
+Test-Use 'a strike that costs a Swift action' 'Act 0 of charge-use left 4.993/0/6' { (Find 2 'act').paid = @(4.993, 0.0, 6.0) }
+Test-Use 'an ability with a fourth counter' 'The ability of charge-use paid' { (Find 1 'act').paid = @(5.96, 0.0, 0.0, 12.0) }
+Test-Use 'an ability with a counter that is no number' 'The ability of charge-use paid' { (Find 1 'act').paid = @(5.96, 0.0, '0') }
+Test-Use 'a mount whose command ended before its blow' 'The mount''s blow ran' { (Find 3 'end').f = 120; Update-Sequence }
 Test-Use 'a charge admitted twice' 'charge-use admissions' { $r.admissions = 2 }
 Test-Use 'a mount that strikes for nothing' 'mount''s own attack paid' { (Find 3 'act').paid = @(0.0, 0.0, 0.0) }
 Test-Use 'a rider who had not all of the action before' 'charge-use action 0 before' { $r = $run.steps[0].before[0]; $r.actions[0] = 2.0 }
@@ -78,7 +83,8 @@ Test-Use 'a use that begins before the strikes end' 'began before strike 2 had e
 Test-Use 'a use that begins between the two ends' 'began before strike 3 had ended' { (Find 4 'start').f = 140; Update-Sequence }
 Test-Use 'a use that begins before the last end in its frame' 'began before strike 3 had ended' { $run.events = @((Find 4 'start')) + @($run.events | Where-Object { $_.k -cne 'command' -or $_.command -ne 4 -or $_.phase -cne 'start' }); (Find 4 'start').f = 141; Update-Sequence }
 Test-Use 'a use that begins after the last end in its frame' '' { (Find 4 'start').f = 141; Update-Sequence }
-Test-Use 'an order seen given only after its use' '' { $d.given.frame = 283 }
+Test-Use 'an order seen given only after its use' '' { $d.given.frame = 283; $d.given.gap = 3.9 }
+Test-Use 'an order seen given after the end' 'after the end of the step' { $d.given.frame = 291 }
 Test-Use 'a bag nobody used' '0 use(s)' { $d.uses = @() }
 Test-Use 'a bag used twice' '2 use(s)' { $d.uses = @($d.uses) * 2 }
 Test-Use 'a second order for one click' '2 order(s)' { Add-Order 7 'rider' 'UnitInteractWithObject' }

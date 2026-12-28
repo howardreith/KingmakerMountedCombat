@@ -2,7 +2,7 @@
 
 **On branch `codex/mounted-combat-exploration` for the owner's review. Checked offline; in the game only a loot bag, also clicked during a charge. Not released.** Doors, skill
 checks, traps, chests, corpses, people, buttons and abilities no longer have a repair each: the game keeps its own order and one service
-lets the mount do the walking. 777 scenarios play in the game's own code without the game, 502 of them mounted; release 0.3.3 fails 82, all mounted (six only for new
+lets the mount do the walking. 781 scenarios play in the game's own code without the game, 506 of them mounted; release 0.3.3 fails 86, all mounted (six only for new
 log lines), among them a trap order that a walk cannot call off, Hold without effect, and a gamepad order that waits until the current walk is over. The review of #161
 found one fault of this branch, now repaired: in a turn, a walk ordered with only the mount selected did not call off a door. Its follow-up found an
 older one, repaired too: a walk that the mod refused, because the mount was busy, stayed in the mount's queue and held up the pair for the rest of the turn.

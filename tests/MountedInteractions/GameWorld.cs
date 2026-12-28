@@ -140,8 +140,12 @@ static class Ground
         harmony.Patch(native, new HarmonyMethod(typeof(Ground).GetMethod(stand, BindingFlags.Static | BindingFlags.NonPublic)));
     }
 
+    // Another mod's fault in the search for a way.
+    public static bool SearchFails;
+
     private static bool Search(Vector3 start, Vector3 end, OnPathDelegate callback, ref Path __result)
     {
+        if (SearchFails) throw new InvalidOperationException(Table.AFault);
         var path = new ForcedPath(Way(start, end));
         __result = path;
         Answers.Add(() => callback(path));
@@ -152,6 +156,7 @@ static class Ground
     {
         var search = p as ABPath;
         if (search == null) throw new NotSupportedException("No ground for " + p);
+        if (SearchFails) throw new InvalidOperationException(Table.AFault);
         // Who asks with a path of their own waits for that very path, which stays claimed until it is delivered.
         search.Claim(Answers);
         search.vectorPath = Way(search.originalStartPoint, search.originalEndPoint);
