@@ -447,6 +447,8 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
             $tried=@(26,20,12)
             if($l.requestedDistances.Count-ne3-or$l.earlierSearches-isnot[Array]-or$l.earlierSearches.Count-ne2){throw 'The long approach was given up before its three distances were tried.'}
             $searches=@($l.earlierSearches[0],$l.earlierSearches[1],$l.goalSearch)
+            # Nothing moved the pair in between: the search began where the click did.
+            if([Math]::Abs((Get-KmcChunk7HorizontalDistance $l.goalSearch.start $a.approachPoint)-[double]$Door.interactions[0].distanceBefore)-gt1.0){throw 'The long approach was searched from another place than the first click.'}
             for($i=0;$i-lt3;$i++){$s=$searches[$i];Assert-KmcChunk7GoalSearchShape $s 'long approach'
                 if($l.requestedDistances[$i]-ne$tried[$i]){throw 'The long approach tried other distances than the probe does.'}
                 if((Get-KmcChunk7HorizontalDistance $s.start $l.goalSearch.start)-gt0.001){throw 'The long approach searches do not share their start.'}
@@ -469,7 +471,9 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
         if($V6){Assert-KmcChunk7GoalSearchShape $m.goalSearch 'click while moving'
             if($m.reason-ceq'no clear lateral native goal'){Assert-KmcExactProperties $m @('applicable','goalSearch','reason') 'door click while moving without a goal'
                 # Across the line to the door.
-                $s=$m.goalSearch.start;Assert-KmcChunk7ExhaustedSearch $m.goalSearch 6 ([pscustomobject]@{x=$a.approachPoint.z-$s.z;z=$s.x-$a.approachPoint.x}) $a.approachPoint $Fixture.radius 'click while moving'}
+                $s=$m.goalSearch.start
+                if([Math]::Abs((Get-KmcChunk7HorizontalDistance $s $a.approachPoint)-[double]$Door.interactions[1].distanceBefore)-gt1.0){throw 'The lateral goal was searched from another place than the second click.'}
+                Assert-KmcChunk7ExhaustedSearch $m.goalSearch 6 ([pscustomobject]@{x=$a.approachPoint.z-$s.z;z=$s.x-$a.approachPoint.x}) $a.approachPoint $Fixture.radius 'click while moving'}
             elseif($m.reason-ceq'the lateral move finished before the mount was observed moving'){
                 Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','reason') 'door click after the lateral move'
                 Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7WorldInt32 $m.moveCommand

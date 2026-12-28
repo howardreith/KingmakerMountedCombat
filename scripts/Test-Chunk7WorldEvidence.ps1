@@ -456,7 +456,8 @@ function New-ExhaustedSearch($Start,$Direction,[double]$Distance){
             doorDistance=[Math]::Sqrt([Math]::Pow($p.x-10,2)+[Math]::Pow($p.z,2));minimumSlack=5.0;reason='trace-unreachable'};$i++})
     return [pscustomobject]@{start=$Start;direction=$Direction;distance=$Distance;selectedIndex=-1;candidates=$candidates}
 }
-$tried=@(foreach($distance in 26.0,20.0,12.0){New-ExhaustedSearch (New-TestPoint 0 0 0) (New-TestPoint -1 0 0) $distance})
+$tried=@(foreach($distance in 26.0,20.0,12.0){New-ExhaustedSearch (New-TestPoint 2 0 0) (New-TestPoint -1 0 0) $distance})
+$d.interactions[0].distanceBefore=8.0;$d.interactions[0].distanceMoved=6.0
 $d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$tried[2];earlierSearches=@($tried[0],$tried[1]);reason='no clear native goal away from the door';requestedDistances=@(26.0,20.0,12.0)}
 $doorV6Plain.observations.factRemovalAdmission.commands=@($doorV6Plain.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1810)
 Check 'v6 door without a long approach or a moving click' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Plain) 'PASS'}
@@ -481,15 +482,18 @@ foreach($mutation in @(
  @('v6 clamp residual that its points deny',{param($s,$l)$s.candidates[2].traceResidual=0.0;$s.candidates[2].clampResidual=1.0;$s.candidates[2].reason='clamp-residual'}),
  @('v6 door distance that its points deny',{param($s,$l)$s.candidates[2].traceResidual=0.0;$s.candidates[2].doorDistance=2.0;$s.candidates[2].reason='inside-door-approach'}),
  @('v6 trace residual that is no number',{param($s,$l)$s.candidates[2].traceResidual='4.0'}),
+ @('v6 long approach searched from far away',{param($s,$l)$far=@(foreach($distance in 26.0,20.0,12.0){New-ExhaustedSearch (New-TestPoint -50 0 0) (New-TestPoint -1 0 0) $distance});$l.earlierSearches=@($far[0],$far[1]);$l.goalSearch=$far[2]}),
  @('v6 search towards the door instead of away',{param($s,$l)$s.direction.x=1.0})
 )){$copy=Copy-TestValue $doorV6Plain;$l=$copy.observations.door.longApproach;& $mutation[1] $l.goalSearch $l;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
 # No place across the line to the door for the second pair either.
 $doorV6Still=Copy-TestValue $doorV6Plain;$d=$doorV6Still.observations.door
-$d.clickWhileMoving=[pscustomobject]@{applicable=$false;goalSearch=(New-ExhaustedSearch (New-TestPoint 4 0 0) (New-TestPoint 0 0 -1) 6.0);reason='no clear lateral native goal'}
+$d.clickWhileMoving=[pscustomobject]@{applicable=$false;goalSearch=(New-ExhaustedSearch (New-TestPoint 2 0 0) (New-TestPoint 0 0 -1) 6.0);reason='no clear lateral native goal'}
 $doorV6Still.observations.factRemovalAdmission.commands=@($doorV6Still.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1811)
 Check 'v6 door without a place for the second pair' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Still) 'PASS'}
 $copy=Copy-TestValue $doorV6Still;$copy.observations.door.clickWhileMoving.goalSearch.candidates[4].traceResidual=0.0
 Reject 'v6 lateral search that rejected a good goal' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+$copy=Copy-TestValue $doorV6Still;$copy.observations.door.clickWhileMoving.goalSearch=(New-ExhaustedSearch (New-TestPoint -50 0 0) (New-TestPoint 0 0 -1) 6.0)
+Reject 'v6 lateral search from far away' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $v6Mutations=@(
  @('v6 record in the v5 shape',{param($v)$v.observations.door.contract='two-pair-native-door-click-selection-change-v5'}),
  @('v5 record under the v6 contract',{param($v)$m=$v.observations.door.clickWhileMoving;$m.PSObject.Properties.Remove('moveFinishedAtBinding');$m|Add-Member moveFinishedAtAdmission $true}),
