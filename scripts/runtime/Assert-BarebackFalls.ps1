@@ -20,8 +20,7 @@ function Assert-BarebackOneFall($Run, [string]$Step, [string]$Seen, [string]$Lif
     $woken = ($Life -ceq 'Unconscious' -or $door) -and $lives.Count -eq 2 -and [string]$lives[1].state -ceq 'Conscious' -and [int]$lives[1].hp -ge 1 -and $mount.combat -ne $true
     if (-not $woken -and ($lives.Count -ne 1 -or [string]$mount.life -cne $Life)) { throw "$Step left the companion $($mount.life), not $Life." }
     # One landing check of the rider for this fall and no second one afterwards; it landed safely, so nothing was dealt to it.
-    $checks = @($Run.events | Where-Object { [string]$_.step -cin @($Step, $Seen) -and [string]$_.k -ceq 'skill' -and [string]$_.by -ceq 'rider' })
-    if ($checks.Count -ne 1) { throw "$Step raised $($checks.Count) landing checks of the rider, not one." }
+    Assert-BarebackLanding $Run @($Step, $Seen) $true
     if (@($Run.events | Where-Object { [string]$_.step -cin @($Step, $Seen) -and [string]$_.k -ceq 'deal' -and [string]$_.to -ceq 'rider' }).Count) { throw "$Step hurt a rider who landed safely." }
     $row = Get-BarebackSeat $Run $Seen
     if ($row.mounted -ne $false -or [string]$row.riderSize -cne $own.size) { throw "$Seen still shows a mounted rider." }

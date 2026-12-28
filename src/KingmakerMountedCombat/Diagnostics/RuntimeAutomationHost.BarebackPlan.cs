@@ -89,6 +89,54 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanLease(fixturePair.Concat(new[] { pet }).Distinct().ToArray());
         }
 
+        // Who owns an animal, changed for two seconds each and put back in the same step: first with its owner's own word for it withdrawn (it still names that
+        // owner, as an exchanged animal does), then under each named owner in turn. What it wears is read each time. Only the two references of the pair are
+        // written, never a faction or a fact, and both ends are restored whatever happens.
+        private IEnumerator PlanOwners(UnitEntityData animal, UnitEntityData[] owners, JObject result)
+        {
+            if (PlanMounted(animal)) throw new InvalidOperationException("An owner is changed on foot");
+            var held = typeof(UnitDescriptor).GetField("m_Pet", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (held == null || held.FieldType != typeof(UnitReference)) throw new InvalidOperationException("The game's link from an owner to its animal differs");
+            var first = animal.Descriptor.Master; var former = first.Value;
+            var before = owners.Concat(new[] { former }).Where(owner => owner != null).Distinct().ToDictionary(owner => owner, owner => (UnitReference)held.GetValue(owner.Descriptor));
+            var rows = new JArray(); result["owners"] = rows;
+            Action<string> read = name =>
+            {
+                var owner = animal.Descriptor.Master.Value;
+                rows.Add(new JObject { ["as"] = name, ["owner"] = owner == null ? null : PlanName(owner) ?? owner.UniqueId, ["mutual"] = owner != null && ReferenceEquals(owner.Descriptor.Pet, animal),
+                    ["size"] = animal.Descriptor.State.Size.ToString(), ["ownerSize"] = owner?.Descriptor.OriginalSize.ToString(),
+                    ["due"] = MountSaddleService.IsDue(animal), ["worn"] = MountSaddleService.On(animal.View) != null });
+            };
+            try
+            {
+                yield return PlanSeconds(2f);
+                read("found");
+                foreach (var owner in owners)
+                {
+                    animal.Descriptor.Master = owner ?? former;
+                    held.SetValue((owner ?? former).Descriptor, owner == null ? default(UnitReference) : (UnitReference)animal);
+                    yield return PlanSeconds(2f);
+                    read(owner == null ? "withdrawn" : "given");
+                    foreach (var pair in before) held.SetValue(pair.Key.Descriptor, pair.Value);
+                    animal.Descriptor.Master = first;
+                }
+                yield return PlanSeconds(2f);
+                read("returned");
+            }
+            finally
+            {
+                foreach (var pair in before) held.SetValue(pair.Key.Descriptor, pair.Value);
+                animal.Descriptor.Master = first;
+            }
+            yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls after the owners' return");
+        }
+
+        private IEnumerator PlanSeconds(float seconds)
+        {
+            var until = Time.unscaledTime + seconds;
+            return PlanWait(() => Time.unscaledTime >= until, 20, "a short while");
+        }
+
         // The owner's companion feature is removed. The disposable pet first leaves the plan's AI lease, exactly restored
         // while it still has its master (as a retraining drops a unit before it leaves); then the game releases it
         // (AddPet.OnFactDeactivate), it leaves the world, and its owner holds no mount control any more.

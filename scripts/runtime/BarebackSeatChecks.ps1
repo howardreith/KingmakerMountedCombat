@@ -189,6 +189,16 @@ function Assert-BarebackNoRuleEvents($Run, [string[]]$Steps, [string]$What) {
     $bad = @($Run.events | Where-Object { $Steps -ccontains [string]$_.step -and ([string]$_.k -cin @('prone','deal','save','maneuver','attack','life') -or ([string]$_.k -ceq 'command' -and [string]$_.phase -ceq 'act')) })
     if ($bad.Count) { throw "$What raised $($bad.Count) rule event(s): $(@($bad | ForEach-Object { $_.k }) -join ',')." }
 }
+# The one landing check of a rider whose mount went down: Mobility against the fixture's DC 15 (falls of these plans), rolled once, its outcome recorded.
+function Assert-BarebackLanding($Run, [string[]]$Steps, [bool]$Safe) {
+    $checks = @($Run.events | Where-Object { $Steps -ccontains [string]$_.step -and [string]$_.k -ceq 'skill' -and [string]$_.by -ceq 'rider' }); $step = $Steps[0]
+    if ($checks.Count -ne 1) { throw "$step raised $($checks.Count) landing checks of the rider, not one." }
+    $check = $checks[0]; $passed = Get-KmcPlanField $check 'passed'; $total = Get-KmcPlanField $check 'total'
+    if ([string](Get-KmcPlanField $check 'stat') -cne 'SkillMobility' -or [string](Get-KmcPlanField $check 'dc') -cne '15') { throw "$step rolled $(Get-KmcPlanField $check 'stat') against DC $(Get-KmcPlanField $check 'dc'), not Mobility against 15." }
+    if ($passed -isnot [bool] -or ($total -isnot [int] -and $total -isnot [long])) { throw "$step does not say how the landing went." }
+    if ($passed -ne ($total -ge 15)) { throw "$step calls a landing with $total against 15 $(if ($passed) { 'passed' } else { 'failed' })." }
+    if ($passed -ne $Safe) { throw "$step landed $(if ($passed) { 'safely' } else { 'badly' }) with $total against 15, and the plan sets the other." }
+}
 # What the unseating step itself recorded of both units, before and after: no hit point lost, nobody prone or unconscious,
 # and no action taken from either (a cooldown only ever runs down).
 function Assert-BarebackUnseatCost($Run, [string]$Step) {
@@ -216,13 +226,15 @@ function Assert-BarebackSameSeat {
     # is then held to the fit itself (Assert-BarebackSeated), not to the other one.
     if ([Math]::Abs([double]$Second.seat.mountWorldScale.y / [double]$First.seat.mountWorldScale.y - 1) -gt 0.005) {
         if ([string]$First.companion.size -ceq [string]$Second.companion.size) { throw 'The animal is drawn at another scale without another size.' }; return }
+    $far = 0.0
     foreach ($axis in 'x','y','z') {
         if ([Math]::Abs([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis) -gt 0.005) { throw "The second rule position differs from the first by $([Math]::Round([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis, 4)) on $axis." }
         # A saddle is raised along the back, which the ground tilts, and the hips sit 0.06 of its size behind its dip; the rider's own clearance over it is upright. The first two are taken off.
         $offsets = foreach ($row in $First, $Second) { [double]$row.seat.hips.$axis - [double]$row.seat.declaredSeatTop.$axis - [double]$row.saddleSize / [double]$row.seat.mountWorldScale.y * (0.30 * [double]$row.seat.backUp.$axis - 0.06 * [double]$row.seat.backForward.$axis) }
-        $one = $offsets[0]; $two = $offsets[1]
-        if ([Math]::Abs($two - $one) -gt 0.01) { throw "The second seat sits $([Math]::Round($two - $one, 4)) away from the first on $axis, measured from the back." }
+        # Both are measured along the animal's own axes; each times its own scale gives metres in the world.
+        $far += [Math]::Pow($offsets[1] * [double]$Second.seat.mountWorldScale.y - $offsets[0] * [double]$First.seat.mountWorldScale.y, 2)
     }
+    $far = [Math]::Sqrt($far); if (-not ($far -le 0.01)) { throw "The second seat sits $([Math]::Round($far, 4)) m away from the first, measured from the back." }
 }
 # The least turn of the trunk that shows an animal's watchful idle, from its own animations: the Dog turns 30 degrees and more, the Wolf 11 to 15, the Elk 10.
 # The Smilodon has such an idle too, but the game never plays it: its varied idles (Smilodon_AnimationSet_VariantIdle) list no clip of their own, only one for

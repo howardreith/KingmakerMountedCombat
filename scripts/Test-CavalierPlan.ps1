@@ -171,6 +171,13 @@ foreach ($case in @('an empty name',''), @('a name with a blank at its end','Rex
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-dog-savenamed is accepted as written'; $step.name = $case[1]
     Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*gives no plain name*') "refused: $($case[0])"
 }
+# Whose animal it is may be asked of an animal on foot alone, and only among units the plan has.
+foreach ($case in @(@('an owner the plan does not have',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'strange' })[0].owners = @('second') }), @('a hostile whose owner withdraws its word',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'strange' })[0].owners = @('nobody') }),
+    @('an animal that owns itself',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'own' })[0].owners = @('riderMount') }), @('the owner of a ridden animal',{ param($p) $own = @($p.steps | Where-Object { $_.id -ceq 'own' })[0]; $p.steps = @($p.steps | Where-Object { $_.id -cne 'own' } | ForEach-Object { $_; if ($_.id -ceq 'mount') { $own } }) }))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/bearboar-smilodon-owner.json')))
+    Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) 'bearboar-smilodon-owner is accepted as written'; $null = & $case[1] $plan
+    Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*names no owners of an animal on foot*') "refused: $($case[0])"
+}
 Broken { param($p) $p.cases = @() } 'a plan with zero cases'
 Broken { param($p) $p.steps = @() } 'a plan with no steps'
 Broken { param($p) Put $p 'grant' 1 } 'an unknown plan property'

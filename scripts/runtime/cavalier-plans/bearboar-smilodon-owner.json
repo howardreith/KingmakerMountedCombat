@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "name": "bearboar-smilodon-owner",
+  "purpose": "Whose Smilodon wears a saddle: the rider's own, not while its owner has another in its place; none on a hostile Smilodon of the same size, without an owner or with a Medium stranger as its owner; and the rider mounts the own one afterwards.",
+  "cases": [
+    "the companion loses its saddle with its owner and gets it back",
+    "a stranger's animal of the same kind and size wears none",
+    "the companion carries its rider afterwards"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {
+    "cat": {
+      "blueprint": "8a6986e17799d7d4b90f0c158b31c5b9",
+      "hp": 3000,
+      "facts": [
+        "f1e949c3d93fc234da255b94629c5b3a"
+      ]
+    },
+    "keeper": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "126712ef923ab204983d6f107629c895"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "f1e949c3d93fc234da255b94629c5b3a"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "own", "do": "inject", "unit": "riderMount", "owners": ["nobody"]},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "spawn-cat", "do": "spawn", "target": "cat", "as": "t-cat", "actor": "rider", "lane": 7},
+    {"id": "spawn-keeper", "do": "spawn", "target": "keeper", "as": "t-keeper", "actor": "rider", "lane": 11},
+    {"id": "strange", "do": "inject", "unit": "t-cat", "owners": ["t-keeper"]},
+    {"id": "clear-cat", "do": "remove", "unit": "t-cat"},
+    {"id": "clear-keeper", "do": "remove", "unit": "t-keeper"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "seated", "do": "observe", "units": ["rider"], "seat": "smilodon-owner-seated"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}
+  ]
+}

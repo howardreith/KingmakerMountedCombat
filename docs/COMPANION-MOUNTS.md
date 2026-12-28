@@ -38,7 +38,8 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
   | Leopard | Small: nobody | **Medium at 4: Halflings and Gnomes only** |
 
   So with that mod a human, elf or dwarf rides a Dog, Leopard or Monitor Lizard only while an extra growth lasts. That is the other mod's
-  size, not a fault of this one, and no exception is made for it. Only the Bear's and Boar's sizes there have been measured in the game.
+  size, not a fault of this one, and no exception is made for it. Measured in the game with that mod: Bear, Boar, Smilodon, Dog, Leopard and Monitor
+  Lizard (rows below). The Wolf's and the Elk's sizes there are read from its code only.
 
   A timed growth counts while it lasts. The base game keeps only one size change at a time, counted from the animal's own size; Call of
   the Wild lets them add up.
@@ -253,11 +254,10 @@ pose, and each point's bones from how far it follows when a bone is moved (`Skin
 The Elk's saddle sits fairly far back. Drawn offline at six places along its back, only 3 cm further forward stays clean: from there on the
 front flaps meet the rise of the shoulders and flare out sideways. It stays where it is until the pictures are judged.
 
-When the Elk throws its head back in two of its standing animations, a tine passes in front of the rider. Computed from the game's own animations
-it stays about 9 cm clear of a dwarf's or a human's body; arms and weapons are not part of that figure. The measurement now leaves the head and
-antlers out when it looks for the top of the back, and records in each measured frame how near they come to the middle of the rider's body
-(refused under 17 cm; the computed nearest is 23 cm for a dwarf). A Gnome on the Medium Elk sits nearer: 14.0 cm in run 52034640272. It touches
-nothing there: the drawn faces stay 4.8 cm apart at the nearest (run 52045803001), so the seat stays as it is.
+When the Elk throws its head back in two of its standing animations, a tine passes in front of the rider. Every measured frame now compares the drawn
+antlers with the drawn rider, arms included, face by face; a frame in which they cross, or come within 2 cm where the head is near the body, is refused. The
+nearest seen is 4.8 cm, a Gnome on the Medium Elk (run 52045803001). The first estimates, from corner points and from the middle of the body, are
+superseded. A tall rider in armour is judged by the plan `bearboar-elk-tall`.
 
 The Elk picks its standing animations by chance. In the watchful one it turns its trunk up to 10 degrees: seat and rider turn with it, the flanks
 do not, and a dwarf's toes, which reach 23 cm ahead of the ankle, went 9.1 cm into the coat. Earlier runs had not met that animation. The boots
@@ -312,9 +312,22 @@ being read. Its head is judged in the pictures.
 Not covered: a Mounted Charge whose rider kills the only enemy in reach before the mount can strike. That is allowed in play, but the reader
 would call it a fault. The enemies of these plans have 3,000 hit points, so it does not arise.
 
+## The review of 27 December
+
+- **Whose animal wears a saddle.** The saddle went by the owner's size alone, so a stranger's animal of the same kind, or one that was exchanged and still
+  named its old owner, could have worn one. Now it is worn by the present companion of one of the player's characters (`CompanionSaddlePolicy`): the
+  animal names its owner, the owner names the animal, and the owner is in the player's roster and has not left for good. Whether the animal itself obeys the
+  player at that moment is not asked, so a charmed one keeps its saddle. An animal without a drawn body, or out of the area, is not judged at all
+  until it is back. The Riding Dog's own tack is unchanged. Plan `bearboar-smilodon-owner`.
+- **The same seat after a remount** is now one distance in the world, not three along the animal's own axes: 4 mm to each side on an animal drawn 1.5 times are
+  12 mm. All 112 pairs of the stored runs lie within 0.3 mm by the stricter measure, so no verdict changes.
+- **A landing** must be one Mobility check against 15 whose recorded total and outcome agree with each other and with what the plan declares. All twelve landings of
+  the six stored falls runs hold. The failed one, with its 1d6 and the rider on the ground, has a plan of its own: `bearboar-dog-badfall`.
+- **Tall riders** had never been seen in a fight or for long at rest: `bearboar-dog-tall`, `-elk-tall`, `-smilodon-tall` and `-monitorlizard-tall`.
+
 ## Open
 
 - Ekundayo with their own animal, before and after its story name.
-- How far a leg lies under the coat, and how near the animal's head comes, is measured at the corner points of its surface. Horse and Mammoth keep
+- How far a leg lies under the coat is measured at the corner points of its surface; antlers and head are compared with the rider face by face, except the Monitor Lizard's, which cannot be read. Horse and Mammoth keep
   their released fixed seats, where "on one side" is still judged against the middle of the animal's place, not against its moving back.
 - Taking an animal by a real level-up as a Druid and as a Ranger: both plans ran in the game (rows above; the Druid's reader has been repaired since). Other classes with the same list (Sacred Huntsmaster, Mad Dog, Sylvan Sorcerer, Animal Domain) are read from the game's data only.

@@ -45,7 +45,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
@@ -885,6 +885,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (buff == null && alone) return PlanAdopt(unit, result);
             }
             else if (step["body"] != null) return PlanBody(unit, (string)step["body"], result);
+            else if (step["owners"] != null) return PlanOwners(unit, step["owners"].Select(name => (string)name == "nobody" ? null : PlanUnit(name)).ToArray(), result);
             else if (step["remove"] != null)
             {
                 var taken = PlanBlueprint<BlueprintUnitFact>(step["remove"]);

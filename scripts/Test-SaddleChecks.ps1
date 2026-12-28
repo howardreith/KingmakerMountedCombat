@@ -47,14 +47,27 @@ foreach ($case in @(@('a Riding Dog''s saddle', 0.025, 0.0, 0.403, $false), @('a
     if (($null -ne $said) -eq $case[4]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
 }
 # The same seat on level ground and on a slope: the rise follows the back, the rider's own clearance does not.
-function New-Seat([double]$Tilt, [double]$Slip = 0) {
-    $sin = [Math]::Sin($Tilt * [Math]::PI / 180); $cos = [Math]::Cos($Tilt * [Math]::PI / 180); $rise = 0.30 * 0.90 / 1.515; $behind = 0.06 * 0.90 / 1.515
-    return ConvertFrom-Json (@{ saddleSize = 0.90; seat = @{ riderRoot = @{ x = 0; y = 1; z = -0.3 }; mountWorldScale = @{ x = 1.515; y = 1.515; z = 1.515 }; backUp = @{ x = 0; y = $cos; z = $sin }; backForward = @{ x = 0; y = -$sin; z = $cos }
-        declaredSeatTop = @{ x = 0; y = 1.25; z = -0.74 }; hips = @{ x = $Slip; y = 1.25 + $rise * $cos + $behind * $sin + 0.085; z = -0.74 + $rise * $sin - $behind * $cos } } } | ConvertTo-Json -Depth 5)
+function New-Seat([double]$Tilt, [double]$Slip = 0, [double]$Ahead = 0, [double]$Scale = 1.515) {
+    $sin = [Math]::Sin($Tilt * [Math]::PI / 180); $cos = [Math]::Cos($Tilt * [Math]::PI / 180); $rise = 0.30 * 0.90 / $Scale; $behind = 0.06 * 0.90 / $Scale
+    return ConvertFrom-Json (@{ saddleSize = 0.90; seat = @{ riderRoot = @{ x = 0; y = 1; z = -0.3 }; mountWorldScale = @{ x = $Scale; y = $Scale; z = $Scale }; backUp = @{ x = 0; y = $cos; z = $sin }; backForward = @{ x = 0; y = -$sin; z = $cos }
+        declaredSeatTop = @{ x = 0; y = 1.25; z = -0.74 }; hips = @{ x = $Slip; y = 1.25 + $rise * $cos + $behind * $sin + 0.085; z = -0.74 + $rise * $sin - $behind * $cos + $Ahead } } } | ConvertTo-Json -Depth 5)
 }
-foreach ($case in @(@('one seat on two slopes', 9, 28, 0, $false), @('a seat that slipped 2 cm', 9, 28, 0.02, $true))) {
-    $said = $null; try { Assert-BarebackSameSeat (New-Seat $case[1]) (New-Seat $case[2] $case[3]) } catch { $said = $_.Exception.Message }
+# Distances in the world: 8 mm in the measure of an animal drawn 1.5 times are 12, and 8 mm on each of two axes are 11.3.
+foreach ($case in @(@('one seat on two slopes', 9, 28, 0, $false), @('a seat that slipped 2 cm', 9, 28, 0.02, $true),
+    @('a seat 4 mm to one side and then 4 mm to the other, on an animal drawn 1.5 times', 9, 9, 0.004, $true, 0, 1.5, -0.004), @('a seat that slipped 8 mm on two axes', 9, 9, 0.008, $true, 0.008, 1.0), @('a seat that slipped 8 mm on one axis', 9, 9, 0.008, $false, 0, 1.0),
+    @('a seat that slipped 4 mm on an animal drawn 1.5 times', 9, 28, 0.004, $false, 0, 1.5), @('a seat that is no number', 9, 9, [double]::NaN, $true, 0, 1.0))) {
+    $ahead = $(if ($case.Count -gt 5) { $case[5] } else { 0 }); $scale = $(if ($case.Count -gt 6) { $case[6] } else { 1.515 }); $before = $(if ($case.Count -gt 7) { $case[7] } else { 0 })
+    $said = $null; try { Assert-BarebackSameSeat (New-Seat $case[1] $before 0 $scale) (New-Seat $case[2] $case[3] $ahead $scale) } catch { $said = $_.Exception.Message }
     if (($null -ne $said) -eq $case[4]) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
+}
+# The landing of a rider whose mount went down, as recorded in run 52119143424, and falsified in every part.
+foreach ($case in @(@('a safe landing', { }, $true, ''), @('another skill', { $e[0].stat = 'SkillAthletics' }, $true, 'not Mobility against 15'), @('another difficulty', { $e[0].dc = 10 }, $true, 'not Mobility against 15'),
+    @('a failed landing without a scratch', { $e[0].total = 6; $e[0].passed = $false }, $true, 'the plan sets the other'), @('a landing that does not say how it went', { $e[0].PSObject.Properties.Remove('passed') }, $true, 'does not say'), @('a landing without a total', { $e[0].total = $null }, $true, 'does not say'),
+    @('an outcome that its total denies', { $e[0].total = 14 }, $true, 'calls a landing with 14'), @('two landings', { $script:e += $e[0] }, $true, '2 landing checks'), @('no landing', { $script:e = @() }, $true, '0 landing checks'),
+    @('a landing of another step', { $e[0].step = 'earlier' }, $true, '0 landing checks'), @('a bad landing that was asked for', { $e[0].total = 6; $e[0].passed = $false }, $false, ''), @('a safe landing where a bad one was asked for', { }, $false, 'the plan sets the other'))) {
+    $script:e = @([pscustomobject]@{ step = 'collapse'; k = 'skill'; by = 'rider'; stat = 'SkillMobility'; dc = 15; d20 = 20; total = 21; passed = $true }); . $case[1]
+    $said = $null; try { Assert-BarebackLanding ([pscustomobject]@{ events = $e }) @('collapse', 'collapsed') $case[2] } catch { $said = $_.Exception.Message }
+    if ($(if ($case[3]) { $said -clike "*$($case[3])*" } else { $null -eq $said })) { $script:pass++; "PASS landing: $($case[0])" } else { $script:fail++; "FAIL landing: $($case[0]): said '$said'" }
 }
 # The hips on the drawn saddle, on a level back and on one as steep as a Boar's running uphill.
 function New-Hips([double]$Tilt, [double]$Up = 0, [double]$Ahead = 0, [double]$Aside = 0) {
