@@ -10,11 +10,13 @@ using Kingmaker.Blueprints.Items;
 using Kingmaker.Blueprints.Loot;
 using Kingmaker.Controllers.Clicks.Handlers;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.ElementsSystem;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Items;
 using Kingmaker.PubSubSystem;
 using Kingmaker.RuleSystem;
 using Kingmaker.RuleSystem.Rules;
+using Kingmaker.RuleSystem.Rules.Abilities;
 using Kingmaker.UI;
 using Kingmaker.UI.MapObjectOvertip;
 using Kingmaker.UI.Selection;
@@ -22,10 +24,13 @@ using Kingmaker.UI._ConsoleUI;
 using Kingmaker.UI._ConsoleUI.InputLayers.InGameLayer;
 using Kingmaker.UI._ConsoleUI.Models;
 using Kingmaker.UI._ConsoleUI.Overtips;
+using Kingmaker.UnitLogic.Abilities;
+using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.UnitLogic.Interaction;
 using Kingmaker.UnitLogic.Parts;
+using Kingmaker.Utility;
 using Kingmaker.View;
 using Kingmaker.View.MapObjects;
 using Kingmaker.View.MapObjects.SriptZones;
@@ -56,7 +61,7 @@ sealed class Target
 
 // One mounted pair in an empty area, what the player can do with it, and what the player and the world see of it.
 // Scenarios use only this: nothing here names a class of the mod.
-sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNotificationUIHandler, IGlobalSubscriber, IGlobalRulebookHandler<RuleSkillCheck>
+sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNotificationUIHandler, IGlobalSubscriber, IGlobalRulebookHandler<RuleSkillCheck>, IGlobalRulebookHandler<RuleCastSpell>
 {
     public static string ModPath;
     private const string Mammoth = "e7aa96d15a45238438ae4cfb476f6bb9";
@@ -80,6 +85,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public readonly List<string> Opened = new List<string>();
     // Uses that found the rider out of the saddle.
     private readonly List<string> unseated = new List<string>();
+    private bool rode;
 
     public Table(bool mounted = true)
     {
@@ -222,6 +228,37 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         return trap;
     }
 
+    // Whoever tries this skill check brings the whole party there, whatever the roll.
+    public void LeadsTo(Target check, float x, float z)
+    {
+        var point = new BlueprintReference(World.ArrivalAt("beyond " + check.Name, x, z));
+        check.Part.Set("m_TeleportOnSuccess", point).Set("m_TeleportOnFail", point);
+    }
+
+    // What this skill check sets off while it is being used, whatever the roll.
+    public void SetsOff(Target check, Action deed)
+    {
+        var deeds = ScriptableObject.CreateInstance<ActionsHolder>();
+        var one = ScriptableObject.CreateInstance<Deed>();
+        one.Does = deed;
+        deeds.Actions.Actions = new GameAction[] { one };
+        check.Part.Set("CheckPassedActions", deeds).Set("CheckFailedActions", deeds);
+    }
+
+    private sealed class Deed : GameAction
+    {
+        public Action Does;
+        public override void RunAction() => Does();
+        public override string GetCaption() => "a deed";
+    }
+
+    // A scene puts everybody there at once.
+    public Action PartyGoesTo(float x, float z)
+    {
+        var point = World.ArrivalAt("where the party goes", x, z);
+        return () => Game.Instance.Player.MoveCharacters(point);
+    }
+
     // While this door is shut nobody can stand in it.
     public void Doorway(StandardDoor door, float width, float depth)
     {
@@ -293,6 +330,10 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // A click on one portrait, or a frame drawn around several.
     public void Select(params UnitEntityData[] units) => Input(() => World.Select(units));
 
+    // The player sees this one selected, and nobody else.
+    public void CheckSelected(UnitEntityData unit) => Input(() =>
+        Check(Game.Instance.UI.SelectionManager.SelectedUnits.Count == 1 && Game.Instance.UI.SelectionManager.SelectedUnits[0] == unit, unit.UniqueId + " alone is selected"));
+
     // The mouse on the thing itself.
     public void Click(Target target)
     {
@@ -308,6 +349,30 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         ? new ClickMapObjectHandler().OnClick(target.Body, target.Position, 0) : new ClickUnitHandler().OnClick(target.Body, target.Position, 0)),
         "the game accepts the click on " + target.Name));
     }
+
+    // Something the rider can do to one of their own from this many metres away.
+    public AbilityData Teach(string name, float metres)
+    {
+        var blueprint = World.Blueprint<BlueprintAbility>(name, ability =>
+        {
+            ability.Type = AbilityType.Extraordinary;
+            ability.Range = AbilityRange.Custom;
+            ability.CustomRange = new Feet(metres / 0.3048f);
+            ability.CanTargetFriends = true;
+            ability.Animation = Kingmaker.Visual.Animation.Kingmaker.Actions.UnitAnimationActionCastSpell.CastAnimationStyle.Immediate;
+        });
+        // Empty hands: casting puts away what is in them.
+        Rider.View.Set("HandsEquipment", new Kingmaker.View.Equipment.UnitViewHandsEquipment(Rider, null));
+        return ((Ability)Rider.Descriptor.Abilities.AddFact(blueprint, null)).Data;
+    }
+
+    // The ability chosen, and the mouse on somebody.
+    public void Cast(AbilityData ability, UnitEntityData on) => Input(() =>
+        Check(new ClickWithSelectedAbilityHandler().Set("Ability", ability).OnClick(on.View.gameObject, on.Position, 0), "the game accepts " + ability.Blueprint.name + " on " + on.UniqueId));
+
+    // How often the ability was used.
+    public int Casts(AbilityData ability) => casts.Count(cast => cast == ability.Blueprint.name);
+    private readonly List<string> casts = new List<string>();
 
     // The mouse on something the game may refuse.
     public void TryClick(Target target) => Input(() =>
@@ -389,6 +454,30 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // Somebody walks there on their own; the player did not order it.
     public void Send(UnitEntityData unit, float x, float z) => unit.Commands.Run(new UnitMoveTo(new Vector3(x, 0, z), 0.3f));
 
+    // The mount does something else, on the spot, until it is told to be done. Nobody of the party ordered it.
+    public Occupation Occupy()
+    {
+        var occupation = new Occupation();
+        Mount.Commands.Run(occupation);
+        Frames(2);
+        Check(occupation.IsStarted && !occupation.IsFinished, "the mount is busy");
+        return occupation;
+    }
+
+    public sealed class Occupation : UnitCommand
+    {
+        private bool over;
+        public Occupation() : base(CommandType.Free) { }
+        protected override void TriggerAnimation() { }
+        protected override ResultType OnAction() => ResultType.None;
+        protected override void OnTick()
+        {
+            base.OnTick();
+            if (over) ForceFinish(ResultType.Success);
+        }
+        public void Over() => over = true;
+    }
+
     // A click on the ground, and time to get there.
     public void WalkAndArrive(float x, float z)
     {
@@ -432,6 +521,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
             walked[unit] += Level(unit.Position - last[unit]).magnitude;
             last[unit] = unit.Position;
         }
+        rode = Riding;
         still = Rider.Position == rider && Mount.Position == mount;
         Watch();
     }
@@ -568,13 +658,16 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     private void Use(UnitEntityData user, string target)
     {
         Used.Add(user.UniqueId + ":" + target);
-        if (user == Rider && mounted && !Riding) unseated.Add(target);
+        // The game tells of a use after its effects, and one of them may just have moved everybody.
+        if (user == Rider && mounted && !Riding && !rode) unseated.Add(target);
     }
 
     void IInteractionHandler.OnInteract(UnitEntityData user, InteractionComponent interaction) => Use(user, interaction.gameObject.name);
     void IInteractionHandler.OnInteractionRestricted(UnitEntityData user, InteractionComponent interaction) => Refused.Add(user.UniqueId + ":" + interaction.gameObject.name);
     void IRulebookHandler<RuleSkillCheck>.OnEventAboutToTrigger(RuleSkillCheck check) { }
     void IRulebookHandler<RuleSkillCheck>.OnEventDidTrigger(RuleSkillCheck check) => Rolls.Add(check.Initiator.UniqueId + ":" + check.StatType);
+    void IRulebookHandler<RuleCastSpell>.OnEventAboutToTrigger(RuleCastSpell cast) { }
+    void IRulebookHandler<RuleCastSpell>.OnEventDidTrigger(RuleCastSpell cast) => casts.Add(cast.Spell.Blueprint.name);
     void ILootInterractionHandler.HandleLootInterraction(UnitEntityData unit, EntityViewBase[] objects, LootContainerType containerType, Action closeCallback)
     {
         if (containerType == LootContainerType.Unit) Use(unit, objects[0].gameObject.name);

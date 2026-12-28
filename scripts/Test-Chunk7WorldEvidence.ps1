@@ -270,7 +270,7 @@ function New-DoorV3Fixture(){
     $d|Add-Member approach ([pscustomobject]@{approachPoint=(New-TestPoint 10 0 0);nativeTargetNode=(New-TestPoint 9.5 0 0);losObjectId=-4242;mapObjectIsDoorObject=$true})
     $d|Add-Member longApproach ([pscustomobject]@{applicable=$true;goalSearch=(New-TestGoalSearch (New-TestPoint 0 0 0) (New-TestPoint -1 0 0) 12.0 (New-TestPoint -12 0 0) 22.0);goal=(New-TestPoint -12 0 0);startDistanceToDoor=8.0;setupCommand=1810;setupResult='Success';setupEnd=(New-TestPoint -12 0 0);distanceToDoorAfterSetup=22.0})
     $d.interactions[0].distanceBefore=22.0;$d.interactions[0].distanceMoved=19.0
-    $d|Add-Member clickWhileMoving ([pscustomobject]@{applicable=$true;goalSearch=(New-TestGoalSearch (New-TestPoint 8 0 0) (New-TestPoint 0 0 1) 6.0 (New-TestPoint 8 0 6) 6.3);goal=(New-TestPoint 8 0 6);moveCommand=1811;mountPositionAtClick=(New-TestPoint 8 0 1);moveRunningAtClick=$true;moveFinishedAtBinding=$true;moveResult='Interrupt';replacedMoveCount=1})
+    $d|Add-Member clickWhileMoving ([pscustomobject]@{applicable=$true;goalSearch=(New-TestGoalSearch (New-TestPoint 8 0 0) (New-TestPoint 0 0 1) 6.0 (New-TestPoint 8 0 6) 6.3);goal=(New-TestPoint 8 0 6);moveCommand=1811;mountPositionAtClick=(New-TestPoint 8 0 1);moveRunningAtClick=$true;moveFinishedAtAdmission=$true;moveResult='Interrupt';replacedMoveCount=1})
     for($i=0;$i-lt2;$i++){$v=$d.interactions[$i];$v|Add-Member clickWhileMoving ($i-eq1)
         $v|Add-Member occupancy ([pscustomobject]@{mountPosition=(New-TestPoint 8.2 0 0);riderPosition=(New-TestPoint 8.2 1.2 0);mountInsideNavmesh=$true;riderInsideNavmesh=$false;mountDistanceToApproachPoint=1.8;mountDistanceToDoor=1.8;doorOpen=$true;cutEnabled=$false;mountCanMove=$true;mountCommandsEmpty=$true})
         $o=$v.outcome;$o|Add-Member ApproachesWithoutProgress 0;$o|Add-Member ApproachElapsedGameSeconds 3.5;$o|Add-Member DistanceAtInteraction 1.8;$o|Add-Member LineOfSightAtInteraction $true
@@ -302,7 +302,7 @@ $v3Mutations=@(
  @('v3 long approach not farther from the door',{param($v)$v.observations.door.longApproach.distanceToDoorAfterSetup=5.0;$v.observations.door.interactions[0].distanceBefore=5.0}),
  @('v3 long approach disagreeing with the first click',{param($v)$v.observations.door.interactions[0].distanceBefore=10.0}),
  @('v3 long approach setup move failed',{param($v)$v.observations.door.longApproach.setupResult='Interrupt'}),
- @('v3 click while moving not replacing the move',{param($v)$v.observations.door.clickWhileMoving.moveFinishedAtBinding=$false}),
+ @('v3 click while moving not replacing the move',{param($v)$v.observations.door.clickWhileMoving.moveFinishedAtAdmission=$false}),
  @('v3 click while moving with the move still owned',{param($v)$v.observations.door.clickWhileMoving.moveResult='Success'}),
  @('v3 click while moving without the controller replacement',{param($v)$v.observations.door.clickWhileMoving.replacedMoveCount=0}),
  @('v3 click flag disagreeing with its record',{param($v)$v.observations.door.interactions[1].clickWhileMoving=$false}),
@@ -419,6 +419,23 @@ $v5Mutations=@(
  @('v5 real-time settlement whose operational and campaign seconds disagree',{param($v)$v.observations.door.interactions[0].outcome.OccupancySettleGameSeconds=2.0})
 )
 foreach($mutation in $v5Mutations){$copy=Copy-TestValue $doorV5;& $mutation[1] $copy;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
+# v6 door (interaction refactor): the order replaces the running move when the mount begins to walk for it, counted for that click alone.
+function New-DoorV6Fixture(){
+    $copy=Copy-TestValue $doorV5;$d=$copy.observations.door;$d.contract='two-pair-native-door-click-selection-change-v6'
+    $d.clickWhileMoving.PSObject.Properties.Remove('moveFinishedAtAdmission');$d.clickWhileMoving|Add-Member moveFinishedAtBinding $true
+    return $copy
+}
+$doorV6=New-DoorV6Fixture
+Check 'v6 door with the move replaced at binding' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6) 'PASS'}
+$v6Mutations=@(
+ @('v6 record in the v5 shape',{param($v)$v.observations.door.contract='two-pair-native-door-click-selection-change-v5'}),
+ @('v5 record under the v6 contract',{param($v)$m=$v.observations.door.clickWhileMoving;$m.PSObject.Properties.Remove('moveFinishedAtBinding');$m|Add-Member moveFinishedAtAdmission $true}),
+ @('v6 order that did not end the move',{param($v)$v.observations.door.clickWhileMoving.moveFinishedAtBinding=$false}),
+ @('v6 count that includes another click',{param($v)$v.observations.door.clickWhileMoving.replacedMoveCount=2}),
+ @('v6 without the operational supervision seconds',{param($v)$v.observations.door.interactions[0].outcome.PSObject.Properties.Remove('ApproachElapsedOperationalSeconds')}),
+ @('v6 lateral move excluded from the fact-removal fence',{param($v)$v.observations.factRemovalAdmission.commands=@($v.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1811)})
+)
+foreach($mutation in $v6Mutations){$copy=Copy-TestValue $doorV6;& $mutation[1] $copy;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
 # Sprint 2 (MOVE-01) speed legs: optional, recorded with their contract; the primary mover must complete a measured native route.
 function New-SpeedLegsFixture(){
     $copy=Copy-TestValue $doorV3;$o=$copy.observations
@@ -541,7 +558,7 @@ $legV6Mutations=@(
  @('v6 speed leg with another height basis',{param($v)$v.observations.speedLegs[0].goalSearch.heightBasis='clampedPosition'})
 )
 foreach($mutation in $legV6Mutations){$copy=Copy-TestValue $speedLegsV6;& $mutation[1] $copy;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
-Check 'door probe and speed legs write the contracts the reader requires' {$source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\Chunk7NativeDoorProbe.cs'));if($source-cnotmatch'Contract = "two-pair-native-door-click-selection-change-v5"'-or$source-cnotmatch'evidence\["contract"\] = Contract;'){throw 'Door probe contract differs from the v5 reader.'}
+Check 'door probe and speed legs write the contracts the reader requires' {$source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\Chunk7NativeDoorProbe.cs'));if($source-cnotmatch'Contract = "two-pair-native-door-click-selection-change-v6"'-or$source-cnotmatch'evidence\["contract"\] = Contract;'){throw 'Door probe contract differs from the v6 reader.'}
     $engine=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\Chunk7WorldScenarioEngine.Sprint2.cs'));if($engine-cnotmatch'SpeedLegContract = "sprint2-speed-legs/v6"'){throw 'Speed leg contract differs from the v6 reader.'}
     $turnBased=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\Chunk7TurnBasedDoorProbe.cs'));if($turnBased-cnotmatch'Contract = "owner-seed-turn-based-door-control-v3"'){throw 'Turn-based door contract differs from the v3 reader.'}
     $sampler=[IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\src\KingmakerMountedCombat\Diagnostics\SpeedLegSampler.cs'));if($sampler-cnotmatch'Contract = "aligned-interval/v2"'){throw 'Speed leg sampler contract differs from the v2 reader.'}

@@ -10,7 +10,8 @@ namespace KingmakerMountedCombat.Integration
     // A newer order ends an older one, although the pair carries them out on two units. On foot the game sees to that by itself: a new
     // command takes the slot of the old one. While mounted a walk runs on the mount and an interaction on the rider, so neither finds
     // the other in its slots.
-    //   the player walks, or attacks with the mount:  the rider's waiting interactions end (EndFor)
+    //   the player walks, or attacks with the mount:  the rider's waiting interactions end (EndFor), and so does an ability that
+    //                                                 the mount would have to carry the rider to; one in reach is used while riding
     //   the player takes the stick:                   those that waited at that moment end, once the stick command is really running
     //   the player interacts:                         the travel the mount had at that moment ends (TakeTravel)
     internal sealed class MountedRiderOrders
@@ -42,6 +43,14 @@ namespace KingmakerMountedCombat.Integration
         internal static bool YieldsToNewerOrder(UnitCommand pending) =>
             MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(Kind(pending), pending.IsStarted, pending.IsFinished, pending.AiAction != null);
 
+        private bool Yields(UnitCommand pending)
+        {
+            var ability = pending as UnitUseAbility;
+            if (ability == null) return YieldsToNewerOrder(pending);
+            return !ability.IsStarted && !ability.IsFinished && ability.AiAction == null && !host.IsChargeAction(ability) && !host.IsPairAction(ability) &&
+                MountedInteractionJournal.NeedsApproach(ability);
+        }
+
         // Slot commands are interrupted, as native Run of the newer order on the rider would do; queued ones are dropped without an end,
         // as its queue clear does. Returns what was retired and from where.
         internal static List<KeyValuePair<UnitCommand, string>> Retire(UnitCommands commands, Func<UnitCommand, bool> endSlot,
@@ -68,13 +77,11 @@ namespace KingmakerMountedCombat.Integration
             return retired;
         }
 
-        // The rider's newer order that runs elsewhere than on the rider. The stick (slots false) drops only the queued ones here, and
-        // Hold (outOfReach) spares what the rider can do on the spot.
-        internal void EndFor(string newerOrder, bool slots = true, bool outOfReach = false)
+        // The rider's newer order that runs elsewhere than on the rider. The stick (slots false) drops only the queued ones here.
+        internal void EndFor(string newerOrder, bool slots = true)
         {
             if (!PairIsLive) return;
-            Func<UnitCommand, bool> yields = pending => YieldsToNewerOrder(pending) && (!outOfReach || MountedInteractionJournal.NeedsApproach(pending));
-            foreach (var entry in Retire(relationship.Rider?.Commands, slots ? yields : null, yields,
+            foreach (var entry in Retire(relationship.Rider?.Commands, slots ? Yields : (Func<UnitCommand, bool>)null, Yields,
                 pending => Interrupt(pending, newerOrder)))
             {
                 ForgetTravel(entry.Key);
@@ -98,8 +105,8 @@ namespace KingmakerMountedCombat.Integration
                     if (pending == null) continue;
                     try
                     {
-                        if (YieldsToNewerOrder(pending) && MountedCarriedApproachPolicy.StickCapturesRiderOrder(Kind(pending), pending.IsStarted,
-                            pending.IsFinished, pending.AiAction != null, pending.IsUnitEnoughClose)) waiting.Add(pending);
+                        if (pending is UnitUseAbility ? Yields(pending) : MountedCarriedApproachPolicy.StickCapturesRiderOrder(Kind(pending),
+                            pending.IsStarted, pending.IsFinished, pending.AiAction != null, pending.IsUnitEnoughClose)) waiting.Add(pending);
                     }
                     // An order whose range cannot be read stays with the game.
                     catch (Exception) { }

@@ -118,6 +118,7 @@ namespace KingmakerMountedCombat.Integration
         bool IMountedInteractionHost.IsPlayerOrder(UnitCommand command) => InteractionOrderOrigin.IsPlayers(command);
         bool IMountedInteractionHost.IsPlayersTravel(UnitCommand mountMove) => true;
         bool IMountedInteractionHost.IsChargeAction(UnitUseAbility ability) => false;
+        bool IMountedInteractionHost.IsPairAction(UnitUseAbility ability) => false;
         void IMountedInteractionHost.ApproachBegins() { }
         void IMountedInteractionHost.Say(string message) { }
         void IMountedInteractionHost.Warn(string message, MountedCombatRejectionCode code) => Warnings.Add(message);

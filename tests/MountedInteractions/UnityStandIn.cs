@@ -144,6 +144,8 @@ public static class UnityStandIn
         "UnityEngine.AnimationCurve::Internal_Create", "UnityEngine.Gradient::Init", "UnityEngine.Debug::DrawLine_Injected", "UnityEngine.Shader::PropertyToID",
         // No key is pressed, nothing is remembered, and no body stands in the way of a sphere cast.
         "UnityEngine.Input::GetKeyInt", "UnityEngine.PlayerPrefs::HasKey", "UnityEngine.Physics::get_defaultPhysicsScene_Injected", "UnityEngine.Physics::Query_SphereCast_Injected",
+        // The camera is put where it is told: no ground is found below it.
+        "UnityEngine.PhysicsScene::Internal_RaycastNonAlloc_Injected",
         // Nothing is scattered at random, and the scene has no name.
         "UnityEngine.Random::GetRandomUnitCircle", "UnityEngine.SceneManagement.Scene::GetNameInternal", "UnityEngine.SceneManagement.SceneManager::GetActiveScene_Injected",
         // A door's animation takes no time.

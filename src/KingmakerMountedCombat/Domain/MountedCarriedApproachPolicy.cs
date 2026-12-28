@@ -352,7 +352,8 @@ namespace KingmakerMountedCombat.Domain
         // (InterruptAndRemoveCommand), and a fresh Run clears the queue. A routed click never reaches the rider, so without this
         // the rider's pending map-object order (a Standard command) survived the redirect and bound again when the new move
         // ended: a delayed check on an abandoned bush. Only the ordinary map-object orders the carrier owns (the travel
-        // eligibility's kinds); spells keep their existing handling; an interaction already acting stays native's.
+        // eligibility's kinds); a spell ends only when the mount would have to carry it (MountedRiderOrders); an interaction already
+        // acting stays native's.
         public static bool NewerOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated)
         {
             return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated;

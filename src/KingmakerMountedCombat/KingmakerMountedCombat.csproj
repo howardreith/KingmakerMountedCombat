@@ -233,6 +233,7 @@
     <Compile Include="Domain\MountedDoorSettlementLifecycle.cs" />
     <Compile Include="Domain\MountedApproachLifecycle.cs" />
     <Compile Include="Integration\MountedDoorOccupancySettlement.cs" />
+    <Compile Include="Integration\MountedDoorWatch.cs" />
     <Compile Include="Domain\MountedCarriedApproachPolicy.cs" />
     <Compile Include="Domain\MountedAutomaticAttackPolicy.cs" />
     <Compile Include="Integration\MountedCarriedApproach.cs" />

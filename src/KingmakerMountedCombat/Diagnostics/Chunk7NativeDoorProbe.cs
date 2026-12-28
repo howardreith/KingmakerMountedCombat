@@ -64,7 +64,10 @@ namespace KingmakerMountedCombat.Diagnostics
         // v5 (review 2026-10-31, turn-based clock): the outcome carries the supervision clock's elapsed seconds beside the
         // observed campaign seconds (ApproachElapsedOperationalSeconds, OccupancySettleOperationalSeconds); the campaign
         // figures keep their meaning (frozen inside a turn-based turn by native design), the bounds apply to the operational ones.
-        internal const string Contract = "two-pair-native-door-click-selection-change-v5";
+        // v6 (interaction refactor): the order stays the game's own and is bound when the mount begins to walk for it. The
+        // click-while-moving record tells of that moment (moveFinishedAtBinding) and counts the travel replaced for this click
+        // alone; movingPolls counts only frames in which the mount walked for exactly this order.
+        internal const string Contract = "two-pair-native-door-click-selection-change-v6";
         // Review 2026-10-31: a turn-based selection requires the probe's door to be combat-usable (shared selection predicate).
         internal bool RequireCombatUsableDoor { get; set; }
         private static readonly float[] LongApproachDistancesMetres = { 26f, 20f, 12f };
@@ -579,6 +582,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 "Mounted door input must start outside native immediate interaction range.");
             Game.Instance.IsPaused = true; Chunk7NativeFixture.Select(rider);
             interactionStart = mount.Position;
+            replacedBeforeClick = world.ForActor(rider).Combat.Interactions.ReplacedTravelCount;
             var accepted = false;
             try { accepted = new ClickMapObjectHandler().OnClick(door.gameObject, door.transform.position, 0, false, false); }
             finally {
@@ -604,35 +608,39 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The click itself changes nothing on the mount: the order replaces the running move when its approach begins (SampleApproach).
                 Require(!lateralMove.IsFinished && ReferenceEquals(mount.Commands.Move, lateralMove), "The door click ended the mount's move before the order's approach began.");
             }
-            carriedObserved = false;
+            carriedObserved = false; walkedForOrder = false;
             interactions.Add(row); Chunk7NativeFixture.Select(other); Game.Instance.IsPaused = false;
         }
 
         // v4: while the routed command lives and the mount moves, the command must be unstarted (the native action
         // controller approaches unstarted commands and never ticks their nine-second clock).
-        private bool carriedObserved;
+        private bool carriedObserved, walkedForOrder;
+        private long replacedBeforeClick;
         private void SampleApproach()
         {
             if (row == null || command == null) return;
             var pair = world.ForActor(riders[pairIndex]).Combat.Interactions;
-            if (!carriedObserved && !command.IsFinished && ReferenceEquals(pair.CommandCarriedBy(mounts[pairIndex].Commands.Move), command))
+            var carriedNow = !command.IsFinished && ReferenceEquals(pair.CommandCarriedBy(mounts[pairIndex].Commands.Move), command);
+            if (!carriedObserved && carriedNow)
             {
                 carriedObserved = true;
                 if ((bool)row["clickWhileMoving"])
                 {
                     clickWhileMoving["moveFinishedAtBinding"] = lateralMove.IsFinished; clickWhileMoving["moveResult"] = lateralMove.Result.ToString();
-                    clickWhileMoving["replacedMoveCount"] = pair.ReplacedTravelCount;
+                    clickWhileMoving["replacedMoveCount"] = pair.ReplacedTravelCount - replacedBeforeClick;
                     Require(lateralMove.IsFinished, "The door order did not replace the mount's running ordinary move.");
                 }
             }
             if (command.IsFinished)
             {
-                Require(carriedObserved, "The door order ended without the mount ever walking for it.");
+                Require(carriedObserved && walkedForOrder, "The door order ended without the mount ever walking for it.");
                 return;
             }
             if (!mounts[pairIndex].View.AgentASP.IsReallyMoving) return;
-            row["movingPolls"] = (int)row["movingPolls"] + 1;
             if (command.IsStarted) row["startedWhileMoving"] = true;
+            if (!carriedNow) return;
+            walkedForOrder = true;
+            row["movingPolls"] = (int)row["movingPolls"] + 1;
         }
 
         private void BeginStopInput()
@@ -705,6 +713,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var pair = world.ForActor(riders[pairIndex]);
             if (!command.IsFinished || pair.Combat.Interactions.HasLiveDoorOrder || pair.Combat.Interactions.HasPendingSettlement || !mounts[pairIndex].Commands.Empty) return false;
             var outcome = pair.Combat.Interactions.LastDoorOutcome;
+            Require(ReferenceEquals(pair.Combat.Interactions.LastDoorOrder, command), "The pair's last door report is not about the clicked order.");
             row["unstartedWhileMoving"] = (int)row["movingPolls"] > 0 && !(bool)row["startedWhileMoving"];
             // Explicit members: bare JObject.FromObject in the game uses the global JsonConvert.DefaultSettings
             // and serialized this outcome as an empty {"$id":"1"} shell (batch192c). Recorded before the

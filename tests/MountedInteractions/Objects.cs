@@ -36,12 +36,16 @@ static class Objects
         table.UsedOnce(target);
     }
 
+    // Shut until somebody of the party has this key.
+    private static System.Action<GameObject> Locked(Kingmaker.Blueprints.Items.BlueprintItem key) =>
+        body => body.AddComponent<KeyRestriction>().Set("m_Key", new Kingmaker.Blueprints.DirectSerialization.BlueprintReference(key));
+
     [Scenario("Without the key it stays shut after one refusal; with the key it opens and the key is spent once", Table.Chest, Table.Door, AlsoOnFoot = true)]
     static void Key(string kind)
     {
         var table = Table.For(ref kind);
         var key = table.NewItem("Key");
-        var target = table.Place(kind, 10, 0, kind, lockedBy: body => body.AddComponent<KeyRestriction>().Set("m_Key", new Kingmaker.Blueprints.DirectSerialization.BlueprintReference(key)));
+        var target = table.Place(kind, 10, 0, kind, lockedBy: Locked(key));
         table.Click(target);
         table.Until(() => table.Refused.Count > 0, 8, "the lock refuses");
         table.Seconds(3);
@@ -78,6 +82,55 @@ static class Objects
         table.UntilUsed(target);
         table.Seconds(3);
         table.Check(table.Rolls.Count == 1 && table.Rolls[0] == "Rider:SkillAthletics", "one roll, by the rider");
+    }
+
+    // A ford or a fallen trunk: the check itself brings the party to the other bank.
+    [Scenario("A crossing takes the whole party over once, and back with the check on the other side", "from afar", "from beside it", "after a walk", AlsoOnFoot = true)]
+    static void Crossing(string how)
+    {
+        var table = Table.For(ref how);
+        var friend = table.Companion("Friend", 0, 5);
+        var there = table.Place(Table.SkillCheck, 12, 0, "Ford there");
+        var back = table.Place(Table.SkillCheck, 48, 0, "Ford back");
+        table.LeadsTo(there, 50, 0);
+        table.LeadsTo(back, 10, 0);
+        if (how == "from beside it") table.WalkAndArrive(11, 0);
+        if (how == "after a walk")
+        {
+            table.Walk(0, 14);
+            table.Seconds(1);
+        }
+        table.Click(there);
+        table.Until(() => table.Uses(there) > 0, 8, "the ford is tried");
+        table.Seconds(3.5);
+        table.Check(table.Uses(there) == 1 && table.Rolls.Count == 1 && table.Rolls[0] == "Rider:SkillAthletics", "one attempt, by the rider");
+        table.Check(table.DistanceTo(50, 0) < 5 && friend.Position.x > 40, "the whole party is on the other side");
+        table.Check(table.Idle, "nothing is left to do");
+        table.Click(back);
+        table.Until(() => table.Uses(back) > 0, 8, "the ford is tried from the other side");
+        table.Seconds(3.5);
+        table.Check(table.Uses(back) == 1 && table.Uses(there) == 1 && table.DistanceTo(10, 0) < 5 && friend.Position.x < 20, "everybody is back, after one attempt");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("What the use sets off right then does not disturb the pair, and the use counts once", "everybody is put elsewhere", "a scene sends the rider away", "it is gone", AlsoOnFoot = true)]
+    static void SetsSomethingOff(string what)
+    {
+        var table = Table.For(ref what);
+        var target = table.Place(Table.SkillCheck, 12, 0);
+        table.SetsOff(target,
+            what == "everybody is put elsewhere" ? table.PartyGoesTo(40, 0) :
+            what == "a scene sends the rider away" ? (System.Action)(() => table.Rider.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitMoveTo(new UnityEngine.Vector3(20, 0, 8), 0.3f).Set("Cutscene", true))) :
+            () => target.Body.SetActive(false));
+        table.Click(target);
+        table.Until(() => table.Uses(target) > 0, 8, "it is used");
+        // Long enough for the scene's errand and for the mount to follow.
+        table.Seconds(15);
+        table.Check(table.Uses(target) == 1 && table.Rolls.Count == 1, "one use, one roll");
+        table.Check(table.Idle, "nothing is left to do");
+        if (what == "a scene sends the rider away") table.Check((table.Rider.Position - new UnityEngine.Vector3(20, table.Rider.Position.y, 8)).magnitude < 4, "the scene's order was carried out");
+        if (what == "everybody is put elsewhere") table.Check(table.Rider.Position.x > 35 && table.Mount.Position.x > 35, "the pair is where it was put");
+        table.NextOrderWorks();
     }
 
     [Scenario("A trap is disarmed from outside the ground that sets it off", "mounted", AlsoOnFoot = true)]
@@ -196,30 +249,72 @@ static class Objects
         table.Click(target);
         table.UntilUsed(target);
         table.WalkAndArrive(10, 0);
-        table.Mount.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitDoNothing());
-        table.Frames(3);
+        var busy = table.Occupy();
         table.Click(target);
         table.Seconds(3);
         table.Check(door.GetState() && table.Uses(target) == 1, "the door stays open");
         table.Check(table.Warnings.Count == 1, "the player is told why");
-        table.Seconds(5);
+        table.Check(!busy.IsFinished, "the mount is still busy");
+        busy.Over();
+        table.Seconds(2);
         table.Check(table.Idle && door.GetState(), "nothing is left to do");
     }
 
-    [Scenario("A door used while the mount is busy with something else still finds the pair out of its way in the end")]
-    static void DoorOntoABusyMount()
+    [Scenario("A door used while the mount is busy with something else still finds the pair out of its way in the end", "at once", "after a chest", "after a door that is locked", "after something else again")]
+    static void DoorOntoABusyMount(string then)
     {
         var table = new Table();
         var target = table.Place(Table.Door, 2.5f, 0);
         var leaf = table.Mount.Position;
-        table.Mount.Commands.Run(new Kingmaker.UnitLogic.Commands.UnitDoNothing());
-        table.Frames(3);
+        var busy = table.Occupy();
         table.Click(target);
         table.UntilUsed(target);
-        table.Check(table.Mount.Position == leaf, "the mount did not move for it");
+        table.Seconds(1);
+        table.Check(table.Mount.Position == leaf && !busy.IsFinished, "the mount is still busy and did not move for it");
         Ground.Open = place => (place - leaf).magnitude > 0.7f;
+        if (then == "after a door that is locked")
+        {
+            var locked = table.Place(Table.Door, 0, 1.5f, "Locked", lockedBy: Locked(table.NewItem("Key")));
+            table.Click(locked);
+            table.Until(() => table.Refused.Count > 0, 4, "the other door stays shut");
+        }
+        busy.Over();
+        if (then == "after a chest") table.Click(table.Place(Table.Chest, 0, 1.5f, "Chest beside"));
+        if (then == "after something else again")
+        {
+            table.Until(() => busy.IsFinished, 1, "the mount is free");
+            busy = table.Occupy();
+            table.Seconds(2);
+            table.Check(table.Mount.Position == leaf, "it does the other thing first");
+            busy.Over();
+        }
         table.Until(() => (table.Mount.Position - leaf).magnitude > 0.7f, 10, "the mount steps out of its way");
         table.UsedOnce(target);
+        table.Check(then != "after a chest" || table.Used.Contains("Rider:Chest beside"), "the chest was used too");
+    }
+
+    [Scenario("The pair settles nowhere for a door that is gone, or once the mount has left", "the door is gone", "the mount has left")]
+    static void DoorNoLongerInTheWay(string why)
+    {
+        var table = new Table();
+        var target = table.Place(Table.Door, 2.5f, 0);
+        var leaf = table.Mount.Position;
+        var busy = table.Occupy();
+        table.Click(target);
+        table.UntilUsed(target);
+        if (why == "the door is gone") UnityEngine.Object.DestroyImmediate(target.Body);
+        else
+        {
+            busy.Over();
+            table.Send(table.Mount, 6, 4);
+            table.Until(() => (table.Mount.Position - leaf).magnitude > 6, 5, "the mount is elsewhere");
+            table.Until(() => table.Idle, 5, "and stands");
+        }
+        var place = table.Mount.Position;
+        Ground.Open = spot => (spot - place).magnitude > 0.7f;
+        busy.Over();
+        table.Seconds(3);
+        table.Check(table.Mount.Position == place && table.Idle && table.Riding, "the pair stays where it is");
     }
 
     [Scenario("Without a reach of its own an object is used from four metres", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, AlsoOnFoot = true)]

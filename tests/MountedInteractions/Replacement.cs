@@ -1,3 +1,5 @@
+using System.Linq;
+
 // The player's newest order counts. What it replaced is over: it neither finishes first nor comes back later.
 // Every rule is the game's own for a character on foot ("on foot" cases), and holds for a mounted pair.
 static class Replacement
@@ -105,6 +107,21 @@ static class Replacement
         table.NextOrderWorks();
     }
 
+    [Scenario("Hold before the walk has begun does not end the order", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap, Table.Person, Table.Corpse, AlsoOnFoot = true)]
+    static void HoldInAPause(string kind)
+    {
+        var table = Table.For(ref kind);
+        var target = table.Place(kind, 10, 0);
+        table.Pause(true);
+        table.Click(target);
+        table.Frames(3);
+        table.Hold();
+        table.Frames(3);
+        table.Pause(false);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+    }
+
     [Scenario("Hold leaves what is within reach", Table.Chest, Table.Door, Table.SkillCheck, Table.Button, AlsoOnFoot = true)]
     static void HoldWithinReach(string kind)
     {
@@ -122,8 +139,10 @@ static class Replacement
         table.Pause(true);
         table.Click(target);
         table.Frames(3);
+        var first = Table.Orders(table.Rider).Single();
         table.Click(target);
         table.Frames(3);
+        table.Check(Table.Orders(table.Rider).Single() != first && first.IsFinished, "the second click gave an order of its own");
         table.Pause(false);
     });
 

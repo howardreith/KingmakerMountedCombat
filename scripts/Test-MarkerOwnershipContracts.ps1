@@ -448,6 +448,8 @@ public static class KmcMarkerProbe
                     askers,
                     // The interactions ask it through their host: the newer request and the travel an order may replace.
                     new[]{"IsPlayerOrder","IsPlayersTravel"}.All(n=>Find(Body(combat.GetMethods(All).Single(m=>m.Name.EndsWith("IMountedInteractionHost."+n))),null,"IsPairPlayerOrder").Count==1),
+                    Find(Body(product.GetType("KingmakerMountedCombat.Integration.MountedInteractionDirector",true).GetMethods(All).Single(m=>m.Name.EndsWith("IMountedCarriedRequestHost.IsPlayerRequest"))),"IMountedInteractionHost","IsPlayerOrder").Count==1,
+                    Find(Body(product.GetType("KingmakerMountedCombat.Integration.MountedRiderOrders",true).GetMethod("ObserveRun",Any)),"IMountedInteractionHost","IsPlayersTravel").Count==1,
                     Find(Body(observer.GetMethod("Facts",Any)),null,"IsPairPlayerOrder").Count==1,
                     Find(Body(pace),null,"IsPairPlayerOrder").Count==0);
             });

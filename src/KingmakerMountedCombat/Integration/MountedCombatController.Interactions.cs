@@ -1,3 +1,4 @@
+using Kingmaker.Blueprints;
 using Kingmaker.Controllers.Clicks;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
@@ -24,6 +25,9 @@ namespace KingmakerMountedCombat.Integration
         bool IMountedInteractionHost.IsChargeAction(UnitUseAbility ability) =>
             string.Equals(ability.Spell?.Blueprint?.AssetGuid, NativeMountedControlService.MountedChargeAbilityGuid, System.StringComparison.Ordinal) ||
             OwnsChargeNativeAction(ability);
+
+        bool IMountedInteractionHost.IsPairAction(UnitUseAbility ability) =>
+            ability.Spell?.Blueprint?.GetComponent<NativeMountedAbilityLogic>() != null;
 
         void IMountedInteractionHost.ApproachBegins()
         {

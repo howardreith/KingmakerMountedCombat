@@ -1,0 +1,57 @@
+# What a mounted rider does to the world: one service, 28 December 2026
+
+**Offline work, not run in the game and not released.** Doors, skill checks, traps, chests, corpses, people, buttons and abilities
+used to be repaired one at a time, each with its own command, gate and clean-up. They now go through one service. The game's own
+order stays installed and decides everything that is a rule: selection, range, sight, cost, checks, outcome. The mod only lets the
+mount do the walking.
+
+## The parts (`src/KingmakerMountedCombat/Integration`)
+
+| File | What it answers for |
+| --- | --- |
+| `MountedInteractionDirector.cs` | The service. Admits an order, binds it when the mount can walk for it, ticks it, ends it. |
+| `MountedCarriedApproach.cs` | One order's walk: the mount's move, progress, stalls, retries, arrival. |
+| `MountedRiderOrders.cs` | A newer order ends an older one although the two run on different units; the stick; the travel an order replaces. |
+| `MountedDoorWatch.cs` | A pair does not shut a door on itself, and steps aside for one that moved. One report for each use. |
+| `MountedDoorOccupancySettlement.cs` | The stepping aside: waits for the navmesh and for a busy mount, then moves at most 2.5 m. |
+| `MountedInteractionJournal.cs` | Turn rule, messages to the player, log records. |
+| `InteractionOrderOrigin.cs` | Who gave the order: the player, a scene, or the party AI. |
+| `IMountedInteractionHost.cs` | The few facts the service needs from the combat controller. |
+
+Rules without engine types are in `Domain/MountedCarriedApproachPolicy.cs`, `MountedApproachPolicy.cs`, `MountedApproachLifecycle.cs`,
+`MountedDoorOccupancyPolicy.cs` and `MountedDoorSettlementLifecycle.cs`. The special door command that replaced the game's own is gone.
+
+A new kind of object needs a line in the classifier (`MountedCarriedInteractionFactReader`) and a place in the scenario lists, no new
+command and no new gate.
+
+## What changes for the player
+
+- A door is opened by the game's own order, like everything else.
+- An armed trap, a door in a turn and an ability out of reach end when the player walks, attacks, takes the stick, presses Stop or
+  Hold. Before, some of them were carried out later, in passing.
+- Stop and Hold work with the mount selected. Hold leaves alone what is in reach or has not begun to walk, as on foot.
+- An order given in another unit's turn is refused in words for every kind of object, not only for doors.
+- A door that moves while the mount is busy is settled afterwards.
+
+## How it is tested
+
+`scripts/Test-MountedInteractionBehavior.ps1` plays scenarios in the real `Assembly-CSharp` with the compiled mod and the real Harmony.
+Only Unity's native side is replaced. The scenarios are written as a player would tell them ("Hold ends the walk to the target") and
+know nothing of the classes above. Most are also played on foot, where only the game decides: that is the reference for the pair.
+The same scenarios run against any build of the mod: `-DllPath`, `-Scenario <part of a name>`, `-EveryOnFoot`.
+
+It is no substitute for the game. It has no rendering, animation timing, real navmesh, real scenes or saves.
+
+Contract scripts guard the seams the scenarios cannot show: `Test-SkillCheckApproachContracts.ps1`, `Test-MarkerOwnershipContracts.ps1`,
+`Test-MountedInteractionOrders.ps1`, `Test-ChargeInteractionNativeBindings.ps1`.
+
+Door evidence of the native probes has a new contract, `two-pair-native-door-click-selection-change-v6`. Records of v1 to v5 keep their
+reader and their verdict.
+
+## Known limits
+
+- A scene that moves only the rider, outside a cutscene, does not part the pair: the rider is put back on the mount. As in 0.3.x.
+- An ability ordered during a walk waits until the walk is over, as before; an ability in reach is used while riding.
+- Not played: a charge against a waiting interaction and the reverse; the party selector for a skill check; a navmesh cut that settles
+  late; a door recovery inside a turn; the native dismount ability and a death by the life controller in the middle of an order.
+- The native door and exploration probes need the KMC Working fixture, which neither test machine has.

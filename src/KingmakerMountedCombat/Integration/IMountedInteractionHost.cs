@@ -19,6 +19,8 @@ namespace KingmakerMountedCombat.Integration
         // The travel the player gave the pair; never a move that belongs to one of the pair's own operations.
         bool IsPlayersTravel(UnitCommand mountMove);
         bool IsChargeAction(UnitUseAbility ability);
+        // One of the mod's own actions (Mount, Dismount, the pair's attacks), which have owners of their own.
+        bool IsPairAction(UnitUseAbility ability);
         void ApproachBegins();
         void Say(string message);
         void Warn(string message, MountedCombatRejectionCode code);

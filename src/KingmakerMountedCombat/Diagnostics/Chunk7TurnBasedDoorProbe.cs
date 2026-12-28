@@ -368,7 +368,7 @@ namespace KingmakerMountedCombat.Diagnostics
             Require(accepted && command != null && world.ForActor(riders[0]).Relationship.Mount == mounts[0] &&
                 ReferenceEquals(command.Executor, riders[0]),
                 "The rider's own-turn click did not admit exactly the pair's door command: " + pair.LastFeedback);
-            carriedObserved = false; movingPolls = 0; offTurnMovingPolls = 0; livePolls = 0; startedWhileMoving = false; turnChangedWhileLive = false; maximumTimeMoved = turn.TimeMoved;
+            movingPolls = 0; offTurnMovingPolls = 0; livePolls = 0; startedWhileMoving = false; turnChangedWhileLive = false; maximumTimeMoved = turn.TimeMoved;
             settlementPolls = 0; settlementMovingPolls = 0; settlementOffTurnMovingPolls = 0; actionEndObserved = false; turnChangedDuringSettlement = false;
             SelectAfterInput(); Game.Instance.IsPaused = false;
         }
@@ -415,12 +415,11 @@ namespace KingmakerMountedCombat.Diagnostics
             ["raw"] = new JArray(actor.Commands.Raw.Select(c => c == null ? 0 : Id(c))), ["queue"] = actor.Commands.Queue.Count,
             ["move"] = Id(actor.Commands.Move), ["standard"] = Id(actor.Commands.Standard) };
 
-        private bool carriedObserved;
         private bool PollInteraction()
         {
             var turn = Controller.CurrentTurn; var pair = world.ForActor(riders[0]).Combat;
-            if (!command.IsFinished && ReferenceEquals(pair.Interactions.CommandCarriedBy(mounts[0].Commands.Move), command)) carriedObserved = true;
-            Require(!command.IsFinished || carriedObserved, "The door order ended without the mount ever walking for it.");
+            var carriedNow = !command.IsFinished && ReferenceEquals(pair.Interactions.CommandCarriedBy(mounts[0].Commands.Move), command);
+            Require(!command.IsFinished || movingPolls > 0, "The door order ended without the mount ever walking for it.");
             if (!command.IsFinished)
             {
                 livePolls++;
@@ -428,7 +427,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!ReferenceEquals(turn, interactionTurn)) turnChangedWhileLive = true;
                 if (mounts[0].View.AgentASP.IsReallyMoving)
                 {
-                    movingPolls++;
+                    // Only a walk for exactly this order counts; a movement at the wrong time counts whatever it is for.
+                    if (carriedNow) movingPolls++;
                     if (command.IsStarted) startedWhileMoving = true;
                     if (turn == null || turn.Unit != riders[0]) offTurnMovingPolls++;
                 }
@@ -463,6 +463,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (!Settled(door.GetState())) return false;
             var outcome = pair.Interactions.LastDoorOutcome;
+            Require(ReferenceEquals(pair.Interactions.LastDoorOrder, command), "The pair's last door report is not about the clicked order.");
             interaction["outcome"] = Chunk7NativeDoorProbe.OutcomeRow(outcome);
             interaction["terminal"] = true; interaction["distanceMoved"] = Distance(interactionStart, mounts[0].Position);
             interaction["doorOpenAfter"] = door.GetState(); interaction["cooldownsAfter"] = Cooldowns(); interaction["timeMovedAfter"] = turn != null && turn.Unit == riders[0] ? (JToken)turn.TimeMoved : null;

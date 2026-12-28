@@ -112,7 +112,7 @@ static class Turns
         table.Click(target);
         table.Seconds(14);
         table.NotUsed(target);
-        table.Check(System.Math.Abs(table.CostOf(table.Came(table.Walker)) - 6) < 0.15f && Table.Walked(table.Walker) == 6, "two moves were walked and paid, not " + table.Came(table.Walker) + " m for " + Table.Walked(table.Walker) + " s");
+        table.Check(System.Math.Abs(table.CostOf(table.Came(table.Walker)) - 6) < 0.1f && Table.Walked(table.Walker) == 6, "two moves were walked and paid, not " + table.Came(table.Walker) + " m for " + Table.Walked(table.Walker) + " s");
         table.Check(Table.Standard(table.Rider) == 0 && Table.Standard(table.Mount) == 0 && (table.Walker == table.Rider || Table.Walked(table.Rider) == 0), "nothing was paid for a use");
         table.TurnOf(enemy);
         var place = table.Walker.Position;
@@ -176,6 +176,7 @@ static class Turns
         table.UntilUsed(target);
         table.UsedOnce(target);
         table.Check(table.Came(table.Mount) > table.Away(table.Mount) + 2, "the way was a detour, " + table.Came(table.Mount) + " m");
+        table.Check(Table.Walked(table.Mount) <= 3, "one move was enough for it, not " + Table.Walked(table.Mount) + " s");
         Paid(table);
     }
 
@@ -188,6 +189,7 @@ static class Turns
         table.Click(target);
         table.OnTheWay(target);
         table.Select(table.Mount);
+        table.CheckSelected(table.Mount);
         table.Stop();
         table.Frames(3);
         var place = table.Mount.Position;
@@ -206,6 +208,7 @@ static class Turns
         var target = table.Place(kind, 11.5f, 0);
         table.Click(target);
         table.OnTheWay(target);
+        var order = Table.Orders(table.Rider).Single();
         table.Rider.Descriptor.State.AddCondition(Kingmaker.UnitLogic.UnitCondition.Nauseated);
         ((Kingmaker.View.MapObjects.StandardDoor)target.Part).Open();
         table.Until(() => !Table.Orders(table.Rider).Any(), 6, "the order is over");
@@ -213,6 +216,7 @@ static class Turns
         Ground.Open = place => (place - leaf).magnitude > 0.7f;
         table.Seconds(4);
         table.NotUsed(target);
+        table.Check(order.Result == Kingmaker.UnitLogic.Commands.Base.UnitCommand.ResultType.Success, "the game calls the order a success, although nothing was used");
         table.Check(table.Idle && table.Mount.Position == leaf, "the mount stays where it is");
     }
 

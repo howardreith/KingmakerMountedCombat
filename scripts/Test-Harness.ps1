@@ -10573,7 +10573,7 @@ try {
             $carriedSource.Contains('mount.Commands.Run(delegatedMove);') -and
             $carriedSource.Contains('mountMoveSlotRestored = release.OwnReleased;') -and
             -not $carriedSource.Contains('rider.Commands.Run(') -and
-            -not $carriedSource.Contains('.Interact(') -and -not $directorSource.Contains('.Interact(')) `
+            -not $carriedSource.Contains('.Interact(') -and -not $directorSource.Contains('.Interact(') -and -not $combatSource.Contains('.Interact(')) `
             'a door is not carried by the mount and used once by the native rider command itself'
         Assert-Test ($movementEngineSource.Contains('string.Equals(currentRow, "mounted-distance-door-interaction", StringComparison.Ordinal)') -and
             $movementEngineSource.Contains('new ClickMapObjectHandler().OnClick(') -and

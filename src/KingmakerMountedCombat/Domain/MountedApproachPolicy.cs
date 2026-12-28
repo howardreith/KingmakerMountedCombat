@@ -7,16 +7,6 @@ namespace KingmakerMountedCombat.Domain
     // and only then starts, and a finished approach that still ends outside range is retried after
     // the native 0.2-0.6 s cooldown. The one deliberate difference is a bound: a retried approach
     // that makes no progress toward the interaction point is refused instead of looping.
-    public enum MountedDoorOccupancyDisposition
-    {
-        // The mount's logical position is on the navmesh after the door changed state.
-        Valid,
-        // Off the navmesh with a walkable node within the recovery radius: one native repath to it.
-        RepathToNearest,
-        // Off the navmesh with no walkable node nearby: reported, never transported.
-        Unrecoverable
-    }
-
     public static class MountedApproachPolicy
     {
         // Native UnitCommand MinApproachCooldown / MaxApproachCooldown (2.1.7b).
@@ -28,8 +18,6 @@ namespace KingmakerMountedCombat.Domain
         public const int MaximumApproachesWithoutProgress = 3;
         // Operational seconds (MountedApproachClock) a running approach may hold the mount still before it is treated as stalled.
         public const float StalledSecondsLimit = 4f;
-        // The farthest walkable node a post-interaction repath may target.
-        public const float RecoveryRadiusMetres = 1.5f;
         // Displacement below this is "still" for the stall clock.
         public const float DisplacementEpsilonMetres = 0.02f;
         // A longer step between two samples is a hitch or a resumed process, skipped rather than charged (also the operational clock's step bound).
@@ -84,21 +72,6 @@ namespace KingmakerMountedCombat.Domain
         {
             var clamped = !Finite(unitSample) ? 0f : Math.Max(0f, Math.Min(1f, unitSample));
             return NativeReapproachMinimumSeconds + (NativeReapproachMaximumSeconds - NativeReapproachMinimumSeconds) * clamped;
-        }
-
-        public static MountedDoorOccupancyDisposition DecideOccupancy(
-            bool insideNavmesh, bool nearestNodeWalkable, float nearestNodeDistanceMetres, float recoveryRadiusMetres)
-        {
-            if (insideNavmesh)
-            {
-                return MountedDoorOccupancyDisposition.Valid;
-            }
-            if (nearestNodeWalkable && Finite(nearestNodeDistanceMetres) && nearestNodeDistanceMetres >= 0f &&
-                nearestNodeDistanceMetres <= recoveryRadiusMetres)
-            {
-                return MountedDoorOccupancyDisposition.RepathToNearest;
-            }
-            return MountedDoorOccupancyDisposition.Unrecoverable;
         }
 
         private static bool Finite(float value)

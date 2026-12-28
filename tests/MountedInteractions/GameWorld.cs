@@ -345,6 +345,7 @@ sealed class GameWorld
         var camera = UnityStandIn.AddAsleep<CameraRig>(new GameObject("camera"));
         camera.Right = Vector3.right;
         camera.Up = Vector3.forward;
+        camera.Set("Camera", UnityStandIn.AddAsleep<Camera>(camera.gameObject));
         Game.UI.SetCameraRig(camera);
         Engine.Field(typeof(PathVisualizer), "Instance").SetValue(null, UnityStandIn.AddAsleep<PathVisualizer>(new GameObject("paths")));
         markers = new GameObject("markers").AddComponent<ClickPointerManager>();
@@ -359,7 +360,7 @@ sealed class GameWorld
             new Kingmaker.Controllers.Combat.UnitCombatEngagementController(), new UnitActionController(), Game.GroupCommands, hands, zones });
         ((Stack<GameMode>)Game.Get("m_GameModes")).Push(mode);
         Game.Set("HandsEquipmentController", hands);
-        Game.Set("CameraController", new CameraController());
+        Game.Set("CameraController", new CameraController()).Set("ClickEventsController", Game.DefaultPointerController);
         mode.OnActivate();
     }
 
@@ -587,6 +588,22 @@ sealed class GameWorld
         view.OnAreaDidLoad();
     }
 
+    // A place in this area where the party can be put down.
+    public BlueprintAreaEnterPoint ArrivalAt(string name, float x, float z)
+    {
+        var point = Blueprint<BlueprintAreaEnterPoint>(name, place => place.Area = Game.CurrentlyLoadedArea);
+        var body = new GameObject(name);
+        body.SetActive(false);
+        body.transform.position = new Vector3(x, 0, z);
+        body.AddComponent<AreaEnterPoint>().Blueprint = point;
+        body.SetActive(true);
+        // The light of the hour and the sounds of a loading screen are not looked at here.
+        var quiet = (Kingmaker.Visual.Sound.SoundState)FormatterServices.GetUninitializedObject(typeof(Kingmaker.Visual.Sound.SoundState));
+        Engine.Field(typeof(Kingmaker.Visual.Sound.SoundState), "s_Instance").SetValue(null, quiet.Set("m_State", Kingmaker.Visual.Sound.SoundStateType.LoadingScreen));
+        Game.Set("m_MatchTimeOfDayScheduled", true);
+        return point;
+    }
+
     // ---- Time ----
 
     // One frame: Unity's clock, the answers of last frame's path searches, the game's controllers, the mod's update and the
@@ -597,8 +614,11 @@ sealed class GameWorld
         var answers = Ground.Answers.ToArray();
         Ground.Answers.Clear();
         foreach (var answer in answers) answer();
+        // While the game loads its controllers rest.
+        var loading = LoadingProcess.Instance.IsLoadingInProcess;
+        if (loading) UnityStandIn.Message(LoadingProcess.Instance, "Update");
         // The controllers of a pause take input, but move nobody and act for nobody.
-        if (!Game.IsPaused) mode.Tick();
+        else if (!Game.IsPaused) mode.Tick();
         else Game.DefaultPointerController.Tick();
         if (Ground.InputFailure != null) throw Ground.InputFailure is CheckFailed ? Ground.InputFailure : new InvalidOperationException("The input failed.", Ground.InputFailure);
         mod.OnUpdate(mod, FrameSeconds);

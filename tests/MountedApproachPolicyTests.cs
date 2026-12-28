@@ -12,7 +12,6 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("mounted door stall clock needs a running approach and a positive limit", StallDetectionIsExact);
             runner.Run("mounted door stall clock follows the mode and movement opportunity, not the paired-activation toggle", StallClockFollowsModeNotToggle);
             runner.Run("mounted door re-approach delay stays inside the native cooldown", ReapproachDelayIsNative);
-            runner.Run("mounted door occupancy recovery is nearby-only and never transports", OccupancyDispositionIsExact);
         }
 
         private static void ReapproachIsProgressBounded()
@@ -77,22 +76,6 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(0.2f, MountedApproachPolicy.ReapproachDelaySeconds(float.NaN), "A non-finite sample escaped the cooldown.");
             var mid = MountedApproachPolicy.ReapproachDelaySeconds(0.5f);
             TestRunner.True(Math.Abs(mid - 0.4f) < 1e-6f, "The midpoint delay is not 0.4 s.");
-        }
-
-        private static void OccupancyDispositionIsExact()
-        {
-            TestRunner.Equal(MountedDoorOccupancyDisposition.Valid, MountedApproachPolicy.DecideOccupancy(true, false, float.PositiveInfinity, 1.5f),
-                "A mount on the navmesh was recovered.");
-            TestRunner.Equal(MountedDoorOccupancyDisposition.RepathToNearest, MountedApproachPolicy.DecideOccupancy(false, true, 0.8f, 1.5f),
-                "A nearby walkable node was not offered as the repath target.");
-            TestRunner.Equal(MountedDoorOccupancyDisposition.RepathToNearest, MountedApproachPolicy.DecideOccupancy(false, true, 1.5f, 1.5f),
-                "The recovery radius boundary was excluded.");
-            TestRunner.Equal(MountedDoorOccupancyDisposition.Unrecoverable, MountedApproachPolicy.DecideOccupancy(false, true, 1.6f, 1.5f),
-                "A node beyond the recovery radius was transported to.");
-            TestRunner.Equal(MountedDoorOccupancyDisposition.Unrecoverable, MountedApproachPolicy.DecideOccupancy(false, false, 0.1f, 1.5f),
-                "An unwalkable nearest node was used for recovery.");
-            TestRunner.Equal(MountedDoorOccupancyDisposition.Unrecoverable, MountedApproachPolicy.DecideOccupancy(false, true, float.NaN, 1.5f),
-                "A non-finite node distance was used for recovery.");
         }
     }
 }

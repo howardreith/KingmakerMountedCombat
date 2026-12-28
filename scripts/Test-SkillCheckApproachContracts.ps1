@@ -872,8 +872,68 @@ public static class KmcSkillCheckProbe
                     (bool)newOrder.Invoke(null,new object[]{skill,true,false,true,true,false,true}) && !(bool)newOrder.Invoke(null,new object[]{skill,false,false,true,true,false,true}) &&
                     !(bool)displaces.Invoke(null,new object[]{skill,true,false,false}) && !(bool)displaces.Invoke(null,new object[]{skill,false,false,true});
             });
-        // That these decisions are reached (the ground click, the stick, an attack, a queued order, the travel of the pair) is played in the
-        // engine itself by Test-MountedInteractionBehavior.ps1: Replacement.*, Approach.*, Authority.*.
+        Check("PRODUCT-IL the live classifier is the compiled decision, and every event that ends an older order, keeps one for the stick or forgets the travel an order may replace reaches MountedRiderOrders exactly once and in order",
+            ()=>{
+                var integration="KingmakerMountedCombat.Integration.";
+                var controller=product.GetType(integration+"MountedCombatController",true);
+                var relationshipType=product.GetType(integration+"GameMountedRelationshipService",true);
+                var driveHost=relationshipType.GetNestedType("ContinuousDriveHost",BindingFlags.NonPublic|BindingFlags.Public);
+                var methods=product.GetType(integration+"MountedPatchController",true).GetNestedType("PatchMethods",BindingFlags.NonPublic|BindingFlags.Public);
+                Func<Type,string,List<Ins>> body=(t,n)=>Body(Method(t,n));
+                Func<string,int,List<Ins>> own=(n,count)=>Body(orders.GetMethods(All).Single(m=>m.Name==n && m.GetParameters().Length==count));
+                Func<List<Ins>,string,int> toOrders=(b,n)=>Calls(b,"MountedRiderOrders",n).Count;
+                Func<List<Ins>,string,bool> writes=(b,f)=>b.Any(i=>i.Op==OpCodes.Stfld && i.Field!=null && i.Field.Name==f);
+                var failed=new List<string>();
+                Action<string,bool> need=(what,ok)=>{ if(!ok) failed.Add(what); };
+
+                var live=body(director,"Classify");
+                need("classifier",Calls(live,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(live,"MountedCarriedInteractionClassifier","Classify").Count==1);
+                var tick=body(director,"Tick");
+                need("tick classifies from one read",Calls(tick,"MountedCarriedInteractionFactReader","Read").Count==1 && Calls(tick,"MountedCarriedInteractionClassifier","Classify").Count==1);
+                need("displacement decision",Calls(body(orders,"YieldsToNewerOrder"),"MountedCarriedApproachPolicy","NewerOrderDisplacesRiderOrder").Count==1);
+
+                // The stick: staged after the native interrupts, bound to its command, spent at admission, dropped at every other end.
+                var takeover=body(relationshipType,"EndRiderOrdersForContinuousDrive");
+                need("staged after the interrupts",toOrders(takeover,"StageForStick")==1 && toOrders(takeover,"EndFor")==0 &&
+                    Calls(takeover,"MountedRiderOrders","StageForStick").Single()>Calls(takeover,"UnitCommands","InterruptMove").Single());
+                var stage=body(orders,"StageForStick");
+                need("staging binds nothing",writes(stage,"stagedForStick") && Calls(stage,"MountedStickOrderCapture","Begin").Count==0 &&
+                    Calls(stage,"MountedCarriedApproachPolicy","StickCapturesRiderOrder").Count==1);
+                var bind=body(relationshipType,"BindContinuousDrive");
+                var driveBind=Calls(bind,"MountedContinuousDriveOwner","Bind").Single();
+                need("taken before the drive binds, bound after",Calls(bind,"MountedRiderOrders","TakeStaged").Single()<driveBind && driveBind<Calls(bind,"MountedRiderOrders","BindToStick").Single());
+                need("refused stick",toOrders(body(relationshipType,"ObserveContinuousDriveRun"),"ForgetStick")==1 && Calls(own("ForgetStick",1),"MountedStickOrderCapture","DiscardIfBoundTo").Count==1);
+                need("settled stick",toOrders(body(relationshipType,"SettleContinuousDrive"),"ForgetStickUnless")==1 && toOrders(body(driveHost,"Forget"),"ForgetStickUnless")==1);
+                need("released stick",toOrders(body(relationshipType,"ReleaseContinuousDrive"),"ForgetStick")==1);
+                need("forgetting drops the staged orders",writes(own("ForgetStick",0),"stagedForStick") && Calls(own("ForgetStick",0),"MountedStickOrderCapture","Discard").Count==1 &&
+                    writes(own("ForgetStickUnless",1),"stagedForStick") && Calls(own("ForgetStickUnless",1),"MountedStickOrderCapture","DiscardUnlessBoundTo").Count==1);
+                var admitted=body(driveHost,"ReleaseRiderHold");
+                var dropsQueue=Calls(admitted,"MountedRiderOrders","EndFor");
+                need("admitted stick ends what it captured and only the queue besides",toOrders(admitted,"EndForStick")==1 && dropsQueue.Count==1 && admitted[dropsQueue[0]-1].Op==OpCodes.Ldc_I4_0);
+                need("captured orders",Calls(body(orders,"EndForStick"),"MountedStickOrderCapture","TakeForAdmission").Count==1 && toOrders(body(orders,"EndForStick"),"Retire")==1);
+
+                // The rider's newer order that runs on the mount.
+                var ground=body(controller,"ObserveGroundOrderRun");
+                need("only the rider's own ground order",Method(controller,"OpenGroundOrder").GetParameters().Length==2 &&
+                    Calls(body(methods,"GroundCommandPrefix"),"MountedCombatController","OpenGroundOrder").Count==1 &&
+                    ground.Any(i=>i.Field!=null && i.Field.Name=="groundOrderRiderToMount") && toOrders(ground,"EndFor")==1);
+                need("attack order",toOrders(body(controller,"AcceptStockRequest"),"EndFor")==1);
+                var end=own("EndFor",2); var interrupt=body(orders,"Interrupt");
+                need("one way to retire",toOrders(end,"Retire")==1 && toOrders(end,"ForgetTravel")==1 && Calls(body(orders,"Retire"),"LinkedList`1","Remove").Count==1 &&
+                    Calls(interrupt,"UnitCommand","Interrupt").Count==1 && toOrders(interrupt,"ForgetTravel")==1);
+
+                // The travel an interaction may replace: captured when the order runs, spent once, forgotten with the order.
+                var observe=body(orders,"ObserveRun");
+                need("travel captured",toOrders(body(director,"Admit"),"ObserveRun")==1 && Calls(observe,"MountedCarriedApproachPolicy","ReplacesOwnPlayerTravel").Count==1 &&
+                    writes(observe,"travel") && writes(observe,"travelOrder"));
+                need("travel spent",toOrders(body(director,"ReplaceTravel"),"TakeTravel")==1);
+                need("travel forgotten",new[]{"ObserveInterrupt","Cancel","Tick"}.All(n=>toOrders(body(director,n),"ForgetTravel")==1));
+                need("travel checked",toOrders(ground,"CheckTravel")==1 && toOrders(body(director,"Update"),"CheckTravel")==1);
+                if(failed.Count>0) throw new InvalidOperationException(string.Join("; ",failed.ToArray()));
+                return true;
+            });
+        // What these decisions do for the player is played in the engine itself by Test-MountedInteractionBehavior.ps1: Replacement.*,
+        // Approach.*, Authority.*.
 
         Console.WriteLine("SKILL CHECK APPROACH CONTRACT PASS="+passes+" FAIL="+failures+"; installed-asset, installed-assembly and compiled-product contracts, not native gameplay evidence");
         return failures==0?0:1;

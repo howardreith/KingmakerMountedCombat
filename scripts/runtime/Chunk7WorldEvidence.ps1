@@ -392,7 +392,7 @@ function Assert-KmcChunk7DoorV4Blocks($Door,$Fixture,[string[]]$Riders){
         if($l.applicable-ne$anyMoved){throw 'Door layout-restore applicability disagrees with its moves.'}
     }
 }
-function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4){
+function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
     $a=$Door.approach
     Assert-KmcExactProperties $a @('approachPoint','nativeTargetNode','losObjectId','mapObjectIsDoorObject') 'door approach record'
     Assert-KmcChunk7DoorPoint $a.approachPoint 'door approach point';Assert-KmcChunk7DoorPoint $a.nativeTargetNode 'door native target node'
@@ -415,10 +415,13 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4){
     $m=$Door.clickWhileMoving
     if($null-eq$m-or$m.applicable-isnot[bool]){throw 'Door click-while-moving record is missing or malformed.'}
     if($m.applicable){
-        Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','mountPositionAtClick','moveRunningAtClick','moveFinishedAtBinding','moveResult','replacedMoveCount') 'door click while moving'
+        # Through v5 the click itself ended the mount's move (admission); from v6 the order does when the mount begins to walk for it.
+        $finishedAt=if($V6){'moveFinishedAtBinding'}else{'moveFinishedAtAdmission'}
+        Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','mountPositionAtClick','moveRunningAtClick',$finishedAt,'moveResult','replacedMoveCount') 'door click while moving'
         Assert-KmcChunk7GoalSearchShape $m.goalSearch 'click while moving';Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7DoorPoint $m.mountPositionAtClick 'click while moving mount position'
-        Assert-KmcChunk7WorldInt32 $m.moveCommand;Assert-KmcChunk7Boolean $m.moveRunningAtClick $true;Assert-KmcChunk7Boolean $m.moveFinishedAtBinding $true
-        Assert-KmcOrdinaryInteger $m.replacedMoveCount 1 64
+        Assert-KmcChunk7WorldInt32 $m.moveCommand;Assert-KmcChunk7Boolean $m.moveRunningAtClick $true;Assert-KmcChunk7Boolean $m.$finishedAt $true
+        # v6 counts for this click alone.
+        Assert-KmcOrdinaryInteger $m.replacedMoveCount 1 $(if($V6){1}else{64})
         if(($m.moveCommand -eq 0) -or ($m.moveResult -cne 'Interrupt')){throw 'The door click did not replace the running mount move natively.'}
         Assert-KmcChunk7Boolean $Door.interactions[1].clickWhileMoving $true
     } else { if($l.applicable-and$Door.interactions[1].clickWhileMoving-ne$false){throw 'Click-while-moving flag disagrees with its record.'}
@@ -544,9 +547,11 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
     # samples and the owned settlement fields (settled cut, body footprint, recovery) on top of v3.
     # v5 (review 2026-10-31, turn-based clock): the outcome carries the supervision clock's elapsed operational seconds beside
     # the observed campaign seconds; the settlement bound applies to the operational figure (campaign time is frozen inside a turn).
-    $doorV5=$Door.contract-ceq'two-pair-native-door-click-selection-change-v5'
-    $doorV4=$Door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')
-    $doorV3=$Door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')
+    # v6 (interaction refactor): the click-while-moving record tells of the moment the order was bound, and counts for that click alone.
+    $doorV6=$Door.contract-ceq'two-pair-native-door-click-selection-change-v6'
+    $doorV5=$Door.contract-cin@('two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
+    $doorV4=$Door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
+    $doorV3=$Door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
     $doorKeys=@('contract','interactions','setupInteractions','cutObservations','fixture','firstPairReturn','restoration','completed')
     if($doorV3){$doorKeys+=@('approach','longApproach','clickWhileMoving')}
     if($doorV4){$doorKeys+=@('unmountedControl','endpointNeighbor','stopControl');if($null-ne$Door.PSObject.Properties['layoutRestore']){$doorKeys+=@('layoutRestore')}}
@@ -554,8 +559,8 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
     # v1 (through F4): the first pair returned to its captured start. v2 (F4 r30 correction): it returns to a goal
     # clear of every other unit's native avoidance footprint, recorded with its search (Assert-KmcChunk7DoorReturnV2).
     # Old evidence keeps its v1 path and verdict.
-    if($Door.contract-cnotin@('two-pair-native-door-click-selection-change','two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')-or$Door.interactions-isnot[Array]-or$Door.interactions.Count-ne2){throw 'Exactly two captured native door interactions required.'}
-    $doorV2=$Door.contract-cin@('two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')
+    if($Door.contract-cnotin@('two-pair-native-door-click-selection-change','two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')-or$Door.interactions-isnot[Array]-or$Door.interactions.Count-ne2){throw 'Exactly two captured native door interactions required.'}
+    $doorV2=$Door.contract-cin@('two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
     Assert-KmcChunk7Boolean $Door.completed $true
     Assert-KmcChunk7WorldCounters $Door @('setupInteractions')
     $f=$Door.fixture
@@ -634,7 +639,7 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
             elseif($o.OccupancyRecovery-cne'none'){throw 'Door interaction needed an occupancy recovery; the pair did not stay on the navmesh.'}
         }
     }
-    if($doorV3){Assert-KmcChunk7DoorV3Blocks $Door $f -V4:$doorV4}
+    if($doorV3){Assert-KmcChunk7DoorV3Blocks $Door $f -V4:$doorV4 -V6:$doorV6}
     if($doorV4){Assert-KmcChunk7DoorV4Blocks $Door $f $riders}
     $r=$Door.firstPairReturn
     $first=@($Owners|Where-Object{Test-KmcChunk7OwnerActorMatch $_.riderId $riders[0]})[0]
@@ -1479,12 +1484,12 @@ function Assert-KmcChunk7WorldEvidence($Request,$Artifact,[string]$Status) {
     $doorCommands=if($doorTested){@($o.door.interactions|ForEach-Object{[string]$_.commandObject})+@([string]$o.door.firstPairReturn.command)}else{@()}
     # v3 door (Sprint 2): the long-approach setup move and the click-while-moving lateral move are issued native commands
     # of the probe; the speed legs' ground moves are issued by the scenario. All are retained for the removal admission.
-    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')){
+    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')){
         if($o.door.longApproach.applicable){$doorCommands+=@([string]$o.door.longApproach.setupCommand)}
         if($o.door.clickWhileMoving.applicable){$doorCommands+=@([string]$o.door.clickWhileMoving.moveCommand)}
     }
     # v4: the unmounted control's native interaction, the endpoint neighbor's move and the Stop control's door command.
-    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')){
+    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')){
         if($o.door.unmountedControl.applicable){$doorCommands+=@([string]$o.door.unmountedControl.commandObject)}
         if($o.door.endpointNeighbor.applicable){$doorCommands+=@([string]$o.door.endpointNeighbor.moveCommand)}
         if($null-ne$o.door.stopControl.PSObject.Properties['commandObject']){$doorCommands+=@([string]$o.door.stopControl.commandObject)}
