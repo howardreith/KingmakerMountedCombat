@@ -59,12 +59,13 @@ reader and their verdict.
 `cavalier-plan world-use` drops a real bag on the plan arena and uses it with the game's own click: on foot as the measure, then
 mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each of
 those three it rides over the bag and clicks again. It needs the pinned minimal Horse save, like the other Horse plans, not the KMC
-Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for source `8c38f2b06`: seven cases, each with the
+Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06` and `ddd0f7673`: seven cases, each with the
 game's own order and one use. Everything else in this document has been played offline only.
 
 ## Review decisions that are not visible in the code
 
-- Declined: "the stick keeps orders in reach". On foot the game drops every waiting order for the stick, in reach or not.
+- Declined: "the stick keeps orders in reach". On foot the game drops a waiting standard action for the stick, in reach or not.
+- Left alone: while the driven unit cannot follow the stick at once, the game's own stick code throws on every frame, on foot as well.
 - Declined: an ability in reach ends for a walk. From the saddle it is used while the mount walks, as in 0.3.x.
 - Left alone: after a use that throws, the game keeps the order in its slot for nine seconds, on foot as well. The mount is free at once,
   but the pair's automatic attacks wait for the rider's order.

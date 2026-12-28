@@ -183,7 +183,20 @@ static class Replacement
         table.UsedOnce(target);
     }
 
-    [Scenario("The same when the mount cannot follow the stick at once, but not when the stick was let go meanwhile", "held", "let go")]
+    // The reference for Table.Push: it is the game's own code that throws, with or without a mount.
+    [Scenario("A unit that is busy follows a held stick as soon as it can", "mounted", AlsoOnFoot = true)]
+    static void StickWhileBusy(string how)
+    {
+        var table = Table.For(ref how);
+        var busy = table.Occupy(table.Walker, Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard);
+        var from = table.Walker.Position;
+        table.Later(0.5, busy.Over);
+        table.HoldStick(0, 1, 2, () => { }, () => table.Check((table.Walker.Position - from).magnitude > 2, "it follows the stick"));
+        table.Check(table.Stumbles >= 5, "the game's own code threw while it could not");
+        table.Until(() => table.Idle, 5, "it stands when the stick is let go");
+    }
+
+    [Scenario("The same when the mount cannot follow the stick at once, but not when the stick was let go meanwhile", "held", "clicked while it cannot", "let go")]
     static void WithinReachUnderARefusedStick(string how)
     {
         var table = new Table();
@@ -191,10 +204,12 @@ static class Replacement
         target.Reach(9);
         Table.Occupation busy = null;
         table.RiderCannotAct(true);
-        table.HoldStick(0, 1, how == "held" ? 2 : 0.6, () =>
+        System.Action occupy = () => table.Mount.Commands.Run(busy = new Table.Occupation(Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard));
+        if (how == "clicked while it cannot") table.Later(0.5, occupy);
+        table.HoldStick(0, 1, how == "let go" ? 0.6 : 2, () =>
         {
             table.PressLabelOrPad(target);
-            if (how == "held") table.Later(0, () => table.Mount.Commands.Run(busy = new Table.Occupation(Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard)));
+            if (how == "held") table.Later(0, occupy);
             table.Later(0.4, () => busy?.Over());
         }, () => table.Check(Table.Orders(table.Rider).Any(), "the chest waits"));
         if (how == "let go")
@@ -204,7 +219,8 @@ static class Replacement
         }
         table.RiderCannotAct(false);
         table.Seconds(3);
-        table.Check(table.Uses(target) == (how == "held" ? 1 : 0), how == "held" ? "the chest is used" : "the new stick has taken its place");
+        table.Check((how == "let go") == (table.Stumbles == 0), "the mount could not follow the stick for a while");
+        table.Check(table.Uses(target) == (how == "let go" ? 0 : 1), how != "let go" ? "the chest is used" : "the new stick has taken its place");
     }
 
     [Scenario("Another target replaces the first, whatever the two are",

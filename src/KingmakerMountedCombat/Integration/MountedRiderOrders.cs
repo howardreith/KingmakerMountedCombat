@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly MountedStickOrderCapture stickCapture = new MountedStickOrderCapture();
         private List<object> stagedForStick;
         private UnitCommand underStick;
-        private int underStickFrame;
+        private int underStickFrame = -2;
         private UnitCommand travelOrder, travel;
 
         internal MountedRiderOrders(GameMountedRelationshipService relationship, IMountedInteractionHost host, IModLogger logger,
@@ -124,8 +124,10 @@ namespace KingmakerMountedCombat.Integration
             stagedForStick = waiting;
         }
 
-        internal void GivenUnderStick(UnitCommand order, int frame)
+        // driving: the stick had the mount until this order. Otherwise it is held only if the game asked for it just now.
+        internal void GivenUnderStick(UnitCommand order, bool driving, int frame)
         {
+            if (!driving && frame - underStickFrame > 1) return;
             underStick = order;
             underStickFrame = frame;
         }

@@ -20,8 +20,16 @@ $events += New-Order 'riding' 'rider' 'UnitInteractWithObject' 'Success' 140
 foreach ($step in 'walked','held','stopped') {
     $events += New-Order $step 'rider' 'UnitInteractWithObject' 'Interrupt' 121
     $events += New-Order $step 'rider' 'UnitInteractWithObject' 'Success' 300
-    $first = New-Stage 'click' 0 $(if ($step -ceq 'walked') { 0.1 } else { 1.5 }) 0; $first.interrupted = @(1.3, 0.0, 0.0); $first.calledOff = 121; $first.pending = $true
+    $first = New-Stage 'click' 0 $(if ($step -ceq 'walked') { 0.1 } else { 1.5 }) 0; $first.interrupted = @(1.3, 0.0, 0.0); $first.calledOff = 121
     $steps += New-Row $step 10 10 $true @($first, (New-Stage 'pass' 1.5 10 0), (New-Stage 'again' 10 10 1))
+}
+# Each click made one order: the last one was carried out and used the bag, an earlier one was waiting when it was called off.
+foreach ($step in $steps) {
+    $own = @($events | Where-Object { $_.step -ceq $step.id -and $_.type -ceq 'UnitInteractWithObject' -and $_.phase -ceq 'end' })
+    foreach ($order in $own) {
+        if ($order.result -ceq 'Success') { @($step.result.stages)[-1].order = $order.command; @($step.result.uses)[0].order = $order.command }
+        else { @($step.result.stages)[0].order = $order.command; @($step.result.stages)[0].pending = $order.command }
+    }
 }
 $healthy = ConvertTo-Json -Depth 12 -Compress -InputObject @{ finish = @{ mounted = 0 }; events = $events; steps = $steps + @(@{ id = 'off'; do = 'dismount'; result = @{ dismounted = $true } }) }
 $passed = 0
@@ -54,7 +62,11 @@ Test-Use 'a ride that goes on for a while after the click' 'went on after the cl
 Test-Use 'a mount that turns back late' 'and 2 m' { (Stage 'riding' 'click').receded = 2.0 }
 Test-Use 'a Hold that ended nothing' 'nothing shows' { $run.events = @($run.events | Where-Object { $_.step -cne 'held' -or $_.result -cne 'Interrupt' }) }
 Test-Use 'an order that ended long after Stop' 'nothing shows' { @($run.events | Where-Object { $_.step -ceq 'stopped' -and $_.result -ceq 'Interrupt' })[0].f = 400 }
-Test-Use 'an order that was over before the ride' 'nothing shows' { (Stage 'walked' 'click').pending = $false }
+Test-Use 'an order that was over before the ride' 'nothing shows' { (Stage 'walked' 'click').pending = 0 }
+Test-Use 'another order that ended when the waiting one had vanished' 'nothing shows' { $stage = Stage 'held' 'click'; $stage.order = 77; $stage.pending = 77 }
+Test-Use 'a use by an order that no click made' 'not by order' { @((Step 'far').uses)[0].order = 88 }
+Test-Use 'a needless step that stayed' 'for a bag in reach' { (Stage 'near' 'click').to = @(0.6, 0, 0) }
+Test-Use 'a mount that goes on after Stop and comes back' 'went on for 4 m' { (Stage 'stopped' 'click').strayed = 4.0 }
 Test-Use 'a ride that was finished first' 'not by the click' { @($run.events | Where-Object { $_.step -ceq 'riding' -and $_.type -ceq 'UnitMoveTo' })[0].result = 'Success' }
 Test-Use 'a use after the ride instead' 'not called off' { (Stage 'walked' 'click').uses = 1 }
 Test-Use 'a mount that goes on after Hold' 'went on for' { (Stage 'held' 'click').to = @(8, 0, 0) }

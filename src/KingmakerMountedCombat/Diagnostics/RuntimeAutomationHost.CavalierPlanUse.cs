@@ -27,14 +27,17 @@ namespace KingmakerMountedCombat.Diagnostics
             private readonly Action<UnitEntityData, string> seen;
             internal PlanUses(InteractionComponent thing, Action<UnitEntityData, string> seen) { this.thing = thing; this.seen = seen; }
             internal int Shown { get; private set; }
+            // The window shows what was opened last.
+            internal bool Showing { get; private set; }
             public void OnInteract(UnitEntityData unit, InteractionComponent interaction) { if (ReferenceEquals(thing, interaction)) seen(unit, "used"); }
             public void OnInteractionRestricted(UnitEntityData unit, InteractionComponent interaction) { if (ReferenceEquals(thing, interaction)) seen(unit, "refused"); }
             public void HandleLootInterraction(UnitEntityData unit, EntityViewBase[] objects, LootContainerType containerType, Action closeCallback)
             {
-                if (Array.Exists(objects, shown => ReferenceEquals(shown, thing.MapObject))) Shown++;
+                Showing = Array.Exists(objects, shown => ReferenceEquals(shown, thing.MapObject));
+                if (Showing) Shown++;
             }
-            public void HandleLootInterraction(UnitEntityData unit, ItemsCollection loot, string lootContainerName) { }
-            public void HandleZoneLootInterraction(AreaTransition areaTransition) { }
+            public void HandleLootInterraction(UnitEntityData unit, ItemsCollection loot, string lootContainerName) { Showing = false; }
+            public void HandleZoneLootInterraction(AreaTransition areaTransition) { Showing = false; }
         }
 
         // The player clicks a bag that lies on the lane. The bag is made as the game makes one for a dropped item, and the click goes to the
@@ -54,14 +57,11 @@ namespace KingmakerMountedCombat.Diagnostics
             result["stages"] = stages;
             var bag = game.EntityCreator.SpawnEntityView(BlueprintRoot.Instance.Prefabs.DroppedLootBag, at, Quaternion.identity, game.State.LoadedAreaState.MainState);
             PlanUses watch = null;
-            var closed = 0;
-            // Only a window that this bag has opened.
+            // Only a window that shows this bag. Once nobody listens any more, nothing is closed that could be another's.
             void CloseWindow()
             {
                 var window = game.UI.LootWindowController;
-                if (watch == null || watch.Shown == closed || window == null || !window.IsShow) return;
-                window.Show(false);
-                closed = watch.Shown;
+                if (watch != null && watch.Showing && window != null && window.IsShow) window.Show(false);
             }
             try
             {
@@ -70,7 +70,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var order = unit.Commands.Standard as UnitInteractWithObject;
                     uses.Add(new JObject
                     {
-                        ["by"] = PlanName(unit), ["what"] = what, ["frame"] = Time.frameCount, ["mounted"] = PlanMounted(actor),
+                        ["by"] = PlanName(unit), ["what"] = what, ["order"] = CavalierPlanTrace.Id(order), ["frame"] = Time.frameCount, ["mounted"] = PlanMounted(actor),
                         ["mover"] = StrikeXYZ(mover.Position), ["inReach"] = order?.IsUnitEnoughClose, ["radius"] = order?.ApproachRadius,
                         ["riderDistance"] = order == null ? (float?)null : BannerDistance(unit.Position, order.ApproachPoint),
                         ["seat"] = BannerDistance(actor.Position, mover.Position), ["riderWalks"] = actor.View.AgentASP.enabled
@@ -95,10 +95,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     stage["mounted"] = PlanMounted(actor);
                     stage["idle"] = PlanQuiet(actor) && PlanQuiet(mover);
                 }
+                // The rider's order for this very bag that has not begun.
+                UnitInteractWithObject Waiting() =>
+                    actor.Commands.Standard is UnitInteractWithObject order && ReferenceEquals(order.Interaction, bag.GetComponent<LootComponent>()) && !order.IsStarted && !order.IsFinished ? order : null;
                 void Click(JObject stage)
                 {
                     SelectionManager.Instance.SelectUnit(actor.View, true, true, false);
                     stage["clicked"] = new ClickMapObjectHandler().OnClick(bag.gameObject, at, 0);
+                    stage["order"] = CavalierPlanTrace.Id(Waiting());
                 }
                 void Ride(float to)
                 {
@@ -142,7 +146,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     yield return UnderWay("the way to the bag");
                     first["interrupted"] = StrikeXYZ(mover.Position);
                     first["calledOff"] = Time.frameCount;
-                    first["pending"] = actor.Commands.Standard is UnitInteractWithObject order && !order.IsStarted && !order.IsFinished;
+                    first["pending"] = CavalierPlanTrace.Id(Waiting());
                     if (then == "walk") Ride(0f);
                     else if (then == "hold") SelectionManager.Instance.Hold();
                     else SelectionManager.Instance.Stop();
@@ -166,12 +170,13 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                if (watch != null) EventBus.Unsubscribe(watch);
                 if (bag != null)
                 {
                     ReturnWhenClear("Plan bag window", CloseWindow);
                     ReturnWhenClear("Plan bag", () => { if (bag != null) bag.Data?.Destroy(); });
                 }
+                // Last, so that a window that has to stay open for now is still known to be this bag's.
+                if (watch != null) ReturnWhenClear("Plan bag watch", () => EventBus.Unsubscribe(watch));
             }
         }
     }

@@ -456,6 +456,8 @@ $copy=Copy-TestValue $doorV6Plain;$copy.observations.door.interactions[1].clickW
 Reject 'v6 second click marked as moving without a record or a long approach' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $copy=Copy-TestValue $doorV6Plain;$copy.observations.door.longApproach.goalSearch.selectedIndex=0;$copy.observations.door.longApproach.goalSearch.candidates[0].reason='admitted'
 Reject 'v6 long approach that denies the goal it found' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
+$copy=Copy-TestValue $doorV6Plain;$copy.observations.door.longApproach.reason+=' '
+Reject 'v6 long approach skipped for an unknown reason' {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}
 $v6Mutations=@(
  @('v6 record in the v5 shape',{param($v)$v.observations.door.contract='two-pair-native-door-click-selection-change-v5'}),
  @('v5 record under the v6 contract',{param($v)$m=$v.observations.door.clickWhileMoving;$m.PSObject.Properties.Remove('moveFinishedAtBinding');$m|Add-Member moveFinishedAtAdmission $true}),

@@ -96,13 +96,14 @@ namespace KingmakerMountedCombat.Integration
         // reach) ran with any other command on one of this pair's containers.
         internal void ObserveOrderDuringContinuousDrive(UnitCommands container, UnitCommand command)
         {
-            if (!continuousDrive.IsBound || container == null || command == null) return;
+            if (container == null || command == null) return;
             var rider = runtime.Rider;
             var riders = rider != null && ReferenceEquals(container, rider.Commands) && container.Contains(command);
-            continuousDrive.ObserveRiderOrder(riders,
+            var driving = continuousDrive.IsBound;
+            if (driving) continuousDrive.ObserveRiderOrder(riders,
                 command.Type == UnitCommand.CommandType.Move || command.Type == UnitCommand.CommandType.Standard);
-            // A stick that is still held drives on from the next frame.
-            if (riders && !continuousDrive.IsBound) CombatOwner?.Interactions.Orders.GivenUnderStick(command, Time.frameCount);
+            // A stick that is still held drives on from the next frame, or asks again if the mount could not follow it yet.
+            if (riders && !continuousDrive.IsBound) CombatOwner?.Interactions.Orders.GivenUnderStick(command, driving, Time.frameCount);
         }
 
         private void SettleContinuousDrive()

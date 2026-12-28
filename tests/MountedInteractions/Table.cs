@@ -479,13 +479,16 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Frames(2);
     }
 
+    // How often the game's own stick code threw, because the unit could not follow at once.
+    public int Stumbles { get; private set; }
+
     private void Push(InGameInputLayer stick, Vector2 direction)
     {
         Input(() =>
         {
             try { stick.Set("m_MoveVector", direction).Call("UpdateMovement"); }
             // The game stumbles when the unit cannot take the stick's command at once and queues it. It asks again on the next frame.
-            catch (System.Reflection.TargetInvocationException error) when (error.InnerException is NullReferenceException && Walker.Commands.Queue.Any(order => order is UnitMoveContiniously)) { }
+            catch (System.Reflection.TargetInvocationException error) when (error.InnerException is NullReferenceException && Walker.Commands.Queue.Any(order => order is UnitMoveContiniously)) { Stumbles++; }
         });
         Frames(1);
     }
