@@ -483,16 +483,28 @@ sealed class GameWorld
         Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue = true;
         Game.Player.UISettings.DefaultTimeScaleInPlayerTurn = Game.Player.UISettings.DefaultTimeScaleInNonPlayerTurn = 1;
         var initiative = (Dictionary<string, int>)Game.TurnBasedCombatController.Get("m_KnownInitiative");
+        StartFighting(order);
+        for (var place = 0; place < order.Length; place++) initiative[order[place].UniqueId] = 30 - place;
+        prepare.Tick();
+    }
+
+    // The same without turns.
+    public void FightInRealTime(params UnitEntityData[] fighters)
+    {
+        Kingmaker.UI.SettingsUI.SettingsRoot.Instance.EnableTurnBasedMode.CurrentValue = false;
+        StartFighting(fighters);
+    }
+
+    private void StartFighting(UnitEntityData[] fighters)
+    {
         // UnitEntityData.JoinCombat without the drawn weapon.
-        foreach (var unit in order)
+        foreach (var unit in fighters)
         {
             unit.CombatState.JoinCombat();
             EventBus.RaiseEvent<IUnitCombatHandler>(handler => handler.HandleUnitJoinCombat(unit));
         }
         Game.Player.UpdateIsInCombat();
         EventBus.RaiseEvent<IPartyCombatHandler>(handler => handler.HandlePartyCombatStateChanged(true));
-        for (var place = 0; place < order.Length; place++) initiative[order[place].UniqueId] = 30 - place;
-        prepare.Tick();
     }
 
     private static Transform Bone(Transform parent, string name, float x, float y, float z)

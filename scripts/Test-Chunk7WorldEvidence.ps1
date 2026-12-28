@@ -427,6 +427,21 @@ function New-DoorV6Fixture(){
 }
 $doorV6=New-DoorV6Fixture
 Check 'v6 door with the move replaced at binding' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6) 'PASS'}
+# The lateral move ended before the click: no moving click, but the move was issued and stays in the fact-removal fence.
+function New-DoorV6EarlyMoveFixture(){
+    $copy=Copy-TestValue $doorV6;$d=$copy.observations.door;$m=$d.clickWhileMoving
+    $d.clickWhileMoving=[pscustomobject]@{applicable=$false;goalSearch=$m.goalSearch;goal=$m.goal;moveCommand=$m.moveCommand;reason='the lateral move finished before the mount was observed moving'}
+    $d.interactions[1].clickWhileMoving=$false
+    return $copy
+}
+$doorV6Early=New-DoorV6EarlyMoveFixture
+Check 'v6 door whose lateral move ended before the click' {Assert-KmcChunk7WorldEvidence $request (Copy-TestValue $doorV6Early) 'PASS'}
+foreach($mutation in @(
+ @('v6 early lateral move excluded from the fact-removal fence',{param($v)$v.observations.factRemovalAdmission.commands=@($v.observations.factRemovalAdmission.commands|Where-Object commandObject -NE 1811)}),
+ @('v6 moving click without its record',{param($v)$v.observations.door.interactions[1].clickWhileMoving=$true}),
+ @('v6 moving click without its record nor a long approach',{param($v)$d=$v.observations.door;$d.interactions[1].clickWhileMoving=$true;$d.longApproach=[pscustomobject]@{applicable=$false;goalSearch=$d.longApproach.goalSearch;reason='no clear native goal away from the door';requestedDistances=$d.longApproach.requestedDistances}}),
+ @('v6 first click marked as moving',{param($v)$v.observations.door.interactions[0].clickWhileMoving=$true})
+)){$copy=Copy-TestValue $doorV6Early;& $mutation[1] $copy;Reject $mutation[0] {Assert-KmcChunk7WorldEvidence $request $copy 'PASS'}}
 $v6Mutations=@(
  @('v6 record in the v5 shape',{param($v)$v.observations.door.contract='two-pair-native-door-click-selection-change-v5'}),
  @('v5 record under the v6 contract',{param($v)$m=$v.observations.door.clickWhileMoving;$m.PSObject.Properties.Remove('moveFinishedAtBinding');$m|Add-Member moveFinishedAtAdmission $true}),

@@ -253,4 +253,36 @@ static class Replacement
         table.Seconds(1);
         table.PassingDoesNothing(target);
     }
+
+    [Scenario("What is in reach but cannot be used yet makes room for a walk and the stick, not for Hold or a trap order's group stop",
+        "Chest, walk", "Chest, stick", "Chest, Hold", "Chest, group stop", "Door, walk", "Door, stick", "Door, Hold", "Door, group stop",
+        "Person, walk", "Person, stick", "Person, Hold", "Person, group stop", AlsoOnFoot = true)]
+    static void NotYet(string order)
+    {
+        var table = Table.For(ref order);
+        var target = table.Place(order.Substring(0, order.IndexOf(',')), 1.5f, 0);
+        table.RiderCannotAct(true);
+        table.Click(target);
+        table.Seconds(0.5);
+        table.Check(Table.Orders(table.Rider).Count() == 1 && table.Uses(target) == 0, "it waits");
+        var stays = order.EndsWith("Hold") || order.EndsWith("group stop");
+        if (order.EndsWith("walk")) table.Walk(0, 3);
+        else if (order.EndsWith("stick")) table.HoldStick(0, 1, 0.5);
+        else if (order.EndsWith("Hold")) table.Hold();
+        else
+        {
+            // Somebody else sees to the trap; the game stops everybody who is selected.
+            var friend = table.Companion("Friend", -8, 0);
+            friend.Stats.SkillThievery.BaseValue = 40;
+            var trap = table.Place(Table.Trap, -12, 0);
+            table.Select(table.Rider, friend);
+            table.Click(trap);
+            table.Until(() => table.Uses(trap) > 0, 8, "the trap is disarmed");
+            table.Check(table.Used[0] == "Friend:Trap", "by the friend");
+        }
+        table.Seconds(1);
+        table.RiderCannotAct(false);
+        table.Seconds(3);
+        table.Check(table.Uses(target) == (stays ? 1 : 0), stays ? "it is used once the rider can" : "it is not used any more");
+    }
 }

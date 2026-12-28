@@ -67,9 +67,7 @@ namespace KingmakerMountedCombat.Integration
         internal long BindCount { get; private set; }
         internal long ReleaseCount { get; private set; }
         internal long TerminalCount { get; private set; }
-        internal long ExhaustedCount { get; private set; }
         internal long ReplacedTravelCount { get; private set; }
-        internal int ReleasedByNewerOrderCount { get; private set; }
 
         // Every gate decides before anything is released. Only an order all of them admitted gets a ticket, which Complete settles
         // from what native Run actually did.
@@ -86,7 +84,7 @@ namespace KingmakerMountedCombat.Integration
         internal void Complete(MountedCarriedRequestTicket ticket, UnitCommand executed)
         {
             if (host.Disposed || ticket == null) return;
-            if (MountedCarriedRequestFlow.Complete(this, ticket, executed) != MountedCarriedRequestAction.Keep) ReleasedByNewerOrderCount++;
+            MountedCarriedRequestFlow.Complete(this, ticket, executed);
         }
 
         internal static MountedCarriedInteractionClass Classify(UnitCommand command) =>
@@ -129,7 +127,8 @@ namespace KingmakerMountedCombat.Integration
             // An order already in reach is bound as well, but there the mount has nothing to do.
             var inReach = !MountedInteractionJournal.NeedsApproach(command);
             if (host.MountHasOtherWork) return Defer("another pair operation owns the mount", command, facts, detail);
-            // Stepping out of a door's way ends for an order that needs the mount, and for no other.
+            if (MountHasWorkBesides(SettlementMove, Orders.TravelOf(command))) return Defer("another command owns the mount's movement", command, facts, detail);
+            // Stepping out of a door's way ends for an order that needs the mount and can have it, and for no other.
             if (!inReach) CancelSettlement("superseded by a carried approach");
             else if (SettlementMove != null) return Defer("the mount is stepping out of a door's way", command, facts, detail);
             ReplaceTravel(command, kind);
@@ -155,6 +154,15 @@ namespace KingmakerMountedCombat.Integration
                 (skill != null ? "; targetId=" + (skill.MapObject?.Data?.UniqueId ?? "<none>") + "; skill=" + skill.Skill : string.Empty) +
                 "; approachRadius=" + command.ApproachRadius.ToString("F2", CultureInfo.InvariantCulture) + ".");
             return true;
+        }
+
+        private bool MountHasWorkBesides(UnitCommand settling, UnitCommand travel)
+        {
+            var commands = relationship.Mount?.Commands;
+            if (commands == null) return false;
+            foreach (var command in commands.Raw)
+                if (command != null && !command.IsFinished && !ReferenceEquals(command, settling) && !ReferenceEquals(command, travel)) return true;
+            return commands.Queue.Count != 0;
         }
 
         // The native command waits unstarted, and nothing is cancelled on its behalf.
@@ -191,7 +199,7 @@ namespace KingmakerMountedCombat.Integration
         {
             // Native can finish or drop an order without interrupting it or ticking its approach.
             Orders.CheckTravel();
-            if (approach != null && !approach.IsLive) Release("carried command ended");
+            if (approach != null && (!approach.IsLive || !Holds(relationship.Rider?.Commands, approach.Command))) Release("carried command ended");
             Doors.Update();
             Journal.Settle();
         }
@@ -202,11 +210,12 @@ namespace KingmakerMountedCombat.Integration
             ReleaseApproachOf(command, "carried command interrupted");
         }
 
-        // The native group stop reaches only commands that ticked their own approach, which a carried one never does.
-        internal bool InterruptApproaching()
+        // What the native calls do to a rider's own order they cannot reach, because the mount walks for it. The stick puts its own
+        // command in the place of every order that has not started; a trap order's group stop ends only one that is walking.
+        internal bool InterruptApproaching(bool walkingOnly)
         {
             var carried = approach?.Command;
-            if (carried == null || carried.IsStarted || carried.IsFinished) return false;
+            if (carried == null || carried.IsStarted || carried.IsFinished || walkingOnly && !IsWalking(carried)) return false;
             carried.Interrupt();
             return true;
         }
@@ -216,17 +225,18 @@ namespace KingmakerMountedCombat.Integration
         internal void EndForStop(bool hold)
         {
             if (relationship.State != RelationshipState.Mounted) return;
-            var carried = hold ? approach?.Command : null;
-            relationship.Rider?.Commands?.InterruptAll(command => !command.IsStarted && !command.IsFinished && IsOrdinary(command) &&
-                (!hold || command.IsMoveUnit || ReferenceEquals(command, carried) && MountedInteractionJournal.NeedsApproach(command)));
+            relationship.Rider?.Commands?.InterruptAll(command => !command.IsStarted && !command.IsFinished && Orders.IsOrdinary(command) &&
+                (!hold || IsWalking(command)));
         }
 
-        // What this service answers for; attacks, a charge, mounting and dismounting have owners of their own.
-        private bool IsOrdinary(UnitCommand command)
+        // The game's IsMoveUnit: an order that has set out. For a carried one the mount did.
+        private bool IsWalking(UnitCommand command) => command.IsMoveUnit || approach != null && ReferenceEquals(approach.Command, command) &&
+            (approach.HasSetOut || MountedInteractionJournal.NeedsApproach(command));
+
+        // Still in a slot or in the queue. The game drops an order without a word when another takes its place in some ways.
+        internal static bool Holds(UnitCommands commands, UnitCommand command)
         {
-            var ability = command as UnitUseAbility;
-            return ability != null ? !host.IsChargeAction(ability) && !host.IsPairAction(ability) :
-                Classify(command) != MountedCarriedInteractionClass.NotInteraction;
+            return commands != null && (commands.Contains(command) || commands.Queue.Contains(command) || ReferenceEquals(commands.PreviousCommand, command));
         }
 
         // Dismount, load, mod disable and whatever else ends the pair's work: nothing of an interaction outlives it.
@@ -261,7 +271,6 @@ namespace KingmakerMountedCombat.Integration
             if (ReferenceEquals(approach, ended)) approach = null;
             var message = !outcome.Satisfied && outcome.TerminalReason != null ? MountedCarriedApproachPolicy.ExhaustedFeedback(ended.Kind, host.MountName)
                 : !outcome.Satisfied && outcome.NativeApproachEndSignalled ? MountedCarriedApproachPolicy.ShortEndFeedback(ended.Kind, host.MountName) : null;
-            if (!outcome.Satisfied && outcome.TerminalReason != null) ExhaustedCount++;
             // What a cutscene ordered is not the player's to be told about.
             if (message != null && ended.Command?.Cutscene != true) host.Warn(message, MountedCombatRejectionCode.NoPath);
             if (!ReferenceEquals(ended.Door, null)) Doors.ApproachEnded(ended.Command);
@@ -295,7 +304,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var carried = (owner as MountedCarriedApproach)?.Command;
             var commands = relationship.Rider?.Commands;
-            return carried == null || carried.IsFinished || commands == null || !commands.Contains(carried) && !commands.Queue.Contains(carried);
+            return carried == null || carried.IsFinished || !Holds(commands, carried);
         }
 
         bool IMountedCarriedRequestHost.OwnMoveHeld(object owner) => MountedMovementDisplacementPolicy.OwnMoveHeld(MountSlots(owner));

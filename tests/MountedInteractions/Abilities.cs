@@ -82,8 +82,8 @@ static class Abilities
         table.NextOrderWorks();
     }
 
-    [Scenario("The same in the rider's turn, however early it comes", "at once", "on the way")]
-    static void StopInATurn(string when)
+    [Scenario("The same in the rider's turn, however early it comes", "Stop at once", "Stop on the way", "Hold on the way")]
+    static void StopInATurn(string how)
     {
         var table = new Table();
         var friend = table.Companion("Friend", 24, 0);
@@ -91,15 +91,106 @@ static class Abilities
         var help = table.Teach("Help", 15);
         table.Fight(table.Rider, table.Mount, friend, enemy);
         table.Cast(help, friend);
-        if (when == "on the way") table.Until(() => table.Came(table.Mount) > 1, 3, "the mount walks");
+        if (how.EndsWith("on the way")) table.Until(() => table.Came(table.Mount) > 1, 3, "the mount walks");
         table.Select(table.Mount);
         table.CheckSelected(table.Mount);
-        table.Stop();
+        table.CheckWaits<Kingmaker.UnitLogic.Commands.UnitUseAbility>();
+        if (how.StartsWith("Stop")) table.Stop(); else table.Hold();
         table.Frames(3);
         var place = table.Mount.Position;
         table.Seconds(3);
         table.Check(table.Casts(help) == 0 && table.Idle && table.Mount.Position == place, "it is not used, and nothing is left to do");
         table.Check(Table.Standard(table.Rider) == 0, "the use was not paid");
+    }
+
+    [Scenario("Stop on the mount in the rider's turn ends what the player ordered and nothing that a scene or the party AI did", "the player", "a scene", "the party AI")]
+    static void StopOnTheMount(string whose)
+    {
+        var table = new Table();
+        var friend = table.Companion("Friend", 6, 0);
+        var enemy = table.World.Enemy("Enemy", 40, 40);
+        var help = table.Teach("Help", 15);
+        table.Fight(table.Rider, table.Mount, friend, enemy);
+        var order = new Kingmaker.UnitLogic.Commands.UnitUseAbility(help, friend);
+        if (whose == "a scene") order.Set("Cutscene", true);
+        else if (whose == "the party AI") order.AiAction = UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Controllers.Brain.Blueprints.BlueprintAiCastSpell>();
+        else order.CreatedByPlayer = true;
+        table.Select(table.Mount);
+        table.CheckSelected(table.Mount);
+        table.Gives(table.Rider, order);
+        table.Stop();
+        table.Seconds(3);
+        table.Check(table.Riding, "the pair stays together");
+        table.Check(table.Casts(help) == (whose == "the player" ? 0 : 1), whose == "the player" ? "it is not used" : "it is used");
+    }
+
+    [Scenario("An attack or the stick right after it takes the place of an ability out of reach", "attack", "stick", AlsoOnFoot = true)]
+    static void RightAfter(string what)
+    {
+        var table = Table.For(ref what);
+        var friend = table.Companion("Friend", 34, 0);
+        var help = table.Teach("Help", 15);
+        var enemy = what == "attack" ? table.World.Enemy("Enemy", 0, 70) : null;
+        if (enemy != null) table.World.Arm(table.Rider);
+        table.Cast(help, friend);
+        if (enemy != null) table.Attack(enemy);
+        else table.HoldStick(0, 1, 1);
+        table.Seconds(2);
+        table.Check(table.Walker.Position.z > 2 && table.Walker.Position.x < 3, "the newer order is carried out");
+        table.Seconds(5);
+        table.Check(table.Casts(help) == 0 && table.Walker.Position.x < 6, "the ability is not used, nor walked for");
+    }
+
+    [Scenario("An ability that waits behind something else is forgotten for a walk, however near its target is", "mounted", AlsoOnFoot = true)]
+    static void Queued(string how)
+    {
+        var table = Table.For(ref how);
+        var friend = table.Companion("Friend", 6, 0);
+        var help = table.Teach("Help", 15);
+        var busy = table.Occupy(table.Rider, Kingmaker.UnitLogic.Commands.Base.UnitCommand.CommandType.Standard);
+        table.Cast(help, friend);
+        table.Frames(2);
+        table.Check(table.Rider.Commands.Queue.Count == 1, "it waits");
+        table.Walk(0, 30);
+        table.Frames(2);
+        busy.Over();
+        table.Seconds(3);
+        table.Check(table.Casts(help) == 0 && table.Walker.Position.z > 5, "the walk is carried out and the ability is not");
+    }
+
+    [Scenario("In a fight without turns Hold leaves an ability alone that is in reach and waits for its time, and Stop does not", "Hold", "Stop", AlsoOnFoot = true)]
+    static void WaitsForItsTime(string how)
+    {
+        var table = Table.For(ref how);
+        var friend = table.Companion("Friend", 6, 0);
+        var help = table.Teach("Help", 15);
+        table.World.FightInRealTime(table.Rider, table.Mount, friend, table.World.Enemy("Enemy", 0, -16));
+        table.Seconds(0.5);
+        table.Until(() => table.Rider.CombatState.CanActInCombat, 20, "the rider's initiative has come");
+        table.Rider.CombatState.Cooldown.StandardAction = 3;
+        table.Cast(help, friend);
+        table.Seconds(0.5);
+        table.Check(table.Casts(help) == 0 && Table.Orders(table.Rider).Any(), "it waits");
+        if (how == "Hold") table.Hold(); else table.Stop();
+        table.Seconds(4);
+        table.Check(table.Casts(help) == (how == "Hold" ? 1 : 0), how == "Hold" ? "it is used when its time comes" : "it is not used");
+    }
+
+    [Scenario("The stick takes the place of an ability in reach that the rider cannot use yet, Hold does not", "stick", "Hold", AlsoOnFoot = true)]
+    static void NotYet(string how)
+    {
+        var table = Table.For(ref how);
+        var friend = table.Companion("Friend", 6, 0);
+        var help = table.Teach("Help", 15);
+        table.RiderCannotAct(true);
+        table.Cast(help, friend);
+        table.Seconds(0.5);
+        table.Check(Table.Orders(table.Rider).Any(), "it waits");
+        if (how == "stick") table.HoldStick(0, 1, 0.5); else table.Hold();
+        table.Seconds(1);
+        table.RiderCannotAct(false);
+        table.Seconds(3);
+        table.Check(table.Casts(help) == (how == "stick" ? 0 : 1), how == "stick" ? "it is not used any more" : "it is used once the rider can");
     }
 
     [Scenario("An ability in reach is used from the saddle while the mount walks on")]

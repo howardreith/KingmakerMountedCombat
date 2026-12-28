@@ -133,6 +133,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool NativePartnerMovement { get; set; }
         internal Func<bool> MovementOpportunity { get; set; }
         internal bool IsLive => !released && Command != null && !Command.IsFinished;
+        internal bool HasSetOut => outcome.DelegatedMoveStartCount > 0;
         internal bool HasLiveDelegatedMove => delegatedMove != null && !delegatedMove.IsFinished;
         internal bool Satisfied => outcome.Satisfied;
 

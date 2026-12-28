@@ -640,6 +640,8 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
         }
     }
     if($doorV3){Assert-KmcChunk7DoorV3Blocks $Door $f -V4:$doorV4 -V6:$doorV6}
+    # v6: exactly the second click may have been given during a walk, and then its record is there.
+    if($doorV6-and($Door.interactions[0].clickWhileMoving-isnot[bool]-or$Door.interactions[0].clickWhileMoving-or$Door.interactions[1].clickWhileMoving-isnot[bool]-or$Door.interactions[1].clickWhileMoving-ne$Door.clickWhileMoving.applicable)){throw 'Door click flags disagree with the click-while-moving record.'}
     if($doorV4){Assert-KmcChunk7DoorV4Blocks $Door $f $riders}
     $r=$Door.firstPairReturn
     $first=@($Owners|Where-Object{Test-KmcChunk7OwnerActorMatch $_.riderId $riders[0]})[0]
@@ -1486,7 +1488,8 @@ function Assert-KmcChunk7WorldEvidence($Request,$Artifact,[string]$Status) {
     # of the probe; the speed legs' ground moves are issued by the scenario. All are retained for the removal admission.
     if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')){
         if($o.door.longApproach.applicable){$doorCommands+=@([string]$o.door.longApproach.setupCommand)}
-        if($o.door.clickWhileMoving.applicable){$doorCommands+=@([string]$o.door.clickWhileMoving.moveCommand)}
+        # v6: a lateral move that ended before the click was issued all the same.
+        if($o.door.clickWhileMoving.applicable-or($o.door.contract-ceq'two-pair-native-door-click-selection-change-v6'-and$null-ne$o.door.clickWhileMoving.PSObject.Properties['moveCommand'])){$doorCommands+=@([string]$o.door.clickWhileMoving.moveCommand)}
     }
     # v4: the unmounted control's native interaction, the endpoint neighbor's move and the Stop control's door command.
     if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')){

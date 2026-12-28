@@ -50,7 +50,7 @@ namespace KingmakerMountedCombat.Integration
         internal void EndRiderOrdersForContinuousDrive()
         {
             if (!ContinuousDrivePairMounted) return;
-            CombatOwner?.InterruptRiderApproachingOrders("stick movement");
+            CombatOwner?.InterruptRiderApproachingOrders("stick movement", false);
             runtime.Rider?.Commands?.InterruptMove();
             // Owner review of PR #93 (P2): the rider's eligible out-of-range orders, retired only if this takeover's command is admitted.
             // Codex round 6: after the established interrupts, so a capture that faults can never skip them.

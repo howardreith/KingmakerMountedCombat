@@ -28,6 +28,7 @@ namespace KingmakerMountedCombat.Integration
         private MountedDoorUse current;
         // This door has moved, and the pair has not settled yet.
         private MountedDoorUse waiting;
+        // The pair settling for that door; it begins anew whenever the mount was busy meanwhile.
         private MountedDoorOccupancySettlement settlement;
         // An order that was reported before native gave its result.
         private UnitCommand unfinished;
@@ -44,8 +45,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal MountedDoorInteractionOutcome LastOutcome { get; private set; }
         internal UnitCommand LastOrder { get; private set; }
-        internal long SettlementCount { get; private set; }
-        internal bool IsPending => waiting != null || settlement != null && !settlement.IsFinished;
+        internal bool IsPending => waiting != null;
         internal UnitMoveTo RecoveryMove => settlement?.RecoveryMove;
 
         // The next order's report starts afresh.
@@ -90,7 +90,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal void ApproachEnded(UnitCommand command)
         {
-            if (settlement == null || !ReferenceEquals(settlement.Outcome, LastOutcome)) Report(command);
+            if (settlement == null || !ReferenceEquals(waiting.Command, command)) Report(command);
         }
 
         internal void Update()
@@ -103,26 +103,16 @@ namespace KingmakerMountedCombat.Integration
                 unfinishedOutcome = null;
             }
             Settle();
-            var settling = settlement;
-            if (settling == null) return;
-            settling.Tick();
-            if (!settling.IsFinished) return;
-            var settled = settling.Outcome;
-            logger.Info("Mounted door occupancy settled: mountId=" + settled.MountId + "; settled=" + settled.OccupancySettled +
-                " (" + settled.OccupancySettleGameSeconds.ToString("F2") + " s); footprintClear=" + settled.FootprintClear +
-                "; recovery=" + settled.RecoveryDisposition + "/" + settled.RecoveryTerminal +
-                "; footprintClearAfter=" + settled.FootprintClearAfterRecovery + "; slotRestored=" + settled.MountMoveSlotRestored);
-            if (ReferenceEquals(settlement, settling)) settlement = null;
         }
 
         internal void CancelSettlement(string reason)
         {
-            var waited = waiting;
-            var yielding = settlement;
+            var use = waiting;
+            var running = settlement;
             waiting = null;
             settlement = null;
-            if (waited != null) Drop(waited, "cancelled", reason);
-            if (yielding != null && !yielding.IsFinished) yielding.Cancel(reason);
+            if (running != null) running.Cancel(reason);
+            else if (use != null) Drop(use, "cancelled", reason);
         }
 
         internal void Cancel(string reason)
@@ -137,6 +127,8 @@ namespace KingmakerMountedCombat.Integration
             var use = current;
             current = null;
             if (use == null) return;
+            // The order may never finish now.
+            use.Abandoned = true;
             use.Done();
             if (use.Moved) Conclude(use);
         }
@@ -162,25 +154,45 @@ namespace KingmakerMountedCombat.Integration
         private void Settle()
         {
             var use = waiting;
-            if (use == null || !use.Command.IsFinished) return;
-            if (host.Disposed || relationship.State != RelationshipState.Mounted || relationship.Rider != use.Command.Executor)
+            if (use == null) return;
+            if (settlement == null || !settlement.HasBegunToMove)
             {
-                waiting = null;
-                Drop(use, "pair-lost", null);
-                return;
+                var mount = relationship.Mount;
+                var lost = host.Disposed || relationship.State != RelationshipState.Mounted || relationship.Rider != use.Command.Executor ? "pair-lost" :
+                    !use.Door ? "door-gone" :
+                    MountedFootprintProbe.Horizontal(mount.Position, use.MountPosition) >= LeftMetres ? "mount-left" : null;
+                if (lost != null)
+                {
+                    waiting = null;
+                    settlement = null;
+                    Drop(use, lost, null);
+                    return;
+                }
+                // Its ground and its clocks count only from the moment on which the mount is free.
+                if (MountIsBusy || !IsOver(use)) { settlement = null; return; }
+                if (use.Command.IsFinished) use.Outcome.Result = use.Command.Result.ToString();
+                if (settlement == null)
+                    settlement = new MountedDoorOccupancySettlement(relationship, relationship.Rider, mount, use.Door, use.IsOpen,
+                        logger, use.Outcome, host.PairedActivation, () => host.MovementOpportunityRecently);
             }
-            if (!use.Door || MountedDoorOccupancySettlement.HasLeft(relationship.Mount, use.MountPosition))
-            {
-                waiting = null;
-                Drop(use, use.Door ? "mount-left" : "door-gone", null);
-                return;
-            }
-            if (MountIsBusy) return;
+            var settling = settlement;
+            settling.Tick();
+            if (!settling.IsFinished || !ReferenceEquals(settlement, settling)) return;
             waiting = null;
-            settlement = new MountedDoorOccupancySettlement(relationship, relationship.Rider, relationship.Mount, use.Door, use.IsOpen,
-                logger, use.Outcome, host.PairedActivation, () => host.MovementOpportunityRecently, use.MountPosition, () => MountIsBusy);
-            SettlementCount++;
+            settlement = null;
+            var settled = use.Outcome;
+            logger.Info("Mounted door occupancy settled: mountId=" + settled.MountId + "; settled=" + settled.OccupancySettled +
+                " (" + settled.OccupancySettleGameSeconds.ToString("F2") + " s); footprintClear=" + settled.FootprintClear +
+                "; recovery=" + settled.RecoveryDisposition + "/" + settled.RecoveryTerminal +
+                "; footprintClearAfter=" + settled.FootprintClearAfterRecovery + "; slotRestored=" + settled.MountMoveSlotRestored);
         }
+
+        // A mount that has come this far from where a door was used is no longer in that door's way.
+        private const float LeftMetres = 0.3f;
+
+        // Native can drop an order without finishing it, and one whose use threw may stay as it is for good.
+        private bool IsOver(MountedDoorUse use) =>
+            use.Abandoned || use.Command.IsFinished || !MountedInteractionDirector.Holds(relationship.Rider?.Commands, use.Command);
 
         private bool MountIsBusy =>
             host.HasActiveCommand || MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(relationship.Mount?.Commands, null);
@@ -264,6 +276,7 @@ namespace KingmakerMountedCombat.Integration
             internal bool LineOfSight { get; }
             internal bool IsOpen { get; private set; }
             internal bool Moved => IsOpen != wasOpen;
+            internal bool Abandoned { get; set; }
             internal MountedDoorInteractionOutcome Outcome { get; set; }
 
             // What the use set off can have taken the door away as well.

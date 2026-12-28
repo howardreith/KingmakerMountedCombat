@@ -1,3 +1,11 @@
+# One service for everything a mounted rider does to the world, 28 December 2026
+
+**On branch `codex/mounted-combat-exploration` for the owner's review. Checked offline, not run in the game, not released.** Doors, skill
+checks, traps, chests, corpses, people, buttons and abilities no longer have a repair each: the game keeps its own order and one service
+lets the mount do the walking. 689 scenarios play in the game's own code without the game; release 0.3.2 fails 56 of them, among them a
+trap order that a walk cannot call off, Hold without effect, and a gamepad order that waits until the current walk is over.
+[Design, tests and known limits](docs/MOUNTED-INTERACTIONS.md).
+
 # The Cavalier beside Evocation Plus, 26 December 2026
 
 **Corrected in 0.3.2 (#154) and checked offline; Evocation Plus itself was not run in the game with it.** A companion that another mod adds behind the Ranger's own list (Sir

@@ -33,23 +33,30 @@ namespace KingmakerMountedCombat.Integration
             this.releaseApproach = releaseApproach;
         }
 
-        internal int EndedCount { get; private set; }
-
         private bool PairIsLive => !host.Disposed && relationship.State == RelationshipState.Mounted;
 
         private static MountedCarriedCommandKind Kind(UnitCommand command) =>
-            MountedCarriedApproachPolicy.Classify(false, MountedInteractionDirector.Classify(command));
+            MountedCarriedApproachPolicy.Classify(command is UnitUseAbility, MountedInteractionDirector.Classify(command));
 
         internal static bool YieldsToNewerOrder(UnitCommand pending) =>
             MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(Kind(pending), pending.IsStarted, pending.IsFinished, pending.AiAction != null);
 
-        private bool Yields(UnitCommand pending)
+        // What this service answers for: what the rider was told to use, by the player or by nobody in particular. A scene's and the
+        // party AI's orders run as they were given; attacks, a charge, mounting and dismounting have owners of their own.
+        internal bool IsOrdinary(UnitCommand command)
         {
-            var ability = pending as UnitUseAbility;
-            if (ability == null) return YieldsToNewerOrder(pending);
-            return !ability.IsStarted && !ability.IsFinished && ability.AiAction == null && !host.IsChargeAction(ability) && !host.IsPairAction(ability) &&
-                MountedInteractionJournal.NeedsApproach(ability);
+            var origin = InteractionOrderOrigin.Of(command);
+            if (origin == OrderOrigin.Scene || origin == OrderOrigin.PartyAi) return false;
+            var ability = command as UnitUseAbility;
+            return ability != null ? !host.IsChargeAction(ability) && !host.IsPairAction(ability) :
+                MountedInteractionDirector.Classify(command) != MountedCarriedInteractionClass.NotInteraction;
         }
+
+        private bool Yields(UnitCommand pending) => YieldsInQueue(pending) && (!(pending is UnitUseAbility) || MountedInteractionJournal.NeedsApproach(pending));
+
+        // Native Run clears the queue for a newer order, in reach or not.
+        private bool YieldsInQueue(UnitCommand pending) => IsOrdinary(pending) &&
+            (pending is UnitUseAbility ? !pending.IsStarted && !pending.IsFinished : YieldsToNewerOrder(pending));
 
         // Slot commands are interrupted, as native Run of the newer order on the rider would do; queued ones are dropped without an end,
         // as its queue clear does. Returns what was retired and from where.
@@ -81,7 +88,7 @@ namespace KingmakerMountedCombat.Integration
         internal void EndFor(string newerOrder, bool slots = true)
         {
             if (!PairIsLive) return;
-            foreach (var entry in Retire(relationship.Rider?.Commands, slots ? Yields : (Func<UnitCommand, bool>)null, Yields,
+            foreach (var entry in Retire(relationship.Rider?.Commands, slots ? Yields : (Func<UnitCommand, bool>)null, YieldsInQueue,
                 pending => Interrupt(pending, newerOrder)))
             {
                 ForgetTravel(entry.Key);
@@ -154,6 +161,8 @@ namespace KingmakerMountedCombat.Integration
             travel = replaceable ? move : null;
         }
 
+        internal UnitCommand TravelOf(UnitCommand order) => ReferenceEquals(travelOrder, order) ? travel : null;
+
         internal UnitCommand TakeTravel(UnitCommand order)
         {
             if (!ReferenceEquals(travelOrder, order)) return null;
@@ -187,7 +196,6 @@ namespace KingmakerMountedCombat.Integration
 
         private void Note(KeyValuePair<UnitCommand, string> ended, string newerOrder)
         {
-            EndedCount++;
             logger.TryInfo(() => "Mounted " + newerOrder + " ended the rider's pending order: kind=" + Kind(ended.Key) + "; command=" +
                 ended.Key.GetType().Name + "; from=" + ended.Value + "; riderId=" + relationship.Rider.UniqueId + ".");
         }

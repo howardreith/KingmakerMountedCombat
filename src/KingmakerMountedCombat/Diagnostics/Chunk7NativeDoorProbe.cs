@@ -507,7 +507,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     // v4 Stop control: the first pair clicks the closed door once more and the native Stop surface
                     // (UnitCommands.InterruptAll on the rider) ends it mid-approach.
                     if (!Settled(false)) return false;
-                    BeginStopInput(); Next(14); break;
+                    BeginStopInput(); if (stopCommand == null) { BeginLayoutRestore(); Next(16); } else Next(14); break;
                 case 14:
                     if (stopCommand.IsFinished) { stopControl["reason"] = "the door command ended before the mount was observed moving"; stopControl["earlyResult"] = stopCommand.Result.ToString(); Next(15); break; }
                     if (!mounts[0].View.AgentASP.IsReallyMoving) return false;
@@ -525,7 +525,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (!settled) { stopSettledFrame = -1; return false; }
                         if (stopSettledFrame < 0) { stopSettledFrame = Time.frameCount; return false; }
                         if (Time.frameCount <= stopSettledFrame + 2) return false;
-                        var outcome = pair.Interactions.LastDoorOutcome;
+                        // A report about any other order says nothing about the stopped one.
+                        var outcome = ReferenceEquals(pair.Interactions.LastDoorOrder, stopCommand) ? pair.Interactions.LastDoorOutcome : null;
                         stopControl["commandResult"] = stopCommand.Result.ToString(); stopControl["doorOpenAfter"] = door.GetState();
                         stopControl["interactionCount"] = outcome?.InteractionCount; stopControl["outcomeResult"] = outcome?.Result;
                         stopControl["mountMoveSlotRestored"] = outcome?.MountMoveSlotRestored; stopControl["mountCommandsEmpty"] = mounts[0].Commands.Empty;

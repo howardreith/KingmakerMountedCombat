@@ -138,8 +138,6 @@ namespace KingmakerMountedCombat.Integration
         // coordinator); without it nothing drives a mount move off the rider's own command, so recovery is refused.
         private readonly bool turnBasedRecoveryDrivenNatively;
         private readonly Func<bool> movementOpportunity;
-        private readonly Vector3 origin;
-        private readonly Func<bool> mountIsBusy;
         private readonly TimeSpan began;
         private readonly MountedDoorSettlementLifecycle lifecycle = new MountedDoorSettlementLifecycle(MountedDoorOccupancyPolicy.SettleOperationalSecondsLimit);
         // Review 2026-10-31: the settlement wait and the recovery stall are measured by the operational clock (the
@@ -163,12 +161,8 @@ namespace KingmakerMountedCombat.Integration
             IModLogger logger,
             MountedDoorInteractionOutcome outcome,
             bool turnBasedRecoveryDrivenNatively,
-            Func<bool> movementOpportunity,
-            Vector3 origin,
-            Func<bool> mountIsBusy)
+            Func<bool> movementOpportunity)
         {
-            this.origin = origin;
-            this.mountIsBusy = mountIsBusy ?? throw new ArgumentNullException(nameof(mountIsBusy));
             this.turnBasedRecoveryDrivenNatively = turnBasedRecoveryDrivenNatively;
             this.movementOpportunity = movementOpportunity;
             this.relationship = relationship ?? throw new ArgumentNullException(nameof(relationship));
@@ -187,10 +181,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal bool IsFinished => phase >= 2;
-
-        // A mount that has come this far from where a door was used is no longer in that door's way.
-        private const float LeftMetres = 0.3f;
-        internal static bool HasLeft(UnitEntityData mount, Vector3 origin) => MountedFootprintProbe.Horizontal(mount.Position, origin) >= LeftMetres;
+        internal bool HasBegunToMove => phase >= 1;
         internal UnitMoveTo RecoveryMove => recoveryMove != null && !recoveryMove.IsFinished ? recoveryMove : null;
         internal UnitEntityData Mount => mount;
         internal MountedDoorInteractionOutcome Outcome => outcome;
@@ -211,13 +202,6 @@ namespace KingmakerMountedCombat.Integration
                 }
                 if (phase == 0)
                 {
-                    if (!door || HasLeft(mount, origin))
-                    {
-                        outcome.RecoveryDisposition = door ? "mount-left" : "door-gone";
-                        outcome.OccupancyRecovery = "not-evaluated";
-                        Finish();
-                        return;
-                    }
                     WaitForSettledNavmesh();
                 }
                 else if (phase == 1)
@@ -253,8 +237,7 @@ namespace KingmakerMountedCombat.Integration
                 AstarPath.active != null && AstarPath.active.IsAnyGraphUpdatesQueued,
                 Time.frameCount > Pathfinding.Util.TileHandler.LastUpdateFrame);
             var step = lifecycle.Observe(settled, Math.Max(0d, elapsed), Time.frameCount);
-            // The ground is settled, but the mount took up something else meanwhile: the pair's turn comes after that.
-            if (step == MountedDoorSettlementStep.Waiting || step == MountedDoorSettlementStep.Evaluate && mountIsBusy()) return;
+            if (step == MountedDoorSettlementStep.Waiting) return;
             outcome.OccupancySettled = lifecycle.Settled;
             outcome.OccupancySettleOperationalSeconds = (float)lifecycle.ElapsedSeconds;
             outcome.OccupancySettleGameSeconds = (float)Math.Max(0d, (GameTime - began).TotalSeconds);

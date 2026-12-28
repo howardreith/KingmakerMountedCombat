@@ -28,15 +28,19 @@ command and no new gate.
 
 - A door is opened by the game's own order, like everything else.
 - An armed trap, a door in a turn and an ability out of reach end when the player walks, attacks, takes the stick, presses Stop or
-  Hold. Before, some of them were carried out later, in passing.
-- Stop and Hold work with the mount selected. Hold leaves alone what is in reach or has not begun to walk, as on foot.
+  Hold. Before, a trap order went on against the walk, and an ability was used after it.
+- A gamepad order given during a walk turns the pair at once, as a mouse click does. Before, it waited for the walk's end.
+- Stop and Hold work with the mount selected. Hold leaves alone what is in reach or has not begun to walk, as on foot. So does the
+  stop that a trap order gives everybody who is selected.
 - An order given in another unit's turn is refused in words for every kind of object, not only for doors.
-- A door that moves while the mount is busy is settled afterwards.
+- A door that moves while the mount is busy is settled afterwards. So is one whose use another mod's fault cut short; before, such a
+  use left the pair standing in the door's way.
 
 ## How it is tested
 
 `scripts/Test-MountedInteractionBehavior.ps1` plays scenarios in the real `Assembly-CSharp` with the compiled mod and the real Harmony.
-Only Unity's native side is replaced. The scenarios are written as a player would tell them ("Hold ends the walk to the target") and
+Replaced are Unity's native side and a few methods of the game that depend on it: reading the pointer, the path search, the obstacle
+queries, the navigation grid of a fight in turns, and showing weapons in the hands. The scenarios are written as a player would tell them ("Hold ends the walk to the target") and
 know nothing of the classes above. Most are also played on foot, where only the game decides: that is the reference for the pair.
 The same scenarios run against any build of the mod: `-DllPath`, `-Scenario <part of a name>`, `-EveryOnFoot`.
 
@@ -52,6 +56,8 @@ reader and their verdict.
 
 - A scene that moves only the rider, outside a cutscene, does not part the pair: the rider is put back on the mount. As in 0.3.x.
 - An ability ordered during a walk waits until the walk is over, as before; an ability in reach is used while riding.
+- Stop given to the mount in the rider's turn leaves a scene's or the party AI's order to the rider alone. Outside turns the game
+  passes the Stop to the rider itself, and it ends everything, as on foot.
 - Not played: a charge against a waiting interaction and the reverse; the party selector for a skill check; a navmesh cut that settles
   late; a door recovery inside a turn; the native dismount ability and a death by the life controller in the middle of an order.
 - The native door and exploration probes need the KMC Working fixture, which neither test machine has.

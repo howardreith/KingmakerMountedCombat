@@ -85,7 +85,8 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public readonly List<string> Opened = new List<string>();
     // Uses that found the rider out of the saddle.
     private readonly List<string> unseated = new List<string>();
-    private bool rode;
+    // An effect of the use moves the pair or parts it: the game tells of the use only after that.
+    private bool rode, movesThePair;
 
     public Table(bool mounted = true)
     {
@@ -232,12 +233,14 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     public void LeadsTo(Target check, float x, float z)
     {
         var point = new BlueprintReference(World.ArrivalAt("beyond " + check.Name, x, z));
+        movesThePair = true;
         check.Part.Set("m_TeleportOnSuccess", point).Set("m_TeleportOnFail", point);
     }
 
     // What this skill check sets off while it is being used, whatever the roll.
     public void SetsOff(Target check, Action deed)
     {
+        movesThePair = true;
         var deeds = ScriptableObject.CreateInstance<ActionsHolder>();
         var one = ScriptableObject.CreateInstance<Deed>();
         one.Does = deed;
@@ -250,6 +253,26 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         public Action Does;
         public override void RunAction() => Does();
         public override string GetCaption() => "a deed";
+    }
+
+    // Another mod's fault: right after the door has moved it throws, and the order is lost without having ended. Only the first time.
+    public void FailsAfterMoving(StandardDoor door)
+    {
+        faulty = door;
+        user = Rider;
+        Harmony12.HarmonyInstance.Create("kmc.tests.fault").Patch(typeof(StandardDoor).GetMethod("Open"), null, new Harmony12.HarmonyMethod(typeof(Table).GetMethod(nameof(Fault), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
+    }
+
+    private static StandardDoor faulty;
+    private static UnitEntityData user;
+
+    private static void Fault(StandardDoor __instance)
+    {
+        if (!ReferenceEquals(__instance, faulty)) return;
+        faulty = null;
+        var slots = user.Commands.Raw;
+        for (var slot = 0; slot < slots.Length; slot++) slots[slot] = null;
+        throw new InvalidOperationException("a fault of another mod");
     }
 
     // A scene puts everybody there at once.
@@ -333,6 +356,10 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // The player sees this one selected, and nobody else.
     public void CheckSelected(UnitEntityData unit) => Input(() =>
         Check(Game.Instance.UI.SelectionManager.SelectedUnits.Count == 1 && Game.Instance.UI.SelectionManager.SelectedUnits[0] == unit, unit.UniqueId + " alone is selected"));
+
+    // At this point of what the player does, the rider has exactly this left to do.
+    public void CheckWaits<T>() where T : UnitCommand => Input(() =>
+        Check(Orders(Rider).Count() == 1 && Orders(Rider).All(order => order is T && !order.IsStarted), "only the order waits"));
 
     // The mouse on the thing itself.
     public void Click(Target target)
@@ -454,20 +481,30 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // Somebody walks there on their own; the player did not order it.
     public void Send(UnitEntityData unit, float x, float z) => unit.Commands.Run(new UnitMoveTo(new Vector3(x, 0, z), 0.3f));
 
-    // The mount does something else, on the spot, until it is told to be done. Nobody of the party ordered it.
-    public Occupation Occupy()
+    // For a while the rider can walk but not do anything.
+    public void RiderCannotAct(bool sick)
     {
-        var occupation = new Occupation();
-        Mount.Commands.Run(occupation);
+        if (sick) Rider.Descriptor.State.AddCondition(Kingmaker.UnitLogic.UnitCondition.Nauseated);
+        else Rider.Descriptor.State.RemoveCondition(Kingmaker.UnitLogic.UnitCondition.Nauseated);
+    }
+
+    // The mount does something else, on the spot, until it is told to be done. Nobody of the party ordered it.
+    public Occupation Occupy() => Occupy(Mount, UnitCommand.CommandType.Free);
+
+    public Occupation Occupy(UnitEntityData unit, UnitCommand.CommandType type)
+    {
+        var occupation = new Occupation(type);
+        unit.Commands.Run(occupation);
         Frames(2);
-        Check(occupation.IsStarted && !occupation.IsFinished, "the mount is busy");
+        Check(occupation.IsStarted && !occupation.IsFinished, unit.UniqueId + " is busy");
         return occupation;
     }
 
     public sealed class Occupation : UnitCommand
     {
         private bool over;
-        public Occupation() : base(CommandType.Free) { }
+        public Occupation(CommandType type) : base(type) { }
+        public override bool IsInterruptible => false;
         protected override void TriggerAnimation() { }
         protected override ResultType OnAction() => ResultType.None;
         protected override void OnTick()
@@ -485,6 +522,9 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
         Frames(2);
         Until(() => DistanceTo(x, z) < 0.6f && Idle, 15, "the pair arrives at " + x + ", " + z);
     }
+
+    // An order that is not given with the mouse, at this point of what the player does.
+    public void Gives(UnitEntityData unit, UnitCommand order) => Input(() => unit.Commands.Run(order));
 
     // A cutscene's order to the rider.
     public void OrderFromAScene(Target target)
@@ -659,7 +699,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     {
         Used.Add(user.UniqueId + ":" + target);
         // The game tells of a use after its effects, and one of them may just have moved everybody.
-        if (user == Rider && mounted && !Riding && !rode) unseated.Add(target);
+        if (user == Rider && mounted && !Riding && !(movesThePair && rode)) unseated.Add(target);
     }
 
     void IInteractionHandler.OnInteract(UnitEntityData user, InteractionComponent interaction) => Use(user, interaction.gameObject.name);

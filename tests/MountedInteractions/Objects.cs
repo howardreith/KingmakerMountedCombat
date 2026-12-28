@@ -260,7 +260,7 @@ static class Objects
         table.Check(table.Idle && door.GetState(), "nothing is left to do");
     }
 
-    [Scenario("A door used while the mount is busy with something else still finds the pair out of its way in the end", "at once", "after a chest", "after a door that is locked", "after something else again")]
+    [Scenario("A door used while the mount is busy with something else still finds the pair out of its way in the end", "at once", "after a chest", "after a door that is locked", "after something else again", "after a far chest given up for a near one")]
     static void DoorOntoABusyMount(string then)
     {
         var table = new Table();
@@ -278,6 +278,12 @@ static class Objects
             table.Click(locked);
             table.Until(() => table.Refused.Count > 0, 4, "the other door stays shut");
         }
+        if (then.StartsWith("after a far chest"))
+        {
+            table.Click(table.Place(Table.Chest, 0, 30, "Far chest"));
+            table.Seconds(0.5);
+            table.Click(table.Place(Table.Chest, 0, 1.5f, "Chest beside"));
+        }
         busy.Over();
         if (then == "after a chest") table.Click(table.Place(Table.Chest, 0, 1.5f, "Chest beside"));
         if (then == "after something else again")
@@ -290,10 +296,29 @@ static class Objects
         }
         table.Until(() => (table.Mount.Position - leaf).magnitude > 0.7f, 10, "the mount steps out of its way");
         table.UsedOnce(target);
-        table.Check(then != "after a chest" || table.Used.Contains("Rider:Chest beside"), "the chest was used too");
+        table.Check(!then.Contains("chest") || table.Used.Contains("Rider:Chest beside"), "the chest was used too");
     }
 
-    [Scenario("The pair settles nowhere for a door that is gone, or once the mount has left", "the door is gone", "the mount has left")]
+    [Scenario("A fault in the middle of the use neither leaves the pair in the door's way nor blocks it for good")]
+    static void DoorThatFails()
+    {
+        var table = new Table();
+        var target = table.Place(Table.Door, 2.5f, 0);
+        var door = (StandardDoor)target.Part;
+        var leaf = table.Mount.Position;
+        table.FailsAfterMoving(door);
+        table.Click(target);
+        table.Until(() => door.GetState(), 4, "the door moves");
+        Ground.Open = place => (place - leaf).magnitude > 0.7f;
+        table.Until(() => (table.Mount.Position - leaf).magnitude > 0.7f, 6, "the mount steps out of its way");
+        table.Seconds(3);
+        table.Check(ErrorLog.Errors.Count == 1 && ErrorLog.Errors[0].Contains("a fault of another mod"), "the game reported the fault, and nothing else went wrong");
+        ErrorLog.Errors.Clear();
+        table.Check(table.Idle && table.Riding, "nothing is left to do");
+        table.NextOrderWorks();
+    }
+
+    [Scenario("The pair settles nowhere for a door that is gone, or once the mount has left", "the door is gone", "the mount has left", "a friend shut it")]
     static void DoorNoLongerInTheWay(string why)
     {
         var table = new Table();
@@ -303,6 +328,11 @@ static class Objects
         table.Click(target);
         table.UntilUsed(target);
         if (why == "the door is gone") UnityEngine.Object.DestroyImmediate(target.Body);
+        else if (why == "a friend shut it")
+        {
+            table.Seconds(1);
+            ((StandardDoor)target.Part).Interact(table.Companion("Friend", 3, 1));
+        }
         else
         {
             busy.Over();
