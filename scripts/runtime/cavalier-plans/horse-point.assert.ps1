@@ -9,6 +9,11 @@ Case "every mounting puts the rider's point at one place on the Horse" {
         foreach ($axis in 0..2) { if ([Math]::Abs([double]$look.mount[$axis] - [double]$looks[0].mount[$axis]) -gt 0.02 -or [Math]::Abs([double]$look.mountAfter[$axis] - [double]$look.mount[$axis]) -gt 0.02) { throw 'Not exercised: the Horse did not stand on one spot.' } }
         if ([Math]::Abs([Math]::IEEERemainder([double]$look.heading - [double]$looks[0].heading, 360)) -gt 1) { throw 'Not exercised: the Horse turned between two mountings.' }
     }
+    # The declared place: the Chest's rest (1.505 high, 0.468 ahead) and the Medium rider's 0.08 under it. The row is in metres of the world, on a Horse drawn once its size.
+    foreach ($look in $looks) {
+        if (-not ([Math]::Abs([double]$look.scale - 1) -le 0.001)) { throw 'Not exercised: the Horse is not drawn at its own size.' }
+        foreach ($axis in 0..2) { $want = @(0, 1.425, 0.468)[$axis]; if (-not ([Math]::Abs([double]$look.rider[$axis] - $want) -le 0.01)) { throw "The rider's point is at $(@($look.rider | ForEach-Object { [Math]::Round([double]$_, 3) }) -join ', '), not at 0, 1.425, 0.468." } }
+    }
     $spread = Get-Spread 'ahead'
     if (-not ($spread -le 0.01)) { throw "The rider's point lies up to $spread m apart along the Horse, at $(@($looks | ForEach-Object { [Math]::Round([double]$_.ahead, 3) }) -join ', ') m." }
 }
