@@ -628,7 +628,12 @@ namespace KingmakerMountedCombat.Integration
             // carried an already enlarged mount's scale, the rider's own local scale became its inverse, and a Small rider's rig check
             // read that as another body and ended the pair.
             var enlarged = mountView.transform.lossyScale;
-            positionAnchor.localScale = supportedProfile.Bareback != null || supportedProfile.SmallRiderBody != null
+            // An animal that is already larger than usual: the rider starts where they would be after it had grown under them.
+            var ordinaryAnchor = positionAnchor.localPosition;
+            if (supportedProfile.GrownBack != null)
+                positionAnchor.localPosition = MountedRiderPoseAdapter.GrownAnchor(ordinaryAnchor, supportedProfile.GrownBack, supportedProfile.UsesAnimatedSaddle,
+                    GrownMountSeat.Of(enlarged.y, supportedProfile.OrdinaryMountScale));
+            positionAnchor.localScale = supportedProfile.Bareback != null || supportedProfile.SmallRiderBody != null || supportedProfile.GrownBack != null
                 ? ToUnity(MountScaleCompensation.AnchorScale(new PoseVector3(1f, 1f, 1f), new PoseVector3(enlarged.x, enlarged.y, enlarged.z)))
                 : Vector3.one;
             // Lowered by the rider's own standing height before the rider is moved onto it, so its root and entity
@@ -649,6 +654,9 @@ namespace KingmakerMountedCombat.Integration
             poseComponentOwned = true;
             poseBaselineRestoreVerified = false;
             poseAdapter.Configure(riderView, supportedProfile.RiderPoseProfile);
+            if (supportedProfile.GrownBack != null)
+                poseAdapter.FollowMountSize(mountView.transform, positionAnchor, ordinaryAnchor, supportedProfile.GrownBack, supportedProfile.OrdinaryMountScale,
+                    supportedProfile.UsesAnimatedSaddle, supportedProfile.SmallRiderBody == null);
             if (supportedProfile.Bareback != null)
             {
                 poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
@@ -666,7 +674,7 @@ namespace KingmakerMountedCombat.Integration
                     ToUnity(supportedProfile.AnimatedSeatCorrection), supportedProfile.SmallRiderBody != null,
                     supportedProfile.SettlesSeatFromIdlePose, positionAnchor,
                     supportedProfile.RestingSeat is PoseVector3 rest ? ToUnity(rest) : (Vector3?)null);
-                if (supportedProfile.SmallRiderBody != null)
+                if (supportedProfile.SmallRiderBody != null && supportedProfile.GrownBack == null)
                 {
                     poseAdapter.CompensateMountScale(positionAnchor);
                 }

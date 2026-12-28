@@ -15,6 +15,37 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // A Horse or Mammoth that is larger than it usually is. The rider keeps their own body, so only what belongs to the animal grows: its back.
+    // Places are in the mount root's own measure, in which the back does not move; "grown" is the mount's scale over its ordinary one.
+    public static class GrownMountSeat
+    {
+        // Within half a percent of its ordinary size nothing is refitted: that seat is the one measured and accepted.
+        public const float OrdinaryBand = 0.005f;
+        // From here on the legs lie wholly on the measured back, spread to its width; in between they pass over without a jump.
+        public const float MeasuredFrom = 1.25f;
+
+        public static float Of(float mountScale, float ordinaryScale)
+        {
+            if (!(mountScale > 0f) || !(ordinaryScale > 0f) || float.IsInfinity(mountScale) || float.IsInfinity(ordinaryScale))
+                throw new InvalidOperationException("A mount's growth requires finite positive scales.");
+            var grown = mountScale / ordinaryScale;
+            return Math.Abs(grown - 1f) <= OrdinaryBand ? 1f : grown;
+        }
+
+        public static float MeasuredShare(float grown) => Math.Max(0f, Math.Min(1f, (grown - 1f) / (MeasuredFrom - 1f)));
+
+        // A place of the rider's body near the back: as far from the back as at the ordinary size, in metres.
+        public static PoseVector3 Hold(PoseVector3 ordinary, PoseVector3 back, float grown) => back + (ordinary - back) * (1f / grown);
+
+        // The rider's place for the rules on a mount whose drawn seat does not hang on it (the Horse). Forward it stays as many metres from the mount's own
+        // point as at the ordinary size: growing with the Horse it came so far ahead that an attack to the rear passed MountedCombatSpatialPolicy's allowance.
+        public static PoseVector3 RulesPlace(PoseVector3 ordinary, PoseVector3 back, float grown)
+        {
+            var held = Hold(ordinary, back, grown);
+            return new PoseVector3(ordinary.X / grown, held.Y, ordinary.Z / grown);
+        }
+    }
+
     public sealed class AnimatedSaddlePosition
     {
         private PoseVector3 seatFromSource;

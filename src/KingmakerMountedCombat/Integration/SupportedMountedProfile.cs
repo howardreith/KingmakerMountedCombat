@@ -66,6 +66,12 @@ namespace KingmakerMountedCombat.Integration
         // The rider's place for the rules is fixed under the mount's root, so it takes the back's resting place and not the place the bone has in the
         // frame of mounting: sight and threatened enemies are measured from it for the whole ride. The Mammoth's drawn seat hangs on it as well; the
         // Horse's and the Riding Dog's drawn seats follow their bone. A bareback seat declares its own place.
+        // The back a rider is refitted to while the animal is larger than usual (Domain GrownMountSeat). A declared Small seat keeps its own fit and takes
+        // only its place for the rules from it, on the Horse. The Riding Dog's place is 0.08 m from its own point and needs nothing.
+        public BarebackSeatProfile GrownBack => Bareback != null ? null :
+            BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseSaddle :
+            BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid && SmallRiderBody == null ? MountedRiderPoseProfiles.MammothBack : null;
+        public float OrdinaryMountScale => BlueprintGuid == SupportedMountedProfiles.MammothBlueprintGuid ? MountedRiderPoseProfiles.MammothOrdinaryScale : 1f;
         public PoseVector3? RestingSeat => Bareback != null ? (PoseVector3?)null :
             BlueprintGuid == SupportedMountedProfiles.HorseBlueprintGuid ? MountedRiderPoseProfiles.HorseRestingSeat :
             BlueprintGuid == SupportedMountedProfiles.RidingDogBlueprintGuid ? MountedRiderPoseProfiles.RidingDogRestingSeat :

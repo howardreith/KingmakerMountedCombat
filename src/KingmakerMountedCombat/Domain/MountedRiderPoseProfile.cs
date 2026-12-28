@@ -475,6 +475,8 @@ namespace KingmakerMountedCombat.Domain
         // Where the Mammoth's Spine rests, in the mount root's own frame: the middle of 82 of 90 recorded mountings, which lie within 0.05 in
         // height and 0.01 across and along. In five others the bone was swinging as the rider mounted, and the seat stayed up to 0.17 ahead for the whole ride.
         public static readonly PoseVector3 MammothRestingSeat = new PoseVector3(0f, 1.054f, -0.15f);
+        // The scale at which the companion Mammoth is drawn while it is Large (the Horse's is 1): the size its seat was measured at.
+        public const float MammothOrdinaryScale = 1.5152f;
         // Where the anchor bones of the Horse (Chest) and the Riding Dog (UpperTorso) rest, likewise. The declared Small seats are built on these
         // numbers, and the rider's place for the rules is taken from them. Of 149 recorded mountings of a Medium rider on the Horse 109 lie within 1 cm along
         // the back of each other, at 1.504 and 0.472; the others were made while the back swung, up to 0.34 behind.
