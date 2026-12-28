@@ -3,7 +3,7 @@
 **Draft #147, not released; nobody has played it.** The six animals have been ridden in many native runs of the test fixture on OLD LAPTOP, each row
 in the record below; Ekundayo with their own animal has not. After the review of 27 December the saddle asks whose animal it is, and the
 readers of remounts and falls are stricter. Six more of the game's own companions, and Ekundayo's
-own, get the ordinary Mount / Dismount control and the fitted saddle under the same size rule: larger than the rider now. Dog and Riding
+own, get the ordinary Mount / Dismount control while they are larger than the rider now, and the fitted saddle while they are larger than their owner's own size. Dog and Riding
 Dog stay two animals; the Giant Centipede stays unrideable. Bear, Boar, Horse, Mammoth and Riding Dog keep every number.
 [State of each animal, identities, plans and open points](docs/COMPANION-MOUNTS.md).
 

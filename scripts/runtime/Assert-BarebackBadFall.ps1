@@ -7,8 +7,8 @@ Case 'the collapse of the ridden companion throws the rider, who lands badly' {
     if ((Get-KmcPlanRow $Run 'collapse').result.unseated -ne $true) { throw 'The pair was not ended.' }
     $life = @($Run.events | Where-Object { [string]$_.step -ceq 'collapse' -and [string]$_.k -ceq 'life' -and [string]$_.unit -ceq 'riderMount' })
     if ($life.Count -lt 1 -or [string]$life[0].state -cne 'Unconscious') { throw 'The companion did not collapse.' }
-    Assert-BarebackLanding $Run @($Run.steps | ForEach-Object { [string]$_.id } | Where-Object { $_ -cin @('collapse','collapsed','healed','recovered','again','reseat','off','release') }) $false
-    $hurt = @($Run.events | Where-Object { [string]$_.k -ceq 'deal' -and [string]$_.to -ceq 'rider' }); if ($hurt.Count -ne 1) { throw "The fall was dealt $($hurt.Count) times." }
+    Assert-BarebackLanding $Run 'collapse' $false
+    $hurt = @($Run.events | Where-Object { [string]$_.k -ceq 'deal' -and [string]$_.to -ceq 'rider' }); if ($hurt.Count -ne 1 -or [string]$hurt[0].step -cne 'collapse' -or $hurt[0].fake -ne $false) { throw "The rider was hurt $($hurt.Count) times, in $(@($hurt | ForEach-Object { $_.step }) -join ', '): not once, by the fall." }
     $was = Get-KmcPlanState $Run 'collapse' 'rider' -Before; $is = Get-KmcPlanState $Run 'collapse' 'rider'; $lost = [int]$was.hp - [int]$is.hp
     if ([string]$hurt[0].by -cne 'rider' -or $lost -lt 1 -or $lost -gt 6 -or [int]$hurt[0].damage -ne $lost) { throw "The fall cost $lost hit points and dealt $($hurt[0].damage), not one 1d6." }
     if ($was.prone -ne $false -or $is.prone -ne $true -or [string]$is.life -cne 'Conscious') { throw "After the fall the rider is prone $($is.prone) and $($is.life)." }

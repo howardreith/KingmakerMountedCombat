@@ -94,18 +94,21 @@ namespace KingmakerMountedCombat.Diagnostics
         // written, never a faction or a fact, and both ends are restored whatever happens.
         private IEnumerator PlanOwners(UnitEntityData animal, UnitEntityData[] owners, JObject result)
         {
-            if (PlanMounted(animal)) throw new InvalidOperationException("An owner is changed on foot");
+            if (PlanMounted(animal) || owners.Concat(new[] { animal.Descriptor.Master.Value }).Any(owner => owner != null && PlanMounted(owner))) throw new InvalidOperationException("An owner is changed on foot, and only for one on foot");
             var held = typeof(UnitDescriptor).GetField("m_Pet", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             if (held == null || held.FieldType != typeof(UnitReference)) throw new InvalidOperationException("The game's link from an owner to its animal differs");
             var first = animal.Descriptor.Master; var former = first.Value;
             var before = owners.Concat(new[] { former }).Where(owner => owner != null).Distinct().ToDictionary(owner => owner, owner => (UnitReference)held.GetValue(owner.Descriptor));
             var rows = new JArray(); result["owners"] = rows;
+            Func<UnitEntityData, bool> drawn = unit => unit.IsInGame && unit.View != null && unit.View.GetComponentsInChildren<SkinnedMeshRenderer>().Any(part => part.enabled);
             Action<string> read = name =>
             {
                 var owner = animal.Descriptor.Master.Value;
                 rows.Add(new JObject { ["as"] = name, ["owner"] = owner == null ? null : PlanName(owner) ?? owner.UniqueId, ["mutual"] = owner != null && ReferenceEquals(owner.Descriptor.Pet, animal),
                     ["size"] = animal.Descriptor.State.Size.ToString(), ["ownerSize"] = owner?.Descriptor.OriginalSize.ToString(),
-                    ["due"] = MountSaddleService.IsDue(animal), ["worn"] = MountSaddleService.On(animal.View) != null });
+                    ["due"] = MountSaddleService.IsDue(animal), ["worn"] = MountSaddleService.On(animal.View) != null, ["drawn"] = drawn(animal),
+                    ["others"] = new JArray(planUnits.Where(entry => entry.Value != animal && entry.Value.IsInState && MountSaddleService.WearsSaddles(entry.Value)).Select(entry => (object)new JObject { ["unit"] = entry.Key,
+                        ["due"] = MountSaddleService.IsDue(entry.Value), ["worn"] = MountSaddleService.On(entry.Value.View) != null, ["drawn"] = drawn(entry.Value) }).ToArray()) });
             };
             try
             {
@@ -125,9 +128,13 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
-                foreach (var pair in before) held.SetValue(pair.Key.Descriptor, pair.Value);
-                animal.Descriptor.Master = first;
+                // Each is put back on its own: one that fails keeps none of the others.
+                Exception fault = null;
+                foreach (var pair in before) try { held.SetValue(pair.Key.Descriptor, pair.Value); } catch (Exception error) { fault = fault ?? error; }
+                try { animal.Descriptor.Master = first; } catch (Exception error) { fault = fault ?? error; }
+                if (fault != null) result["restoreFault"] = fault.GetType().Name + ": " + fault.Message;
             }
+            if (result["restoreFault"] != null) throw new InvalidOperationException("The owners were not put back: " + result["restoreFault"]);
             yield return PlanWait(PlanControlsSettled, 20, "the settled mounted controls after the owners' return");
         }
 
@@ -174,7 +181,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var rig = new JObject { ["available"] = true, ["skeleton"] = avatar.Skeleton?.name, ["race"] = unit.Descriptor.Progression.Race?.name,
                 ["gender"] = unit.Descriptor.Doll?.Gender.ToString(), ["preset"] = unit.Descriptor.Doll?.RacePreset?.name, ["mirror"] = avatar.Mirror,
                 ["originalSize"] = unit.Descriptor.OriginalSize.ToString(), ["effectiveSize"] = unit.Descriptor.State.Size.ToString(),
-                ["worldScale"] = PlanVector(view.lossyScale), ["avatarLocalScale"] = PlanVector(avatar.transform.localScale), ["avatarIsView"] = avatar.transform == view, ["corpulence"] = unit.View.Corpulence };
+                ["worldScale"] = PlanVector(view.lossyScale), ["avatarLocalScale"] = PlanVector(avatar.transform.localScale), ["avatarIsView"] = avatar.transform == view, ["corpulence"] = unit.View.Corpulence,
+                ["armor"] = unit.Body.Armor.MaybeItem?.Blueprint.AssetGuid };
             if (pelvis == null || left == null || right == null || leftKnee == null || leftFoot == null || rightKnee == null || rightFoot == null) { rig["bones"] = false; return rig; }
             var hips = 0.5f * (left.position + right.position);
             rig["bones"] = true;
@@ -527,7 +535,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // Everything measured between two seat observations: only a mounted bareback pair, every sixth frame.
         private sealed class PlanSeatWatch
         {
-            internal int Frames, Moving, Acting, LegsOnOneSide;
+            internal int Frames, Moving, Acting, LegsOnOneSide, Striking, Strikes;
+            internal double Struck = double.MinValue;
             internal float MaximumHipsBesideCentre;
             internal float MinimumHipsAboveSurface = float.MaxValue, MaximumHipsAboveSurface = float.MinValue, MaximumRootDistance, MaximumDeclaredTopError,
                 MaximumHipsInside, MaximumThighInside, MaximumKneeInside, MaximumShinInside, MaximumFootInside, MaximumTiltDegrees, MaximumYawDegrees;
@@ -538,7 +547,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
-            internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["fault"] = Fault,
+            internal JObject Report() => new JObject { ["frames"] = Frames, ["moving"] = Moving, ["acting"] = Acting, ["striking"] = Striking, ["fault"] = Fault,
                 ["framesLegsOnOneSide"] = LegsOnOneSide, ["firstLegsOnOneSide"] = WorstSide, ["maximumHipsBesideCentre"] = Math.Round(MaximumHipsBesideCentre, 4),
                 ["minimumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MinimumHipsAboveSurface, 4), ["maximumHipsAboveSurface"] = Frames == 0 ? (double?)null : Math.Round(MaximumHipsAboveSurface, 4),
                 ["maximumHipsInside"] = Math.Round(MaximumHipsInside, 4), ["maximumThighInside"] = Math.Round(MaximumThighInside, 4), ["maximumKneeInside"] = Math.Round(MaximumKneeInside, 4),
@@ -569,13 +578,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (watch.Step != step) { watch.Step = step; watch.StepStarted = elapsedSeconds; watch.StepShots = 0; watch.StepReared = false; watch.StepRuns = 0; watch.StepRan = 0; }
                 var moving = mount.View.AgentASP != null && mount.View.AgentASP.Speed > 0.05f;
                 var acting = !mount.Commands.Empty || !rider.Commands.Empty;
+                // The animal's own strike is being played.
+                var striking = mount.Commands.Raw.Any(command => command is Kingmaker.UnitLogic.Commands.UnitAttack && command.IsRunning && command.IsAnimating);
                 var rearing = false;
                 if (Time.frameCount % 6 == 0)
                 {
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
-                    var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "");
-                    watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++;
+                    var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "") + (striking ? ":striking" : "");
+                    watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
                     if ((bool)seat["legsOnOneSide"]) { watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];
@@ -630,6 +641,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     watch.StepReared = true;
                     PlanSeatShot(step + "-reared", mount, rider, mount, 90f, 1.8f, 9f, 26f, 1.2f, false);
+                }
+                // Up to four of the animal's own strikes, in different moments of the stroke.
+                if (striking && !planSeatCaptureActive && watch.Strikes < 4 && elapsedSeconds - watch.Struck >= 0.35)
+                {
+                    watch.Strikes++; watch.Struck = elapsedSeconds;
+                    PlanSeatShot(step + "-strike" + watch.Strikes, mount, rider, mount, watch.Strikes % 2 == 0 ? 45f : 90f, 1.6f, 9f, 26f, 1.0f, false);
                 }
                 // Two more once the animal has gone a tenth of a second and again a quarter later: a charge waits for combat longer than the timed
                 // renders last, and its whole run takes under a second.

@@ -317,13 +317,17 @@ would call it a fault. The enemies of these plans have 3,000 hit points, so it d
 - **Whose animal wears a saddle.** The saddle went by the owner's size alone, so a stranger's animal of the same kind, or one that was exchanged and still
   named its old owner, could have worn one. Now it is worn by the present companion of one of the player's characters (`CompanionSaddlePolicy`): the
   animal names its owner, the owner names the animal, and the owner is in the player's roster and has not left for good. Whether the animal itself obeys the
-  player at that moment is not asked, so a charmed one keeps its saddle. An animal without a drawn body, or out of the area, is not judged at all
-  until it is back. The Riding Dog's own tack is unchanged. Plan `bearboar-smilodon-owner`.
+  player at that moment is not asked, so a charmed one keeps its saddle. An animal without a view is not judged until it has one again; one whose view has no
+  usable body wears none. The size asked is the owner's own, so an owner enlarged for a while keeps the saddle on an animal they cannot mount just then. The Riding Dog's own
+  tack is unchanged. Plan `bearboar-smilodon-owner`: the link withdrawn, a stranger's animal, and an exchange in which the new animal wears the saddle and the former one does not.
 - **The same seat after a remount** is now one distance in the world, not three along the animal's own axes: 4 mm to each side on an animal drawn 1.5 times are
   12 mm. All 112 pairs of the stored runs lie within 0.3 mm by the stricter measure, so no verdict changes.
-- **A landing** must be one Mobility check against 15 whose recorded total and outcome agree with each other and with what the plan declares. All twelve landings of
-  the six stored falls runs hold. The failed one, with its 1d6 and the rider on the ground, has a plan of its own: `bearboar-dog-badfall`.
-- **Tall riders** had never been seen in a fight or for long at rest: `bearboar-dog-tall`, `-elk-tall`, `-smilodon-tall` and `-monitorlizard-tall`.
+- **A landing** must be one Mobility check against 15 whose recorded total, die and outcome agree with each other and with what the plan declares, and there is no second one in the whole run. All twelve landings of
+  the six stored falls runs hold, and so do both stored trips. The failed one, with its 1d6 and the rider on the ground, has a plan of its own: `bearboar-dog-badfall`.
+- **Tall riders** had never been seen in a fight or for long at rest: `bearboar-dog-tall`, `-elk-tall` (in plate from the start), `-smilodon-tall` and `-monitorlizard-tall`. The seat is measured and
+  pictured while the animal's own strike is playing, and a run without such a moment does not count.
+- **Codex reviewed the answers** on `b4c3197b`: no fault in the mod; one fault in the readers that would have refused every sound failed landing, and eight smaller gaps in what the new
+  plans prove. All are corrected in the commit after it.
 
 ## Open
 

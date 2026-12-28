@@ -189,15 +189,20 @@ function Assert-BarebackNoRuleEvents($Run, [string[]]$Steps, [string]$What) {
     $bad = @($Run.events | Where-Object { $Steps -ccontains [string]$_.step -and ([string]$_.k -cin @('prone','deal','save','maneuver','attack','life') -or ([string]$_.k -ceq 'command' -and [string]$_.phase -ceq 'act')) })
     if ($bad.Count) { throw "$What raised $($bad.Count) rule event(s): $(@($bad | ForEach-Object { $_.k }) -join ',')." }
 }
-# The one landing check of a rider whose mount went down: Mobility against the fixture's DC 15 (falls of these plans), rolled once, its outcome recorded.
-function Assert-BarebackLanding($Run, [string[]]$Steps, [bool]$Safe) {
-    $checks = @($Run.events | Where-Object { $Steps -ccontains [string]$_.step -and [string]$_.k -ceq 'skill' -and [string]$_.by -ceq 'rider' }); $step = $Steps[0]
-    if ($checks.Count -ne 1) { throw "$step raised $($checks.Count) landing checks of the rider, not one." }
-    $check = $checks[0]; $passed = Get-KmcPlanField $check 'passed'; $total = Get-KmcPlanField $check 'total'
-    if ([string](Get-KmcPlanField $check 'stat') -cne 'SkillMobility' -or [string](Get-KmcPlanField $check 'dc') -cne '15') { throw "$step rolled $(Get-KmcPlanField $check 'stat') against DC $(Get-KmcPlanField $check 'dc'), not Mobility against 15." }
-    if ($passed -isnot [bool] -or ($total -isnot [int] -and $total -isnot [long])) { throw "$step does not say how the landing went." }
-    if ($passed -ne ($total -ge 15)) { throw "$step calls a landing with $total against 15 $(if ($passed) { 'passed' } else { 'failed' })." }
-    if ($passed -ne $Safe) { throw "$step landed $(if ($passed) { 'safely' } else { 'badly' }) with $total against 15, and the plan sets the other." }
+# The one landing check of a rider whose mount went down: Mobility against the fixture's DC 15 (falls of these plans), rolled once, its outcome recorded and its
+# total that of its own die. Falls: the steps of all falls of the run, this one's among them. Any other Mobility check of the rider is a second landing.
+function Assert-BarebackLanding($Run, [string]$Step, [bool]$Safe, [string[]]$Falls = @($Step)) {
+    $every = @($Run.events | Where-Object { [string]$_.k -ceq 'skill' -and [string]$_.by -ceq 'rider' -and [string](Get-KmcPlanField $_ 'stat') -ceq 'SkillMobility' })
+    if ((@($every | ForEach-Object { [string]$_.step }) -join ',') -cne ($Falls -join ',')) { throw "The rider made $($every.Count) landing check(s), in '$(@($every | ForEach-Object { $_.step }) -join ', ')', not one in each of '$($Falls -join ', ')'." }
+    $check = @($every | Where-Object { [string]$_.step -ceq $Step })[0]; $passed = Get-KmcPlanField $check 'passed'; $total = Get-KmcPlanField $check 'total'
+    if ([string](Get-KmcPlanField $check 'dc') -cne '15') { throw "$Step rolled against DC $(Get-KmcPlanField $check 'dc'), not 15." }
+    if ($passed -isnot [bool] -or ($total -isnot [int] -and $total -isnot [long])) { throw "$Step does not say how the landing went." }
+    $dice = @($Run.events | Where-Object { [string]$_.k -ceq 'die' -and [string](Get-KmcPlanField $_ 'roll') -ceq 'skill' -and [string]$_.by -ceq 'rider' -and [string]$_.step -ceq $Step -and $_.rule -eq $check.id -and $_.die -eq 20 })
+    if ($dice.Count -ne 1 -or $dice[0].value -ne $check.d20) { throw "$Step shows a d20 of $($check.d20) that was never rolled for it." }
+    $more = 0; foreach ($bonus in @($check.modifiers)) { if ($null -ne $bonus) { $more += [int]$bonus.v } }
+    if ([int]$check.d20 + [int]$check.value + $more -ne $total) { throw "$Step makes $total of a $($check.d20) and $([int]$check.value + $more)." }
+    if ($passed -ne ($total -ge 15)) { throw "$Step calls a landing with $total against 15 $(if ($passed) { 'passed' } else { 'failed' })." }
+    if ($passed -ne $Safe) { throw "$Step landed $(if ($passed) { 'safely' } else { 'badly' }) with $total against 15, and the plan sets the other." }
 }
 # What the unseating step itself recorded of both units, before and after: no hit point lost, nobody prone or unconscious,
 # and no action taken from either (a cooldown only ever runs down).
@@ -230,9 +235,9 @@ function Assert-BarebackSameSeat {
     foreach ($axis in 'x','y','z') {
         if ([Math]::Abs([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis) -gt 0.005) { throw "The second rule position differs from the first by $([Math]::Round([double]$Second.seat.riderRoot.$axis - [double]$First.seat.riderRoot.$axis, 4)) on $axis." }
         # A saddle is raised along the back, which the ground tilts, and the hips sit 0.06 of its size behind its dip; the rider's own clearance over it is upright. The first two are taken off.
-        $offsets = foreach ($row in $First, $Second) { [double]$row.seat.hips.$axis - [double]$row.seat.declaredSeatTop.$axis - [double]$row.saddleSize / [double]$row.seat.mountWorldScale.y * (0.30 * [double]$row.seat.backUp.$axis - 0.06 * [double]$row.seat.backForward.$axis) }
+        $offsets = foreach ($row in $First, $Second) { [double]$row.seat.hips.$axis - [double]$row.seat.declaredSeatTop.$axis - [double]$row.saddleSize / [double]$row.seat.mountWorldScale.$axis * (0.30 * [double]$row.seat.backUp.$axis - 0.06 * [double]$row.seat.backForward.$axis) }
         # Both are measured along the animal's own axes; each times its own scale gives metres in the world.
-        $far += [Math]::Pow($offsets[1] * [double]$Second.seat.mountWorldScale.y - $offsets[0] * [double]$First.seat.mountWorldScale.y, 2)
+        $far += [Math]::Pow($offsets[1] * [double]$Second.seat.mountWorldScale.$axis - $offsets[0] * [double]$First.seat.mountWorldScale.$axis, 2)
     }
     $far = [Math]::Sqrt($far); if (-not ($far -le 0.01)) { throw "The second seat sits $([Math]::Round($far, 4)) m away from the first, measured from the back." }
 }
