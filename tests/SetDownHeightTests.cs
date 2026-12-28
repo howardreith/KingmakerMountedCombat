@@ -37,6 +37,8 @@ namespace KingmakerMountedCombat.Tests
                 // The ground goes on under a platform or a hill, but nobody walks there.
                 Stands(3f, 0f, 2.5f, new[] { 3f }, part => 0f, part => part > 0.5f ? 3f : (float?)null);
                 Stands(3f, 0f, 2.5f, new float[0], part => 0f, part => 3f);
+                // A low platform entered from the side: only its top is walked on, though that lies near the ground under it.
+                Stands(2.1f, 0f, 2.5f, new[] { 2.1f }, part => part > 0.95f ? 0.7f : 0f, part => part > 0.95f ? 2.1f : (float?)null);
                 // No ground at all on the way.
                 Stands(9f, 0f, 2.5f, new[] { 0f }, part => part > 0.5f ? (float?)null : 0f);
                 // A ceiling so low that the game's own step lands on it.
@@ -52,7 +54,7 @@ namespace KingmakerMountedCombat.Tests
                 foreach (var each in floors) { var at = each(part); if (at.HasValue && at.Value <= height + 2f && (!best.HasValue || at.Value > best.Value)) best = at; }
                 return best;
             });
-            return SetDownHeightPolicy.IsRoof(found, floor) && SetDownHeightPolicy.IsWalkedOn(floor.Value, surfaces) ? floor.Value : found;
+            return SetDownHeightPolicy.IsRoof(found, floor) && SetDownHeightPolicy.IsWalkedOn(floor.Value, found, surfaces) ? floor.Value : found;
         }
 
         private static void Stands(float found, float beside, float away, float[] surfaces, params Func<float, float?>[] floors) =>

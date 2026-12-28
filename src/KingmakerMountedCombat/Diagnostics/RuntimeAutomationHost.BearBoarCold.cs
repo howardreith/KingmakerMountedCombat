@@ -181,6 +181,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private static GameObject BearBoarRoof(Vector3 over, out JObject made)
         {
             var roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            // Gone after two minutes at the latest, whatever becomes of the run.
+            UnityEngine.Object.Destroy(roof, 120f);
             roof.name = "KMC test roof"; roof.layer = 8; roof.GetComponent<Renderer>().enabled = false;
             roof.transform.localScale = new Vector3(12f, .4f, 12f); roof.transform.position = over + Vector3.up * 5f;
             made = new JObject { ["forced"] = true, ["over"] = StrikeXYZ(over), ["top"] = Math.Round(over.y + 5.2f, 4), ["bottom"] = Math.Round(over.y + 4.8f, 4) };
@@ -200,7 +202,7 @@ namespace KingmakerMountedCombat.Diagnostics
             };
             read("set down");
             var goal = Enumerable.Range(0, 24).Select(turn => mount.Position + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * 3.5f)
-                .Where(point => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(mount.Position, point), point) < .05f)
+                .Where(point => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(mount.Position, point), point) < .05f && BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(rider.Position, point), point) < .05f)
                 .OrderByDescending(point => BannerDistance(point, rider.Position)).Cast<Vector3?>().FirstOrDefault();
             if (goal == null) throw new InvalidOperationException("No free place to walk to around the mount");
             var walk = new UnitMoveTo(PlanOnSurface(goal.Value), .3f) { CreatedByPlayer = true };
@@ -208,6 +210,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => walk.IsFinished && rider.Commands.Empty, 30, "the walk of the rider on foot");
             yield return PlanFrames(10);
             read("walked");
+            rows[1]["goal"] = StrikeXYZ(goal.Value); rows[1]["result"] = walk.Result.ToString();
         }
 
         // One record: the pair's state, then the plans' own seat observation with its renders.

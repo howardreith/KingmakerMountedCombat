@@ -295,6 +295,8 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
             $off = [double]$row.$what[1] - [double]$row.surface; if (-not ([Math]::Abs($off) -le 1.5)) { throw "The rider ($what, $($row.when)) is $([Math]::Round($off, 2)) m from the floor beside its mount." }
         } }
         $off = [double]$rows[0].rider[1] - [double]$place.floor; if (-not ([Math]::Abs($off) -le 0.3)) { throw "The rider was set down $([Math]::Round($off, 2)) m from the ground that leads there from the mount." }
+        $left = [Math]::Sqrt([Math]::Pow([double]$rows[1].rider[0] - [double]$rows[1].goal[0], 2) + [Math]::Pow([double]$rows[1].rider[2] - [double]$rows[1].goal[2], 2))
+        if ([string]$rows[1].result -cne 'Success' -or -not ($left -le 0.6)) { throw "The rider's walk ended with $($rows[1].result), $([Math]::Round($left, 2)) m from its goal." }
         $way = [Math]::Sqrt([Math]::Pow([double]$rows[1].rider[0] - [double]$rows[0].rider[0], 2) + [Math]::Pow([double]$rows[1].rider[2] - [double]$rows[0].rider[2], 2)); if ($way -lt 1) { throw "The rider walked $([Math]::Round($way, 2)) m only." }
     } }
     if ($failures.Count -ne 0) { throw ('Bear and Boar cold evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }

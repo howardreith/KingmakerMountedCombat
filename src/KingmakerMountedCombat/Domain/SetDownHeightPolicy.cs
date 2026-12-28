@@ -32,6 +32,8 @@ namespace KingmakerMountedCombat.Domain
 
         public static bool IsRoof(float found, float? floor) => floor.HasValue && found - floor.Value > Ledge;
 
-        public static bool IsWalkedOn(float floor, IEnumerable<float> surfaces) => surfaces.Any(surface => Math.Abs(surface - floor) <= SurfaceTolerance);
+        // A walking surface that lies nearer to the found place is the top of a platform and says nothing about the ground under it.
+        public static bool IsWalkedOn(float floor, float found, IEnumerable<float> surfaces) =>
+            surfaces.Any(surface => Math.Abs(surface - floor) <= SurfaceTolerance && Math.Abs(surface - floor) < Math.Abs(surface - found));
     }
 }
