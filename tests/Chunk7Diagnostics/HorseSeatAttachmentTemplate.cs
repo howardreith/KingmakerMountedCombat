@@ -467,6 +467,7 @@ namespace KingmakerMountedCombat.Integration
         public BarebackSeatProfile Bareback;
         /* SETTLED_SEAT */
         /* SHORT_LEG_SEAT */
+        /* RESTING_SEAT */
     }
 
     internal sealed class SmallRiderRigCompletion : IDisposable
@@ -1457,6 +1458,27 @@ internal static class Program
             Engine.EndOfFrame();
             return mammothFollows && smallFixed && KingmakerMountedCombat.Integration.SmallRiderRigCompletion.Live == 0 &&
                 Adapters(smallRider.Unit.View.gameObject) == 0;
+        });
+
+        Check("Mammoth: mounted while its back swings, the rider gets the same place as mounted at rest, and keeps the declared resting place", () =>
+        {
+            // Run 52160319971: the back bone stood 0.17 ahead of its rest and 0.02 to one side when a human mounted, and the seat stayed there for the ride.
+            var places = new List<Vector3>(); var ok = true;
+            foreach (var swing in new[] { Vector3.zero, new Vector3(0.0173f, 0f, 0.173f), new Vector3(-0.0534f, -0.04f, 0.0817f) })
+            {
+                var mammoth = NewMount("mammoth-swing-" + places.Count, "Spine", mountRoot);
+                mammoth.Chest.localPosition = mammoth.Chest.localPosition + swing;
+                var rider = NewRider("rider-swing-" + places.Count, MountedRiderPoseProfiles.MediumHumanoidOnMammoth, new Vector3(9f, 0f, 4f), 0.95f);
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, mammoth.Unit, Mammoth());
+                runtime.AttachPresentation(PairOf(rider, mammoth));
+                Frames(runtime, rider.Pelvis, Hold(0.95f, 3));
+                places.Add(rider.Unit.View.transform.position - mammoth.Root.position);
+                runtime.RestorePresentation(PairOf(rider, mammoth));
+                Engine.EndOfFrame();
+            }
+            Console.WriteLine("  places=" + string.Join(" ", places));
+            return ok && places.All(place => Near(place, places[0])) && Near(places[0], U(MountedRiderPoseProfiles.MammothRestingSeat)) && Horse().RestingSeat == null && Small().RestingSeat == null && Bear().RestingSeat == null;
         });
 
         Check("every mount: a Medium rider on the Horse and on the Mammoth gets the native merge repair once per ride, and loses it on dismounting", () =>
