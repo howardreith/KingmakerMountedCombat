@@ -4,9 +4,13 @@
 Shield and the exploration observer no longer rebuild lists in every update. In an offline test one update allocates 832 to 3,120 bytes instead of 38,934 to 50,983. Whether the reported
 stutter changes is open. [What changed, numbers, checks and limits](docs/LOWER-OVERHEAD.md).
 
+# Release 0.3.6 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.6.md): the two entries below (#161, #168) on top of 0.3.5, nothing else. Published on 29 December 2026: tag `v0.3.6`, [checks and package identity](docs/evidence/release-0.3.6/INDEX.md). Not installed for the owner. Not included: resized riders (#164), the Cavalier's further companions (#169).
+
 # One service for everything a mounted rider does to the world, 28 December 2026
 
-**On branch `codex/mounted-combat-exploration` for the owner's review. Checked offline; in the game only a loot bag, also clicked during a charge. Not released.** Doors, skill
+**Released in 0.3.6 (#161). Checked offline; in the game only a loot bag, also clicked during a charge.** Doors, skill
 checks, traps, chests, corpses, people, buttons and abilities no longer have a repair each: the game keeps its own order and one service
 lets the mount do the walking. 827 scenarios play in the game's own code without the game, 548 of them mounted, one of them on each of the seven new animals, 38 about a fight that a scene restarts (#163, below). Of the 782 others, release 0.3.3
 fails 87, all mounted (six only for new log lines), among them a trap order that a walk cannot call off, Hold without effect, and a gamepad order that waits until the current walk is over. The review of #161
@@ -14,10 +18,15 @@ found one fault of this branch, now repaired: in a turn, a walk ordered with onl
 older one, repaired too: a walk that the mod refused, because the mount was busy, stayed in the mount's queue and held up the pair for the rest of the turn.
 [Design, tests and known limits](docs/MOUNTED-INTERACTIONS.md).
 
+# The refusal once the mount's movement is spent, 28 December 2026
+
+**Released in 0.3.6 (#168).** A rounding remnant of a few thousandths of a millimetre could (the likely cause of the failed game check of 0.3.5) admit one more order to ride after the mount's last step; it broke off at once with
+an unclear message. A step with 0.1 mm or less left now counts as used up for a new order to ride and its preview. Nothing else changes. [Cause, rule and checks](docs/SPENT-STEP.md).
+
 # Release 0.3.5 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.5.md): the repair below (#163) on top of 0.3.4, nothing else. Published on 28 December 2026: tag `v0.3.5`, [checks and package identity](docs/evidence/release-0.3.5/INDEX.md). One game check failed and is listed as a known issue by owner order:
-an unclear message when the mount has no movement left. To be corrected in the next version. Not installed for the owner. Not included: the draft of one service for all interactions (#161).
+an unclear message when the mount has no movement left, corrected in 0.3.6. Not installed for the owner. Not included: the draft of one service for all interactions (#161).
 
 # Attacking from the saddle after a scene in a fight, 28 December 2026
 

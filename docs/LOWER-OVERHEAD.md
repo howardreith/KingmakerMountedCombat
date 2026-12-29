@@ -3,7 +3,7 @@
 29 December 2026, branch `codex/mounted-combat-lower-overhead`. **Checked offline only; not run in the game, not released.**
 No rule, control, message or save changes. A stutter was reported; no log shows that Mounted Combat or a garbage collection caused it.
 
-Up to 0.3.5 every update rebuilt lists for the action bar, also when nothing had changed and nobody was mounted. The game's memory
+Up to 0.3.6 every update rebuilt lists for the action bar, also when nothing had changed and nobody was mounted. The game's memory
 collector has to clear such garbage, and that can cause short stops. The mod now compares what is there and builds lists only for a difference.
 
 ## What changed
@@ -26,7 +26,7 @@ setting was added.
 ordinary abilities and 18 filled slots each, six in reserve, 20 townspeople. The party, the reserve, the mounts and the measured
 townsman have Guid ids as in the game. Bytes are the thread's allocation
 counter as an average for one call: five trials of 500 calls after 100 warm-up calls. All five gave the same number, except the saddle check with two pairs
-(518 to 540); an empty call counts 0. Baseline: main `47b9c7ff`. **The game's own runtime allocates different sizes; only the comparison counts.**
+(518 to 540); an empty call counts 0. Baseline: 0.3.6 (main `17e0634d`). **The game's own runtime allocates different sizes; only the comparison counts.**
 
 | Bytes for one call | State | Before | After |
 | --- | --- | ---: | ---: |
@@ -48,7 +48,7 @@ counter as an average for one call: five trials of 500 calls after 100 warm-up c
 | | one pair, peace / fight | 3,560 / 3,184 | 64 |
 
 The test fails if one trial of a bold number is not 0; the others are only reported. Time for the whole update, one state
-after the other: 61 to 79 µs before, 17 to 35 µs after. One run each, on a computer in use: a direction, not a frame time.
+after the other: 59 to 81 µs before, 18 to 32 µs after. One run each, on a computer in use: a direction, not a frame time.
 
 Not measured: a mounted rider who carries a shield, with or without the feat (the game's own list of modifiers still allocates there, as
 before), and anything in the game: frame times, long frames, collections, the cost of the hooks. **No statement about stutter follows from this table.**
