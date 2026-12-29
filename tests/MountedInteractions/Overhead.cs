@@ -7,7 +7,6 @@ using System.Reflection;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
-using Kingmaker.Localization;
 using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
@@ -18,7 +17,7 @@ using UnityEngine;
 // thread's allocation counter on the desktop runtime, not the game's: they compare two builds, they are no statement about a
 // frame of the game. Unlike the other scenarios this one names the mod's services: it measures them one by one.
 // Only this scenario:  scripts\Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.Unchanged:peace" [-DllPath <another build>]
-static class Overhead
+static partial class Overhead
 {
     private static readonly Func<long> Allocated = (Func<long>)Delegate.CreateDelegate(typeof(Func<long>),
         typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic));
@@ -26,26 +25,10 @@ static class Overhead
     [Scenario("While nothing changes the action bar, the shield and the lookups allocate nothing and replace nothing", "peace", "fight", "turns", "two pairs")]
     private static void Unchanged(string what)
     {
-        var table = new Table(false);
+        List<UnitEntityData> party; UnitEntityData stranger;
+        var table = Roster(out party, out stranger);
         var world = table.World;
-        var party = new List<UnitEntityData> { table.Rider };
-        foreach (var name in new[] { "Second", "Third", "Fourth", "Fifth", "Sixth" }) party.Add(table.Companion(name, party.Count * 2, 4));
-        for (var i = 0; i < 6; i++) Game.Instance.Player.RemoteCompanions.Add(world.Person("Reserve" + i, 60 + i * 2, 60, false));
-        UnitEntityData stranger = null;
-        for (var i = 0; i < 20; i++) stranger = world.Person("Townsman" + i, 30 + i * 2, 30, false);
-        table.Frames(10);
-        // The ids the game gives: Guids, in either notation. Names, as this world has them, would be compared without parsing.
-        Rename(table.Rider, Guid.NewGuid().ToString());
-        Rename(table.Mount, Guid.NewGuid().ToString("N"));
-        Rename(stranger, Guid.NewGuid().ToString());
-        foreach (var unit in party.Skip(1)) Rename(unit, Guid.NewGuid().ToString());
-        foreach (var unit in Game.Instance.Player.RemoteCompanions.Select(reference => reference.Value).ToArray()) Rename(unit, Guid.NewGuid().ToString());
-
-        var modAssembly = (Assembly)world.Get("modAssembly");
-        var root = Engine.Field(modAssembly.GetType("KingmakerMountedCombat.Main", true), "root").GetValue(null);
-        var controls = root.Get("nativeControls");
-        Register(root, controls);
-        table.Mount.Descriptor.SetMaster(table.Rider);
+        object root = Root(world), controls = root.Get("nativeControls");
         foreach (var unit in party) FillBar(unit);
 
         if (what == "two pairs")
@@ -68,14 +51,41 @@ static class Overhead
         table.Check(tooMuch.Count == 0, "nothing is allocated here:\n    " + string.Join("\n    ", tooMuch.ToArray()));
     }
 
+    private static object Root(GameWorld world) => Engine.Field(((Assembly)world.Get("modAssembly")).GetType("KingmakerMountedCombat.Main", true), "root").GetValue(null);
+
+    // Six in the party with the first one's own Horse, six companions elsewhere and twenty townsmen: 33 units, on foot. The mod
+    // has registered its animals and feats by itself, and the first one holds the Horse companion feature.
+    private static Table Roster(out List<UnitEntityData> party, out UnitEntityData stranger)
+    {
+        var table = new Table(false, "Horse", Stock.Register);
+        var world = table.World;
+        party = new List<UnitEntityData> { table.Rider };
+        foreach (var name in new[] { "Second", "Third", "Fourth", "Fifth", "Sixth" }) party.Add(table.Companion(name, party.Count * 2, 4));
+        for (var i = 0; i < 6; i++) Game.Instance.Player.RemoteCompanions.Add(world.Person("Reserve" + i, 60 + i * 2, 60, false));
+        stranger = null;
+        for (var i = 0; i < 20; i++) stranger = world.Person("Townsman" + i, 30 + i * 2, 30, false);
+        table.Frames(10);
+        // The ids the game gives: Guids, in either notation. Names, as this world has them, would be compared without parsing.
+        Rename(table.Rider, Guid.NewGuid().ToString());
+        Rename(table.Mount, Guid.NewGuid().ToString("N"));
+        Rename(stranger, Guid.NewGuid().ToString());
+        foreach (var unit in party.Skip(1)) Rename(unit, Guid.NewGuid().ToString());
+        foreach (var unit in Game.Instance.Player.RemoteCompanions.Select(reference => reference.Value).ToArray()) Rename(unit, Guid.NewGuid().ToString());
+
+        Controls(Root(world).Get("nativeControls"));
+        table.Mount.Descriptor.SetMaster(table.Rider);
+        table.Rider.Descriptor.Progression.Features.AddFeature((Kingmaker.Blueprints.Classes.BlueprintFeature)Root(world).Get("horseCompanion").Get("horseFeature"));
+        return table;
+    }
+
     [Scenario("A failing or nested reading is handled as it always was", "a broken queue", "a report inside a report", "a failed teardown")]
     private static void Failing(string what)
     {
-        var table = new Table(false);
+        var table = new Table(false, "Horse", Stock.Register);
         table.Frames(10);
-        var root = Engine.Field(((Assembly)table.World.Get("modAssembly")).GetType("KingmakerMountedCombat.Main", true), "root").GetValue(null);
+        var root = Root(table.World);
         var controls = root.Get("nativeControls");
-        Register(root, controls);
+        Controls(controls);
         table.Mount.Descriptor.SetMaster(table.Rider);
         table.GetOn();
         table.Frames(10);
@@ -93,7 +103,7 @@ static class Overhead
                 catch (TargetInvocationException) { failed = true; }
                 table.Rider.Commands.Set("m_Commands", commands);
                 table.Check(failed, teardown + ": fails when a rider's commands cannot be read");
-                if (view != null) table.Check(!(bool)view.GetValue(controls).Get("Holds"), teardown + ": no rider is held after the failure");
+                if (view != null) table.Check(!(bool)view.GetValue(controls).Get("Holds"), teardown + ": the new roster cache is released after the failure");
                 if (teardown == "SuspendAreaControls") controls.Call("ResumeAreaControls"); else if (teardown == "SetEnabled") controls.Call("SetEnabled", true);
             }
             return;
@@ -178,7 +188,12 @@ static class Overhead
         Free(state, "pair of the rider", Bind(world, "ForActor", table.Rider));
         Free(state, "pair of the mount", Bind(world, "ForActor", table.Mount));
         Free(state, "pair of an unrelated command list", BindOwner(bridge, stranger.Commands));
-        // Reported, not judged.
+        // Reported, not judged. The parts overlap: they are not to be added up.
+        table.Check(Stock.Unhealthy(table.World) == null, state + ": " + Stock.Unhealthy(table.World));
+        var animals = root.Get("horseCompanion");
+        Cost(state, "companions, feats and progression", Bind(animals, "Update"));
+        Cost(state, "companions: feat lists only", Bind(animals, "RefreshMountedArcheryPublicationReported"));
+        Cost(state, "companions: progression only", Bind(animals, "SynchronizeLiveHorseCompanionProgression"));
         Cost(state, "observer, one sample", () => { UnityStandIn.Advance(0.3f); observer(); });
         Cost(state, "defense service, a frame", () => { UnityStandIn.Advance(GameWorld.FrameSeconds); defense(); });
         Cost(state, "saddles, a frame", () => { UnityStandIn.Advance(GameWorld.FrameSeconds); saddles(); });
@@ -240,26 +255,9 @@ static class Overhead
     private static Ability[] Own(UnitEntityData unit) => unit.Descriptor.Abilities.Enumerable.Where(fact => fact.Blueprint.name.StartsWith("KMC_")).ToArray();
     private static bool OwnSlot(MechanicActionBarSlot slot) => slot is MechanicActionBarSlotAbility ability && ability.Ability.Blueprint.name.StartsWith("KMC_");
 
-    // What the shipped game supplies and this world lacks: a language pack and the icons. Then the mod registers its controls by
-    // itself. The registration of its animals needs the shipped Ranger; it is told not to try.
-    private static void Register(object root, object controls)
+    // The mod's animals and feats are registered by the mod itself (Stock); now it registers its controls the same way.
+    private static void Controls(object controls)
     {
-        var pack = new LocalizationPack();
-        pack.Set("Strings", new Dictionary<string, string>());
-        typeof(LocalizationManager).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).First(field => field.FieldType == typeof(LocalizationPack)).SetValue(null, pack);
-        var icon = (Sprite)UnityStandIn.Create(typeof(Sprite));
-        var animals = root.Get("horseCompanion");
-        animals.Set("mountSaddleIcon", icon).Set("dismountSaddleIcon", icon).Set("mountStateIcon", icon)
-            .Set("horseFeature", ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>().Set("m_Icon", icon));
-        animals.Set("state", Enum.Parse(Engine.Field(animals.GetType(), "state").FieldType, "Faulted"));
-        // The feat exists, as in the game; nobody here has it.
-        foreach (var feat in new[] { "mountedShieldFeature", "shieldFocusFeature", "greaterShieldFocusFeature" })
-        {
-            var blueprint = ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>();
-            blueprint.name = feat;
-            blueprint.AssetGuid = Guid.NewGuid().ToString("N");
-            animals.Set(feat, blueprint);
-        }
         Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutofillActionbarSlots.CurrentValue = true;
         controls.Call("Update");
     }
