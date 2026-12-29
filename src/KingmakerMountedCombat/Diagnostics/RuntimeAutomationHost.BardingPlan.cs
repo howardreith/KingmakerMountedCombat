@@ -51,24 +51,44 @@ namespace KingmakerMountedCombat.Diagnostics
                 item.AddEnchantment(PlanBlueprint<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintItemEnchantment>(BardingMark), new Kingmaker.UnitLogic.Mechanics.MechanicsContext(unit, unit.Descriptor, item.Blueprint));
                 result["thing"] = CavalierPlanTrace.Id(item);
             }
-            else if (act == "away" || act == "shape" || act == "grow" || act == "raise" || act == "cancel") yield return PlanBardingLife(game, unit, suit, act, result);
+            else if (act == "away" || act == "shape" || act == "grow" || act == "raise" || act == "cancel" || act == "woken" || act == "sleep") yield return PlanBardingLife(game, unit, suit, act, result);
             else if (act == "pages") yield return PlanBardingPages(game, unit, suit, (string)step["id"], result);
+            else if (act == "stash" || act == "fetch")
+            {
+                // The capital's chest: the party's own second bag, which every save carries as well.
+                var from = act == "stash" ? game.Player.Inventory : game.Player.SharedStash; var to = act == "stash" ? game.Player.SharedStash : game.Player.Inventory;
+                var item = from.Items.OfType<ItemEntityArmor>().First(own => ReferenceEquals(own.Blueprint, suit) && own.HoldingSlot == null);
+                result["thing"] = CavalierPlanTrace.Id(item);
+                from.Transfer(item, to);
+            }
             else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
             yield return PlanFrames(5);
             result["after"] = BardingLook(game, unit, suit);
         }
 
-        // The save of a plan ...-savesuit or ...-savesold, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
+        // A companion brought down by a real hit: it leaves the plan's hold on the party's own minds first, as for every declared death.
+        private IEnumerator PlanFell(Game game, UnitEntityData actor, UnitEntityData target, string wanted, JObject result)
+        {
+            if (!target.Descriptor.State.IsConscious) throw new InvalidOperationException("It is down already");
+            if (fixturePair.Contains(target)) PlanLease(fixturePair.Where(member => member != target).ToArray());
+            yield return PlanAttack(actor, target, false, false, null, false, false, result);
+            yield return PlanWait(() => target.Descriptor.State.LifeState.ToString() == wanted, 10, "the companion's fall");
+            result["felled"] = BardingLook(game, target, null);
+        }
+
+        // The save of a plan ...-savesuit, ...-savedead or ...-savesold, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
         // the party owns, before anything is done; then, with the suit still on the Horse, off it, onto the Bear, off again and sold.
         private IEnumerator BardingCold(Game game)
         {
-            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-");
-            if (!worn && !producer.Contains("-savesold-")) yield break;
+            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-"); var dead = producer.Contains("-savedead-");
+            if (!worn && !dead && !producer.Contains("-savesold-")) yield break;
             var horse = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).First(unit => unit?.UniqueId == request.CavalierCold.PetId);
             planUnits["ownerMount"] = horse; planNames[horse] = "ownerMount";
             var rows = new JObject(); bearBoarCold["barding"] = rows; var leather = KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid("Leather");
             var acts = new List<string[]> { new[] { "loaded-horse", "ownerMount", "look" }, new[] { "loaded-bear", "riderMount", "look" } };
             if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
+            // Dead when it was saved, and raised by the game's own rest only now; the second suit lies in the capital's chest.
+            if (dead) acts.AddRange(new[] { new[] { "cold-sleep", "ownerMount", "sleep" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-fetch", "ownerMount", "fetch" } });
             foreach (var act in acts)
             {
                 var row = new JObject(); rows[act[0]] = row;
@@ -83,7 +103,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var look = new JObject
             {
                 ["frame"] = Time.frameCount, ["money"] = game.Player.Money, ["mounted"] = PlanMounted(unit), ["pet"] = unit.Descriptor.IsPet, ["unit"] = unit.UniqueId, ["level"] = unit.Descriptor.Progression.CharacterLevel, ["size"] = unit.Descriptor.State.Size.ToString(),
-                ["dead"] = unit.Descriptor.State.IsDead, ["owner"] = unit.Descriptor.Master.UniqueId, ["present"] = unit.IsInGame, ["returned"] = BardingCustody.Current?.Returned,
+                ["dead"] = unit.Descriptor.State.IsDead, ["life"] = unit.Descriptor.State.LifeState.ToString(), ["finally"] = unit.Descriptor.State.IsFinallyDead, ["door"] = unit.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.DeathDoor), ["hp"] = unit.HPLeft, ["whole"] = unit.Damage == 0, ["owner"] = unit.Descriptor.Master.UniqueId, ["present"] = unit.IsInGame, ["returned"] = BardingCustody.Current?.Returned,
                 ["ac"] = stats.AC.ModifiedValue, ["touch"] = stats.AC.Touch, ["flatFooted"] = stats.AC.FlatFooted, ["dexterity"] = stats.Dexterity.Bonus,
                 ["armor"] = new JArray(stats.AC.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor).Select(m => (object)m.ModValue).ToArray()),
                 ["speed"] = stats.Speed.ModifiedValue, ["mobility"] = stats.SkillMobility.ModifiedValue, ["athletics"] = stats.SkillAthletics.ModifiedValue, ["stealth"] = stats.SkillStealth.ModifiedValue,
@@ -100,6 +120,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["on"] = item.HoldingSlot?.Owner?.Unit?.UniqueId, ["onLives"] = item.HoldingSlot?.Owner?.Unit?.IsInState }).ToArray()),
                 ["stocked"] = new JArray(game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Items.Where(item => BardingOwn(item.Blueprint))
                     .Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count }).ToArray()),
+                ["stash"] = new JArray(game.Player.SharedStash.Items.Where(item => BardingOwn(item.Blueprint)).Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count }).ToArray()),
                 ["guarded"] = new JArray(MountedRemovalPreparation.BardingReferences(game).Select(text => (object)text).ToArray())
             };
             // The party's other armor, piece by piece as well: what an exchange gives back has to be the same one.
@@ -133,6 +154,24 @@ namespace KingmakerMountedCombat.Diagnostics
                     during["refusal"] = BardingEquipment.TakeOffRefusal(unit, unit.Body.Armor.MaybeArmor);
                 }
                 finally { if (PlayMayGoOn()) held.Remove(); else ReturnWhenClear("Barding effect", held.Remove); }
+                yield return PlanFrames(60);
+                yield break;
+            }
+            if (act == "woken")
+            {
+                // The game wakes whoever is down once the fight is over, unless the death is final; nothing is done here but waiting.
+                yield return PlanWait(() => unit.Descriptor.State.IsConscious, 15, "the companion's own waking");
+                PlanLease(planUnits.Values.Distinct().ToArray());
+                yield return PlanFrames(60);
+                yield break;
+            }
+            if (act == "sleep")
+            {
+                // The game's own rest, as its scenes order it: it raises whom it may raise and heals the whole party.
+                during["dead"] = BardingLook(game, unit, suit);
+                game.RestController.StartScripted(true);
+                yield return PlanWait(() => unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the companion raised by the rest");
+                if (planDocument != null) PlanLease(planUnits.Values.Distinct().ToArray());
                 yield return PlanFrames(60);
                 yield break;
             }

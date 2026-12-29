@@ -77,7 +77,8 @@ function Traded($R, [int]$Price, [bool]$Bought) {
 function Kept($Was, $Is, [string]$What) {
     Same (Numbers $Was) (Numbers $Is) "$What, numbers"; Same $Was.money $Is.money "$What, gold"; Same (@($Was.armor) -join ',') (@($Is.armor) -join ',') "$What, armor bonus"
     Same (Worn $Was 'item') (Worn $Is 'item') "$What, worn"; Same (@($Was.training) -join ',') (@($Is.training) -join ',') "$What, training"
-    foreach ($list in 'suits','stocked') { Same (@($Was.$list | ForEach-Object { "$($_.item)x$($_.count):$(Get-KmcPlanField $_ 'worn'):$(Get-KmcPlanField $_ 'on')" } | Sort-Object) -join ',') (@($Is.$list | ForEach-Object { "$($_.item)x$($_.count):$(Get-KmcPlanField $_ 'worn'):$(Get-KmcPlanField $_ 'on')" } | Sort-Object) -join ',') "$What, $list" }
+    foreach ($n in 'life','finally','hp') { Same (Get-KmcPlanField $Was $n) (Get-KmcPlanField $Is $n) "$What, $n" }
+    foreach ($list in 'suits','stocked','stash') { Same (@($Was.$list | ForEach-Object { "$($_.item)x$($_.count):$(Get-KmcPlanField $_ 'worn'):$(Get-KmcPlanField $_ 'on')" } | Sort-Object) -join ',') (@($Is.$list | ForEach-Object { "$($_.item)x$($_.count):$(Get-KmcPlanField $_ 'worn'):$(Get-KmcPlanField $_ 'on')" } | Sort-Object) -join ',') "$What, $list" }
 }
 function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     $said = { param($id) (@($Steps | Where-Object { $_.id -ceq $id }))[0].result }
@@ -85,9 +86,22 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     $horse = (& $said 'horse-at-save').after; $bear = (& $said 'bear-at-save').after
     Kept $horse $Rows.'loaded-horse'.after 'the loaded Horse'; Kept $bear $Rows.'loaded-bear'.after 'the loaded Bear'
     # Nothing was earned or spent between the last trade and the save.
-    foreach ($look in $horse, $bear) { Same (& $said $(if ($Producer -clike '*-savesold-*') { 'sell' } else { 'buy' })).after.money $look.money 'the gold at the save' }
+    $dead = $Producer -clike '*-savedead-*'; $trade = $(if ($dead) { 'buy-2' } elseif ($Producer -clike '*-savesold-*') { 'sell' } else { 'buy' })
+    foreach ($look in $horse, $bear) { Same (& $said $trade).after.money $look.money 'the gold at the save' }
     $names = @($Rows.PSObject.Properties.Name) -join ','
     if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Stand $Rows.'loaded-horse'.after.stocked "${KmcLeatherSuit}x1" 'the table after the load'; return }
+    if ($dead) {
+        # Loaded dead in its suit; the game's own rest raises it in the same one, once. The suit in the chest is one, before and after.
+        if ($names -cne 'loaded-horse,loaded-bear,cold-sleep,cold-off-horse,cold-fetch') { throw "The loading run did $names." }
+        $l = $Rows.'loaded-horse'.after; $s = $Rows.'cold-sleep'; $o = $Rows.'cold-off-horse'; $f = $Rows.'cold-fetch'
+        Same 'Dead/True' "$($l.life)/$($l.finally)" 'the loaded Horse'; Same 'Dead/True' "$($s.during.dead.life)/$($s.during.dead.finally)" 'the Horse before the rest'
+        if ($null -eq $l.worn -or $l.worn.wielder -ne $true -or $l.worn.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
+        Same 'Conscious/False/True' "$($s.after.life)/$($s.after.finally)/$($s.after.whole)" 'the Horse after the rest'; Same (Numbers (& $said 'wear-horse').after) (Numbers $s.after) 'the raised Horse, numbers'
+        foreach ($look in $l, $s.after) { Same '2' (@($look.armor) -join ',') 'the armor bonus of the Horse'; Same $l.worn.id (Worn $look 'id') 'the suit of the Horse'; Stand $look.suits "${KmcLeatherSuit}x1" 'the bags'; Stand $look.stash "${KmcLeatherSuit}x1" 'the chest' }
+        Moved $o 'taking the suit off' '' ([string]$l.worn.id) ''; Same (Numbers (& $said 'bare').after) (Numbers $o.after) 'the Horse without its suit'
+        Same @($l.stash)[0].id $f.thing 'the suit from the chest'; Same 0 @($f.after.stash).Count 'the chest at the end'; Same 2 @($f.after.suits).Count 'the bags at the end'; Same 0 @($f.after.suits | Where-Object { $_.worn }).Count 'worn suits at the end'
+        Same $horse.money $f.after.money 'the gold at the end'; return
+    }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
     $w = $Rows.'loaded-horse'.after.worn; if ($null -eq $w -or $w.wielder -ne $true -or $w.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
     foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Leather Barding: put on' } else { 'Leather Barding: worn, take off' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }

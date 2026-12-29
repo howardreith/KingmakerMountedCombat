@@ -31,7 +31,9 @@ animal: the suit stays marked as held, and nobody can reach it (runs `barding-re
 | Level, a retraining given up, reserve, detachment, area change | The same animal goes on | Nothing |
 | Growth and its end | Size only | Stays on |
 | Another shape | `UnitBody` switches the slots off and on | Stays on, gives nothing meanwhile, and its numbers once afterwards |
-| Death and raising | The same animal goes on | Stays on; its numbers once |
+| It collapses | The game wakes it when the fight is over | Stays on; its numbers once |
+| It dies, Death's Door switched on | The first death leaves it at Death's Door; the game wakes it after the fight | The same |
+| It dies for good | Nobody wakes it; the game's next rest raises it (all twelve animals carry that rule of the game) | Stays on while it lies dead, through a save and a load too; its numbers once |
 | Retraining, loss of the class, another animal | `UnitDescriptor.SetMaster(null)`, then the animal is destroyed | The very suit is back in the bags before the two are cut apart, with a message |
 | A hired companion is dismissed | The owner's slots are emptied, the owner is destroyed | The same |
 | A story companion leaves | `Player.Unrecruit` moves owner and animal with all their gear | The game's own transfer: they keep it, and have it when they come back |
@@ -47,6 +49,9 @@ clean. The scan of the written save stays the last word.
 
 - `barding-fitting` and `barding-custody` (native plans, [NATIVE-PLAN-ENGINE.md](../cavalier/NATIVE-PLAN-ENGINE.md)); in the second one marked suit (the game's own +1) goes through
   every row of the table above but the dismissal, the story companion and the area change, beside two plain ones, one of them on a second rider's dog.
+- `barding-fall`: a Horse, a Riding Dog and a Bear are brought down three times each by an enemy's own hits: collapsed, dead at Death's Door, dead for good. The plan orders the hits and
+  the game's own rest; the waking and the raising are the game's. Afterwards each is ridden again in the same suit.
+- `bearboar-bear-savedead`: saved with the Horse dead in its suit and a second suit in the shared chest; a fresh process loads it, sleeps, takes the suit off and fetches the other.
 - `barding-beside`: the same page beside Call of the Wild alone, which uncovers it: ordinary armor, the exchange and the way back, a slot locked while the question stands, dragging, and both views of the one slot.
 - `barding-retrain`: the loss of Sprint 01, now with the suit back.
 - `scripts/Test-BardingFitting.ps1`, `scripts/Test-BardingCustody.ps1`: the readers against made-up faults, and the rules with the installed game's own classes.

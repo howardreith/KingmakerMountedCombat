@@ -51,6 +51,57 @@ Try-It 'a suit brought back twice' 'brought back' { (Row 'lost').after.returned 
 Try-It 'the old Horse again' 'No new Horse' { (Row 'wear-new').after.unit = 'Horse' }
 Try-It 'a replaced Horse that keeps the suit' 'not back' { $x = Suit 'replaced' 0; $x.worn = $true; $x.on = 'Second' }
 
+# ---- fallen and raised
+$fall = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-fall.json")); Assert-KmcCavalierPlanDocument $fall; Pass 'barding-fall is accepted as written'
+foreach ($bad in @(@('a fall of a ridden companion', 'brings no companion on foot down', 'down-horse', { param($s) $s.target = 'rider' }), @('a fall for no reason', 'brings no companion on foot down', 'kill-horse', { param($s) $s.fells = 'Asleep' }), @('a living companion of no hit points', 'leaves no living companion', 'low-down-horse', { param($s) $s.left = 0 }))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-fall.json")); & $bad[3] (@($plan.steps | Where-Object { $_.id -ceq $bad[2] })[0]); $said = $null; try { Assert-KmcCavalierPlanDocument $plan } catch { $said = $_.Exception.Message }
+    if ([string]$said -cnotlike "*$($bad[1])*") { throw "FAIL $($bad[0]): $said" }; Pass "refused: $($bad[0])"
+}
+function Now([string]$Unit, [string]$LifeState, [bool]$Final, [bool]$Door, [int]$Hp) { $l = Look $Unit $L; $l.life = $LifeState; $l.dead = $LifeState -ceq 'Dead'; $l.finally = $Final; $l.door = $Door; $l.hp = $Hp; $l.whole = $Hp -eq 13; return $l }
+New-World; $w.training.Horse = @('Light'); $w.training.Dog = @('Light'); $w.training.Bear = @('Light'); $s = @(); $e = @()
+foreach ($n in 1, 2) { $s += Act "stock-$n" 'Horse' 'stock' $L; $s += Act "buy-$n" 'Horse' 'buy' $L }; $s += @((Act 'wear-horse' 'Horse' 'wear' $L), (Act 'wear-dog' 'Dog' 'wear' $L))
+foreach ($who in @(@('horse','Horse','riderMount'), @('dog','Dog','secondMount'), @('bear','Bear','riderMount'))) {
+    $n, $u, $as = $who; if ($n -ceq 'bear') { @($w.suits | Where-Object { $_.on -ceq 'Horse' })[0].on = $null; $s += Act 'wear-bear' 'Bear' 'wear' $L }
+    $strike = { param($kind, $life, $final, $door) $script:s += @{ id = "$kind-$n"; do = 'attack'; result = @{ attacks = 1; felled = Now $u $life $final $door -5 } }; $script:e += @(@{ step = "$kind-$n"; k = 'deal'; by = "t-$kind-$n"; to = $as }, @{ step = "$kind-$n"; k = 'life'; unit = $as; state = $life }) }
+    $stand = { param($id, $was, $is) $script:s += @{ id = "$id-$n"; do = 'barding'; result = @{ injected = $true; before = $was; after = $is; during = @{ dead = $was } } } }
+    & $strike 'down' 'Unconscious' $false $false; & $stand 'woke' (Now $u 'Conscious' $false $false 1) (Now $u 'Conscious' $false $false 1)
+    & $strike 'kill' 'Dead' $false $true; & $stand 'door' (Now $u 'Conscious' $false $true 1) (Now $u 'Conscious' $false $true 1); & $strike 'end' 'Dead' $true $true
+    & $stand 'slept' (Now $u 'Dead' $true $true -5) (Now $u 'Conscious' $false $false 13); $up = Now $u 'Conscious' $false $false 13; $up.mounted = $true; & $stand 'ridden' $up $up
+}
+$fallen = @{ steps = $s; events = $e }
+function Try-Fall([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-fall' $fallen $What $Refusal $Change }
+Try-Fall 'a sound run' ''
+Try-Fall 'a collapse that was a death' 'what became of the animal' { @($run.events | Where-Object { $_.step -ceq 'down-horse' -and $_.k -ceq 'life' })[0].state = 'Dead' }
+Try-Fall 'a fall nobody caused' 'not the enemy' { $run.events = @($run.events | Where-Object { $_.step -cne 'kill-dog' -or $_.k -cne 'deal' }) }
+Try-Fall 'a dead dog without its suit' 'the worn suit' { (Row 'end-dog').felled.worn = $null }
+Try-Fall 'a suit that a collapse takes off' 'suits' { @((Row 'down-bear').felled.suits | Where-Object { $_.on -ceq 'Bear' })[0].on = $null }
+Try-Fall 'a bonus doubled by the waking' 'the armor bonus' { (Row 'woke-horse').after.armor = @(2, 2) }
+Try-Fall 'a death for good at the first blow' 'at Death''s Door' { (Row 'kill-bear').felled.finally = $true }
+Try-Fall 'a dead one that stands up by itself' 'before the rest' { (Row 'slept-dog').during.dead.life = 'Conscious' }
+Try-Fall 'a rest that leaves it wounded' 'whole' { (Row 'slept-horse').after.whole = $false }
+Try-Fall 'a rest that costs its speed' 'numbers' { (Row 'slept-bear').after.speed -= 10 }
+Try-Fall 'a third suit after the rest' 'suits' { (Row 'slept-dog').after.suits = @((Row 'slept-dog').after.suits) + (Copy-Deep (Row 'slept-dog').after.suits[0]) }
+Try-Fall 'a raised Horse nobody rides' 'mounted' { (Row 'ridden-horse').after.mounted = $false }
+Try-Fall 'the dog''s suit on the Bear at the end' 'ridden-bear, suits' { @((Row 'ridden-bear').after.suits | Where-Object { $_.on -ceq 'Dog' })[0].on = 'Bear' }
+
+# ---- dead in its suit when the game was saved
+Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/bearboar-bear-savedead.json"))); Pass 'bearboar-bear-savedead is accepted as written'
+. (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
+New-World; $w.training.Horse = @('Light'); $w.training.Bear = @('Light')
+$s = @((Act 'bare' 'Horse' 'look'), (Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'wear-horse' 'Horse' 'wear' $L), (Act 'stock-2' 'Horse' 'stock' $L), (Act 'buy-2' 'Horse' 'buy' $L), (Act 'stash' 'Horse' 'stash' $L)); $w.dead = @('Horse')
+$s += @((Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look')); $rows = [ordered]@{ 'loaded-horse' = (Act 'x' 'Horse' 'look').result; 'loaded-bear' = (Act 'x' 'Bear' 'look').result }; $gone = Look 'Horse' $L; $w.dead = @()
+$up = (Act 'x' 'Horse' 'look').result; $up.during = @{ dead = $gone }; $rows['cold-sleep'] = $up; $rows['cold-off-horse'] = (Act 'a' 'Horse' 'off').result; $rows['cold-fetch'] = (Act 'b' 'Horse' 'fetch' $L).result
+$cold = @{ steps = $s; rows = $rows }
+function Test-Dead([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading savedead: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savedead-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+Test-Dead 'a sound run' ''
+Test-Dead 'a Horse that the load raises' 'life' { $c.rows.'loaded-horse'.after.life = 'Conscious' }
+Test-Dead 'a dead Horse without its suit' 'the loaded Horse' { $c.rows.'loaded-horse'.after.worn = $null }
+Test-Dead 'an empty chest' 'stash' { $c.rows.'loaded-horse'.after.stash = @() }
+Test-Dead 'a bonus twice after the rest' 'the armor bonus' { $c.rows.'cold-sleep'.after.armor = @(2, 2) }
+Test-Dead 'a rest that raises nobody' 'after the rest' { $c.rows.'cold-sleep'.after.life = 'Dead' }
+Test-Dead 'a bonus left behind' 'without its suit' { Truly $c.rows.'cold-off-horse' 'ac' 20 }
+Test-Dead 'the chest''s suit twice' 'the chest at the end' { $c.rows.'cold-fetch'.after.stash = @($c.rows.'loaded-horse'.after.stash) }
+
 # ---- what releases a companion, with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
 if ($LASTEXITCODE -ne 0) { throw 'The custody rules failed.' }
