@@ -473,11 +473,15 @@ sealed class GameWorld
         return animal;
     }
 
+    // The data two kinds share, as the mod's Riding Dog shares the stock Dog's.
+    public BlueprintUnit.UnitBody SharedBody;
+
     private Action<BlueprintUnit> Mortal(bool ours, Size size, int speedFeet) => blueprint =>
     {
         blueprint.Faction = ours ? root.PlayerFaction : townsfolk;
         blueprint.Speed = new Feet(speedFeet);
         blueprint.Size = size;
+        if (SharedBody != null) blueprint.Body = SharedBody;
     };
 
     private UnitEntityData Unit(string name, float x, float z, BlueprintUnit blueprint, string[] animalBones)

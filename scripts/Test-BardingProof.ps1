@@ -63,6 +63,11 @@ Test-Plan 'barding-horse' $horse 'a sheet that still shows the old armor class' 
 Test-Plan 'barding-horse' $horse 'a list where the game''s own slot is open' 'has no business' { (Row 'wear').place.reached = $true }
 Test-Plan 'barding-horse' $horse 'a missing picture' 'pictures' { (Row 'wear').shots = @((Row 'wear').shots[0]) }
 Test-Plan 'barding-retrain' $retrain 'the loss as the game makes it' ''
+Test-Plan 'barding-retrain' $retrain 'another suit than the bought one' 'the suit that was bought' { @((Row 'after-retrain').after.suits)[0].id = 9 }
+Test-Plan 'barding-retrain' $retrain 'a breastplate in its place' 'the party inventory' { @((Row 'after-retrain').after.suits)[0].item = "Suit:$B" }
+Test-Plan 'barding-horse' $horse 'a refusal that doubles the suit' 'suits' { (Row 'untrained').after.suits[0].count = 2 }
+Test-Plan 'barding-horse' $horse 'a refusal that gives the leather to another' 'suits' { @((Row 'human').after.suits | Where-Object { $_.worn })[0].on = 'Man' }
+Test-Plan 'barding-horse' $horse 'a bonus that is gone after the ride' 'the armor bonus after the ride' { (Row 'on-foot').after.armor = @() }
 Test-Plan 'barding-retrain' $retrain 'a suit that came back' 'The suit is' { $s = @((Row 'after-retrain').after.suits)[0]; $s.worn = $false; $s.on = $null }
 
 # ---- the loading runs
@@ -88,8 +93,15 @@ Test-Load 'savesuit' $suit 'a bonus left on the Bear' 'without the suit' { Truly
 Test-Load 'savesuit' $suit 'a suit both sold and kept' 'suits' { $c.rows.'cold-sell'.after.suits = @($c.rows.'cold-sell'.before.suits) }
 Test-Load 'savesold' $sold 'a sound run' ''
 Test-Load 'savesold' $sold 'the sold suit back in the bag' 'suits' { $c.rows.'loaded-horse'.after.suits = @(@{ item = 'x'; id = 1; count = 1; worn = $false; on = $null }) }
-Test-Load 'savesold' $sold 'a stack doubled before the save' 'suits on the table' { foreach ($r in @($c.rows.'loaded-horse', $c.rows.'loaded-bear') + @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result })) { $r.after.stocked[0].count = 2 } }
+Test-Load 'savesold' $sold 'a stack doubled before the save' 'the table after the load' { foreach ($r in @($c.rows.'loaded-horse', $c.rows.'loaded-bear') + @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result })) { $r.after.stocked[0].count = 2 } }
+Test-Load 'savesold' $sold 'a breastplate where the leather was sold' 'the table after the load' { foreach ($r in @($c.rows.'loaded-horse', $c.rows.'loaded-bear') + @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result })) { $r.after.stocked[0].item = "Suit:$B"; $r.after.stocked[0].id = 9 } }
+Test-Load 'savesuit' $suit 'a second suit on the table from the start' 'the table at the save' {
+    $two = Copy-Deep @{ item = "Suit:$L"; id = 8; count = 1 }; foreach ($r in @($c.steps | ForEach-Object { $_.result }) + @($c.rows.PSObject.Properties | ForEach-Object { $_.Value })) { foreach ($k in $r.before, $r.after) { if (@($k.stocked).Count) { $k.stocked[0].count = 2 } else { $k.stocked = @($two) } } } }
 Test-Load 'savesold' $sold 'an empty table' 'stocked' { $c.rows.'loaded-bear'.after.stocked = @() }
+
+# The whole reader of a loading run asks this one: a run of the game goes through it (scripts/runtime/Test-RuntimeGameResult.ps1).
+$asks = (Get-Command Assert-KmcBearBoarCold).ScriptBlock.Ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -ceq 'Assert-KmcBearBoarBarding' }, $true)
+if (@($asks).Count -ne 1) { throw 'The reader of a loading run no longer asks about the suit.' }; Pass 'the reader of a loading run asks about the suit'
 
 # ---- the wearer rule, with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
