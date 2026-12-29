@@ -26,6 +26,8 @@ static class Barding
         {
             NativeTypes = new[] { Native("c850ba40ed3a61b489b438a5ffa71de9", "9f76e9a3353e914479c5ddb4b4a82fb4"), Native("d326c3c61a84c6f40977c84fab41503d", "9809987cc12d94545a64ff20e6fdb216"),
                 Native("afd9065539b3ac5499eddca923654c4b", "559b0b6f194656c428c403a000ceee78") };
+            // As in the game: the mod's own feat is in the library before the suits.
+            World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>("9f3393cb3f9c5c7504be719aab878698", feat => feat.name = "KMC_BardingTraining");
             // The registration waits for the texts; the other services of the mod need far more of the library and are not asked.
             LocalizationManager.CurrentPack = new LocalizationPack { Strings = new System.Collections.Generic.Dictionary<string, string>() };
             Root.Get("barding").Call("Update");

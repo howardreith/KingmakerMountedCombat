@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace KingmakerMountedCombat.Domain
@@ -28,6 +29,9 @@ namespace KingmakerMountedCombat.Domain
             // The feat (HorseCompanionBlueprintService.BardingTraining.cs): the save of a character who took it names it.
             new BardingBlueprintId("Training", "9f3393cb3f9c5c7504be719aab878698")
         };
+
+        // Those of the suits. The feat is registered with the other feats and is in the library before them.
+        internal static IEnumerable<string> Suits => All.Where(identity => identity.Key != "Training").Select(identity => identity.Guid);
 
         internal static string Guid(string key) => All.Single(identity => string.Equals(identity.Key, key, StringComparison.Ordinal)).Guid;
     }
