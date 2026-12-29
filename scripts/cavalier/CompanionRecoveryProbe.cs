@@ -112,7 +112,7 @@ public static class CompanionRecoveryProbe
         try
         {
             instance.SetValue(null, game);
-            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) } })
+            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) } })
                 try { part.Value(); } catch (Exception error) { Check(false, "the part '" + part.Key + "' ended: " + error); }
         }
         finally { harmony.UnpatchAll(Id); instance.SetValue(null, held); }
@@ -125,8 +125,9 @@ public static class CompanionRecoveryProbe
     {
         Type type = K("Diagnostics.CompanionRecoveryLog"); UnitEntityData horse = Unit("id-horse"), dog = Unit("id-dog"), stranger = Unit("id-stranger"); var rest = game.RestController; bool faulty = false;
         horse.Descriptor.State.IsFinallyDead = dog.Descriptor.State.IsFinallyDead = true; dog.Descriptor.State.ResurrectOnRest.Retain();
+        UnitEntityData rider = Unit("id-rider"); Set(rider.Descriptor, "m_Pet", (UnitReference)horse); horse.Descriptor.Master = rider;
         Func<UnitEntityData, string> name = u => u == horse ? "horse" : u == dog ? "dog" : null;
-        Func<UnitEntityData, JObject> vital = u => { if (faulty) throw new InvalidOperationException("unreadable"); return new JObject { { "id", u.UniqueId }, { "finallyDead", u.Descriptor.State.IsFinallyDead } }; };
+        Func<UnitEntityData, JObject> vital = u => { if (faulty) throw new InvalidOperationException("unreadable"); return new JObject { { "id", u.UniqueId }, { "finallyDead", u.Descriptor.State.IsFinallyDead }, { "master", u.Descriptor.Master.Value == null ? null : u.Descriptor.Master.Value.UniqueId }, { "pet", u.Descriptor.Pet == null ? null : u.Descriptor.Pet.UniqueId } }; };
         Func<object> open = () => Activator.CreateInstance(type, F, null, new object[] { name, (Func<int>)(() => frame), (Func<double>)(() => 1.23456), vital, (Func<IEnumerable<UnitEntityData>>)(() => new[] { horse, dog, stranger }) }, null);
         object log = open(); var rows = (JArray)Get(log, "Rows"); var record = (JObject)Get(log, "Record"); MethodInfo recover = typeof(RestController).GetMethod("UseSpells", F);
         Func<JObject> last = () => (JObject)rows.Last;
@@ -143,6 +144,10 @@ public static class CompanionRecoveryProbe
             Check(Reason(() => open()) == "A recovery log is already kept", "and by one log only");
             Set(log, "Step", "camp"); frame = 10; hook("BeforeRecover", new object[] { rest }); int call = (int)last()["n"]; var roster = (JArray)last()["roster"];
             Check((int)last()["others"] == 1 && roster.Count == 2 && (string)roster[0]["unit"] == "horse" && (bool)roster[0]["finallyDead"] && (int)roster[0]["resurrectOnRest"] == 0 && (int)roster[1]["resurrectOnRest"] == 1, "the recovery call names both dead companions of the roster and the mark each carries");
+            Check((string)roster[0]["is"]["id"] == "id-horse" && (bool)roster[0]["is"]["finallyDead"] && (string)roster[0]["is"]["master"] == "id-rider" && (string)roster[0]["other"]["id"] == "id-rider" && (string)roster[0]["other"]["pet"] == "id-horse" && roster[1]["is"] != null && roster[1]["other"].Type == JTokenType.Null, "and shows each beside its owner in the moment of the choice, also one that will be passed over");
+            Set(rider.Descriptor, "m_Pet", new UnitReference()); hook("BeforeRecover", new object[] { rest }); var parted = last()["roster"][0]; Set(rider.Descriptor, "m_Pet", (UnitReference)horse);
+            Check((string)parted["is"]["master"] == "id-rider" && (string)parted["other"]["id"] == "id-rider" && (string)parted["other"]["pet"] == null, "an owner who has lost the companion in that moment is seen without it"); rows.Last.Remove(); hook("AfterRecover", new object[] { false });
+            hook("BeforeRecover", new object[] { rest }); rows.First.Remove(); rows[0]["n"] = call;
             back(dog, true); var tried = (JObject)rows[1]; var came = (JObject)rows[2];
             Check((string)tried["k"] == "try" && (int)tried["recovery"] == call && (bool)tried["is"]["finallyDead"] && !(bool)tried["left"]["finallyDead"] && (int)tried["done"] == 3 && (string)came["k"] == "resurrected" && (string)came["unit"] == "dog" && (int)came["recovery"] == call, "a revival inside the call carries its number, and the unit before and after");
             hook("AfterRecover", new object[] { false }); Check((int)rows[0]["done"] == 3 && (int)rows[0]["f"] == 10 && (string)rows[0]["step"] == "camp", "the call says where it ended");
@@ -159,6 +164,9 @@ public static class CompanionRecoveryProbe
         finally { ((IDisposable)log).Dispose(); }
         var patches = harmony.GetPatchInfo(recover); Check((bool)record["released"] && (patches == null || patches.Owners.Count == 0), "a closed log leaves no patch behind");
         int kept = rows.Count; hook("BeforeRecover", new object[] { rest }); Check(rows.Count == kept, "and writes nothing more"); ((IDisposable)open()).Dispose();
+        // A watch that cannot be taken back: the end of the log fails, and does not only note it.
+        object stays = open(); Stub(type.GetMethod("Patched", F), "Yes"); string kepts = Reason(() => ((IDisposable)stays).Dispose()); harmony.Unpatch(type.GetMethod("Patched", F), Harmony12.HarmonyPatchType.All, Id);
+        Check(kepts != null && kepts.Contains("was not taken back") && !(bool)((JObject)Get(stays, "Record"))["released"], "a watch that stays in the game fails the end of its log: " + kepts);
     }
 
     // ---- the die of a landing: a declared blow, its act, the death, and then the one Mobility check of the rider
@@ -247,11 +255,24 @@ public static class CompanionRecoveryProbe
         Check(verdict != null && Raw(settings.AutosaveEnabled) == true && !(bool)((JObject)Call(drift, "Capture"))["restored"], "an autosave that came on during the rest is not called held");
         // A lease that cannot be taken leaves nothing behind.
         World(null, true); harm = float.NaN; Check(Reason(() => hold(false, true)) != null && Raw(settings.DeathDoor) == null && Raw(settings.DeadCompanionsRiseAfterCombat) == null, "death settings that do not take effect go back at once"); World(null, true);
-        savedReads = 0; harmony.Unpatch(typeof(SettingsEntityBase).GetMethod("GetSavedValueString", F), Harmony12.HarmonyPatchType.All, Id); Stub(typeof(SettingsEntityBase).GetMethod("GetSavedValueString", F), "Shifting");
+        savedReads = 0; oddRead = 3; oddFails = false; harmony.Unpatch(typeof(SettingsEntityBase).GetMethod("GetSavedValueString", F), Harmony12.HarmonyPatchType.All, Id); Stub(typeof(SettingsEntityBase).GetMethod("GetSavedValueString", F), "Shifting");
         Check(Reason(() => off()) != null && Raw(settings.AutosaveEnabled) == null, "and so does an autosave setting that is written to while it is taken");
+        // One read of the stored value that differs or fails, at each place (a cache that is not yet read asks for it twice more), while the setting is taken and while it is returned: the cache is as it was.
+        foreach (bool? cached in new bool?[] { null, true, false }) foreach (string how in new[] { "differs", "fails" }) foreach (int at in Enumerable.Range(1, cached == null ? 5 : 3))
+        {
+            World(null, true); Set(settings.AutosaveEnabled, "m_Cached", cached); savedReads = 0; oddRead = at; oddFails = how == "fails"; object taken = null;
+            string first = Reason(() => taken = off()), then = taken == null ? null : Reason(() => ((IDisposable)taken).Dispose()); oddRead = 0;
+            Check((first ?? then) != null && (taken == null) == (at <= (cached == null ? 3 : 2) && !(cached == null && at == 2 && how == "differs")) && (taken == null || !(bool)((JObject)Call(taken, "Capture"))["restored"]) && Raw(settings.AutosaveEnabled) == cached && saved == null, "a stored value whose read " + at + " " + how + " leaves the autosave cache at " + (cached == null ? "nothing" : cached.ToString()) + ": " + (first ?? then));
+        }
+        foreach (string how in new[] { "differs", "fails" }) foreach (int at in new[] { 1, 3, 7 })
+        {
+            World(null, true); savedReads = 0; oddRead = at; oddFails = how == "fails"; object taken = null; string first = Reason(() => taken = hold(false, false)), then = taken == null ? null : Reason(() => ((IDisposable)taken).Dispose()); oddRead = 0;
+            Check((first ?? then) != null && Raw(settings.DeathDoor) == null && Raw(settings.DeadCompanionsRiseAfterCombat) == null, "a stored value whose read " + at + " " + how + " leaves both death settings as they were: " + (first ?? then));
+        }
+        World(null, true); savedReads = 0; object right = off(); ((IDisposable)right).Dispose(); Check((bool)((JObject)Call(right, "Capture"))["restored"] && Raw(settings.AutosaveEnabled) == null, "and the same reads without a fault hold it off and return it");
         harmony.Unpatch(typeof(SettingsEntityBase).GetMethod("GetSavedValueString", F), Harmony12.HarmonyPatchType.All, Id); Stub(typeof(SettingsEntityBase).GetMethod("GetSavedValueString", F), "Saved"); World(null, true);
     }
-    static int savedReads; public static bool Shifting(ref string __result) { __result = ++savedReads > 2 ? "False" : null; return false; }
+    static int oddRead; static bool oddFails; static int savedReads; public static bool Shifting(ref string __result) { savedReads++; if (oddRead == 0) { __result = null; return false; } if (savedReads == oddRead && oddFails) throw new InvalidOperationException("unreadable"); __result = savedReads == oddRead ? "False" : null; return false; }
 
     // ---- the host in its two kinds: a plan with its admission, and a loading run with its own identities under the launcher's phase
     static bool staged; static string lab; static FileStream phaseLock, transaction; static UnitEntityData[] cast;
@@ -322,6 +343,34 @@ public static class CompanionRecoveryProbe
         finally { Down(); }
     }
     static IEnumerator Hurt() { yield return null; }
+
+    // ---- a loading run that ends before its steps: what the load showed, whom it was for and what the cleanup did stand in the result
+    static string ended; public static bool Ended(string status) { ended = status; return false; } public static bool Owners(ref JArray __result) { __result = new JArray(); return false; } public static void NoArmor(object host) { }
+    public static IEnumerable<Harmony12.CodeInstruction> WithoutArmor(IEnumerable<Harmony12.CodeInstruction> code) { foreach (var i in code) { var called = i.operand as MethodInfo; if (called != null && called.Name == "CloseArmorProbe") i.operand = typeof(CompanionRecoveryProbe).GetMethod("NoArmor", F); yield return i; } }
+    static void Early(Game game)
+    {
+        Stage(); Stub(hostType.GetMethod("SavesDraining", F), "No"); Stub(hostType.GetMethod("WaitForChallengeTargetCleanup", F), "No"); Stub(hostType.GetMethod("Complete", F), "Ended"); Stub(hostType.GetMethod("CaptureControlOwners", F), "Owners");
+        harmony.Patch(hostType.GetMethod("FinishCavalierIsolatedCold", F), null, null, new Harmony12.HarmonyMethod(typeof(CompanionRecoveryProbe).GetMethod("WithoutArmor", F))); Type log = K("Diagnostics.CompanionRecoveryLog");
+        try
+        {
+            foreach (string end in new[] { "timeout", "launch phase", "pair check" }) foreach (bool stays in new[] { false, true })
+            {
+                object host = Host(game, true); var cold = new JObject(); Set(host, "coldEvidence", cold); Set(host, "heldReturns", Activator.CreateInstance(hostType.GetField("heldReturns", F).FieldType)); Set(host, "partyCold", null); ended = null;
+                Call(host, "RecoveryColdOpen"); var horse = cast[1]; ((IUnitResurrectedHandler)Get(host, "planLog")).HandleUnitResurrected(horse);
+                string why = end == "timeout" ? "the load never settled" : null;
+                if (end == "launch phase") { phaseLock.Dispose(); why = Reason(() => Call(host, "BearBoarCustody", game)); }
+                if (end == "pair check") { Set(cast[0].Descriptor, "m_Pet", (UnitReference)cast[3]); why = Reason(() => Call(host, "BearBoarCustody", game)); }
+                if (stays) Stub(log.GetMethod("Patched", F), "Yes");
+                string fell = Reason(() => Call(host, "TryCompleteFailure", new InvalidOperationException(why)));
+                if (stays) harmony.Unpatch(log.GetMethod("Patched", F), Harmony12.HarmonyPatchType.All, Id);
+                var written = JObject.Parse(cold.ToString()); var run = written["bearBoarCold"] as JObject; var rows = run == null ? null : run["life"]["rows"] as JArray; var errors = string.Join(" | ", (written["errors"] ?? new JArray()).Select(one => (string)one).ToArray());
+                Check(why != null && fell == null && ended == "FAIL" && errors.Contains(why) && rows != null && rows.Count == 1 && (string)rows[0]["k"] == "resurrected" && (string)rows[0]["step"] == "load" && (string)rows[0]["unit"] == "riderMount" && (string)run["mountId"] == "id-riderMount" && (string)run["riderId"] == "id-rider" &&
+                    run["steps"] == null && run["recovery"] != null && (bool)run["recovery"]["released"] == !stays && (bool)run["life"]["released"] == !stays && errors.Contains("Recovery cleanup: The watch") == stays && Get(host, "planLog") == null,
+                    "a load that ends by its " + end + (stays ? ", with a watch that stays," : "") + " keeps the revival it saw, its companion and its cleanup: " + fell + " / " + errors);
+            }
+        }
+        finally { Down(); }
+    }
 
     // ---- the change of the area
     static void Travel(Game game)

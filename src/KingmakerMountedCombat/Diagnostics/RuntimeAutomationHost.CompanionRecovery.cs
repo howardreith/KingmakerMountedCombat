@@ -122,6 +122,7 @@ namespace KingmakerMountedCombat.Diagnostics
             each(() => { var held = planAutosave; planAutosave = null; if (held != null) try { held.Dispose(); } finally { receipt["autosave"] = held.Capture(); } });
             each(() => { var kept = planLog; planLog = null; if (kept != null) try { kept.Dispose(); } finally { receipt["released"] = (bool)kept.Record["released"]; } });
             plan["recovery"] = receipt;
+            if (RecoveryReload) bearBoarCold["recovery"] = receipt.DeepClone();
             if (first != null) throw first;
         }
 
@@ -200,8 +201,11 @@ namespace KingmakerMountedCombat.Diagnostics
             var everybody = planUnits.Values.ToArray();
             var steps = new JArray();
             bearBoarCold["steps"] = steps;
+            // As the steps of a plan: each says in which frame it ended.
+            Action close = () => { if (steps.Count != 0 && steps.Last["done"] == null) steps.Last["done"] = new JObject { ["f"] = PlanFrame() }; };
             Func<string, string, JObject> begin = (id, kind) =>
             {
+                close();
                 planLog.Step = id;
                 var row = new JObject { ["id"] = id, ["do"] = kind, ["f"] = PlanFrame(), ["result"] = new JObject() };
                 steps.Add(row);
@@ -232,8 +236,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
+                close();
                 PlanRecoveryBack();
-                bearBoarCold["recovery"] = plan["recovery"];
             }
             bearBoarCold["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount) };
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
@@ -295,6 +299,19 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool RecoveryReload => BearBoarReload && RuntimeRequest.RecoverySave(request.RunId);
         private bool recoveryAstray;
         private string recoveryArea;
+        // Before the load: the record of the run stands in its evidence from here on, however early the run ends, and with it the log of the lives, kept
+        // by the saved identities, so that a revival while the save loads is seen as well.
+        private void RecoveryColdOpen()
+        {
+            if (!PlanHeld()) throw new InvalidOperationException("The recovery load has no launch phase");
+            var cold = request.CavalierCold; var pick = request.BearBoarCold;
+            coldEvidence["bearBoarCold"] = bearBoarCold;
+            bearBoarCold["producer"] = cold.ProducerRunId; bearBoarCold["riderId"] = pick.RiderId; bearBoarCold["mountId"] = pick.MountId;
+            var ids = new Dictionary<string, string> { { pick.RiderId, "rider" }, { pick.MountId, "riderMount" }, { cold.OwnerId, "owner" }, { cold.PetId, "ownerMount" }, { cold.MainId, "main" } };
+            bearBoarCold["life"] = PlanOpenLog(unit => { string called; return unit.UniqueId != null && ids.TryGetValue(unit.UniqueId, out called) ? called : null; });
+            planLog.Step = "load";
+        }
+
         private void RecoveryColdArrived(Game game, string area = null)
         {
             recoveryArea = area ?? recoveryArea ?? request.CavalierCold.Manual.Area;

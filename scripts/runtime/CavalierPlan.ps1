@@ -1706,6 +1706,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $held = Get-KmcPlanField (Get-KmcPlanField $p 'recovery') 'policy'
         if (@($plan.steps | Where-Object { $_.do -ceq 'policy' }).Count -ne [int]($null -ne $held)) { throw 'The death settings of the plan and their return do not belong together.' }
         if ($null -ne $held -and $held.restored -ne $true) { throw 'The death settings were not returned.' }
+        # The watch over the lives stands with them: opened with the settings, and taken back by its own word and by the receipt of the cleanup.
+        $watch = Get-KmcPlanField $p 'life'; if (($null -ne $watch) -ne ($null -ne $held)) { throw 'The watch over the lives does not belong to the death settings of the plan.' }
+        if ($null -ne $watch -and ((Get-KmcPlanField $watch 'released') -ne $true -or (Get-KmcPlanField $p.recovery 'released') -ne $true)) { throw 'The watch over the lives was not taken back.' }
         # Each mode step returns the one before it, and the finish the last: every one the plan set, in order.
         $modes = @($plan.steps | Where-Object { $_.do -ceq 'mode' })
         for ($i = 0; $i -lt $modes.Count; $i++) {

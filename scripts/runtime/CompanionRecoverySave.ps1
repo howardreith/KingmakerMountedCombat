@@ -49,7 +49,7 @@ function Get-KmcRecoveryColdRun($Request, $Cold) {
     foreach ($name in $ids.Keys) { $units[$name] = [pscustomobject]@{ id = [string]$ids[$name]; blueprint = $(if ($name -ceq 'riderMount') { $animal } else { $null }) } }
     # What the loading run is built to do (RecoveryColdSteps), written here apart from it.
     $does = [ordered]@{ settings = 'policy'; loaded = 'observe'; still = 'observe'; away = 'travel'; camp = 'camp'; woke = 'observe'; up = 'mount'; off = 'dismount'; dies = 'inject'; lying = 'observe'; 'camp-again' = 'camp'; 'woke-again' = 'observe'; 'up-again' = 'mount'; 'off-again' = 'dismount'; end = 'observe' }
-    $plan = @(foreach ($id in $does.Keys) { $s = [ordered]@{ id = $id; do = $does[$id] }; if ($id -ceq 'settings') { $s.death = 'permanent' }; if ($id -ceq 'dies') { $s.unit = 'riderMount'; $s.damage = 900; $s.kills = $true }; [pscustomobject]$s })
+    $plan = @(foreach ($id in $does.Keys) { $s = [ordered]@{ id = $id; do = $does[$id] }; if ($id -ceq 'settings') { $s.death = 'permanent' }; if ($s.do -ceq 'camp') { $s.at = 'field' }; if ($id -ceq 'dies') { $s.unit = 'riderMount'; $s.damage = 900; $s.kills = $true }; [pscustomobject]$s })
     return [pscustomobject]@{ plan = [pscustomobject]@{ steps = $plan }; steps = @($b.steps); events = @(); loading = $true; life = (Get-KmcPlanField $b 'life'); units = [pscustomobject]$units; party = @($ids.Keys)
         loadedDead = $(if ([string]$Request.runId -clike '*-deadsave-*') { @('riderMount') } else { @() }) }
 }
@@ -62,7 +62,7 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
         if ([string]$b.producer -cne [string]$Request.cavalierCold.producerRunId -or [string]$b.riderId -cne [string]$pick.riderId -or [string]$b.mountId -cne [string]$pick.mountId -or [string]$b.profileId -cne $script:KmcRecoveryProfile) { throw 'The run does not echo its request.' }
         if ($b.finished -ne $true -or $b.admitted -ne $true -or $b.loads -ne 1 -or $b.writes -ne 0) { throw 'The run is not one admitted load without a write, or did not reach its end.' }
         if ((@($run.steps | ForEach-Object { [string]$_.id + ':' + [string]$_.do }) -join ',') -cne (@($run.plan.steps | ForEach-Object { $_.id + ':' + $_.do }) -join ',')) { throw 'The run did not take its declared steps in order.' }
-        $frame = 0; foreach ($row in $run.steps) { if ($row.f -lt $frame) { throw 'The steps are out of order.' }; $frame = $row.f }
+        $frame = 0; foreach ($row in $run.steps) { $end = Get-KmcPlanField (Get-KmcPlanField $row 'done') 'f'; if ($row.f -lt $frame -or -not (Test-KmcPlanInteger $end) -or $end -lt $row.f) { throw 'The steps are out of order.' }; $frame = $end }
         foreach ($name in 'restoration','restorationAfter') { if ([int]$b.$name.nativeLoadFailures -ne 0 -or $b.$name.loadInFlight -ne $false) { throw "The product recorded a failed or unfinished load ($name)." } }
         Assert-RecoveryPolicy $run 'settings' $true $false; if ($b.recovery.policy.restored -ne $true) { throw 'The death settings were not returned.' }
         if ($b.recovery.released -ne $true -or $b.life.released -ne $true -or $null -ne (Get-KmcPlanField $b 'custodyLost')) { throw 'The watch over the lives was not taken back, or the run lost its custody.' }

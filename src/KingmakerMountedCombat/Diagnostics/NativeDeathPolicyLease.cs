@@ -103,14 +103,18 @@ namespace KingmakerMountedCombat.Diagnostics
             setting = SettingsRoot.Instance?.AutosaveEnabled;
             cache = typeof(SettingsEntityBool).GetField("m_Cached", BindingFlags.Instance | BindingFlags.NonPublic);
             if (setting == null || cache?.FieldType != typeof(bool?)) throw new MissingMemberException("The native autosave setting contract changed.");
-            raw = cache.GetValue(setting); persisted = setting.GetSavedValueString(); before = setting.CurrentValue;
+            raw = cache.GetValue(setting);
+            var held = false;
             try
             {
+                persisted = setting.GetSavedValueString(); before = setting.CurrentValue;
                 cache.SetValue(setting, (bool?)false);
                 during = setting.CurrentValue;
                 if (during || setting.GetSavedValueString() != persisted) throw new InvalidOperationException("The native autosave setting could not be held off.");
+                held = true;
             }
-            finally { if (during || setting.GetSavedValueString() != persisted) cache.SetValue(setting, raw); }
+            // Every other way out gives the raw value back without asking the game anything more.
+            finally { if (!held) cache.SetValue(setting, raw); }
         }
 
         internal JObject Capture() => new JObject { ["before"] = before, ["during"] = during, ["restored"] = restored };
@@ -118,10 +122,16 @@ namespace KingmakerMountedCombat.Diagnostics
         public void Dispose()
         {
             if (restored != null) return;
-            var held = setting.CurrentValue == false;
-            cache.SetValue(setting, raw);
-            restored = held && setting.CurrentValue == before && setting.GetSavedValueString() == persisted;
-            cache.SetValue(setting, raw);
+            restored = false;
+            var exact = false;
+            try
+            {
+                var held = setting.CurrentValue == false;
+                cache.SetValue(setting, raw);
+                exact = held && setting.CurrentValue == before && setting.GetSavedValueString() == persisted;
+            }
+            finally { cache.SetValue(setting, raw); }
+            restored = exact;
             if (restored != true) throw new InvalidOperationException("The native autosave setting was not restored exactly.");
         }
     }

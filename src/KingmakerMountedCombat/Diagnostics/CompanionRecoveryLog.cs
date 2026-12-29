@@ -85,6 +85,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 harmony.UnpatchAll(HarmonyId);
                 Record["released"] = !new[] { Recover, Interval, Scripted, Night, Resurrect }.Any(Patched);
             }
+            // A watch that stays in the game is a failed cleanup of the run, not only a note in its record.
+            if (!(bool)Record["released"]) throw new InvalidOperationException("The watch over the native rest was not taken back");
         }
 
         private bool Patched(MethodInfo method)
@@ -155,13 +157,15 @@ namespace KingmakerMountedCombat.Diagnostics
             return row;
         }
 
-        // Every member of the native roster that the plan names, with the two things the native choice asks: finally dead, and marked for a rest.
+        // Every member of the native roster that the plan names, with the two things the native choice asks (finally dead, and marked for a rest) and
+        // with both of its pair as they are in this moment: whom the choice then passes over is seen here and nowhere else.
         private void Chosen(JObject row)
         {
             var all = roster().ToArray();
             row["others"] = all.Count(unit => name(unit) == null);
             row["roster"] = new JArray(all.Where(unit => name(unit) != null).Select(unit => (object)new JObject { ["unit"] = name(unit), ["id"] = unit.UniqueId,
-                ["finallyDead"] = unit.Descriptor.State.IsFinallyDead, ["resurrectOnRest"] = unit.Descriptor.State.ResurrectOnRest.Count }).ToArray());
+                ["finallyDead"] = unit.Descriptor.State.IsFinallyDead, ["resurrectOnRest"] = unit.Descriptor.State.ResurrectOnRest.Count,
+                ["is"] = Look(unit), ["other"] = Look(unit.Descriptor.Master.Value ?? unit.Descriptor.Pet) }).ToArray());
         }
 
         // ---- the native calls. A fault of the record is written into it and never reaches the game.

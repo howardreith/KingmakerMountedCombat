@@ -66,15 +66,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 read(Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", request.RunId + ".json")), read(Path.Combine(evidence.FullName, "runtime-request.json")),
                 read(Path.Combine(evidence.FullName, "orchestration.json")), pid);
             if (refusal != null) throw new InvalidOperationException("Bear and Boar cold custody before the load: " + refusal);
-            if (RecoveryReload)
-            {
-                if (!PlanHeld()) throw new InvalidOperationException("The recovery load has no launch phase");
-                // Kept from before the load, by the saved identities: a revival while the save loads is seen as well.
-                var cold = request.CavalierCold; var pick = request.BearBoarCold;
-                var ids = new Dictionary<string, string> { { pick.RiderId, "rider" }, { pick.MountId, "riderMount" }, { cold.OwnerId, "owner" }, { cold.PetId, "ownerMount" }, { cold.MainId, "main" } };
-                bearBoarCold["life"] = PlanOpenLog(unit => { string called; return unit.UniqueId != null && ids.TryGetValue(unit.UniqueId, out called) ? called : null; });
-                planLog.Step = "load";
-            }
+            if (RecoveryReload) RecoveryColdOpen();
             bearBoarCold["admitted"] = true;
         }
 
@@ -138,7 +130,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator BearBoarColdSteps(Game game)
         {
             var selection = request.BearBoarCold;
-            coldEvidence["bearBoarCold"] = bearBoarCold;
+            // A recovery load has its record there since before the load; a second assignment would put a copy in its place.
+            if (bearBoarCold.Parent == null) coldEvidence["bearBoarCold"] = bearBoarCold;
             bearBoarCold["producer"] = request.CavalierCold.ProducerRunId;
             bearBoarCold["expect"] = selection.Expect;
             bearBoarCold["waitSeconds"] = selection.WaitSeconds;

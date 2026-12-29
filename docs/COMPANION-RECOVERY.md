@@ -16,7 +16,9 @@ The Horse and the Riding Dog of Mounted Combat are built without that component.
 
 `scripts/Test-CompanionRecovery.ps1` runs the readers on made-up records: a right one passes, and each fault is refused for its own reason. Among them are the wrong animal, a revival before the rest, a cancelled or unfinished rest, healing by other means, a missing animal, a look from the wrong time, a companion that falls again, and a replaced companion. A run that stopped early is read as well: each animal is judged for itself, and the run as a whole fails. The same test admits a synthetic save writer through every check of a plan run and refuses it for each single fault, in its evidence and in its ledger.
 
-`scripts/Test-CompanionRecoveryEngine.ps1` runs the compiled harness itself without a loaded world: the log, the die of a landing, the two setting leases, the area change, the start and the end of a rest, and the custody of a loading run. It shows how the harness judges and closes a run. It shows nothing about what the game does at a rest.
+A companion that stays dead gets one of these answers from the game's own calls: the roster does not hold it, it was not finally dead, it carries no mark, it was due and never tried, or it was tried and stayed dead. The companion and its owner are looked at together at the start of the rest, in the game's choice, at the attempt, at the revival and in the night, and the reader names the first place where they do not know each other. Every call and look of a rest has to lie inside the frames of its own step.
+
+`scripts/Test-CompanionRecoveryEngine.ps1` runs the compiled harness itself without a loaded world: the log, the die of a landing, the two setting leases, the area change, the start and the end of a rest, and the custody of a loading run. It also covers a load that fails before its first step: what the load showed, its saved identities and the receipt of its cleanup stand in the result. It shows how the harness judges and closes a run. It shows nothing about what the game does at a rest. `Test-CompanionRecovery.ps1` runs it as its last part and fails with it.
 
 ## The log of a run
 
