@@ -1260,8 +1260,10 @@ function Get-KmcPlanControlOwners($Request, $Holder) {
     $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text); $units = $Holder.combatFixture.plan.units
     $ids = @([string]$Holder.owner.id)
     foreach ($name in @(Get-KmcPlanNames $plan.actors)) {
-        $last = @($plan.steps | Where-Object { $_.do -ceq 'retrain' -and $_.actor -ceq $name }) | Select-Object -Last 1
-        if ($null -eq $last -or $last.class -ceq 'Cavalier') { $ids += [string]$units.$name.id }
+        $steps = @($plan.steps | Where-Object { (Get-KmcPlanField $_ 'actor') -ceq $name }); $last = @($steps | Where-Object { $_.do -ceq 'retrain' }) | Select-Object -Last 1
+        # Retrained into another class, he owns a mount again only where a later first level of Cavalier continues the companion of that class.
+        $continues = $null -ne $last -and $last.class -cin 'Druid','Ranger' -and @($steps | Select-Object -Skip ([Array]::IndexOf($steps, $last) + 1) | Where-Object { $_.do -ceq 'levelUp' -and (Get-KmcPlanField $_ 'class') -ceq 'Cavalier' -and (Get-KmcPlanField $_ 'mount') -ceq 'Continue' }).Count -eq 1
+        if ($null -eq $last -or $last.class -ceq 'Cavalier' -or $continues) { $ids += [string]$units.$name.id }
     }
     # The one exception, for a plan that ends in save: its rider keeps the companion, and with a supported pair its mounted controls.
     $kept = Get-KmcBearBoarKeptRider $plan $Holder

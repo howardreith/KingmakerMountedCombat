@@ -531,6 +531,17 @@ try {
 }
 $sample = ConvertFrom-Json -InputObject $supreme
 Check ((@(Get-KmcPlanControlOwners $sample.request $sample.game.cavalierIsolatedCold) -join ',') -ceq ($sample.game.cavalierIsolatedCold.combatFixture.plan.units.owner.id + ',' + $sample.game.cavalierIsolatedCold.combatFixture.plan.units.rider.id)) 'the mounted-control owners are the foundation owner and the hire'
+# One retrained out of the class owns a mount at the end only where his next first level of Cavalier continued the companion of a Druid or Ranger.
+foreach ($case in @(
+    @('a Ranger whose first level of Cavalier continues his companion','owner,rider',@(@{ do = 'retrain'; class = 'Ranger' }, @{ do = 'levelUp'; class = 'Cavalier'; mount = 'Continue' })),
+    @('a Ranger who takes no Cavalier','owner',@(,@{ do = 'retrain'; class = 'Ranger' })), @('a Fighter','owner',@(,@{ do = 'retrain'; class = 'Fighter' })),
+    @('a Ranger with another later level','owner',@(@{ do = 'retrain'; class = 'Ranger' }, @{ do = 'levelUp' })),
+    @('one who continued and was then made a Fighter','owner',@(@{ do = 'retrain'; class = 'Ranger' }, @{ do = 'levelUp'; class = 'Cavalier'; mount = 'Continue' }, @{ do = 'retrain'; class = 'Fighter' })))) {
+    $steps = @($case[2] | ForEach-Object { $_['id'] = 'x'; $_['actor'] = 'rider'; [pscustomobject]$_ }) + @([pscustomobject]@{ id = 'end'; do = 'observe'; units = @('rider') })
+    $asked = [pscustomobject]@{ scenario = 'cavalier-plan'; cavalierPlan = [pscustomobject]@{ text = (ConvertTo-Json -Depth 6 -InputObject ([ordered]@{ actors = [ordered]@{ rider = [ordered]@{ level = 4 } }; steps = $steps })) } }
+    $held = [pscustomobject]@{ owner = [pscustomobject]@{ id = 'owner' }; combatFixture = [pscustomobject]@{ rider = 'owner'; plan = [pscustomobject]@{ units = [pscustomobject]@{ rider = [pscustomobject]@{ id = 'rider' } }; steps = @() } } }
+    Check ((@(Get-KmcPlanControlOwners $asked $held) -join ',') -ceq $case[1]) "mounted-control owners at the end: $($case[0])"
+}
 
 # The same offline run inside the envelope of a genuine earlier receipt (read only), through the launcher's own request and result readers.
 $receipt = 'C:/Dev/KingmakerMountedCombatLab/runtime-evidence/cav03-banner-charge-02'
