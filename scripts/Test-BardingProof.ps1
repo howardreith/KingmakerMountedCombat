@@ -52,6 +52,7 @@ Test-Plan 'barding-retrain' $retrain 'the loss as the game makes it' ''
 Test-Plan 'barding-retrain' $retrain 'a suit that came back' 'The suit is' { $s = @((Row 'after-retrain').after.suits)[0]; $s.worn = $false; $s.on = $null }
 
 # ---- the loading runs
+. (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
 function New-Saved([bool]$Sold) {
     New-World; $w.training.Horse = @('Light'); $w.training.Bear = @('Light')
     $s = @((Act 'bare' 'Horse' 'look'), (Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'wear-horse' 'Horse' 'wear' $L))
@@ -61,7 +62,7 @@ function New-Saved([bool]$Sold) {
     return @{ steps = $s; rows = $rows }
 }
 $suit = New-Saved $false; $sold = New-Saved $true
-function Test-Load([string]$Kind, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $Sound; & $Change; Try-Reader "loading ${Kind}: $What" $Refusal { Assert-KmcBardingCold "cav08-plan-bearboar-bear-$Kind-04" $c.rows $c.steps } }
+function Test-Load([string]$Kind, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $Sound; & $Change; Try-Reader "loading ${Kind}: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = "cav08-plan-bearboar-bear-$Kind-04" } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
 Test-Load 'savesuit' $suit 'a sound run' ''
 Test-Load 'savesuit' $suit 'nothing said' 'says nothing' { $c.rows = $null }
 Test-Load 'savesuit' $suit 'a bonus doubled by the load' 'the loaded Horse' { $c.rows.'loaded-horse'.after.ac += 2 }
