@@ -122,15 +122,16 @@ namespace KingmakerMountedCombat.Integration
 
             internal List<UnitEntityData> Riders
             {
-                get { var whole = Refresh(); var current = riders; if (!whole || !Keeps) Release(); return current; }
+                get { Refresh(); var current = riders; if (!Keeps) Release(); return current; }
             }
 
             internal List<UnitEntityData> Reserve
             {
-                get { var whole = Refresh(); var current = reserve; if (!whole || !Keeps) Release(); return current; }
+                get { Refresh(); var current = reserve; if (!Keeps) Release(); return current; }
             }
 
-            private bool Keeps => player != null && service.enabled && !service.disposed && !service.areaSuspended;
+            private bool Keeps => player != null && ReferenceEquals(player, Game.Instance?.Player) &&
+                service.enabled && !service.disposed && !service.areaSuspended;
 
             // The player world as it is now; a view of another one is dropped here (the lifecycle asks first at every update,
             // before the service's own gates).
@@ -149,8 +150,9 @@ namespace KingmakerMountedCombat.Integration
                 inputs.Clear();
             }
 
-            // False when the rosters changed while the lists were built: those answer this one request and are not kept.
-            private bool Refresh()
+            // The lists are built from the very references they are compared by, so whatever a getter changes meanwhile (or
+            // changes and changes back), a view that is still found equal is the roster.
+            private void Refresh()
             {
                 var read = spare ?? new List<object>();
                 spare = null;
@@ -158,19 +160,13 @@ namespace KingmakerMountedCombat.Integration
                 {
                     var current = Game.Instance?.Player;
                     Read(current, read);
-                    if (riders != null && ReferenceEquals(player, current) && Same(read, inputs)) return true;
+                    if (riders != null && ReferenceEquals(player, current) && Same(read, inputs)) return;
                     Release();
-                    var units = service.CollectCurrentCandidateUnits();
-                    var others = ReserveRosterUnits(units);
-                    // The lists and what they were built from go in together, over anything a request inside this one left.
-                    Release();
-                    reserve = others;
-                    riders = units;
+                    riders = new List<UnitEntityData>();
+                    reserve = new List<UnitEntityData>();
+                    Build(read, riders, reserve);
                     player = current;
                     inputs.AddRange(read);
-                    var after = new List<object>();
-                    Read(current, after);
-                    return ReferenceEquals(Game.Instance?.Player, current) && Same(after, read);
                 }
                 finally
                 {
@@ -187,7 +183,25 @@ namespace KingmakerMountedCombat.Integration
                 return true;
             }
 
-            // Everything CollectCurrentCandidateUnits, ReserveRosterUnits and IsOnPlayerRoster read, in one fixed order.
+            // current: CollectCurrentCandidateUnits. others: the current world's player characters on the reserve (remote) roster
+            // or detached that are not among them and did not leave for good.
+            private static void Build(List<object> read, List<UnitEntityData> current, List<UnitEntityData> others)
+            {
+                var index = 0;
+                for (var section = 0; section < 2; section++, index++)
+                    for (; index < read.Count && !ReferenceEquals(read[index], Separator); index++) AddUnique(current, (UnitEntityData)read[index]);
+                var gone = read.LastIndexOf(Separator);
+                for (; index < gone; index++)
+                {
+                    if (ReferenceEquals(read[index], Separator)) continue;
+                    var unit = (UnitEntityData)read[index];
+                    if (read[++index] == null || current.Contains(unit) || others.Contains(unit)) continue;
+                    if (read.FindIndex(gone, former => ReferenceEquals(former, unit)) < 0) others.Add(unit);
+                }
+            }
+
+            // The party with its pets, the pairs, the reserve, the detached and the former companions, each of the last three with
+            // its id: five parts in one fixed order, each but the first behind a separator.
             private void Read(Player current, List<object> read)
             {
                 if (current?.PartyCharacters != null)
@@ -540,25 +554,6 @@ namespace KingmakerMountedCombat.Integration
             if (list == null) return false;
             foreach (var reference in list) if (ReferenceEquals(reference.Value, unit)) return true;
             return false;
-        }
-
-        // The current world's player characters on the reserve (remote) roster or detached, that are not candidates now.
-        private static List<UnitEntityData> ReserveRosterUnits(List<UnitEntityData> candidates)
-        {
-            var result = new List<UnitEntityData>();
-            var player = Game.Instance?.Player;
-            if (player == null) return result;
-            foreach (var list in new[] { player.RemoteCompanions, player.DetachedPartyCharacters })
-            {
-                if (list == null) continue;
-                foreach (var reference in list)
-                {
-                    var unit = reference.Value;
-                    if (unit?.UniqueId == null || candidates.Contains(unit) || result.Contains(unit) || !IsOnPlayerRoster(unit)) continue;
-                    result.Add(unit);
-                }
-            }
-            return result;
         }
 
         // CTRL-03: the native new-ability placement reads the visible main bar through native GetSlot (which also runs

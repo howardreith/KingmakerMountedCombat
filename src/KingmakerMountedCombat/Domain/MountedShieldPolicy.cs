@@ -113,7 +113,8 @@ namespace KingmakerMountedCombat.Domain
             RefusedDesires = 0;
             // An ordinary list, as the service hands one in, is copied before the first native call: nothing a callback does to
             // the caller's list counts. Anything else is judged while it is enumerated.
-            if (!(desired is List<MountedShieldDesire<TUnit>> list)) return Reconcile(Accepted(desired), allowAdd);
+            var list = desired as List<MountedShieldDesire<TUnit>>;
+            if (list == null || list.GetType() != typeof(List<MountedShieldDesire<TUnit>>)) return Reconcile(Accepted(desired), allowAdd);
             var wanted = wantedScratch ?? new List<MountedShieldDesire<TUnit>>();
             wantedScratch = null;
             try

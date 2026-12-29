@@ -141,7 +141,7 @@ $mutations=@(
       Needle="            toolbar.BeginSave();`n";Replace="            // mutation: save scope not forwarded`n"
       Expect=@('a remote owner in pair custody')},
     @{Campaign='wiring';Name='W2 the roster adapter omits the detached roster';File=$adapter
-      Needle="new[] { player.RemoteCompanions, player.DetachedPartyCharacters }";Replace="new[] { player.RemoteCompanions }"
+      Needle="                ReadList(read, current?.DetachedPartyCharacters);`n";Replace="                ReadList(read, null);`n"
       Expect=@('a remote owner in pair custody')},
     @{Campaign='wiring';Name='W3 the native slot prefix stops forwarding to the lifecycle';File=$adapter
       Needle="            return toolbar.BeginNativeSlotOperation(owner, slotIndex);`n";Replace="            return null; // mutation: native prefix not forwarded`n"
@@ -268,14 +268,17 @@ $mutations=@(
       Needle="ShouldLease(unit, ResolveKind(control)) != ((present & (1 << at)) != 0)";Replace="!ShouldLease(unit, ResolveKind(control)) && (present & (1 << at)) != 0"
       Expect=@('a duplicate, inactive, missing or unwanted control fact')},
     @{Campaign='wiring';Name='W16 the roster view is kept while the service is off';File=$adapter
-      Needle="            private bool Keeps => player != null && service.enabled && !service.disposed && !service.areaSuspended;`n";Replace="            private bool Keeps => player != null;`n"
+      Needle="                service.enabled && !service.disposed && !service.areaSuspended;`n";Replace="                true;`n"
       Expect=@('a save while the service is off')},
-    @{Campaign='wiring';Name='W18 a roster view built while the rosters changed is kept';File=$adapter
-      Needle="                    return ReferenceEquals(Game.Instance?.Player, current) && Same(after, read);`n";Replace="                    return true;`n"
+    @{Campaign='wiring';Name='W18 the roster view of a player that left meanwhile is kept';File=$adapter
+      Needle="player != null && ReferenceEquals(player, Game.Instance?.Player) &&`n";Replace="player != null &&`n"
       Expect=@('a roster asked for while it is being read')},
     @{Campaign='wiring';Name='W17 the roster view is kept without a player';File=$adapter
-      Needle="            private bool Keeps => player != null && service.enabled";Replace="            private bool Keeps => service.enabled"
+      Needle="private bool Keeps => player != null && ";Replace="private bool Keeps => "
       Expect=@('no unit is kept without a player')},
+    @{Campaign='wiring';Name='W19 a former companion counts as reserve';File=$adapter
+      Needle="if (read.FindIndex(gone, former => ReferenceEquals(former, unit)) < 0) others.Add(unit);";Replace="others.Add(unit);"
+      Expect=@('the roster view equals a fresh reading')},
     @{Campaign='lifecycle';Name='M9e the companion is not asked for again after a settled bar was read';File=$lifecycle
       Needle="                if (CompanionLost(unit, known)) RetireAndClear(unit); else records.MarkPlaced(id);`n";Replace="                records.MarkPlaced(id);`n"
       Expect=@('a settled pending slot')},

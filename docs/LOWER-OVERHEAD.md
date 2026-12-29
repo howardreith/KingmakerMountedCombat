@@ -67,7 +67,7 @@ before), and anything in the game: frame times, long frames, collections, the co
   taken away comes back in the next update. Main fails it, this branch passes.
 - Lifecycle, adapter, ownership and ledger tests: replacements of the same number (slot, ability, character, pet, pair), duplicate or
   inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes, release of the kept lists, also
-  after a save while the mod is off and after a failed teardown. Twelve new faults put into the code on purpose are each found.
+  after a save while the mod is off and after a failed teardown. Thirteen new faults put into the code on purpose are each found.
 - `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. Main and this branch
   pass alike.
 - Done by hand and not repeatable from this repository: old and new action bar rules (`MountedToolbarLifecycle.cs` with its records) gave the

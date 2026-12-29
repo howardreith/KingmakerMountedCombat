@@ -255,6 +255,26 @@ namespace KingmakerMountedCombat.Integration
         internal List<UnitEntityData> FixtureFreshRiders => CollectCurrentCandidateUnits();
         internal List<UnitEntityData> FixtureFreshReserve => ReserveRosterUnits(CollectCurrentCandidateUnits());
 
+        // As production built the reserve before the view existed.
+        // The current world's player characters on the reserve (remote) roster or detached, that are not candidates now.
+        private static List<UnitEntityData> ReserveRosterUnits(List<UnitEntityData> candidates)
+        {
+            var result = new List<UnitEntityData>();
+            var player = Kingmaker.Game.Instance?.Player;
+            if (player == null) return result;
+            foreach (var list in new[] { player.RemoteCompanions, player.DetachedPartyCharacters })
+            {
+                if (list == null) continue;
+                foreach (var reference in list)
+                {
+                    var unit = reference.Value;
+                    if (unit?.UniqueId == null || candidates.Contains(unit) || result.Contains(unit) || !IsOnPlayerRoster(unit)) continue;
+                    result.Add(unit);
+                }
+            }
+            return result;
+        }
+
         // The main file's Update order: housekeeping before the gates, then the lifecycle's reconciliation.
         internal void Update()
         {
@@ -1056,6 +1076,7 @@ namespace KingmakerMountedCombat.Tests
                         service.FixtureEnableWithoutUpdate();
                         count = 0;
                         var gone = false;
+                        var before = service.FixtureFreshRiders;
                         UnitReference.Resolving = () =>
                         {
                             if (++count != at) return;
@@ -1064,11 +1085,36 @@ namespace KingmakerMountedCombat.Tests
                             Game.Instance.Player = null;
                             True(service.FixtureRiders.Count == 0, at + ": riders without a player.");
                         };
-                        try { var ignored = reserveFirst ? service.FixtureReserve : service.FixtureRiders; } finally { UnitReference.Resolving = null; }
+                        IList<UnitEntityData> answer;
+                        try { answer = reserveFirst ? service.FixtureReserve : service.FixtureRiders; } finally { UnitReference.Resolving = null; }
+                        True(reserveFirst || !gone || answer.SequenceEqual(before), at + ": the request that had started lost its riders.");
                         True(!gone || !service.FixtureHoldsRoster, at + ": units are held without a player.");
                         Game.Instance.Player = player;
                         True(service.FixtureRiders.SequenceEqual(service.FixtureFreshRiders) && service.FixtureReserve.SequenceEqual(service.FixtureFreshReserve), at + ": the returned player has a wrong roster.");
                     }
+                    // Another party for one reading, or for a few, then the first one again.
+                    for (var length = 1; length < 6; length++)
+                    {
+                        service = new NativeMountedControlService();
+                        service.FixtureEnableWithoutUpdate();
+                        var party = player.PartyCharacters;
+                        var remote = player.RemoteCompanions;
+                        count = 0;
+                        UnitReference.Resolving = () =>
+                        {
+                            count++;
+                            if (count == at) { player.PartyCharacters = new List<UnitReference> { new UnitReference(a) }; player.RemoteCompanions = new List<UnitReference> { new UnitReference(b) }; }
+                            else if (count == at + length) { player.PartyCharacters = party; player.RemoteCompanions = remote; UnitReference.Resolving = null; }
+                        };
+                        try { var ignored = service.FixtureRiders; } finally { UnitReference.Resolving = null; player.PartyCharacters = party; player.RemoteCompanions = remote; }
+                        True(service.FixtureRiders.SequenceEqual(service.FixtureFreshRiders) && service.FixtureReserve.SequenceEqual(service.FixtureFreshReserve), at + ": a roster of a moment is shown as current.");
+                    }
+                    // A reading that fails while the service is off.
+                    service.FixtureDisable();
+                    count = 0;
+                    UnitReference.Resolving = () => { if (++count == at) throw new InvalidOperationException("resolve"); };
+                    try { var ignored = service.FixtureReserve; } catch (InvalidOperationException) { } finally { UnitReference.Resolving = null; }
+                    True(!service.FixtureHoldsRoster, at + ": units are held after a failed reading.");
                 }
             });
             Check("a fact callback that moves a rider to the reserve during the repair leaves both riders' controls and slots whole", () =>
