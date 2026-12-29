@@ -69,6 +69,10 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **[Release 0.3.5](RELEASE-NOTES-0.3.5.md):** repaired: a rider who could not attack from the saddle after a scene ended a turn-based fight and the next one began at once, reported from the fight against Irovetti
+  ([cause, rule and limits](ENCOUNTER-RESTART.md)). Known: the same can still happen while a Mounted Charge is being finished. The fight against Irovetti itself was not run.
+  **Open:** once the mount's last step in a turn is used, a further order to ride can end with "Mounted ground movement ended: Interrupt." instead of the proper refusal; nobody moves and nothing is spent. Seen once in a release game, probably a
+  rounding remnant in code unchanged since 0.3.1 ([evidence](evidence/release-0.3.5/INDEX.md#the-failed-check)).
 - **[Release 0.3.4](RELEASE-NOTES-0.3.4.md):** six more stock companions can be ridden ([state and open points](COMPANION-MOUNTS.md)). Repaired: a rider set down on top of a roof ([rule and limits](ROOF-DISMOUNT.md)), the
   shifting place for the rules on the Horse and the Riding Dog named below ([cause and checks](HORSE-RULES-POINT.md)), and riders drawn too large or too low on a Horse or Mammoth that grows, with an attack to the rear on a Huge Horse that needed a step at the edge of reach
   ([growing mounts](GROWING-MOUNTS.md)). Known: a tall rider's mail skirt on the Dog can be brushed by its neck; Ekundayo, Half-Orcs on the six animals, tall riders on Wolf and Leopard and a random encounter on them were not tried in the game.

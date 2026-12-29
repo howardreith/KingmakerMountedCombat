@@ -16,12 +16,16 @@ $script:KmcPlanShapes = [ordered]@{
     charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','scene')
+# What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
+function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
+    if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
+}
 $script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
 # The animals a new cavalier can choose, by exact name: the granting feature and the pet unit, written here apart from the product.
 $script:KmcPlanMounts = [ordered]@{
@@ -249,6 +253,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     $ridden[$of] = $false
                 }
             }
+            'scene' { if ($Plan.name -cne 'restart-tb' -or -not $turns -or $live.Count -ne 1 -or $held -or -not $ridden[[string]$step.actor]) { Fail "$where interrupts no fight of a mounted pair in turns." } }
             'stop' { if ($held -cne $step.actor) { Fail "$where stops no held order." }; $held = $null }
             'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." }; if ($kept -ceq $step.unit) { $kept = $null } }
             # Bear and Boar: the one guarded write of a plan named bearboar-<animal>-save..., in real time, with the rider's companion
@@ -1460,9 +1465,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             }
             if ($want.do -cin @('cast','attack','charge','toggle') -and ($row.result.acted -isnot [bool] -or $row.result.acted -eq $refuse)) { throw "Step $($row.id) did not end as declared." }
             if ($want.do -ceq 'charge') { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') (Test-KmcPlanRidden $plan $row.id) "Step $($row.id) mounted charge" }
-            # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
-            $marked = @(Get-KmcPlanNames $row.result) -ccontains 'injected'
-            if ($marked -ne ($want.do -cin $script:KmcPlanInjected)) { throw "Step $($row.id) does not record its injected setup." }
+            Assert-KmcPlanInjected $row.id $want.do $row.result
         }
     }
     Step 'events' {

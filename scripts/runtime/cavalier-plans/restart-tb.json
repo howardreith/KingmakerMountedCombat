@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "name": "restart-tb",
+  "purpose": "A scene in the rider's own turn ends the fight and the enemy is still there when it is over: the game starts the next fight at once. The pair must share its turn in the new fight and the rider must strike from the saddle, beside the enemy and after a short ride (docs/ENCOUNTER-RESTART.md).",
+  "cases": [
+    "the game ended one fight and began another without an update of the mod in between",
+    "the rider strikes from the saddle in the first shared turn of the new fight",
+    "the animal has no turn of its own and the next turn brings one new allocation",
+    "the rider rides up and strikes in the next turn"
+  ],
+  "actors": {
+    "rider": {"level": 1, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"AdditionalAttackBonus": -50}}
+  },
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": true},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "hearty", "do": "inject", "unit": "riderMount", "stat": "HitPoints", "set": 300},
+    {"id": "hale", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 300},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "home", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "later", "do": "wait", "for": "seconds", "count": 10, "within": 40},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 8},
+    {"id": "turn-first", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "beside", "do": "place", "unit": "t-foe", "lane": 1.65},
+    {"id": "hit-first", "do": "attack", "actor": "rider", "target": "t-foe"},
+    {"id": "scene", "do": "scene", "actor": "rider"},
+    {"id": "turn-next", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "hit-next", "do": "attack", "actor": "rider", "target": "t-foe"},
+    {"id": "end-next", "do": "end", "actor": "rider"},
+    {"id": "turn-third", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "away", "do": "place", "unit": "t-foe", "lane": 5},
+    {"id": "hit-third", "do": "attack", "actor": "rider", "target": "t-foe"},
+    {"id": "end-third", "do": "end", "actor": "rider"},
+    {"id": "clear", "do": "remove", "unit": "t-foe"},
+    {"id": "off", "do": "dismount", "actor": "rider"}
+  ]
+}

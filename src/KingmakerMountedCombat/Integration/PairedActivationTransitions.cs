@@ -102,7 +102,7 @@ namespace KingmakerMountedCombat.Integration
             // number reset must not keep a detached actor suppressed indefinitely.
             if (activation.Split) splitReleaseRound = -1;
             LastSplitObservation = "native-mode-exit-forfeits-pair;identity=" + activation.Identity;
-            logger.Info(LastSplitObservation);
+            TryObserve(logger.Info, () => LastSplitObservation);
         }
 
         private void RefreshPartnerNativeState()
@@ -129,24 +129,19 @@ namespace KingmakerMountedCombat.Integration
             if (!PairedLifecycleEnabled || activation == null ||
                 actor != activation.Principal && actor != activation.Partner) return;
             var pair = activation;
-            var boundary = pair.Boundary;
-            if (boundary != null && !pair.Finalized)
-            {
-                boundary.ForceToEnd();
-                NativeEnd.Invoke(boundary, null);
-            }
+            EndPairedBoundary();
             // Removal may choose/dispose without End. Finish before that selector
             // boundary, then retain only the survivor's participation exclusion.
-            if (actor == pair.Principal && pair.Partner.IsInCombat)
+            if (actor == pair.Principal && pair.Partner.IsInCombat && !ReferenceEquals(pair, endedEncounter))
             {
                 pendingSplitMount = pair.Partner;
                 pendingSplitRound = Game.Instance?.TurnBasedCombatController?.RoundNumber ?? -1;
             }
             DisposePartnerContext();
             nativePreparationCommands.Clear();
-            activation = null; armedRider = null; armedMount = null; resumingContext = null;
+            activation = null; endedEncounter = null; armedRider = null; armedMount = null; resumingContext = null;
             LastSplitObservation = "native-actor-removal-ended-pair;actor=" + actor.UniqueId + ";identity=" + pair.Identity;
-            logger.Info(LastSplitObservation);
+            TryObserve(logger.Info, () => LastSplitObservation);
         }
     }
 }
