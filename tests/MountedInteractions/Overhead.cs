@@ -271,16 +271,20 @@ static partial class Overhead
             table.Check(seen.Contains(way) && seen.Count == 1, "and is the command that the rider's marker stands for");
             sample();
             table.Check(started.Count == 0 && seen.Count == 0, "and both are forgotten when it is gone");
-            // A move that waits in the rider's queue, with nothing under way: the game shows its marker, so it is seen as well.
+            // A move that waits in the rider's queue behind something else, with nothing under way: the game shows its marker, so it is seen as well.
+            var ahead = (UnitCommand)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitInteractWithObject));
+            ahead.Set("Executor", table.Rider);
+            table.Rider.Commands.Queue.AddLast(ahead);
             var waits = new UnitMoveTo(new Vector3(24, 0, 0), 0.3f) { ShowTargetMarker = true };
             waits.Set("Executor", table.Rider);
             table.Rider.Commands.Queue.AddLast(waits);
-            table.Check(table.Rider.Commands.Move == null && table.Rider.Commands.Queue.Single() == waits, "one move waits and none is under way");
+            table.Check(table.Rider.Commands.Move == null && table.Rider.Commands.Queue.SequenceEqual(new[] { ahead, waits }), "one move waits behind another order and none is under way");
             sample();
             table.Check(seen.Contains(waits) && seen.Count == 1 && started.Contains(waits) && started.Count == 1, "the waiting move is seen: " + seen.Count + ", " + started.Count);
             table.Rider.Commands.Queue.Remove(waits);
             sample();
             table.Check(seen.Count == 0 && started.Count == 0, "and forgotten when it waits no longer");
+            table.Rider.Commands.Queue.Remove(ahead);
             lines.Clear();
             // What is remembered of a pair goes when the pair does: the leg of its walk, and the line that was written about it.
             System.Collections.IDictionary legs = (System.Collections.IDictionary)observer.Get("legs"), reported = (System.Collections.IDictionary)observer.Get("markerReported");

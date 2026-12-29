@@ -237,17 +237,33 @@ static partial class Overhead
         table.Check(sheet(other) == bare + 3, "as before");
         // A pair that is only admitted yet, not owned: found from both its units, in its own session alone.
         var pairs = root.Get("world");
-        var pair = pairs.Call("ForActor", second);
-        object session = pair.Get("AdmissionSession"), oldRider = pair.Get("AdmissionRider"), oldMount = pair.Get("AdmissionMount");
-        pair.Set("AdmissionRider", party[3]);
-        pair.Set("AdmissionMount", stranger);
-        pair.Set("AdmissionSession", Game.Instance.Player);
-        table.Check(pairs.Call("ForActor", party[3]) == pair && pairs.Call("ForActor", stranger) == pair && pairs.Call("ForActor", party[4]) == null, "both units lead to the admitted pair, nobody else does");
+        var bridge = ModType(root, "PatchBridge");
+        var admitted = pairs.Call("GetOrCreateAdmissionForSession", Game.Instance.Player, party[3], stranger);
+        var pair = pairs.Call("ForActor", party[3]);
+        table.Check(admitted != null && pair != null && pair.Get("Relationship") == admitted && admitted.Get("PairOwner") == null && pair != pairs.Call("ForActor", second) && pair != pairs.Call("ForActor", table.Rider), "a pair of its own is admitted and has no owner yet");
+        table.Check(pairs.Call("ForActor", stranger) == pair && pairs.Call("ForActor", party[4]) == null, "both units lead to the admitted pair, nobody else does");
+        table.Check(Owner(bridge, party[3].Commands) == null && Owner(bridge, stranger.Commands) == null, "their commands lead nowhere before it is owned");
         pair.Set("AdmissionSession", new object());
         table.Check(pairs.Call("ForActor", party[3]) == null && pairs.Call("ForActor", stranger) == null, "but not in another session");
-        pair.Set("AdmissionRider", oldRider);
-        pair.Set("AdmissionMount", oldMount);
-        pair.Set("AdmissionSession", session);
+        pair.Set("AdmissionSession", Game.Instance.Player);
+        pairs.Call("ReleaseSettledAdmissions");
+        table.Check(pairs.Call("ForActor", party[3]) == null && pairs.Call("ForActor", stranger) == null, "and is released when nothing came of it");
+        // One unit alone, as an old save can leave it: a mount without a rider, or a rider without a mount. Its commands lead to
+        // what is still kept of the pair; everybody else's are looked up past it.
+        foreach (var riderLeft in new[] { false, true })
+        {
+            var left = riderLeft ? party[3] : stranger;
+            var kept = pairs.Call("CreateRestoredBoundary").Get("Relationship");
+            kept.Call("ImportSavedOwnership", riderLeft ? left : null, riderLeft ? null : left, Guid.NewGuid().ToString(), 7L, false);
+            object owned = kept.Get("PairOwner");
+            table.Check(owned != null && owned.Get("Rider") == (riderLeft ? left : null) && owned.Get("Mount") == (riderLeft ? null : left), "one unit is kept alone, rider=" + riderLeft);
+            table.Check(Owner(bridge, left.Commands) == kept && pairs.Call("ForActor", left)?.Get("Relationship") == kept, "it is found by its commands and by itself, rider=" + riderLeft);
+            table.Check(Owner(bridge, party[4].Commands) == null && pairs.Call("ForActor", party[4]) == null, "somebody else is not, and nothing fails, rider=" + riderLeft);
+            table.Check(Owner(bridge, second.Commands) != null && Owner(bridge, other.Commands) == Owner(bridge, second.Commands) && Owner(bridge, table.Mount.Commands) != Owner(bridge, second.Commands), "both pairs are, as before, rider=" + riderLeft);
+            kept.Call("CompleteSavedParticipationImport");
+            pairs.Call("ReleaseSettledAdmissions");
+            table.Check(kept.Get("PairOwner") == null && Owner(bridge, left.Commands) == null && pairs.Call("ForActor", left) == null, "and leads nowhere once nothing is owed, rider=" + riderLeft);
+        }
         // From here on no update runs: only the attack itself can notice.
         ledger.Call("Release", second);
         ledger.Call("Release", table.Rider);

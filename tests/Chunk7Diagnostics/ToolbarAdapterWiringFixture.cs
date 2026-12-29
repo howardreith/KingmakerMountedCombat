@@ -356,7 +356,8 @@ namespace KingmakerMountedCombat.Tests
         // A character with its persistent pet (IsPet, master = owner, pet link set).
         private static UnitEntityData Owner(string id)
         {
-            var owner = new UnitEntityData(id);
+            // A text of its own for each object, as after a load: equal ids, never the same string.
+            var owner = new UnitEntityData(new string(id.ToCharArray()));
             var pet = new UnitEntityData("pet-" + id);
             pet.Descriptor.IsPet = true;
             pet.Descriptor.Master = new UnitReference(owner);
@@ -667,6 +668,7 @@ namespace KingmakerMountedCombat.Tests
                 player.PartyCharacters.Clear();
                 service.relationship.Ownership.Owners.Add(new PairOwner { Rider = former });
                 var current = Owner("A");
+                True(former.UniqueId == current.UniqueId && !ReferenceEquals(former.UniqueId, current.UniqueId), "Equal ids in two strings.");
                 player.PartyCharacters.Add(new UnitReference(current));
                 var fact = Lease(current, NativeMountedControlService.MountStateBlueprint);
                 current.UISettings.SetSlot(Binding(current, NativeMountedControlService.MountStateBlueprint, fact.Data), 11);

@@ -241,6 +241,25 @@ namespace KingmakerMountedCombat.Tests
             Move(rider, 9, 4);
             Update(game);
             TestRunner.True(Record(game, "A").Slot == 4, "The rider's own move was not recorded: " + Record(game, "A").Slot);
+            // The same with another object of the rider, whose id is an equal text and not the one on record. It takes the first
+            // one's place in the party, and leaves the rosters after that.
+            game = new Game();
+            rider = Arranged(game, "A", 9);
+            Update(game);
+            record = Record(game, "A");
+            var again = new Unit("A", game.Current) { Desired = true, PetLink = rider.PetLink, Pet = rider.Pet };
+            again.ControlFact = ++game.Generation; again.FactActive = true;
+            LiveControl(again, 9);
+            game.Party.Remove(rider);
+            game.Party.Add(again);
+            game.PairMembers.Add(again);
+            Update(game);
+            TestRunner.True(ReferenceEquals(Record(game, "A"), record) && record.Slot == 9, "The new object did not take over the arrangement.");
+            game.Party.Remove(again);
+            game.Remote.Add(again);
+            game.Ex.Add(again);
+            Update(game); Update(game);
+            TestRunner.True(ReferenceEquals(Record(game, "A"), record) && record.Slot == 9 && !game.Toolbar.IsRetired("A"), "The arrangement was given up because the id is another string.");
         }
 
         // The unit that was seen last leaves alone, and has no pet that would show it.
@@ -443,7 +462,8 @@ namespace KingmakerMountedCombat.Tests
             internal int OtherFacts;
             internal string AutoUse;
             internal bool HasStockCharge;
-            internal Unit(string id, World world) { Id = id; World = world; }
+            // Each object has a text of its own, as after a load: two objects of one character have equal ids, never the same string.
+            internal Unit(string id, World world) { Id = id == null ? null : new string(id.ToCharArray()); World = world; }
             public override string ToString() => Id + "@" + World;
         }
 
@@ -2730,6 +2750,7 @@ namespace KingmakerMountedCombat.Tests
                 current.ControlFact = ++game.Generation; current.FactActive = true;
                 LiveControl(current, 11);
                 TestRunner.True(game.HoldsLiveBinding(former, 9), label + ": the fixture's former object lost its live binding.");
+                TestRunner.True(former.Id == current.Id && !ReferenceEquals(former.Id, current.Id), label + ": equal ids in two strings.");
                 var rows = game.Toolbar.CaptureRows(false);
                 ExpectRows(rows, "A", new[] { 11 }, 1, label + ": in-world capture before an update");
                 // The area transfer / retained remount: suspension, then the captured rows replayed into the same world.
