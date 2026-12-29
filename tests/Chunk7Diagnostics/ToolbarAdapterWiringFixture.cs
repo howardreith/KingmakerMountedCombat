@@ -960,6 +960,32 @@ namespace KingmakerMountedCombat.Tests
                     True(AbilityCollection.Writes == 0 && Controls(rider).Length == 1, fault + ": not settled again with one shortcut.");
                 }
             });
+            Check("a control that a fact callback takes away while an earlier one is repaired is put back in the same update", () =>
+            {
+                var player = NewWorld();
+                Autofill(true);
+                var service = new NativeMountedControlService { LeaseCharge = true };
+                var rider = Owner("A");
+                player.PartyCharacters.Add(new UnitReference(rider));
+                service.FixtureEnable();
+                service.Update(); service.Update();
+                var abilities = rider.Descriptor.Abilities;
+                var at = Controls(rider).Single();
+                var state = abilities.GetAbility(NativeMountedControlService.MountStateBlueprint);
+                abilities.RemoveFact(abilities.GetAbility(NativeMountedControlService.MountedChargeBlueprint));
+                // Only the Mounted Charge is missing when the update begins; the public control is whole then.
+                AbilityCollection.FactAdded = (owner, fact) =>
+                {
+                    if (!ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountedChargeBlueprint)) return;
+                    AbilityCollection.FactAdded = null;
+                    abilities.RemoveFact(state);
+                };
+                try { service.Update(); } finally { True(AbilityCollection.FactAdded == null, "The callback did not run."); AbilityCollection.FactAdded = null; }
+                var held = abilities.Enumerable.Where(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountStateBlueprint)).ToArray();
+                True(held.Length == 1 && held[0].Active && !ReferenceEquals(held[0], state), "The public control is missing after the update: " + held.Length);
+                True(Controls(rider).SequenceEqual(new[] { at }) && service.FixtureHostHoldsLiveBinding(rider, at), "Its shortcut does not stand on the new one.");
+                True(abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountedChargeBlueprint)) == 1, "The Mounted Charge was not repaired.");
+            });
             Check("the roster view equals a fresh reading after every change, is the same list only while nothing changed and never edits a list it handed out", () =>
             {
                 var player = NewWorld();
