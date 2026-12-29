@@ -13,7 +13,9 @@ the animal. Still nothing in ordinary play offers a suit.
 - A row that cannot be used says why.
 
 Where another mod uncovers the equipment page, the slot itself can be used. Then a button "Barding" at the left end of the name
-line lays the list over the page and "Back to the equipment" takes it away again; both show the same slot.
+line lays the list over the page and "Back to the equipment" takes it away again; both show the same slot. Only there does a suit take the place of armor that is
+not barding, after the same question by its name: the player can put that armor back on in the game's own slot. The list never takes such armor off by itself.
+In the game's own slot the game's own rules hold; there is no question there, as for a human.
 
 ## Custody (`BardingCustody`)
 
@@ -41,6 +43,7 @@ clean. The scan of the written save stays the last word.
 
 - `barding-fitting` and `barding-custody` (native plans, [NATIVE-PLAN-ENGINE.md](../cavalier/NATIVE-PLAN-ENGINE.md)); in the second one marked suit (the game's own +1) goes through
   every row of the table above but the dismissal, the story companion and the area change, beside two plain ones, one of them on a second rider's dog.
+- `barding-beside`: the same page beside Call of the Wild alone, which uncovers it: ordinary armor, the exchange and the way back, dragging, and both views of the one slot.
 - `barding-retrain`: the loss of Sprint 01, now with the suit back.
 - `scripts/Test-BardingFitting.ps1`, `scripts/Test-BardingCustody.ps1`: the readers against made-up faults, and the rules with the installed game's own classes.
 
