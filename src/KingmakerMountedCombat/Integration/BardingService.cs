@@ -14,6 +14,7 @@ namespace KingmakerMountedCombat.Integration
         private const float RetrySeconds = 30;
         private readonly IModLogger logger;
         private readonly BardingInventoryPanel panel;
+        private readonly BardingCustody custody;
         private IDictionary<string, BlueprintScriptableObject> library;
         private LocalizationPack pack;
         private string reported;
@@ -23,9 +24,14 @@ namespace KingmakerMountedCombat.Integration
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             panel = new BardingInventoryPanel(logger);
+            custody = new BardingCustody(logger);
         }
 
-        public void Dispose() => panel.Dispose();
+        public void Dispose()
+        {
+            custody.Dispose();
+            panel.Dispose();
+        }
 
         internal BardingGraph Graph { get; private set; }
 

@@ -166,6 +166,8 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(Kingmaker.Player), "DismissCompanion", 0x06000DD7,
                     new[] { typeof(UnitEntityData) }, null, null,
                     nameof(PatchMethods.MountedDismissInventoryTranspiler));
+                // A suit of barding goes back to the party when the game takes the master from an animal (BardingCustody.cs).
+                PatchExact(typeof(Kingmaker.UnitLogic.UnitDescriptor), "SetMaster", 0x06001F17, new[] { typeof(UnitEntityData) }, nameof(PatchMethods.CompanionReleasePrefix));
                 // The only gameplay caller of LoadingProcess.StopAll. Deferred while an
                 // owned archive worker can still commit, so the save is never
                 // abandoned mid-write on the way to the main menu.
@@ -983,6 +985,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 __state = MountedFeatSelectorRefreshService.BeforeRefresh(PatchBridge.HorseCompanion, __instance, selectionState, ref refreshSort);
             }
+
+            internal static void CompanionReleasePrefix(Kingmaker.UnitLogic.UnitDescriptor __instance, UnitEntityData master) =>
+                BardingCustody.Current?.Releasing(__instance, master);
 
             internal static void CharacterSheetNamePostfix(Kingmaker.UI.ServiceWindow.CharacterScreen.CharacterScreenController __instance)
             {

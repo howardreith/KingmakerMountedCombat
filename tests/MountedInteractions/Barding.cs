@@ -6,7 +6,9 @@ using Kingmaker.Blueprints.Items.Armors;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Items;
+using Kingmaker.Items.Slots;
 using Kingmaker.Localization;
+using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic.Parts;
 
 // Barding in the game's own armor slot, decided by the game's own slot, item and stat code. The native armors lend their data only: here they
@@ -111,6 +113,56 @@ static class Barding
         Same(before[0] + 4, worn[0], "armor class");
         Same(before[1] - 10, worn[1], "speed");
         for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
+    }
+
+    [Scenario("The suit of a companion that is gone for good is back in the inventory", "retrained away", "the animal is destroyed", "the owner is destroyed", "the owner leaves for good", "released in a fight", "released with a locked slot")]
+    static void Returned(string how)
+    {
+        var stable = new Stable();
+        UnitEntityData owner = stable.Owner("Rider"), other = stable.Owner("Second");
+        UnitEntityData pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light), kept = stable.Pet(other, Animal("Horse"), ArmorProficiencyGroup.Light);
+        ItemEntityArmor spare = stable.Suit(Leather), suit = stable.Suit(Leather), others = stable.Suit(Leather);
+        var before = Numbers(pet);
+        Check(PutOn(pet, suit) && PutOn(kept, others), "both suits go on");
+        if (how == "released in a fight") stable.World.Fight(owner, pet, stable.World.Enemy("Bandit", 5, 0));
+        if (how == "released with a locked slot") pet.Body.Armor.Lock.Retain();
+        if (how == "the animal is destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(pet));
+        else if (how == "the owner is destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(owner));
+        else if (how == "the owner leaves for good") EventBus.RaiseEvent<ICompanionChangeHandler>(handler => handler.HandleUnrecruit(owner));
+        else pet.Descriptor.SetMaster(null);
+        Check(!pet.Body.Armor.HasArmor && suit.HoldingSlot == null && suit.Collection == GameWorld.Game.Player.Inventory, "the very suit is within reach");
+        Check(Numbers(pet).SequenceEqual(before), "nothing of it stays on the animal");
+        Check(stable.Suits == 3 && spare.HoldingSlot == null && kept.Body.Armor.MaybeArmor == others, "no suit is lost, doubled or taken from another animal");
+        if (pet.Descriptor.IsPet) pet.Descriptor.SetMaster(null);
+        Check(stable.Suits == 3 && !ItemSlot.IgnoreLock, "a second release does nothing and the locks hold again");
+    }
+
+    [Scenario("A companion that stays keeps its suit", "a preview lets go of it", "an owner it has already is offered", "it dies", "another companion leaves")]
+    static void Kept(string what)
+    {
+        var stable = new Stable();
+        UnitEntityData owner = stable.Owner("Rider"), other = stable.Owner("Second");
+        var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light);
+        var suit = stable.Suit(Leather);
+        Check(PutOn(pet, suit), "the suit goes on");
+        var worn = Numbers(pet);
+        if (what == "a preview lets go of it") pet.Descriptor.RemoveMaster(other.Descriptor);
+        if (what == "an owner it has already is offered") pet.Descriptor.SetMaster(owner);
+        if (what == "it dies") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDeath(pet));
+        if (what == "another companion leaves") EventBus.RaiseEvent<ICompanionChangeHandler>(handler => handler.HandleUnrecruit(other));
+        Check(pet.Body.Armor.MaybeArmor == suit && Numbers(pet).SequenceEqual(worn) && stable.Suits == 1, "it is still worn");
+    }
+
+    [Scenario("Armor of another kind on a companion that leaves is left to the game")]
+    static void NotOurs()
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.TowerShield);
+        var armor = stable.Suit("9f76e9a3353e914479c5ddb4b4a82fb4");
+        pet.Body.Armor.InsertItem(armor);
+        Check(pet.Body.Armor.MaybeArmor == armor, "the armor is on");
+        pet.Descriptor.SetMaster(null);
+        Check(pet.Body.Armor.MaybeArmor == armor && armor.HoldingSlot == pet.Body.Armor, "it is not touched");
     }
 
     [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot")]
