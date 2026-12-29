@@ -76,6 +76,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["armor"] = new JArray(stats.AC.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor).Select(m => (object)m.ModValue).ToArray()),
                 ["speed"] = stats.Speed.ModifiedValue, ["mobility"] = stats.SkillMobility.ModifiedValue, ["athletics"] = stats.SkillAthletics.ModifiedValue, ["stealth"] = stats.SkillStealth.ModifiedValue,
                 ["attack"] = stats.BaseAttackBonus.ModifiedValue + stats.AdditionalAttackBonus.ModifiedValue, ["weapon"] = CavalierPlanTrace.Of(unit.GetFirstWeapon()?.Blueprint),
+                // Every weapon in hand or grown, with the attack bonus the game's own rule gives it: the plain bonus above knows neither strength nor a weapon's own part.
+                ["attacks"] = new JArray(new[] { unit.Body.PrimaryHand.MaybeWeapon, unit.Body.SecondaryHand.MaybeWeapon }.Concat(unit.Body.AdditionalLimbs.Select(limb => limb.MaybeWeapon)).Where(weapon => weapon != null)
+                    .Select(weapon => (object)new JObject { ["weapon"] = CavalierPlanTrace.Of(weapon.Blueprint), ["bonus"] = Kingmaker.RuleSystem.Rulebook.Trigger(new Kingmaker.RuleSystem.Rules.RuleCalculateAttackBonusWithoutTarget(unit, weapon, 0)).Result }).ToArray()),
                 ["worn"] = worn == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(worn.Blueprint), ["id"] = CavalierPlanTrace.Id(worn), ["wielder"] = ReferenceEquals(worn.Wielder, unit.Descriptor), ["listed"] = ReferenceEquals(worn.Collection, game.Player.Inventory) },
                 ["slot"] = new JObject { ["locked"] = (bool)slot.Lock, ["active"] = slot.Active, ["polymorphed"] = unit.Body.IsPolymorphed, ["canRemove"] = slot.CanRemoveItem() },
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),

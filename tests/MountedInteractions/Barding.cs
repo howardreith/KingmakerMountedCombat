@@ -68,7 +68,7 @@ static class Barding
     private static bool PutOn(UnitEntityData unit, ItemEntity item)
     {
         var may = unit.Body.Armor.CanInsertItem(item);
-        var refusal = (string)Orders.Call("PutOn", unit, item);
+        var refusal = (string)Orders.Call("PutOn", unit, item, unit.Body.Armor.MaybeArmor);
         Check(may == (refusal == null), "the mod's answer is the game's: " + (refusal ?? "put on") + ", the game says " + may);
         return may;
     }
@@ -113,7 +113,7 @@ static class Barding
         for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
     }
 
-    [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot")]
+    [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot", "with a slot that is switched off")]
     static void Refused(string who)
     {
         var stable = new Stable();
@@ -126,8 +126,51 @@ static class Barding
         if (who == "a companion whose owner left") GameWorld.Game.Player.ExCompanions.Add(owner);
         if (who == "in combat") stable.World.Fight(owner, unit, stable.World.Enemy("Bandit", 5, 0));
         if (who == "with a locked slot") unit.Body.Armor.Lock.Retain();
-        Check(!PutOn(unit, suit), "the suit is refused");
+        if (who == "with a slot that is switched off")
+        {
+            // The game's slot would take the suit and give nothing for it.
+            unit.Body.Armor.RetainDeactivateFlag();
+            Check(unit.Body.Armor.CanInsertItem(suit) && Orders.Call("PutOn", unit, suit, null) != null, "only the mod refuses");
+        }
+        else Check(!PutOn(unit, suit), "the suit is refused");
         Check(suit.HoldingSlot == null && stable.Suits == 1 && !unit.Body.Armor.HasArmor && Numbers(unit).SequenceEqual(before), "the refusal changes nothing");
+    }
+
+    [Scenario("The game asks no wearer rule of a stranger's animal, so the mod's own order has to")]
+    static void Stranger()
+    {
+        var stable = new Stable(); stable.Owner("Rider");
+        var wild = stable.World.Enemy(Animal("Horse"), 1, 0);
+        wild.Descriptor.Proficiencies.Add(ArmorProficiencyGroup.Light);
+        var suit = stable.Suit(Leather);
+        Check(wild.Body.Armor.CanInsertItem(suit), "the game's slot takes it");
+        Check(Orders.Call("PutOn", wild, suit, null) != null && suit.HoldingSlot == null && !wild.Body.Armor.HasArmor, "the mod does not");
+    }
+
+    [Scenario("The list takes off no armor but a suit, and leaves on what was put on since", "another mod's armor", "a changed suit")]
+    static void Foreign(string what)
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.TowerShield);
+        ItemEntityArmor suit = stable.Suit(Leather), other = stable.Suit(what == "a changed suit" ? Leather : "9f76e9a3353e914479c5ddb4b4a82fb4");
+        pet.Body.Armor.InsertItem(other);
+        if (what == "another mod's armor") Check(!TakeOff(pet), "it cannot be taken off here");
+        Check(Orders.Call("PutOn", pet, suit, null) != null && pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null, "an order given for a bare animal does not replace it");
+        Check(PutOn(pet, suit) && other.HoldingSlot == null && other.Collection == GameWorld.Game.Player.Inventory, "one given for this armor does, and the armor is kept");
+    }
+
+    [Scenario("A suit whose place in the library somebody else took is noticed, whichever it is", "Leather", "Breastplate")]
+    static void Replaced(string which)
+    {
+        var stable = new Stable(); var service = stable.Root.Get("barding"); var id = which == "Leather" ? Leather : Breastplate;
+        var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var ours = byId[id];
+        var stranger = UnityEngine.ScriptableObject.CreateInstance<BlueprintItemArmor>().Set("m_Type", stable.NativeTypes[0]).Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[0]); stranger.AssetGuid = id;
+        byId[id] = stranger;
+        service.Set("nextLook", 0f); service.Call("Update");
+        Check(service.Get("Graph") == null, "the suits count as not registered");
+        Check(!(bool)Orders.Call("IsSuit", new ItemEntityArmor(stranger)), "the stranger's armor is no suit");
+        byId[id] = ours; service.Set("nextTry", 0f); service.Call("Update");
+        Check(service.Get("Graph") != null, "with ours back they are registered again");
     }
 
     [Scenario("Two animals wear a suit each: one's suit never changes the other", "Dog and Riding Dog", "two Dogs")]

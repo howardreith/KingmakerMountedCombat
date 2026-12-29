@@ -22,8 +22,8 @@ $script:w = $null
 function New-World { $script:w = @{ money = 2000; stock = @(); suits = @(); next = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2) }; training = @{ Horse = @('None'); Bear = @('None'); Man = @('Light','Medium','Heavy') } } }
 function Look([string]$Unit, [string]$Suit = '') {
     $n = $w.units[$Unit]; $worn = $w.suits | Where-Object { $_.on -ceq $Unit } | Select-Object -First 1; $k = $(if ($worn) { $kinds[$worn.guid] } else { @(0, 0, 0, 0, '') })
-    $look = @{ money = $w.money; mounted = $w.riding; pet = $Unit -cne 'Man'; ac = $n[0] + $k[0]; touch = $n[1]; flatFooted = $n[2] + $k[0]; speed = $n[3] + $k[3]; mobility = $n[4] + $k[2]; athletics = $n[5] + $k[2]; stealth = $n[6] + $k[2]; attack = $n[7]; weapon = 'Bite'
-        armor = @(if ($worn) { $k[0] }); worn = $(if ($worn) { @{ item = "Suit:$($worn.guid)"; id = $worn.id; wielder = $true; listed = $true } } else { $null })
+    $look = @{ money = $w.money; mounted = $w.riding; pet = $Unit -cne 'Man'; ac = $n[0] + $k[0]; touch = $n[1]; flatFooted = $n[2] + $k[0]; speed = $n[3] + $k[3]; mobility = $n[4] + $k[2]; athletics = $n[5] + $k[2]; stealth = $n[6] + $k[2]; attack = $n[7]; weapon = 'Bite'; dexterity = 1; attacks = @('Bite','Hoof','Hoof' | ForEach-Object { @{ weapon = $_; bonus = $n[7] + 3 } })
+        armor = @(if ($worn) { $k[0] } elseif ($Unit -ceq 'Man') { 5 }); worn = $(if ($worn) { @{ item = "KMC_Suit:$($worn.guid)"; id = $worn.id; wielder = $true; listed = $true } } elseif ($Unit -ceq 'Man') { @{ item = 'Scalemail:0'; id = 77; wielder = $true; listed = $true } } else { $null })
         slot = @{ locked = $false; active = $true; polymorphed = $false; canRemove = $true }; training = $w.training[$Unit]; wearer = $(if ($Unit -ceq 'Man') { 'no animal' } else { $null })
         suits = @($w.suits | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $w.gone -cnotcontains $_.on } else { $null }) } })
         stocked = @($w.stock | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; count = 1 } }); guarded = @($w.suits | ForEach-Object { 'party inventory' }) }
@@ -38,7 +38,7 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '') {
     if ($Act -cin 'buy','sell') {
         $buy = $Act -ceq 'buy'; $from = $(if ($buy) { $w.stock } else { $w.suits }); $thing = @($from | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $price = $(if ($buy) { $kinds[$Suit][1] } else { [int]($kinds[$Suit][1] / 4) })
         if ($buy) { $w.stock = @($w.stock | Where-Object { $_.id -ne $thing.id }); $w.suits += $thing; $deal = -$price } else { $w.suits = @($w.suits | Where-Object { $_.id -ne $thing.id }); $w.stock += $thing; $deal = $price }
-        $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; listed = $true; thing = $thing.id; name = 'Suit'; price = $price; pick = $top; deal = $deal; shownMoney = "$($w.money)"; button = $top; shots = Shots $Id 1; left = $true }
+        $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; listed = $true; thing = $thing.id; name = 'Suit'; price = $price; pick = $top; deal = $deal; shownDeal = @("$(if ($deal -gt 0) { '+' })$deal"); shownMoney = "$($w.money)"; button = $top; shots = Shots $Id 1; left = $true }
         $w.money += $deal; $r.shownMoneyAfter = "$($w.money)"
     }
     if ($Act -cin 'wear','off') {
@@ -76,7 +76,21 @@ Test-Plan 'barding-horse' $horse 'a locked slot' 'not open' { (Row 'bare').after
 Test-Plan 'barding-horse' $horse 'another price' 'the price' { (Row 'buy-leather').price = 41 }
 Test-Plan 'barding-horse' $horse 'gold that was not taken' 'the gold' { (Row 'buy-leather').after.money = 2000 }
 Test-Plan 'barding-horse' $horse 'a window that shows other gold' 'gold the window shows' { (Row 'buy-leather').shownMoneyAfter = '2000' }
-Test-Plan 'barding-horse' $horse 'a suit that stays with the merchant' 'suits with the merchant' { (Row 'buy-leather').after.stocked = @((Row 'buy-leather').before.stocked) }
+Test-Plan 'barding-horse' $horse 'a suit that stays with the merchant' 'suits left' { (Row 'buy-leather').after.stocked = @((Row 'buy-leather').before.stocked) }
+Test-Plan 'barding-horse' $horse 'a merchant whose stack doubled' 'suits arrived' { (Row 'sell').after.stocked[0].count = 2 }
+Test-Plan 'barding-horse' $horse 'a purchase that leaves a second suit in the stack' 'suits left' { (Row 'buy-leather').after.stocked[0].item = (Row 'buy-leather').before.stocked[0].item }
+Test-Plan 'barding-horse' $horse 'another suit than the chosen one' 'Another suit' { (Row 'buy-leather').after.suits[0].id = 9 }
+Test-Plan 'barding-horse' $horse 'a window that shows another deal' 'the deal the window shows' { (Row 'buy-leather').shownDeal = @('-41') }
+Test-Plan 'barding-horse' $horse 'a sale for nothing' 'the price' { $r = Row 'sell'; $r.price = 0; $r.deal = 0 }
+Test-Plan 'barding-horse' $horse 'a missing hoof' 'natural attacks' { (Row 'bare').after.attacks = @((Row 'bare').after.attacks[0..1]) }
+Test-Plan 'barding-horse' $horse 'a hoof that hits worse in leather' 'attacks' { (Row 'wear').after.attacks[2].bonus -= 1 }
+Test-Plan 'barding-horse' $horse 'a hoof that hits worse in the breastplate' 'attacks' { (Row 'swap').after.attacks[1].bonus -= 4 }
+Test-Plan 'barding-horse' $horse 'a lower dexterity' 'dexterity' { (Row 'wear').after.dexterity = 0 }
+Test-Plan 'barding-horse' $horse 'a ridden Horse with less armor class' 'numbers under the rider' { (Row 'ridden').after.ac -= 2 }
+Test-Plan 'barding-horse' $horse 'another suit after the ride' 'the suit after the ride' { (Row 'on-foot').after.worn.id = 9 }
+Test-Plan 'barding-horse' $horse 'a locked slot taken for missing medium training' 'another reason' { (Row 'no-medium').before.asks.slotOpen = $false }
+Test-Plan 'barding-horse' $horse 'a human without armor' 'no armor of their own' { foreach ($s in 'before','after') { (Row 'human').$s.worn = $null; (Row 'human').$s.armor = @() } }
+Test-Plan 'barding-horse' $horse 'a human who loses their armor' 'worn' { (Row 'human').after.worn = $null }
 Test-Plan 'barding-horse' $horse 'a carried suit the removal check misses' 'removal check' { (Row 'buy-leather').after.guarded = @() }
 Test-Plan 'barding-horse' $horse 'a covered control taken for a refusal' 'player''s clicks' { (Row 'untrained').click.reached = $false }
 Test-Plan 'barding-horse' $horse 'a locked slot taken for missing training' 'another reason' { (Row 'untrained').before.asks.slotOpen = $false }
@@ -89,7 +103,7 @@ Test-Plan 'barding-horse' $horse 'a bonus that stays doubled after the ride' 'af
 Test-Plan 'barding-horse' $horse 'a human refused for training alone' 'another reason' { (Row 'human').before.asks.wearerRule = $true }
 Test-Plan 'barding-horse' $horse 'the exchanged suit lost' 'suits' { (Row 'swap').after.suits = @(@((Row 'swap').after.suits)[1]) }
 Test-Plan 'barding-horse' $horse 'a breastplate without its check penalty' 'mobility' { (Row 'swap').after.mobility += 4 }
-Test-Plan 'barding-horse' $horse 'another suit sold' 'the sold suit' { (Row 'sell').thing = 9 }
+Test-Plan 'barding-horse' $horse 'another suit sold' 'the traded suit before' { (Row 'sell').thing = 9 }
 Test-Plan 'barding-horse' $horse 'a control nobody could reach' 'player''s clicks' { (Row 'take-off').click.reached = $false }
 Test-Plan 'barding-horse' $horse 'a bonus left behind' 'the bare Horse' { Truly (Row 'take-off') 'ac' 24 }
 Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' { (Row 'untrained').rows = @('Barding', 'Put on: Leather Barding') }
@@ -122,6 +136,7 @@ Test-Load 'savesuit' $suit 'a bonus left on the Bear' 'without the suit' { Truly
 Test-Load 'savesuit' $suit 'a suit both sold and kept' 'suits' { $c.rows.'cold-sell'.after.suits = @($c.rows.'cold-sell'.before.suits) }
 Test-Load 'savesold' $sold 'a sound run' ''
 Test-Load 'savesold' $sold 'the sold suit back in the bag' 'suits' { $c.rows.'loaded-horse'.after.suits = @(@{ item = 'x'; id = 1; count = 1; worn = $false; on = $null }) }
+Test-Load 'savesold' $sold 'a stack doubled before the save' 'suits on the table' { foreach ($r in @($c.rows.'loaded-horse', $c.rows.'loaded-bear') + @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result })) { $r.after.stocked[0].count = 2 } }
 Test-Load 'savesold' $sold 'an empty table' 'stocked' { $c.rows.'loaded-bear'.after.stocked = @() }
 
 # ---- the wearer rule, with the game's own classes

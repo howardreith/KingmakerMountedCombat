@@ -3,7 +3,6 @@ using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
-using KingmakerMountedCombat.Domain;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -11,7 +10,8 @@ namespace KingmakerMountedCombat.Integration
     // carried out; a refusal says why and has changed nothing.
     internal static class BardingEquipment
     {
-        internal static bool IsSuit(ItemEntity item) => item is ItemEntityArmor && BardingBlueprintIds.All.Any(identity => identity.Guid == item.Blueprint.AssetGuid);
+        // By the very object this mod registered: an item of another mod under one of our identities is none.
+        internal static bool IsSuit(ItemEntity item) => item is ItemEntityArmor && BardingBlueprints.IsOwn(item.Blueprint);
 
         // The party's suits that nobody wears.
         internal static ItemEntityArmor[] Spare() => Game.Instance.Player.Inventory.Items.OfType<ItemEntityArmor>().Where(item => item.HoldingSlot == null && IsSuit(item)).ToArray();
@@ -26,7 +26,8 @@ namespace KingmakerMountedCombat.Integration
             var slot = unit.Body.Armor;
             if (Fighting(unit)) return "not during a fight";
             if (unit.Body.IsPolymorphed) return "not in another shape";
-            if (!slot.IsPossibleInsertItems()) return "its armor cannot be changed now";
+            // An inactive slot would hold the suit without any of its numbers.
+            if (!slot.Active || !slot.IsPossibleInsertItems()) return "its armor cannot be changed now";
             if (slot.HasItem && !slot.CanRemoveItem()) return "what it wears cannot be taken off";
             if (!unit.Descriptor.Proficiencies.Contains(suit.Blueprint.ProficiencyGroup)) return "not trained for " + suit.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor";
             return slot.CanInsertItem(suit) ? null : "the suit does not fit";
@@ -37,14 +38,17 @@ namespace KingmakerMountedCombat.Integration
             var wearer = BardingWearerRestriction.Refusal(unit);
             if (wearer != null) return wearer;
             if (worn == null || !ReferenceEquals(Worn(unit), worn)) return "it no longer wears that";
+            // Armor of the game or of another mod: the list could not put it back on.
+            if (!IsSuit(worn)) return "not barding";
             if (Fighting(unit)) return "not during a fight";
             if (unit.Body.IsPolymorphed) return "not in another shape";
-            return unit.Body.Armor.CanRemoveItem() ? null : "its armor cannot be changed now";
+            return unit.Body.Armor.Active && unit.Body.Armor.CanRemoveItem() ? null : "its armor cannot be changed now";
         }
 
-        internal static string PutOn(UnitEntityData unit, ItemEntityArmor suit)
+        // "Replacing" is what the animal wore when the order was given: anything else it wears by now stays on.
+        internal static string PutOn(UnitEntityData unit, ItemEntityArmor suit, ItemEntityArmor replacing)
         {
-            var refusal = PutOnRefusal(unit, suit);
+            var refusal = PutOnRefusal(unit, suit) ?? (ReferenceEquals(Worn(unit), replacing) ? null : "it wears something else now");
             if (refusal == null) unit.Body.Armor.InsertItem(suit);
             return refusal;
         }

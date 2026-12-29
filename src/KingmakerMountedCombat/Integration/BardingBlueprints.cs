@@ -18,7 +18,8 @@ using KingmakerMountedCombat.Domain;
 namespace KingmakerMountedCombat.Integration
 {
     // On every suit: the game asks this wherever an item is about to be put on, so its inventory, a script and this mod follow one rule.
-    // It is asked only then. A suit already worn stays on, through a load too, where the animal's master may not be there yet.
+    // It is asked only then. A suit already worn stays on, through a load too, where the animal's master may not be there yet. The game asks no
+    // restriction at all for a unit outside the player's faction or in another shape (ItemEntity.CanBeEquippedBy); this mod's own orders refuse those too.
     internal sealed class BardingWearerRestriction : EquipmentRestriction
     {
         public override bool CanBeEquippedBy(UnitDescriptor unit) => Refusal(unit?.Unit) == null;
@@ -115,6 +116,8 @@ namespace KingmakerMountedCombat.Integration
             }
             return graph;
         }
+
+        internal static bool IsOwn(BlueprintItem item) => item != null && Retained.Exists(graph => graph.Items.Values.Any(own => ReferenceEquals(own, item)));
 
         internal static bool Holds(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId) =>
             graph.All.All(blueprint => blueprint != null && byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint));

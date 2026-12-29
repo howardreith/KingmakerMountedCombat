@@ -24,6 +24,7 @@ namespace KingmakerMountedCombat.Integration
         private Inventory window;
         private GameObject panel;
         private bool failed, disposed;
+        private int made;
 
         internal BardingInventoryPanel(IModLogger logger)
         {
@@ -57,7 +58,7 @@ namespace KingmakerMountedCombat.Integration
                 var unit = Kingmaker.UI.Group.GroupController.Instance?.GetCurrentCharacter();
                 if (drawing == null || !drawing.gameObject.activeInHierarchy || unit == null || BardingWearerRestriction.Refusal(unit) != null) return;
                 var worn = BardingEquipment.Worn(unit); var spare = BardingEquipment.Spare();
-                if (worn == null && spare.Length == 0) return;
+                if (!BardingEquipment.IsSuit(worn) && spare.Length == 0) return;
                 Build(drawing.transform, unit, worn, spare);
             }
             catch (Exception exception)
@@ -83,24 +84,14 @@ namespace KingmakerMountedCombat.Integration
             for (var index = 0; index < spare.Length && Rows.Count < MostRows; index++)
             {
                 var suit = spare[index];
-                Add("Put on: " + suit.Name, suit, false, BardingEquipment.PutOnRefusal(unit, suit), () => BardingEquipment.PutOn(unit, suit));
+                Add("Put on: " + suit.Name, suit, false, BardingEquipment.PutOnRefusal(unit, suit), () => BardingEquipment.PutOn(unit, suit, worn));
             }
         }
 
         private void Add(string text, ItemEntityArmor suit, bool takeOff, string refusal, Func<string> order)
         {
-            var row = new Row { Suit = suit, TakeOff = takeOff, Refusal = refusal, Text = refusal == null ? text : suit.Name + ": " + refusal };
-            row.Button = CompanionRenameSheetControl.NativeButton(panel.transform, "KMC_BardingRow" + Rows.Count, row.Text, refusal == null && order != null, () =>
-            {
-                if (order == null) return;
-                LastOutcome = order() ?? "done";
-                // The sheet's numbers, this list and the stash behind the drawing all follow what the slot now holds.
-                if (window == null) return;
-                window.Stash.Refresh();
-                window.SetCharacter();
-                // The page alone is not enough: the game tells the sheet to read the numbers again after a change of its own as well.
-                EventBus.RaiseEvent<IUIUnitStatsRefresh>(handler => handler.Refresh());
-            });
+            var row = new Row { Suit = suit, TakeOff = takeOff, Refusal = refusal, Text = refusal == null ? text : suit.Name + ": " + refusal }; var list = made; var unit = Shown;
+            row.Button = CompanionRenameSheetControl.NativeButton(panel.transform, "KMC_BardingRow" + Rows.Count, row.Text, refusal == null && order != null, () => { if (order != null) Carry(list, unit, order); });
             if (row.Button == null) throw new InvalidOperationException("The game's button is not available");
             var rect = (RectTransform)row.Button.transform;
             const float Height = .1f;
@@ -110,11 +101,37 @@ namespace KingmakerMountedCombat.Integration
             Rows.Add(row);
         }
 
+        // An order counts only for the list it was given on, while that list is the one on show. It is carried out once, whatever fails around it.
+        private void Carry(int list, UnitEntityData unit, Func<string> order)
+        {
+            if (disposed || list != made || window == null || !window.IsShow || !ReferenceEquals(Kingmaker.UI.Group.GroupController.Instance?.GetCurrentCharacter(), unit)) { LastOutcome = "the page is gone"; return; }
+            try { LastOutcome = order() ?? "done"; }
+            catch (Exception exception) { Broken("order", exception); }
+            // The sheet's numbers, this list and the stash behind the drawing all follow what the slot now holds.
+            try
+            {
+                window.Stash.Refresh();
+                window.SetCharacter();
+                // The page alone is not enough: the game tells the sheet to read the numbers again after a change of its own as well.
+                EventBus.RaiseEvent<IUIUnitStatsRefresh>(handler => handler.Refresh());
+            }
+            catch (Exception exception) { Broken("page", exception); }
+        }
+
+        private void Broken(string what, Exception exception)
+        {
+            LastOutcome = "the " + what + " failed";
+            Clear();
+            logger?.Warning("The barding list's " + what + " failed: " + exception.GetType().Name + ": " + exception.Message);
+        }
+
         private void Clear()
         {
+            // Destroying waits for the end of the frame: until then the old buttons are gone from the page and their orders void.
+            made++;
             Rows.Clear();
             Shown = null;
-            if (panel != null) Object.Destroy(panel);
+            if (panel != null) { panel.SetActive(false); Object.Destroy(panel); }
             panel = null;
         }
 
