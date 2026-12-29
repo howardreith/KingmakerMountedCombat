@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "name": "chosen-smilodon",
+  "purpose": "A human Cavalier takes the Smilodon at level 1 through the game's own character builder, after two other orders and animals were taken and taken back on the same page. At level 6 it is Medium and the click of Mount is refused in a fight without an action spent; one more ordinary level makes it Large, and the same animal is mounted, ridden and fought from. The plan gives neither the companion nor its growth.",
+  "cases": [
+    "the six orders' list offers the eleven animals and the Smilodon is taken",
+    "choices taken back on the page leave nothing behind",
+    "at level 6 the click of Mount is refused in a fight and costs nothing, and the Smilodon fights on its own feet",
+    "at level 7 the same Smilodon is large enough",
+    "mounted, ridden and fought from"
+  ],
+  "actors": {
+    "rider": {"level": 6, "order": "Sword", "mount": "Smilodon", "tries": [{"order": "Lion", "mount": "Wolf"}, {"order": "Cockatrice", "mount": "Mammoth"}]}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "young", "do": "observe", "units": ["rider"], "seat": "smilodon-cavalier-young"},
+    {"id": "spawn-early", "do": "spawn", "target": "foe", "as": "t-early", "actor": "rider", "lane": 9},
+    {"id": "refused", "do": "mount", "actor": "rider", "refuse": true},
+    {"id": "own-hit", "do": "attack", "actor": "riderMount", "target": "t-early"},
+    {"id": "clear-early", "do": "remove", "unit": "t-early"},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 7},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "larger", "do": "observe", "units": ["rider"], "seat": "smilodon-cavalier-larger"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "smilodon-cavalier-rest"},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 8},
+    {"id": "back", "do": "move", "actor": "rider", "lane": 1},
+    {"id": "rode", "do": "observe", "units": ["rider"], "seat": "smilodon-cavalier-rode-quick"},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-chosen", "actor": "rider", "lane": 7},
+    {"id": "hit", "do": "attack", "actor": "rider", "target": "t-chosen"},
+    {"id": "fought", "do": "observe", "units": ["rider"], "seat": "smilodon-cavalier-fought-quick"},
+    {"id": "clear", "do": "remove", "unit": "t-chosen"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider"], "seat": "smilodon-cavalier-end-quick"}
+  ]
+}

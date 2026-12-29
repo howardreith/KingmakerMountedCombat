@@ -208,7 +208,7 @@ internal static class RangerAdmissionProbe
     // The class stays withheld without its mounts: the reasons of the player's log, asked of the service that decides the offer.
     private static void Withheld(Assembly product)
     {
-        const string noDog = "Order of the Paw has no mount", noHorse = "a cavalier without a companion has no mount", faulted = "companion service is faulted";
+        const string noDog = "the KMC Riding Dog is not registered", noHorse = "the KMC Horse is not registered", faulted = "companion service is faulted";
         foreach (var row in new[] { new { name = "both mounts", horse = true, dog = true, state = "Registered" }, new { name = "no Riding Dog", horse = true, dog = false, state = "Registered" },
             new { name = "no mounts after a faulted registration", horse = false, dog = false, state = "Faulted" } })
         {

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "chosen-dogs",
+  "purpose": "Beside Call of the Wild, whose ordinary Dog is Small and grows to Medium at companion rank 4: a halfling Cavalier who chose the ordinary Dog is refused at level 3 in a fight and rides the same Dog at level 4, while a halfling who chose the Riding Dog rides it at level 1.",
+  "cases": [
+    "the ordinary Dog and the Riding Dog are two choices of one list",
+    "at level 3 the ordinary Dog is too small beside Call of the Wild",
+    "at level 4 the same Dog carries the halfling",
+    "the Riding Dog carries a halfling at once"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Lion", "mount": "Dog", "race": "halfling", "tries": [{"order": "Lion", "mount": "RidingDog"}, {"order": "Shroud", "mount": "Boar"}]},
+    "second": {"level": 1, "order": "Sword", "mount": "RidingDog", "race": "halfling"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "young", "do": "observe", "units": ["rider"], "seat": "dog-cavalier-young"},
+    {"id": "spawn-early", "do": "spawn", "target": "foe", "as": "t-early", "actor": "rider", "lane": 9},
+    {"id": "refused", "do": "mount", "actor": "rider", "refuse": true},
+    {"id": "clear-early", "do": "remove", "unit": "t-early"},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 4},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "dog-cavalier-rest"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "lane-two", "do": "arena", "actor": "second"},
+    {"id": "dog-up", "do": "mount", "actor": "second"},
+    {"id": "last", "do": "observe", "units": ["rider", "second"]}
+  ]
+}

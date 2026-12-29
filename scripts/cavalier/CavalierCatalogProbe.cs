@@ -142,8 +142,8 @@ public static partial class CavalierChassisProbe
 
     sealed class CatalogWalk
     {
-        public string Path, Order; public bool Gendarme, Unfinished; public UnitDescriptor Unit; public List<string> Wrong = new List<string>(); public int Records;
-        public string Name { get { return Path + " " + Order; } }
+        public string Path, Order, Animal; public bool Gendarme, Unfinished; public UnitDescriptor Unit; public List<string> Wrong = new List<string>(); public int Records;
+        public string Name { get { return Path + " " + Order + (Animal == null ? "" : " " + Animal); } } public string Mount { get { return Animal ?? (Order == "Paw" ? "Riding Dog" : "Horse"); } }
     }
 
     // One level through the native level-up: the class, the archetype at 1, the class mechanics, then every open choice until none is left.
@@ -164,9 +164,9 @@ public static partial class CavalierChassisProbe
             int had; choices.TryGetValue(title, out had); choices[title] = had + 1;
             need(open.Level == level, title + " is filed under class level " + open.Level);
             if (legal.Length == 0) { need(false, title + " has nothing to choose"); break; }
-            var pick = ReferenceEquals(open.Selection, Get(graph, "OrderSelection")) ? legal.SingleOrDefault(i => Shown(i.Feature) == "Order of the " + walk.Order) : legal[0];
-            if (pick == null) { need(false, "Order of the " + walk.Order + " cannot be chosen"); break; }
-            if (title.StartsWith("Mount")) need(legal.Length == 1 && Shown(pick.Feature) == (walk.Order == "Paw" ? "Mount: Riding Dog" : "Mount: Horse"), "the one legal mount, offered: " + string.Join(", ", legal.Select(i => Shown(i.Feature)).ToArray()));
+            var pick = ReferenceEquals(open.Selection, Get(graph, "OrderSelection")) ? legal.SingleOrDefault(i => Shown(i.Feature) == "Order of the " + walk.Order) : title.StartsWith("Mount") ? legal.SingleOrDefault(i => Shown(i.Feature) == "Mount: " + walk.Mount) : legal[0];
+            if (pick == null) { need(false, "Order of the " + walk.Order + ", " + walk.Mount + " cannot be chosen"); break; }
+            if (title.StartsWith("Mount")) need(legal.Length == 11 && Animals.All(row => legal.Count(i => Shown(i.Feature) == "Mount: " + row[1] && i.Feature.AssetGuid == row[4] && i.Feature.ComponentsArray.OfType<AddPet>().Single().Pet.AssetGuid == row[3]) == 1), "the eleven legal mounts, offered: " + string.Join(", ", legal.Select(i => Shown(i.Feature)).ToArray()));
             if (!controller.SelectFeature(open, pick)) { need(false, title + " refuses " + Shown(pick.Feature)); break; }
         }
         need(controller.State.RemainingSelections() == 0 && controller.State.Selections.All(s => s.Selected), "every choice is made: " + string.Join(", ", controller.State.Selections.Where(s => !s.Selected).Select(s => Shown((BlueprintScriptableObject)s.Selection)).ToArray()));
@@ -203,7 +203,7 @@ public static partial class CavalierChassisProbe
             var expected = new List<string>(); string feature;
             if (CatalogBoth.TryGetValue(level, out feature)) expected.Add(feature);
             if ((walk.Gendarme ? CatalogGendarme : CatalogBase).TryGetValue(level, out feature)) expected.Add(feature);
-            if (level == 1) { expected.Add("Cavalier"); expected.Add("Cavalier Proficiencies"); expected.AddRange(new[] { n.Simple, n.Martial, n.Light, n.Medium, n.Heavy, n.Shields }.Select(Shown)); expected.Add("Order of the " + walk.Order); expected.Add("Mount"); expected.Add(walk.Order == "Paw" ? "Mount: Riding Dog" : "Mount: Horse"); }
+            if (level == 1) { expected.Add("Cavalier"); expected.Add("Cavalier Proficiencies"); expected.AddRange(new[] { n.Simple, n.Martial, n.Light, n.Medium, n.Heavy, n.Shields }.Select(Shown)); expected.Add("Order of the " + walk.Order); expected.Add("Mount"); expected.Add("Mount: " + walk.Mount); }
             if (!walk.Unfinished && (level == 2 || level == 8 || level == 15)) expected.Add(CatalogAbilities[walk.Order][level == 2 ? 0 : level == 8 ? 1 : 2]);
             foreach (string name in expected) need(gained.Remove(name), name + " is not gained");
             for (int i = 0; i < combat + bonus; i++) { string feat = gained.FirstOrDefault(g => feats.Contains(g) && (i < combat || mounted.Contains(g))); need(feat != null, "no combat feat gained"); if (feat != null) gained.Remove(feat); }
@@ -221,7 +221,7 @@ public static partial class CavalierChassisProbe
             need(stats.BaseAttackBonus.BaseValue == level && stats.SaveFortitude.BaseValue == 2 + level / 2 && stats.SaveReflex.BaseValue == level / 3 && stats.SaveWill.BaseValue == level / 3, "base attack bonus and saves");
             var skills = new[] { StatType.SkillAthletics, StatType.SkillMobility, StatType.SkillPersuasion }.Concat(CatalogSkills[walk.Order]).ToArray();
             need(StatTypeHelper.Skills.All(s => (bool)stats.GetStat<ModifiableValueSkill>(s).ClassSkill == skills.Contains(s)), "class skills " + string.Join(",", StatTypeHelper.Skills.Where(s => (bool)stats.GetStat<ModifiableValueSkill>(s).ClassSkill).Select(s => s.ToString()).ToArray()));
-            need(walk.Unit.Progression.Features.GetRank(n.LevelRank) == level && catalogPets.Count == 1 && catalogPets[0] == names[walk.Order == "Paw" ? n.DogUnit : n.HorseUnit], "one " + (walk.Order == "Paw" ? "Riding Dog" : "Horse") + " at rank " + level);
+            need(walk.Unit.Progression.Features.GetRank(n.LevelRank) == level && catalogPets.Count == 1 && catalogPets[0] == names[((BlueprintFeature)n.ById[Animals.Single(row => row[1] == walk.Mount)[4]]).ComponentsArray.OfType<AddPet>().Single().Pet], "one " + walk.Mount + " at rank " + level);
             var pools = walk.Unit.Resources.PersistantResources.Select(r => r.Blueprint).Cast<BlueprintAbilityResource>().ToDictionary(r => r, r => r.GetMaxAmount(walk.Unit));
             // A new pool starts full; a level alone refills nothing; a rest fills it to the new maximum.
             foreach (var pool in walk.Unit.Resources.PersistantResources)
@@ -313,7 +313,9 @@ public static partial class CavalierChassisProbe
             if (pair.Value.Any(x => x > 126)) bad.Add(pair.Key + " is not plain text");
             if (pair.Key.EndsWith(".Description") && !pair.Value.EndsWith(".")) bad.Add(pair.Key + " is not a sentence");
             // The favored class entry is shown only beside the mod whose lists it stands in (CatalogFavored).
-            if (!keys.Contains(pair.Key) && pair.Key != "KMC.Cavalier.FavoredClass.Name" && !unfinished.Any(order => pair.Key.Contains("." + order + "."))) bad.Add(pair.Key + " is shown nowhere");
+            // An animal's descriptions differ with its loaded sizes: one of them is shown, and which one is checked on its own (MC-7).
+            string animal = Animals.Select(row => "KMC.Cavalier.Bond." + row[0] + ".Description").FirstOrDefault(start => pair.Key == start || pair.Key.StartsWith(start + "."));
+            if (!keys.Contains(pair.Key) && !(animal != null && keys.Any(k => k == animal || k.StartsWith(animal + "."))) && pair.Key != "KMC.Cavalier.FavoredClass.Name" && !unfinished.Any(order => pair.Key.Contains("." + order + "."))) bad.Add(pair.Key + " is shown nowhere");
             // Every localized text with a brace goes through the game's template engine first.
             if (Kingmaker.TextTools.TextTemplateEngine.Process(pair.Value) != pair.Value) bad.Add(pair.Key + " is changed by the game's text templates");
         }
@@ -503,9 +505,11 @@ public static partial class CavalierChassisProbe
 
         object full = register(resource => made[resource] = NewIcon());
         var shown = orders(full);
-        Check(made.Count == 6 && made.Keys.All(embedded.Contains) && CatalogOrders.All(o => ReferenceEquals(shown[o].Icon, made["KingmakerMountedCombat.Assets.CavalierOrder" + o + ".png"])) && told(full).Length == 0,
+        Check(made.Count == 7 && made.Keys.All(embedded.Contains) && CatalogOrders.All(o => ReferenceEquals(shown[o].Icon, made["KingmakerMountedCombat.Assets.CavalierOrder" + o + ".png"])) && told(full).Length == 0,
             "alpha.4 each of the six orders shows its own embedded picture");
-        var pictures = new HashSet<object>(made.Values);
+        const string dogPicture = "KingmakerMountedCombat.Assets.CavalierRidingDog.png"; string[] dogs = { "CavalierMountContinueRidingDog", "CavalierMountRidingDog", "CavalierPawMountSelection" };
+        Check(dogs.SequenceEqual(CatalogGraph(full).OfType<BlueprintFeature>().Where(b => ReferenceEquals(b.Icon, made[dogPicture])).Select(b => names[b]).OrderBy(x => x, StringComparer.Ordinal)), "MC-2 the Riding Dog's own picture stands on its choice, its continuation and Paw's mount choice, and nowhere else");
+        var pictures = new HashSet<object>(made.Where(p => p.Key != dogPicture).Select(p => p.Value));
         string[] others = CatalogGraph(full).Where(b => pictures.Contains(b is BlueprintUnitFact ? ((BlueprintUnitFact)b).Icon : b is BlueprintAbilityResource ? Get(b, "m_Icon") : null) && !shown.Values.Contains(b)).Select(b => names[b]).ToArray();
         Check(others.Length == 0 && CatalogOrders.All(o => !ReferenceEquals(challenge(full, o), null)), "alpha.4 no other feature, ability, buff, choice or pool changes its icon" + (others.Length == 0 ? "" : ": " + string.Join(", ", others)));
 
@@ -517,7 +521,7 @@ public static partial class CavalierChassisProbe
         // The product's own loader, without the engine that decodes a picture: it fails, and the class registers with the borrowed icons.
         var loader = (Func<string, UnityEngine.Sprite>)Get(InvokeOn(NewService(false), "ProductionHost"), "OwnPicture");
         object bare = register(loader); var plain = orders(bare);
-        Check(told(bare).Length == 6 && CatalogOrders.All(o => ReferenceEquals(plain[o].Icon, challenge(bare, o))), "alpha.4 a failure of the product's own loader never stops the class: all six orders keep the borrowed icons");
+        Check(told(bare).Length == 7 && told(bare).Count(w => w.Contains("Riding Dog")) == 1 && CatalogOrders.All(o => ReferenceEquals(plain[o].Icon, challenge(bare, o))), "alpha.4 a failure of the product's own loader never stops the class: all six orders keep the borrowed icons");
     }
 
     static Natives CatalogNatives()
@@ -597,6 +601,16 @@ public static partial class CavalierChassisProbe
                     CatalogPath(walk, n, graph); if (!walk.Unfinished) records += walk.Records;
                     Check(walk.Wrong.Count == 0 && walk.Records == 20, "C08A-1 " + (walk.Unfinished ? "(without the order's own abilities) " : "") + walk.Name + ": 20 level records" + (walk.Wrong.Count == 0 ? "" : ", " + walk.Wrong.Count + " differences: " + string.Join(" | ", walk.Wrong.Take(6).ToArray())));
                     CatalogOwner(walk, graph);
+                    if (reported.Count > 0) { Check(false, walk.Name + " fault: " + reported[0]); reported.Clear(); }
+                }
+            // Every other animal as well, on each path once, with the orders in turn: the mount's own unit and rank through all twenty levels.
+            int turn = 0;
+            foreach (bool gendarme in new[] { false, true })
+                foreach (string[] animal in Animals)
+                {
+                    string order = CatalogOrders[turn++ % CatalogOrders.Length]; if (unfinished.Contains(order) || animal[1] == (order == "Paw" ? "Riding Dog" : "Horse")) continue;
+                    var walk = new CatalogWalk { Order = order, Gendarme = gendarme, Animal = animal[1], Path = gendarme ? "Gendarme" : "Base" }; CatalogPath(walk, n, graph);
+                    Check(walk.Wrong.Count == 0 && walk.Records == 20, "MC-1 " + walk.Name + ": 20 level records" + (walk.Wrong.Count == 0 ? "" : ", " + walk.Wrong.Count + " differences: " + string.Join(" | ", walk.Wrong.Take(6).ToArray())));
                     if (reported.Count > 0) { Check(false, walk.Name + " fault: " + reported[0]); reported.Clear(); }
                 }
             Check(records == 20 * 2 * finished.Length, "C08A-1 " + records + " complete level records on the paths of " + finished.Length + " finished orders (240 with all six)");

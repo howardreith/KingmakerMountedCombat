@@ -61,7 +61,8 @@ namespace KingmakerMountedCombat.Integration
         private DateTime failedAtUtc;
         private const double RetrySeconds = 30;
         private bool waitingReported;
-        private string reportedFailure, reportedRefusal;
+        private string reportedFailure, reportedRefusal, reportedCompanions = "";
+        private int nextCompanion;
         // Why the last offer was refused, for the record of a guarded run.
         internal string OfferRefusal => reportedRefusal;
         private DateTime nextOfferUtc;
@@ -116,6 +117,12 @@ namespace KingmakerMountedCombat.Integration
                 else
                 {
                     if (!ReferenceEquals(LocalizationManager.CurrentPack, localizedPack)) EnsureLocalization();
+                    // One of the game's animals each frame: a companion feature another mod changed later is read again.
+                    if (Graph.BondStock.Count > 0 && ReferenceEquals(active, libraryById))
+                    {
+                        nextCompanion = (nextCompanion + 1) % Graph.BondStock.Count;
+                        if (!CavalierStockCompanions.Unchanged(Graph.BondStock[nextCompanion].Companion, libraryById, libraryAll)) ReadCompanions();
+                    }
                     // A held offer is withdrawn when a patch the class needs is lost, or the mixed-class companion filter stops admitting the companions.
                     if (PrivatelyPublished && (Graph.Class.AssetGuid == null ? "the class has lost its identity" : CavalierPatchPolicy.Problem ?? ListProblem()) is string listProblem)
                     {
@@ -206,6 +213,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 EnsureLocalization();
                 logger.Info("Registered the Cavalier class graph (" + Graph.Registered.Count + " blueprints); native inputs: " + string.Join("; ", Graph.NativeInputs) +
+                    string.Concat(CavalierBondBlueprints.StockProblems(Graph).Select(problem => "; " + problem)) +
                     (Graph.Warnings.Count == 0 ? "" : "; warnings: " + string.Join("; ", Graph.Warnings)) +
                     (Graph.DonorWarnings.Count == 0 ? "" : "; cannot be offered: " + string.Join("; ", Graph.DonorWarnings)) + "." + (OfferedInOrdinaryPlay ? "" : " Not offered in ordinary play."));
             }
@@ -215,10 +223,10 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
-        // The bond's attachment to the Horse service (companion features, the bond choices in Horse then Paw order, the bond
+        // The bond's attachment to the Horse service (every granting feature, the two bond choices, the bond
         // progression and the bond's own rank): the one call the registration makes.
         internal void AttachBond(IDictionary<string, BlueprintScriptableObject> byId = null) =>
-            companions.AttachCavalierBond(Graph.BondHorse, Graph.BondRidingDog, new[] { Graph.BondSelection, Graph.BondPawSelection }, byId, Graph.BondProgression, Graph.Bond?.LevelRank);
+            companions.AttachCavalierBond(Graph.BondGrants(), new[] { Graph.BondSelection, Graph.BondPawSelection }, byId, Graph.BondProgression, Graph.Bond?.LevelRank);
 
         // The isolated test registration (charter safety rule 4): puts the class into the native class list by an exact lease.
         // The list's accessors are bound here; withdrawal uses only those, so it always acts on the list that was published into.
@@ -241,6 +249,7 @@ namespace KingmakerMountedCombat.Integration
             if (State != CavalierClassState.Registered || Graph == null) { error = "The Cavalier class is not registered."; return false; }
             // The library and graph are checked again now: an identity claimed by another mod, a changed graph or a reserved
             // identity held by another blueprint refuses publication, and an existing publication is withdrawn.
+            ReadCompanions();
             var drift = CavalierClassBlueprints.LibraryDrift(Graph, libraryById, libraryAll) ?? CavalierClassBlueprints.ReservedHolders(libraryById, libraryAll) ?? CavalierPatchPolicy.Problem ?? DonorDrift();
             if (drift != null)
             {
@@ -313,6 +322,22 @@ namespace KingmakerMountedCombat.Integration
         {
             try { return companions.CavalierListProblem(); }
             catch (Exception exception) { return "the mixed-class companion filter cannot be read (" + exception.GetType().Name + ": " + exception.Message + ")"; }
+        }
+
+        // The game's own animals, read again: what another mod did to one of them changes that one choice and nothing else.
+        // While a level with a choice of this mod is open nothing changes: the native commit drops, without a word, a choice its list no longer has.
+        // The frame that finds the level closed reads them.
+        internal Func<bool> LevelIsOpen = CavalierLevelSessions.Pending;
+
+        private void ReadCompanions()
+        {
+            if (LevelIsOpen()) return;
+            if (!CavalierBondBlueprints.ReadStock(Graph, libraryById, libraryAll)) return;
+            EnsureLocalization();
+            var problems = string.Join("; ", CavalierBondBlueprints.StockProblems(Graph));
+            if (string.Equals(problems, reportedCompanions, StringComparison.Ordinal)) return;
+            reportedCompanions = problems;
+            try { logger.Warning(problems.Length == 0 ? "All of the Cavalier's animals are offered again." : "Cavalier: " + problems + "."); } catch { }
         }
 
         private string DonorDrift()
@@ -429,7 +454,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var pack = LocalizationManager.CurrentPack;
             if (pack == null || pack.Strings == null) return false;
-            foreach (var entry in EnglishText)
+            foreach (var entry in Graph == null ? EnglishText : EnglishText.Concat(Graph.BondTexts))
             {
                 if (pack.Strings.TryGetValue(entry.Key, out var current))
                 {

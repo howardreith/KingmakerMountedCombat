@@ -78,11 +78,14 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   [left-handed riders](LEFT-HANDED-RIDERS.md), with the measurements that stayed over their limits).
 - **Evidence for 0.2.30:** the owner accepted the look of riders and saddles in alpha 2. Test plans ran the same mod code on a second PC with Mounted Combat
   alone. With saddles, turn-based fights, area changes, Call of the Wild and lower texture quality were not run.
-- **Cavalier (since [0.3.0](RELEASE-NOTES-0.3.0.md)):** the class with its six orders and the Gendarme archetype. Its mount is the KMC Horse, the Riding Dog in
-  the Order of the Paw (halflings only), or the companion the character already has, if that one can advance with Cavalier levels; any other
-  companion bars the first level, and the Paw accepts only the KMC Riding Dog. A kept companion can be ridden only if it is a supported mount.
+- **Cavalier (since [0.3.0](RELEASE-NOTES-0.3.0.md)):** the class with its six orders and the Gendarme archetype. A new one's mount is the KMC Horse, or the Riding Dog in
+  the Order of the Paw (halflings only). A character who already has a companion keeps it if Cavalier levels can advance it; any other companion
+  bars the first level. A kept companion can be ridden if it is one of the supported mounts above and larger than its rider; otherwise it still advances.
   When another mod changes what the class needs, it is not offered or some abilities stop; see the mod's log. The [differences from the printed
   rules](RELEASE-NOTES-0.3.0.md#new-class-the-cavalier) are intended. The owner played it in alpha 5; test plans ran in the game on several builds.
+  - **In review, in no release yet:** a new Cavalier of any order chooses one of eleven animals: Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf,
+    Elk, Smilodon, Leopard or Monitor Lizard. The Paw also continues any companion that can advance, and its abilities work with whatever animal of
+    his own the cavalier rides ([list, sizes and limits](CAVALIER-MOUNT-INVENTORY.md)). A save made with one of the nine new choices does not work in 0.3.6 or earlier.
 - **Pairs:**
 
   | | Source | Native evidence |

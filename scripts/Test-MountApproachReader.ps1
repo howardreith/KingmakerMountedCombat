@@ -172,9 +172,12 @@ function Read-Plan([string]$Step, [scriptblock]$Change) {
     $it = @($plan.steps | Where-Object { $_.id -ceq $Step })[0]; & $Change; Assert-KmcCavalierPlanDocument $plan
 }
 Good 'the reviewed real-time plan' { Read-Plan 'faded' { } }
+Good 'the untraced refusal at the click, of the plans with a companion that is too small' { Read-Plan 'gone' { foreach ($n in 'traced','fades','of','left') { $it.PSObject.Properties.Remove($n) } } }
 foreach ($c in @(
     @('a fading effect without a trace', 'faded', 'is not traced', { $it.PSObject.Properties.Remove('traced') }),
-    @('a refusal without a trace', 'gone', 'is not traced', { foreach ($n in 'traced','fades','of','left') { $it.PSObject.Properties.Remove($n) } }),
+    @('a click refused for the size that also loses it', 'gone', 'and for nothing else', { $it | Add-Member loses $it.fades; foreach ($n in 'traced','fades','of','left') { $it.PSObject.Properties.Remove($n) } }),
+    @('a click refused while the rider rides', 'gone', 'and for nothing else', { foreach ($n in 'traced','fades','of','left') { $it.PSObject.Properties.Remove($n) }; $plan.steps = @($plan.steps | Where-Object { $_.id -cne 'off-held' }) }),
+    @('a click refused with a time left', 'gone', 'is not traced', { foreach ($n in 'traced','fades','of') { $it.PSObject.Properties.Remove($n) } }),
     @('traced: false', 'faded', 'traces no one order', { $it.traced = $false }),
     @('traced as a word', 'faded', 'is not true or false', { $it.traced = 'yes' }),
     @('an effect that fades and is taken away', 'faded', 'traces no one order', { $it | Add-Member loses $it.fades }),

@@ -348,7 +348,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Guid).Distinct().Count(), "unique GUIDs");
             TestRunner.Equal(CavalierBlueprintIds.All.Length, CavalierBlueprintIds.All.Select(i => i.Key).Distinct().Count(), "unique keys");
             var active = CavalierBlueprintIds.Active.Select(i => i.Key).ToArray();
-            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "FavoredClass.Progression", "FavoredClass.Selection", "Bond.Feature", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature", "Charge.Feature", "Tactician.Feature", "Tactician.Selection", "Tactician.Ability", "Tactician.Resource", "GreaterTactician.Feature", "MasterTactician.Feature", "Tactician.SwiftAbility", "Tactician.Outflank.Standard", "Tactician.Outflank.Swift", "Tactician.Outflank.Buff", "Tactician.TandemTrip.Standard", "Tactician.TandemTrip.Swift", "Tactician.TandemTrip.Buff", "Tactician.CoordinatedDefense.Standard", "Tactician.CoordinatedDefense.Swift", "Tactician.CoordinatedDefense.Buff", "Tactician.ShieldedCaster.Standard", "Tactician.ShieldedCaster.Swift", "Tactician.ShieldedCaster.Buff", "Tactician.CoordinatedManeuvers.Standard", "Tactician.CoordinatedManeuvers.Swift", "Tactician.CoordinatedManeuvers.Buff", "Tactician.ShakeItOff.Standard", "Tactician.ShakeItOff.Swift", "Tactician.ShakeItOff.Buff", "Tactician.SiezeTheMoment.Standard", "Tactician.SiezeTheMoment.Swift", "Tactician.SiezeTheMoment.Buff", "Tactician.PreciseStrike.Standard", "Tactician.PreciseStrike.Swift", "Tactician.PreciseStrike.Buff", "Tactician.ShieldWall.Standard", "Tactician.ShieldWall.Swift", "Tactician.ShieldWall.Buff", "Tactician.BackToBack.Standard", "Tactician.BackToBack.Swift", "Tactician.BackToBack.Buff", "Tactician.AlliedSpellcaster.Standard", "Tactician.AlliedSpellcaster.Swift", "Tactician.AlliedSpellcaster.Buff", "Banner.Feature", "GreaterBanner.Feature", "Banner.AuraBuff", "Banner.Area", "Banner.EffectBuff", "Gendarme.CombatSelection" }.Concat(MightyChargeKeys).Concat(OrderKeys.SelectMany(keys => keys)).OrderBy(Position)), "active set: " + string.Join(",", active));
+            TestRunner.True(active.SequenceEqual(new[] { "Class", "Progression", "Proficiencies", "OrderSelection", "Order.Sword", "Order.Lion", "Order.Cockatrice", "Order.Shroud", "Order.Paw", "Order.Flame", "FavoredClass.Progression", "FavoredClass.Selection", "Bond.Feature", "Bond.PawSelection", "Bond.Continue", "Bond.ContinueDog", "Bond.Progression", "Bond.Selection", "Bond.Horse", "Bond.RidingDog", "Bond.Bear", "Bond.Boar", "Bond.Mammoth", "Bond.Dog", "Bond.Wolf", "Bond.Elk", "Bond.Smilodon", "Bond.Leopard", "Bond.MonitorLizard", "Challenge.Feature", "Challenge.Ability", "Challenge.Resource", "Challenge.Buff", "DemandingChallenge.Feature", "Charge.Feature", "Tactician.Feature", "Tactician.Selection", "Tactician.Ability", "Tactician.Resource", "GreaterTactician.Feature", "MasterTactician.Feature", "Tactician.SwiftAbility", "Tactician.Outflank.Standard", "Tactician.Outflank.Swift", "Tactician.Outflank.Buff", "Tactician.TandemTrip.Standard", "Tactician.TandemTrip.Swift", "Tactician.TandemTrip.Buff", "Tactician.CoordinatedDefense.Standard", "Tactician.CoordinatedDefense.Swift", "Tactician.CoordinatedDefense.Buff", "Tactician.ShieldedCaster.Standard", "Tactician.ShieldedCaster.Swift", "Tactician.ShieldedCaster.Buff", "Tactician.CoordinatedManeuvers.Standard", "Tactician.CoordinatedManeuvers.Swift", "Tactician.CoordinatedManeuvers.Buff", "Tactician.ShakeItOff.Standard", "Tactician.ShakeItOff.Swift", "Tactician.ShakeItOff.Buff", "Tactician.SiezeTheMoment.Standard", "Tactician.SiezeTheMoment.Swift", "Tactician.SiezeTheMoment.Buff", "Tactician.PreciseStrike.Standard", "Tactician.PreciseStrike.Swift", "Tactician.PreciseStrike.Buff", "Tactician.ShieldWall.Standard", "Tactician.ShieldWall.Swift", "Tactician.ShieldWall.Buff", "Tactician.BackToBack.Standard", "Tactician.BackToBack.Swift", "Tactician.BackToBack.Buff", "Tactician.AlliedSpellcaster.Standard", "Tactician.AlliedSpellcaster.Swift", "Tactician.AlliedSpellcaster.Buff", "Banner.Feature", "GreaterBanner.Feature", "Banner.AuraBuff", "Banner.Area", "Banner.EffectBuff", "Gendarme.CombatSelection" }.Concat(MightyChargeKeys).Concat(OrderKeys.SelectMany(keys => keys)).OrderBy(Position)), "active set: " + string.Join(",", active));
             TestRunner.True(active.Contains("Archetype.Gendarme") && active.Contains("TransfixingCharge.Feature") && active.Contains("Gendarme.CombatSelection") && !CavalierBlueprintIds.Reserved.Any(i => i.Key == "Charge.Feature") && !CavalierBlueprintIds.Reserved.Any(i => i.Key.StartsWith("Challenge.", StringComparison.Ordinal)) &&
                 CavalierBlueprintIds.Reserved.Count(i => i.Key.StartsWith("Order.", StringComparison.Ordinal) && i.Key.Contains(".Ability")) == 18 - 3 * OrderKeys.Count(keys => keys.Any(key => key.Contains(".Ability"))), "later grants reserved");
             TestRunner.True(new[] { "Tactician.VolleyFire.Standard", "Tactician.VolleyFire.Swift", "Tactician.VolleyFire.Buff" }.All(key => CavalierBlueprintIds.Reserved.Count(i => i.Key == key) == 1 && !active.Contains(key)) &&
@@ -371,22 +371,57 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(16, CavalierBondPolicy.ExpectedPetHitDice(15, 10, 3), "16 Hit Dice at the cap");
         }
 
+        // The review's table, written out here: choice, donor feature, pet unit, granting feature, then for the game alone and beside Call of
+        // the Wild: size at first, growth rank, size then, and when a Small and a Medium rider can ride.
+        private static readonly string[][] Companions =
+        {
+            new[] { "Horse", null, "4016c7db400ab721ff125aef9e65e202", "b9cfcda10883b8e6a33f85f7ba829127", "L4L now now", "L4L now now" },
+            new[] { "RidingDog", null, "b7a14f25d3c94e0d8e6f1a2c5d90e431", "ddc68d9a8dd9645929f41037a8efdb9d", "M4M now never", "M4M now never" },
+            new[] { "Bear", "f6f1cdcc404f10c4493dc1e51208fd6f", "a207eff7953731b44acf1a3fa4354c2d", "9f772604f5d5fc5ac5bd052b28afaadb", "M7L now 7", "M7L now 7" },
+            new[] { "Boar", "afb817d80b843cc4fa7b12289e6ebe3d", "3eb6ad60c8b9fe34fafa32e1f429ff5b", "17e365de9078c473392d059f50a0baa2", "M7L now 7", "S4M 4 effect4" },
+            new[] { "Mammoth", "6adc3aab7cde56b40aa189a797254271", "e7aa96d15a45238438ae4cfb476f6bb9", "f9de2a269c46d5f29903dc6149ac7c2d", "M7L never 7", "M7L never 7" },
+            new[] { "Dog", "f894e003d31461f48a02f5caec4e3359", "918939943bf32ba4a95470ea696c2ba5", "b094085febe29674a35cfcbe383cda93", "M7L now 7", "S4M 4 effect4" },
+            new[] { "Wolf", "67a9dc42b15d0954ca4689b13e8dedea", "eab864d9ca3415644a792792fd81bf87", "0c3c515e4886f2d570d2586595f5e702", "M7L now 7", "M7L now 7" },
+            new[] { "Elk", "aa92fea676be33d4dafd176d699d7996", "8e43d402ca1a2ad44ac9d2c9fe99f32c", "9e37cc7b3780d082d251f28f5aa6e6fe", "M7L now 7", "M7L now 7" },
+            new[] { "Smilodon", "126712ef923ab204983d6f107629c895", "8a6986e17799d7d4b90f0c158b31c5b9", "3fb4702cf3c22f2284c87c2a00cb171c", "M7L now 7", "M7L now 7" },
+            new[] { "Leopard", "2ee2ba60850dd064e8b98bf5c2c946ba", "54cf380dee486ff42b803174d1b9da1b", "d79b344b21cc4ad545ec6ded6a3f290b", "S4M 4 noway", "S4M 4 effect4" },
+            new[] { "MonitorLizard", "ece6bde3dfc76ba4791376428e70621a", "57381165c3f4b4740a872e54f62c3a14", "ac3ac1ec160a7f74b9e647e541d2a345", "M7L now 7", "M7M now effect1" }
+        };
+
+        private static string Rides(CavalierMount mount, CavalierMountSizes sizes, int rider)
+        {
+            var time = CavalierMounts.Riding(mount, sizes, rider, out var rank);
+            return time == CavalierRidingTime.Never ? "never" : time == CavalierRidingTime.AtOnce ? "now" : time == CavalierRidingTime.AtRank ? rank.ToString() : time == CavalierRidingTime.UnderEffect ? "effect" + rank : "noway";
+        }
+
         private static void BondChoices()
         {
-            foreach (var order in CavalierProgressionTable.Orders)
-                foreach (CavalierExistingPet pet in Enum.GetValues(typeof(CavalierExistingPet)))
+            TestRunner.True(CavalierMounts.All.Select(mount => mount.Key).SequenceEqual(Companions.Select(row => row[0])), "exactly the eleven animals, the Horse first");
+            TestRunner.True(new Func<CavalierMount, string>[] { mount => mount.Key, mount => mount.Name, mount => mount.UnitGuid, mount => mount.DonorGuid ?? mount.Key }.All(part => CavalierMounts.All.Select(part).Distinct().Count() == 11), "eleven different animals");
+            const string letters = "---SML";
+            foreach (var row in Companions)
+            {
+                var mount = CavalierMounts.ByKey(row[0]);
+                TestRunner.True(mount.DonorGuid == row[1] && mount.UnitGuid == row[2] && CavalierBlueprintIds.Guid(mount.IdentityKey) == row[3] && mount.Stock == (row[1] != null), row[0] + " identities");
+                foreach (var beside in new[] { false, true })
                 {
-                    var choices = CavalierBondPolicy.Choices(order, pet);
-                    var allowed = CavalierBondPolicy.OrderAllowed(order, pet);
-                    TestRunner.Equal(order != CavalierOrder.Paw || pet == CavalierExistingPet.None || pet == CavalierExistingPet.KmcRidingDog, allowed, order + " with " + pet);
-                    TestRunner.Equal(allowed ? 1 : 0, choices.Count, order + " with " + pet + " has exactly one legal choice when allowed");
-                    if (!allowed) continue;
-                    var expected = pet != CavalierExistingPet.None ? CavalierBondChoice.ContinueExisting : order == CavalierOrder.Paw ? CavalierBondChoice.NewRidingDog : CavalierBondChoice.NewHorse;
-                    TestRunner.Equal(expected, choices[0], order + " with " + pet);
+                    var sizes = CavalierMounts.Expected(mount, beside);
+                    TestRunner.Equal(row[beside ? 5 : 4], "" + letters[sizes.First] + sizes.GrowthRank + letters[sizes.Grown] + " " + Rides(mount, sizes, 3) + " " + Rides(mount, sizes, 4), row[0] + (beside ? " beside Call of the Wild" : " in the game alone"));
+                    var text = CavalierMounts.Description(mount, sizes);
+                    TestRunner.True(text.Contains("can never ride it") == (row[beside ? 5 : 4].Contains("never")) && text.Contains("companion rank " + sizes.GrowthRank) == sizes.Grows && !text.Contains("cavalier level"), row[0] + " text: " + text);
                 }
-            TestRunner.True(CavalierBondPolicy.CanRide(CavalierExistingPet.KmcHorse, false) && CavalierBondPolicy.CanRide(CavalierExistingPet.KmcHorse, true), "the Horse carries Medium and Small riders");
-            TestRunner.True(CavalierBondPolicy.CanRide(CavalierExistingPet.KmcRidingDog, true) && !CavalierBondPolicy.CanRide(CavalierExistingPet.KmcRidingDog, false), "the Riding Dog carries only a Small rider");
-            TestRunner.True(!CavalierBondPolicy.CanRide(CavalierExistingPet.StockDog, true) && !CavalierBondPolicy.CanRide(CavalierExistingPet.Other, true), "other companions are not ridden");
+                // The catalog's word on seats is the rider profiles' own.
+                TestRunner.Equal(MountedRiderProfileCatalog.Small.Any(profile => profile.Body.MountBlueprintGuid == mount.UnitGuid), mount.SmallSeat, row[0] + " Small seat");
+                var companion = StockCompanionMounts.ByUnit(mount.UnitGuid);
+                if (companion != null) TestRunner.True(companion.CarriesSmallRiders == mount.SmallSeat && mount.MediumSeat && companion.DisplayName == mount.Name, row[0] + " is the supported companion");
+            }
+            TestRunner.True(StockCompanionMounts.All.Where(mount => mount.UnitBlueprintGuid != StockCompanionMounts.EkundayoWolfBlueprintGuid).All(mount => CavalierMounts.All.Any(choice => choice.UnitGuid == mount.UnitBlueprintGuid)) &&
+                CavalierMounts.All.All(choice => choice.UnitGuid != StockCompanionMounts.EkundayoWolfBlueprintGuid), "every supported companion but Ekundayo's own wolf");
+            TestRunner.True(CavalierMounts.ByKey("Centipede") == null && CavalierMounts.ByKey("dog") == null && CavalierMounts.ByKey(null) == null, "an unknown name is no animal");
+            var leopard = CavalierMounts.ByKey("Leopard"); var alone = CavalierMounts.Expected(leopard, false); var cotw = CavalierMounts.Expected(leopard, true);
+            TestRunner.True(alone.UnderEffect(1) == 4 && alone.UnderEffect(4) == 4 && cotw.UnderEffect(1) == 4 && cotw.UnderEffect(4) == 5, "a growth spell and the Leopard's own growth add up only beside Call of the Wild");
+            TestRunner.True(CavalierMounts.Description(leopard, alone).Contains("An ordinary growth spell is not enough to make it Large") && CavalierMounts.Description(leopard, cotw).Contains("makes it Large, from companion rank 4"), "and its text says so");
+            TestRunner.True(CavalierMounts.Description(CavalierMounts.ByKey("Dog"), CavalierMounts.Expected(CavalierMounts.ByKey("Dog"), false)).Contains("not the riding dog"), "the two dogs are told apart");
         }
 
         private static void RejectsLevelsOutsideTheTable()

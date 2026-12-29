@@ -74,6 +74,21 @@ foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
         Refused 'Mammoth, grows: 30 cm too high, as until 0.3.3' 'm over the ground' { Read-Growth $animal 'grows' { (& $at 'grew').seat[0].seat.hips.y = 3.804 / 2.2957 } }
         Refused 'Mammoth, grows: 18 cm too low, as until 0.3.3' 'm over the ground' { Read-Growth $animal 'grows' { (& $at 'already').seat[0].seat.hips.y = 3.333 / 2.2957 } }
     } else { Refused 'Horse, grows: 15 cm higher over the coat' 'has the hips' { Read-Growth $animal 'grows' { (& $at 'grew').seat[0].seat.hipsAboveSurface = 0.34 } } }
+    if ($animal -ceq 'Mammoth') {
+        Good 'Mammoth, held: the coat sinks only on the second growth' { Read-Growth 'Mammoth' 'held' { (& $at 'grew').seat[0].seat.hipsAboveSurface = 0.3199 } }
+        Good 'Mammoth, held: the coat sinks only on the first mounting' { Read-Growth 'Mammoth' 'held' { (& $at 'already').seat[0].seat.hipsAboveSurface = 0.3199 } }
+        # Each observation is within 3 cm of its expected height, yet the two differ by over 4 cm.
+        Refused 'Mammoth, held: real drift with equal coat readings' 'm apart on one Huge' {
+            Read-Growth 'Mammoth' 'held' {
+                (& $at 'already').seat[0].seat.hips.y = 1.5193
+                (& $at 'grew').seat[0].seat.hips.y = 1.5373
+            }
+        }
+    } else {
+        Refused 'Horse, held: real drift above the coat' 'm apart on one Huge' {
+            Read-Growth 'Horse' 'held' { (& $at 'grew').seat[0].seat.hipsAboveSurface = 0.261 }
+        }
+    }
     Good "$animal, held: no frame between the last look and the dismount" { Read-Growth $animal 'held' { (& $at 'foot').sinceLast = $null } }
     Refused "$animal, held: a fault in the last measurement" 'frames were measured' { Read-Growth $animal 'held' { (& $at 'foot').sinceLast.fault = 'x' } }
     Refused "$animal, held: another size on foot" 'On foot the rider is drawn' { Read-Growth $animal 'held' { (& $at 'foot').seat[0].rig.worldScale.y = 0.66 } }
