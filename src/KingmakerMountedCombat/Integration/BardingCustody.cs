@@ -14,7 +14,7 @@ namespace KingmakerMountedCombat.Integration
     // when the game lets the animal go: when its master is taken from it, and when it or its master is destroyed. Level-ups, reserve, detachment,
     // death, other shapes and area changes release nobody, and nothing is done then. A story companion who leaves takes the animal and both their
     // gear along, and has it all if they come back: that is the game's own transfer and stays so.
-    internal sealed class BardingCustody : IUnitHandler, IDisposable
+    internal sealed class BardingCustody : IDisposable
     {
         private readonly IModLogger logger;
         private bool disposed;
@@ -22,7 +22,6 @@ namespace KingmakerMountedCombat.Integration
         internal BardingCustody(IModLogger logger)
         {
             this.logger = logger;
-            EventBus.Subscribe(this);
             Current = this;
         }
 
@@ -35,15 +34,16 @@ namespace KingmakerMountedCombat.Integration
             if (master == null && animal != null && animal.IsPet) Return(animal.Unit);
         }
 
-        // Raised by the game before the unit leaves the world.
-        public void HandleUnitDestroyed(UnitEntityData unit)
+        // From MountedLifecycleSubscriber, which hears it before the unit leaves the world. An error here must not keep the pair from its own cleanup.
+        internal void Destroyed(UnitEntityData unit)
         {
-            Return(unit);
-            Return(unit?.Descriptor?.Pet);
+            try
+            {
+                Return(unit);
+                Return(unit?.Descriptor?.Pet);
+            }
+            catch (Exception exception) { logger?.Error("A suit of a companion that is gone was not returned: " + exception.GetType().Name + ": " + exception.Message); }
         }
-
-        public void HandleUnitSpawned(UnitEntityData unit) { }
-        public void HandleUnitDeath(UnitEntityData unit) { }
 
         // Only a suit of this mod, and only one out of the party's own inventory. It never leaves that inventory: what ends is that somebody holds it.
         private void Return(UnitEntityData animal)
@@ -70,7 +70,6 @@ namespace KingmakerMountedCombat.Integration
         {
             if (disposed) return;
             disposed = true;
-            EventBus.Unsubscribe(this);
             if (ReferenceEquals(Current, this)) Current = null;
         }
     }
