@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using Harmony12;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
@@ -25,17 +27,18 @@ static partial class Overhead
         table.Check(Stock.Unhealthy(table.World) == null, "registered: " + Stock.Unhealthy(table.World));
         var animals = table.World.Service("horseCompanion");
         var shield = (BlueprintFeature)animals.Get("mountedShieldFeature");
+        // Another mod writes into the very array the mod published: the same object, as long as before, only one entry is another.
+        // Nobody asks for the feat here, so only the mod's ordinary update can notice, and it has to look into the array.
         var list = table.World.Find<BlueprintFeatureSelection>("MagusFeatSelection");
-        // Another mod writes a second copy into the very array the mod published, or into one of its own.
-        list.AllFeatures = list.AllFeatures.Concat(new[] { shield }).ToArray();
+        list.AllFeatures[0] = shield;
+        table.Check(list.AllFeatures.Count(entry => ReferenceEquals(entry, shield)) == 2, "there are two of it");
         table.Frames(1);
-        table.Check(Stock.Unhealthy(table.World) == null, "a second copy is gone in the next frame: " + Stock.Unhealthy(table.World));
-        // The array stays the same object and as long; only the entry is another one. Every frame has to look into it.
+        table.Check(list.AllFeatures.Count(entry => ReferenceEquals(entry, shield)) == 1, "a second copy in the same array is gone in the next frame");
         var basic = table.World.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
         basic[Array.IndexOf(basic, shield)] = basic[0];
-        table.Check(!(bool)animals.Call("IsMountedShieldAvailable"), "the feat is unavailable in the same frame");
         table.Frames(1);
-        table.Check((bool)animals.Get("mountedCombatPublication").Get("MountedShieldWithdrawn"), "the feat is withdrawn");
+        table.Check((bool)animals.Get("mountedCombatPublication").Get("MountedShieldWithdrawn"), "a feat that is missing from the same array is withdrawn in the next frame");
+        table.Check(!(bool)animals.Call("IsMountedShieldAvailable"), "and stays so");
         foreach (var name in Stock.FeatLists.Keys)
             table.Check(!table.World.Find<BlueprintFeatureSelection>(name).AllFeatures.Contains(shield), name + " no longer offers it");
     }
@@ -58,41 +61,54 @@ static partial class Overhead
         table.Frames(40);
         table.Check(Stock.Unhealthy(table.World) == null && (bool)defense.Get("Ready"), "the service is ready");
         table.Check(Game.Instance.CurrentMode == GameModeType.Default && CombatController.IsInTurnBasedCombat() == (what == "turns"), "the game runs in the mode that is measured");
-        BlueprintBuff spent = (BlueprintBuff)animals.Get("mountedCombatSpentBuff"), window = (BlueprintBuff)animals.Get("mountedCombatWindowBuff");
+        BlueprintBuff spent = Marker(table, animals, "Spent", "58f4c1e7a0d94b26973ae6b12d08c7f1"), owed = Marker(table, animals, "Owed", "0bd7e3926c5f41a8b164d8f3e27a9c50"), window = Marker(table, animals, "Window", "c2a65f18d7e3490bb8f4167e0a3dc952");
+        table.Check(spent != owed && owed != window && window != spent, "the three markers are three");
         var facts = units.Sum(unit => unit.Descriptor.Buffs.RawFacts.Count);
         table.Check(facts == (what == "twenty buffs each" ? units.Length * 20 : 0), "the roster holds the buffs it should: " + facts);
 
-        // A known change: a unit the service has nothing else to do with holds a spent use. Only the scan starts its window.
+        // A known change: a unit the service has nothing else to do with holds a spent or an owed use. Only the scan starts its
+        // window. Where nothing scans, the marker has to be there still.
         var update = Bind(defense, "Update");
-        Func<bool> scans = () =>
+        Func<BlueprintBuff, bool> answers = marker =>
         {
             var marked = Game.Instance.State.Units.First(unit => unit.UniqueId == stranger.UniqueId).Descriptor.Buffs;
-            table.Check(marked.AddBuff(spent, stranger, null) != null && marked.GetBuff(window) == null, "the use is spent");
+            table.Check(marked.AddBuff(marker, stranger, null) != null && marked.GetBuff(marker) != null && marked.GetBuff(window) == null, "the unit holds " + marker.name);
             for (var frame = 0; frame < 31; frame++) { UnityStandIn.Advance(GameWorld.FrameSeconds); update(); }
-            var started = marked.GetBuff(window) != null && marked.GetBuff(spent) == null;
-            marked.RemoveFact(spent);
+            var started = marked.GetBuff(window) != null;
+            // Outside a fight a spent use becomes its window, and an owed one stays owed beside it, now with an end.
+            var left = marked.GetBuff(marker);
+            table.Check(!started ? left != null && left.IsPermanent : marker == spent ? left == null : left != null && !left.IsPermanent, marker.name + " follows its rule, and is untouched where nothing scans");
+            marked.RemoveFact(marker);
             marked.RemoveFact(window);
+            table.Check(marked.GetBuff(marker) == null && marked.GetBuff(window) == null, "nothing of it is left");
             return started;
         };
+        Func<bool> scans = () => { bool one = answers(spent), other = answers(owed); table.Check(one == other, "a spent and an owed use are found alike"); return one; };
         table.Check(scans() == (what != "turns"), "the scan answers before the measurement");
 
         var due = Engine.Field(defense.GetType(), "nextObservationFrame");
-        Action between = () => { UnityStandIn.Now += GameWorld.FrameSeconds; update(); };
-        Action sweep = () => { UnityStandIn.Frame += 30; update(); };
-        // The frame of the next scan moves on once for each call, and not once in the frames between.
-        int first = (int)due.GetValue(defense), started30 = UnityStandIn.Frame;
-        UnityStandIn.Frame = Math.Max(UnityStandIn.Frame, first);
-        update();
-        started30 = UnityStandIn.Frame;
-        table.Check((int)due.GetValue(defense) == started30 + 30, "a scan every thirty frames");
-        Cost(what, "defense, a frame between two scans", between);
-        table.Check((int)due.GetValue(defense) == started30 + 30, "no scan was among them");
-        const int calls = 100 + 5 * 500;
-        Cost(what, "defense, one " + (what == "turns" ? "due frame, no scan in turns" : "scan") + " over " + units.Length + " units with " + facts + " buffs", sweep);
-        table.Check((int)due.GetValue(defense) == started30 + 30 * calls + 30, "every call was due");
-        Cost(what, "defense, an ordinary frame (one in thirty is due)", () => { UnityStandIn.Advance(GameWorld.FrameSeconds); update(); });
+        // Between two scans: the next one is far away. Then every call is due: the frame of the next scan moves on with each.
+        due.SetValue(defense, int.MaxValue);
+        Cost(what, "defense, a frame between two scans", update);
+        table.Check((int)due.GetValue(defense) == int.MaxValue, "no scan was among them");
+        due.SetValue(defense, 0);
+        int from = UnityStandIn.Frame;
+        Cost(what, "defense, one " + (what == "turns" ? "due frame, no scan in turns" : "scan") + " over " + units.Length + " units with " + facts + " buffs", () => { UnityStandIn.Frame += 29; update(); });
+        table.Check(UnityStandIn.Frame == from + 30 * (WarmUp + Trials * Calls) && (int)due.GetValue(defense) == UnityStandIn.Frame + 30, "every call was due");
+        Cost(what, "defense, an ordinary frame (one in thirty is due)", update);
         table.Check(scans() == (what != "turns"), "the scan answers after the measurement");
         table.Check(units.Sum(unit => unit.Descriptor.Buffs.RawFacts.Count) == facts, "the buffs are the same as before");
+
+        // How often the units are really gone through, counted after the measurement because the counter itself costs time.
+        var walk = defense.GetType().GetMethod("ObserveUnits", BindingFlags.Instance | BindingFlags.NonPublic);
+        HarmonyInstance.Create("kmc.tests.scan").Patch(walk, new HarmonyMethod(typeof(Overhead).GetMethod(nameof(Walked), BindingFlags.Static | BindingFlags.NonPublic)));
+        walks = 0;
+        walk.Invoke(defense, null);
+        table.Check(walks == 1, "the counter counts");
+        due.SetValue(defense, 0);
+        walks = 0;
+        for (var frame = 0; frame < 90; frame++) { UnityStandIn.Advance(GameWorld.FrameSeconds); update(); }
+        table.Check(walks == (what == "turns" ? 0 : 3), "the units are gone through " + walks + " times in ninety frames");
 
         // The same question to a service that is switched off, or that lost its feat: this is what a skipped scan looks like.
         if (what == "turns") return;
@@ -106,16 +122,28 @@ static partial class Overhead
         table.Check(scans(), "and it answers again");
     }
 
-    [Scenario("A rider with Mounted Shield and a real shield covers the mount, for as long as the shield is worn, and what that costs", "heavy shield", "with both focus feats")]
+    private static int walks;
+    private static void Walked() { walks++; }
+
+    // One of the mod's markers, and that it is registered under its id.
+    private static BlueprintBuff Marker(Table table, object animals, string name, string id)
+    {
+        var marker = (BlueprintBuff)animals.Get("mountedCombat" + name + "Buff");
+        table.Check(marker != null && marker.AssetGuid == id && ReferenceEquals(table.World.Find<BlueprintBuff>(id), marker), "the marker " + name + " is registered");
+        return marker;
+    }
+
+    [Scenario("A rider with Mounted Shield and a real shield covers the mount, for as long as the shield is worn, and what that costs", "with Shield Focus", "with both focus feats")]
     private static void Shield(string what)
     {
         List<UnitEntityData> party; UnitEntityData stranger;
         var table = Roster(out party, out stranger);
         var world = table.World;
         object root = Root(world), animals = root.Get("horseCompanion"), service = root.Get("mountedShield");
-        foreach (var feat in new[] { "mountedCombatFeature", "mountedShieldFeature" }) table.Rider.Descriptor.Progression.Features.AddFeature((BlueprintFeature)animals.Get(feat));
-        var amount = 2;
-        if (what == "with both focus feats") foreach (var feat in new[] { "shieldFocusFeature", "greaterShieldFocusFeature" }) { table.Rider.Descriptor.Progression.Features.AddFeature((BlueprintFeature)animals.Get(feat)); amount++; }
+        // Shield Focus is what the feat asks for. The shield's own 2, and 1 for each focus feat.
+        foreach (var feat in new[] { "mountedCombatFeature", "shieldFocusFeature", "mountedShieldFeature" }) table.Rider.Descriptor.Progression.Features.AddFeature((BlueprintFeature)animals.Get(feat));
+        if (what == "with both focus feats") table.Rider.Descriptor.Progression.Features.AddFeature((BlueprintFeature)animals.Get("greaterShieldFocusFeature"));
+        var amount = what == "with both focus feats" ? 4 : 3;
         table.GetOn();
         table.Frames(5);
         Func<int> ac = () => table.Mount.Stats.AC.ModifiedValue;
@@ -140,6 +168,15 @@ static partial class Overhead
         table.GetOff();
         table.Frames(1);
         table.Check(ac() == bare, "a mount without its rider is not covered");
+        table.GetOn();
+        table.Frames(1);
+        table.Check(ac() == bare + amount, "and is again after mounting");
+        // Another mod takes the feat out of the very array the mod published.
+        var basic = world.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
+        basic[Array.IndexOf(basic, (BlueprintFeature)animals.Get("mountedShieldFeature"))] = basic[0];
+        table.Check((int)service.Call("Amount", table.Rider, table.Mount) == 0, "the feat gives nothing from the same frame on");
+        table.Frames(1);
+        table.Check(ac() == bare, "and the mount's AC is as before in the next");
     }
 
     // What changes is not free, and is not meant to be: reported by phase, so that the settled numbers are not taken for these.
@@ -148,39 +185,58 @@ static partial class Overhead
     {
         Restart.Install();
         List<UnitEntityData> party; UnitEntityData stranger;
-        var table = Roster(out party, out stranger);
-        var mod = table.World.Get("mod");
-        var update = (Delegate)mod.Get("OnUpdate");
         long bytes = 0, most = 0; var frames = 0;
-        var call = (Action<UnityModManagerNet.UnityModManager.ModEntry, float>)update;
-        mod.Set("OnUpdate", (Action<UnityModManagerNet.UnityModManager.ModEntry, float>)((entry, delta) =>
-        {
-            var before = Allocated();
-            call(entry, delta);
-            var used = Allocated() - before;
-            bytes += used; most = Math.Max(most, used); frames++;
-        }));
         Action<string, Action> phase = (name, act) =>
         {
             bytes = most = 0; frames = 0;
             act();
-            Runner.Trace("PHASE | " + name + " | " + frames + " frames | " + (frames == 0 ? 0 : bytes / frames) + " bytes a frame | " + most + " at most");
+            if (frames == 0) throw new CheckFailed(name + ": no update of the mod was measured");
+            Runner.Trace("PHASE | " + name + " | " + frames + " frames | " + bytes / frames + " bytes a frame | " + most + " at most");
         };
+        // Mounting and dismounting happen in the call itself, before the next update: the game's part and the stand-in's are in it.
+        Action<string, Action> transition = (name, act) =>
+        {
+            var before = Allocated();
+            act();
+            Runner.Trace("CALL | " + name + " | " + (Allocated() - before) + " bytes, the game's own work included");
+        };
+        // Every update of the mod is measured from the one in which it registers its animals and feats.
+        var table = Roster(out party, out stranger, world =>
+        {
+            Stock.Ship(world);
+            var mod = world.Get("mod");
+            var call = (Action<UnityModManagerNet.UnityModManager.ModEntry, float>)mod.Get("OnUpdate");
+            mod.Set("OnUpdate", (Action<UnityModManagerNet.UnityModManager.ModEntry, float>)((entry, delta) =>
+            {
+                var before = Allocated();
+                call(entry, delta);
+                var used = Allocated() - before;
+                bytes += used; most = Math.Max(most, used); frames++;
+            }));
+            if (world.Service("horseCompanion").Get("State").ToString() != "Pending") throw new CheckFailed("the animals are registered before they are measured");
+            phase("the update that registers the animals and feats", world.Frame);
+            Stock.Registered(world);
+            bytes = most = 0; frames = 0;
+        });
+        Runner.Trace("PHASE | the first updates while the party arrives | " + frames + " frames | " + bytes / frames + " bytes a frame | " + most + " at most");
         phase("the first 30 frames of the full party", () => table.Frames(30));
         phase("30 frames unchanged, on foot", () => table.Frames(30));
-        phase("mounting and 5 frames", () => { table.GetOn(); table.Frames(5); });
+        transition("mounting", table.GetOn);
+        phase("5 frames after mounting", () => table.Frames(5));
         phase("60 frames unchanged, mounted", () => table.Frames(60));
         phase("the pair and five others walk", () =>
         {
             table.Select(party.ToArray());
-            var from = table.Mount.Position; var others = party.Skip(1).Select(unit => unit.Position).ToArray();
+            var walkers = new[] { table.Mount }.Concat(party.Skip(1)).ToArray();
+            var from = walkers.Select(unit => unit.Position).ToArray();
             table.Walk(12, 8);
-            table.Until(() => (table.Mount.Position - from).magnitude > 6, 10, "the mount walks");
-            table.Check(party.Skip(1).Where((unit, at) => (unit.Position - others[at]).magnitude > 1).Any(), "others walk as well");
+            table.Until(() => walkers.Select((unit, at) => (unit.Position - from[at]).magnitude).All(way => way > 1) && (table.Mount.Position - from[0]).magnitude > 6, 10, "the mount and all five others walk");
         });
         table.Seconds(6);
-        phase("dismounting and 5 frames", () => { table.GetOff(); table.Frames(5); });
-        phase("mounting again and 5 frames", () => { table.GetOn(); table.Frames(5); });
+        transition("dismounting", table.GetOff);
+        phase("5 frames after dismounting", () => table.Frames(5));
+        transition("mounting again", table.GetOn);
+        phase("5 frames after mounting again", () => table.Frames(5));
         var enemy = table.World.Enemy("Enemy", table.Mount.Position.x + 2.6f, table.Mount.Position.z);
         Restart.Rolls rolls;
         Restart.Meet(table, enemy, out rolls, party.Skip(1).ToArray());
@@ -188,8 +244,9 @@ static partial class Overhead
         phase("a fight in turns begins", () => table.Fight(new[] { table.Rider, table.Mount }.Concat(party.Skip(1)).Concat(new[] { enemy }).ToArray()));
         phase("the rider attacks", () =>
         {
+            var blows = rolls.All.Count(roll => roll.StartsWith(table.Rider.UniqueId + ">"));
             table.Attack(enemy);
-            table.Until(() => rolls.Of(table.Rider, enemy) > 0, 8, "the blow falls");
+            table.Until(() => rolls.All.Count(roll => roll == table.Rider.UniqueId + ">" + enemy.UniqueId) > blows, 8, "a new blow falls");
         });
         table.Check(Stock.Unhealthy(table.World) == null, "registered to the end");
     }

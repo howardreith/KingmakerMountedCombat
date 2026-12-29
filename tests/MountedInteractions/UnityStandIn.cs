@@ -422,9 +422,24 @@ public static class UnityStandIn
     [Native("UnityEngine.Experimental.Rendering.GraphicsFormatUtility::IsCompressedTextureFormat")] public static bool IsCompressed(TextureFormat format) => false;
     [Native("UnityEngine.Experimental.Rendering.GraphicsFormatUtility::GetGraphicsFormat_Native_TextureFormat")]
     public static UnityEngine.Experimental.Rendering.GraphicsFormat FormatOf(TextureFormat format, bool isSRGB) => UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm;
-    [Native("UnityEngine.ImageConversion::LoadImage")] public static bool LoadImage(Texture2D tex, byte[] data, bool markNonReadable) => data.Length > 0;
-    [Native("UnityEngine.Texture::GetDataWidth")] public static int PictureWidth(Texture t) => 64;
-    [Native("UnityEngine.Texture::GetDataHeight")] public static int PictureHeight(Texture t) => 64;
+    private static readonly ConditionalWeakTable<Texture, int[]> PictureSizes = new ConditionalWeakTable<Texture, int[]>();
+    [Native("UnityEngine.ImageConversion::LoadImage")]
+    public static bool LoadImage(Texture2D tex, byte[] data, bool markNonReadable)
+    {
+        // A picture that cannot be decoded is refused, as by Unity.
+        try
+        {
+            using (var picture = System.Drawing.Image.FromStream(new System.IO.MemoryStream(data), false, true))
+            {
+                PictureSizes.Remove(tex);
+                PictureSizes.Add(tex, new[] { picture.Width, picture.Height });
+                return true;
+            }
+        }
+        catch (ArgumentException) { return false; }
+    }
+    [Native("UnityEngine.Texture::GetDataWidth")] public static int PictureWidth(Texture t) { int[] size; return PictureSizes.TryGetValue(t, out size) ? size[0] : 0; }
+    [Native("UnityEngine.Texture::GetDataHeight")] public static int PictureHeight(Texture t) { int[] size; return PictureSizes.TryGetValue(t, out size) ? size[1] : 0; }
     private static readonly ConditionalWeakTable<Sprite, Texture2D> Pictures = new ConditionalWeakTable<Sprite, Texture2D>();
     [Native("UnityEngine.Sprite::get_texture")] public static Texture2D PictureOf(Sprite s) { Texture2D picture; return Pictures.TryGetValue(s, out picture) ? picture : null; }
 

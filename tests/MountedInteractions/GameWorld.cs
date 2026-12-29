@@ -429,7 +429,7 @@ sealed class GameWorld
         return blueprint;
     }
 
-    public T Find<T>(string id) where T : BlueprintScriptableObject => (T)library[id];
+    public T Find<T>(string id) where T : BlueprintScriptableObject => library.ContainsKey(id) ? library[id] as T : null;
 
     public BlueprintFaction PlayerFaction => root.PlayerFaction;
 

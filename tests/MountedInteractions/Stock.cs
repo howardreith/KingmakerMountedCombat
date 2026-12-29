@@ -34,7 +34,14 @@ static class Stock
     // Before the first unit: afterwards the mod's animals are registered, and a unit made with such an id is one of them.
     public static void Register(GameWorld world)
     {
-        var animals = world.Service("horseCompanion");
+        Ship(world);
+        world.Service("horseCompanion").Call("Update");
+        Registered(world);
+    }
+
+    // What the game ships. The mod registers its own in its next update.
+    public static void Ship(GameWorld world)
+    {
         Func<string, string, BlueprintFeature> feature = (id, name) => world.Shipped<BlueprintFeature>(id, name, made => made.Groups = new FeatureGroup[0]);
         var animalClass = world.Shipped<BlueprintCharacterClass>("animal-class", "AnimalCompanionClass");
         Func<string, string, Size, BlueprintUnit> animal = (id, name, size) => world.Shipped<BlueprintUnit>(id, name, made =>
@@ -87,7 +94,11 @@ static class Stock
         world.Shipped<BlueprintFeatureSelection>("b705c5184a96a84428eeb35ae2517a14", "HuntersBondSelection", made => made.AllFeatures = new BlueprintFeature[0]);
 
         world.Speak();
-        animals.Call("Update");
+    }
+
+    public static void Registered(GameWorld world)
+    {
+        var animals = world.Service("horseCompanion");
         if (animals.Get("State").ToString() != "Registered") throw new InvalidOperationException("The mod did not register its animals: " + animals.Get("Failure"));
         foreach (var part in new[] { "ridingDogFailure", "mountedCombatFailure", "mountedArcheryFailure", "mountedShieldFailure", "divineMountFailure" })
             if (animals.Get(part) is string failure) throw new InvalidOperationException(part + ": " + failure);
@@ -98,6 +109,10 @@ static class Stock
     {
         var animals = world.Service("horseCompanion");
         if (animals.Get("State").ToString() != "Registered") return "the animals are " + animals.Get("State");
+        foreach (var id in new[] { "4016c7db400ab721ff125aef9e65e202", "7db7c50677e39f09feef56f3831fc723", "5c8e2b9a417f4d63a1d07e3bf26c9184", "d97c20e5a84b4f16b3e87a1604cd2f95", "47ea1f96b0c24d38a6f5d2c83e917b04" })
+            if (world.Find<BlueprintScriptableObject>(id) == null) return "the Horse, the Riding Dog or a Divine Mount is not in the library: " + id;
+        // The one part of an ordinary game that is missing here: every number of this fixture is one without the Cavalier class.
+        if (world.Service("cavalierClass").Get("State").ToString() != "Pending") return "the Cavalier class is no longer missing: say so where the numbers are reported";
         var feats = new[] { "mountedCombatFeature", "mountedArcheryFeature", "mountedShieldFeature" }.Select(name => (BlueprintFeature)animals.Get(name)).ToArray();
         foreach (var list in FeatLists.Keys)
         {

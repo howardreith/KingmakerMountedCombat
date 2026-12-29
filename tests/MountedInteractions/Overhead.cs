@@ -55,9 +55,9 @@ static partial class Overhead
 
     // Six in the party with the first one's own Horse, six companions elsewhere and twenty townsmen: 33 units, on foot. The mod
     // has registered its animals and feats by itself, and the first one holds the Horse companion feature.
-    private static Table Roster(out List<UnitEntityData> party, out UnitEntityData stranger)
+    private static Table Roster(out List<UnitEntityData> party, out UnitEntityData stranger, Action<GameWorld> before = null)
     {
-        var table = new Table(false, "Horse", Stock.Register);
+        var table = new Table(false, "Horse", before ?? Stock.Register);
         var world = table.World;
         party = new List<UnitEntityData> { table.Rider };
         foreach (var name in new[] { "Second", "Third", "Fourth", "Fifth", "Sixth" }) party.Add(table.Companion(name, party.Count * 2, 4));
@@ -191,16 +191,22 @@ static partial class Overhead
         // Reported, not judged. The parts overlap: they are not to be added up.
         table.Check(Stock.Unhealthy(table.World) == null, state + ": " + Stock.Unhealthy(table.World));
         var animals = root.Get("horseCompanion");
+        // The mod's ordinary update looks at the first one's Horse feature, and finds this very animal behind it.
+        var seen = (System.Collections.IDictionary)animals.Get("observedActivationByOwner");
+        seen.Clear();
+        table.World.Frame();
+        var looked = seen.Contains(table.Rider.UniqueId) ? (string)seen[table.Rider.UniqueId].Get("Signature") : null;
+        table.Check(looked == "rank=1;addPet=True;pet=" + table.Mount.UniqueId + ";blueprint=" + Table.Mounts["Horse"][0] + ";master=" + table.Rider.UniqueId, state + ": the companion is looked at in an ordinary update: " + looked);
         Cost(state, "companions, feats and progression", Bind(animals, "Update"));
         Cost(state, "companions: feat lists only", Bind(animals, "RefreshMountedArcheryPublicationReported"));
         Cost(state, "companions: progression only", Bind(animals, "SynchronizeLiveHorseCompanionProgression"));
-        Cost(state, "observer, one sample", () => { UnityStandIn.Advance(0.3f); observer(); });
-        Cost(state, "defense service, a frame", () => { UnityStandIn.Advance(GameWorld.FrameSeconds); defense(); });
-        Cost(state, "saddles, a frame", () => { UnityStandIn.Advance(GameWorld.FrameSeconds); saddles(); });
+        Cost(state, "observer, one sample", () => { UnityStandIn.Now += 0.3f; observer(); });
+        Cost(state, "defense service, a frame", defense);
+        Cost(state, "saddles, a frame", saddles);
         Cost(state, "pair updates", Bind(world, "UpdatePairs"));
         Cost(state, "turn", update("unifiedTurn"));
         Cost(state, "saves", update("persistence"));
-        Cost(state, "the whole update, a frame", () => { UnityStandIn.Advance(GameWorld.FrameSeconds); whole(); });
+        Cost(state, "the whole update, a frame, WITHOUT the Cavalier class", whole);
 
         for (var at = 0; at < party.Count; at++)
             table.Check(party[at].Descriptor.Abilities.Enumerable.SequenceEqual(facts[at]) && party[at].UISettings.Slots.SequenceEqual(bars[at]), state + ": every ability and every slot of " + party[at].UniqueId + " is the same object");
@@ -231,11 +237,14 @@ static partial class Overhead
     }
 
     // Five trials after a warm-up; bytes and microseconds for one call. The most bytes of any trial are returned.
-    private static double Cost(string state, string path, Action action)
+    // Every call is a frame of its own, so that nothing is free only because it was already done in this frame.
+    private const int Calls = 500, WarmUp = 100, Trials = 5;
+    private static double Cost(string state, string path, Action once)
     {
-        const int calls = 500;
-        for (var i = 0; i < 100; i++) action();
-        double[] bytes = new double[5], times = new double[5];
+        const int calls = Calls;
+        Action action = () => { UnityStandIn.Advance(GameWorld.FrameSeconds); once(); };
+        for (var i = 0; i < WarmUp; i++) action();
+        double[] bytes = new double[Trials], times = new double[Trials];
         for (var trial = 0; trial < bytes.Length; trial++)
         {
             GC.Collect();
