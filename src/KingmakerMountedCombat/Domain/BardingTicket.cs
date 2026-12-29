@@ -13,6 +13,8 @@ namespace KingmakerMountedCombat.Domain
             this.list = list; this.window = window; this.animal = animal; this.owner = owner; this.open = open;
         }
 
+        public bool Of(int making) => list == making;
+
         // Null where the order still stands. "Now" is null once the page or the services are gone.
         public string Refusal(BardingTicket now)
         {

@@ -280,7 +280,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanWait(() => tabs.IsShow && GroupController.Instance.FullScreenEnabled && (window = BardingWindow("Kingmaker.UI.ServiceWindow.Inventory")) != null, 20, "the inventory window");
                 yield return PlanFrames(60);
                 // Whether the row of portraits has this unit's, whose click selects it.
-                result["portrait"] = UIUtility.GetGroup(false, true).Contains(unit);
+                result["portrait"] = UIUtility.GetGroup(false, true).Contains(unit); result["animal"] = unit.CharacterName;
                 GroupController.Instance.SelectUnit(unit);
                 yield return PlanWait(() => ReferenceEquals(GroupController.Instance.GetCurrentCharacter(), unit), 10, "the unit's page");
                 ((Kingmaker.UI.Vendor.FilterController)BardingMember(window, "Filter")).ChangeFilter(ItemsFilter.FilterType.Armor, true, true);
@@ -339,6 +339,8 @@ namespace KingmakerMountedCombat.Diagnostics
                             GroupController.Instance.SelectUnit(unit.Descriptor.Master.Value); yield return PlanFrames(10);
                             GroupController.Instance.SelectUnit(unit); yield return PlanFrames(10);
                         }
+                        // The answer comes in the very frame the window starts to close: the page behind it still counts as open for the game.
+                        else if (answer == "closing") { tabs.ToggleShow(); result["closing"] = new JObject { ["window"] = tabs.IsShow, ["page"] = ((Kingmaker.UI.ServiceWindow.UIWindow)window).IsShow }; }
                         else if (answer == "locked") { slot.Lock.Retain(); locked = true; result["locks"] = locks(); }
                         // Only this very question gets an answer, whatever has happened since it was asked.
                         if (!BardingAsks()) throw new InvalidOperationException("Another question is shown: " + WindowWords(Kingmaker.UI.DialogMessageBox.Instance));

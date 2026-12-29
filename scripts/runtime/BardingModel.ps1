@@ -39,7 +39,7 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
     }
     if ($Act -cin 'wear','off') {
         $panel = $Unit -cne 'Man' -and $By -cnotin 'slot','drag'; $own = { param($guid) $(if ($guid -ceq $O) { 'Leather Armor' } elseif ($guid -ceq $L) { 'Leather Barding' } else { 'Breastplate Barding' }) }
-        $r += @{ portrait = $true; ownPlace = $true; click = $top; shots = Shots $Id 2; route = $(if ($panel) { 'panel' } else { 'native' }); place = @{ reached = -not $panel -or [bool]$By; met = @('Papers/BlockRaycast') } }
+        $r += @{ portrait = $true; animal = $Unit; ownPlace = $true; click = $top; shots = Shots $Id 2; route = $(if ($panel) { 'panel' } else { 'native' }); place = @{ reached = -not $panel -or [bool]$By; met = @('Papers/BlockRaycast') } }
         if ($panel) { $r.rows = @('Barding') + @($w.suits | ForEach-Object { if ($_.guid -ceq $O) { if ($_.on) { "$(& $own $_.guid): worn; not barding" } } elseif ($_.on -ceq $Unit) { "$(& $own $_.guid): worn, take off" } elseif ($w.training[$Unit] -ccontains $kinds[$_.guid][4]) { "$(& $own $_.guid): put on$(if (@($w.suits | Where-Object { $_.on -ceq $Unit }).Count) { ' instead' })" } else { "$(& $own $_.guid): not trained for $($kinds[$_.guid][4].ToLowerInvariant()) armor" } }) }
         $old = $w.suits | Where-Object { $_.on -ceq $Unit } | Select-Object -First 1
         if ($Act -ceq 'off') { $r.thing = $old.id; $r.done = -not ($panel -and $old.guid -ceq $O); if ($r.done) { $old.on = $null; $r.returned = $true } }
@@ -51,9 +51,10 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
     }
     $r.after = Look $Unit $Suit; if ($Act -cin 'wear','off') { $r.sheet = @{ ac = "$($r.after.ac)"; touch = "$($r.after.touch)"; flatFooted = "$($r.after.flatFooted)"; speed = "$($r.after.speed)" } }
     if ($Act -cin 'wear','off') {
-        $r.outcome = $(if ($Answer) { @{ no = 'cancelled'; late = 'the list has changed'; locked = 'its armor cannot be changed now' }[$Answer] } else { 'done' }); $r.gesture = $(if ($By -ceq 'drag') { 'drag' } elseif ($By -ceq 'list' -or $panel) { 'one click' } else { 'double click' })
+        $r.outcome = $(if ($Answer) { @{ no = 'cancelled'; late = 'the list has changed'; closing = 'the page is gone'; locked = 'its armor cannot be changed now' }[$Answer] } else { 'done' }); $r.gesture = $(if ($By -ceq 'drag') { 'drag' } elseif ($By -ceq 'list' -or $panel) { 'one click' } else { 'double click' })
         $r.locks = @('Belt=0', "Armor=$([int]($Answer -ceq 'locked'))", 'Head=1'); $r.locksAfter = $r.locks; $now = $(if ($r.after.worn) { $r.after.worn.id } else { $null }); if ($By -ceq 'drag') { $r.drawn = $true }
-        $r.shownThen = @{ slot = $now; list = $(if ($panel -and ($By -cne 'list' -or $Answer -cne 'late')) { @('Barding') } else { $null }); wornRow = $now }
+        $gone = -not $panel -or ($By -ceq 'list' -and $Answer -ceq 'late') -or $Answer -ceq 'closing'; if ($Answer -ceq 'closing') { $r.closing = @{ window = $false; page = $true } }
+        $r.shownThen = @{ slot = $now; list = $(if ($gone) { $null } elseif ($r.done) { @('Barding') } else { $r.rows }); wornRow = $(if ($gone) { $null } else { $now }) }
     }
     if ($By) {
         $r.slotShows = $(if ($r.after.worn) { $r.after.worn.id } else { $null }); $r.slotReached = $true
