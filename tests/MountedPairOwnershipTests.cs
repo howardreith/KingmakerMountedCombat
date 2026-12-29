@@ -18,6 +18,43 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("persisted custody imports exact IDs and generations without native attachment or grants", StableImport);
             runner.Run("failed retirement retains its owner and cannot skip independent settled custody", RetirementIsolation);
             runner.Run("six-pair custody preserves independent routing and retained cleanup", SixPairCustody);
+            runner.Run("a lookup asks an actor of no pair for no id, and an owner's actor still answers by object and id", LookupOrder);
+        }
+
+        private static void LookupOrder()
+        {
+            var session = new object();
+            var reads = 0;
+            var registry = new MountedPairRegistry<Actor, Boundary>(actor => { reads++; return actor.Id; });
+            Func<Boundary, MountedPairOwner<Actor, Boundary>> reserve = pair =>
+            {
+                TestRunner.True(registry.TryReserve(session, "campaign", pair.Rider, pair.Mount, 1, pair, () => pair.Retained,
+                    () => true, () => true, out var made, out var refusal, 6), refusal);
+                return made;
+            };
+            var stranger = new Actor();
+            TestRunner.True(registry.FindOwner(stranger) == null && registry.FindOwner(null) == null && reads == 0, "An empty registry asked for an id.");
+            var a = new Boundary();
+            var b = new Boundary();
+            var first = reserve(a);
+            var second = reserve(b);
+            reads = 0;
+            TestRunner.True(registry.FindOwner(stranger) == null && registry.FindActive(stranger) == null && registry.FindOwner(null) == null && reads == 0,
+                "An actor of no pair was asked for its id: " + reads);
+            TestRunner.True(ReferenceEquals(registry.FindOwner(a.Rider), first) && ReferenceEquals(registry.FindOwner(a.Mount), first) &&
+                ReferenceEquals(registry.FindOwner(b.Rider), second) && ReferenceEquals(registry.FindOwner(b.Mount), second), "Two pairs, four actors.");
+            // Another object with a rider's id is no owner's actor, and an actor that no longer has the id it was admitted with is
+            // not found by its object alone.
+            TestRunner.True(registry.FindOwner(new Actor { Id = a.Rider.Id }) == null, "A replacement object was attached to the pair.");
+            var id = a.Rider.Id;
+            a.Rider.Id = new Actor().Id;
+            TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor with another id was found.");
+            a.Rider.Id = b.Rider.Id;
+            TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor with the other pair's id was found.");
+            a.Rider.Id = null;
+            TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor without an id was found.");
+            a.Rider.Id = id;
+            TestRunner.True(ReferenceEquals(registry.FindOwner(a.Rider), first), "The admitted actor was lost.");
         }
 
         private sealed class Actor { internal string Id = Guid.NewGuid().ToString("N"); }

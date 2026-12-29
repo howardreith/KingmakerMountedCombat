@@ -92,10 +92,20 @@ namespace KingmakerMountedCombat.Domain
             return Guid.TryParse(value, out var id) ? id.ToString("N") : value;
         }
 
+        // Only an owner that holds this exact object can be the answer, and there are at most twelve. An actor of no pair
+        // (most of the animation, command and availability callbacks) is therefore answered before its id is read and
+        // normalised; for the others the index by canonical id still decides.
         internal MountedPairOwner<TActor, TBoundary> FindOwner(TActor actor)
         {
+            if (actor == null || !HeldByAnOwner(actor)) return null;
             var key = Key(actor);
             return key != null && actors.TryGetValue(key, out var owner) && owner.Contains(actor) ? owner : null;
+        }
+
+        private bool HeldByAnOwner(TActor actor)
+        {
+            for (var index = 0; index < owners.Count; index++) if (owners[index].Contains(actor)) return true;
+            return false;
         }
 
         internal MountedPairOwner<TActor, TBoundary> FindActive(TActor actor)
