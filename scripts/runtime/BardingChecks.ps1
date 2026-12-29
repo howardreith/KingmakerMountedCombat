@@ -28,7 +28,9 @@ function Listed($R, [string]$Text, [string]$What) {
 function Written($R, [string]$What) { foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
 # One suit for another: asked first, with both names, and nothing moves before the answer.
 function Asked($R, [string]$Old, [string]$New) {
-    Listed $R "${New}: put on instead" 'the exchange'; Pictures $R 3
+    Listed $R "${New}: put on instead" 'the exchange'; Pictures $R 3; Question $R $Old $New
+}
+function Question($R, [string]$Old, [string]$New) {
     if ($R.heldWhileAsked -ne $true -or $R.answer.reached -ne $true -or -not @($R.asked | Where-Object { [string]$_ -clike "*$New*$Old*" }).Count) { throw "The question was $($R.asked -join ' / ')." }
 }
 function Traded($R, [int]$Price, [bool]$Bought) {

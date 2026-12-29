@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "barding-beside",
+  "purpose": "The list of suits beside Call of the Wild alone, which uncovers the game's own equipment page for an animal: ordinary armor in the game's slot, the list laid over that page, an exchange cancelled and agreed to, the way back, and a suit drawn onto the slot.",
+  "cases": [
+    "ordinary armor goes on in the game's own slot",
+    "the list on the same page names it, and a cancelled exchange leaves it on",
+    "the confirmed exchange gives the ordinary armor back, and both views agree",
+    "the ordinary armor goes on again in the game's own slot, and the list will not take it off",
+    "a suit drawn onto the slot goes on, and a double click takes it off"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "learn-light", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "stock", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "ordinary", "do": "barding", "unit": "riderMount", "act": "ordinary", "item": "9f76e9a3353e914479c5ddb4b4a82fb4"},
+    {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "wear-ordinary", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9f76e9a3353e914479c5ddb4b4a82fb4", "by": "slot"},
+    {"id": "keep", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "list", "refuse": true, "answer": "no"},
+    {"id": "swap", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "list"},
+    {"id": "return", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9f76e9a3353e914479c5ddb4b4a82fb4", "by": "slot"},
+    {"id": "not-ours", "do": "barding", "unit": "riderMount", "act": "off", "by": "list", "refuse": true},
+    {"id": "ordinary-off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"},
+    {"id": "drag", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "drag"},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"}
+  ]
+}
