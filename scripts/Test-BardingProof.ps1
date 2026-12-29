@@ -96,6 +96,12 @@ Test-Load 'savesold' $sold 'a stack doubled before the save' 'the table after th
 Test-Load 'savesold' $sold 'a breastplate where the leather was sold' 'the table after the load' { foreach ($r in @($c.rows.'loaded-horse', $c.rows.'loaded-bear') + @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result })) { $r.after.stocked[0].item = "Suit:$B"; $r.after.stocked[0].id = 9 } }
 Test-Load 'savesuit' $suit 'a second suit on the table from the start' 'the table at the save' {
     $two = Copy-Deep @{ item = "Suit:$L"; id = 8; count = 1 }; foreach ($r in @($c.steps | ForEach-Object { $_.result }) + @($c.rows.PSObject.Properties | ForEach-Object { $_.Value })) { foreach ($k in $r.before, $r.after) { if (@($k.stocked).Count) { $k.stocked[0].count = 2 } else { $k.stocked = @($two) } } } }
+Test-Load 'savesuit' $suit 'another suit in the bags than the worn one' 'the suit after the load' { $c.rows.'loaded-horse'.after.suits[0].id = 9 }
+Test-Load 'savesuit' $suit 'another suit in the bags at the save' 'the suit at the save' { (@($c.steps | Where-Object { $_.id -ceq 'horse-at-save' })[0]).result.after.suits[0].id = 9 }
+Test-Load 'savesuit' $suit 'a suit doubled beside the Bear' 'the bags at the save, beside the Bear' { foreach ($r in $c.rows.'loaded-bear', (@($c.steps | Where-Object { $_.id -ceq 'bear-at-save' })[0]).result) { $r.after.suits[0].count = 2 } }
+Test-Load 'savesuit' $suit 'gold lost before the save' 'the gold at the save' { foreach ($r in @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result }) + @($c.rows.PSObject.Properties | ForEach-Object { $_.Value })) { foreach ($k in $r.before, $r.after) { $k.money -= 20 } } }
+Test-Load 'savesuit' $suit 'gold lost before the last sale' 'the gold before the last sale' { $r = $c.rows.'cold-sell'; $r.before.money -= 20; $r.after.money -= 20; $r.shownMoney = "$($r.before.money)"; $r.shownMoneyAfter = "$($r.after.money)" }
+Test-Load 'savesold' $sold 'gold lost after the sale' 'the gold at the save' { foreach ($r in @($c.steps | Where-Object { $_.id -clike '*-at-save' } | ForEach-Object { $_.result }) + @($c.rows.PSObject.Properties | ForEach-Object { $_.Value })) { $r.after.money -= 20 } }
 Test-Load 'savesold' $sold 'an empty table' 'stocked' { $c.rows.'loaded-bear'.after.stocked = @() }
 
 # The whole reader of a loading run asks this one: a run of the game goes through it (scripts/runtime/Test-RuntimeGameResult.ps1).
