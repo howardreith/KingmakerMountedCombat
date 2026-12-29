@@ -32,17 +32,19 @@ The verdicts below are the laptop's own records. For the last three jobs `kmtest
 
 | Job | Run | Commit | Mods | What it showed | Laptop's verdict |
 |---|---|---|---|---|---|
-| 52511403098 | `cav08-plan-chosen-turns-01` | `f8f0b215` | alone | Bear in turn-based combat, chosen by a human of the Order of the Sword | **test-failed**: the game passed, the reader refused a picture (below) |
-| 52524143134 | `cav08-plan-chosen-turns-02` | `568e7268` | alone | Bear in turn-based combat, the same case on the later commit | pass |
+| 52511403098 | `cav08-plan-chosen-turns-01` | `f8f0b215` | alone | Bear in turn-based combat, chosen by a human of the **Order of the Lion** | **test-failed**: the game passed, the reader refused a picture (below) |
+| 52524143134 | `cav08-plan-chosen-turns-02` | `568e7268` | alone | Bear in turn-based combat, Order of the Lion, the same case on the later commit | pass |
 | 52513984104 | `cav08-plan-chosen-window-01` | `f8f0b215` | alone | level-up window: list, scrolling, Dog's text | **test-failed**: a fault in the test step (below) |
 | 52516584177 | `cav08-plan-chosen-window-02` | `568e7268` | alone | level-up window, complete | pass |
 | 52519247358 | `cav07-plan-chosen-continue-02` | `568e7268` | all | *Continue* of a Ranger's Wolf | pass |
 | 52521499643 | `cav08-plan-chosen-continue-04` | `568e7268` | alone | *Continue* of a Ranger's Wolf | pass |
 
-- **Bear, in turns:** mounted; a ride inside his own turn, paid with the Bear's move action; on his next turn one attack with his sword from the saddle, paid once with one standard action and nothing given back; dismounted beside the same Bear.
+- **Bear, in turns:** a human of level 7, Order of the Lion, with a sword in his hand. He mounted before the enemy appeared, rode 4 m in one turn, attacked in the next, and dismounted beside the same Bear after the enemy had been removed.
+  The ride cost the Bear a part of its move action (1.06 of 3 seconds) and the rider nothing. The attack was one ordinary attack with one swing, not a full attack. The rider had spent nothing before it and one standard action (6 seconds) after it,
+  with no move action and no swift action; the Bear spent nothing.
 - **The window:** a human Fighter opens his second level, takes Cavalier, goes on by the window's own button and clicks the Order of the Sword. The list shows the eleven animals, Horse first; two notches of the wheel bring Wolf, the last, fully into view.
   The pointer rests on *Mount: Dog* and *Mount: Riding Dog*, and the game shows two different names and texts. In all four pictures, looked at by eye, names and texts are complete and readable. The level was then given up and nothing was taken.
-  Pointer, wheel and clicks were given to the game's own controls by the test, not by a hand on a mouse. A human is offered five orders; the Paw's own list was not photographed.
+  Pointer, wheel and clicks were given to the game's own controls by the test, not by a hand on a mouse. The class was offered by the test for the length of the step. A human is offered five orders. The Paw's own list and the creation of a new character were not shown.
 - ***Continue*:** the Wolf is the same animal before and after the first Cavalier level, belongs to the same character, asked from both sides, and its rank goes from 1 to 2.
 
 Two games failed on the way, neither because of the mod:
@@ -50,6 +52,24 @@ Two games failed on the way, neither because of the mod:
 - **52511403098:** the first look at the saddle fell into the moment in which the game still drew the Bear growing to Large (scale 1.38 of 1.52), and the reader measured it against the full size. The saddle had grown in step. The corrected reader holds such a look to the later one:
   the same animal and saddle, everything smaller by one common factor; seat and saddle are still judged in full during the fight. Read again with it, the unchanged files pass, and five spoiled copies are refused. That is a second verdict; the first stays. 52524143134 met the same moment (scale 1.38) and passed with the corrected reader.
 - **52513984104:** the test step looked up a field of the game's description window on a derived class, where it cannot be found. Its reader also expected six orders, but the Paw takes halflings only. Both were corrected; the mod's own behaviour was not touched.
+
+### The four passes, read again before the merge
+
+The four passing games ran on `568e7268`; after them four test files were made stricter (`0d6aa0ad`). On 29 December, before the merge, the unchanged files were read again with those final readers, as they stand at `1f08b240`. These are readings of kept evidence, not new games, and the laptop's
+verdicts above stay as they are, as does the official `unknown`. The copies still have the checksums taken on the laptop; the three that the runner's public log names are the same there.
+
+| Job | Final readers | `runtime-game-result.json`, SHA-256 |
+|---|---|---|
+| 52524143134, Bear | pass, 21 checks; five spoiled copies refused | `b1b3f5183b7d38c8ed53300be7a247fead575d5aaac1609958f2a2fb61d1ebe7` |
+| 52516584177, window | pass, 20 checks | `47610ae157f94243471259d769dc658624d60233ccb25ed8aa412d913672f2b6` (from the local record; the runner's log does not name it) |
+| 52519247358, *Continue*, all mods | pass, 19 checks | `b87bee2963b39fcff230a217604955b47b5fa5febb04aa73eadbd3e7b732df6f` |
+| 52521499643, *Continue*, alone | pass, 19 checks | `80c138bd05dbf596fcf44c0ad9b887cba412436d7ef773c4c7262d44b1f224b9` |
+
+- **Bear:** at the first look it was drawn at scale 1.3815, later at 1.5152. Saddle size (0.8206 and 0.9), length (0.6617 and 0.7262 m), width (0.7717 and 0.8463 m), height of the seat (0.2456 and 0.2694 m) and place of the blanket (-0.0656 and -0.072 m) all grew by that one factor within 1 %; the coat was measured both times.
+- **Window:** the whole text of each dog's description is what the game showed, not only its first 40 characters.
+- ***Continue*:** checked at every look are the owner, the master the Wolf names, saved and found again, the pet the character is linked to, the pet its feature made, the active Ranger feature, and the rank before and after.
+
+Local copies: `analysis-cache/cavalier-companions-20261228/round2/games/incoming/<job>`; readings: `round2/recheck/final-readers.txt`.
 
 ### KingmakerMountedCombat-0.3.6-cavalier-companions-0d6aa0ad-diagnostic.zip
 
@@ -138,7 +158,7 @@ that was ordered. On copies, a free attack, a missing or zero payment, a second 
 | 52445580339 | alone | `4bf99e09` | pass | pass | one standard action |
 | 52459975299 | all | `4bf99e09` | pass | pass | one standard action |
 
-The two *Continue* games cannot be read again that way: their records do not say whose pet the Wolf is. The new reader refuses them, and the games have to be run again with an observer that records it.
+The two *Continue* games cannot be read again that way: their records do not say whose pet the Wolf is. The new reader refuses them, and the games had to be run again with an observer that records it. That is done: 52519247358 (all mods) and 52521499643 (alone), see [Games](#games).
 
 Earlier builds of the branch passed too: Smilodon alone (52409738401, 52426813981) and with all mods (52424531623), Paw (52410585688, 52422587079), dogs (52413058681), Elk (52420764611).
 

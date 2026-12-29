@@ -74,9 +74,9 @@ Current material comes first; the detail and the reconciliation history follow i
     before the link to the new companion is repaired. Nothing is lost; released versions do the same.
   - Beside Call of the Wild a companion gains experience and the player takes its levels, as for every class there. A Cavalier's companion that seems to lag has a level-up waiting.
   - One of the nine stock animals whose blueprints another mod damages leaves the list; the class and the others stay. This mod's own Horse and Riding Dog are made from the game's Dog and Mammoth: without usable, matching class data on both, their setup fails, as in released versions.
-  - The sizes and rules listed assume a rider at his normal size. Riders made smaller by a spell are a separate open change (#164).
+  - The rider must have his own natural size, Small or Medium. One whom a spell has made larger or smaller cannot mount until it ends. Riders of changed size are a separate open change (#164).
   - After a retraining the Mount button may have to be put on the action bar by hand: the game places each ability there by itself only once (seen in one game).
-  - The list and its texts have been read from the game's own level-up, not looked at on the screen.
+  - The list, scrolled to its last animal, and the texts of the Dog and the Riding Dog were seen on the screen in a level-up from Fighter to Cavalier ([record](evidence/cavalier-companions/INDEX.md#games)). The Paw's list and the creation of a new character were not.
 - **[Release 0.3.6](RELEASE-NOTES-0.3.6.md):** one service for everything a mounted rider does to the world: doors, chests, loot, traps, skill checks, people, buttons and abilities ([design, tests and limits](MOUNTED-INTERACTIONS.md)). Checked offline; in the game only
   a loot bag was used. Known: a Mounted Charge ordered while the pair is on the way to an object, and Stop or Hold after clicking an object during a charge, were not tried. The last-step message of 0.3.5 is corrected.
 - **[Release 0.3.5](RELEASE-NOTES-0.3.5.md):** repaired: a rider who could not attack from the saddle after a scene ended a turn-based fight and the next one began at once, reported from the fight against Irovetti

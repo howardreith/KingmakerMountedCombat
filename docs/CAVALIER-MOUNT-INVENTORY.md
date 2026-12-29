@@ -13,8 +13,8 @@ yet still follows, fights and advances.
 **Rank** here always means companion rank. Each Cavalier level gives one, as a Druid level does; levels of another class that advance the same
 companion add to it, up to 20.
 
-**The tables assume a rider at his normal size.** A Medium rider made smaller, or a Small one made larger, by a spell is judged at the size he has at
-that moment. This page does not cover them; reduced riders have their own open change (#164).
+**The rider must have his own natural size, Small or Medium.** In this version a rider whom a spell has made larger or smaller cannot mount, whatever
+the animal's size, until the spell ends. Riders of changed size have their own open change (#164).
 
 Two different things can stand in the way, and the tables keep them apart:
 
@@ -87,9 +87,8 @@ before the update if you may go back.
   Only a Cavalier of the Paw who continues this mod's own Riding Dog sees *Your Riding Dog* in its place. It may be an animal that cannot be ridden. A companion that Cavalier levels cannot advance still bars the first level.
 - **Order of the Paw.** It keeps its halfling rule and offers the same eleven. This is the owner's decision of 28 December and replaces this page's
   former advice to keep the Riding Dog alone; the printed rules allow a dog or wolf only. The order's bonuses apply to whatever animal of his own
-  the cavalier rides: the dodge bonus while it threatens his challenged foe, and +4 on the trip checks the animal itself makes. The ability gives no
-  new trip attempt. In the game the Dog,
-  Wolf, Leopard, Monitor Lizard and Riding Dog trip with a bite. The base game's Boar and Mammoth carry the same fact but have no bite, so it never
+  the cavalier rides: the dodge bonus while it threatens his challenged foe, and Canine Ferocity's +4 on the ridden mount's own trip checks. That ability
+  gives no new trip attempt. In the game the Dog, Wolf, Leopard, Monitor Lizard and Riding Dog trip with a bite. The base game's Boar and Mammoth carry the same fact but have no bite, so it never
   works for them; they, the Horse, Bear, Elk and Smilodon get nothing in its place.
 - **Not offered, on purpose:** Ekundayo's wolf (a story animal behind its own prerequisite), the Giant Centipede, wild and summoned creatures, and
   companions other mods add. The list is this mod's own and never copied from another class.
