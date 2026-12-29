@@ -1,7 +1,7 @@
 # The eleven companions a Cavalier can choose
 
 First written as an inventory on 26 December 2026. Corrected and brought up to date on 28 December 2026 with the change that lets a new Cavalier
-choose any of the eleven. That change is in review and in no release yet: 0.3.0 to 0.3.6 offer the Horse, or the Riding Dog in the Order of the Paw.
+choose any of the eleven, released in 0.3.7. Versions 0.3.0 to 0.3.6 offer the Horse, or the Riding Dog in the Order of the Paw.
 
 At his first level a Cavalier without a companion chooses one of these animals: in all six orders, as a base Cavalier and as a Gendarme. The Horse
 stands first in the list, the Riding Dog in the Order of the Paw (halflings only). Nothing is taken without a choice.

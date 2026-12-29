@@ -27,7 +27,8 @@ bounds that turn apart, and of the same record refuses only the last walk.
 shorter (`NativeMountedControlService.MountApproach.cs`). His present way may then end short of the new distance, and the game calls that an interruption if it has given its
 walker the new distance in the meantime, which it does as soon as it looks for a new path after a change of the navigation tiles. The order therefore remembers, by the game's
 own number, the paths it had when it was shortened, each with its distance. The end of such a path within that distance is an arrival: the order stays, and its next tick asks
-the game for the rest of the way (`NativeMountedApproachInterruption.cs`). The end of any later path, a walker who is stuck and an end farther off are interruptions as before. Nothing is asked in ordinary frames; an order whose bodies do not shrink is untouched; the final check, costs and target stay as they
+the game for the rest of the way (`NativeMountedApproachInterruption.cs`). Where the walker is, is asked of his model, as the game has just asked it: his recorded position is still that of
+the step before. The end of any later path, a walker who is stuck and an end farther off are interruptions as before. Nothing is asked in ordinary frames; an order whose bodies do not shrink is untouched; the final check, costs and target stay as they
 were. **Not in a turn:** there the game gives an order one path only, and would end the order and empty the queue at its end. The clock of effects stands still during a turn,
 so no effect runs out on such a walk; one taken away in another way in that moment still leads to the refusal above.
 
@@ -47,6 +48,13 @@ The launcher's verdict is FAIL ("UMM parameters include an unrelated change"), a
 the other installed mods again, which the guard rightly does not know. Nothing was repaired by hand; the choice is the owner's. The walking code of this run is the version
 before walk-fix round 3, so the final build has to walk again.
 
+**The second turn-based run did not walk either: a mistake of the plan's setup.** OLD LAPTOP run 52563603264 (`horse-fades-tb`, `6bf069ee`, package `788c5bd0...`, DLL `70bd5a88...`): primary
+`unknown` (GitHub kept no copy), recovered `test-failed`, the game's own part passed; installation, mod loader and turn setting verified as before. All three orders mounted, each with one order and one
+move action, but the rider had been put at the start of the lane by changing only the recorded position. In its own turn a unit's model does not follow that, and the game starts every way at the model: 6.5 m took 0.04 s.
+So nothing is decided about sizes. Two things were seen: no game time passed between click and delivery (Enlarge Person kept its 1.0 s), and the companion, mounted before its own turn of the round, began
+that turn with the rider's, once, which ended the 2.4 s it still owed from the surprise round. That is the game's own start of a turn, and the reader had not allowed for it. The plan now places the model too, the recorder
+notes where the model stands and the reader refuses a walk whose model stood elsewhere.
+
 **The turn-based run failed by a mistake in its plan and says nothing about sizes.** OLD LAPTOP run 52551929663 (`horse-fades-tb`, `31ba5ffe`): primary `unknown` (GitHub kept
 no copy), recovered from the laptop `test-failed`; installation, saves and settings verified as before. The plan gave its first order in the surprise round. The game allows
 one move action there, counts it as used after the first step, and so ended the Medium rider's order after 0.04 s of walking with "The rider has no Move action available to
@@ -54,27 +62,31 @@ mount."; the later Dismount step then found no pair. The two walks with a change
 and whether it is a surprise, and the declared limit in a turn is expected as a refusal. Seen on the way and left alone: Mount is offered from afar in a surprise round although
 the walk uses up the only action.
 
-**Codex reviews of the correction (`78f5d34a`, `fd1fe763`, `8630e04f`): changes required, three findings, one of which came back once, all right.**
+**Codex reviews of the correction (`78f5d34a`, `fd1fe763`, `8630e04f`, `6bf069ee`): changes required, five findings, one of which came back once, all right.** Round 4 verified the repair of R3-F1.
 
 | Finding | Correction |
 | --- | --- |
 | walk-fix R1-F1: the walker was given the shorter distance too, so the end of his path counted as an interruption and cancelled the order; in a turn the queue was lost as well | The walker is no longer given anything, and orders in a turn are left alone. `Test-MountApproachRoute.ps1` compiles the production files against the game's own branches, with a second order queued. |
 | walk-fix R1-F1 again: the game itself gives the walker the new distance when it renews his path, and the former path may end before the renewed one arrives | Two repairs had relied on the walker's copy of the distance. The third does not: it judges the end of the way by the order's former distance, as above. The model now renews paths as the game does; the review's sequence fails without this part, and passes for every moment of the renewal with up to six frames to the next path. |
 | walk-fix R3-F1: any end within the former distance was forgiven once, also that of a new path that is really blocked, and a walker who is stuck | The exception belongs to the paths the order had when it was shortened, known by number, and never to a stuck walker. The version reviewed fails three of the new cases: a blocked renewed path (whether or not the obstacle then goes, with the path object used again), a stuck walker, a queued order that had no path yet. |
+| walk-fix R4-F1: the end of the former way was judged by the rider's recorded position, one step old at that moment, so a long last step (58 ms) across the former distance still cancelled the order | The model's place against the walk's own goal, as in the game's own comparison. The test now writes the position after the callback, as the game does, and walks with five lengths of step and eight starts; the version reviewed fails it. |
+| walk-fix R4-F2: the case of an obstacle that goes away could not see one attempt too many | The obstacle now goes in the moment of the first real interruption, and the order has to end there and then. A version that forgives one end too many fails it. |
 | walk-fix R1-F2: the check of a clear lane left out the corner between the first turn and the rest of the way | The whole way may cost half a metre, that corner included, and has to be straight after its first half metre. The review's detour (1.05 m) is refused; the five recorded walks (up to 0.37 m) are accepted. |
 
 | Command | Result |
 | --- | --- |
-| `powershell -File scripts/Test-MountApproachReader.ps1` | 142 of 142: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
-| `powershell -File scripts/Test-MountApproachRoute.ps1` | 29 of 29: eighteen cases, among them 76 moments of the change with five waits for the next path each and 76 moments of a renewal of the path, and eleven parts of the correction taken away, each noticed. |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 148 of 148: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachRoute.ps1` | 31 of 31: eighteen cases, among them 76 moments of the change with five waits for the next path each and 76 moments of a renewal of the path, and thirteen parts of the correction taken away, each noticed. |
 | `KingmakerMountedCombat.Tests.exe` | 1,828 of 1,828, among them a walk with a body shrinking at any moment (1,296 pairs of sizes, 26 moments each); without the correction the same walk repeats the recorded refusal. |
 | `powershell -File scripts/Validate-Source.ps1` | 163 of 163. |
 | `powershell -File scripts/Test-ResizedRiderPlans.ps1` | 51 of 51: the readers of the three seat and save plans below, each with one defect at a time. |
+| `powershell -File scripts/Test-ClosingSaveReader.ps1` | 58 of 58: the readers of the paused save in a fight and of its loading run, each with one defect at a time; the plan's own gates. |
 
-Main at `d057cb62` (#169, the Cavalier's eleven companions) is merged in. **New plans, not yet run in the game:** `mammoth-fades` (the walk to a Huge
+Main at `b543a9a6` (0.3.7) is merged in. **New plans, not yet run in the game:** `mammoth-fades` (the walk to a Huge
 Mammoth, whose path the game itself ends short of it), `bearboar-bear-reduced` (a human reduced while the Bear shrinks: the pair rides on without the saddle, and gets off at both
 sizes), `small-enlarged` (an enlarged Halfling on a grown Riding Dog, on the Horse and on a grown Horse), `bearboar-bear-saveboth` (a save with both
-effects; loaded again, the Bear shrinks to the size of its rider). The first and the last need an installation that adds growth up.
+effects; loaded again, the Bear shrinks to the size of its rider), `bearboar-bear-savepaused` (a fight in turns, paused after the rider's attack: Animal Growth ends between the
+request for the save and its first step; the save has to wait for one ordinary dismount, and the loaded fight has to go on as the saved one did). `mammoth-fades` and `bearboar-bear-saveboth` need an installation that adds growth up.
 
 **First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
 Mounting itself is still that of `4967787e`.
@@ -238,9 +250,13 @@ and Riding Dog seats in the game. Save in paused combat as Animal Growth ends, v
 and check the turn on reload. Inspect a reduced human on a
 Bear growing and shrinking through the saddle change. No package, deployment or release.
 
+# Release 0.3.7 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.7.md): the entry below (#169) on top of 0.3.6, nothing else. Published on 29 December 2026: tag `v0.3.7`, [checks and package identity](docs/evidence/release-0.3.7/INDEX.md). Not installed for the owner. Not included: resized riders (#164), the draft for lower overhead (#172).
+
 # The Cavalier chooses among eleven companions, 28 December 2026
 
-**In review as a draft, in no release.** At the first level a Cavalier of any order, Gendarme included, chooses a Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard,
+**Released in 0.3.7 (#169).** At the first level a Cavalier of any order, Gendarme included, chooses a Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard,
 or continues a companion that can advance. The size rule for riding is unchanged. 0.3.6 and earlier cannot load a save with one of the nine new choices.
 [Each animal, the rules, the checks and the limits](docs/CAVALIER-MOUNT-INVENTORY.md).
 

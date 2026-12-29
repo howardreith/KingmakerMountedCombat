@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.3.6](RELEASE-NOTES-0.3.6.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.6 has assembly version 0.1.0.0, and a
+For [0.3.7](RELEASE-NOTES-0.3.7.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.7 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -83,7 +83,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   bars the first level. A kept companion can be ridden if it is one of the supported mounts above and larger than its rider; otherwise it still advances.
   When another mod changes what the class needs, it is not offered or some abilities stop; see the mod's log. The [differences from the printed
   rules](RELEASE-NOTES-0.3.0.md#new-class-the-cavalier) are intended. The owner played it in alpha 5; test plans ran in the game on several builds.
-  - **In review, in no release yet:** a new Cavalier of any order chooses one of eleven animals: Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf,
+  - **Since [0.3.7](RELEASE-NOTES-0.3.7.md):** a new Cavalier of any order chooses one of eleven animals: Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf,
     Elk, Smilodon, Leopard or Monitor Lizard. The Paw also continues any companion that can advance, and its abilities work with whatever animal of
     his own the cavalier rides ([list, sizes and limits](CAVALIER-MOUNT-INVENTORY.md)). A save made with one of the nine new choices does not work in 0.3.6 or earlier.
 - **Pairs:**
@@ -343,7 +343,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.6 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.7 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |
@@ -357,6 +357,7 @@ Rollback means that pre-upgrade backup plus the matching older package and its d
 | A save written by 0.2.0 or later (schema 3), to a build before Chunk 7 (preview.211 or earlier) | Not supported. Such a reader classifies schema 3 as future data and restores no pair | [0.2.0 notes](RELEASE-NOTES-0.2.0.md), [Chunk 7 guide](CHUNK7-MIGRATION-ROLLBACK-REMOVAL.md) |
 | Between 0.2.0 and 0.2.12 otherwise | The `kmc-mounted-state` format is unchanged across these releases | Each release's notes |
 | A save holding a mounted Bear or Boar pair (0.2.30, or the Bear and Boar alphas), to 0.2.29 or earlier | The older version does not know the pair's profile and refuses the saved mounted state. Dismount before saving for an older version | [Bear and Boar](BEAR-BOAR-MOUNTS.md#saves) |
+| A save with a Cavalier who chose a Bear, Boar, Mammoth, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard, to 0.3.6 or earlier | Does not work: those versions do not know the nine choices. Use the save kept from before the upgrade | [Eleven companions](CAVALIER-MOUNT-INVENTORY.md) |
 | Any save with a Cavalier, or with Cavalier chosen as the favored class, to 0.2.30 or earlier | Unsafe and untested: the class needs 0.3.0 or later. Use the save kept from before the upgrade | [0.3.0 notes](RELEASE-NOTES-0.3.0.md#install-and-rollback) |
 | 0.2.15 to 0.2.14 | The save format is unchanged; 0.2.14 reads 0.2.15 saves | [0.2.15 notes](RELEASE-NOTES-0.2.15.md) |
 
