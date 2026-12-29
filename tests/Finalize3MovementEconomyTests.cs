@@ -180,13 +180,20 @@ namespace KingmakerMountedCombat.Tests
         private static MountedMovementState Stepped(float counter, float travelled) =>
             new MountedMovementState { TimeMoved = .45f, TimeStepped = .45f, MetresStepped = counter, MetresStepTravelled = travelled, StepImmune = true };
 
+        private static bool Spent(MountedMovementState mount) =>
+            MountedMovementState.StepIsSpent(mount.MetresStepped, mount.MetresStepTravelled, Speed, Speed, Step);
+
         private static void StepRemnantIsSpent()
         {
             const float walked = 2.2859936f;
             foreach (var mount in new[] { Stepped(walked, walked), Stepped(walked, 2.2859f), Stepped(2.2859f, walked), Stepped(2.28591f, 0f), Stepped(0f, 2.28591f), Stepped(Step, 1f), Stepped(2.5f, 1f) })
-                TestRunner.True(mount.StepIsSpent(Step), "A walked step admitted a new order: " + mount.MetresStepped + "/" + mount.MetresStepTravelled);
+                TestRunner.True(Spent(mount), "A walked step admitted a new order: " + mount.MetresStepped + "/" + mount.MetresStepTravelled);
             foreach (var mount in new[] { Stepped(2.285895f, 2.285895f), Stepped(2.285895f, 0f), Stepped(0f, 2.285895f), Stepped(1f, 1f), new MountedMovementState() })
-                TestRunner.True(!mount.StepIsSpent(Step), "More than 0.1 mm of a step was taken away: " + mount.MetresStepped + "/" + mount.MetresStepTravelled);
+                TestRunner.True(!Spent(mount), "More than 0.1 mm of a step was taken away: " + mount.MetresStepped + "/" + mount.MetresStepTravelled);
+            // What counts is the way the mount can still make: a mount far slower than its nominal speed has less of it than the counter says.
+            TestRunner.True(!MountedMovementState.StepIsSpent(2.285895f, .1f, 9f, 9f, Step), "Equal speeds took a real distance away.");
+            TestRunner.True(MountedMovementState.StepIsSpent(2.285895f, .1f, .6f, 9f, Step), "Less than 0.01 mm of real way admitted a new order.");
+            TestRunner.True(!MountedMovementState.StepIsSpent(1f, float.NaN, 5f, 5f, Step), "An unreadable travel was called spent.");
             // An order under way is not cut short: the remnant is still there for it, and it is charged exactly.
             var running = Stepped(walked, walked);
             var left = running.Remaining(Speed, Step, 3f, true, false, true, false);
@@ -209,7 +216,7 @@ namespace KingmakerMountedCombat.Tests
                         for (var tick = 0; ; tick++)
                         {
                             // By chance a frame can end within the tolerance before the last tick. Anything more is still open to an order.
-                            TestRunner.True(tick < 400 && (!mount.StepIsSpent(Step) || Step - System.Math.Max(mount.MetresStepped, mount.MetresStepTravelled) <= 0.0001001f),
+                            TestRunner.True(tick < 400 && (!Spent(mount) || Step - System.Math.Max(mount.MetresStepped, mount.MetresStepTravelled) <= 0.0001001f),
                                 "A step was called spent before its end.");
                             var delta = (float)((.9 + .2 * random.NextDouble()) / frames);
                             var last = mount.Remaining(Speed, Step, 3f, true, false, true, false) <= delta;
@@ -221,7 +228,7 @@ namespace KingmakerMountedCombat.Tests
                             if (last) break;
                         }
                         if (mount.Remaining(Speed, Step, 3f, true, false, true, false) > 0f) remnants++;
-                        TestRunner.True(mount.StepIsSpent(Step), "A step walked to its end admitted another order.");
+                        TestRunner.True(Spent(mount), "A step walked to its end admitted another order.");
                     }
             TestRunner.True(remnants > 100, "Hardly any walk left a remnant: this case shows nothing (" + remnants + ").");
         }

@@ -374,6 +374,8 @@ namespace Kingmaker.EntitySystem.Entities
     public sealed class UnitState
     {
         public bool IsConscious = true, IsDead, IsFinallyDead, CanMove = true, CanAct = true;
+        // Read for a prone mount only, which no case of this harness orders to ride.
+        public bool CanStandUp { get { throw new NotSupportedException("Standing up is not modelled."); } }
         // A separate native condition (UnitCondition.CanNotAttack), not implied by CanAct.
         public bool CanNotAttack;
         // Native UnitCondition.DisableAttacksOfOpportunity and ImmuneToAttackOfOpportunity (read by UnitCombatState.AttackOfOpportunity).
@@ -471,6 +473,7 @@ namespace Kingmaker.EntitySystem.Entities
         public bool IsActingSurpriseCommands() => false;
         public bool UsedStandardAction() => !HasStandard || CombatState.Cooldown.StandardAction > 0f;
         public bool IsAbleToAct() => Descriptor.State.CanAct;
+        public bool HasMoveAction() { throw new NotSupportedException("Standing up is not modelled."); }
         // PR #70 R1-F9: an ordinary (full) plan whose first attack uses another weapon than a single attack would.
         public ItemWeaponFacade FullAttackFirstWeapon;
         public float FullAttackFirstRange = 1.5f;
@@ -1709,6 +1712,7 @@ namespace KingmakerMountedCombat.Integration
         internal void EndActorForHarness(UnitEntityData actor) => activation.EndActor(actor);
         internal IModLogger Logger => logger;
         /* PAIR_CAN_ADDRESS */
+        /* PAIR_CAN_MOVE_MOUNT */
         /* PAIR_IS_PARTNER */
         /* PAIR_PRESERVE_SELECTION */
         /* PAIR_SELECTED_INPUT */
@@ -1861,6 +1865,10 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_PHYSICAL_SPEED */
         /* ADAPTER_NOMINAL_SPEED */
         /* ADAPTER_HAS */
+        /* ADAPTER_STEP_SPENT */
+        // docs/SPENT-STEP.md: a step tick whose steered displacement is not settled yet, and the record as it stands (nothing settled by reading it).
+        internal void BeginStepTickForHarness(UnitEntityData mount, Vector3 start, float reserved) { var a = Get(mount); a.StepTickPending = true; a.StepTickStart = start; a.StepTickReserved = reserved; }
+        internal string StepRecordForHarness(UnitEntityData mount) { var a = Get(mount); return a.StepTickPending + "/" + a.Movement.MetresStepped.ToString("R") + "/" + a.Movement.MetresStepTravelled.ToString("R"); }
         /* ADAPTER_STEP_FINAL */
         /* ADAPTER_FIRST_TICK */
     }
@@ -9591,6 +9599,37 @@ namespace Harness
                 var refused = ClickTick(cs, spent.Target);
                 Check(!refused.Admitted && refused.Order == null && Field(LastLine(cs), "mountGrant") == "mount-movement-spent",
                     "R1-F10/R2-F1 exhausted step control: refused (" + refused.Decision + "; mountGrant=" + Field(LastLine(cs), "mountGrant") + ")");
+
+                // docs/SPENT-STEP.md: the ACTUAL admission of a new order to ride (CanMovePairedMount, the adapter's StepIsSpent). The rider is fresh throughout.
+                var ride = Connect(NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.5f, 0f, 0f), late, true), false);
+                var mount = ride.World.Horse;
+                ride.Context.EnabledFiveFootStep = true;
+                Func<float, float, bool> rides = (stepped, travelled) => { ride.Pair.movementState.SetStepLedger(mount, stepped, travelled); return ride.Pair.CanMovePairedMount(ride.Context); };
+                Check(rides(0f, 0f) && rides(1f, 1f) && rides(1.523895f, 1.523895f), "spent step: a whole step, a partial one and the last 0.105 mm are ridden");
+                Check(!rides(1.524f, 1.524f) && !rides(1.5239936f, 1.5239936f) && !rides(1.5239936f, 1f) && !rides(1f, 1.5239936f),
+                    "spent step: a used step and a remnant of 0.0064 mm on either ledger refuse a new order");
+                bool stepMode, singleMode; string mountGrant;
+                ride.Pair.movementState.SetStepLedger(mount, 1.5239936f, 1.5239936f);
+                Check(ride.Pair.PairedMountGrantedMetres(ride.Context, out stepMode, out singleMode, out mountGrant) > 0f && mountGrant == "granted",
+                    "spent step: the click and its approach still read the exact remainder (" + mountGrant + ")");
+                // The preview asks while a step tick is not settled: it judges the way really made and changes nothing.
+                foreach (var pending in new[] { new { Travelled = 1.1f, Reserved = .1f, Moved = .14f, Spent = false }, new { Travelled = 1.4739936f, Reserved = .05f, Moved = .1f, Spent = true },
+                    new { Travelled = 1.5239936f, Reserved = .1f, Moved = .05f, Spent = false }, new { Travelled = 1.1f, Reserved = .1f, Moved = float.NaN, Spent = false } })
+                {
+                    ride.Pair.movementState.SetStepLedger(mount, 1.1f, pending.Travelled);
+                    var stood = mount.Position;
+                    ride.Pair.movementState.BeginStepTickForHarness(mount, stood, pending.Reserved);
+                    mount.Position = new Vector3(stood.x + pending.Moved, stood.y, stood.z);
+                    var record = ride.Pair.movementState.StepRecordForHarness(mount);
+                    var spentNow = ride.Pair.movementState.StepIsSpent(mount);
+                    Check(record.StartsWith("True/", StringComparison.Ordinal) && spentNow == pending.Spent && ride.Pair.movementState.StepRecordForHarness(mount) == record,
+                        "spent step: asked during an unsettled tick (moved " + pending.Moved + " of " + pending.Reserved + " m) it says " + spentNow + " and leaves the record " + record);
+                    mount.Position = stood;
+                    if (!float.IsNaN(pending.Moved)) ride.Pair.movementState.AllocationMetresStepTravelled(mount);
+                }
+                ride.Context.EnabledFiveFootStep = false;
+                ride.Pair.movementState.SetStepLedger(mount, 0f, 0f);
+                Check(ride.Pair.CanMovePairedMount(ride.Context), "spent step: an ordinary order to ride is unchanged");
             }
             // docs/MOUNTED-RIDER-FULL-ATTACK.md: the same approach when only the hovered attack asked for the step. The pointer leaves the enemy as soon
             // as the order exists; the horse keeps the step to the end, its Move is not spent, and the ground choice is not changed by it.
