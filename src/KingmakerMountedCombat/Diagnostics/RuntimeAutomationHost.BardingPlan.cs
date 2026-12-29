@@ -290,8 +290,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if ((bool)result["next"]["reached"]) WindowPointer(next, "OnPointerClick", null);
                 yield return PlanFrames(10);
                 see("turned");
-                // The same page as a player with a smaller interface has it: the game's own scaler with a larger page, put back afterwards.
-                scaler = window.GetComponentsInParent<Component>(true).First(item => item.GetType().FullName == "UnityEngine.UI.CanvasScaler");
+                // The same page as a player with a smaller interface has it: the game's own scaler (its CanvasScalerWorkaround) with a larger page, put back afterwards.
+                scaler = window.GetComponentsInParent<Component>(true).First(item => item.GetType().FullName == "Kingmaker.UI.CanvasScalerWorkaround");
                 size = scaler.GetType().GetProperty("referenceResolution"); usual = size.GetValue(scaler, null);
                 size.SetValue(scaler, (Vector2)usual * 1.3f, null);
                 yield return PlanFrames(20);
