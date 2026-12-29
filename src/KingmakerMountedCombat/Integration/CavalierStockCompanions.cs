@@ -32,10 +32,14 @@ namespace KingmakerMountedCombat.Integration
         internal string Problem;
         // Where the library's list held its feature and its pet unit when it was read, what stood there, and how long the list was.
         internal int FeatureAt = -1, UnitAt = -1, Listed = -1;
+        // One that stands nowhere in the list leaves no place to look at: the whole list is read again now and then.
+        private const double MissingSeconds = 10;
+        internal DateTime ReadUtc;
         internal BlueprintScriptableObject FeatureThere, UnitThere;
 
         internal bool StillListed(IList<BlueprintScriptableObject> all) => all == null || Listed < 0 || all.Count == Listed &&
-            (FeatureAt < 0 || ReferenceEquals(all[FeatureAt], FeatureThere)) && (UnitAt < 0 || ReferenceEquals(all[UnitAt], UnitThere));
+            (FeatureAt < 0 || ReferenceEquals(all[FeatureAt], FeatureThere)) && (UnitAt < 0 || ReferenceEquals(all[UnitAt], UnitThere)) &&
+            (FeatureAt >= 0 && UnitAt >= 0 || (DateTime.UtcNow - ReadUtc).TotalSeconds < MissingSeconds);
     }
 
     // Everything of one animal that another mod could change and that decides the choice, taken without garbage: the frame compares it.
@@ -174,7 +178,7 @@ namespace KingmakerMountedCombat.Integration
         private static CavalierStockCompanion Placed(CavalierStockCompanion read, IList<BlueprintScriptableObject> all, Dictionary<string, int> places)
         {
             if (all == null) return read;
-            read.Listed = all.Count;
+            read.Listed = all.Count; read.ReadUtc = DateTime.UtcNow;
             if (places.TryGetValue(read.Mount.DonorGuid, out read.FeatureAt)) read.FeatureThere = all[read.FeatureAt]; else read.FeatureAt = -1;
             if (places.TryGetValue(read.Mount.UnitGuid, out read.UnitAt)) read.UnitThere = all[read.UnitAt]; else read.UnitAt = -1;
             return read;

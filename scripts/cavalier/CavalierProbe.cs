@@ -3360,6 +3360,14 @@ public static partial class CavalierChassisProbe
                 if (added) split.All.RemoveAt(split.All.Count - 1); else split.All[place2] = listed; bool mended2 = !stays(broken2) && Get(readWolf(), "Problem") == null;
                 if (!still2 || !seen2 || !refused2 || !mended2) accepted += (unitSide ? "pet unit" : "companion feature") + (added ? " added" : " replaced") + " later: " + still2 + "," + seen2 + "," + refused2 + "," + mended2 + "; ";
             }
+            {
+                // Put aside for something unrelated and put back: there is no place to look at, so the list is read again after a while, not on every frame.
+                Natives split = NativeLibrary(); StockAnimal wolf = split.Stock["Wolf"]; int place2 = split.All.IndexOf(wolf.Donor); split.All[place2] = New<BlueprintFeature>("SomethingElse");
+                Func<object> readWolf = () => ((Array)Invoke(reader, "Read", split.ById, split.All, split.LevelRank)).Cast<object>().Single(x => (string)Get(Get(x, "Mount"), "Key") == "Wolf");
+                object gone2 = readWolf(); split.All[place2] = wolf.Donor; bool waits = (bool)Invoke(reader, "Unchanged", gone2, split.ById, split.All);
+                SetMember(gone2, "ReadUtc", DateTime.UtcNow.AddSeconds(-11)); bool again2 = !(bool)Invoke(reader, "Unchanged", gone2, split.ById, split.All);
+                if (Get(gone2, "Problem") == null || !waits || !again2 || Get(readWolf(), "Problem") != null) accepted += "put aside and back: " + waits + "," + again2 + "; ";
+            }
             Check(accepted == "", "MC-6 an identity for which the library's list and index hold different objects is not offered, and only it (" + accepted + ")");
         }
         // A foreign addition to a mount choice is not taken over and refuses the offer, as before.

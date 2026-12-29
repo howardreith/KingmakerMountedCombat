@@ -55,9 +55,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 PlanLive();
                 EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(actor.Descriptor, null, null, LevelUpState.CharBuildMode.LevelUp));
                 var session = window.LevelUpController;
-                if (session == null || !ReferenceEquals(window.Unit, actor.Descriptor) || !ReferenceEquals(session.Unit, actor.Descriptor) || session.State.NextLevel != next) throw new InvalidOperationException("The game opened no level-up window for this hire");
+                if (session == null || !ReferenceEquals(window.Unit, actor.Descriptor) || !ReferenceEquals(session.Unit, actor.Descriptor)) throw new InvalidOperationException("The game opened no level-up window for this hire");
                 // From here the window is this step's own until it is closed: an early end closes it, and never one that took its place (ReleaseBuilder).
                 HoldBuilder(window, session, actor.Descriptor);
+                if (session.State.NextLevel != next) throw new InvalidOperationException("The game opened level " + session.State.NextLevel + ", not " + next);
                 Func<bool> ours = () => HoldsBuilder() && PublicWindowShown(window) && !CavalierPublicSteps.Settling(window);
                 // Asked right before every click and every turn of the wheel.
                 Action require = () => { PlanLive(); if (!ours() || BuilderBusy() || game.Player.IsInCombat) throw new InvalidOperationException("The level-up window is no longer this step's own"); };
@@ -132,13 +133,14 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (page != null && window.CurrentPhase == page.Phase) break;
                 // On the last page the same button completes the level: never there.
                 require();
-                if (window.CurrentPhase == CharBPhase.Type.Total || window.CurrentPhase == CharBPhase.Type.TotalInChargen || window.NextPhase == window.CurrentPhase) throw new InvalidOperationException("The window came to its last page before " + selection.name);
+                if (window.CurrentPhase == CharBPhase.Type.Total || window.CurrentPhase == CharBPhase.Type.TotalInChargen) throw new InvalidOperationException("The window came to its last page before " + selection.name);
                 if (window.CurrentPhase == CharBPhase.Type.Skills)
                     foreach (var skill in StatTypeHelper.Skills) for (var i = 0; i < 40 && window.LevelUpController.State.SkillPointsRemaining > 0; i++)
                     {
                         var before = window.LevelUpController.State.SkillPointsRemaining; window.SpendSkillPoint(skill, true);
                         if (window.LevelUpController.State.SkillPointsRemaining == before) break;
                     }
+                require();
                 CavalierPublicSteps.PointerClick(typeof(CharacterBuildController).GetField("m_CompleteButton", WindowMembers).GetValue(window));
                 yield return PlanFrames(20);
                 if (!ours()) throw new InvalidOperationException("The window closed on the way to " + selection.name);
