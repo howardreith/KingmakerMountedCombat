@@ -864,7 +864,7 @@ function Assert-KmcPublicMemory($Before, $After) {
 # The identities the mod registers: the start without the mod looks for each of them. The candidate's own list is pinned here by its digest, in the
 # commit the candidate is built from; Test-CavalierPublic.ps1 compares the pin with the compiled product. The removal run, the observer's request
 # and the set the observer really used all have to be this list.
-$KmcPublicRegistry = '3cbdc37987c4415fd6b284f235008411aad6b2bf28055dd65d86e47fa201a11f'
+$KmcPublicRegistry = 'eafe44e4aac4d8ce6416e429e59eb99b8abba3f8365d2f032b2b2850b9c9856f'
 function Get-KmcPublicRegistry($Ids) {
     $sorted = [string[]]@($Ids); [Array]::Sort($sorted, [StringComparer]::Ordinal); $sha = [Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes(($sorted -join "`n")))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }

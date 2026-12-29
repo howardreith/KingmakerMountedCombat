@@ -33,7 +33,7 @@ namespace KingmakerMountedCombat.Integration
         private Inventory window;
         private GameObject panel, cover;
         private bool failed, disposed, opened, own;
-        private int page;
+        private int page, made;
 
         internal BardingInventoryPanel(IModLogger logger)
         {
@@ -73,7 +73,7 @@ namespace KingmakerMountedCombat.Integration
                 var unit = GroupController.Instance?.GetCurrentCharacter();
                 if (drawing == null || unit == null || BardingWearerRestriction.Refusal(unit) != null) return;
                 var worn = BardingEquipment.Worn(unit); var spare = BardingEquipment.Spare();
-                if (worn == null && spare.Length == 0) return;
+                if (!BardingEquipment.IsSuit(worn) && spare.Length == 0) return;
                 var covered = drawing.gameObject.activeInHierarchy;
                 if (!covered) AddOpenButton(sheet);
                 if (covered || opened) Build(covered ? drawing.transform : Cover(drawing), unit, worn, spare, !covered);
@@ -114,8 +114,8 @@ namespace KingmakerMountedCombat.Integration
         private GameObject Add(string text, ItemEntityArmor suit, bool takeOff, string refusal, Action action)
         {
             var area = (RectTransform)panel.transform; var height = area.rect.height * (RowHeight - .01f);
-            var row = new Row { Suit = suit, TakeOff = takeOff, Refusal = refusal, Text = suit == null ? text : suit.Name + ": " + text };
-            row.Button = CompanionRenameSheetControl.NativeButton(area, "KMC_BardingRow" + Rows.Count, suit == null ? text : suit.Name + "\n<size=70%>" + text + "</size>", action != null, () => action?.Invoke(), suit == null ? 0f : height);
+            var row = new Row { Suit = suit, TakeOff = takeOff, Refusal = refusal, Text = suit == null ? text : suit.Name + ": " + text }; var list = made;
+            row.Button = CompanionRenameSheetControl.NativeButton(area, "KMC_BardingRow" + Rows.Count, suit == null ? text : suit.Name + "\n<size=70%>" + text + "</size>", action != null, () => { if (list == made && !disposed) action?.Invoke(); }, suit == null ? 0f : height);
             if (row.Button == null) throw new InvalidOperationException("The game's button is not available");
             Place((RectTransform)row.Button.transform, new Vector2(0f, 1f - (Rows.Count + 1) * RowHeight + .01f), new Vector2(1f, 1f - Rows.Count * RowHeight));
             if (suit != null) { Picture(row.Button.transform, suit, height); Explain(row.Button, suit); }
@@ -204,7 +204,8 @@ namespace KingmakerMountedCombat.Integration
                 if (refusal == null) Game.Instance.UI.Common.UISound.PlayItemSound(sound, suit, true);
                 else EventBus.RaiseEvent<IWarningNotificationUIHandler>(handler => handler.HandleWarning(suit.Name + ": " + refusal, false));
             }
-            finally { Renew(); }
+            catch (Exception exception) { Broken("order", exception); }
+            Renew();
         }
 
         // The sheet's numbers, this list and the game's own slots and stash all follow what the armor slot now holds.
@@ -219,11 +220,22 @@ namespace KingmakerMountedCombat.Integration
                 // The page alone is not enough: the game tells the sheet to read the numbers again after a change of its own as well.
                 EventBus.RaiseEvent<IUIUnitStatsRefresh>(handler => handler.Refresh());
             }
+            catch (Exception exception) { Broken("page", exception); }
             finally { own = false; }
+        }
+
+        // An order is carried out once, whatever fails around it.
+        private void Broken(string what, Exception exception)
+        {
+            LastOutcome = "the " + what + " failed";
+            Clear();
+            logger?.Warning("The barding list's " + what + " failed: " + exception.GetType().Name + ": " + exception.Message);
         }
 
         private void Clear()
         {
+            // Destroying waits for the end of the frame: until then the old buttons are gone from the page and their orders void.
+            made++;
             Rows.Clear();
             Shown = null;
             foreach (var part in new[] { panel, cover, OpenButton }) if (part != null) { part.SetActive(false); Object.Destroy(part); }
