@@ -10,8 +10,8 @@ function Case([string]$Name, [scriptblock]$Body) { & $Body }
 # A walk of 0.5 m a row from ten metres away to the distance the order keeps. With -Stale the order keeps the distance of its click; else it comes closer when a body shrinks.
 # A companion that became too small ends it unacted by the game's own question, or with -Delivered by the refusal of its delivery. In a turn the walk is charged as it goes.
 $every = 5
-function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch]$Taken, [switch]$Medium, [switch]$Stale, [switch]$Turn, [switch]$Delivered, [switch]$Thin, [double]$From = 10) {
-    $rows = New-Object 'System.Collections.Generic.List[object]'; $f = 1000; $s = 500.0; $x = $From; $big = 0.7576; $small = 0.5; $huge = 1.2424; $horse = 0.82; $paid = 0.0; $took = $false; $skipped = 0; $pace = $(if ($Thin) { 0.1219 } else { 0.5 })
+function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch]$Taken, [switch]$Medium, [switch]$Stale, [switch]$Turn, [switch]$Delivered, [switch]$Thin, [double]$From = 10, [double]$Huge = 1.2424) {
+    $rows = New-Object 'System.Collections.Generic.List[object]'; $f = 1000; $s = 500.0; $x = $From; $big = 0.7576; $small = 0.5; $horse = 0.82; $paid = 0.0; $took = $false; $skipped = 0; $pace = $(if ($Thin) { 0.1219 } else { 0.5 })
     $row = {
         param([string]$At, $Radius, [bool]$Moving, [bool]$Started, [bool]$Acted, [bool]$Finished, [bool]$Mounted, $Process)
         $walked = $From - $x; $gone = $Fades -and $(if ($Taken) { $took } else { $walked -ge $Ends }); $now = $(if ($Turn) { 500.0 } else { $s }); $long = $(if ($Turn) { $walked / 3 } else { 0.0 })
@@ -56,16 +56,18 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
     if ($Taken) { $result.removed = @{ f = [int]@($rows | Where-Object { $_.at -ceq 'removed' })[0].f; injected = $true } }
     return @{ id = $Step; do = 'mount'; result = $result }
 }
-function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered, [switch]$Thin) {
-    $steps = if ($Plan -ceq 'horse-fades') { (New-Walk 'plain' -Medium), (New-Walk 'held' -Stale:$Stale), (New-Walk 'gone' 'mount' 2 -Stale:$Stale -Delivered:$Delivered), (New-Walk 'fresh' -Stale:$Stale), (New-Walk 'faded' 'rider' 2 -Stale:$Stale), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
+# A Huge Mammoth's body is 2.066 (a Huge Horse's 1.24): its order keeps more than 3.9 m.
+function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered, [switch]$Thin, [double]$Body = 2.066) {
+    $steps = if ($Plan -ceq 'mammoth-fades') { (New-Walk 'held' -Stale:$Stale -Huge $Body), (New-Walk 'faded' 'rider' 2 -Stale:$Stale -Huge $Body), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
+        elseif ($Plan -ceq 'horse-fades') { (New-Walk 'plain' -Medium), (New-Walk 'held' -Stale:$Stale), (New-Walk 'gone' 'mount' 2 -Stale:$Stale -Delivered:$Delivered), (New-Walk 'fresh' -Stale:$Stale), (New-Walk 'faded' 'rider' 2 -Stale:$Stale), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
         else { (New-Walk 'plain' -Medium -Turn -From 6.5), (New-Walk 'frozen' -Turn -From 6.5 -Stale:$Stale), (New-Walk 'lost' 'rider' 0.5 -Taken -Turn -From 7.5 -Stale:$Stale -Thin:$Thin) }
     if ($Plan -ceq 'horse-fades-tb') { foreach ($r in $steps[1].result.trace) { foreach ($x in @($r.rider.facts)) { $x[1] = 1.0; $x[2] = 501.0 } } }
     $events = @(@('gone','riderMount',$growth), @('faded','rider',$enlarge) | ForEach-Object { @{ n = 1; step = $_[0]; k = 'buff-'; unit = $_[1]; buff = 'X:' + $_[2]; t = 500.6667; f = 1004 } })
     $run = @{ steps = @($steps); events = $events; units = @{ rider = @{ id = 'owner' }; riderMount = @{ id = 'pet' } }; finish = @{ mounted = 0 } }
     return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $run -Depth 20 -Compress)
 }
-function Read-Mount([string]$Plan, [scriptblock]$Change = { }, [switch]$Stale, [switch]$Delivered, [switch]$Thin) {
-    $run = New-Run $Plan -Stale:$Stale -Delivered:$Delivered -Thin:$Thin; $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step, $At) @((& $of $Step).trace | Where-Object { $_.at -ceq $At })[0] }
+function Read-Mount([string]$Plan, [scriptblock]$Change = { }, [switch]$Stale, [switch]$Delivered, [switch]$Thin, [double]$Body = 2.066) {
+    $run = New-Run $Plan -Stale:$Stale -Delivered:$Delivered -Thin:$Thin -Body $Body; $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step, $At) @((& $of $Step).trace | Where-Object { $_.at -ceq $At })[0] }
     & $Change; & (Join-Path $PSScriptRoot "runtime/cavalier-plans/$Plan.assert.ps1") $run
 }
 function Good([string]$What, [scriptblock]$Body) { try { $null = & $Body } catch { throw "FAIL ${What}: $($_.Exception.Message)" }; $script:passed++; Write-Output "PASS $What" }
@@ -83,6 +85,10 @@ Good 'in a turn: every order puts its rider up' { Read-Mount $tb }
 # The defect in question, as the engine's code predicts it: only the order whose rider shrinks on the way fails.
 Refused 'real time: the order keeps the distance of its click' 'faded was delivered 3.45 m away, where 3.2424 m are legal: the order had kept 3.45 m. Refusal: Move next' { Read-Mount $rt -Stale }
 Refused 'in a turn: the order keeps the distance of its click' 'lost was delivered 3.45 m away' { Read-Mount $tb -Stale }
+Good 'to the Mammoth: both orders put their rider up' { Read-Mount 'mammoth-fades' }
+Refused 'to the Mammoth: the order keeps the distance of its click' 'faded was delivered 4.2736 m away, where 4.066 m are legal' { Read-Mount 'mammoth-fades' -Stale }
+Refused 'to the Mammoth: an order that keeps no more than to a Horse' 'Not exercised: the order of held kept 3.45' { Read-Mount 'mammoth-fades' -Body 1.2424 }
+Refused 'to the Mammoth: a Mammoth that shrank' 'The Mammoth did not stay Huge' { Read-Mount 'mammoth-fades' { (& $of 'faded').trace[-1].mount.size = 'Large' } }
 # The same with the recorder's own thinning: of the walk under the effect only its first frame (0.12 m) and the row just before the removal (0.61 m) are left.
 Good 'in a turn, thinned: the moment before the removal is there' { $rows = @((New-Run $tb -Thin).steps | Where-Object { $_.id -ceq 'lost' })[0].result.trace; $under = @($rows | Where-Object { $_.moving -and $_.rider.facts.Count }); if (($under.at -join ',') -cne 'frame,held') { throw "rows: $($under.at -join ',')" }; Read-Mount $tb -Thin }
 Refused 'in a turn, thinned: the order keeps the distance of its click' 'lost was delivered 3.45 m away' { Read-Mount $tb -Stale -Thin }

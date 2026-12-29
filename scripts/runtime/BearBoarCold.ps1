@@ -249,7 +249,10 @@ function Get-KmcBearBoarColdSeat($Record, [string]$What) {
 
 # The healthy seat of a restored pair: the measured back's for the stock companions, the dwarf's on the Horse for its own route.
 function Assert-KmcSavedSeat($Row, [string]$What, [string]$SeatProfile) {
-    if ([string]$Row.companion.blueprint -cne $script:KmcHorseUnit) { Assert-BarebackSeated $Row $What $SeatProfile; return }
+    if ([string]$Row.companion.blueprint -cne $script:KmcHorseUnit) {
+        # A rider saved larger or smaller than by nature comes back drawn that way: 0.66 a size.
+        Assert-BarebackSeated $Row $What $SeatProfile ([Math]::Pow(0.66, [int]$script:BarebackSizes[[string]$Row.riderOriginalSize] - [int]$script:BarebackSizes[[string]$Row.riderSize])); return
+    }
     $Species = 'Horse'; $PetUnit = $script:KmcHorseUnit; $Profile = $SeatProfile   # read by ShortLegSeatChecks.ps1
     if ([string]$Row.rig.race -cnotlike '*Dwarf*' -or [string]$Row.riderSize -cne 'Medium' -or [string]$Row.companion.size -cne 'Large') { throw "$What seats a $($Row.riderSize) $($Row.rig.race) on a $($Row.companion.size) Horse." }
     Assert-DwarfSeated $Row $What

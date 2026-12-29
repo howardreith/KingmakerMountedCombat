@@ -819,6 +819,7 @@
         "scripts/Test-PlanStepUnits.ps1",
         "scripts/Test-GrowingMountReader.ps1",
         "scripts/Test-MountApproachReader.ps1",
+        "scripts/Test-ResizedRiderPlans.ps1",
         "scripts/runtime/MountApproachChecks.ps1",
         "src/KingmakerMountedCombat/Diagnostics/MountApproachTrace.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.MountApproach.cs"
@@ -832,6 +833,7 @@
         "Test-PlanStepUnits.ps1",
         "Test-GrowingMountReader.ps1",
         "Test-MountApproachReader.ps1",
+        "Test-ResizedRiderPlans.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",
@@ -844,7 +846,7 @@
         "Test-CavalierChallengeFixture.ps1"
       ],
       "nativeRoutes": [
-        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice); only the 20 plans with a save step write one, each its one declared Manual in its own isolated save root"
+        "cavalier-plan on the read-only foundation Manual: each run of scripts/runtime/cavalier-plans/manifest.json executes its one reviewed plan (hires through the real level-up path, native mounts, charges, casts and attacks, disposable hostiles, declared dice); only the 21 plans with a save step write one, each its one declared Manual in its own isolated save root"
       ],
       "neighbors": [
         "the Challenge combat fixture, its admission, the diagnostic target service and the private publication (cavalier-tactician and cavalier-party families)",

@@ -29,9 +29,15 @@ bodies do not shrink is untouched; the final check, costs, path and target stay 
 
 | Command | Result |
 | --- | --- |
-| `powershell -File scripts/Test-MountApproachReader.ps1` | 122 of 122: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 129 of 129: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
 | `KingmakerMountedCombat.Tests.exe` | 1,828 of 1,828, among them a walk with a body shrinking at any moment (1,296 pairs of sizes, 26 moments each); without the correction the same walk repeats the recorded refusal. |
 | `powershell -File scripts/Validate-Source.ps1` | 163 of 163. |
+| `powershell -File scripts/Test-ResizedRiderPlans.ps1` | 51 of 51: the readers of the three seat and save plans below, each with one defect at a time. |
+
+Main at `d057cb62` (#169, the Cavalier's eleven companions) is merged in. **New plans, not yet run in the game:** `mammoth-fades` (the walk to a Huge
+Mammoth, whose path the game itself ends short of it), `bearboar-bear-reduced` (a human reduced while the Bear shrinks: the pair rides on without the saddle, and gets off at both
+sizes), `small-enlarged` (an enlarged Halfling on a grown Riding Dog, on the Horse and on a grown Horse), `bearboar-bear-saveboth` (a save with both
+effects; loaded again, the Bear shrinks to the size of its rider). The first and the last need an installation that adds growth up.
 
 **First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
 Mounting itself is still that of `4967787e`.

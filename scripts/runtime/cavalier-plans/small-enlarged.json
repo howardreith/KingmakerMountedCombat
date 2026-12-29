@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "name": "small-enlarged",
+  "purpose": "A Halfling enlarged to Medium on the released mounts: on a grown Riding Dog, on the Horse at its own size and on a grown Horse, which is two sizes larger once the spell ends. Each time Enlarge Person runs out under way and the pair rides on.",
+  "cases": [
+    "an enlarged Halfling on a grown Riding Dog",
+    "an enlarged Halfling on the Horse",
+    "an enlarged Halfling on a grown Horse"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Paw",
+      "mount": "RidingDog",
+      "race": "halfling"
+    },
+    "second": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse",
+      "race": "halfling"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "grow-dog", "do": "inject", "unit": "riderMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "grown-dog", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "lane-dog", "do": "arena", "actor": "rider"},
+    {"id": "enlarge-dog", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 30},
+    {"id": "large-dog", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "foot-dog", "do": "observe", "units": ["rider"], "seat": "small-enlarged-dog-foot-quick"},
+    {"id": "on-dog", "do": "mount", "actor": "rider"},
+    {"id": "settle-dog", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "seat-dog", "do": "observe", "units": ["rider"], "seat": "small-enlarged-dog"},
+    {"id": "expire-dog", "do": "wait", "for": "fact", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "present": false, "within": 45},
+    {"id": "normal-dog", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "back-dog", "do": "observe", "units": ["rider"], "seat": "small-enlarged-dog-back-quick"},
+    {"id": "off-dog", "do": "dismount", "actor": "rider"},
+    {"id": "landed-dog", "do": "observe", "units": ["rider"], "seat": "small-enlarged-dog-landed-quick"},
+    {"id": "lane-horse", "do": "arena", "actor": "second"},
+    {"id": "enlarge-horse", "do": "inject", "unit": "second", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 30},
+    {"id": "large-horse", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "foot-horse", "do": "observe", "units": ["second"], "seat": "small-enlarged-horse-foot-quick"},
+    {"id": "on-horse", "do": "mount", "actor": "second"},
+    {"id": "settle-horse", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "seat-horse", "do": "observe", "units": ["second"], "seat": "small-enlarged-horse"},
+    {"id": "expire-horse", "do": "wait", "for": "fact", "unit": "second", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "present": false, "within": 45},
+    {"id": "normal-horse", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "back-horse", "do": "observe", "units": ["second"], "seat": "small-enlarged-horse-back-quick"},
+    {"id": "off-horse", "do": "dismount", "actor": "second"},
+    {"id": "landed-horse", "do": "observe", "units": ["second"], "seat": "small-enlarged-horse-landed-quick"},
+    {"id": "grow-horse", "do": "inject", "unit": "secondMount", "fact": "3fca5d38053677044a7ffd9a872d3a0a"},
+    {"id": "grown-horse", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane-grown", "do": "arena", "actor": "second"},
+    {"id": "enlarge-grown", "do": "inject", "unit": "second", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 30},
+    {"id": "large-grown", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "foot-grown", "do": "observe", "units": ["second"], "seat": "small-enlarged-grown-foot-quick"},
+    {"id": "on-grown", "do": "mount", "actor": "second"},
+    {"id": "settle-grown", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "seat-grown", "do": "observe", "units": ["second"], "seat": "small-enlarged-grown"},
+    {"id": "expire-grown", "do": "wait", "for": "fact", "unit": "second", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "present": false, "within": 45},
+    {"id": "normal-grown", "do": "wait", "for": "seconds", "count": 4},
+    {"id": "back-grown", "do": "observe", "units": ["second"], "seat": "small-enlarged-grown-back-quick"},
+    {"id": "off-grown", "do": "dismount", "actor": "second"},
+    {"id": "landed-grown", "do": "observe", "units": ["second"], "seat": "small-enlarged-grown-landed-quick"}
+  ]
+}

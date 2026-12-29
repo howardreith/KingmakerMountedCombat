@@ -293,19 +293,20 @@ function Assert-BarebackStood($Watch, [string]$Step, [string]$Wait, [double]$Lea
     # The turn belongs to this minute and this rider, not to the mounting or to the rider before.
     if ($when -cnotmatch ('^' + [Regex]::Escape($Wait) + '@\d+$')) { throw "Not exercised: before $Step the trunk turned most at '$when', not while the pair stood." }
 }
-# A Small rider on the released fixed seats: the Riding Dog and the Horse.
-function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount) {
+# A Small rider on the released fixed seats: the Riding Dog and the Horse. $RiderSize is the size now; an enlarged one is drawn 1/0.66 times as large and sits that much higher.
+function Assert-SmallSaddle($Row, [string]$Step, [string]$Mount, [string]$RiderSize = 'Small') {
+    $scale = $(if ($RiderSize -ceq 'Medium') { 1 / 0.66 } elseif ($RiderSize -ceq 'Small') { 1.0 } else { throw "No rule for a $RiderSize Halfling." })
     $dog = 'RidingDog'; $horse = '4016c7db400ab721ff125aef9e65e202'
     if ($Mount -ceq $dog) { if ([string]$Row.companion.pairProfile -cnotmatch '^small-halfling-(male|female)(-fat|-thin)?-ridingdog-v1$') { throw "$Step rides $($Row.companion.blueprintName) on $($Row.companion.pairProfile)." } }
     else { Assert-KmcPlanEqual $Row.companion.blueprint $horse "$Step mount"; if ([string]$Row.companion.pairProfile -cnotmatch '^small-(default-halfling|halfling-(male|female)(-fat|-thin)?)-horse-v1$') { throw "$Step has the profile $($Row.companion.pairProfile)." } }
     # The Riding Dog wears the Horse's saddle in place of its older pad (owner's order of 25 December 2026).
     if ($Mount -ceq $dog) { $tack = Get-KmcPlanField $Row.companion 'tack'; if ($null -eq $tack -or $tack.horseSaddle -ne $true -or $tack.drawnWithAnimal -ne $true -or [int]$tack.vertices -lt 500) { throw "$Step dog does not wear the Horse's saddle." }; Assert-DogSaddle (Get-KmcPlanField $tack 'drawn') $Step }
     if ($Row.mounted -ne $true -or $Row.poseHealthy -ne $true -or $Row.poseFailure -or $Row.poseProfile -cne $Row.companion.pairProfile -or $Row.footClamps -ne 0) { throw "$Step is not a healthy seat (mounted $($Row.mounted), pose $($Row.poseProfile), failure '$($Row.poseFailure)', clamps $($Row.footClamps))." }
-    Assert-KmcPlanEqual $Row.riderSize 'Small' "$Step rider size"; Assert-KmcPlanEqual $Row.riderOriginalSize 'Small' "$Step rider's own size"
+    Assert-KmcPlanEqual $Row.riderSize $RiderSize "$Step rider size"; Assert-KmcPlanEqual $Row.riderOriginalSize 'Small' "$Step rider's own size"
     $s = $Row.seat
-    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - 1) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis) on $axis." } }
+    foreach ($axis in 'x','y','z') { if ([Math]::Abs([Math]::Abs([double]$s.riderWorldScale.$axis) - $scale) -gt 0.002) { throw "$Step changed the rider's size: $($s.riderWorldScale.$axis) on $axis." } }
     if ($s.surfacePoints -lt 500 -or $null -eq $s.hipsAboveSurface) { throw "$Step measured no live surface." }
-    if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.30) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
+    if ([double]$s.hipsAboveSurface -lt -0.03 -or [double]$s.hipsAboveSurface -gt 0.30 * $scale) { throw "$Step hips are $($s.hipsAboveSurface) above the back." }
     # A dog that twists and barks swings its back up to 0.14 to one side of its own root, and the rider with it: there the middle is that of the coat under the hips. In six
     # recorded runs the rider was at most 0.046 off it.
     $aside = $(if ($Mount -ceq $dog) { [double]$s.hips.x - [double]$s.surfaceCentre } else { [double]$s.hips.x }); $most = $(if ($Mount -ceq $dog) { 0.06 } else { 0.10 })
