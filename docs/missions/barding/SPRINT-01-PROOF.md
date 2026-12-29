@@ -58,7 +58,7 @@ A Horse of level 2 in a campaign with this mod alone. Commit and machine of ever
 |---|---|---|
 | BD01A1 | The slot of a bare Horse is open, unlocked and empty, a human's holds armor. Dog and Riding Dog of one party have two slots; a suit on one leaves the other bare | The two dogs with the installed game's own classes, not in a running game |
 | BD01A2 | Leather for 40 gold: the window shows -40 and 2000, then 1960, as the party has; one suit fewer on the table, one more in the bags. Put on by one click on the list, ridden, dismounted: same numbers, same suit | Oleg's unit and table stand in the test campaign, not in his trading post. The plan stocks the table and grants the training |
-| BD01A3 | A human and a Horse without the training are refused and nothing moves. The exchange returns the leather. SAVED | A summon only with the installed game's classes |
+| BD01A3 | A human and a Horse without the training are refused and nothing moves. The exchange returns the leather. Saved with the suit on the Horse and loaded in a new process: the same suit on it, AC 20, 1960 gold. Off the Horse, on the Bear (AC 19 to 21), off, sold for 10: 1970 gold, no suit in the party, that one on the table. A second game saved after the sale and loaded: the same 1970 gold and the same suit on the table | A summon only with the installed game's classes |
 | BD01A4 | Breastplate without training: the slot is open, the kind right, the wearer allowed, only the training is missing. With it: -4 on the three skills, no change to the attack bonus of the bite or either hoof, speed 50 to 40. Retraining: the suit stays held by the animal that is gone; the party cannot reach it | Attacks as bonuses, not as rolls in a fight |
 
 ## Verdict: NARROW FIX
