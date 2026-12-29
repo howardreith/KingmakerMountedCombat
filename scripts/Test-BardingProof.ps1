@@ -49,7 +49,8 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '') {
         if ($Act -ceq 'off') { $r.thing = $old.id; $old.on = $null; $r.done = $true; $r.returned = $true }
         else { $new = @($w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $r.thing = $new.id; $r.done = [bool]$r.before.asks.all; if ($r.done) { if ($old) { $old.on = $null }; $new.on = $Unit } }
     }
-    $r.after = Look $Unit $Suit; return @{ id = $Id; do = 'barding'; result = $r }
+    $r.after = Look $Unit $Suit; if ($Act -cin 'wear','off') { $r.sheet = @{ ac = "$($r.after.ac)"; touch = "$($r.after.touch)"; flatFooted = "$($r.after.flatFooted)"; speed = "$($r.after.speed)" } }
+    return @{ id = $Id; do = 'barding'; result = $r }
 }
 New-World
 $steps = @((Act 'bare' 'Horse' 'look'), (Act 'stock-leather' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L), (Act 'untrained' 'Horse' 'wear' $L))
@@ -67,6 +68,8 @@ function Try-Reader([string]$What, [string]$Refusal, [scriptblock]$Read) {
     Pass $What
 }
 function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = Copy-Deep $Sound; & $Change; Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run } }
+# A wrong number that the sheet shows as well, so that only the rule itself can find it.
+function Truly($R, [string]$Number, [int]$Value) { $R.after.$Number = $Value; $R.sheet.$Number = "$Value" }
 function Row([string]$Id) { return @($run.steps | Where-Object { $_.id -ceq $Id })[0].result }
 Test-Plan 'barding-horse' $horse 'a sound run' ''
 Test-Plan 'barding-horse' $horse 'a locked slot' 'not open' { (Row 'bare').after.slot.locked = $true }
@@ -79,8 +82,8 @@ Test-Plan 'barding-horse' $horse 'a covered control taken for a refusal' 'player
 Test-Plan 'barding-horse' $horse 'a locked slot taken for missing training' 'another reason' { (Row 'untrained').before.asks.slotOpen = $false }
 Test-Plan 'barding-horse' $horse 'a refusal that costs gold' 'gold' { (Row 'untrained').after.money = 1 }
 Test-Plan 'barding-horse' $horse 'a suit put on without a click' 'player''s clicks' { (Row 'wear').click.reached = $false }
-Test-Plan 'barding-horse' $horse 'a bonus counted twice' 'armor class' { (Row 'wear').after.ac += 2 }
-Test-Plan 'barding-horse' $horse 'a leather suit that slows' 'speed' { (Row 'wear').after.speed = 40 }
+Test-Plan 'barding-horse' $horse 'a bonus counted twice' 'armor class' { Truly (Row 'wear') 'ac' 22 }
+Test-Plan 'barding-horse' $horse 'a leather suit that slows' 'speed' { Truly (Row 'wear') 'speed' 40 }
 Test-Plan 'barding-horse' $horse 'a suit that is lost under the rider' 'under the rider' { (Row 'ridden').after.worn = @{ id = 9 } }
 Test-Plan 'barding-horse' $horse 'a bonus that stays doubled after the ride' 'after the ride' { (Row 'on-foot').after.ac += 2 }
 Test-Plan 'barding-horse' $horse 'a human refused for training alone' 'another reason' { (Row 'human').before.asks.wearerRule = $true }
@@ -88,8 +91,9 @@ Test-Plan 'barding-horse' $horse 'the exchanged suit lost' 'suits' { (Row 'swap'
 Test-Plan 'barding-horse' $horse 'a breastplate without its check penalty' 'mobility' { (Row 'swap').after.mobility += 4 }
 Test-Plan 'barding-horse' $horse 'another suit sold' 'the sold suit' { (Row 'sell').thing = 9 }
 Test-Plan 'barding-horse' $horse 'a control nobody could reach' 'player''s clicks' { (Row 'take-off').click.reached = $false }
-Test-Plan 'barding-horse' $horse 'a bonus left behind' 'the bare Horse' { (Row 'take-off').after.ac += 6 }
+Test-Plan 'barding-horse' $horse 'a bonus left behind' 'the bare Horse' { Truly (Row 'take-off') 'ac' 24 }
 Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' { (Row 'untrained').rows = @('Barding', 'Put on: Leather Barding') }
+Test-Plan 'barding-horse' $horse 'a sheet that still shows the old armor class' 'ac on the sheet' { (Row 'wear').sheet.ac = (Row 'wear').before.ac }
 Test-Plan 'barding-horse' $horse 'a list where the game''s own slot is open' 'has no business' { (Row 'wear').place.reached = $true }
 Test-Plan 'barding-horse' $horse 'a missing picture' 'pictures' { (Row 'wear').shots = @((Row 'wear').shots[0]) }
 Test-Plan 'barding-retrain' $retrain 'the loss as the game makes it' ''
@@ -113,8 +117,8 @@ Test-Load 'savesuit' $suit 'a bonus doubled by the load' 'the loaded Horse' { $c
 Test-Load 'savesuit' $suit 'a suit that does not come back' 'the loaded Horse' { $c.rows.'loaded-horse'.after.worn = $null }
 Test-Load 'savesuit' $suit 'gold changed by the load' 'gold' { $c.rows.'loaded-horse'.after.money += 1 }
 Test-Load 'savesuit' $suit 'another suit on the Bear' 'the suit' { $c.rows.'cold-wear-bear'.thing = 9 }
-Test-Load 'savesuit' $suit 'a slower Bear' 'speed' { $c.rows.'cold-wear-bear'.after.speed = 30 }
-Test-Load 'savesuit' $suit 'a bonus left on the Bear' 'without the suit' { $c.rows.'cold-off-bear'.after.ac += 2 }
+Test-Load 'savesuit' $suit 'a slower Bear' 'speed' { Truly $c.rows.'cold-wear-bear' 'speed' 30 }
+Test-Load 'savesuit' $suit 'a bonus left on the Bear' 'without the suit' { Truly $c.rows.'cold-off-bear' 'ac' 17 }
 Test-Load 'savesuit' $suit 'a suit both sold and kept' 'suits' { $c.rows.'cold-sell'.after.suits = @($c.rows.'cold-sell'.before.suits) }
 Test-Load 'savesold' $sold 'a sound run' ''
 Test-Load 'savesold' $sold 'the sold suit back in the bag' 'suits' { $c.rows.'loaded-horse'.after.suits = @(@{ item = 'x'; id = 1; count = 1; worn = $false; on = $null }) }

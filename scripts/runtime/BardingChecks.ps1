@@ -16,7 +16,10 @@ function Listed($R, [string]$Text, [string]$What) {
     if ($R.route -cne 'panel' -or $R.click.reached -ne $true) { throw "$What was not done by a player's clicks on the list." }
     if ($R.place.reached -ne $false) { throw "$What`: the game's own slot can be reached, so the list has no business there." }
     if (@($R.rows | Where-Object { [string]$_ -clike $Text }).Count -lt 1) { throw "$What`: the list says $($R.rows -join ' / ')." }
+    Written $R $What
 }
+# The sheet beside the page says what is true after the click, not what was true before it.
+function Written($R, [string]$What) { foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
 function Traded($R, [int]$Price, [bool]$Bought) {
     $sign = $(if ($Bought) { -1 } else { 1 })
     Same $Price $R.price 'the price'; Same ($sign * $Price) $R.deal 'the deal'; Same ([long]$R.before.money + $sign * $Price) $R.after.money 'the gold'

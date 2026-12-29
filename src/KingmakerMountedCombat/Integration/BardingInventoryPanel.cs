@@ -4,6 +4,7 @@ using System.Reflection;
 using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
+using Kingmaker.PubSubSystem;
 using Kingmaker.UI.ServiceWindow;
 using Kingmaker.UI.ServiceWindow.CharacterScreen;
 using KingmakerMountedCombat.Logging;
@@ -97,6 +98,8 @@ namespace KingmakerMountedCombat.Integration
                 if (window == null) return;
                 window.Stash.Refresh();
                 window.SetCharacter();
+                // The page alone is not enough: the game tells the sheet to read the numbers again after a change of its own as well.
+                EventBus.RaiseEvent<IUIUnitStatsRefresh>(handler => handler.Refresh());
             });
             if (row.Button == null) throw new InvalidOperationException("The game's button is not available");
             var rect = (RectTransform)row.Button.transform;

@@ -203,6 +203,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!wear && done()) result["returned"] = had != null && had.HoldingSlot == null && ReferenceEquals(had.Collection, game.Player.Inventory);
                 yield return PlanFrames(30);
                 yield return PlanWindowShot(overlay, shots, id + "-then", "barding");
+                var numbers = BardingMember(BardingMember(window, "Sheet"), "MainDefense");
+                result["sheet"] = new JObject { ["ac"] = WindowText(BardingMember(numbers, "ACValue")), ["touch"] = WindowText(BardingMember(numbers, "TouchACValue")), ["flatFooted"] = WindowText(BardingMember(numbers, "FlatFootedACValue")), ["speed"] = WindowText(BardingMember(numbers, "SpeedValue")) };
                 if (done() == refuse) throw new InvalidOperationException((wear ? "Putting on " : "Taking off ") + (refuse ? "was not refused" : "did not happen: " + result["click"]));
             }
             finally
