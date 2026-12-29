@@ -405,15 +405,24 @@ namespace KingmakerMountedCombat.Diagnostics
             if (game.ClickEventsController.Mode != PointerMode.RestMarker) throw new InvalidOperationException("The rest button gave no camp to place");
             var handler = game.PlaceRestMarkerHandler;
             var main = game.Player.MainCharacter.Value;
-            // Where the whole party can walk to, away from anybody's feet, and with every seat of the camp on ground that can be stood on.
-            var spots = PlacementOrigins(main.Position, 5f, 7f, 9f, 12f, 16f, 20f, 25f).Where(point => handler.CanPlace(point) && PlanCampReached(game, point)).Select(point => new KeyValuePair<Vector3, float>(point, PlanCampUneven(point))).ToArray();
-            result["uneven"] = new JArray(spots.Select(one => (object)Math.Round(Math.Min(one.Value, 99f), 2)).ToArray());
-            var spot = spots.Where(one => one.Value <= 0.5f).Select(one => (Vector3?)one.Key).FirstOrDefault();
-            if (spot == null) { game.ClickEventsController.ClearPointerMode(); throw new InvalidOperationException("No free and even ground for a camp near the party"); }
-            handler.CursorValid = true;
-            result["placed"] = handler.OnClick(null, PlanOnSurface(spot.Value), 0);
-            var camp = CampPlaceView.PlayerPlacedInstance;
-            if (!(bool)result["placed"] || camp == null) throw new InvalidOperationException("The game placed no camp");
+            // Where the whole party can walk to and away from anybody's feet. The game turns a camp when it is placed, so its seats are looked at where
+            // it stands; if one of them cannot be taken, the camp is moved to the next place, as a player would move it.
+            CampPlaceView camp = null;
+            var uneven = new JArray();
+            result["uneven"] = uneven;
+            foreach (var spot in PlacementOrigins(main.Position, 5f, 7f, 9f, 12f, 16f, 20f, 25f).Where(point => handler.CanPlace(point) && PlanCampReached(game, point)).Take(24).ToArray())
+            {
+                handler.CursorValid = true;
+                result["placed"] = handler.OnClick(null, PlanOnSurface(spot), 0);
+                camp = CampPlaceView.PlayerPlacedInstance;
+                if (!(bool)result["placed"] || camp == null) throw new InvalidOperationException("The game placed no camp");
+                yield return PlanFrames(2);
+                var most = PlanCampUneven(camp);
+                uneven.Add(Math.Round(most, 2));
+                if (most <= 1.5f) break;
+                camp = null;
+            }
+            if (camp == null) { game.ClickEventsController.ClearPointerMode(); throw new InvalidOperationException("No free ground for a camp near the party on which every seat can be taken"); }
             result["camp"] = StrikeXYZ(camp.transform.position);
             yield return PlanFrames(5);
             camp.GetComponent<RestInteraction>().Interact(main);
@@ -440,28 +449,18 @@ namespace KingmakerMountedCombat.Diagnostics
             result["quietNightUsed"] = !camping.DisableRandomEncountersOnce;
         }
 
-        // The farthest that the walking surface and the ground lie apart at any seat of a camp at this point; the ground is the game's own answer for that
-        // seat (CampPositionsSelector.CreateCampPosition). It sends each member to the ground of a seat, but they walk on the surface: where the two
-        // are two metres apart, the member arrives and never counts as near, and the window of the rest does not open.
+        // The farthest that the walking surface and the ground lie apart at any seat of this camp; the ground is the game's own answer for the seat. The
+        // game sends each member to that ground, but they walk on the surface. Up to a metre and a half it counts only the level distance to a seat
+        // (GeometryUtils.MechanicsDistance); from two metres on a member who stands there never counts as arrived, and the rest window stays shut.
         private static readonly System.Reflection.MethodInfo CampSeat = typeof(CampPositionsSelector).GetMethod("CreateCampPosition", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-        private static float PlanCampUneven(Vector3 point)
+        private static float PlanCampUneven(CampPlaceView camp)
         {
-            var camp = CampPlaceView.PlayerPlacedPrefab.transform;
             var most = 0f;
-            var probe = new GameObject("KMC camp seat");
-            try
+            foreach (var seat in camp.GetComponentsInChildren<CampPositionMarker>())
             {
-                foreach (var seat in camp.GetComponentsInChildren<CampPositionMarker>(true))
-                {
-                    var at = point + Quaternion.Inverse(camp.rotation) * (seat.transform.position - camp.position);
-                    probe.transform.position = at;
-                    var ground = ((CampPosition)CampSeat.Invoke(null, new object[] { probe })).Position;
-                    var surface = ObstacleAnalyzer.GetNearestNode(at).clampedPosition;
-                    if (Vector2.Distance(new Vector2(at.x, at.z), new Vector2(surface.x, surface.z)) > 1f) return float.MaxValue;
-                    most = Mathf.Max(most, Mathf.Abs(ground.y - surface.y));
-                }
+                var ground = ((CampPosition)CampSeat.Invoke(null, new object[] { seat.gameObject })).Position;
+                most = Mathf.Max(most, Mathf.Abs(ground.y - PlanOnSurface(ground).y));
             }
-            finally { UnityEngine.Object.Destroy(probe); }
             return most;
         }
 
