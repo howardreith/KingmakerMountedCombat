@@ -37,7 +37,9 @@ function Offered($R, [string]$Name, [string]$What) {
 function Written($R, [string]$What) { foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
 # One suit for another: asked first, with both names, and nothing moves before the answer.
 function Asked($R, [string]$Old, [string]$New) {
-    Offered $R $New 'the exchange'; Pictures $R 3
+    Offered $R $New 'the exchange'; Pictures $R 3; Question $R $Old $New
+}
+function Question($R, [string]$Old, [string]$New) {
     if ($R.heldWhileAsked -ne $true -or $R.answer.reached -ne $true -or -not @($R.asked | Where-Object { [string]$_ -clike "*$New*$Old*" }).Count) { throw "The question was $($R.asked -join ' / ')." }
     # The numbers in the question: what the sheet says now, and what it says once the answer was yes.
     if (($R.asked -join ' ') -cnotmatch 'Armor Class (\d+) to (\d+), speed (\d+) to (\d+)\.') { throw "The question names no numbers: $($R.asked -join ' / ')." }
