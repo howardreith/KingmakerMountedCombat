@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
 foreach ($n in 'barding-combat','barding-turns') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+# Without the feat the game rolls no defense, and the plan's third die stays unused.
+if (-not @((ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-turns.json"))).steps | Where-Object { $_.do -ceq 'inject' -and $_.unit -ceq 'rider' -and $_.PSObject.Properties['fact'] -and $_.fact -ceq 'a7d2e94c6f1b4830b5c9e28d17f3a604' }).Count) { throw 'The rider of barding-turns has no Mounted Combat.' }
 
 # ---- the Horse with everything that counts beside a suit
 $most = @{ $L = 6; $B = 3; $F = 1 }; $h = $null; $plain = ${function:Look}

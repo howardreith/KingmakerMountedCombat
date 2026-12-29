@@ -29,6 +29,7 @@
     {"id": "hale", "do": "inject", "unit": "rider", "stat": "HitPoints", "set": 900},
     {"id": "learn-medium", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
     {"id": "learn-heavy", "do": "inject", "unit": "riderMount", "fact": "1b0f68188dcc435429fb87a022239681"},
+    {"id": "defender", "do": "inject", "unit": "rider", "fact": "a7d2e94c6f1b4830b5c9e28d17f3a604"},
     {"id": "skilled", "do": "inject", "unit": "rider", "stat": "SkillMobility", "add": 60},
     {"id": "stock-breast", "do": "barding", "unit": "riderMount", "act": "stock", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
     {"id": "buy-breast", "do": "barding", "unit": "riderMount", "act": "buy", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
