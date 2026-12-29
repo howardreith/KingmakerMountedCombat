@@ -11,7 +11,7 @@ foreach ($bad in @(@('a ridden companion', 'companion on foot', 'ridden-horse', 
 }
 
 # ---- a sound run
-New-World; $w.training.Horse = @('Light'); $w.training.Dog = @('Light'); $w.units.Second = @(17, 11, 15, 50, 0, 2, -3, 0); $w.training.Second = @('Light'); $w.units.Third = $w.units.Bear; $w.training.Third = @('Light')
+New-World; $w.units.Second = @(17, 11, 15, 50, 0, 2, -3, 0); $w.training.Second = @('None'); $w.units.Third = $w.units.Bear; $w.training.Third = @('None')
 # The mark counts as armor too.
 function Seen([string]$Unit) { $l = Look $Unit $L; if ($null -ne $l.worn -and @($l.worn.marks).Count) { $l.armor = @($l.armor) + 1; $l.ac++; $l.flatFooted++ }; return $l }
 function Again($Row, [string]$Unit) { $Row.result.after = Seen $Unit; if ($Row.result.ContainsKey('sheet')) { $Row.result.sheet.ac = "$($Row.result.after.ac)" }; return $Row }

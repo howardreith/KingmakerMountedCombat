@@ -106,7 +106,7 @@ $serviceType = KmcType 'KingmakerMountedCombat.Integration.HorseCompanionBluepri
 $stateType = KmcType 'KingmakerMountedCombat.Integration.HorseCompanionBlueprintState'
 $leaseType = (KmcType 'KingmakerMountedCombat.Domain.ExactAppendOnlyArrayLease`1').MakeGenericType($featureType)
 $setType = (KmcType 'KingmakerMountedCombat.Domain.KmcCombatFeatPublicationSet`2').MakeGenericType($selectionType, $featureType)
-$setCtor = @($setType.GetConstructors() | Where-Object { $_.GetParameters().Count -eq 7 })[0]
+$setCtor = @($setType.GetConstructors() | Where-Object { $_.GetParameters().Count -eq 8 })[0]
 function Field([string]$Name) { $info = $serviceType.GetField($Name, $any); if ($null -eq $info) { throw ('Missing service field ' + $Name) }; $info }
 $setSelectionEnabled = $serviceType.GetMethod('SetSelectionEnabled', $any)
 
@@ -139,7 +139,7 @@ function New-Registered([bool]$WithArchery) {
     $pairType = [Collections.Generic.KeyValuePair``2].MakeGenericType($selectionType, $leaseType)
     (Field 'ridingDogSelections').GetValue($service).Add($pairType.GetConstructor([Type[]]@($selectionType, $leaseType)).Invoke(@($fixture.dogSelection, $dogLease)))
     $required = Selection-Array @($fixture.combatLists[0], $fixture.combatLists[1])
-    (Field 'mountedCombatPublication').SetValue($service, $setCtor.Invoke(@((Selection-Array $fixture.combatLists), $required, $fixture.combat, $fixture.archery, $fixture.shield, $read, $write)))
+    (Field 'mountedCombatPublication').SetValue($service, $setCtor.Invoke(@((Selection-Array $fixture.combatLists), $required, $fixture.combat, $fixture.archery, $fixture.shield, $read, $write, $null)))
     $fixture.service = $service
     $fixture
 }

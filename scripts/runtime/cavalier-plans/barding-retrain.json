@@ -17,7 +17,6 @@
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "lane", "do": "arena", "actor": "rider"},
-    {"id": "learn", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
     {"id": "stock", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "buy", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},

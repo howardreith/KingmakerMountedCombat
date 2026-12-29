@@ -92,6 +92,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["worn"] = worn == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(worn.Blueprint), ["id"] = CavalierPlanTrace.Id(worn), ["wielder"] = ReferenceEquals(worn.Wielder, unit.Descriptor), ["listed"] = ReferenceEquals(worn.Collection, game.Player.Inventory), ["marks"] = BardingMarks(worn) },
                 ["slot"] = new JObject { ["locked"] = (bool)slot.Lock, ["active"] = slot.Active, ["polymorphed"] = unit.Body.IsPolymorphed, ["canRemove"] = slot.CanRemoveItem() },
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
+                // How often its owner has taken Barding Training.
+                ["trainingRank"] = unit.Descriptor.Master.Value?.Descriptor.Progression.Features.GetRank(PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(Domain.BardingBlueprintIds.Guid("Training"))) ?? 0,
                 ["wearer"] = BardingWearerRestriction.Refusal(unit),
                 ["suits"] = new JArray(inventory.Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["worn"] = item.HoldingSlot != null, ["count"] = item.Count, ["marks"] = BardingMarks(item),
                     // On whom, and whether that one is still part of the world: a suit held by an animal that is gone is lost to the player.

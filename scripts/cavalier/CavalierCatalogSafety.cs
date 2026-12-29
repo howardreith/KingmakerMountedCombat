@@ -338,7 +338,7 @@ public static partial class CavalierChassisProbe
         Put(companions, "state", Enum.Parse(K("KingmakerMountedCombat.Integration.HorseCompanionBlueprintState"), "Registered")); Put(companions, "rangerSelection", ranger);
         Put(companions, "selectionLease", lease.GetConstructor(new[] { typeof(BlueprintFeature[]), typeof(BlueprintFeature[]) }).Invoke(new object[] { ranger.AllFeatures, new[] { New<BlueprintFeature>("RangerHorse") } }));
         Func<BlueprintFeatureSelection, BlueprintFeature[]> read = s => s.AllFeatures; Action<BlueprintFeatureSelection, BlueprintFeature[]> write = (s, value) => s.AllFeatures = value; var lists = new[] { n.CombatPick };
-        Put(companions, "mountedCombatPublication", set.GetConstructors().Single(x => x.GetParameters().Length == 7).Invoke(new object[] { lists, lists, n.MountedFeats[0], n.MountedFeats[1], n.MountedFeats[2], read, write }));
+        Put(companions, "mountedCombatPublication", set.GetConstructors().Single(x => x.GetParameters().Length == 8).Invoke(new object[] { lists, lists, n.MountedFeats[0], n.MountedFeats[1], n.MountedFeats[2], read, write, null }));
         InvokeOn(companions, "SetSelectionEnabled", true); return companions;
     }
     static void CatalogDisable(Natives n, object service, object graph)

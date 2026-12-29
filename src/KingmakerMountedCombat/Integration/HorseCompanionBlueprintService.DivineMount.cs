@@ -533,10 +533,11 @@ namespace KingmakerMountedCombat.Integration
 
         private void SyncDivineMountPetBenefits(Kingmaker.EntitySystem.Entities.UnitEntityData owner)
         {
-            if ((divineMountSelection == null && cavalierBondSelections.Length == 0) || owner?.Descriptor == null) return;
-            // The Paladin's bond and the Cavalier's (HorseCompanionBlueprintService.CavalierBond.cs) both carry stock pet benefits.
+            if ((divineMountSelection == null && cavalierBondSelections.Length == 0 && bardingTrainingFeature == null) || owner?.Descriptor == null) return;
+            // The Paladin's bond and the Cavalier's (HorseCompanionBlueprintService.CavalierBond.cs) both carry stock pet benefits, and so does Barding Training.
             var features = owner.Descriptor.Progression.Features;
-            var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || HasAnyCavalierBond(features) ? owner.Descriptor.Pet : null;
+            var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || HasAnyCavalierBond(features) ||
+                (bardingTrainingFeature != null && features.HasFact(bardingTrainingFeature)) ? owner.Descriptor.Pet : null;
             SettledPet prior;
             if (pet == null) { divineMountPetByOwner.Remove(owner.UniqueId); return; }
             // The settled fast path first (no write, so no world-write check): the same pet at the same Hit Dice with the same facts
@@ -570,6 +571,17 @@ namespace KingmakerMountedCombat.Integration
                     settled = false;
                     if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Cavalier mount pet benefits", exception);
                 }
+            }
+            // After the bonds: what one of them gives, the feat need not teach.
+            foreach (var training in owner.Descriptor.Progression.Features.SelectFactComponents<BardingTrainingBenefit>().ToArray())
+            {
+                try { if (!training.TryApply()) settled = false; }
+                catch (Exception exception)
+                {
+                    settled = false;
+                    if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Barding Training", exception);
+                }
+                expected.AddRange(training.Expected());
             }
             if (settled)
             {

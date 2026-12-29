@@ -408,6 +408,10 @@ namespace KingmakerMountedCombat.Integration
                     components.Add(copy);
                 }
             }
+            // A cavalier's mount is trained in light armor, a new one and a continued one alike.
+            var armor = host.Create<CavalierPetBenefit>("$KMC_" + objectName + "_LightArmor");
+            armor.Feature = graph.LightArmor;
+            components.Add(armor);
             selection.ComponentsArray = components.ToArray();
             return selection;
         }
@@ -549,6 +553,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature) && cavalier.Claims(petId)) return true;
                     if (component is DivineMountPetBenefit divine && divine.ClaimsShared(feature, petId)) return true;
+                    if (component is BardingTrainingBenefit training && training.Claims(feature, petId)) return true;
                 }
             }
             return false;
@@ -623,6 +628,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature)) cavalier.ReleaseClaim(petId);
                     else if (component is DivineMountPetBenefit divine) divine.ClearShared(feature, petId);
+                    else if (component is BardingTrainingBenefit training) training.ReleaseClaim(feature, petId);
                 }
         }
 

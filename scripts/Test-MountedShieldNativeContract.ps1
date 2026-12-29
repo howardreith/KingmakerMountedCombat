@@ -471,7 +471,7 @@ Check ([int]$rollD20.Invoke($legacy, @()) -eq 26) 'without the legal-die request
 function Feature-Array([object[]]$Items) { $array = [Array]::CreateInstance($featureType, $Items.Count); for ($i = 0; $i -lt $Items.Count; $i++) { $array.SetValue($Items[$i], $i) }; , $array }
 function Selection-Array([object[]]$Items) { $array = [Array]::CreateInstance($selectionType, $Items.Count); for ($i = 0; $i -lt $Items.Count; $i++) { $array.SetValue($Items[$i], $i) }; , $array }
 $allFeatures = $selectionType.GetField('AllFeatures')
-$combat = New-Native $featureType; $archery = New-Native $featureType; $foreign = New-Native $featureType
+$combat = New-Native $featureType; $archery = New-Native $featureType; $training = New-Native $featureType; $foreign = New-Native $featureType
 $ordinary = New-Native $selectionType; $fighter = New-Native $selectionType; $extra = New-Native $selectionType
 foreach ($selection in @($ordinary, $fighter, $extra)) { $allFeatures.SetValue($selection, (Feature-Array @($donor, $foreign))) }
 $featureArrayType = $featureType.MakeArrayType()
@@ -479,13 +479,13 @@ $read = [Management.Automation.LanguagePrimitives]::ConvertTo([scriptblock]{ par
 $write = [Management.Automation.LanguagePrimitives]::ConvertTo([scriptblock]{ param($selection, $value) $script:allFeatures.SetValue($selection, $value) }, [Action``2].MakeGenericType($selectionType, $featureArrayType))
 $label = [Management.Automation.LanguagePrimitives]::ConvertTo([scriptblock]{ param($selection) 'selection' }, [Func``2].MakeGenericType($selectionType, [string]))
 $setType = (KmcType 'KingmakerMountedCombat.Domain.KmcCombatFeatPublicationSet`2').MakeGenericType($selectionType, $featureType)
-$ctor = @($setType.GetConstructors() | Where-Object { $_.GetParameters().Count -eq 7 })[0]
-$set = $ctor.Invoke(@((Selection-Array @($ordinary, $fighter, $extra)), (Selection-Array @($ordinary, $fighter)), $combat, $archery, $shield, $read, $write))
+$ctor = @($setType.GetConstructors() | Where-Object { $_.GetParameters().Count -eq 8 })[0]
+$set = $ctor.Invoke(@((Selection-Array @($ordinary, $fighter, $extra)), (Selection-Array @($ordinary, $fighter)), $combat, $archery, $shield, $read, $write, $training))
 Check ($null -eq $set.Apply($true, $label)) 'publication writes every genuine selection without drift'
 foreach ($selection in @($ordinary, $fighter, $extra)) {
     $now = $allFeatures.GetValue($selection)
-    Check ($now.Count -eq 5 -and [object]::ReferenceEquals($now[0], $donor) -and [object]::ReferenceEquals($now[1], $foreign) -and [object]::ReferenceEquals($now[2], $combat) -and
-        [object]::ReferenceEquals($now[3], $archery) -and [object]::ReferenceEquals($now[4], $shield)) 'a selection keeps its entries and offers Mounted Combat, Mounted Archery, Mounted Shield once each'
+    Check ($now.Count -eq 6 -and [object]::ReferenceEquals($now[0], $donor) -and [object]::ReferenceEquals($now[1], $foreign) -and [object]::ReferenceEquals($now[2], $combat) -and
+        [object]::ReferenceEquals($now[3], $archery) -and [object]::ReferenceEquals($now[4], $shield) -and [object]::ReferenceEquals($now[5], $training)) 'a selection keeps its entries and offers Mounted Combat, Mounted Archery, Mounted Shield, Barding Training once each'
 }
 Check ($set.MountedShieldAvailable() -and $set.MountedArcheryAvailable()) 'both optional rules are available while every required list offers them'
 # Withdrawal names its lists through UnityEngine.Object.ToString, a Unity internal call outside the player; independent

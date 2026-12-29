@@ -16,7 +16,7 @@ function Page([string]$What, [string]$On, $Rows) {
     $rows = @($Rows); $suits = @($rows | Where-Object { $_ -clike '*Barding: *' }).Count
     return @{ what = $What; on = $On; shown = $(if ($rows.Count) { $On } else { $null }); lists = [int]($rows.Count -gt 0); buttons = $rows.Count; pictures = $suits; openers = 0; rows = $rows }
 }
-New-World; $w.training.Horse = @('Light','Medium'); $w.training.Dog = @('Light')
+New-World; $w.training.Horse = @('None','Light','Medium')
 $steps = @((Act 'stock-one' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'wear' 'Horse' 'wear' $L), (Act 'keep' 'Horse' 'wear' $B 'no'), (Act 'swap' 'Horse' 'wear' $B))
 $look = Act 'pages' 'Horse' 'look' $L; $own = @('Barding', 'Breastplate Barding: worn, take off', 'Leather Barding: put on instead'); $again = 'Leather Barding: put on instead'
 $first = @($own[0], $own[1]) + @(1..6 | ForEach-Object { $again }) + 'More suits (1/2)'

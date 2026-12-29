@@ -239,6 +239,8 @@
     <Compile Include="Domain\MountedApproachLifecycle.cs" />
     <Compile Include="Integration\BardingBlueprints.cs" />
     <Compile Include="Integration\BardingCustody.cs" />
+    <Compile Include="Integration\BardingTraining.cs" />
+    <Compile Include="Integration\HorseCompanionBlueprintService.BardingTraining.cs" />
     <Compile Include="Integration\BardingEquipment.cs" />
     <Compile Include="Integration\BardingInventoryPanel.cs" />
     <Compile Include="Integration\BardingService.cs" />
@@ -587,6 +589,7 @@
     <Compile Include="Domain\CavalierStrike.cs" />
     <Compile Include="Domain\CavalierProgressionTable.cs" />
     <Compile Include="Domain\BardingBlueprintIds.cs" />
+    <Compile Include="Domain\BardingTrainingPolicy.cs" />
     <Compile Include="Domain\BardingSuits.cs" />
     <Compile Include="Domain\BardingWearerPolicy.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />

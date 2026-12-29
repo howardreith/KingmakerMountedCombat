@@ -29,9 +29,12 @@ namespace KingmakerMountedCombat.Integration
             // An inactive slot would hold the suit without any of its numbers.
             if (!slot.Active || !slot.IsPossibleInsertItems()) return "its armor cannot be changed now";
             if (slot.HasItem && !slot.CanRemoveItem()) return "what it wears cannot be taken off";
-            if (!unit.Descriptor.Proficiencies.Contains(suit.Blueprint.ProficiencyGroup)) return "not trained for " + suit.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor";
-            return slot.CanInsertItem(suit) ? null : "the suit does not fit";
+            // The game's own answer decides, also where another mod lets an untrained animal wear it: the list and the slot never disagree.
+            if (slot.CanInsertItem(suit)) return null;
+            return Trained(unit, suit) ? "the suit does not fit" : "not trained for " + suit.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor";
         }
+
+        internal static bool Trained(UnitEntityData unit, ItemEntityArmor suit) => unit.Descriptor.Proficiencies.Contains(suit.Blueprint.ProficiencyGroup);
 
         internal static string TakeOffRefusal(UnitEntityData unit, ItemEntityArmor worn)
         {
