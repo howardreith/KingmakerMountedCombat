@@ -256,8 +256,18 @@ static partial class Overhead
         table.Check(!covered(table.Rider, table.Mount) && sheet(table.Mount) == first, "and touches nothing of the first pair");
         attacked(table.Mount);
         table.Check(covered(table.Rider, table.Mount) && sheet(table.Mount) == first + 3, "an attack on the first does the same for that one");
-        // An update that fails at the second pair, after the first was asked: what it had noted for the first is not left for the next.
+        // The lists that are used again (0.3.6 has none) hold no unit between two updates.
         var service = root.Get("mountedShield");
+        Action<string> released = when =>
+        {
+            foreach (var list in new[] { new KeyValuePair<object, string>(service, "desireScratch"), new KeyValuePair<object, string>(ledger, "wantedScratch") })
+            {
+                var field = list.Key.GetType().GetField(list.Value, BindingFlags.Instance | BindingFlags.NonPublic);
+                if (field != null) table.Check(field.GetValue(list.Key) is System.Collections.ICollection left && left.Count == 0, when + ": " + list.Value + " holds nobody");
+            }
+        };
+        released("after an ordinary update");
+        // An update that fails at the second pair, after the first was asked: what it had noted for the first is not left for the next.
         Action ordinary = Bind(service, "Update", true);
         ledger.Call("Release", table.Rider);
         object armor = second.Stats.Get("AC");
@@ -266,6 +276,7 @@ static partial class Overhead
         second.Stats.Set("AC", armor);
         table.Check(ErrorLog.Errors.Count == 1 && ErrorLog.Errors[0].ToString().Contains("Mounted Shield reconcile: System.NullReferenceException"), "the update failed and said so: " + string.Join(" / ", ErrorLog.Errors.Select(error => error.ToString()).ToArray()));
         ErrorLog.Errors.Clear();
+        released("after a failed update");
         table.Check(!covered(table.Rider, table.Mount) && covered(second, other), "before it wrote anything");
         var worn = table.Rider.Body.SecondaryHand.MaybeItem;
         table.Rider.Body.SecondaryHand.RemoveItem();
@@ -274,6 +285,12 @@ static partial class Overhead
         table.Rider.Body.SecondaryHand.InsertItem(worn);
         ordinary();
         table.Check(covered(table.Rider, table.Mount) && sheet(table.Mount) == first + 3, "with the shield it is back");
+        table.Check((bool)service.Call("Disable", "test") && sheet(table.Mount) == first && sheet(other) == bare, "switched off, it covers nobody");
+        released("switched off");
+        service.Call("Enable");
+        ordinary();
+        table.Check(sheet(table.Mount) == first + 3 && sheet(other) == bare + 3, "and both again when it is on");
+        released("on again");
         // The feat is withdrawn in the very array the mod published: nobody was told.
         var basic = world.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
         basic[Array.IndexOf(basic, (BlueprintFeature)animals.Get("mountedShieldFeature"))] = basic[0];

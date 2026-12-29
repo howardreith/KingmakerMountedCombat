@@ -251,6 +251,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool FixtureHoldsRoster => toolbarRoster.Holds;
         internal IList<UnitEntityData> FixtureRiders => new ToolbarHost(this).CurrentRiders();
         internal IList<UnitEntityData> FixtureReserve => new ToolbarHost(this).ReserveOwners();
+        internal UnitEntityData FixtureResolve(string id) => new ToolbarHost(this).ResolveCharacter(id);
         // The two lists built from the rosters directly, as every request built them before the view existed.
         internal List<UnitEntityData> FixtureFreshRiders => CollectCurrentCandidateUnits();
         internal List<UnitEntityData> FixtureFreshReserve => ReserveRosterUnits(CollectCurrentCandidateUnits());
@@ -961,7 +962,7 @@ namespace KingmakerMountedCombat.Tests
             {
                 var player = NewWorld();
                 var service = new NativeMountedControlService();
-                UnitEntityData a = Owner("A"), b = Owner("B"), c = Owner("C"), d = Owner("D"), stranger = Owner("S");
+                UnitEntityData a = Owner("A"), b = Owner("B"), c = Owner("C"), d = Owner("D"), stranger = Owner("S"), other = Owner("O");
                 player.PartyCharacters.Add(new UnitReference(a));
                 player.RemoteCompanions.Add(new UnitReference(b));
                 service.FixtureEnable();
@@ -969,9 +970,13 @@ namespace KingmakerMountedCombat.Tests
                 {
                     new KeyValuePair<string, Action>("another character in the same place", () => player.PartyCharacters[0] = new UnitReference(c)),
                     new KeyValuePair<string, Action>("another reserve character in the same place", () => player.RemoteCompanions[0] = new UnitReference(d)),
+                    new KeyValuePair<string, Action>("a reserve character without an id", () => d.UniqueId = null),
+                    new KeyValuePair<string, Action>("and with one again", () => d.UniqueId = "D"),
                     new KeyValuePair<string, Action>("a replaced pet", () => c.Descriptor.Pet = a.Descriptor.Pet),
                     new KeyValuePair<string, Action>("a missing pet", () => c.Descriptor.Pet = null),
                     new KeyValuePair<string, Action>("a pair", () => service.relationship.Ownership.Owners.Add(new PairOwner { Rider = stranger, Mount = stranger.Descriptor.Pet })),
+                    new KeyValuePair<string, Action>("a second pair", () => service.relationship.Ownership.Owners.Add(new PairOwner { Rider = other, Mount = other.Descriptor.Pet })),
+                    new KeyValuePair<string, Action>("another mount of the second pair", () => service.relationship.Ownership.Owners[1].Mount = b.Descriptor.Pet),
                     new KeyValuePair<string, Action>("another pair in the same place", () => service.relationship.Ownership.Owners[0] = new PairOwner { Rider = d, Mount = d.Descriptor.Pet }),
                     new KeyValuePair<string, Action>("no pair", () => service.relationship.Ownership.Owners.Clear()),
                     new KeyValuePair<string, Action>("a detached character", () => player.DetachedPartyCharacters.Add(new UnitReference(a))),
@@ -1010,6 +1015,18 @@ namespace KingmakerMountedCombat.Tests
                     else { service.BeginSaveSerializationScope(); Game.Instance.Player = null; service.Update(); }
                     True(!service.FixtureHoldsRoster, release + ": units are still held.");
                 }
+            });
+            Check("a character is found by an id that one alone has", () =>
+            {
+                var player = NewWorld();
+                var service = new NativeMountedControlService();
+                UnitEntityData a = Owner("A"), b = Owner("B"), twin = Owner("A");
+                player.PartyCharacters.Add(new UnitReference(a));
+                player.RemoteCompanions.Add(new UnitReference(b));
+                True(ReferenceEquals(service.FixtureResolve("A"), a) && ReferenceEquals(service.FixtureResolve("B"), b) && ReferenceEquals(service.FixtureResolve("pet-B"), b.Descriptor.Pet), "Not found by its id.");
+                True(service.FixtureResolve("C") == null && service.FixtureResolve(null) == null, "Nobody has this id.");
+                player.DetachedPartyCharacters.Add(new UnitReference(twin));
+                True(service.FixtureResolve("A") == null && ReferenceEquals(service.FixtureResolve("B"), b), "Two have this id: neither is the answer.");
             });
             Check("a save while the service is off, or its area gone, still reads every rider and keeps none of them", () =>
             {
@@ -1101,7 +1118,9 @@ namespace KingmakerMountedCombat.Tests
                         service.FixtureEnableWithoutUpdate();
                         count = 0;
                         var gone = false;
-                        var before = service.FixtureFreshRiders;
+                        // The request answers with what it had read when the player went (0.3.6 looked at the player again and left the
+                        // reserve out; no getter of the installed game calls back like this).
+                        var before = reserveFirst ? service.FixtureFreshReserve : service.FixtureFreshRiders;
                         UnitReference.Resolving = () =>
                         {
                             if (++count != at) return;
@@ -1112,7 +1131,7 @@ namespace KingmakerMountedCombat.Tests
                         };
                         IList<UnitEntityData> answer;
                         try { answer = reserveFirst ? service.FixtureReserve : service.FixtureRiders; } finally { UnitReference.Resolving = null; }
-                        True(reserveFirst || !gone || answer.SequenceEqual(before), at + ": the request that had started lost its riders.");
+                        True(!gone || answer.SequenceEqual(before), at + ": the request that had started lost its units.");
                         True(!gone || !service.FixtureHoldsRoster, at + ": units are held without a player.");
                         Game.Instance.Player = player;
                         True(service.FixtureRiders.SequenceEqual(service.FixtureFreshRiders) && service.FixtureReserve.SequenceEqual(service.FixtureFreshReserve), at + ": the returned player has a wrong roster.");

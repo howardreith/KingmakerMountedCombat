@@ -99,6 +99,13 @@ namespace KingmakerMountedCombat.Tests
                 (mount, value) => { if (FailRemoval) throw new InvalidOperationException("native removal failed"); Removes++; On(mount).Remove(value); });
         }
 
+        // The list a pass works with (0.3.6 has none of its own) holds nobody once the pass is over, however it ended.
+        private static void HoldsNobody<TValue>(MountedShieldContributionLedger<object, TValue> ledger, string when) where TValue : class
+        {
+            var field = ledger.GetType().GetField("wantedScratch", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (field != null) TestRunner.True(field.GetValue(ledger) is System.Collections.ICollection left && left.Count == 0, when + ": the ledger still holds what was wanted.");
+        }
+
         private static MountedShieldDesire<object> Want(object rider, object mount, int amount) => new MountedShieldDesire<object>(rider, mount, amount);
 
         private static void TwoPairIsolation()
@@ -186,8 +193,9 @@ namespace KingmakerMountedCombat.Tests
             var contestedLedger = contested.Ledger();
             object riderA = new object(), riderB = new object(), shared = new object();
             contestedLedger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, shared, 3), Want(riderB, shared, 5) }, true);
-            contestedLedger.Reconcile(new[] { Want(riderA, shared, 3), Want(riderB, shared, 5) }, true); // the same as no list
-            TestRunner.True(contested.On(shared).Count == 0 && contestedLedger.RefusedDesires == 2, "A mount claimed by two riders receives neither value.");
+            TestRunner.True(contested.On(shared).Count == 0 && contested.Applies == 0 && contestedLedger.RefusedDesires == 2, "A mount claimed by two riders receives neither value.");
+            contestedLedger.Reconcile(new[] { Want(riderA, shared, 3), Want(riderB, shared, 5) }, true);
+            TestRunner.True(contested.On(shared).Count == 0 && contested.Applies == 0 && contestedLedger.RefusedDesires == 2, "Nor when the desires are no list.");
             contestedLedger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, shared, 3), Want(riderA, new object(), 3), Want(riderA, riderA, 2), Want(null, shared, 1), Want(riderB, shared, 0) }, true);
             TestRunner.True(contested.On(shared).Count == 1 && contestedLedger.RefusedDesires == 4, "One value per rider; self, null and zero desires are refused.");
         }
@@ -205,12 +213,17 @@ namespace KingmakerMountedCombat.Tests
             for (var pass = 0; pass < 6; pass++)
                 TestRunner.Equal(0, ledger.Reconcile(pass % 2 == 0 ? new List<MountedShieldDesire<object>> { Want(riderA, horse, 3), Want(riderB, bear, 2) } : new List<MountedShieldDesire<object>> { Want(riderB, bear, 2), Want(riderA, horse, 3) }, pass < 3), "A settled pass wrote.");
             TestRunner.True(ReferenceEquals(ac.On(horse)[0], kept) && ac.Applies == 2 && ac.Removes == 0 && ledger.RefusedDesires == 0, "The recorded value is the same object.");
+            HoldsNobody(ledger, "After settled passes");
             // Two desires again, each time another difference.
             TestRunner.True(ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, horse, 4), Want(riderB, bear, 2) }, true) == 2 && ac.Total(horse) == 4 && ac.Total(bear) == 2, "Another amount.");
             TestRunner.True(ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, bear, 4), Want(riderB, horse, 2) }, true) == 4 && ac.Total(horse) == 2 && ac.Total(bear) == 4, "Exchanged mounts.");
             ac.On(horse).Clear();
             TestRunner.True(ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, bear, 4), Want(riderB, horse, 2) }, true) == 2 && ac.Total(horse) == 2, "A value taken off the mount.");
             TestRunner.True(ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, bear, 4), Want(riderA, bear, 4) }, true) == 1 && ledger.RefusedDesires == 1 && ac.Total(horse) == 0 && ac.Total(bear) == 4, "The same desire twice is one desire.");
+            // One flaw at a time, with a sound desire beside it: refused and counted, and the sound one stands.
+            object other = new object(), third = new object();
+            foreach (var flawed in new[] { Want(riderA, horse, 3), null, Want(null, other, 3), Want(third, null, 3), Want(third, other, 0), Want(third, other, -1), Want(third, third, 3) })
+                TestRunner.True(ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, bear, 4), flawed }, true) == 0 && ledger.RefusedDesires == 1 && ledger.Count == 1 && ac.Total(bear) == 4 && ac.Total(horse) == 0 && ac.Total(other) == 0 && ac.Total(third) == 0, "One flawed desire is refused.");
             ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, bear, 4), Want(riderB, horse, 2) }, true);
             TestRunner.True(ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, bear, 4), Want(riderB, bear, 2) }, true) == 2 && ledger.RefusedDesires == 2 && ac.Total(bear) == 0 && ac.Total(horse) == 0, "A contested mount.");
             TestRunner.True(ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, horse, 3) }, true) == 1 && ledger.Reconcile(none, false) == 1 && ac.Total(horse) == 0 && ledger.Count == 0, "A stale value goes while additions are closed.");
@@ -237,6 +250,7 @@ namespace KingmakerMountedCombat.Tests
             var failed = false;
             try { ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderB, bear, 2), Want(riderA, horse, 4) }, true); } catch (InvalidOperationException) { failed = true; }
             TestRunner.True(failed && taken() == "read 3,remove 3,read 2" && ledger.Count == 1, "The stale value goes before a later read fails.");
+            HoldsNobody(ledger, "After a failed pass");
             reading = null;
             // Nothing of the failed pass is left for the next: A does not ride any more and gets nothing.
             TestRunner.Equal(0, ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderB, bear, 2) }, true), "The pass after a failed one writes nothing.");

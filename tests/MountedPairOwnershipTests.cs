@@ -60,6 +60,13 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(ReferenceEquals(registry.FindOwner(a.Rider), first), "The admitted actor was lost as " + notation);
             }
             a.Rider.Id = id;
+            var ofMount = a.Mount.Id;
+            foreach (var notation in new[] { ofMount, Guid.Parse(ofMount).ToString("D"), Guid.Parse(ofMount).ToString("B").ToUpperInvariant(), id })
+            {
+                a.Mount.Id = notation;
+                TestRunner.True(ReferenceEquals(registry.FindOwner(a.Mount), first), "The admitted mount was lost as " + notation);
+            }
+            a.Mount.Id = ofMount;
             // A failing id fails the lookup, for a stranger too; a pair reserved while the id is read is found.
             Func<string> reading = null;
             var called = new MountedPairRegistry<Actor, Boundary>(actor => reading != null ? reading() : actor.Id);

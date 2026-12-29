@@ -45,12 +45,13 @@ static partial class Overhead
         if (what == "peace") Settled(what + ", dismounted", table, root, controls, party, stranger, riding);
         table.GetOn();
         riding.Add(new KeyValuePair<UnitEntityData, UnitEntityData>(table.Rider, table.Mount));
+        var fighters = new UnitEntityData[0];
         if (what == "fight" || what == "turns")
         {
-            var fighters = new[] { table.Rider, table.Mount }.Concat(party.Skip(1)).Concat(new[] { world.Enemy("Enemy", 14, 0) }).ToArray();
+            fighters = new[] { table.Rider, table.Mount }.Concat(party.Skip(1)).Concat(new[] { world.Enemy("Enemy", 14, 0) }).ToArray();
             if (what == "fight") world.FightInRealTime(fighters); else table.Fight(fighters);
         }
-        Settled(what + ", mounted", table, root, controls, party, stranger, riding);
+        Settled(what + ", mounted", table, root, controls, party, stranger, riding, fighters);
         if (what == "two pairs")
         {
             // A unit gets another list of commands: the old one leads nowhere from that moment on.
@@ -97,7 +98,7 @@ static partial class Overhead
         return table;
     }
 
-    [Scenario("A failing or nested reading is handled as it always was", "a broken queue", "a report inside a report", "a finished command", "a failed teardown")]
+    [Scenario("A failing or nested reading is handled as it always was", "a broken queue", "a report inside a report", "a finished command", "two pairs", "a failed teardown")]
     private static void Failing(string what)
     {
         var table = new Table(false, "Horse", Stock.Register);
@@ -107,6 +108,14 @@ static partial class Overhead
         Controls(controls);
         table.Mount.Descriptor.SetMaster(table.Rider);
         table.GetOn();
+        UnitEntityData partner = null, bear = null;
+        if (what == "two pairs")
+        {
+            partner = table.Companion("Second", 2, 4);
+            bear = table.World.Animal("Bear", 6, 4, Table.Mounts["Bear"][0], Table.Mounts["Bear"].Skip(1).ToArray());
+            table.World.Join(bear);
+            table.World.Mount(partner, bear);
+        }
         table.Frames(10);
         if (what == "a failed teardown")
         {
@@ -146,6 +155,48 @@ static partial class Overhead
         table.Send(table.Mount, 20, 0);
         table.Check(table.Mount.Commands.Move != null, "the mount has a move");
         Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[table.Mount].IsVisible = true;
+        if (what == "two pairs")
+        {
+            // The first pair's mount has a move under way; the second pair's rider one that only waits. Each is seen and told by itself.
+            System.Collections.IDictionary seen = (System.Collections.IDictionary)observer.Get("markerSeen"), started = (System.Collections.IDictionary)observer.Get("started"), reported = (System.Collections.IDictionary)observer.Get("markerReported");
+            var world = root.Get("world");
+            var ofFirst = table.Mount.Commands.Move;
+            var waits = new UnitMoveTo(new Vector3(24, 0, 0), 0.3f) { ShowTargetMarker = true };
+            waits.Set("Executor", partner);
+            partner.Commands.Queue.AddLast(waits);
+            table.Check(partner.Commands.Move == null && Kingmaker.UI.ClickPointerManager.Instance.UnitMarks.ContainsKey(partner), "the second rider's move waits, and there is a pointer for it");
+            Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[partner].IsVisible = true;
+            object firstPair = world.Call("ForActor", table.Rider).Get("Relationship"), secondPair = world.Call("ForActor", partner).Get("Relationship");
+            Func<UnitCommand, string> named = command => "command=UnitMoveTo#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(command).ToString("x") + ";executor=" + command.Executor.UniqueId + ";";
+            sample();
+            var at = Time.unscaledTime;
+            var said = string.Join(" / ", lines.ToArray());
+            table.Check(lines.Count == 2 && count("Mounted marker observation: ") == 2, "one line for each pair: " + said);
+            table.Check(lines[0].Contains(named(ofFirst)) && !lines[0].Contains(named(waits)) && !lines[0].Contains("queued=True"), "the first is about the first pair's command: " + said);
+            table.Check(lines[1].Contains(named(waits)) && !lines[1].Contains(named(ofFirst)) && lines[1].Contains("queued=True"), "the second about the one that waits: " + said);
+            table.Check(seen.Count == 2 && seen.Contains(ofFirst) && (float)seen[waits] == at && started.Count == 1 && (float)started[waits] == at, "both are remembered from this sample on: " + seen.Count + ", " + started.Count);
+            table.Check(reported.Count == 2 && reported.Contains(firstPair) && reported.Contains(secondPair), "and so is each pair's line");
+            table.GetOff();
+            sample();
+            table.Check(seen.Count == 1 && (float)seen[waits] == at && started.Contains(waits) && reported.Count == 1 && reported.Contains(secondPair), "without the first pair only what belonged to it is gone");
+            table.Check(lines.Count == 2, "and nothing is told twice: " + string.Join(" / ", lines.ToArray()));
+            empty("two pairs");
+            // The rest of what a line can say: a pointer that is gone, an order of a cutscene, one of the game's own play.
+            table.Send(bear, 20, 8);
+            var ofBear = bear.Commands.Move;
+            ofBear.Set("Cutscene", true);
+            ofBear.Set("AiAction", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitCommand).Assembly.GetTypes().First(type => !type.IsAbstract && typeof(UnitCommand).GetProperty("AiAction").PropertyType.IsAssignableFrom(type))));
+            Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[bear] = null;
+            sample();
+            table.Check(lines.Count == 3 && lines[2].Contains("; mount={entry=True;destroyed=True;visible=False;at=none;" + named(ofBear)) && lines[2].Contains(named(waits)), "another command is another line: " + lines.Last());
+            Func<string, string> of = name => lines[2].Substring(lines[2].IndexOf("; " + name + "={")).Split('}')[0];
+            table.Check(of("rider").Contains(";marker=True;queued=True;cutscene=False;ai=False;") && of("mount").Contains(";marker=True;queued=False;cutscene=True;ai=True;"), "each with its own origin: " + lines[2]);
+            bear.Commands.InterruptAll();
+            table.World.Dismount(partner);
+            sample();
+            table.Check(seen.Count == 0 && reported.Count == 0, "without the second one nothing is left of the markers");
+            return;
+        }
         if (what == "a report inside a report")
         {
             var first = table.Mount.Commands.Move;
@@ -293,13 +344,16 @@ static partial class Overhead
         byId[id] = unit;
     }
 
-    private static void Settled(string state, Table table, object root, object controls, List<UnitEntityData> party, UnitEntityData stranger, List<KeyValuePair<UnitEntityData, UnitEntityData>> riding)
+    private static void Settled(string state, Table table, object root, object controls, List<UnitEntityData> party, UnitEntityData stranger, List<KeyValuePair<UnitEntityData, UnitEntityData>> riding, params UnitEntityData[] fighters)
     {
         for (var i = 0; i < 30; i++) table.World.Frame();
         var abilities = table.Rider.Descriptor.Abilities;
         table.Check(Own(table.Rider).Length > 0 && table.Rider.UISettings.Slots.Count(OwnSlot) == 1, "the rider has the mod's controls and one shortcut");
-        var facts = party.Select(unit => unit.Descriptor.Abilities.Enumerable.ToArray()).ToArray();
-        var bars = party.Select(unit => unit.UISettings.Slots.ToArray()).ToArray();
+        // Everybody there: the party, its animals, the reserve, the townsmen and an enemy.
+        var everybody = Game.Instance.State.Units.Concat(party).Concat(riding.Select(pair => pair.Value)).Concat(new[] { table.Mount }).Distinct().ToArray();
+        Func<UnitEntityData, MechanicActionBarSlot[]> bar = unit => unit.UISettings?.Slots?.ToArray() ?? new MechanicActionBarSlot[0];
+        var facts = everybody.Select(unit => unit.Descriptor.Abilities.Enumerable.ToArray()).ToArray();
+        var bars = everybody.Select(bar).ToArray();
 
         var world = root.Get("world");
         Func<string, Action> update = service => Bind(root.Get(service), "Update");
@@ -329,9 +383,10 @@ static partial class Overhead
         {
             bool fight = state.StartsWith("fight"), turns = state.StartsWith("turns");
             table.Check(Game.Instance.Player.IsInCombat == (fight || turns) && TurnBased.Controllers.CombatController.IsInTurnBasedCombat() == turns, state + when + ": the party is in the state that is measured");
-            foreach (var unit in new[] { table.Rider, table.Mount }.Concat(party.Skip(1))) table.Check(unit.CombatState.IsInCombat == (fight || turns), state + when + ": " + unit.UniqueId + " fights or not, as it should");
+            table.Check(fighters.Length == (fight || turns ? party.Count + 2 : 0), state + when + ": the pair, five others and an enemy fight, or nobody");
+            foreach (var unit in everybody) table.Check(unit.CombatState.IsInCombat == fighters.Contains(unit), state + when + ": " + unit.UniqueId + " fights or not, as it should");
             table.Check(!turns || table.Turn != null && table.Turn.Unit == table.Rider && (table.Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Preparing || table.Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Acting), state + when + ": it is the rider's turn");
-            foreach (var unit in Game.Instance.State.Units) table.Check(!Table.Orders(unit).Any(), state + when + ": " + unit.UniqueId + " does nothing");
+            foreach (var unit in everybody) table.Check(!Table.Orders(unit).Any(), state + when + ": " + unit.UniqueId + " does nothing");
         };
         found("");
         still("");
@@ -365,16 +420,35 @@ static partial class Overhead
         found(" after the measurement");
         still(" after the measurement");
 
-        for (var at = 0; at < party.Count; at++)
-            table.Check(party[at].Descriptor.Abilities.Enumerable.SequenceEqual(facts[at]) && party[at].UISettings.Slots.SequenceEqual(bars[at]), state + ": every ability and every slot of " + party[at].UniqueId + " is the same object");
+        for (var at = 0; at < everybody.Length; at++)
+            table.Check(everybody[at].Descriptor.Abilities.Enumerable.SequenceEqual(facts[at]) && bar(everybody[at]).SequenceEqual(bars[at]), state + ": every ability and every slot of " + everybody[at].UniqueId + " is the same object");
 
         // And a change is seen at once, though the number of abilities stays the same.
-        var lost = Own(table.Rider).Last();
-        abilities.RemoveFact(lost);
-        var other = abilities.AddFact(Ordinary("in its place"), null);
-        controls.Call("Update");
-        table.Check(Own(table.Rider).Count(fact => fact.Blueprint == lost.Blueprint && fact.Active) == 1 && abilities.Enumerable.Contains(other), state + ": a control that was taken away comes back in the next update");
-        abilities.RemoveFact(other);
+        // Each of the mod's six controls by itself: one that belongs to the unit comes back, one that does not is taken away.
+        var had = new List<string>();
+        foreach (var unit in new[] { table.Rider, table.Mount })
+            foreach (var name in new[] { "mountAbility", "dismountAbility", "riderPrimaryAbility", "mountPrimaryAbility", "mountedChargeAbility", "mountStateAbility" })
+            {
+                var control = (BlueprintAbility)controls.Get(name);
+                table.Check(control != null, name + " is registered");
+                var all = unit.Descriptor.Abilities;
+                Func<Ability[]> held = () => all.Enumerable.Where(fact => fact.Blueprint == control).ToArray();
+                var held0 = held();
+                table.Check(held0.Length <= 1, state + ": " + name + " is there once or not at all");
+                Ability other = null;
+                if (held0.Length == 1)
+                {
+                    if (unit == table.Rider) had.Add(name);
+                    all.RemoveFact(held0[0]);
+                    other = (Ability)all.AddFact(Ordinary("in its place"), null);
+                }
+                else all.AddFact(control, null);
+                table.Check(held().Length == 1 - held0.Length, state + ": " + name + " of " + unit.UniqueId + " was changed");
+                controls.Call("Update");
+                table.Check(held().Length == held0.Length && held().All(fact => fact.Active) && (other == null || all.Enumerable.Contains(other)), state + ": " + name + " of " + unit.UniqueId + " is put right in the next update");
+                if (other != null) all.RemoveFact(other);
+            }
+        table.Check(had.Contains("mountStateAbility") && had.Contains("dismountAbility") == riding.Any(pair => pair.Key == table.Rider), state + ": the rider holds the shortcut's control, and the one for getting off while riding: " + string.Join(", ", had.ToArray()));
 
         // An entry that is no ability at all was never passed over in silence.
         var odd = (Kingmaker.Blueprints.Facts.Fact)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.UnitLogic.Buffs.Buff));
