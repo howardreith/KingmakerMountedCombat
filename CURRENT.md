@@ -1,6 +1,10 @@
+# Release 0.3.5 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.5.md): the repair below (#163) on top of 0.3.4, nothing else. Tag `v0.3.5` identifies the release source once it is published. Not included: the draft of one service for all interactions (#161).
+
 # Attacking from the saddle after a scene in a fight, 28 December 2026
 
-**Corrected on a draft branch (#163) and shown in the game in a stand-in fight; the palace fight itself was not run.** When a scene ended a turn-based fight and the enemies attacked again at
+**Released in 0.3.5 (#163) and shown in the game in a stand-in fight; the palace fight itself was not run.** When a scene ended a turn-based fight and the enemies attacked again at
 once (Irovetti in Pitax), the rider could not attack without dismounting. The pair now shares its turn in the new fight.
 [Cause, rule, checks and limits](docs/ENCOUNTER-RESTART.md).
 
