@@ -76,6 +76,21 @@ function Assert-ChosenContinued($Step, [string]$Mount, [string]$Feature, [string
         $level++
     }
 }
+# An animal that has just grown is drawn larger frame by frame, and its saddle with it. A look during that short time is held to the later look at the same
+# animal, fully grown: the same size and the same saddle, everything drawn smaller by one common factor. Returned is the row as it stands at full growth.
+function Get-ChosenGrownRow($Row, $Later, [string]$Step) {
+    $a = $Row.companion; $b = $Later.companion; $from = [double]$a.viewScale.y; $to = [double]$b.viewScale.y
+    if (-not ($from -gt 0) -or -not ($to -gt 0) -or $from -gt $to * 1.005) { throw "$Step shows its animal at scale $from, later at $to." }
+    if ($from -ge $to * 0.995) { return $Row }
+    if ([string]$a.id -cne [string]$b.id -or [string]$a.size -cne [string]$b.size -or [string]$a.size -ceq [string]$a.originalSize) { throw "$Step shows its animal smaller than later without a growth." }
+    $f = $to / $from; $near = { param($Have, $Want, [string]$What) if (-not ([Math]::Abs([double]$Have * $f / [double]$Want - 1) -le 0.01)) { throw "$Step $What does not grow with its animal: $Have at scale $from, $Want at $to." } }
+    if ([string]$a.saddle.key -cne [string]$b.saddle.key) { throw "$Step shows another saddle than later." }
+    & $near $a.viewScale.x $b.viewScale.x 'width of the animal'; & $near $a.viewScale.z $b.viewScale.z 'length of the animal'; & $near $a.saddle.drawn.mountScale $b.saddle.drawn.mountScale 'drawn scale'
+    & $near $a.saddle.size $b.saddle.size 'saddle size'; & $near $a.saddle.drawn.length $b.saddle.drawn.length 'drawn saddle'
+    $grown = ConvertFrom-Json (ConvertTo-Json -Depth 30 -Compress -InputObject $Row); foreach ($part in 'length','seatHeight','coat','blanket','mountScale') { $grown.companion.saddle.drawn.$part = [double]$grown.companion.saddle.drawn.$part * $f }
+    $grown.companion.saddle.size = [double]$grown.companion.saddle.size * $f
+    return $grown
+}
 # The click of Mount that the size forbids: the reader of the step itself holds it to one refusal and nothing spent.
 function Assert-ChosenRefusal($Run, [string]$Step, [string]$Rider, [string]$Mount, [bool]$Fight) {
     $r = (Get-KmcPlanRow $Run $Step).result

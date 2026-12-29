@@ -116,6 +116,17 @@ foreach ($case in @(
     $seen = ConvertFrom-Json -InputObject $fight; $null = & $case[2] $seen; $why = Reason { Assert-ChosenPaidAttack $seen 'hit' 'rider' 'foe' }
     Check ($(if ($null -eq $case[1]) { $null -eq $why } else { $why -clike $case[1] })) "the rider's attack, $($case[0])$(if ($why) { ': ' + $why })"
 }
+# A look while an animal that has just grown is still drawn growing.
+$look = { param([double]$Scale) [ordered]@{ companion = [ordered]@{ id = 'pet'; size = 'Large'; originalSize = 'Medium'; viewScale = [ordered]@{ x = $Scale; y = $Scale; z = $Scale }; saddle = [ordered]@{ key = 'bear'; size = 0.594 * $Scale; drawn = [ordered]@{ length = 0.4787 * $Scale; seatHeight = 0.1778 * $Scale; coat = -0.02 * $Scale; blanket = -0.0475 * $Scale; mountScale = $Scale } } } } }
+$grownUp = ConvertTo-Json -Depth 8 -InputObject (& $look 1.5152); $growing = ConvertTo-Json -Depth 8 -InputObject (& $look 1.384)
+foreach ($case in @(
+    @('a saddle that grows with its animal',$null,{ }), @('an animal fully grown',$null,{ param($a) $a.companion = (ConvertFrom-Json $grownUp).companion }),
+    @('a saddle that stays small','*drawn saddle does not grow*',{ param($a) $a.companion.saddle.drawn.length = 0.60 }), @('a saddle of full length already','*drawn saddle does not grow*',{ param($a) $a.companion.saddle.drawn.length = 0.7254 }),
+    @('another saddle size','*saddle size does not grow*',{ param($a) $a.companion.saddle.size = 0.9 }), @('another saddle','*another saddle*',{ param($a) $a.companion.saddle.key = 'wolf' }), @('another animal','*without a growth*',{ param($a) $a.companion.id = 'other' }),
+    @('an animal that shrinks','*at scale 1.6*',{ param($a) $a.companion.viewScale.y = 1.6 }), @('an animal of another size','*without a growth*',{ param($a) $a.companion.size = 'Medium' }), @('an animal drawn out of shape','*width of the animal does not grow*',{ param($a) $a.companion.viewScale.x = 1.5152 }))) {
+    $a = ConvertFrom-Json $growing; $null = & $case[2] $a; $row = $null; $why = Reason { $script:made = Get-ChosenGrownRow $a (ConvertFrom-Json $grownUp) 'seen' }
+    Check ($(if ($null -eq $case[1]) { $null -eq $why -and [Math]::Abs([double]$script:made.companion.saddle.drawn.length - 0.7254) -lt 0.001 } else { $why -clike $case[1] })) "a look at a growing animal, $($case[0])$(if ($why) { ': ' + $why })"
+}
 $Request.runId = 'other'; Check ((Reason { Get-ChosenGrowth 'Dog' }) -clike 'Unknown run*') 'a run of an unknown installation is refused'
 Write-Output "  Chosen companion reader: PASS=$($script:pass) FAIL=$($script:fail)"
 if ($script:fail) { exit 1 }
