@@ -63,13 +63,16 @@ static class Barding
 
     private static void Check(bool value, string what) { if (!value) throw new CheckFailed(what); }
     private static void Same(int wanted, int found, string what) => Check(wanted == found, what + ": wanted " + wanted + ", found " + found);
-    // What a double click in the game's inventory does with the armor slot of the character it shows.
+    // The mod's own order, which has to agree with what the game's slot answers; and what a double click in the game's inventory would do.
+    private static Type Orders => AppDomain.CurrentDomain.GetAssemblies().Last(assembly => assembly.GetName().Name == "KingmakerMountedCombat").GetType("KingmakerMountedCombat.Integration.BardingEquipment");
     private static bool PutOn(UnitEntityData unit, ItemEntity item)
     {
-        if (!unit.Body.Armor.CanInsertItem(item)) return false;
-        unit.Body.Armor.InsertItem(item);
-        return true;
+        var may = unit.Body.Armor.CanInsertItem(item);
+        var refusal = (string)Orders.Call("PutOn", unit, item);
+        Check(may == (refusal == null), "the mod's answer is the game's: " + (refusal ?? "put on") + ", the game says " + may);
+        return may;
     }
+    private static bool TakeOff(UnitEntityData unit) => (string)Orders.Call("TakeOff", unit, unit.Body.Armor.MaybeArmor) == null;
     private static int[] Numbers(UnitEntityData unit) => new[] { unit.Stats.AC.ModifiedValue, unit.Stats.Speed.ModifiedValue, unit.Stats.SkillMobility.ModifiedValue, unit.Stats.SkillAthletics.ModifiedValue, unit.Stats.SkillStealth.ModifiedValue };
     private static string Animal(string kind) => Table.Mounts[kind][0];
 
@@ -86,7 +89,7 @@ static class Barding
         var worn = Numbers(pet);
         Same(before[0] + 2, worn[0], "armor class");
         for (var index = 1; index < before.Length; index++) Same(before[index], worn[index], "leather costs nothing else, number " + index);
-        Check(pet.Body.Armor.CanRemoveItem() && pet.Body.Armor.RemoveItem(), "it comes off");
+        Check(TakeOff(pet), "it comes off");
         Check(!pet.Body.Armor.HasArmor && suit.HoldingSlot == null && suit.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 1, "the same suit is back in the inventory");
         Check(Numbers(pet).SequenceEqual(before), "nothing of it stays behind");
     }
@@ -140,7 +143,7 @@ static class Barding
         Check(PutOn(first, one), "the first animal's suit goes on");
         Check(!second.Body.Armor.HasArmor && Numbers(second).SequenceEqual(bare), "the second animal wears nothing");
         Check(PutOn(second, two) && first.Body.Armor.MaybeArmor == one && second.Body.Armor.MaybeArmor == two, "each wears its own");
-        first.Body.Armor.RemoveItem();
+        Check(TakeOff(first) && !TakeOff(first), "it comes off once");
         Check(second.Body.Armor.MaybeArmor == two && one.HoldingSlot == null, "taking one off leaves the other");
     }
 

@@ -14,12 +14,12 @@ Case "one leather suit is bought from Oleg's table for the price shown" {
     "    $($r.trader.name): $($r.name) for $($r.price); gold $($r.before.money) to $($r.after.money)"
 }
 Case 'an untrained Horse is refused and nothing moves' {
-    $r = Bard 'untrained'; $a = $r.before.asks; Unmoved $r 'the refusal'; Pictures $r 2
-    if ($r.click.reached -ne $true -or $r.done -ne $false -or $a.slotOpen -ne $true -or $a.slotTakesKind -ne $true -or $a.wearerRule -ne $true -or $a.trained -ne $false -or $a.all -ne $false) { throw "The refusal has another reason: $(ConvertTo-Json $a -Compress)." }
+    $r = Bard 'untrained'; $a = $r.before.asks; Unmoved $r 'the refusal'; Pictures $r 2; Listed $r 'Leather Barding: not trained for light armor' 'the refusal'
+    if ($r.done -ne $false -or $a.slotOpen -ne $true -or $a.slotTakesKind -ne $true -or $a.wearerRule -ne $true -or $a.trained -ne $false -or $a.all -ne $false) { throw "The refusal has another reason: $(ConvertTo-Json $a -Compress)." }
 }
 Case 'the trained Horse puts the bought suit on in the inventory window' {
     $r = Bard 'wear'; Pictures $r 2
-    if ($r.portrait -ne $true -or $r.ownPlace -ne $true -or $r.click.reached -ne $true -or $r.done -ne $true) { throw 'The suit did not go on by a player''s clicks.' }
+    Listed $r 'Put on: Leather Barding' 'the suit'; if ($r.portrait -ne $true -or $r.ownPlace -ne $true -or $r.done -ne $true) { throw 'The suit did not go on.' }
     Same (Bard 'buy-leather').after.suits[0].id $r.after.worn.id 'the bought suit'; Same 1 @($r.after.suits).Count 'suits'
     if ($r.after.worn.wielder -ne $true -or $r.after.worn.listed -ne $true) { throw 'The suit is not worn by the Horse out of the party inventory.' }
     Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'; Same ([int]$r.before.flatFooted + 2) $r.after.flatFooted 'flat-footed armor class'; Same '2' (@($r.after.armor) -join ',') 'the armor bonus'
@@ -32,15 +32,16 @@ Case 'the suit counts the same on foot and ridden' {
     "    ridden: $(Numbers $ridden)"
 }
 Case 'the breastplate is refused without its own training' {
-    Traded (Bard 'buy-plate') 800 $true; $r = Bard 'no-medium'; Unmoved $r 'the refusal'
-    if ($r.click.reached -ne $true -or $r.before.asks.trained -ne $false -or $r.before.asks.wearerRule -ne $true -or $r.done -ne $false) { throw 'The refusal has another reason.' }
+    Traded (Bard 'buy-plate') 800 $true; $r = Bard 'no-medium'; Unmoved $r 'the refusal'; Listed $r 'Breastplate Barding: not trained for medium armor' 'the refusal'
+    if ($r.before.asks.trained -ne $false -or $r.before.asks.wearerRule -ne $true -or $r.done -ne $false) { throw 'The refusal has another reason.' }
 }
 Case 'a human cannot wear a suit' {
+    # The game's own window, uncovered: a double click on the suit in the stash.
     $r = Bard 'human'; Unmoved $r 'the refusal'
-    if ($r.click.reached -ne $true -or $r.before.asks.trained -ne $true -or $r.before.asks.wearerRule -ne $false -or $r.done -ne $false) { throw 'The refusal has another reason.' }
+    if ($r.route -cne 'native' -or $r.click.reached -ne $true -or $r.before.asks.trained -ne $true -or $r.before.asks.wearerRule -ne $false -or $r.done -ne $false) { throw 'The refusal has another reason.' }
 }
 Case 'the breastplate goes on over the leather suit, which comes back' {
-    $r = Bard 'swap'; Pictures $r 2; Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'
+    $r = Bard 'swap'; Listed $r 'Put on: Breastplate Barding' 'the exchange'; Pictures $r 2; Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'
     if ($r.after.worn.item -cnotlike "*:$B" -or $r.done -ne $true) { throw 'The breastplate is not worn.' }
     Same '6' (@($r.after.armor) -join ',') 'the armor bonus'; Same ([int]$r.before.ac + 4) $r.after.ac 'armor class'; Same ([int]$r.before.speed - 10) $r.after.speed 'speed'
     foreach ($n in 'mobility','athletics','stealth') { Same ([int]$r.before.$n - 4) $r.after.$n $n }
@@ -49,6 +50,6 @@ Case 'the breastplate goes on over the leather suit, which comes back' {
 Case 'the spare suit is sold for the price shown' { $r = Bard 'sell'; Traded $r ([int]$r.price) $false; Same (Bard 'wear').thing $r.thing 'the sold suit'; "    sold for $($r.price)" }
 Case 'the suit comes off again in the inventory window' {
     $r = Bard 'take-off'; Pictures $r 2
-    if ($r.click.reached -ne $true -or $r.done -ne $true -or $r.returned -ne $true -or $null -ne $r.after.worn) { throw 'The suit did not come off by a player''s clicks.' }
+    Listed $r 'Take off: Breastplate Barding' 'the suit'; if ($r.done -ne $true -or $r.returned -ne $true -or $null -ne $r.after.worn) { throw 'The suit did not come off.' }
     Same (Numbers (Bard 'bare').after) (Numbers $r.after) 'the bare Horse'; Same 1 @($r.after.suits).Count 'suits'
 }

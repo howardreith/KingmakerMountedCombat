@@ -6,7 +6,7 @@ function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 Case 'one suit went from the Horse to the Bear and was sold' {
     Traded (Bard 'buy') 40 $true; $id = (Bard 'buy').after.suits[0].id; $s = Bard 'sell'
     foreach ($step in 'wear-horse','wear-bear') { $r = Bard $step; Same $id $r.after.worn.id $step; Same ([int]$r.before.ac + 2) $r.after.ac "$step, armor class"; Same '2' (@($r.after.armor) -join ',') "$step, the armor bonus" }
-    foreach ($step in 'off-horse','off-bear') { $r = Bard $step; Same $id $r.thing $step; if ($r.click.reached -ne $true -or $r.returned -ne $true) { throw "$step did not happen by a player's clicks." } }
+    foreach ($step in 'off-horse','off-bear') { $r = Bard $step; Same $id $r.thing $step; Listed $r 'Take off: Leather Barding' $step; if ($r.returned -ne $true) { throw "$step did not happen." } }
     Same (Numbers (Bard 'bare').after) (Numbers (Bard 'off-horse').after) 'the bare Horse'; Same (Numbers (Bard 'wear-bear').before) (Numbers (Bard 'off-bear').after) 'the bare Bear'
     Same $id $s.thing 'the sold suit'; Traded $s ([int]$s.price) $false; Same ([long](Bard 'buy').before.money - 40 + [long]$s.price) (Bard 'horse-at-save').after.money 'the gold at the save'
 }

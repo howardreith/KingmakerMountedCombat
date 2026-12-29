@@ -170,12 +170,31 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["ownPlace"] = ReferenceEquals(BardingMember(place, "Slot"), slot);
                 yield return PlanWindowShot(overlay, shots, id, "barding");
                 var had = slot.MaybeItem;
-                var widget = place;
-                if (wear) yield return BardingFind(BardingMember(window, "Stash"), item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null, result, found => widget = found);
-                if (widget == null) throw new InvalidOperationException("The inventory does not show " + suit.name);
-                var thing = (ItemEntity)BardingMember(widget, "Item");
+                Func<ItemEntity, bool> wanted = item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null;
+                var panel = BardingInventoryPanel.Current; var listed = ReferenceEquals(panel?.Shown, unit); ItemEntity thing;
+                result["route"] = listed ? "panel" : "native";
+                if (listed)
+                {
+                    // The mod's list on the drawing: its rows as they read, the stash row behind it, and one click on the button.
+                    var behind = suit == null ? null : BardingWidget(BardingMember(window, "Stash"), wanted);
+                    result["stash"] = behind == null ? null : BardingTop(behind);
+                    result["rows"] = new JArray(panel.Rows.Select(line => (object)line.Text).ToArray());
+                    var row = panel.Rows.FirstOrDefault(line => wear ? !line.TakeOff && line.Suit != null && wanted(line.Suit) : line.TakeOff);
+                    if (row == null) throw new InvalidOperationException("The list does not show the suit: " + result["rows"]);
+                    thing = row.Suit;
+                    var button = CompanionRenameSheetControl.ButtonOf(row.Button);
+                    result["click"] = BardingTop(button);
+                    if ((bool)result["click"]["reached"]) CavalierPublicSteps.PointerClick(button);
+                }
+                else
+                {
+                    var widget = place;
+                    if (wear) yield return BardingFind(BardingMember(window, "Stash"), wanted, result, found => widget = found);
+                    if (widget == null) throw new InvalidOperationException("The inventory does not show " + suit.name);
+                    thing = (ItemEntity)BardingMember(widget, "Item");
+                    result["click"] = BardingClick(widget, 2);
+                }
                 result["thing"] = CavalierPlanTrace.Id(thing);
-                result["click"] = BardingClick(widget, 2);
                 Func<bool> done = () => wear ? ReferenceEquals(slot.MaybeItem, thing) : slot.MaybeItem == null;
                 var from = elapsedSeconds;
                 while (elapsedSeconds - from < 3 && !done()) yield return PlanFrames(5);

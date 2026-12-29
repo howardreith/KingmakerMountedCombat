@@ -127,6 +127,24 @@ namespace KingmakerMountedCombat.Integration
             return true;
         }
 
+        // One more copy of the same native button for another list of this mod (BardingInventoryPanel); null while the game has none.
+        internal static GameObject NativeButton(Transform parent, string objectName, string label, bool usable, UnityAction action)
+        {
+            var source = ContractAvailable ? YesButtonField.GetValue(Kingmaker.UI.DialogMessageBox.Instance) as Component : null;
+            if (source == null) return null;
+            var clone = Clone(source.gameObject, parent, objectName, label, action);
+            SetInteractable.Invoke(clone.GetComponent(ButtonType), new object[] { usable });
+            foreach (var text in clone.GetComponentsInChildren(LabelType, true))
+            {
+                // A long line shrinks and breaks instead of leaving the button.
+                var largest = FontSize.GetValue(text, null);
+                WordWrapping.SetValue(text, true, null); FontSizeMax.SetValue(text, largest, null); FontSizeMin.SetValue(text, 8f, null); AutoSizing.SetValue(text, true, null);
+            }
+            return clone;
+        }
+
+        internal static Component ButtonOf(GameObject button) => button == null || ButtonType == null ? null : button.GetComponent(ButtonType);
+
         private static GameObject Clone(GameObject source, Transform parent, string objectName, string label, UnityAction action)
         {
             var clone = Object.Instantiate(source, parent, false);

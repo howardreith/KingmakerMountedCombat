@@ -9,16 +9,23 @@ namespace KingmakerMountedCombat.Integration
 {
     // Registers the suits as soon as the native library and its texts exist, and again after either is replaced. They are always registered,
     // offered or not: a save that names a suit has to load. Nothing here puts a suit where a player could get it.
-    internal sealed class BardingService
+    internal sealed class BardingService : IDisposable
     {
         private const float RetrySeconds = 30;
         private readonly IModLogger logger;
+        private readonly BardingInventoryPanel panel;
         private IDictionary<string, BlueprintScriptableObject> library;
         private LocalizationPack pack;
         private string reported;
         private float nextTry;
 
-        internal BardingService(IModLogger logger) => this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        internal BardingService(IModLogger logger)
+        {
+            this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            panel = new BardingInventoryPanel(logger);
+        }
+
+        public void Dispose() => panel.Dispose();
 
         internal BardingGraph Graph { get; private set; }
 

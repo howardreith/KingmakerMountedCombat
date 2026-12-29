@@ -168,6 +168,7 @@ namespace KingmakerMountedCombat
                 try { mountSaddles?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { ridingDogTack?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { companionNames?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { barding?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { world?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { nativeControls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { lifecycle?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
@@ -614,6 +615,7 @@ namespace KingmakerMountedCombat
             mountSaddles.Dispose();
             ridingDogTack.Dispose();
             companionNames.Dispose();
+            barding.Dispose();
             nativeControls.Dispose();
             lifecycle.Dispose();
             world.Dispose();
