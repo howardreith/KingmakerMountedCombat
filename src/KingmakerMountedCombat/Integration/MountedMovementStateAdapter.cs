@@ -37,9 +37,15 @@ namespace KingmakerMountedCombat.Integration
             internal void SettleStepTravel(Vector3 position)
             {
                 if (!StepTickPending) return;
+                Movement.MetresStepTravelled = StepTravelAt(position);
                 StepTickPending = false;
+            }
+            // What settling at this position would record, without recording it.
+            internal float StepTravelAt(Vector3 position)
+            {
+                if (!StepTickPending) return Movement.MetresStepTravelled;
                 var dx = position.x - StepTickStart.x; var dz = position.z - StepTickStart.z;
-                Movement.MetresStepTravelled = Math.Max(0f, Movement.MetresStepTravelled - StepTickReserved + (float)Math.Sqrt(dx * dx + dz * dz));
+                return Math.Max(0f, Movement.MetresStepTravelled - StepTickReserved + (float)Math.Sqrt(dx * dx + dz * dz));
             }
         }
         // R11-F9 (round 12): the speed facts read once at the start of a movement tick (TickDelegated); every allowance read of that tick's
@@ -630,6 +636,18 @@ namespace KingmakerMountedCombat.Integration
             return allocation.Movement.Remaining(speed > 0f ? speed : 0f, NominalForMode(speed, nominal, step), TurnController.MetersOfFiveFootStep,
                 Math.Max(allocation.MoveUsed, actor.CombatState.Cooldown.MoveAction),
                 allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted(), step, singleMove) > 0f;
+        }
+
+        // The actor's step has nothing left but a rounding remnant (MountedMovementState.StepIsSpent). Without a prepared allocation or readable
+        // speeds nothing is said. The preview asks this while the pointer moves: it reads and never settles a step tick.
+        internal bool StepIsSpent(UnitEntityData actor)
+        {
+            Allocation allocation;
+            if (actor == null || !allocations.TryGetValue(actor, out allocation) || !allocation.Prepared) return false;
+            float speed, nominal;
+            ReadSpeeds(actor, out speed, out nominal);
+            return SpeedsReadable(speed, nominal, true) && MountedMovementState.StepIsSpent(allocation.Movement.MetresStepped, allocation.StepTravelAt(actor.Position),
+                speed, nominal, TurnController.MetersOfFiveFootStep);
         }
 
         private static PropertyInfo Property(string name) => typeof(TurnController).GetProperty(name, Flags) ??

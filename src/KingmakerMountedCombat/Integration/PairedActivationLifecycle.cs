@@ -145,8 +145,9 @@ namespace KingmakerMountedCombat.Integration
             var input = PairedMovementContext(turn);
             // Native prone processing requires a real Move action. A remaining
             // free step cannot pay for standing up.
-            return movementState.HasGrantedMovement(mount, !getUp && input.EnabledFiveFootStep,
-                !getUp && input.EnabledSingleActionMove);
+            var step = !getUp && input.EnabledFiveFootStep;
+            return movementState.HasGrantedMovement(mount, step, !getUp && input.EnabledSingleActionMove) &&
+                !(step && movementState.StepIsSpent(mount));
         }
 
         private static readonly MethodInfo NativeFindUnitInfo = ResolveMethod(typeof(CombatController),

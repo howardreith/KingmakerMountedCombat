@@ -150,7 +150,8 @@ namespace KingmakerMountedCombat.Integration
                     Rebase(mountStates.Standard, CombatAction.ActivityState.Available, CombatAction.ActivityState.Lost, CombatAction.ActivityState.Lost);
                 else Rebase(mountStates.Standard, fresh.Standard);
                 // Known issues Sprint 7 (U01): a step is never promised once forced travel closed the activation's locomotion.
-                if (MountedMovementDisplayPolicy.PromisesFiveFootStep(LocomotionClosedForActivation(), partnerContext.HasFiveFootStep()))
+                // Nor is the rounding remnant of a walked step, which an order to ride is refused on (docs/SPENT-STEP.md).
+                if (MountedMovementDisplayPolicy.PromisesFiveFootStep(LocomotionClosedForActivation() || movementState.StepIsSpent(mount), partnerContext.HasFiveFootStep()))
                     Rebase(mountStates.FiveFootStep, fresh.FiveFootStep);
                 else Rebase(mountStates.FiveFootStep, CombatAction.ActivityState.Unable, null, null);
                 mountStates.Clear();
