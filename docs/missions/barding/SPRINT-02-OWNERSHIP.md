@@ -20,7 +20,8 @@ Where another mod uncovers the equipment page, the slot itself can be used. Then
 line lays the list over the page and "Back to the equipment" takes it away again; both show the same slot. Only there does a suit take the place of armor that is
 not barding, after the same question by its name: the player can put that armor back on in the game's own slot. The list never takes such armor off by itself.
 In the game's own slot the game's own rules hold; there is no question there, as for a human. The suit itself says who may wear it, so that slot refuses an
-animal that is not with the party too. The game asks a suit that only when it is put on: one that is worn stays on elsewhere and through a load.
+animal that is not with the party too. The game asks that before it puts a suit on, and for its tooltips and highlights, but not
+when a load ties a worn suit to its slot again: one that is worn stays on elsewhere and through a load.
 
 ## How it is tested
 

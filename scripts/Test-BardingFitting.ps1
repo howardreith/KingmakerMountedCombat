@@ -42,7 +42,7 @@ Test-Plan 'barding-fitting' $run0 'a question about another animal' 'The questio
 Test-Plan 'barding-fitting' $run0 'an answer behind a closing window that counts' 'the answer (closing)' { $k = Row 'closing'; $k.after = Copy-Deep (Row 'swap').after; $k.sheet = Copy-Deep (Row 'swap').sheet }
 Test-Plan 'barding-fitting' $run0 'a window that did not close' 'was not closing' { (Row 'closing').closing.window = $true }
 Test-Plan 'barding-fitting' $run0 'a list behind a closed window' 'outlived it' { (Row 'closing').shownThen.list = @('Barding') }
-Test-Plan 'barding-fitting' $run0 'a list that is not there again after the late answer' 'the list after the late answer' { (Row 'late').shownThen.list = $null }
+Test-Plan 'barding-fitting' $run0 'a list that is not there again after the late answer' 'late, the list afterwards' { (Row 'late').shownThen.list = $null }
 Test-Plan 'barding-fitting' $run0 'leather gone between two steps' 'between' { $r = Row 'off'; foreach ($k in $r.before, $r.after) { $k.suits = @($k.suits | Where-Object { $_.item -cnotlike "*:$L" }) } }
 Test-Plan 'barding-fitting' $run0 'a list of the party''s armor left out' 'does not say what the party has' { (Row 'horse-still').after.PSObject.Properties.Remove('armors') }
 Test-Plan 'barding-fitting' $run0 'an armor bonus twice after a cancelled exchange' 'the armor bonus' { (Row 'keep').after.armor = @(1, 1) }
@@ -50,6 +50,15 @@ Test-Plan 'barding-fitting' $run0 'a suit that belongs to nobody after a cancell
 Test-Plan 'barding-fitting' $run0 'a Bear in place of the young animal' 'the animal' { foreach ($id in 'young', 'young-off') { foreach ($k in (Row $id).before, (Row $id).after) { $k.unit = 'Bear'; foreach ($x in $k.suits) { if ($x.on -ceq 'Dog') { $x.on = 'Bear' } } } } }
 Test-Plan 'barding-fitting' $run0 'a young animal with a rider' 'rides the young animal' { (Row 'young').after.mounted = $true }
 Test-Plan 'barding-fitting' $run0 'a young animal without a portrait' 'the row of portraits' { (Row 'young').portrait = $false }
+Test-Plan 'barding-fitting' $run0 'a third suit from nowhere' 'horse-still, looking, suits' { $new = @{ item = "Suit:$L"; id = 98; worn = $false; count = 1; on = $null; onLives = $null }; $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($on) { $k.suits = @($k.suits) + (Copy-Deep $new) }; if ($s.id -ceq 'horse-still') { $on = $true } } } }
+Test-Plan 'barding-fitting' $run0 'a merchant''s suit gone while putting on' 'the merchant and the gold' { foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'keep' -and [object]::ReferenceEquals($k, $s.result.after)) { return }; $k.stocked = @($k.stocked) + @{ item = 'Suit:0'; id = 97; count = 1 } } } }
+Test-Plan 'barding-fitting' $run0 'an armor bonus twice from before a refusal on' 'since its last step' { foreach ($k in (Row 'late').before, (Row 'late').after) { $k.armor = @(2, 2) } }
+Test-Plan 'barding-fitting' $run0 'a suit on somebody who is gone after a cancelled exchange' 'somebody who is gone' { foreach ($x in (Row 'keep').after.suits) { if ($x.on) { $x.onLives = $false } } }
+Test-Plan 'barding-fitting' $run0 'a closing window behind which another one is selected' 'whom the game shows' { (Row 'closing').closing.current = 'Man' }
+Test-Plan 'barding-fitting' $run0 'the Dog''s page in place of the Horse''s' 'whose page animal1 is' { $p = Seen 'animal1'; $p.on = 'Dog'; $p.shown = 'Dog' }
+Test-Plan 'barding-fitting' $run0 'a young animal ridden before its suit comes off' 'rides the young animal' { (Row 'young-off').before.mounted = $true }
+Test-Plan 'barding-fitting' $run0 'a last click that reached nothing' 'was not done by a player' { (Row 'off').click.reached = $false }
+Test-Plan 'barding-fitting' $run0 'a list that still names the old suit' 'the list afterwards' { (Row 'swap').shownThen.list = (Row 'keep').shownThen.list }
 Test-Plan 'barding-fitting' $run0 'a sheet left behind at the end' 'ac on the sheet' { (Row 'off').sheet.ac = (Row 'off').before.ac }
 Test-Plan 'barding-fitting' $run0 'a suit that did not come back at the end' 'not back in the bags' { (Row 'off').returned = $false }
 Test-Plan 'barding-fitting' $run0 'no suit left at the end' 'the pieces (suits)' { (Row 'off').after.suits = @() }
@@ -92,6 +101,8 @@ Test-Plan 'barding-beside' $run1 'a slot out of reach after the late answer' 'co
 Test-Plan 'barding-beside' $run1 'a list still there after the late answer' 'still over the page' { (Row 'late').shownThen.list = @('Barding') }
 Test-Plan 'barding-beside' $run1 'the ordinary armor gone from the drag on' 'between' { foreach ($id in 'drag', 'off') { foreach ($k in (Row $id).before, (Row $id).after) { $k.armors = @($k.armors | Where-Object { $_.id -eq 77 }) } } }
 Test-Plan 'barding-beside' $run1 'an armor bonus twice after the lock' 'the armor bonus' { (Row 'locked').after.armor = @(2, 2) }
+Test-Plan 'barding-beside' $run1 'the rider''s armor gone from a look on' 'bare, looking, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) }; if ($s.id -ceq 'bare') { $on = $true } } } }
+Test-Plan 'barding-beside' $run1 'a list that still names the ordinary armor' 'what the list says is worn' { (Row 'swap').shownThen.list = (Row 'keep').shownThen.list }
 Test-Plan 'barding-beside' $run1 'a double click in place of the drag' 'the gesture' { (Row 'drag').gesture = 'double click' }
 Test-Plan 'barding-beside' $run1 'a drag of nothing' 'held nothing' { (Row 'drag').drawn = $false }
 Test-Plan 'barding-beside' $run1 'a covered slot' 'could not be reached' { (Row 'wear-ordinary').place.reached = $false }

@@ -22,14 +22,25 @@ function Bonus($Look) { return (@($Look.armor) -join ',') }
 # Whether the worn piece belongs to its wearer and to the party's bags.
 function Holds($Look) { if ($null -eq $Look.worn) { return '' }; return "$($Look.worn.wielder):$($Look.worn.listed)" }
 # Everything the party has of suits, other armor and gold, and what stands at the merchant.
-function Stock($Look) { return "gold=$($Look.money) suits=$(Suits $Look) armor=$(Armors $Look) table=$(@($Look.stocked | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) -join ',')" }
+function Stock($Look) { return "suits=$(Suits $Look) armor=$(Armors $Look) $(Table $Look)" }
+function Table($Look) { return "gold=$($Look.money) table=$(@($Look.stocked | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) -join ',')" }
+# What an animal wears and has of it.
+function Carried($Look) { return "worn=$(Worn $Look 'id') held=$(Holds $Look) bonus=$(Bonus $Look)" }
+# What the mod's list says once the order is through.
+function Settled($R, [string]$Wanted, [string]$What) { Same $Wanted (@($R.shownThen.list) -join ' / ') "$What, the list afterwards" }
 # Nothing comes or goes between two steps, and each step looked at the animal it names (whose own name in the run is given by its plan).
 function Unbroken($Run, $Units) {
-    $last = $null
+    $last = $null; $seen = @{}
     foreach ($row in @($Run.steps | Where-Object { $_.do -ceq 'barding' })) {
         $r = $row.result; foreach ($look in $r.before, $r.after) { if ($null -eq $look.PSObject.Properties['armors'] -or $null -eq $look.PSObject.Properties['suits']) { throw "$($row.id) does not say what the party has." } }
         $name = $Units[[string]$row.id]; if (-not $name) { $name = 'riderMount' }
         foreach ($look in $r.before, $r.after) { Same $Run.units.$name.id $look.unit "$($row.id), the animal" }
+        # Nobody wears anything without being there, and a step leaves its animal as the next one at the same animal finds it.
+        foreach ($look in $r.before, $r.after) { foreach ($piece in @($look.suits) + @($look.armors)) { if ($null -ne $piece -and $piece.worn -eq $true -and ($piece.onLives -ne $true -or -not $piece.on)) { throw "$($row.id): $($piece.item) is on somebody who is gone." } } }
+        if ($seen.ContainsKey($name)) { Same (Carried $seen[$name]) (Carried $r.before) "$($row.id), the animal since its last step" }; $seen[$name] = $r.after
+        # Looking moves nothing, and only a trade touches the merchant or the gold.
+        if ([string]$r.act -cin 'look','pages') { Unmoved $r "$($row.id), looking" }
+        if ([string]$r.act -cin 'look','pages','wear','off') { Same (Table $r.before) (Table $r.after) "$($row.id), the merchant and the gold" }
         if ($null -ne $last) { Same (Stock $last.result.after) (Stock $r.before) "between $($last.id) and $($row.id)" }
         $last = $row
     }

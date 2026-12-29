@@ -10,14 +10,16 @@ function Way([string]$Id, [string]$By, [int]$Count) {
     if ($r.route -cne $(if ($By -ceq 'list') { 'panel' } else { 'native' })) { throw "$Id went by the $($r.route)." }
     if ($By -ceq 'list' -and $Id -ceq 'late') {
         # The page was filled again for the other portrait and back: the list laid over it is gone and has no button to go back by.
-        if ($r.open.reached -ne $true -or $r.closed -ne $true -or $null -ne $r.shownThen.list -or $null -ne $r.shownThen.wornRow) { throw 'late: the list is still over the page.' }
+        if ($r.open.reached -ne $true -or $r.closed -ne $true -or $null -ne $r.shownThen.list -or [string]$r.shownThen.wornRow -cne '0') { throw 'late: the list is still over the page.' }
     }
     elseif ($By -ceq 'list' -and ($r.open.reached -ne $true -or $r.back.reached -ne $true -or $r.closed -ne $true)) { throw "$Id`: the list did not open and close by its buttons." }
     Same $(if ($By -ceq 'list') { 'one click' } elseif ($By -ceq 'drag') { 'drag' } else { 'double click' }) $r.gesture "$Id, the gesture"
     if ($By -ceq 'drag' -and $r.drawn -ne $true) { throw "$Id`: the game held nothing at the pointer." }
-    # Both views at once, and the slot again on the page the player goes back to.
+    # Both views at once (a list that is not there has the worn row 0), and the slot again on the page the player goes back to.
     foreach ($seen in $r.shownThen.slot, $r.slotShows) { Same (Worn $r.after 'id') $seen "$Id, the game's own slot" }
-    if ($By -ceq 'list' -and $null -ne $r.shownThen.list) { Same (Worn $r.after 'id') $r.shownThen.wornRow "$Id, the list beside the slot" }
+    if ($By -ceq 'list' -and $null -ne $r.shownThen.list) { Same (Worn $r.after 'id') $r.shownThen.wornRow "$Id, the list beside the slot"
+        $worn = $(if ($null -eq $r.after.worn) { 'nothing' } elseif ([string]$r.after.worn.item -clike "*:$ordinary") { 'Leather Armor: worn; not barding' } else { 'Leather Barding: worn, take off' })
+        Same $worn (@($r.shownThen.list | Where-Object { [string]$_ -clike '*: worn*' }) -join ' / ') "$Id, what the list says is worn" }
     # The list leaves every lock as it was; the page itself, filled again for another portrait, is the game's and the other mod's affair.
     if ($By -ceq 'list' -and $Id -cne 'late') { Same (@($r.locks) -join ' ') (@($r.locksAfter) -join ' ') "$Id, the locks of the slots" }
     return $r
