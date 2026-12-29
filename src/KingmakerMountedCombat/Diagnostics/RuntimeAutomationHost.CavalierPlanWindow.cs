@@ -97,7 +97,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     var row = WindowRows(window, graph.BondSelection).Single(item => ReferenceEquals(item.Feature.Feature, PlanMountGrant(graph, key)));
                     var tip = row.GetComponents<Component>().Single(item => item.GetType().Name == "TooltipTrigger");
                     require(); WindowPointer(tip, "OnPointerEnter", null);
-                    var controller = game.UI.TooltipsController; var shown = controller.GetType().GetField("m_IsShowed", WindowMembers); var last = controller.GetType().GetField("LastTooltipData");
+                    // The live controller is the game's DescriptionController: an inherited private field is found on the class that declares it only.
+                    var controller = game.UI.TooltipsController; var declared = typeof(Kingmaker.UI.Tooltip.TooltipsController); var shown = declared.GetField("m_IsShowed", WindowMembers); var last = declared.GetField("LastTooltipData");
+                    if (shown == null || last == null) throw new MissingFieldException("The game's description controller has other fields");
                     var data = tip.GetType().GetProperty("Data").GetValue(tip, null);
                     var seen = new JObject { ["name"] = WindowText(typeof(CharBuildSelectorItem).GetField("m_ItemName", WindowMembers).GetValue(row)), ["feature"] = row.Feature.Feature.AssetGuid, ["text"] = row.Feature.Feature.Description, ["asked"] = data != null };
                     described[key] = seen;

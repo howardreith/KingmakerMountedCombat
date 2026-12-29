@@ -6,7 +6,8 @@ $w = (Get-KmcPlanRow $Run 'window').result; $byId = @{}; foreach ($key in $scrip
 Case 'the window opens and leads to the choice of an animal' {
     if ([string]$w.window.phase -cne 'Class' -or [string]$w.window.mode -cne 'LevelUp' -or $w.window.inSetup -ne $false) { throw "The window opened on $($w.window.phase) ($($w.window.mode))." }
     foreach ($field in 'orderPages','mountPages') { $pages = @($w.$field); if (@($pages | Where-Object { [string]$_ -clike '*: here' }).Count -ne 1) { throw "The window's pages were $($pages -join ', ')." } }
-    if (@($w.orders | Sort-Object -Unique).Count -ne 6) { throw "The window offers the orders $(@($w.orders) -join ', ')." }
+    # A human is offered five orders: the Order of the Paw takes halflings only.
+    if (@($w.orders).Count -ne 5 -or @($w.orders | Sort-Object -Unique).Count -ne 5 -or @($w.orders | Where-Object { [string]$_ -clike '*Paw*' }).Count) { throw "The window offers the orders $(@($w.orders) -join ', ')." }
 }
 Case 'the list shows the eleven animals and scrolls to the last one' {
     foreach ($field in 'top','end') {
@@ -21,9 +22,10 @@ Case 'the list shows the eleven animals and scrolls to the last one' {
 Case 'the two dogs have their own names and descriptions' {
     foreach ($key in 'Dog','RidingDog') {
         $d = $w.described.$key; if ([string]$d.feature -cne $script:KmcPlanMounts[$key][0] -or $d.asked -ne $true -or $d.shown -ne $true -or ([string]$d.text).Length -lt 40) { throw "The game did not show the description of $key." }
-        $flat = { param($s) ([string]$s) -creplace '<[^>]+>', '' -creplace '\s+', ' ' }; $all = & $flat (@($d.words) -join ' ')
-        if ($all -cnotlike ('*' + (& $flat $d.name).Trim() + '*')) { throw "The shown description does not name $($d.name)." }
-        if (-not $all.Contains((& $flat $d.text).Trim().Substring(0, 40))) { throw "The shown description of $($d.name) is another text." }
+        # The game draws the first letter of a name by itself and breaks the lines as it likes: compared are the letters without spaces.
+        $flat = { param($s) ([string]$s) -creplace '<[^>]+>', '' -creplace '\s+', '' }; $all = & $flat (@($d.words) -join '')
+        if ($all -cnotlike ('*' + (& $flat $d.name) + '*')) { throw "The shown description does not name $($d.name)." }
+        if (-not $all.Contains((& $flat $d.text).Substring(0, 40))) { throw "The shown description of $($d.name) is another text." }
     }
     if ([string]$w.described.Dog.name -ceq [string]$w.described.RidingDog.name -or [string]$w.described.Dog.text -ceq [string]$w.described.RidingDog.text) { throw 'The two dogs cannot be told apart.' }
     $shots = @($w.shots); if ((@($shots | ForEach-Object { $_.name }) -join ',') -cne 'top,end,dog,riding-dog' -or @($shots | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' -or [string]$_.file -cne "movement-visuals/level-window-$($_.name).png" -or $_.width -lt 800 }).Count -or @($shots | ForEach-Object { $_.sha256 } | Sort-Object -Unique).Count -lt 3) { throw 'The pictures are not the four of this list.' }
