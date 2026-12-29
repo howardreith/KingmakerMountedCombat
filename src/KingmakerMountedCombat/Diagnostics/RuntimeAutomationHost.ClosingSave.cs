@@ -26,7 +26,8 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         // The game's own announcements for everybody in the fight, from before the save and from before the load: a new round of somebody's own (raised by each native
         // preparation of a turn, also of one that is not the current turn, and in real time as a standard action has run off), the start of a turn, an action charged, a
-        // reaction taken. It changes nothing. A fault is written down and refused by the reader.
+        // reaction taken. The start of a turn also says what everybody owes at that moment and how the clocks of the fight stand. It changes nothing. A fault is
+        // written down and refused by the reader.
         private sealed class ClosingWitness : IUnitNewCombatRoundHandler, ITurnBasedModeHandler, IUnitCommandActHandler, IAttackOfOpportunityHandler, IDisposable
         {
             private readonly IDisposable subscription;
@@ -34,7 +35,7 @@ namespace KingmakerMountedCombat.Diagnostics
             internal ClosingWitness() { subscription = EventBus.Subscribe(this); }
             public void Dispose() => subscription.Dispose();
 
-            private void Add(string kind, UnitEntityData unit, UnitCommand command = null)
+            private void Add(string kind, UnitEntityData unit)
             {
                 if (Rows.Count >= 4000) return;
                 try
@@ -42,7 +43,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var controller = Game.Instance.TurnBasedCombatController; var state = unit.CombatState;
                     var row = new JObject { ["n"] = Rows.Count + 1, ["f"] = Time.frameCount, ["ticks"] = Game.Instance.TimeController.GameTime.Ticks, ["k"] = kind, ["unit"] = unit.UniqueId, ["round"] = controller.RoundNumber,
                         ["current"] = controller.CurrentTurn?.Unit.UniqueId, ["left"] = new JArray(state.Cooldown.StandardAction, state.Cooldown.MoveAction, state.Cooldown.SwiftAction), ["reactions"] = state.AttackOfOpportunityCount, ["most"] = state.AttackOfOpportunityPerRound };
-                    if (command != null) { row["type"] = command.Type.ToString(); row["free"] = command.IsIgnoreCooldown; row["since"] = command.TimeSinceStart; }
+                    if (kind == "turn") { row["all"] = ClosingFighters(Game.Instance); row["time"] = ClosingTime(controller); }
                     Rows.Add(row);
                 }
                 catch (Exception error) { Rows.Add(new JObject { ["n"] = Rows.Count + 1, ["k"] = "fault", ["error"] = error.Message }); }
@@ -50,7 +51,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
             public void HandleNewCombatRound(UnitEntityData unit) => Add("prepared", unit);
             public void HandleTurnStarted(UnitEntityData unit) => Add("turn", unit);
-            public void HandleUnitCommandDidAct(UnitCommand command) { if (command.Executor?.IsInCombat == true) Add("act", command.Executor, command); }
+            public void HandleUnitCommandDidAct(UnitCommand command) { if (command.Executor?.IsInCombat == true) Add("act", command.Executor); }
             public void HandleAttackOfOpportunity(UnitEntityData attacker, UnitEntityData target) => Add("reaction", attacker);
             public void HandleSurpriseRoundStarted() { }
             public void HandleRoundStarted(int round) { }
@@ -73,6 +74,10 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             return all;
         }
+
+        // The clocks of a fight in turns, as the game keeps them: when the fight, the round and the turn began, how long it has gone on and what is left of the round.
+        private static JObject ClosingTime(CombatController controller) => new JObject { ["now"] = Game.Instance.TimeController.GameTime.Ticks, ["start"] = NativeCombatTurnPersistence.CurrentStartTicks(controller),
+            ["round"] = controller.RoundStartTime.Ticks, ["turn"] = controller.TurnStartTime.Ticks, ["since"] = controller.TimeSinceStart, ["until"] = controller.TimeToNextRound };
 
         private bool ClosingReload => BearBoarReload && RuntimeRequest.ClosingCold(request.RunId);
 
@@ -185,7 +190,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 60, "seven seconds of the fight");
         }
 
-        // One look in every frame, so that each charge and each return of a reaction has its own announcement beside it.
+        // One look in every frame. Nobody has an order, the party's AI is off and the enemy's brain asleep, in both processes: every clock can only run off.
         private void ClosingClock(Game game, UnitEntityData rider, UnitEntityData mount, JArray clock)
         {
             if (clock.Count >= 6000 || clock.Count != 0 && (int)clock.Last["f"] == Time.frameCount) return;
@@ -254,7 +259,9 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (bearBoarCold["loaded"] != null)
             {
-                // From here to the end of the seven seconds, without a gap; in turns the round itself is watched.
+                // From here to the end of the seven seconds, without a gap; in turns the round itself is watched. A fight that comes back paused goes on now: the run
+                // waits for the ordinary mode, and a pause would never let it come.
+                ResumeLoadedFight(game);
                 if (!planMode.TemporaryValue && closingPair != null) ClosingClock(game, closingPair[0], closingPair[1], (JArray)bearBoarCold["clock"]);
                 return;
             }

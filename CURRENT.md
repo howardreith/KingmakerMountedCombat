@@ -53,14 +53,14 @@ no copy), recovered `pass`, by the game and the reader; installation, mod loader
 
 | Order in the rider's turn, 6.5 m to the grown Horse | Game time from click to delivery | Stopped at, allowed | Result |
 | --- | --- | --- | --- |
-| Medium rider | 0 s | 1.171 m, 3.3636 m | mounted; 3 s for the order and 1.607 s walked |
-| Large, 1.0 s of Enlarge Person left | **0 s, the 1.0 s are still there** | 1.171 m, 3.6212 m | mounted, still Large |
+| Medium rider | 0 s | 3.2382 m, 3.3636 m | mounted; 3 s for the order and 1.607 s walked |
+| Large, 1.0 s of Enlarge Person left | **0 s, the 1.0 s are still there** | 3.5060 m, 3.6212 m | mounted, still Large |
 | Large, the effect taken away by the test on the way | 0 s | 3.5468 m, 3.3636 m | refused, "Move next to your companion before mounting."; the move action is spent |
 
-The third order is a made-up boundary, which the timer cannot reach. An order in a turn keeps the distance of its click, on purpose; no change is made for turns.
+The stops are those of the last look before the rider was seated; an earlier version of this table gave the 1.171 m of the seated rider (found by Codex, round 7). The third order is a made-up boundary, which the timer cannot reach. An order in a turn keeps the distance of its click, on purpose; no change is made for turns.
 
 **The walk to a Huge Mammoth works; the plan had asked for too much.** OLD LAPTOP run 52575800955 (`mammoth-fades`, `5e6e29b5`, the laptop's own mods): primary `unknown`, recovered `test-failed`; the game's own
-part passed. Enlarge Person held: kept 3.8146 m, mounted. Enlarge Person ended on the way at 8.0 m: the order went from 3.8146 m to 3.557 m (allowed 3.607 m) and mounted. The reader refused both as "Not exercised", because
+part passed. Enlarge Person held: kept 3.8146 m, mounted. Enlarge Person ended on the way at 8.0 m: the order went from 3.8146 m to 3.557 m (allowed 3.607 m), was delivered at 3.5414 m and mounted (1.298 m is the seated rider, not the stop). The reader refused both as "Not exercised", because
 the plan wanted more than 3.9 m, the point from which the game searches its path in another way. I had assumed a body of 2.066 m; it is 1.607 m. No supported pair reaches that search, so nothing is claimed about it. The plan now asks for
 more than the 3.57 m of the Huge Horse. The same evidence, unchanged: refused by the readers of `5e6e29b5`, accepted with the corrected assertion.
 
@@ -117,6 +117,21 @@ the walk uses up the only action.
 | walk-fix R5-F3 again: the last look of the loading run did not record the registered pairs its reader asks for, and a pair replaced after the first look would have passed | It records them. From the first look on the pair is held to its own id and generation. A test compares the fields of the made-up records with those the recorder writes. |
 | walk-fix R5-F5 again: an extra native preparation without a turn, a turn for somebody outside the fight or one shifted by a round could pass | The turns must be exactly those the saved order owes, by the game's own rule. The game's own announcements are recorded from before the save and from before the load: one preparation and one start for each turn that begins, none for anybody else. What everybody owes is compared too, also at the end of the rider's turn. |
 | walk-fix R6-F2: the seven seconds in real time accepted actions given back early or never running off, and looked only at the pair | Everybody in the fight, in every frame, against the values at the start and the game's own rules and clock (0.1 s for the whole time). A clock may rise only by an announced action or reaction and by its very cost; new rounds and the six seconds of each round are held as well. |
+
+Walk-fix round 7 on `9d164cb2` verified R6-F1 and R5-F3, rejected the repairs of R5-F5 and R6-F2 and found R7-F1. The two rejected ones had been repaired twice, so the way of checking was changed instead of repaired a third time:
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R6-F2 again: an attack that came before the last one was paid for passed with its own price, and a reaction back one look late was refused | No price is worked out any more. Nobody has an order, the party's AI is off and the enemy's brain asleep, and both are saved so: any action or reaction after the save makes the run "Not exercised". Every clock is then a function of the save and of the time since, with 0.1 s on both sides of a boundary, also across the load. |
+| walk-fix R5-F5 again: an action or reaction lost between a turn's start and its input passed if both processes lost it, and the clocks of the fight were not read | One account of everybody's debts and reactions from the saved turn to the rider's next one: at each turn's start, at its input and at its end. The start of the fight, of the round and of the turn, the time gone and the rest of the round are read from the save, from the load and at each turn's start. The made-up rounds are played out step by step by a second piece of code. |
+| walk-fix R7-F1: the tables of the walks in a turn and to the Mammoth gave the place of the seated rider as the stop | Corrected above from the same records: 3.2382 m, 3.5060 m and 3.5414 m. No verdict changes. |
+
+A loaded fight that comes back paused is now let go on after its first look; the run would have waited for the ordinary mode for ever. `Test-ClosingSaveReader.ps1`: 262 cases, 22 s.
+
+**Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
+Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
+
+The lock that run `cav08-plan-horse-fades-01` had left on DATA was released on 2026-12-29 by the owner's order, with `Recover-KingmakerRuntimeTransaction.ps1` (PASS; Mods and saves as before the run). The present `Params.xml` and game settings were kept, as the owner chose.
 
 Found besides (the review's open question): the end of Animal Growth takes Constitution and with it hit points, so the Bear's hit points may fall; a hurt is now told by the damage.
 
