@@ -188,7 +188,7 @@ try {
                     divineOnly = @([ordered]@{ featureGuid = ('1e' * 16); feature = 'DivineMountIntelligence'; divineStillClaims = $true }) }
                 secondPass = [ordered]@{ before = $afterA; after = $afterA; petCommits = 0 } }
             caseB = [ordered]@{ race = 'Halfling'; baseline = $baseB; experience = $xp; beforePreview = $baseB; afterCancel = $baseB
-                preview = [ordered]@{ nextLevel = 6; complete = $true; choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierPawMountSelection=CavalierMountContinue')
+                preview = [ordered]@{ nextLevel = 6; class = 'CavalierClass'; complete = $true; choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierPawMountSelection=CavalierMountContinue')
                     CavalierOrderSelectionIllegalAttempts = @()
                     CavalierPawMountSelectionIllegalAttempts = @('ContinueRidingDog','Horse','RidingDog','Bear','Boar','Mammoth','Dog','Wolf','Elk','Smilodon','Leopard','MonitorLizard' | ForEach-Object { [ordered]@{ name = "CavalierMount$_"; accepted = $false } }) } } }
         $rows = @(New-ControlOwners 'pal-a')
@@ -228,6 +228,10 @@ try {
         'without the record of refused orders' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.Remove('CavalierOrderSelectionIllegalAttempts') }
         'whose Paw accepted a second animal' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierPawMountSelectionIllegalAttempts[6].accepted = $true }
         'whose Paw took a second animal beside the Horse' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.choices += 'CavalierPawMountSelection=CavalierMountWolf' }
+        'whose preview was a Fighter''s' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.class = 'FighterClass' }
+        'whose preview level is no number' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.nextLevel = $true }
+        'whose Horse belongs to another' = { param($g) $b = $g.cavalierIsolatedCreate.paladin.caseB; $other = New-PaladinSnapshot 'pal-b' 'horse-b' '4016c7db400ab721ff125aef9e65e202' 'Horse' 5 @('PaladinClass:5') 5; $other.pet.master = 'pal-a'; $b.beforePreview = $other; $b.afterCancel = $other }
+        'whose Paladin has two companions around the preview' = { param($g) $b = $g.cavalierIsolatedCreate.paladin.caseB; $other = New-PaladinSnapshot 'pal-b' 'horse-b' '4016c7db400ab721ff125aef9e65e202' 'Horse' 5 @('PaladinClass:5') 5; $other.owner.ownedPets = 2; $b.beforePreview = $other; $b.afterCancel = $other }
         'whose preview was of another level' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.nextLevel = 5 }
         'whose Horse was replaced before the preview' = { param($g) $b = $g.cavalierIsolatedCreate.paladin.caseB; $other = New-PaladinSnapshot 'pal-b' 'horse-z' '4016c7db400ab721ff125aef9e65e202' 'Horse' 5 @('PaladinClass:5') 5; $b.beforePreview = $other; $b.afterCancel = $other }
         'whose Paw never tried the Smilodon' = { param($g) $p = $g.cavalierIsolatedCreate.paladin.caseB.preview; $p.CavalierPawMountSelectionIllegalAttempts = @($p.CavalierPawMountSelectionIllegalAttempts | Where-Object { $_.name -cne 'CavalierMountSmilodon' }) }

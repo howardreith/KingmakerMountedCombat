@@ -366,10 +366,15 @@ if ($schemaVersion -eq 1) {
                 $ordersB = $preview.PSObject.Properties['CavalierOrderSelectionIllegalAttempts']; $secondB = $preview.PSObject.Properties['CavalierPawMountSelectionIllegalAttempts']; $refusedB = @($(if ($null -ne $secondB) { $secondB.Value }) | Where-Object { $null -ne $_ })
                 $closedB = @('Horse','RidingDog','Bear','Boar','Mammoth','Dog','Wolf','Elk','Smilodon','Leopard','MonitorLizard' | ForEach-Object { "CavalierMount$_" }) + 'CavalierMountContinueRidingDog'
                 $takenB = @($choicesB | Where-Object { $_ -clike '*OrderSelection=*' -or $_ -clike '*MountSelection=*' })
-                if ($null -eq $preview -or $preview.complete -ne $true -or $preview.nextLevel -ne 6 -or $takenB.Count -ne 2 -or $null -eq $ordersB -or @($ordersB.Value).Count -ne 0 -or $choicesB -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or
+                if ($null -eq $preview -or $preview.complete -ne $true -or -not (Test-KmcManifestJsonInteger $preview.nextLevel) -or $preview.nextLevel -ne 6 -or [string]$preview.PSObject.Properties['class'].Value -cne 'CavalierClass' -or $takenB.Count -ne 2 -or $null -eq $ordersB -or @($ordersB.Value).Count -ne 0 -or $choicesB -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or
                     $choicesB -cnotcontains 'CavalierPawMountSelection=CavalierMountContinue' -or @($refusedB | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count -ne 0 -or
                     (@($refusedB | ForEach-Object { [string]$_.name } | Sort-Object) -join ',') -cne (@($closedB | Sort-Object) -join ',')) {
                     throw 'Cavalier isolated-paladin PASS does not show the Paw continuing the Horse in a complete preview that refuses every second animal.'
+                }
+                foreach ($seenB in @($B.beforePreview, $B.afterCancel)) {
+                    if ($null -eq $seenB -or [string]$seenB.pet.master -cne [string]$B.baseline.owner.id -or [string]$seenB.pet.blueprint -cne [string]$B.baseline.pet.blueprint -or $seenB.owner.ownedPets -isnot [ValueType] -or $seenB.owner.ownedPets -is [bool] -or $seenB.owner.ownedPets -ne 1) {
+                        throw 'Cavalier isolated-paladin PASS shows the Horse with another owner, or more than one companion, around its preview.'
+                    }
                 }
                 if ($null -eq $B.beforePreview -or [string]$B.beforePreview.owner.id -cne [string]$B.baseline.owner.id -or [string]$B.beforePreview.pet.id -cne [string]$B.baseline.pet.id) {
                     throw 'Cavalier isolated-paladin PASS previews another Paladin or another Horse than its baseline.'

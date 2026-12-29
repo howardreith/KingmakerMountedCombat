@@ -3324,6 +3324,7 @@ public static partial class CavalierChassisProbe
             var edits = new Dictionary<string, Action[]> {
                 { "rank", new Action[] { () => elk.Pet.LevelRank = null, () => elk.Pet.LevelRank = rank } }, { "growth", new Action[] { () => elk.Pet.UpgradeFeature = null, () => elk.Pet.UpgradeFeature = growth } },
                 { "pet", new Action[] { () => elk.Pet.Pet = watched.HorseUnit, () => elk.Pet.Pet = pet } }, { "growth's step", new Action[] { () => ((ChangeUnitSize)grown[0]).SizeDelta = 2, () => ((ChangeUnitSize)grown[0]).SizeDelta = 1 } },
+                { "late growth", new Action[] { () => watched.ById.Remove(growth.AssetGuid), () => watched.ById[growth.AssetGuid] = growth } }, { "refresh", new Action[] { () => donor.ReapplyOnLevelUp = false, () => donor.ReapplyOnLevelUp = true } },
                 { "class levels", new Action[] { () => stage.CharacterClass = null, () => stage.CharacterClass = animalClass } }, { "growth's parts", new Action[] { () => growth.ComponentsArray = new BlueprintComponent[0], () => growth.ComponentsArray = grown } } };
             foreach (var edit in edits) { object at = read(); edit.Value[0](); if (same(at)) missed += edit.Key + " changed; "; at = read(); if (!same(at)) missed += edit.Key + " read again; "; edit.Value[1](); if (same(at)) missed += edit.Key + " mended; "; }
             Check(missed == "", "MC-6 a value changed or mended inside the same component is noticed at once (" + missed + ")");

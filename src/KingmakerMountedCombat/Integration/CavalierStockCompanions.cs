@@ -34,7 +34,8 @@ namespace KingmakerMountedCombat.Integration
     // Everything of one animal that another mod could change and that decides the choice, taken without garbage: the frame compares it.
     internal struct CavalierStockSeen
     {
-        private object donor, parts, source, pet, rank, growth, growthParts, unit, unitParts, unitFacts, race, levelClass;
+        private object donor, parts, source, pet, rank, growth, growthParts, unit, unitParts, unitFacts, race, levelClass, heldGrowth;
+        private bool reapply;
         private string donorId, unitId;
         private int sources, level, steps;
         private Size size;
@@ -52,13 +53,15 @@ namespace KingmakerMountedCombat.Integration
                     seen.sources++; seen.source = found; seen.pet = found.Pet; seen.rank = found.LevelRank; seen.growth = found.UpgradeFeature; seen.level = found.UpgradeLevel;
                     seen.growthParts = ReferenceEquals(found.UpgradeFeature, null) ? null : found.UpgradeFeature.ComponentsArray;
                 }
+            if (seen.growth is BlueprintFeature grows && grows.AssetGuid != null && byId.TryGetValue(grows.AssetGuid, out var heldGrowth)) seen.heldGrowth = heldGrowth;
+            if (held is BlueprintFeature granting) seen.reapply = granting.ReapplyOnLevelUp;
             seen.steps = Steps(seen.growthParts as BlueprintComponent[], 17);
             if (body is BlueprintUnit animal)
             {
                 var facts = animal.AddFacts;
                 for (var index = 0; facts != null && index < facts.Length; index++) seen.steps = Steps(ReferenceEquals(facts[index], null) ? null : facts[index].ComponentsArray, seen.steps);
                 var own = animal.ComponentsArray;
-                for (var index = 0; own != null && index < own.Length; index++) if (own[index] is AddClassLevels levels) seen.levelClass = levels.CharacterClass;
+                for (var index = 0; own != null && index < own.Length; index++) if (own[index] is AddClassLevels levels) { seen.levelClass = levels.CharacterClass; break; }   // the game reads the first
                 seen.unitId = animal.AssetGuid; seen.unitParts = own; seen.unitFacts = facts; seen.race = animal.Race; seen.size = animal.Size;
             }
             return seen;
@@ -75,7 +78,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool Same(CavalierStockSeen other) =>
             ReferenceEquals(donor, other.donor) && ReferenceEquals(parts, other.parts) && ReferenceEquals(source, other.source) && ReferenceEquals(pet, other.pet) && ReferenceEquals(rank, other.rank) &&
             ReferenceEquals(growth, other.growth) && ReferenceEquals(growthParts, other.growthParts) && ReferenceEquals(unit, other.unit) && ReferenceEquals(unitParts, other.unitParts) &&
-            ReferenceEquals(unitFacts, other.unitFacts) && ReferenceEquals(race, other.race) && donorId == other.donorId && unitId == other.unitId && sources == other.sources && level == other.level && steps == other.steps && ReferenceEquals(levelClass, other.levelClass) && size == other.size;
+            ReferenceEquals(unitFacts, other.unitFacts) && ReferenceEquals(race, other.race) && donorId == other.donorId && unitId == other.unitId && sources == other.sources && level == other.level && steps == other.steps && ReferenceEquals(levelClass, other.levelClass) && ReferenceEquals(heldGrowth, other.heldGrowth) && reapply == other.reapply && size == other.size;
     }
 
     // The Cavalier's own granting feature for one of them. The feature and its parts stay the same objects while the process lives.
