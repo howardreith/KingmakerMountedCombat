@@ -112,7 +112,7 @@ public static class CompanionRecoveryProbe
         try
         {
             instance.SetValue(null, game);
-            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) } })
+            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "native recovery", () => Native(game) } })
                 try { part.Value(); } catch (Exception error) { Check(false, "the part '" + part.Key + "' ended: " + error); }
         }
         finally { harmony.UnpatchAll(Id); instance.SetValue(null, held); }
@@ -167,6 +167,32 @@ public static class CompanionRecoveryProbe
         // A watch that cannot be taken back: the end of the log fails, and does not only note it.
         object stays = open(); Stub(type.GetMethod("Patched", F), "Yes"); string kepts = Reason(() => ((IDisposable)stays).Dispose()); harmony.Unpatch(type.GetMethod("Patched", F), Harmony12.HarmonyPatchType.All, Id);
         Check(kepts != null && kepts.Contains("was not taken back") && !(bool)((JObject)Get(stays, "Record"))["released"], "a watch that stays in the game fails the end of its log: " + kepts);
+    }
+
+    // ---- the game's own recovery of the dead (RestController.UseSpells with UnitDescriptor.Resurrect), run as it is on two dead companions of which one is
+    // marked: when final death, hit points and life state change, and that the unmarked one is passed over. Replaced: the roster it goes through. The two
+    // have no view, blueprint, buffs or place in a world, and nobody casts. No evidence of a rest in the game.
+    static List<UnitEntityData> everybody; public static bool Everybody(ref List<UnitEntityData> __result) { __result = everybody; return false; }
+    static UnitEntityData Lying(string id, int level, int hitPoints)
+    {
+        var unit = Unit(id); var d = unit.Descriptor; Set(d, "m_Parts", new UnitPartsManager(d)); Set(d, "Buffs", new Kingmaker.UnitLogic.Buffs.BuffCollection(d)); Set(d, "State", new UnitState(d));
+        var progression = Blank<UnitProgressionData>(); Set(progression, "CharacterLevel", level); Set(progression, "Owner", d); Set(d, "Progression", progression);
+        var stats = new CharacterStats(d); Set(d, "Stats", stats); foreach (var type in StatTypeHelper.Attributes) foreach (string value in new[] { "m_BaseValue", "PermanentValue", "ModifiedValueRaw", "ModifiedValue" }) Set(stats.GetStat(type), value, 10);
+        stats.HitPoints.BaseValue = hitPoints;
+        d.State.LifeState = UnitLifeState.Dead; d.State.IsFinallyDead = true; d.Damage = 90; return unit;
+    }
+    static void Native(Game game)
+    {
+        Type type = K("Diagnostics.CompanionRecoveryLog"); Set(game.Player, "m_Camping", Blank<Kingmaker.Controllers.Rest.State.CampingState>()); Stub(typeof(Player).GetProperty("AllCharacters", F).GetGetMethod(), "Everybody");
+        UnitEntityData rider = Unit("id-rider"), dog = Lying("id-dog", 3, 25), horse = Lying("id-horse", 3, 25), owner = Unit("id-owner"); dog.Descriptor.State.ResurrectOnRest.Retain();
+        Set(rider.Descriptor, "m_Pet", (UnitReference)dog); dog.Descriptor.Master = rider; Set(owner.Descriptor, "m_Pet", (UnitReference)horse); horse.Descriptor.Master = owner; everybody = new List<UnitEntityData> { dog, horse };
+        Func<UnitEntityData, JObject> vital = u => new JObject { { "id", u.UniqueId }, { "life", u.Descriptor.State.LifeState.ToString() }, { "dead", u.Descriptor.State.IsDead }, { "conscious", u.Descriptor.State.IsConscious }, { "finallyDead", u.Descriptor.State.IsFinallyDead }, { "hp", u.Descriptor.Stats == null ? 0 : u.Descriptor.Stats.HitPoints.ModifiedValue - u.Descriptor.Damage } };
+        object log = Activator.CreateInstance(type, F, null, new object[] { (Func<UnitEntityData, string>)(u => u == dog ? "dog" : u == horse ? "horse" : null), (Func<int>)(() => frame), (Func<double>)(() => 1.0), vital, (Func<IEnumerable<UnitEntityData>>)(() => everybody) }, null);
+        string why; try { why = Reason(() => typeof(RestController).GetMethod("UseSpells", F).Invoke(game.RestController, null)); } finally { ((IDisposable)log).Dispose(); }
+        var rows = ((JArray)Get(log, "Rows")).Cast<JObject>().ToArray(); string kinds = string.Join(",", rows.Select(r => (string)r["k"] + ":" + (string)r["unit"]).ToArray()); Check(why == null && kinds == "recover:,try:dog,resurrected:dog", "the game's own recovery tries the marked companion alone, once: " + kinds + " " + why); if (rows.Length != 3) return;
+        var left = rows[1]["left"]; var word = rows[2]["is"]; Check(!(bool)left["finallyDead"] && (bool)left["dead"] && !(bool)left["conscious"] && (int)left["hp"] >= 1 && !(bool)word["finallyDead"] && (bool)word["dead"], "its revival returns with the final death ended and hit points, the life state still Dead: " + left.ToString(Newtonsoft.Json.Formatting.None));
+        var ended = (JArray)rows[0]["ended"]; Check((string)ended[0]["unit"] == "dog" && (bool)ended[0]["is"]["conscious"] && !(bool)ended[0]["is"]["dead"] && (int)ended[0]["is"]["hp"] == 1, "and the same call ends with it awake and with one hit point: " + ended[0]["is"].ToString(Newtonsoft.Json.Formatting.None));
+        Check((string)ended[1]["unit"] == "horse" && (bool)ended[1]["is"]["finallyDead"] && (int)rows[0]["roster"][1]["resurrectOnRest"] == 0 && (int)rows[0]["roster"][0]["resurrectOnRest"] == 1, "while the one without the mark is passed over and lies as before");
     }
 
     // ---- the die of a landing: a declared blow, its act, the death, and then the one Mobility check of the rider

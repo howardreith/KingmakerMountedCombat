@@ -1,6 +1,8 @@
 # The reader of a companion's death and the party's rest (scripts/runtime/Assert-CompanionRecovery.ps1) and the plans it judges, against SYNTHETIC records
 # made from the plans themselves: a right record passes every case, and each single fault is refused for its own reason. Then the same over a restart
 # (scripts/runtime/CompanionRecoverySave.ps1): the names of that route, its save step and its loading run. Offline; no evidence about the game.
+# -Configuration: the build whose DLL the compiled part at the end runs.
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Release')
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 $script:pass = 0; $script:fail = 0
 function Check([bool]$Ok, [string]$Name) { if ($Ok) { $script:pass++; Write-Output "    PASS $Name" } else { $script:fail++; Write-Output "    FAIL $Name" } }
@@ -13,18 +15,20 @@ $plans = Join-Path $PSScriptRoot 'runtime/cavalier-plans'
 function Read-Plan([string]$Name) { return ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans "$Name.json"))) }
 # ---- the record of the lives (CompanionRecoveryLog.cs) as a world without fault would write it
 function Log([string]$Kind, [hashtable]$With = @{}) { $row = [ordered]@{ n = $script:log.Count + 1; f = $script:f; s = $script:t; step = $script:stepId; k = $Kind }; foreach ($key in $With.Keys) { $row[$key] = $With[$key] }; $script:log.Add($row); return $row }
-# Both of a pair as the record sees them inside a call of the game: the unit, and its owner or companion.
-function Glance([string]$Unit, [string]$State) { $pet = $Unit -clike '*Mount'; $up = $State -ceq 'up'
+# Both of a pair as the record sees them inside a call of the game: the unit, and its owner or companion. 'returned' is how the game's Resurrect leaves
+# one: no longer finally dead and with hit points, its life state still Dead. 'one' is what the recovery call makes of it: awake, with one hit point.
+function Glance([string]$Unit, [string]$State) { $pet = $Unit -clike '*Mount'; $up = $State -cin 'up','one'
     return [ordered]@{ id = "id-$Unit"; isPet = $pet; master = $(if ($pet) { 'id-' + ($Unit -creplace 'Mount$', '') } else { $null }); pet = $(if (-not $pet -and $Unit -cne 'main') { "id-${Unit}Mount" } else { $null })
-        life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); party = $true; listed = $true } }
+        life = $(if ($up) { 'Conscious' } else { 'Dead' }); conscious = $up; dead = -not $up; finallyDead = ($State -ceq 'gone'); hp = $(switch ($State) { 'up' { 30 } 'returned' { 3 } 'one' { 1 } default { -200 } }); party = $true; listed = $true } }
 function Pair([string]$Unit, [string]$State) { return @{ unit = $Unit; id = "id-$Unit"; is = (Glance $Unit $State); other = $(if ($Unit -clike '*Mount') { Glance ($Unit -creplace 'Mount$', '') 'up' } elseif ($Unit -cne 'main') { Glance "${Unit}Mount" 'up' } else { $null }) } }
 function Log-Death([string]$Unit, [bool]$Permanent) { if ($Permanent) { $null = Log 'finally' (Pair $Unit 'gone') }; $null = Log 'life' ((Pair $Unit $(if ($Permanent) { 'gone' } else { 'dead' })) + @{ state = 'Dead'; was = 'Conscious' }) }
 # One rest of the game: its recovery of the dead, its night, its end. $Lives: the state of each unit, changed as the rest changes it.
 function Log-Recovery($Names, $Lives, [string]$Phase, [bool]$Scripted, $Interval) {
     $call = Log 'recover' @{ phase = $Phase; scripted = $Scripted; others = 0; roster = @(foreach ($unit in $Names) { [pscustomobject]((Pair $unit $Lives[$unit]) + @{ finallyDead = ($Lives[$unit] -ceq 'gone'); resurrectOnRest = 1 }) }) }
     if ($Interval) { $call.interval = $Interval }
-    foreach ($unit in $Names) { if ($Lives[$unit] -ceq 'gone') { $try = Log 'try' ((Pair $unit 'gone') + @{ recovery = $call.n }); $null = Log 'resurrected' ((Pair $unit 'up') + @{ recovery = $call.n }); $try.done = $script:log.Count; $try.left = Glance $unit 'up'; $Lives[$unit] = 'up' } }
-    $call.done = $script:log.Count
+    foreach ($unit in $Names) { if ($Lives[$unit] -ceq 'gone') { $try = Log 'try' ((Pair $unit 'gone') + @{ recovery = $call.n }); $null = Log 'resurrected' ((Pair $unit 'returned') + @{ recovery = $call.n }); $try.done = $script:log.Count; $try.left = Glance $unit 'returned'; $Lives[$unit] = 'one' } }
+    $call.done = $script:log.Count; $call.ended = @(foreach ($unit in $Names) { [pscustomobject]((Pair $unit $Lives[$unit]) + @{ finallyDead = ($Lives[$unit] -ceq 'gone'); resurrectOnRest = 1 }) })
+    foreach ($unit in $Names) { if ($Lives[$unit] -ceq 'one') { $Lives[$unit] = 'up' } }
 }
 function Log-Night($Names, $Lives, [string]$Phase, [bool]$Scripted, $Scene) {
     $night = Log 'interval' @{ phase = $Phase; scripted = $Scripted }; if ($Scene) { $night.scene = $Scene }
@@ -49,8 +53,9 @@ function Logged($Record, [string]$Step, [string]$Kind, [string]$Unit = '') { ret
 function Set-Unmarked($Record, $Row, [string]$Unit) {
     foreach ($look in 'evening','after','later') { $old = Get-KmcPlanField $Row.result $look; if ($null -ne $old) { $n = $old.$Unit.n; $frame = $old.$Unit.frame; $seconds = $old.$Unit.seconds; $old.$Unit = ConvertFrom-Json (ConvertTo-Json $Row.result.before.$Unit -Depth 9); $old.$Unit.n = $n; $old.$Unit.frame = $frame; $old.$Unit.seconds = $seconds } }
     Mute $Record $Row.id @('try','resurrected','rest') $Unit
-    foreach ($call in Logged $Record $Row.id 'recover') { foreach ($one in $call.roster) { if ($one.unit -ceq $Unit) { $one.finallyDead = $true; $one.resurrectOnRest = 0 } } }
+    foreach ($call in Logged $Record $Row.id 'recover') { foreach ($one in $call.roster) { if ($one.unit -ceq $Unit) { $one.finallyDead = $true; $one.resurrectOnRest = 0; Set-Gone $one.is } }; foreach ($one in $call.ended) { if ($one.unit -ceq $Unit) { $one.finallyDead = $true; Set-Gone $one.is } } }
 }
+function Set-Gone($Look) { $Look.life = 'Dead'; $Look.conscious = $false; $Look.dead = $true; $Look.finallyDead = $true; $Look.hp = -200 }
 # Due for its revival, tried by the game in the evening, and left dead by the attempt.
 function Set-Refused($Record, $Row, [string]$Unit) {
     $try = (Logged $Record $Row.id 'try' $Unit)[0]; Set-Unmarked $Record $Row $Unit; $try.k = 'try'; $try.left = ConvertFrom-Json (ConvertTo-Json $try.is); $try.done = $try.n
@@ -177,7 +182,16 @@ foreach ($case in @(
     @('a choice of the game without a look at its owner','*The game''s choice in camp (row *) does not show rider.*',{ param($r) (Asked $r.life 'camp' 'riderMount').other = $null }),
     @('a look at the Horse that failed inside the attempt','*The attempt in camp could not read riderMount: broken*',{ param($r) (Logged $r.life 'camp' 'try' 'riderMount')[0].is = [pscustomobject]@{ id = 'id-riderMount'; fault = 'broken' } }),
     @('a look at the owner that failed inside the revival','*The revival in camp could not read rider: broken*',{ param($r) (Logged $r.life 'camp' 'resurrected' 'riderMount')[0].other = [pscustomobject]@{ id = 'id-rider'; fault = 'broken' } }),
-    @('an attempt whose end was not seen','*The attempt in camp does not show riderMount alive at its end*',{ param($r) (Logged $r.life 'camp' 'try' 'riderMount')[0].left = $null }),
+    @('a failed attempt whose owner had lost the Horse in that moment','*The attempt in camp finds an owner who does not know riderMount*',{ param($r) Set-Refused $r.life (Row $r 'camp') 'riderMount'; (Logged $r.life 'camp' 'try' 'riderMount')[0].other.pet = $null }),
+    @('a failed attempt whose Horse could not be read','*The attempt in camp could not read riderMount: broken*',{ param($r) Set-Refused $r.life (Row $r 'camp') 'riderMount'; (Logged $r.life 'camp' 'try' 'riderMount')[0].is = [pscustomobject]@{ id = 'id-riderMount'; fault = 'broken' } }),
+    @('a failed attempt whose owner could not be read','*The attempt in camp could not read rider: broken*',{ param($r) Set-Refused $r.life (Row $r 'camp') 'riderMount'; (Logged $r.life 'camp' 'try' 'riderMount')[0].other = [pscustomobject]@{ id = 'id-rider'; fault = 'broken' } }),
+    @('a failed attempt without a look at the owner','*The attempt in camp does not show rider.*',{ param($r) Set-Refused $r.life (Row $r 'camp') 'riderMount'; (Logged $r.life 'camp' 'try' 'riderMount')[0].other = $null }),
+    @('a revival that left the final death','*does not show the end of the death of riderMount*',{ param($r) (Logged $r.life 'camp' 'try' 'riderMount')[0].left.finallyDead = $true }),
+    @('a revival that gave no hit point','*does not show the end of the death of riderMount*',{ param($r) (Logged $r.life 'camp' 'try' 'riderMount')[0].left.hp = 0 }),
+    @('a revival whose life state never followed','*The recovery in camp ended with riderMount Dead*',{ param($r) $e = @((Logged $r.life 'camp' 'recover')[0].ended | Where-Object { $_.unit -ceq 'riderMount' })[0].is; $e.life = 'Dead'; $e.dead = $true; $e.conscious = $false }),
+    @('a second death inside the same call','*The recovery in camp ended with riderMount Dead, with -200*',{ param($r) Set-Gone @((Logged $r.life 'camp' 'recover')[0].ended | Where-Object { $_.unit -ceq 'riderMount' })[0].is }),
+    @('a recovery call that does not show its end','*The recovery in camp does not show riderMount at its end*',{ param($r) (Logged $r.life 'camp' 'recover')[0].ended = @() }),
+    @('an attempt whose end was not seen','*The attempt in camp does not show the end of the death of riderMount*',{ param($r) (Logged $r.life 'camp' 'try' 'riderMount')[0].left = $null }),
     @('another owner beside the Horse in the night','*The night of camp shows another than rider*',{ param($r) @(Logged $r.life 'camp' 'rest' 'riderMount')[-1].other.id = 'id-owner' }),
     @('a look that failed at the death itself','*The death in blow (row *) could not read riderMount: broken*',{ param($r) (Logged $r.life 'blow' 'life' 'riderMount')[-1].is = [pscustomobject]@{ id = 'id-riderMount'; fault = 'broken' } }),
     @('an undeclared death','*main died in quiet, which declares no death*',{ param($r) Put $r.life $r.steps (Logged $r.life 'blow-owner' 'life' 'ownerMount')[-1].n @{ k = 'life'; step = 'quiet'; unit = 'main'; id = 'id-main'; state = 'Dead'; was = 'Conscious' } }),
@@ -484,7 +498,21 @@ try {
     Check ($launcher.Contains('$passageColdPhase -or $recoveryColdPhase) -and') -and $launcher.Contains('} elseif ($markColdPhase -or $passageColdPhase -or $recoveryColdPhase) {')) 'the launcher checks for a stale phase before a loading run and opens its own'
 } finally { [IO.Directory]::Delete($state, $true) }
 # ---- the compiled harness itself, as a part of this test: its own output, build and exit stand in the same record
-$engine = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-CompanionRecoveryEngine.ps1') 2>&1 | ForEach-Object { [string]$_ }); $code = $LASTEXITCODE; $engine
+# (What a child writes to its error stream would end this script under Stop: its exit code and its words are judged below instead.)
+function Start-Engine([string]$Script, [string]$Build) { $ErrorActionPreference = 'Continue'; $said = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Script -Configuration $Build 2>&1 | ForEach-Object { [string]$_ }); return [pscustomobject]@{ code = $LASTEXITCODE; said = $said } }
+# The build it is told is the build it runs: in a tree that has only one of the two, the other is refused and never replaced by it.
+$tree = Join-Path ([IO.Path]::GetTempPath()) ('kmc-recovery-build-' + [guid]::NewGuid().ToString('N')); $at = Join-Path $tree 'worktrees/one'
+try {
+    foreach ($d in 'scripts/cavalier','bin/Release') { [void][IO.Directory]::CreateDirectory((Join-Path $at $d)) }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Test-CompanionRecoveryEngine.ps1') -Destination (Join-Path $at 'scripts'); foreach ($name in 'Start-CavalierGate.ps1','Load-CavalierProbe.ps1','CompanionRecoveryProbe.cs') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot "cavalier/$name") -Destination (Join-Path $at 'scripts/cavalier') }
+    Copy-Item -LiteralPath ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../environment-intake.json'))) -Destination $tree; [IO.File]::WriteAllText((Join-Path $at 'bin/Release/KingmakerMountedCombat.dll'), 'an older Release build')
+    $other = Start-Engine (Join-Path $at 'scripts/Test-CompanionRecoveryEngine.ps1') 'Debug'; $text = ($other.said -join '') -replace '\s', ''
+    Check ($other.code -ne 0 -and $text -like '*Builtproductmissing:*\bin\Debug\KingmakerMountedCombat.dll*') "a Debug selection never runs the Release build beside it (exit $($other.code))"
+}
+finally { if (Test-Path -LiteralPath $tree) { Remove-Item -LiteralPath $tree -Recurse -Force } }
+Check ((Get-Command (Join-Path $PSScriptRoot 'Test-CompanionRecovery.ps1')).Parameters.ContainsKey('Configuration')) 'and the tiers hand their selection to this test'
+$run = Start-Engine (Join-Path $PSScriptRoot 'Test-CompanionRecoveryEngine.ps1') $Configuration; $engine = $run.said; $code = $run.code; $engine
+Check (@($engine | Where-Object { $_ -cmatch "^  Compiled harness: $Configuration, DLL [0-9a-f]{64}$" }).Count -eq 1) "the compiled part ran the $Configuration build"
 Check ($code -eq 0 -and @($engine | Where-Object { $_ -cmatch '^  Companion recovery engine probe: PASS=[1-9][0-9]* FAIL=0$' }).Count -eq 1) "the compiled recovery harness passes its own test (exit $code)"
 Write-Output "Companion recovery: $($script:pass) passed, $($script:fail) failed"
 if ($script:fail) { exit 1 }

@@ -42,6 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private readonly HarmonyInstance harmony = HarmonyInstance.Create(HarmonyId);
         private readonly IDisposable subscription;
         private JObject recovering, resting, scene;
+        private UnitEntityData[] asked;
 
         internal readonly JArray Rows = new JArray();
         internal readonly JObject Record;
@@ -162,11 +163,15 @@ namespace KingmakerMountedCombat.Diagnostics
         private void Chosen(JObject row)
         {
             var all = roster().ToArray();
-            row["others"] = all.Count(unit => name(unit) == null);
-            row["roster"] = new JArray(all.Where(unit => name(unit) != null).Select(unit => (object)new JObject { ["unit"] = name(unit), ["id"] = unit.UniqueId,
-                ["finallyDead"] = unit.Descriptor.State.IsFinallyDead, ["resurrectOnRest"] = unit.Descriptor.State.ResurrectOnRest.Count,
-                ["is"] = Look(unit), ["other"] = Look(unit.Descriptor.Master.Value ?? unit.Descriptor.Pet) }).ToArray());
+            asked = all.Where(unit => name(unit) != null).ToArray();
+            row["others"] = all.Length - asked.Length;
+            row["roster"] = Members();
         }
+        // The same members when the call is over. A revival itself returns with the life state still Dead: the recovery call sets it Conscious and the
+        // damage to one hit point short of all only afterwards, by hand and without an event, so this is the first moment in which either can be seen.
+        private JArray Members() => new JArray(asked.Select(unit => (object)new JObject { ["unit"] = name(unit), ["id"] = unit.UniqueId,
+            ["finallyDead"] = unit.Descriptor.State.IsFinallyDead, ["resurrectOnRest"] = unit.Descriptor.State.ResurrectOnRest.Count,
+            ["is"] = Look(unit), ["other"] = Look(unit.Descriptor.Master.Value ?? unit.Descriptor.Pet) }).ToArray());
 
         // ---- the native calls. A fault of the record is written into it and never reaches the game.
 
@@ -181,7 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private void Done(JObject row) { if (row != null) row["done"] = Rows.Count; }
 
         private static void BeforeRecover(RestController __instance) => Safely("recover", log => { log.recovering = null; var row = log.Call("recover", __instance); log.Chosen(row); if (log.Under(log.resting)) row["interval"] = log.resting["n"]; log.recovering = row; });
-        private static void AfterRecover(bool __result) => Safely("recovered", log => { log.Done(log.recovering); if (log.recovering != null) log.recovering["cast"] = __result; log.recovering = null; });
+        private static void AfterRecover(bool __result) => Safely("recovered", log => { log.Done(log.recovering); if (log.recovering != null) { log.recovering["cast"] = __result; log.recovering["ended"] = log.Members(); } log.recovering = null; });
         private static void BeforeInterval(RestController __instance) => Safely("interval", log => { log.resting = null; log.resting = log.Call("interval", __instance); if (log.Under(log.scene)) log.resting["scene"] = log.scene["n"]; });
         private static void AfterInterval() => Safely("interval", log => { log.Done(log.resting); log.resting = null; });
         private static void BeforeScripted(RestController __instance, bool immediate) => Safely("scene", log => { log.scene = log.Call("scene", __instance); log.scene["immediate"] = immediate; });

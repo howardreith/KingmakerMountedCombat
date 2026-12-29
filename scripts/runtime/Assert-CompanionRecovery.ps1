@@ -227,10 +227,11 @@ function Get-RecoveryRefusal($Rest, $Rows, [string]$Unit, [string]$Id) {
     $tried = @($Rows | Where-Object { [string]$_.k -ceq 'try' -and [string]$_.unit -ceq $Unit -and [string]$_.id -ceq $Id -and (Get-KmcPlanField $_ 'recovery') -eq $call.n -and $_.n -gt $call.n -and $_.n -le $call.done })
     if ($tried.Count -eq 0) { return 'the game had every reason to bring it back and never tried' }
     if ($null -eq (Get-KmcPlanField $tried[-1] 'done')) { return 'the game tried to bring it back, and the attempt never came to its end' }
+    # The attempt returns with the life state still Dead (the recovery call sets it afterwards): the final death and the hit points tell what it did.
     $left = Get-KmcPlanField $tried[-1] 'left'
     if ($left -isnot [pscustomobject] -or $null -ne (Get-KmcPlanField $left 'fault') -or [string](Get-KmcPlanField $left 'id') -cne $Id) { return 'the game tried to bring it back, and what that left was not seen' }
-    if ($left.finallyDead -eq $true -or $left.dead -eq $true) { return 'the game tried to bring it back, and the attempt left it dead' }
-    return 'the game''s attempt left it alive, and it died again without a word'
+    if ($left.finallyDead -ne $false -or -not ($left.hp -ge 1)) { return 'the game tried to bring it back, and the attempt left it dead' }
+    return 'the game''s attempt ended its death without the game''s own word of it, and it did not last'
 }
 # Brought back by this rest: once, by the game's own revival inside one of this rest's own recovery calls, and then given its night; up again and well
 # when the party woke, and still so six seconds later.
@@ -241,13 +242,20 @@ function Assert-RecoveryBack($Run, [string]$Camp, [string]$Unit) {
     # What the game's choice had before it: the pair at the start of the rest, and again in the very call that chooses.
     Assert-RecoveryPair $Run $lay $lay.owner $Unit "The start of $Camp"
     foreach ($call in $rest.calls) { foreach ($asked in @($call.roster | Where-Object { [string]$_.unit -ceq $Unit })) { Assert-RecoveryPair $Run (Get-KmcPlanField $asked 'is') (Get-KmcPlanField $asked 'other') $Unit "The game's choice in $Camp (row $($call.n))" } }
+    # Every attempt on it, whatever came of it: with the pair broken or unread there, no verdict on the attempt itself is due.
+    $tried = @(Select-RecoveryRows $log 'try' $Unit $rest.from | Where-Object { [string]$_.step -ceq $Camp })
+    foreach ($one in $tried) { if ([string]$one.id -ceq [string]$lay.id) { Assert-RecoveryPair $Run (Get-KmcPlanField $one 'is') (Get-KmcPlanField $one 'other') $Unit "The attempt in $Camp" } }
     $back = @(Select-RecoveryRows $log 'resurrected' $Unit $rest.from | Where-Object { [string]$_.step -ceq $Camp })
     if ($back.Count -ne 1) { throw "$Camp brought $Unit back $($back.Count) times: it " + $(if ((Get-RecoveryLife $r.after $Unit "The end of $Camp").finallyDead) { "still lies dead; $(Get-RecoveryRefusal $rest $log $Unit ([string]$lay.id))." } elseif ($back.Count) { 'came back more than once.' } else { 'is up by other means.' }) }
-    $call = @($rest.calls | Where-Object { $_.n -lt $back[0].n -and $back[0].n -le $_.done }); $tried = @(Select-RecoveryRows $log 'try' $Unit $rest.from | Where-Object { [string]$_.step -ceq $Camp })
+    $call = @($rest.calls | Where-Object { $_.n -lt $back[0].n -and $back[0].n -le $_.done })
     if ($call.Count -ne 1 -or $back[0].recovery -ne $call[0].n -or $tried.Count -ne 1 -or $tried[0].recovery -ne $call[0].n -or $tried[0].n -ge $back[0].n -or $tried[0].done -lt $back[0].n -or [string]$back[0].id -cne [string]$lay.id) { throw "The revival of $Unit does not belong to $Camp." }
-    Assert-RecoveryPair $Run (Get-KmcPlanField $tried[0] 'is') (Get-KmcPlanField $tried[0] 'other') $Unit "The attempt in $Camp"; Assert-RecoveryPair $Run (Get-KmcPlanField $back[0] 'is') (Get-KmcPlanField $back[0] 'other') $Unit "The revival in $Camp"
+    Assert-RecoveryPair $Run (Get-KmcPlanField $back[0] 'is') (Get-KmcPlanField $back[0] 'other') $Unit "The revival in $Camp"
     if ((Get-KmcPlanField $tried[0] 'is').finallyDead -ne $true) { throw "The attempt in $Camp did not begin with $Unit finally dead." }
-    $left = Get-KmcPlanField $tried[0] 'left'; if ($left -isnot [pscustomobject] -or $null -ne (Get-KmcPlanField $left 'fault') -or [string]$left.id -cne [string]$lay.id -or $left.dead -ne $false -or $left.finallyDead -ne $false) { throw "The attempt in $Camp does not show $Unit alive at its end." }
+    $left = Get-KmcPlanField $tried[0] 'left'; if ($left -isnot [pscustomobject] -or $null -ne (Get-KmcPlanField $left 'fault') -or [string]$left.id -cne [string]$lay.id -or $left.finallyDead -ne $false -or -not ($left.hp -ge 1)) { throw "The attempt in $Camp does not show the end of the death of $Unit." }
+    # Its life state follows inside the same call of the game (RestController.UseSpells), before anything else of the rest: awake, with one hit point or more.
+    $stood = @(Get-KmcPlanField $call[0] 'ended' | Where-Object { [string](Get-KmcPlanField $_ 'unit') -ceq $Unit }); if ($stood.Count -ne 1) { throw "The recovery in $Camp does not show $Unit at its end." }
+    Assert-RecoveryPair $Run (Get-KmcPlanField $stood[0] 'is') (Get-KmcPlanField $stood[0] 'other') $Unit "The end of the recovery in $Camp"
+    if ($stood[0].is.conscious -ne $true -or $stood[0].is.dead -ne $false -or $stood[0].is.finallyDead -ne $false -or -not ($stood[0].is.hp -ge 1)) { throw "The recovery in $Camp ended with $Unit $($stood[0].is.life), with $($stood[0].is.hp) hit points." }
     if (@($call[0].roster | Where-Object { [string]$_.unit -ceq $Unit -and [string]$_.id -ceq [string]$lay.id -and $_.finallyDead -eq $true -and $_.resurrectOnRest -ge 1 }).Count -ne 1) { throw "The game had no reason of its own to bring $Unit back in $Camp." }
     $slept = @(Select-RecoveryRows $log 'rest' $Unit ([Math]::Max($back[0].n, $rest.night.n)) $rest.night.done | Where-Object { $_.interval -eq $rest.night.n -and [string]$_.id -ceq [string]$lay.id })
     if ($slept.Count -ne 1) { throw "$Unit did not sleep after it was brought back." }
