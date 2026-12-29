@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "name": "barding-retrain",
-  "purpose": "What the game does today with a worn suit when the owner is retrained and the companion is replaced: a trace for the later repair, not a wanted result.",
+  "purpose": "A worn suit when the owner is retrained and the companion is gone: the very suit is back in the party's inventory.",
   "cases": [
     "the Horse wears the bought suit before the retraining",
-    "the suit is still held by the animal that is gone"
+    "the suit is back in the inventory"
   ],
   "actors": {
     "rider": {

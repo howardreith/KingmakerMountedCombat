@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "name": "barding-custody",
+  "purpose": "One marked suit beside two plain ones through everything that happens to a companion: level, a retraining given up, reserve, detachment, another shape, growth, death, and its loss with the class and by replacement, while a second rider's dog keeps its own.",
+  "cases": [
+    "a level-up and a retraining given up change nothing about the suit",
+    "the reserve and a detachment change nothing about the suit",
+    "another shape suspends the suit and gives it back once",
+    "growing and shrinking keep the suit",
+    "a dead companion keeps its suit, and raised it wears it once and can be ridden",
+    "the class is lost: the very suit is back once, and the other companion's stays on",
+    "the same suit goes on the new Horse, and comes back when that one is replaced"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    },
+    "second": {
+      "level": 1,
+      "order": "Paw",
+      "mount": "RidingDog",
+      "race": "halfling"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "stock-1", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "stock-2", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "stock-3", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-1", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "mark", "do": "barding", "unit": "riderMount", "act": "mark", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-2", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-3", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "learn-horse", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "learn-dog", "do": "inject", "unit": "secondMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "wear-horse", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "marked": true},
+    {"id": "wear-dog", "do": "barding", "unit": "secondMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 2},
+    {"id": "levelled", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "cancel", "do": "barding", "unit": "riderMount", "act": "cancel"},
+    {"id": "away", "do": "barding", "unit": "riderMount", "act": "away"},
+    {"id": "shape", "do": "barding", "unit": "riderMount", "act": "shape"},
+    {"id": "grow", "do": "barding", "unit": "riderMount", "act": "grow"},
+    {"id": "kill-horse", "do": "inject", "unit": "riderMount", "kill": true},
+    {"id": "raise-horse", "do": "barding", "unit": "riderMount", "act": "raise"},
+    {"id": "mount-horse", "do": "mount", "actor": "rider"},
+    {"id": "ridden-horse", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "foot-horse", "do": "dismount", "actor": "rider"},
+    {"id": "kill-dog", "do": "inject", "unit": "secondMount", "kill": true},
+    {"id": "raise-dog", "do": "barding", "unit": "secondMount", "act": "raise"},
+    {"id": "mount-dog", "do": "mount", "actor": "second"},
+    {"id": "ridden-dog", "do": "barding", "unit": "secondMount", "act": "look"},
+    {"id": "foot-dog", "do": "dismount", "actor": "second"},
+    {"id": "before-loss", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "lose", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "lost", "do": "barding", "unit": "rider", "act": "look"},
+    {"id": "dog-still", "do": "barding", "unit": "secondMount", "act": "look"},
+    {"id": "regain", "do": "retrain", "actor": "rider", "order": "Sword", "mount": "Horse", "class": "Cavalier"},
+    {"id": "learn-new", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "wear-new", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "marked": true},
+    {"id": "replace", "do": "retrain", "actor": "rider", "order": "Sword", "mount": "Bear", "class": "Cavalier"},
+    {"id": "replaced", "do": "barding", "unit": "riderMount", "act": "look"}
+  ]
+}

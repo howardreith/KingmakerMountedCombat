@@ -20,7 +20,7 @@ $w.riding = $true; $steps += Act 'ridden' 'Horse' 'look'; $w.riding = $false; $s
 $w.training.Horse = @('Light','Medium'); $steps += @((Act 'swap' 'Horse' 'wear' $B), (Act 'sell' 'Horse' 'sell' $L), (Act 'take-off' 'Horse' 'off'))
 $horse = @{ steps = $steps }
 New-World
-$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $w.training.Horse = @('Light'); $steps += Act 'wear' 'Horse' 'wear' $L; $w.gone = @('Horse'); $steps += Act 'after-retrain' 'Man' 'look'
+$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $w.training.Horse = @('Light'); $steps += Act 'wear' 'Horse' 'wear' $L; $w.suits[0].on = $null; $steps += Act 'after-retrain' 'Man' 'look'
 $retrain = @{ steps = $steps }
 
 Test-Plan 'barding-horse' $horse 'a sound run' ''
@@ -62,8 +62,8 @@ Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' 
 Test-Plan 'barding-horse' $horse 'a sheet that still shows the old armor class' 'ac on the sheet' { (Row 'wear').sheet.ac = (Row 'wear').before.ac }
 Test-Plan 'barding-horse' $horse 'a list where the game''s own slot is open' 'has no business' { (Row 'wear').place.reached = $true }
 Test-Plan 'barding-horse' $horse 'a missing picture' 'pictures' { (Row 'wear').shots = @((Row 'wear').shots[0]) }
-Test-Plan 'barding-retrain' $retrain 'the loss as the game makes it' ''
-Test-Plan 'barding-retrain' $retrain 'a suit that came back' 'The suit is' { $s = @((Row 'after-retrain').after.suits)[0]; $s.worn = $false; $s.on = $null }
+Test-Plan 'barding-retrain' $retrain 'a suit that came back' ''
+Test-Plan 'barding-retrain' $retrain 'the loss as the game alone makes it' 'The suit is' { $s = @((Row 'after-retrain').after.suits)[0]; $s.worn = $true; $s.on = 'Horse'; $s.onLives = $false }
 
 # ---- the loading runs
 . (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')

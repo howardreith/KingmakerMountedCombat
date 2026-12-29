@@ -218,6 +218,7 @@
     { "name": "barding-fitting", "sha256": "1fe5264a16f9f24d5811b98c8452a1635183fece3f4ed77a587c0aad48617ead", "runs": ["cav08-plan-barding-fitting-01", "cav08-plan-barding-fitting-02", "cav08-plan-barding-fitting-03", "cav08-plan-barding-fitting-04"] },
     { "name": "bearboar-bear-savesuit", "sha256": "b288fa57b764853b983d874b1eb67a9ce1fb5e0c21e3031926193737aac59a9b", "runs": ["cav08-plan-bearboar-bear-savesuit-01", "cav08-plan-bearboar-bear-savesuit-02", "cav08-plan-bearboar-bear-savesuit-03", "cav08-plan-bearboar-bear-savesuit-04"] },
     { "name": "bearboar-bear-savesold", "sha256": "fff01664c3e1ebc379c2983b59bb21267d4837fe8c0cb4a4d310c6f201966cbf", "runs": ["cav08-plan-bearboar-bear-savesold-01", "cav08-plan-bearboar-bear-savesold-02", "cav08-plan-bearboar-bear-savesold-03", "cav08-plan-bearboar-bear-savesold-04"] },
-    { "name": "barding-retrain", "sha256": "27deb7c6756867665f589ddc2cf48a9d2fb6608a12e8854fa9506349c8acb7d7", "runs": ["cav08-plan-barding-retrain-01", "cav08-plan-barding-retrain-02", "cav08-plan-barding-retrain-03", "cav08-plan-barding-retrain-04"] }
+    { "name": "barding-retrain", "sha256": "61d3385a4d88519e20d7aea2ba2fc9cac1e12c43fc3466b2fafb1f4f2e4d0321", "runs": ["cav08-plan-barding-retrain-01", "cav08-plan-barding-retrain-02", "cav08-plan-barding-retrain-03", "cav08-plan-barding-retrain-04"] },
+    { "name": "barding-custody", "sha256": "a50bba589471a71129fa405b72150b4c2d4b8091a70571d7fc8a14c222edd318", "runs": ["cav08-plan-barding-custody-01", "cav08-plan-barding-custody-02", "cav08-plan-barding-custody-03", "cav08-plan-barding-custody-04"] }
   ]
 }

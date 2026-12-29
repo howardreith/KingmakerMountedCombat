@@ -41,7 +41,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (game.Player.Money < 2000) game.Player.GainMoney(2000 - game.Player.Money);
             }
             else if (act == "buy" || act == "sell") yield return PlanBardingTrade(game, act == "buy", suit, (string)step["id"], result);
-            else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result);
+            else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result, (bool?)step["marked"] == true);
+            else if (act == "mark")
+            {
+                // One suit that can be told from its like: the game's own +1 on this one item.
+                var item = game.Player.Inventory.Items.OfType<ItemEntityArmor>().First(own => ReferenceEquals(own.Blueprint, suit) && own.HoldingSlot == null && own.Enchantments.Count == 0);
+                item.AddEnchantment(PlanBlueprint<Kingmaker.Blueprints.Items.Ecnchantments.BlueprintItemEnchantment>(BardingMark), new Kingmaker.UnitLogic.Mechanics.MechanicsContext(unit, unit.Descriptor, item.Blueprint));
+                result["thing"] = CavalierPlanTrace.Id(item);
+            }
+            else if (act == "away" || act == "shape" || act == "grow" || act == "raise" || act == "cancel") yield return PlanBardingLife(game, unit, suit, act, result);
             else if (act == "pages") yield return PlanBardingPages(game, unit, suit, (string)step["id"], result);
             else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
             yield return PlanFrames(5);
@@ -72,7 +80,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var inventory = game.Player.Inventory.Items.OfType<ItemEntityArmor>().Where(item => BardingOwn(item.Blueprint)).ToArray();
             var look = new JObject
             {
-                ["frame"] = Time.frameCount, ["money"] = game.Player.Money, ["mounted"] = PlanMounted(unit), ["pet"] = unit.Descriptor.IsPet,
+                ["frame"] = Time.frameCount, ["money"] = game.Player.Money, ["mounted"] = PlanMounted(unit), ["pet"] = unit.Descriptor.IsPet, ["unit"] = unit.UniqueId, ["level"] = unit.Descriptor.Progression.CharacterLevel, ["size"] = unit.Descriptor.State.Size.ToString(),
+                ["dead"] = unit.Descriptor.State.IsDead, ["owner"] = unit.Descriptor.Master.UniqueId, ["present"] = unit.IsInGame, ["returned"] = BardingCustody.Current?.Returned,
                 ["ac"] = stats.AC.ModifiedValue, ["touch"] = stats.AC.Touch, ["flatFooted"] = stats.AC.FlatFooted, ["dexterity"] = stats.Dexterity.Bonus,
                 ["armor"] = new JArray(stats.AC.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor).Select(m => (object)m.ModValue).ToArray()),
                 ["speed"] = stats.Speed.ModifiedValue, ["mobility"] = stats.SkillMobility.ModifiedValue, ["athletics"] = stats.SkillAthletics.ModifiedValue, ["stealth"] = stats.SkillStealth.ModifiedValue,
@@ -80,11 +89,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 // Every weapon in hand or grown, with the attack bonus the game's own rule gives it: the plain bonus above knows neither strength nor a weapon's own part.
                 ["attacks"] = new JArray(new[] { unit.Body.PrimaryHand.MaybeWeapon, unit.Body.SecondaryHand.MaybeWeapon }.Concat(unit.Body.AdditionalLimbs.Select(limb => limb.MaybeWeapon)).Where(weapon => weapon != null)
                     .Select(weapon => (object)new JObject { ["weapon"] = CavalierPlanTrace.Of(weapon.Blueprint), ["bonus"] = Kingmaker.RuleSystem.Rulebook.Trigger(new Kingmaker.RuleSystem.Rules.RuleCalculateAttackBonusWithoutTarget(unit, weapon, 0)).Result }).ToArray()),
-                ["worn"] = worn == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(worn.Blueprint), ["id"] = CavalierPlanTrace.Id(worn), ["wielder"] = ReferenceEquals(worn.Wielder, unit.Descriptor), ["listed"] = ReferenceEquals(worn.Collection, game.Player.Inventory) },
+                ["worn"] = worn == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(worn.Blueprint), ["id"] = CavalierPlanTrace.Id(worn), ["wielder"] = ReferenceEquals(worn.Wielder, unit.Descriptor), ["listed"] = ReferenceEquals(worn.Collection, game.Player.Inventory), ["marks"] = BardingMarks(worn) },
                 ["slot"] = new JObject { ["locked"] = (bool)slot.Lock, ["active"] = slot.Active, ["polymorphed"] = unit.Body.IsPolymorphed, ["canRemove"] = slot.CanRemoveItem() },
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
                 ["wearer"] = BardingWearerRestriction.Refusal(unit),
-                ["suits"] = new JArray(inventory.Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["worn"] = item.HoldingSlot != null, ["count"] = item.Count,
+                ["suits"] = new JArray(inventory.Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["worn"] = item.HoldingSlot != null, ["count"] = item.Count, ["marks"] = BardingMarks(item),
                     // On whom, and whether that one is still part of the world: a suit held by an animal that is gone is lost to the player.
                     ["on"] = item.HoldingSlot?.Owner?.Unit?.UniqueId, ["onLives"] = item.HoldingSlot?.Owner?.Unit?.IsInState }).ToArray()),
                 ["stocked"] = new JArray(game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Items.Where(item => BardingOwn(item.Blueprint))
@@ -96,6 +105,71 @@ namespace KingmakerMountedCombat.Diagnostics
             if (kept != null) look["asks"] = new JObject { ["slotOpen"] = slot.IsPossibleInsertItems(), ["slotTakesKind"] = slot.IsItemSupported(kept), ["trained"] = unit.Descriptor.Proficiencies.Contains(suit.ProficiencyGroup),
                 ["wearerRule"] = suit.CanBeEquippedBy(unit.Descriptor), ["itemTakes"] = kept.CanBeEquippedBy(unit.Descriptor), ["all"] = slot.CanInsertItem(kept) };
             return look;
+        }
+
+        private const string BardingMark = "a9ea95c5e02f9b7468447bc1010fe152", BardingShape = "00d8fbe9cf61dc24298be8d95500c84b", BardingGrowth = "3fca5d38053677044a7ffd9a872d3a0a";
+        private static JArray BardingMarks(ItemEntity item) => new JArray(item.Enchantments.Select(mark => (object)CavalierPlanTrace.Of(mark.Blueprint)).ToArray());
+
+        // What happens to a companion that stays one, each by the game's own call: its owner goes to the reserve and is detached and comes back, it takes another
+        // shape or grows for a moment, it is raised from the dead, or its owner's retraining is opened and given up. "during" is how the suit stands in between.
+        private IEnumerator PlanBardingLife(Game game, UnitEntityData unit, BlueprintItemArmor suit, string act, JObject result)
+        {
+            var during = new JObject(); result["during"] = during; var player = game.Player;
+            if (act == "shape" || act == "grow")
+            {
+                var buff = PlanBlueprint<Kingmaker.UnitLogic.Buffs.Blueprints.BlueprintBuff>(act == "shape" ? BardingShape : BardingGrowth);
+                var held = unit.Buffs.AddBuff(buff, unit, TimeSpan.FromMinutes(5));
+                if (held == null) throw new InvalidOperationException("The effect was not taken");
+                try
+                {
+                    yield return PlanFrames(60);
+                    during["on"] = BardingLook(game, unit, suit);
+                    // The same order a player could give now, by the rule every order goes through.
+                    during["refusal"] = BardingEquipment.TakeOffRefusal(unit, unit.Body.Armor.MaybeArmor);
+                }
+                finally { if (PlayMayGoOn()) held.Remove(); else ReturnWhenClear("Barding effect", held.Remove); }
+                yield return PlanFrames(60);
+                yield break;
+            }
+            if (act == "raise")
+            {
+                if (!unit.Descriptor.State.IsDead) throw new InvalidOperationException("Nobody is dead");
+                during["dead"] = BardingLook(game, unit, suit);
+                unit.Descriptor.Resurrect(1f, true);
+                yield return PlanWait(() => !unit.Descriptor.State.IsDead && unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the raised companion");
+                yield return PlanFrames(60);
+                yield break;
+            }
+            var owner = unit.Descriptor.IsPet ? unit.Descriptor.Master.Value : unit;
+            if (act == "cancel")
+            {
+                if (!player.Difficulty.RespecAllowed || PlanMounted(owner)) throw new InvalidOperationException("Retraining needs a dismounted owner");
+                new Sprint8Build(logger).StartRespec(owner.Descriptor);
+                var ui = game.UI.CharacterBuildController;
+                HoldBuilder(ui, ui.LevelUpController, ui.Unit);
+                during["opened"] = ui.LevelUpController.State.Mode.ToString();
+                yield return PlanFrames(30);
+                during["open"] = BardingLook(game, unit, suit);
+                yield return PlanWait(ReleaseBuilder, 20, "the retraining given up");
+                yield return PlanFrames(30);
+                yield break;
+            }
+            PlanLease(planUnits.Values.Where(other => other != owner && other != unit).ToArray());
+            // A fault in between leaves the owner away in a run that has failed and whose world is never saved.
+            player.RemoveCompanion(owner);
+            yield return PlanFrames(10);
+            during["reserve"] = BardingLook(game, unit, suit);
+            during["reserved"] = player.RemoteCompanions.Any(other => other.UniqueId == owner.UniqueId) && !owner.IsInGame;
+            player.AddCompanion(owner); owner.IsInGame = true;
+            yield return PlanFrames(10);
+            during["rejoined"] = BardingLook(game, unit, suit);
+            player.DetachPartyMember(owner);
+            yield return PlanFrames(10);
+            during["detachment"] = BardingLook(game, unit, suit);
+            during["detached"] = owner.IsDetached && unit.IsDetached;
+            player.AttachPartyMember(owner);
+            yield return PlanFrames(30);
+            PlanLease(planUnits.Values.Distinct().ToArray());
         }
 
         private static bool BardingOwn(BlueprintItem item) => item != null && KingmakerMountedCombat.Domain.BardingBlueprintIds.All.Any(identity => identity.Guid == item.AssetGuid);
@@ -151,7 +225,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- the inventory window
 
-        private IEnumerator PlanBardingInventory(Game game, UnitEntityData unit, BlueprintItemArmor suit, bool wear, bool refuse, string answer, string id, JObject result)
+        private IEnumerator PlanBardingInventory(Game game, UnitEntityData unit, BlueprintItemArmor suit, bool wear, bool refuse, string answer, string id, JObject result, bool marked = false)
         {
             var shots = new JArray(); result["shots"] = shots; Component window = null; var tabs = game.UI.ServiceWindow.WindowTabs; var slot = unit.Body.Armor;
             if (tabs.IsShow) throw new InvalidOperationException("A window of the game is already open");
@@ -174,7 +248,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["ownPlace"] = ReferenceEquals(BardingMember(place, "Slot"), slot);
                 yield return PlanWindowShot(overlay, shots, id, "barding");
                 var had = slot.MaybeItem;
-                Func<ItemEntity, bool> wanted = item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null;
+                Func<ItemEntity, bool> wanted = item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null && (!marked || item.Enchantments.Count != 0);
                 var panel = BardingInventoryPanel.Current; var listed = ReferenceEquals(panel?.Shown, unit); ItemEntity thing;
                 result["route"] = listed ? "panel" : "native";
                 if (listed)
