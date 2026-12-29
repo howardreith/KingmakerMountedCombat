@@ -1299,6 +1299,9 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
     foreach ($step in @($plan.steps | Where-Object { $_.do -ceq 'mount' -and -not (Test-KmcPlanMounts $_) })) {
         $order = (Get-KmcPlanRow $run $step.id).result; $counted = $order.counted; $begun = $(if ($order.orderActed -eq $true) { 1 } else { 0 })
         if ($counted.requests -ne 1 -or $counted.accepted -ne 0 -or $counted.shells -cnotin @(0, 1) -or $counted.bindings -ne $begun -or $counted.bindings -gt $counted.shells -or $counted.rejected -cnotin @(0, 1) -or $counted.rejected -gt $counted.bindings) { throw "The late mount order $($step.id) was counted as $(ConvertTo-Json $counted -Compress)." }
+        # A rejection is the mod's own answer to this order, and only the size excuses it.
+        $said = Get-KmcPlanField $order 'refusal'; if ($null -ne $said -and $said -isnot [string]) { $said = [string](Get-KmcPlanField $said 'reason') }
+        if ($counted.rejected -eq 1 -and [string]$said -cnotlike '*at least one size category larger*') { throw "The late mount order $($step.id) was rejected for another reason than the size: $said" }
         foreach ($name in @($late.Keys)) { $late[$name] += [int]$counted.$name }
     }
     # A pair unseated by a declared size loss ends without a Dismount order: one shell, binding and request fewer each.

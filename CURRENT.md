@@ -16,7 +16,18 @@ Animal Growth running out instead. `horse-fades-tb` repeats the walk in the ride
 
 | Command | Result |
 | --- | --- |
-| `powershell -File scripts/Test-MountApproachReader.ps1` | 56 of 56 (8 s): two sound records accepted, 34 unsound ones refused, among them the predicted failure; 13 checks of the new plan step, 12 of them refusals; 7 checks that the recorder's hooks come off again. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 103 of 103: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+
+**First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
+Mounting itself is still that of `4967787e`.
+
+| Finding | Correction |
+| --- | --- |
+| R1-F1: a run could pass without any walking under the effect | The last row with the effect must show the rider at least 0.3 m on the way, moving, the order pending; the next row shows it gone; the game's own removal event lies between the two frames. |
+| R1-F2: rows were matched by rider and companion only | The recorder keeps the admitted order (command, control, rider, companion, generation) and who holds the Move slot. A delivery or refusal counts only from that order's own ability process. |
+| R1-F3: the wait ended with the command, not its delivery | It now waits for that ability process to end, or for an end without one. A wait that gives up still writes its rows and takes the hooks back. |
+| R1-F4: any cancelled order passed as a size refusal, and the outer reader rejected a real one | Accepted are only the game's own target check ending the begun order, or its delivery refused, each with the size rule's words. `Test-RuntimeGameResult.ps1` now takes the exact rejected count from the plan's own check, which is zero without a late order. |
+| R1-F5: walking and the Mount action were not told apart | In a turn the walk must cost exactly the turn's own time moved and the order exactly one move action (3 s). Out of combat both cost nothing. Other actions and the companion pay nothing. |
 
 **Sixth review of `3a3e8b97`.** The Horse and Mammoth growth checks accepted a mesh measurement fault and a companion
 that had already shrunk at the final dismount. The reader now checks the mesh at each mounted observation and rejects

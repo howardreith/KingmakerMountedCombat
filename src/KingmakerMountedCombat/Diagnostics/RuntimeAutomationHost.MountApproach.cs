@@ -40,44 +40,40 @@ namespace KingmakerMountedCombat.Diagnostics
             var before = ChallengeControlCounters();
             var from = rider.Position;
             var facts = planDocument["steps"].Where(row => row["fact"] != null).Select(row => PlanBlueprint<BlueprintUnitFact>(row["fact"]).AssetGuid);
-            using (var trace = new MountApproachTrace(nativeControls, rider, mount, facts, () => PlanMounted(rider)))
+            var trace = new MountApproachTrace(nativeControls, rider, mount, facts, () => PlanMounted(rider));
+            result["trace"] = trace.Rows;
+            var until = 0;
+            yield return MountApproachTrace.Watch(trace, () =>
             {
-                result["trace"] = trace.Rows;
-                try
+                trace.Row("click", null);
+                if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
+            }, () => trace.Order != null,
+            // In turns: the route of a player who points at the companion, not the one to wherever the mouse lies.
+            () => PlanOwnPath(trace.Order, result), () =>
+            {
+                trace.Frame();
+                if (loses != null && result["removed"] == null && !trace.Order.IsStarted && !trace.Order.IsFinished && BannerDistance(rider.Position, from) >= .5f)
                 {
-                    trace.Row("click", null);
-                    if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
-                    yield return PlanWait(() => trace.Order != null, 5, "the mount order");
-                    // In turns: the route of a player who points at the companion, not the one to wherever the mouse lies.
-                    PlanOwnPath(trace.Order, result);
-                    yield return PlanWait(() =>
-                    {
-                        trace.Frame();
-                        if (loses != null && result["removed"] == null && !trace.Order.IsStarted && BannerDistance(rider.Position, from) >= .5f)
-                        {
-                            result["removed"] = new JObject { ["f"] = Time.frameCount, ["injected"] = true };
-                            holder.Descriptor.RemoveFact(loses);
-                            trace.Row("removed", trace.Order);
-                        }
-                        return trace.Order.IsFinished && rider.Commands.Empty && mount.Commands.Empty && !nativeControls.HasUnsettledRelationshipTransition;
-                    }, 40, "the end of the mount order");
-                    var until = Time.frameCount + 10;
-                    yield return PlanWait(() => { trace.Frame(); return Time.frameCount >= until; }, 20, "the frames after the mount order");
-                    trace.Row("settled", trace.Order);
+                    result["removed"] = new JObject { ["f"] = Time.frameCount, ["injected"] = true };
+                    holder.Descriptor.RemoveFact(loses);
+                    trace.Row("removed", trace.Order);
                 }
-                finally
-                {
-                    var refusal = nativeControls.LastDispatchRefusal;
-                    var after = ChallengeControlCounters();
-                    result["orders"] = trace.Orders;
-                    result["dropped"] = trace.Dropped;
-                    result["order"] = trace.Order == null ? null : new JObject { ["id"] = CavalierPlanTrace.Id(trace.Order), ["result"] = trace.Order.Result.ToString(),
-                        ["started"] = trace.Order.IsStarted, ["acted"] = trace.Order.IsActed, ["finished"] = trace.Order.IsFinished };
-                    result["refusal"] = ReferenceEquals(refusal, earlier) ? null : new JObject { ["kind"] = refusal.Kind.ToString(), ["caster"] = refusal.CasterId, ["target"] = refusal.TargetId, ["reason"] = refusal.Reason };
-                    result["counted"] = new JObject(after.Properties().Select(value => new JProperty(value.Name, (long)value.Value - (long)before[value.Name])));
-                    result["mounted"] = PlanMounted(rider);
-                }
-            }
+                if (!trace.Settled || !rider.Commands.Empty || !mount.Commands.Empty || nativeControls.HasUnsettledRelationshipTransition) return false;
+                until = Time.frameCount + 10;
+                return true;
+            }, () => { trace.Frame(); return Time.frameCount >= until; }, () => trace.Row("settled", trace.Order), () =>
+            {
+                var refusal = nativeControls.LastDispatchRefusal;
+                var after = ChallengeControlCounters();
+                result["orders"] = trace.Orders;
+                result["dropped"] = trace.Dropped;
+                result["order"] = trace.Order == null ? null : new JObject { ["id"] = CavalierPlanTrace.Id(trace.Order), ["result"] = trace.Order.Result.ToString(), ["started"] = trace.Order.IsStarted,
+                    ["acted"] = trace.Order.IsActed, ["finished"] = trace.Order.IsFinished, ["over"] = trace.Settled, ["admitted"] = trace.Admitted };
+                result["refusal"] = ReferenceEquals(refusal, earlier) ? null : MountApproachTrace.Describe(refusal);
+                if (result["refusal"].Type != JTokenType.Null) result["refusal"]["own"] = ReferenceEquals(refusal, trace.Refusal);
+                result["counted"] = new JObject(after.Properties().Select(value => new JProperty(value.Name, (long)value.Value - (long)before[value.Name])));
+                result["mounted"] = PlanMounted(rider);
+            }, PlanWait);
             result["orderActed"] = (bool)result["order"]["acted"];
             var owner = PlanMounted(rider) ? relationship.World.Registry.FindActive(rider) : null;
             if (owner == null) yield break;

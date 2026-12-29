@@ -819,9 +819,9 @@ $grown = & { function Case { }; . (Join-Path $PSScriptRoot 'runtime/Assert-Bareb
     foreach ($q in @(@('cav08-plan-x-01','Monitor Lizard'), @('cav07-plan-x-04','Monitor Lizard'), @('cav07-plan-x-04','Dog'))) { (Get-BarebackGrown $q[0] $q[1] 'upgraded' @('both','growth')) -join ',' }; '[' + ((Get-BarebackGrown 'cav07-plan-x-04' 'Monitor Lizard' 'small-upgraded' @()) -join ',') + ']' }
 Check (($grown -join '|') -ceq 'upgraded,both,growth|both,growth|upgraded,both,growth|[]') "the sizes that must have grown: $($grown -join '|')"
 # The orders counted at the end of a plan with one mount order that outlived the animal's size: the mod is bound to it only once it acts.
-function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected) {
+function Test-LateOrder([bool]$Acted, [int]$Shells, [int]$Bindings, [int]$Rejected, [string]$Said = 'This Dog is Medium now. The mount must be at least one size category larger than its rider.') {
     $counted = [pscustomobject]@{ shells = $Shells; bindings = $Bindings; requests = 1; accepted = 0; rejected = $Rejected }
-    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'late'; result = [pscustomobject]@{ orderActed = $Acted; counted = $counted } }); finish = [pscustomobject]@{ controls = $counted } }
+    $run = [pscustomobject]@{ steps = @([pscustomobject]@{ id = 'late'; result = [pscustomobject]@{ orderActed = $Acted; counted = $counted; refusal = $(if ($Rejected) { $Said }) } }); finish = [pscustomobject]@{ controls = $counted } }
     $game = [pscustomobject]@{ cavalierIsolatedCold = [pscustomobject]@{ combatFixture = [pscustomobject]@{ plan = $run } }
         registeredRelationshipShellCount = $Shells; relationshipProcessBindingCount = $Bindings; nativeCastRequestCount = 1; dispatchAcceptedCount = 0; dispatchRejectedCount = $Rejected }
     return Reason { Assert-KmcPlanFinalControls $game ([pscustomobject]@{ cavalierPlan = [pscustomobject]@{ text = '{"steps":[{"id":"late","do":"mount","loses":"size"}]}' } }) }
@@ -832,6 +832,7 @@ foreach ($case in @(@('that the game dropped before it began', $false, 0, 0, 0),
 foreach ($case in @(@('bound to the mod without having acted', $false, 1, 1, 0), @('that acted without the mod', $true, 1, 0, 0), @('refused without having acted', $false, 1, 0, 1), @('bound without ever having begun', $true, 0, 1, 0))) {
     Check ((Test-LateOrder $case[1] $case[2] $case[3] $case[4]) -clike 'The late mount order late was counted as*') "the final count refuses a late mount order $($case[0])"
 }
+Check ((Test-LateOrder $true 1 1 1 'Move next to your companion before mounting.') -clike 'The late mount order late was rejected for another reason than the size:*') 'the final count refuses a late mount order that was rejected for the distance'
 
 # ---- 3. the compiled engine
 # A gate restarts itself once with the arguments it was given, before its first check; the restarted run's exit code is the gate's.
