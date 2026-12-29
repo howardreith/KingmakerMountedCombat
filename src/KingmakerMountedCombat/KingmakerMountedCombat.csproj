@@ -240,6 +240,8 @@
     <Compile Include="Integration\BardingBlueprints.cs" />
     <Compile Include="Integration\BardingCustody.cs" />
     <Compile Include="Integration\BardingNumbers.cs" />
+    <Compile Include="Integration\BardingMerchants.cs" />
+    <Compile Include="Integration\BardingMerchantMemory.cs" />
     <Compile Include="Integration\BardingTraining.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.BardingTraining.cs" />
     <Compile Include="Integration\BardingEquipment.cs" />
@@ -593,6 +595,7 @@
     <Compile Include="Domain\BardingComparison.cs" />
     <Compile Include="Domain\BardingTrainingPolicy.cs" />
     <Compile Include="Domain\BardingSuits.cs" />
+    <Compile Include="Domain\BardingStock.cs" />
     <Compile Include="Domain\BardingWearerPolicy.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />
     <Compile Include="Domain\CavalierTacticianRules.cs" />

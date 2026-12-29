@@ -87,16 +87,19 @@ namespace KingmakerMountedCombat.Integration
             if (byId == null || all == null || host == null) throw new InvalidOperationException("the blueprint library is unavailable");
             foreach (var retained in Retained) if (Holds(retained, byId)) return retained;
             var own = new HashSet<string>(BardingBlueprintIds.Suits, StringComparer.Ordinal);
-            var taken = byId.Where(entry => own.Contains(entry.Key)).Select(entry => entry.Value)
-                .Concat(all.Where(item => !ReferenceEquals(item, null) && item.AssetGuid != null && own.Contains(item.AssetGuid))).FirstOrDefault();
-            if (!ReferenceEquals(taken, null)) throw new InvalidOperationException("the identity " + taken.AssetGuid + " is already held by '" + host.NameOf(taken) + "'");
+            // Named by the identity that is taken, which need not be the one its holder gives itself.
+            foreach (var entry in byId.Where(entry => own.Contains(entry.Key)).Concat(all.Where(item => !ReferenceEquals(item, null) && item.AssetGuid != null && own.Contains(item.AssetGuid))
+                .Select(item => new KeyValuePair<string, BlueprintScriptableObject>(item.AssetGuid, item))))
+                throw new InvalidOperationException("the identity " + entry.Key + " is already held by '" + (ReferenceEquals(entry.Value, null) ? "nothing" : host.NameOf(entry.Value)) + "'");
 
             var graph = new BardingGraph();
             foreach (var suit in BardingSuits.All)
             {
-                var type = BuildType(suit, Donor<BlueprintArmorType>(byId, suit.NativeTypeGuid), host);
-                graph.Types.Add(suit.Key, type);
-                graph.Items.Add(suit.Key, BuildItem(suit, type, Donor<BlueprintItemArmor>(byId, suit.NativeItemGuid), host));
+                if (!graph.Types.TryGetValue(suit.Kind, out var type)) graph.Types.Add(suit.Kind, type = BuildType(suit, Donor<BlueprintArmorType>(byId, suit.NativeTypeGuid), host));
+                // The game's own enhancement, by its identity: an armor bonus and an eased check penalty, once each.
+                var magic = suit.EnchantmentGuid == null ? null : Donor<BlueprintArmorEnchantment>(byId, suit.EnchantmentGuid);
+                if (magic != null && magic.GetComponent<ArmorEnhancementBonus>()?.EnhancementValue != suit.Enhancement) throw new InvalidOperationException("the native enhancement " + suit.EnchantmentGuid + " is not +" + suit.Enhancement);
+                graph.Items.Add(suit.Key, BuildItem(suit, type, magic, Donor<BlueprintItemArmor>(byId, suit.NativeItemGuid), host));
             }
             var added = new List<BlueprintScriptableObject>();
             try
@@ -124,8 +127,8 @@ namespace KingmakerMountedCombat.Integration
 
         private static BlueprintArmorType BuildType(BardingSuit suit, BlueprintArmorType donor, CavalierBlueprintHost host)
         {
-            var type = Copy(donor, host.Create<BlueprintArmorType>("KMC_BardingType_" + suit.Key));
-            type.AssetGuid = BardingBlueprintIds.Guid("Type." + suit.Key);
+            var type = Copy(donor, host.Create<BlueprintArmorType>("KMC_BardingType_" + suit.Kind));
+            type.AssetGuid = BardingBlueprintIds.Guid("Type." + suit.Kind);
             type.ComponentsArray = new BlueprintComponent[0];
             foreach (var name in new[] { TypeName, TypeDefaultName }) name.SetValue(type, host.Text(NameKey(suit)));
             foreach (var description in new[] { TypeDescription, TypeMagicDescription }) description.SetValue(type, host.Text(DescriptionKey(suit)));
@@ -141,7 +144,7 @@ namespace KingmakerMountedCombat.Integration
             return type;
         }
 
-        private static BlueprintItemArmor BuildItem(BardingSuit suit, BlueprintArmorType type, BlueprintItemArmor donor, CavalierBlueprintHost host)
+        private static BlueprintItemArmor BuildItem(BardingSuit suit, BlueprintArmorType type, BlueprintArmorEnchantment magic, BlueprintItemArmor donor, CavalierBlueprintHost host)
         {
             var item = Copy(donor, host.Create<BlueprintItemArmor>("KMC_Barding_" + suit.Key));
             item.AssetGuid = BardingBlueprintIds.Guid(suit.Key);
@@ -156,7 +159,7 @@ namespace KingmakerMountedCombat.Integration
             ItemWeight.SetValue(item, suit.Weight);
             ItemEntity.SetValue(item, null);
             ItemEntities.SetValue(item, new KingmakerEquipmentEntity[0]);
-            ItemEnchantments.SetValue(item, new BlueprintEquipmentEnchantment[0]);
+            ItemEnchantments.SetValue(item, magic == null ? new BlueprintEquipmentEnchantment[0] : new BlueprintEquipmentEnchantment[] { magic });
             ItemEnchantmentsCollected.SetValue(item, false);
             ItemCachedEnchantments.SetValue(item, null);
             return item;

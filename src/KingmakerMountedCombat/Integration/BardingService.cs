@@ -15,6 +15,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly IModLogger logger;
         private readonly BardingInventoryPanel panel;
         private readonly BardingCustody custody;
+        private readonly BardingMerchants merchants;
         private IDictionary<string, BlueprintScriptableObject> library;
         private LocalizationPack pack;
         private string reported;
@@ -25,10 +26,12 @@ namespace KingmakerMountedCombat.Integration
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             panel = new BardingInventoryPanel(logger);
             custody = new BardingCustody(logger);
+            merchants = new BardingMerchants(logger);
         }
 
         public void Dispose()
         {
+            merchants.Withdraw();
             custody.Dispose();
             panel.Dispose();
         }
@@ -53,7 +56,9 @@ namespace KingmakerMountedCombat.Integration
             if (Time.unscaledTime >= nextLook)
             {
                 nextLook = Time.unscaledTime + 1;
-                return BardingBlueprints.Holds(Graph, active);
+                if (!BardingBlueprints.Holds(Graph, active)) return false;
+                if (BardingOffer.Open) merchants.Publish(Graph, active);
+                return true;
             }
             foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);
             return false;
@@ -85,7 +90,8 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             reported = null;
-            logger.Info("Registered " + Graph.Items.Count + " suits of barding. Not offered in ordinary play.");
+            if (BardingOffer.Open) merchants.Publish(Graph, active);
+            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants." : "Not offered in ordinary play."));
             return true;
         }
     }
