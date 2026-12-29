@@ -5,7 +5,10 @@ using Kingmaker;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
 using Kingmaker.GameModes;
+using Kingmaker.PubSubSystem;
+using Kingmaker.RuleSystem.Rules;
 using Kingmaker.UnitLogic.Buffs;
+using Kingmaker.UnitLogic.Commands.Base;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
 using Newtonsoft.Json.Linq;
@@ -21,6 +24,56 @@ namespace KingmakerMountedCombat.Diagnostics
     // fight, as the product itself writes it, is recorded after the commit and again in the first frame after the load; then both processes play on for a while.
     internal sealed partial class RuntimeAutomationHost
     {
+        // The game's own announcements for everybody in the fight, from before the save and from before the load: a new round of somebody's own (raised by each native
+        // preparation of a turn, also of one that is not the current turn, and in real time as a standard action has run off), the start of a turn, an action charged, a
+        // reaction taken. It changes nothing. A fault is written down and refused by the reader.
+        private sealed class ClosingWitness : IUnitNewCombatRoundHandler, ITurnBasedModeHandler, IUnitCommandActHandler, IAttackOfOpportunityHandler, IDisposable
+        {
+            private readonly IDisposable subscription;
+            internal readonly JArray Rows = new JArray();
+            internal ClosingWitness() { subscription = EventBus.Subscribe(this); }
+            public void Dispose() => subscription.Dispose();
+
+            private void Add(string kind, UnitEntityData unit, UnitCommand command = null)
+            {
+                if (Rows.Count >= 4000) return;
+                try
+                {
+                    var controller = Game.Instance.TurnBasedCombatController; var state = unit.CombatState;
+                    var row = new JObject { ["n"] = Rows.Count + 1, ["f"] = Time.frameCount, ["ticks"] = Game.Instance.TimeController.GameTime.Ticks, ["k"] = kind, ["unit"] = unit.UniqueId, ["round"] = controller.RoundNumber,
+                        ["current"] = controller.CurrentTurn?.Unit.UniqueId, ["left"] = new JArray(state.Cooldown.StandardAction, state.Cooldown.MoveAction, state.Cooldown.SwiftAction), ["reactions"] = state.AttackOfOpportunityCount, ["most"] = state.AttackOfOpportunityPerRound };
+                    if (command != null) { row["type"] = command.Type.ToString(); row["free"] = command.IsIgnoreCooldown; row["since"] = command.TimeSinceStart; }
+                    Rows.Add(row);
+                }
+                catch (Exception error) { Rows.Add(new JObject { ["n"] = Rows.Count + 1, ["k"] = "fault", ["error"] = error.Message }); }
+            }
+
+            public void HandleNewCombatRound(UnitEntityData unit) => Add("prepared", unit);
+            public void HandleTurnStarted(UnitEntityData unit) => Add("turn", unit);
+            public void HandleUnitCommandDidAct(UnitCommand command) { if (command.Executor?.IsInCombat == true) Add("act", command.Executor, command); }
+            public void HandleAttackOfOpportunity(UnitEntityData attacker, UnitEntityData target) => Add("reaction", attacker);
+            public void HandleSurpriseRoundStarted() { }
+            public void HandleRoundStarted(int round) { }
+            public void HandleUnitControlChanged(UnitEntityData unit) { }
+            public void HandleUnitNotSurprised(UnitEntityData unit, RuleSkillCheck perceptionCheck) { }
+        }
+
+        private ClosingWitness closingWitness;
+        private void ClosingUnwitness() { var witness = closingWitness; closingWitness = null; witness?.Dispose(); }
+
+        // What everybody in the fight owes and may still do, and how far the six seconds of his own round are: standard, move and swift action, initiative, reaction,
+        // reactions left and at most, the clock of the round.
+        private static JObject ClosingFighters(Game game)
+        {
+            var all = new JObject();
+            foreach (var unit in game.State.Units.Where(unit => unit.IsInCombat && unit.IsInState).OrderBy(unit => unit.UniqueId, StringComparer.Ordinal))
+            {
+                var c = unit.CombatState.Cooldown;
+                all[unit.UniqueId] = new JArray(c.StandardAction, c.MoveAction, c.SwiftAction, c.Initiative, c.AttackOfOpportunity, unit.CombatState.AttackOfOpportunityCount, unit.CombatState.AttackOfOpportunityPerRound, unit.TimeToNextRoundTick);
+            }
+            return all;
+        }
+
         private bool ClosingReload => BearBoarReload && RuntimeRequest.ClosingCold(request.RunId);
 
         // What a frame says of the pair, the pause, the save and the turn.
@@ -31,7 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject { ["at"] = at, ["f"] = Time.frameCount, ["ticks"] = game.TimeController.GameTime.Ticks, ["paused"] = game.IsPaused, ["pair"] = owner?.Boundary.State.ToString(),
                 ["sizes"] = new JArray(rider.Descriptor.State.Size.ToString(), mount.Descriptor.State.Size.ToString()), ["deferred"] = persistence.DeferredSaveCount,
                 ["wait"] = persistence.LastSaveWaitOutcome?.ToString(), ["waitsFor"] = persistence.LastSaveWaitBlocker, ["scope"] = persistence.HasActiveSaveScope, ["round"] = controller.RoundNumber, ["turn"] = turn?.Unit.UniqueId, ["status"] = turn?.Status.ToString(),
-                ["rider"] = actions(rider), ["mount"] = actions(mount) };
+                ["rider"] = actions(rider), ["mount"] = actions(mount), ["all"] = ClosingFighters(game) };
         }
 
         // Every pair the product's register still knows, ended ones that wait for the end of their round or owe a cleanup included.
@@ -49,11 +102,20 @@ namespace KingmakerMountedCombat.Diagnostics
             state["row"] = ClosingRow(game, rider, mount, "state");
             state["fight"] = JObject.FromObject(persistence.ObserveCombat());
             state["owners"] = ClosingOwners();
+            // The end of a growth takes Constitution, and hit points with it: a hurt is told by the damage.
+            state["damage"] = new JObject { ["rider"] = rider.Damage, ["mount"] = mount.Damage };
             state["deferred"] = persistence.DeferredSaveCount;
             return state;
         }
 
         private IEnumerator ClosingPlanSave(Game game, CavalierClassGraph graph, JObject result)
+        {
+            closingWitness = new ClosingWitness(); result["events"] = closingWitness.Rows;
+            try { yield return ClosingPlanSaveSteps(game, graph, result); }
+            finally { ClosingUnwitness(); }
+        }
+
+        private IEnumerator ClosingPlanSaveSteps(Game game, CavalierClassGraph graph, JObject result)
         {
             var rider = PlanUnit("rider"); var mount = rider.Descriptor.Pet; var target = planKept; var turns = RuntimeRequest.ClosingTurns(request.RunId);
             if (!fixtureAdmission.BearBoarSave || mount == null || !ReferenceEquals(PlanUnit("riderMount"), mount)) throw new InvalidOperationException("The save needs the rider and its kept companion");
@@ -112,15 +174,23 @@ namespace KingmakerMountedCombat.Diagnostics
         private IEnumerator ClosingPlayOn(Game game, UnitEntityData rider, UnitEntityData mount, bool turns, JObject into)
         {
             if (turns) { var round = new JObject(); into["round"] = round; yield return ClosingRound(game, rider, round); round["owners"] = ClosingOwners(); yield break; }
-            var clock = new JArray(); into["clock"] = clock; long? from = null; var last = 0L;
+            var clock = into["clock"] as JArray; if (clock == null) into["clock"] = clock = new JArray();
+            long? from = null;
             yield return PlanWait(() =>
             {
                 ResumeLoadedFight(game);
+                ClosingClock(game, rider, mount, clock);
                 var now = game.TimeController.GameTime.Ticks; if (from == null) from = now;
-                if (clock.Count != 0 && now - last < TimeSpan.TicksPerSecond / 10) return false;
-                last = now; clock.Add(ClosingRow(game, rider, mount, "clock"));
                 return now - from >= 7 * TimeSpan.TicksPerSecond;
             }, 60, "seven seconds of the fight");
+        }
+
+        // One look in every frame, so that each charge and each return of a reaction has its own announcement beside it.
+        private void ClosingClock(Game game, UnitEntityData rider, UnitEntityData mount, JArray clock)
+        {
+            if (clock.Count >= 6000 || clock.Count != 0 && (int)clock.Last["f"] == Time.frameCount) return;
+            var row = ClosingRow(game, rider, mount, "clock");
+            clock.Add(new JObject { ["f"] = row["f"], ["ticks"] = row["ticks"], ["pair"] = row["pair"], ["all"] = row["all"] });
         }
 
         // From the rider's saved turn to his next one. Everybody who is the player's ends his turn at once; the enemy plays its own. Each turn is noted as it begins.
@@ -140,10 +210,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
                 // Only the player's own turns wait for him; an enemy's is noted and left alone.
                 if (!turn.Unit.IsDirectlyControllable || !Chunk7NativeFixture.ReadyForTurnInput(turn)) return false;
-                if (turns.Last["ready"] == null) { var c = turn.Unit.CombatState.Cooldown; turns.Last["ready"] = new JArray(c.StandardAction, c.MoveAction, c.SwiftAction); }
-                if (turn.Unit == rider && controller.RoundNumber > first) return true;
+                if (turns.Last["ready"] == null) { var c = turn.Unit.CombatState.Cooldown; turns.Last["ready"] = new JArray(c.StandardAction, c.MoveAction, c.SwiftAction); turns.Last["all"] = ClosingFighters(game); }
+                if (turn.Unit == rider && controller.RoundNumber > first) { into["until"] = Time.frameCount; return true; }
                 if (ReferenceEquals(turn, ended) || !turn.Unit.Commands.Empty || turn.Unit.AreHandsBusyWithAnimation || !turn.CanEndTurnAndNoActing() || controller.WaitingForUI ||
                     Phase3dHorseScenarioTranche.GetPendingNextUnit(controller) != null) return false;
+                turns.Last["ended"] = ClosingFighters(game);
                 game.PauseBind();
                 ended = turn;
                 return false;
@@ -158,10 +229,22 @@ namespace KingmakerMountedCombat.Diagnostics
             planMode = new NativeModeTransitionProbe(RuntimeRequest.ClosingTurns(RuntimeRequest.BearBoarProducer(request.RunId)));
             bearBoarCold["modeBefore"] = planMode.OriginalValue;
             planMode.DispatchTemporaryValueIfRequired();
+            bearBoarCold["modeRefreshes"] = 0;
+            closingWitness = new ClosingWitness(); bearBoarCold["events"] = closingWitness.Rows;
+        }
+
+        // The game forgets every lent switch as it reads its settings again, which a load does (SettingsRoot.HandleSettingsUpdated). Called from that very place, for the
+        // run that lent it and only while it is lent: the lent value is put back, nothing is written.
+        private bool ClosingRefreshed()
+        {
+            if (!ClosingReload || planMode == null || coldFinished) return false;
+            bearBoarCold["modeRefreshes"] = (int)bearBoarCold["modeRefreshes"] + 1;
+            return planMode.ReapplyTemporaryCacheAfterNativeRefresh();
         }
 
         private void ClosingReturn()
         {
+            ClosingUnwitness();
             if (planMode == null) return;
             bearBoarCold["mode"] = PlanEndMode();
         }
@@ -169,12 +252,23 @@ namespace KingmakerMountedCombat.Diagnostics
         // Once, in the first frame in which the product has given the fight back.
         private void ClosingWatchLoad(Game game)
         {
-            if (bearBoarCold["loaded"] != null || persistence.SemanticRestoreCount == 0 || persistence.CombatRestorationPending || persistence.LoadInFlight || IsLoadingProcessActive() ||
+            if (bearBoarCold["loaded"] != null)
+            {
+                // From here to the end of the seven seconds, without a gap; in turns the round itself is watched.
+                if (!planMode.TemporaryValue && closingPair != null) ClosingClock(game, closingPair[0], closingPair[1], (JArray)bearBoarCold["clock"]);
+                return;
+            }
+            if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The lent combat mode was lost before the fight came back");
+            if (persistence.SemanticRestoreCount == 0 || persistence.CombatRestorationPending || persistence.LoadInFlight || IsLoadingProcessActive() ||
                 game.Player?.IsInCombat != true || planMode.TemporaryValue && (!CombatController.IsInTurnBasedCombat() || game.TurnBasedCombatController.CurrentTurn == null) || !persistence.SaveEffectsReady()) return;
             var rider = game.State.Units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.RiderId); var mount = game.State.Units.FirstOrDefault(unit => unit.UniqueId == request.BearBoarCold.MountId);
             if (rider?.View == null || mount?.View == null) return;
             bearBoarCold["loaded"] = ClosingState(game, rider, mount);
+            closingPair = new[] { rider, mount };
+            if (!planMode.TemporaryValue) bearBoarCold["clock"] = new JArray();
         }
+
+        private UnitEntityData[] closingPair;
 
         private IEnumerator ClosingColdSteps(Game game, UnitEntityData rider, UnitEntityData mount)
         {
@@ -200,7 +294,8 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => { ResumeLoadedFight(game); return target.Descriptor.State.IsDead && !game.Player.IsInCombat && PlanControlsSettled(); }, 40, "the end of the loaded fight");
             yield return PlanFrames(10);
             bearBoarCold["dismountOrdered"] = false;
-            bearBoarCold["final"] = new JObject { ["state"] = BearBoarPair(game, rider, mount), ["row"] = PlanSeatRow(rider, false) };
+            var end = BearBoarPair(game, rider, mount); end["owners"] = ClosingOwners();
+            bearBoarCold["final"] = new JObject { ["state"] = end, ["row"] = PlanSeatRow(rider, false) };
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
             bearBoarCold["finished"] = true;

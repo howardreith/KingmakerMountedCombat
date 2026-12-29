@@ -57,8 +57,8 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
     return @{ id = $Step; do = 'mount'; result = $result }
 }
 # In a turn an order keeps the distance of its click, so there -Stale is the other way about: a 'lost' that came closer.
-# A Huge Mammoth's body is 2.066 (a Huge Horse's 1.24): its order keeps more than 3.9 m.
-function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered, [switch]$Thin, [double]$Body = 2.066) {
+# A Huge Mammoth's body is 1.607, as native run 52575800955 measured it (a Huge Horse's is 1.24): its order keeps 3.81 m.
+function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered, [switch]$Thin, [double]$Body = 1.607) {
     $steps = if ($Plan -ceq 'mammoth-fades') { (New-Walk 'held' -Stale:$Stale -Huge $Body), (New-Walk 'faded' 'rider' 2 -Stale:$Stale -Huge $Body), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
         elseif ($Plan -ceq 'horse-fades') { (New-Walk 'plain' -Medium), (New-Walk 'held' -Stale:$Stale), (New-Walk 'gone' 'mount' 2 -Stale:$Stale -Delivered:$Delivered), (New-Walk 'fresh' -Stale:$Stale), (New-Walk 'faded' 'rider' 2 -Stale:$Stale), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
         else { (New-Walk 'plain' -Medium -Turn -From 6.5), (New-Walk 'frozen' -Turn -From 6.5 -Stale:$Stale), (New-Walk 'lost' 'rider' 0.5 -Taken -Turn -From 7.5 -Stale:(-not $Stale) -Thin:$Thin) }
@@ -67,7 +67,7 @@ function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered, [switch]$Thi
     $run = @{ steps = @($steps); events = $events; units = @{ rider = @{ id = 'owner' }; riderMount = @{ id = 'pet' } }; finish = @{ mounted = 0 } }
     return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $run -Depth 20 -Compress)
 }
-function Read-Mount([string]$Plan, [scriptblock]$Change = { }, [switch]$Stale, [switch]$Delivered, [switch]$Thin, [double]$Body = 2.066) {
+function Read-Mount([string]$Plan, [scriptblock]$Change = { }, [switch]$Stale, [switch]$Delivered, [switch]$Thin, [double]$Body = 1.607) {
     $run = New-Run $Plan -Stale:$Stale -Delivered:$Delivered -Thin:$Thin -Body $Body; $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step, $At) @((& $of $Step).trace | Where-Object { $_.at -ceq $At })[0] }
     & $Change; & (Join-Path $PSScriptRoot "runtime/cavalier-plans/$Plan.assert.ps1") $run
 }
@@ -87,7 +87,7 @@ Good 'in a turn: two orders put their rider up, the third shows the limit' { Rea
 Refused 'real time: the order keeps the distance of its click' 'faded was delivered 3.45 m away, where 3.2424 m are legal: the order had kept 3.45 m. Refusal: Move next' { Read-Mount $rt -Stale }
 Refused 'in a turn: an order that came closer' 'lost did not keep the distance of its click' { Read-Mount $tb -Stale }
 Good 'to the Mammoth: both orders put their rider up' { Read-Mount 'mammoth-fades' }
-Refused 'to the Mammoth: the order keeps the distance of its click' 'faded was delivered 4.2736 m away, where 4.066 m are legal' { Read-Mount 'mammoth-fades' -Stale }
+Refused 'to the Mammoth: the order keeps the distance of its click' 'faded was delivered 3.8146*m away, where 3.607 m are legal' { Read-Mount 'mammoth-fades' -Stale }
 Refused 'to the Mammoth: an order that keeps no more than to a Horse' 'Not exercised: the order of held kept 3.45' { Read-Mount 'mammoth-fades' -Body 1.2424 }
 Refused 'to the Mammoth: a Mammoth that shrank' 'The Mammoth did not stay Huge' { Read-Mount 'mammoth-fades' { (& $of 'faded').trace[-1].mount.size = 'Large' } }
 # The same with the recorder's own thinning: of the walk under the effect only its first frame (0.12 m) and the row just before the removal (0.61 m) are left.

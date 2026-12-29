@@ -1,8 +1,9 @@
 param($Run)
-# The walk of horse-fades to a Huge Mammoth, whose path the game ends short of it (scripts/runtime/MountApproachChecks.ps1).
+# The walk of horse-fades to a Huge Mammoth, the widest animal (scripts/runtime/MountApproachChecks.ps1).
 . (Join-Path $PSScriptRoot '../MountApproachChecks.ps1')
-# From 3.9 m the game searches its path to within 0.2 m of the distance kept (UnitMovementAgent.PathTo): below that this plan is only the Horse's walk again.
-function Assert-MountFar($W) { if ([double]$W.init.radius -le 3.9) { throw "Not exercised: the order of $($W.step) kept $($W.init.radius) m." } }
+# An enlarged rider keeps 3.57 m to a Huge Horse: no more than that, and this plan is only the Horse's walk again. Native run 52575800955 measured 3.8146 m to the Mammoth
+# (body 1.607). The game's other search, for orders that keep 3.9 m and more (UnitMovementAgent.PathTo), is out of reach of every supported pair and is not claimed here.
+function Assert-MountFar($W) { if ([double]$W.init.radius -le 3.7) { throw "Not exercised: the order of $($W.step) kept $($W.init.radius) m." } }
 Case 'Enlarge Person lasts until the rider is up' {
     $w = Get-MountWalk 'held'; Write-MountWalk $w; Assert-MountFar $w
     foreach ($row in $w.rows) { Assert-MountSizes $row 'Large' 'Huge' 'held' }

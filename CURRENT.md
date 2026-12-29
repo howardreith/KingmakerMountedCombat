@@ -48,6 +48,22 @@ The launcher's verdict is FAIL ("UMM parameters include an unrelated change"), a
 the other installed mods again, which the guard rightly does not know. Nothing was repaired by hand; the choice is the owner's. The walking code of this run is the version
 before walk-fix round 3, so the final build has to walk again.
 
+**In a turn a timed effect cannot run out on the way: the game's clock stands still.** OLD LAPTOP run 52572424412 (`horse-fades-tb`, `5e6e29b5`, DLL `8904af10...`): primary `unknown` (GitHub kept
+no copy), recovered `pass`, by the game and the reader; installation, mod loader and turn setting verified as before. It is the third try of this plan; the two before it failed by mistakes of the plan, below.
+
+| Order in the rider's turn, 6.5 m to the grown Horse | Game time from click to delivery | Stopped at, allowed | Result |
+| --- | --- | --- | --- |
+| Medium rider | 0 s | 1.171 m, 3.3636 m | mounted; 3 s for the order and 1.607 s walked |
+| Large, 1.0 s of Enlarge Person left | **0 s, the 1.0 s are still there** | 1.171 m, 3.6212 m | mounted, still Large |
+| Large, the effect taken away by the test on the way | 0 s | 3.5468 m, 3.3636 m | refused, "Move next to your companion before mounting."; the move action is spent |
+
+The third order is a made-up boundary, which the timer cannot reach. An order in a turn keeps the distance of its click, on purpose; no change is made for turns.
+
+**The walk to a Huge Mammoth works; the plan had asked for too much.** OLD LAPTOP run 52575800955 (`mammoth-fades`, `5e6e29b5`, the laptop's own mods): primary `unknown`, recovered `test-failed`; the game's own
+part passed. Enlarge Person held: kept 3.8146 m, mounted. Enlarge Person ended on the way at 8.0 m: the order went from 3.8146 m to 3.557 m (allowed 3.607 m) and mounted. The reader refused both as "Not exercised", because
+the plan wanted more than 3.9 m, the point from which the game searches its path in another way. I had assumed a body of 2.066 m; it is 1.607 m. No supported pair reaches that search, so nothing is claimed about it. The plan now asks for
+more than the 3.57 m of the Huge Horse. The same evidence, unchanged: refused by the readers of `5e6e29b5`, accepted with the corrected assertion.
+
 **The second turn-based run did not walk either: a mistake of the plan's setup.** OLD LAPTOP run 52563603264 (`horse-fades-tb`, `6bf069ee`, package `788c5bd0...`, DLL `70bd5a88...`): primary
 `unknown` (GitHub kept no copy), recovered `test-failed`, the game's own part passed; installation, mod loader and turn setting verified as before. All three orders mounted, each with one order and one
 move action, but the rider had been put at the start of the lane by changing only the recorded position. In its own turn a unit's model does not follow that, and the game starts every way at the model: 6.5 m took 0.04 s.
@@ -80,7 +96,8 @@ the walk uses up the only action.
 | `KingmakerMountedCombat.Tests.exe` | 1,828 of 1,828, among them a walk with a body shrinking at any moment (1,296 pairs of sizes, 26 moments each); without the correction the same walk repeats the recorded refusal. |
 | `powershell -File scripts/Validate-Source.ps1` | 163 of 163. |
 | `powershell -File scripts/Test-ResizedRiderPlans.ps1` | 51 of 51: the readers of the three seat and save plans below, each with one defect at a time. |
-| `powershell -File scripts/Test-ClosingSaveReader.ps1` | 163 of 163: the readers of the two saves in a fight and of their loading runs, each with one defect at a time, among them five that are wrong in the same way in both processes; the plans' own gates; the exact count of control orders. |
+| `powershell -File scripts/Test-ClosingSaveReader.ps1` | 227 of 227: the readers of the two saves in a fight and of their loading runs, each with one defect at a time, many of them wrong in the same way in both processes; both orders of initiative; the made-up records have the very fields the recorder writes; the plans' own gates; the exact count of control orders. |
+| `powershell -File scripts/Test-ClosingModeLease.ps1` | 46 of 46: the combat mode lent to a loading run outlives the game's reading of its settings, with either preference; without the correction 21 of them fail. |
 
 **Fifth round (`5e6e29b5`): the correction of the walk is verified, no open finding.** Five new findings, all in the experiment with the save, none in the mod; all right.
 
@@ -92,11 +109,21 @@ the walk uses up the only action.
 | walk-fix R5-F4: the outer reader counted a Dismount order that this plan never gives | One Mount and no Dismount for these two plans, exactly; other plans keep theirs. |
 | walk-fix R5-F5: a round that is wrong in both processes would have passed, and the made-up sound record gave the Bear a second turn | Each round is held against its own saved fight: the rider goes on with what was left, everybody else has one turn, the Bear none in the round of the split and at most one in the next. |
 
-Main at `b543a9a6` (0.3.7) is merged in. **New plans, not yet run in the game:** `mammoth-fades` (the walk to a Huge
-Mammoth, whose path the game itself ends short of it), `bearboar-bear-reduced` (a human reduced while the Bear shrinks: the pair rides on without the saddle, and gets off at both
+**Sixth round (`3cb5f2ad`): R5-F1, F2 and F4 verified, the walk unchanged.** Four findings, all in the experiment with the save, none in the mod; all right.
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R6-F1: a load makes the game read its settings again, which forgets the lent combat mode, and the saved fight would then be refused | The lent mode is put back in that very place, as for the older save scenarios, only for this loading run and only while it is lent; an error fails the run and does not reach the game; nothing is saved. A lost mode stops the run before the fight is restored. |
+| walk-fix R5-F3 again: the last look of the loading run did not record the registered pairs its reader asks for, and a pair replaced after the first look would have passed | It records them. From the first look on the pair is held to its own id and generation. A test compares the fields of the made-up records with those the recorder writes. |
+| walk-fix R5-F5 again: an extra native preparation without a turn, a turn for somebody outside the fight or one shifted by a round could pass | The turns must be exactly those the saved order owes, by the game's own rule. The game's own announcements are recorded from before the save and from before the load: one preparation and one start for each turn that begins, none for anybody else. What everybody owes is compared too, also at the end of the rider's turn. |
+| walk-fix R6-F2: the seven seconds in real time accepted actions given back early or never running off, and looked only at the pair | Everybody in the fight, in every frame, against the values at the start and the game's own rules and clock (0.1 s for the whole time). A clock may rise only by an announced action or reaction and by its very cost; new rounds and the six seconds of each round are held as well. |
+
+Found besides (the review's open question): the end of Animal Growth takes Constitution and with it hit points, so the Bear's hit points may fall; a hurt is now told by the damage.
+
+Main at `b543a9a6` (0.3.7) is merged in. **New plans, not yet run in the game:** `bearboar-bear-reduced` (a human reduced while the Bear shrinks: the pair rides on without the saddle, and gets off at both
 sizes), `small-enlarged` (an enlarged Halfling on a grown Riding Dog, on the Horse and on a grown Horse), `bearboar-bear-saveboth` (a save with both
 effects; loaded again, the Bear shrinks to the size of its rider), `bearboar-bear-savepaused` and `bearboar-bear-saveturns` (a fight in real time and paused, and one in
-turns, after the rider's attack: Animal Growth ends in the frame in which the save is asked for; the save has to wait for one ordinary dismount, and the loaded fight has to go on as the saved one did). `mammoth-fades` and `bearboar-bear-saveboth` need an installation that adds growth up.
+turns, after the rider's attack: Animal Growth ends in the frame in which the save is asked for; the save has to wait for one ordinary dismount, and the loaded fight has to go on as the saved one did). `bearboar-bear-saveboth` needs an installation that adds growth up.
 
 **First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
 Mounting itself is still that of `4967787e`.
