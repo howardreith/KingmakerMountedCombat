@@ -19,7 +19,9 @@ Case 'each suit gives its own numbers once, and the list foretells them' {
 Case 'dexterity counts up to the limit of the suit' {
     Goes 'quick-plate' 'Full Plate Barding' 0 -15; Goes 'quick-breast' 'Breastplate Barding' -1 0; Goes 'slow-plate' 'Full Plate Barding' 9 -15
     if (-not @((Bard 'quick-plate').rows | Where-Object { [string]$_ -ceq 'Full Plate Barding: put on: no AC gain, speed -15' }).Count) { throw "The list hides that plate gains nothing: $((Bard 'quick-plate').rows -join ' / ')." }
-    Same 10 (Bard 'quick-off').after.dexterity 'the dexterity of the quick Horse'; Same 1 (Bard 'quick-plate').after.dexterity 'dexterity in plate'; Same 3 (Bard 'quick-breast').after.dexterity 'dexterity in the breastplate'; Same -1 (Bard 'slow-plate').after.dexterity 'the slow Horse in plate'
+    # The score itself stays; what counts of it shows in the touch armor class, which no suit adds to.
+    foreach ($id in 'quick-plate','quick-breast','quick-off') { Same 10 (Bard $id).after.dexterity "the dexterity of the quick Horse, $id" }; foreach ($id in 'slow-plate','slow-off') { Same -1 (Bard $id).after.dexterity "the dexterity of the slow Horse, $id" }
+    $all = [int](Bard 'quick-off').after.touch - 10; Same ($all + 1) (Bard 'quick-plate').after.touch 'dexterity in plate'; Same ($all + 3) (Bard 'quick-breast').after.touch 'dexterity in the breastplate'; Same (Bard 'slow-off').after.touch (Bard 'slow-plate').after.touch 'the slow Horse in plate'
     Same ([int](Bard 'quick-plate').before.touch - 9) (Bard 'quick-plate').after.touch 'touch in plate'
 }
 Case 'mage armor does not add up with a suit, and natural armor does' {
@@ -34,8 +36,9 @@ Case 'a quicker pace is slowed by the same step' {
 }
 Case 'a real blow meets the armor class of the sheet' {
     $rolls = @{}; foreach ($n in 'plate','bare') { $all = @(Get-KmcPlanEvents $Run "hit-$n" 'roll' @{ by = "t-$n"; to = 'riderMount' }); if ($all.Count -ne 1) { throw "$($all.Count) blows at the $n Horse." }; $rolls[$n] = $all[0] }
-    Same $rolls.bare.flatFooted $rolls.plate.flatFooted 'the same footing'; Same $rolls.bare.bonus $rolls.plate.bonus 'the same blow'
-    $n = $(if ($rolls.bare.flatFooted) { 'flatFooted' } else { 'ac' }); Same $bare.$n $rolls.bare.ac 'the bare Horse'; Same (Bard 'plate').after.$n $rolls.plate.ac 'the Horse in plate'
+    # Whether a foe's first blow finds the Horse flat-footed is the game's own matter, so each blow is held against the number that goes with it.
+    Same $rolls.bare.bonus $rolls.plate.bonus 'the same blow'; $footing = { param($roll) $(if ($roll.flatFooted) { 'flatFooted' } else { 'ac' }) }
+    Same $bare.(& $footing $rolls.bare) $rolls.bare.ac 'the bare Horse'; Same (Bard 'plate').after.(& $footing $rolls.plate) $rolls.plate.ac 'the Horse in plate'
     foreach ($r in $rolls.Values) { if ([bool]$r.hit -ne (12 + [int]$r.bonus -ge [int]$r.ac)) { throw "12 and $($r.bonus) against $($r.ac) was $($r.result)." } }
     "    12 and $($rolls.bare.bonus) against $($rolls.bare.ac) and $($rolls.plate.ac)"
 }

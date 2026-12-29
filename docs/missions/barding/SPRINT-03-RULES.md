@@ -65,3 +65,7 @@ beside a larger one. Mage Armor under plate then costs its wearer the smaller of
 - `scripts/Test-BardingCombat.ps1` (both readers against made-up faults, and the sums with the installed game's own classes).
 
 Commit, machine and result of every run are in the pull requests.
+
+`barding-combat-02` (DATA, commit 1016398b) ran to its end, and its first reader refused two of its own readings: it took the dexterity score for the part of it that counts in plate, and it
+wanted both foes to meet the Horse on the same footing, while the first blow found it flat-footed. The recorded numbers are 27 in plate, 26 in a breastplate and 27 bare at dexterity 30, and 25
+flat-footed in plate. The corrected reader accepts the same record; both verdicts are kept.
