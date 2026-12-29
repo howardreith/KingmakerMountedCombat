@@ -25,7 +25,7 @@ Case 'the two dogs have their own names and descriptions' {
         # The game draws the first letter of a name by itself and breaks the lines as it likes: compared are the letters without spaces.
         $flat = { param($s) ([string]$s) -creplace '<[^>]+>', '' -creplace '\s+', '' }; $all = & $flat (@($d.words) -join '')
         if ($all -cnotlike ('*' + (& $flat $d.name) + '*')) { throw "The shown description does not name $($d.name)." }
-        if (-not $all.Contains((& $flat $d.text).Substring(0, 40))) { throw "The shown description of $($d.name) is another text." }
+        if (-not $all.Contains((& $flat $d.text))) { throw "The shown description of $($d.name) is another text." }
     }
     if ([string]$w.described.Dog.name -ceq [string]$w.described.RidingDog.name -or [string]$w.described.Dog.text -ceq [string]$w.described.RidingDog.text) { throw 'The two dogs cannot be told apart.' }
     $shots = @($w.shots); if ((@($shots | ForEach-Object { $_.name }) -join ',') -cne 'top,end,dog,riding-dog' -or @($shots | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' -or [string]$_.file -cne "movement-visuals/level-window-$($_.name).png" -or $_.width -lt 800 }).Count -or @($shots | ForEach-Object { $_.sha256 } | Sort-Object -Unique).Count -lt 3) { throw 'The pictures are not the four of this list.' }

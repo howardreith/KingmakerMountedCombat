@@ -11,7 +11,7 @@ Case 'he mounts the Bear he chose' {
     $seen = Get-BarebackSeat $Run 'seen'; $fought = Get-BarebackSeat $Run 'fought'
     foreach ($row in $seen,$fought) { if ([string]$row.companion.id -cne $id) { throw 'A look shows another animal.' } }
     [void](Test-BarebackRule $fought 'fought' 'Bear' $pet 'Medium'); Assert-BarebackSeated $fought 'fought' $seatOf
-    [void](Test-BarebackRule (Get-ChosenGrownRow $seen $fought 'seen') 'seen' 'Bear' $pet 'Medium')
+    $grown = Get-ChosenGrownRow $seen $fought 'seen'; [void](Test-BarebackRule $grown 'seen' 'Bear' $pet 'Medium'); if ([object]::ReferenceEquals($grown, $seen)) { Assert-BarebackSeated $seen 'seen' $seatOf }
     if ($seen.mounted -ne $true -or $seen.poseHealthy -ne $true -or $seen.poseFailure -or $seen.poseProfile -cne $seatOf -or $seen.companion.pairProfile -cne $seatOf) { throw 'He did not sit on the Bear at the first look.' }
 }
 Case 'a ride inside his own turn costs the Bear its move action' { $turn.ride = Assert-TurnWalk 'ride' 3 }

@@ -86,7 +86,9 @@ function Get-ChosenGrownRow($Row, $Later, [string]$Step) {
     $f = $to / $from; $near = { param($Have, $Want, [string]$What) if (-not ([Math]::Abs([double]$Have * $f / [double]$Want - 1) -le 0.01)) { throw "$Step $What does not grow with its animal: $Have at scale $from, $Want at $to." } }
     if ([string]$a.saddle.key -cne [string]$b.saddle.key) { throw "$Step shows another saddle than later." }
     & $near $a.viewScale.x $b.viewScale.x 'width of the animal'; & $near $a.viewScale.z $b.viewScale.z 'length of the animal'; & $near $a.saddle.drawn.mountScale $b.saddle.drawn.mountScale 'drawn scale'
+    foreach ($part in 'length','width','seatHeight','coat','blanket','mountScale') { foreach ($drawn in $a.saddle.drawn,$b.saddle.drawn) { if (-not (Test-KmcPlanNumber (Get-KmcPlanField $drawn $part))) { throw "$Step does not show the drawn saddle's $part." } } }
     & $near $a.saddle.size $b.saddle.size 'saddle size'; & $near $a.saddle.drawn.length $b.saddle.drawn.length 'drawn saddle'
+    & $near $a.saddle.drawn.width $b.saddle.drawn.width "drawn saddle's width"; & $near $a.saddle.drawn.seatHeight $b.saddle.drawn.seatHeight "drawn seat's height"; & $near $a.saddle.drawn.blanket $b.saddle.drawn.blanket 'place of the blanket'
     $grown = ConvertFrom-Json (ConvertTo-Json -Depth 30 -Compress -InputObject $Row); foreach ($part in 'length','seatHeight','coat','blanket','mountScale') { $grown.companion.saddle.drawn.$part = [double]$grown.companion.saddle.drawn.$part * $f }
     $grown.companion.saddle.size = [double]$grown.companion.saddle.size * $f
     return $grown
@@ -117,7 +119,7 @@ function Assert-ChosenPaidAttack($Run, [string]$Id, [string]$Actor, [string]$Tar
     $before = @(@($step.before | Where-Object { $_.unit -ceq $Actor })[0].actions); $after = @(@($step.after | Where-Object { $_.unit -ceq $Actor })[0].actions)
     if ($before.Count -lt 3 -or $after.Count -lt 3 -or @(@($before)[0..2] + @($after)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Id does not show its rider's actions before and after." }
     if ([double]$before[0] -ne 0) { throw "$Id began with a standard action already spent." }
-    $turn = $null -ne (Get-KmcPlanField $start[0] 'turn'); $first = $null
+    $turn = $null -ne (Get-KmcPlanField $start[0] 'turn'); $first = $null; $kept = @([double]$before[0], [double]$before[1], [double]$before[2])
     # His other two actions: in turn-based combat the game charges a full attack its move action too; nothing else is ever added to them.
     $move = [double]$before[1] + $(if ($turn -and $swings[0].full -eq $true) { 3 } else { 0 }) + 0.01; $swift = [double]$before[2] + 0.01
     for ($i = 0; $i -lt $acts.Count; $i++) {
@@ -129,14 +131,13 @@ function Assert-ChosenPaidAttack($Run, [string]$Id, [string]$Actor, [string]$Tar
         if ([double]$stood[2] -gt $(if ($i -eq 0) { 0.01 } elseif ($turn) { $first + 0.01 } else { [Math]::Max(0.0, $first - ([double]$swing.t - [double]$acts[0].t)) + 0.3 })) { throw "$Id had $($stood[2]) of a standard action spent as swing $i fell." }
         if ([double]$stood[3] -gt $(if ($i -eq 0) { [double]$before[1] + 0.01 } else { $move }) -or [double]$paid[1] -gt $move) { throw "$Id also paid a move action at swing $i." }
         if ([double]$stood[4] -gt $swift -or [double]$paid[2] -gt $swift) { throw "$Id also paid a swift action at swing $i." }
-        # In turn-based combat nothing that was charged comes back within the turn, not even for a moment.
-        if ($turn -and $i -gt 0 -and ([double]$stood[2] -lt $kept[0] - 0.01 -or [double]$stood[3] -lt $kept[1] - 0.01 -or [double]$stood[4] -lt $kept[2] - 0.01 -or [double]$paid[0] -lt $kept[0] - 0.01 -or [double]$paid[1] -lt $kept[1] - 0.01 -or [double]$paid[2] -lt $kept[2] - 0.01)) { throw "$Id got an action back at swing $i." }
+        # In turn-based combat nothing that was charged comes back within the turn, not even for a moment: each sight of his actions is held to the highest charge before it.
+        if ($turn) { foreach ($sight in @(,@($stood[2..4])) + @(,@($paid))) { foreach ($k in 0..2) { if ([double]$sight[$k] -lt $kept[$k] - 0.01) { throw "$Id got an action back at swing $i." }; $kept[$k] = [Math]::Max($kept[$k], [double]$sight[$k]) } } }
         if ($i -eq 0) {
             if (-not (Test-KmcPlanFirstSwing $start[0] $act $paid[0]) -or ($turn -and [Math]::Abs([double]$paid[0] - 6) -gt 0.01) -or [double]$paid[0] -gt 6.01) { throw "$Id paid $($paid[0]) at its first swing, not one standard action." }
             $first = [double]$paid[0]
         }
-        elseif ([double]$paid[0] -gt $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$act.t - [double]$acts[0].t)) }) + 0.3) { throw "$Id paid again at swing $i." }
-        $kept = @([double]$paid[0], [double]$paid[1], [double]$paid[2])
+        elseif ([double]$paid[0] -gt $(if ($turn) { $first + 0.01 } else { [Math]::Max(0.0, $first - ([double]$act.t - [double]$acts[0].t)) + 0.3 })) { throw "$Id paid again at swing $i." }
     }
     # Afterwards he has spent that one action, no second one, and nothing was given back.
     $due = $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$step.done.t - [double]$acts[0].t)) })
