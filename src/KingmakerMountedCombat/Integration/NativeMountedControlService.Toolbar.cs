@@ -118,7 +118,7 @@ namespace KingmakerMountedCombat.Integration
 
             internal ToolbarRoster(NativeMountedControlService service) { this.service = service; }
 
-            internal bool Holds => riders != null || inputs.Count != 0 || spare != null && spare.Count != 0 || player != null;
+            internal bool Holds => riders != null || reserve != null || inputs.Count != 0 || spare != null && spare.Count != 0 || player != null;
 
             internal List<UnitEntityData> Riders
             {
