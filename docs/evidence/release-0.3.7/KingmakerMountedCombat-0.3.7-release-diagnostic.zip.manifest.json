@@ -1,0 +1,31 @@
+{
+    "schemaVersion":  2,
+    "generator":  "scripts/Package.ps1",
+    "generatedAtUtc":  "2026-12-29T15:46:28.7801038Z",
+    "branch":  "codex/mounted-combat-release-0.3.7",
+    "commit":  "42275382c1833d3a27ad1aece3377e24ac8cafa9",
+    "worktreeClean":  true,
+    "qualificationEligible":  true,
+    "version":  "0.3.7",
+    "packagePath":  "<lab>\\artifacts\\KingmakerMountedCombat-0.3.7-release-diagnostic.zip",
+    "packageSha256":  "04face8e8df10792b40d5d4accad92507e37b16f07f325078bc3f46ebf1cc049",
+    "dllSha256":  "364d3035bed539d09468fa538cf1c676ce7b7ef4d2fd8e6d35f6cb0800dbc6a8",
+    "dllMvid":  "888cb898-b625-4053-8c71-2bd18a27c025",
+    "entries":  [
+                    {
+                        "path":  "KingmakerMountedCombat/Info.json",
+                        "length":  332,
+                        "sha256":  "daf4ca55a1934c5374e894fd2f07ea4689d4083e928d8b232bbde1f470e9c57a"
+                    },
+                    {
+                        "path":  "KingmakerMountedCombat/KingmakerMountedCombat.dll",
+                        "length":  11132416,
+                        "sha256":  "364d3035bed539d09468fa538cf1c676ce7b7ef4d2fd8e6d35f6cb0800dbc6a8"
+                    },
+                    {
+                        "path":  "KingmakerMountedCombat/OPEN-GAME-LICENSE.txt",
+                        "length":  9380,
+                        "sha256":  "6623b3b658ccf7a4a83951bb4c0088a00321353743d861bfcf5b49655ec4a1bb"
+                    }
+                ]
+}
