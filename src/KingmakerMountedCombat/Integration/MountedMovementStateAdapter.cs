@@ -627,9 +627,9 @@ namespace KingmakerMountedCombat.Integration
             ReadSpeeds(actor, out speed, out nominal);
             if (step && !SpeedsReadable(speed, nominal, true)) return false;
             allocation.SettleStepTravel(actor.Position);
-            return allocation.Movement.Remaining(speed > 0f ? speed : 0f, NominalForMode(speed, nominal, step), TurnController.MetersOfFiveFootStep,
+            return allocation.Movement.HasUsableMovement(speed > 0f ? speed : 0f, NominalForMode(speed, nominal, step), TurnController.MetersOfFiveFootStep,
                 Math.Max(allocation.MoveUsed, actor.CombatState.Cooldown.MoveAction),
-                allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted(), step, singleMove) > 0f;
+                allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted(), step, singleMove);
         }
 
         private static PropertyInfo Property(string name) => typeof(TurnController).GetProperty(name, Flags) ??
