@@ -2,11 +2,17 @@
 
 **On branch `codex/mounted-combat-exploration` for the owner's review. Checked offline; in the game only a loot bag, also clicked during a charge. Not released.** Doors, skill
 checks, traps, chests, corpses, people, buttons and abilities no longer have a repair each: the game keeps its own order and one service
-lets the mount do the walking. 789 scenarios play in the game's own code without the game, 514 of them mounted, one of them on each of the seven new animals. Of the 782 without those, release 0.3.3 fails 87, all mounted (six only for new
-log lines), among them a trap order that a walk cannot call off, Hold without effect, and a gamepad order that waits until the current walk is over. The review of #161
+lets the mount do the walking. 827 scenarios play in the game's own code without the game, 548 of them mounted, one of them on each of the seven new animals, 38 about a fight that a scene restarts (next section). Of the 782 others, release 0.3.3
+fails 87, all mounted (six only for new log lines), among them a trap order that a walk cannot call off, Hold without effect, and a gamepad order that waits until the current walk is over. The review of #161
 found one fault of this branch, now repaired: in a turn, a walk ordered with only the mount selected did not call off a door. Its follow-up found an
 older one, repaired too: a walk that the mod refused, because the mount was busy, stayed in the mount's queue and held up the pair for the rest of the turn.
 [Design, tests and known limits](docs/MOUNTED-INTERACTIONS.md).
+
+# Attacking from the saddle after a scene in a fight, 28 December 2026
+
+**Merged with #163, not released, and shown in the game in a stand-in fight; the palace fight itself was not run.** When a scene ended a turn-based fight and the enemies attacked again at
+once (Irovetti in Pitax), the rider could not attack without dismounting. The pair now shares its turn in the new fight.
+[Cause, rule, checks and limits](docs/ENCOUNTER-RESTART.md).
 
 # Release 0.3.4 · December 2026
 

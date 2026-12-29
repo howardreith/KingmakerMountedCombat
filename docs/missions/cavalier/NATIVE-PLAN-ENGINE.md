@@ -34,6 +34,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | `spawn`, `remove` | one disposable hostile (at most two at a time); its verified removal. With `peace` it keeps a faction the library has, so that it can be saved, and no fight begins; only beside a `save` | fixture |
 | `mount`, `dismount`, `toggle`, `cast`, `attack`, `charge`, `move` | one real native order, waited to its end. A delivered mounted `charge` in real time can carry `"during": "stop-then-move"`: the player's Stop after the first metre of the ride, then one ground click back to its start, both during the ride; or `"during": "use"`, one click on a bag that lies on its way | native |
 | `stop` | the player's Stop for a mounted pair whose order an `attack` with `"hold": true` left running | native |
+| `scene` | in `restart-tb` only: the game's own cutscene lock in the turn of a mounted pair; everybody leaves combat, and the lock is given back in front of the game's next tick | injected |
 | `mode`, `end`, `wait` | the combat mode, native End of a turn, a condition with a deadline | native |
 | `levelUp`, `retrain` | the native level-up and respec controllers | native |
 | `bench` | in `bond-after` only, move the plan's own dismounted hire to the remote roster and back | native |

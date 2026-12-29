@@ -158,7 +158,10 @@ static class Runner
             var ended = child.WaitForExit(60000);
             if (!ended)
             {
-                child.Kill();
+                // It may end by itself in this very moment, and then there is nothing to stop. The case has failed either way.
+                try { child.Kill(); }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
                 child.WaitForExit();
                 lock (output) output.AppendLine("FAIL no end after 60 s");
             }

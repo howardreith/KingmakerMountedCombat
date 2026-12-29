@@ -214,7 +214,7 @@ namespace KingmakerMountedCombat.Integration
             var controller = Game.Instance?.TurnBasedCombatController;
             if (UnifiedMountedTurnPolicy.ShouldRestoreSplitParticipation(
                     pendingSplitMount != null,
-                    turnBased,
+                    NativeFightRuns,
                     controller?.RoundNumber ?? 0,
                     pendingSplitRound))
             {
