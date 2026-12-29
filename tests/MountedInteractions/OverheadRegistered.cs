@@ -31,16 +31,20 @@ static partial class Overhead
         // Nobody asks for the feat here, so only the mod's ordinary update can notice, and it has to look into the array.
         var list = table.World.Find<BlueprintFeatureSelection>("MagusFeatSelection");
         list.AllFeatures[0] = shield;
-        table.Check(list.AllFeatures.Count(entry => ReferenceEquals(entry, shield)) == 2, "there are two of it");
+        // The first copy stays; every other entry, the mod's and foreign ones, stays where it was.
+        var copies = 0;
+        var wanted = list.AllFeatures.Where(entry => !ReferenceEquals(entry, shield) || copies++ == 0).ToArray();
+        table.Check(copies == 2, "there are two of it");
         table.Frames(1);
-        table.Check(list.AllFeatures.Count(entry => ReferenceEquals(entry, shield)) == 1, "a second copy in the same array is gone in the next frame");
+        table.Check(list.AllFeatures.Length == wanted.Length && !wanted.Where((entry, at) => !ReferenceEquals(entry, list.AllFeatures[at])).Any(), "the second copy in the same array is gone in the next frame, and nothing else");
         var basic = table.World.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
         basic[Array.IndexOf(basic, shield)] = basic[0];
         table.Frames(1);
         table.Check((bool)animals.Get("mountedCombatPublication").Get("MountedShieldWithdrawn"), "a feat that is missing from the same array is withdrawn in the next frame");
-        table.Check(!(bool)animals.Call("IsMountedShieldAvailable"), "and stays so");
         foreach (var name in Stock.FeatLists.Keys)
             table.Check(!table.World.Find<BlueprintFeatureSelection>(name).AllFeatures.Contains(shield), name + " no longer offers it");
+        // Asked last: the question itself puts lists in order.
+        table.Check(!(bool)animals.Call("IsMountedShieldAvailable"), "and it stays unavailable");
     }
 
     [Scenario("The defense service's scan finds a spent use in real time and not in turns, and what the scan costs", "no buffs", "twenty buffs each", "turns")]
@@ -198,7 +202,8 @@ static partial class Overhead
         {
             var before = Allocated();
             act();
-            Runner.Trace("CALL | " + name + " | " + (Allocated() - before) + " bytes, the game's own work included");
+            var used = Allocated() - before;
+            Runner.Trace("CALL | " + name + " | " + used + " bytes, the game's own work included");
         };
         // Every update of the mod is measured from the one in which it registers its animals and feats.
         var table = Roster(out party, out stranger, world =>
@@ -244,9 +249,9 @@ static partial class Overhead
         phase("a fight in turns begins", () => table.Fight(new[] { table.Rider, table.Mount }.Concat(party.Skip(1)).Concat(new[] { enemy }).ToArray()));
         phase("the rider attacks", () =>
         {
-            var blows = rolls.All.Count(roll => roll.StartsWith(table.Rider.UniqueId + ">"));
+            var blows = rolls.Of(table.Rider, enemy);
             table.Attack(enemy);
-            table.Until(() => rolls.All.Count(roll => roll == table.Rider.UniqueId + ">" + enemy.UniqueId) > blows, 8, "a new blow falls");
+            table.Until(() => rolls.Of(table.Rider, enemy) > blows, 8, "a new blow falls");
         });
         table.Check(Stock.Unhealthy(table.World) == null, "registered to the end");
     }

@@ -111,6 +111,8 @@ static class Stock
         if (animals.Get("State").ToString() != "Registered") return "the animals are " + animals.Get("State");
         foreach (var id in new[] { "4016c7db400ab721ff125aef9e65e202", "7db7c50677e39f09feef56f3831fc723", "5c8e2b9a417f4d63a1d07e3bf26c9184", "d97c20e5a84b4f16b3e87a1604cd2f95", "47ea1f96b0c24d38a6f5d2c83e917b04" })
             if (world.Find<BlueprintScriptableObject>(id) == null) return "the Horse, the Riding Dog or a Divine Mount is not in the library: " + id;
+        foreach (var unit in new Dictionary<string, string> { { "horseUnit", "4016c7db400ab721ff125aef9e65e202" }, { "ridingDogUnit", "b7a14f25d3c94e0d8e6f1a2c5d90e431" } })
+            if (animals.Get(unit.Key) == null || !ReferenceEquals(animals.Get(unit.Key), world.Find<BlueprintUnit>(unit.Value))) return unit.Key + " is not the one in the library";
         // The one part of an ordinary game that is missing here: every number of this fixture is one without the Cavalier class.
         if (world.Service("cavalierClass").Get("State").ToString() != "Pending") return "the Cavalier class is no longer missing: say so where the numbers are reported";
         var feats = new[] { "mountedCombatFeature", "mountedArcheryFeature", "mountedShieldFeature" }.Select(name => (BlueprintFeature)animals.Get(name)).ToArray();
