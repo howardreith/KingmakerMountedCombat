@@ -1,7 +1,7 @@
 # The eleven companions a Cavalier can choose
 
 First written as an inventory on 26 December 2026. Corrected and brought up to date on 28 December 2026 with the change that lets a new Cavalier
-choose any of the eleven. That change is in review and in no release yet: 0.3.0 to 0.3.5 offer the Horse, or the Riding Dog in the Order of the Paw.
+choose any of the eleven. That change is in review and in no release yet: 0.3.0 to 0.3.6 offer the Horse, or the Riding Dog in the Order of the Paw.
 
 At his first level a Cavalier without a companion chooses one of these animals: in all six orders, as a base Cavalier and as a Gendarme. The Horse
 stands first in the list, the Riding Dog in the Order of the Paw (halflings only). Nothing is taken without a choice.
@@ -66,7 +66,7 @@ The Cavalier's granting feature names the same pet unit as the game's own, so a 
 and no animal is changed. An animal whose own feature another mod has damaged is left out and named in the log; no other animal takes its place,
 and the class and the other animals stay. The features are registered all the same, so a save that names one still loads.
 
-**A save with one of the nine new features needs a version that has them.** Versions up to 0.3.5 do not know these nine identities. Keep a save from
+**A save with one of the nine new features needs a version that has them.** Versions up to 0.3.6 do not know these nine identities. Keep a save from
 before the update if you may go back.
 
 ## Rules that hold for all of them
@@ -113,3 +113,4 @@ The Ranger's shorter list is that mod's decision and stays as it is. It does not
 Sizes and identities come from the installed game's data. In the game, every one of the eleven has been ridden with Mounted Combat alone; their own documents
 and [COMPANION-MOUNTS.md](COMPANION-MOUNTS.md) list the runs. With Call of the Wild the sizes of the Bear, Boar, Dog, Smilodon, Leopard and Monitor Lizard
 and the grown Mammoth were seen in the game. The Wolf's and the Elk's there, and the other classes' lists above, are read from its code.
+What was run for the Cavalier's own choice, and what was not: [checks](evidence/cavalier-companions/INDEX.md).

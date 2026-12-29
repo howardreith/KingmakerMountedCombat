@@ -53,7 +53,7 @@ These differ from the printed rules on purpose:
   Any other companion still advances, but you cannot ride it.
 - The Order of the Paw's bonuses go to whatever animal of your own you ride. The bonus to trip only helps an animal that trips with its bite: dog,
   wolf, leopard, monitor lizard and riding dog.
-- Older versions of Mounted Combat (0.3.5 and before) do not know the nine new choices. Keep a save from before the update if you may go back.
+- Older versions of Mounted Combat (0.3.6 and before) do not know the nine new choices. Keep a save from before the update if you may go back.
 - A companion that cavalier levels cannot advance bars the class at 1st level. The level-up screen says so.
 
 - Your mount turning or moving off no longer gives its rider a free attack of opportunity on a foe that stood still, and turning on the spot no

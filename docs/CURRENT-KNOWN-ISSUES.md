@@ -69,11 +69,12 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
-- **The Cavalier's eleven companions (in review, in no release):** [list, sizes and checks](CAVALIER-MOUNT-INVENTORY.md). Known limits:
+- **The Cavalier's eleven companions (in review, in no release):** [list and sizes](CAVALIER-MOUNT-INVENTORY.md), [checks](evidence/cavalier-companions/INDEX.md). Known limits:
   - A character retrained into a class with a companion at the first level (Druid, for example) who takes Cavalier for the very next level finds Cavalier barred until the level-up window is closed and opened again. The game opens that level
     before the link to the new companion is repaired. Nothing is lost; released versions do the same.
   - Beside Call of the Wild a companion gains experience and the player takes its levels, as for every class there. A Cavalier's companion that seems to lag has a level-up waiting.
   - An animal whose blueprints another mod damages leaves the list; the class and the others stay. A game without the Mammoth's or the Dog's blueprints at all stops this mod's Horse and Riding Dog too, as in released versions.
+  - After a retraining the Mount button may have to be put on the action bar by hand: the game places each ability there by itself only once (seen in one game).
   - The list and its texts have been read from the game's own level-up, not looked at on the screen.
 - **[Release 0.3.5](RELEASE-NOTES-0.3.5.md):** repaired: a rider who could not attack from the saddle after a scene ended a turn-based fight and the next one began at once, reported from the fight against Irovetti
   ([cause, rule and limits](ENCOUNTER-RESTART.md)). Known: the same can still happen while a Mounted Charge is being finished. The fight against Irovetti itself was not run.
