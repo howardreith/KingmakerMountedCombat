@@ -21,7 +21,7 @@ In turn-based combat, an order to ride after the mount's last step could end wit
 ## What we verified
 
 - **Without the game's window, in the game's own code:** more than 800 scenarios, most of them also played on foot as the measure. Release 0.3.3 fails 87 of those that its mounts can play.
-- **In the game, on the second PC:** a loot bag, on foot and from the saddle, from out of reach and in reach, during a ride, called off by a ride, by Hold and by Stop, and clicked during a Mounted Charge.
+- **In the game, on the second PC:** a loot bag, on foot and from the saddle, from out of reach and in reach, during a ride, called off by a ride, by Hold and by Stop, and clicked during a Mounted Charge. Riding in turns, and an attack from the saddle right after a scene restarts a fight, passed again.
 - **The message about the last step** depends on a rounding error that a game cannot be made to show. The case is proven without the game; in a game on the second PC the ordinary refusal came as it should.
 - **Not tried in the game:** doors, chests, traps, skill checks, people and corpses from the saddle, and any object with the six mounts of 0.3.4. Their scenarios pass, but nobody has played them.
 - **Not run in a game:** the released file itself. The second PC builds its own copy from the same source.
