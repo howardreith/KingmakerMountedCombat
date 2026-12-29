@@ -5,6 +5,7 @@ using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
+using TurnBased.Controllers;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -19,7 +20,21 @@ namespace KingmakerMountedCombat.Integration
                 return null;
             var actor = view?.EntityData;
             if (actor == null || !ReferenceEquals(actor.View, view)) return null;
-            return ResolveUnactedNativeMount(actor, actor.Commands.GetCommand(UnitCommand.CommandType.Move));
+            var command = ResolveUnactedNativeMount(actor, actor.Commands.GetCommand(UnitCommand.CommandType.Move));
+            return command != null && ArrivedForFormerDistance(actor, command) ? null : command;
+        }
+
+        // The way of an order that was shortened on it (NativeMountedControlService.MountApproach.cs) may end where the former distance ended it. The game calls that an
+        // interruption if it has given the walker the new distance in the meantime, which it does whenever it renews his path. He has arrived where he was sent, once; the
+        // order's next approach tick asks for the rest of the way. The next end short of the companion counts like any other.
+        private bool ArrivedForFormerDistance(UnitEntityData actor, UnitUseAbility command)
+        {
+            NativeRelationshipShell shell;
+            var mount = command.Target?.Unit;
+            // In a turn the game asks for no second path; there an end short of the companion stays an end.
+            if (mount == null || CombatController.IsInTurnBasedCombat() && actor.IsInCombat || !relationshipShells.TryGetValue(command, out shell) || !(actor.DistanceTo(mount) <= shell.FormerApproach)) return false;
+            shell.FormerApproach = 0f;
+            return true;
         }
 
         internal UnitUseAbility ResolveUnactedNativeMount(UnitEntityData actor, UnitCommand currentMove)

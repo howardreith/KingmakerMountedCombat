@@ -32,16 +32,19 @@ try {
     $real = Invoke-Route 'production' $approach $interruption; $real.lines | ForEach-Object { Write-Host $_ }
     if ($real.code -ne 0) { throw 'The production route cases failed.' }
     $cases = @(
-        # The correction as reviewed in walk-fix round 1: with the new distance the walker counts the end of his path as an interruption, and the order is cancelled.
-        @('the walker is given the new distance as well', 'MountApproachRadiusSetter.Invoke(order, new object[] { radius });', 'MountApproachRadiusSetter.Invoke(order, new object[] { radius }); if (rider.View.IsMoving()) typeof(Kingmaker.View.UnitMovementAgent).GetProperty("ApproachRadius").GetSetMethod(true).Invoke(rider.View.AgentASP, new object[] { radius });', 'to a Mammoth: the path ends short'),
+        # The correction as reviewed in walk-fix round 2: the game's own renewal of a path is enough to make the end of the former way an interruption.
+        @('the end of the former way counts as an interruption', 'if (kept > shell.FormerApproach) shell.FormerApproach = kept;', '', 'the navigation tiles change at any moment around'),
+        @('every end within the former distance is forgiven', 'shell.FormerApproach = 0f;', '', 'blocked within the former distance'),
+        @('an end in a turn is forgiven', ' || CombatController.IsInTurnBasedCombat() && actor.IsInCombat', '', 'a fight in turns that begins on the way'),
+        @('an end anywhere is forgiven', '!(actor.DistanceTo(mount) <= shell.FormerApproach)', '!(shell.FormerApproach > 0f)', 'a walk that is really blocked still ends'),
         @('a turn is no exception', 'CombatController.IsInTurnBasedCombat() && rider.IsInCombat', 'false', 'in a turn the order stays'),
         @('the order keeps its distance', 'MountApproachRadiusSetter.Invoke(order, new object[] { radius });', '', 'to a Horse: a rider who shrinks'),
         @('the companion is not asked', 'if (master != null && master != changed) RefreshMountOrders(master);', '', 'to a Mammoth: the companion shrinks'),
         @('a queued order is forgotten', 'if (rider.Commands.Queue.Count != 0)', 'if (false)', 'a queued order is given'),
         @('any ability will do', '|| !relationshipShells.TryGetValue(order, out shell) || shell?.Kind != NativeMountedControlKind.MountCompanion', '|| (relationshipShells.TryGetValue(order, out shell) ? shell : shell = new NativeRelationshipShell()) == null', 'another ability'))
     foreach ($case in $cases) {
-        if (-not $approach.Contains($case[1])) { throw "The part '$($case[0])' is not in the production text." }
-        $run = Invoke-Route ('without-' + [Array]::IndexOf($cases, $case)) $approach.Replace($case[1], $case[2]) $interruption
+        if ([int]$approach.Contains($case[1]) + [int]$interruption.Contains($case[1]) -ne 1) { throw "The part '$($case[0])' is not in the production text once." }
+        $run = Invoke-Route ('without-' + [Array]::IndexOf($cases, $case)) $approach.Replace($case[1], $case[2]) $interruption.Replace($case[1], $case[2])
         if (-not @($run.failed | Where-Object { $_ -like ('FAIL ' + $case[3] + '*') }).Count) { throw "Not noticed: $($case[0]). Failed: $($run.failed -join ' | ')" }
         Write-Host "PASS noticed: $($case[0]) ($($run.failed.Count) case(s))"
     }

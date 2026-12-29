@@ -1,6 +1,6 @@
 // The two production files NativeMountedControlService.MountApproach.cs and NativeMountedApproachInterruption.cs are compiled beside this file, unchanged. Everything
-// here stands for the game (2.1.7b), on one line towards a standing companion, branch by branch: UnitMovementAgent.PathTo, CompleteMovement, InterruptMovement and
-// Stop; UnitCommand.TickApproaching; UnitActionController.TickCommandTurnBased with its forced end and its emptied queue. Component evidence, never play.
+// here stands for the game (2.1.7b), on one line towards a standing companion, branch by branch: UnitMovementAgent.PathTo (with the renewal of a path after a change of
+// the navigation tiles), OnPathComplete, CompleteMovement, InterruptMovement and Stop; UnitCommand.TickApproaching; UnitActionController.TickCommandTurnBased with its forced end and its emptied queue. Component evidence, never play.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -54,7 +54,7 @@ namespace Kingmaker.EntitySystem.Entities
         public UnitCommand GetCommand(UnitCommand.CommandType type) => Slot != null && Slot.Type == type ? Slot : null;
         public void Tick() { if (Slot != null && !Slot.IsFinished) Slot.Tick(); if (Slot != null && Slot.IsFinished) { Slot = Queue.FirstOrDefault(); if (Slot != null) Queue.RemoveAt(0); } }
     }
-    public class UnitEntityData { public Kingmaker.View.UnitEntityView View; public UnitCommands Commands = new UnitCommands(); public Descriptor Descriptor = new Descriptor(); public bool IsInCombat; public float Away; }
+    public class UnitEntityData { public Kingmaker.View.UnitEntityView View; public UnitCommands Commands = new UnitCommands(); public Descriptor Descriptor = new Descriptor(); public bool IsInCombat; public float Away; public float DistanceTo(UnitEntityData other) => Away; }
 }
 namespace Kingmaker.View
 {
@@ -63,19 +63,19 @@ namespace Kingmaker.View
     {
         public UnitEntityData EntityData; public UnitMovementAgent AgentASP; public float Corpulence; public KingmakerMountedCombat.Integration.NativeMountedControlService Mod;
         public bool IsMoving() => AgentASP.WantsToMove;
-        public void OnMovementInterrupted() { var state = Mod.CaptureNativeMountApproachInterruption(this); Mod.CompleteNativeMountApproachInterruption(this, state); }
+        public int Interruptions; public void OnMovementInterrupted() { Interruptions++; var state = Mod.CaptureNativeMountApproachInterruption(this); Mod.CompleteNativeMountApproachInterruption(this, state); }
     }
     public class UnitMovementAgent
     {
-        public UnitEntityView View; public Pathfinding.Path Path, Requested; public bool RepathNeeded; public float? Destination; public int Latency, Requests; public float Blocked = -1f, Lead = .2f;
+        public UnitEntityView View; public Pathfinding.Path Path, Requested; public bool RepathNeeded; public float? Destination; public int Latency, Requests, Frame = 1, PathFrame, TileFrame; public float Blocked = -1f, Lead = .2f;
         public float ApproachRadius { get; private set; }
         public bool WantsToMove => Path != null || Requested != null;
         public void PathTo(float radius)
         {
             var same = Destination.HasValue;
             if (Requested != null && same) return;
-            if (same && !RepathNeeded) return;
-            ApproachRadius = radius; Destination = 0f; RepathNeeded = false; Requests++;
+            if (same && PathFrame > TileFrame && !RepathNeeded) return;
+            ApproachRadius = radius; Destination = 0f; RepathNeeded = false; PathFrame = Frame; Requests++;
             var end = radius > 3.9f ? radius - Lead : 0f;
             Requested = new Pathfinding.Path { End = Math.Max(end, Blocked), Wait = Latency };
         }
@@ -83,6 +83,7 @@ namespace Kingmaker.View
         public void Stop() { Path = null; Requested = null; Destination = null; }
         public void Tick()
         {
+            Frame++;
             if (Requested != null && Requested.Wait-- <= 0) { Path = Requested; Requested = null; }
             if (Path == null) return;
             var unit = View.EntityData; unit.Away = Math.Max(Path.End, unit.Away - .103f);
@@ -108,7 +109,7 @@ namespace KingmakerMountedCombat.Integration
     {
         internal enum NativeMountedControlKind { MountCompanion, Dismount }
         internal enum NativeShellStage { ApproachClamped, ApproachInterrupted }
-        internal sealed class NativeRelationshipShell { public NativeMountedControlKind Kind; public bool ProcessBound, Consumed, Retired; public string ControlIdentity = "c"; }
+        internal sealed class NativeRelationshipShell { public NativeMountedControlKind Kind; public bool ProcessBound, Consumed, Retired; public string ControlIdentity = "c"; public float FormerApproach; }
         private static readonly MethodInfo MountApproachRadiusSetter = typeof(UnitCommand).GetProperty("ApproachRadius").GetSetMethod(true);
         private readonly Dictionary<UnitUseAbility, NativeRelationshipShell> relationshipShells = new Dictionary<UnitUseAbility, NativeRelationshipShell>();
         private bool disposed = false, enabled = true, registered = true, serializationSuspended = false;
@@ -154,9 +155,9 @@ namespace KingmakerMountedCombat.Integration
             unit.View.Corpulence = body; var buff = new Buff { Owner = new BuffOwner { Unit = unit } };
             if (removed) w.Mod.HandleBuffDidRemoved(buff); else w.Mod.HandleBuffDidAdded(buff);
         }
-        private static Walk Run(Walk w, int change = -1, Action<Walk> then = null)
+        private static Walk Run(Walk w, int change = -1, Action<Walk> then = null, int tiles = -1, int off = -1)
         {
-            for (; w.Frames < 400 && !(w.Order.IsFinished && w.Rider.Commands.Slot == null); w.Frames++) { if (w.Frames == change) then(w); w.Rider.Commands.Tick(); w.Agent.Tick(); }
+            for (; w.Frames < 400 && !(w.Order.IsFinished && w.Rider.Commands.Slot == null); w.Frames++) { if (w.Frames == change) then(w); if (w.Frames == tiles) w.Agent.TileFrame = w.Agent.Frame; if (w.Frames == off) { w.Order.Interrupt(); w.Agent.Stop(); } w.Rider.Commands.Tick(); w.Agent.Tick(); }
             return w;
         }
         // Every frame the change may fall into, and every wait for the next path.
@@ -181,6 +182,46 @@ namespace KingmakerMountedCombat.Integration
             Check("to a Mammoth: the path ends short of the new distance, the game finds another, the rider gets up and the queued order follows", () => EveryMoment(Mammoth, w => Resize(w, w.Rider, Medium), Rode));
             Check("to a Mammoth: the companion shrinks", () => EveryMoment(Mammoth, w => Resize(w, w.Mount, Horse), Rode));
             Check("a rider who shrinks twice on the way", () => EveryMoment(Mammoth, w => { Resize(w, w.Rider, .6f); Resize(w, w.Rider, Medium); }, Rode));
+            Check("the navigation tiles change at any moment around the end of the former way, however long the renewed path takes", () =>
+            {
+                var overlaps = 0;
+                foreach (var companion in new[] { false, true }) for (var latency = 0; latency <= 6; latency++) foreach (var change in new[] { 5, 30, 55 }) for (var tiles = 0; tiles <= 75; tiles++)
+                {
+                    var w = Begin(Large, Mammoth, false, latency); var interrupted = false;
+                    Run(w, change, walk => { if (walk.Order.IsFinished) return; if (companion) Resize(walk, walk.Mount, Horse); else Resize(walk, walk.Rider, Medium); }, tiles);
+                    interrupted = w.Rider.View.Interruptions != 0; if (interrupted) overlaps++;
+                    Rode(w, "change in frame " + change + ", tiles in frame " + tiles + ", " + latency + " frame(s) to the next path: " + w.Said);
+                }
+                True(overlaps > 0, "no former way ended while the renewed path was awaited");
+            });
+            Check("the navigation tiles change and nothing shrinks: the game renews its path, the same distance", () =>
+            {
+                for (var tiles = 0; tiles <= 75; tiles++) { var w = Run(Begin(Medium, Mammoth, false, 3), -1, null, tiles); Rode(w, "tiles in frame " + tiles + ": " + w.Said); True(w.Mod.Shortened == 0 && w.Agent.Requests <= 3, w.Said); }
+            });
+            Check("blocked within the former distance: one more path, then the order ends", () =>
+            {
+                foreach (var tiles in new[] { -1, 40, 50, 55, 58, 60 }) foreach (var latency in new[] { 0, 3 })
+                {
+                    var w = Begin(Large, Mammoth, false, latency); w.Agent.Blocked = 3.9f;
+                    Run(w, 5, walk => Resize(walk, walk.Mount, Horse), tiles);
+                    True(w.Order.Result == "Interrupt" && w.Other.Result == "Success" && w.Agent.Requests <= 4, "tiles in frame " + tiles + ": " + w.Said);
+                }
+            });
+            Check("a fight in turns that begins on the way forgives no end", () =>
+            {
+                var w = Begin(Large, Mammoth, false, 0); Resize(w, w.Mount, Horse); w.Rider.Away = 4.1f; w.Rider.IsInCombat = true; CombatController.Turns = true;
+                True(w.Mod.CaptureNativeMountApproachInterruption(w.Rider.View) == w.Order, "an end in a turn was forgiven");
+                w.Rider.IsInCombat = false; True(w.Mod.CaptureNativeMountApproachInterruption(w.Rider.View) == null, "an end out of the fight was not forgiven");
+            });
+            Check("a player who calls the order off gets nothing of it", () =>
+            {
+                for (var off = 6; off < 60; off++)
+                {
+                    var w = Begin(Large, Mammoth, false, 2);
+                    Run(w, 5, walk => Resize(walk, walk.Rider, Medium), 50 < off ? 50 : -1, off);
+                    True(!w.Mounted && w.Order.Result == "Interrupt" && w.Other.Result == "Success", "called off in frame " + off + ": " + w.Said);
+                }
+            });
             Check("nothing shrinks: one path, the distance of the click", () =>
             {
                 foreach (var mount in new[] { Horse, Mammoth })

@@ -24,7 +24,7 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
         if ($r.rider.size -ceq $r.mount.size) { $r.can = $false; $r.why = 'This Horse is Large now. The mount must be at least one size category larger than its rider. It can carry this Large rider once it is Huge or larger.' } elseif ($Mounted) { $r.can = $false; $r.why = 'Already mounted.' }
         if ($rider -eq $big) { $r.rider.facts = @(,(@($enlarge) + @(& $lasts ($Fades -ceq 'rider' -and -not $Taken)))) }
         if ($pet -eq $huge) { $r.mount.facts = @(,(@($growth) + @(& $lasts ($Fades -ceq 'mount')))) }
-        if ($Turn) { $r.turn = @('owner', 'Acting'); $r.moved = $long }
+        if ($Turn) { $r.turn = @('owner', 'Acting', $false); $r.moved = $long }
         $r.slot = $(if ($At -cin 'click','init' -or $Finished) { $null } else { 7 })
         if ($At -cne 'click') { $r.order = 7; $r.radius = $Radius; $r.started = $Started; $r.acted = $Acted; $r.finished = $Finished; $r.process = $Process }
         if ($At -cin 'deliver','admit','delivered') { $r.caster = 'owner'; $r.target = 'pet' }; if ($At -cin 'deliver','delivered') { $r.own = $true }; if ($At -ceq 'admit') { $r.control = 'c-7' }
@@ -56,11 +56,12 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
     if ($Taken) { $result.removed = @{ f = [int]@($rows | Where-Object { $_.at -ceq 'removed' })[0].f; injected = $true } }
     return @{ id = $Step; do = 'mount'; result = $result }
 }
+# In a turn an order keeps the distance of its click, so there -Stale is the other way about: a 'lost' that came closer.
 # A Huge Mammoth's body is 2.066 (a Huge Horse's 1.24): its order keeps more than 3.9 m.
 function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered, [switch]$Thin, [double]$Body = 2.066) {
     $steps = if ($Plan -ceq 'mammoth-fades') { (New-Walk 'held' -Stale:$Stale -Huge $Body), (New-Walk 'faded' 'rider' 2 -Stale:$Stale -Huge $Body), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
         elseif ($Plan -ceq 'horse-fades') { (New-Walk 'plain' -Medium), (New-Walk 'held' -Stale:$Stale), (New-Walk 'gone' 'mount' 2 -Stale:$Stale -Delivered:$Delivered), (New-Walk 'fresh' -Stale:$Stale), (New-Walk 'faded' 'rider' 2 -Stale:$Stale), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
-        else { (New-Walk 'plain' -Medium -Turn -From 6.5), (New-Walk 'frozen' -Turn -From 6.5 -Stale:$Stale), (New-Walk 'lost' 'rider' 0.5 -Taken -Turn -From 7.5 -Stale:$Stale -Thin:$Thin) }
+        else { (New-Walk 'plain' -Medium -Turn -From 6.5), (New-Walk 'frozen' -Turn -From 6.5 -Stale:$Stale), (New-Walk 'lost' 'rider' 0.5 -Taken -Turn -From 7.5 -Stale:(-not $Stale) -Thin:$Thin) }
     if ($Plan -ceq 'horse-fades-tb') { foreach ($r in $steps[1].result.trace) { foreach ($x in @($r.rider.facts)) { $x[1] = 1.0; $x[2] = 501.0 } } }
     $events = @(@('gone','riderMount',$growth), @('faded','rider',$enlarge) | ForEach-Object { @{ n = 1; step = $_[0]; k = 'buff-'; unit = $_[1]; buff = 'X:' + $_[2]; t = 500.6667; f = 1004 } })
     $run = @{ steps = @($steps); events = $events; units = @{ rider = @{ id = 'owner' }; riderMount = @{ id = 'pet' } }; finish = @{ mounted = 0 } }
@@ -81,17 +82,17 @@ Good 'real time: every order that may, puts its rider up' { Read-Mount $rt }
 # The first metre of run 52548734331: the rider faced away and turned about in a loop of 0.37 m.
 Good 'real time: a rider who turns about first' { Read-Mount $rt { $t = (& $of 'faded').trace; $t[2].rider.where = @(10.08, 0.0, 0.09); $t[3].rider.where = @(9.77, 0.0, 0.37); $t[4].rider.where = @(9.3, 0.0, 0.3) } }
 Good 'real time: the companion that became too small is refused at the delivery' { Read-Mount $rt -Delivered }
-Good 'in a turn: every order puts its rider up' { Read-Mount $tb }
+Good 'in a turn: two orders put their rider up, the third shows the limit' { Read-Mount $tb }
 # The defect in question, as the engine's code predicts it: only the order whose rider shrinks on the way fails.
 Refused 'real time: the order keeps the distance of its click' 'faded was delivered 3.45 m away, where 3.2424 m are legal: the order had kept 3.45 m. Refusal: Move next' { Read-Mount $rt -Stale }
-Refused 'in a turn: the order keeps the distance of its click' 'lost was delivered 3.45 m away' { Read-Mount $tb -Stale }
+Refused 'in a turn: an order that came closer' 'lost did not keep the distance of its click' { Read-Mount $tb -Stale }
 Good 'to the Mammoth: both orders put their rider up' { Read-Mount 'mammoth-fades' }
 Refused 'to the Mammoth: the order keeps the distance of its click' 'faded was delivered 4.2736 m away, where 4.066 m are legal' { Read-Mount 'mammoth-fades' -Stale }
 Refused 'to the Mammoth: an order that keeps no more than to a Horse' 'Not exercised: the order of held kept 3.45' { Read-Mount 'mammoth-fades' -Body 1.2424 }
 Refused 'to the Mammoth: a Mammoth that shrank' 'The Mammoth did not stay Huge' { Read-Mount 'mammoth-fades' { (& $of 'faded').trace[-1].mount.size = 'Large' } }
 # The same with the recorder's own thinning: of the walk under the effect only its first frame (0.12 m) and the row just before the removal (0.61 m) are left.
 Good 'in a turn, thinned: the moment before the removal is there' { $rows = @((New-Run $tb -Thin).steps | Where-Object { $_.id -ceq 'lost' })[0].result.trace; $under = @($rows | Where-Object { $_.moving -and $_.rider.facts.Count }); if (($under.at -join ',') -cne 'frame,held') { throw "rows: $($under.at -join ',')" }; Read-Mount $tb -Thin }
-Refused 'in a turn, thinned: the order keeps the distance of its click' 'lost was delivered 3.45 m away' { Read-Mount $tb -Stale -Thin }
+Refused 'in a turn, thinned: an order that came closer' 'lost did not keep the distance of its click' { Read-Mount $tb -Stale -Thin }
 Refused 'in a turn, thinned: without the moment before the removal' 'no walking under the effect (0.12 m' { Read-Mount $tb { (& $of 'lost').trace = @((& $of 'lost').trace | Where-Object { $_.at -cne 'held' }) } -Thin }
 $cases = @(
     @('clicked next to the companion', 'already next to the companion', { (& $row 'faded' 'click').apart = 3.3 }),
@@ -123,9 +124,10 @@ $cases = @(
     @('a wander before the first half metre', 'the way was not clear', { $t = (& $of 'faded').trace; $t[2].rider.where = @(10.2, 0.0, 0.3); $t[3].rider.where = @(9.8, 0.0, -0.3); $t[4].rider.where = @(9.7, 0.0, 0.3) }),
     @('a detour', 'the way was not clear', { (& $of 'faded').trace[5].rider.where = @(8.0, 0.0, 3.0) }),
     # Sideways round something in the first half metre, then straight to the companion: 1.05 m more than the way, and next to none of it on either part alone.
-    @('one early way round', 'the way was not clear', { $t = @((& $of 'faded').trace | Where-Object { $_.at -cin 'click','init','frame','start','deliver' }); $n = 0
+    @('one early way round', 'the way was not clear', { $t = @((& $of 'faded').trace | Where-Object { $_.at -cin 'click','init','frame','start','act','deliver' }); $n = 0
         foreach ($at in @(10.0, 0.47), @(10.0, 0.94), @(9.81, 1.12), @(9.4, 1.16), @(8.92, 1.11)) { $n++; $t[$n].rider.where = @($at[0], 0.0, $at[1]) }
-        for ($i = $n + 1; $i -lt $t.Count; $i++) { $far = [Math]::Min(1.0, ($i - $n) / ($t.Count - 3.0 - $n)); $t[$i].rider.where = @((8.92 - 5.62 * $far), 0.0, (1.11 * (1 - $far))) } }),
+        for ($i = $n + 1; $i -lt $t.Count; $i++) { $far = [Math]::Min(1.0, ($i - $n) / ($t.Count - 4.0 - $n)); $t[$i].rider.where = @((8.92 - 5.62 * $far), 0.0, (1.11 * (1 - $far))) }
+        foreach ($r in $t) { $dx = $r.rider.where[0] - $r.mount.where[0]; $dz = $r.rider.where[2] - $r.mount.where[2]; $r.apart = [Math]::Sqrt($dx * $dx + $dz * $dz) } }),
     @('a bend after the first half metre', 'the lane was not clear', { $t = (& $of 'faded').trace; $t[8].rider.where = @($t[8].rider.where[0], 0.0, 0.46) }),
     @('something in between', 'lost the line of sight', { (& $of 'faded').trace[5].sight = $false }),
     @('a cut trace', 'lost 3 rows', { (& $of 'faded').dropped = 3 }),
@@ -163,7 +165,12 @@ Refused 'the failed order with a foreign refusal says so first' 'without a refus
 $cases = @(
     @('game time passes', 'passed inside the turn', { (& $row 'frozen' 'deliver').s = 500.4; foreach ($at in 'admit','delivered','end','settled') { (& $row 'frozen' $at).s = 500.4 } }),
     @('the effect has long to go', 'not in its last second', { (& $row 'frozen' 'click').rider.facts[0][1] = 9.0 }),
-    @('another turn', 'left the rider''s own turn', { (& $row 'lost' 'settled').turn = @('pet', 'Acting') }),
+    @('another turn', 'left the rider''s own turn', { (& $row 'lost' 'settled').turn = @('pet', 'Acting', $false) }),
+    @('the surprise round', 'was given in the surprise round', { foreach ($r in (& $of 'plain').trace) { $r.turn = @('owner', 'Acting', $true) } }),
+    @('a turn that does not say its round', 'left the rider''s own turn', { (& $row 'plain' 'click').turn = @('owner', 'Preparing') }),
+    @('the limit: delivered within reach', 'Not exercised: lost was delivered', { (& $row 'lost' 'deliver').adjacent = $true }),
+    @('the limit: refused for another reason', 'was not refused for the distance', { (& $of 'lost').refusal.reason = (& $row 'lost' 'delivered').refusal.reason = 'Another reason.' }),
+    @('the limit: refused twice', 'lost was counted as', { (& $of 'lost').counted.rejected = 2 }),
     @('a spent action before', 'began with a spent action', { (& $row 'lost' 'click').rider.actions = @(6.0, 0.0, 0.0) }),
     @('a free walk in every order', 'and was charged 0 s for it', { foreach ($n in 'plain','frozen','lost') { foreach ($r in (& $of $n).trace) { $r.rider.actions[1] = $(if ($r.rider.actions[1] -ge 3) { 3.0 } else { 0.0 }) } } }),
     @('a free Mount in every order', 'charged 0 s for the order', { foreach ($n in 'plain','frozen','lost') { foreach ($r in (& $of $n).trace) { if ($r.rider.actions[1] -ge 3) { $r.rider.actions[1] -= 3.0 } } } }),
@@ -289,6 +296,17 @@ function Read-Plain($Count) {
 }
 Good 'the outer reader: a plan without a late order has no rejection' { Read-Plain 0 }
 foreach ($count in 1, 0.0001) { Refused "the outer reader: a plan without a late order has $count" $(if ($count -eq 1) { 'native control count rejected' } else { 'is no whole number' }) { Read-Plain $count } }
+# The turn plan's limit is a rejection for the distance; its own step alone excuses it.
+Good 'the reviewed plan of a turn' { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject (Read-KmcPlanText (Join-Path $PSScriptRoot 'runtime/cavalier-plans/horse-fades-tb.json'))) }
+function Read-TurnCounts([scriptblock]$Change = { }) {
+    $run = New-Run $tb; $it = ConvertFrom-Json -InputObject (Read-KmcPlanText (Join-Path $PSScriptRoot 'runtime/cavalier-plans/horse-fades-tb.json')); $lost = @($run.steps | Where-Object { $_.id -ceq 'lost' })[0].result; $step = @($it.steps | Where-Object { $_.id -ceq 'lost' })[0]
+    $run.finish | Add-Member controls ([pscustomobject]@{ shells = 5; bindings = 5; requests = 5; accepted = 4; rejected = 1 })
+    $game = [pscustomobject]@{ registeredRelationshipShellCount = 5; relationshipProcessBindingCount = 5; nativeCastRequestCount = 5; dispatchAcceptedCount = 4; dispatchRejectedCount = 1; cavalierIsolatedCold = [pscustomobject]@{ combatFixture = [pscustomobject]@{ plan = $run } } }
+    . $Change; Assert-KmcPlanFinalControls $game ([pscustomobject]@{ cavalierPlan = [pscustomobject]@{ text = (ConvertTo-Json -InputObject $it -Depth 20) } })
+}
+Good 'the limit is one rejection for the distance' { Read-TurnCounts }
+foreach ($c in @(@('for another reason', 'for another reason than the size', { $lost.refusal.reason = 'The rider has no Move action available to mount.' }), @('of an order that lost nothing', 'for another reason than the size', { $step.PSObject.Properties.Remove('loses') }),
+    @('when the companion shrank', 'for another reason than the size', { $step.of = 'riderMount' }), @('counted twice', 'native control count rejected', { $run.finish.controls.rejected = $game.dispatchRejectedCount = 2 }))) { Refused "the limit: a rejection $($c[0])" $c[1] { Read-TurnCounts $c[2] } }
 # Ordinary play makes none: the one place is the traced step of a native plan.
 $made = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.cs' | Where-Object { [IO.File]::ReadAllText($_.FullName).Contains('new MountApproachTrace(') } | ForEach-Object { $_.Name })
 Check (($made -join ',') -ceq 'RuntimeAutomationHost.MountApproach.cs') 'only the plan engine makes a trace'

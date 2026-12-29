@@ -255,6 +255,8 @@ namespace KingmakerMountedCombat.Integration
             // valid again, whichever exact binding later presents it.
             public bool Retired;
             public string RetiredReason;
+            // The distance this pending order had before a body shrank on the way, until its rider has come that near once.
+            public float FormerApproach;
         }
 
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<UnitUseAbility, NativeRelationshipShell>

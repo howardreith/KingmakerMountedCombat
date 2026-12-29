@@ -1337,9 +1337,11 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
     foreach ($step in @($plan.steps | Where-Object { $_.do -ceq 'mount' -and -not (Test-KmcPlanMounts $_) -and ($null -ne (Get-KmcPlanField $_ 'traced') -or -not (Get-KmcPlanField $_ 'refuse')) })) {
         $order = (Get-KmcPlanRow $run $step.id).result; $counted = $order.counted; $begun = $(if ($order.orderActed -eq $true) { 1 } else { 0 })
         if ($counted.requests -ne 1 -or $counted.accepted -ne 0 -or $counted.shells -cnotin @(0, 1) -or $counted.bindings -ne $begun -or $counted.bindings -gt $counted.shells -or $counted.rejected -cnotin @(0, 1) -or $counted.rejected -gt $counted.bindings) { throw "The late mount order $($step.id) was counted as $(ConvertTo-Json $counted -Compress)." }
-        # A rejection is the mod's own answer to this order, and only the size excuses it.
+        # A rejection is the mod's own answer to this order, and only the size excuses it. The one other excuse: the plan took the rider's size away on a traced walk, which leaves
+        # the order too far away; the plan's own assertions then ask for exactly that.
+        $short = $null -ne (Get-KmcPlanField $step 'traced') -and $null -ne (Get-KmcPlanField $step 'loses') -and [string](Get-KmcPlanField $step 'of') -ceq [string]$step.actor
         $said = Get-KmcPlanField $order 'refusal'; if ($null -ne $said -and $said -isnot [string]) { $said = [string](Get-KmcPlanField $said 'reason') }
-        if ($counted.rejected -eq 1 -and [string]$said -cnotlike '*at least one size category larger*') { throw "The late mount order $($step.id) was rejected for another reason than the size: $said" }
+        if ($counted.rejected -eq 1 -and [string]$said -cnotlike '*at least one size category larger*' -and -not ($short -and [string]$said -ceq 'Move next to your companion before mounting.')) { throw "The late mount order $($step.id) was rejected for another reason than the size: $said" }
         foreach ($name in @($late.Keys)) { $late[$name] += [int]$counted.$name }
     }
     # A pair unseated by a declared size loss ends without a Dismount order: one shell, binding and request fewer each.

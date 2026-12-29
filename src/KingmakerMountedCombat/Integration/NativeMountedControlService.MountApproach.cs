@@ -48,8 +48,9 @@ namespace KingmakerMountedCombat.Integration
             float radius;
             if (!CombatMountDismountPolicy.TryShortenMountApproach(kept, rider.View.Corpulence, mount.View.Corpulence, out radius)) return;
             MountApproachRadiusSetter.Invoke(order, new object[] { radius });
-            // The walker keeps the distance of his path. Where that path ends short of the new distance he has therefore arrived and is not interrupted, and the order's next
-            // approach tick asks the game for a path that leads on.
+            // His present way may end short of the new distance. That is no interruption (NativeMountedApproachInterruption.cs): the order's next approach tick asks the game for a
+            // path that leads on.
+            if (kept > shell.FormerApproach) shell.FormerApproach = kept;
             RecordShellLifecycle(NativeShellStage.ApproachClamped, shell.ControlIdentity, "approach-radius-shortened",
                 "radius=" + radius.ToString(CultureInfo.InvariantCulture) + ";kept=" + kept.ToString(CultureInfo.InvariantCulture));
         }

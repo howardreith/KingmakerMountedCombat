@@ -2,7 +2,10 @@ param($Run)
 # The same order in the rider's own turn (scripts/runtime/MountApproachChecks.ps1).
 . (Join-Path $PSScriptRoot '../MountApproachChecks.ps1')
 function Assert-MountTurn($W) {
-    foreach ($row in $W.rows) { if (@($row.turn).Count -ne 2 -or [string]@($row.turn)[0] -cne $Run.units.rider.id) { throw "$($W.step) left the rider's own turn." } }
+    foreach ($row in $W.rows) {
+        if (@($row.turn).Count -ne 3 -or [string]@($row.turn)[0] -cne $Run.units.rider.id) { throw "$($W.step) left the rider's own turn." }
+        if (@($row.turn)[2] -isnot [bool] -or @($row.turn)[2]) { throw "$($W.step) was given in the surprise round, which grants one action." }
+    }
     if (@($W.first.rider.actions | Where-Object { [double]$_ -ne 0 }).Count) { throw "$($W.step) began with a spent action." }
 }
 Case 'a Medium rider mounts within their turn' {
@@ -20,8 +23,9 @@ Case 'the last second of Enlarge Person inside a turn' {
     foreach ($row in $w.walk) { Assert-MountSizes $row 'Large' 'Huge' 'frozen' }
     Assert-MountUp $w; Assert-MountSpending $w -Turn
 }
-Case 'Enlarge Person is taken away on the way' {
+# In a turn an order stays as the game made it (NativeMountedControlService.MountApproach.cs): one that loses its rider's size on the way ends at the companion, refused for the distance.
+Case 'the limit: Enlarge Person is taken away on the way' {
     $w = Get-MountWalk 'lost'; $change = Get-MountChange $w 'rider' $script:MountEnlarge -Taken; Write-MountWalk $w; Assert-MountTurn $w
     Assert-MountSizes $w.first 'Large' 'Huge' 'The click of lost'; Assert-MountSizes $change 'Medium' 'Huge' 'lost'
-    Assert-MountUp $w; Assert-MountSpending $w -Turn
+    Assert-MountTooFar $w; Assert-MountSpending $w -Turn
 }

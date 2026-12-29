@@ -125,6 +125,15 @@ function Assert-MountTooSmall($W, $Change) {
     }
     if ($r.counted.requests -ne 1 -or $r.counted.refused -ne 0) { throw "$what was counted as $(ConvertTo-Json $r.counted -Compress)." }
 }
+# The order kept the distance of its click although the rider became smaller, and was refused for just that, once.
+function Assert-MountTooFar($W) {
+    $r = $W.result; $what = $W.step
+    foreach ($row in $W.walk) { $kept = Get-KmcPlanField $row 'radius'; if ($null -ne $kept -and [Math]::Abs([double]$kept - [double]$W.init.radius) -gt 0.0005) { throw "$what did not keep the distance of its click: $kept m, not $($W.init.radius)." } }
+    if ($null -eq $W.deliver) { throw "$what ended as $($r.order.result) without a delivery, $($W.settled.apart) m away." }
+    if ($W.deliver.adjacent -ne $false) { throw "Not exercised: $what was delivered $($W.deliver.apart) m away, within the legal $($W.deliver.legal) m." }
+    if ($W.delivered.accepted -ne $false -or $r.mounted -ne $false -or $W.settled.mounted -ne $false -or $r.refusal.reason -cne 'Move next to your companion before mounting.') { throw "$what was not refused for the distance: $(Get-KmcPlanField $r.refusal 'reason')" }
+    if ($r.counted.requests -ne 1 -or $r.counted.accepted -ne 0 -or $r.counted.rejected -ne 1 -or $r.counted.refused -ne 0) { throw "$what was counted as $(ConvertTo-Json $r.counted -Compress)." }
+}
 # What the game charged. In a turn the walk adds the same time to the turn's own TimeMoved and to the rider's move action, and an acted Mount order adds one move action (3 s): the
 # game charges it after the order's act and before its delivery, so those two rows hold nothing else. Out of combat neither costs anything. The companion pays nothing, and no other action is touched.
 function Assert-MountSpending($W, [switch]$Turn) {

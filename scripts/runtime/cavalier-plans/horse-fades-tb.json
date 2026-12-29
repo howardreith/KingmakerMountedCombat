@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "name": "horse-fades-tb",
-  "purpose": "The same walk to a standing Huge Horse in the rider's own turn. First a Medium rider. Then a rider whose Enlarge Person has one second left as they set out: whether that second passes inside a turn is what the record shows. Last the plan itself takes the effect away on the way, which is a test of the limit and no evidence of an effect that runs out.",
+  "purpose": "The same walk to a standing Huge Horse in the rider's own turn. First a Medium rider. Then a rider whose Enlarge Person has one second left as they set out: whether that second passes inside a turn is what the record shows. Last the plan itself takes the effect away on the way: in a turn an order keeps the distance of its click, so this one is refused at the companion. That shows the limit of the correction, not an effect that runs out. The surprise round, which grants one action only, passes first.",
   "cases": [
     "a Medium rider mounts within their turn",
     "the last second of Enlarge Person inside a turn",
-    "Enlarge Person is taken away on the way"
+    "the limit: Enlarge Person is taken away on the way"
   ],
   "actors": {
     "rider": {
@@ -32,6 +32,8 @@
     {"id": "grown", "do": "wait", "for": "seconds", "count": 4},
     {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-foe", "actor": "rider", "lane": 11},
     {"id": "calm", "do": "inject", "unit": "t-foe", "condition": "DisableAttacksOfOpportunity", "on": true},
+    {"id": "turn-surprise", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "end-surprise", "do": "end", "actor": "rider"},
     {"id": "turn-plain", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "foe-plain", "do": "place", "unit": "t-foe", "lane": 11},
     {"id": "pet-plain", "do": "place", "unit": "riderMount", "lane": 0},
@@ -56,7 +58,7 @@
     {"id": "pet-lost", "do": "place", "unit": "riderMount", "lane": 0},
     {"id": "far-lost", "do": "place", "unit": "rider", "lane": 6.5},
     {"id": "enlarge", "do": "inject", "unit": "rider", "fact": "4f139d125bb602f48bfaec3d3e1937cb", "seconds": 300},
-    {"id": "lost", "do": "mount", "actor": "rider", "traced": true, "loses": "4f139d125bb602f48bfaec3d3e1937cb", "of": "rider"},
+    {"id": "lost", "do": "mount", "actor": "rider", "traced": true, "loses": "4f139d125bb602f48bfaec3d3e1937cb", "of": "rider", "refuse": true},
     {"id": "clear", "do": "remove", "unit": "t-foe"}
   ]
 }

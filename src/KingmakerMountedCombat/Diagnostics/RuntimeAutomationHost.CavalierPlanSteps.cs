@@ -1183,7 +1183,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanDismount(UnitEntityData rider, JObject result)
         {
-            var boundary = relationship.World.Registry.FindActive(rider).Boundary;
+            var boundary = relationship.World.Registry.FindActive(rider)?.Boundary;
+            if (boundary == null) throw new InvalidOperationException("Nobody rides: there is nothing to dismount from");
             yield return PlanWait(() => rider.Commands.Empty && nativeControls.Evaluate(NativeMountedControlKind.Dismount, rider).IsEnabled, 30, "the dismount control");
             if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.DismountAbility, rider)) throw new InvalidOperationException("The native dismount click was refused");
             yield return PlanWait(() => !PlanMounted(rider) && boundary.State == RelationshipState.Unmounted && !nativeControls.HasUnsettledShellFor(boundary) && rider.Commands.Empty, 30, "the dismounted pair");

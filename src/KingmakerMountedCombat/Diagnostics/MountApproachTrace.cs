@@ -214,7 +214,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (CombatController.IsInTurnBasedCombat())
             {
                 var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
-                row["turn"] = turn == null ? null : new JArray(turn.Unit?.UniqueId, turn.Status.ToString());
+                // In the surprise round the game grants one action, so a walk alone already ends a Mount order.
+                row["turn"] = turn == null ? null : new JArray(turn.Unit?.UniqueId, turn.Status.ToString(), rider.IsSurprising());
                 row["moved"] = turn == null ? null : Number(turn.TimeMoved);
             }
             if (command == null) return row;
