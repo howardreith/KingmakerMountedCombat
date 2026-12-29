@@ -12,12 +12,15 @@ If a scene ended a turn-based fight and the enemies attacked again at once, the 
 
 ## What we verified
 
-- **In the game, on the second PC:** a scene ended a fight in the rider's own turn and the next one began at once. The rider struck from the saddle in the first shared turn, then rode up to the enemy and struck again in the next round. The mount got no turn of its own.
+- **In the game, on the second PC:** a scene ended a fight in the rider's own turn and the next one began at once. The rider struck from the saddle in the first shared turn, then rode up to the enemy and struck again in the next round. The mount got no turn of its own. A second game with eight mounted charges on the Bear passed too.
+- **One check of a third game failed:** the unclear message listed first under the known issues. We publish 0.3.5 with it.
 - **Not run in the game:** the fight against Irovetti itself, and a Mounted Charge right after such a scene.
-- See [cause, rule and checks](ENCOUNTER-RESTART.md).
+- **Not run in a game:** the released file itself. The second PC builds its own copy from the same source.
+- See [cause and rule](ENCOUNTER-RESTART.md) and [the checks of this release](evidence/release-0.3.5/INDEX.md).
 
 ## Known issues
 
+- **Unclear message when the mount has no movement left:** in turn-based combat, an order to ride after the mount's last step can end with "Mounted ground movement ended: Interrupt." instead of "The mount has no movement available in this paired activation." Nobody moves and it costs nothing; end the turn as usual. The code behind it has not changed since 0.3.1. We plan to correct it in the next version.
 - **Rare:** if a Mounted Charge is still being finished when the scene ends the fight and the next one begins, that rider may still have to dismount to attack in the new fight. The fight after it is normal again.
 - A rider or mount who alone leaves a fight that goes on, and then returns, shares no turn for the rest of that fight, as before.
 - The known issues of [0.3.4](https://github.com/howardreith/KingmakerMountedCombat/blob/v0.3.5/docs/RELEASE-NOTES-0.3.4.md#known-issues) still apply. With the Tabletop Rules Expansion, use its version 0.0.221 or later. This version of Mounted Combat was not run together with it.
