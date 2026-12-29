@@ -68,7 +68,7 @@ namespace KingmakerMountedCombat.Integration
                 { "KMC.Cavalier.Paw.Reaction.Name", "Danger Ward Reaction" },
                 { "KMC.Cavalier.Paw.Reaction.Description", "While this is on, the character uses an immediate action to reroll the first failed saving throw protected by Danger Ward. It is off until you turn it on. The setting also applies to later wards from the same cavalier." },
                 { "KMC.Cavalier.Paw.Ferocity.Name", "Canine Ferocity" },
-                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier rides his mount, the mount gains a +4 bonus on trip combat maneuver checks, including the free trip attempt some animals make when a bite hits. A mount without such a bite, such as a horse, bear, boar, mammoth, elk or smilodon, gains nothing from this. The cavalier also gains a bonus mounted feat." },
+                { "KMC.Cavalier.Paw.Ferocity.Description", "At 8th level, while the cavalier rides his mount, the mount gains a +4 bonus on the trip combat maneuver checks it makes, such as the free trip attempt some animals make when a bite hits. This ability gives no new trip attempt, so a mount that makes none, such as a horse, bear, boar, mammoth, elk or smilodon, gains nothing from the bonus. The cavalier also gains a bonus mounted feat." },
                 { "KMC.Cavalier.Paw.Slayer.Name", "Giant Slayer" },
                 { "KMC.Cavalier.Paw.Slayer.Description", "At 15th level, the cavalier adds half his cavalier level on melee damage rolls against the target of his challenge if it is at least two size categories larger than he is. This damage is multiplied on a critical hit." },
             };

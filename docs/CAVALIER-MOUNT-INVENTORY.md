@@ -13,6 +13,14 @@ yet still follows, fights and advances.
 **Rank** here always means companion rank. Each Cavalier level gives one, as a Druid level does; levels of another class that advance the same
 companion add to it, up to 20.
 
+**The tables assume a rider at his normal size.** A Medium rider made smaller, or a Small one made larger, by a spell is judged at the size he has at
+that moment. This page does not cover them; reduced riders have their own open change (#164).
+
+Two different things can stand in the way, and the tables keep them apart:
+
+- **no seat**: this mod has never made a seat for that rider on that body. No growth changes that.
+- **too small**: a seat exists, but the animal is not larger than its rider at the size it has now. Growth can change that.
+
 ## The game with Mounted Combat alone
 
 | Animal | Size at first | Lasting growth | Halfling or gnome rider | Medium rider |
@@ -63,8 +71,11 @@ description says, the Mount action judges the two bodies as they are at that mom
 | Monitor Lizard | `ece6bde3dfc76ba4791376428e70621a` | `57381165c3f4b4740a872e54f62c3a14` | `ac3ac1ec160a7f74b9e647e541d2a345` |
 
 The Cavalier's granting feature names the same pet unit as the game's own, so a Cavalier's Wolf is the same mount as a Druid's. No species is copied
-and no animal is changed. An animal whose own feature another mod has damaged is left out and named in the log; no other animal takes its place,
-and the class and the other animals stay. The features are registered all the same, so a save that names one still loads.
+and no animal is changed. One of the nine stock animals whose own feature, pet unit or growth another mod has damaged is left out and named in the
+log; no other animal takes its place, and the class and the other animals stay. The features are registered all the same, so a save that names one
+still loads. **This holds for the nine choices of the Cavalier, not for everything the mod sets up.** The mod's own Horse and Riding Dog are made from
+the game's Dog and Mammoth: both pet units must have the same usable class levels, and the Dog's companion feature and the Mammoth's feature and growth
+must be whole. If another mod damages those, the setup of the Horse and the Riding Dog fails too, as it did before this change.
 
 **A save with one of the nine new features needs a version that has them.** Versions up to 0.3.6 do not know these nine identities. Keep a save from
 before the update if you may go back.
@@ -72,11 +83,12 @@ before the update if you may go back.
 ## Rules that hold for all of them
 
 - **One companion only.** A new animal is offered only to a character without one. Whoever has a companion that advances by the game's common
-  companion rank (a Druid's or Ranger's, for example) sees one row instead, *Your Current Companion* (*Your Riding Dog* in the Paw), and keeps the same animal with one rank
-  more. It may be an animal that cannot be ridden. A companion that Cavalier levels cannot advance still bars the first level.
+  companion rank (a Druid's or Ranger's, for example) sees one row instead, *Your Current Companion*, and keeps the same animal with one rank more.
+  Only a Cavalier of the Paw who continues this mod's own Riding Dog sees *Your Riding Dog* in its place. It may be an animal that cannot be ridden. A companion that Cavalier levels cannot advance still bars the first level.
 - **Order of the Paw.** It keeps its halfling rule and offers the same eleven. This is the owner's decision of 28 December and replaces this page's
   former advice to keep the Riding Dog alone; the printed rules allow a dog or wolf only. The order's bonuses apply to whatever animal of his own
-  the cavalier rides: the dodge bonus while it threatens his challenged foe, and +4 to a trip the animal itself makes. In the game the Dog,
+  the cavalier rides: the dodge bonus while it threatens his challenged foe, and +4 on the trip checks the animal itself makes. The ability gives no
+  new trip attempt. In the game the Dog,
   Wolf, Leopard, Monitor Lizard and Riding Dog trip with a bite. The base game's Boar and Mammoth carry the same fact but have no bite, so it never
   works for them; they, the Horse, Bear, Elk and Smilodon get nothing in its place.
 - **Not offered, on purpose:** Ekundayo's wolf (a story animal behind its own prerequisite), the Giant Centipede, wild and summoned creatures, and

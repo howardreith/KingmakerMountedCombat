@@ -60,8 +60,9 @@ foreach ($side in @('cav08','Boar',7), @('cav07','Boar',4), @('cav08','Dog',7), 
 }
 # A companion continued by a first level of Cavalier, in both installations.
 function Taken([int]$Level) { [ordered]@{ committed = $true; before = [ordered]@{ id = 'pet'; master = 'ranger'; characterLevel = $Level }; after = [ordered]@{ id = 'pet'; master = 'ranger'; characterLevel = $Level + 1 } } }
-$kept = ConvertTo-Json -Depth 6 -InputObject ([ordered]@{ petLevels = @((Taken 1), (Taken 2)); granted = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 2; level = 3 }
-    companionBefore = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 1; level = 2 }; companionAfter = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 2; level = 3 } })
+function Owned { [ordered]@{ owner = 'ranger'; petId = 'pet'; spawnedId = 'pet'; masterId = 'ranger'; master = 'ranger'; sources = 1; active = $true; ofOwner = @('pet'); ofKind = @('pet') } }
+$kept = ConvertTo-Json -Depth 6 -InputObject ([ordered]@{ petLevels = @((Taken 1), (Taken 2)); granted = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 2; level = 3; ownership = (Owned) }
+    companionBefore = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 1; level = 2; ownership = (Owned) }; companionAfter = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 2; level = 3; ownership = (Owned) } })
 foreach ($case in @(
     @('cav07','two levels taken by the player',$null,{ param($s) }), @('cav08','levels the game gave',$null,{ param($s) $s.petLevels = @() }),
     @('cav07','levels nobody took','*took 0 levels*',{ param($s) $s.petLevels = @() }), @('cav08','levels the player had to take alone','*took 2 levels*',{ param($s) }),
@@ -70,9 +71,41 @@ foreach ($case in @(
     @('cav07','a rank that does not rise','*not 2 and 3*',{ param($s) $s.companionAfter.rank = 1 }), @('cav07','another animal','*another one*',{ param($s) $s.companionAfter.id = 'other' }),
     @('cav07','another source','*another one*',{ param($s) $s.companionAfter.feature = 'cavalier' }), @('cav07','two sources','*this one source*',{ param($s) $s.granted = $null }),
     @('cav07','another animal at the end','*another id*',{ param($s) $s.granted.id = 'other' }), @('cav07','a level of another animal','*another companion*',{ param($s) $s.petLevels[1].after.id = 'other' }),
+    @('cav07','a record without its ownership','*does not show who has*',{ param($s) $s.companionBefore.PSObject.Properties.Remove('ownership') }),
+    @('cav07','another master stored before','*before Continue the companion''s stored master is*',{ param($s) $s.companionBefore.ownership.masterId = 'druid' }), @('cav07','another master stored after','*after Continue the companion''s stored master is*',{ param($s) $s.companionAfter.ownership.masterId = 'druid' }),
+    @('cav07','a master the game does not find','*companion''s master is*',{ param($s) $s.companionAfter.ownership.master = $null }), @('cav07','a master that is another unit','*companion''s master is*',{ param($s) $s.companionAfter.ownership.master = 'druid' }),
+    @('cav07','no spawned animal in the source','*its source spawned is*',{ param($s) $s.companionAfter.ownership.spawnedId = $null }), @('cav07','another spawned animal in the source','*its source spawned is*',{ param($s) $s.companionBefore.ownership.spawnedId = 'other' }),
+    @('cav07','a link of the owner to another animal','*owner''s stored companion is*',{ param($s) $s.companionAfter.ownership.petId = 'other' }), @('cav07','another owner','*the owner is*',{ param($s) $s.companionAfter.ownership.owner = 'druid' }),
+    @('cav07','a second Wolf of the owner','*2 animals (ofOwner)*',{ param($s) $s.companionAfter.ownership.ofOwner = @('pet','twin') }), @('cav07','a second Wolf with the same blueprint','*2 animals (ofKind)*',{ param($s) $s.companionAfter.ownership.ofKind = @('pet','twin') }),
+    @('cav07','no living animal','*0 animals (ofKind)*',{ param($s) $s.companionAfter.ownership.ofKind = @() }), @('cav07','a second source','*2 sources*',{ param($s) $s.companionAfter.ownership.sources = 2 }),
+    @('cav07','a source that is off','*not active*',{ param($s) $s.companionBefore.ownership.active = $false }), @('cav07','another pair at the end','*at the end the companion''s stored master*',{ param($s) $s.granted.ownership.masterId = 'druid' }),
     @('cav07','a level of another owner''s animal','*another companion*',{ param($s) $s.petLevels[0].before.master = 'druid' }), @('cav07','the same level twice','*not from 2 to 3*',{ param($s) $s.petLevels[1] = $s.petLevels[0] }))) {
     $Request.runId = $case[0] + '-plan-chosen-continue-01'; $seen = ConvertFrom-Json -InputObject $kept; $null = & $case[3] $seen; $why = Reason { Assert-ChosenContinued $seen 'Wolf' 'wolf' 'pet' 'ranger' }
     Check ($(if ($null -eq $case[2]) { $null -eq $why } else { $why -clike $case[2] })) "$($case[0]) continued, $($case[1])$(if ($why) { ': ' + $why })"
+}
+# What an ordinary attack from the saddle cost, in real time and in turns.
+$ride = [ordered]@{ n = 10; f = 5; t = 100.0; step = 'hit'; k = 'command'; unit = 'rider'; phase = 'start'; command = 41; type = 'MountedPairAttackCommand'; action = 'Standard'; to = 'foe'; free = $false; result = 'None' }
+function Act([int]$N, [double]$T, $Paid) { $e = [ordered]@{}; foreach ($k in $ride.Keys) { $e[$k] = $ride[$k] }; $e.n = $N; $e.t = $T; $e.phase = 'act'; $e.attackAge = 0.8; $e.paid = $Paid; return $e }
+function Swing([int]$N, [int]$Number, [double]$T) { [ordered]@{ n = $N; f = 5; t = $T; step = 'hit'; k = 'attack'; by = 'rider'; to = 'foe'; charge = $false; opportunity = $false; full = $true; number = $Number; count = 2; order = 41 } }
+function Spent($Rider) { @([ordered]@{ unit = 'rider'; actions = $Rider }, [ordered]@{ unit = 'riderMount'; actions = @(0.0,0.0,0.0,1) }) }
+$fight = [ordered]@{ events = @($ride, (Swing 11 0 101.8), (Act 12 101.8 @(5.2,0.0,0.0))); steps = @([ordered]@{ id = 'hit'; before = @(Spent @(0.0,0.0,0.0,1)); after = @(Spent @(5.2,0.0,0.0,1)); done = [ordered]@{ t = 101.8 }; result = [ordered]@{ order = 41; acted = $true } }) }
+$fight = ConvertTo-Json -Depth 8 -InputObject $fight
+$turns = { param($r) foreach ($e in $r.events) { if ($e.k -ceq 'command') { $e | Add-Member turn @(1,'rider',0.0) } }; $r.events[2].paid = @(6.0,0.0,0.0); $r.steps[0].after[0].actions = @(6.0,0.0,0.0,1) }
+$second = { param($r, $Paid) $more = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 6 -InputObject @((Swing 13 1 103.0), (Act 14 103.0 $Paid))); $r.events = @($r.events) + @($more); $r.steps[0].done.t = 103.0; $r.steps[0].after[0].actions = @(4.0,0.0,0.0,1) }
+$other = { param($r, $Edit) $e = ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 6 -InputObject $r.events[2]); $e.n = 20; $e.command = 44; $null = & $Edit $e; $r.events = @($r.events) + $e }
+foreach ($case in @(
+    @('one standard action',$null,{ }), @('one standard action in turns',$null,$turns), @('two swings of one action',$null,{ param($r) & $second $r @(4.0,0.0,0.0) }),
+    @('the mount''s own attack beside it',$null,{ param($r) & $other $r { param($e) $e.unit = 'riderMount'; $e.type = 'UnitAttack' } }), @('a strike of opportunity beside it',$null,{ param($r) & $other $r { param($e) $e.type = 'UnitAttackOfOpportunity'; $e.free = $true; $e.paid = @(0.0,0.0,0.0) } }),
+    @('a free attack','*free attack*',{ param($r) $r.events[2].free = $true }), @('a free start','*free attack*',{ param($r) $r.events[0].free = $true }), @('a swift action','*another kind of action*',{ param($r) $r.events[2].action = 'Swift' }),
+    @('no payment','*does not show what it paid*',{ param($r) $r.events[2].PSObject.Properties.Remove('paid') }), @('a payment of zero','*not one standard action*',{ param($r) $r.events[2].paid = @(0.0,0.0,0.0) }), @('a payment of zero in turns','*not one standard action*',{ param($r) & $turns $r; $r.events[2].paid = @(0.0,0.0,0.0) }),
+    @('half a payment in turns','*not one standard action*',{ param($r) & $turns $r; $r.events[2].paid = @(3.0,0.0,0.0) }), @('a payment without its attack age','*not one standard action*',{ param($r) $r.events[2].PSObject.Properties.Remove('attackAge') }), @('two standard actions at once','*not one standard action*',{ param($r) $r.events[2].paid = @(11.2,0.0,0.0) }),
+    @('a swift action besides','*also paid a swift*',{ param($r) $r.events[2].paid = @(5.2,0.0,6.0) }), @('a second charge at the second swing','*paid again at swing 1*',{ param($r) & $second $r @(5.2,0.0,0.0) }), @('a second charge after the swing','*left its rider*',{ param($r) $r.steps[0].after[0].actions = @(11.2,0.0,0.0,1) }),
+    @('an action given back','*left its rider*',{ param($r) $r.steps[0].after[0].actions = @(0.0,0.0,0.0,1) }), @('an action spent before','*already spent*',{ param($r) $r.steps[0].before[0].actions = @(3.0,0.0,0.0,1) }), @('a second order of his','*another order*',{ param($r) & $other $r { param($e) } }),
+    @('another order in the result','*began its order 0 times*',{ param($r) $r.steps[0].result.order = 40 }), @('no order in the result','*no order that struck*',{ param($r) $r.steps[0].result.order = $null }), @('two starts','*began its order 2 times*',{ param($r) $r.events = @($r.events) + $r.events[0] }),
+    @('a swing of another order','*not this order''s own*',{ param($r) $r.events[1].order = 40 }), @('a swing at another target','*not this order''s own*',{ param($r) $r.events[1].to = 'other' }), @('another actor''s swing','*1 acts for 0 swings*',{ param($r) $r.events[1].by = 'riderMount' }),
+    @('an order on another target','*on other*',{ param($r) $r.events[2].to = 'other' }), @('an ordinary command in the place of the pair''s','*is a UnitAttack*',{ param($r) $r.events[2].type = 'UnitAttack' }), @('a charge','*not this order''s own*',{ param($r) $r.events[1].charge = $true }))) {
+    $seen = ConvertFrom-Json -InputObject $fight; $null = & $case[2] $seen; $why = Reason { Assert-ChosenPaidAttack $seen 'hit' 'rider' 'foe' }
+    Check ($(if ($null -eq $case[1]) { $null -eq $why } else { $why -clike $case[1] })) "the rider's attack, $($case[0])$(if ($why) { ': ' + $why })"
 }
 $Request.runId = 'other'; Check ((Reason { Get-ChosenGrowth 'Dog' }) -clike 'Unknown run*') 'a run of an unknown installation is refused'
 Write-Output "  Chosen companion reader: PASS=$($script:pass) FAIL=$($script:fail)"

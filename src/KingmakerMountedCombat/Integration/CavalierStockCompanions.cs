@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
@@ -67,11 +68,15 @@ namespace KingmakerMountedCombat.Integration
             return seen;
         }
 
-        // The game's own size changes among these parts, in order, as one number.
+        // The size changes among these parts, in order, as one number: the game's own and Call of the Wild's lasting override.
         private static int Steps(BlueprintComponent[] components, int so)
         {
             for (var index = 0; components != null && index < components.Length; index++)
+            {
+                if (ReferenceEquals(components[index], null)) continue;
                 if (components[index] is ChangeUnitSize change) so = unchecked(so * 31 + change.SizeDelta * 16 + (int)change.Size + 1);
+                else if (CavalierSizeOverride.Of(components[index].GetType()) is CavalierSizeOverride lasting) so = unchecked(so * 31 + lasting.Value(components[index]) + 1009);
+            }
             return so;
         }
 
@@ -79,6 +84,43 @@ namespace KingmakerMountedCombat.Integration
             ReferenceEquals(donor, other.donor) && ReferenceEquals(parts, other.parts) && ReferenceEquals(source, other.source) && ReferenceEquals(pet, other.pet) && ReferenceEquals(rank, other.rank) &&
             ReferenceEquals(growth, other.growth) && ReferenceEquals(growthParts, other.growthParts) && ReferenceEquals(unit, other.unit) && ReferenceEquals(unitParts, other.unitParts) &&
             ReferenceEquals(unitFacts, other.unitFacts) && ReferenceEquals(race, other.race) && donorId == other.donorId && unitId == other.unitId && sources == other.sources && level == other.level && steps == other.steps && ReferenceEquals(levelClass, other.levelClass) && ReferenceEquals(heldGrowth, other.heldGrowth) && reapply == other.reapply && size == other.size;
+    }
+
+    // The public "size" of another mod's lasting size component. Its type is looked at once; afterwards the frame reads the value without garbage.
+    internal sealed class CavalierSizeOverride
+    {
+        private const int Unreadable = -1;
+        private static readonly Dictionary<Type, CavalierSizeOverride> Known = new Dictionary<Type, CavalierSizeOverride>();
+        private readonly Func<BlueprintComponent, int> read;
+
+        private CavalierSizeOverride(Func<BlueprintComponent, int> read) { this.read = read; }
+
+        // Null for every other kind of component.
+        internal static CavalierSizeOverride Of(Type type)
+        {
+            if (Known.TryGetValue(type, out var known)) return known;
+            CavalierSizeOverride made = null;
+            if (type.Name.EndsWith("SizeOverride", StringComparison.Ordinal))
+            {
+                var field = type.GetField("size", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                made = new CavalierSizeOverride(field == null || field.FieldType != typeof(Size) ? null : Getter(type, field));
+            }
+            return Known[type] = made;
+        }
+
+        internal bool Readable => read != null;
+
+        internal int Value(BlueprintComponent component) => read == null ? Unreadable : read(component);
+
+        private static Func<BlueprintComponent, int> Getter(Type type, FieldInfo field)
+        {
+            try
+            {
+                var component = Expression.Parameter(typeof(BlueprintComponent), "component");
+                return Expression.Lambda<Func<BlueprintComponent, int>>(Expression.Convert(Expression.Field(Expression.Convert(component, type), field), typeof(int)), component).Compile();
+            }
+            catch (Exception) { return held => (int)(Size)field.GetValue(held); }
+        }
     }
 
     // The Cavalier's own granting feature for one of them. The feature and its parts stay the same objects while the process lives.
@@ -107,7 +149,8 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var item in all)
                 {
                     var guid = ReferenceEquals(item, null) ? null : item.AssetGuid;
-                    if (guid != null && carriers.TryGetValue(guid, out var count)) carriers[guid] = count + 1;
+                    // Another object of the same identity than the index holds: the game's lists and a loaded save would name two different animals.
+                    if (guid != null && carriers.TryGetValue(guid, out var count)) carriers[guid] = count + (byId != null && byId.TryGetValue(guid, out var held) && ReferenceEquals(held, item) ? 1 : 2);
                 }
             return CavalierMounts.Stock.Select(mount =>
             {
@@ -182,11 +225,10 @@ namespace KingmakerMountedCombat.Integration
                     size = Convert.ToInt32(ChangeType.GetValue(change)) == 0 ? natural + change.SizeDelta : (int)change.Size;
                     addsUp = false;
                 }
-                else if (component.GetType().Name.EndsWith("SizeOverride", StringComparison.Ordinal))
+                else if (CavalierSizeOverride.Of(component.GetType()) is CavalierSizeOverride lasting)
                 {
-                    var field = component.GetType().GetField("size", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (field == null || field.FieldType != typeof(Size)) return false;
-                    size = natural = (int)(Size)field.GetValue(component);
+                    if (!lasting.Readable) return false;
+                    size = natural = lasting.Value(component);
                     addsUp = true;
                 }
             }

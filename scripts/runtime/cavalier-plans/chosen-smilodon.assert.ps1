@@ -20,5 +20,6 @@ Case 'mounted, ridden and fought from' {
     foreach ($step in 'rest','rode','fought') { $row = Get-BarebackSeat $Run $step; [void](Test-BarebackRule $row $step 'Smilodon' $pet 'Medium'); Assert-BarebackSeated $row $step $seatOf; if ([string]$row.companion.id -cne $id) { throw "$step shows another animal." } }
     Assert-BarebackWatch $Run 'rode' 10 5
     if ((Get-KmcPlanRow $Run 'hit').result.acted -ne $true -or @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq 'hit' -and $_.by -ceq 'rider' -and $_.to -ceq 't-chosen' }).Count -lt 1) { throw 'He made no attack from the saddle.' }
+    Assert-ChosenPaidAttack $Run 'hit' 'rider' 't-chosen'
     $end = Get-BarebackSeat $Run 'end'; if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true -or $end.mounted -ne $false -or [string]$end.companion.id -cne $id) { throw 'He did not end on foot beside the same animal.' }
 }

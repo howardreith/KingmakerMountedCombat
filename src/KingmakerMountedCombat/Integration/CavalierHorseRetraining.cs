@@ -20,6 +20,8 @@ namespace KingmakerMountedCombat.Integration
     // other may be any single companion, of another class too.
     internal static class CavalierHorseRetraining
     {
+        // How many frames the repair waits for what is only not there yet: a save being written, or an animal or master the game does not find yet.
+        private const int Looks = 600;
         private static readonly FieldInfo Link = typeof(UnitDescriptor).GetField("m_Pet", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private static AddPet OnlySource(UnitDescriptor owner)
@@ -78,17 +80,21 @@ namespace KingmakerMountedCombat.Integration
                         string.IsNullOrEmpty(owner.PetUniqueId) && !string.IsNullOrEmpty(id) && id != old.UniqueId &&
                         (old.Destroyed || old.ShouldBeDestroyed))
                     {
-                        DelayedInvoker.InvokeInFrames(() =>
+                        var looks = 0;
+                        Action look = null;
+                        look = () =>
                         {
                             try
                             {
                                 if (ReferenceEquals(game, Game.Instance) && CavalierTacticianService.Graph != null &&
-                                    place != 0 && Place(game, rider) == place)
+                                    place != 0 && Place(game, rider) == place &&
                                     // The game's own walk over its units passes over those who are not in the game: a companion on the bench and his animal.
-                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All);
+                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All) && ++looks < Looks)
+                                    DelayedInvoker.InvokeInFrames(look, 1);
                             }
                             catch (Exception error) { CavalierTacticianService.Report("Horse retraining check failed: " + error); }
-                        }, 1);
+                        };
+                        DelayedInvoker.InvokeInFrames(look, 1);
                     }
                 }
                 catch (Exception error) { CavalierTacticianService.Report("Horse retraining callback failed: " + error); }
@@ -96,16 +102,18 @@ namespace KingmakerMountedCombat.Integration
             };
         }
 
-        private static void Restore(UnitEntityData rider, UnitDescriptor owner, UnitEntityData old, BlueprintFeature granting,
+        // True when nothing speaks against the repair but something is not there yet. Every other answer is final.
+        private static bool Restore(UnitEntityData rider, UnitDescriptor owner, UnitEntityData old, BlueprintFeature granting,
             AddPet current, string id, IEnumerable<UnitEntityData> units)
         {
             if (Link == null || Link.FieldType != typeof(UnitReference) || Link.MetadataToken != 0x04001575 ||
-                CavalierPetBenefit.WriteAllowed?.Invoke() != true || rider.Destroyed || rider.ShouldBeDestroyed || !rider.IsInState ||
+                rider.Destroyed || rider.ShouldBeDestroyed || !rider.IsInState ||
                 string.IsNullOrEmpty(rider.UniqueId) || !ReferenceEquals(rider.Descriptor, owner) || !ReferenceEquals(owner.Unit, rider) ||
                 !string.IsNullOrEmpty(owner.PetUniqueId) || owner.Pet != null || !(old.Destroyed || old.ShouldBeDestroyed) ||
                 !string.IsNullOrEmpty(old.Descriptor?.Master.UniqueId) || string.IsNullOrEmpty(id) || id == old.UniqueId ||
                 current == null || !ReferenceEquals(current, OnlySource(owner, granting)) ||
-                CavalierExistingPetPrerequisite.SpawnedPetId(current) != id) return;
+                CavalierExistingPetPrerequisite.SpawnedPetId(current) != id) return false;
+            if (CavalierPetBenefit.WriteAllowed?.Invoke() != true) return true;
             // Find it among live units first. Resolving a destroyed reference
             // through AddPet can ask the game to look it up again.
             UnitEntityData pet = null;
@@ -114,19 +122,26 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (unit.Destroyed || unit.ShouldBeDestroyed) continue;
                 if (ReferenceEquals(unit, rider)) riders++;
-                else if (unit.UniqueId == rider.UniqueId || unit.Descriptor?.PetUniqueId == id) return;
+                else if (unit.UniqueId == rider.UniqueId || unit.Descriptor?.PetUniqueId == id) return false;
                 if (unit.UniqueId == id)
                 {
-                    if (pet != null) return;
+                    if (pet != null) return false;
                     pet = unit;
                 }
-                else if (unit.Descriptor?.Master.UniqueId == rider.UniqueId) return;
+                else if (unit.Descriptor?.Master.UniqueId == rider.UniqueId) return false;
             }
-            if (riders != 1 || pet == null || !pet.IsInState || !ReferenceEquals(current.SpawnedPet, pet) ||
-                !ReferenceEquals(pet.HoldingState, rider.HoldingState) || !ReferenceEquals(pet.Blueprint, current.Pet) ||
-                pet.Descriptor.Master.UniqueId != rider.UniqueId || !ReferenceEquals(pet.Descriptor.Master.Value, rider)) return;
+            if (riders > 1) return false;
+            if (riders == 0 || pet == null) return true;
+            if (!pet.IsInState || !ReferenceEquals(pet.HoldingState, rider.HoldingState) || !ReferenceEquals(pet.Blueprint, current.Pet) ||
+                pet.Descriptor.Master.UniqueId != rider.UniqueId) return false;
+            // The ids agree; the game may not find one of the two units by its id yet.
+            var spawned = current.SpawnedPet;
+            var master = pet.Descriptor.Master.Value;
+            if (spawned == null || master == null) return true;
+            if (!ReferenceEquals(spawned, pet) || !ReferenceEquals(master, rider)) return false;
             Link.SetValue(owner, (UnitReference)pet);
             CavalierPetBenefit.Mark(owner);
+            return false;
         }
     }
 }

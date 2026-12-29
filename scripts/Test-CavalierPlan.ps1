@@ -137,7 +137,7 @@ Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 27 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 28 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 15 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and
@@ -184,10 +184,11 @@ foreach ($case in @(@('an owner the plan does not have',{ param($p) @($p.steps |
     Check ((Reason { Assert-KmcCavalierPlanDocument $plan }) -clike '*names no owners of an animal on foot*') "refused: $($case[0])"
 }
 # The Cavalier's animals: each by its exact name and no other, and a companion of another class continued only as the first level of Cavalier.
-foreach ($name in 'chosen-smilodon','chosen-paw','chosen-dogs','chosen-continue') { Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$name.json")))) })) "$name is accepted as written" }
+foreach ($name in 'chosen-smilodon','chosen-paw','chosen-dogs','chosen-continue','chosen-turns','chosen-window') { Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$name.json")))) })) "$name is accepted as written" }
 foreach ($case in @(@('chosen-smilodon','an unknown animal','*no known order*',{ param($p) $p.actors.rider.mount = 'Centipede' }), @('chosen-smilodon','an animal in other letters','*no known order*',{ param($p) $p.actors.rider.mount = 'smilodon' }),
     @('bearboar-bear-arms','an animal for a Fighter','*has no use for mount*',{ param($p) @($p.steps | Where-Object { $_.do -ceq 'retrain' -and $_.class -ceq 'Fighter' })[0] | Add-Member -NotePropertyName mount -NotePropertyValue 'Pony' }),
     @('chosen-smilodon','an animal as a list','*no known order*',{ param($p) $p.actors.rider.mount = @('Smilodon') }), @('chosen-smilodon','an unknown animal among the tries','*no known order*',{ param($p) $p.actors.rider.tries[0].mount = 'Continue' }),
+    @('chosen-window','a window for a Cavalier','*needs a Fighter on foot*',{ param($p) $p.steps = @($p.steps | Where-Object { $_.id -cne 'fighter' }) }), @('chosen-window','a window with an unknown order','*needs a Fighter on foot*',{ param($p) @($p.steps | Where-Object { $_.do -ceq 'window' })[0].order = 'Paw' }),
     @('chosen-smilodon','no try at all','*tries nothing*',{ param($p) $p.actors.rider.tries = @() }), @('chosen-paw','a human Paw','*without its halfling*',{ param($p) $p.actors.rider.race = 'human' }),
     @('chosen-smilodon','a refused mount of a rider who rides','*refused to a rider on foot*',{ param($p) $p.steps = @($p.steps | ForEach-Object { $_; if ($_.id -ceq 'mount') { [pscustomobject]@{ id = 'mount-more'; do = 'mount'; actor = 'rider'; refuse = $true } } }) }),
     @('chosen-continue','a new animal beside another class''s','*continues no companion*',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'level' })[0].mount = 'Wolf' }), @('chosen-continue','two levels at once','*continues no companion*',{ param($p) @($p.steps | Where-Object { $_.id -ceq 'level' })[0].to = 6 }),

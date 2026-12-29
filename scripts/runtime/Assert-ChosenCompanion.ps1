@@ -43,6 +43,17 @@ function Assert-ChosenTries($Run, [string]$Who) {
         if ((@($row.preview.orders) -join ',') -cne [string]$row.order -or (@($row.preview.bonds) -join ',') -cne [string]$row.mount -or $row.preview.complete -ne $true) { throw "$what previews the orders $(@($row.preview.orders) -join ',') with $(@($row.preview.bonds) -join ',')." }
     }
 }
+# Who has whom: the owner's stored link, the spawned animal of his one active source and that animal's stored and found master all name this one pair, and
+# the game holds no other living animal of the owner's, nor a second one of this kind that anybody has.
+function Assert-ChosenOwnership($Row, [string]$Id, [string]$Owner, [string]$What) {
+    $o = Get-KmcPlanField $Row 'ownership'; if ($null -eq $o) { throw "$What does not show who has the companion." }
+    foreach ($want in @('owner',$Owner,'the owner'), @('petId',$Id,'the owner''s stored companion'), @('spawnedId',$Id,'the companion its source spawned'), @('masterId',$Owner,'the companion''s stored master'), @('master',$Owner,'the companion''s master')) {
+        $have = Get-KmcPlanField $o $want[0]; if ($have -isnot [string] -or $have -cne $want[1]) { throw "$What $($want[2]) is '$have', not '$($want[1])'." }
+    }
+    if ($o.sources -isnot [int] -and $o.sources -isnot [long] -or $o.sources -ne 1) { throw "$What the owner has $($o.sources) sources of a companion." }
+    if ($o.active -isnot [bool] -or -not $o.active) { throw "$What the one source is not active." }
+    foreach ($list in 'ofOwner','ofKind') { $have = @(Get-KmcPlanField $o $list | Where-Object { $null -ne $_ }); if ($have.Count -ne 1 -or [string]$have[0] -cne $Id) { throw "$What the game holds $($have.Count) animals ($list): $($have -join ', ')." } }
+}
 # The companion of another class before and after the first level of Cavalier: the same animal from the same source, one rank and one level higher (rank 1
 # makes level 2, rank 2 level 3). The game alone gives both levels at once; beside Call of the Wild (cav07) the player takes them, one before and one after.
 function Assert-ChosenContinued($Step, [string]$Mount, [string]$Feature, [string]$Id, [string]$Owner) {
@@ -50,9 +61,11 @@ function Assert-ChosenContinued($Step, [string]$Mount, [string]$Feature, [string
     foreach ($row in $Step.companionBefore,$Step.companionAfter) {
         $rank++
         if ([string]$row.feature -cne $Feature -or [string]$row.blueprint -cne $script:KmcPlanMounts[$Mount][1] -or [string]$row.id -cne $Id) { throw 'The companion or its source is another one.' }
+        Assert-ChosenOwnership $row $Id $Owner $(if ($rank -eq 1) { 'before Continue' } else { 'after Continue' })
         if (-not (Test-KmcPlanInteger $row.rank) -or -not (Test-KmcPlanInteger $row.level) -or $row.rank -ne $rank -or $row.level -ne $rank + 1) { throw "The companion has rank $($row.rank) and level $($row.level), not $rank and $($rank + 1)." }
     }
     if ($null -eq $Step.granted) { throw 'The companion has not exactly this one source.' }
+    Assert-ChosenOwnership $Step.granted $Id $Owner 'at the end'
     foreach ($field in 'feature','blueprint','id','rank','level') { if ([string]$Step.granted.$field -cne [string]$Step.companionAfter.$field) { throw "The one source at the end shows another $field." } }
     $taken = @($Step.petLevels); if ($taken.Count -ne $by -or @($taken | Where-Object { $_.committed -isnot [bool] -or -not $_.committed }).Count) { throw "The player took $($taken.Count) levels of the companion, not $by." }
     # Each was this animal's own next level: 1 to 2 before the owner's level, 2 to 3 after it.
@@ -68,4 +81,40 @@ function Assert-ChosenRefusal($Run, [string]$Step, [string]$Rider, [string]$Moun
     $r = (Get-KmcPlanRow $Run $Step).result
     Assert-KmcPlanEqual $r.riderSize $Rider "$Step rider's size"; Assert-KmcPlanEqual $r.mountSize $Mount "$Step companion's size"; Assert-KmcPlanEqual $r.inCombat $Fight "$Step in a fight"
     if ([string]$r.reason -cnotlike '*at least one size category larger*') { throw "$Step was refused with: $($r.reason)" }
+}
+# One ordinary attack from the saddle cost its rider exactly one standard action: the order his step gave is the one command that began, struck and was
+# paid, at its first swing and never again. The shared rule of the orders (CavalierPlan.ps1) holds only a command of several swings to that. What his
+# mount does in the same step, and a strike of opportunity, are not his order and are left alone.
+function Assert-ChosenPaidAttack($Run, [string]$Id, [string]$Actor, [string]$Target) {
+    $step = Get-KmcPlanRow $Run $Id; $order = Get-KmcPlanField $step.result 'order'
+    if ($step.result.acted -ne $true -or -not (Test-KmcPlanInteger $order)) { throw "$Id shows no order that struck." }
+    $mine = @($Run.events | Where-Object { $_.step -ceq $Id -and $_.k -ceq 'command' -and $_.unit -ceq $Actor -and $_.type -cne 'UnitAttackOfOpportunity' })
+    $start = @($mine | Where-Object { $_.phase -ceq 'start' -and $_.command -eq $order }); $acts = @($mine | Where-Object { $_.phase -ceq 'act' -and $_.command -eq $order } | Sort-Object n)
+    $swings = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.step -ceq $Id -and $_.by -ceq $Actor -and -not $_.opportunity } | Sort-Object n)
+    if ($start.Count -ne 1) { throw "$Id began its order $($start.Count) times." }
+    if ($acts.Count -lt 1 -or $swings.Count -ne $acts.Count) { throw "$Id has $($acts.Count) acts for $($swings.Count) swings." }
+    # Nothing else of his struck or cost him an action.
+    if (@($mine | Where-Object { $_.command -ne $order -and ($_.phase -ceq 'act' -or $_.type -ceq 'MountedPairAttackCommand' -or $_.type -ceq 'UnitAttack') }).Count) { throw "$Id shows another order of its rider." }
+    foreach ($e in @($start) + $acts) {
+        if ([string]$e.type -cne 'MountedPairAttackCommand' -or [string]$e.to -cne $Target) { throw "$Id is a $($e.type) on $($e.to)." }
+        if ($e.free -isnot [bool] -or $e.free -or [string]$e.action -cne 'Standard') { throw "$Id was a free attack or another kind of action." }
+    }
+    $before = @(@($step.before | Where-Object { $_.unit -ceq $Actor })[0].actions); $after = @(@($step.after | Where-Object { $_.unit -ceq $Actor })[0].actions)
+    if ($before.Count -lt 3 -or $after.Count -lt 3 -or @(@($before)[0..2] + @($after)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Id does not show its rider's actions before and after." }
+    if ([double]$before[0] -ne 0) { throw "$Id began with a standard action already spent." }
+    $turn = $null -ne (Get-KmcPlanField $start[0] 'turn'); $first = $null
+    for ($i = 0; $i -lt $acts.Count; $i++) {
+        $act = $acts[$i]; $swing = $swings[$i]; $paid = @(Get-KmcPlanField $act 'paid' | Where-Object { $null -ne $_ })
+        if ($swing.order -ne $order -or [string]$swing.to -cne $Target -or $swing.charge -or $swing.number -ne $i -or $swing.n -lt $start[0].n -or $swing.n -gt $act.n -or ($i -gt 0 -and $swing.n -lt $acts[$i - 1].n)) { throw "$Id swing $i is not this order's own on $Target." }
+        if ($paid.Count -ne 3 -or @($paid | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Id does not show what it paid." }
+        if ($i -eq 0) {
+            if (-not (Test-KmcPlanFirstSwing $start[0] $act $paid[0]) -or ($turn -and [Math]::Abs([double]$paid[0] - 6) -gt 0.01) -or [double]$paid[0] -gt 6.01) { throw "$Id paid $($paid[0]) at its first swing, not one standard action." }
+            if ([double]$paid[2] -gt [double]$before[2] + 0.01) { throw "$Id also paid a swift action." }
+            $first = [double]$paid[0]
+        }
+        elseif ([double]$paid[0] -gt $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$act.t - [double]$acts[0].t)) }) + 0.3) { throw "$Id paid again at swing $i." }
+    }
+    # Afterwards he has spent that one action, no second one, and nothing was given back.
+    $due = $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$step.done.t - [double]$acts[0].t)) })
+    if ([Math]::Abs([double]$after[0] - $due) -gt 0.3) { throw "$Id left its rider with $($after[0]) of his standard action spent, not $due." }
 }

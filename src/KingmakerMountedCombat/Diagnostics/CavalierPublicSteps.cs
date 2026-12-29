@@ -260,7 +260,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // Use the installed Unity controls' left-click handler. Both the tab
         // and the toggle apply their own interactability checks again.
-        private static void PointerClick(object control)
+        internal static void PointerClick(object control)
         {
             if (!Active(control)) throw new InvalidOperationException("The native control is no longer clickable.");
             var handler = control.GetType().GetMethod("OnPointerClick", Members);

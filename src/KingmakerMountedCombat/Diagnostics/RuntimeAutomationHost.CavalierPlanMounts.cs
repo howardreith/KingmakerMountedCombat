@@ -42,6 +42,17 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The one companion a character has and the one feature that grants it, or nothing where it is not exactly one.
+        // Who has whom, as the game stores it on both sides, and which living animals name this owner or are of this kind with any master.
+        private static JObject PlanOwnership(UnitEntityData owner, Kingmaker.UnitLogic.Feature fact, Kingmaker.UnitLogic.FactLogic.AddPet source, UnitEntityData pet)
+        {
+            var living = Game.Instance.State.Units.All.Where(unit => unit != null && !unit.Destroyed && !unit.ShouldBeDestroyed && unit.Descriptor != null).ToArray();
+            Func<Func<UnitEntityData, bool>, JArray> ids = which => new JArray(living.Where(which).Select(unit => (object)unit.UniqueId).ToArray());
+            return new JObject { ["owner"] = owner.UniqueId, ["petId"] = owner.Descriptor.PetUniqueId, ["spawnedId"] = CavalierExistingPetPrerequisite.SpawnedPetId(source),
+                ["masterId"] = pet.Descriptor.Master.UniqueId, ["master"] = pet.Descriptor.Master.Value?.UniqueId,
+                ["sources"] = owner.Descriptor.Progression.Features.Enumerable.Sum(value => value.SelectComponents<Kingmaker.UnitLogic.FactLogic.AddPet>().Count()), ["active"] = fact.Active && !fact.Deactivating,
+                ["ofOwner"] = ids(unit => unit.Descriptor.Master.UniqueId == owner.UniqueId), ["ofKind"] = ids(unit => ReferenceEquals(unit.Blueprint, pet.Blueprint) && !string.IsNullOrEmpty(unit.Descriptor.Master.UniqueId)) };
+        }
+
         private static JObject PlanGranted(UnitEntityData owner) => owner?.Descriptor.Pet == null ||
             owner.Descriptor.Progression.Features.Enumerable.Count(value => value.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) != 1 ? null : PlanCompanionRow(owner);
 
