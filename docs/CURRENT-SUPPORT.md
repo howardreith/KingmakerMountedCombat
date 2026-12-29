@@ -11,8 +11,8 @@ dispositions are in the [current issue ledger](CURRENT-KNOWN-ISSUES.md). The epi
 
 ## Telling builds apart
 
-For [0.3.4](RELEASE-NOTES-0.3.4.md), check the GitHub release for the package identity
-(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.4 has assembly version 0.1.0.0, and a
+For [0.3.6](RELEASE-NOTES-0.3.6.md), check the GitHub release for the package identity
+(ZIP and DLL SHA-256, MVID and commit). Every release from 0.2.0 to 0.3.6 has assembly version 0.1.0.0, and a
 development build can carry the label of a release it is not. Tell builds apart by the DLL's SHA-256, never by the
 version label. The table below is kept from the Known Issues Remediation Epic, when 0.2.12 was current.
 
@@ -112,7 +112,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   (M01–M03); a gamepad stick drives a mounted pair's mount (M05); extra destination markers from the entrance carry,
   scene regroup, door approach and cannot-attack click approach are removed (M04); a mounted party crosses the
   Candlemere Tower wade-through (C04).
-- **Not claimed:** mounted trap disarming (WORLD-02, [deferred](FINALIZATION-DEFERRED-ITEMS.md)); turn-based doors.
+- **Since [0.3.6](RELEASE-NOTES-0.3.6.md) (offline-tested; only a loot bag was used in the game):** doors, chests, corpses, traps, skill checks, people, buttons and abilities go through one service, in real time and in turns. The game's own
+  order decides everything that is a rule, and a newer order, Stop, Hold or the stick calls the older one off ([design and limits](MOUNTED-INTERACTIONS.md)).
+- **Not played in the game:** mounted trap disarming (WORLD-02, [deferred](FINALIZATION-DEFERRED-ITEMS.md)); turn-based doors.
 
 ### Turn-based combat
 
@@ -133,6 +135,8 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   long enough to check for a legal strike or approach. The rider and mount still need the actions required for the order.
 - **Mounted Charge, mount's attack:** since [0.3.3](RELEASE-NOTES-0.3.3.md) the mount's one attack in a charge has the same 5 cm beyond its reach as the rider's. Seen in the game on the Bear in real time;
   not with a Boar, and not in turns. Its other attacks keep the game's own reach.
+- **A scene that ends a turn-based fight whose enemies attack again at once:** since [0.3.5](RELEASE-NOTES-0.3.5.md) the pair shares its turn in the new fight and the rider can attack from the saddle. Not if a Mounted Charge is still being
+  finished at that moment; then the rider must dismount to attack in that fight ([rule and limits](ENCOUNTER-RESTART.md)).
 - **Set down under a roof:** since [0.3.4](RELEASE-NOTES-0.3.4.md) a rider comes down on the ground beside the mount and not on the roof, where two checks agree on that ground; otherwise the game's own place stands ([rule and limits](ROOF-DISMOUNT.md)).
 - **The rider's place for the rules on the Horse and the Riding Dog** is one declared place since [0.3.4](RELEASE-NOTES-0.3.4.md), after every mounting ([cause and checks](HORSE-RULES-POINT.md)). On a Horse or Mammoth that grows, riders keep
   their own size, seat and distance from the animal's point ([growing mounts](GROWING-MOUNTS.md)).
@@ -334,7 +338,7 @@ refuses if one remains.
 **Before any upgrade, back up** `%USERPROFILE%\AppData\LocalLow\Owlcat Games\Pathfinder Kingmaker\Saved Games`.
 Rollback means that pre-upgrade backup plus the matching older package and its dependencies
 ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#upgrade-rollback-and-removal)). Match the older package by its recorded SHA-256
-(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.4 has assembly version
+(on its GitHub release), not by its version label: every release from 0.2.0 to 0.3.6 has assembly version
 0.1.0.0, and development builds of main between `v0.2.11` and `v0.2.12` also said 0.2.11.
 
 | Downgrade | What happens | Source |

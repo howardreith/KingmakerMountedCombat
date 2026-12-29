@@ -22,11 +22,41 @@ the rider's own change of scale through cleanup retries. Small rigs keep the exi
 `bearboar-boar-small`. Inspect the pose during transitions, especially Small fixed seats and extreme size differences. Verify cold reload
 with both effects active and dismount when the mount's growth ends first and closes the gap. No package, deployment or release.
 
+# Release 0.3.6 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.6.md): the two entries below (#161, #168) on top of 0.3.5, nothing else. Published on 29 December 2026: tag `v0.3.6`, [checks and package identity](docs/evidence/release-0.3.6/INDEX.md). Not installed for the owner. Not included: resized riders (#164), the Cavalier's further companions (#169).
+
+# One service for everything a mounted rider does to the world, 28 December 2026
+
+**Released in 0.3.6 (#161). Checked offline; in the game only a loot bag, also clicked during a charge.** Doors, skill
+checks, traps, chests, corpses, people, buttons and abilities no longer have a repair each: the game keeps its own order and one service
+lets the mount do the walking. 827 scenarios play in the game's own code without the game, 548 of them mounted, one of them on each of the seven new animals, 38 about a fight that a scene restarts (#163, below). Of the 782 others, release 0.3.3
+fails 87, all mounted (six only for new log lines), among them a trap order that a walk cannot call off, Hold without effect, and a gamepad order that waits until the current walk is over. The review of #161
+found one fault of this branch, now repaired: in a turn, a walk ordered with only the mount selected did not call off a door. Its follow-up found an
+older one, repaired too: a walk that the mod refused, because the mount was busy, stayed in the mount's queue and held up the pair for the rest of the turn.
+[Design, tests and known limits](docs/MOUNTED-INTERACTIONS.md).
+
+# The refusal once the mount's movement is spent, 28 December 2026
+
+**Released in 0.3.6 (#168).** A rounding remnant of a few thousandths of a millimetre could (the likely cause of the failed game check of 0.3.5) admit one more order to ride after the mount's last step; it broke off at once with
+an unclear message. A step with 0.1 mm or less left now counts as used up for a new order to ride and its preview. Nothing else changes. [Cause, rule and checks](docs/SPENT-STEP.md).
+
+# Release 0.3.5 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.5.md): the repair below (#163) on top of 0.3.4, nothing else. Published on 28 December 2026: tag `v0.3.5`, [checks and package identity](docs/evidence/release-0.3.5/INDEX.md). One game check failed and is listed as a known issue by owner order:
+an unclear message when the mount has no movement left, corrected in 0.3.6. Not installed for the owner. Not included: the draft of one service for all interactions (#161).
+
+# Attacking from the saddle after a scene in a fight, 28 December 2026
+
+**Released in 0.3.5 (#163) and shown in the game in a stand-in fight; the palace fight itself was not run.** When a scene ended a turn-based fight and the enemies attacked again at
+once (Irovetti in Pitax), the rider could not attack without dismounting. The pair now shares its turn in the new fight.
+[Cause, rule, checks and limits](docs/ENCOUNTER-RESTART.md).
+
 # Release 0.3.4 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.4.md): six more companions to ride (#147, [each animal](docs/COMPANION-MOUNTS.md)), and four repairs: the dismount under a roof (#159, [rule](docs/ROOF-DISMOUNT.md)), one place for the
 rules on the Horse and Riding Dog (#160, [measurements](docs/HORSE-RULES-POINT.md)), riders on a Horse or Mammoth that grows, and attacks to the rear on a Huge Horse ([cause, repair and runs](docs/GROWING-MOUNTS.md)). Test work only: #148, #149
-([a dwarf on the Horse through a reload](docs/DWARF-HORSE-RELOAD.md)). Tag `v0.3.4` identifies the release source once it is published. Not included: the draft of one service for all interactions (#161).
+([a dwarf on the Horse through a reload](docs/DWARF-HORSE-RELOAD.md)). Published on 28 December 2026: tag `v0.3.4`, [checks and package identity](docs/evidence/release-0.3.4/INDEX.md). Not installed for the owner. Not included: the draft of one service for all interactions (#161).
 
 # Riding the stock Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard, 26 December 2026
 

@@ -41,6 +41,7 @@ On OLD LAPTOP the old code failed `horse-rear` (52342411189: the strike refused 
 5 cm in the coat). With the repair both pass (52345458490, 52345637020): the strikes land from 2.718 m, 4.5 cm beyond the reach of 2.673 m, with the Horse unmoved and no movement spent; the rider is drawn 1.00 times at
 every size, the hips 35 to 37 cm over the coat in the world, no knee in it, and threatens 2.076 m ahead and 1.141 m behind at every size. All runs of the release are in [its evidence](evidence/release-0.3.4/INDEX.md).
 
+On the Mammoth the body keeps its place while the back moves under it, as in every release. When the Huge Mammoth trumpets, its back sinks by 19 cm and the rider stands with straight legs for that moment.
 On the Huge Horse the legs hang straighter than in the ordinary seat, so the rider looks a little as if standing in the stirrups. Between the start of a strike and its end only changes of the order's verdict are recorded, so
 a Horse that left its place and came back within one unchanged moment would not be seen in real time; in the turn its metres are counted.
 

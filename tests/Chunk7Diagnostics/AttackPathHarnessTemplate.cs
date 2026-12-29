@@ -374,6 +374,8 @@ namespace Kingmaker.EntitySystem.Entities
     public sealed class UnitState
     {
         public bool IsConscious = true, IsDead, IsFinallyDead, CanMove = true, CanAct = true;
+        // Read for a prone mount only, which no case of this harness orders to ride.
+        public bool CanStandUp { get { throw new NotSupportedException("Standing up is not modelled."); } }
         // A separate native condition (UnitCondition.CanNotAttack), not implied by CanAct.
         public bool CanNotAttack;
         // Native UnitCondition.DisableAttacksOfOpportunity and ImmuneToAttackOfOpportunity (read by UnitCombatState.AttackOfOpportunity).
@@ -471,6 +473,7 @@ namespace Kingmaker.EntitySystem.Entities
         public bool IsActingSurpriseCommands() => false;
         public bool UsedStandardAction() => !HasStandard || CombatState.Cooldown.StandardAction > 0f;
         public bool IsAbleToAct() => Descriptor.State.CanAct;
+        public bool HasMoveAction() { throw new NotSupportedException("Standing up is not modelled."); }
         // PR #70 R1-F9: an ordinary (full) plan whose first attack uses another weapon than a single attack would.
         public ItemWeaponFacade FullAttackFirstWeapon;
         public float FullAttackFirstRange = 1.5f;
@@ -763,6 +766,7 @@ namespace Kingmaker.UnitLogic.Commands.Base
         public bool IsFinished { get; private set; }
         public bool IsActed { get; protected set; }
         public bool IsRunning => IsStarted && !IsFinished;
+        public bool InterruptAsSoonAsPossible { get; set; }
         public ResultType Result { get; private set; }
         public float ApproachRadius;
         public float MaxApproachRadius;
@@ -1215,15 +1219,7 @@ namespace KingmakerMountedCombat.Integration
         internal static void Report(string text) { Reports.Add(text); }
     }
 
-    internal sealed class MountedDoorInteractionCommand : UnitCommand
-    {
-        public UnitMoveTo DelegatedMove;
-        public override CommandType Type => CommandType.Standard;
-        public override Vector3 ApproachPoint => Vector3.zero;
-        public void TickMountedApproach() { }
-    }
-
-    internal sealed class HarnessCarrierHost { public bool TryTickCarriedApproach(UnitCommand command, bool shell) => false; }
+    internal sealed class HarnessCarrierHost { internal readonly HarnessInteractions Interactions = new HarnessInteractions(); }
 
 #if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
     // The production MountedReactionTrace members the spliced provocation helpers call (observation only).
@@ -1709,6 +1705,7 @@ namespace KingmakerMountedCombat.Integration
         internal void EndActorForHarness(UnitEntityData actor) => activation.EndActor(actor);
         internal IModLogger Logger => logger;
         /* PAIR_CAN_ADDRESS */
+        /* PAIR_CAN_MOVE_MOUNT */
         /* PAIR_IS_PARTNER */
         /* PAIR_PRESERVE_SELECTION */
         /* PAIR_SELECTED_INPUT */
@@ -1861,6 +1858,10 @@ namespace KingmakerMountedCombat.Integration
         /* ADAPTER_PHYSICAL_SPEED */
         /* ADAPTER_NOMINAL_SPEED */
         /* ADAPTER_HAS */
+        /* ADAPTER_STEP_SPENT */
+        // docs/SPENT-STEP.md: a step tick whose steered displacement is not settled yet, and the record as it stands (nothing settled by reading it).
+        internal void BeginStepTickForHarness(UnitEntityData mount, Vector3 start, float reserved) { var a = Get(mount); a.StepTickPending = true; a.StepTickStart = start; a.StepTickReserved = reserved; }
+        internal string StepRecordForHarness(UnitEntityData mount) { var a = Get(mount); return a.StepTickPending + "/" + a.Movement.MetresStepped.ToString("R") + "/" + a.Movement.MetresStepTravelled.ToString("R"); }
         /* ADAPTER_STEP_FINAL */
         /* ADAPTER_FIRST_TICK */
     }
@@ -2185,7 +2186,30 @@ namespace Harness
         public bool IsExactCapturedView(UnitEntityData unit) => unit != null;
     }
     internal sealed class MountedDoorOccupancySettlement { public UnitMoveTo RecoveryMove; public bool IsFinished, Cancelled; public string CancelReason; public void Cancel(string reason) { Cancelled = true; CancelReason = reason; } }
-    internal sealed class HarnessCarriedApproach { public UnitMoveTo DelegatedMove; }
+    // The pair's interactions as the attack code sees them: a door settlement it must respect, and calls it must make.
+    internal sealed class HarnessInteractions
+    {
+        internal sealed class HarnessOrders
+        {
+            internal int EndedFor;
+            internal void EndFor(string newerOrder, bool slots = true) { EndedFor++; }
+        }
+        internal readonly HarnessOrders Orders = new HarnessOrders();
+        internal MountedDoorOccupancySettlement Settlement;
+        internal bool HasPendingSettlement => Settlement != null && !Settlement.IsFinished;
+        internal bool HasLiveApproach => false;
+        internal bool HasLiveMove => false;
+        internal UnitMoveTo SettlementMove => Settlement?.RecoveryMove;
+        internal bool OwnsMove(UnitCommand command) => command != null && ReferenceEquals(command, SettlementMove);
+        internal bool Tick(UnitCommand command, bool shell) => false;
+        internal void CancelSettlement(string reason) { var yielding = Settlement; Settlement = null; if (yielding != null && !yielding.IsFinished) yielding.Cancel(reason); }
+        internal void CancelForStick(string reason) => Cancel(reason);
+        internal void Cancel(string reason)
+        {
+            if (MountedCombatController.FaultInRetirement) throw new InvalidOperationException("simulated failure between acceptance mutations");
+            CancelSettlement(reason);
+        }
+    }
     // Native capability reads (production NativeActorCapability.Read builds MountedActorCapabilityFacts from the unit's state).
     internal static class NativeActorCapability
     {
@@ -2345,9 +2369,8 @@ namespace Harness
         private bool riderTurnGroundMoveAdmissionPending;
         private bool HasMountOperationBesidesAttack(UnitEntityData mount) => false;
         private void ObservePlayerMoveOutcome() { }
-        // The production CancelPendingDoorSettlement (an unfinished settlement is cancelled and released).
-        private void CancelPendingDoorSettlement(string reason) { var yielding = pendingDoorSettlement; pendingDoorSettlement = null; if (yielding != null && !yielding.IsFinished) yielding.Cancel(reason); }
-        internal MountedDoorOccupancySettlement PendingDoorSettlement { get { return pendingDoorSettlement; } set { pendingDoorSettlement = value; } }
+        internal readonly HarnessInteractions Interactions = new HarnessInteractions();
+        internal MountedDoorOccupancySettlement PendingDoorSettlement { get { return Interactions.Settlement; } set { Interactions.Settlement = value; } }
         private void ReleaseChargeManualTarget(HarnessChargeOwner owner) { }
         internal long AutomaticProposalCount { get; private set; }
         internal long AutomaticTieBreakCount { get; private set; }
@@ -2367,13 +2390,8 @@ namespace Harness
         /* CONTROLLER_TRY_CONTAIN */
         /* CONTROLLER_CANCEL */
         private string ChargeCleanupStatus => "none";
-        private MountedDoorInteractionCommand activeDoorInteraction;
-        private MountedDoorOccupancySettlement pendingDoorSettlement;
         // ---- PR #70 round 7: the state the ACTUAL OwnsExactPairedNativeCommand, TryOverrideMountTurnMovement and NativeRunKeepsHold read ----
         private UnitMoveTo activeRiderTurnGroundMove;
-        private HarnessCarriedApproach carriedApproach;
-        private bool HasLiveCarriedApproachMove => false;
-        private bool HasLiveCarriedApproach => false;
         private int mountMovementOpportunityFrame;
         internal bool IsMountOwnSwiftAbility(UnitCommand command) => false;
         internal long AutomaticHoldKeptCount { get; private set; }
@@ -2406,18 +2424,15 @@ namespace Harness
         private void ClearProjectedNativeMountTurnGroundMove() { }
         // PR #70 R6-F7 (round 8): a fault injected inside CancelCore after the previous generation was retired (between acceptance mutations).
         internal static bool FaultInRetirement;
-        private void ReleaseCarriedApproach(string reason) { if (FaultInRetirement) throw new InvalidOperationException("simulated failure between acceptance mutations"); }
         // PR #70 R12-F4 (round 16): the production ground-order admission completion, its cancellation, the mod-disable release and the
         // Dismounting handler (spliced), over the fields they read.
-        private bool groundOrderOpen; private UnitCommand groundOrderClickApproach; private HarnessGroundOwner groundMoveOwner;
+        private bool groundOrderOpen; private UnitCommand groundOrderClickApproach, groundOrderMove; private UnitCommand[] groundOrderUnmarked; private HarnessGroundOwner groundMoveOwner;
         // Mudleaf (Codex round 3): the spliced ground completion clears the rider-to-mount mark; the spliced stock acceptance ends the
         // rider's pending map-object orders, which these attack scenarios never hold (counted, not modelled).
-        private bool groundOrderRiderToMount;
-        internal int DisplaceRiderObjectOrdersCount { get; private set; }
-        private void DisplaceRiderObjectOrders(string newerOrder) { DisplaceRiderObjectOrdersCount++; }
+        private bool groundOrderRiderToMount, groundOrderOfMount;
+        internal int DisplaceRiderObjectOrdersCount => Interactions.Orders.EndedFor;
         /* CONTROLLER_CHARGE_FOLLOW_THROUGH */
         /* CONTROLLER_CHARGE_SLOT */
-        private bool HasActiveDoorInteraction => false;
         internal bool RiderPlayerOperation;
         internal readonly List<string> Log = new List<string>();
         // The charge as admission, its own terminal and the drain leave it; the hand-over itself comes with the next Update.
@@ -2486,8 +2501,6 @@ namespace Harness
         }
         internal bool StationaryAdmissible(UnitEntityData target) => StationaryStrikeAdmissible(target);
         internal int MoveInterrupts => relationship.Runtime.MoveInterrupts;
-        /* CONTROLLER_CONTAINER_FIELDS */
-        /* CONTROLLER_FORGET_CONTAINER */
         /* CONTROLLER_CANCEL_CORE */
         /* CONTROLLER_MOUNT_LEFT */
         /* CONTROLLER_IF_INVALID */
@@ -2523,7 +2536,7 @@ namespace Harness
         private readonly MountedAutomaticAttackGate automaticGate = new MountedAutomaticAttackGate();
         // The player-facing warning (production: EventBus IWarningNotificationUIHandler.HandleWarning(LastFeedback)), captured here.
         private void ShowStockFeedback() => Warnings.Add(LastFeedback);
-        // MountedCombatController.Interactions.cs, whose own harness compiles the production body.
+        // MountedInteractionJournal.cs, whose own harness compiles the production body.
         private void WarnPlayer(string message, MountedCombatRejectionCode code) { LastFeedback = message; LastRejectionCodes = new[] { code }; ShowStockFeedback(); }
         private void TryLog(Func<string> line) { try { var text = line(); if (text.StartsWith("Mounted charge ", StringComparison.Ordinal)) Log.Add(text); } catch (Exception) { } }
         /* CONTROLLER_MOVEMENT_FORBIDDEN */
@@ -9591,6 +9604,37 @@ namespace Harness
                 var refused = ClickTick(cs, spent.Target);
                 Check(!refused.Admitted && refused.Order == null && Field(LastLine(cs), "mountGrant") == "mount-movement-spent",
                     "R1-F10/R2-F1 exhausted step control: refused (" + refused.Decision + "; mountGrant=" + Field(LastLine(cs), "mountGrant") + ")");
+
+                // docs/SPENT-STEP.md: the ACTUAL admission of a new order to ride (CanMovePairedMount, the adapter's StepIsSpent). The rider is fresh throughout.
+                var ride = Connect(NewWorld(new Vector3(0f, 0f, 0f), new Vector3(3.5f, 0f, 0f), late, true), false);
+                var mount = ride.World.Horse;
+                ride.Context.EnabledFiveFootStep = true;
+                Func<float, float, bool> rides = (stepped, travelled) => { ride.Pair.movementState.SetStepLedger(mount, stepped, travelled); return ride.Pair.CanMovePairedMount(ride.Context); };
+                Check(rides(0f, 0f) && rides(1f, 1f) && rides(1.523895f, 1.523895f), "spent step: a whole step, a partial one and the last 0.105 mm are ridden");
+                Check(!rides(1.524f, 1.524f) && !rides(1.5239936f, 1.5239936f) && !rides(1.5239936f, 1f) && !rides(1f, 1.5239936f),
+                    "spent step: a used step and a remnant of 0.0064 mm on either ledger refuse a new order");
+                bool stepMode, singleMode; string mountGrant;
+                ride.Pair.movementState.SetStepLedger(mount, 1.5239936f, 1.5239936f);
+                Check(ride.Pair.PairedMountGrantedMetres(ride.Context, out stepMode, out singleMode, out mountGrant) > 0f && mountGrant == "granted",
+                    "spent step: the click and its approach still read the exact remainder (" + mountGrant + ")");
+                // The preview asks while a step tick is not settled: it judges the way really made and changes nothing.
+                foreach (var pending in new[] { new { Travelled = 1.1f, Reserved = .1f, Moved = .14f, Spent = false }, new { Travelled = 1.4739936f, Reserved = .05f, Moved = .1f, Spent = true },
+                    new { Travelled = 1.5239936f, Reserved = .1f, Moved = .05f, Spent = false }, new { Travelled = 1.1f, Reserved = .1f, Moved = float.NaN, Spent = false } })
+                {
+                    ride.Pair.movementState.SetStepLedger(mount, 1.1f, pending.Travelled);
+                    var stood = mount.Position;
+                    ride.Pair.movementState.BeginStepTickForHarness(mount, stood, pending.Reserved);
+                    mount.Position = new Vector3(stood.x + pending.Moved, stood.y, stood.z);
+                    var record = ride.Pair.movementState.StepRecordForHarness(mount);
+                    var spentNow = ride.Pair.movementState.StepIsSpent(mount);
+                    Check(record.StartsWith("True/", StringComparison.Ordinal) && spentNow == pending.Spent && ride.Pair.movementState.StepRecordForHarness(mount) == record,
+                        "spent step: asked during an unsettled tick (moved " + pending.Moved + " of " + pending.Reserved + " m) it says " + spentNow + " and leaves the record " + record);
+                    mount.Position = stood;
+                    if (!float.IsNaN(pending.Moved)) ride.Pair.movementState.AllocationMetresStepTravelled(mount);
+                }
+                ride.Context.EnabledFiveFootStep = false;
+                ride.Pair.movementState.SetStepLedger(mount, 0f, 0f);
+                Check(ride.Pair.CanMovePairedMount(ride.Context), "spent step: an ordinary order to ride is unchanged");
             }
             // docs/MOUNTED-RIDER-FULL-ATTACK.md: the same approach when only the hovered attack asked for the step. The pointer leaves the enemy as soon
             // as the order exists; the horse keeps the step to the end, its Move is not spent, and the ground choice is not changed by it.

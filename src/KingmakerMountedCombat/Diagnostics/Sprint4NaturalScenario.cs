@@ -214,7 +214,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         private bool Sprint4Settled() =>
-            rider.Commands.Empty && horse.Commands.Empty && castingTrace.ProcessesSettled && !combat.HasLiveCarriedApproach && !combat.HasStockAttackIntent &&
+            rider.Commands.Empty && horse.Commands.Empty && castingTrace.ProcessesSettled && !combat.Interactions.HasLiveApproach && !combat.HasStockAttackIntent &&
             !NativeSaveEffectBoundary.HasUnresolvedAbilities() && !NativeSaveEffectBoundary.HasUnresolvedProjectiles() &&
             !rider.AreHandsBusyWithAnimation && horse.View?.AgentASP?.IsReallyMoving != true && !combat.HasActiveGroundMovement;
 
@@ -635,7 +635,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             if (s4Step == 10)
             {
-                var carried = combat.HasLiveCarriedApproach;
+                var carried = combat.Interactions.HasLiveApproach;
                 if (carried) s4Facts["carriedSeen"] = true;
                 if (carried || CurrentSprint3Shell() != null) { s4Facts["dispatchesDuringCast"] = combat.AutomaticDispatchCount - s4Baseline; ResetLeafClock(); return; }
                 if (s4Recipient.Damage != 0 && rider.Get<Kingmaker.UnitLogic.Parts.UnitPartTouch>() != null) return;

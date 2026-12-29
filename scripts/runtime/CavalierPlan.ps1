@@ -13,16 +13,21 @@ $script:KmcPlanShapes = [ordered]@{
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses'); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats'); stop = @('actor'),@()
-    charge = @('actor','target'),@('refuse','follow','opening','during'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
+    charge = @('actor','target'),@('refuse','follow','opening','during','lane','item'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices')
     bench = @('actor'),@()
-    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@()
+    retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
+    use = @('actor','lane','item'),@('riding','then')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename')
-$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene')
+# What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
+function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
+    if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
+}
+$script:KmcPlanOrders = @('mount','dismount','toggle','cast','attack','charge','move','use')
 $script:KmcPlanEventKinds = @('attack','roll','weapon','calc','deal','save','maneuver','cmb','cmd','init','skill','buff+','buff-','cond','life','prone','aoo','request','defense','turn','speed','command','die')
 
 # ---- plans and their reviewed list
@@ -155,11 +160,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($kept -and $do -cin @('attack','charge')) { Fail "$where breaks the peace of $kept." }
         if ($saved -and [string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where follows the save, which is a plan's last step." }
         foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
-        if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
+        if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove','loses') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
         foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
-        foreach ($key in 'min','max','least','most','lane','behind','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
+        foreach ($key in 'min','max','least','most','lane','behind','riding','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -ceq 'place' -and $null -ne (Get-KmcPlanField $step 'behind')) {
             # Straight behind a mounted rider's mount, by the reach of their weapon: a hand's breadth either way, of the attack's own edge only.
@@ -181,6 +186,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         }
         switch ($do) {
             'arena' { $arena = $true }
+            'use' {
+                # A bag on the lane, out of combat; the pair needs the way to it and back.
+                if (-not $arena -or $turns -or $live.Count -or $step.lane -lt 1 -or $step.lane -gt 11) { Fail "$where needs an arena, real time and no hostile." }
+                $then = Get-KmcPlanField $step 'then'; if ($null -ne $then -and ($then -isnot [string] -or $then -cnotin @('walk','hold','stop'))) { Fail "$where ends in an unknown way." }
+                $riding = Get-KmcPlanField $step 'riding'; if ($null -ne $riding -and ($riding -lt 0 -or $riding -gt 11 -or $null -ne $then)) { Fail "$where has no usable ride before the click." }
+            }
             'mount' { if ($null -eq (Get-KmcPlanField $step 'loses')) { $ridden[[string]$step.actor] = $true } elseif ($ridden[[string]$step.actor]) { Fail "$where loses the size of a companion that is ridden." } }
             'dismount' { $ridden[[string]$step.actor] = $false; if ($held) { Fail "$where leaves the held order of $held." } }
             'charge' {
@@ -191,7 +202,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($owes -ne ($null -ne $follow)) { Fail "$where must say what the mount does after a mounted charge, and only then." }
                 # The player's Stop and then one ground order while the mount carries the charge. The mount's blow falls beside the rider's: after the charge the order that waited comes first.
                 $during = Get-KmcPlanField $step 'during'
-                if ($null -ne $during -and ($during -isnot [string] -or $during -cne 'stop-then-move' -or -not $owes -or $follow -cne 'attack' -or $turns -or $null -ne $opening)) { Fail "$where gives no order during a mounted charge in real time." }
+                if ($null -ne $during -and ($during -isnot [string] -or $during -cnotin @('stop-then-move','use') -or -not $owes -or $follow -cne 'attack' -or $turns -or $null -ne $opening)) { Fail "$where gives no order during a mounted charge in real time." }
+                # "use": a bag on the way of the charge, which the player clicks during the ride. The pair has to come back to it from the hostile.
+                $lane = Get-KmcPlanField $step 'lane'; $thing = Get-KmcPlanField $step 'item'
+                if (($during -ceq 'use') -ne ($null -ne $lane -and $null -ne $thing) -or ($during -cne 'use' -and ($null -ne $lane -or $null -ne $thing)) -or ($null -ne $lane -and (-not $arena -or $live.Count -ne 1 -or $lane -lt 1 -or $lane -gt 4))) { Fail "$where needs a bag on its way for a use during the ride, and only then." }
                 if ($owes -and ($follow -isnot [string] -or $script:KmcPlanFollows -cnotcontains $follow)) { Fail "$where names an unknown end of the mount's part." }
                 if ($owes -and $follow -cne 'attack' -and @((Get-KmcPlanField $step 'dice') | Where-Object { $_ -and $_.unit -ceq [string]$step.actor + 'Mount' }).Count) { Fail "$where declares a die for an attack of the mount that may not come." }
             }
@@ -231,6 +245,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     $ridden[$of] = $false
                 }
             }
+            'scene' { if ($Plan.name -cne 'restart-tb' -or -not $turns -or $live.Count -ne 1 -or $held -or -not $ridden[[string]$step.actor]) { Fail "$where interrupts no fight of a mounted pair in turns." } }
             'stop' { if ($held -cne $step.actor) { Fail "$where stops no held order." }; $held = $null }
             'remove' { if (-not $live.Remove([string]$step.unit)) { Fail "$where removes no living hostile." }; if ($kept -ceq $step.unit) { $kept = $null } }
             # Bear and Boar: the one guarded write of a plan named bearboar-<animal>-save..., in real time, with the rider's companion
@@ -672,10 +687,36 @@ function Assert-KmcPlanMountPaid($Run, [string]$Step, $Swing) {
     $left = [double]@($Swing.standing.([string]$Swing.by + 'Mount'))[2]
     # One standard action is 6 seconds; in real time the act event stands up to half a second after the attack began.
     $paid = [double]@($acts[0].paid)[0]; if ($paid -lt 5 -or $paid -gt 6.01) { throw "$Step mount's own attack paid '$paid', not one standard action." }
+    # Nothing else is paid with it: no Move action in real time (in turn-based combat its walk may stand there, too), no Swift action it did not owe before.
+    $turns = $null -ne (Get-KmcPlanField $acts[0] 'turn'); $all = @($acts[0].paid); $before = @((Get-KmcPlanState $Run $Step ([string]$Swing.by + 'Mount') -Before).actions)
+    if (-not (Test-KmcPlanPaid $all) -or (-not $turns -and [double]$all[1] -ne 0) -or [double]$all[2] -gt [double]$before[2]) { throw "$Step mount's own attack left $($all -join '/')." }
     if ($acts[0].n -gt $Swing.n) { Assert-KmcPlanEqual $left 0 "$Step standard action of the mount before its own attack"; return }
-    $gone = [double]$Swing.t - [double]$acts[0].t; $turns = $null -ne (Get-KmcPlanField $acts[0] 'turn')
+    $gone = [double]$Swing.t - [double]$acts[0].t
     $want = if ($turns) { 6.0 } else { [Math]::Max(0.0, $paid - $gone) }
     if ($gone -lt 0 -or [Math]::Abs($left - $want) -gt 0.15) { throw "$Step standard action of the mount is '$left' $gone s after its own attack paid '$paid'." }
+}
+# The three action counters of an act, each a number that is not negative.
+function Test-KmcPlanPaid($Paid) { return @($Paid).Count -eq 3 -and @($Paid | Where-Object { -not (Test-KmcPlanNumber $_) -or $_ -lt 0 }).Count -eq 0 }
+# Who paid: the mounted charge's own ability starts, acts and ends once and is charged the whole full-round action (native writes its move action in
+# turn-based combat only); the order it gave is marked as paid for, starts after it, acts once for each swing, ends once in success, and no act of it
+# leaves more of the ability's cooldown than time has.
+function Assert-KmcPlanChargePaid($Run, [string]$Step) {
+    $r = (Get-KmcPlanRow $Run $Step).result; $before = @((Get-KmcPlanState $Run $Step 'rider' -Before).actions)
+    function Ran([string]$Step, $Command) { return @(Get-KmcPlanEvents $Run $Step 'command' | Where-Object { $_.command -eq $Command } | Sort-Object n) }
+    $shell = @(Ran $Step $r.command); $order = @(Ran $Step $r.order); $swings = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'rider' } | Where-Object { -not $_.opportunity })
+    Assert-KmcPlanEqual (@($shell | ForEach-Object { $_.phase }) -join ',') 'start,act,end' "$Step phases of the ability"; Assert-KmcPlanEqual (@($order | ForEach-Object { $_.phase }) -join ',') ((@('start') + @($swings | ForEach-Object { 'act' }) + @('end')) -join ',') "$Step phases of the order"
+    if ([string]$shell[1].ability -cnotlike 'KMC_MountedChargeAbility:*' -or $shell[1].type -cne 'UnitUseAbility' -or $order[0].type -cne 'MountedPairAttackCommand' -or @(@($shell) + @($order) | Where-Object { $_.unit -cne 'rider' -or $_.to -cne $swings[0].to }).Count) { throw "$Step is not the mounted charge's own ability and order." }
+    Assert-KmcPlanEqual "$($shell[1].result) $($shell[2].result) $($order[-1].result)" 'Success Success Success' "$Step ends"; Assert-KmcPlanEqual "$($shell[1].free) $(@($order | ForEach-Object { $_.free } | Select-Object -Unique) -join ',')" 'False True' "$Step which command native charges"
+    $turns = $null -ne (Get-KmcPlanField $shell[1] 'turn'); $paid = @($shell[1].paid); foreach ($i in 0,1) { Assert-KmcPlanEqual ([double]$before[$i]) 0 "$Step action $i before" }
+    if ([Math]::Abs([double]$paid[0] - 6) -gt 0.15 -or [double]$paid[1] -ne $(if ($turns) { 3 } else { 0 }) -or [double]$paid[2] -gt [double]$before[2] -or -not (Test-KmcPlanPaid $paid)) { throw "The ability of $Step paid $($paid -join '/')." }
+    $since = [double]$shell[0].t; foreach ($e in $shell) { if ([double]$e.t -lt $since) { throw "The ability of $Step runs back in the game's time." }; $since = [double]$e.t }
+    for ($i = 0; $i -lt $swings.Count; $i++) {
+        # The game's time never runs back from the ability over each swing to its act: what is left of the action is judged by it.
+        foreach ($e in $swings[$i], $order[$i + 1]) { if ([double]$e.t -lt $since) { throw "Act $i of $Step stands before what came before it in the game's time." }; $since = [double]$e.t }
+        $act = $order[$i + 1]; if ($swings[$i].order -ne $r.order -or $swings[$i].n -gt $act.n -or ($i -and $swings[$i].n -lt $order[$i].n) -or $act.n -lt $shell[2].n -or $act.result -cne $(if ($i -eq $swings.Count - 1) { 'Success' } else { 'None' })) { throw "Act $i of $Step is not its own swing's." }
+        $gone = [double]$act.t - [double]$shell[1].t; $now = @($act.paid); if ([Math]::Abs([double]$now[0] - $(if ($turns) { 6 } else { [Math]::Max(0.0, [double]$paid[0] - $gone) })) -gt 0.15 -or [double]$now[1] -ne [double]$paid[1] -or [double]$now[2] -gt [double]$paid[2] -or -not (Test-KmcPlanPaid $now)) { throw "Act $i of $Step left $($now -join '/') $gone s after $($paid -join '/')." }
+    }
+    return $swings
 }
 
 # The end of an attack order that never began: finished by the game without a start event. Native does that in turn-based combat when the standard action is
@@ -1420,9 +1461,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             }
             if ($want.do -cin @('cast','attack','charge','toggle') -and ($row.result.acted -isnot [bool] -or $row.result.acted -eq $refuse)) { throw "Step $($row.id) did not end as declared." }
             if ($want.do -ceq 'charge') { Assert-KmcPlanEqual (Get-KmcPlanField $row.result 'mounted') (Test-KmcPlanRidden $plan $row.id) "Step $($row.id) mounted charge" }
-            # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
-            $marked = @(Get-KmcPlanNames $row.result) -ccontains 'injected'
-            if ($marked -ne ($want.do -cin $script:KmcPlanInjected)) { throw "Step $($row.id) does not record its injected setup." }
+            Assert-KmcPlanInjected $row.id $want.do $row.result
         }
     }
     Step 'events' {
@@ -1535,7 +1574,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
                 Assert-KmcPlanAttackOwnership $run $row $want
                 if ($null -ne (Get-KmcPlanField $want 'follow')) { Assert-KmcPlanFollowThrough $run $row $want; if ($run.mountCharges) { Assert-KmcPlanChargeDefense $run $row } }
                 if (($null -ne (Get-KmcPlanField $want 'during')) -ne ($null -ne (Get-KmcPlanField $row.result 'during'))) { throw "Step $($row.id) does not hold the orders its plan gives during the ride." }
-                if ($null -ne (Get-KmcPlanField $want 'during')) { Assert-KmcPlanDuring $run $row $want }
+                # The use during a ride is judged by its plan's own reader (cavalier-plans/charge-use.assert.ps1).
+                if ((Get-KmcPlanField $want 'during') -ceq 'stop-then-move') { Assert-KmcPlanDuring $run $row $want }
             }
         }
     }

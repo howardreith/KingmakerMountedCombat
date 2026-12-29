@@ -305,6 +305,36 @@ function Assert-KmcChunk7GoalSearchShape($Search,[string]$Label){
     $last=$Search.candidates[$Search.candidates.Count-1]
     if(($Search.selectedIndex-ge0)-ne($last.reason-ceq'admitted')-or($Search.selectedIndex-ge0-and$Search.selectedIndex-ne$Search.candidates.Count-1)){throw ($Label+' goal search selection disagrees with its candidates.')}
 }
+# v6: a search that found nothing tried its twelve bearings in order around the direction and distance the probe uses, and what it
+# recorded of each point recomputes and bears out the reason it gave.
+function Assert-KmcChunk7ExhaustedSearch($Search,[double]$Distance,$Direction,$ApproachPoint,[double]$Radius,[string]$Label){
+    $eps=0.001;$bearings=@(0,30,-30,60,-60,90,-90,120,-120,150,-150,180)
+    if($Search.selectedIndex-ne-1-or$Search.candidates.Count-ne12){throw ($Label+' goal search found a goal or gave up before its last bearing.')}
+    if([Math]::Abs([double]$Search.distance-$Distance)-gt$eps){throw ($Label+' goal search looked at another distance.')}
+    $length=[Math]::Sqrt([Math]::Pow([double]$Direction.x,2)+[Math]::Pow([double]$Direction.z,2))
+    if($length-le0.01){throw ($Label+' goal search has no direction to check.')}
+    $x=$Direction.x/$length;$z=$Direction.z/$length
+    if([Math]::Abs($Search.direction.x-$x)-gt$eps-or[Math]::Abs($Search.direction.z-$z)-gt$eps-or[Math]::Abs($Search.direction.y)-gt$eps){throw ($Label+' goal search looked in another direction.')}
+    for($i=0;$i-lt12;$i++){$c=$Search.candidates[$i]
+        $keys=@('index','bearingOffset','requested','walkable','reason');if($c.walkable){$keys+=@('clamped','clampResidual','traceResidual','doorDistance','minimumSlack')}
+        Assert-KmcExactProperties $c $keys ($Label+' goal candidate')
+        if(-not(Test-KmcChunk7FiniteNumber $c.bearingOffset)-or[Math]::Abs([double]$c.bearingOffset-$bearings[$i])-gt$eps){throw ($Label+' goal search left out a bearing.')}
+        Assert-KmcChunk7DoorPoint $c.requested ($Label+' requested point')
+        $t=$bearings[$i]*[Math]::PI/180;$cos=[Math]::Cos($t);$sin=[Math]::Sin($t)
+        $at=[pscustomobject]@{x=$Search.start.x+$Distance*($x*$cos+$z*$sin);z=$Search.start.z+$Distance*($z*$cos-$x*$sin)}
+        if((Get-KmcChunk7HorizontalDistance $c.requested $at)-gt$eps*2-or[Math]::Abs([double]$c.requested.y-[double]$Search.start.y)-gt$eps){throw ($Label+' requested point is off its bearing.')}
+        $why='no-walkable-native-node'
+        if($c.walkable){
+            Assert-KmcChunk7DoorPoint $c.clamped ($Label+' clamped point')
+            foreach($field in @('clampResidual','traceResidual','doorDistance')){if(-not(Test-KmcChunk7FiniteNumber $c.$field)-or$c.$field-lt0){throw ($Label+' goal candidate value is invalid.')}}
+            if([Math]::Abs((Get-KmcChunk7HorizontalDistance $c.requested $c.clamped)-$c.clampResidual)-gt$eps-or
+               [Math]::Abs((Get-KmcChunk7HorizontalDistance $c.clamped $ApproachPoint)-$c.doorDistance)-gt$eps){throw ($Label+' goal candidate residual or door distance does not recompute.')}
+            $why=if($c.clampResidual-gt0.5){'clamp-residual'}elseif($c.traceResidual-gt0.5){'trace-unreachable'}elseif($c.doorDistance-le$Radius+0.5){'inside-door-approach'}
+                elseif($c.doorDistance-gt28){'outside-door-scan-radius'}elseif((Test-KmcChunk7FiniteNumber $c.minimumSlack)-and$c.minimumSlack-lt0){'blocked-by-unit'}else{'admitted'}
+        }
+        if($why-ceq'admitted'-or$c.reason-cne$why){throw ($Label+' goal search rejected a goal without cause.')}
+    }
+}
 # v4 (Sprint 2 completion): the owned settlement fields on the terminal outcome. The settled body footprint is clear
 # either as found (no recovery) or after exactly one completed owned recovery that left it clear; refusal, an
 # unrecoverable footprint, an interrupted/replaced/stalled recovery and a prevention refusal all fail the row.
@@ -392,7 +422,40 @@ function Assert-KmcChunk7DoorV4Blocks($Door,$Fixture,[string[]]$Riders){
         if($l.applicable-ne$anyMoved){throw 'Door layout-restore applicability disagrees with its moves.'}
     }
 }
-function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4){
+# v6: what the record says of distances and searches is worked out again from the places it names. Two places written in one poll, and a
+# distance beside its places, agree to a centimetre (single-precision numbers); a pair that stands between two polls keeps its place to
+# a quarter of a metre, which is less than its own footprint and far less than any walk the probe orders. Horizontal, as in the probe.
+# The searches start from the approach point; the click is measured to the door itself, which may stand elsewhere.
+function Assert-KmcChunk7DoorV6Places($Door,$Fixture){
+    $sameTick=0.01;$standing=0.25;$at=$Door.approach.approachPoint
+    function Apart($A,$B){return Get-KmcChunk7HorizontalDistance $A $B}
+    foreach($v in $Door.interactions){$settled=$v.occupancy.mountPosition
+        if([Math]::Abs((Apart $v.interactionStart $Fixture.position)-[double]$v.distanceBefore)-gt$sameTick){throw 'The distance before a door click does not recompute from its places.'}
+        if((Apart $v.interactionStart $Fixture.position)-le($Fixture.radius+0.5)){throw 'A door click began inside the immediate range of the door.'}
+        if([Math]::Abs((Apart $v.interactionStart $settled)-[double]$v.distanceMoved)-gt$sameTick){throw 'The displacement of a door click does not recompute from its places.'}
+        if([Math]::Abs((Apart $settled $at)-[double]$v.occupancy.mountDistanceToApproachPoint)-gt$sameTick-or[Math]::Abs((Apart $settled $Fixture.position)-[double]$v.occupancy.mountDistanceToDoor)-gt$sameTick){throw 'The settled distances of a door click do not recompute from its places.'}}
+    $first=$Door.interactions[0].interactionStart;$second=$Door.interactions[1].interactionStart
+    $l=$Door.longApproach
+    if($l.applicable){
+        if([Math]::Abs((Apart $l.goalSearch.start $at)-[double]$l.startDistanceToDoor)-gt$sameTick-or[Math]::Abs((Apart $l.setupEnd $at)-[double]$l.distanceToDoorAfterSetup)-gt$sameTick){throw 'The distances of the long approach do not recompute from its places.'}
+        if((Apart $l.setupEnd $first)-gt$standing){throw 'The first click was given at another place than the long approach ended.'}
+        # The way back is searched from where the setup ended, read in the same poll.
+        if((Apart $l.setupEnd $Door.firstPairReturn.goalSearch.start)-gt$sameTick){throw 'The return was searched from another place than the long approach ended.'}
+    }elseif((Apart $l.goalSearch.start $first)-gt$standing){throw 'The long approach was searched from another place than the first click.'}
+    elseif((Apart $Door.firstPairReturn.goalSearch.start $first)-gt$standing){throw 'The return was searched from another place than the first click.'}
+    $m=$Door.clickWhileMoving;$from=$m.goalSearch.start
+    # The second pair stood where the first click found it until it was sent across.
+    if($Door.endpointNeighbor.applicable-and(Apart $Door.endpointNeighbor.positionAtFirstClick $from)-gt$standing){throw 'The lateral goal was searched from another place than the second pair stood at.'}
+    if($m.applicable-and(Apart $m.mountPositionAtClick $second)-gt$sameTick){throw 'The click while moving was given at another place than its record says.'}
+    if($null-ne$m.PSObject.Properties['goal']){
+        $found=if($m.goalSearch.selectedIndex-ge0){$m.goalSearch.candidates[$m.goalSearch.selectedIndex]}else{$null}
+        if($null-ne$found-and$found.walkable){Assert-KmcChunk7DoorPoint $found.clamped 'door lateral candidate clamped point'}
+        if($null-eq$found-or-not$found.walkable-or(Apart $found.clamped $m.goal)-gt$sameTick){throw 'The lateral move went to another place than its search admitted.'}
+        # It was on its straight way to the goal, or had ended it, wherever that was.
+        if((Apart $from $second)-gt(Apart $from $m.goal)+1.0){throw 'The second click was given beyond the way of the lateral move.'}
+    }elseif((Apart $from $second)-gt$standing){throw 'The lateral goal was searched from another place than the second click.'}
+}
+function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4,[switch]$V6){
     $a=$Door.approach
     Assert-KmcExactProperties $a @('approachPoint','nativeTargetNode','losObjectId','mapObjectIsDoorObject') 'door approach record'
     Assert-KmcChunk7DoorPoint $a.approachPoint 'door approach point';Assert-KmcChunk7DoorPoint $a.nativeTargetNode 'door native target node'
@@ -403,6 +466,7 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4){
     if($V4){$longKeys+=@('requestedDistances');$longSkippedKeys+=@('requestedDistances')
         if($l.requestedDistances-isnot[Array]-or$l.requestedDistances.Count-lt1-or$l.requestedDistances.Count-gt3){throw 'Door long approach requested distances are missing or unbounded.'}
         foreach($d in $l.requestedDistances){if(-not(Test-KmcChunk7FiniteNumber $d)-or$d-le0-or$d-gt28){throw 'Door long approach requested distance is outside the click bound.'}}}
+    if($V6){$longSkippedKeys+=@('earlierSearches')}
     if($l.applicable){
         Assert-KmcExactProperties $l $longKeys 'door long approach'
         Assert-KmcChunk7GoalSearchShape $l.goalSearch 'long approach';Assert-KmcChunk7DoorPoint $l.goal 'long approach goal';Assert-KmcChunk7DoorPoint $l.setupEnd 'long approach setup end'
@@ -410,19 +474,46 @@ function Assert-KmcChunk7DoorV3Blocks($Door,$Fixture,[switch]$V4){
         if($l.setupCommand-eq0-or$l.setupResult-cne'Success'-or-not(Test-KmcChunk7FiniteNumber $l.startDistanceToDoor)-or-not(Test-KmcChunk7FiniteNumber $l.distanceToDoorAfterSetup)-or
             $l.distanceToDoorAfterSetup-le$l.startDistanceToDoor-or$l.distanceToDoorAfterSetup-le($Fixture.radius+4)){throw 'Door long approach did not move the first pair farther from the door through its own native move.'}
         # The first click then starts from (about) the setup end: a meaningful approach, not an immediate interaction.
-        if([Math]::Abs([double]$Door.interactions[0].distanceBefore-[double]$l.distanceToDoorAfterSetup)-gt1.0){throw 'Door long approach setup does not match the first click distance.'}
-    } else { Assert-KmcExactProperties $l $longSkippedKeys 'door long approach (not applicable)';if($l.reason-isnot[string]){throw 'Door long approach reason is missing.'} }
+        # v6 compares the places themselves (Assert-KmcChunk7DoorV6Places).
+        if(-not$V6-and[Math]::Abs([double]$Door.interactions[0].distanceBefore-[double]$l.distanceToDoorAfterSetup)-gt1.0){throw 'Door long approach setup does not match the first click distance.'}
+    } else { Assert-KmcExactProperties $l $longSkippedKeys 'door long approach (not applicable)';if($l.reason-isnot[string]){throw 'Door long approach reason is missing.'}
+        if($V6){if($l.reason-cne'no clear native goal away from the door'){throw 'Door long approach reason is unknown.'}
+            $tried=@(26,20,12)
+            if($l.requestedDistances.Count-ne3-or$l.earlierSearches-isnot[Array]-or$l.earlierSearches.Count-ne2){throw 'The long approach was given up before its three distances were tried.'}
+            $searches=@($l.earlierSearches[0],$l.earlierSearches[1],$l.goalSearch)
+            for($i=0;$i-lt3;$i++){$s=$searches[$i];Assert-KmcChunk7GoalSearchShape $s 'long approach'
+                if($l.requestedDistances[$i]-ne$tried[$i]){throw 'The long approach tried other distances than the probe does.'}
+                if((Get-KmcChunk7HorizontalDistance $s.start $l.goalSearch.start)-gt0.001){throw 'The long approach searches do not share their start.'}
+                Assert-KmcChunk7ExhaustedSearch $s $tried[$i] ([pscustomobject]@{x=$s.start.x-$a.approachPoint.x;z=$s.start.z-$a.approachPoint.z}) $a.approachPoint $Fixture.radius 'long approach'}} }
     $m=$Door.clickWhileMoving
     if($null-eq$m-or$m.applicable-isnot[bool]){throw 'Door click-while-moving record is missing or malformed.'}
     if($m.applicable){
-        Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','mountPositionAtClick','moveRunningAtClick','moveFinishedAtAdmission','moveResult','replacedMoveCount') 'door click while moving'
+        # Through v5 the click itself ended the mount's move (admission); from v6 the order does when the mount begins to walk for it.
+        $finishedAt=if($V6){'moveFinishedAtBinding'}else{'moveFinishedAtAdmission'}
+        Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','mountPositionAtClick','moveRunningAtClick',$finishedAt,'moveResult','replacedMoveCount') 'door click while moving'
         Assert-KmcChunk7GoalSearchShape $m.goalSearch 'click while moving';Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7DoorPoint $m.mountPositionAtClick 'click while moving mount position'
-        Assert-KmcChunk7WorldInt32 $m.moveCommand;Assert-KmcChunk7Boolean $m.moveRunningAtClick $true;Assert-KmcChunk7Boolean $m.moveFinishedAtAdmission $true
-        Assert-KmcOrdinaryInteger $m.replacedMoveCount 1 64
+        Assert-KmcChunk7WorldInt32 $m.moveCommand;Assert-KmcChunk7Boolean $m.moveRunningAtClick $true;Assert-KmcChunk7Boolean $m.$finishedAt $true
+        # v6 counts for this click alone.
+        Assert-KmcOrdinaryInteger $m.replacedMoveCount 1 $(if($V6){1}else{64})
         if(($m.moveCommand -eq 0) -or ($m.moveResult -cne 'Interrupt')){throw 'The door click did not replace the running mount move natively.'}
         Assert-KmcChunk7Boolean $Door.interactions[1].clickWhileMoving $true
     } else { if($l.applicable-and$Door.interactions[1].clickWhileMoving-ne$false){throw 'Click-while-moving flag disagrees with its record.'}
-        foreach($k in @('applicable','reason')){if($null-eq$m.PSObject.Properties[$k]){throw 'Door click-while-moving (not applicable) is missing '+$k+'.'}};if($m.reason-isnot[string]){throw 'Door click-while-moving reason is missing.'} }
+        foreach($k in @('applicable','reason')){if($null-eq$m.PSObject.Properties[$k]){throw 'Door click-while-moving (not applicable) is missing '+$k+'.'}};if($m.reason-isnot[string]){throw 'Door click-while-moving reason is missing.'}
+        # v6 knows two ways to have no moving click: no place to send the mount to, or a move that was issued and ended too early.
+        if($V6){Assert-KmcChunk7GoalSearchShape $m.goalSearch 'click while moving'
+            if($m.reason-ceq'no clear lateral native goal'){Assert-KmcExactProperties $m @('applicable','goalSearch','reason') 'door click while moving without a goal'
+                # Across the line to the door.
+                $s=$m.goalSearch.start
+                Assert-KmcChunk7ExhaustedSearch $m.goalSearch 6 ([pscustomobject]@{x=$a.approachPoint.z-$s.z;z=$s.x-$a.approachPoint.x}) $a.approachPoint $Fixture.radius 'click while moving'}
+            elseif($m.reason-ceq'the lateral move finished before the mount was observed moving'){
+                Assert-KmcExactProperties $m @('applicable','goalSearch','goal','moveCommand','reason') 'door click after the lateral move'
+                Assert-KmcChunk7DoorPoint $m.goal 'click while moving goal';Assert-KmcChunk7WorldInt32 $m.moveCommand
+                if($m.moveCommand-eq0){throw 'The early lateral move has no command identity.'}
+                if($m.goalSearch.selectedIndex-lt0){throw 'The early lateral move had no admitted goal.'}
+                $found=$m.goalSearch.candidates[$m.goalSearch.selectedIndex].clamped
+                if([Math]::Abs([double]$found.x-[double]$m.goal.x)-gt0.01-or[Math]::Abs([double]$found.z-[double]$m.goal.z)-gt0.01){throw 'The early lateral move went to another place than its search admitted.'}
+            }else{throw 'Door click-while-moving reason is unknown.'}
+        } }
 }
 function Assert-KmcChunk7DoorOccupancy($Occupancy,$Fixture,$Outcome=$null){
     Assert-KmcExactProperties $Occupancy @('mountPosition','riderPosition','mountInsideNavmesh','riderInsideNavmesh','mountDistanceToApproachPoint','mountDistanceToDoor','doorOpen','cutEnabled','mountCanMove','mountCommandsEmpty') 'door occupancy'
@@ -544,9 +635,11 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
     # samples and the owned settlement fields (settled cut, body footprint, recovery) on top of v3.
     # v5 (review 2026-10-31, turn-based clock): the outcome carries the supervision clock's elapsed operational seconds beside
     # the observed campaign seconds; the settlement bound applies to the operational figure (campaign time is frozen inside a turn).
-    $doorV5=$Door.contract-ceq'two-pair-native-door-click-selection-change-v5'
-    $doorV4=$Door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')
-    $doorV3=$Door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')
+    # v6 (interaction refactor): the click-while-moving record tells of the moment the order was bound, and counts for that click alone.
+    $doorV6=$Door.contract-ceq'two-pair-native-door-click-selection-change-v6'
+    $doorV5=$Door.contract-cin@('two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
+    $doorV4=$Door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
+    $doorV3=$Door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
     $doorKeys=@('contract','interactions','setupInteractions','cutObservations','fixture','firstPairReturn','restoration','completed')
     if($doorV3){$doorKeys+=@('approach','longApproach','clickWhileMoving')}
     if($doorV4){$doorKeys+=@('unmountedControl','endpointNeighbor','stopControl');if($null-ne$Door.PSObject.Properties['layoutRestore']){$doorKeys+=@('layoutRestore')}}
@@ -554,8 +647,8 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
     # v1 (through F4): the first pair returned to its captured start. v2 (F4 r30 correction): it returns to a goal
     # clear of every other unit's native avoidance footprint, recorded with its search (Assert-KmcChunk7DoorReturnV2).
     # Old evidence keeps its v1 path and verdict.
-    if($Door.contract-cnotin@('two-pair-native-door-click-selection-change','two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')-or$Door.interactions-isnot[Array]-or$Door.interactions.Count-ne2){throw 'Exactly two captured native door interactions required.'}
-    $doorV2=$Door.contract-cin@('two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')
+    if($Door.contract-cnotin@('two-pair-native-door-click-selection-change','two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')-or$Door.interactions-isnot[Array]-or$Door.interactions.Count-ne2){throw 'Exactly two captured native door interactions required.'}
+    $doorV2=$Door.contract-cin@('two-pair-native-door-click-selection-change-v2','two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')
     Assert-KmcChunk7Boolean $Door.completed $true
     Assert-KmcChunk7WorldCounters $Door @('setupInteractions')
     $f=$Door.fixture
@@ -596,7 +689,9 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
         $rowKeys=@('pair','riderId','mountId','ownerId','generation','commandObject','executorId','distanceBefore','radius','selectionAfterInput','accepted','unrelatedIdleAtInput','outcome','terminal','ownerContinuity','unrelatedIdleAtCompletion','distanceMoved')
         if($doorV3){$rowKeys+=@('clickWhileMoving','occupancy')}
         if($doorV4){$rowKeys+=@('movingPolls','startedWhileMoving','unstartedWhileMoving')}
+        if($doorV6){$rowKeys+=@('interactionStart')}
         Assert-KmcExactProperties $v $rowKeys 'native mounted door input'
+        if($doorV6){Assert-KmcChunk7DoorPoint $v.interactionStart 'door click start'}
         if($doorV3){if($v.clickWhileMoving-isnot[bool]){throw 'Door click-while-moving flag must be a native boolean.'};Assert-KmcChunk7DoorOccupancy $v.occupancy $f $(if($doorV4){$v.outcome}else{$null})}
         if($doorV4){
             # The routed command stayed unstarted on every poll on which the mount moved: the native nine-second
@@ -634,8 +729,11 @@ function Assert-KmcChunk7DoorEvidence($Door,$Owners,[string[]]$DeclaredRiders=@(
             elseif($o.OccupancyRecovery-cne'none'){throw 'Door interaction needed an occupancy recovery; the pair did not stay on the navmesh.'}
         }
     }
-    if($doorV3){Assert-KmcChunk7DoorV3Blocks $Door $f -V4:$doorV4}
+    if($doorV3){Assert-KmcChunk7DoorV3Blocks $Door $f -V4:$doorV4 -V6:$doorV6}
+    # v6: exactly the second click may have been given during a walk, and then its record is there.
+    if($doorV6-and($Door.interactions[0].clickWhileMoving-isnot[bool]-or$Door.interactions[0].clickWhileMoving-or$Door.interactions[1].clickWhileMoving-isnot[bool]-or$Door.interactions[1].clickWhileMoving-ne$Door.clickWhileMoving.applicable)){throw 'Door click flags disagree with the click-while-moving record.'}
     if($doorV4){Assert-KmcChunk7DoorV4Blocks $Door $f $riders}
+    if($doorV6){Assert-KmcChunk7DoorV6Places $Door $f}
     $r=$Door.firstPairReturn
     $first=@($Owners|Where-Object{Test-KmcChunk7OwnerActorMatch $_.riderId $riders[0]})[0]
     if($doorV2){
@@ -1479,12 +1577,13 @@ function Assert-KmcChunk7WorldEvidence($Request,$Artifact,[string]$Status) {
     $doorCommands=if($doorTested){@($o.door.interactions|ForEach-Object{[string]$_.commandObject})+@([string]$o.door.firstPairReturn.command)}else{@()}
     # v3 door (Sprint 2): the long-approach setup move and the click-while-moving lateral move are issued native commands
     # of the probe; the speed legs' ground moves are issued by the scenario. All are retained for the removal admission.
-    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')){
+    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v3','two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')){
         if($o.door.longApproach.applicable){$doorCommands+=@([string]$o.door.longApproach.setupCommand)}
-        if($o.door.clickWhileMoving.applicable){$doorCommands+=@([string]$o.door.clickWhileMoving.moveCommand)}
+        # v6: a lateral move that ended before the click was issued all the same.
+        if($o.door.clickWhileMoving.applicable-or($o.door.contract-ceq'two-pair-native-door-click-selection-change-v6'-and$null-ne$o.door.clickWhileMoving.PSObject.Properties['moveCommand'])){$doorCommands+=@([string]$o.door.clickWhileMoving.moveCommand)}
     }
     # v4: the unmounted control's native interaction, the endpoint neighbor's move and the Stop control's door command.
-    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5')){
+    if($doorTested-and$o.door.contract-cin@('two-pair-native-door-click-selection-change-v4','two-pair-native-door-click-selection-change-v5','two-pair-native-door-click-selection-change-v6')){
         if($o.door.unmountedControl.applicable){$doorCommands+=@([string]$o.door.unmountedControl.commandObject)}
         if($o.door.endpointNeighbor.applicable){$doorCommands+=@([string]$o.door.endpointNeighbor.moveCommand)}
         if($null-ne$o.door.stopControl.PSObject.Properties['commandObject']){$doorCommands+=@([string]$o.door.stopControl.commandObject)}

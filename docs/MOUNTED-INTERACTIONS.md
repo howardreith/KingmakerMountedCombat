@@ -1,0 +1,104 @@
+# What a mounted rider does to the world: one service, 28 December 2026
+
+**Released in 0.3.6 (#161). Checked offline; in the game only a loot bag was used (see below).** Doors, skill checks, traps, chests, corpses, people, buttons and abilities
+used to be repaired one at a time, each with its own command, gate and clean-up. They now go through one service. The game's own
+order stays installed and decides everything that is a rule: selection, range, sight, cost, checks, outcome. The mod only lets the
+mount do the walking.
+
+## The parts (`src/KingmakerMountedCombat/Integration`)
+
+| File | What it answers for |
+| --- | --- |
+| `MountedInteractionDirector.cs` | The service. Admits an order, binds it when the mount can walk for it, ticks it, ends it. |
+| `MountedCarriedApproach.cs` | One order's walk: the mount's move, progress, stalls, retries, arrival. |
+| `MountedRiderOrders.cs` | A newer order ends an older one although the two run on different units; the stick; the travel an order replaces. |
+| `MountedDoorWatch.cs` | A pair does not shut a door on itself, and settles for one that moved as soon as the order is over and the mount is free. One report for each use. |
+| `MountedDoorOccupancySettlement.cs` | The settling itself: waits for the navmesh, then steps aside if need be, at most 2.5 m. |
+| `MountedInteractionJournal.cs` | Turn rule, messages to the player, log records. |
+| `InteractionOrderOrigin.cs` | Who gave the order: the player, a scene, or the party AI. |
+| `IMountedInteractionHost.cs` | The few facts the service needs from the combat controller. |
+
+Rules without engine types are in `Domain/MountedCarriedApproachPolicy.cs`, `MountedApproachPolicy.cs`, `MountedApproachLifecycle.cs`,
+`MountedDoorOccupancyPolicy.cs` and `MountedDoorSettlementLifecycle.cs`. The special door command that replaced the game's own is gone.
+
+A new kind of object needs a line in the classifier (`MountedCarriedInteractionFactReader`) and a place in the scenario lists, no new
+command and no new gate.
+
+## What changes for the player
+
+- A door is opened by the game's own order, like everything else.
+- An armed trap, a door in a turn and an ability out of reach end when the player walks, attacks, presses Stop or Hold, or takes the
+  stick (which the game ignores in a fight). Before, a trap order went on against the walk, and an ability was used after it.
+- In a turn a walk ordered with only the mount selected (right click on the local map) ends what the mount was carrying the rider to, as
+  the rider's own walk does. Before, the mount came back for it after the walk; in 0.3.x only a door was spared that. Whatever the rider
+  can do from the saddle stays, and so does everything when only the selection changes. A mouse click in the world is ignored by the
+  game while somebody walks.
+- A gamepad order given during a walk turns the pair at once, as a mouse click does. Before, it waited for the walk's end.
+- Stop and Hold work with the mount selected. Hold leaves alone what has not set out, even if its target has just gone out of reach, as on
+  foot. So does the stop that a trap order gives everybody who is selected.
+- In the rider's turn a walk that the game can only queue, because the mount is busy with something that cannot be interrupted, is refused and
+  taken out of the mount's queue, also when the click itself ends in a fault. What the mount is doing goes on: the game's mark to end it early
+  is taken back. In 0.3.3 the walk stayed there, took the mount's slot without ever starting, and the pair stood until the turn ended.
+- An order given in another unit's turn is refused in words for every kind of object, not only for doors.
+- The stick replaces every standard action that still waits, in reach or not, and anything else that is out of reach, as on foot. An order
+  given while the stick is already held is used if it is in reach.
+- A door that moves while the mount is busy is settled afterwards. So is one whose use another mod's fault cut short; before, such a
+  use left the pair standing in the door's way.
+
+## How it is tested
+
+`scripts/Test-MountedInteractionBehavior.ps1` plays scenarios in the real `Assembly-CSharp` with the compiled mod and the real Harmony.
+Replaced are Unity's native side and a few methods of the game that depend on it: reading the pointer, the path search, the obstacle
+queries, the navigation grid of a fight in turns, and showing weapons in the hands. The scenarios are written as a player would tell them ("Hold ends the walk to the target") and
+know nothing of the classes above. Most are also played on foot, where only the game decides: that is the reference for the pair.
+The same scenarios run against any build of the mod: `-DllPath`, `-Scenario <part of a name>`, `-EveryOnFoot`.
+
+A scene that ends a fight and hands the pair straight back to its enemies ([that repair](ENCOUNTER-RESTART.md)) has its scenarios here, too
+(`Restart.cs`; alone: `scripts/Invoke-EncounterRestartScenarios.ps1`). One of them joins the two subjects: the scene comes while the rider is on the way to a
+chest, door, trap or skill check. The next fight brings no old order back, the pair shares its turn, and a new click is used and paid once, as on foot.
+
+It is no substitute for the game. It has no rendering, animation timing, real navmesh, real scenes or saves.
+
+Contract scripts guard the seams the scenarios cannot show: `Test-SkillCheckApproachContracts.ps1`, `Test-MarkerOwnershipContracts.ps1`,
+`Test-MountedInteractionOrders.ps1`, `Test-ChargeInteractionNativeBindings.ps1`.
+
+Door evidence of the native probes has a new contract, `two-pair-native-door-click-selection-change-v6`. Records of v1 to v5 keep their
+reader and their verdict. In v6 every click carries the mount's place (`interactionStart`), and the reader works out distances and the
+starts of the searches from the places, to a centimetre, or a quarter of a metre where the pair only stood between two polls. No run
+has written v6 evidence yet.
+
+## In the game: the plans `world-use` and `charge-use`
+
+`cavalier-plan world-use` drops a real bag on the plan arena and uses it with the game's own click: on foot as the measure, then
+mounted from out of reach, in reach and during a ride, and called off by a ride, Hold and Stop. After each of
+those three it rides over the bag and clicks again. It needs the pinned minimal Horse save, like the other Horse plans, not the KMC
+Working fixture, and no other mod. It passed on the test laptop on 28 December 2026 for sources `8c38f2b06`, `ddd0f7673`, `5f70aa6bf`, `82a0acf55`, `7081be940` and `0152a4fce`: seven
+cases, each with the game's own order and one use. Since the review of #161 the reader accounts for every order that is no walk, also
+one that was broken off; the kept trace of `7081be940` (run 52290872897) passes that reader, too. "Shown" in its records is the game's
+loot event, not a window that was seen.
+
+`cavalier-plan charge-use` clicks such a bag 2 m along the way of a mounted charge, after the first metre of the ride. It passed on the test
+laptop on 28 December 2026 for source `e7317b8a0` (run 52363071076): the charge ended in both strikes, paid once; only then did the horse
+go back to the bag, and the rider used it once, with the enemy still there. The reader holds the payment to the time: the ability pays one
+standard action and no move action, the strike shows what is left of it, and the use begins after both strikes have ended in the trace's own
+sequence. The kept trace passes this stricter reader unchanged. Everything else in this document has been played offline only.
+
+## Review decisions that are not visible in the code
+
+- Declined: "the stick keeps orders in reach". On foot the game drops a waiting standard action for the stick, in reach or not.
+- Left alone: while the driven unit cannot follow the stick at once, the game's own stick code throws on every frame, on foot as well.
+- Declined: an ability in reach ends for a walk. From the saddle it is used while the mount walks, as in 0.3.x.
+- Left alone: after a use that throws, the game keeps the order in its slot for nine seconds, on foot as well. The mount is free at once,
+  but the pair's automatic attacks wait for the rider's order.
+
+## Known limits
+
+- A scene that moves only the rider, outside a cutscene, does not part the pair: the rider is put back on the mount. As in 0.3.x.
+- An ability ordered during a walk waits until the walk is over, as before; an ability in reach is used while riding.
+- Stop given to the mount in the rider's turn leaves a scene's or the party AI's order to the rider alone. Outside turns the game
+  passes the Stop to the rider itself, and it ends everything, as on foot.
+- An object clicked during a mounted charge waits, like a walk, until the charge and the mount's strike are over; then the mount goes
+  back and the rider uses it once. The plan `charge-use` plays this in the game. The charge itself does not run offline.
+- Not played: a charge ordered while a use is waiting; the party selector for a skill check; a navmesh cut that settles
+  late; a door recovery inside a turn; the native dismount ability and a death by the life controller in the middle of an order.
+- The native door and exploration probes need the KMC Working fixture, which neither test machine has.

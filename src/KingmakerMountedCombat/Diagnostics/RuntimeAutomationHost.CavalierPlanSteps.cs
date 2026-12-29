@@ -48,10 +48,10 @@ namespace KingmakerMountedCombat.Diagnostics
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
-            { "textures", "limit" }, { "rename", "unit name" }
+            { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -90,7 +90,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
                 case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
-                case "charge": return PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"]);
+                case "charge": return (string)step["during"] == "use"
+                    ? PlanChargePastBag(game, actor, target, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), result)
+                    : PlanCharge(actor, target, refuse, result, (string)step["opening"], (string)step["during"], null);
                 case "move": return step["step"] == null ? PlanMove(actor, (float?)step["lane"] ?? 0f, refuse, result) :
                     PlanLeave(actor, PlanOnSurface(PlanLanePoint((float?)step["lane"] ?? 0f)), (bool)step["step"], result);
                 case "mode": return PlanSetMode(game, (bool)step["turnBased"], result);
@@ -111,6 +113,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
                 case "save": return PlanSave(game, graph, result);
+                case "use": return PlanUse(game, actor, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), (float?)step["riding"], (string)step["then"], result);
+                case "scene": return PlanScene(game, actor, result);
             }
             throw new InvalidOperationException("Plan vocabulary");
         }
@@ -1611,6 +1615,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // "during": "stop-then-move". Once the mount has carried the charge a metre the player's Stop is pressed, and when the ride is seen to go on in
         // two later frames one ground order is clicked, back to where the ride began. What the pair does with the two is recorded, not judged.
+        // "during": "use". After the same metre a bag on the lane is clicked instead, once, and nothing else.
         private sealed class PlanRideOrders
         {
             private readonly MountedCombatController pair;
@@ -1619,17 +1624,20 @@ namespace KingmakerMountedCombat.Diagnostics
             private readonly JObject into = new JObject();
             private readonly JArray ride = new JArray();
             private readonly List<UnitMoveTo> moves = new List<UnitMoveTo>();
+            private readonly PlanBag bag;
             private JObject click;
             private int stopped, waited;
 
-            internal PlanRideOrders(MountedCombatController pair, UnitEntityData rider, UnitEntityData mount, JObject result)
+            internal PlanRideOrders(MountedCombatController pair, UnitEntityData rider, UnitEntityData mount, JObject result, PlanBag bag)
             {
+                this.bag = bag;
                 this.pair = pair;
                 this.rider = rider;
                 this.mount = mount;
                 from = mount.Position;
                 into["from"] = StrikeXYZ(from);
-                into["ride"] = ride;
+                if (bag == null) into["ride"] = ride;
+                else into["uses"] = bag.Uses;
                 result["during"] = into;
             }
 
@@ -1640,7 +1648,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
             internal bool Given => into["given"] != null;
             // Without the click the charge ended before it, and the verdict names that.
-            internal bool Done => click == null ? !pair.ChargeUnderWay && Idle : Given && moves.Count != 0 && moves.All(move => move.IsFinished) && Idle;
+            internal bool Done => click == null ? !pair.ChargeUnderWay && Idle : bag != null ? Given && bag.Uses.Count != 0 && Idle : Given && moves.Count != 0 && moves.All(move => move.IsFinished) && Idle;
 
             private void Select() => SelectionManager.Instance.SelectUnit(rider.View, true, true, false);
 
@@ -1657,7 +1665,22 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var frame = Time.frameCount;
                 var under = UnderWay(order);
-                if (into["stop"] == null)
+                bag?.CloseWindow();
+                if (bag != null && click == null)
+                {
+                    if (!under || order.LastAttackRule != null || !mount.View.AgentASP.IsCharging || !Moving || Away < 1f) return;
+                    click = new JObject { ["frame"] = frame, ["order"] = CavalierPlanTrace.Id(order), ["ridden"] = Away, ["charging"] = true, ["moving"] = true };
+                    into["click"] = click;
+                    Select();
+                    click["clicked"] = bag.Click();
+                    click["waits"] = pair.HasHeldChargeOrder;
+                    click["feedback"] = pair.LastFeedback;
+                    click["underWay"] = UnderWay(order);
+                    click["struck"] = order.LastAttackRule != null;
+                    click["uses"] = bag.Uses.Count;
+                    return;
+                }
+                if (bag == null && into["stop"] == null)
                 {
                     if (!under || order.LastAttackRule != null || !mount.View.AgentASP.IsCharging || !Moving || Away < 1f) return;
                     var stop = new JObject { ["frame"] = frame, ["order"] = CavalierPlanTrace.Id(order), ["ridden"] = Away, ["charging"] = true, ["moving"] = true };
@@ -1691,7 +1714,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     into["waited"] = ++waited;
                     // Not one walk before the order that waits is given.
-                    into["early"] = moves.Count;
+                    into["early"] = bag?.Uses.Count ?? moves.Count;
                     return;
                 }
                 var beside = pair.ChargeMountStrike;
@@ -1699,7 +1722,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     ["mountStriking"] = beside != null && !beside.IsFinished, ["gap"] = Away };
             }
 
-            internal void Settle() => into["settled"] = new JObject { ["frame"] = Time.frameCount, ["gap"] = Away, ["owned"] = pair.HasChargeOwnership, ["waits"] = pair.HasHeldChargeOrder,
+            internal void Settle() => into["settled"] = bag != null ? new JObject { ["frame"] = Time.frameCount, ["owned"] = pair.HasChargeOwnership, ["waits"] = pair.HasHeldChargeOrder,
+                ["uses"] = bag.Uses.Count, ["shown"] = bag.Shown, ["idle"] = Idle } : new JObject { ["frame"] = Time.frameCount, ["gap"] = Away, ["owned"] = pair.HasChargeOwnership, ["waits"] = pair.HasHeldChargeOrder,
                 ["moves"] = new JArray(moves.Select(move => new JObject { ["command"] = CavalierPlanTrace.Id(move), ["unit"] = move.Executor?.UniqueId,
                     ["off"] = BannerDistance(from, move.Target), ["result"] = move.Result.ToString() })) };
         }
@@ -1709,7 +1733,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool OpeningChargePlan => (string)planDocument["name"] == "opening-rt" ||
             (string)planDocument["name"] == "opening-paused";
 
-        private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result, string opens, string during)
+        private IEnumerator PlanCharge(UnitEntityData actor, UnitEntityData target, bool refuse, JObject result, string opens, string during, PlanBag bag)
         {
             yield return PlanReady(actor, true);
             var since = planTrace.Events.Count;
@@ -1717,7 +1741,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The animal's own weapons at this very order, its own charge or its part in its rider's.
             var animal = actor.Descriptor.IsPet ? actor : PlanMountOf(actor);
             if (animal != null) result["weapons"] = PlanNaturalWeapons(animal);
-            if (during != null && (during != "stop-then-move" || refuse || !(bool)result["mounted"])) throw new InvalidOperationException("Only a delivered mounted charge has orders during its ride");
+            if (during != null && (during != (bag == null ? "stop-then-move" : "use") || refuse || !(bool)result["mounted"])) throw new InvalidOperationException("Only a delivered mounted charge has orders during its ride");
             if (!(bool)result["mounted"])
             {
                 yield return PlanCast(actor, PlanBlueprint<BlueprintAbility>(MountedChargeSafetyPolicy.ChargeBlueprintId), target, refuse, result, true, opens);
@@ -1794,7 +1818,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     throw new InvalidOperationException("The opening hostile's combat memory was refused");
                 var watch = new PlanChargeWatch(mount, result, () => Time.frameCount);
                 var join = PlanJoin(opens, actor, target, () => shell);
-                var riding = during == null ? null : new PlanRideOrders(pair, actor, mount, result);
+                var riding = during == null ? null : new PlanRideOrders(pair, actor, mount, result, bag);
                 // A strike of the mount is measured by its own command at the moment the game admits it; a bull rush may follow. The first distance of the
                 // rider's strike stands beside it for information.
                 float? struck = null, atRider = null;
@@ -1882,13 +1906,77 @@ namespace KingmakerMountedCombat.Diagnostics
             return PlanWait(() => planMode.TemporaryValueIsCurrent, 20, turns ? "turn-based mode" : "real-time mode");
         }
 
+        // A scene in the pair's own turn takes everybody out of the fight and gives them back to their enemies: the game's own cutscene lock, which
+        // starts and holds the Cutscene mode, without a cutscene asset. The lock is given back where a running scene's end takes effect, in front
+        // of the game's next tick, so the game closes the old fight and starts the next one by itself. The game's own notices of both are recorded
+        // with their frame and the number of plan frames before them. Each plan frame is one update of the mod, and each leaves a row.
+        private sealed class SceneFights : Kingmaker.PubSubSystem.IPartyCombatHandler
+        {
+            private readonly Action<bool> seen;
+            internal SceneFights(Action<bool> seen) { this.seen = seen; }
+            public void HandlePartyCombatStateChanged(bool inCombat) => seen(inCombat);
+        }
+
+        private IEnumerator PlanScene(Game game, UnitEntityData actor, JObject result)
+        {
+            const Kingmaker.GameModes.GameModeType scene = Kingmaker.GameModes.GameModeType.Cutscene;
+            var controller = game.TurnBasedCombatController;
+            if (!PlanTurnOf(actor) || game.CurrentMode != Kingmaker.GameModes.GameModeType.Default || game.CutsceneLock) throw new InvalidOperationException("A scene needs the turn of " + PlanName(actor));
+            var fighters = game.State.Units.Where(unit => unit.IsInCombat).ToArray();
+            if (fighters.Any(unit => PlanName(unit) == null)) throw new InvalidOperationException("Foreign fighter");
+            var old = controller.CurrentTurn;
+            var began = controller.RoundStartTime;
+            var rows = new JArray(); var notices = new JArray(); var updates = 0; var frames = 0;
+            result["injected"] = true;
+            result["fighters"] = new JArray(fighters.Select(PlanName).Cast<object>().ToArray());
+            result["rows"] = rows;
+            result["notices"] = notices;
+            Action<string> row = what => rows.Add(new JObject { ["at"] = what, ["f"] = Time.frameCount, ["u"] = updates, ["mode"] = game.CurrentMode.ToString(), ["party"] = game.Player.IsInCombat,
+                ["fight"] = controller.Initialized, ["round"] = controller.RoundNumber, ["turn"] = PlanName(controller.CurrentTurn?.Unit), ["oldTurn"] = old != null && ReferenceEquals(controller.CurrentTurn, old),
+                ["fighting"] = fighters.Count(unit => unit.IsInCombat) });
+            var locked = false;
+            Action release = () => { if (locked) { locked = false; game.SetCutsceneLock(false); } };
+            var fights = new SceneFights(inCombat => notices.Add(new JObject { ["party"] = inCombat, ["f"] = Time.frameCount, ["u"] = updates }));
+            row("before");
+            Kingmaker.PubSubSystem.EventBus.Subscribe(fights);
+            try
+            {
+                locked = true;
+                game.SetCutsceneLock(true);
+                yield return PlanWait(() => { updates++; return game.CurrentMode == scene; }, 5, "the scene");
+                foreach (var unit in fighters) unit.LeaveCombat();
+                row("left");
+                yield return PlanWait(() => { updates++; row("scene"); return ++frames > 5; }, 5, "the scene to go on");
+                game.ScheduleAction(() => { if (PlayMayGoOn()) release(); });
+                yield return PlanWait(() =>
+                {
+                    updates++;
+                    if (rows.Count >= 1000) throw new InvalidOperationException("The next fight did not begin");
+                    row(game.CurrentMode == scene ? "scene" : "after");
+                    return game.CurrentMode != scene && game.Player.IsInCombat && controller.Initialized && fighters.All(unit => unit.IsInCombat);
+                }, 10, "the next fight");
+                result["another"] = controller.RoundStartTime != began;
+            }
+            finally
+            {
+                Kingmaker.PubSubSystem.EventBus.Unsubscribe(fights);
+                if (locked) ReturnWhenClear("Scene", () =>
+                {
+                    release();
+                    if (game.CutsceneLock || game.IsModeActive(scene)) coldFailures.Add("Scene: the game did not leave it at once");
+                });
+            }
+        }
+
         // In Flame's opening wait the controller can already hold the rider's
         // first turn before its native start event. Wait for input on that turn
         // too, or the harness itself ends it. Later waits still require a new turn.
         private static bool PlanRequestedTurn(UnitEntityData actor, UnitEntityData active, bool alreadyCurrent, string name, JObject step)
         {
             return ReferenceEquals(active, actor) && (!alreadyCurrent ||
-                (name == "flame-turns" && (string)step["id"] == "turn-one" && (string)step["unit"] == "rider"));
+                (name == "flame-turns" && (string)step["id"] == "turn-one" && (string)step["unit"] == "rider") ||
+                // The scene before it ends with the next fight, whose first turn may already stand.
+                (name == "restart-tb" && (string)step["id"] == "turn-next" && (string)step["unit"] == "rider"));
         }
 
         private IEnumerator PlanNextTurn(Game game, UnitEntityData actor, double within, JObject result, JObject step)

@@ -95,8 +95,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var turn = Game.Instance.TurnBasedCombatController.CurrentTurn;
             var touch = rider.Get<UnitPartTouch>();
             state["heldTouch"] = touch == null ? null : new JObject { ["blueprint"] = touch.Ability?.Blueprint?.AssetGuid, ["castedThisRound"] = touch.IsCastedInThisRound };
-            state["carriedLive"] = combat.HasLiveCarriedApproach; state["carriedBinds"] = combat.CarriedApproachBindCount;
-            state["carriedReleases"] = combat.CarriedApproachReleaseCount; state["carriedObservation"] = combat.LastCarriedApproachObservation;
+            state["carriedLive"] = combat.Interactions.HasLiveApproach; state["carriedBinds"] = combat.Interactions.BindCount;
+            state["carriedReleases"] = combat.Interactions.ReleaseCount; state["carriedObservation"] = combat.Interactions.LastObservation;
             state["mountPosition"] = CapturePosition(horse.Position); state["riderPosition"] = CapturePosition(rider.Position);
             state["mountMoving"] = horse.View?.AgentASP?.IsReallyMoving == true;
             state["riderHasStandard"] = rider.HasStandardAction(); state["riderHasMove"] = rider.HasMoveAction(); state["mountHasMove"] = horse.HasMoveAction();
@@ -132,14 +132,14 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void ObserveSprint3Carried()
         {
-            if (combat.HasLiveCarriedApproach) s3CarriedSeen = true;
+            if (combat.Interactions.HasLiveApproach) s3CarriedSeen = true;
             else if (s3CarriedSeen) s3ReleasedSeen = true;
             var moving = horse.View?.AgentASP?.IsReallyMoving == true;
             var travelled = HorizontalDistance(horse.Position, s3LastMountSample);
             if (travelled > 0.01f) { s3MountTravelled += travelled; s3LastMountSample = horse.Position; }
             // A long native approach is progress, not a stall: the leaf clock restarts while the mount really moves.
             if (moving && travelled > 0.01f) ResetLeafClock();
-            var outcome = combat.LastCarriedApproachOutcome;
+            var outcome = combat.Interactions.LastOutcome;
             if (outcome != null && s3Facts != null)
             {
                 var list = (JArray)(s3Facts["carriedOutcomes"] ?? (s3Facts["carriedOutcomes"] = new JArray()));
@@ -153,7 +153,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static int RuntimeHelpersSerial(object value) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(value);
 
         private bool Sprint3Settled() =>
-            rider.Commands.Empty && horse.Commands.Empty && castingTrace.ProcessesSettled && !combat.HasLiveCarriedApproach &&
+            rider.Commands.Empty && horse.Commands.Empty && castingTrace.ProcessesSettled && !combat.Interactions.HasLiveApproach &&
             !NativeSaveEffectBoundary.HasUnresolvedAbilities() && !NativeSaveEffectBoundary.HasUnresolvedProjectiles() &&
             !rider.AreHandsBusyWithAnimation && horse.View?.AgentASP?.IsReallyMoving != true && !combat.HasActiveGroundMovement;
 
@@ -508,7 +508,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private JToken Sprint3DoorOutcome()
         {
-            var outcome = combat.LastDoorInteractionOutcome;
+            var outcome = combat.Interactions.LastDoorOutcome;
             return outcome == null ? null : new JObject { ["result"] = outcome.Result, ["terminalReason"] = outcome.TerminalReason,
                 ["doorStateChanged"] = outcome.DoorStateChanged, ["interactions"] = outcome.InteractionCount, ["moveStarts"] = outcome.DelegatedMoveStartCount };
         }
@@ -1090,7 +1090,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // interrupts the delivery (the charge stays held natively); the recipient is then clicked again.
                 var delivery = CurrentSprint3Shell();
                 var held = rider.Get<UnitPartTouch>();
-                if (held != null && delivery != null && !delivery.IsStarted && combat.HasLiveCarriedApproach && s3MountTravelled >= 0.5f)
+                if (held != null && delivery != null && !delivery.IsStarted && combat.Interactions.HasLiveApproach && s3MountTravelled >= 0.5f)
                 {
                     s3Facts["stop"] = new JObject { ["before"] = Sprint3State(), ["deliveryShell"] = Sprint3Command(delivery), ["heldBlueprint"] = held.Ability?.Blueprint?.AssetGuid };
                     SelectionManager.Instance.Stop(); s3Stopped = true; s3Facts["inputCount"] = (int)s3Facts["inputCount"] + 1;
@@ -1308,7 +1308,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (castingTrace != null && castingCosts != null) progress["state"] = Sprint3State();
                 progress["command"] = Sprint3Command(s3Command);
                 progress["mountCommands"] = CaptureCastingCommandSurface(horse); progress["riderCommands"] = CaptureCastingCommandSurface(rider);
-                progress["carried"] = Sprint3CarriedOutcome(combat.LastCarriedApproachOutcome);
+                progress["carried"] = Sprint3CarriedOutcome(combat.Interactions.LastOutcome);
             }
             catch (Exception exception) { progress["captureError"] = exception.ToString(); }
             return progress;

@@ -315,7 +315,11 @@ namespace KingmakerMountedCombat.Integration
                     0x0600B22B, Type.EmptyTypes, nameof(PatchMethods.QuickBarAiStatePrefix));
                 PatchExact(typeof(SelectionManager), "MultiSelect", 0x060034F5, new[] { typeof(IEnumerable<UnitEntityView>), typeof(bool) }, nameof(PatchMethods.MultiSelectPrefix));
                 PatchExact(typeof(Kingmaker.UI.MapObjectOvertip.InteractiveObjectOvertipController), "OnClick", 0x06003795,
-                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), null, nameof(PatchMethods.InteractionIconTranspiler));
+                    Type.EmptyTypes, nameof(PatchMethods.InteractionIconPrefix), null, nameof(PatchMethods.PlayerInputTranspiler));
+                PatchExact(typeof(Kingmaker.UI._ConsoleUI.Overtips.EntityOvertipVM), "Interact", 0x0600551A,
+                    new[] { typeof(InteractionComponent) }, null, null, nameof(PatchMethods.PlayerInputTranspiler));
+                PatchExact(typeof(Kingmaker.UI._ConsoleUI.InputLayers.InGameLayer.InGameInputLayer), "OnInteract", 0x06005D11,
+                    Type.EmptyTypes, null, null, nameof(PatchMethods.PlayerInputTranspiler));
                 PatchExact(typeof(ClickMapObjectHandler), "TryInteract", 0x060093E5,
                     new[] { typeof(InteractionComponent), typeof(List<UnitEntityData>), typeof(bool) },
                     nameof(PatchMethods.TrapClickScopePrefix), nameof(PatchMethods.TrapClickScopePostfix));
@@ -457,6 +461,7 @@ namespace KingmakerMountedCombat.Integration
                 PatchExact(typeof(UnitCombatPrepareController), "Tick", 0x0600936F, Type.EmptyTypes, nameof(PatchMethods.CombatPreparePrefix));
                 PatchExact(typeof(Kingmaker.Controllers.Projectiles.Projectile), "OnHit", 0x06009270,
                     Type.EmptyTypes, null, nameof(PatchMethods.ProjectileHitPostfix));
+                PatchExact(typeof(UnitInteractWithObject), "OnAction", 0x060026DE, Type.EmptyTypes, nameof(PatchMethods.ObjectUsePrefix), nameof(PatchMethods.ObjectUsePostfix));
                 PatchExact(typeof(UnitCommand), "Interrupt", 0x060027AC, new[] { typeof(bool) }, nameof(PatchMethods.CommandInterruptPrefix));
                 PatchExact(typeof(UnitAnimationManager), "Tick", 0x06001605, Type.EmptyTypes, nameof(PatchMethods.AnimationTickPrefix));
                 PatchExact(typeof(AttackHandInfo), "CreateAnimationHandleForAttack", 0x0600265A, new[] { typeof(IEnumerable<AttackHandInfo>) }, null, nameof(PatchMethods.AttackAnimationPostfix));
@@ -1478,26 +1483,6 @@ namespace KingmakerMountedCombat.Integration
                 catch (Exception error) { PatchBridge.Logger?.Exception("Manual-target click was not observed", error); }
             }
 
-            // The mouse overtip's Approach branch constructs its own command and immediately runs it.
-            // Observe the exact object on the stack without changing the native command or Run call.
-            internal static IEnumerable<CodeInstruction> InteractionIconTranspiler(IEnumerable<CodeInstruction> instructions)
-            {
-                var code = instructions.ToList();
-                var ctor = typeof(UnitInteractWithObject).GetConstructor(new[] { typeof(InteractionComponent) });
-                var run = AccessTools.Method(typeof(UnitCommands), "Run", new[] { typeof(UnitCommand) });
-                var observe = AccessTools.Method(typeof(MountedCarriedInteractionFactReader), nameof(MountedCarriedInteractionFactReader.ObserveIconOrder));
-                var sites = Enumerable.Range(1, Math.Max(0, code.Count - 1)).Where(index =>
-                    code[index - 1].opcode == OpCodes.Newobj && Equals(code[index - 1].operand, ctor) &&
-                    code[index].opcode == OpCodes.Callvirt && Equals(code[index].operand, run)).ToArray();
-                if (ctor == null || run == null || observe == null || sites.Length != 1)
-                {
-                    PatchBridge.Logger?.Error("Missing unique interaction icon command site. Keeping native behavior.");
-                    return code;
-                }
-                code.InsertRange(sites[0], new[] { new CodeInstruction(OpCodes.Dup), new CodeInstruction(OpCodes.Call, observe) });
-                return code;
-            }
-
             // PR-1 review R1-F11 (round 8): installed ClickUnitHandler.OnClick has exactly one call to UnitCombatState.set_ManualTarget (IL_0363,
             // after each non-skipped unit's Run). It is replaced by ClickManualTargetAssignment (same stack: the unit's combat state, the clicked
             // unit), which performs the identical native assignment and reports it. Any other count leaves OnClick unchanged (no assignment is
@@ -1897,13 +1882,13 @@ namespace KingmakerMountedCombat.Integration
                 if (combat == null) return true;
                 // The door, stock-attack and stock-command gates in their existing order. The carried approach is
                 // released only after native Run executed an admitted request, from what Run displaced (postfix).
-                return combat.AdmitPairCommandRun(__instance, ref cmd, out __state);
+                return combat.AdmitPairCommandRun(__instance, cmd, out __state);
             }
 
             internal static void UnitCommandRunPostfix(UnitCommands __instance, UnitCommand cmd, MountedCarriedRequestTicket __state)
             {
                 PatchBridge.CombatFor(__instance)?.ObserveGroundOrderRun(__instance, cmd);
-                if (__state != null) PatchBridge.CombatFor(__instance)?.CompletePairCommandRun(__state, cmd);
+                if (__state != null) PatchBridge.CombatFor(__instance)?.Interactions.Complete(__state, cmd);
                 // Entrance repair: after native Run executed the rider's own UnitAreaTransition (and its own request ticket
                 // settled), its horse, a native member of the same group that selection projected onto the rider,
                 // receives its member command.
@@ -2070,15 +2055,6 @@ namespace KingmakerMountedCombat.Integration
                 // The pair command owns its mount Move slot and drives it through
                 // the existing native/off-executor movement paths. Running the
                 // base approach too would stop that move or start rider navigation.
-                // The mounted door command approaches the same way while unstarted (Sprint 2): the
-                // mount's delegated move replaces the rider's native approach, and the native action
-                // controller starts the command only once CanStart reports the pair in range.
-                var door = __instance as MountedDoorInteractionCommand;
-                if (door != null)
-                {
-                    door.TickMountedApproach();
-                    return false;
-                }
                 var pairAttack = __instance as MountedPairAttackCommand;
                 if (pairAttack != null)
                 {
@@ -2087,13 +2063,24 @@ namespace KingmakerMountedCombat.Integration
                     // The horse striker's own native approach runs only when the command asks for it.
                     return !pairAttack.IsStarted && pairAttack.TickPreStartApproach();
                 }
-                // Sprint 3 (TRAP-01, SPELL-01): the rider's own unstarted native ability or discovered-trap interaction is
+                // Sprint 3 (TRAP-01, SPELL-01): the rider's own unstarted native ability or interaction is
                 // approached by the mount. The driver runs the engine's own OnTickApproaching first and skips only the
                 // native rider approach; in range it returns false and the native code starts the command as usual.
                 var carrier = PatchBridge.CombatFor(__instance?.Executor);
-                if (carrier != null && carrier.TryTickCarriedApproach(__instance, IsRelationshipControlShell(__instance))) return false;
+                if (carrier != null && carrier.Interactions.Tick(__instance, IsRelationshipControlShell(__instance))) return false;
                 return true;
             }
+
+            // The rider uses an object: the mount is needed no longer, and what a door does to the ground is the pair's to settle.
+            internal static bool ObjectUsePrefix(UnitInteractWithObject __instance, ref UnitCommand.ResultType __result)
+            {
+                if (PatchBridge.CombatFor(__instance.Executor)?.Interactions.BeginUse(__instance) != false) return true;
+                __result = UnitCommand.ResultType.Fail;
+                return false;
+            }
+
+            internal static void ObjectUsePostfix(UnitInteractWithObject __instance, UnitCommand.ResultType __result) =>
+                PatchBridge.CombatFor(__instance.Executor)?.Interactions.EndUse(__instance, __result == UnitCommand.ResultType.Success);
 
             private static bool IsRelationshipControlShell(UnitCommand command)
             {
@@ -2196,8 +2183,23 @@ namespace KingmakerMountedCombat.Integration
                 if (__state) PatchBridge.Combat?.CompleteChargeNativeMode(enabled);
                 if (!enabled) PatchBridge.Defense?.ObserveMode();
             }
-            internal static bool ChargeCombatBoundaryPrefix(CombatController __instance, bool inCombat) =>
-                PatchBridge.Combat?.AdmitChargeNativeBoundary(__instance, MountedChargeBoundaryKind.PartyCombat, inCombat) ?? true;
+            internal static bool ChargeCombatBoundaryPrefix(CombatController __instance, bool inCombat)
+            {
+                var admitted = PatchBridge.Combat?.AdmitChargeNativeBoundary(__instance, MountedChargeBoundaryKind.PartyCombat, inCombat) ?? true;
+                if (OrdinaryEncounterBoundary(__instance))
+                {
+                    if (admitted) PatchBridge.UnifiedTurn?.SettleOldTurn();
+                    else if (!inCombat) PatchBridge.UnifiedTurn?.CompleteNativeEncounterEnd();
+                }
+                return admitted;
+            }
+            // The guards of the mod's own update, for native's controller of this world.
+            private static bool OrdinaryEncounterBoundary(CombatController controller)
+            {
+                var persistence = PatchBridge.Persistence;
+                return ReferenceEquals(controller, Kingmaker.Game.Instance?.TurnBasedCombatController) && persistence?.LoadingWorld != true &&
+                    persistence?.SaveSuspended != true && persistence?.AreaTransitionPending != true && persistence?.CombatRestorationPending != true;
+            }
             internal static bool ChargeTransitionTickPrefix() => PatchBridge.Combat?.ChargeNativeBoundaryPending != true;
             internal static bool CombatControllerTickPrefix() => ChargeTransitionTickPrefix() && (PatchBridge.Persistence?.BeforeCombatTick() ?? true);
             internal static void PairedWaitingPostfix(TurnController __instance, ref bool __result) =>
@@ -2731,24 +2733,24 @@ namespace KingmakerMountedCombat.Integration
             // Native Hold: the Stop/Hold cancellation, then the mount's Hold recorded as the player's when it is selected.
             internal static void HoldPrefix()
             {
-                StopOrHoldPrefix();
+                StopOrHoldPrefix(true);
                 if (PointerController.SimulatingClick) return;
                 if (PatchBridge.World == null) PatchBridge.Combat?.ObserveHoldInput();
                 else PatchBridge.World.Visit(pair => pair.Combat.ObserveHoldInput());
             }
 
-            internal static void StopOrHoldPrefix()
+            private static void StopOrHoldPrefix(bool hold)
             {
                 if (PointerController.SimulatingClick) { return; }
                 if (PatchBridge.World == null)
                 {
                     if (PatchBridge.Combat?.StopLeavesCharge() == true) return;
-                    PatchBridge.Combat?.CancelSelectedInput("stop or hold"); PatchBridge.Service?.ForwardStopOrHold();
+                    PatchBridge.Combat?.StopSelectedInput(hold); PatchBridge.Service?.ForwardStopOrHold();
                 }
                 else PatchBridge.World.Visit(pair =>
                 {
                     if (pair.Combat.StopLeavesCharge()) return;
-                    pair.Combat.CancelSelectedInput("stop or hold"); pair.Relationship.ForwardStopOrHold();
+                    pair.Combat.StopSelectedInput(hold); pair.Relationship.ForwardStopOrHold();
                 });
             }
 
@@ -2773,14 +2775,20 @@ namespace KingmakerMountedCombat.Integration
                     // The unit native selects is not known here; the line is about the click, not its user.
                     foreach (var user in users)
                     {
-                        if (PatchBridge.CombatFor(user)?.ObserveDirectInteraction(user, interaction) == true) break;
+                        if (PatchBridge.CombatFor(user)?.Interactions.Journal.ObserveDirect(user, interaction) == true) break;
                     }
                 }
                 catch (Exception error) { PatchBridge.Logger?.Exception("Direct interaction was not observed", error); }
             }
 
-            internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent) =>
+            // The icon and the gamepad: what they order is the player's, though the game does not mark it.
+            internal static IEnumerable<CodeInstruction> PlayerInputTranspiler(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod) =>
+                InteractionOrderOrigin.MarkOrders(instructions, __originalMethod, message => PatchBridge.Logger?.Warning(message));
+
+            internal static void InteractionIconPrefix(InteractionComponent ___m_InteractionComponent)
+            {
                 ObserveDirectClick(___m_InteractionComponent, Kingmaker.Game.Instance?.UI?.SelectionManager?.SelectedUnits);
+            }
 
             internal static void TrapClickScopePrefix(InteractionComponent interaction, List<UnitEntityData> users, bool muteEvents)
             {
@@ -2824,7 +2832,7 @@ namespace KingmakerMountedCombat.Integration
             // Stop additionally holds back the selected pair's automatic proposals (native Stop arms nothing itself).
             internal static void StopPrefix()
             {
-                StopOrHoldPrefix();
+                StopOrHoldPrefix(false);
                 if (PointerController.SimulatingClick) { return; }
                 if (PatchBridge.World == null) PatchBridge.Combat?.ObserveStopInput();
                 else PatchBridge.World.Visit(pair => pair.Combat.ObserveStopInput());
@@ -2840,7 +2848,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     try { owner.EndRiderOrdersForContinuousDrive(); }
                     catch (Exception error) { ReportGroupPaceFault("Mounted stick movement: the rider's orders were not ended", error); }
-                    owner.CombatOwner.Cancel("continuous movement replaced the active mounted combat intent");
+                    owner.CombatOwner.CancelForStick("continuous movement replaced the active mounted combat intent");
                 }
                 return owner == null || owner.RouteContinuousMove(ref executor);
             }
@@ -2868,7 +2876,10 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var pair in __state)
                     try { pair.Key.CompleteNativeCombatEndMountLease(__instance, pair.Value); }
                     catch (Exception error) { errors.Add(error); }
-                if (errors.Count != 0) throw new AggregateException("Native combat-end lease restoration failed.", errors);
+                // Turn ownership does not depend on the AI lease above, nor on its success.
+                try { if (!__instance.Initialized && OrdinaryEncounterBoundary(__instance)) PatchBridge.UnifiedTurn?.CompleteNativeEncounterEnd(); }
+                catch (Exception error) { errors.Add(error); }
+                if (errors.Count != 0) throw new AggregateException("Native combat-end restoration failed.", errors);
             }
 
             internal static bool ForcePlaceAboveGroundPrefix(UnitEntityView __instance)

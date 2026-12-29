@@ -16,6 +16,8 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("F3 a deliberate second move is the native Standard conversion of the mount", SecondMoveConvertsStandard);
             runner.Run("F3 an unmoved mount keeps its whole allocation whatever the rider spent", UnmovedMountAllocation);
             runner.Run("F3 a spent five-foot step leaves no step and no ordinary locomotion", SpentStepClosesLocomotion);
+            runner.Run("F3 a rounding remnant of a walked step admits no new order (laptop run 52415120180)", StepRemnantIsSpent);
+            runner.Run("F3 a step walked on float positions ends spent at every frame rate and place", WalkedStepsEndSpent);
             runner.Run("F3 D4 delivered charge travel closes pair travel and step without spending the mount Standard", ChargeClosesTravel);
             runner.Run("F3 refusal names the spent actor and points to an able partner only", RefusalNamesActor);
             runner.Run("F3 a rider full attack forces no limit on the unmoved mount; explicit ground choices carry", MirrorsOnlyGroundChoices);
@@ -173,6 +175,62 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(0f, mount.Remaining(Speed, Step, 0f, false, false, true, false), "A spent step left a step.");
             TestRunner.Equal(0f, mount.Remaining(Speed, Step, 0f, false, false, false, false), "A spent step left ordinary locomotion.");
             TestRunner.Equal(0f, mount.Remaining(Speed, Step, 0f, false, false, false, true), "A spent step left a single move.");
+        }
+
+        private static MountedMovementState Stepped(float counter, float travelled) =>
+            new MountedMovementState { TimeMoved = .45f, TimeStepped = .45f, MetresStepped = counter, MetresStepTravelled = travelled, StepImmune = true };
+
+        private static bool Spent(MountedMovementState mount) =>
+            MountedMovementState.StepIsSpent(mount.MetresStepped, mount.MetresStepTravelled, Speed, Speed, Step);
+
+        private static void StepRemnantIsSpent()
+        {
+            const float walked = 2.2859936f;
+            foreach (var mount in new[] { Stepped(walked, walked), Stepped(walked, 2.2859f), Stepped(2.2859f, walked), Stepped(2.28591f, 0f), Stepped(0f, 2.28591f), Stepped(Step, 1f), Stepped(2.5f, 1f) })
+                TestRunner.True(Spent(mount), "A walked step admitted a new order: " + mount.MetresStepped + "/" + mount.MetresStepTravelled);
+            foreach (var mount in new[] { Stepped(2.285895f, 2.285895f), Stepped(2.285895f, 0f), Stepped(0f, 2.285895f), Stepped(1f, 1f), new MountedMovementState() })
+                TestRunner.True(!Spent(mount), "More than 0.1 mm of a step was taken away: " + mount.MetresStepped + "/" + mount.MetresStepTravelled);
+            // What counts is the way the mount can still make: a mount far slower than its nominal speed has less of it than the counter says.
+            TestRunner.True(!MountedMovementState.StepIsSpent(2.285895f, .1f, 9f, 9f, Step), "Equal speeds took a real distance away.");
+            TestRunner.True(MountedMovementState.StepIsSpent(2.285895f, .1f, .6f, 9f, Step), "Less than 0.01 mm of real way admitted a new order.");
+            TestRunner.True(!MountedMovementState.StepIsSpent(1f, float.NaN, 5f, 5f, Step), "An unreadable travel was called spent.");
+            // An order under way is not cut short: the remnant is still there for it, and it is charged exactly.
+            var running = Stepped(walked, walked);
+            var left = running.Remaining(Speed, Step, 3f, true, false, true, false);
+            TestRunner.True(left > 0f, "The exact remainder no longer holds the remnant: this case shows nothing.");
+            float debit;
+            TestRunner.Equal(left, running.Advance(1f, Speed, Step, 3f, true, false, true, false, false, false, false, out debit), "The running step lost its last tick.");
+        }
+
+        private static void WalkedStepsEndSpent()
+        {
+            var random = new System.Random(20261228);
+            var remnants = 0;
+            foreach (var span in new[] { 20f, 1000f })
+                foreach (var frames in new[] { 30f, 60f })
+                    for (var trial = 0; trial < 3000; trial++)
+                    {
+                        var mount = new MountedMovementState();
+                        var x = (float)(random.NextDouble() * 2 - 1) * span; var z = (float)(random.NextDouble() * 2 - 1) * span;
+                        var angle = random.NextDouble() * 6.283; var dirX = (float)System.Math.Cos(angle); var dirZ = (float)System.Math.Sin(angle);
+                        for (var tick = 0; ; tick++)
+                        {
+                            // By chance a frame can end within the tolerance before the last tick. Anything more is still open to an order.
+                            TestRunner.True(tick < 400 && (!Spent(mount) || Step - System.Math.Max(mount.MetresStepped, mount.MetresStepTravelled) <= 0.0001001f),
+                                "A step was called spent before its end.");
+                            var delta = (float)((.9 + .2 * random.NextDouble()) / frames);
+                            var last = mount.Remaining(Speed, Step, 3f, true, false, true, false) <= delta;
+                            float debit;
+                            var reserved = mount.Advance(delta, Speed, Step, 3f, true, false, true, false, false, false, false, out debit) * Speed;
+                            var nextX = x + dirX * reserved; var nextZ = z + dirZ * reserved;
+                            var dx = nextX - x; var dz = nextZ - z; x = nextX; z = nextZ;
+                            mount.MetresStepTravelled = System.Math.Max(0f, mount.MetresStepTravelled - reserved + (float)System.Math.Sqrt(dx * dx + dz * dz));
+                            if (last) break;
+                        }
+                        if (mount.Remaining(Speed, Step, 3f, true, false, true, false) > 0f) remnants++;
+                        TestRunner.True(Spent(mount), "A step walked to its end admitted another order.");
+                    }
+            TestRunner.True(remnants > 100, "Hardly any walk left a remnant: this case shows nothing (" + remnants + ").");
         }
 
         private static void ChargeClosesTravel()

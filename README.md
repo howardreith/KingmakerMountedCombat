@@ -5,7 +5,7 @@ companion: a Horse or Riding Dog added by the mod, or the game's own Mammoth, Be
 Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard. Rider and mount keep their own actions,
 health and defenses. It also adds the Cavalier, a mounted class with six orders. No other mod is required.
 
-Release notes: [0.3.4](docs/RELEASE-NOTES-0.3.4.md) (current), [0.3.3](docs/RELEASE-NOTES-0.3.3.md), [0.3.2](docs/RELEASE-NOTES-0.3.2.md), [0.3.1](docs/RELEASE-NOTES-0.3.1.md), [0.3.0](docs/RELEASE-NOTES-0.3.0.md), [0.2.30](docs/RELEASE-NOTES-0.2.30.md), [0.2.29](docs/RELEASE-NOTES-0.2.29.md), [0.2.28](docs/RELEASE-NOTES-0.2.28.md), [0.2.27](docs/RELEASE-NOTES-0.2.27.md), [0.2.26](docs/RELEASE-NOTES-0.2.26.md), [0.2.25](docs/RELEASE-NOTES-0.2.25.md), [0.2.24](docs/RELEASE-NOTES-0.2.24.md), [0.2.23](docs/RELEASE-NOTES-0.2.23.md), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
+Release notes: [0.3.6](docs/RELEASE-NOTES-0.3.6.md) (current), [0.3.5](docs/RELEASE-NOTES-0.3.5.md), [0.3.4](docs/RELEASE-NOTES-0.3.4.md), [0.3.3](docs/RELEASE-NOTES-0.3.3.md), [0.3.2](docs/RELEASE-NOTES-0.3.2.md), [0.3.1](docs/RELEASE-NOTES-0.3.1.md), [0.3.0](docs/RELEASE-NOTES-0.3.0.md), [0.2.30](docs/RELEASE-NOTES-0.2.30.md), [0.2.29](docs/RELEASE-NOTES-0.2.29.md), [0.2.28](docs/RELEASE-NOTES-0.2.28.md), [0.2.27](docs/RELEASE-NOTES-0.2.27.md), [0.2.26](docs/RELEASE-NOTES-0.2.26.md), [0.2.25](docs/RELEASE-NOTES-0.2.25.md), [0.2.24](docs/RELEASE-NOTES-0.2.24.md), [0.2.23](docs/RELEASE-NOTES-0.2.23.md), [0.2.22](docs/RELEASE-NOTES-0.2.22.md), [0.2.21](docs/RELEASE-NOTES-0.2.21.md), [0.2.20](docs/RELEASE-NOTES-0.2.20.md), [0.2.19](docs/RELEASE-NOTES-0.2.19.md), [0.2.18](docs/RELEASE-NOTES-0.2.18.md), [0.2.17](docs/RELEASE-NOTES-0.2.17.md), [0.2.16](docs/RELEASE-NOTES-0.2.16.md), [0.2.15](docs/RELEASE-NOTES-0.2.15.md), alpha
 prereleases [0.2.16-alpha.9](docs/RELEASE-NOTES-0.2.16-alpha.9.md), [0.2.16-alpha.8](docs/RELEASE-NOTES-0.2.16-alpha.8.md),
 [0.2.16-alpha.7](docs/RELEASE-NOTES-0.2.16-alpha.7.md) and [0.2.16-alpha.2](docs/RELEASE-NOTES-0.2.16-alpha.2.md),
 [0.2.14](docs/RELEASE-NOTES-0.2.14.md),
@@ -20,6 +20,8 @@ and [0.2.1](docs/RELEASE-NOTES-0.2.1.md).
 
 ## Current status
 
+- **[0.3.6](docs/RELEASE-NOTES-0.3.6.md)** puts doors, chests, traps, skill checks and everything else you use from the saddle under one set of rules: a new order, Stop or Hold calls off the old one, as on foot.
+- **[0.3.5](docs/RELEASE-NOTES-0.3.5.md)** lets the rider attack from the saddle when a scene ends a turn-based fight and the next one begins at once, as in the fight against Irovetti.
 - **[0.3.4](docs/RELEASE-NOTES-0.3.4.md)** adds the Dog, Wolf, Elk, Smilodon, Leopard and Monitor Lizard as mounts, sets riders down beside the mount under a roof, and keeps a rider's size, seat and place for the rules on a Horse or Mammoth that grows.
 - **[0.3.3](docs/RELEASE-NOTES-0.3.3.md)** no longer leaves the mount a few centimetres short of its own attack in a Mounted Charge, and seats every Medium rider at the same place on the Mammoth.
 - **[0.3.2](docs/RELEASE-NOTES-0.3.2.md)** keeps the Horse, the Riding Dog and the Cavalier when another mod, such as Evocation Plus, adds a companion to the Ranger's list.
