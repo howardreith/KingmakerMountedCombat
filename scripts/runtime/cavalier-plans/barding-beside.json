@@ -5,6 +5,7 @@
   "cases": [
     "ordinary armor goes on in the game's own slot",
     "the list on the same page names it, and a cancelled exchange leaves it on",
+    "a lock that came with the question holds, and one asked before another portrait was shown is void",
     "the confirmed exchange gives the ordinary armor back, and both views agree",
     "the ordinary armor goes on again in the game's own slot, and the list will not take it off",
     "a suit drawn onto the slot goes on, and a double click takes it off"
@@ -27,6 +28,8 @@
     {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
     {"id": "wear-ordinary", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9f76e9a3353e914479c5ddb4b4a82fb4", "by": "slot"},
     {"id": "keep", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "list", "refuse": true, "answer": "no"},
+    {"id": "locked", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "list", "refuse": true, "answer": "locked"},
+    {"id": "late", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "list", "refuse": true, "answer": "late"},
     {"id": "swap", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "by": "list"},
     {"id": "return", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9f76e9a3353e914479c5ddb4b4a82fb4", "by": "slot"},
     {"id": "not-ours", "do": "barding", "unit": "riderMount", "act": "off", "by": "list", "refuse": true},

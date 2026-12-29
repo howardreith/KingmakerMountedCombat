@@ -15,6 +15,29 @@ function Stand($List, [string]$Wanted, [string]$What) { Same $Wanted (@(@($List)
 function Unmoved($R, [string]$What) {
     Same (Numbers $R.before) (Numbers $R.after) "$What, numbers"; Same (Suits $R.before) (Suits $R.after) "$What, suits"
     Same $R.before.money $R.after.money "$What, gold"; Same (Worn $R.before 'id') (Worn $R.after 'id') "$What, worn"
+    if ($null -ne (Get-KmcPlanField $R.after 'armors')) { Same (Armors $R.before) (Armors $R.after) "$What, other armor" }
+}
+function Armors($Look) { return (@($Look.armors | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$($_.worn):$($_.on)" } | Sort-Object) -join ',') }
+# One piece on and one off, by their identities, and nothing else: every piece there was is there once, the same one and in the same place, and the
+# wearer has the one armor bonus that goes with it. '' for none.
+function Moved($R, [string]$What, [string]$On, [string]$Off, [string]$Bonus) {
+    if ($R.done -ne $true) { throw "$What did not happen." }
+    Same $R.before.money $R.after.money "$What, gold"; Same $On (Worn $R.after 'id') "$What, what it wears"; Same $Off (Worn $R.before 'id') "$What, what it wore"
+    if ($On -and ($R.after.worn.wielder -ne $true -or $R.after.worn.listed -ne $true)) { throw "$What`: the armor is not worn out of the party inventory." }
+    Same $Bonus (@($R.after.armor) -join ',') "$What, the armor bonus"; $met = 0
+    foreach ($list in 'suits','armors') {
+        $was = @($R.before.$list | Where-Object { $null -ne $_ }); $is = @($R.after.$list | Where-Object { $null -ne $_ })
+        Same (@($was | ForEach-Object { "$($_.id):$($_.item)" } | Sort-Object) -join ',') (@($is | ForEach-Object { "$($_.id):$($_.item)" } | Sort-Object) -join ',') "$What, the pieces ($list)"
+        Same $is.Count @($is | ForEach-Object { [string]$_.id } | Select-Object -Unique).Count "$What, pieces of their own ($list)"
+        foreach ($piece in $is) {
+            $id = [string]$piece.id; $old = @($was | Where-Object { [string]$_.id -ceq $id })[0]; Same 1 $piece.count "$What, count of $($piece.item)"
+            $place = $(if ($On -and $id -ceq $On) { $met++; "True:$($R.after.unit)" } elseif ($Off -and $id -ceq $Off) { $met++; 'False:' } else { "$($old.worn):$($old.on)" })
+            Same $place "$($piece.worn):$($piece.on)" "$What, where $($piece.item) is"
+            if ($piece.worn -eq $true -and $piece.onLives -ne $true) { throw "$What`: $($piece.item) is on somebody who is gone." }
+        }
+    }
+    Same (@($On, $Off | Where-Object { $_ }).Count) $met "$What, the pieces that moved"
+    if ($Off -and -not $On -and $R.returned -ne $true) { throw "$What`: what came off is not back in the bags." }
 }
 function Pictures($R, [int]$Count) { $s = @($R.shots); if ($s.Count -ne $Count -or @($s | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' -or [string]$_.file -cnotlike 'movement-visuals/barding-*.png' }).Count) { throw "$($s.Count) of $Count pictures." } }
 # Put on or taken off, or refused, by one click on the mod's list, while the drawing covers the game's own slot and stash.
@@ -32,6 +55,8 @@ function Asked($R, [string]$Old, [string]$New) {
 }
 function Question($R, [string]$Old, [string]$New) {
     if ($R.heldWhileAsked -ne $true -or $R.answer.reached -ne $true -or -not @($R.asked | Where-Object { [string]$_ -clike "*$New*$Old*" }).Count) { throw "The question was $($R.asked -join ' / ')." }
+    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -clike "Put $New on * instead of ${Old}?*$Old goes back to your inventory." })
+    if ($said.Count -ne 1) { throw "The question was $($R.asked -join ' / ')." }
 }
 function Traded($R, [int]$Price, [bool]$Bought) {
     $sign = $(if ($Bought) { -1 } else { 1 })

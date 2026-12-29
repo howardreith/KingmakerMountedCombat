@@ -213,7 +213,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.act -cin @('buy','sell') -and -not $arena) { Fail "$where needs an arena for its merchant." }
                 if ($null -ne (Get-KmcPlanField $step 'refuse') -and [string]$step.act -cnotin @('wear','off')) { Fail "$where refuses what is never refused." }
                 if ($null -ne (Get-KmcPlanField $step 'by') -and ([string]$step.by -cnotin @('slot','list','drag') -or [string]$step.act -cnotin @('wear','off') -or ([string]$step.by -ceq 'drag' -and [string]$step.act -cne 'wear'))) { Fail "$where goes an unknown way." }
-                if ($null -ne (Get-KmcPlanField $step 'answer') -and ([string]$step.answer -cne 'no' -or [string]$step.act -cne 'wear' -or -not (Get-KmcPlanField $step 'refuse'))) { Fail "$where answers a question nobody asks." }
+                if ($null -ne (Get-KmcPlanField $step 'answer') -and ([string]$step.answer -cnotin @('no','late','locked') -or ([string]$step.answer -ceq 'locked' -and [string](Get-KmcPlanField $step 'by') -cne 'list') -or [string]$step.act -cne 'wear' -or -not (Get-KmcPlanField $step 'refuse'))) { Fail "$where answers a question nobody asks." }
             }
             'use' {
                 # A bag on the lane, out of combat; the pair needs the way to it and back.
