@@ -9,11 +9,12 @@ $passed = 0; $enlarge = '4f139d125bb602f48bfaec3d3e1937cb'; $growth = '3fca5d380
 function Case([string]$Name, [scriptblock]$Body) { & $Body }
 # A walk of 0.5 m a row from ten metres away to the distance the order keeps. With -Stale the order keeps the distance of its click; else one that is legal for both bodies.
 # A companion that became too small ends it unacted by the game's own question, or with -Delivered by the refusal of its delivery. In a turn the walk is charged as it goes.
-function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch]$Taken, [switch]$Medium, [switch]$Stale, [switch]$Turn, [switch]$Delivered, [double]$From = 10) {
-    $rows = New-Object 'System.Collections.Generic.List[object]'; $f = 1000; $s = 500.0; $x = $From; $big = 0.7576; $small = 0.5; $huge = 1.2424; $horse = 0.82; $paid = 0.0
+$every = 5
+function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch]$Taken, [switch]$Medium, [switch]$Stale, [switch]$Turn, [switch]$Delivered, [switch]$Thin, [double]$From = 10) {
+    $rows = New-Object 'System.Collections.Generic.List[object]'; $f = 1000; $s = 500.0; $x = $From; $big = 0.7576; $small = 0.5; $huge = 1.2424; $horse = 0.82; $paid = 0.0; $took = $false; $skipped = 0; $pace = $(if ($Thin) { 0.1219 } else { 0.5 })
     $row = {
         param([string]$At, $Radius, [bool]$Moving, [bool]$Started, [bool]$Acted, [bool]$Finished, [bool]$Mounted, $Process)
-        $walked = $From - $x; $gone = $Fades -and ($walked -ge $Ends); $now = $(if ($Turn) { 500.0 } else { $s }); $long = $(if ($Turn) { $walked / 3 } else { 0.0 })
+        $walked = $From - $x; $gone = $Fades -and $(if ($Taken) { $took } else { $walked -ge $Ends }); $now = $(if ($Turn) { 500.0 } else { $s }); $long = $(if ($Turn) { $walked / 3 } else { 0.0 })
         $rider = $(if ($Medium -or ($gone -and $Fades -ceq 'rider')) { $small } else { $big }); $pet = $(if ($gone -and $Fades -ceq 'mount') { $horse } else { $huge })
         $due = 500.0 + $Ends / 3; $lasts = { param($Is) if ($Is) { @(($due - $now), $due) } else { @(200.0, 700.0) } }
         $r = [ordered]@{ at = $At; f = $f; s = $now; paused = $false; apart = $x; legal = $rider + $pet + 1.5; adjacent = $x -le $rider + $pet + 1.5; sight = $true; moving = $Moving; mounted = $Mounted; combat = @([bool]$Turn, [bool]$Turn); can = $true
@@ -30,7 +31,13 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
     }
     $safe = $small + $huge + 1.45; $kept = $(if ($Medium -or -not $Stale) { $safe } else { $big + $huge + 1.45 })
     & $row 'click' $kept $false $false $false $false $false $null; & $row 'init' $kept $false $false $false $false $false $null
-    while ($x -gt $kept) { $f++; $s += 0.5 / 3; $x = [Math]::Max($kept, $x - 0.5); & $row 'frame' $kept $true $false $false $false $false $null; if ($Taken -and $From - $x -ge $Ends -and @($rows | Where-Object { $_.at -ceq 'removed' }).Count -eq 0) { & $row 'removed' $kept $true $false $false $false $false $null } }
+    # With -Thin the recorder's own cadence: the walk of a native frame (0.1219 m, docs/CHUNK6A-COMBAT-MOUNT.md), and of frames that change nothing only every fifth.
+    $key = { param($r) @($r.legal, $r.adjacent, $r.moving, $r.can, $r.rider.size, $r.mount.size, $r.rider.facts.Count, $r.mount.facts.Count) -join '|' }
+    while ($x -gt $kept) {
+        $f++; $s += $pace / 3; $x = [Math]::Max($kept, $x - $pace); $before = $rows[$rows.Count - 1]; & $row 'frame' $kept $true $false $false $false $false $null
+        if ($Thin -and (& $key $before) -ceq (& $key $rows[$rows.Count - 1]) -and ++$skipped -lt $script:every) { $rows.RemoveAt($rows.Count - 1) } else { $skipped = 0 }
+        if ($Taken -and -not $took -and $From - $x -ge $Ends) { & $row 'held' $kept $true $false $false $false $false $null; $took = $true; & $row 'removed' $kept $true $false $false $false $false $null; $skipped = 0 }
+    }
     $f++; & $row 'start' $kept $false $true $false $false $false $null; $last = $rows[$rows.Count - 1]; $size = $last.rider.size -ceq $last.mount.size; $cut = $size -and -not $Delivered; $up = $last.adjacent -and -not $size
     $reason = $(if ($size) { 'This Horse is Large now. The mount must be at least one size category larger than its rider. It can carry this Large rider once it is Huge or larger.' } elseif (-not $up) { 'Move next to your companion before mounting.' }); $live = @(8, $false); $over = @(8, $true)
     if ($cut) { & $row 'end' $kept $false $true $false $true $false $null; $over = $null }
@@ -48,16 +55,16 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
     if ($Taken) { $result.removed = @{ f = [int]@($rows | Where-Object { $_.at -ceq 'removed' })[0].f; injected = $true } }
     return @{ id = $Step; do = 'mount'; result = $result }
 }
-function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered) {
+function New-Run([string]$Plan, [switch]$Stale, [switch]$Delivered, [switch]$Thin) {
     $steps = if ($Plan -ceq 'horse-fades') { (New-Walk 'plain' -Medium), (New-Walk 'held' -Stale:$Stale), (New-Walk 'gone' 'mount' 2 -Stale:$Stale -Delivered:$Delivered), (New-Walk 'fresh' -Stale:$Stale), (New-Walk 'faded' 'rider' 2 -Stale:$Stale), @{ id = 'end'; do = 'observe'; result = @{ seat = @(@{ mounted = $true; riderSize = 'Medium'; pair = @{ id = '11111111-2222-3333-4444-555555555555' } }) } } }
-        else { (New-Walk 'plain' -Medium -Turn -From 6.5), (New-Walk 'frozen' -Turn -From 6.5 -Stale:$Stale), (New-Walk 'lost' 'rider' 1 -Taken -Turn -From 7.5 -Stale:$Stale) }
+        else { (New-Walk 'plain' -Medium -Turn -From 6.5), (New-Walk 'frozen' -Turn -From 6.5 -Stale:$Stale), (New-Walk 'lost' 'rider' 0.5 -Taken -Turn -From 7.5 -Stale:$Stale -Thin:$Thin) }
     if ($Plan -ceq 'horse-fades-tb') { foreach ($r in $steps[1].result.trace) { foreach ($x in @($r.rider.facts)) { $x[1] = 1.0; $x[2] = 501.0 } } }
     $events = @(@('gone','riderMount',$growth), @('faded','rider',$enlarge) | ForEach-Object { @{ n = 1; step = $_[0]; k = 'buff-'; unit = $_[1]; buff = 'X:' + $_[2]; t = 500.6667; f = 1004 } })
     $run = @{ steps = @($steps); events = $events; units = @{ rider = @{ id = 'owner' }; riderMount = @{ id = 'pet' } }; finish = @{ mounted = 0 } }
     return ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $run -Depth 20 -Compress)
 }
-function Read-Mount([string]$Plan, [scriptblock]$Change = { }, [switch]$Stale, [switch]$Delivered) {
-    $run = New-Run $Plan -Stale:$Stale -Delivered:$Delivered; $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step, $At) @((& $of $Step).trace | Where-Object { $_.at -ceq $At })[0] }
+function Read-Mount([string]$Plan, [scriptblock]$Change = { }, [switch]$Stale, [switch]$Delivered, [switch]$Thin) {
+    $run = New-Run $Plan -Stale:$Stale -Delivered:$Delivered -Thin:$Thin; $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step, $At) @((& $of $Step).trace | Where-Object { $_.at -ceq $At })[0] }
     & $Change; & (Join-Path $PSScriptRoot "runtime/cavalier-plans/$Plan.assert.ps1") $run
 }
 function Good([string]$What, [scriptblock]$Body) { try { $null = & $Body } catch { throw "FAIL ${What}: $($_.Exception.Message)" }; $script:passed++; Write-Output "PASS $What" }
@@ -73,6 +80,10 @@ Good 'in a turn: every order puts its rider up' { Read-Mount $tb }
 # The defect in question, as the engine's code predicts it: only the order whose rider shrinks on the way fails.
 Refused 'real time: the order keeps the distance of its click' 'faded was delivered 3.45 m away, where 3.2424 m are legal: the order had kept 3.45 m. Refusal: Move next' { Read-Mount $rt -Stale }
 Refused 'in a turn: the order keeps the distance of its click' 'lost was delivered 3.45 m away' { Read-Mount $tb -Stale }
+# The same with the recorder's own thinning: of the walk under the effect only its first frame (0.12 m) and the row just before the removal (0.61 m) are left.
+Good 'in a turn, thinned: the moment before the removal is there' { $rows = @((New-Run $tb -Thin).steps | Where-Object { $_.id -ceq 'lost' })[0].result.trace; $under = @($rows | Where-Object { $_.moving -and $_.rider.facts.Count }); if (($under.at -join ',') -cne 'frame,held') { throw "rows: $($under.at -join ',')" }; Read-Mount $tb -Thin }
+Refused 'in a turn, thinned: the order keeps the distance of its click' 'lost was delivered 3.45 m away' { Read-Mount $tb -Stale -Thin }
+Refused 'in a turn, thinned: without the moment before the removal' 'no walking under the effect (0.12 m' { Read-Mount $tb { (& $of 'lost').trace = @((& $of 'lost').trace | Where-Object { $_.at -cne 'held' }) } -Thin }
 $cases = @(
     @('clicked next to the companion', 'already next to the companion', { (& $row 'faded' 'click').apart = 3.3 }),
     @('clicked without the effect', 'was clicked without the effect', { (& $row 'faded' 'click').rider.facts = @() }),
@@ -146,7 +157,9 @@ $cases = @(
     @('a move action given back', 'after its charge', { (& $row 'lost' 'settled').rider.actions[1] -= 3.0 }),
     @('a charge on the companion', 'charged the companion''s action 1', { (& $row 'lost' 'settled').mount.actions = @(0.0, 3.0, 0.0) }),
     @('a delivery nobody charged', 'delivered and charged differently', { (& $of 'lost').trace = @((& $of 'lost').trace | Where-Object { $_.at -cne 'act' }) }),
-    @('taken at another moment', 'at another moment than the plan took it', { (& $of 'lost').removed.f = 1000 }),
+    @('taken at another moment', 'the moment before the plan took the effect', { (& $of 'lost').removed.f = 1000 }),
+    @('no row from just before the plan took it', 'the moment before the plan took the effect', { (& $of 'lost').trace = @((& $of 'lost').trace | Where-Object { $_.at -cne 'held' }) }),
+    @('taken from a rider who stood', 'no walking under the effect', { (& $row 'lost' 'held').moving = $false }),
     @('nothing taken away', 'took nothing away', { (& $row 'lost' 'removed').at = 'frame' }))
 foreach ($c in $cases) { Refused "in a turn: $($c[0])" $c[1] { Read-Mount $tb $c[2] } }
 # ---- the step's vocabulary, by the launcher's own validator
@@ -187,6 +200,7 @@ $harmony = [Harmony12.HarmonyInstance]::Create('KmcTestMountApproach')
 function Get-Hooks { $n = 0; $patched = @($harmony.GetPatchedMethods()); foreach ($m in $targets) { if ($patched -notcontains $m) { continue }; $info = $harmony.GetPatchInfo($m); if ($null -ne $info) { $n += @(@($info.Prefixes) + @($info.Postfixes) | Where-Object { $null -ne $_ -and $_.owner -ceq 'KingmakerMountedCombat.Diagnostics.MountApproach' }).Count } }; return $n }
 $new = { $type.GetConstructors($any)[0].Invoke(@($null, $null, $null, [string[]]@('a','b','a'), $null)) }
 Check ((Get-Hooks) -eq 0) 'nothing is hooked before a trace'
+Check ([int]$type.GetField('Every', $any).GetRawConstantValue() -eq $every) 'the made-up walks are thinned as the recorder thins them'
 $trace = & $new; Check ((Get-Hooks) -eq 5) 'a trace hooks the start of the order, whose delivery it is, both sides of the mounting, and a refusal'
 $second = $null; try { $null = & $new } catch { $second = $_.Exception.ToString() }; Check ($second -clike '*Another mount order is being traced*' -and (Get-Hooks) -eq 5) 'a second trace is refused and leaves the first'
 $trace.Dispose(); Check ((Get-Hooks) -eq 0) 'its end takes every hook back'; $trace.Dispose()
@@ -197,26 +211,36 @@ using System; using System.Collections; using System.Collections.Generic; using 
 public sealed class KmcMountWatch
 {
     public int Frame; public int Limit = 200; public int Delivered = -1; public string Closed; public string Error; public List<string> Rows = new List<string>();
-    // The plan runner's way: a stack of iterators, all of them disposed when one throws.
+    public bool Acquired; public int Lives; public int LostAt = -1;
     private IEnumerator Wait(Func<bool> done, double limit, string what) { var from = Frame; while (!done()) { if (Frame - from > Limit) throw new InvalidOperationException("waited for " + what); yield return null; } }
-    public void Run(Type trace, IDisposable hooks, int finishes, bool process, int ends, int delivers)
+    // The step as the plan has it: it yields its walk, and the plan runner's own PlanFlatten asks for the custody before it resumes either.
+    private static IEnumerator Step(IEnumerator walk) { yield return walk; }
+    public void Run(Type trace, Func<IDisposable> hooks, int finishes, bool process, int ends, int delivers)
     {
         var over = trace.GetMethod("Over", BindingFlags.NonPublic | BindingFlags.Static); var tail = 0;
         Func<Func<bool>, double, string, IEnumerator> wait = Wait;
         Action click = () => Rows.Add("click"), begun = () => Rows.Add("begun"), settled = () => Rows.Add("settled " + Frame), close = () => Closed = Rows.Count + " rows at " + Frame;
         Func<bool> admitted = () => Frame >= 1, done = () => { Rows.Add("frame"); if (!(bool)over.Invoke(null, new object[] { Frame >= finishes, process, Frame >= ends })) return false; tail = Frame + 10; return true; }, after = () => { Rows.Add("tail"); return Frame >= tail; };
-        var stack = new Stack<IEnumerator>(); stack.Push((IEnumerator)trace.GetMethod("Watch", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { hooks, click, admitted, begun, done, after, settled, close, wait }));
-        try { while (stack.Count != 0) { if (Frame == delivers) { Delivered = Frame; Rows.Add("delivered"); } var top = stack.Peek(); if (!top.MoveNext()) { ((IDisposable)stack.Pop()).Dispose(); continue; } var inner = top.Current as IEnumerator; if (inner != null) { stack.Push(inner); continue; } Frame++; } }
-        catch (Exception e) { Error = e.Message; } finally { while (stack.Count != 0) ((IDisposable)stack.Pop()).Dispose(); }
+        Func<IDisposable> acquire = () => { Acquired = true; return hooks(); }; Action live = () => { if (++Lives == LostAt) throw new InvalidOperationException("custody lost"); };
+        var walk = (IEnumerator)trace.GetMethod("Watch", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { acquire, click, admitted, begun, done, after, settled, close, wait });
+        var plan = (IEnumerator)trace.Assembly.GetType("KingmakerMountedCombat.Diagnostics.RuntimeAutomationHost", true).GetMethod("PlanFlatten", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { Step(walk), live });
+        try { while (true) { if (Frame == delivers) { Delivered = Frame; Rows.Add("delivered"); } if (!plan.MoveNext()) break; Frame++; } }
+        catch (Exception e) { Error = e.Message; } finally { ((IDisposable)plan).Dispose(); }
     }
 }
 '@
-$late = New-Object KmcMountWatch; $late.Run($type, (& $new), 5, $true, 45, 40)
+$make = [Func[IDisposable]]{ & $new }; $late = New-Object KmcMountWatch; $late.Run($type, $make, 5, $true, 45, 40)
 Check ($null -eq $late.Error -and $late.Delivered -eq 40 -and $late.Rows.IndexOf('delivered') -lt $late.Rows.Count - 1 -and $late.Rows[$late.Rows.Count - 1] -ceq 'settled 55' -and (Get-Hooks) -eq 0) 'an order whose process delivers 35 frames after it left its slot is watched to that process''s end'
-$none = New-Object KmcMountWatch; $none.Run($type, (& $new), 5, $false, 0, -1)
+$none = New-Object KmcMountWatch; $none.Run($type, $make, 5, $false, 0, -1)
 Check ($null -eq $none.Error -and $none.Rows[$none.Rows.Count - 1] -ceq 'settled 15' -and (Get-Hooks) -eq 0) 'an order that ended without a process is over with its last frames'
-$hung = New-Object KmcMountWatch; $hung.Run($type, (& $new), 5, $true, 100000, -1)
+$hung = New-Object KmcMountWatch; $hung.Run($type, $make, 5, $true, 100000, -1)
 Check ($hung.Error -ceq 'waited for the end of the mount order' -and $hung.Closed -clike '20* rows at *' -and $hung.Rows -cnotcontains 'settled' -and (Get-Hooks) -eq 0) 'a process that never ends is given up: the rows so far are written down and every hook is back'
+# The custody is asked for twice before the walk begins: for the step, and for the walk it yields. Lost there, nothing was hooked or clicked; lost a frame later, all is taken back.
+$early = New-Object KmcMountWatch; $early.LostAt = 2; $early.Run($type, $make, 5, $true, 45, 40)
+Check ($early.Error -ceq 'custody lost' -and -not $early.Acquired -and $early.Rows.Count -eq 0 -and $null -eq $early.Closed -and (Get-Hooks) -eq 0) 'a plan that lost its launcher before the walk began hooks nothing and clicks nothing'
+$soon = New-Object KmcMountWatch; $soon.LostAt = 3; $soon.Run($type, $make, 5, $true, 45, 40)
+Check ($soon.Error -ceq 'custody lost' -and $soon.Acquired -and $soon.Closed -ceq '1 rows at 0' -and (Get-Hooks) -eq 0) 'one that lost it right after the click writes its row and takes every hook back'
+$trace = & $new; Check ((Get-Hooks) -eq 5) 'the next trace can be made after both'; $trace.Dispose(); Check ((Get-Hooks) -eq 0) 'and ends as well'
 # ---- the plan's own counts and the result's outer reader agree. These are the outer reader's own statements, taken from its file.
 $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'runtime/Test-RuntimeGameResult.ps1'), [ref]$null, [ref]$null)
 $pick = { param([string]$Kind, [scriptblock]$Is) $all = @($tree.FindAll({ param($n) $n.GetType().Name -ceq $Kind }, $true) | Where-Object $Is); if ($all.Count -ne 1) { throw "FAIL the outer reader has $($all.Count) such statements: $Is" }; [scriptblock]::Create($all[0].Extent.Text) }
@@ -236,6 +260,17 @@ Good 'the outer reader takes the one delivery refused for the size' { Read-Outer
 foreach ($c in @(@('an extra rejected dispatch', 'dispatchRejectedCount', { $game.dispatchRejectedCount = 2 }), @('a rejection the plan does not know', 'native control count rejected', { $game.dispatchRejectedCount = $run.finish.controls.rejected = 2 }),
     @('a poisoned process', 'poisonedExecutionContextCount', { $game.poisonedExecutionContextCount = 1 }))) { Refused "the outer reader: $($c[0])" $c[1] { Read-Outer $c[2] -Delivered } }
 Refused 'the outer reader: a rejection although the game ended the order' 'dispatchRejectedCount' { Read-Outer { $game.dispatchRejectedCount = 1 } }
+# A count is a whole number: near zero or near one is neither. The plan without a late order keeps its exact zero.
+foreach ($near in 0.0001, -0.0001) { Refused "the outer reader: $near rejections instead of none" 'is no whole number' { Read-Outer { $game.dispatchRejectedCount = [double]$near } } }
+foreach ($near in 0.9999, 1.0001) { Refused "the outer reader: $near rejections instead of one" 'is no whole number' { Read-Outer { $game.dispatchRejectedCount = [double]$near } -Delivered } }
+function Read-Plain($Count) {
+    $game = [pscustomobject]@{ status = 'PASS'; dispatchRejectedCount = $Count; registeredRelationshipShellCount = 2; relationshipProcessBindingCount = 2; nativeCastRequestCount = 2; dispatchAcceptedCount = 2
+        cavalierIsolatedCold = [pscustomobject]@{ combatFixture = [pscustomobject]@{ plan = [pscustomobject]@{ steps = @(); finish = [pscustomobject]@{ controls = [pscustomobject]@{ shells = 2; bindings = 2; requests = 2; accepted = 2; rejected = $Count } } } } } }
+    $request = [pscustomobject]@{ scenario = 'cavalier-plan'; cavalierPlan = [pscustomobject]@{ text = '{"steps":[{"id":"up","do":"mount","actor":"rider"}]}' } }; $zeroCounts = @('dispatchRejectedCount')
+    . $own; . $zero
+}
+Good 'the outer reader: a plan without a late order has no rejection' { Read-Plain 0 }
+foreach ($count in 1, 0.0001) { Refused "the outer reader: a plan without a late order has $count" $(if ($count -eq 1) { 'native control count rejected' } else { 'is no whole number' }) { Read-Plain $count } }
 # Ordinary play makes none: the one place is the traced step of a native plan.
 $made = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.cs' | Where-Object { [IO.File]::ReadAllText($_.FullName).Contains('new MountApproachTrace(') } | ForEach-Object { $_.Name })
 Check (($made -join ',') -ceq 'RuntimeAutomationHost.MountApproach.cs') 'only the plan engine makes a trace'

@@ -142,9 +142,10 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // One order from its click to its end. A wait that gives up throws, and the runner disposes this walk: close writes down what there is, then the hooks go.
-        internal static IEnumerator Watch(IDisposable trace, Action click, Func<bool> admitted, Action begun, Func<bool> over, Func<bool> tail, Action settled, Action close, Func<Func<bool>, double, string, IEnumerator> wait)
+        // The recorder is made here and not by the step: the runner may end the plan before it first resumes a walk, and what a walk not yet begun was given nobody takes back.
+        internal static IEnumerator Watch(Func<IDisposable> trace, Action click, Func<bool> admitted, Action begun, Func<bool> over, Func<bool> tail, Action settled, Action close, Func<Func<bool>, double, string, IEnumerator> wait)
         {
-            using (trace)
+            using (trace())
             {
                 try
                 {

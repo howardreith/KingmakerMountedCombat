@@ -81,6 +81,7 @@ function Get-MountChange($W, [string]$Unit, [string]$Fact, [switch]$Taken) {
     if ($Taken) {
         $took = Get-KmcPlanField $W.result 'removed'
         if ($W.removed.Count -ne 1 -or $null -eq $took -or $took.injected -ne $true) { throw "In $($W.step) the plan took nothing away." }
+        if ([string]$prior.at -cne 'held' -or [int]$prior.f -ne [int]$took.f) { throw "Not exercised: $($W.step) does not show the moment before the plan took the effect." }
         if ([int]$took.f -lt [int]$prior.f -or [int]$took.f -gt [int]$row.f) { throw "In $($W.step) the effect went at another moment than the plan took it." }
     }
     else {

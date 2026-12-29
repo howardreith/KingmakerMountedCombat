@@ -16,7 +16,7 @@ Animal Growth running out instead. `horse-fades-tb` repeats the walk in the ride
 
 | Command | Result |
 | --- | --- |
-| `powershell -File scripts/Test-MountApproachReader.ps1` | 103 of 103: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 120 of 120: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
 
 **First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
 Mounting itself is still that of `4967787e`.
@@ -28,6 +28,16 @@ Mounting itself is still that of `4967787e`.
 | R1-F3: the wait ended with the command, not its delivery | It now waits for that ability process to end, or for an end without one. A wait that gives up still writes its rows and takes the hooks back. |
 | R1-F4: any cancelled order passed as a size refusal, and the outer reader rejected a real one | Accepted are only the game's own target check ending the begun order, or its delivery refused, each with the size rule's words. `Test-RuntimeGameResult.ps1` now takes the exact rejected count from the plan's own check, which is zero without a late order. |
 | R1-F5: walking and the Mount action were not told apart | In a turn the walk must cost exactly the turn's own time moved and the order exactly one move action (3 s). Out of combat both cost nothing. Other actions and the companion pay nothing. |
+
+**Second Codex review (`21217894`): the five corrections verified, three new findings, again only in the recorder and its readers.**
+
+| Finding | Correction |
+| --- | --- |
+| R2-F1: the hooks went on before the walk that takes them back had begun, so a plan stopped in between kept them | The walk makes the recorder itself. The test drives it through the plan runner's own `PlanFlatten` and ends the custody before and after its first frame. |
+| R2-F2: the thinning of ordinary frames could leave out the walking just before the plan takes the effect away | The recorder keeps a row `held` in the frame of the removal, and the reader asks for it. Checked with the recorder's own cadence at 0.1219 m a frame. |
+| R2-F3: the rejected count was compared with a measurement's tolerance | `Test-RuntimeGameResult.ps1` asks for a whole number first, so only the exact count is left. |
+
+The whole plan suite passed on `21217894` in six parts: 5,848 distinct checks, none failed, 2,267 s. It has not been repeated for this correction, which leaves `Test-CavalierPlan.ps1` and `CavalierPlan.ps1` as they were.
 
 **Sixth review of `3a3e8b97`.** The Horse and Mammoth growth checks accepted a mesh measurement fault and a companion
 that had already shrunk at the final dismount. The reader now checks the mesh at each mounted observation and rejects

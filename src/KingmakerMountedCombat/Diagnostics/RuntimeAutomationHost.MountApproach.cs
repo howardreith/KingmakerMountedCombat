@@ -40,11 +40,11 @@ namespace KingmakerMountedCombat.Diagnostics
             var before = ChallengeControlCounters();
             var from = rider.Position;
             var facts = planDocument["steps"].Where(row => row["fact"] != null).Select(row => PlanBlueprint<BlueprintUnitFact>(row["fact"]).AssetGuid);
-            var trace = new MountApproachTrace(nativeControls, rider, mount, facts, () => PlanMounted(rider));
-            result["trace"] = trace.Rows;
+            MountApproachTrace trace = null;
             var until = 0;
-            yield return MountApproachTrace.Watch(trace, () =>
+            yield return MountApproachTrace.Watch(() => trace = new MountApproachTrace(nativeControls, rider, mount, facts, () => PlanMounted(rider)), () =>
             {
+                result["trace"] = trace.Rows;
                 trace.Row("click", null);
                 if (!Sprint5Fixture.Click(nativeControls, rider, nativeControls.MountAbility, mount)) throw new InvalidOperationException("The native mount click was refused");
             }, () => trace.Order != null,
@@ -54,6 +54,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 trace.Frame();
                 if (loses != null && result["removed"] == null && !trace.Order.IsStarted && !trace.Order.IsFinished && BannerDistance(rider.Position, from) >= .5f)
                 {
+                    // The last moment with the effect, whatever the thinning of ordinary frames left out before it.
+                    trace.Row("held", trace.Order);
                     result["removed"] = new JObject { ["f"] = Time.frameCount, ["injected"] = true };
                     holder.Descriptor.RemoveFact(loses);
                     trace.Row("removed", trace.Order);
