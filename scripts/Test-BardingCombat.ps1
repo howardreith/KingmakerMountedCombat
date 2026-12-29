@@ -12,7 +12,7 @@ function Dex([string]$Guid) { if ($Guid) { return [Math]::Min($h.dex, $most[$Gui
 function Drag([string]$Unit, [string]$Guid) { if (-not $Guid -or -not $kinds[$Guid][3]) { return 0 }; return $(if ($h.base -ge 50) { -15 } elseif ($h.base -ge 30) { -10 } else { -5 }) }
 function Sums([string]$Unit, [string]$Guid) { return @((17 + (Dex $Guid) + $h.bark + $h.haste + [Math]::Max($h.mage, $(if ($Guid) { $kinds[$Guid][0] } else { 0 }))), ($h.base + 30 * $h.haste + (Drag $Unit $Guid))) }
 function Look([string]$Unit, [string]$Suit = '') {
-    $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $n = Sums $Unit $on; $k.ac = $n[0]; $k.speed = $n[1]; $k.dexterity = Dex $on
+    $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $n = Sums $Unit $on; $k.ac = $n[0]; $k.speed = $n[1]; $k.dexterity = $h.dex
     $k.touch = 10 + (Dex $on) + $h.haste; $k.flatFooted = $k.ac - (Dex $on) - $h.haste; Add-Member -InputObject $k -NotePropertyName defense -NotePropertyValue ([pscustomobject]@{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - $h.mage - $(if ($on) { $kinds[$on][0] } else { 0 }) })
     return $k
 }
@@ -38,7 +38,11 @@ Try-It 'a list that promises more than it holds' 'the announced armor class' { (
 Try-It 'a check penalty counted twice' 'stealth' { (Row 'plate').after.stealth -= 6 }
 Try-It 'a suit that stops a touch' 'touch' { (Row 'plate').after.defense.touch += 9 }
 Try-It 'a suit that stops a brilliant weapon' 'a brilliant weapon' { (Row 'breast').after.defense.brilliant += 6 }
-Try-It 'a quick Horse with all its dexterity in plate' 'dexterity in plate' { (Row 'quick-plate').after.dexterity = 10 }
+Try-It 'a quick Horse with all its dexterity in plate' 'dexterity in plate' { Truly (Row 'quick-plate') 'touch' 20 }
+Try-It 'a quick Horse with too much of it in the breastplate' 'dexterity in the breastplate' { Truly (Row 'quick-breast') 'touch' 14 }
+Try-It 'a suit that takes from the dexterity itself' 'the dexterity of the quick Horse' { (Row 'quick-plate').after.dexterity = 1 }
+Try-It 'a blow at a flat-footed Horse in plate' '' { (Hit 'plate').flatFooted = $true; (Hit 'plate').ac = (Row 'plate').after.flatFooted }
+Try-It 'a flat-footed Horse that still dodges' 'the Horse in plate' { (Hit 'plate').flatFooted = $true }
 Try-It 'a list silent about plate that gains nothing' 'without a gain' { (Row 'quick-plate').rows = @((Row 'quick-plate').rows | ForEach-Object { $_ -replace 'no AC gain, ', '' }) }
 Try-It 'mage armor on top of plate' 'the announced armor class' { Truly (Row 'warded-plate') 'ac' 33 }
 Try-It 'natural armor that plate swallows' 'plate and natural armor' { foreach ($id in 'warded-leather','warded-plate') { foreach ($x in (Row $id).before, (Row $id).after) { $x.ac -= 2 }; (Row $id).sheet.ac = "$((Row $id).after.ac)" }; (Row 'warded-leather').before.ac += 2; Truly (Row 'warded-leather') 'ac' 24; (Row 'warded-leather').rows = @('Leather Barding: put on: no change'); (Row 'warded-plate').asked = @((Row 'warded-plate').asked | ForEach-Object { $_ -replace 'Class 24 to 29', 'Class 22 to 27' }) }
