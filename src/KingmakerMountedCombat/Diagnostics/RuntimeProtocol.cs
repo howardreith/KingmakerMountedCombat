@@ -200,7 +200,7 @@ namespace KingmakerMountedCombat.Diagnostics
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
             scenario == CavalierChallengeRulesScenario || scenario == CavalierChallengeLifeScenario || scenario == CavalierChallengeSpentScenario ||
             scenario == CavalierDemandingElevenScenario || scenario == CavalierDemandingTwelveScenario || scenario == CavalierDemandingOverlapScenario || scenario == CavalierChallengeMountedScenario || scenario == CavalierChallengeTypesScenario || IsCavalierStrike(scenario) || IsCavalierTactician(scenario) || IsCavalierBanner(scenario) || scenario == PartySave || scenario == CavalierPlanScenario;
-        // Companion recovery (0.3.5 follow-up): a plan that brings a companion to its death and the party to a real rest, with Mounted Combat alone.
+        // Companion recovery: a plan that brings a companion to its death and the party to a real rest, with Mounted Combat alone.
         internal static bool RecoveryRun(string run) => run != null && Regex.IsMatch(run, "^cav08-plan-recovery-[a-z]+(-[a-z]+)?-0[1-4]$", RegexOptions.CultureInvariant);
         internal static bool OrdinaryRun(string run) => run == "cav08-plan-ordinary-tb-01" || run == "cav08-plan-ordinary-tb-02" ||
             run == "cav08-plan-ordinary-rt-01" || run == "cav08-plan-ordinary-rt-02";

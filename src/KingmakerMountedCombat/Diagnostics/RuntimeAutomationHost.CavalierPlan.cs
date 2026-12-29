@@ -118,7 +118,7 @@ namespace KingmakerMountedCombat.Diagnostics
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
-            foreach (var unit in planFallen.Keys)
+            if (planFallen != null) foreach (var unit in planFallen.Keys)
                 if (unit.IsInState && (bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
             foreach (var service in new[] { fixtureTargets, challengeBystander })
                 if (service?.Target != null && service.CombatMemoryQueued && !service.CombatMemoryRemoved && service.Target.Descriptor.State.IsConscious &&

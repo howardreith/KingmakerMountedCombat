@@ -43,7 +43,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private NativeDeathPolicyLease planPolicy;
         private NativeAutosaveLease planAutosave;
         // A companion that is to die leaves the common AI lease first; its AI is held here until it lives again, or the plan ends.
-        private readonly Dictionary<UnitEntityData, bool> planFallen = new Dictionary<UnitEntityData, bool>();
+        // There is none until a plan declares its first death; every other plan, and the offline plan worlds, never have one.
+        private Dictionary<UnitEntityData, bool> planFallen;
 
         // ---- the death settings
 
@@ -69,7 +70,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (fixturePair != null && fixturePair.Contains(unit))   // a loading run leases nobody's AI
             {
                 PlanLease(fixturePair.Where(member => member != unit).ToArray());
-                planFallen.Add(unit, (bool)PartyAi.GetValue(unit));
+                (planFallen = planFallen ?? new Dictionary<UnitEntityData, bool>()).Add(unit, (bool)PartyAi.GetValue(unit));
                 unit.IsAIEnabled = false;
             }
             yield return change();
@@ -81,6 +82,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Before each step: a companion the game has brought back takes its place in the common lease again.
         private void PlanRejoin()
         {
+            if (planFallen == null) return;
             foreach (var unit in planFallen.Keys.Where(unit => unit.IsInState && unit.Descriptor.State.IsConscious && !unit.Descriptor.State.IsFinallyDead && unit.Commands.Empty).ToArray())
             {
                 unit.IsAIEnabled = planFallen[unit];
@@ -92,7 +94,8 @@ namespace KingmakerMountedCombat.Diagnostics
         // On every path out of a plan: the AI of whoever stayed dead, the death settings and the autosave setting, each whatever became of the others.
         private void PlanRecoveryBack()
         {
-            if (planFallen.Count == 0 && planPolicy == null && planAutosave == null) return;
+            if (planPolicy == null && planAutosave == null) return;   // no death is declared without the settings
+            planFallen = planFallen ?? new Dictionary<UnitEntityData, bool>();
             var receipt = new JObject();
             Exception first = null;
             Action<Action> each = back => { try { back(); } catch (Exception error) { first = first ?? error; } };
