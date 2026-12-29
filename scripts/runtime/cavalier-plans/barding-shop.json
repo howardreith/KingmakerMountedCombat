@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "name": "barding-shop",
+  "purpose": "Oleg's own table with the mod's rows on it: what he offers, what a purchase and a sale do to it, and one suit of every class and enhancement on the Horse.",
+  "cases": [
+    "Oleg offers two leather and two studded suits beside all of his own goods",
+    "a suit is bought for its price and is gone from his table",
+    "a suit sold back stands on his table and nothing is filled up again",
+    "each class and each enhancement goes on with its own numbers",
+    "nothing is left on the Horse"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "purse", "do": "barding", "unit": "riderMount", "act": "purse"},
+    {"id": "learn-medium", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
+    {"id": "learn-heavy", "do": "inject", "unit": "riderMount", "fact": "1b0f68188dcc435429fb87a022239681"},
+    {"id": "first-shelf", "do": "barding", "unit": "riderMount", "act": "shelf"},
+    {"id": "buy-one", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-two", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-studded", "do": "barding", "unit": "riderMount", "act": "buy", "item": "1a933910cf6030989a79e3e27a467754"},
+    {"id": "sold-out", "do": "barding", "unit": "riderMount", "act": "shelf"},
+    {"id": "sell-one", "do": "barding", "unit": "riderMount", "act": "sell", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "last-shelf", "do": "barding", "unit": "riderMount", "act": "shelf"},
+    {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "wear-studded", "do": "barding", "unit": "riderMount", "act": "wear", "item": "1a933910cf6030989a79e3e27a467754"},
+    {"id": "stock-chain", "do": "barding", "unit": "riderMount", "act": "stock", "item": "78d27fca6e096596e89cf22056b5d743"},
+    {"id": "buy-chain", "do": "barding", "unit": "riderMount", "act": "buy", "item": "78d27fca6e096596e89cf22056b5d743"},
+    {"id": "wear-chain", "do": "barding", "unit": "riderMount", "act": "wear", "item": "78d27fca6e096596e89cf22056b5d743"},
+    {"id": "stock-studded1", "do": "barding", "unit": "riderMount", "act": "stock", "item": "5be12256ce91e8322911a0c8d7a3d1b9"},
+    {"id": "buy-studded1", "do": "barding", "unit": "riderMount", "act": "buy", "item": "5be12256ce91e8322911a0c8d7a3d1b9"},
+    {"id": "wear-studded1", "do": "barding", "unit": "riderMount", "act": "wear", "item": "5be12256ce91e8322911a0c8d7a3d1b9"},
+    {"id": "stock-studded3", "do": "barding", "unit": "riderMount", "act": "stock", "item": "b2f8995b1ea94be4f526dbb7b4ea383a"},
+    {"id": "buy-studded3", "do": "barding", "unit": "riderMount", "act": "buy", "item": "b2f8995b1ea94be4f526dbb7b4ea383a"},
+    {"id": "wear-studded3", "do": "barding", "unit": "riderMount", "act": "wear", "item": "b2f8995b1ea94be4f526dbb7b4ea383a"},
+    {"id": "stock-breast2", "do": "barding", "unit": "riderMount", "act": "stock", "item": "b13fcc277e2441a5ffb36d003bf9ea1b"},
+    {"id": "buy-breast2", "do": "barding", "unit": "riderMount", "act": "buy", "item": "b13fcc277e2441a5ffb36d003bf9ea1b"},
+    {"id": "wear-breast2", "do": "barding", "unit": "riderMount", "act": "wear", "item": "b13fcc277e2441a5ffb36d003bf9ea1b"},
+    {"id": "stock-plate3", "do": "barding", "unit": "riderMount", "act": "stock", "item": "41578dd782d10d293291e378b8a222cc"},
+    {"id": "buy-plate3", "do": "barding", "unit": "riderMount", "act": "buy", "item": "41578dd782d10d293291e378b8a222cc"},
+    {"id": "wear-plate3", "do": "barding", "unit": "riderMount", "act": "wear", "item": "41578dd782d10d293291e378b8a222cc"},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"}
+  ]
+}

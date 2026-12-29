@@ -8,6 +8,8 @@ function Copy-Deep($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Jso
 
 # ---- a small model of what the game does with a suit, for sound records
 $L = '14a227093a21b7f73c8b5fe05329c937'; $B = '290dad4a3d51c1b1b7a1226f6fccf2ad'; $F = '9ed54d2df18439da00c29efdca719e9a'; $kinds = @{ $L = @(2, 40, 0, 0, 'None'); $B = @(6, 800, -4, 1, 'Medium'); $F = @(9, 6000, -6, 1, 'Heavy') }
+# The rest of the catalog: armor bonus, price, check penalty as worn, whether it slows, training. An enhancement adds to the first and eases the third.
+foreach ($row in @(@('1a933910cf6030989a79e3e27a467754', 3, 100, -1, 0, 'Light'), @('5be12256ce91e8322911a0c8d7a3d1b9', 4, 1250, 0, 0, 'Light'), @('b2f8995b1ea94be4f526dbb7b4ea383a', 6, 9250, 0, 0, 'Light'), @('78d27fca6e096596e89cf22056b5d743', 4, 400, -2, 0, 'Light'), @('140991e7f20188d0db5b06a721749c8d', 7, 1950, -3, 1, 'Medium'), @('b13fcc277e2441a5ffb36d003bf9ea1b', 8, 4950, -3, 1, 'Medium'), @('41578dd782d10d293291e378b8a222cc', 12, 15150, -5, 1, 'Heavy'))) { $kinds[$row[0]] = $row[1..5] }
 $script:w = $null
 function New-World { $script:w = @{ ranks = @{}; money = 2000; stock = @(); suits = @(); next = 0; dead = @(); returned = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2); Dog = @(16, 13, 14, 40, 3, 2, 3, 1) }; training = @{ Horse = @('None','Light'); Bear = @('None','Light'); Man = @('None','Light','Medium','Heavy'); Dog = @('None') } } }
 # What a kind takes from the wearer's speed: 15 feet from 50, 10 from 30 and 40.
@@ -35,14 +37,19 @@ function Shots([string]$Id, [int]$Count) { return @(1..$Count | ForEach-Object {
 function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [string]$Answer = '') {
     $r = @{ injected = $true; act = $Act; before = Look $Unit $Suit }; $top = @{ reached = $true; met = @('Slot') }
     if ($Act -ceq 'stock') { $w.next++; $w.stock += @{ guid = $Suit; id = $w.next; on = $null; marks = @() } }
+    if ($Act -ceq 'purse') { $w.money = [Math]::Max($w.money, 2000) }
+    if ($Act -ceq 'shelf') {
+        $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; shots = Shots $Id 1; left = $true; others = @{ kinds = 84; missing = @() }
+            shelf = @($w.stock | Group-Object { $_.guid } | ForEach-Object { $s = $KmcSuits[$_.Name]; @{ item = "Suit:$($_.Name)"; count = $_.Count; name = $s[0]; text = 'Cut for an animal companion.'; kind = 'Barding'; icon = 'Icon'; weight = [double]$s[2]; price = $s[1]; back = [int][Math]::Floor($s[1] / 4); reached = $true; enchantments = @(if ($s[3]) { "Enhancement$($s[3])" }) } }) }
+    }
     if ($Act -cin 'buy','sell') {
-        $buy = $Act -ceq 'buy'; $from = $(if ($buy) { $w.stock } else { $w.suits }); $thing = @($from | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $price = $(if ($buy) { $kinds[$Suit][1] } else { [int]($kinds[$Suit][1] / 4) })
+        $buy = $Act -ceq 'buy'; $from = $(if ($buy) { $w.stock } else { $w.suits }); $thing = @($from | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $price = $(if ($buy) { $kinds[$Suit][1] } else { [int][Math]::Floor($kinds[$Suit][1] / 4) })
         if ($buy) { $w.stock = @($w.stock | Where-Object { $_.id -ne $thing.id }); $w.suits += $thing; $deal = -$price } else { $w.suits = @($w.suits | Where-Object { $_.id -ne $thing.id }); $w.stock += $thing; $deal = $price }
         $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; listed = $true; thing = $thing.id; name = 'Suit'; price = $price; pick = $top; deal = $deal; shownDeal = @("$(if ($deal -gt 0) { '+' })$deal"); shownMoney = "$($w.money)"; button = $top; shots = Shots $Id 1; left = $true }
         $w.money += $deal; $r.shownMoneyAfter = "$($w.money)"
     }
     if ($Act -cin 'wear','off') {
-        $panel = $Unit -cne 'Man'; $own = { param($guid) $(if ($guid -ceq $L) { 'Leather Barding' } elseif ($guid -ceq $B) { 'Breastplate Barding' } else { 'Full Plate Barding' }) }
+        $panel = $Unit -cne 'Man'; $own = { param($guid) $KmcSuits[$guid][0] }
         $r += @{ portrait = $true; ownPlace = $true; click = $top; shots = Shots $Id 2; route = $(if ($panel) { 'panel' } else { 'native' }); place = @{ reached = -not $panel; met = @('Papers/BlockRaycast') } }
         if ($panel) { $r.rows = @('Barding') + @($w.suits | ForEach-Object { if ($_.on -ceq $Unit) { "$(& $own $_.guid): worn, take off" } elseif ($w.training[$Unit] -ccontains $kinds[$_.guid][4]) { "$(& $own $_.guid): $(Offer $Unit $_.guid)" } else { "$(& $own $_.guid): not trained for $($kinds[$_.guid][4].ToLowerInvariant()) armor" } }) }
         $old = $w.suits | Where-Object { $_.on -ceq $Unit } | Select-Object -First 1

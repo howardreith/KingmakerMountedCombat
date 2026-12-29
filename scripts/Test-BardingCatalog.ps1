@@ -1,0 +1,58 @@
+# Barding, Sprint 04, catalog (docs/missions/barding/SPRINT-04-COMMERCE.md). Offline: the fourteen suits against the written catalog, Oleg's rows and what a campaign keeps of
+# them with the installed game's own classes, and the readers of the two shop plans on made-up runs. Not a game run: those are the plans themselves.
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
+. (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
+foreach ($n in 'barding-shop','bearboar-bear-saveshop') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+
+# ---- the written catalog says what the product has
+$source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs'))
+$text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../docs/missions/barding/CATALOG.md')); $rows = @([regex]::Matches($text, '(?m)^\| ([^|]+?) \| `([0-9a-f]{32})` \| (\w+) \| \+(\d+) \| \+(\d+) \| (-?\d+) \| ([\d,]+) \| ([\d,]+) \| (\d+) \|'))
+if ($rows.Count -ne 14 -or $KmcSuits.Count -ne 14) { throw "The written catalog has $($rows.Count) suits." }
+foreach ($row in $rows) {
+    $v = @($row.Groups | ForEach-Object { $_.Value }); $s = $KmcSuits[$v[2]]; if ($null -eq $s) { throw "The written catalog has an unknown suit $($v[1])." }
+    Same $s[0] $v[1] 'a name'; Same $s[1] ($v[7] -replace ',', '') "the price of $($s[0])"; Same ([int][Math]::Floor($s[1] / 4)) ($v[8] -replace ',', '') "the value of $($s[0])"; Same $s[2] $v[9] "the weight of $($s[0])"
+    if ($source -cnotmatch $v[2]) { throw "The product has no $($s[0])." }
+}
+Pass 'the written catalog has the fourteen suits'
+
+# ---- the shop
+New-World; $w.money = 1841; $studded = '1a933910cf6030989a79e3e27a467754'; function Rows-On { foreach ($g in $L, $L, $studded, $studded) { $w.next++; $w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }; Rows-On; $w.training.Horse = @('None','Light','Medium','Heavy')
+# What an enhancement does to the worn suit shows as its mark.
+$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "Enhancement$($KmcSuits[$g][3])" }) }; return $k }
+$s = @((Act 'purse' 'Horse' 'purse'), (Act 'first-shelf' 'Horse' 'shelf'), (Act 'buy-one' 'Horse' 'buy' $L), (Act 'buy-two' 'Horse' 'buy' $L), (Act 'buy-studded' 'Horse' 'buy' $studded), (Act 'sold-out' 'Horse' 'shelf'), (Act 'sell-one' 'Horse' 'sell' $L), (Act 'last-shelf' 'Horse' 'shelf'), (Act 'bare' 'Horse' 'look'), (Act 'wear-studded' 'Horse' 'wear' $studded))
+foreach ($row in @(@('chain', '78d27fca6e096596e89cf22056b5d743'), @('studded1', '5be12256ce91e8322911a0c8d7a3d1b9'), @('studded3', 'b2f8995b1ea94be4f526dbb7b4ea383a'), @('breast2', 'b13fcc277e2441a5ffb36d003bf9ea1b'), @('plate3', '41578dd782d10d293291e378b8a222cc'))) {
+    $s += Act "stock-$($row[0])" 'Horse' 'stock' $row[1]; $w.money = [Math]::Max($w.money, $kinds[$row[1]][1] + 2000); $s += Act "buy-$($row[0])" 'Horse' 'buy' $row[1]; $s += Act "wear-$($row[0])" 'Horse' 'wear' $row[1]
+}
+$s += Act 'off' 'Horse' 'off'; $sound = @{ steps = $s }
+function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-shop' $sound $What $Refusal $Change }
+Try-It 'a sound run' ''
+Try-It 'rows put there twice' 'the first shelf' { (Row 'first-shelf').shelf[0].count = 4 }
+Try-It 'a magic suit that leaked to Oleg' 'the first shelf' { (Row 'first-shelf').shelf = @((Row 'first-shelf').shelf) + (Copy-Deep @{ item = 'Suit:140991e7f20188d0db5b06a721749c8d'; count = 1 }) }
+Try-It 'goods of Oleg that went missing' 'goods of the game' { (Row 'last-shelf').others.missing = @('Rations') }
+Try-It 'a row filled up again' 'the shelf without leather' { (Row 'sold-out').shelf = @((Row 'first-shelf').shelf) }
+Try-It 'a suit without a picture' 'no picture' { (Row 'first-shelf').shelf[0].icon = $null }
+Try-It 'a suit named only by its kind' 'a name' { (Row 'first-shelf').shelf[1].name = 'Studded Leather' }
+Try-It 'a suit of no weight' 'the weight' { (Row 'first-shelf').shelf[0].weight = 0 }
+Try-It 'a suit out of the pointer''s reach' 'out of reach' { (Row 'first-shelf').shelf[1].reached = $false }
+Try-It 'a purchase for another price' 'the price' { (Row 'buy-plate3').price = 15000 }
+Try-It 'magic that counts twice' 'armor class' { $r = Row 'wear-breast2'; Truly $r 'ac' ([int]$r.after.ac + 2); $r.rows = @($r.rows | ForEach-Object { $_ -replace 'AC \+2', 'AC +4' }) }
+Try-It 'magic that does not ease the penalty' 'stealth' { (Row 'wear-plate3').after.stealth -= 1 }
+Try-It 'a penalty that turned into a bonus' 'mobility' { (Row 'wear-studded1').after.mobility += 1 }
+Try-It 'a suit left behind' 'the bare Horse' { (Row 'off').after.speed -= 15 }
+
+# ---- the shop over a save
+. (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
+New-World; Rows-On; $s = @((Act 'bare' 'Horse' 'look'), (Act 'shelf' 'Horse' 'shelf'), (Act 'buy-one' 'Horse' 'buy' $L), (Act 'buy-two' 'Horse' 'buy' $L), (Act 'buy-studded' 'Horse' 'buy' $studded), (Act 'stock-magic' 'Horse' 'stock' '140991e7f20188d0db5b06a721749c8d'), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
+$load = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'x' 'Horse' 'look').result; 'loaded-bear' = (Act 'x' 'Bear' 'look').result; 'loaded-shelf' = (Act 'a' 'Horse' 'shelf').result; 'cold-buy' = (Act 'b' 'Horse' 'buy' $studded).result; 'cold-shelf' = (Act 'c' 'Horse' 'shelf').result } }
+function Test-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $load; & $Change; Try-Reader "loading saveshop: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-saveshop-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+Test-Load 'a sound run' ''
+Test-Load 'leather filled up by the load' 'the shelf after the load' { $c.rows.'loaded-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf) + (Copy-Deep @{ item = "Suit:$L"; count = 2 }) }
+Test-Load 'a magic suit lost by the load' 'the shelf after the load' { $c.rows.'loaded-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf | Where-Object { [string]$_.item -clike "*$studded" }) }
+Test-Load 'the last one still there after it was bought' 'the shelf after the last one' { $c.rows.'cold-shelf'.shelf = @($c.rows.'loaded-shelf'.shelf) }
+Test-Load 'gold changed by the load' 'gold' { $c.rows.'loaded-horse'.after.money -= 40 }
+
+# ---- the rows and the suits, with the game's own classes
+& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
+if ($LASTEXITCODE -ne 0) { throw 'The rows or the suits failed.' }
+Write-Output "Barding catalog: $($script:passed) checks passed."

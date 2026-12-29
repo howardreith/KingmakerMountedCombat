@@ -57,6 +57,25 @@ function Traded($R, [int]$Price, [bool]$Bought) {
     if ($R.trader.ownTable -ne $true -or $R.pick.reached -ne $true -or $R.button.reached -ne $true) { throw 'The trade was not made at that table by its own buttons.' }
     Pictures $R 1
 }
+# The catalog as the player is to find it: name, price, weight and the game's own enhancement. Written out here, not taken from the product.
+$KmcSuits = [ordered]@{
+    '14a227093a21b7f73c8b5fe05329c937' = @('Leather Barding', 40, 30, 0); '1a933910cf6030989a79e3e27a467754' = @('Studded Leather Barding', 100, 40, 0); '5be12256ce91e8322911a0c8d7a3d1b9' = @('Studded Leather Barding +1', 1250, 40, 1)
+    '53e859268b33afad169a1474b1aa0653' = @('Studded Leather Barding +2', 4250, 40, 2); 'b2f8995b1ea94be4f526dbb7b4ea383a' = @('Studded Leather Barding +3', 9250, 40, 3); '78d27fca6e096596e89cf22056b5d743' = @('Chain Shirt Barding', 400, 50, 0)
+    '290dad4a3d51c1b1b7a1226f6fccf2ad' = @('Breastplate Barding', 800, 60, 0); '140991e7f20188d0db5b06a721749c8d' = @('Breastplate Barding +1', 1950, 60, 1); 'b13fcc277e2441a5ffb36d003bf9ea1b' = @('Breastplate Barding +2', 4950, 60, 2)
+    'da97c92b5073976ad9e2037611d7c348' = @('Breastplate Barding +3', 9950, 60, 3); '9ed54d2df18439da00c29efdca719e9a' = @('Full Plate Barding', 6000, 100, 0); '464f3a69800f5f1fc8ce193608eca1e1' = @('Full Plate Barding +1', 7150, 100, 1)
+    'db33640e24e63539be9ec990739c9dc5' = @('Full Plate Barding +2', 10150, 100, 2); '41578dd782d10d293291e378b8a222cc' = @('Full Plate Barding +3', 15150, 100, 3)
+}
+# What a merchant's window shows of the suits: just these, each as the catalog has it, and all of the game's own goods beside them.
+function Shelf($R, $Wanted, [string]$What) {
+    $rows = @($R.shelf | Where-Object { $null -ne $_ }); Same (@($Wanted.Keys | Sort-Object | ForEach-Object { "$_ x$($Wanted[$_])" }) -join ', ') (@($rows | ForEach-Object { "$(([string]$_.item -split ':')[-1]) x$($_.count)" } | Sort-Object) -join ', ') $What
+    foreach ($row in $rows) {
+        $s = $KmcSuits[([string]$row.item -split ':')[-1]]; Same $s[0] $row.name "$What, a name"; Same $s[1] $row.price "$What, the price of $($s[0])"; Same $s[2] ([int]$row.weight) "$What, the weight of $($s[0])"; Same ([int][Math]::Floor($s[1] / 4)) $row.back "$What, the value of $($s[0])"
+        if ($row.reached -ne $true -or [string]::IsNullOrEmpty([string]$row.icon) -or [string]$row.text -cnotmatch 'animal companion' -or [string]::IsNullOrEmpty([string]$row.kind)) { throw "$What`: $($s[0]) is out of reach, or has no picture or text." }
+        Same $(if ($s[3]) { 1 } else { 0 }) @($row.enchantments).Count "$What, the magic of $($s[0])"
+    }
+    if ([int]$R.others.kinds -lt 50 -or @($R.others.missing).Count) { throw "$What`: of $($R.others.kinds) goods of the game's own, $(@($R.others.missing) -join ', ') changed." }
+    if ($R.trader.ownTable -ne $true) { throw "$What`: that is not his table." }; Same $R.before.money $R.after.money "$What, gold"; Pictures $R 1
+}
 # The same animal as it was: numbers, suit and the party's gold and suits.
 function Kept($Was, $Is, [string]$What) {
     Same (Numbers $Was) (Numbers $Is) "$What, numbers"; Same $Was.money $Is.money "$What, gold"; Same (@($Was.armor) -join ',') (@($Is.armor) -join ',') "$What, armor bonus"
@@ -70,6 +89,13 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     Kept $horse $Rows.'loaded-horse'.after 'the loaded Horse'; Kept $bear $Rows.'loaded-bear'.after 'the loaded Bear'
     $names = @($Rows.PSObject.Properties.Name) -join ','
     if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Same 1 (Pieces $Rows.'loaded-horse'.after.stocked) 'suits on the table after the load'; return }
+    if ($Producer -clike '*-saveshop-*') {
+        if ($names -cne 'loaded-horse,loaded-bear,loaded-shelf,cold-buy,cold-shelf') { throw "The loading run did $names." }
+        $leather = '14a227093a21b7f73c8b5fe05329c937'; $studded = '1a933910cf6030989a79e3e27a467754'
+        # Bought out stays bought out, one left is one left, and what was sold to him is still there.
+        Shelf $Rows.'loaded-shelf' @{ $studded = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the load'; Traded $Rows.'cold-buy' 100 $true; Shelf $Rows.'cold-shelf' @{ '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the last one'
+        Same 2 @($Rows.'loaded-horse'.after.suits | Where-Object { [string]$_.item -clike "*$leather" }).Count 'leather suits in the bags'; return
+    }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
     $w = $Rows.'loaded-horse'.after.worn; if ($null -eq $w -or $w.wielder -ne $true -or $w.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
     foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Leather Barding: put on: AC +2' } else { 'Leather Barding: worn, take off' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }

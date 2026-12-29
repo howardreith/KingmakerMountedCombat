@@ -208,11 +208,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'barding' {
                 # A suit in the game's own windows, out of combat; the merchant stands on the lane.
-                if ([string]$step.act -cnotin @('stock','buy','sell','wear','off','look','pages','mark','away','shape','grow','raise','cancel') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
+                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','mark','away','shape','grow','raise','cancel') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
                 if (([string]$step.act -cin @('stock','buy','sell','wear','pages','mark')) -and $null -eq (Get-KmcPlanField $step 'item')) { Fail "$where names no suit." }
                 if ($null -ne (Get-KmcPlanField $step 'marked') -and ($step.marked -isnot [bool] -or [string]$step.act -cne 'wear')) { Fail "$where picks no suit." }
                 if ([string]$step.act -cin @('away','shape','grow','raise','cancel') -and ([string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where needs a companion on foot." }
-                if ([string]$step.act -cin @('buy','sell') -and -not $arena) { Fail "$where needs an arena for its merchant." }
+                if ([string]$step.act -cin @('shelf','buy','sell') -and -not $arena) { Fail "$where needs an arena for its merchant." }
                 if ($null -ne (Get-KmcPlanField $step 'refuse') -and [string]$step.act -cnotin @('wear','off')) { Fail "$where refuses what is never refused." }
                 if ($null -ne (Get-KmcPlanField $step 'answer') -and ([string]$step.answer -cne 'no' -or [string]$step.act -cne 'wear' -or -not (Get-KmcPlanField $step 'refuse'))) { Fail "$where answers a question nobody asks." }
             }

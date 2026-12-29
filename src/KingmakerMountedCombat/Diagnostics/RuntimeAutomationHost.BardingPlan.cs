@@ -21,7 +21,7 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     // The step "barding" of a native plan: what a player does with a suit, in the game's own trade and inventory windows. Before every click the
     // game's own pointer test says what lies on top at that place, and only that is clicked: a control that something covers counts as out of
-    // reach. "stock" is the plan's own arrangement and the only way a suit gets to a merchant here: this run's world ends without a save, or with the plan's own.
+    // reach. "stock" is the plan's own arrangement and, but for a run that has the mod's own rows on the table (BardingOffer), the only way a suit gets to a merchant here: this run's world ends without a save, or with the plan's own.
     internal sealed partial class RuntimeAutomationHost
     {
         // Oleg as he stands in his trading post, and his table.
@@ -41,6 +41,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 var gold = suit.Cost > 2000 ? suit.Cost + 2000 : 2000;
                 if (game.Player.Money < gold) game.Player.GainMoney(gold - game.Player.Money);
             }
+            else if (act == "purse") { if (game.Player.Money < 2000) game.Player.GainMoney(2000 - game.Player.Money); }
+            else if (act == "shelf") yield return PlanBardingTrade(game, true, null, (string)step["id"], result);
             else if (act == "buy" || act == "sell") yield return PlanBardingTrade(game, act == "buy", suit, (string)step["id"], result);
             else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result, (bool?)step["marked"] == true);
             else if (act == "mark")
@@ -69,21 +71,24 @@ namespace KingmakerMountedCombat.Diagnostics
             return row;
         }
 
-        // The save of a plan ...-savesuit or ...-savesold, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
+        // The save of a plan ...-savesuit, ...-savesold or ...-saveshop, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
         // the party owns, before anything is done; then, with the suit still on the Horse, off it, onto the Bear, off again and sold.
         private IEnumerator BardingCold(Game game)
         {
             var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-");
-            if (!worn && !producer.Contains("-savesold-")) yield break;
+            var shop = producer.Contains("-saveshop-");
+            if (!worn && !shop && !producer.Contains("-savesold-")) yield break;
             var horse = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).First(unit => unit?.UniqueId == request.CavalierCold.PetId);
             planUnits["ownerMount"] = horse; planNames[horse] = "ownerMount";
             var rows = new JObject(); bearBoarCold["barding"] = rows; var leather = KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid("Leather");
             var acts = new List<string[]> { new[] { "loaded-horse", "ownerMount", "look" }, new[] { "loaded-bear", "riderMount", "look" } };
             if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
+            // What the merchant has after the load, the last suit of a kind bought, and what he has then.
+            if (shop) acts.AddRange(new[] { new[] { "loaded-shelf", "ownerMount", "shelf" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });
             foreach (var act in acts)
             {
                 var row = new JObject(); rows[act[0]] = row;
-                yield return PlanBarding(game, new JObject { ["id"] = act[0], ["act"] = act[2], ["item"] = leather }, planUnits[act[1]], row);
+                yield return PlanBarding(game, new JObject { ["id"] = act[0], ["act"] = act[2], ["item"] = act.Length > 3 ? KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid(act[3]) : leather }, planUnits[act[1]], row);
             }
         }
 
@@ -209,6 +214,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // The armor tab of the list, as its own button sets it.
                 ((Kingmaker.UI.Vendor.FilterController)BardingMember(group, "Filter")).ChangeFilter(ItemsFilter.FilterType.Armor, true, true);
                 yield return PlanFrames(30);
+                if (suit == null) { yield return PlanBardingShelf(game, trader, group, result); yield return PlanWindowShot(overlay, shots, id, "barding"); yield break; }
                 var goods = buy ? game.Vendor.ItemsForBuy : game.Vendor.ItemsForSell;
                 Component widget = null;
                 yield return BardingFind(group, item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null, result, found => widget = found);
@@ -238,6 +244,30 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             yield return PlanWait(() => !game.Vendor.IsTrading && !trader.IsInState, 10, "the closed trade");
             result["left"] = true;
+        }
+
+        // The suits a merchant has, each with what the window has to show of it, and whether everything the game itself put on his table is there.
+        private IEnumerator PlanBardingShelf(Game game, UnitEntityData trader, object group, JObject result)
+        {
+            var table = PlanBlueprint<BlueprintSharedVendorTable>(BardingTable); var seen = new HashSet<string>(StringComparer.Ordinal); var scroll = BardingMember(group, "Scroll") as Component;
+            Func<ItemEntity[]> suits = () => trader.VendorInventory.Items.Where(item => BardingOwn(item.Blueprint)).ToArray();
+            for (var notches = 0; notches < 90 && !suits().All(item => seen.Contains(item.Blueprint.AssetGuid)); notches++)
+            {
+                foreach (var slot in ((IEnumerable)BardingMember(group, "Slots")).Cast<Component>().Where(slot => slot != null && slot.gameObject.activeInHierarchy && BardingMember(slot, "Item") is ItemEntity item && BardingOwn(item.Blueprint)))
+                    if ((bool)BardingTop(slot)["reached"]) seen.Add(((ItemEntity)BardingMember(slot, "Item")).Blueprint.AssetGuid);
+                if (scroll == null) break;
+                WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, -1f), null));
+                yield return PlanFrames(5);
+            }
+            result["shelf"] = new JArray(suits().Select(item => (object)new JObject
+            {
+                ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["count"] = item.Count, ["name"] = item.Name, ["text"] = item.Blueprint.Description, ["kind"] = item.Blueprint.SubtypeName, ["icon"] = item.Blueprint.Icon?.name, ["weight"] = item.Blueprint.Weight,
+                ["price"] = game.Vendor.GetItemBuyPrice(item), ["back"] = game.Vendor.GetItemSellPrice(item), ["reached"] = seen.Contains(item.Blueprint.AssetGuid), ["enchantments"] = BardingMarks(item)
+            }).ToArray());
+            // What the game's own rows would give a new campaign, against what stands there. Nothing in this run buys or sells any of it.
+            var given = new List<Kingmaker.Blueprints.Loot.LootEntry>();
+            foreach (var row in table.ComponentsArray.OfType<Kingmaker.Blueprints.Loot.LootItemsPackFixed>().Where(row => !BardingOwn(row.Item.Item))) row.AddItemsTo(given);
+            result["others"] = new JObject { ["kinds"] = given.Count, ["missing"] = new JArray(given.Where(entry => trader.VendorInventory.Count(entry.Item) != entry.Count).Select(entry => (object)CavalierPlanTrace.Of(entry.Item)).ToArray()) };
         }
 
         // ---- the inventory window

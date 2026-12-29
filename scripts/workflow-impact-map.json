@@ -1123,6 +1123,12 @@
         "src/KingmakerMountedCombat/Domain/BardingComparison.cs",
         "src/KingmakerMountedCombat/Integration/BardingNumbers.cs",
         "scripts/Test-BardingCombat.ps1",
+        "src/KingmakerMountedCombat/Domain/BardingStock.cs",
+        "src/KingmakerMountedCombat/Integration/BardingMerchants.cs",
+        "src/KingmakerMountedCombat/Integration/BardingMerchantMemory.cs",
+        "scripts/Test-BardingCatalog.ps1",
+        "scripts/runtime/cavalier-plans/barding-shop.assert.ps1",
+        "scripts/runtime/cavalier-plans/bearboar-bear-saveshop.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-combat.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-turns.assert.ps1"
       ],
@@ -1131,7 +1137,8 @@
         "Test-BardingFitting.ps1",
         "Test-BardingTraining.ps1",
         "Test-BardingCombat.ps1",
-        "Test-BardingCustody.ps1"
+        "Test-BardingCustody.ps1",
+        "Test-BardingCatalog.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [
