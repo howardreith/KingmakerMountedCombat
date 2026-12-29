@@ -9,7 +9,9 @@ function Numbers($Look) { return ((@('ac','touch','flatFooted','dexterity','spee
 function Attacks($Look) { return (@($Look.attacks | ForEach-Object { "$($_.weapon)=$($_.bonus)" }) -join ',') }
 # Suits on one side of a trade: a merchant's table stacks what the party's bags keep apart.
 function Pieces($List) { return [int](@($List) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.count } | Measure-Object -Sum).Sum }
-function Suits($Look) { return (@($Look.suits | ForEach-Object { "$($_.id):$($_.worn)" } | Sort-Object) -join ',') }
+function Suits($Look) { return (@($Look.suits | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$($_.worn):$($_.on)" } | Sort-Object) -join ',') }
+# What there is of the suits on one side, whole: kinds and pieces.
+function Stand($List, [string]$Wanted, [string]$What) { Same $Wanted (@(@($List) | Where-Object { $null -ne $_ } | ForEach-Object { "$(([string]$_.item -split ':')[-1])x$($_.count)" } | Sort-Object) -join ',') $What }
 function Unmoved($R, [string]$What) {
     Same (Numbers $R.before) (Numbers $R.after) "$What, numbers"; Same (Suits $R.before) (Suits $R.after) "$What, suits"
     Same $R.before.money $R.after.money "$What, gold"; Same (Worn $R.before 'id') (Worn $R.after 'id') "$What, worn"
@@ -87,13 +89,15 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     if ($null -eq $Rows) { throw 'The loading run says nothing of the suit.' }
     $horse = (& $said 'horse-at-save').after; $bear = (& $said 'bear-at-save').after
     Kept $horse $Rows.'loaded-horse'.after 'the loaded Horse'; Kept $bear $Rows.'loaded-bear'.after 'the loaded Bear'
+    # Nothing was earned or spent between the last trade and the save.
+    foreach ($look in $horse, $bear) { Same (& $said $(if ($Producer -clike '*-savesold-*') { 'sell' } elseif ($Producer -clike '*-saveshop-*') { 'stock-magic' } else { 'buy' })).after.money $look.money 'the gold at the save' }
     $names = @($Rows.PSObject.Properties.Name) -join ','
-    if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Same 1 (Pieces $Rows.'loaded-horse'.after.stocked) 'suits on the table after the load'; return }
+    if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Stand $Rows.'loaded-horse'.after.stocked "${KmcLeatherSuit}x1" 'the table after the load'; return }
     if ($Producer -clike '*-saveshop-*') {
         if ($names -cne 'loaded-horse,loaded-bear,loaded-shelf,cold-buy,cold-shelf') { throw "The loading run did $names." }
         $leather = '14a227093a21b7f73c8b5fe05329c937'; $studded = '1a933910cf6030989a79e3e27a467754'
         # Bought out stays bought out, one left is one left, and what was sold to him is still there.
-        Shelf $Rows.'loaded-shelf' @{ $studded = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the load'; Traded $Rows.'cold-buy' 100 $true; Shelf $Rows.'cold-shelf' @{ '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the last one'
+        Shelf $Rows.'loaded-shelf' @{ $studded = 1; '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the load'; Same $horse.money $Rows.'cold-buy'.before.money 'the gold before the last purchase'; Traded $Rows.'cold-buy' 100 $true; Shelf $Rows.'cold-shelf' @{ '140991e7f20188d0db5b06a721749c8d' = 1 } 'the shelf after the last one'
         Same 2 @($Rows.'loaded-horse'.after.suits | Where-Object { [string]$_.item -clike "*$leather" }).Count 'leather suits in the bags'; return
     }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
@@ -103,5 +107,10 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     $on = $Rows.'cold-wear-bear'; Same ([int]$on.before.ac + 2) $on.after.ac 'the Bear''s armor class'; Same '2' (@($on.after.armor) -join ',') 'the Bear''s armor bonus'
     foreach ($n in 'touch','speed','mobility','athletics','stealth','attack','weapon') { Same $on.before.$n $on.after.$n "the Bear's $n" }; Same (Attacks $on.before) (Attacks $on.after) 'the Bear''s attacks'
     Same (Numbers $on.before) (Numbers $Rows.'cold-off-bear'.after) 'the Bear without the suit'
-    Same $w.id $Rows.'cold-sell'.thing 'the sold suit'; Traded $Rows.'cold-sell' 10 $false; Same 0 @($Rows.'cold-sell'.after.suits).Count 'suits left'
+    Same $w.id $Rows.'cold-sell'.thing 'the sold suit'; Traded $Rows.'cold-sell' 10 $false; Same 0 @($Rows.'cold-sell'.after.suits).Count 'suits left'; Same $horse.money $Rows.'cold-sell'.before.money 'the gold before the last sale'
+    # Everywhere the one suit there is, and it is the one the Horse wears.
+    foreach ($look in @(@($horse, $horse.worn.id, 'at the save'), @($bear, $horse.worn.id, 'at the save, beside the Bear'), @($Rows.'loaded-horse'.after, $w.id, 'after the load'), @($Rows.'loaded-bear'.after, $w.id, 'after the load, beside the Bear'))) {
+        Stand $look[0].stocked '' "the table $($look[2])"; Stand $look[0].suits "${KmcLeatherSuit}x1" "the bags $($look[2])"; Same $look[1] $look[0].suits[0].id "the suit $($look[2])"
+    }
+    Stand $Rows.'cold-sell'.after.stocked "${KmcLeatherSuit}x1" 'the table after the sale'
 }

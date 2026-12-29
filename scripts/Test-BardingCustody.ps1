@@ -32,7 +32,7 @@ function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { T
 Try-It 'a sound run' ''
 Try-It 'a suit without its mark' 'its mark' { (Suit 'lost' 0).marks = @() }
 Try-It 'a suit that a level takes off' 'the wearer' { (Suit 'levelled' 0).on = $null }
-Try-It 'a retraining given up that takes the suit off' 'wearer' { (Suit 'cancel' 0).on = $null }
+Try-It 'a retraining given up that takes the suit off' 'suits' { (Suit 'cancel' 0).on = $null }
 Try-It 'a window that never opened' 'the opened window' { (Row 'cancel').during.opened = 'LevelUp' }
 Try-It 'a suit lost in the reserve' 'suits' { (Row 'away').during.reserve.suits = @((Row 'away').during.reserve.suits[1..2]) }
 Try-It 'a pair that was never detached' 'not away' { (Row 'away').during.detached = $false }

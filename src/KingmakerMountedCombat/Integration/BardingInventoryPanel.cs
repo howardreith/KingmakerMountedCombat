@@ -100,13 +100,13 @@ namespace KingmakerMountedCombat.Integration
             // What it wears first, then what it can wear, then the rest with the reason.
             var lines = new List<Row>();
             if (worn != null) lines.Add(new Row { Suit = worn, TakeOff = true, Refusal = BardingEquipment.TakeOffRefusal(unit, worn) });
-            lines.AddRange(spare.Select(suit => new Row { Suit = suit, Refusal = BardingEquipment.PutOnRefusal(unit, suit) }).OrderBy(line => line.Refusal != null).ThenBy(line => line.Suit.Name, StringComparer.Ordinal));
+            lines.AddRange(spare.Select(suit => new Row { Suit = suit, Refusal = BardingEquipment.PutOnRefusal(unit, suit, closes) }).OrderBy(line => line.Refusal != null).ThenBy(line => line.Suit.Name, StringComparer.Ordinal));
             var pages = (lines.Count + PageRows - 1) / PageRows;
             page = Math.Min(page, pages - 1);
             foreach (var line in lines.Skip(page * PageRows).Take(PageRows))
             {
                 var state = line.TakeOff ? (line.Refusal == null ? "worn, take off" : "worn; " + line.Refusal) : line.Refusal ?? Offer(unit, line.Suit);
-                Add(state, line.Suit, line.TakeOff, line.Refusal, line.Refusal != null ? (Action)null : () => Order(unit, line.Suit, line.TakeOff, worn));
+                Add(state, line.Suit, line.TakeOff, line.Refusal, line.Refusal != null ? (Action)null : () => Order(unit, line.Suit, line.TakeOff, worn, closes));
             }
             if (pages > 1) NextPage = Add("More suits (" + (page + 1) + "/" + pages + ")", null, false, null, () => Turn(() => page = (page + 1) % pages));
         }
@@ -189,12 +189,12 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // One click carries out an order; only taking one suit off for another is asked about first.
-        private void Order(UnitEntityData unit, ItemEntityArmor suit, bool takeOff, ItemEntityArmor worn)
+        private void Order(UnitEntityData unit, ItemEntityArmor suit, bool takeOff, ItemEntityArmor worn, bool open)
         {
             if (takeOff) Carry(unit, suit, () => BardingEquipment.TakeOff(unit, suit), SlotAction.Take);
             else if (worn == null) Carry(unit, suit, () => BardingEquipment.PutOn(unit, suit, null), SlotAction.Put);
             else if (CompanionNameService.Current?.Dialog.OpenConfirm("Put " + suit.Name + " on " + unit.CharacterName + " instead of " + worn.Name + "?\n" + Totals(unit, suit) + worn.Name + " goes back to your inventory.",
-                yes => { if (yes) Carry(unit, suit, () => BardingEquipment.PutOn(unit, suit, worn), SlotAction.Put); else LastOutcome = "cancelled"; }) != true) LastOutcome = "not asked";
+                yes => { if (yes) Carry(unit, suit, () => open ? BardingEquipment.Exchange(unit, suit, worn) : BardingEquipment.PutOn(unit, suit, worn), SlotAction.Put); else LastOutcome = "cancelled"; }) != true) LastOutcome = "not asked";
         }
 
         private static string Totals(UnitEntityData unit, ItemEntityArmor suit)
