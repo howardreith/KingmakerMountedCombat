@@ -41,7 +41,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (game.Player.Money < 2000) game.Player.GainMoney(2000 - game.Player.Money);
             }
             else if (act == "buy" || act == "sell") yield return PlanBardingTrade(game, act == "buy", suit, (string)step["id"], result);
-            else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result);
+            else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result, (string)step["by"]);
+            // An armor of the game's own in the bags, for a page where the player can use the game's slot as well.
+            else if (act == "ordinary") game.Player.Inventory.Add(suit);
             else if (act == "pages") yield return PlanBardingPages(game, unit, suit, (string)step["id"], result);
             else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
             yield return PlanFrames(5);
@@ -91,6 +93,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     .Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count }).ToArray()),
                 ["guarded"] = new JArray(MountedRemovalPreparation.BardingReferences(game).Select(text => (object)text).ToArray())
             };
+            if (suit != null && !BardingOwn(suit)) look["pieces"] = game.Player.Inventory.Count(suit);
             var kept = suit == null ? null : inventory.FirstOrDefault(item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null);
             // Why the game takes or refuses this very item now, each of its own questions apart.
             if (kept != null) look["asks"] = new JObject { ["slotOpen"] = slot.IsPossibleInsertItems(), ["slotTakesKind"] = slot.IsItemSupported(kept), ["trained"] = unit.Descriptor.Proficiencies.Contains(suit.ProficiencyGroup),
@@ -151,7 +154,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- the inventory window
 
-        private IEnumerator PlanBardingInventory(Game game, UnitEntityData unit, BlueprintItemArmor suit, bool wear, bool refuse, string answer, string id, JObject result)
+        private IEnumerator PlanBardingInventory(Game game, UnitEntityData unit, BlueprintItemArmor suit, bool wear, bool refuse, string answer, string id, JObject result, string by = null)
         {
             var shots = new JArray(); result["shots"] = shots; Component window = null; var tabs = game.UI.ServiceWindow.WindowTabs; var slot = unit.Body.Armor;
             if (tabs.IsShow) throw new InvalidOperationException("A window of the game is already open");
@@ -175,7 +178,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanWindowShot(overlay, shots, id, "barding");
                 var had = slot.MaybeItem;
                 Func<ItemEntity, bool> wanted = item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null;
-                var panel = BardingInventoryPanel.Current; var listed = ReferenceEquals(panel?.Shown, unit); ItemEntity thing;
+                var panel = BardingInventoryPanel.Current; ItemEntity thing;
+                if (by == "list")
+                {
+                    // Where the game's own page is not covered, the button on the name line lays the list over it.
+                    if (panel.OpenButton == null) throw new InvalidOperationException("The page has no button for the list");
+                    var opener = CompanionRenameSheetControl.ButtonOf(panel.OpenButton);
+                    result["open"] = BardingTop(opener);
+                    if ((bool)result["open"]["reached"]) WindowPointer(opener, "OnPointerClick", null);
+                    yield return PlanFrames(20);
+                    yield return PlanWindowShot(overlay, shots, id + "-list", "barding");
+                }
+                var listed = ReferenceEquals(panel?.Shown, unit);
                 result["route"] = listed ? "panel" : "native";
                 if (listed)
                 {
@@ -212,7 +226,14 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (wear) yield return BardingFind(BardingMember(window, "Stash"), wanted, result, found => widget = found);
                     if (widget == null) throw new InvalidOperationException("The inventory does not show " + suit.name);
                     thing = (ItemEntity)BardingMember(widget, "Item");
-                    result["click"] = BardingClick(widget, 2);
+                    result["click"] = by == "drag" ? BardingTop(widget) : BardingClick(widget, 2);
+                    if (by == "drag" && (bool)result["click"]["reached"] && (bool)result["place"]["reached"])
+                    {
+                        // The row's picture is drawn from the stash and let go over the slot's.
+                        Func<Component, Component> handle = item => item.GetComponentsInChildren<Component>(true).First(part => part.GetType().FullName == "Kingmaker.UI.DragNDrop.DragHandler");
+                        WindowPointer(handle(widget), "OnBeginDrag", null); yield return PlanFrames(5);
+                        WindowPointer(handle(place), "OnDrop", null); WindowPointer(handle(widget), "OnEndDrag", null);
+                    }
                 }
                 result["thing"] = CavalierPlanTrace.Id(thing);
                 Func<bool> done = () => wear ? ReferenceEquals(slot.MaybeItem, thing) : slot.MaybeItem == null;
@@ -222,6 +243,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (!wear && done()) result["returned"] = had != null && had.HoldingSlot == null && ReferenceEquals(had.Collection, game.Player.Inventory);
                 yield return PlanFrames(30);
                 yield return PlanWindowShot(overlay, shots, id + "-then", "barding");
+                if (by == "list")
+                {
+                    // Back to the game's own page: its slot has to show what the list left there.
+                    var back = CompanionRenameSheetControl.ButtonOf(panel.Rows[0].Button);
+                    result["back"] = BardingTop(back);
+                    if ((bool)result["back"]["reached"]) WindowPointer(back, "OnPointerClick", null);
+                    yield return PlanFrames(20);
+                    result["closed"] = panel.Shown == null;
+                }
+                if (by != null) { result["slotShows"] = BardingMember(place, "Item") is ItemEntity shown ? (JToken)CavalierPlanTrace.Id(shown) : null; result["slotReached"] = BardingTop(place)["reached"]; }
                 var numbers = BardingMember(BardingMember(window, "Sheet"), "MainDefense");
                 result["sheet"] = new JObject { ["ac"] = WindowText(BardingMember(numbers, "ACValue")), ["touch"] = WindowText(BardingMember(numbers, "TouchACValue")), ["flatFooted"] = WindowText(BardingMember(numbers, "FlatFootedACValue")), ["speed"] = WindowText(BardingMember(numbers, "SpeedValue")) };
                 if (done() == refuse) throw new InvalidOperationException((wear ? "Putting on " : "Taking off ") + (refuse ? "was not refused" : "did not happen: " + result["click"]));

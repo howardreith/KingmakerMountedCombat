@@ -41,6 +41,23 @@ Test-Plan 'barding-fitting' $run0 'a suit left over from the long list' 'suits' 
 Test-Plan 'barding-fitting' $run0 'a small interface with fewer rows' 'the small interface' { (Seen 'small').rows = @('Barding') }
 Test-Plan 'barding-fitting' $run0 'the young animal''s suit on the Horse as well' 'the Horse beside it' { (Row 'horse-still').after.ac += 2 }
 
+# ---- beside a mod that uncovers the page
+$beside = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-beside.json")); Assert-KmcCavalierPlanDocument $beside; Pass 'barding-beside is accepted as written'
+(@($beside.steps | Where-Object { $_.id -ceq 'off' })[0]).by = 'drag'; $said = $null; try { Assert-KmcCavalierPlanDocument $beside } catch { $said = $_.Exception.Message }
+if ([string]$said -cnotlike '*an unknown way*') { throw "FAIL a suit drawn off: $said" }; Pass 'refused: a suit drawn off'
+New-World; $w.training.Horse = @('Light')
+$run1 = @{ steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'ordinary' 'Horse' 'ordinary' $O), (Act 'bare' 'Horse' 'look'), (Act 'wear-ordinary' 'Horse' 'wear' $O '' 'slot'), (Act 'keep' 'Horse' 'wear' $L 'no' 'list'), (Act 'swap' 'Horse' 'wear' $L '' 'list'),
+    (Act 'return' 'Horse' 'wear' $O '' 'slot'), (Act 'not-ours' 'Horse' 'off' '' '' 'list'), (Act 'ordinary-off' 'Horse' 'off' '' '' 'slot'), (Act 'drag' 'Horse' 'wear' $L '' 'drag'), (Act 'off' 'Horse' 'off' '' '' 'slot')) }
+Test-Plan 'barding-beside' $run1 'a sound run' ''
+Test-Plan 'barding-beside' $run1 'a slot that shows the old armor after an exchange' 'the game''s own slot' { (Row 'swap').slotShows = (Row 'wear-ordinary').slotShows }
+Test-Plan 'barding-beside' $run1 'a list that stays over the page' 'open and close' { (Row 'swap').closed = $false }
+Test-Plan 'barding-beside' $run1 'a cancelled exchange that happened' 'the cancelled exchange' { $k = Row 'keep'; $s = Copy-Deep (Row 'swap'); $k.after = $s.after; $k.sheet = $s.sheet; $k.slotShows = $s.slotShows }
+Test-Plan 'barding-beside' $run1 'a question that does not name the armor' 'The question was' { (Row 'swap').asked = @('Put Leather Barding on Horse?') }
+Test-Plan 'barding-beside' $run1 'the ordinary armor lost in the exchange' 'ordinary armor kept' { (Row 'return').before.pieces = 0 }
+Test-Plan 'barding-beside' $run1 'ordinary armor the list takes off' 'the refusal' { $n = Row 'not-ours'; $n.after = Copy-Deep (Row 'ordinary-off').after; $n.sheet = Copy-Deep (Row 'ordinary-off').sheet; $n.slotShows = $null }
+Test-Plan 'barding-beside' $run1 'a drawn suit that leaves its bonus' 'the bare Horse' { Truly (Row 'off') 'ac' 20 }
+Test-Plan 'barding-beside' $run1 'a covered slot' 'could not be reached' { (Row 'wear-ordinary').place.reached = $false }
+
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
 if ($LASTEXITCODE -ne 0) { throw 'The orders failed.' }
 Write-Output "Barding fitting: $($script:passed) checks passed."
