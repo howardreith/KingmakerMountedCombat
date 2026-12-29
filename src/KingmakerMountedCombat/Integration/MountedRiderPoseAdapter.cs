@@ -46,8 +46,9 @@ namespace KingmakerMountedCombat.Integration
         // The stock companions: the saddle this mount wears now, as its size in world units, or 0 for none (Integration/MountSaddleService). A rider on
         // a mount without one, because the installation's own saddle could not be read, keeps the bareback seat.
         internal static Func<Transform, float> SaddleWorn;
-        private float saddleSize, fittedSaddleSize;
-        internal float SaddleSize => saddleSize;
+        private SaddleTransition saddle;
+        private float fittedSaddleSize;
+        internal float SaddleSize => saddle.Size * saddle.Share;
 
         public bool IsConfigured => configured;
 
@@ -545,7 +546,8 @@ namespace KingmakerMountedCombat.Integration
             seatRiderAnchor = null;
             scaleCompensatedAnchor = null;
             bareback = null;
-            saddleSize = fittedSaddleSize = 0f;
+            saddle = default(SaddleTransition);
+            fittedSaddleSize = 0f;
             shortLegSeat = null;
             seatedBack = null;
             grownBack = null; backFromSource = null; fixedSeatClearance = 0f; riderGrowth = relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
@@ -680,7 +682,7 @@ namespace KingmakerMountedCombat.Integration
             var mountScale = MountScale();
             if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f || Math.Abs(LegLength() - barebackAnchorLeg) > 0.002f) PlaceBarebackAnchor(mountScale);
             // By the clock the saddles are changed by, which runs on while the game is paused.
-            saddleSize = SaddleSeat.Ease(saddleSize, SaddleWorn == null ? 0f : SaddleWorn(saddleMountRoot), Time.unscaledDeltaTime);
+            saddle.Advance(SaddleWorn == null ? 0f : SaddleWorn(saddleMountRoot), riderGrowth < 1f, Time.unscaledDeltaTime);
             SeatHipsOn(bareback, saddleSource, mountScale);
             AnimatedSaddleSampleCount++;
         }
@@ -706,9 +708,16 @@ namespace KingmakerMountedCombat.Integration
         private Vector3 HipCentreOn(BarebackSeatProfile back, Transform source, float mountScale)
         {
             barebackTop = ToPose(saddleMountRoot.InverseTransformPoint(source.TransformPoint(ToUnity(back.SeatTopInAnchorBone))));
-            return saddleMountRoot.TransformPoint(ToUnity(back == bareback && saddleSize > 0f
-                ? SaddleSeat.HipCentre(barebackTop, barebackUp, barebackForward, saddleSize / mountScale, ThighLength() / mountScale)
-                : BarebackSeatSolver.HipCentre(back, barebackTop, ThighLength() / mountScale)));
+            var thigh = ThighLength() / mountScale;
+            if (back != bareback || saddle.Share == 0f)
+                return saddleMountRoot.TransformPoint(ToUnity(BarebackSeatSolver.HipCentre(back, barebackTop, thigh)));
+            var hips = SaddleSeat.HipCentre(barebackTop, barebackUp, barebackForward, saddle.Size / mountScale, thigh);
+            if (saddle.Share < 1f)
+            {
+                var bare = BarebackSeatSolver.HipCentre(back, barebackTop, thigh);
+                hips = bare + (hips - bare) * saddle.Share;
+            }
+            return saddleMountRoot.TransformPoint(ToUnity(hips));
         }
 
         // Left or right by the two hip joints, so a mirrored avatar needs no special case and a rolling or swaying back changes nothing.
@@ -725,18 +734,19 @@ namespace KingmakerMountedCombat.Integration
             }
 
             var evaluatedFootRotation = binding.Foot.rotation;
+            var animatedFootRotation = evaluatedFootRotation;
             var root = binding.Thigh.position;
             var requestedTarget = root + riderView.transform.TransformVector(ToUnity(legProfile.FootTargetFromThigh));
             var bendHint = root + riderView.transform.TransformVector(ToUnity(legProfile.KneeHintFromThigh));
             var side = 1f;
-            if (seatedBack != null && seatedBack == bareback && saddleSize > 0f)
+            if (seatedBack != null && seatedBack == bareback && saddle.Share > 0f)
             {
                 var mountScale = MountScale();
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 side = SideByHips(binding, hip);
-                SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, hip, side, saddleSize / mountScale,
+                SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, hip, side, saddle.Size / mountScale,
                     firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale,
-                    riderGrowth, fittedSaddleSize / mountScale, out var knee, out var foot);
+                    riderGrowth, fittedSaddleSize / mountScale, out var knee, out var foot, saddle.Share);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
                 bendHint = saddleMountRoot.TransformPoint(ToUnity(knee));
                 // The boots lie along the back; level ones would dig their toes into a back that slopes up ahead of them.
@@ -779,14 +789,17 @@ namespace KingmakerMountedCombat.Integration
             var currentLowerDirection = binding.Foot.position - binding.LowerLeg.position;
             var desiredLowerDirection = desiredTarget - binding.LowerLeg.position;
             binding.LowerLeg.rotation = Quaternion.FromToRotation(currentLowerDirection, desiredLowerDirection) * binding.LowerLeg.rotation;
-            binding.Foot.rotation = evaluatedFootRotation * Quaternion.Euler(ToUnity(legProfile.FootEulerOffset));
-            if (seatedBack != null && seatedBack == bareback && saddleSize > 0f && binding.Toe != null)
+            var footOffset = Quaternion.Euler(ToUnity(legProfile.FootEulerOffset));
+            binding.Foot.rotation = evaluatedFootRotation * footOffset;
+            if (seatedBack != null && seatedBack == bareback && saddle.Share > 0f && binding.Toe != null)
             {
                 var toes = binding.Toe.position - binding.Foot.position;
                 SaddleSeat.ToesAlong(ToPose(saddleMountRoot.InverseTransformDirection(toes)), barebackRight, barebackUp, barebackForward, side, out var level, out var turn);
                 binding.Foot.rotation = Quaternion.AngleAxis(turn, saddleMountRoot.TransformDirection(ToUnity(barebackUp))) *
                     Quaternion.FromToRotation(toes, saddleMountRoot.TransformDirection(ToUnity(level))) * binding.Foot.rotation;
             }
+            if (saddle.Share > 0f && saddle.Share < 1f)
+                binding.Foot.rotation = Quaternion.Slerp(animatedFootRotation * footOffset, binding.Foot.rotation, saddle.Share);
 
             var footResidual = Vector3.Distance(binding.Foot.position, desiredTarget);
             var kneeResidual = Vector3.Distance(binding.LowerLeg.position, desiredJoint);

@@ -248,6 +248,13 @@ namespace KingmakerMountedCombat.Domain
     // nothing else is refused. Anything else that changed the profile keeps its strict rejection.
     public static class MountedSizeExpiryPolicy
     {
+        // A spell can end before the next pair update. Combat saves require every saved pair to restore,
+        // so let the ordinary dismount settle before capturing the turn. Detached participants still save.
+        internal static string SaveWaitReason(bool inCombat, bool mounted, int? riderSize, int? mountSize) =>
+            inCombat && mounted && riderSize.HasValue && mountSize.HasValue &&
+            MountedSizePolicy.Refusal(riderSize.Value, mountSize.Value) != null
+                ? "dismount after a size change is pending" : null;
+
         // The part of a rider's body that no size effect changes: its own native size and, for a Small profile, its race, sex and build. The saved
         // profile must be of this rider before anything can be an expiry; a Small seat saved for another body is damage. small: null for a Medium
         // profile. riderSkeleton: null while the rider's view is not there yet; the rest is known without it.

@@ -120,9 +120,55 @@ foreach ($case in @(@('a reduced rider on a Medium Bear', { }, ''), @('a saddle 
     if ($(if ($case[2]) { $said -clike "*$($case[2])*" } else { $null -eq $said })) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
 }
 # The Bear's Rend, the one delivery without an attack of its own (Test-KmcPlanRend in CavalierPlan.ps1), as recorded in run 51867660732, and falsified in every part.
-foreach ($name in 'Get-KmcPlanGuid','Test-KmcPlanRend','Test-KmcPlanFall','Get-KmcPlanField') {
+foreach ($name in 'Get-KmcPlanGuid','Test-KmcPlanRend','Test-KmcPlanFall','Get-KmcPlanField','Get-KmcPlanRow') {
     $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $RepositoryRoot 'scripts/runtime/CavalierPlan.ps1'), [ref]$null, [ref]$null)
     . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
+}
+# Exercise the enlarged mounting case against the same measured seat and saddle as above.
+function New-EnlargedRide {
+    $r = New-ReducedSeat; $r.riderOriginalSize = 'Small'; $r.riderSize = 'Medium'
+    $r.poseProfile = $r.companion.pairProfile = 'small-halfling-male-bear-v1'
+    $r.saddleSize = 0.55; $r.companion.size = 'Large'; $r.companion.saddle = (New-Row 'Small').companion.saddle
+    $large = @{ x = 1.515; y = 1.515; z = 1.515 }; $normal = @{ x = 1; y = 1; z = 1 }
+    $r.rig.worldScale = $r.seat.riderWorldScale = $r.seat.mountWorldScale = $large
+    $r.seat.hips.y = 1.3314; $r.seat.hips.z = 0.0782; $r.seat.hipsAboveSurface = 0.1614
+    $pair = @{ id = 'pair'; generation = 2; rider = 'owner'; mount = 'pet' }
+    $r | Add-Member -NotePropertyMembers @{ unit = 'rider'; pair = $pair }
+    $r.rig | Add-Member -NotePropertyName skeleton -NotePropertyValue 'MaleHalfling'
+    $r.companion | Add-Member -NotePropertyMembers @{ id = 'pet'; viewScale = $large }
+    $foot = @{ unit = 'rider'; mounted = $false; riderOriginalSize = 'Small'; riderSize = 'Medium'; companion = $r.companion; rig = $r.rig
+        saddleWaitSeconds = 0.1; mountControl = @{ enabled = $true; visible = $true } }
+    $watch = @{ frames = 20; moving = 0; fault = $null; headFrames = 20; headBoneFrames = 0; minimumHeadToTrunk = 0.4; framesHeadUnclear = 0
+        framesLegsOnOneSide = 0; maximumHipsInside = 0; maximumHipsAboveSurface = 0.17; maximumThighInside = 0; maximumKneeInside = 0; maximumShinInside = 0
+        maximumFootInside = 0; meshFrames = 20; meshFault = $null; meshDeepest = @{ shin = 0; boot = 0 }; maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.5 }
+    $shots = @(1..4 | ForEach-Object { @{ file = "movement-visuals/sprint5-bareback-$_-leg.png"; sha256 = ('a' * 64); error = $null } })
+    $run = ConvertFrom-Json (@{ units = @{ rider = @{ id = 'owner' } }; steps = @(
+        @{ id = 'grown-foot'; result = @{ seat = @($foot) } }, @{ id = 'grown-on'; result = @{ pair = $pair } },
+        @{ id = 'grown-seat'; result = @{ seat = @($r); shots = $shots; sinceLast = $watch } }, @{ id = 'grown-off'; result = @{ dismounted = $true } },
+        @{ id = 'grown-landed'; result = @{ seat = @($foot); sinceLast = $watch } }, @{ id = 'both-normal'; result = @{ seat = @($foot) } }) } | ConvertTo-Json -Depth 15)
+    $back = (Get-KmcPlanRow $run 'both-normal').result.seat[0]
+    $back.riderSize = 'Small'; $back.companion.size = 'Medium'; $back.rig.worldScale = $normal; $back.companion.viewScale = $normal.Clone()
+    $run.steps += [pscustomobject]@{ id = 'foot'; result = [pscustomobject]@{ seat = @((ConvertFrom-Json ($back | ConvertTo-Json -Depth 15))) } }
+    return $run
+}
+function Test-EnlargedRide($Run) {
+    function Case([string]$Name, [scriptblock]$Body) { if ($Name -ceq 'an already enlarged rider mounts a Large companion') { & $Body; 'checked' } }
+    $read = & (Join-Path $RepositoryRoot 'scripts/runtime/cavalier-plans/bearboar-bear-small.assert.ps1') $Run
+    if ($read -cne 'checked') { throw 'The enlarged ride was not checked.' }
+}
+foreach ($case in @(@('both effects last through dismount', { }, ''), @('a different animal after mounting', { $seat.seat[0].companion.id = 'other' }, 'another pair'),
+    @('a missing watch', { $seat.sinceLast = $null }, 'measured'), @('a fault while settling', { $seat.sinceLast.fault = 'no live surface' }, 'no live surface'),
+    @('both legs on one side while settling', { $seat.sinceLast.framesLegsOnOneSide = 3 }, 'both legs were on one side'),
+    @('a fault just before dismount', { (Get-KmcPlanRow $run 'grown-landed').result.sinceLast.fault = 'no live surface' }, 'no live surface'),
+    @('no sampled frame before dismount', { (Get-KmcPlanRow $run 'grown-landed').result.sinceLast = $null }, ''),
+    @('a rider dismounted at normal scale', { $landed.rig.worldScale.y = 1 }, 'rider scale'),
+    @('a rider still drawn enlarged after expiry', { $back.rig.worldScale.z = 1.515 }, 'rider scale'),
+    @('a pet still drawn enlarged after expiry', { $back.companion.viewScale.x = 1.515 }, 'companion scale'))) {
+    $run = New-EnlargedRide; $seat = (Get-KmcPlanRow $run 'grown-seat').result
+    $landed = (Get-KmcPlanRow $run 'grown-landed').result.seat[0]; $back = (Get-KmcPlanRow $run 'both-normal').result.seat[0]
+    . $case[1]; $said = $null
+    try { Test-EnlargedRide $run } catch { $said = $_.Exception.Message }
+    if ($(if ($case[2]) { $said -clike "*$($case[2])*" } else { $null -eq $said })) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
 }
 function New-Rend {
     return ConvertFrom-Json (@{ units = @{ pet = @{ blueprint = 'AnimalCompanionUnitBear:a207eff7953731b44acf1a3fa4354c2d' } }; events = @(

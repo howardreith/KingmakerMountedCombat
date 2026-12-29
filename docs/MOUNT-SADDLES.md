@@ -37,6 +37,8 @@ The same saddle on six more stock companions is in development: [COMPANION-MOUNT
   rider keeps the older bareback seat, until the game is restarted. The Riding Dog then keeps its pad.
 - The rider sits on the saddle as it is drawn in each frame, so the two stay together while an animal grows. When another saddle replaces it, the rider moves over
   at 0.5 of the Horse's saddle per second, not in one frame: over in half a second for a Small rider and three quarters for a Medium one, also while the game is paused.
+- In draft #164 a reduced rider can stay mounted when a companion gains or loses its saddle. The rider moves between the saddled and bareback
+  poses in a quarter of a second. Mounting directly into either pose still places the rider immediately.
 - Twice a second a Bear or Boar is looked at. One that shows another model gets a saddle fitted to that model, or none if there is no stored model to fit it to; other animals keep
   theirs. The Riding Dog's saddle is fitted once, when its tack appears, and is not looked at again.
 - Switching the mod off in the mod manager does not take saddles off animals already on the map, as before with the Riding Dog's pad. A restart does.

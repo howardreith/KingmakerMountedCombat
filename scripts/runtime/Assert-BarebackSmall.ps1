@@ -39,7 +39,7 @@ if ($growBoth) {
             $row = Get-BarebackSeat $Run $step; [void](Test-BarebackRule $row $step $Species $PetUnit 'Small')
             Assert-KmcPlanEqual $row.riderSize $(if ($step -ceq 'both-grown') { 'Medium' } else { 'Small' }) "$step rider size"
             Assert-KmcPlanEqual $row.companion.size 'Large' "$step companion size"
-            if ($row.pair.id -cne $first.pair.id -or $row.pair.generation -ne $first.pair.generation -or $row.companion.pairProfile -cne $first.companion.pairProfile) { throw "$step replaced the pair or its profile." }
+            if ($row.companion.id -cne $first.companion.id -or $row.pair.id -cne $first.pair.id -or $row.pair.generation -ne $first.pair.generation -or $row.companion.pairProfile -cne $first.companion.pairProfile) { throw "$step replaced the pair or its profile." }
             Assert-BarebackSeated $row $step (Get-BarebackSmallProfile $row $Species) $(if ($step -ceq 'both-grown') { 1 / 0.66 } else { 1 })
             Assert-BarebackWatch $Run $step 10 0
             [void](Get-BarebackShots $Run $step 4)
@@ -70,12 +70,31 @@ if ($growBoth) {
         if ($foot.mounted -ne $false -or $foot.riderSize -cne 'Medium' -or $foot.companion.size -cne 'Large' -or $foot.mountControl.enabled -ne $true) { throw 'The enlarged rider cannot choose Mount on the larger companion.' }
         $pair = (Get-KmcPlanRow $Run 'grown-on').result.pair
         $row = Get-BarebackSeat $Run 'grown-seat'; [void](Test-BarebackRule $row 'grown-seat' $Species $PetUnit 'Small')
-        if ($pair.rider -cne $Run.units.rider.id -or $pair.mount -cne $foot.companion.id -or $row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw 'Mount attached another pair.' }
+        if ($pair.rider -cne $Run.units.rider.id -or $pair.mount -cne $foot.companion.id -or $row.companion.id -cne $pair.mount -or $row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw 'Mount attached another pair.' }
         Assert-KmcPlanEqual $row.riderSize 'Medium' 'rider still enlarged after mounting'
         Assert-KmcPlanEqual $row.companion.size 'Large' 'companion still larger after mounting'
         Assert-BarebackSeated $row 'grown-seat' (Get-BarebackSmallProfile $foot $Species) (1 / 0.66)
+        if ($null -eq (Get-KmcPlanField (Get-KmcPlanRow $Run 'grown-seat').result 'sinceLast')) { throw 'No frames were measured while the enlarged pair settled.' }
+        Assert-BarebackWatch $Run 'grown-seat' 10 0
         [void](Get-BarebackShots $Run 'grown-seat' 4)
         if ((Get-KmcPlanRow $Run 'grown-off').result.dismounted -ne $true) { throw 'Dismount while enlarged failed.' }
+        # Compare each model to its own on-foot size before either spell. The companion can have a non-unit base scale.
+        $first = Get-BarebackSeat $Run 'foot'
+        foreach ($step in 'grown-foot','grown-landed','both-normal') {
+            $seen = Get-BarebackSeat $Run $step
+            # Dismount may finish before the next sample. Check any recorded frames or fault before the watch resets.
+            $watch = Get-KmcPlanField (Get-KmcPlanRow $Run $step).result 'sinceLast'
+            if ($null -ne $watch -and ($watch.frames -gt 0 -or $watch.fault -or $watch.meshFault)) { Assert-BarebackWatch $Run $step 1 0 }
+            $normal = $step -ceq 'both-normal'; $factor = if ($normal) { 1 } else { 1 / 0.66 }
+            if ($normal) { [void](Test-BarebackRule $seen $step $Species $PetUnit 'Small') }
+            if ($seen.mounted -ne $false -or $seen.companion.id -cne $first.companion.id -or $seen.companion.pairProfile -cne $first.companion.pairProfile -or $seen.rig.skeleton -cne $first.rig.skeleton) { throw "$step lost the original rider or companion on foot." }
+            Assert-KmcPlanEqual $seen.riderSize $(if ($normal) { 'Small' } else { 'Medium' }) "$step rider size"
+            Assert-KmcPlanEqual $seen.companion.size $(if ($normal) { 'Medium' } else { 'Large' }) "$step companion size"
+            foreach ($axis in 'x','y','z') {
+                if (-not ([Math]::Abs([double]$seen.rig.worldScale.$axis - $factor * [double]$first.rig.worldScale.$axis) -le 0.01)) { throw "$step changed the rider scale on $axis." }
+                if (-not ([Math]::Abs([double]$seen.companion.viewScale.$axis - $factor * [double]$first.companion.viewScale.$axis) -le 0.01)) { throw "$step changed the companion scale on $axis." }
+            }
+        }
     }
 }
 Case 'two more Small rigs on the same companion' {

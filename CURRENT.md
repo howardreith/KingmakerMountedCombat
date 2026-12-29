@@ -6,6 +6,25 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
+**Third review of `277d7ddf`.** A combat save could capture a pair after its size gap closed and before the next pair update.
+The combat loader requires all saved pairs to be valid. In this interval the existing save queue now waits for the ordinary
+dismount. A detached rider with a pending turn no longer holds the save for this reason. Exploration keeps its load-time handling.
+This ordering was reproduced with stand-in units. The frequency of that timing in the game is unknown.
+
+A reduced human can stay on a Bear when Animal Growth ends and the saddle disappears. The rider now moves between the two
+poses over a quarter second, with no change to the combat anchor. The Bear and Boar plans check the same animal, sampled frames,
+and both bodies on foot immediately after dismount and after both spells expire.
+
+**Third review checks.** Offline on Linux with Roslyn C# 7.3 on .NET 10 and PowerShell. Runners outside the project were temporary.
+
+| Command | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py r3-product .` | 359/359 across ten suites in 38.88 s, including the retained turn and another mounted pair, and both saddle transitions. |
+| `python3 ../r3expiry/retry.py r3-retry1 .` | Five save cases in 22.02 s. The two invalid combat pairs previously passed the header check. Both now wait one simulated tick, dismount and start serialization once with zero stale pairs. The dismount was simulated. No save was written. |
+| `python3 ../validation/seats.py r3seats-final .` | Attachment 41/41 in 24.19 s and slot restoration 17/17 in 7.51 s. The new case failed on the previous head. Maximum pelvis step at 60 Hz in the unrotated Bear fixture fell from 18.39 cm to 1.23 cm. |
+| `cd ../r3 && python3 combined.py` and `python3 checklegs.py` | 49,896 simulated frames on eight backs with seven sets of rider proportions. Largest knee or ankle step 3.89 cm. No target clamps or modeled boot overlaps above 3 cm. The separate run with the adapter's leg method passed 41/41 in 8.56 s using stand-ins for Unity rotations. |
+| `pwsh -NoProfile -File scripts/Test-SaddleChecks.ps1` and `pwsh -NoProfile -File ../plan-checks/r3-small.ps1` | 132/132 in 8.16 s, including eight faulty reports accepted previously. Seven plans passed selection, request and case checks in 53.17 s. |
+
 **Second review of `526853f7`.** Growth advice for a native Small rider now checks the same body as admission. A shared
 skeleton alone previously earned a promise even for the wrong race. The support guide distinguishes an exploration save
 whose size gap has already closed from combat saves and changes during a wait for a Small model.
@@ -58,7 +77,8 @@ The Python runners and plan-selection wrapper were temporary. The Windows game b
 **Pending.** Windows Fast build against Kingmaker and guarded game runs of `horse-grows`, `mammoth-grows`, `bearboar-bear-small` and
 `bearboar-boar-small`. Inspect both models through spell transitions, dismount, and front and rear attacks at the edge of reach. Verify cold reload
 with both effects active and dismount when the mount's growth ends first and closes the gap. Check boot clearance on the fixed Small Horse
-and Riding Dog seats in the game. No package, deployment or release.
+and Riding Dog seats in the game. Save in combat as Animal Growth ends and verify the turn on reload. Inspect a reduced human on a
+Bear growing and shrinking through the saddle change. No package, deployment or release.
 
 # Release 0.3.6 · December 2026
 

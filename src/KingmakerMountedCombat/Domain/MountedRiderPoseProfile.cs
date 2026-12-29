@@ -361,6 +361,30 @@ namespace KingmakerMountedCombat.Domain
         }
     }
 
+    // A reduced rider can remain seated when the companion loses or gains its saddle. Keep the full size
+    // of the last saddle while crossing between the two poses. The first frame always takes the actual seat.
+    internal struct SaddleTransition
+    {
+        private bool started;
+        public float Size { get; private set; }
+        public float Share { get; private set; }
+
+        public void Advance(float worn, bool reduced, float seconds)
+        {
+            var goal = worn > 0f ? 1f : 0f;
+            if (!started || (!reduced && (Share == 0f || Share == 1f))) Share = goal;
+            else
+            {
+                const float duration = 0.25f;
+                var step = Math.Max(0f, seconds) / duration;
+                Share = goal > Share ? Math.Min(goal, Share + step) : Math.Max(goal, Share - step);
+            }
+            started = true;
+            if (Share == 0f) Size = 0f;
+            else if (worn > 0f) Size = SaddleSeat.Ease(Size, worn, seconds);
+        }
+    }
+
     // The rider in that saddle. A saddle is made for its rider, so its size and height follow the rider's body and not the animal's: on a
     // large animal it is simply a small saddle on a broad back. The thighs go forward over the flaps, the knees bend and the lower legs
     // hang down beside the saddle, on the coat. All values are in the mount root's frame; rider lengths arrive divided by its scale.
@@ -406,7 +430,7 @@ namespace KingmakerMountedCombat.Domain
 
         internal static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
             PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth,
-            float riderGrowth, float fittedSaddleScale, out PoseVector3 knee, out PoseVector3 foot)
+            float riderGrowth, float fittedSaddleScale, out PoseVector3 knee, out PoseVector3 foot, float saddleShare = 1f)
         {
             if (back == null) throw new ArgumentNullException(nameof(back));
             if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f || !(hipWidth >= 0f) || hipWidth > 10f || !(saddleScale > 0f) || saddleScale > 10f)
@@ -414,6 +438,13 @@ namespace KingmakerMountedCombat.Domain
             if (!(riderGrowth > 0f) || float.IsInfinity(riderGrowth)) throw new ArgumentOutOfRangeException(nameof(riderGrowth));
             if (!(fittedSaddleScale > 0f) || fittedSaddleScale > 10f) throw new ArgumentOutOfRangeException(nameof(fittedSaddleScale));
             if (side != 1f && side != -1f) throw new ArgumentException("A saddle leg needs a side.");
+            // The given hip follows the transition. Solve each endpoint at its own hip height on this frame's back.
+            var shift = new PoseVector3();
+            if (saddleShare < 1f)
+            {
+                shift = HipCentre(backTop, up, forward, saddleScale, thighLength) - BarebackSeatSolver.HipCentre(back, backTop, thighLength);
+                hip += shift * (1f - saddleShare);
+            }
             var offset = hip - backTop;
             float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward);
             // Use the saddle fitted to the original body to classify the legs. The drawn saddle changes size
@@ -449,6 +480,17 @@ namespace KingmakerMountedCombat.Domain
             }
             knee = backTop + right * kx + up * ky + forward * kz;
             foot = backTop + right * fx + up * fy + forward * fz;
+            if (saddleShare < 1f)
+            {
+                var bareHip = hip - shift;
+                var leg = thighLength + shinLength;
+                var target = BarebackSeatSolver.FootTarget(back, backTop, right, up, forward, bareHip, leg, hipWidth);
+                var hint = BarebackSeatSolver.KneeHint(back, backTop, right, up, forward, bareHip, leg);
+                // Let the boot clear the convex flank between the two contact points.
+                var lift = 4f * saddleShare * (1f - saddleShare) * back.BootClearanceFraction * leg;
+                foot = target + (foot - target) * saddleShare + up * lift;
+                knee = hint + (knee - hint) * saddleShare;
+            }
         }
 
         // Where a boot points in the saddle: its own heading, never inward and at most so far outward, its sole along the back. The game's animations are made for

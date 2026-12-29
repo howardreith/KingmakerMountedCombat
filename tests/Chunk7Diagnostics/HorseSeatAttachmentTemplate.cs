@@ -1674,6 +1674,50 @@ internal static class Program
             finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
         });
 
+        Check("a reduced rider stays on the Bear as its saddle comes off and goes back on without a sudden drop", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack;
+            const float drawn = 1.2f, reduced = 0.66f, fitted = SaddleSeat.MediumScale * reduced * drawn;
+            var worn = fitted;
+            KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = root => worn;
+            try
+            {
+                var bear = NewMount("bear-size-change", back.AnchorBoneName, mountRoot);
+                bear.Root.localScale = Vector3.one * drawn;
+                var rider = NewStraddlingRider("reduced-human", MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), 0.95f);
+                rider.Unit.View.transform.localScale = Vector3.one * reduced;
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, bear.Unit, Bear());
+                runtime.AttachPresentation(PairOf(rider, bear));
+                var start = Frames(runtime, rider.Pelvis, Hold(0.95f, 2));
+                // The facade keeps the anchor bone unrotated, so use its declared up and forward just as above.
+                var bare = bear.Root.position + (ChestLocal + U(back.SeatTopInAnchorBone)) * drawn +
+                    new Vector3(0f, reduced * (BarebackHipDrop + back.SeatPadFraction * BarebackThigh), 0f);
+                var previous = start;
+                var anchor = rider.Unit.View.transform.parent.position;
+                var ok = runtime.PoseAdapter.SaddleSize == fitted;
+                var largest = 0f;
+                foreach (var size in new[] { 0f, fitted })
+                {
+                    worn = size;
+                    for (var frame = 0; frame < 30; frame++)
+                    {
+                        var now = Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+                        largest = Math.Max(largest, Vector3.Distance(now, previous));
+                        ok &= largest < 0.07f && Near(rider.Unit.View.transform.parent.position, anchor);
+                        previous = now;
+                    }
+                    ok &= runtime.PoseAdapter.SaddleSize == size && runtime.PoseAdapter.IsHealthy;
+                    ok &= Near(previous, size == 0f ? bare : start);
+                    Console.WriteLine("  reduced seat worn=" + size + " seated=" + runtime.PoseAdapter.SaddleSize + " largest=" + largest + " start=" + start + " now=" + previous + " bare=" + bare + " ok=" + ok);
+                }
+                runtime.RestorePresentation(PairOf(rider, bear));
+                Engine.EndOfFrame();
+                return ok && Near(rider.Unit.View.transform.localScale, Vector3.one * reduced);
+            }
+            finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
+        });
+
         Check("bareback Bear: a grown mount keeps the rider's own size, clearance and height, and a Small rig gets its merge repair", () =>
         {
             var back = MountedRiderPoseProfiles.BearBack;

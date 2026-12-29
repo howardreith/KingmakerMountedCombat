@@ -12,6 +12,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("pair request retains exact owner across another selection and rejects replacement generation", Routing);
             runner.Run("pair-local rollback retains failed cleanup and shared actor expenditure", CleanupAndAllocations);
             runner.Run("save and teardown readiness include every retained owner without changing grants", Readiness);
+            runner.Run("combat save waits for a size dismount and resumes with the detached participant", SizeExpirySave);
             runner.Run("native capacity refuses before attachment and does not truncate registry records", NativeCapacity);
             runner.Run("ownership session replacement refuses until prior custody settles", Sessions);
             runner.Run("legacy pending-split survivor remains addressable without active membership", PendingSurvivor);
@@ -163,6 +164,39 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(visited == 2 && errors.Length == 1 && world.Registry.Owns(first) && world.Registry.Owns(second),
                 "One failed release skipped or retired another owner.");
         }
+        private static void SizeExpirySave()
+        {
+            var world = new World(); var other = world.Mount(new Boundary());
+            var pair = new Boundary { Participation = true };
+            var candidate = Candidate(pair);
+            candidate.RiderSizeOrdinal = 5; candidate.MountSizeOrdinal = 6;
+            var combat = false;
+            TestRunner.True(world.Registry.TryReserve(world.Session, "campaign", pair.Rider, pair.Mount, 1, pair,
+                () => pair.Retained, () => MountedSizeExpiryPolicy.SaveWaitReason(combat,
+                    pair.Relationship.State == RelationshipState.Mounted, candidate.RiderSizeOrdinal, candidate.MountSizeOrdinal) == null,
+                () => true, out var owner, out var refusal, 6), refusal);
+            TestRunner.True(pair.Relationship.Mount(candidate).Succeeded, "Large rider could not mount a Huge companion.");
+            world.Registry.Commit(owner);
+            combat = true;
+            TestRunner.True(world.Registry.AllSaveReady(), "A legal combat pair held the save.");
+            candidate.MountSizeOrdinal = 5;
+            TestRunner.True(MountedSizeExpiryPolicy.SaveWaitReason(false, true, 5, 5) == null, "Exploration gained a combat save wait.");
+            var starts = 0;
+            using (var save = new DeferredSaveEnumerator<int>(((IEnumerable<int>)new[] { 1 }).GetEnumerator(),
+                world.Registry.AllSaveReady, () => 0, () => { }, () => { }, () => { }, 30))
+            {
+                save.Activate(() => starts++);
+                TestRunner.True(save.MoveNext() && save.Waiting && starts == 0 && world.Registry.FirstUnreadySaveOwner() == owner,
+                    "The snapshot admitted the expired pair.");
+                TestRunner.True(pair.Relationship.Dismount(CleanupTrigger.CompanionInvalidated).Succeeded, "Automatic dismount failed.");
+                world.Registry.Detach(owner); world.Registry.RetireSettled();
+                TestRunner.True(save.MoveNext() && save.SerializationStarted && !save.MoveNext() && starts == 1,
+                    "The same save failed to resume exactly once after dismount.");
+            }
+            TestRunner.True(world.Registry.Owns(owner) && world.Registry.FindActive(other.Rider) == other,
+                "The save lost retained participation or disturbed another mounted pair.");
+        }
+
         private static void NativeCapacity()
         {
             var world = new World(); var a = new Boundary(); var b = new Boundary(); world.Mount(a, 1, 1);

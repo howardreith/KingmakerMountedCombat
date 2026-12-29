@@ -21,6 +21,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider moves over to another saddle without a jump while its animal grows", EasedSaddle);
+            runner.Run("a reduced rider's legs follow the loss and return of a saddle", ReducedRiderTransition);
             runner.Run("a rider in a saddle spreads its legs far less than the same rider bareback", LessSpread);
         }
 
@@ -297,6 +298,48 @@ namespace KingmakerMountedCombat.Tests
                     last = foot; if (size == goal) break; size = SaddleSeat.Ease(size, goal, 1f / 60f);
                 }
                 TestRunner.True(frames > 5 && frames < 60, "The rider needs " + frames + " frames for another saddle.");
+            }
+        }
+
+        private static void ReducedRiderTransition()
+        {
+            const float growth = 0.66f, drawn = 1.2f;
+            var top = new PoseVector3();
+            foreach (var back in Backs) foreach (var angle in new[] { -25, 0, 25 }) for (var rig = 0; rig < FirstSmall; rig++)
+            {
+                var radians = angle * Math.PI / 180;
+                BarebackSeatSolver.BackFrame(new PoseVector3((float)Math.Sin(radians), (float)Math.Cos(radians), 0f), Ahead,
+                    out var right, out var up, out var forward);
+                float thigh = Rigs[rig][0] * growth / drawn, shin = Rigs[rig][1] * growth / drawn, width = Rigs[rig][2] * growth / drawn;
+                var worn = SaddleSeat.MediumScale * growth * drawn;
+                var seat = new SaddleTransition();
+                var hip = Right * (0.5f * width);
+                var bare = BarebackSeatSolver.HipCentre(back, top, thigh) + hip;
+                var seated = SaddleSeat.HipCentre(top, up, forward, worn / drawn, thigh) + hip;
+                var lastFoot = top; var lastKnee = top;
+                for (var frame = 0; frame <= 32; frame++)
+                {
+                    seat.Advance(frame == 0 || frame > 16 ? worn : 0f, true, 1f / 60f);
+                    if (frame == 0 || frame == 16 || frame == 32)
+                        TestRunner.True(seat.Share == (frame == 16 ? 0f : 1f), "The rider did not reach the intended seat.");
+                    var now = bare + (seated - bare) * seat.Share;
+                    PoseVector3 hint, foot;
+                    if (seat.Share > 0f)
+                        SaddleSeat.Leg(back, top, right, up, forward, now, 1f, seat.Size / drawn, thigh, shin, width,
+                            growth, SaddleSeat.MediumScale / drawn, out hint, out foot, seat.Share);
+                    else
+                    {
+                        foot = BarebackSeatSolver.FootTarget(back, top, right, up, forward, now, thigh + shin, width);
+                        hint = BarebackSeatSolver.KneeHint(back, top, right, up, forward, now, thigh + shin);
+                    }
+                    var solved = TwoBonePoseSolver.Solve(now * drawn, foot * drawn, hint * drawn, thigh * drawn, shin * drawn);
+                    TestRunner.True(!solved.TargetClamped && (frame == 0 || (solved.Target - lastFoot).Magnitude < 0.07f &&
+                        (solved.Joint - lastKnee).Magnitude < 0.07f), "A leg jumped or could not reach the new seat.");
+                    var depth = back.SoleDropFraction * width - PoseVector3.Dot(foot, up);
+                    TestRunner.True(depth <= 0f || (back.HalfWidthAt(depth) - PoseVector3.Dot(foot, right)) * drawn <= 0.03f,
+                        "A boot passed through the flank.");
+                    lastFoot = solved.Target; lastKnee = solved.Joint;
+                }
             }
         }
 
