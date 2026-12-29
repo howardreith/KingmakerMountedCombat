@@ -45,7 +45,7 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
+            { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind model" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses traced fades of left refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
@@ -76,7 +76,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 case "arena": return PlanArena(game, actor, result);
                 case "equip": return PlanEquip(actor, PlanBlueprint<BlueprintItemEquipment>(step["item"]), result);
-                case "place": return PlanPlace(unit, PlanPoint(step, unit), result);
+                case "place": return PlanPlace(unit, PlanPoint(step, unit), step, result);
                 case "rest":
                     result["injected"] = true;
                     Kingmaker.Controllers.Rest.RestController.ApplyRest(actor.Descriptor);
@@ -449,7 +449,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return start.node != null && end.node != null && start.node.Area == end.node.Area && BannerDistance(end.clampedPosition, to) <= 0.5f;
         }
 
-        private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject result)
+        private IEnumerator PlanPlace(UnitEntityData unit, Vector3 point, JObject step, JObject result)
         {
             if (PlanMountOf(unit) != null) throw new InvalidOperationException("A mounted pair is never placed");
             result["injected"] = true;
@@ -457,7 +457,9 @@ namespace KingmakerMountedCombat.Diagnostics
             result["to"] = StrikeXYZ(point);
             if (planUnjoined != null && planUnjoined.Count != 0) result["unjoined"] = planUnjoined;
             planUnjoined = null;
-            unit.Position = point;
+            // In its own turn a unit's model does not follow a changed position, and the game measures every way from the model (OLD LAPTOP run 52563603264).
+            if (step["model"] != null) { unit.Translocate(point, null); result["model"] = StrikeXYZ(unit.View.transform.position); }
+            else unit.Position = point;
             if (!FlameBarrierPlan) return PlanFrames(5);
             // An unseen foe is refused for that, before the charge asks about its line.
             var until = Time.frameCount + 5;

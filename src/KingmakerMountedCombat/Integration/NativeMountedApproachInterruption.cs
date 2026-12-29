@@ -3,9 +3,11 @@ using Kingmaker.Controllers.Clicks;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
+using Kingmaker.Utility;
 using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
 using TurnBased.Controllers;
+using UnityEngine;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -27,16 +29,17 @@ namespace KingmakerMountedCombat.Integration
         // The way an order had when it was shortened (NativeMountedControlService.MountApproach.cs) ends where the former distance ended it. The game calls that an
         // interruption if it has given the walker the new distance in the meantime, which it does as soon as it looks for a new path. He has arrived where he was sent, and
         // the order's next approach tick asks for the rest. Only the end of that very way counts: a walker who is stuck (UnitMovementAgent.TickMovement, seven seconds) and
-        // the end of any later path are interruptions like any other.
+        // the end of any later path are interruptions like any other. Where he is, is asked as the game has just asked it: his model against the walk's own goal. His
+        // recorded position is still the one of the step before (UnitMoveController.Tick writes it after the walk's tick).
         private bool EndedFormerWay(UnitEntityData actor, UnitUseAbility command)
         {
             NativeRelationshipShell shell;
-            var mount = command.Target?.Unit;
             var agent = actor.View.AgentASP;
+            var goal = agent == null ? null : WalkDestinationField.GetValue(agent) as Vector3?;
             float distance;
             // In a turn the game asks for no second path; there an end short of the companion stays an end.
-            if (mount == null || agent?.Path == null || CombatController.IsInTurnBasedCombat() && actor.IsInCombat || !relationshipShells.TryGetValue(command, out shell)) return false;
-            return shell.FormerWays != null && shell.FormerWays.TryGetValue(agent.Path.pathID, out distance) && actor.DistanceTo(mount) <= distance && (float)StuckTimeField.GetValue(agent) <= 7f;
+            if (goal == null || agent.Path == null || CombatController.IsInTurnBasedCombat() && actor.IsInCombat || !relationshipShells.TryGetValue(command, out shell)) return false;
+            return shell.FormerWays != null && shell.FormerWays.TryGetValue(agent.Path.pathID, out distance) && GeometryUtils.MechanicsDistance(agent.transform.position, goal.Value) <= distance && (float)StuckTimeField.GetValue(agent) <= 7f;
         }
 
         internal UnitUseAbility ResolveUnactedNativeMount(UnitEntityData actor, UnitCommand currentMove)

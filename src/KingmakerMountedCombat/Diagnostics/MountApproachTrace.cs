@@ -242,7 +242,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (buff != null) held.Add(new JArray(guid, buff.IsPermanent ? null : (double?)Math.Round(buff.TimeLeft.TotalSeconds, 4), buff.IsPermanent ? null : (double?)Math.Round(buff.EndTime.TotalSeconds, 4)));
             }
             return new JObject { ["size"] = unit.Descriptor.State.Size.ToString(), ["body"] = Number(unit.View.Corpulence), ["drawn"] = Number(unit.View.transform.lossyScale.y),
-                ["where"] = new JArray(Number(unit.Position.x), Number(unit.Position.y), Number(unit.Position.z)), ["facts"] = held,
+                ["where"] = new JArray(Number(unit.Position.x), Number(unit.Position.y), Number(unit.Position.z)), ["model"] = new JArray(Number(unit.View.transform.position.x), Number(unit.View.transform.position.y), Number(unit.View.transform.position.z)), ["facts"] = held,
                 ["actions"] = new JArray(Number(c.StandardAction), Number(c.MoveAction), Number(c.SwiftAction)) };
         }
 

@@ -92,6 +92,7 @@ namespace KingmakerMountedCombat.Integration
         private static readonly MethodInfo MountApproachRadiusSetter = ResolveMountApproachRadiusSetter();
         private static readonly FieldInfo RequestedPathField = ResolveMovementAgentField("m_RequestedPath", typeof(Pathfinding.Path));
         private static readonly FieldInfo StuckTimeField = ResolveMovementAgentField("m_StuckTimeStop", typeof(float));
+        private static readonly FieldInfo WalkDestinationField = ResolveMovementAgentField("m_Destination", typeof(Vector3?));
 
         private readonly GameMountedRelationshipService relationship;
         private readonly MountedPlayerActionController playerAction;

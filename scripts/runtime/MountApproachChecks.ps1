@@ -40,6 +40,8 @@ function Get-MountWalk([string]$Step) {
         if ($null -eq $said -or $said.kind -cne 'MountCompanion' -or $said.caster -cne $mine.caster -or $said.target -cne $mine.target -or $null -eq $result.refusal -or $result.refusal.own -ne $true -or $result.refusal.reason -cne $said.reason) { throw "$Step was turned down without a refusal of its own." }
     } elseif ($null -ne $result.refusal) { throw "$Step carries a refusal that is not its own: $($result.refusal.reason)" }
     $first = $rows[0]; if ($first.mounted -ne $false -or $first.paused -ne $false) { throw "$Step was not clicked by a rider on foot in running time." }
+    # The game measures the way from the models: one that stands elsewhere than its unit walks another way (run 52563603264).
+    foreach ($unit in 'rider','mount') { $model = Get-KmcPlanField $first.$unit 'model'; if ($null -eq $model -or (Get-MountApart $model $first.$unit.where) -gt 0.05) { throw "Not exercised: at the click of $Step the $unit's model stood elsewhere than the $unit." } }
     # Up to the delivery. Once they are up, the pair's places say nothing about the walk.
     $end = if ($one.deliver.Count) { [Array]::IndexOf($rows, $one.deliver[0]) } else { [Array]::IndexOf($rows, $one.settled[0]) }
     $walk = @($rows[0..$end])
@@ -135,14 +137,21 @@ function Assert-MountTooFar($W) {
     if ($r.counted.requests -ne 1 -or $r.counted.accepted -ne 0 -or $r.counted.rejected -ne 1 -or $r.counted.refused -ne 0) { throw "$what was counted as $(ConvertTo-Json $r.counted -Compress)." }
 }
 # What the game charged. In a turn the walk adds the same time to the turn's own TimeMoved and to the rider's move action, and an acted Mount order adds one move action (3 s): the
-# game charges it after the order's act and before its delivery, so those two rows hold nothing else. Out of combat neither costs anything. The companion pays nothing, and no other action is touched.
+# game charges it after the order's act and before its delivery, so those two rows hold nothing else. Out of combat neither costs anything. The companion pays nothing, and no other action is touched;
+# mounted before its own turn of the round it begins that turn with its rider's, once, as the game begins any turn: what it still owed from the round before is over then.
 function Assert-MountSpending($W, [switch]$Turn) {
     $what = $W.step; $last = if ($null -ne $W.act) { $W.act } else { $W.settled }; $rider = { param($Row) @($Row.rider.actions | ForEach-Object { [double]$_ }) }
     if (($null -ne $W.deliver) -ne ($null -ne $W.act)) { throw "$what was delivered and charged differently." }
+    $begun = @(if ($Turn) { Get-KmcPlanEvents $Run $what 'turn' @{ unit = 'riderMount'; phase = 'start' } })
+    if ($begun.Count -gt 1) { throw "$what began $($begun.Count) turns of the companion." }
+    if ($begun.Count) {
+        $round = @($begun[0].turn)[0]
+        if (@($Run.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -ceq 'riderMount' -and @($_.turn)[0] -eq $round }).Count -ne 1) { throw "$what gave the companion a second turn in round $round." }
+    }
     foreach ($row in $W.rows) {
         if (@($row.combat).Count -ne 2 -or @($row.combat)[0] -ne [bool]$Turn) { throw "$what was $(if ($Turn) { 'not ' })in combat." }
         foreach ($i in 0, 2) { if ([Math]::Abs((& $rider $row)[$i] - (& $rider $W.first)[$i]) -gt 0.001) { throw "$what charged the rider's action $i." } }
-        foreach ($i in 0..2) { if ([Math]::Abs([double]$row.mount.actions[$i] - [double]$W.first.mount.actions[$i]) -gt 0.001) { throw "$what charged the companion's action $i." } }
+        foreach ($i in 0..2) { $owes = [double]$row.mount.actions[$i]; if ([Math]::Abs($owes - [double]$W.first.mount.actions[$i]) -gt 0.001 -and -not ($begun.Count -and $row.mounted -eq $true -and $owes -eq 0)) { throw "$what charged the companion's action $i." } }
     }
     $walked = (& $rider $last)[1] - (& $rider $W.first)[1]; $order = if ($null -ne $W.act) { [Math]::Round((& $rider $W.deliver)[1] - (& $rider $W.act)[1], 4) } else { 0.0 }
     if ($null -ne $W.act -and [Array]::IndexOf($W.rows, $W.act) -ge [Array]::IndexOf($W.rows, $W.deliver)) { throw "$what was delivered before it acted." }

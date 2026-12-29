@@ -18,8 +18,8 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
         $rider = $(if ($Medium -or ($gone -and $Fades -ceq 'rider')) { $small } else { $big }); $pet = $(if ($gone -and $Fades -ceq 'mount') { $horse } else { $huge })
         $due = 500.0 + $Ends / 3; $lasts = { param($Is) if ($Is) { @(($due - $now), $due) } else { @(200.0, 700.0) } }
         $r = [ordered]@{ at = $At; f = $f; s = $now; paused = $false; apart = $x; legal = $rider + $pet + 1.5; adjacent = $x -le $rider + $pet + 1.5; sight = $true; moving = $Moving; mounted = $Mounted; combat = @([bool]$Turn, [bool]$Turn); can = $true
-            rider = @{ size = $(if ($rider -eq $big) { 'Large' } else { 'Medium' }); body = $rider; drawn = 1.0; where = @($x, 0.0, 0.0); actions = @(0.0, ($long + $paid), 0.0); facts = @() }
-            mount = @{ size = $(if ($pet -eq $huge) { 'Huge' } else { 'Large' }); body = $pet; drawn = 1.5; where = @(0.0, 0.0, 0.0); actions = @(0.0, 0.0, 0.0); facts = @() } }
+            rider = @{ size = $(if ($rider -eq $big) { 'Large' } else { 'Medium' }); body = $rider; drawn = 1.0; where = @($x, 0.0, 0.0); model = @($x, 0.0, 0.0); actions = @(0.0, ($long + $paid), 0.0); facts = @() }
+            mount = @{ size = $(if ($pet -eq $huge) { 'Huge' } else { 'Large' }); body = $pet; drawn = 1.5; where = @(0.0, 0.0, 0.0); model = @(0.0, 0.0, 0.0); actions = @(0.0, 0.0, 0.0); facts = @() } }
         if (-not $Stale) { $k.radius = [Math]::Min($k.radius, $rider + $pet + 1.45) }; $Radius = $k.radius
         if ($r.rider.size -ceq $r.mount.size) { $r.can = $false; $r.why = 'This Horse is Large now. The mount must be at least one size category larger than its rider. It can carry this Large rider once it is Huge or larger.' } elseif ($Mounted) { $r.can = $false; $r.why = 'Already mounted.' }
         if ($rider -eq $big) { $r.rider.facts = @(,(@($enlarge) + @(& $lasts ($Fades -ceq 'rider' -and -not $Taken)))) }
@@ -184,6 +184,15 @@ $cases = @(
     @('taken from a rider who stood', 'no walking under the effect', { (& $row 'lost' 'held').moving = $false }),
     @('nothing taken away', 'took nothing away', { (& $row 'lost' 'removed').at = 'frame' }))
 foreach ($c in $cases) { Refused "in a turn: $($c[0])" $c[1] { Read-Mount $tb $c[2] } }
+# As recorded in OLD LAPTOP run 52563603264: the model stood where the rider had been, and the companion, mounted before its own turn, still owed something from the surprise round.
+Refused 'in a turn: a model left where the rider was' "the rider's model stood elsewhere" { Read-Mount $tb { (& $row 'plain' 'click').rider.model = @(2.2, 0.0, 0.0) } }
+$owed = { foreach ($r in (& $of 'plain').trace) { $r.mount.actions = $(if ($r.mounted) { @(0.0, 0.0, 0.0) } else { @(2.4, 0.0, 2.4) }) } }
+$turn = { param($Step, $Round) $run.events += ConvertFrom-Json (ConvertTo-Json @{ n = 9; step = $Step; k = 'turn'; unit = 'riderMount'; phase = 'start'; t = 500.0; f = 1003; turn = @($Round, 'rider', 500.0) }) }
+Good 'in a turn: the companion begins its own turn with the rider''s' { Read-Mount $tb { & $owed; & $turn 'plain' 1 } }
+Refused 'in a turn: what the companion owed goes without a turn' "charged the companion's action 0" { Read-Mount $tb { & $owed } }
+Refused 'in a turn: a second turn of the companion in the round' 'a second turn in round 1' { Read-Mount $tb { & $owed; & $turn 'turn-plain' 1; & $turn 'plain' 1 } }
+Refused 'in a turn: two turns by one mounting' 'began 2 turns' { Read-Mount $tb { & $owed; & $turn 'plain' 1; & $turn 'plain' 1 } }
+Refused 'in a turn: the companion pays for the mounting' "charged the companion's action 1" { Read-Mount $tb { & $turn 'plain' 1; foreach ($r in (& $of 'plain').trace) { if ($r.mounted) { $r.mount.actions = @(0.0, 3.0, 0.0) } } } }
 # ---- the step's vocabulary, by the launcher's own validator
 function Read-Plan([string]$Step, [scriptblock]$Change) {
     $plan = ConvertFrom-Json -InputObject (Read-KmcPlanText (Join-Path $PSScriptRoot 'runtime/cavalier-plans/horse-fades.json'))

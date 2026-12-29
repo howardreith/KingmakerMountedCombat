@@ -36,10 +36,14 @@ try {
         @('the end of the former way counts as an interruption', 'KeepFormerWays(rider, order, shell, kept);', '', 'the navigation tiles change at any moment around'),
         # As reviewed in walk-fix round 3: any end within the former distance.
         @('every end within the former distance is forgiven', 'shell.FormerWays.TryGetValue(agent.Path.pathID, out distance)', '(distance = System.Linq.Enumerable.Max(shell.FormerWays.Values)) > 0f', 'the renewed path is blocked between'),
+        # Each noted way forgives one end, whichever it is: a single attempt too many after a real interruption (walk-fix round 4, second finding).
+        @('one end too many is forgiven', 'shell.FormerWays.TryGetValue(agent.Path.pathID, out distance)', '(distance = System.Linq.Enumerable.FirstOrDefault(shell.FormerWays.Values)) > 0f && shell.FormerWays.Remove(System.Linq.Enumerable.First(shell.FormerWays.Keys))', 'the renewed path is blocked between'),
+        # As reviewed in walk-fix round 4: the recorded position, which is one step old at that moment.
+        @('the position of the step before is asked', 'GeometryUtils.MechanicsDistance(agent.transform.position, goal.Value) <= distance', 'actor.DistanceTo(command.Target.Unit) <= distance', 'the navigation tiles change at any moment around'),
         @('a walker who is stuck is forgiven', ' && (float)StuckTimeField.GetValue(agent) <= 7f', '', 'a walker who is stuck between'),
         @('a path still being looked for is forgotten', 'RequestedPathField.GetValue(agent) as Pathfinding.Path', '(Pathfinding.Path)null', 'the change falls before the first path arrives'),
         @('an end in a turn is forgiven', ' || CombatController.IsInTurnBasedCombat() && actor.IsInCombat', '', 'a fight in turns that begins on the way'),
-        @('an end anywhere is forgiven', 'actor.DistanceTo(mount) <= distance', 'distance > 0f', 'a walk that is really blocked still ends'),
+        @('an end anywhere is forgiven', 'GeometryUtils.MechanicsDistance(agent.transform.position, goal.Value) <= distance', 'distance > 0f', 'a walk that is really blocked still ends'),
         @('a turn is no exception', 'CombatController.IsInTurnBasedCombat() && rider.IsInCombat', 'false', 'in a turn the order stays'),
         @('the order keeps its distance', 'MountApproachRadiusSetter.Invoke(order, new object[] { radius });', '', 'to a Horse: a rider who shrinks'),
         @('the companion is not asked', 'if (master != null && master != changed) RefreshMountOrders(master);', '', 'to a Mammoth: the companion shrinks'),
