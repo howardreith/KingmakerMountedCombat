@@ -51,7 +51,7 @@ These differ from the printed rules on purpose:
 - You can ride your companion while it is larger than you and there is a seat for you on it. The horse, bear, boar, dog, wolf, elk, smilodon, leopard and
   monitor lizard have seats for Medium riders and for halflings and gnomes, the mammoth for Medium riders only, the riding dog for halflings and gnomes only.
   Any other companion still advances, but you cannot ride it.
-- The Order of the Paw's bonuses go to whatever animal of your own you ride. The bonus to trip only helps an animal that trips with its bite: dog,
+- The Order of the Paw's bonuses go to whatever animal of your own you ride. Canine Ferocity gives your ridden mount +4 on its own trip checks and no new trip attempt, so it only helps an animal that trips with its bite: dog,
   wolf, leopard, monitor lizard and riding dog.
 - Older versions of Mounted Combat (0.3.6 and before) do not know the nine new choices. Keep a save from before the update if you may go back.
 - A companion that cavalier levels cannot advance bars the class at 1st level. The level-up screen says so.
