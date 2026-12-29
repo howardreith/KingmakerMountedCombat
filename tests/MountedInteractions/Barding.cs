@@ -209,9 +209,19 @@ static class Barding
         var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.TowerShield);
         ItemEntityArmor suit = stable.Suit(Leather), other = stable.Suit(what == "a changed suit" ? Leather : "9f76e9a3353e914479c5ddb4b4a82fb4");
         pet.Body.Armor.InsertItem(other);
-        if (what == "another mod's armor") Check(!TakeOff(pet), "it cannot be taken off here");
+        if (what == "another mod's armor")
+        {
+            Check(!TakeOff(pet), "it cannot be taken off here");
+            Check((string)Orders.Call("PutOn", pet, suit, other) == "it wears other armor" && pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null, "nor exchanged for a suit");
+            // On the game's own page, where it can go back on, and after the question that names it.
+            Check(Orders.Call("Exchange", pet, suit, null) != null && pet.Body.Armor.MaybeArmor == other, "an order given for a bare animal does not replace it there either");
+            Check(Orders.Call("Exchange", pet, suit, other) == null && pet.Body.Armor.MaybeArmor == suit && other.HoldingSlot == null && other.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 2, "it is exchanged and kept");
+            Check(pet.Body.Armor.CanInsertItem(other), "and the game's own slot takes it back"); pet.Body.Armor.InsertItem(other);
+            Check(pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null && suit.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 2, "with the suit in the bags");
+            return;
+        }
         Check(Orders.Call("PutOn", pet, suit, null) != null && pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null, "an order given for a bare animal does not replace it");
-        Check(PutOn(pet, suit) && other.HoldingSlot == null && other.Collection == GameWorld.Game.Player.Inventory, "one given for this armor does, and the armor is kept");
+        Check(PutOn(pet, suit) && other.HoldingSlot == null && other.Collection == GameWorld.Game.Player.Inventory, "one given for this suit does, and the suit is kept");
     }
 
     [Scenario("A suit whose place in the library somebody else took is noticed, whichever it is", "Leather", "Breastplate")]
@@ -220,20 +230,28 @@ static class Barding
         var stable = new Stable(); var service = stable.Root.Get("barding"); var id = which == "Leather" ? Leather : Breastplate;
         var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var ours = byId[id];
         var stranger = UnityEngine.ScriptableObject.CreateInstance<BlueprintItemArmor>().Set("m_Type", stable.NativeTypes[0]).Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[0]); stranger.AssetGuid = id;
+        // One that was bought while all was well, on a trained animal, and one that is worn already.
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium); var other = stable.Pet(stable.Owner("Second"), Animal("Bear"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium);
+        ItemEntityArmor bought = stable.Suit(id), worn = stable.Suit(id);
+        Check(PutOn(other, worn), "a suit goes on while all is well");
         byId[id] = stranger;
         service.Set("nextLook", 0f); service.Call("Update");
         Check(service.Get("Graph") == null, "the suits count as not registered");
+        Check((string)Orders.Call("PutOn", pet, bought, null) == "barding is not available" && !pet.Body.Armor.HasArmor && bought.HoldingSlot == null, "the bought suit goes on nobody");
+        Check(TakeOff(other) && worn.HoldingSlot == null && worn.Collection == GameWorld.Game.Player.Inventory, "the worn one still comes off");
         Check(!(bool)Orders.Call("IsSuit", new ItemEntityArmor(stranger)), "the stranger's armor is no suit");
         byId[id] = ours; service.Set("nextTry", 0f); service.Call("Update");
         Check(service.Get("Graph") != null, "with ours back they are registered again");
+        Check(PutOn(pet, bought), "and the bought suit goes on");
     }
 
     [Scenario("Two animals wear a suit each: one's suit never changes the other", "Dog and Riding Dog", "two Dogs")]
     static void Two(string which)
     {
-        var stable = new Stable();
+        var stable = new Stable(); stable.World.SharedBody = new BlueprintUnit.UnitBody();
         var first = stable.Pet(stable.Owner("Rider"), Animal("Dog"), ArmorProficiencyGroup.Light);
         var second = stable.Pet(stable.Owner("Second"), which == "two Dogs" ? Animal("Dog") : "b7a14f25d3c94e0d8e6f1a2c5d90e431", ArmorProficiencyGroup.Light);
+        Check(ReferenceEquals(first.Blueprint.Body, second.Blueprint.Body), "both are made from the same body data");
         Check(!ReferenceEquals(first.Body, second.Body) && !ReferenceEquals(first.Body.Armor, second.Body.Armor), "each has its own slot");
         ItemEntityArmor one = stable.Suit(Leather), two = stable.Suit(Leather);
         Check(!ReferenceEquals(one, two) && stable.Suits == 2, "two suits are two items");
@@ -284,6 +302,27 @@ static class Barding
         Same(how == "sold out" ? 0 : 1, named.Length, "references");
         if (how != "sold out") Check(named[0].Contains(how == "unreadable" ? "could not be read" : "[SomeTable] holds"), named[0]);
         Same(how == "opened in this session" ? 1 : 0, ((System.Collections.IDictionary)shared.Get("m_Dictionary")).Count, "looking opens no table");
+    }
+
+    [Scenario("Of a sold suit a save keeps its kind and number on the merchant's table, and nothing of the item", "bought in this session", "worn when it was loaded")]
+    static void Sold(string how)
+    {
+        // What a later save and load can still get wrong about a suit that was sold is therefore the same, whether an earlier load had made the item or not.
+        var saved = typeof(Kingmaker.Blueprints.Loot.LootEntry).GetMembers(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+            .Where(member => member.GetCustomAttributes(true).Any(mark => mark.GetType().Name == "JsonPropertyAttribute")).Select(member => member.Name).OrderBy(name => name).ToArray();
+        Check(saved.SequenceEqual(new[] { "Count", "Item" }), "the saved row is a kind and a number: " + string.Join(", ", saved));
+        var stable = new Stable(); var game = GameWorld.Game;
+        var horse = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light); var bear = stable.Pet(stable.Owner("Second"), Animal("Bear"), ArmorProficiencyGroup.Light);
+        var table = stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>("a merchant's table", t => t.ComponentsArray = new Kingmaker.Blueprints.BlueprintComponent[0]);
+        var suit = stable.Suit(Leather); Check(PutOn(horse, suit), "the Horse wears it");
+        if (how == "worn when it was loaded") { suit.PreSave(); horse.Body.Armor.PreSave(); horse.Body.Armor.PostLoad(); }
+        Check(TakeOff(horse) && PutOn(bear, suit) && TakeOff(bear), "over to the Bear and off");
+        game.Player.Inventory.Transfer(suit, 1, game.Player.SharedVendorTables.GetTable(table));
+        game.Player.SharedVendorTables.PreSave();
+        var row = ((System.Collections.IEnumerable)game.Player.SharedVendorTables.Get("m_PersistentTables")).Cast<object>().Single();
+        var entries = (System.Collections.Generic.List<Kingmaker.Blueprints.Loot.LootEntry>)row.Get("Entries");
+        Check(entries.Count == 1 && entries[0].Count == 1 && entries[0].Item.AssetGuid == Leather, "one leather suit is saved on the table");
+        Check(stable.Suits == 0 && horse.Body.Armor.MaybeItem == null && bear.Body.Armor.MaybeItem == null && suit.HoldingSlot == null && suit.Wielder == null, "nobody else holds it");
     }
 
     [Scenario("The native armors keep their data, and the removal check names a suit that is worn or carried")]

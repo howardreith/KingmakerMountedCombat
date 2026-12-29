@@ -30,7 +30,7 @@ Case 'the trained Horse puts the bought suit on in the inventory window' {
 Case 'the suit counts the same on foot and ridden' {
     $worn = (Bard 'wear').after; $ridden = (Bard 'ridden').after; $foot = (Bard 'on-foot').after
     if ($ridden.mounted -ne $true -or $foot.mounted -ne $false) { throw 'The Horse was not ridden and then on foot.' }
-    Same (Numbers $worn) (Numbers $foot) 'after the ride'; Same (Numbers $worn) (Numbers $ridden) 'numbers under the rider'; Same $worn.worn.id $ridden.worn.id 'the suit under the rider'; Same $worn.worn.id $foot.worn.id 'the suit after the ride'; Same '2' (@($ridden.armor) -join ',') 'the armor bonus under the rider'
+    Same (Numbers $worn) (Numbers $foot) 'after the ride'; Same (Numbers $worn) (Numbers $ridden) 'numbers under the rider'; Same $worn.worn.id $ridden.worn.id 'the suit under the rider'; Same $worn.worn.id $foot.worn.id 'the suit after the ride'; Same '2' (@($ridden.armor) -join ',') 'the armor bonus under the rider'; Same '2' (@($foot.armor) -join ',') 'the armor bonus after the ride'
     "    ridden: $(Numbers $ridden)"
 }
 Case 'the breastplate is refused without its own training' {
