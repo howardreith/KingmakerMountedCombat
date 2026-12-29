@@ -955,7 +955,12 @@ namespace KingmakerMountedCombat.Domain
             // The common per-frame case, a unit with no arrangement and no public binding, is decided without allocating.
             if (view == null && known == null && !BarHoldsPublicBinding(unit)) return;
             // So is a bar that still shows exactly the arrangement on record: reading it again would record the same thing.
-            if (view == null && !retiredUnread && known != null && BarMatches(unit, known, count)) { records.MarkPlaced(id); return; }
+            if (view == null && !retiredUnread && known != null && BarMatches(unit, known, count) && ReferenceEquals(records.Get(id), known))
+            {
+                // The companion is asked for again after the slots, as below.
+                if (CompanionLost(unit, known)) RetireAndClear(unit); else records.MarkPlaced(id);
+                return;
+            }
             var canonical = new List<MountedControlPlacementIntent.Binding>();
             var aliases = new List<MountedControlPlacementIntent.Binding>();
             var occupied = new HashSet<int>();

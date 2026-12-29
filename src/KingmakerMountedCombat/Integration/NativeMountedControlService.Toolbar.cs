@@ -33,10 +33,13 @@ namespace KingmakerMountedCombat.Integration
         {
             if (serializationSuspended) throw new InvalidOperationException("Area unload overlaps native save serialization.");
             areaSuspended = true;
-            ClearTargetingPresentation("area-unloading");
-            CancelPendingNativeControls(CleanupTrigger.ModDisabled);
-            // Every bar is observed before the sweep empties it; the public slots stay pending for the resume.
-            try { toolbar.SuspendArea(); }
+            try
+            {
+                ClearTargetingPresentation("area-unloading");
+                CancelPendingNativeControls(CleanupTrigger.ModDisabled);
+                // Every bar is observed before the sweep empties it; the public slots stay pending for the resume.
+                toolbar.SuspendArea();
+            }
             finally { toolbarRoster.Release(); }
         }
 
@@ -102,19 +105,20 @@ namespace KingmakerMountedCombat.Integration
         // building anything, any difference (a member, its order, a pet, a pair's rider or mount, a former companion, the
         // player) builds two new ones. So no caller needs to report a change, and a list already handed out never changes.
         // The view holds only units of the player it was read from and is released with that player, at an area unload, at
-        // disable and at disposal. While the service is off or its area is gone (a save can still ask then), nothing is kept.
+        // disable and at disposal. While the service is off, its area is gone or there is no player, nothing is kept.
         private sealed class ToolbarRoster
         {
             private static readonly object Separator = new object();
             private readonly NativeMountedControlService service;
-            private readonly List<object> read = new List<object>();
+            // Empty between requests; a request inside another one (a game getter called back) takes its own.
+            private List<object> spare = new List<object>();
             private List<object> inputs = new List<object>();
             private List<UnitEntityData> riders, reserve;
             private object player;
 
             internal ToolbarRoster(NativeMountedControlService service) { this.service = service; }
 
-            internal bool Holds => riders != null || inputs.Count != 0 || read.Count != 0 || player != null;
+            internal bool Holds => riders != null || inputs.Count != 0 || spare != null && spare.Count != 0 || player != null;
 
             internal List<UnitEntityData> Riders
             {
@@ -126,7 +130,7 @@ namespace KingmakerMountedCombat.Integration
                 get { Refresh(); var current = reserve; if (!Keeps) Release(); return current; }
             }
 
-            private bool Keeps => service.enabled && !service.disposed && !service.areaSuspended;
+            private bool Keeps => player != null && service.enabled && !service.disposed && !service.areaSuspended;
 
             // The player world as it is now; a view of another one is dropped here (the lifecycle asks first at every update,
             // before the service's own gates).
@@ -147,14 +151,19 @@ namespace KingmakerMountedCombat.Integration
 
             private void Refresh()
             {
+                var read = spare ?? new List<object>();
+                spare = null;
                 try
                 {
                     var current = Game.Instance?.Player;
-                    Read(current);
-                    if (riders != null && ReferenceEquals(player, current) && SameAsBefore()) return;
+                    Read(current, read);
+                    if (riders != null && ReferenceEquals(player, current) && SameAsBefore(read)) return;
                     Release();
                     var units = service.CollectCurrentCandidateUnits();
-                    reserve = ReserveRosterUnits(units);
+                    var others = ReserveRosterUnits(units);
+                    // The lists and what they were built from go in together, over anything a request inside this one left.
+                    Release();
+                    reserve = others;
                     riders = units;
                     player = current;
                     inputs.AddRange(read);
@@ -162,10 +171,11 @@ namespace KingmakerMountedCombat.Integration
                 finally
                 {
                     read.Clear();
+                    spare = read;
                 }
             }
 
-            private bool SameAsBefore()
+            private bool SameAsBefore(List<object> read)
             {
                 if (read.Count != inputs.Count) return false;
                 for (var index = 0; index < read.Count; index++)
@@ -174,7 +184,7 @@ namespace KingmakerMountedCombat.Integration
             }
 
             // Everything CollectCurrentCandidateUnits, ReserveRosterUnits and IsOnPlayerRoster read, in one fixed order.
-            private void Read(Player current)
+            private void Read(Player current, List<object> read)
             {
                 if (current?.PartyCharacters != null)
                     foreach (var reference in current.PartyCharacters)
@@ -191,12 +201,12 @@ namespace KingmakerMountedCombat.Integration
                     read.Add(owner.Rider);
                     read.Add(owner.Mount);
                 }
-                ReadList(current?.RemoteCompanions);
-                ReadList(current?.DetachedPartyCharacters);
-                ReadList(current?.ExCompanions);
+                ReadList(read, current?.RemoteCompanions);
+                ReadList(read, current?.DetachedPartyCharacters);
+                ReadList(read, current?.ExCompanions);
             }
 
-            private void ReadList(List<UnitReference> list)
+            private static void ReadList(List<object> read, List<UnitReference> list)
             {
                 read.Add(Separator);
                 if (list == null) return;

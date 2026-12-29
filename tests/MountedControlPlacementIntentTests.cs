@@ -175,6 +175,19 @@ namespace KingmakerMountedCombat.Tests
             rider.PetLink = "another";
             Update(game);
             TestRunner.True(game.Toolbar.IsRetired("A") || Record(game, "A").PetId == "another", "A replaced companion was missed on a settled bar.");
+            // It is replaced for one moment while the settled bar is read: at whichever slot, the old arrangement is not kept.
+            for (var at = 0; at < 60; at += 7)
+            {
+                game = new Game();
+                rider = Arranged(game, "A", 9);
+                Update(game); Update(game);
+                var slot = at;
+                var armed = true;
+                game.Reading = (unit, index) => { if (armed && index == slot) { armed = false; unit.PetLink = "another"; } };
+                Update(game);
+                game.Reading = null;
+                TestRunner.True(!armed && (game.Toolbar.IsRetired("A") || Record(game, "A").PetId == "another"), "A companion replaced at slot " + slot + " was missed.");
+            }
         }
 
         private static void RosterChangedDuringPreparation()
@@ -412,8 +425,10 @@ namespace KingmakerMountedCombat.Tests
 
             private object Registration(string kind) => Registered.Contains(kind) ? KindBlueprints[kind] : null;
 
+            internal Action<Unit, int> Reading;
             public MountedToolbarSlot ReadSlot(Unit unit, int index)
             {
+                Reading?.Invoke(unit, index);
                 var any = unit.Bar[index];
                 if (any == null || any is EmptySlot) return MountedToolbarSlot.Empty;
                 // A non-ability slot (an item) forwards a null blueprint, as the adapter's (slot as

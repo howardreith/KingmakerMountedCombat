@@ -36,8 +36,11 @@ namespace Kingmaker.EntitySystem.Entities
 
     public struct UnitReference
     {
-        public UnitEntityData Value;
-        public UnitReference(UnitEntityData value) { Value = value; }
+        // Called at every resolution, as native code can be.
+        internal static Action Resolving;
+        private readonly UnitEntityData value;
+        public UnitEntityData Value { get { Resolving?.Invoke(); return value; } }
+        public UnitReference(UnitEntityData value) { this.value = value; }
     }
 
     public sealed class UnitDescriptor
@@ -261,7 +264,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private void ClearTargetingPresentation(string reason) { }
-        private void CancelPendingNativeControls(CleanupTrigger trigger) { }
+        internal bool FixtureCancelFails;
+        private void CancelPendingNativeControls(CleanupTrigger trigger) { if (FixtureCancelFails) throw new InvalidOperationException("cancel"); }
         private void ReconcileRetiredPrimaryReferences(UnitEntityData unit) { }
         private NativeMountedControlKind ResolveMountStateIntent(UnitEntityData unit) => NativeMountedControlKind.MountCompanion;
 
@@ -1000,6 +1004,51 @@ namespace KingmakerMountedCombat.Tests
                     service.EndSaveSerializationScope();
                     service.Update();
                     True(!service.FixtureHoldsRoster, gone + ": units are held after the save.");
+                }
+            });
+            Check("no unit is kept without a player though a pair is, nor after a teardown whose cancellation fails", () =>
+            {
+                var player = NewWorld();
+                Autofill(true);
+                var service = new NativeMountedControlService();
+                UnitEntityData a = Owner("A");
+                player.PartyCharacters.Add(new UnitReference(a));
+                service.relationship.Ownership.Owners.Add(new PairOwner { Rider = a, Mount = a.Descriptor.Pet });
+                service.FixtureEnable();
+                True(service.FixtureHoldsRoster, "The fixture holds no view.");
+                Game.Instance.Player = null;
+                service.Update();
+                True(service.FixtureRiders.Count == 2 && !service.FixtureHoldsRoster, "The pair is not read, or kept, without a player.");
+                Game.Instance.Player = player;
+                service.Update();
+                True(service.FixtureHoldsRoster, "The fixture holds no view again.");
+                service.FixtureCancelFails = true;
+                var failed = false;
+                try { service.SuspendAreaControls(); } catch (InvalidOperationException) { failed = true; }
+                True(failed && !service.FixtureHoldsRoster, "Units are held after a failed area unload.");
+            });
+            Check("a roster asked for while it is being read never outlives the change made then", () =>
+            {
+                for (var at = 1; at < 40; at++)
+                {
+                    var player = NewWorld();
+                    Autofill(true);
+                    var service = new NativeMountedControlService();
+                    UnitEntityData a = Owner("A"), b = Owner("B"), c = Owner("C");
+                    player.PartyCharacters.Add(new UnitReference(a));
+                    player.RemoteCompanions.Add(new UnitReference(c));
+                    service.FixtureEnableWithoutUpdate();
+                    var count = 0;
+                    UnitReference.Resolving = () =>
+                    {
+                        if (++count != at) return;
+                        UnitReference.Resolving = null;
+                        player.PartyCharacters = new List<UnitReference> { new UnitReference(b), new UnitReference(c) };
+                        player.RemoteCompanions = new List<UnitReference> { new UnitReference(a) };
+                        True(service.FixtureRiders.SequenceEqual(service.FixtureFreshRiders), at + ": the inner request is wrong.");
+                    };
+                    try { var ignored = service.FixtureRiders; ignored = service.FixtureReserve; } finally { UnitReference.Resolving = null; }
+                    True(service.FixtureRiders.SequenceEqual(service.FixtureFreshRiders) && service.FixtureReserve.SequenceEqual(service.FixtureFreshReserve), at + ": an old roster is shown as current.");
                 }
             });
             Check("a fact callback that moves a rider to the reserve during the repair leaves both riders' controls and slots whole", () =>

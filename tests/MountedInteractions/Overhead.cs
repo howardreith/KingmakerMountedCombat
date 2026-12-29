@@ -37,6 +37,7 @@ static class Overhead
         // The ids the game gives: Guids, in either notation. Names, as this world has them, would be compared without parsing.
         Rename(table.Rider, Guid.NewGuid().ToString());
         Rename(table.Mount, Guid.NewGuid().ToString("N"));
+        Rename(stranger, Guid.NewGuid().ToString());
         foreach (var unit in party.Skip(1)) Rename(unit, Guid.NewGuid().ToString());
         foreach (var unit in Game.Instance.Player.RemoteCompanions.Select(reference => reference.Value).ToArray()) Rename(unit, Guid.NewGuid().ToString());
 
@@ -65,6 +66,71 @@ static class Overhead
         if (what == "peace") { table.GetOff(); Settled(what + ", dismounted again", table, root, controls, party, stranger); }
         // Every state is measured before any is judged.
         table.Check(tooMuch.Count == 0, "nothing is allocated here:\n    " + string.Join("\n    ", tooMuch.ToArray()));
+    }
+
+    [Scenario("A failing or nested reading is handled as it always was", "a broken queue", "a report inside a report", "a failed teardown")]
+    private static void Failing(string what)
+    {
+        var table = new Table(false);
+        table.Frames(10);
+        var root = Engine.Field(((Assembly)table.World.Get("modAssembly")).GetType("KingmakerMountedCombat.Main", true), "root").GetValue(null);
+        var controls = root.Get("nativeControls");
+        Register(root, controls);
+        table.Mount.Descriptor.SetMaster(table.Rider);
+        table.GetOn();
+        table.Frames(10);
+        if (what == "a failed teardown")
+        {
+            controls.Call("Update");
+            var view = controls.GetType().GetField("toolbarRoster", BindingFlags.Instance | BindingFlags.NonPublic);
+            foreach (var teardown in new[] { "SuspendAreaControls", "SetEnabled", "Dispose" })
+            {
+                if (view != null) table.Check((bool)view.GetValue(controls).Get("Holds"), teardown + ": the riders are known before");
+                var commands = table.Rider.Commands.Get("m_Commands");
+                table.Rider.Commands.Set("m_Commands", null);
+                var failed = false;
+                try { if (teardown == "SetEnabled") controls.Call(teardown, false); else controls.Call(teardown); }
+                catch (TargetInvocationException) { failed = true; }
+                table.Rider.Commands.Set("m_Commands", commands);
+                table.Check(failed, teardown + ": fails when a rider's commands cannot be read");
+                if (view != null) table.Check(!(bool)view.GetValue(controls).Get("Holds"), teardown + ": no rider is held after the failure");
+                if (teardown == "SuspendAreaControls") controls.Call("ResumeAreaControls"); else if (teardown == "SetEnabled") controls.Call("SetEnabled", true);
+            }
+            return;
+        }
+        var observer = root.Get("explorationObserver");
+        var lines = new List<string>();
+        Action<string> heard = null;
+        observer.Set("logger", new Listener(Engine.Field(observer.GetType(), "logger").FieldType, line => { lines.Add(line); heard?.Invoke(line); }).GetTransparentProxy());
+        Action sample = () => { UnityStandIn.Advance(0.3f); observer.Call("Update"); };
+        Func<string, int> count = start => lines.Count(line => line.StartsWith(start));
+        // An order nobody gave: a move that asks for a marker of its own.
+        table.Send(table.Mount, 20, 0);
+        table.Check(table.Mount.Commands.Move != null, "the mount has a move");
+        Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[table.Mount].IsVisible = true;
+        if (what == "a report inside a report") heard = line => { if (!line.StartsWith("Mounted marker observation: ")) return; heard = null; sample(); };
+        sample();
+        sample();
+        table.Check(count("Mounted marker observation: ") == 1, "one line for one state, not " + string.Join(" / ", lines.ToArray()));
+        if (what != "a broken queue") return;
+        var queue = table.Mount.Commands.Get("m_Queue");
+        table.Mount.Commands.Set("m_Queue", null);
+        sample();
+        table.Mount.Commands.Set("m_Queue", queue);
+        table.Check(count("Mounted marker observation skipped one pair") == 1, "a queue that cannot be read is reported in a sample without news, too: " + string.Join(" / ", lines.ToArray()));
+    }
+
+    // Stands in for the mod's logger, whose type is not public.
+    private sealed class Listener : System.Runtime.Remoting.Proxies.RealProxy
+    {
+        private readonly Action<string> heard;
+        internal Listener(Type type, Action<string> heard) : base(type) { this.heard = heard; }
+        public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message)
+        {
+            var call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message;
+            if (call.ArgCount > 0 && call.GetArg(0) is string line) heard(line);
+            return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
+        }
     }
 
     private static readonly List<string> tooMuch = new List<string>();

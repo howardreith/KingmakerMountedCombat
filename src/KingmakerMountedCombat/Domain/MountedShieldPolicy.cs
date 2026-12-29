@@ -111,10 +111,28 @@ namespace KingmakerMountedCombat.Domain
         public int Reconcile(IEnumerable<MountedShieldDesire<TUnit>> desired, bool allowAdd)
         {
             RefusedDesires = 0;
-            // The ordinary pass: every desire is sound, so the caller's list is read as it is.
-            var wanted = desired as IList<MountedShieldDesire<TUnit>>;
-            if (wanted == null || !AllSound(wanted)) wanted = Accepted(desired);
+            // The pass's own copy, taken before the first native call: nothing a callback does to the caller's list counts.
+            var wanted = wantedScratch ?? new List<MountedShieldDesire<TUnit>>();
+            wantedScratch = null;
+            try
+            {
+                if (desired is IList<MountedShieldDesire<TUnit>> list) for (var index = 0; index < list.Count; index++) wanted.Add(list[index]);
+                else if (desired != null) wanted.AddRange(desired);
+                // The ordinary pass refuses nothing.
+                return Reconcile(AllSound(wanted) ? wanted : Accepted(wanted), allowAdd);
+            }
+            finally
+            {
+                wanted.Clear();
+                wantedScratch = wanted;
+            }
+        }
 
+        // Empty between passes; a pass inside another one takes its own.
+        private List<MountedShieldDesire<TUnit>> wantedScratch;
+
+        private int Reconcile(List<MountedShieldDesire<TUnit>> wanted, bool allowAdd)
+        {
             var writes = 0;
             // The records as they stood when the pass began, whatever a native callback does to them meanwhile.
             foreach (var entry in Snapshot())
@@ -142,7 +160,7 @@ namespace KingmakerMountedCombat.Domain
             desire != null && desire.Rider != null && desire.Mount != null && desire.Amount > 0 && !ReferenceEquals(desire.Rider, desire.Mount);
 
         // No desire would be refused: each is sound and no rider or mount is named twice. Reads nothing native.
-        private static bool AllSound(IList<MountedShieldDesire<TUnit>> desired)
+        private static bool AllSound(List<MountedShieldDesire<TUnit>> desired)
         {
             for (var index = 0; index < desired.Count; index++)
             {
@@ -154,11 +172,11 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // The desires left after refusing the unsound ones, a rider's second one and both sides of a contested mount.
-        private List<MountedShieldDesire<TUnit>> Accepted(IEnumerable<MountedShieldDesire<TUnit>> desired)
+        private List<MountedShieldDesire<TUnit>> Accepted(List<MountedShieldDesire<TUnit>> desired)
         {
             var wanted = new List<MountedShieldDesire<TUnit>>();
             var contested = new List<TUnit>();
-            foreach (var desire in desired ?? Enumerable.Empty<MountedShieldDesire<TUnit>>())
+            foreach (var desire in desired)
             {
                 if (!Sound(desire) || wanted.Any(value => ReferenceEquals(value.Rider, desire.Rider)))
                 {
@@ -176,7 +194,7 @@ namespace KingmakerMountedCombat.Domain
             return wanted;
         }
 
-        private static MountedShieldDesire<TUnit> Of(IList<MountedShieldDesire<TUnit>> wanted, TUnit rider)
+        private static MountedShieldDesire<TUnit> Of(List<MountedShieldDesire<TUnit>> wanted, TUnit rider)
         {
             for (var index = 0; index < wanted.Count; index++) if (ReferenceEquals(wanted[index].Rider, rider)) return wanted[index];
             return null;

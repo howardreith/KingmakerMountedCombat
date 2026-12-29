@@ -268,8 +268,14 @@ $mutations=@(
       Needle="ShouldLease(unit, ResolveKind(control)) != ((present & (1 << at)) != 0)";Replace="!ShouldLease(unit, ResolveKind(control)) && (present & (1 << at)) != 0"
       Expect=@('a duplicate, inactive, missing or unwanted control fact')},
     @{Campaign='wiring';Name='W16 the roster view is kept while the service is off';File=$adapter
-      Needle="            private bool Keeps => service.enabled && !service.disposed && !service.areaSuspended;`n";Replace="            private bool Keeps => true;`n"
+      Needle="            private bool Keeps => player != null && service.enabled && !service.disposed && !service.areaSuspended;`n";Replace="            private bool Keeps => player != null;`n"
       Expect=@('a save while the service is off')},
+    @{Campaign='wiring';Name='W17 the roster view is kept without a player';File=$adapter
+      Needle="            private bool Keeps => player != null && service.enabled";Replace="            private bool Keeps => service.enabled"
+      Expect=@('no unit is kept without a player')},
+    @{Campaign='lifecycle';Name='M9e the companion is not asked for again after a settled bar was read';File=$lifecycle
+      Needle="                if (CompanionLost(unit, known)) RetireAndClear(unit); else records.MarkPlaced(id);`n";Replace="                records.MarkPlaced(id);`n"
+      Expect=@('a settled pending slot')},
     @{Campaign='wiring';Name='W15 the roster view outlives its player';File=$adapter
       Needle="                if (player != null && !ReferenceEquals(player, current)) Release();`n";Replace="                // mutation: nothing released with the player`n"
       Expect=@('the roster view equals a fresh reading')}

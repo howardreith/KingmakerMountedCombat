@@ -243,6 +243,24 @@ namespace KingmakerMountedCombat.Tests
             reading = value => { if (value.Amount == 2) values.RemoveAll(other => other.Amount == 4); };
             TestRunner.Equal(2, ledger.Reconcile(new[] { Want(riderA, horse, 4), Want(riderB, bear, 2) }, true), "A value lost during the pass is written again.");
             TestRunner.Equal(2, values.Count, "Both values stand.");
+            // What a write does to the caller's list, or a pass inside a pass, does not reach the pass that is running.
+            reading = null;
+            foreach (var change in new Func<List<MountedShieldDesire<object>>, Action>[] {
+                list => () => list[1] = Want(riderB, horse, 2), list => () => list[1] = null, list => list.Clear })
+            {
+                var wanted = new List<MountedShieldDesire<object>> { Want(riderA, horse, 3), Want(riderB, bear, 2) };
+                var act = change(wanted);
+                var mounts = new List<object>();
+                MountedShieldContributionLedger<object, Value> other = null;
+                other = new MountedShieldContributionLedger<object, Value>((rider, mount, amount) =>
+                {
+                    mounts.Add(mount);
+                    if (mounts.Count == 1) { act(); other.Reconcile(new MountedShieldDesire<object>[0], false); }
+                    return new Value { Owner = rider, Amount = amount };
+                }, (mount, value) => true, (mount, value) => { });
+                TestRunner.Equal(2, other.Reconcile(wanted, true), "Two writes.");
+                TestRunner.True(mounts.Count == 2 && mounts[0] == horse && mounts[1] == bear, "A changed list reached the running pass.");
+            }
         }
 
         private static void ReleasePaths()
