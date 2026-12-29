@@ -9,7 +9,9 @@ function Numbers($Look) { return ((@('ac','touch','flatFooted','dexterity','spee
 function Attacks($Look) { return (@($Look.attacks | ForEach-Object { "$($_.weapon)=$($_.bonus)" }) -join ',') }
 # Suits on one side of a trade: a merchant's table stacks what the party's bags keep apart.
 function Pieces($List) { return [int](@($List) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.count } | Measure-Object -Sum).Sum }
-function Suits($Look) { return (@($Look.suits | ForEach-Object { "$($_.id):$($_.worn)" } | Sort-Object) -join ',') }
+function Suits($Look) { return (@($Look.suits | ForEach-Object { "$($_.id):$($_.item)x$($_.count):$($_.worn):$($_.on)" } | Sort-Object) -join ',') }
+# What there is of the suits on one side, whole: kinds and pieces.
+function Stand($List, [string]$Wanted, [string]$What) { Same $Wanted (@(@($List) | Where-Object { $null -ne $_ } | ForEach-Object { "$(([string]$_.item -split ':')[-1])x$($_.count)" } | Sort-Object) -join ',') $What }
 function Unmoved($R, [string]$What) {
     Same (Numbers $R.before) (Numbers $R.after) "$What, numbers"; Same (Suits $R.before) (Suits $R.after) "$What, suits"
     Same $R.before.money $R.after.money "$What, gold"; Same (Worn $R.before 'id') (Worn $R.after 'id') "$What, worn"
@@ -51,7 +53,7 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     $horse = (& $said 'horse-at-save').after; $bear = (& $said 'bear-at-save').after
     Kept $horse $Rows.'loaded-horse'.after 'the loaded Horse'; Kept $bear $Rows.'loaded-bear'.after 'the loaded Bear'
     $names = @($Rows.PSObject.Properties.Name) -join ','
-    if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Same 1 (Pieces $Rows.'loaded-horse'.after.stocked) 'suits on the table after the load'; return }
+    if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Stand $Rows.'loaded-horse'.after.stocked "${KmcLeatherSuit}x1" 'the table after the load'; return }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
     $w = $Rows.'loaded-horse'.after.worn; if ($null -eq $w -or $w.wielder -ne $true -or $w.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
     foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Put on: Leather Barding' } else { 'Take off: Leather Barding' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }
@@ -59,5 +61,6 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     $on = $Rows.'cold-wear-bear'; Same ([int]$on.before.ac + 2) $on.after.ac 'the Bear''s armor class'; Same '2' (@($on.after.armor) -join ',') 'the Bear''s armor bonus'
     foreach ($n in 'touch','speed','mobility','athletics','stealth','attack','weapon') { Same $on.before.$n $on.after.$n "the Bear's $n" }; Same (Attacks $on.before) (Attacks $on.after) 'the Bear''s attacks'
     Same (Numbers $on.before) (Numbers $Rows.'cold-off-bear'.after) 'the Bear without the suit'
-    Same $w.id $Rows.'cold-sell'.thing 'the sold suit'; Traded $Rows.'cold-sell' 10 $false; Same 0 @($Rows.'cold-sell'.after.suits).Count 'suits left'
+    Same $w.id $Rows.'cold-sell'.thing 'the sold suit'; Traded $Rows.'cold-sell' 10 $false; Same 0 @($Rows.'cold-sell'.after.suits).Count 'suits left'; Stand $horse.stocked '' 'the table at the save'; Stand $horse.suits "${KmcLeatherSuit}x1" 'the bags at the save'
+    Stand $Rows.'cold-sell'.after.stocked "${KmcLeatherSuit}x1" 'the table after the sale'
 }

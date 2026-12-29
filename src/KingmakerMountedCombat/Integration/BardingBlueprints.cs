@@ -119,6 +119,13 @@ namespace KingmakerMountedCombat.Integration
 
         internal static bool IsOwn(BlueprintItem item) => item != null && Retained.Exists(graph => graph.Items.Values.Any(own => ReferenceEquals(own, item)));
 
+        // One of ours whose whole graph stands in the library the game uses now.
+        internal static bool IsHeld(BlueprintItem item)
+        {
+            var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
+            return item != null && active != null && Retained.Exists(graph => graph.Items.Values.Any(own => ReferenceEquals(own, item)) && Holds(graph, active));
+        }
+
         internal static bool Holds(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId) =>
             graph.All.All(blueprint => blueprint != null && byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint));
 

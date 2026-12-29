@@ -23,11 +23,15 @@ namespace KingmakerMountedCombat.Integration
             var wearer = BardingWearerRestriction.Refusal(unit);
             if (wearer != null) return wearer;
             if (suit == null || !IsSuit(suit) || suit.HoldingSlot != null || !ReferenceEquals(suit.Collection, Game.Instance.Player.Inventory)) return "the suit is no longer at hand";
+            // Its place in the library may have been taken since; what an animal already wears can still come off.
+            if (!BardingBlueprints.IsHeld(suit.Blueprint)) return "barding is not available";
             var slot = unit.Body.Armor;
             if (Fighting(unit)) return "not during a fight";
             if (unit.Body.IsPolymorphed) return "not in another shape";
             // An inactive slot would hold the suit without any of its numbers.
             if (!slot.Active || !slot.IsPossibleInsertItems()) return "its armor cannot be changed now";
+            // Armor of the game or of another mod stays on: the list could not put it back.
+            if (slot.HasItem && !IsSuit(slot.MaybeItem)) return "it wears other armor";
             if (slot.HasItem && !slot.CanRemoveItem()) return "what it wears cannot be taken off";
             if (!unit.Descriptor.Proficiencies.Contains(suit.Blueprint.ProficiencyGroup)) return "not trained for " + suit.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor";
             return slot.CanInsertItem(suit) ? null : "the suit does not fit";
