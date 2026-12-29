@@ -61,9 +61,10 @@ New log lines, one per event:
 `860f9d484` 12 fail, on this branch none (three of the twelve only because main lacks the new log line or method). Its two cases of a held-back
 end call the maintenance directly on an empty turn; they do not show that the queue drains. The scenarios below do. It is in `scripts/Test.ps1` and in the impact map (family `paired-encounter`).
 
-`scripts/Invoke-EncounterRestartScenarios.ps1` judges any build (`-DllPath`) with the offline game table of draft PR #161: the game's own
-controllers, commands and rules on stand-in Unity. The table is not on main, so the script takes it from the pinned revision `a0791eebe`; the
-scenarios are in `tests/EncounterRestart/Restart.cs` and can join #161. The script is not part of a tier. 30 scenarios:
+`scripts/Invoke-EncounterRestartScenarios.ps1` judges any build (`-DllPath`) on the offline game table of [Mounted interactions](MOUNTED-INTERACTIONS.md): the
+game's own controllers, commands and rules on stand-in Unity. The scenarios are in `tests/MountedInteractions/Restart.cs`, and
+`scripts/Test-MountedInteractionBehavior.ps1` plays them with all the others. The builds below were judged before that, with the table of
+revision `a0791eebe`. 30 scenarios; a later one, a scene that comes while the rider is on the way to a thing, is described there:
 
 | Build | DLL SHA-256 | Fail |
 |---|---|---|

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "name": "world-use",
+  "purpose": "A rider uses something in the game itself (docs/MOUNTED-INTERACTIONS.md): a dropped bag, by the game's own click, out of reach, in reach, during a ride, and called off by a ride, Hold and Stop. On foot first, as the measure. Mounted Combat is the only mod.",
+  "cases": [
+    "on foot the bag is used once",
+    "mounted the mount goes there and the rider uses it once",
+    "in reach the mount stays where it is",
+    "a click during a ride turns the pair at once",
+    "a ride calls the click off",
+    "Hold calls the click off",
+    "Stop calls the click off"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "mode", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "foot", "do": "use", "actor": "rider", "lane": 9, "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "home-1", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "far", "do": "use", "actor": "rider", "lane": 10, "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "home-2", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "near", "do": "use", "actor": "rider", "lane": 1, "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "middle", "do": "move", "actor": "rider", "lane": 6},
+    {"id": "riding", "do": "use", "actor": "rider", "lane": 11, "item": "6fd0a849531617844b195f452661b2cd", "riding": 0},
+    {"id": "home-3", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "walked", "do": "use", "actor": "rider", "lane": 10, "item": "6fd0a849531617844b195f452661b2cd", "then": "walk"},
+    {"id": "home-4", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "held", "do": "use", "actor": "rider", "lane": 10, "item": "6fd0a849531617844b195f452661b2cd", "then": "hold"},
+    {"id": "home-5", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "stopped", "do": "use", "actor": "rider", "lane": 10, "item": "6fd0a849531617844b195f452661b2cd", "then": "stop"},
+    {"id": "off", "do": "dismount", "actor": "rider"}
+  ]
+}

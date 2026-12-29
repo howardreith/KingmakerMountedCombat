@@ -276,11 +276,48 @@ static class Restart
         table.Check(Table.Standard(table.Rider) == 6 && Table.Walked(table.Mount) > 0 && Table.Standard(table.Mount) == 0, "the rider paid the blow, the horse the way");
     }
 
-    static Table Prepare()
+    // The one case in which the orders to things in the world and a restarted fight meet.
+    [Scenario("The scene comes while the rider is on the way to a thing: the next fight brings no old order back, and a new one is used and paid once", Table.Chest, Table.Door, Table.SkillCheck, Table.Trap, AlsoOnFoot = true)]
+    static void OnTheWayToAThing(string kind)
+    {
+        var table = Prepare(ref kind);
+        var enemy = table.World.Enemy("Enemy", 0, -9);
+        Rolls rolls; Meet(table, enemy, out rolls);
+        table.Fight(table.Rider, table.Mount, enemy);
+        var target = table.Place(kind, 7, 0);
+        table.Click(target);
+        table.OnTheWay(target);
+        SceneStarts(table);
+        foreach (var unit in new[] { table.Rider, table.Mount, enemy }) unit.LeaveCombat();
+        table.Frames(3);
+        SceneEnds(table); table.Frames(1);
+        table.Check(Game.Instance.Player.IsInCombat && table.Rider.IsInCombat && table.Mount.IsInCombat && Fight.Initialized, "the next fight has begun");
+        Runner.Trace("the next fight begins: " + table.State());
+        var before = Prepared;
+        var turns = RidersTurn(table);
+        var place = table.Walker.Position;
+        table.Seconds(3);
+        Runner.Trace("turns before the rider's " + string.Join(",", turns.ToArray()) + "; " + table.State());
+        table.NotUsed(target);
+        table.Check(table.Idle && (table.Walker.Position - place).magnitude < 0.1f, "nothing of the first fight is left to do");
+        table.Check(Table.Standard(table.Rider) == 0 && Table.Walked(table.Walker) == 0, "the new turn is whole");
+        if (table.Walker == table.Mount) table.Check(!turns.Contains(table.Mount.UniqueId) && Prepared == before + 1, "the pair shares one turn");
+        table.TurnOf(table.Rider);
+        table.Click(target);
+        table.UntilUsed(target);
+        table.UsedOnce(target);
+        var walk = table.Walker == table.Rider ? 3 : table.CostOf(table.Came(table.Walker));
+        table.Check(Table.Standard(table.Rider) == 6 && walk > 0 && Math.Abs(Table.Walked(table.Walker) - walk) < 0.1f, "the use and the walk are paid once: " + Table.Standard(table.Rider) + " and " + Table.Walked(table.Walker) + " for " + walk);
+        if (table.Walker == table.Mount) table.Check(Table.Walked(table.Rider) == 0 && Table.Standard(table.Mount) == 0, "each paid for their own part only");
+    }
+
+    static Table Prepare() { var kind = Table.Chest; return Prepare(ref kind); }
+
+    static Table Prepare(ref string kind)
     {
         // Before the mod loads: what it hooks is compiled then, with small calls such as the sound's built in.
         Install();
-        var table = new Table();
+        var table = Table.For(ref kind);
         // As in the game, turn-based mode is on before any scene. Otherwise the scene's own activation switches it on and rebuilds the fight.
         Fight.Set("m_Enabled", true);
         return table;

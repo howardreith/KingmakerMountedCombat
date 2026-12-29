@@ -196,11 +196,6 @@ namespace KingmakerMountedCombat.Tests
 
         private static void DistantDoorRoutingIsExact()
         {
-            TestRunner.True(MountedInteractionRoutingPolicy.ShouldRouteExactDoor(true, true, true, true), "Exact mounted rider StandardDoor interaction was not routed.");
-            TestRunner.True(!MountedInteractionRoutingPolicy.ShouldRouteExactDoor(false, true, true, true), "Unmounted door interaction was changed.");
-            TestRunner.True(!MountedInteractionRoutingPolicy.ShouldRouteExactDoor(true, false, true, true), "Mammoth or foreign command ownership was adopted.");
-            TestRunner.True(!MountedInteractionRoutingPolicy.ShouldRouteExactDoor(true, true, false, true), "A derived or non-stock interaction command was adopted.");
-            TestRunner.True(!MountedInteractionRoutingPolicy.ShouldRouteExactDoor(true, true, true, false), "A chest, switch, trap, or other non-door interaction was adopted without evidence.");
             TestRunner.True(MountedInteractionRoutingPolicy.CanAdmitInCurrentTurn(false, false, false, false), "Real-time exact door interaction was rejected.");
             TestRunner.True(MountedInteractionRoutingPolicy.CanAdmitInCurrentTurn(true, true, true, false), "Rider Preparing turn rejected exact door interaction.");
             TestRunner.True(MountedInteractionRoutingPolicy.CanAdmitInCurrentTurn(true, true, false, true), "Rider Acting turn rejected exact door interaction.");

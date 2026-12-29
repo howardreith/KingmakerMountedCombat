@@ -158,6 +158,17 @@ namespace KingmakerMountedCombat.Domain
             return total;
         }
 
+        // A step that was walked to its end can leave a rounding remnant: the counters add up floats, and the travel is read from positions that
+        // are floats too. A tick that would move the mount less than 0.01 mm counts as no movement (StepMinimumDisplacementMetres), so an order
+        // admitted on such a remnant breaks off at once. Below this limit a step is called used up; docs/SPENT-STEP.md has the measurements.
+        public const float NegligibleStepMetres = 0.0001f;
+
+        // Whether the step is used up for a NEW order to ride and for its preview: the distance the mount can still travel, by the native counter
+        // (nominal metres) and by its own travel. It only reads. Remaining, Advance and RemainingAcrossOrder stay exact, so an order under way,
+        // its costs and a save are unchanged. A value that is no number says nothing: false.
+        public static bool StepIsSpent(float stepped, float travelled, float speed, float nominalSpeed, float stepRange) =>
+            Math.Min((stepRange - stepped) / nominalSpeed * speed, stepRange - travelled) <= NegligibleStepMetres;
+
         private static bool Finite(float value) => value >= 0f && !float.IsNaN(value) && !float.IsInfinity(value);
     }
 }

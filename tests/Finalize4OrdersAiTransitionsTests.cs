@@ -11,7 +11,7 @@ namespace KingmakerMountedCombat.Tests
     {
         public static void Register(TestRunner runner)
         {
-            runner.Run("F4 WORLD-03 a rider's exact chest or loot order is carried; doors keep their own route and other approach objects are carried as objects", ContainerOrdersCarried);
+            runner.Run("F4 WORLD-03 a rider's exact chest or loot order is carried, a door as a door and other approach objects as objects", ContainerOrdersCarried);
             runner.Run("F4 WORLD-03 the terminal kind text keeps its own exhausted wording", TerminalKindWording);
             runner.Run("F4 WORLD-02 the native trap-click stop reaches the mount only inside an accepted real click", TrapGroupStopScope);
             runner.Run("F4 WORLD-03 a new real-time chest order replaces only the pair's own player travel, on its first tick", ContainerOrderReplacesOwnTravel);
@@ -125,7 +125,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedInteractionClass.Container, MountedCarriedInteractionClassifier.Classify(chest), "The exact chest class changed.");
             TestRunner.Equal(MountedCarriedInteractionClass.Container, MountedCarriedInteractionClassifier.Classify(loot), "The exact loot class changed.");
             TestRunner.Equal(MountedCarriedInteractionClass.Other, MountedCarriedInteractionClassifier.Classify(directLoot), "A non-approach loot component must stay Other.");
-            TestRunner.Equal(MountedCarriedInteractionClass.Door, MountedCarriedInteractionClassifier.Classify(door), "Doors keep their own routing.");
+            TestRunner.Equal(MountedCarriedInteractionClass.Door, MountedCarriedInteractionClassifier.Classify(door), "The door class changed.");
             TestRunner.Equal(MountedCarriedInteractionClass.TrapDisarm, MountedCarriedInteractionClassifier.Classify(trap), "The trap class changed.");
             TestRunner.Equal(MountedCarriedInteractionClass.Object, MountedCarriedInteractionClassifier.Classify(device), "Devices, buttons, barks and dialogs the rider must reach are carried.");
             var directDevice = device;
@@ -136,7 +136,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(corpseless), "A corpse order without a target is not an interaction.");
             TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(noComponent), "An interaction without a component is not carried.");
             TestRunner.Equal(MountedCarriedInteractionClass.NotInteraction, MountedCarriedInteractionClassifier.Classify(new MountedCarriedInteractionFacts()), "A non-interaction command is not carried.");
-            TestRunner.Equal(MountedCarriedCommandKind.None, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClassifier.Classify(door)), "A door must not become a carried kind.");
+            TestRunner.Equal(MountedCarriedCommandKind.DoorInteraction, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClassifier.Classify(door)), "A door order was not carried as a door.");
         }
 
         private static void UncarriedInteractionsAreSettled()
@@ -209,20 +209,15 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!Displaces(ai: true), "An AI order is not the player's to replace.");
             // Codex round 2 F4: no range exception. Native InterruptAndRemoveCommand(Move) removes the paired Standard slot whatever the range,
             // so even a short redirect ends the pending plant order (the decision has no range input).
-            TestRunner.True(!Displaces(MountedCarriedCommandKind.Ability) && !Displaces(MountedCarriedCommandKind.TrapInteraction) && !Displaces(MountedCarriedCommandKind.None),
-                "Spells, traps and uncarried commands keep their existing handling.");
+            TestRunner.True(!Displaces(MountedCarriedCommandKind.Ability) && !Displaces(MountedCarriedCommandKind.None),
+                "Spells and uncarried commands keep their existing handling.");
+            TestRunner.True(Displaces(MountedCarriedCommandKind.TrapInteraction), "On foot a walk ends a trap order; mounted it must too (X107).");
         }
 
         private static void StickTakeoverCapture()
         {
-            bool Captures(MountedCarriedCommandKind kind = MountedCarriedCommandKind.SkillCheckInteraction, bool started = false, bool finished = false,
-                bool ai = false, bool inRange = false) => MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, started, finished, ai, inRange);
-            TestRunner.True(Captures(), "An unticked out-of-range plant order present at a stick takeover must be captured.");
-            TestRunner.True(Captures(MountedCarriedCommandKind.ContainerInteraction), "An out-of-range chest order is captured as well.");
-            TestRunner.True(!Captures(inRange: true), "An in-range chest clicked under a held stick is never captured (Codex round 4 F2).");
-            TestRunner.True(!Captures(started: true) && !Captures(finished: true) && !Captures(ai: true), "Started, finished and AI orders are never captured.");
-            TestRunner.True(!Captures(MountedCarriedCommandKind.Ability) && !Captures(MountedCarriedCommandKind.TrapInteraction), "Spells and traps keep their handling.");
-
+            // Which orders a takeover captures is the rule above, whatever their range (scenarios Replacement.NotYet and Abilities.NotYet, played on
+            // foot too). A chest clicked under a held stick stays, because a held stick takes nothing over (Replacement.WithinReachUnderTheStick).
             object plant = new object(), stick = new object(), otherStick = new object();
             var capture = new MountedStickOrderCapture();
             capture.Begin(7, new[] { plant });
@@ -278,9 +273,7 @@ namespace KingmakerMountedCombat.Tests
         {
             var skill = MountedCarriedCommandKind.SkillCheckInteraction;
             foreach (MountedCarriedCommandKind kind in Enum.GetValues(typeof(MountedCarriedCommandKind)))
-                TestRunner.Equal(kind == MountedCarriedCommandKind.ContainerInteraction || kind == skill ||
-                    kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction ||
-                    kind == MountedCarriedCommandKind.ObjectInteraction,
+                TestRunner.Equal(kind != MountedCarriedCommandKind.None && kind != MountedCarriedCommandKind.Ability,
                     MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(kind),
                     "The shared travel eligibility changed for " + kind + ".");
             bool Replace(bool first = true, bool tb = false, bool player = true, bool ownTravel = true, bool otherSlot = false, bool queueEmpty = true) =>
@@ -333,7 +326,7 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.Equal(MountedCarriedCommandKind.ContainerInteraction, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClass.Container), "A chest or loot order was not classified.");
             TestRunner.Equal(MountedCarriedCommandKind.TrapInteraction, MountedCarriedApproachPolicy.Classify(false, MountedCarriedInteractionClass.TrapDisarm), "The trap classification changed.");
             TestRunner.Equal(MountedCarriedCommandKind.Ability, MountedCarriedApproachPolicy.Classify(true, MountedCarriedInteractionClass.NotInteraction), "The ability classification changed.");
-            foreach (var other in new[] { MountedCarriedInteractionClass.Door, MountedCarriedInteractionClass.Other, MountedCarriedInteractionClass.NotInteraction })
+            foreach (var other in new[] { MountedCarriedInteractionClass.Other, MountedCarriedInteractionClass.NotInteraction })
                 TestRunner.Equal(MountedCarriedCommandKind.None, MountedCarriedApproachPolicy.Classify(false, other), "A non-container interaction was carried: " + other + ".");
             TestRunner.Equal(MountedCarriedApproachDisposition.Carry, MountedCarriedApproachPolicy.Decide(true, true, false, false,
                 MountedCarriedCommandKind.ContainerInteraction, false, false, false, false), "The rider's own container order was not carried.");
@@ -384,8 +377,10 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(!Replace(ownTravel: false), "Only the pair's own player-created UnitMoveTo yields.");
             TestRunner.True(!Replace(otherSlot: true), "A mount with another live slot keeps it.");
             TestRunner.True(!Replace(queueEmpty: false), "A queued mount order keeps its movement.");
-            TestRunner.True(!Replace(kind: MountedCarriedCommandKind.Ability) && !Replace(kind: MountedCarriedCommandKind.TrapInteraction),
-                "Spells keep the existing deferral; traps get the native group stop instead.");
+            TestRunner.True(!Replace(kind: MountedCarriedCommandKind.Ability), "Spells keep the existing deferral.");
+            // The native group stop reaches a trap ordered with the mouse only; by icon or gamepad this is what ends the walk.
+            TestRunner.True(Replace(kind: MountedCarriedCommandKind.TrapInteraction) && Replace(kind: MountedCarriedCommandKind.DoorInteraction),
+                "A new trap or door order must replace the pair's own player travel.");
         }
 
         private static void PartyReinitialisationRetention()

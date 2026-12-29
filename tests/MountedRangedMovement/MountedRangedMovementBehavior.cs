@@ -271,16 +271,16 @@ public static class MountedRangedMovementBehavior
             var move = new UnitMoveTo { Executor = pair.Mount, CreatedByPlayer = true, IsMoveUnit = true };
             pair.Rider.Commands.Standard = spell;
             pair.Mount.Commands.Move = move;
-            pair.carriedApproach = new MountedCarriedApproach { Command = spell, DelegatedMove = move };
+            pair.approach = new MountedCarriedApproach { Command = spell, DelegatedMove = move };
         }
 
         void Interrupt(GameMountedRelationshipService pair)
         {
-            var approach = pair.carriedApproach;
+            var approach = pair.approach;
             approach.Command.IsFinished = approach.DelegatedMove.IsFinished = true;
             pair.Rider.Commands.Standard = null;
             if (pair.Mount.Commands.Move == approach.DelegatedMove) pair.Mount.Commands.Move = null;
-            pair.carriedApproach = null;
+            pair.approach = null;
         }
 
         Begin(First, true);

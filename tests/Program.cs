@@ -706,9 +706,9 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             PostLoadViewReadinessTests.Register(runner);
             SaveLoadEntranceRepairTests.Register(runner);
             SaveRequestObservationTests.Register(runner);
-            MountedDoorApproachPolicyTests.Register(runner);
+            MountedApproachPolicyTests.Register(runner);
             MountedDoorOccupancyPolicyTests.Register(runner);
-            MountedDoorLifecycleTests.Register(runner);
+            MountedApproachLifecycleTests.Register(runner);
             MountedCarriedApproachPolicyTests.Register(runner);
             MountedAutomaticAttackPolicyTests.Register(runner);
             MountedPlayerIntentBoundaryTests.Register(runner);

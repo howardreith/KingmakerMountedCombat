@@ -83,7 +83,7 @@ namespace KingmakerMountedCombat.Domain
         public static readonly float[] RecoveryRings = { 0.5f, 1.0f, 1.5f, 2.0f, 2.5f };
         public const int RecoveryBearings = 16;
         public static int RecoveryCandidateCount => RecoveryRings.Length * RecoveryBearings;
-        // Operational seconds (MountedDoorOperationalClock: the engine's per-frame gameplay timestep on the frames the
+        // Operational seconds (MountedApproachClock: the engine's per-frame gameplay timestep on the frames the
         // settlement was ticked, never campaign GameTime, which is frozen inside a turn-based turn) the settlement waits
         // for the door's navmesh change; past it the settlement ends Unresolved (MountedDoorSettlementLifecycle): no
         // sample, no search, no move on an unconfirmed graph. This wait is independent of any movement opportunity.

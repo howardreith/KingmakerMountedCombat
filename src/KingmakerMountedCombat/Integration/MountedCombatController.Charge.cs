@@ -87,7 +87,7 @@ namespace KingmakerMountedCombat.Integration
         // otherwise order the mount and read as a deliberate replacement of the charge. A brain proposal waits (AdmitChargeCommand).
         private void ReleaseReplaceablePairCommands()
         {
-            ReleaseCarriedApproach("mounted charge admitted");
+            Interactions.Release("mounted charge admitted");
             var replaced = activeCommand;
             activeCommand = null;
             if (replaced != null && !replaced.IsFinished)
@@ -343,8 +343,8 @@ namespace KingmakerMountedCombat.Integration
                 TargetHostile = rider != null && target != null && rider.IsEnemy(target),
                 TargetAttackable = rider != null && target != null && rider.CanAttack(target),
                 // Like the stock charge, a new charge replaces the pair's ordinary attack or move. The native brain has one running
-                // most of the time in real-time combat. A door, a running charge or a mount's swing already released cannot be replaced.
-                AlreadyActiveCommand = HasActiveDoorInteraction || pendingDoorSettlement?.RecoveryMove != null || !startingChild && context == null && chargeOwner?.Command != null ||
+                // most of the time in real-time combat. A step out of a door's way, a running charge or a mount's swing already released cannot be replaced.
+                AlreadyActiveCommand = Interactions.SettlementMove != null || !startingChild && context == null && chargeOwner?.Command != null ||
                     chargeOwner != null && context != null && !OwnsChargeDelivery(context),
                 MountCommandsIdle = mount?.Commands != null && mount.Commands.Raw.All(command => command == null || command.IsInterruptible),
                 DeliveringOwnShell = delivering,
@@ -541,7 +541,7 @@ namespace KingmakerMountedCombat.Integration
                         MountedCombatRejectionCode.CommandAdmissionFailure);
                 }
 
-                CancelPendingDoorSettlement("mounted charge admitted");
+                Interactions.CancelSettlement("mounted charge admitted");
                 activeCommand = command;
                 unifiedTurn.RememberPairedMovementInput();
                 LastOutcome = null;
