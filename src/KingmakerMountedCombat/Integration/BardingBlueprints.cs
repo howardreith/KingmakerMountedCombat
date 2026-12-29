@@ -74,9 +74,11 @@ namespace KingmakerMountedCombat.Integration
             ItemEnchantments = Field(typeof(BlueprintItemArmor), "m_Enchantments", 0x04006939, typeof(BlueprintEquipmentEnchantment[]));
 
         internal static string NameKey(BardingSuit suit) => "KMC.Barding." + suit.Key + ".Name";
+        internal static string TypeKey(BardingSuit suit) => "KMC.Barding." + suit.Kind + ".Type";
         internal static string DescriptionKey(BardingSuit suit) => "KMC.Barding." + suit.Key + ".Description";
         internal static IEnumerable<KeyValuePair<string, string>> EnglishText => BardingSuits.All.SelectMany(suit => new[]
-            { new KeyValuePair<string, string>(NameKey(suit), suit.Name), new KeyValuePair<string, string>(DescriptionKey(suit), suit.Text) });
+            { new KeyValuePair<string, string>(NameKey(suit), suit.Name), new KeyValuePair<string, string>(DescriptionKey(suit), suit.Text) })
+            .Concat(BardingSuits.Basic.Select(suit => new KeyValuePair<string, string>(TypeKey(suit), suit.TypeName)));
 
         // The graphs of this process, one for each library: a reloaded mod takes its own back, because a loaded game may already hold its items.
         internal static readonly List<BardingGraph> Retained = new List<BardingGraph>();
@@ -130,7 +132,7 @@ namespace KingmakerMountedCombat.Integration
             var type = Copy(donor, host.Create<BlueprintArmorType>("KMC_BardingType_" + suit.Kind));
             type.AssetGuid = BardingBlueprintIds.Guid("Type." + suit.Kind);
             type.ComponentsArray = new BlueprintComponent[0];
-            foreach (var name in new[] { TypeName, TypeDefaultName }) name.SetValue(type, host.Text(NameKey(suit)));
+            foreach (var name in new[] { TypeName, TypeDefaultName }) name.SetValue(type, host.Text(TypeKey(suit)));
             foreach (var description in new[] { TypeDescription, TypeMagicDescription }) description.SetValue(type, host.Text(DescriptionKey(suit)));
             TypeBonus.SetValue(type, suit.ArmorBonus);
             TypePenalty.SetValue(type, suit.CheckPenalty);

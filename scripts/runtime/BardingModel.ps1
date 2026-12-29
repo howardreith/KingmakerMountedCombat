@@ -40,7 +40,7 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
     if ($Act -ceq 'purse') { $w.money = [Math]::Max($w.money, 2000) }
     if ($Act -ceq 'shelf') {
         $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; shots = Shots $Id 1; left = $true; others = @{ kinds = 84; missing = @() }
-            shelf = @($w.stock | Group-Object { $_.guid } | ForEach-Object { $s = $KmcSuits[$_.Name]; @{ item = "Suit:$($_.Name)"; count = $_.Count; name = $s[0]; text = 'Cut for an animal companion.'; kind = 'Barding'; icon = 'Icon'; weight = [double]$s[2]; price = $s[1]; back = [int][Math]::Floor($s[1] / 4); reached = $true; enchantments = @(if ($s[3]) { "Enhancement$($s[3])" }) } }) }
+            shelf = @($w.stock | Group-Object { $_.guid } | ForEach-Object { $s = $KmcSuits[$_.Name]; @{ item = "Suit:$($_.Name)"; count = $_.Count; name = $s[0]; text = 'Cut for an animal companion.'; kind = "$($(if ($s[0] -clike 'Breast*') { 'Medium' } elseif ($s[0] -clike 'Full*') { 'Heavy' } else { 'Light' })) Barding - $($s[0] -creplace ' Barding.*')"; icon = 'Icon'; weight = [double]$s[2]; price = $s[1]; back = [int][Math]::Floor($s[1] / 4); reached = $true; enchantments = @(if ($s[3]) { "Enhancement$($s[3])" }) } }) }
     }
     if ($Act -cin 'buy','sell') {
         $buy = $Act -ceq 'buy'; $from = $(if ($buy) { $w.stock } else { $w.suits }); $thing = @($from | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $price = $(if ($buy) { $kinds[$Suit][1] } else { [int][Math]::Floor($kinds[$Suit][1] / 4) })

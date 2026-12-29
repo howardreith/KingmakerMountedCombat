@@ -70,7 +70,7 @@ function Shelf($R, $Wanted, [string]$What) {
     $rows = @($R.shelf | Where-Object { $null -ne $_ }); Same (@($Wanted.Keys | Sort-Object | ForEach-Object { "$_ x$($Wanted[$_])" }) -join ', ') (@($rows | ForEach-Object { "$(([string]$_.item -split ':')[-1]) x$($_.count)" } | Sort-Object) -join ', ') $What
     foreach ($row in $rows) {
         $s = $KmcSuits[([string]$row.item -split ':')[-1]]; Same $s[0] $row.name "$What, a name"; Same $s[1] $row.price "$What, the price of $($s[0])"; Same $s[2] ([int]$row.weight) "$What, the weight of $($s[0])"; Same ([int][Math]::Floor($s[1] / 4)) $row.back "$What, the value of $($s[0])"
-        if ($row.reached -ne $true -or [string]::IsNullOrEmpty([string]$row.icon) -or [string]$row.text -cnotmatch 'animal companion' -or [string]::IsNullOrEmpty([string]$row.kind)) { throw "$What`: $($s[0]) is out of reach, or has no picture or text." }
+        if ($row.reached -ne $true -or [string]::IsNullOrEmpty([string]$row.icon) -or [string]$row.text -cnotmatch 'animal companion' -or [string]$row.kind -cnotmatch '^(Light|Medium|Heavy) Barding ' -or [string]$row.name -cnotlike "$(([string]$row.kind -split ' ', 4)[-1]) Barding*") { throw "$What`: $($s[0]) is out of reach, or has no picture or text." }
         Same $(if ($s[3]) { 1 } else { 0 }) @($row.enchantments).Count "$What, the magic of $($s[0])"
     }
     if ([int]$R.others.kinds -lt 50 -or @($R.others.missing).Count) { throw "$What`: of $($R.others.kinds) goods of the game's own, $(@($R.others.missing) -join ', ') changed." }

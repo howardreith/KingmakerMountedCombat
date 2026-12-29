@@ -33,6 +33,7 @@ Try-It 'goods of Oleg that went missing' 'goods of the game' { (Row 'last-shelf'
 Try-It 'a row filled up again' 'the shelf without leather' { (Row 'sold-out').shelf = @((Row 'first-shelf').shelf) }
 Try-It 'a suit without a picture' 'no picture' { (Row 'first-shelf').shelf[0].icon = $null }
 Try-It 'a suit named only by its kind' 'a name' { (Row 'first-shelf').shelf[1].name = 'Studded Leather' }
+Try-It 'a list that does not say what armor it is' 'no picture' { (Row 'first-shelf').shelf[0].kind = 'Leather Barding' }
 Try-It 'a suit of no weight' 'the weight' { (Row 'first-shelf').shelf[0].weight = 0 }
 Try-It 'a suit out of the pointer''s reach' 'out of reach' { (Row 'first-shelf').shelf[1].reached = $false }
 Try-It 'a purchase for another price' 'the price' { (Row 'buy-plate3').price = 15000 }

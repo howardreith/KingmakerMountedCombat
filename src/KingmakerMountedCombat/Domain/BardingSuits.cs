@@ -15,6 +15,8 @@ namespace KingmakerMountedCombat.Domain
         // The game's own +1 to +3 for armor, or 0. It also eases the check penalty by one.
         internal int Enhancement;
         internal string EnchantmentGuid => Enhancement == 0 ? null : BardingSuits.EnhancementGuids[Enhancement - 1];
+        // The second line of a merchant's list, in the words of the game's own armor: "Light Armor - Studded".
+        internal string TypeName => new[] { "Light", "Light", "Medium", "Heavy" }[Group] + " Barding \u2014 " + BardingSuits.All.First(suit => suit.Key == Kind).Name.Replace(" Barding", "");
         internal int EffectiveCheckPenalty => Enhancement == 0 ? CheckPenalty : Math.Min(0, CheckPenalty + 1);
 
         // The item's text: what it is, and what it costs its wearer.

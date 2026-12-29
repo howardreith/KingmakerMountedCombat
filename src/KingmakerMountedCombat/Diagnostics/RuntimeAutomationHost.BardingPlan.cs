@@ -251,12 +251,13 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var table = PlanBlueprint<BlueprintSharedVendorTable>(BardingTable); var seen = new HashSet<string>(StringComparer.Ordinal); var scroll = BardingMember(group, "Scroll") as Component;
             Func<ItemEntity[]> suits = () => trader.VendorInventory.Items.Where(item => BardingOwn(item.Blueprint)).ToArray();
-            for (var notches = 0; notches < 90 && !suits().All(item => seen.Contains(item.Blueprint.AssetGuid)); notches++)
+            for (var notches = 0; notches < 140 && !suits().All(item => seen.Contains(item.Blueprint.AssetGuid)); notches++)
             {
                 foreach (var slot in ((IEnumerable)BardingMember(group, "Slots")).Cast<Component>().Where(slot => slot != null && slot.gameObject.activeInHierarchy && BardingMember(slot, "Item") is ItemEntity item && BardingOwn(item.Blueprint)))
                     if ((bool)BardingTop(slot)["reached"]) seen.Add(((ItemEntity)BardingMember(slot, "Item")).Blueprint.AssetGuid);
                 if (scroll == null) break;
-                WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, -1f), null));
+                var up = notches >= 60;
+                WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, up ? 1f : -1f), null));
                 yield return PlanFrames(5);
             }
             result["shelf"] = new JArray(suits().Select(item => (object)new JObject
@@ -453,13 +454,15 @@ namespace KingmakerMountedCombat.Diagnostics
         // The lists draw only the rows that fit: the mouse wheel over the list, a notch at a time, until the row stands where the pointer meets it.
         private IEnumerator BardingFind(object group, Func<ItemEntity, bool> wanted, JObject result, Action<Component> found)
         {
+            // The window remembers where its list stood, so what is wanted may be above: down to the end, then back up.
             var scroll = BardingMember(group, "Scroll") as Component;
             for (var notches = 0; ; notches++)
             {
                 var widget = BardingWidget(group, wanted);
                 result["notches"] = notches;
-                if (widget != null && ((bool)BardingTop(widget)["reached"] || scroll == null) || scroll == null || notches == 60) { found(widget); yield break; }
-                WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, -1f), null));
+                if (widget != null && ((bool)BardingTop(widget)["reached"] || scroll == null) || scroll == null || notches == 140) { found(widget); yield break; }
+                var up = notches >= 60;
+                WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, up ? 1f : -1f), null));
                 yield return PlanFrames(5);
             }
         }
