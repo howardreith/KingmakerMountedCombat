@@ -11,6 +11,7 @@ using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic.Abilities;
 using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Commands;
+using Kingmaker.UnitLogic.Commands.Base;
 using UnityEngine;
 
 // What the mod's own update costs while nothing changes, and that it costs nothing where it promises that. The bytes are this
@@ -30,6 +31,8 @@ static partial class Overhead
         var world = table.World;
         object root = Root(world), controls = root.Get("nativeControls");
         foreach (var unit in party) FillBar(unit);
+        // Every pair that rides, for the lookups; nobody else is in one.
+        var riding = new List<KeyValuePair<UnitEntityData, UnitEntityData>>();
 
         if (what == "two pairs")
         {
@@ -37,16 +40,32 @@ static partial class Overhead
             Rename(bear, Guid.NewGuid().ToString());
             world.Join(bear);
             world.Mount(party[1], bear);
+            riding.Add(new KeyValuePair<UnitEntityData, UnitEntityData>(party[1], bear));
         }
-        if (what == "peace") Settled(what + ", dismounted", table, root, controls, party, stranger);
+        if (what == "peace") Settled(what + ", dismounted", table, root, controls, party, stranger, riding);
         table.GetOn();
+        riding.Add(new KeyValuePair<UnitEntityData, UnitEntityData>(table.Rider, table.Mount));
         if (what == "fight" || what == "turns")
         {
             var fighters = new[] { table.Rider, table.Mount }.Concat(party.Skip(1)).Concat(new[] { world.Enemy("Enemy", 14, 0) }).ToArray();
             if (what == "fight") world.FightInRealTime(fighters); else table.Fight(fighters);
         }
-        Settled(what + ", mounted", table, root, controls, party, stranger);
-        if (what == "peace") { table.GetOff(); Settled(what + ", dismounted again", table, root, controls, party, stranger); }
+        Settled(what + ", mounted", table, root, controls, party, stranger, riding);
+        if (what == "two pairs")
+        {
+            // A unit gets another list of commands: the old one leads nowhere from that moment on.
+            var bridge = ModType(root, "PatchBridge");
+            foreach (var unit in riding.SelectMany(pair => new[] { pair.Key, pair.Value }))
+            {
+                UnitCommands before = unit.Commands, now = new UnitCommands(unit);
+                var owner = Owner(bridge, before);
+                unit.Set("Commands", now);
+                table.Check(owner != null && Owner(bridge, now) == owner && Owner(bridge, before) == null, unit.UniqueId + ": only the list the unit has now leads to its pair");
+                unit.Set("Commands", before);
+                table.Check(Owner(bridge, before) == owner && Owner(bridge, now) == null, unit.UniqueId + ": and the first one again when it is back");
+            }
+        }
+        if (what == "peace") { table.GetOff(); riding.Clear(); Settled(what + ", dismounted again", table, root, controls, party, stranger, riding); }
         // Every state is measured before any is judged.
         table.Check(tooMuch.Count == 0, "nothing is allocated here:\n    " + string.Join("\n    ", tooMuch.ToArray()));
     }
@@ -118,7 +137,35 @@ static partial class Overhead
         table.Send(table.Mount, 20, 0);
         table.Check(table.Mount.Commands.Move != null, "the mount has a move");
         Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[table.Mount].IsVisible = true;
-        if (what == "a report inside a report") heard = line => { if (!line.StartsWith("Mounted marker observation: ")) return; heard = null; sample(); };
+        if (what == "a report inside a report")
+        {
+            var first = table.Mount.Commands.Move;
+            UnitCommand second = null;
+            var seen = (System.Collections.IDictionary)observer.Get("markerSeen");
+            var inside = 0;
+            heard = line =>
+            {
+                if (!line.StartsWith("Mounted marker observation: ")) return;
+                heard = null;
+                // Another command of the rider's: a state of its own, which only a sample that really looks can report.
+                table.Send(table.Rider, 24, 0);
+                second = table.Rider.Commands.Move;
+                sample();
+                inside = lines.Count;
+            };
+            UnityStandIn.Advance(0.3f);
+            var began = Time.unscaledTime;
+            observer.Call("Update");
+            var said = string.Join(" / ", lines.ToArray());
+            table.Check(heard == null && second != null && second != first, "the rider got a command while the first line was written");
+            table.Check(inside == 2 && lines.Count == 2 && lines.All(line => line.StartsWith("Mounted marker observation: ")) && lines[0] != lines[1], "the sample inside wrote a line of its own, and nothing failed: " + said);
+            table.Check(lines[1].Contains("command=UnitMoveTo#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(second).ToString("x")), "about the command it was given: " + said);
+            // The outer sample still knows its own commands when it ends: the mount's is remembered since the outer sample began.
+            table.Check(seen.Contains(first) && (float)seen[first] == began, "the outer sample keeps the time it first saw the mount's command");
+            sample();
+            table.Check(lines.Count == 2, "and one line for one state: " + string.Join(" / ", lines.ToArray()));
+            return;
+        }
         sample();
         sample();
         table.Check(count("Mounted marker observation: ") == 1, "one line for one state, not " + string.Join(" / ", lines.ToArray()));
@@ -161,7 +208,7 @@ static partial class Overhead
         byId[id] = unit;
     }
 
-    private static void Settled(string state, Table table, object root, object controls, List<UnitEntityData> party, UnitEntityData stranger)
+    private static void Settled(string state, Table table, object root, object controls, List<UnitEntityData> party, UnitEntityData stranger, List<KeyValuePair<UnitEntityData, UnitEntityData>> riding)
     {
         for (var i = 0; i < 30; i++) table.World.Frame();
         var abilities = table.Rider.Descriptor.Abilities;
@@ -175,11 +222,24 @@ static partial class Overhead
         Action observer = update("explorationObserver"), defense = update("mountedCombatDefense"), saddles = update("mountSaddles"), whole = Bind(root, "Update", GameWorld.FrameSeconds);
         var bridge = ModType(root, "PatchBridge");
         // The lookups that cost nothing also find the right pair.
-        var riding = !state.Contains("dismounted");
-        object ofRider = world.Call("ForActor", table.Rider), ofMount = world.Call("ForActor", table.Mount);
-        table.Check(riding ? ofRider != null && ofRider == ofMount && ofRider.Get("Relationship").Get("Rider") == table.Rider && ofRider.Get("Relationship").Get("Mount") == table.Mount :
-            ofRider == null || ofRider.Get("Relationship").Get("State").ToString() != "Mounted", state + ": the pair of rider and mount is found");
-        table.Check(world.Call("ForActor", stranger) == null && Owner(bridge, stranger.Commands) == null && (!riding || Owner(bridge, table.Rider.Commands) == ofRider.Get("Relationship")), state + ": only the pair's own units and commands lead to it");
+        Action<string> found = when =>
+        {
+            var owners = new List<object>();
+            foreach (var pair in riding)
+            {
+                object ofRider = world.Call("ForActor", pair.Key), ofMount = world.Call("ForActor", pair.Value), owner = ofRider?.Get("Relationship");
+                table.Check(owner != null && ofRider == ofMount && owner.Get("Rider") == pair.Key && owner.Get("Mount") == pair.Value && owner.Get("State").ToString() == "Mounted", state + when + ": the pair of " + pair.Key.UniqueId + " and its mount is found from both");
+                table.Check(Owner(bridge, pair.Key.Commands) == owner && Owner(bridge, pair.Value.Commands) == owner, state + when + ": and from the commands of both");
+                owners.Add(owner);
+            }
+            table.Check(owners.Distinct().Count() == riding.Count, state + when + ": each pair is one of its own");
+            foreach (var unit in party.Concat(new[] { table.Mount, stranger }).Where(unit => !riding.Any(pair => pair.Key == unit || pair.Value == unit)))
+            {
+                var none = world.Call("ForActor", unit);
+                table.Check((none == null || none.Get("Relationship").Get("State").ToString() != "Mounted") && (unit == table.Rider || unit == table.Mount || none == null && Owner(bridge, unit.Commands) == null), state + when + ": " + unit.UniqueId + " rides in no pair");
+            }
+        };
+        found("");
 
         Free(state, "nothing (the empty control)", () => { });
         Free(state, "action bar", Bind(controls, "Update"));
@@ -207,6 +267,7 @@ static partial class Overhead
         Cost(state, "turn", update("unifiedTurn"));
         Cost(state, "saves", update("persistence"));
         Cost(state, "the whole update, a frame, WITHOUT the Cavalier class", whole);
+        found(" after the measurement");
 
         for (var at = 0; at < party.Count; at++)
             table.Check(party[at].Descriptor.Abilities.Enumerable.SequenceEqual(facts[at]) && party[at].UISettings.Slots.SequenceEqual(bars[at]), state + ": every ability and every slot of " + party[at].UniqueId + " is the same object");

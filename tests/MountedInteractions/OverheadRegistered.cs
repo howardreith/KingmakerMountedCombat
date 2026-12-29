@@ -175,12 +175,22 @@ static partial class Overhead
         table.GetOn();
         table.Frames(1);
         table.Check(ac() == bare + amount, "and is again after mounting");
+        // The two passes apart: the one that runs while ordinary updates wait writes nothing new, but takes off what is stale.
+        service.Get("ledger").Call("Release", table.Rider);
+        table.Check(ac() == bare, "the bonus is taken off while the rider still earns it");
+        stale();
+        table.Check(ac() == bare, "the removing pass adds nothing");
+        ordinary();
+        table.Check(ac() == bare + amount, "the ordinary pass does");
         // Another mod takes the feat out of the very array the mod published.
         var basic = world.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
         basic[Array.IndexOf(basic, (BlueprintFeature)animals.Get("mountedShieldFeature"))] = basic[0];
         table.Check((int)service.Call("Amount", table.Rider, table.Mount) == 0, "the feat gives nothing from the same frame on");
+        table.Check(ac() == bare + amount, "the bonus is still written");
+        stale();
+        table.Check(ac() == bare, "the removing pass alone takes it off");
         table.Frames(1);
-        table.Check(ac() == bare, "and the mount's AC is as before in the next");
+        table.Check(ac() == bare, "and it stays off in the next");
     }
 
     // What changes is not free, and is not meant to be: reported by phase, so that the settled numbers are not taken for these.

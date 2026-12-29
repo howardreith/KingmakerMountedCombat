@@ -5,8 +5,8 @@ No rule, control, message or save changes. A stutter was reported; no log shows 
 
 | Question | Answer |
 | --- | --- |
-| Memory while nothing changes | **Less, measured offline**: 2,760 to 5,048 bytes for one update instead of 40,862 to 52,911, with the mod's animals and feats registered. A reduced offline total: the Cavalier class is not in it, and nothing was measured in the game |
-| Play | **No fault seen** in six games on OLD LAPTOP with the build of `fa7d5c1b`: loading, using a bag, charges on the Bear, turns on the Elk, a save on the Dog and its load in a fresh game. `kmtest` itself says `unknown` for all of them, because the evidence could not be uploaded; it was recovered from the laptop and checked again. The final build differs by one property that only tests read |
+| Memory while nothing changes | **Less, measured offline**: 2,760 to 5,048 bytes for one update instead of 40,838 to 52,911, with the mod's animals and feats registered. A reduced offline total: the Cavalier class is not in it, and nothing was measured in the game |
+| Play | **Six automated scenarios passed their checks** in the game on OLD LAPTOP with the build of `fa7d5c1b`: loading, using a bag, charges on the Bear, turns on the Elk, a save on the Dog and its load in a fresh game. `kmtest` itself says `unknown` for all of them, because the evidence could not be uploaded; it was recovered from the laptop and checked again. The game logged [errors of its own](evidence/lower-overhead/INDEX.md#errors-in-the-games-own-log) in all six. The final build differs by one property that only tests read |
 | How often the picture stops | **Unknown.** Never measured. Nothing here says that the stutter of 6 to 10 seconds gets better |
 
 Up to 0.3.6 every update rebuilt lists for the action bar, also when nothing had changed and nobody was mounted. The game's memory
@@ -42,13 +42,14 @@ game's, and publishes the feats to the seven lists it finds in the game (about a
 
 So the numbers of different measurements are not to be compared with each other, only before with after.
 
-Bytes are the thread's allocation counter as an average for one call: five trials of 500 calls after 100 warm-up calls, all five equal except for the
-saddle check with two pairs; an empty call counts 0. Before: 0.3.6 (`17e0634d`, DLL `bbf72e70`). After: `8fe0dc83` (DLL `b38cc9a6`). **The game's own runtime allocates different sizes; only the
+Bytes come from the thread's allocation counter: five trials of 500 calls after 100 warm-up calls, each trial an average for one call, and the table shows the middle one of the five. They
+were equal except for the whole update in peace (mounted, 42,976 to 42,983 before; after dismounting, 40,838 to 40,840 before; less than one byte now). An empty call counts 0. Before: 0.3.6 (`17e0634d`, DLL `bbf72e70`). After: `8fe0dc83` (DLL `b38cc9a6`). **The game's own runtime allocates different sizes; only the
 comparison counts.** The parts overlap and must not be added up.
 
 | Bytes for one call | State | Before | After |
 | --- | --- | ---: | ---: |
-| Whole update of the mod, **without the Cavalier class** | dismounted (also after a ride) | 40,862 | 2,760 |
+| Whole update of the mod, **without the Cavalier class** | dismounted, before a ride | 40,862 | 2,760 |
+| | dismounted again | 40,838 | 2,760 |
 | | mounted, peace | 42,976 | 3,461 |
 | | mounted, fight without turns, nobody acts | 43,212 | 3,655 |
 | | mounted, the rider's turn, nobody acts | 42,844 | 3,287 |
@@ -115,7 +116,9 @@ Not measured: the Cavalier class, so a complete total is **unknown**; and anythi
   same array withdraws the feat in the same frame. The shield raises the mount's AC by 3 with Shield Focus and by 4 with both focus feats, once, and no longer when it is taken off, the rider dismounts or another mod removes the feat.
   A build with four faults put in on purpose (no guard before the scan, no progression, only replaced lists noticed, a focus feat read twice) fails exactly the checks meant for them.
 - Lifecycle, adapter, ownership and ledger tests: replacements of the same number (slot, ability, character, pet, pair), duplicate or
-  inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes. Fourteen new faults put into the code on purpose are each found, one of them a reserve list that is not released.
+  inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes. Fifteen new faults put into the code on purpose are each found, one of them a reserve list that is not released, one a save that sweeps nothing while the mod is off.
+- After a review of the whole change, five tests were made stricter, because they could pass without what they name: both pairs are looked for from all four units and their command lists, before and after the measurement; a shield pass inside another one uses the same
+  kind of list; the removing shield pass is judged alone; a sample inside another one has to report something of its own; a save while the mod is off, or its area gone, has to take away what was put there after the teardown. Each fails with the fault it is meant for.
 - `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. After such a failure the **new roster cache is
   released**. The lifecycle's own records of units it still has to clean up stay until that is done, as in 0.3.6. No new leak was found, and none is claimed to be excluded.
 - Two older ownership checks (`Test-WorldOwnershipContracts.ps1`, `chunk7/Test-Chunk7SixPairNativeOwnership.ps1`) had failed on this branch **and on 0.3.6** because the tests were out of date, not the
@@ -140,7 +143,7 @@ recovered from the laptop and checked again. [Runs, hashes and what is not shown
 | `world-use` | A bag on foot, from the saddle, in reach, during a ride; called off by a ride, Hold and Stop |
 | `bearboar-bear-charges` | Eight charges in real time, each with one strike of the rider and one of the Bear |
 | `bearboar-elk-walks` | Rides in the pair's own turns, and a step after both have attacked |
-| `bearboar-dog-save`, then `bearboar-cold` | Saved while mounted, loaded in a fresh game: the same pair, restored once, no action spent and none gained |
+| `bearboar-dog-save`, then `bearboar-cold` | Saved while mounted, loaded in a fresh game: the same pair, restored once. No cooldown and no reaction was spent by the load. Nothing had been spent when it was saved, and the check looks for losses only, so it does not show that nothing was gained |
 
 The final build differs from the one tested by one property that only tests read (`ToolbarRoster.Holds`). No run measured memory or frame times.
 
@@ -158,8 +161,8 @@ The isolated Cavalier plan can carry such a run: it makes its own world and need
 3. An entry in the plan reader for its file, and the review and commit pin that every plan has.
 
 **Exact next runs**, then, on one computer: the **group walk on foot**, 0.3.6 and this branch in turn, three fresh launches each, 30 s warm-up and 120 s recorded in each launch. Six launches answer this **one** question. The
-mounted walk and the fight in real time follow in the same way: 18 launches for all three. One launch records one window; three windows would take 450 of the 480 seconds a run may last, before anything is set up. A batch has at most five
-launches, so six need two. A party with many buffs is a comparison of its own.
+mounted walk and the fight in real time follow in the same way: 18 launches for all three. One launch records one window; three windows would take 450 of the 480 seconds a run may last, before anything is set up. A batch may name five different selections;
+six launches of one plan count as one of them. After two failures of the same selection no third launch is allowed without a change. A party with many buffs is a comparison of its own.
 
 Reported for each launch: median, 95th and 99th percentile, longest frame, frames over 33.3, 50 and 100 ms a minute, every single long frame with its time, their spacing, and which of them contain a collection. No collection is forced and no
 setting of the collector, save guard or evidence storage changes.

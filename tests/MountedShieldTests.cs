@@ -256,14 +256,21 @@ namespace KingmakerMountedCombat.Tests
                 var wanted = new List<MountedShieldDesire<object>> { Want(riderA, horse, 3), Want(riderB, bear, 2) };
                 var act = change(wanted);
                 var mounts = new List<object>();
+                var inner = -1;
                 MountedShieldContributionLedger<object, Value> other = null;
                 other = new MountedShieldContributionLedger<object, Value>((rider, mount, amount) =>
                 {
                     mounts.Add(mount);
-                    if (mounts.Count == 1) { act(); other.Reconcile(new MountedShieldDesire<object>[0], false); }
+                    // The pass inside gets an ordinary list too, as the service gives one: it needs a working list of its own.
+                    if (mounts.Count == 1) { act(); inner = other.Reconcile(new List<MountedShieldDesire<object>> { Want(rider, mount, amount) }, false); }
                     return new Value { Owner = rider, Amount = amount };
                 }, (mount, value) => true, (mount, value) => { });
+                // Once before, so that there is a working list to be shared by mistake.
+                TestRunner.Equal(0, other.Reconcile(new List<MountedShieldDesire<object>>(), true), "Nothing is wanted yet.");
                 TestRunner.Equal(2, other.Reconcile(wanted, true), "Two writes.");
+                object mountA, mountB; int amountA, amountB;
+                TestRunner.True(inner == 0 && other.Count == 2 && other.TryGet(riderA, out mountA, out amountA) && mountA == horse && amountA == 3 &&
+                    other.TryGet(riderB, out mountB, out amountB) && mountB == bear && amountB == 2, "The records of the running pass are not exactly its two.");
                 TestRunner.True(mounts.Count == 2 && mounts[0] == horse && mounts[1] == bear, "A changed list reached the running pass.");
             }
         }

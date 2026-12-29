@@ -30,15 +30,21 @@ One limit: that recorded SHA-256 is in the runner's own file on the laptop. GitH
 | 52501647079 | plan `bearboar-bear-charges` | **Pass** (`252a311dfc00`) | Eight charges on the Bear in real time: each brings one strike of the rider and one of the Bear |
 | 52504519086 | plan `bearboar-elk-walks` | **Pass** (`e9066c190112`) | Rides on the Elk in the pair's own turns, and a step after both have attacked |
 | 52506971283 | plan `bearboar-dog-save` | **Pass** (`29f4c509ce55`) | A rider on the Dog is saved by the game |
-| 52506971283 | then `bearboar-cold` | **Pass** (`6c184aa7330e`) | A fresh game loads that save: the same rider and Dog, restored once; no action spent, each still with one reaction, no control twice. Taken to another area as well |
+| 52506971283 | then `bearboar-cold` | **Pass** (`6c184aa7330e`) | A fresh game loads that save: the same rider and Dog, restored once; no cooldown and no reaction spent by the load, no control twice. Not shown: that nothing was gained, because nothing had been spent and the check looks for losses only. Taken to another area as well |
 | 52506765961 | none | *Not a test* | A wrong request: the test's name was missing from the line I had written. The runner refused it before any game |
+
+### Errors in the game's own log
+
+"Pass" means that the scenario's own checks passed. The evidence keeps the last 64 warnings and errors of the game, and the reader accepts them. All six results hold one `NullReferenceException` in
+`Kingmaker.UI.BugReportCanvas.OnEnable`; all but the loading test also say that the bundles `equipment_bundle` and `common_assets` cannot be loaded because they are loaded already. No line of Mounted Combat is among the errors.
+The same errors stand in a run of a build **without** this change on the same laptop (52459975299, `4bf99e09`). Their cause was not looked into.
 
 ## Offline, on DATA
 
 - **Independent review** (Codex, read-only) of everything after `fa7d5c1b`: three rounds. The first had ten findings about tests that could pass without what they name, the second left five points, the third accepts.
   No finding was about the mod. The review of the mod's change itself (five rounds, up to `c58922c6`) had accepted it before.
 - **Played in the game's own code without the game:** 623 cases, none failed.
-- **Faults put in on purpose:** 55 of 55 found in the action bar's rules and roster.
+- **Faults put in on purpose:** 56 of 56 found in the action bar's rules and roster.
 - **Ownership checks:** 29 and 42, passed on 0.3.6 and on this branch alike, after both tests were brought up to date. Before that both failed on both builds; that was the tests' age, and stays recorded as such.
 - **Candidate:** **11 of 11 steps passed** on commit `0e138b00` (documents only after `8fe0dc83`), 9.77 minutes, with DATA reserved for it. It built the judged DLL again, byte for byte.
   Command: `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrHorseSeatFocused.ps1,Test-WorldOwnershipContracts.ps1,Test-ToolbarLifecycleMutations.ps1`; budget `lower-overhead-20261228`, 42.77 of 90 minutes used.

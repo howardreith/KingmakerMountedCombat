@@ -279,6 +279,9 @@ $mutations=@(
     @{Campaign='wiring';Name='W20 the reserve is kept when the roster view is released';File=$adapter
       Needle="                reserve = null;`n";Replace=""
       Expect=@('a save while the service is off')},
+    @{Campaign='wiring';Name='W21 a save sweeps nothing while the service is off or its area gone';File=$adapter
+      Needle="            toolbar.BeginSave();`n";Replace="            if (enabled && !areaSuspended) toolbar.BeginSave();`n"
+      Expect=@('a save while the service is off')},
     @{Campaign='wiring';Name='W19 a former companion counts as reserve';File=$adapter
       Needle="if (read.FindIndex(gone, former => ReferenceEquals(former, unit)) < 0) others.Add(unit);";Replace="others.Add(unit);"
       Expect=@('the roster view equals a fresh reading')},

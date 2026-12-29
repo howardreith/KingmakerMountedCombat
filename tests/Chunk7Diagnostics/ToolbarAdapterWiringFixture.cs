@@ -1019,7 +1019,26 @@ namespace KingmakerMountedCombat.Tests
                     service.FixtureEnable();
                     if (gone == "off") service.FixtureDisable(); else service.SuspendAreaControls();
                     True(service.FixtureRiders.Count == 2 && service.FixtureReserve.SequenceEqual(new[] { b }), gone + ": the rosters are not read.");
-                    service.BeginSaveSerializationScope();
+                    // Put there after the teardown has swept: only the save's own sweep can take it away again.
+                    foreach (var owner in new[] { a, b })
+                    {
+                        var pet = owner.Descriptor.Pet;
+                        owner.UISettings.SetSlot(Binding(owner, NativeMountedControlService.MountStateBlueprint), 5);
+                        owner.Descriptor.Abilities.AddFact(NativeMountedControlService.MountStateBlueprint, null);
+                        pet.UISettings.SetSlot(Binding(pet, NativeMountedControlService.MountPrimaryBlueprint), 2);
+                        pet.Descriptor.Abilities.AddFact(NativeMountedControlService.MountPrimaryBlueprint, null);
+                        pet.AutoUseAbility = new AbilityData { Blueprint = NativeMountedControlService.MountPrimaryBlueprint };
+                    }
+                    Func<UnitEntityData, int> managed = unit => unit.Descriptor.Abilities.Enumerable.Count(fact =>
+                        ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountStateBlueprint) || ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountPrimaryBlueprint));
+                    True(new[] { a, b }.All(owner => Controls(owner).SequenceEqual(new[] { 5 }) && managed(owner) == 1 && managed(owner.Descriptor.Pet) == 1), gone + ": nothing is there for the save to take away.");
+                    True(service.BeginSaveSerializationScope(), gone + ": the save scope did not begin.");
+                    foreach (var owner in new[] { a, b })
+                    {
+                        var pet = owner.Descriptor.Pet;
+                        True(Controls(owner).Length == 0 && managed(owner) == 0, gone + ": " + owner.UniqueId + " is saved with a KMC binding or fact.");
+                        True(!IsBlueprint(pet, 2, NativeMountedControlService.MountPrimaryBlueprint) && managed(pet) == 0 && pet.AutoUseAbility == null, gone + ": " + pet.UniqueId + " is saved with a managed slot, fact or auto-use.");
+                    }
                     True(!service.FixtureHoldsRoster, gone + ": units are held inside the save.");
                     service.EndSaveSerializationScope();
                     service.Update();
