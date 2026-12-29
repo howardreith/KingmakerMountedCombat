@@ -186,6 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     var button = CompanionRenameSheetControl.ButtonOf(row.Button);
                     result["click"] = BardingTop(button);
                     // The pointer's own press: a greyed button takes it like any other and has to do nothing.
+                    bardingQuestion = wear && had != null && row.Refusal == null ? "Put " + thing.Name + " on " + unit.CharacterName + " instead of " + had.Name + "?" : null;
                     if ((bool)result["click"]["reached"]) WindowPointer(button, "OnPointerClick", null);
                     if (wear && had != null && row.Refusal == null)
                     {
@@ -199,6 +200,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         result["answer"] = BardingTop(reply);
                         if ((bool)result["answer"]["reached"]) WindowPointer(reply, "OnPointerClick", null);
                         yield return PlanWait(() => !NativeTextDialog.IsShown, 5, "the closed question");
+                        bardingQuestion = null;
                     }
                 }
                 else
@@ -223,11 +225,20 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
+                bardingQuestion = null;
                 overlay.Dispose();
                 ReturnWhenClear("Barding inventory window", () => { if (tabs.IsShow) tabs.ToggleShow(); });
             }
             yield return PlanWait(() => !tabs.IsShow && !GroupController.Instance.FullScreenEnabled && !tabs.gameObject.activeSelf, 10, "the closed inventory");
         }
+
+        // The one message box a plan expects: this step's own question before an exchange, word for word, and only while the step waits for it. Any
+        // other dialog still ends the run (RuntimeAutomationHost.CavalierIsolatedCold.cs).
+        private string bardingQuestion;
+        private bool BardingAsks() => bardingQuestion != null && !Game.Instance.IsModeActive(Kingmaker.GameModes.GameModeType.Dialog) && NativeTextDialog.IsShown &&
+            WindowWords(Kingmaker.UI.DialogMessageBox.Instance).Any(text => PlainWords((string)text).StartsWith(PlainWords(bardingQuestion), StringComparison.Ordinal));
+        // The box gives the first letter a tag of its own.
+        private static string PlainWords(string text) => System.Text.RegularExpressions.Regex.Replace(text ?? "", "<[^>]*>", "").Trim();
 
         // What stands on the page as the player goes from portrait to portrait, closes the window and opens it again, turns the pages of a long list
         // and reads a suit's tooltip. The suits that make the list long are the plan's own and gone again before the step ends.
