@@ -27,6 +27,8 @@ namespace KingmakerMountedCombat.Integration
             custody = new BardingCustody(logger);
         }
 
+        internal void Watch(bool servicesEnabled) => panel.Watch(servicesEnabled);
+
         public void Dispose()
         {
             custody.Dispose();

@@ -1,8 +1,10 @@
+using System;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Items;
+using Kingmaker.UI.Common;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -10,6 +12,17 @@ namespace KingmakerMountedCombat.Integration
     // carried out; a refusal says why and has changed nothing.
     internal static class BardingEquipment
     {
+        // The write gate of the composition root: closed while the game saves, loads or changes the area, and while the mod is switched off. None means closed.
+        internal static Func<bool> WriteAllowed;
+        private static string Closed => WriteAllowed?.Invoke() == true ? null : "not now";
+
+        // The game's own row of portraits, with the companions who wait in the capital while the party is there. An animal elsewhere would take a suit out of reach.
+        private static bool Present(UnitEntityData unit)
+        {
+            var group = UIUtility.GetGroup(Game.Instance.CurrentlyLoadedArea?.IsCapital == true, true);
+            return group.Contains(unit) && group.Contains(unit.Descriptor.Master.Value);
+        }
+
         // By the very object this mod registered: an item of another mod under one of our identities is none.
         internal static bool IsSuit(ItemEntity item) => item is ItemEntityArmor && BardingBlueprints.IsOwn(item.Blueprint);
 
@@ -23,6 +36,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var wearer = BardingWearerRestriction.Refusal(unit);
             if (wearer != null) return wearer;
+            if (!Present(unit)) return "it is not with the party";
             if (suit == null || !IsSuit(suit) || suit.HoldingSlot != null || !ReferenceEquals(suit.Collection, Game.Instance.Player.Inventory)) return "the suit is no longer at hand";
             // Its place in the library may have been taken since; what an animal already wears can still come off.
             if (!BardingBlueprints.IsHeld(suit.Blueprint)) return "barding is not available";
@@ -42,6 +56,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var wearer = BardingWearerRestriction.Refusal(unit);
             if (wearer != null) return wearer;
+            if (!Present(unit)) return "it is not with the party";
             if (worn == null || !ReferenceEquals(Worn(unit), worn)) return "it no longer wears that";
             // Armor of the game or of another mod: the list could not put it back on.
             if (!IsSuit(worn)) return "not barding";
@@ -58,14 +73,14 @@ namespace KingmakerMountedCombat.Integration
 
         private static string Insert(UnitEntityData unit, ItemEntityArmor suit, ItemEntityArmor replacing, bool open)
         {
-            var refusal = PutOnRefusal(unit, suit, open) ?? (ReferenceEquals(Worn(unit), replacing) ? null : "it wears something else now");
+            var refusal = Closed ?? PutOnRefusal(unit, suit, open) ?? (ReferenceEquals(Worn(unit), replacing) ? null : "it wears something else now");
             if (refusal == null) unit.Body.Armor.InsertItem(suit);
             return refusal;
         }
 
         internal static string TakeOff(UnitEntityData unit, ItemEntityArmor worn)
         {
-            var refusal = TakeOffRefusal(unit, worn);
+            var refusal = Closed ?? TakeOffRefusal(unit, worn);
             if (refusal == null && !unit.Body.Armor.RemoveItem()) refusal = "its armor cannot be changed now";
             return refusal;
         }

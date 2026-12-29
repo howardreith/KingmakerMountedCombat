@@ -14,13 +14,13 @@ foreach ($bad in @(@('a cancelled exchange that is not a refusal', 'nobody asks'
 
 function Page([string]$What, [string]$On, $Rows) {
     $rows = @($Rows); $suits = @($rows | Where-Object { $_ -clike '*Barding: *' }).Count
-    return @{ what = $What; on = $On; shown = $(if ($rows.Count) { $On } else { $null }); lists = [int]($rows.Count -gt 0); buttons = $rows.Count; pictures = $suits; openers = 0; rows = $rows }
+    return @{ what = $What; portrait = $true; on = $On; shown = $(if ($rows.Count) { $On } else { $null }); lists = [int]($rows.Count -gt 0); buttons = $rows.Count; pictures = $suits; openers = 0; rows = $rows }
 }
 New-World; $w.training.Horse = @('Light','Medium'); $w.training.Dog = @('Light')
-$steps = @((Act 'stock-one' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'wear' 'Horse' 'wear' $L), (Act 'keep' 'Horse' 'wear' $B 'no'), (Act 'swap' 'Horse' 'wear' $B))
+$steps = @((Act 'stock-one' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'wear' 'Horse' 'wear' $L), (Act 'keep' 'Horse' 'wear' $B 'no'), (Act 'late' 'Horse' 'wear' $B 'late'), (Act 'swap' 'Horse' 'wear' $B))
 $look = Act 'pages' 'Horse' 'look' $L; $own = @('Barding', 'Breastplate Barding: worn, take off', 'Leather Barding: put on instead'); $again = 'Leather Barding: put on instead'
 $first = @($own[0], $own[1]) + @(1..6 | ForEach-Object { $again }) + 'More suits (1/2)'
-$look.result += @{ seen = @((Page 'rider0' 'Man' @()), (Page 'animal0' 'Horse' $own), (Page 'rider1' 'Man' @()), (Page 'animal1' 'Horse' $own), (Page 'long' 'Horse' $first), (Page 'turned' 'Horse' @('Barding', $again, $again, $again, 'More suits (2/2)')), (Page 'small' 'Horse' $first))
+$look.result += @{ seen = @((Page 'rider0' 'Man' @()), (Page 'animal0' 'Horse' $own), (Page 'rider0-again' 'Man' @()), (Page 'animal0-again' 'Horse' $own), (Page 'rider1' 'Man' @()), (Page 'animal1' 'Horse' $own), (Page 'rider1-again' 'Man' @()), (Page 'animal1-again' 'Horse' $own), (Page 'long' 'Horse' $first), (Page 'turned' 'Horse' @('Barding', $again, $again, $again, 'More suits (2/2)')), (Page 'small' 'Horse' $first))
     tooltip = @('Breastplate Barding', 'Medium armor'); next = @{ reached = $true }; shots = Shots 'pages' 3 }
 $steps += @($look, (Act 'young' 'Dog' 'wear' $L), (Act 'horse-still' 'Horse' 'look'), (Act 'young-off' 'Dog' 'off'), (Act 'off' 'Horse' 'off'))
 $run0 = @{ steps = $steps }
@@ -30,8 +30,19 @@ Test-Plan 'barding-fitting' $run0 'a cancelled exchange that happened' 'the canc
 Test-Plan 'barding-fitting' $run0 'a suit taken off before the answer' 'The question was' { (Row 'keep').heldWhileAsked = $false }
 Test-Plan 'barding-fitting' $run0 'a question without the suit given up' 'The question was' { (Row 'swap').asked = @('Put Breastplate Barding on?') }
 Test-Plan 'barding-fitting' $run0 'an answer nobody could click' 'The question was' { (Row 'swap').answer.reached = $false }
-Test-Plan 'barding-fitting' $run0 'the old suit lost' 'suits' { (Row 'swap').after.suits = @((Row 'swap').after.suits | Where-Object { $_.worn }) }
+Test-Plan 'barding-fitting' $run0 'the old suit lost' 'the pieces (suits)' { (Row 'swap').after.suits = @((Row 'swap').after.suits | Where-Object { $_.worn }) }
 Test-Plan 'barding-fitting' $run0 'a list on the rider''s page' 'has a list' { (Seen 'rider1').lists = 1 }
+Test-Plan 'barding-fitting' $run0 'a list on the rider''s page the second time' 'has a list' { (Seen 'rider1-again').lists = 1 }
+Test-Plan 'barding-fitting' $run0 'a portrait the row does not have' 'The row of portraits lacks' { (Seen 'animal0-again').portrait = $false }
+Test-Plan 'barding-fitting' $run0 'a page left out' 'the pages looked at' { (Row 'pages').seen = @((Row 'pages').seen | Where-Object { $_.what -cne 'rider1-again' }) }
+Test-Plan 'barding-fitting' $run0 'a late answer that counts' 'the late answer' { $k = Row 'late'; $k.after = Copy-Deep (Row 'swap').after; $k.sheet = Copy-Deep (Row 'swap').sheet }
+Test-Plan 'barding-fitting' $run0 'a question that promises something else' 'The question was' { (Row 'swap').asked = @("Put Breastplate Barding on Horse instead of Leather Barding?`nLeather Barding will be destroyed.") }
+Test-Plan 'barding-fitting' $run0 'a suit that did not come back at the end' 'not back in the bags' { (Row 'off').returned = $false }
+Test-Plan 'barding-fitting' $run0 'no suit left at the end' 'the pieces (suits)' { (Row 'off').after.suits = @() }
+Test-Plan 'barding-fitting' $run0 'another suit in place of the leather one' 'the pieces (suits)' { @((Row 'swap').after.suits | Where-Object { -not $_.worn })[0].id = 99 }
+Test-Plan 'barding-fitting' $run0 'the suit on somebody else' 'where Suit' { @((Row 'young').after.suits | Where-Object { $_.on -ceq 'Dog' })[0].on = 'Bear' }
+Test-Plan 'barding-fitting' $run0 'an armor bonus that is there twice' 'the armor bonus' { (Row 'swap').after.armor = @(6, 2) }
+Test-Plan 'barding-fitting' $run0 'the rider''s own armor gone' 'the pieces (armors)' { (Row 'swap').after.armors = @() }
 Test-Plan 'barding-fitting' $run0 'two lists after the window was opened again' 'has 2 lists' { (Seen 'animal1').lists = 2 }
 Test-Plan 'barding-fitting' $run0 'a stale row' 'visit 1' { (Seen 'animal1').rows = @('Barding', 'Leather Barding: put on', 'Breastplate Barding: put on') }
 Test-Plan 'barding-fitting' $run0 'a row without its picture' 'pictures' { (Seen 'animal0').pictures = 1 }
@@ -46,16 +57,24 @@ $beside = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-
 (@($beside.steps | Where-Object { $_.id -ceq 'off' })[0]).by = 'drag'; $said = $null; try { Assert-KmcCavalierPlanDocument $beside } catch { $said = $_.Exception.Message }
 if ([string]$said -cnotlike '*an unknown way*') { throw "FAIL a suit drawn off: $said" }; Pass 'refused: a suit drawn off'
 New-World; $w.training.Horse = @('Light')
-$run1 = @{ steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'ordinary' 'Horse' 'ordinary' $O), (Act 'bare' 'Horse' 'look'), (Act 'wear-ordinary' 'Horse' 'wear' $O '' 'slot'), (Act 'keep' 'Horse' 'wear' $L 'no' 'list'), (Act 'swap' 'Horse' 'wear' $L '' 'list'),
+$run1 = @{ steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'ordinary' 'Horse' 'ordinary' $O), (Act 'bare' 'Horse' 'look'), (Act 'wear-ordinary' 'Horse' 'wear' $O '' 'slot'), (Act 'keep' 'Horse' 'wear' $L 'no' 'list'), (Act 'locked' 'Horse' 'wear' $L 'locked' 'list'), (Act 'late' 'Horse' 'wear' $L 'late' 'list'), (Act 'swap' 'Horse' 'wear' $L '' 'list'),
     (Act 'return' 'Horse' 'wear' $O '' 'slot'), (Act 'not-ours' 'Horse' 'off' '' '' 'list'), (Act 'ordinary-off' 'Horse' 'off' '' '' 'slot'), (Act 'drag' 'Horse' 'wear' $L '' 'drag'), (Act 'off' 'Horse' 'off' '' '' 'slot')) }
 Test-Plan 'barding-beside' $run1 'a sound run' ''
 Test-Plan 'barding-beside' $run1 'a slot that shows the old armor after an exchange' 'the game''s own slot' { (Row 'swap').slotShows = (Row 'wear-ordinary').slotShows }
 Test-Plan 'barding-beside' $run1 'a list that stays over the page' 'open and close' { (Row 'swap').closed = $false }
-Test-Plan 'barding-beside' $run1 'a cancelled exchange that happened' 'the cancelled exchange' { $k = Row 'keep'; $s = Copy-Deep (Row 'swap'); $k.after = $s.after; $k.sheet = $s.sheet; $k.slotShows = $s.slotShows }
+Test-Plan 'barding-beside' $run1 'a cancelled exchange that happened' 'the cancelled exchange' { $k = Row 'keep'; $s = Copy-Deep (Row 'swap'); $k.after = $s.after; $k.sheet = $s.sheet; $k.slotShows = $s.slotShows; $k.shownThen = $s.shownThen }
 Test-Plan 'barding-beside' $run1 'a question that does not name the armor' 'The question was' { (Row 'swap').asked = @('Put Leather Barding on Horse?') }
-Test-Plan 'barding-beside' $run1 'the ordinary armor lost in the exchange' 'ordinary armor kept' { (Row 'return').before.pieces = 0 }
-Test-Plan 'barding-beside' $run1 'ordinary armor the list takes off' 'the refusal' { $n = Row 'not-ours'; $n.after = Copy-Deep (Row 'ordinary-off').after; $n.sheet = Copy-Deep (Row 'ordinary-off').sheet; $n.slotShows = $null }
+Test-Plan 'barding-beside' $run1 'the ordinary armor lost in the exchange' 'the pieces (armors)' { (Row 'swap').after.armors = @((Row 'swap').after.armors | Where-Object { $_.id -eq 77 }) }
+Test-Plan 'barding-beside' $run1 'ordinary armor the list takes off' 'the refusal' { $n = Row 'not-ours'; $n.after = Copy-Deep (Row 'ordinary-off').after; $n.sheet = Copy-Deep (Row 'ordinary-off').sheet; $n.slotShows = $null; $n.shownThen = Copy-Deep (Row 'ordinary-off').shownThen }
 Test-Plan 'barding-beside' $run1 'a drawn suit that leaves its bonus' 'the bare Horse' { Truly (Row 'off') 'ac' 20 }
+Test-Plan 'barding-beside' $run1 'a second piece out of nothing' 'count of' { @((Row 'off').after.suits)[0].count = 2 }
+Test-Plan 'barding-beside' $run1 'another piece at the end' 'the pieces (suits)' { @((Row 'off').after.suits)[0].id = 99 }
+Test-Plan 'barding-beside' $run1 'a lock the list released' 'the locks of the slots' { (Row 'locked').locksAfter = @('Belt=0', 'Armor=0', 'Head=1') }
+Test-Plan 'barding-beside' $run1 'a belt the list unlocked' 'the locks of the slots' { (Row 'keep').locks = @('Belt=1', 'Armor=0', 'Head=1') }
+Test-Plan 'barding-beside' $run1 'a list that lags behind the slot' 'the list beside the slot' { (Row 'swap').shownThen.wornRow = (Row 'wear-ordinary').slotShows }
+Test-Plan 'barding-beside' $run1 'a slot that lags behind the list' 'the game''s own slot' { (Row 'swap').shownThen.slot = (Row 'wear-ordinary').slotShows }
+Test-Plan 'barding-beside' $run1 'a double click in place of the drag' 'the gesture' { (Row 'drag').gesture = 'double click' }
+Test-Plan 'barding-beside' $run1 'a drag of nothing' 'held nothing' { (Row 'drag').drawn = $false }
 Test-Plan 'barding-beside' $run1 'a covered slot' 'could not be reached' { (Row 'wear-ordinary').place.reached = $false }
 
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
