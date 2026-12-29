@@ -39,7 +39,9 @@ namespace KingmakerMountedCombat.Domain
     {
         // The current player world (Game.Instance.Player), or null between worlds and at the main menu.
         object CurrentWorld { get; }
-        // The units KMC reconciles now: party characters, their pets and every current pair member.
+        // The units KMC reconciles now: party characters, their pets and every current pair member. Neither this list nor
+        // ReserveOwners' is changed after it was returned: an unchanged roster may return the same list again, a changed one
+        // returns another.
         IList<TUnit> CurrentRiders();
         // The current world's reserve (remote) and detached player characters that are not current riders.
         IList<TUnit> ReserveOwners();
@@ -152,6 +154,8 @@ namespace KingmakerMountedCombat.Domain
         // Operations that never returned (native threw), held for their own world's outcome while a selected load is open
         // and no player world exists.
         private readonly List<NativeOperation> thrownOperations = new List<NativeOperation>();
+        // Working storage of RevalidateAbsent (actor ids), empty between calls and null while a call uses it.
+        private List<string> actorIdScratch;
 
         public MountedToolbarLifecycle(IMountedToolbarHost<TUnit> host)
         {
@@ -297,7 +301,8 @@ namespace KingmakerMountedCombat.Domain
             if (host.CurrentWorld == null && loadOwner != null) return;
             var riders = host.CurrentRiders() ?? new List<TUnit>();
             var reserve = host.ReserveOwners() ?? new List<TUnit>();
-            foreach (var rider in riders) ReconcileRider(rider, riders, reserve);
+            // The host's lists are never changed once returned (a changed roster is a new list), so an index is safe here.
+            for (var index = 0; index < riders.Count; index++) ReconcileRider(riders[index], riders, reserve);
             ProcessDepartures(riders);
             SweepReserve(riders);
             RevalidateAbsent(riders);
@@ -414,6 +419,7 @@ namespace KingmakerMountedCombat.Domain
         // authors anything in the current world.
         private void ProcessDepartures(IList<TUnit> riders)
         {
+            if (!AnyDeparted(riders)) return;
             var reserve = host.ReserveOwners() ?? new List<TUnit>();
             foreach (var item in observed.ToArray())
             {
@@ -433,12 +439,22 @@ namespace KingmakerMountedCombat.Domain
             }
         }
 
+        private bool AnyDeparted(IList<TUnit> riders)
+        {
+            for (var index = 0; index < observed.Count; index++)
+                if (!riders.Contains(observed[index].Unit)) return true;
+            return false;
+        }
+
         // Reserve and detached owners are observed every update and their KMC bindings cleared (their public slots pending),
         // so native serialization and a disabled KMC never meet them. Their exact persistent pets are swept too.
         private void SweepReserve(IList<TUnit> riders)
         {
-            foreach (var owner in host.ReserveOwners() ?? new List<TUnit>())
+            // Asked again here, after the riders' own work, so a roster a callback changed meanwhile is read as it stands now.
+            var reserve = host.ReserveOwners() ?? new List<TUnit>();
+            for (var index = 0; index < reserve.Count; index++)
             {
+                var owner = reserve[index];
                 if (owner == null || riders.Contains(owner)) continue;
                 Observe(owner);
                 ClearPublicBindings(owner, true);
@@ -458,15 +474,34 @@ namespace KingmakerMountedCombat.Domain
         private void RevalidateAbsent(IList<TUnit> riders)
         {
             if (records == null || records.Count == 0) return;
-            var riderIds = new HashSet<string>(riders.Where(unit => unit != null).Select(host.ActorId).Where(id => id != null), StringComparer.Ordinal);
-            foreach (var id in records.ActorIds)
+            // Copied before any record goes. The list is taken for this call and holds ids only between its two ends.
+            var ids = actorIdScratch ?? new List<string>();
+            actorIdScratch = null;
+            try
             {
-                if (riderIds.Contains(id)) continue;
-                var unit = host.ResolveCharacter(id);
-                if (unit == null) continue;
-                if (host.IsPet(unit)) { records.Forget(id); continue; }
-                if (!host.OnPlayerRoster(unit) || CompanionLost(unit, records.Get(id))) Retire(id);
+                records.CopyActorIds(ids);
+                for (var index = 0; index < ids.Count; index++)
+                {
+                    var id = ids[index];
+                    if (IsRiderId(id, riders)) continue;
+                    var unit = host.ResolveCharacter(id);
+                    if (unit == null) continue;
+                    if (host.IsPet(unit)) { records.Forget(id); continue; }
+                    if (!host.OnPlayerRoster(unit) || CompanionLost(unit, records.Get(id))) Retire(id);
+                }
             }
+            finally
+            {
+                ids.Clear();
+                actorIdScratch = ids;
+            }
+        }
+
+        private bool IsRiderId(string id, IList<TUnit> riders)
+        {
+            for (var index = 0; index < riders.Count; index++)
+                if (riders[index] != null && string.Equals(host.ActorId(riders[index]), id, StringComparison.Ordinal)) return true;
+            return false;
         }
 
         // A unit positively identified as a pet owns no arrangement or placement record (rider eligibility).
@@ -919,6 +954,8 @@ namespace KingmakerMountedCombat.Domain
             if (known?.Alternatives != null) ResolveAlternatives(unit, view, known);
             // The common per-frame case, a unit with no arrangement and no public binding, is decided without allocating.
             if (view == null && known == null && !BarHoldsPublicBinding(unit)) return;
+            // So is a bar that still shows exactly the arrangement on record: reading it again would record the same thing.
+            if (view == null && !retiredUnread && known != null && BarMatches(unit, known, count)) { records.MarkPlaced(id); return; }
             var canonical = new List<MountedControlPlacementIntent.Binding>();
             var aliases = new List<MountedControlPlacementIntent.Binding>();
             var occupied = new HashSet<int>();
@@ -954,6 +991,33 @@ namespace KingmakerMountedCombat.Domain
             if (arrangement.PetId == null && !string.IsNullOrEmpty(link)) arrangement.PetId = link;
             MountedControlPlacementIntent.ApplyBar(arrangement, bindings, occupied, count);
             records.MarkPlaced(id);
+        }
+
+        // The evidence rule (MountedControlPlacementIntent.ApplyBar) would leave this arrangement as it is: every public
+        // binding on the bar is the chosen one or a known copy, by index and slot object, none of them is gone, and what is
+        // recorded about the choice still describes it. Every slot is read, so a replaced slot object or a filled pending
+        // slot is seen whatever the number of bindings.
+        private bool BarMatches(TUnit unit, MountedControlPlacementIntent.Arrangement arrangement, int count)
+        {
+            if (!arrangement.Observed || arrangement.Slot >= count) return false;
+            var choice = MountedToolbarSlot.Empty;
+            var copies = 0;
+            for (var index = 0; index < count; index++)
+            {
+                var content = host.ReadSlot(unit, index);
+                if (index == arrangement.Slot) { choice = content; continue; }
+                if (!IsPublic(content)) continue;
+                if (!arrangement.IsCopyObject(index, host.SlotIdentity(unit, index))) return false;
+                copies++;
+            }
+            if (copies != arrangement.Copies.Count) return false;
+            // The chosen binding stands where it was recorded, live, and as the same kind of binding.
+            if (IsPublic(choice))
+                return !arrangement.Pending && !arrangement.FromAliasRow && arrangement.ChoiceIsAlias == (choice == MountedToolbarSlot.LegacyAlias) &&
+                    arrangement.IsChoiceObject(host.SlotIdentity(unit, arrangement.Slot));
+            // No chosen binding: off the bar, or still owed to a slot that is empty.
+            return arrangement.ChoiceIdentity == null &&
+                (arrangement.Pending ? arrangement.Slot >= 0 && choice == MountedToolbarSlot.Empty : arrangement.Slot == MountedControlPlacementIntent.OffBar);
         }
 
         private bool CompanionLost(TUnit unit, MountedControlPlacementIntent.Arrangement arrangement)
@@ -1075,13 +1139,23 @@ namespace KingmakerMountedCombat.Domain
         {
             if (host.OnPlayerRoster(unit)) return true;
             var id = host.ActorId(unit);
-            return id == null || !riders.Concat(reserve).Any(other => other != null && !ReferenceEquals(other, unit) &&
-                string.Equals(host.ActorId(other), id, StringComparison.Ordinal) && host.OnPlayerRoster(other));
+            return id == null || !HoldsOtherInstance(riders, unit, id) && !HoldsOtherInstance(reserve, unit, id);
+        }
+
+        private bool HoldsOtherInstance(IList<TUnit> units, TUnit unit, string id)
+        {
+            for (var index = 0; index < units.Count; index++)
+            {
+                var other = units[index];
+                if (other != null && !ReferenceEquals(other, unit) && string.Equals(host.ActorId(other), id, StringComparison.Ordinal) &&
+                    host.OnPlayerRoster(other)) return true;
+            }
+            return false;
         }
 
         private void Track(TUnit unit)
         {
-            if (observed.Exists(item => ReferenceEquals(item.Unit, unit))) return;
+            for (var index = 0; index < observed.Count; index++) if (ReferenceEquals(observed[index].Unit, unit)) return;
             observed.Add(new ObservedUnit { Unit = unit, World = new WeakReference(host.CurrentWorld) });
         }
 

@@ -91,13 +91,22 @@ namespace Kingmaker.UnitLogic.Abilities
         private readonly UnitDescriptor owner;
         private readonly List<Ability> facts = new List<Ability>();
         public AbilityCollection(UnitDescriptor owner) { this.owner = owner; }
-        public IEnumerable<Ability> Enumerable => facts.ToArray();
+        // FactCollection.Count and its indexer (installed contract: public, the facts in place, no copy).
+        public int Count => facts.Count;
+        public Ability this[int index] => facts[index];
+        // Counted: a settled update reads the facts in place and never enumerates or writes them.
+        public static int Enumerations, Writes;
+        public IEnumerable<Ability> Enumerable { get { Enumerations++; return facts.ToArray(); } }
         public Ability GetAbility(BlueprintAbility blueprint) => facts.FirstOrDefault(fact => ReferenceEquals(fact.Blueprint, blueprint));
-        public void RemoveFact(Ability fact) => facts.Remove(fact);
+        public void RemoveFact(Ability fact) { Writes++; facts.Remove(fact); FactRemoved?.Invoke(owner, fact); }
+        // Native fact callbacks (EventBus) run inside the removal and the addition.
+        public static Action<UnitDescriptor, Ability> FactRemoved, FactAdded;
         public object AddFact(BlueprintAbility blueprint, object context)
         {
             var fact = new Ability { Blueprint = blueprint, Active = true, Data = new AbilityData { Blueprint = blueprint, Caster = owner } };
+            Writes++;
             facts.Add(fact);
+            FactAdded?.Invoke(owner, fact);
             return fact;
         }
     }
@@ -180,7 +189,12 @@ namespace KingmakerMountedCombat.Integration
 
     // Substitute: the pair registry's owners (relationship.Ownership.Owners).
     internal sealed class PairOwner { public UnitEntityData Rider = null, Mount = null; }
-    internal sealed class PairOwnership { public List<PairOwner> Owners = new List<PairOwner>(); }
+    internal sealed class PairOwnership
+    {
+        public List<PairOwner> Owners = new List<PairOwner>();
+        public int OwnerCount => Owners.Count;
+        public PairOwner OwnerAt(int index) => Owners[index];
+    }
     internal sealed class GameMountedRelationshipService { public PairOwnership Ownership = new PairOwnership(); }
 
     internal sealed class FixtureLogger { internal readonly List<string> Lines = new List<string>(); internal void Info(string line) => Lines.Add(line); }
@@ -229,7 +243,14 @@ namespace KingmakerMountedCombat.Integration
         // The production ToolbarHost's public-binding predicate, reached directly (this substitute is part of the service).
         internal bool FixtureHostHoldsLiveBinding(UnitEntityData unit, int index) => new ToolbarHost(this).HoldsLiveBinding(unit, index);
 
-        internal void FixtureDisable() { enabled = false; toolbar.Disable(); ClearSerializationHotbarLeases(false); }
+        internal void FixtureDisable() { enabled = false; toolbar.Disable(); toolbarRoster.Release(); ClearSerializationHotbarLeases(false); }
+
+        internal bool FixtureHoldsRoster => toolbarRoster.Holds;
+        internal IList<UnitEntityData> FixtureRiders => new ToolbarHost(this).CurrentRiders();
+        internal IList<UnitEntityData> FixtureReserve => new ToolbarHost(this).ReserveOwners();
+        // The two lists built from the rosters directly, as every request built them before the view existed.
+        internal List<UnitEntityData> FixtureFreshRiders => CollectCurrentCandidateUnits();
+        internal List<UnitEntityData> FixtureFreshReserve => ReserveRosterUnits(CollectCurrentCandidateUnits());
 
         // The main file's Update order: housekeeping before the gates, then the lifecycle's reconciliation.
         internal void Update()
@@ -253,6 +274,11 @@ namespace KingmakerMountedCombat.Integration
             yield return MountedChargeBlueprint;
             yield return mountStateAbility;
         }
+
+        // The main file's in-place reading of the same controls in the same order.
+        private const int RegisteredControlCount = 3;
+        private BlueprintAbility RegisteredControl(int index) =>
+            index == 0 ? MountPrimaryBlueprint : index == 1 ? MountedChargeBlueprint : index == 2 ? mountStateAbility : null;
 
         // The public control (and, with LeaseCharge, the Mounted Charge command) is leased to an owner of a pet that names it
         // as master.
@@ -838,6 +864,151 @@ namespace KingmakerMountedCombat.Tests
                 var rows = service.CapturePersistentSlots(false, true);
                 True(Rows(rows, "A", MountedControlSlotPolicy.SavedMountState).SequenceEqual(new[] { 11 }) &&
                     Rows(rows, "A", MountedControlSlotPolicy.SavedPlacementRecord).Length == 1, "Not saved as 11 with one marker.");
+            });
+            Check("a settled update reads the control facts in place and writes no fact, slot or bar", () =>
+            {
+                var player = NewWorld();
+                Autofill(true);
+                var service = new NativeMountedControlService { LeaseCharge = true };
+                var riders = new[] { Owner("A"), Owner("B") };
+                foreach (var rider in riders)
+                {
+                    player.PartyCharacters.Add(new UnitReference(rider));
+                    // An unrelated ability of the rider, and another one on its bar.
+                    rider.Descriptor.Abilities.AddFact(NativeMountedControlService.StockChargeBlueprint, null);
+                    rider.UISettings.Slots[13] = Binding(rider, NativeMountedControlService.StockChargeBlueprint);
+                }
+                service.FixtureEnable();
+                service.Update();
+                var facts = riders.Select(rider => rider.Descriptor.Abilities.Enumerable.ToArray()).ToArray();
+                var bars = riders.Select(rider => (MechanicActionBarSlot[])rider.UISettings.Slots.Clone()).ToArray();
+                var dirty = riders.Select(rider => rider.UISettings.DirtyCount).ToArray();
+                True(facts.All(list => list.Length == 3 && list.All(fact => fact.Active)), "Not every control was leased once.");
+                AbilityCollection.Enumerations = AbilityCollection.Writes = 0;
+                var writes = 0;
+                var native = UnitUISettings.SetSlotPrefix;
+                UnitUISettings.SetSlotPrefix = settings => { writes++; native(settings); };
+                for (var pass = 0; pass < 10; pass++) service.Update();
+                UnitUISettings.SetSlotPrefix = native;
+                True(AbilityCollection.Enumerations == 0 && AbilityCollection.Writes == 0 && writes == 0, "A settled update enumerated or wrote: enumerations=" +
+                    AbilityCollection.Enumerations + "; fact writes=" + AbilityCollection.Writes + "; slot writes=" + writes);
+                for (var at = 0; at < riders.Length; at++)
+                    True(riders[at].Descriptor.Abilities.Enumerable.SequenceEqual(facts[at]) && riders[at].UISettings.Slots.SequenceEqual(bars[at]) &&
+                        riders[at].UISettings.DirtyCount == dirty[at], "A settled update replaced a fact or a slot.");
+            });
+            Check("a duplicate, inactive, missing or unwanted control fact is repaired by the next update, the other facts keep their objects", () =>
+            {
+                foreach (var fault in new[] { "duplicate", "inactive", "missing", "replaced", "unwanted" })
+                {
+                    var player = NewWorld();
+                    Autofill(true);
+                    var service = new NativeMountedControlService { LeaseCharge = true };
+                    var rider = Owner("A");
+                    player.PartyCharacters.Add(new UnitReference(rider));
+                    var abilities = rider.Descriptor.Abilities;
+                    var own = abilities.AddFact(NativeMountedControlService.StockChargeBlueprint, null);
+                    service.FixtureEnable();
+                    service.Update(); service.Update();
+                    var state = abilities.GetAbility(NativeMountedControlService.MountStateBlueprint);
+                    var charge = abilities.GetAbility(NativeMountedControlService.MountedChargeBlueprint);
+                    if (fault == "duplicate") abilities.AddFact(NativeMountedControlService.MountStateBlueprint, null);
+                    if (fault == "inactive") state.Active = false;
+                    if (fault == "missing") abilities.RemoveFact(state);
+                    // The same number of facts, one of them of another ability.
+                    if (fault == "replaced") { abilities.RemoveFact(state); abilities.AddFact(NativeMountedControlService.MountPrimaryBlueprint, null); }
+                    if (fault == "unwanted") service.LeaseCharge = false;
+                    service.Update();
+                    True(abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountStateBlueprint) && fact.Active) == 1 &&
+                        abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountedChargeBlueprint)) == (fault == "unwanted" ? 0 : 1) &&
+                        !abilities.Enumerable.Any(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountPrimaryBlueprint)), fault + ": not repaired.");
+                    True(abilities.Enumerable.Contains(own) && (fault == "unwanted" || abilities.Enumerable.Contains(charge)), fault + ": an unrelated fact was replaced.");
+                    service.Update(); service.Update();
+                    AbilityCollection.Writes = 0;
+                    service.Update();
+                    True(AbilityCollection.Writes == 0 && Controls(rider).Length == 1, fault + ": not settled again with one shortcut.");
+                }
+            });
+            Check("the roster view equals a fresh reading after every change, is the same list only while nothing changed and never edits a list it handed out", () =>
+            {
+                var player = NewWorld();
+                var service = new NativeMountedControlService();
+                UnitEntityData a = Owner("A"), b = Owner("B"), c = Owner("C"), d = Owner("D"), stranger = Owner("S");
+                player.PartyCharacters.Add(new UnitReference(a));
+                player.RemoteCompanions.Add(new UnitReference(b));
+                service.FixtureEnable();
+                var steps = new List<KeyValuePair<string, Action>>
+                {
+                    new KeyValuePair<string, Action>("another character in the same place", () => player.PartyCharacters[0] = new UnitReference(c)),
+                    new KeyValuePair<string, Action>("another reserve character in the same place", () => player.RemoteCompanions[0] = new UnitReference(d)),
+                    new KeyValuePair<string, Action>("a replaced pet", () => c.Descriptor.Pet = a.Descriptor.Pet),
+                    new KeyValuePair<string, Action>("a missing pet", () => c.Descriptor.Pet = null),
+                    new KeyValuePair<string, Action>("a pair", () => service.relationship.Ownership.Owners.Add(new PairOwner { Rider = stranger, Mount = stranger.Descriptor.Pet })),
+                    new KeyValuePair<string, Action>("another pair in the same place", () => service.relationship.Ownership.Owners[0] = new PairOwner { Rider = d, Mount = d.Descriptor.Pet }),
+                    new KeyValuePair<string, Action>("no pair", () => service.relationship.Ownership.Owners.Clear()),
+                    new KeyValuePair<string, Action>("a detached character", () => player.DetachedPartyCharacters.Add(new UnitReference(a))),
+                    new KeyValuePair<string, Action>("a detached character that left for good", () => player.ExCompanions.Add(new UnitReference(a))),
+                    new KeyValuePair<string, Action>("a reserve character that joins the party", () => { player.RemoteCompanions.Clear(); player.PartyCharacters.Add(new UnitReference(d)); }),
+                    new KeyValuePair<string, Action>("the party in another order", () => player.PartyCharacters.Reverse()),
+                    new KeyValuePair<string, Action>("another player", () => { player = NewWorld(); player.PartyCharacters.Add(new UnitReference(b)); })
+                };
+                foreach (var step in steps)
+                {
+                    var riders = service.FixtureRiders;
+                    var reserve = service.FixtureReserve;
+                    var ridersBefore = riders.ToArray();
+                    var reserveBefore = reserve.ToArray();
+                    True(ReferenceEquals(riders, service.FixtureRiders) && ReferenceEquals(reserve, service.FixtureReserve), step.Key + ": an unchanged roster was built again.");
+                    step.Value();
+                    var ridersAfter = service.FixtureRiders;
+                    var reserveAfter = service.FixtureReserve;
+                    True(ridersAfter.SequenceEqual(service.FixtureFreshRiders) && reserveAfter.SequenceEqual(service.FixtureFreshReserve), step.Key + ": the view is not the roster.");
+                    True(!ReferenceEquals(riders, ridersAfter) && !ReferenceEquals(reserve, reserveAfter) && riders.SequenceEqual(ridersBefore) &&
+                        reserve.SequenceEqual(reserveBefore), step.Key + ": a list already handed out changed.");
+                }
+                True(service.FixtureHoldsRoster, "The view holds nothing while it is used.");
+                Game.Instance.Player = null;
+                service.Update();
+                True(service.FixtureRiders.Count == 0 && service.FixtureReserve.Count == 0, "A missing player still has a roster.");
+                foreach (var release in new[] { "main menu during a save scope", "area unload", "disable" })
+                {
+                    player = NewWorld();
+                    player.PartyCharacters.Add(new UnitReference(a));
+                    service = new NativeMountedControlService();
+                    service.FixtureEnable();
+                    True(service.FixtureHoldsRoster, release + ": the fixture holds no view.");
+                    if (release == "area unload") service.SuspendAreaControls();
+                    else if (release == "disable") service.FixtureDisable();
+                    else { service.BeginSaveSerializationScope(); Game.Instance.Player = null; service.Update(); }
+                    True(!service.FixtureHoldsRoster, release + ": units are still held.");
+                }
+            });
+            Check("a fact callback that moves a rider to the reserve during the repair leaves both riders' controls and slots whole", () =>
+            {
+                var player = NewWorld();
+                Autofill(true);
+                var service = new NativeMountedControlService();
+                UnitEntityData a = Owner("A"), b = Owner("B");
+                player.PartyCharacters.Add(new UnitReference(a));
+                player.PartyCharacters.Add(new UnitReference(b));
+                service.FixtureEnable();
+                service.Update();
+                True(Controls(a).Length == 1 && Controls(b).Length == 1, "Not placed.");
+                a.Descriptor.Abilities.GetAbility(NativeMountedControlService.MountStateBlueprint).Active = false;
+                AbilityCollection.FactRemoved = (owner, fact) =>
+                {
+                    AbilityCollection.FactRemoved = null;
+                    player.PartyCharacters.RemoveAll(reference => ReferenceEquals(reference.Value, b));
+                    player.RemoteCompanions.Add(new UnitReference(b));
+                };
+                service.Update();
+                True(AbilityCollection.FactRemoved == null, "The callback did not run.");
+                service.Update();
+                True(Controls(a).Length == 1 && a.Descriptor.Abilities.GetAbility(NativeMountedControlService.MountStateBlueprint).Active, "The repaired rider lost its control.");
+                True(Controls(b).Length == 0 && b.Descriptor.Abilities.Count == 0, "The rider that left kept a binding or a fact.");
+                player.RemoteCompanions.Clear();
+                player.PartyCharacters.Add(new UnitReference(b));
+                service.Update();
+                True(Controls(b).Length == 1, "The rider that came back has no shortcut.");
             });
             Console.WriteLine("TOTAL PASS=" + passed + " FAIL=" + failed);
             return failed == 0 ? 0 : 1;

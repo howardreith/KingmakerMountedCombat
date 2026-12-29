@@ -897,6 +897,7 @@ namespace KingmakerMountedCombat.Integration
                 // Disable is cleanup, not a temporary absence: every KMC binding, auto-use selection and fact leaves the
                 // units the sweep covers and nothing is remembered (MountedToolbarLifecycle.Disable).
                 toolbar.Disable();
+                toolbarRoster.Release();
                 ClearSerializationHotbarLeases(false);
                 EnsureUnsubscribed();
             }
@@ -1449,6 +1450,7 @@ namespace KingmakerMountedCombat.Integration
             ClearTargetingPresentation("disposed");
             CancelPendingNativeControls(CleanupTrigger.ModDisabled);
             toolbar.Disable();
+            toolbarRoster.Release();
             ClearSerializationHotbarLeases(false);
             EnsureUnsubscribed();
             RemoveRegisteredBlueprints();
@@ -1848,6 +1850,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void ObservePendingRiderPrimaryOutcome()
         {
+            if (awaitingActivations.Count == 0) return;
             foreach (var activation in awaitingActivations.ToArray()) ObserveRiderPrimaryOutcome(activation);
         }
 
@@ -2076,6 +2079,23 @@ namespace KingmakerMountedCombat.Integration
             if (mountPrimaryAbility != null) { yield return mountPrimaryAbility; }
             if (mountedChargeAbility != null) { yield return mountedChargeAbility; }
             if (mountStateAbility != null) { yield return mountStateAbility; }
+        }
+
+        // The same controls in the same order, read in place: null where one is not registered (yet).
+        private const int RegisteredControlCount = 6;
+
+        private BlueprintAbility RegisteredControl(int index)
+        {
+            switch (index)
+            {
+                case 0: return mountAbility;
+                case 1: return dismountAbility;
+                case 2: return riderPrimaryAbility;
+                case 3: return mountPrimaryAbility;
+                case 4: return mountedChargeAbility;
+                case 5: return mountStateAbility;
+                default: return null;
+            }
         }
 
         private void RemoveRegisteredBlueprints()

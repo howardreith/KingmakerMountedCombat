@@ -79,6 +79,9 @@ namespace KingmakerMountedCombat.Domain
         internal MountedPairRegistry(Func<TActor, string> actorId)
         { this.actorId = actorId ?? throw new ArgumentNullException(nameof(actorId)); }
         internal MountedPairOwner<TActor, TBoundary>[] Owners => owners.ToArray();
+        // The same owners read in place (no copy), for a caller that reads them at once.
+        internal int OwnerCount => owners.Count;
+        internal MountedPairOwner<TActor, TBoundary> OwnerAt(int index) => owners[index];
         internal MountedPairOwner<TActor, TBoundary>[] EarlierWorldCleanupOwners => earlierWorldCleanup.ToArray();
         internal int ActiveCount => owners.Count(o => o.State == MountedPairOwnershipState.Active ||
             o.State == MountedPairOwnershipState.Reserved);
