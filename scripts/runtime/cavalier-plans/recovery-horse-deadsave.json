@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "name": "recovery-horse-deadsave",
+  "purpose": "A save in which the Horse a level 3 Cavalier chose, which has a name, lies finally dead: written where it died, before any rest. A later run loads it in a fresh process, rests and must find the same animal alive. Written by the build before the repair, it is a save as a player has it.",
+  "cases": [
+    "the companion lies finally dead",
+    "the save holds it as it lies"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "save", "do": "save"}
+  ]
+}

@@ -281,7 +281,7 @@ if ($schemaVersion -eq 1) {
         $bearBoarReload = $request.scenario -ceq 'bearboar-cold'
         if ($bearBoarReload) {
             $bearBoarSource = Get-KmcBearBoarVerifiedManual (Get-KmcLabRoot) ([string]$request.cavalierCold.producerRunId) ([string]$request.cavalierCold.manual.sha256)
-            if ($bearBoarSource.commit -cne $request.commit -or $bearBoarSource.dllSha256 -cne $request.dllSha256) { throw 'Checkpoint source candidate or preserved result changed.' }
+            if (-not (Test-KmcRecoverySave ([string]$request.runId)) -and ($bearBoarSource.commit -cne $request.commit -or $bearBoarSource.dllSha256 -cne $request.dllSha256)) { throw 'Checkpoint source candidate or preserved result changed.' }
             $cp = $producerGame.cavalierIsolatedCold.combatFixture.checkpoint
             Assert-KmcBearBoarColdPictures $coldGame.cavalierIsolatedCold ([string]$request.evidenceRoot)
             Assert-KmcBearBoarCold $request $coldGame.cavalierIsolatedCold $producerGame.cavalierIsolatedCold.combatFixture

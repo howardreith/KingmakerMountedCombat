@@ -46,11 +46,12 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "policy", "death" }, { "travel", "to" }, { "camp", "at" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners kills" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
-            { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
+            { "attack", "actor target full opportunity also hold refuse taker unseats kills" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
-            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
+            { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules life" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" }
         };
 
@@ -88,7 +89,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
-                case "attack": return PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
+                case "attack": return PlanFatal(step, target, result, () => PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result)));
+                case "policy": return PlanPolicy((string)step["death"], result);
+                case "travel": return PlanTravel(game, (string)step["to"], result);
+                case "camp": return PlanCamp(game, (string)step["at"], result);
                 case "stop": return PlanStop(actor, result);
                 case "charge": return (string)step["during"] == "use"
                     ? PlanChargePastBag(game, actor, target, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), result)
@@ -109,6 +113,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (step["ability"] != null) result["targets"] = PlanTargets(PlanAbility(actor, PlanBlueprint<BlueprintAbility>(step["ability"])), step["units"].Select(PlanUnit), PlanName);
                     // Bear and Boar: the seat of each named rider, measured and rendered (RuntimeAutomationHost.BarebackPlan.cs).
                     if (step["seat"] != null) return PlanSeat((string)step["seat"], step["units"].Select(PlanUnit).ToArray(), result);
+                    // Life, death and what a companion keeps over both (RuntimeAutomationHost.CompanionRecovery.cs).
+                    if ((bool?)step["life"] == true) result["life"] = PlanLives(step["units"].Select(PlanUnit).ToArray());
                     // What the game makes of the rider's own point: how far it threatens and what it sees.
                     if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
@@ -885,7 +891,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // unseats: the injected change is declared to end the unit's mounted pair by its own invariants (a size lost while
         // seated). The step then waits for that end, which no order of the plan makes.
-        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) => PlanUnseating(step, unit, result, () => PlanInjectCore(step, unit, result));
+        private IEnumerator PlanInject(JObject step, UnitEntityData unit, JObject result) =>
+            PlanFatal(step, unit, result, () => PlanUnseating(step, unit, result, () => PlanInjectCore(step, unit, result)));
 
         // The same for an attack on the ridden animal that is declared to throw it down.
         private IEnumerator PlanUnseating(JObject step, UnitEntityData unit, JObject result, Func<IEnumerator> change)

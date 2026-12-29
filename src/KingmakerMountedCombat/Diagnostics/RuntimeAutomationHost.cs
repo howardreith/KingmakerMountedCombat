@@ -678,6 +678,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (CavalierPublic.Is(request.Scenario)) hostDeadline = 600.0;
                 // A Bear and Boar cold run waits its declared game seconds (at most 120) on top of the ordinary cold load.
                 if (BearBoarReload && request.BearBoarCold != null) hostDeadline = 360.0 + request.BearBoarCold.WaitSeconds;
+                // The load of a recovery save goes on to two real rests.
+                if (BearBoarReload && RuntimeRequest.RecoverySave(request.RunId)) hostDeadline = 540.0;
                 if (!IsManualReview && elapsedSeconds > hostDeadline)
                 {
                     // A public run ends here even while it loads, and gives its result only when nothing is loading or saving any more.

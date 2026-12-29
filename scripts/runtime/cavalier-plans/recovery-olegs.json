@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "name": "recovery-olegs",
+  "purpose": "The rest scene of Oleg's trading post, where the rest button makes no camp. The Riding Dog of a level 3 halfling, the stock Dog of another and the Horse of the foundation save die by wounds before it, and death lasts until a rest. The stock Dog shows what the game does for a companion there; Mounted Combat's own two animals must come back the same way.",
+  "cases": [
+    "the three companions die for good",
+    "the scene at Oleg's is one full rest of the party",
+    "the stock Dog comes back and is ridden",
+    "the Riding Dog comes back as it was and is ridden",
+    "the Horse of the earlier save comes back as it was"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Paw", "mount": "RidingDog", "race": "halfling"},
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "away", "do": "travel", "to": "olegs"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
+    {"id": "dies-second", "do": "inject", "unit": "secondMount", "damage": 900, "kills": true},
+    {"id": "dies-owner", "do": "inject", "unit": "ownerMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "olegs"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "stock-lane", "do": "arena", "actor": "second"},
+    {"id": "stock-up", "do": "mount", "actor": "second"},
+    {"id": "stock-ride", "do": "move", "actor": "second", "lane": 7},
+    {"id": "stock-off", "do": "dismount", "actor": "second"},
+    {"id": "dog-lane", "do": "arena", "actor": "rider"},
+    {"id": "dog-up", "do": "mount", "actor": "rider"},
+    {"id": "dog-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "dog-off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}

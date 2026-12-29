@@ -67,6 +67,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (!PlanHeld()) throw new InvalidOperationException("The launcher ended this run's launch phase");
             if (!PlanWriting()) fixtureAdmission.AssertLive();
+            planPolicy?.VerifyEffective();
             if (planMode != null && !planMode.TemporaryValueIsCurrent) throw new InvalidOperationException("The plan's combat mode was changed by something else");
         }
 
@@ -117,6 +118,8 @@ namespace KingmakerMountedCombat.Diagnostics
             foreach (var unit in fixturePair ?? new UnitEntityData[0])
                 // The native end of turn-based combat turns every controllable character's AI on again (CombatController.HandleCombatEnd).
                 if ((bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
+            foreach (var unit in planFallen.Keys)
+                if (unit.IsInState && (bool)PartyAi.GetValue(unit)) { unit.IsAIEnabled = false; planAiReasserted++; }
             foreach (var service in new[] { fixtureTargets, challengeBystander })
                 if (service?.Target != null && service.CombatMemoryQueued && !service.CombatMemoryRemoved && service.Target.Descriptor.State.IsConscious &&
                     !service.RefreshBidirectionalCombatMemoryLease())
@@ -192,6 +195,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                     rows.Add(row);
+                    PlanRejoin();
                     var result = new JObject();
                     planTrace.BeginStep(step, result);
                     var observed = PlanStepUnits.Named(step).Where(name => planUnits.ContainsKey((string)name)).Select(PlanUnit)
@@ -546,8 +550,12 @@ namespace KingmakerMountedCombat.Diagnostics
                 try { if (planTextures != null) PlanTexturesBack(); }
                 finally
                 {
-                    planTrace.Dispose();
-                    plan["diceReleased"] = planTrace.DiceReleased;
+                    try { PlanRecoveryBack(); }
+                    finally
+                    {
+                        planTrace.Dispose();
+                        plan["diceReleased"] = planTrace.DiceReleased;
+                    }
                 }
             }
         }

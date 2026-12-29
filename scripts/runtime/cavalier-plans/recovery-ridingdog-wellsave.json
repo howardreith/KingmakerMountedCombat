@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "name": "recovery-ridingdog-wellsave",
+  "purpose": "A save in which the Riding Dog a level 3 halfling of the Order of the Paw chose, which has a name, has died and was brought back by a full camp in the wild. The party returns to where its foundation save stands and writes there. A later run loads it in a fresh process: a rest of the healthy, then a second death and a second rest.",
+  "cases": [
+    "the companion dies for good",
+    "the camp brings it back as it was",
+    "the save holds it alive"
+  ],
+  "actors": {
+    "rider": {"level": 3, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "home", "do": "travel", "to": "home"},
+    {"id": "save", "do": "save"}
+  ]
+}

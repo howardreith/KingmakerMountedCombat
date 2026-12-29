@@ -97,6 +97,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private void BearBoarWatch()
         {
+            if (bearBoarSpent.Count == 0 && RuntimeRequest.RecoverySave(request.RunId)) return;   // nobody rode at that save: nothing is given back and nothing watched
             if (Time.frameCount == bearBoarSpentFrame) return;
             bearBoarSpentFrame = Time.frameCount;
             bearBoarWatched["gap"] = Math.Max((int)bearBoarWatched["gap"], Time.frameCount - (int)bearBoarWatched["until"]); bearBoarWatched["until"] = Time.frameCount;
@@ -109,7 +110,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => { BearBoarCustody(game); BearBoarWatch(); });
+        private IEnumerator BearBoarColdRun(Game game) => PlanFlatten(BearBoarColdSteps(game), () => { BearBoarCustody(game); planPolicy?.VerifyEffective(); BearBoarWatch(); });
 
         // Nothing of the load or of the product's restoration is under way any more.
         private bool BearBoarSettled() => !IsLoadingProcessActive() && persistence.ControlPlacementSettled && !persistence.CombatRestorationPending &&
@@ -148,6 +149,7 @@ namespace KingmakerMountedCombat.Diagnostics
             planUnits["rider"] = rider; planNames[rider] = "rider";
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
 
+            if (RuntimeRequest.RecoverySave(request.RunId)) { yield return RecoveryColdSteps(game, rider, mount); yield break; }
             if (!bearBoarSpent.ContainsKey(rider) || !bearBoarSpent.ContainsKey(mount)) throw new InvalidOperationException("The saved rider and its mount were not watched from their restoration on");
 
             var started = elapsedSeconds;

@@ -32,14 +32,16 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("The save needs the rider and its kept companion");
             var mount = rider.Descriptor.Pet;
             BearBoarRoute(rider, mount);
+            var recovery = RuntimeRequest.RecoverySave(request.RunId);
             yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();
             var clear = PlanSaveConditions(game);
             var pair = relationship.World.Registry.FindActive(rider);
-            var lost = BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPair);
+            var lost = recovery ? RecoverySaveRefusal(rider, mount) : BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPair);
             if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);
+            if (recovery) result["lives"] = PlanLives(planUnits.Values.Where(unit => unit.IsInState).ToArray());
             planSaving = true;
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
             yield return PlanWait(() => PlanSaveEnded(game, graph), 60, "the native save");
@@ -48,7 +50,7 @@ namespace KingmakerMountedCombat.Diagnostics
             result["committed"] = BearBoarPair(game, rider, mount);
             // What binds the cold run: the Manual as the game wrote it, and the pair as it stood in the frame of the request.
             result["saved"] = new JObject { ["manual"] = fixtureEvidence["checkpoint"]["manual"].DeepClone(), ["riderId"] = rider.UniqueId, ["mountId"] = mount.UniqueId,
-                ["mounted"] = result["atSave"]["mounted"], ["pairId"] = result["atSave"]["pairId"], ["profile"] = result["atSave"]["profile"],
+                ["mounted"] = result["atSave"]["mounted"], ["pairId"] = result["atSave"]["pairId"], ["profile"] = recovery ? BearBoarColdSelection.RecoveryProfile : result["atSave"]["profile"],
                 ["riderSize"] = result["atSave"]["rider"]["size"], ["mountSize"] = result["atSave"]["mount"]["size"], ["gameSeconds"] = result["atSave"]["gameSeconds"] };
         }
 
@@ -67,6 +69,12 @@ namespace KingmakerMountedCombat.Diagnostics
         // A run saves and loads only the pair its name says: the Horse's route a dwarf on the Horse, every other run never a Horse.
         private void BearBoarRoute(UnitEntityData rider, UnitEntityData mount)
         {
+            if (RuntimeRequest.RecoverySave(request.RunId))
+            {
+                if (mount.Blueprint.AssetGuid != (request.RunId.Contains("-ridingdog-") ? HorseCompanionBlueprintService.RidingDogUnitGuid : HorseCompanionBlueprintService.UnitGuid))
+                    throw new InvalidOperationException("This run's saved companion is not the one it is named for");
+                return;
+            }
             var horse = string.Equals(mount.Blueprint.AssetGuid, HorseCompanionBlueprintService.UnitGuid, StringComparison.Ordinal);
             var route = RuntimeRequest.DwarfHorseSave(request.RunId);
             if (horse != route || route && !string.Equals(rider.Descriptor.Progression.Race?.AssetGuid, "c4faf439f0e70bd40b5e36ee80d06be7", StringComparison.Ordinal))
