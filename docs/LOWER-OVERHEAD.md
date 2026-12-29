@@ -12,7 +12,7 @@ collector has to clear such garbage, and that can cause short stops. The mod now
 | --- | --- | --- |
 | Action bar (`NativeMountedControlService.Toolbar.cs`, `MountedToolbarLifecycle.cs`) | For every rider and update: a fact list per control, the bar's lists and sets, new weak references, the reserve collected three times | The abilities, the slots and, at each request, the rosters are read in place. Every reference is compared, not only counts. A difference runs the earlier full path, in its earlier order |
 | Pair of a unit (`MountedPairRegistry.cs`, `MountedWorldService.cs`) | A normalised id and a search object for every unit, townspeople included, at each animation step | The exact unit is looked for among the owners first (at most twelve). For those found the id still decides, compared without writing a new text |
-| Mounted Shield (`MountedShieldPolicy.cs`, `MountedShieldService.cs`) | Copies of the pairs, four lists and an object of terms, twice per update | The same pass in the same order, without the copies |
+| Mounted Shield (`MountedShieldPolicy.cs`, `MountedShieldService.cs`) | Copies of the pairs, four lists and an object of terms, twice per update | The same pass in the same order. Its working list is reused and its records are copied again only after a change |
 | Exploration observer | Log text built four times a second for a line that is rarely written | The values are read as before; text only when the line is written |
 
 What is kept between updates: the two roster lists and the list of everything they were read from (party, reserve, detached and former
@@ -23,7 +23,8 @@ setting was added.
 ## Measured offline
 
 `tests/MountedInteractions/Overhead.cs`: installed game code with a stand-in for Unity, on the desktop runtime. Six party members with 24
-ordinary abilities and 18 filled slots each, six in reserve, 20 townspeople, Guid ids as in the game. Bytes are the thread's allocation
+ordinary abilities and 18 filled slots each, six in reserve, 20 townspeople. The party, the reserve, the mounts and the measured
+townsman have Guid ids as in the game. Bytes are the thread's allocation
 counter as an average for one call: five trials of 500 calls after 100 warm-up calls. All five gave the same number, except the saddle check with two pairs
 (518 to 540); an empty call counts 0. Baseline: main `47b9c7ff`. **The game's own runtime allocates different sizes; only the comparison counts.**
 
@@ -66,7 +67,7 @@ before), and anything in the game: frame times, long frames, collections, the co
   taken away comes back in the next update. Main fails it, this branch passes.
 - Lifecycle, adapter, ownership and ledger tests: replacements of the same number (slot, ability, character, pet, pair), duplicate or
   inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes, release of the kept lists, also
-  after a save while the mod is off and after a failed teardown. Eleven new faults put into the code on purpose are each found.
+  after a save while the mod is off and after a failed teardown. Twelve new faults put into the code on purpose are each found.
 - `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. Main and this branch
   pass alike.
 - Done by hand and not repeatable from this repository: old and new action bar rules (`MountedToolbarLifecycle.cs` with its records) gave the

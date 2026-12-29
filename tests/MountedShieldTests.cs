@@ -243,6 +243,10 @@ namespace KingmakerMountedCombat.Tests
             reading = value => { if (value.Amount == 2) values.RemoveAll(other => other.Amount == 4); };
             TestRunner.Equal(2, ledger.Reconcile(new[] { Want(riderA, horse, 4), Want(riderB, bear, 2) }, true), "A value lost during the pass is written again.");
             TestRunner.Equal(2, values.Count, "Both values stand.");
+            reading = null;
+            failed = false;
+            try { ledger.Reconcile(Broken(), true); } catch (InvalidOperationException) { failed = true; }
+            TestRunner.True(failed && ledger.RefusedDesires == 1, "What is no list is judged while it is read.");
             // What a write does to the caller's list, or a pass inside a pass, does not reach the pass that is running.
             reading = null;
             foreach (var change in new Func<List<MountedShieldDesire<object>>, Action>[] {
@@ -262,6 +266,8 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(mounts.Count == 2 && mounts[0] == horse && mounts[1] == bear, "A changed list reached the running pass.");
             }
         }
+
+        private static IEnumerable<MountedShieldDesire<object>> Broken() { yield return null; throw new InvalidOperationException("no more"); }
 
         private static void ReleasePaths()
         {

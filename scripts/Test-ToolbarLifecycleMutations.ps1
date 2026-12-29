@@ -259,7 +259,7 @@ $mutations=@(
       Replace="                else if (ChoiceIdentity == null) ChoiceIdentity = new WeakReference(identity); else ChoiceIdentity.Target = identity;`n"
       Expect=@('a settled bar keeps its records')},
     @{Campaign='wiring';Name='W12 the roster view compares only how many references it read';File=$adapter
-      Needle="                    if (!ReferenceEquals(read[index], inputs[index])) return false;`n";Replace="                    if (ReferenceEquals(read[index], Separator) != ReferenceEquals(inputs[index], Separator)) return false;`n"
+      Needle="                    if (!ReferenceEquals(one[index], other[index])) return false;`n";Replace="                    if (ReferenceEquals(one[index], Separator) != ReferenceEquals(other[index], Separator)) return false;`n"
       Expect=@('the roster view equals a fresh reading')},
     @{Campaign='wiring';Name='W13 a duplicate or inactive control fact passes as settled';File=$adapter
       Needle="                    if ((present & bit) != 0 || !fact.Active) return false;`n";Replace="                    // mutation: any fact will do`n"
@@ -270,6 +270,9 @@ $mutations=@(
     @{Campaign='wiring';Name='W16 the roster view is kept while the service is off';File=$adapter
       Needle="            private bool Keeps => player != null && service.enabled && !service.disposed && !service.areaSuspended;`n";Replace="            private bool Keeps => player != null;`n"
       Expect=@('a save while the service is off')},
+    @{Campaign='wiring';Name='W18 a roster view built while the rosters changed is kept';File=$adapter
+      Needle="                    return ReferenceEquals(Game.Instance?.Player, current) && Same(after, read);`n";Replace="                    return true;`n"
+      Expect=@('a roster asked for while it is being read')},
     @{Campaign='wiring';Name='W17 the roster view is kept without a player';File=$adapter
       Needle="            private bool Keeps => player != null && service.enabled";Replace="            private bool Keeps => service.enabled"
       Expect=@('no unit is kept without a player')},

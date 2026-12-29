@@ -101,7 +101,7 @@ static class Overhead
         var observer = root.Get("explorationObserver");
         var lines = new List<string>();
         Action<string> heard = null;
-        observer.Set("logger", new Listener(Engine.Field(observer.GetType(), "logger").FieldType, line => { lines.Add(line); heard?.Invoke(line); }).GetTransparentProxy());
+        observer.Set("logger", new Listener(Engine.Field(observer.GetType(), "logger").FieldType, (line, error) => { lines.Add(line + (error == null ? "" : " " + error.GetType().Name)); heard?.Invoke(line); }).GetTransparentProxy());
         Action sample = () => { UnityStandIn.Advance(0.3f); observer.Call("Update"); };
         Func<string, int> count = start => lines.Count(line => line.StartsWith(start));
         // An order nobody gave: a move that asks for a marker of its own.
@@ -113,22 +113,29 @@ static class Overhead
         sample();
         table.Check(count("Mounted marker observation: ") == 1, "one line for one state, not " + string.Join(" / ", lines.ToArray()));
         if (what != "a broken queue") return;
-        var queue = table.Mount.Commands.Get("m_Queue");
-        table.Mount.Commands.Set("m_Queue", null);
-        sample();
-        table.Mount.Commands.Set("m_Queue", queue);
-        table.Check(count("Mounted marker observation skipped one pair") == 1, "a queue that cannot be read is reported in a sample without news, too: " + string.Join(" / ", lines.ToArray()));
+        // The mount has a move of its own, the rider has none: the queue is asked in different places.
+        foreach (var unit in new[] { table.Mount, table.Rider })
+        {
+            lines.Clear();
+            var queue = unit.Commands.Get("m_Queue");
+            unit.Commands.Set("m_Queue", null);
+            sample();
+            unit.Commands.Set("m_Queue", queue);
+            var all = string.Join(" / ", lines.ToArray());
+            if (unit == table.Mount) table.Check(all == "Mounted marker observation skipped one pair NullReferenceException", "the mount's queue cannot be read: " + all);
+            else table.Check(all == "Mounted marker observation skipped one pair ArgumentNullException / Mounted exploration observer stopped one sample ArgumentNullException", "the rider's queue cannot be read: " + all);
+        }
     }
 
     // Stands in for the mod's logger, whose type is not public.
     private sealed class Listener : System.Runtime.Remoting.Proxies.RealProxy
     {
-        private readonly Action<string> heard;
-        internal Listener(Type type, Action<string> heard) : base(type) { this.heard = heard; }
+        private readonly Action<string, Exception> heard;
+        internal Listener(Type type, Action<string, Exception> heard) : base(type) { this.heard = heard; }
         public override System.Runtime.Remoting.Messaging.IMessage Invoke(System.Runtime.Remoting.Messaging.IMessage message)
         {
             var call = (System.Runtime.Remoting.Messaging.IMethodCallMessage)message;
-            if (call.ArgCount > 0 && call.GetArg(0) is string line) heard(line);
+            if (call.ArgCount > 0 && call.GetArg(0) is string line) heard(line, call.ArgCount > 1 ? call.GetArg(1) as Exception : null);
             return new System.Runtime.Remoting.Messaging.ReturnMessage(null, null, 0, call.LogicalCallContext, call);
         }
     }

@@ -263,7 +263,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var commands = rider.Commands;
             if (commands == null) return;
-            if (commands.Move != null || commands.Queue.Count != 0 || started.Count != 0 || commands.GetCommand<UnitAreaTransition>() != null)
+            if (commands.Move != null || commands.Queue?.Count != 0 || started.Count != 0 || commands.GetCommand<UnitAreaTransition>() != null)
                 ObserveRiderCommands(rider, mount, commands, now);
         }
 

@@ -111,13 +111,14 @@ namespace KingmakerMountedCombat.Domain
         public int Reconcile(IEnumerable<MountedShieldDesire<TUnit>> desired, bool allowAdd)
         {
             RefusedDesires = 0;
-            // The pass's own copy, taken before the first native call: nothing a callback does to the caller's list counts.
+            // An ordinary list, as the service hands one in, is copied before the first native call: nothing a callback does to
+            // the caller's list counts. Anything else is judged while it is enumerated.
+            if (!(desired is List<MountedShieldDesire<TUnit>> list)) return Reconcile(Accepted(desired), allowAdd);
             var wanted = wantedScratch ?? new List<MountedShieldDesire<TUnit>>();
             wantedScratch = null;
             try
             {
-                if (desired is IList<MountedShieldDesire<TUnit>> list) for (var index = 0; index < list.Count; index++) wanted.Add(list[index]);
-                else if (desired != null) wanted.AddRange(desired);
+                for (var index = 0; index < list.Count; index++) wanted.Add(list[index]);
                 // The ordinary pass refuses nothing.
                 return Reconcile(AllSound(wanted) ? wanted : Accepted(wanted), allowAdd);
             }
@@ -172,11 +173,11 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // The desires left after refusing the unsound ones, a rider's second one and both sides of a contested mount.
-        private List<MountedShieldDesire<TUnit>> Accepted(List<MountedShieldDesire<TUnit>> desired)
+        private List<MountedShieldDesire<TUnit>> Accepted(IEnumerable<MountedShieldDesire<TUnit>> desired)
         {
             var wanted = new List<MountedShieldDesire<TUnit>>();
             var contested = new List<TUnit>();
-            foreach (var desire in desired)
+            foreach (var desire in desired ?? Enumerable.Empty<MountedShieldDesire<TUnit>>())
             {
                 if (!Sound(desire) || wanted.Any(value => ReferenceEquals(value.Rider, desire.Rider)))
                 {

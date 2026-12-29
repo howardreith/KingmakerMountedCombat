@@ -122,12 +122,12 @@ namespace KingmakerMountedCombat.Integration
 
             internal List<UnitEntityData> Riders
             {
-                get { Refresh(); var current = riders; if (!Keeps) Release(); return current; }
+                get { var whole = Refresh(); var current = riders; if (!whole || !Keeps) Release(); return current; }
             }
 
             internal List<UnitEntityData> Reserve
             {
-                get { Refresh(); var current = reserve; if (!Keeps) Release(); return current; }
+                get { var whole = Refresh(); var current = reserve; if (!whole || !Keeps) Release(); return current; }
             }
 
             private bool Keeps => player != null && service.enabled && !service.disposed && !service.areaSuspended;
@@ -149,7 +149,8 @@ namespace KingmakerMountedCombat.Integration
                 inputs.Clear();
             }
 
-            private void Refresh()
+            // False when the rosters changed while the lists were built: those answer this one request and are not kept.
+            private bool Refresh()
             {
                 var read = spare ?? new List<object>();
                 spare = null;
@@ -157,7 +158,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     var current = Game.Instance?.Player;
                     Read(current, read);
-                    if (riders != null && ReferenceEquals(player, current) && SameAsBefore(read)) return;
+                    if (riders != null && ReferenceEquals(player, current) && Same(read, inputs)) return true;
                     Release();
                     var units = service.CollectCurrentCandidateUnits();
                     var others = ReserveRosterUnits(units);
@@ -167,6 +168,9 @@ namespace KingmakerMountedCombat.Integration
                     riders = units;
                     player = current;
                     inputs.AddRange(read);
+                    var after = new List<object>();
+                    Read(current, after);
+                    return ReferenceEquals(Game.Instance?.Player, current) && Same(after, read);
                 }
                 finally
                 {
@@ -175,11 +179,11 @@ namespace KingmakerMountedCombat.Integration
                 }
             }
 
-            private bool SameAsBefore(List<object> read)
+            private static bool Same(List<object> one, List<object> other)
             {
-                if (read.Count != inputs.Count) return false;
-                for (var index = 0; index < read.Count; index++)
-                    if (!ReferenceEquals(read[index], inputs[index])) return false;
+                if (one.Count != other.Count) return false;
+                for (var index = 0; index < one.Count; index++)
+                    if (!ReferenceEquals(one[index], other[index])) return false;
                 return true;
             }
 

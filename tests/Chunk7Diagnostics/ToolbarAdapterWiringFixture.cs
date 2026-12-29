@@ -1049,6 +1049,26 @@ namespace KingmakerMountedCombat.Tests
                     };
                     try { var ignored = service.FixtureRiders; ignored = service.FixtureReserve; } finally { UnitReference.Resolving = null; }
                     True(service.FixtureRiders.SequenceEqual(service.FixtureFreshRiders) && service.FixtureReserve.SequenceEqual(service.FixtureFreshReserve), at + ": an old roster is shown as current.");
+                    // The player is gone for a moment, in one request of either list, and is back unchanged.
+                    foreach (var reserveFirst in new[] { false, true })
+                    {
+                        service = new NativeMountedControlService();
+                        service.FixtureEnableWithoutUpdate();
+                        count = 0;
+                        var gone = false;
+                        UnitReference.Resolving = () =>
+                        {
+                            if (++count != at) return;
+                            UnitReference.Resolving = null;
+                            gone = true;
+                            Game.Instance.Player = null;
+                            True(service.FixtureRiders.Count == 0, at + ": riders without a player.");
+                        };
+                        try { var ignored = reserveFirst ? service.FixtureReserve : service.FixtureRiders; } finally { UnitReference.Resolving = null; }
+                        True(!gone || !service.FixtureHoldsRoster, at + ": units are held without a player.");
+                        Game.Instance.Player = player;
+                        True(service.FixtureRiders.SequenceEqual(service.FixtureFreshRiders) && service.FixtureReserve.SequenceEqual(service.FixtureFreshReserve), at + ": the returned player has a wrong roster.");
+                    }
                 }
             });
             Check("a fact callback that moves a rider to the reserve during the repair leaves both riders' controls and slots whole", () =>

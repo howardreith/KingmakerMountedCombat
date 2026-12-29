@@ -18,7 +18,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("persisted custody imports exact IDs and generations without native attachment or grants", StableImport);
             runner.Run("failed retirement retains its owner and cannot skip independent settled custody", RetirementIsolation);
             runner.Run("six-pair custody preserves independent routing and retained cleanup", SixPairCustody);
-            runner.Run("a lookup asks an actor of no pair for no id, and an owner's actor still answers by object and id", LookupOrder);
+            runner.Run("a lookup reads the id once; an owner's actor answers by object and id, no other actor by either", LookupOrder);
         }
 
         private static void LookupOrder()
@@ -33,7 +33,7 @@ namespace KingmakerMountedCombat.Tests
                 return made;
             };
             var stranger = new Actor();
-            TestRunner.True(registry.FindOwner(stranger) == null && registry.FindOwner(null) == null , "An empty registry found an owner.");
+            TestRunner.True(registry.FindOwner(stranger) == null && registry.FindOwner(null) == null && reads == 1, "An empty registry: no owner, one reading of the id.");
             var a = new Boundary();
             var b = new Boundary();
             var first = reserve(a);
