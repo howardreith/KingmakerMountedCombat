@@ -1,0 +1,74 @@
+using System;
+using System.Collections.Generic;
+using Kingmaker.Blueprints;
+using Kingmaker.Localization;
+using KingmakerMountedCombat.Logging;
+using UnityEngine;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // Registers the suits as soon as the native library and its texts exist, and again after either is replaced. They are always registered,
+    // offered or not: a save that names a suit has to load. Nothing here puts a suit where a player could get it.
+    internal sealed class BardingService
+    {
+        private const float RetrySeconds = 30;
+        private readonly IModLogger logger;
+        private IDictionary<string, BlueprintScriptableObject> library;
+        private LocalizationPack pack;
+        private string reported;
+        private float nextTry;
+
+        internal BardingService(IModLogger logger) => this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+        internal BardingGraph Graph { get; private set; }
+
+        internal void Update()
+        {
+            var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
+            var texts = LocalizationManager.CurrentPack;
+            if (active == null || active.Count == 0 || texts?.Strings == null) return;
+            if (Graph != null && !(ReferenceEquals(active, library) && Registered(active))) Graph = null;
+            if (Graph == null && !TryRegister(active)) return;
+            if (ReferenceEquals(texts, pack)) return;
+            foreach (var entry in BardingBlueprints.EnglishText) if (!texts.Strings.ContainsKey(entry.Key)) texts.Strings.Add(entry.Key, entry.Value);
+            pack = texts;
+        }
+
+        // One identity stands for all in the check of every frame: a library is replaced or rebuilt whole.
+        private bool Registered(IDictionary<string, BlueprintScriptableObject> active)
+        {
+            foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);
+            return false;
+        }
+
+        private bool TryRegister(IDictionary<string, BlueprintScriptableObject> active)
+        {
+            if (ReferenceEquals(active, library) && Time.unscaledTime < nextTry) return false;
+            library = active;
+            nextTry = Time.unscaledTime + RetrySeconds;
+            var created = new List<UnityEngine.Object>();
+            try
+            {
+                Graph = BardingBlueprints.Register(active, ResourcesLibrary.LibraryObject.GetAllBlueprints(), new CavalierBlueprintHost((type, name) =>
+                {
+                    var value = ScriptableObject.CreateInstance(type);
+                    created.Add(value);
+                    value.name = name;
+                    value.hideFlags = HideFlags.HideAndDontSave;
+                    return value;
+                }, value => value == null ? "<destroyed>" : value.name, CavalierClassService.NewText));
+            }
+            catch (Exception exception)
+            {
+                foreach (var value in created) UnityEngine.Object.Destroy(value);
+                var message = "Barding is not available; Mounted Combat continues without it: " + exception.GetBaseException().Message + ".";
+                if (message != reported) logger.Error(message);
+                reported = message;
+                return false;
+            }
+            reported = null;
+            logger.Info("Registered " + Graph.Items.Count + " suits of barding. Not offered in ordinary play.");
+            return true;
+        }
+    }
+}

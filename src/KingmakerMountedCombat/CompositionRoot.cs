@@ -18,6 +18,7 @@ namespace KingmakerMountedCombat
         private readonly HorseCompanionBlueprintService horseCompanion;
         // The Cavalier class graph and its publication.
         private readonly CavalierClassService cavalierClass;
+        private readonly BardingService barding;
         internal CavalierClassService CavalierClass => cavalierClass;
         // PR-4 round 12 (OWNER AMENDMENT revision 1): the repair-only maintenance surface drawn in the Unity Mod Manager window.
         internal void DrawMaintenanceGui() => horseCompanion?.DrawTripRepairGui();
@@ -63,6 +64,7 @@ namespace KingmakerMountedCombat
                 settings = new DiagnosticSettings();
                 horseCompanion = new HorseCompanionBlueprintService(logger);
                 cavalierClass = new CavalierClassService(logger, horseCompanion);
+                barding = new BardingService(logger);
                 var blueprintText = horseCompanion;
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);
@@ -481,6 +483,7 @@ namespace KingmakerMountedCombat
             patches.PollOptionalIntegrations();
             horseCompanion.Update();
             cavalierClass.Update();
+            barding.Update();
             persistence.Update();
             if (CavalierChallengeService.PendingLoad && !persistence.LoadInFlight && !persistence.ActiveSaveWorkerRunning &&
                 !persistence.CombatRestorationPending && !Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess)

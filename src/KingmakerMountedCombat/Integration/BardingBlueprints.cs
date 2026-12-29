@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Items;
+using Kingmaker.Blueprints.Items.Armors;
+using Kingmaker.Blueprints.Items.Components;
+using Kingmaker.Blueprints.Items.Ecnchantments;
+using Kingmaker.Blueprints.Items.Equipment;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.Localization;
+using Kingmaker.UnitLogic;
+using Kingmaker.Visual.CharacterSystem;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Integration
+{
+    // On every suit: the game asks this wherever an item is about to be put on, so its inventory, a script and this mod follow one rule.
+    // It is asked only then. A suit already worn stays on, through a load too, where the animal's master may not be there yet.
+    internal sealed class BardingWearerRestriction : EquipmentRestriction
+    {
+        public override bool CanBeEquippedBy(UnitDescriptor unit) => Refusal(unit?.Unit) == null;
+
+        internal static string Refusal(UnitEntityData unit)
+        {
+            var player = Game.Instance?.Player;
+            var owner = unit?.Descriptor?.Master.Value;
+            return BardingWearerPolicy.Refusal(CompanionNameService.Subject(unit), unit?.Blueprint?.AssetGuid,
+                owner != null && player != null && player.ExCompanions.Exists(reference => ReferenceEquals(reference.Value, owner)));
+        }
+    }
+
+    internal sealed class BardingGraph
+    {
+        internal readonly Dictionary<string, BlueprintArmorType> Types = new Dictionary<string, BlueprintArmorType>(StringComparer.Ordinal);
+        internal readonly Dictionary<string, BlueprintItemArmor> Items = new Dictionary<string, BlueprintItemArmor>(StringComparer.Ordinal);
+        internal IEnumerable<BlueprintScriptableObject> All => Types.Values.Cast<BlueprintScriptableObject>().Concat(Items.Values);
+    }
+
+    // Each suit is an ordinary native armor item with a type of its own: a copy of the native item of that kind with this mod's identity, numbers,
+    // texts and wearer rule. No native blueprint is written to. A suit has no appearance: a humanoid armor model does not fit an animal.
+    internal static class BardingBlueprints
+    {
+        private static readonly Type Text = typeof(LocalizedString), Entity = typeof(KingmakerEquipmentEntity), Entities = typeof(KingmakerEquipmentEntity[]);
+        private static readonly FieldInfo
+            TypeName = Field(typeof(BlueprintArmorType), "m_TypeNameText", 0x04006924, Text),
+            TypeDefaultName = Field(typeof(BlueprintArmorType), "m_DefaultNameText", 0x04006925, Text),
+            TypeDescription = Field(typeof(BlueprintArmorType), "m_DescriptionText", 0x04006926, Text),
+            TypeMagicDescription = Field(typeof(BlueprintArmorType), "m_MagicDescriptionText", 0x04006927, Text),
+            TypeBonus = Field(typeof(BlueprintArmorType), "m_ArmorBonus", 0x0400692A, typeof(int)),
+            TypePenalty = Field(typeof(BlueprintArmorType), "m_ArmorChecksPenalty", 0x0400692B, typeof(int)),
+            TypeHasLimit = Field(typeof(BlueprintArmorType), "m_HasDexterityBonusLimit", 0x0400692C, typeof(bool)),
+            TypeLimit = Field(typeof(BlueprintArmorType), "m_MaxDexterityBonus", 0x0400692D, typeof(int)),
+            TypeGroup = Field(typeof(BlueprintArmorType), "m_ProficiencyGroup", 0x0400692E, typeof(ArmorProficiencyGroup)),
+            TypeWeight = Field(typeof(BlueprintArmorType), "m_Weight", 0x04006930, typeof(float)),
+            TypeEntity = Field(typeof(BlueprintArmorType), "m_EquipmentEntity", 0x04006933, Entity),
+            TypeEntities = Field(typeof(BlueprintArmorType), "m_EquipmentEntityAlternatives", 0x04006934, Entities),
+            TypeEnchantments = Field(typeof(BlueprintArmorType), "m_Enchantments", 0x04006935, typeof(BlueprintArmorEnchantment[])),
+            ItemName = Field(typeof(BlueprintItem), "m_DisplayNameText", 0x0400687C, Text),
+            ItemDescription = Field(typeof(BlueprintItem), "m_DescriptionText", 0x0400687D, Text),
+            ItemFlavor = Field(typeof(BlueprintItem), "m_FlavorText", 0x0400687E, Text),
+            ItemUnidentifiedName = Field(typeof(BlueprintItem), "m_NonIdentifiedNameText", 0x0400687F, Text),
+            ItemUnidentifiedDescription = Field(typeof(BlueprintItem), "m_NonIdentifiedDescriptionText", 0x04006880, Text),
+            ItemCost = Field(typeof(BlueprintItem), "m_Cost", 0x04006883, typeof(int)),
+            ItemWeight = Field(typeof(BlueprintItem), "m_Weight", 0x04006884, typeof(float)),
+            ItemEnchantmentsCollected = Field(typeof(BlueprintItem), "m_EnchantmentsCollected", 0x0400688B, typeof(bool)),
+            ItemCachedEnchantments = Field(typeof(BlueprintItem), "m_CachedEnchantments", 0x0400688C, typeof(List<BlueprintItemEnchantment>)),
+            ItemEntity = Field(typeof(BlueprintItemEquipment), "m_EquipmentEntity", 0x040068E6, Entity),
+            ItemEntities = Field(typeof(BlueprintItemEquipment), "m_EquipmentEntityAlternatives", 0x040068E7, Entities),
+            ItemType = Field(typeof(BlueprintItemArmor), "m_Type", 0x04006936, typeof(BlueprintArmorType)),
+            ItemEnchantments = Field(typeof(BlueprintItemArmor), "m_Enchantments", 0x04006939, typeof(BlueprintEquipmentEnchantment[]));
+
+        internal static string NameKey(BardingSuit suit) => "KMC.Barding." + suit.Key + ".Name";
+        internal static string DescriptionKey(BardingSuit suit) => "KMC.Barding." + suit.Key + ".Description";
+        internal static IEnumerable<KeyValuePair<string, string>> EnglishText => BardingSuits.All.SelectMany(suit => new[]
+            { new KeyValuePair<string, string>(NameKey(suit), suit.Name), new KeyValuePair<string, string>(DescriptionKey(suit), suit.Description) });
+
+        // The graphs of this process, one for each library: a reloaded mod takes its own back, because a loaded game may already hold its items.
+        internal static readonly List<BardingGraph> Retained = new List<BardingGraph>();
+
+        // One transaction: every check comes before the first write, and a failure takes back exactly what was added.
+        internal static BardingGraph Register(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, CavalierBlueprintHost host)
+        {
+            if (byId == null || all == null || host == null) throw new InvalidOperationException("the blueprint library is unavailable");
+            foreach (var retained in Retained) if (Holds(retained, byId)) return retained;
+            var own = new HashSet<string>(BardingBlueprintIds.All.Select(identity => identity.Guid), StringComparer.Ordinal);
+            var taken = byId.Where(entry => own.Contains(entry.Key)).Select(entry => entry.Value)
+                .Concat(all.Where(item => !ReferenceEquals(item, null) && item.AssetGuid != null && own.Contains(item.AssetGuid))).FirstOrDefault();
+            if (!ReferenceEquals(taken, null)) throw new InvalidOperationException("the identity " + taken.AssetGuid + " is already held by '" + host.NameOf(taken) + "'");
+
+            var graph = new BardingGraph();
+            foreach (var suit in BardingSuits.All)
+            {
+                var type = BuildType(suit, Donor<BlueprintArmorType>(byId, suit.NativeTypeGuid), host);
+                graph.Types.Add(suit.Key, type);
+                graph.Items.Add(suit.Key, BuildItem(suit, type, Donor<BlueprintItemArmor>(byId, suit.NativeItemGuid), host));
+            }
+            var added = new List<BlueprintScriptableObject>();
+            try
+            {
+                foreach (var blueprint in graph.All)
+                {
+                    added.Add(blueprint);
+                    byId.Add(blueprint.AssetGuid, blueprint);
+                    all.Add(blueprint);
+                }
+                Retained.Add(graph);
+            }
+            catch
+            {
+                CavalierClassBlueprints.Remove(byId, all, added);
+                throw;
+            }
+            return graph;
+        }
+
+        internal static bool Holds(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId) =>
+            graph.All.All(blueprint => blueprint != null && byId.TryGetValue(blueprint.AssetGuid, out var held) && ReferenceEquals(held, blueprint));
+
+        private static BlueprintArmorType BuildType(BardingSuit suit, BlueprintArmorType donor, CavalierBlueprintHost host)
+        {
+            var type = Copy(donor, host.Create<BlueprintArmorType>("KMC_BardingType_" + suit.Key));
+            type.AssetGuid = BardingBlueprintIds.Guid("Type." + suit.Key);
+            type.ComponentsArray = new BlueprintComponent[0];
+            foreach (var name in new[] { TypeName, TypeDefaultName }) name.SetValue(type, host.Text(NameKey(suit)));
+            foreach (var description in new[] { TypeDescription, TypeMagicDescription }) description.SetValue(type, host.Text(DescriptionKey(suit)));
+            TypeBonus.SetValue(type, suit.ArmorBonus);
+            TypePenalty.SetValue(type, suit.CheckPenalty);
+            TypeHasLimit.SetValue(type, true);
+            TypeLimit.SetValue(type, suit.MaxDexterity);
+            TypeGroup.SetValue(type, (ArmorProficiencyGroup)suit.Group);
+            TypeWeight.SetValue(type, suit.Weight);
+            TypeEntity.SetValue(type, null);
+            TypeEntities.SetValue(type, new KingmakerEquipmentEntity[0]);
+            TypeEnchantments.SetValue(type, new BlueprintArmorEnchantment[0]);
+            return type;
+        }
+
+        private static BlueprintItemArmor BuildItem(BardingSuit suit, BlueprintArmorType type, BlueprintItemArmor donor, CavalierBlueprintHost host)
+        {
+            var item = Copy(donor, host.Create<BlueprintItemArmor>("KMC_Barding_" + suit.Key));
+            item.AssetGuid = BardingBlueprintIds.Guid(suit.Key);
+            item.ComponentsArray = new BlueprintComponent[] { host.Create<BardingWearerRestriction>("$BardingWearerRestriction") };
+            // Never part of the random loot the game fills containers with.
+            item.TrashLootTypes = new Kingmaker.Enums.TrashLootType[0];
+            ItemType.SetValue(item, type);
+            foreach (var name in new[] { ItemName, ItemUnidentifiedName }) name.SetValue(item, host.Text(NameKey(suit)));
+            foreach (var description in new[] { ItemDescription, ItemUnidentifiedDescription }) description.SetValue(item, host.Text(DescriptionKey(suit)));
+            ItemFlavor.SetValue(item, new LocalizedString());
+            ItemCost.SetValue(item, suit.Cost);
+            ItemWeight.SetValue(item, suit.Weight);
+            ItemEntity.SetValue(item, null);
+            ItemEntities.SetValue(item, new KingmakerEquipmentEntity[0]);
+            ItemEnchantments.SetValue(item, new BlueprintEquipmentEnchantment[0]);
+            ItemEnchantmentsCollected.SetValue(item, false);
+            ItemCachedEnchantments.SetValue(item, null);
+            return item;
+        }
+
+        // Everything the game's own classes declare below the common blueprint base, so a field nobody thought of has the native value.
+        private static T Copy<T>(T donor, T target) where T : BlueprintScriptableObject
+        {
+            for (var type = typeof(T); type != typeof(BlueprintScriptableObject); type = type.BaseType)
+                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) field.SetValue(target, field.GetValue(donor));
+            return target;
+        }
+
+        private static T Donor<T>(IDictionary<string, BlueprintScriptableObject> byId, string guid) where T : BlueprintScriptableObject
+        {
+            if (byId.TryGetValue(guid, out var value) && !ReferenceEquals(value, null) && value.GetType() == typeof(T)) return (T)value;
+            throw new InvalidOperationException("the native " + typeof(T).Name + " " + guid + " is missing or has another type");
+        }
+
+        private static FieldInfo Field(Type type, string name, int token, Type fieldType)
+        {
+            var field = type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            if (field == null || field.MetadataToken != token || field.FieldType != fieldType) throw new MissingFieldException(type.FullName, name + " exact token " + token.ToString("X8"));
+            return field;
+        }
+    }
+}

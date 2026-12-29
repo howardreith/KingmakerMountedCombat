@@ -1,0 +1,161 @@
+using System;
+using System.Linq;
+using Kingmaker;
+using Kingmaker.Blueprints;
+using Kingmaker.Blueprints.Items.Armors;
+using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
+using Kingmaker.Items;
+using Kingmaker.Localization;
+using Kingmaker.UnitLogic.Parts;
+
+// Barding in the game's own armor slot, decided by the game's own slot, item and stat code. The native armors lend their data only: here they
+// are stand-ins with absurd numbers, so a number taken from one would show.
+static class Barding
+{
+    private const string Leather = "14a227093a21b7f73c8b5fe05329c937", Breastplate = "290dad4a3d51c1b1b7a1226f6fccf2ad", RidingDog = "Riding Dog";
+
+    private sealed class Stable
+    {
+        public readonly GameWorld World = new GameWorld(Table.ModPath);
+        public readonly BlueprintArmorType[] NativeTypes;
+
+        public Stable()
+        {
+            NativeTypes = new[] { Native("c850ba40ed3a61b489b438a5ffa71de9", "9f76e9a3353e914479c5ddb4b4a82fb4"), Native("d326c3c61a84c6f40977c84fab41503d", "9809987cc12d94545a64ff20e6fdb216") };
+            // The registration waits for the texts; the other services of the mod need far more of the library and are not asked.
+            LocalizationManager.CurrentPack = new LocalizationPack { Strings = new System.Collections.Generic.Dictionary<string, string>() };
+            Root.Get("barding").Call("Update");
+            Check(Root.Get("barding").Get("Graph") != null, "the suits are registered");
+        }
+
+        public object Root => Engine.Field(Mod.GetType("KingmakerMountedCombat.Main"), "root").GetValue(null);
+        private static System.Reflection.Assembly Mod => AppDomain.CurrentDomain.GetAssemblies().Last(assembly => assembly.GetName().Name == "KingmakerMountedCombat");
+
+        private BlueprintArmorType Native(string typeGuid, string itemGuid)
+        {
+            var type = World.Blueprint<BlueprintArmorType>(typeGuid, t => t.Set("m_ArmorBonus", 77).Set("m_ArmorChecksPenalty", -77).Set("m_ProficiencyGroup", ArmorProficiencyGroup.TowerShield)
+                .Set("m_VisualParameters", new ArmorVisualParameters()).Set("m_Weight", 777f));
+            World.Blueprint<BlueprintItemArmor>(itemGuid, i => i.Set("m_Type", type).Set("m_VisualParameters", new ArmorVisualParameters()).Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[0]).Set("m_Cost", 7777));
+            return type;
+        }
+
+        public UnitEntityData Owner(string name)
+        {
+            var owner = World.Person(name, 0, 0, true);
+            World.Join(owner);
+            return owner;
+        }
+
+        public UnitEntityData Pet(UnitEntityData owner, string blueprint, params ArmorProficiencyGroup[] training)
+        {
+            var pet = World.Animal("pet of " + owner.UniqueId, 1, 0, blueprint);
+            pet.Descriptor.SetMaster(owner);
+            foreach (var group in training) pet.Descriptor.Proficiencies.Add(group);
+            return pet;
+        }
+
+        // One bought suit in the party's inventory.
+        public ItemEntityArmor Suit(string guid) => (ItemEntityArmor)GameWorld.Game.Player.Inventory.Add(ResourcesLibrary.TryGetBlueprint<BlueprintItemArmor>(guid));
+        public int Suits => GameWorld.Game.Player.Inventory.Items.Count(item => item is ItemEntityArmor);
+        public string[] Guarded => ((System.Collections.Generic.IEnumerable<string>)Mod.GetType("KingmakerMountedCombat.Integration.MountedRemovalPreparation").Call("BardingReferences", GameWorld.Game)).ToArray();
+    }
+
+    private static void Check(bool value, string what) { if (!value) throw new CheckFailed(what); }
+    private static void Same(int wanted, int found, string what) => Check(wanted == found, what + ": wanted " + wanted + ", found " + found);
+    // What a double click in the game's inventory does with the armor slot of the character it shows.
+    private static bool PutOn(UnitEntityData unit, ItemEntity item)
+    {
+        if (!unit.Body.Armor.CanInsertItem(item)) return false;
+        unit.Body.Armor.InsertItem(item);
+        return true;
+    }
+    private static int[] Numbers(UnitEntityData unit) => new[] { unit.Stats.AC.ModifiedValue, unit.Stats.Speed.ModifiedValue, unit.Stats.SkillMobility.ModifiedValue, unit.Stats.SkillAthletics.ModifiedValue, unit.Stats.SkillStealth.ModifiedValue };
+    private static string Animal(string kind) => Table.Mounts[kind][0];
+
+    [Scenario("A trained companion puts on a leather suit and takes the same one off again", "Horse", "Mammoth", "Bear", "Boar", "Dog", "Wolf", "Ekundayo's Wolf", "Elk", "Smilodon", "Leopard", "Monitor Lizard", RidingDog)]
+    static void Leathers(string kind)
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), kind == RidingDog ? "b7a14f25d3c94e0d8e6f1a2c5d90e431" : Animal(kind), ArmorProficiencyGroup.Light);
+        var before = Numbers(pet);
+        var suit = stable.Suit(Leather);
+        Check(suit.Blueprint.EquipmentEntity == null && suit.Blueprint.Cost == 40 && !suit.IsStackable, "a suit has no humanoid model, its own price, and never merges with another");
+        Check(PutOn(pet, suit), "the suit goes on");
+        Check(pet.Body.Armor.MaybeArmor == suit && suit.Wielder == pet.Descriptor && stable.Suits == 1, "one suit, worn");
+        var worn = Numbers(pet);
+        Same(before[0] + 2, worn[0], "armor class");
+        for (var index = 1; index < before.Length; index++) Same(before[index], worn[index], "leather costs nothing else, number " + index);
+        Check(pet.Body.Armor.CanRemoveItem() && pet.Body.Armor.RemoveItem(), "it comes off");
+        Check(!pet.Body.Armor.HasArmor && suit.HoldingSlot == null && suit.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 1, "the same suit is back in the inventory");
+        Check(Numbers(pet).SequenceEqual(before), "nothing of it stays behind");
+    }
+
+    [Scenario("A breastplate is refused without medium training and has its full numbers with it")]
+    static void Medium()
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light);
+        ItemEntityArmor leather = stable.Suit(Leather), plate = stable.Suit(Breastplate);
+        Check(PutOn(pet, leather), "leather goes on");
+        var before = Numbers(pet);
+        Check(!PutOn(pet, plate), "the breastplate is refused");
+        Check(pet.Body.Armor.MaybeArmor == leather && plate.HoldingSlot == null && stable.Suits == 2 && Numbers(pet).SequenceEqual(before), "the refusal changes nothing");
+        pet.Descriptor.Proficiencies.Add(ArmorProficiencyGroup.Medium);
+        Check(PutOn(pet, plate), "trained, it goes on over the other");
+        Check(pet.Body.Armor.MaybeArmor == plate && leather.HoldingSlot == null && leather.Collection == GameWorld.Game.Player.Inventory && stable.Suits == 2, "the other is back in the inventory");
+        var worn = Numbers(pet);
+        Same(before[0] + 4, worn[0], "armor class");
+        Same(before[1] - 10, worn[1], "speed");
+        for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
+    }
+
+    [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot")]
+    static void Refused(string who)
+    {
+        var stable = new Stable();
+        var owner = stable.Owner("Rider");
+        var unit = who == "a person" ? owner : who == "a wild animal" ? stable.World.Animal("wild", 1, 0, Animal("Horse")) : stable.Pet(owner, who == "another kind of animal" ? "0123456789abcdef0123456789abcdef" : Animal("Horse"));
+        unit.Descriptor.Proficiencies.Add(ArmorProficiencyGroup.Light);
+        var suit = stable.Suit(Leather);
+        var before = Numbers(unit);
+        if (who == "a summon") unit.Ensure<UnitPartSummonedMonster>();
+        if (who == "a companion whose owner left") GameWorld.Game.Player.ExCompanions.Add(owner);
+        if (who == "in combat") stable.World.Fight(owner, unit, stable.World.Enemy("Bandit", 5, 0));
+        if (who == "with a locked slot") unit.Body.Armor.Lock.Retain();
+        Check(!PutOn(unit, suit), "the suit is refused");
+        Check(suit.HoldingSlot == null && stable.Suits == 1 && !unit.Body.Armor.HasArmor && Numbers(unit).SequenceEqual(before), "the refusal changes nothing");
+    }
+
+    [Scenario("Two animals wear a suit each: one's suit never changes the other", "Dog and Riding Dog", "two Dogs")]
+    static void Two(string which)
+    {
+        var stable = new Stable();
+        var first = stable.Pet(stable.Owner("Rider"), Animal("Dog"), ArmorProficiencyGroup.Light);
+        var second = stable.Pet(stable.Owner("Second"), which == "two Dogs" ? Animal("Dog") : "b7a14f25d3c94e0d8e6f1a2c5d90e431", ArmorProficiencyGroup.Light);
+        Check(!ReferenceEquals(first.Body, second.Body) && !ReferenceEquals(first.Body.Armor, second.Body.Armor), "each has its own slot");
+        ItemEntityArmor one = stable.Suit(Leather), two = stable.Suit(Leather);
+        Check(!ReferenceEquals(one, two) && stable.Suits == 2, "two suits are two items");
+        var bare = Numbers(second);
+        Check(PutOn(first, one), "the first animal's suit goes on");
+        Check(!second.Body.Armor.HasArmor && Numbers(second).SequenceEqual(bare), "the second animal wears nothing");
+        Check(PutOn(second, two) && first.Body.Armor.MaybeArmor == one && second.Body.Armor.MaybeArmor == two, "each wears its own");
+        first.Body.Armor.RemoveItem();
+        Check(second.Body.Armor.MaybeArmor == two && one.HoldingSlot == null, "taking one off leaves the other");
+    }
+
+    [Scenario("The native armors keep their data, and the removal check names a suit that is worn or carried")]
+    static void Surroundings()
+    {
+        var stable = new Stable();
+        Check(stable.NativeTypes.All(type => type.ArmorBonus == 77 && type.ArmorChecksPenalty == -77 && type.Weight == 777f && type.ProficiencyGroup == ArmorProficiencyGroup.TowerShield), "no native armor type was written to");
+        Same(0, stable.Guarded.Length, "nothing to name yet");
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light);
+        var suit = stable.Suit(Leather);
+        Same(1, stable.Guarded.Length, "carried");
+        PutOn(pet, suit);
+        Check(stable.Guarded.Length == 1 && stable.Guarded[0].Contains("worn by"), "worn");
+        GameWorld.Game.Player.Inventory.Remove(suit);
+        Same(0, stable.Guarded.Length, "gone");
+    }
+}

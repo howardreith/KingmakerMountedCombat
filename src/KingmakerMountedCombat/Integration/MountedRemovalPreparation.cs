@@ -8,6 +8,7 @@ using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Facts;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.Items;
 using Kingmaker.UI.UnitSettings;
 using Kingmaker.UnitLogic;
 using KingmakerMountedCombat.Domain;
@@ -123,7 +124,8 @@ namespace KingmakerMountedCombat.Integration
         }.Concat(HorseCompanionBlueprintService.DivineMountOwnedGuids)
             // Cavalier Sprint 01: every active Cavalier identity, whether or not this process registered them: a save written by an
             // earlier run can name them, and removal errs toward refusal. Reserved ones are never registered, so no save names them.
-            .Concat(CavalierBlueprintIds.Active.Select(identity => identity.Guid)).ToArray();
+            .Concat(CavalierBlueprintIds.Active.Select(identity => identity.Guid))
+            .Concat(BardingBlueprintIds.All.Select(identity => identity.Guid)).ToArray();
 
         // F2: while the cleanup save is being written, KMC writes no control rows: the archive must name no binding.
         internal bool CleanupPending => pendingSave != null;
@@ -247,7 +249,29 @@ namespace KingmakerMountedCombat.Integration
                 foreach (var cavalierReference in CavalierReferences(descriptor).Concat(StaleSlots(descriptor)))
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] " + cavalierReference);
             }
+            references.AddRange(BardingReferences(game));
             return references;
+        }
+
+        // Every suit within reach of the party: worn (an animal wears it out of its owner's inventory), carried, stored, on a merchant's table
+        // about to change hands, or with a loaded unit. A merchant's stock and containers are left to the scan of the written save.
+        internal static IEnumerable<string> BardingReferences(Game game)
+        {
+            var player = game.Player;
+            var places = new List<KeyValuePair<string, ItemsCollection>>
+            {
+                new KeyValuePair<string, ItemsCollection>("party inventory [inventory]", player.Inventory), new KeyValuePair<string, ItemsCollection>("shared stash [stash]", player.SharedStash),
+                new KeyValuePair<string, ItemsCollection>("trade in progress [trade]", player.UISettings?.ItemsForBuy), new KeyValuePair<string, ItemsCollection>("trade in progress [trade]", player.UISettings?.ItemsForSell)
+            };
+            places.AddRange(LoadedUnits(game).Select(unit => new KeyValuePair<string, ItemsCollection>("unit " + unit.CharacterName + " [" + unit.UniqueId + "]", unit.Descriptor?.Inventory)));
+            var seen = new HashSet<ItemsCollection>();
+            foreach (var place in places)
+            {
+                if (place.Value == null || !seen.Add(place.Value)) continue;
+                foreach (var item in place.Value.Items)
+                    if (BardingBlueprintIds.All.Any(identity => string.Equals(identity.Guid, item?.Blueprint?.AssetGuid, StringComparison.Ordinal)))
+                        yield return place.Key + " holds " + item.Name + (item.Wielder?.Unit == null ? "" : ", worn by " + item.Wielder.Unit.CharacterName);
+            }
         }
 
         // The loaded world and the cross-scene characters (benched ones too), each once.

@@ -1065,7 +1065,8 @@ namespace KingmakerMountedCombat.Integration
                 MountedArcheryFeatureGuid, MountedShieldFeatureGuid,
                 NativeMountedControlService.MountAbilityGuid, NativeMountedControlService.DismountAbilityGuid, NativeMountedControlService.RiderPrimaryAbilityGuid,
                 NativeMountedControlService.MountPrimaryAbilityGuid, NativeMountedControlService.MountedChargeAbilityGuid, NativeMountedControlService.MountStateAbilityGuid
-            }.Concat(DivineMountOwnedGuids).Concat(CavalierBlueprintIds.All.Select(identity => identity.Guid)), StringComparer.OrdinalIgnoreCase);
+            }.Concat(DivineMountOwnedGuids).Concat(CavalierBlueprintIds.All.Select(identity => identity.Guid))
+                .Concat(BardingBlueprintIds.All.Select(identity => identity.Guid)), StringComparer.OrdinalIgnoreCase);
         }
 
         internal static bool OwnsIdentity(string guid) => guid != null && OwnedIdentities.All.Contains(guid);

@@ -236,6 +236,8 @@
     <Compile Include="Domain\MountedDoorOccupancyPolicy.cs" />
     <Compile Include="Domain\MountedDoorSettlementLifecycle.cs" />
     <Compile Include="Domain\MountedApproachLifecycle.cs" />
+    <Compile Include="Integration\BardingBlueprints.cs" />
+    <Compile Include="Integration\BardingService.cs" />
     <Compile Include="Integration\MountedDoorOccupancySettlement.cs" />
     <Compile Include="Integration\MountedDoorWatch.cs" />
     <Compile Include="Domain\MountedCarriedApproachPolicy.cs" />
@@ -580,6 +582,9 @@
     <Compile Include="Domain\CavalierChallengeRules.cs" />
     <Compile Include="Domain\CavalierStrike.cs" />
     <Compile Include="Domain\CavalierProgressionTable.cs" />
+    <Compile Include="Domain\BardingBlueprintIds.cs" />
+    <Compile Include="Domain\BardingSuits.cs" />
+    <Compile Include="Domain\BardingWearerPolicy.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />
     <Compile Include="Domain\CavalierTacticianRules.cs" />
     <Compile Include="Domain\CavalierBannerRules.cs" />
