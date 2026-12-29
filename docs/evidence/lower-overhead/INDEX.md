@@ -33,8 +33,6 @@ One limit: that recorded SHA-256 is in the runner's own file on the laptop. GitH
 | 52506971283 | then `bearboar-cold` | **Pass** (`6c184aa7330e`) | A fresh game loads that save: the same rider and Dog, restored once; no action spent, each still with one reaction, no control twice. Taken to another area as well |
 | 52506765961 | none | *Not a test* | A wrong request: the test's name was missing from the line I had written. The runner refused it before any game |
 
-Before that, job 52464086353 was called off while it waited; it started nothing.
-
 ## Offline, on DATA
 
 - **Independent review** (Codex, read-only) of everything after `fa7d5c1b`: three rounds. The first had ten findings about tests that could pass without what they name, the second left five points, the third accepts.
@@ -42,7 +40,11 @@ Before that, job 52464086353 was called off while it waited; it started nothing.
 - **Played in the game's own code without the game:** 623 cases, none failed.
 - **Faults put in on purpose:** 55 of 55 found in the action bar's rules and roster.
 - **Ownership checks:** 29 and 42, passed on 0.3.6 and on this branch alike, after both tests were brought up to date. Before that both failed on both builds; that was the tests' age, and stays recorded as such.
-- **Candidate:** **not passed yet for the final state.** The run on `12d044ab` failed in its harness step: another session started a game in the middle of it. 44 checks refused because Kingmaker was running; the 17 others that failed there followed from that (a running game, or a test lock left by a refused check). The steps before it passed. To be repeated without a game.
+- **Candidate:** **11 of 11 steps passed** on commit `0e138b00` (documents only after `8fe0dc83`), 9.77 minutes, with DATA reserved for it. It built the judged DLL again, byte for byte.
+  Command: `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrHorseSeatFocused.ps1,Test-WorldOwnershipContracts.ps1,Test-ToolbarLifecycleMutations.ps1`; budget `lower-overhead-20261228`, 42.77 of 90 minutes used.
+  The steps: build, components, source, patch order, the three named, harness (293 checks), activation contracts, artifact contract, assembly contracts (853 checks).
+- **The interrupted run before it**, the same command on `12d044ab`: failed in the harness step, because another session started a game in the middle of it. 44 checks refused for that reason, 17 more failed after them (a running game, or the test lock
+  a refused check had left). The steps after it did not run. Nothing of this came back in the run without a game.
 
 ## Not shown in the game
 

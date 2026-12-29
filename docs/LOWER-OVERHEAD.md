@@ -30,8 +30,18 @@ setting was added.
 
 `tests/MountedInteractions/Overhead.cs`, `OverheadRegistered.cs` and `Stock.cs`: installed game code with a stand-in for Unity, on the desktop
 runtime. The mod registers its Horse, Riding Dog, Divine Mount and three feats by itself, from empty blueprints with the names and ids of the
-game's, and publishes the feats to the seven lists it finds in the game (about as long as there). Each case first checks that this is so. 33 units: six party
-members with 24 ordinary abilities and 18 filled slots each, the first with the mod's Horse and its companion feature; six in reserve, 20 townspeople. The second pair rides a Bear.
+game's, and publishes the feats to the seven lists it finds in the game (about as long as there). Each case first checks that this is so.
+
+| Measurement | Setting |
+| --- | --- |
+| All of them (the base roster) | 33 units: six party members, the first with the mod's Horse and its companion feature; six in reserve; 20 townspeople. The party has no abilities but the mod's own |
+| Settled updates (`Unchanged`) | The base roster, and **24 ordinary abilities and 18 filled slots for each party member**. In a fight one enemy more, who does nothing; with two pairs a Bear more |
+| Shield worn and taken off (`Shield`) | The base roster; the rider has the feat, Shield Focus and a shield |
+| Defense scan (`Scan`) | The base roster; the 660 buffs, twenty for each unit, are in this measurement only |
+| While something happens (`Phases`) | The base roster; for the attack one enemy more and a fight in turns |
+
+So the numbers of different measurements are not to be compared with each other, only before with after.
+
 Bytes are the thread's allocation counter as an average for one call: five trials of 500 calls after 100 warm-up calls, all five equal except for the
 saddle check with two pairs; an empty call counts 0. Before: 0.3.6 (`17e0634d`, DLL `bbf72e70`). After: `8fe0dc83` (DLL `b38cc9a6`). **The game's own runtime allocates different sizes; only the
 comparison counts.** The parts overlap and must not be added up.
@@ -45,7 +55,7 @@ comparison counts.** The parts overlap and must not be added up.
 | | two pairs, peace | 52,911 | 5,048 |
 | Action bar alone | dismounted / one pair / two pairs | 37,400 / 37,800 / 44,912 | **0** |
 | Mounted Shield, both passes, nobody has the feat | dismounted / one pair / two pairs | 480 / 1,056 / 1,648 | **0** |
-| Mounted Shield, both passes, feat and shield worn | one pair | 7,216 | 4,896 |
+| Mounted Shield, both passes, feat and shield worn (`Shield`) | one pair | 7,216 | 4,896 |
 | | the same rider, shield taken off | 1,056 | 0 |
 | Pair of an unrelated unit | all | 232 | **0** |
 | Pair of the rider / of the mount | mounted | 256 / 424 | **0** |
@@ -53,7 +63,7 @@ comparison counts.** The parts overlap and must not be added up.
 | Observer, one sample (four a second) | dismounted / peace / fight | 768 / 3,560 / 3,184 | 0 / 64 / 64 |
 | Feat lists compared (M2 below) | all | 1,896 | 1,896 |
 | Companion progression | all | 32 | 32 |
-| Defense service, one scan | no buffs / 660 buffs | 0 / 0 | 0 / 0 |
+| Defense service, one scan (`Scan`) | no buffs / 660 buffs | 0 / 0 | 0 / 0 |
 
 The test fails if one trial of a bold number is not 0; the others are only reported. Time for the whole update: 225 to 262 µs before, 156 to 178 µs
 after, one run each on a computer in use: a direction, not a frame time.
@@ -136,18 +146,23 @@ The final build differs from the one tested by one property that only tests read
 
 ## The stutter: what a run in the game would need
 
-Not possible with what the repository has. `MountedRuntimeMeasurement` covers 120 frames and counts collections for the whole window, so it cannot say whether a long frame and a collection fall together. The qualified measuring run
-(`chunk7-owned-two-pair-campaign` with `-F11NativeAllocationProbe`, `-OwnedPairsSelectionPath`, `-BaseGameOnly` and `-SaveAccessAllowed`) needs the saves `KMC_AUTOMATION_BASELINE` and
-`KMC_AUTOMATION_WORKING`; neither computer has them, and nothing may stand in for them.
+Not possible with what the repository has. `MountedRuntimeMeasurement` covers 120 frames and counts collections for the whole window. The older measuring run
+(`chunk7-owned-two-pair-campaign` with the allocation probe) needs the saves `KMC_AUTOMATION_BASELINE` and `KMC_AUTOMATION_WORKING`, which neither computer has. Even with them it could not say
+whether a long frame and a collection fall together.
 
-The isolated Cavalier plan can carry a smaller run: it makes its own world and needs no save of the owner. Missing, in this order, as a change of its own with its own review:
+The isolated Cavalier plan can carry such a run: it makes its own world and needs no save of the owner. Missing, as a change of its own with its own review:
 
-1. A sampler that is off unless asked for: arrays made before the start (frame number, clock, collection counts, time in the mod's update and hooks), written to a file only afterwards. At most 150 seconds at the frame limit used.
-2. A plan step that starts and ends it, with the frame limit, camera and route fixed, and the plan's own per-frame work (`PlanTick`) and trace measured by one empty run.
+1. A sampler that is off unless asked for: arrays made before the start (frame number, clock, collection counts, time in the mod's update and hooks, all on one clock), written to a file only afterwards.
+   The same sampler has to go into a build of 0.3.6, which has none.
+2. A plan step that starts and ends it, with frame limit, camera, route, party and buffs fixed, and one empty run that measures the plan's own work in every frame (`PlanTick`) and its trace.
 3. An entry in the plan reader for its file, and the review and commit pin that every plan has.
 
-**Exact next run**, then: that plan, 0.3.6 and this branch in turn, three fresh processes each on one computer, 30 s warm-up and 120 s recorded: a walk on foot, a mounted group walk, a fight in real time. Six processes are more than the five
-cases of one batch, so two batches of alternating pairs. Reported per run: median, 95th and 99th percentile, longest frame, frames over 33.3, 50 and 100 ms a minute, their spacing, and how many contain a collection.
+**Exact next runs**, then, on one computer: the **group walk on foot**, 0.3.6 and this branch in turn, three fresh launches each, 30 s warm-up and 120 s recorded in each launch. Six launches answer this **one** question. The
+mounted walk and the fight in real time follow in the same way: 18 launches for all three. One launch records one window; three windows would take 450 of the 480 seconds a run may last, before anything is set up. A batch has at most five
+launches, so six need two. A party with many buffs is a comparison of its own.
+
+Reported for each launch: median, 95th and 99th percentile, longest frame, frames over 33.3, 50 and 100 ms a minute, every single long frame with its time, their spacing, and which of them contain a collection. No collection is forced and no
+setting of the collector, save guard or evidence storage changes.
 
 ## The wider performance audit
 
@@ -156,7 +171,7 @@ It stays open. This branch answers M1, M5, the shield part of M3 and the observe
 | Item | State |
 | --- | --- |
 | M1 action bar, M5 pair lookup | here |
-| M2 feat lists compared in every update | **next, a change of its own**: measured above; one walk per list without new arrays, looking into every array as now |
+| M2 feat lists compared in every update | a change of its own, **after** the timing comparison above, so that this one can be judged alone: measured above; one walk per list without new arrays, looking into every array as now |
 | M3 shield passes | here, except for the two feat comparisons of a worn shield, which belong to M2 |
 | M3 companion progression | measured: 32 bytes, about 4 µs. No change proposed |
 | M4 defense scan | measured: 0 bytes, 3.3 µs at 660 buffs, once in thirty updates. No change proposed |

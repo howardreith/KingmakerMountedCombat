@@ -2,7 +2,7 @@
 
 **Draft #172 on branch `codex/mounted-combat-lower-overhead`, for the owner's review. Not released.** The action bar, the search for a unit's pair, Mounted
 Shield and the exploration observer no longer rebuild lists in every update. In an offline test one update allocates 2,760 to 5,048 bytes instead of 40,862 to 52,911, without the Cavalier class. Six games on OLD LAPTOP showed no fault (each `unknown` in `kmtest`, recovered and checked by hand).
-Whether the reported stutter changes is unknown and was never measured. Next in the audit: the feat lists that are compared in every update (M2).
+Whether the reported stutter changes is unknown and was never measured. Proposed next: a matched timing comparison, and only then the feat lists that are compared in every update (M2).
 [What changed, numbers, checks and limits](docs/LOWER-OVERHEAD.md) · [builds and runs](docs/evidence/lower-overhead/INDEX.md).
 
 # Release 0.3.6 · December 2026
