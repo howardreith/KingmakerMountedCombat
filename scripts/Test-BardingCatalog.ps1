@@ -36,6 +36,8 @@ Try-It 'a suit named only by its kind' 'a name' { (Row 'first-shelf').shelf[1].n
 Try-It 'a list that does not say what armor it is' 'no picture' { (Row 'first-shelf').shelf[0].kind = 'Leather Barding' }
 Try-It 'a suit of no weight' 'the weight' { (Row 'first-shelf').shelf[0].weight = 0 }
 Try-It 'a suit out of the pointer''s reach' 'out of reach' { (Row 'first-shelf').shelf[1].reached = $false }
+Try-It 'a stack that went over with one of its suits' 'No single new suit' { $r = Row 'buy-one'; $r.after.suits[0].id = $r.thing }
+Try-It 'the last suit exchanged for another' 'Another suit than' { $r = Row 'buy-chain'; @($r.after.suits | Where-Object { $_.id -eq $r.thing })[0].id = 99 }
 Try-It 'a purchase for another price' 'the price' { (Row 'buy-plate3').price = 15000 }
 Try-It 'magic that counts twice' 'armor class' { $r = Row 'wear-breast2'; Truly $r 'ac' ([int]$r.after.ac + 2); $r.rows = @($r.rows | ForEach-Object { $_ -replace 'AC \+2', 'AC +4' }) }
 Try-It 'magic that does not ease the penalty' 'stealth' { (Row 'wear-plate3').after.stealth -= 1 }

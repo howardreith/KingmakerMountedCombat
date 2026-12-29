@@ -56,7 +56,12 @@ function Traded($R, [int]$Price, [bool]$Bought) {
     Same ((Pieces $R.before.suits) + (Pieces $R.before.stocked)) ((Pieces $R.after.suits) + (Pieces $R.after.stocked)) 'suits in all'
     # The very item goes over; only a table that has one of its kind already may take it into that stack.
     if (@($R.after.$from | Where-Object { $_.id -eq $R.thing }).Count -and $gone[0].count -eq 1) { throw 'The traded suit is still where it was.' }
-    if ((Pieces (& $kind $R.before.$to $item)) -eq 0 -and @($R.after.$to | Where-Object { $_.id -eq $R.thing }).Count -ne 1) { throw 'Another suit than the chosen one arrived.' }
+    # Out of a stack the game splits a new item off, and the stack keeps its identity.
+    if ($gone[0].count -gt 1) {
+        $new = @($R.after.$to | Where-Object { $_.item -ceq $item -and @($R.before.$to | ForEach-Object { $_.id }) -notcontains $_.id })
+        if ($Bought -and ($new.Count -ne 1 -or $new[0].count -ne 1 -or $new[0].id -eq $R.thing -or @($R.after.$from | Where-Object { $_.id -eq $R.thing }).Count -ne 1)) { throw 'No single new suit came off the stack.' }
+    }
+    elseif ((Pieces (& $kind $R.before.$to $item)) -eq 0 -and @($R.after.$to | Where-Object { $_.id -eq $R.thing }).Count -ne 1) { throw 'Another suit than the chosen one arrived.' }
     Same ($sign * $Price) (([string](@($R.shownDeal) -join '')) -replace '[^\d-]', '') 'the deal the window shows'
     if ($R.trader.ownTable -ne $true -or $R.pick.reached -ne $true -or $R.button.reached -ne $true) { throw 'The trade was not made at that table by its own buttons.' }
     Pictures $R 1
