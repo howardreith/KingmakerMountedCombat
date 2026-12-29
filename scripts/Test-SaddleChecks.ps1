@@ -89,6 +89,36 @@ foreach ($case in @(@('hips in the saddle on a level back', 0, 0, 0, 0, $false),
 }
 $r = New-Hips 0; $r.seat.PSObject.Properties.Remove('backForward'); $said = $null; try { Assert-BarebackSaddleSeat $r 'step' } catch { $said = $_.Exception.Message }
 if ($said -clike '*does not say where the hips are*') { $script:pass++; 'PASS a row without the back''s direction' } else { $script:fail++; "FAIL a row without the back's direction: said '$said'" }
+# Reduce Person lets a Medium owner ride a Medium Bear. The saddle still follows the owner's original size.
+function New-ReducedSeat {
+    $profile = 'medium-humanoid-bear-v1'; $scale = @{ x = 0.66; y = 0.66; z = 0.66 }
+    return ConvertFrom-Json (@{ mounted = $true; riderOriginalSize = 'Medium'; riderSize = 'Small'; saddleWaitSeconds = 0.2; saddleSize = 0
+        companion = @{ blueprint = 'a207eff7953731b44acf1a3fa4354c2d'; species = 'Bear'; size = 'Medium'; pairProfile = $profile; saddle = @{ worn = $false; settled = $true; size = 0; drawn = $null } }
+        poseHealthy = $true; poseFailure = $null; poseProfile = $profile; presentation = 'seatCalibration=bareback;'; footClamps = 0; riderEntityDistance = 0.1
+        rig = @{ thigh = 0.2666; shin = 0.2845; worldScale = $scale }
+        seat = @{ riderWorldScale = $scale; mountWorldScale = @{ x = 1; y = 1; z = 1 }; backTiltDegrees = 0; backUp = @{ x = 0; y = 1; z = 0 }; backForward = @{ x = 0; y = 0; z = 1 }
+            declaredSeatTop = @{ x = 0; y = 1.17; z = 0.1 }; hips = @{ x = 0; y = 1.218; z = 0.1 }; hipsAboveSurface = 0.048; declaredTopMinusSurface = 0; surfacePoints = 3200
+            hipsInside = 0; thighInside = 0; kneeInside = 0; shinInside = 0; footInside = 0; legsOnOneSide = $false; leftKneeBendDegrees = 137; rightKneeBendDegrees = 137
+            leftFoot = @{ x = -0.43; y = 0.98 }; rightFoot = @{ x = 0.43; y = 0.98 }; headToTrunk = 0.48
+            riderMesh = @{ vertices = 4300; mountTriangles = 2400; skinCheck = @{ spineBoneDepth = 0.2; underBellyDepth = 0 }; bakeCheck = @{ nearestToHead = 0.05; nearestToKnee = 0.03; nearestToFoot = 0.02 }
+                bodyCheck = @{ skinned = $true; farthestFromBaked = 0.002 }; byNearest = 0; pointsBelowKnee = @(120, 120); shin = @{ deepest = 0.01; over5cm = 0 }; boot = @{ deepest = 0.02; over5cm = 0 } } } } | ConvertTo-Json -Depth 6)
+}
+foreach ($case in @(@('a reduced rider on a Medium Bear', { }, ''), @('a saddle still worn', { $r.companion.saddle.worn = $true }, 'saddle is wrong'),
+    @('the same bare seat as the mount shrinks', { $r.seat.mountWorldScale = [pscustomobject]@{ x = 1.5; y = 1.5; z = 1.5 }; $r.seat.hips.y = 1.202; $r.seat.hipsAboveSurface = 0.032 }, ''),
+    @('the same rider on a saddled Large Bear', { $r.companion.size = 'Large'; $r.companion.saddle = (New-Row).companion.saddle; $r.saddleSize = 0.90; $r.seat.mountWorldScale = [pscustomobject]@{ x = 1.515; y = 1.515; z = 1.515 }
+            $r.seat.hips.y = 1.4006; $r.seat.hips.z = 0.0644; $r.seat.hipsAboveSurface = 0.2306 }, ''),
+    @('a missing saddle on a Large Bear', { $r.companion.size = 'Large' }, 'saddle is wrong'), @('the old saddle height', { $r.saddleSize = 0.9 }, 'saddle size'),
+    @('a drawn saddle on a bare animal', { $r.companion.saddle.drawn = (New-Row).companion.saddle.drawn }, 'saddle size'),
+    @('a saddle size on the bare animal', { $r.companion.saddle.size = 0.9 }, 'saddle size'), @('hips 2 cm too high bareback', { $r.seat.hips.y += 0.02 }, 'off their place'),
+    @('a reduced rider at full scale', { $r.seat.riderWorldScale.x = 1 }, 'changed the rider'), @('equal sizes without a saddle', { $r.riderSize = 'Medium' }, 'against the rule'),
+    @('a boot buried in the coat', { $r.seat.riderMesh.boot.deepest = 0.12; $r.seat.riderMesh.boot.over5cm = 15 }, 'drawn boot'))) {
+    $r = New-ReducedSeat; . $case[1]; $said = $null
+    try {
+        [void](Test-BarebackRule $r 'rest' 'Bear' 'a207eff7953731b44acf1a3fa4354c2d' 'Medium')
+        Assert-BarebackSeated $r 'rest' 'medium-humanoid-bear-v1' 0.66
+    } catch { $said = $_.Exception.Message }
+    if ($(if ($case[2]) { $said -clike "*$($case[2])*" } else { $null -eq $said })) { $script:pass++; "PASS $($case[0])" } else { $script:fail++; "FAIL $($case[0]): said '$said'" }
+}
 # The Bear's Rend, the one delivery without an attack of its own (Test-KmcPlanRend in CavalierPlan.ps1), as recorded in run 51867660732, and falsified in every part.
 foreach ($name in 'Get-KmcPlanGuid','Test-KmcPlanRend','Test-KmcPlanFall','Get-KmcPlanField') {
     $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $RepositoryRoot 'scripts/runtime/CavalierPlan.ps1'), [ref]$null, [ref]$null)

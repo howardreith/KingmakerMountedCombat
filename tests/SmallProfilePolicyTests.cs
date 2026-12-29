@@ -306,6 +306,26 @@ namespace KingmakerMountedCombat.Tests
                     TestRunner.True(!MountScaleCompensation.IsUniformResize(left, different) && !MountScaleCompensation.IsUniformResize(different, left),
                         "A changed or invalid shape counted as growth.");
             });
+            runner.Run("growth advice for an enlarged Small rider requires the same rig as the eventual seat", () =>
+            {
+                var body = Declaration();
+                foreach (var change in new Action<SmallRiderBodyObservation>[]
+                {
+                    rig => { }, rig => rig.RaceGuid = new string('e', 32), rig => rig.Gender = "Male",
+                    rig => rig.NativeRigAvailable = false, rig => rig.AvatarLocalScale = new PoseVector3(1f, 1.2f, 1f)
+                })
+                {
+                    var rider = Observation();
+                    rider.EffectiveSizeOrdinal = rider.MountSizeOrdinal = 4;
+                    change(rider);
+                    var promise = MountedSizePolicy.GrowthWouldSeat(3, 4, false, body.FitsIgnoringSizeGap(rider));
+                    var reason = MountedSizePolicy.Refusal("Horse", 4, 4, promise);
+                    TestRunner.True(body.Refusal(rider) == MountedSizePolicy.TooSmallRefusal, "The size refusal changed.");
+                    rider.MountSizeOrdinal = 5;
+                    TestRunner.True(reason.Contains("once it is Large") == (body.Refusal(rider) == null),
+                        "The advice disagreed with admission after the Horse grew.");
+                }
+            });
             runner.Run("growth advice follows the rider's seat and current size up to Colossal", () =>
             {
                 foreach (var current in new[] { 2, 3, 4, 5, 6, 7 })

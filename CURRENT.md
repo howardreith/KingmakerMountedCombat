@@ -6,7 +6,26 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
-**Review fixes.** A failed dismount could restore the intermediate size from the first attempt after the spell animation had
+**Second review of `526853f7`.** Growth advice for a native Small rider now checks the same body as admission. A shared
+skeleton alone previously earned a promise even for the wrong race. The support guide distinguishes an exploration save
+whose size gap has already closed from combat saves and changes during a wait for a Small model.
+
+While a Large Boar grew to Huge, an enlarged Gnome's boot moved 7.47 cm in a single simulated frame. The saddle's
+changing height made the solver switch leg poses. The rider's normal saddle now determines their proportions through
+the change. Their hips and feet still follow the moving seat. The growth reader checks any recorded pose faults between
+rides. The stock saddle reader also checks the bareback fit of a reduced rider on a companion too small for the saddle.
+
+**Second review checks.** Linux with the same compiler and facades as below. The Python runners are temporary.
+
+| Command | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py r2-ease-green .` | 357/357 in 42.35 s. The expanded transition test first failed on a Gnome's boot entering the coat. |
+| `python3 ../validation/seats.py r2-seats .` | Attachment 40/40 in 26.61 s and slots 17/17 in 15.53 s. The attachment facade substitutes the final leg application. |
+| `pwsh -NoProfile -File scripts/Test-GrowingMountReader.ps1` and `pwsh -NoProfile -File scripts/Test-SaddleChecks.ps1` | 110/110 in 32.78 s and 122/122 in 4.15 s. The previous readers accepted a recorded fault and rejected a reduced human on a Medium Bear. |
+| `python3 ../validation/rig.py r2-profile-final .` | 4,320/4,320 in 9.71 s with the project resolver and stand-in units. Compared advice to actual resolution after growth for 120 Small profiles, six sizes and six body variations. Previously 2,880 false promises. |
+| `cd ../r2 && python3 combined.py` | 2,272 saddle transitions in both directions, 79,168 simulated frames across eight backs and seven measured rigs in 29.34 s. Maximum boot step 1.24 cm at 60 Hz, no sole inside the modeled coat. |
+
+**First review fixes.** A failed dismount could restore the intermediate size from the first attempt after the spell animation had
 finished. The same rider can now update the restore target under its original parent after a verified scale write. Replacement views
 and foreign parents cannot supply that change. The original slot and rollback checks still apply.
 
@@ -16,7 +35,7 @@ including the 0.05 m range tolerance and rounding. The visible seat still follow
 Small rider's pelvis above the saddle in proportion to the rider. The stock saddle uses the rider's original proportions to choose
 the leg pose and current lengths to fit it. On a broad back a greatly reduced rider can rest the sole on top without locking the knee.
 
-**Review checks on 0.3.6.** Offline on Linux, using the repository's real C# methods and test facades with Roslyn C# 7.3 on .NET 10.
+**First review checks on 0.3.6 (`526853f7`).** Offline on Linux, using the repository's real C# methods and test facades with Roslyn C# 7.3 on .NET 10.
 The Python runners and plan-selection wrapper were temporary. The Windows game build and native evidence remain outstanding.
 
 | Check | Result |
@@ -38,7 +57,8 @@ The Python runners and plan-selection wrapper were temporary. The Windows game b
 
 **Pending.** Windows Fast build against Kingmaker and guarded game runs of `horse-grows`, `mammoth-grows`, `bearboar-bear-small` and
 `bearboar-boar-small`. Inspect both models through spell transitions, dismount, and front and rear attacks at the edge of reach. Verify cold reload
-with both effects active and dismount when the mount's growth ends first and closes the gap. No package, deployment or release.
+with both effects active and dismount when the mount's growth ends first and closes the gap. Check boot clearance on the fixed Small Horse
+and Riding Dog seats in the game. No package, deployment or release.
 
 # Release 0.3.6 · December 2026
 

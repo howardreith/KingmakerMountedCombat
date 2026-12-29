@@ -67,7 +67,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)). All three groups have seats on the Bear, Boar and six animals added in 0.3.4.
 - **Current sizes (draft #164, after 0.3.6).** A size spell preserves the rider's original seat. The companion must be at least one size
   category larger than the rider now. An enlarged Large rider can mount a Huge Horse. If Enlarge Person ends first the rider stays mounted.
-  If Animal Growth ends first and leaves both Large, the rider dismounts without harm or action cost. The same rule applies on loading a save.
+  If Animal Growth ends first and leaves both Large, the rider dismounts without harm or action cost. When an exploration save loads
+  with that gap already gone, the rider stays on foot and other valid pairs can still restore. Combat saves require all pairs to restore
+  together. So do exploration saves if the gap closes while the game is waiting for a Small rider's model to load.
   Both bodies must still be supported, the rider must own the companion and neither can be polymorphed.
 - **Saddles (since 0.2.30, drawing only).** A Bear or Boar wears one when its current size exceeds its owner's **natural** size. An enlarged
   owner may still see a saddle when both are Large. A reduced owner can ride a larger companion bareback ([details](MOUNT-SADDLES.md)).

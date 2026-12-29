@@ -659,7 +659,8 @@ namespace KingmakerMountedCombat.Integration
                     supportedProfile.UsesAnimatedSaddle, supportedProfile.SmallRiderBody == null);
             if (supportedProfile.Bareback != null)
             {
-                poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor);
+                poseAdapter.ConfigureBarebackSeat(mountView.transform, sourceAnchor, supportedProfile.Bareback, positionAnchor,
+                    supportedProfile.SmallRiderBody != null);
             }
             else if (supportedProfile.UsesAnimatedSaddle)
             {

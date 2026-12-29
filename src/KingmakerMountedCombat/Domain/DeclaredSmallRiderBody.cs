@@ -111,7 +111,12 @@ namespace KingmakerMountedCombat.Domain
 
         // Ordinary admission: the measured rig family on a larger declared mount. A missing
         // native view is a lifecycle wait for the caller, never a change of the saved identity.
-        public string Refusal(SmallRiderBodyObservation current)
+        public string Refusal(SmallRiderBodyObservation current) => Refusal(current, checkSizeGap: true);
+
+        // Growth advice may overlook the current gap alone. It still requires the same live rig as admission.
+        internal bool FitsIgnoringSizeGap(SmallRiderBodyObservation current) => Refusal(current, checkSizeGap: false) == null;
+
+        private string Refusal(SmallRiderBodyObservation current, bool checkSizeGap)
         {
             if (current == null) return "The native Small body is unavailable.";
             if (current.OriginalSizeOrdinal != NativeSmallOrdinal)
@@ -120,8 +125,11 @@ namespace KingmakerMountedCombat.Domain
                 return "A polymorphed rider or mount has no supported seat.";
             if (current.MountBlueprintGuid != MountBlueprintGuid)
                 return "This Small rig has no measured seat on this mount.";
-            var size = MountedSizePolicy.Refusal(current.EffectiveSizeOrdinal, current.MountSizeOrdinal);
-            if (size != null) return size;
+            if (checkSizeGap)
+            {
+                var size = MountedSizePolicy.Refusal(current.EffectiveSizeOrdinal, current.MountSizeOrdinal);
+                if (size != null) return size;
+            }
             if (current.RaceGuid != RaceGuid || current.Gender != Gender)
                 return "The rider's native race or sex has a different supported rig.";
             if (current.SkeletonName != SkeletonName || !current.NativeRigAvailable)

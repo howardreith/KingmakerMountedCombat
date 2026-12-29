@@ -402,21 +402,23 @@ namespace KingmakerMountedCombat.Domain
         // with the hip's present height in it, a rolling back drove the two knees of a Gnome in opposite directions.
         public static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
             PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot) =>
-            Leg(back, backTop, right, up, forward, hip, side, saddleScale, thighLength, shinLength, hipWidth, 1f, out knee, out foot);
+            Leg(back, backTop, right, up, forward, hip, side, saddleScale, thighLength, shinLength, hipWidth, 1f, saddleScale, out knee, out foot);
 
         internal static void Leg(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward,
-            PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth, float riderGrowth, out PoseVector3 knee, out PoseVector3 foot)
+            PoseVector3 hip, float side, float saddleScale, float thighLength, float shinLength, float hipWidth,
+            float riderGrowth, float fittedSaddleScale, out PoseVector3 knee, out PoseVector3 foot)
         {
             if (back == null) throw new ArgumentNullException(nameof(back));
             if (!backTop.IsFinite || !hip.IsFinite || !right.IsFinite || !up.IsFinite || !forward.IsFinite || !(thighLength > 0.0001f) || !(shinLength > 0.0001f) || thighLength > 10f || shinLength > 10f || !(hipWidth >= 0f) || hipWidth > 10f || !(saddleScale > 0f) || saddleScale > 10f)
                 throw new ArgumentException("A saddle leg needs finite joints, a finite back frame and bounded lengths.");
             if (!(riderGrowth > 0f) || float.IsInfinity(riderGrowth)) throw new ArgumentOutOfRangeException(nameof(riderGrowth));
+            if (!(fittedSaddleScale > 0f) || fittedSaddleScale > 10f) throw new ArgumentOutOfRangeException(nameof(fittedSaddleScale));
             if (side != 1f && side != -1f) throw new ArgumentException("A saddle leg needs a side.");
             var offset = hip - backTop;
             float x = PoseVector3.Dot(offset, right), y = PoseVector3.Dot(offset, up), z = PoseVector3.Dot(offset, forward);
-            // The saddle is fitted to the original body. Classify the rider's proportions at that size so
-            // enlarging a short-legged rider does not drop their boots into the coat. Fit the actual lengths below.
-            var reach = (LiftPerScale * saddleScale * riderGrowth + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
+            // Use the saddle fitted to the original body to classify the legs. The drawn saddle changes size
+            // between fittings and would turn a Gnome into a long-legged rider mid-stride. Use its live height below.
+            var reach = (LiftPerScale * fittedSaddleScale * riderGrowth + HipPadPerThigh * thighLength) / (thighLength * Sin(ThighDown) + shinLength);
             var onTop = Math.Max(0f, Math.Min(1f, (reach - LongLegReach) / (ShortLegReach - LongLegReach)));
             float shinBack = ShinBack + (ShortShinBack - ShinBack) * onTop, down = ThighDown, rise = RiseAhead(back) * onTop;
             float kx = 0f, ky = 0f, kz = 0f, fx = 0f, fy = 0f, fz = 0f;

@@ -27,7 +27,9 @@ function New-Run([string]$Animal, [string]$Course) {
             # Both models grew one category. Their relative proportions match the normal seat.
             $large.seat.hips.y = $a.high.Large; $large.seat.hipsAboveSurface = $a.hips.Large
             $foot = @{ unit = 'rider'; mounted = $false; riderSize = 'Large'; riderOriginalSize = 'Medium'; companion = $large.companion; rig = $large.rig; mountControl = @{ visible = $true; enabled = $true } }
-            $steps += @{ id = 'large-foot'; result = @{ seat = @($foot) } }, @{ id = 'large-on'; result = @{ pair = @{ id = 'pair-3'; generation = 3; rider = 'owner'; mount = 'pet' } } }, @{ id = 'large-seat'; result = @{ seat = @($large) } }
+            $steps += @{ id = 'large-foot'; result = @{ seat = @($foot); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } }
+            $steps += @{ id = 'large-on'; result = @{ pair = @{ id = 'pair-3'; generation = 3; rider = 'owner'; mount = 'pet' } } }
+            $steps += @{ id = 'large-seat'; result = @{ seat = @($large); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } }
         }
         $steps += @{ id = $step; do = 'observe'; result = @{ seat = @($row); sinceLast = $(if ($first) { $null } else { @{ frames = 23; fault = $null; framesLegsOnOneSide = 0 } }) } }
         $steps += @{ id = "$step-rules"; do = 'observe'; result = @{ rules = @{ threatAhead = $a.ahead[$size]; threatBehind = $a.behind[$size] } } }; $first = $false
@@ -72,6 +74,13 @@ foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
     Good "$animal, held: no frame between the last look and the dismount" { Read-Growth $animal 'held' { (& $at 'foot').sinceLast = $null } }
     Refused "$animal, held: a fault in the last measurement" 'frames were measured' { Read-Growth $animal 'held' { (& $at 'foot').sinceLast.fault = 'x' } }
     Refused "$animal, held: another size on foot" 'On foot the rider is drawn' { Read-Growth $animal 'held' { (& $at 'foot').seat[0].rig.worldScale.y = 0.66 } }
+    foreach ($look in 'large-foot','large-seat') {
+        Good "$animal, enlarged: no watch before $look" { Read-Growth $animal 'grows' { (& $at $look).sinceLast = $null } }
+        Good "$animal, enlarged: no sampled frame before $look" { Read-Growth $animal 'grows' { (& $at $look).sinceLast.frames = 0 } }
+        Refused "$animal, enlarged: a fault before $look" 'frames were measured' { Read-Growth $animal 'grows' { (& $at $look).sinceLast.fault = 'no live surface under the seat' } }
+        Refused "$animal, enlarged: both legs on one side before $look" 'both legs were on one side in 2 frames' { Read-Growth $animal 'grows' { (& $at $look).sinceLast.framesLegsOnOneSide = 2 } }
+    }
+    Refused "$animal, enlarged: no watch across expiry" 'Nothing was measured' { Read-Growth $animal 'grows' { (& $at 'returned').sinceLast = $null } }
     Refused "$animal, enlarged: disabled button" 'Mount was unavailable' { Read-Growth $animal 'grows' { (& $at 'large-foot').seat[0].mountControl.enabled = $false } }
     Refused "$animal, enlarged: another mount" 'same animal' { Read-Growth $animal 'grows' { (& $at 'large-on').pair.mount = 'other' } }
     Refused "$animal, enlarged: no rider growth" 'lost the Large rider' { Read-Growth $animal 'grows' { (& $at 'large-seat').seat[0].riderSize = 'Medium' } }

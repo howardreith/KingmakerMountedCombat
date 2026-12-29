@@ -218,7 +218,7 @@ namespace KingmakerMountedCombat.Tests
                     float thigh = Rigs[rig][0] * growth / scale, shin = Rigs[rig][1] * growth / scale, width = Rigs[rig][2] * growth / scale;
                     var top = new PoseVector3();
                     var hip = SaddleSeat.HipCentre(top, Up, Ahead, saddle, thigh) + Right * (0.5f * width);
-                    SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, 1f, saddle, thigh, shin, width, growth, out var knee, out var foot);
+                    SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, 1f, saddle, thigh, shin, width, growth, saddle, out var knee, out var foot);
                     var depth = -foot.Y + back.SoleDropFraction * width + (rig < 2 ? 0f : back.RiseAhead) * Math.Max(0f, foot.Z + 0.6f * shin);
                     var where = back.AnchorBoneName + " rig " + rig + " rider " + current + " on " + pet;
                     TestRunner.True(depth < 0f || foot.X >= back.HalfWidthAt(depth), "A resized boot lies in the coat: " + where);
@@ -272,17 +272,28 @@ namespace KingmakerMountedCombat.Tests
         private static void EasedSaddle()
         {
             TestRunner.True(SaddleSeat.Ease(0f, 0.9f, 0.01f) == 0.9f && SaddleSeat.Ease(0.9f, 0f, 0.01f) == 0f && SaddleSeat.Ease(0.9f, 0.6f, 0f) == 0.9f && SaddleSeat.Ease(0.9f, 0.899f, 0.01f) == 0.899f, "A first saddle, none, a pause or a small rest is wrong.");
-            // Without the easing a human's feet go 34 cm in one frame here and a Gnome's 18; with it the legs come down within a sixth of a second, at most 6.4 cm in a frame.
-            // The animal is drawn at 1.2 of its older size when the saddle for its next size replaces the grown older one.
+            // A saddle fitted to the next size replaces the old one while the animal is still growing.
+            // A rider already enlarged one category needs a correspondingly larger animal at the start.
             foreach (var back in Backs) for (var rig = 0; rig < Rigs.Length; rig++)
+            foreach (var change in new[] { 0, 1, -1 })
             {
-                var small = rig >= FirstSmall; var before = small ? 1f : 1f / 0.66f; var drawn = before * 1.2f; var after = before / 0.66f;
-                float size = SaddleSeat.WorldScale(small) / before * drawn, goal = SaddleSeat.WorldScale(small) / after * drawn, thigh = Rigs[rig][0] / drawn, shin = Rigs[rig][1] / drawn, half = 0.5f * Rigs[rig][2] / drawn; var last = new PoseVector3(); var frames = 0;
+                var small = rig >= FirstSmall;
+                var growth = (float)Math.Pow(1f / 0.66f, change);
+                var before = (small ? 1f : 1f / 0.66f) * Math.Max(1f, growth);
+                var drawn = before * 1.2f; var after = before / 0.66f;
+                var fitted = SaddleSeat.WorldScale(small);
+                float size = fitted / before * drawn, goal = fitted / after * drawn;
+                float thigh = Rigs[rig][0] * growth / drawn, shin = Rigs[rig][1] * growth / drawn, width = Rigs[rig][2] * growth / drawn;
+                var last = new PoseVector3(); var frames = 0;
+                var top = new PoseVector3();
                 for (; frames < 200; frames++)
                 {
-                    PoseVector3 knee, foot; var hips = SaddleSeat.HipCentre(new PoseVector3(), Up, Ahead, size / drawn, thigh);
-                    SaddleSeat.Leg(back, new PoseVector3(), Right, Up, Ahead, new PoseVector3(half, hips.Y, hips.Z), 1f, size / drawn, thigh, shin, 2f * half, out knee, out foot);
-                    TestRunner.True(frames == 0 || (foot - last).Magnitude * drawn < 0.07f, "A foot moves " + (foot - last).Magnitude * drawn + " m in one frame of a changing saddle: rig " + rig + ".");
+                    var hip = SaddleSeat.HipCentre(top, Up, Ahead, size / drawn, thigh) + Right * (0.5f * width);
+                    SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, 1f, size / drawn, thigh, shin, width, growth, fitted / drawn, out var knee, out var foot);
+                    var step = (foot - last).Magnitude * drawn;
+                    TestRunner.True(frames == 0 || step < 0.07f, "A foot moves " + step + " m in one frame of a changing saddle: rig " + rig + ", growth " + growth + ".");
+                    var depth = -foot.Y + back.SoleDropFraction * width + (rig < 2 ? 0f : back.RiseAhead) * Math.Max(0f, foot.Z + 0.6f * shin);
+                    TestRunner.True(depth < 0f || foot.X >= back.HalfWidthAt(depth), "A boot enters the coat during a saddle change: rig " + rig + ", growth " + growth + ".");
                     last = foot; if (size == goal) break; size = SaddleSeat.Ease(size, goal, 1f / 60f);
                 }
                 TestRunner.True(frames > 5 && frames < 60, "The rider needs " + frames + " frames for another saddle.");

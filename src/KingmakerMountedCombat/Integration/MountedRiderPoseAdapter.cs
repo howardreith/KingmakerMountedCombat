@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Integration
         // The stock companions: the saddle this mount wears now, as its size in world units, or 0 for none (Integration/MountSaddleService). A rider on
         // a mount without one, because the installation's own saddle could not be read, keeps the bareback seat.
         internal static Func<Transform, float> SaddleWorn;
-        private float saddleSize;
+        private float saddleSize, fittedSaddleSize;
         internal float SaddleSize => saddleSize;
 
         public bool IsConfigured => configured;
@@ -438,7 +438,7 @@ namespace KingmakerMountedCombat.Integration
         // thigh's thickness above it, and each leg is solved from its own length against the mount's measured back. The
         // rider keeps its own world scale while the mount grows or shrinks, and the mechanics anchor is placed from the
         // mount root's own fixed frame and the rider's bone lengths, never from a pose.
-        internal void ConfigureBarebackSeat(Transform exactMountRoot, Transform exactSource, BarebackSeatProfile exactProfile, Transform exactRiderAnchor)
+        internal void ConfigureBarebackSeat(Transform exactMountRoot, Transform exactSource, BarebackSeatProfile exactProfile, Transform exactRiderAnchor, bool smallRider)
         {
             if (!configured || animatedSaddleRequired || bareback != null || exactProfile == null || exactMountRoot == null || exactSource == null ||
                 !exactSource.IsChildOf(exactMountRoot) || exactRiderAnchor == null || exactRiderAnchor.parent != exactMountRoot)
@@ -450,6 +450,7 @@ namespace KingmakerMountedCombat.Integration
             mountScaleAtAttach = AnchorWorldScale(exactRiderAnchor, exactMountRoot);
             scaleCompensatedAnchor = exactRiderAnchor;
             bareback = exactProfile;
+            fittedSaddleSize = SaddleSeat.WorldScale(smallRider);
             SeatCalibrationKind = "bareback";
             PlaceBarebackAnchor(MountScale());
             baselineLease.PrimeFrame(ApplyPose);
@@ -544,6 +545,7 @@ namespace KingmakerMountedCombat.Integration
             seatRiderAnchor = null;
             scaleCompensatedAnchor = null;
             bareback = null;
+            saddleSize = fittedSaddleSize = 0f;
             shortLegSeat = null;
             seatedBack = null;
             grownBack = null; backFromSource = null; fixedSeatClearance = 0f; riderGrowth = relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
@@ -733,7 +735,8 @@ namespace KingmakerMountedCombat.Integration
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 side = SideByHips(binding, hip);
                 SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, hip, side, saddleSize / mountScale,
-                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, riderGrowth, out var knee, out var foot);
+                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale,
+                    riderGrowth, fittedSaddleSize / mountScale, out var knee, out var foot);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
                 bendHint = saddleMountRoot.TransformPoint(ToUnity(knee));
                 // The boots lie along the back; level ones would dig their toes into a back that slopes up ahead of them.

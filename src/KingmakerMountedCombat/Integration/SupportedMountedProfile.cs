@@ -180,11 +180,12 @@ namespace KingmakerMountedCombat.Integration
             return mount == null || ResolveExplained(rider, mount, out refusal) != null ? null : refusal;
         }
 
-        private static bool SmallRigDeclared(UnitEntityData rider, SupportedMountedProfile mountProfile)
+        private static bool SmallRigDeclared(UnitEntityData rider, UnitEntityData mount)
         {
-            var skeleton = rider.View?.CharacterAvatar?.Skeleton?.name;
             SupportedMountedProfile[] declared;
-            return skeleton != null && smallByMount.TryGetValue(mountProfile.BlueprintGuid, out declared) && declared.Any(profile => profile.SmallRiderBody.SkeletonName == skeleton);
+            if (!smallByMount.TryGetValue(mount.Blueprint.AssetGuid, out declared)) return false;
+            var observed = NativeSmallRiderBody.CaptureRig(rider, mount);
+            return declared.Count(profile => profile.SmallRiderBody.FitsIgnoringSizeGap(observed)) == 1;
         }
 
         private static SupportedMountedProfile ResolveExplained(UnitEntityData rider, UnitEntityData mount, out string refusal)
@@ -205,7 +206,7 @@ namespace KingmakerMountedCombat.Integration
                 refusal = MountedSizePolicy.Refusal(mountProfile.DisplayName, (int)rider.Descriptor.State.Size, (int)mount.Descriptor.State.Size,
                     MountedSizePolicy.GrowthWouldSeat((int)rider.Descriptor.OriginalSize, (int)rider.Descriptor.State.Size,
                         !ReferenceEquals(mountProfile, ridingDogClassification),
-                        rider.Descriptor.OriginalSize == Size.Small && SmallRigDeclared(rider, mountProfile)));
+                        rider.Descriptor.OriginalSize == Size.Small && SmallRigDeclared(rider, mount)));
             if (refusal != null) return null;
             // Size effects leave the skeleton and saved seat identity alone. A reduced human still uses the human seat,
             // and an enlarged Halfling still has to match its own declared rig.

@@ -14,11 +14,10 @@ function Get-GrowthRow([string]$Step) {
     if ($rows.Count -ne 1 -or $rows[0].unit -cne 'rider' -or $rows[0].mounted -ne $true -or [string]$rows[0].companion.species -cne $Species) { throw "$Step holds no rider on the $Species." }
     return $rows[0]
 }
-function Assert-GrowthWatch([string]$Step) {
+function Assert-GrowthWatch([string]$Step, [switch]$AllowEmpty) {
     $w = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
-    if ($null -eq $w) { if ($Step -cne $(if ($Course -ceq 'held') { 'already' } else { 'normal' }) -and $Step -cne 'foot') { throw "Nothing was measured before $Step." }; return }
-    # Every sixth frame is measured: between the last look from the saddle and the dismount there may be none.
-    if ($w.fault -or ([int]$w.frames -lt 1 -and $Step -cne 'foot')) { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
+    if ($null -eq $w) { if (-not $AllowEmpty -and $Step -cne $(if ($Course -ceq 'held') { 'already' } else { 'normal' })) { throw "Nothing was measured before $Step." }; return }
+    if ($w.fault -or ([int]$w.frames -lt 1 -and -not $AllowEmpty)) { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
     if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $Step both legs were on one side in $(Get-KmcPlanField $w 'framesLegsOnOneSide') frames." }
 }
 function Assert-GrowthRow([string]$Step, [string]$Size) {
@@ -66,7 +65,8 @@ function Assert-GrowthFit($Row, [string]$Step, [string]$Size, [double]$Scale, [d
     return $moved
 }
 function Assert-GrowthFoot {
-    Assert-GrowthWatch 'foot'
+    # Every sixth frame is measured. Between the last look from the saddle and the dismount there may be none.
+    Assert-GrowthWatch 'foot' -AllowEmpty
     $rows = @((Get-KmcPlanRow $Run 'foot').result.seat)
     if ($rows.Count -ne 1 -or $rows[0].unit -cne 'rider' -or $rows[0].mounted -ne $false -or [string]$rows[0].riderSize -cne 'Medium') { throw 'The rider is not on foot.' }
     foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs((Get-GrowthNumber $rows[0].rig.worldScale $axis 'foot') - 1) -le 0.001)) { throw "On foot the rider is drawn $($rows[0].rig.worldScale.$axis) times their own size." } }
@@ -103,6 +103,10 @@ Case 'after mounting the Huge companion' {
     if ($Run.finish.mounted -ne 0) { throw 'The plan did not end on foot.' }
 }
 Case 'a Large rider mounts the Huge companion and stays on when Enlarge Person ends' {
+    # Each observation consumes the previous watch. The dismount may have no sampled frames, and the fixed seat
+    # starts sampling again at large-seat. Reject any faults or crossed legs that were recorded in either interval.
+    Assert-GrowthWatch 'large-foot' -AllowEmpty
+    Assert-GrowthWatch 'large-seat' -AllowEmpty
     $foot = @((Get-KmcPlanRow $Run 'large-foot').result.seat)
     if ($foot.Count -ne 1 -or $foot[0].unit -cne 'rider' -or $foot[0].mounted -ne $false -or $foot[0].mountControl.visible -ne $true -or $foot[0].mountControl.enabled -ne $true) { throw 'Mount was unavailable to the Large rider.' }
     $pair = (Get-KmcPlanRow $Run 'large-on').result.pair; $prior = Get-GrowthRow 'already'
