@@ -32,9 +32,10 @@ $manifest = Get-KmcCavalierPlanManifest
 $files = @(Get-ChildItem -LiteralPath $plans -Filter '*.json' | Where-Object { $_.Name -cne 'manifest.json' } | ForEach-Object { $_.BaseName } | Sort-Object)
 Check ($files.Count -gt 0 -and ($files -join ',') -ceq (@($manifest.plans | ForEach-Object { $_.name } | Sort-Object) -join ',')) 'the manifest lists exactly the plans present'
 $ids = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/CavalierBlueprintIds.cs'))
-# The mod's own companion records (the Horse and the Riding Dog), named by their GUID.
+# The mod's own companion records (the Horse and the Riding Dog) and suits of barding, named by their GUID.
 $own = @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs')), 'const string (?:Unit|Feature|Upgrade|RidingDog\w+)Guid = "([0-9a-f]{32})"') | ForEach-Object { $_.Groups[1].Value })
 $own += [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/MountedRiderProfileCatalog.cs')), 'const string RidingDogBlueprintGuid = "([0-9a-f]{32})"').Groups[1].Value
+$own += @([regex]::Matches([IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs')), 'BardingBlueprintId\("[A-Za-z.0-9]+", "([0-9a-f]{32})"\)') | ForEach-Object { $_.Groups[1].Value })
 $native = 'C:/Dev/KingmakerBuffPlannerLab/native-blueprints-2.1.7b/extracted/Blueprints.txt'
 $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native) } else { $null }
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
@@ -97,7 +98,7 @@ foreach ($row in $manifest.plans) {
         { $_ -cin 'horse-point','horse-grows','horse-held','horse-rear' } { '01','02','03','04' }
         'mounted-archery' { '01','02','03','04' }
         { $_ -cin 'bearboar-bear-huge','bearboar-boar-stacked','bearboar-smilodon-huge','bearboar-leopard-stacked','bearboar-leopard-bodies','turnwalk-horse','mammoth-grows','mammoth-held','chosen-dogs' } { @(); break }   # only with the machine's own mods (cav07)
-        { $_ -cmatch '^(bearboar|chosen|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
+        { $_ -cmatch '^(barding|bearboar|chosen|dwarf|left|taken|turnwalk)-|^(saddle-legs|small-saddles|medium-legs|world-use|restart-tb)$' } { '01','02','03','04' }
         default { '01','02' }
     }
     Check (($declared -join ',') -ceq (@($expectedIds | Where-Object { $_ } | ForEach-Object { $prefix + $_ }) -join ',')) "$($row.name): exact declared candidate and diagnostic ids"
@@ -137,7 +138,7 @@ Check ($null -eq (Reason { & powershell.exe -NoProfile -ExecutionPolicy Bypass -
 $steps = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.CavalierPlanSteps.cs'))
 $engine = @([regex]::Matches($steps.Substring($steps.IndexOf('PlanShapes ='), $steps.IndexOf('};', $steps.IndexOf('PlanShapes =')) - $steps.IndexOf('PlanShapes =')), '\{ "([a-zA-Z]+)", "([^"]*)" \}') | ForEach-Object { $_.Groups[1].Value + ':' + (@($_.Groups[2].Value.Split(' ') | Sort-Object) -join ',') } | Sort-Object)
 $reader = @($script:KmcPlanShapes.Keys | ForEach-Object { $_ + ':' + (@(@($script:KmcPlanShapes[$_][0]) + @($script:KmcPlanShapes[$_][1]) | Sort-Object) -join ',') } | Sort-Object)
-Check ($engine.Count -eq 28 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
+Check ($engine.Count -eq 29 -and ($engine -join ';') -ceq ($reader -join ';')) 'the engine and the validator accept exactly the same steps and properties'
 $trace = [IO.File]::ReadAllText((Join-Path $root 'src/KingmakerMountedCombat/Diagnostics/CavalierPlanTrace.cs'))
 Check (($steps + $trace) -cnotmatch 'StrikeId|GetHashCode' -and [regex]::Matches($steps, 'CavalierPlanTrace\.Id\(').Count -eq 15 -and
     $steps.Contains('["order"] = CavalierPlanTrace.Id(command), ["frame"] = firstGate.Frame, ["release"] = firstGate.Release') -and

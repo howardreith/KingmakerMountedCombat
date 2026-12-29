@@ -38,6 +38,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | `mode`, `end`, `wait` | the combat mode, native End of a turn, a condition with a deadline | native |
 | `levelUp`, `retrain` | the native level-up and respec controllers | native |
 | `window` | in `chosen-window` only: open the game's own level-up window for the hire, click Cavalier and the order there, read and scroll the list of animals, hover the two dogs, take four pictures and close it. No level is taken | native |
+| `barding` | a suit in the game's own windows, out of combat: `stock` puts one on Oleg's table (the plan's own arrangement) and gives gold up to 2000; `buy` and `sell` trade with a spawned Oleg; `wear` and `off` click in the inventory; `look` only reads. Before a click the game's own pointer test says what lies on top there, and a covered control is not clicked | injected |
 | `bench` | in `bond-after` only, move the plan's own dismounted hire to the remote roster and back | native |
 | `observe` | a state snapshot; with `actor` and `ability` also which of the units that ability could take at that moment (`targets`: available, native `CanTarget`), without an order | read |
 | `save` | one guarded Manual of the plan's own leaf, with the record it was written from and the record after it; only in a plan whose manifest row declares the leaf | fixture |

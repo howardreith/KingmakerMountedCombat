@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "name": "barding-horse",
+  "purpose": "One leather suit from Oleg's table to the Horse and back, with a breastplate as the control: bought, refused, worn, ridden, exchanged, sold and taken off, each through the game's own windows.",
+  "cases": [
+    "a bare Horse has an open armor slot and no training",
+    "one leather suit is bought from Oleg's table for the price shown",
+    "an untrained Horse is refused and nothing moves",
+    "the trained Horse puts the bought suit on in the inventory window",
+    "the suit counts the same on foot and ridden",
+    "the breastplate is refused without its own training",
+    "a human cannot wear a suit",
+    "the breastplate goes on over the leather suit, which comes back",
+    "the spare suit is sold for the price shown",
+    "the suit comes off again in the inventory window"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "stock-leather", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "stock-plate", "do": "barding", "unit": "riderMount", "act": "stock", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "buy-leather", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "untrained", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "refuse": true},
+    {"id": "learn-light", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "ridden", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "off-horse", "do": "dismount", "actor": "rider"},
+    {"id": "on-foot", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "buy-plate", "do": "barding", "unit": "riderMount", "act": "buy", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "no-medium", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "refuse": true},
+    {"id": "human", "do": "barding", "unit": "rider", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "refuse": true},
+    {"id": "learn-medium", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
+    {"id": "swap", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "sell", "do": "barding", "unit": "riderMount", "act": "sell", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "take-off", "do": "barding", "unit": "riderMount", "act": "off"}
+  ]
+}

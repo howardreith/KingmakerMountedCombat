@@ -12,6 +12,7 @@
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.SixPairCombatEntry.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.SixPairClearance.cs" />
     <Compile Include="Diagnostics\SixPairAttachmentObservation.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BardingPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.SixPairFailure.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.ThirdHorseManual.cs" />
     <Compile Include="Diagnostics\Chunk7StockMammothFixtureSelection.cs" />
