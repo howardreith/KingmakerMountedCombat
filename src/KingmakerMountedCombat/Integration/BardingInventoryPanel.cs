@@ -74,7 +74,7 @@ namespace KingmakerMountedCombat.Integration
             var area = (RectTransform)panel.transform;
             area.SetParent(drawing, false);
             // The left margin of the page, beside the drawn arms.
-            area.anchorMin = new Vector2(.05f, .08f); area.anchorMax = new Vector2(.33f, .92f);
+            area.anchorMin = new Vector2(.07f, .08f); area.anchorMax = new Vector2(.34f, .92f);
             area.offsetMin = area.offsetMax = Vector2.zero;
             Shown = unit;
             Add("Barding", null, false, null, null);

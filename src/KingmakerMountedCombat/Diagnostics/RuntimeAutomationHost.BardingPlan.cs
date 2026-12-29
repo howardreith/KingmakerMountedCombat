@@ -184,7 +184,8 @@ namespace KingmakerMountedCombat.Diagnostics
                     thing = row.Suit;
                     var button = CompanionRenameSheetControl.ButtonOf(row.Button);
                     result["click"] = BardingTop(button);
-                    if ((bool)result["click"]["reached"]) CavalierPublicSteps.PointerClick(button);
+                    // The pointer's own press: a greyed button takes it like any other and has to do nothing.
+                    if ((bool)result["click"]["reached"]) WindowPointer(button, "OnPointerClick", null);
                 }
                 else
                 {
