@@ -45,15 +45,23 @@ function Assert-ChosenTries($Run, [string]$Who) {
 }
 # The companion of another class before and after the first level of Cavalier: the same animal from the same source, one rank and one level higher (rank 1
 # makes level 2, rank 2 level 3). The game alone gives both levels at once; beside Call of the Wild (cav07) the player takes them, one before and one after.
-function Assert-ChosenContinued($Step, [string]$Mount, [string]$Feature, [string]$Id) {
+function Assert-ChosenContinued($Step, [string]$Mount, [string]$Feature, [string]$Id, [string]$Owner) {
     $by = $(if ([string]$Request.runId -clike 'cav07-*') { 2 } elseif ([string]$Request.runId -clike 'cav08-*') { 0 } else { throw "Unknown run $($Request.runId)." }); $rank = 0
     foreach ($row in $Step.companionBefore,$Step.companionAfter) {
         $rank++
         if ([string]$row.feature -cne $Feature -or [string]$row.blueprint -cne $script:KmcPlanMounts[$Mount][1] -or [string]$row.id -cne $Id) { throw 'The companion or its source is another one.' }
         if (-not (Test-KmcPlanInteger $row.rank) -or -not (Test-KmcPlanInteger $row.level) -or $row.rank -ne $rank -or $row.level -ne $rank + 1) { throw "The companion has rank $($row.rank) and level $($row.level), not $rank and $($rank + 1)." }
     }
-    if ($null -eq $Step.granted -or [string]$Step.granted.feature -cne $Feature) { throw 'The companion has not exactly this one source.' }
+    if ($null -eq $Step.granted) { throw 'The companion has not exactly this one source.' }
+    foreach ($field in 'feature','blueprint','id','rank','level') { if ([string]$Step.granted.$field -cne [string]$Step.companionAfter.$field) { throw "The one source at the end shows another $field." } }
     $taken = @($Step.petLevels); if ($taken.Count -ne $by -or @($taken | Where-Object { $_.committed -isnot [bool] -or -not $_.committed }).Count) { throw "The player took $($taken.Count) levels of the companion, not $by." }
+    # Each was this animal's own next level: 1 to 2 before the owner's level, 2 to 3 after it.
+    $level = 1
+    foreach ($record in $taken) {
+        foreach ($side in $record.before,$record.after) { if ([string]$side.id -cne $Id -or [string]$side.master -cne $Owner) { throw 'A level was taken for another companion.' } }
+        if (-not (Test-KmcPlanInteger $record.before.characterLevel) -or -not (Test-KmcPlanInteger $record.after.characterLevel) -or $record.before.characterLevel -ne $level -or $record.after.characterLevel -ne $level + 1) { throw "The companion's own level went from $($record.before.characterLevel) to $($record.after.characterLevel), not from $level to $($level + 1)." }
+        $level++
+    }
 }
 # The click of Mount that the size forbids: the reader of the step itself holds it to one refusal and nothing spent.
 function Assert-ChosenRefusal($Run, [string]$Step, [string]$Rider, [string]$Mount, [bool]$Fight) {

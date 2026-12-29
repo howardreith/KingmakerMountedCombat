@@ -13,11 +13,11 @@ Case "the Ranger's own list is the one the game and its mods made" {
     "    offered: $((@($names) | Sort-Object) -join ', ')"
 }
 Case 'his first level of Cavalier offers one row: his current companion' {
-    $level = @($step.levels); if ($level.Count -ne 1 -or $level[0].nextLevel -ne 5 -or [string]$level[0].class -cne 'CavalierClass') { throw 'The step is not one level of Cavalier.' }
+    $level = @($step.levels); if ($level.Count -ne 1 -or -not (Test-KmcPlanInteger $level[0].nextLevel) -or $level[0].nextLevel -ne 5 -or [string]$level[0].class -cne 'CavalierClass') { throw 'The step is not one level of Cavalier.' }
     if ((@($level[0].CavalierMountSelectionOffered) -join ',') -cne 'CavalierMountContinue' -or @($level[0].choices) -cnotcontains 'CavalierMountSelection=CavalierMountContinue') { throw "Offered: $(@($level[0].CavalierMountSelectionOffered) -join ', ')." }
     $tried = @($level[0].CavalierMountSelectionIllegalAttempts); Assert-ChosenList @($tried | ForEach-Object { $_.name }) 'What was refused'; if (@($tried | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count) { throw 'A second companion could be taken.' }
 }
 Case 'the same Wolf goes on, one companion rank higher' {
-    Assert-ChosenContinued $step 'Wolf' $wolf ([string]$Run.units.riderMount.id)
+    Assert-ChosenContinued $step 'Wolf' $wolf ([string]$Run.units.riderMount.id) ([string]$Run.units.rider.id)
     Assert-KmcPlanEqual $step.sheet.cavalier 1 'Cavalier levels'; Assert-KmcPlanEqual $step.sheet.level 5 'character level'
 }

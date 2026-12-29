@@ -1,3 +1,9 @@
+# The Cavalier chooses among eleven companions, 28 December 2026
+
+**In review as a draft, in no release.** At the first level a Cavalier of any order, Gendarme included, chooses a Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf, Elk, Smilodon, Leopard or Monitor Lizard,
+or continues a companion that can advance. The size rule for riding is unchanged. 0.3.5 and earlier cannot load a save with one of the nine new choices.
+[Each animal, the rules, the checks and the limits](docs/CAVALIER-MOUNT-INVENTORY.md).
+
 # Release 0.3.5 · December 2026
 
 [Release notes](docs/RELEASE-NOTES-0.3.5.md): the repair below (#163) on top of 0.3.4, nothing else. Published on 28 December 2026: tag `v0.3.5`, [checks and package identity](docs/evidence/release-0.3.5/INDEX.md). One game check failed and is listed as a known issue by owner order:

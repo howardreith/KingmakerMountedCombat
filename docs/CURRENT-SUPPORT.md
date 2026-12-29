@@ -83,7 +83,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   rules](RELEASE-NOTES-0.3.0.md#new-class-the-cavalier) are intended. The owner played it in alpha 5; test plans ran in the game on several builds.
   - **In review, in no release yet:** a new Cavalier of any order chooses one of eleven animals: Horse, Riding Dog, Bear, Boar, Mammoth, Dog, Wolf,
     Elk, Smilodon, Leopard or Monitor Lizard. The Paw also continues any companion that can advance, and its abilities work with whatever animal of
-    his own the cavalier rides ([list, sizes and limits](CAVALIER-MOUNT-INVENTORY.md)). A save made with one of the nine new choices does not work in 0.3.4 or earlier.
+    his own the cavalier rides ([list, sizes and limits](CAVALIER-MOUNT-INVENTORY.md)). A save made with one of the nine new choices does not work in 0.3.5 or earlier.
 - **Pairs:**
 
   | | Source | Native evidence |

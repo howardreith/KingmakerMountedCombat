@@ -229,6 +229,7 @@ try {
         'whose Paw accepted a second animal' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierPawMountSelectionIllegalAttempts[6].accepted = $true }
         'whose Paw took a second animal beside the Horse' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.choices += 'CavalierPawMountSelection=CavalierMountWolf' }
         'whose preview was a Fighter''s' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.class = 'FighterClass' }
+        'whose preview says nothing of being complete' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.complete = @() }
         'whose preview level is no number' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.nextLevel = $true }
         'whose Horse belongs to another' = { param($g) $b = $g.cavalierIsolatedCreate.paladin.caseB; $other = New-PaladinSnapshot 'pal-b' 'horse-b' '4016c7db400ab721ff125aef9e65e202' 'Horse' 5 @('PaladinClass:5') 5; $other.pet.master = 'pal-a'; $b.beforePreview = $other; $b.afterCancel = $other }
         'whose Paladin has two companions around the preview' = { param($g) $b = $g.cavalierIsolatedCreate.paladin.caseB; $other = New-PaladinSnapshot 'pal-b' 'horse-b' '4016c7db400ab721ff125aef9e65e202' 'Horse' 5 @('PaladinClass:5') 5; $other.owner.ownedPets = 2; $b.beforePreview = $other; $b.afterCancel = $other }
