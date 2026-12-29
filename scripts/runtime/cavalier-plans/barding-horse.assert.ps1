@@ -1,24 +1,7 @@
 param($Run)
 # One suit from Oleg's table to the Horse and back (RuntimeAutomationHost.BardingPlan.cs). What a player sees is judged by eye from the pictures.
-$L = '14a227093a21b7f73c8b5fe05329c937'; $B = '290dad4a3d51c1b1b7a1226f6fccf2ad'
+. (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
-function Same($Wanted, $Found, [string]$What) { if ([string]$Wanted -cne [string]$Found) { throw "${What}: wanted $Wanted, found $Found." } }
-# Everything a suit can change on its wearer.
-function Numbers($Look) { return (@('ac','touch','flatFooted','speed','mobility','athletics','stealth','attack') | ForEach-Object { "$_=$($Look.$_)" }) -join ' ' }
-function Suits($Look) { return (@($Look.suits | ForEach-Object { "$($_.id):$($_.worn)" } | Sort-Object) -join ',') }
-function Unmoved($R, [string]$What) {
-    Same (Numbers $R.before) (Numbers $R.after) "$What, numbers"; Same (Suits $R.before) (Suits $R.after) "$What, suits"
-    Same $R.before.money $R.after.money "$What, gold"; Same ([string]$R.before.worn.id) ([string]$R.after.worn.id) "$What, worn"
-}
-function Pictures($R, [int]$Count) { $s = @($R.shots); if ($s.Count -ne $Count -or @($s | Where-Object { (Get-KmcPlanField $_ 'error') -or [string]$_.sha256 -cnotmatch '^[0-9a-f]{64}$' -or [string]$_.file -cnotlike 'movement-visuals/barding-*.png' }).Count) { throw "$($s.Count) of $Count pictures." } }
-function Traded($R, [int]$Price, [bool]$Bought) {
-    $sign = $(if ($Bought) { -1 } else { 1 })
-    Same $Price $R.price 'the price'; Same ($sign * $Price) $R.deal 'the deal'; Same ([long]$R.before.money + $sign * $Price) $R.after.money 'the gold'
-    Same $R.before.money (([string]$R.shownMoney) -replace '\D', '') 'the gold the window shows before'; Same $R.after.money (([string]$R.shownMoneyAfter) -replace '\D', '') 'the gold the window shows after'
-    Same (@($R.before.suits).Count - $sign) @($R.after.suits).Count 'suits with the party'; Same (@($R.before.stocked).Count + $sign) @($R.after.stocked).Count 'suits with the merchant'
-    if ($R.trader.ownTable -ne $true -or $R.pick.reached -ne $true -or $R.button.reached -ne $true) { throw 'The trade was not made at that table by its own buttons.' }
-    Pictures $R 1
-}
 Case 'a bare Horse has an open armor slot and no training' {
     $b = (Bard 'bare').after
     if ($b.pet -ne $true -or $null -ne $b.worn -or $b.slot.locked -ne $false -or $b.slot.active -ne $true -or $null -ne $b.wearer) { throw 'The slot is not open and empty, or the Horse may not wear a suit.' }

@@ -548,6 +548,8 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
     Assert-KmcBearBoarNames $at $b
+    # A suit of barding saved on an animal, or sold before the save.
+    if ([string]$Request.cavalierCold.producerRunId -cmatch '-save(suit|sold)-0[1-4]$') { . (Join-Path $PSScriptRoot 'BardingChecks.ps1'); Assert-KmcBardingCold ([string]$Request.cavalierCold.producerRunId) (Get-KmcPlanField $b 'barding') $steps }
     # A companion the Cavalier chose himself comes back from the same one feature, at the same rank and growth, and stays so in every record.
     if ([string]$Request.cavalierCold.producerRunId -clike '*-savechosen-0?') { foreach ($entry in $records) {
         $now = Get-KmcPlanField $entry[2] 'granted'; $was = Get-KmcPlanField $at 'granted'

@@ -47,6 +47,24 @@ namespace KingmakerMountedCombat.Diagnostics
             result["after"] = BardingLook(game, unit, suit);
         }
 
+        // The save of a plan ...-savesuit or ...-savesold, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
+        // the party owns, before anything is done; then, with the suit still on the Horse, off it, onto the Bear, off again and sold.
+        private IEnumerator BardingCold(Game game)
+        {
+            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-");
+            if (!worn && !producer.Contains("-savesold-")) yield break;
+            var horse = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).First(unit => unit?.UniqueId == request.CavalierCold.PetId);
+            planUnits["ownerMount"] = horse; planNames[horse] = "ownerMount";
+            var rows = new JObject(); bearBoarCold["barding"] = rows; var leather = KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid("Leather");
+            var acts = new List<string[]> { new[] { "loaded-horse", "ownerMount", "look" }, new[] { "loaded-bear", "riderMount", "look" } };
+            if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
+            foreach (var act in acts)
+            {
+                var row = new JObject(); rows[act[0]] = row;
+                yield return PlanBarding(game, new JObject { ["id"] = act[0], ["act"] = act[2], ["item"] = leather }, planUnits[act[1]], row);
+            }
+        }
+
         private JObject BardingLook(Game game, UnitEntityData unit, BlueprintItemArmor suit)
         {
             var stats = unit.Stats; var slot = unit.Body.Armor; var worn = slot.MaybeArmor;
@@ -62,7 +80,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["slot"] = new JObject { ["locked"] = (bool)slot.Lock, ["active"] = slot.Active, ["polymorphed"] = unit.Body.IsPolymorphed, ["canRemove"] = slot.CanRemoveItem() },
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
                 ["wearer"] = BardingWearerRestriction.Refusal(unit),
-                ["suits"] = new JArray(inventory.Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["worn"] = item.HoldingSlot != null, ["count"] = item.Count }).ToArray()),
+                ["suits"] = new JArray(inventory.Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["worn"] = item.HoldingSlot != null, ["count"] = item.Count,
+                    // On whom, and whether that one is still part of the world: a suit held by an animal that is gone is lost to the player.
+                    ["on"] = item.HoldingSlot?.Owner?.Unit?.UniqueId, ["onLives"] = item.HoldingSlot?.Owner?.Unit?.IsInState }).ToArray()),
                 ["stocked"] = new JArray(game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Items.Where(item => BardingOwn(item.Blueprint))
                     .Select(item => (object)new JObject { ["item"] = CavalierPlanTrace.Of(item.Blueprint), ["id"] = CavalierPlanTrace.Id(item), ["count"] = item.Count }).ToArray()),
                 ["guarded"] = new JArray(MountedRemovalPreparation.BardingReferences(game).Select(text => (object)text).ToArray())
@@ -80,7 +100,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanBardingTrade(Game game, bool buy, BlueprintItemArmor suit, string id, JObject result)
         {
-            var trader = game.EntityCreator.SpawnUnit(PlanBlueprint<BlueprintUnit>(BardingTrader), PlanOnSurface(PlanLanePoint(4f)), Quaternion.identity, game.State.LoadedAreaState.MainState);
+            var trader = game.EntityCreator.SpawnUnit(PlanBlueprint<BlueprintUnit>(BardingTrader), PlanOnSurface(planHome.HasValue ? PlanLanePoint(4f) : game.Player.MainCharacter.Value.Position + Vector3.right * 2f), Quaternion.identity, game.State.LoadedAreaState.MainState);
             var shots = new JArray(); result["shots"] = shots; Component window = null;
             var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease();
             try
