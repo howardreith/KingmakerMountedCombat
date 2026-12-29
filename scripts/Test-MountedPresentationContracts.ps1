@@ -151,6 +151,8 @@ public static class MountedPresentationProbe {
   p.Owner=Activator.CreateInstance(ownerType,F,null,new object[]{new object(),"campaign",p.Rider,p.Mount,Id(p.Rider),Id(p.Mount),generation,p.Relationship,yes,yes,yes,null},null);
   Set(p.Relationship,"<PairOwner>k__BackingField",p.Owner);
   var actors=(IDictionary)Get(registry,"actors");actors[Id(p.Rider)]=p.Owner;actors[Id(p.Mount)]=p.Owner;
+  // As the registry's own admission does: the owner is in the index and in the list of owners.
+  ((IList)Get(registry,"owners")).Add(p.Owner);
   // The pair's participant: its paired activation (principal rider, partner mount) and its mount's private context.
   var participantType=mod.GetType("KingmakerMountedCombat.Integration.MountedPairTurnParticipant",true);
   p.Participant=Blank(participantType);
@@ -609,7 +611,7 @@ public static class MountedPresentationProbe {
  static object badgeSprite;
  static Pair pa,pb;
  static void FreshPairs(){
-  pairs.Clear();Set(world,"pairSnapshot",null);((IDictionary)Get(registry,"actors")).Clear();
+  pairs.Clear();Set(world,"pairSnapshot",null);((IDictionary)Get(registry,"actors")).Clear();((IList)Get(registry,"owners")).Clear();
   pa=NewPair("u04a",1,Mounted());pb=NewPair("u04b",6,Mounted());Fold(pa,false);Fold(pb,false);
   Set(combat,"<RoundNumber>k__BackingField",3);
  }

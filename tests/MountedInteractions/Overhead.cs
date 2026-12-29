@@ -159,6 +159,14 @@ static partial class Overhead
                 // Another command of the rider's: a state of its own, which only a sample that really looks can report.
                 table.Send(table.Rider, 24, 0);
                 second = table.Rider.Commands.Move;
+                second.CreatedByPlayer = true;
+                // The two pointers stand in different places, and were put there in different frames.
+                var marks = Kingmaker.UI.ClickPointerManager.Instance.UnitMarks;
+                var placed = ModType(root, "MountedDestinationMarkers").GetMethod("RecordPlacement", BindingFlags.Static | BindingFlags.NonPublic);
+                marks[table.Rider].transform.position = new Vector3(1, 2, 3);
+                marks[table.Mount].transform.position = new Vector3(4, 5, 6);
+                placed.Invoke(null, new object[] { table.Rider, 71 });
+                placed.Invoke(null, new object[] { table.Mount, 72 });
                 sample();
                 inside = lines.Count;
             };
@@ -169,6 +177,15 @@ static partial class Overhead
             table.Check(heard == null && second != null && second != first, "the rider got a command while the first line was written");
             table.Check(inside == 2 && lines.Count == 2 && lines.All(line => line.StartsWith("Mounted marker observation: ")) && lines[0] != lines[1], "the sample inside wrote a line of its own, and nothing failed: " + said);
             table.Check(lines[1].Contains("command=UnitMoveTo#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(second).ToString("x")), "about the command it was given: " + said);
+            // Each of the two is described with its own command, its own way and its own pointer, and with nothing of the other's.
+            Func<UnitEntityData, UnitCommand, bool, string, string, string, string> own = (unit, command, shown, at, way, rest) => "{entry=True;destroyed=False;visible=" + shown + ";at=" + at + ";command=UnitMoveTo#" +
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(command).ToString("x") + ";executor=" + unit.UniqueId + ";target=" + way + ";finished=False;createdByPlayer=" + command.CreatedByPlayer +
+                ";marker=True;queued=False;cutscene=False;ai=False;placedForCommand=True;placementFrame=" + rest;
+            Func<string, string> part = name => lines[1].Substring(lines[1].IndexOf("; " + name + "={") + name.Length + 3).Split('}')[0];
+            string ofRider = own(table.Rider, second, false, "(1.00,2.00,3.00)", "(24.00,0.00,0.00)", "71;seenSeconds=0.00;class=HiddenPointer"),
+                ofMount = own(table.Mount, first, true, "(4.00,5.00,6.00)", "(20.00,0.00,0.00)", "72;seenSeconds=0.30;class=InternalMoveRequestsMarker");
+            table.Check(part("rider") == ofRider, "the rider's part is " + ofRider + ", not " + part("rider"));
+            table.Check(part("mount") == ofMount, "the mount's part is " + ofMount + ", not " + part("mount"));
             // The outer sample still knows its own commands when it ends: the mount's is remembered since the outer sample began.
             table.Check(seen.Contains(first) && (float)seen[first] == began, "the outer sample keeps the time it first saw the mount's command");
             sample();
@@ -201,6 +218,16 @@ static partial class Overhead
             table.Check(started.Contains(way), "the rider's way to another area is noticed");
             sample();
             table.Check(started.Count == 0, "and forgotten when it is gone");
+            // A move that waits in the rider's queue, with nothing under way: the game shows its marker, so it is seen as well.
+            var waits = new UnitMoveTo(new Vector3(24, 0, 0), 0.3f) { ShowTargetMarker = true };
+            waits.Set("Executor", table.Rider);
+            table.Rider.Commands.Queue.AddLast(waits);
+            table.Check(table.Rider.Commands.Move == null && table.Rider.Commands.Queue.Single() == waits, "one move waits and none is under way");
+            sample();
+            table.Check(seen.Contains(waits) && seen.Count == 1 && started.Contains(waits) && started.Count == 1, "the waiting move is seen: " + seen.Count + ", " + started.Count);
+            table.Rider.Commands.Queue.Remove(waits);
+            sample();
+            table.Check(seen.Count == 0 && started.Count == 0, "and forgotten when it waits no longer");
             lines.Clear();
             // What is remembered of a pair goes when the pair does: the leg of its walk, and the line that was written about it.
             System.Collections.IDictionary legs = (System.Collections.IDictionary)observer.Get("legs"), reported = (System.Collections.IDictionary)observer.Get("markerReported");

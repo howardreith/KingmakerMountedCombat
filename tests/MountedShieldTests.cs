@@ -656,6 +656,19 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(ac.On(otherHorse).Count == 1 && ac.Total(otherHorse) == 5, "The other rider's value stays.");
             TestRunner.Equal(0, ledger.ReconcileRider(rider, Want(other, horse, 3), true), "A desire naming another rider is ignored.");
             TestRunner.Equal(0, ledger.ReconcileRider(null, Want(rider, horse, 3), true), "No rider, nothing.");
+            // A full pass with nothing on record, a value written for one attack, and the next full pass, with nothing between them:
+            // that pass knows the new record.
+            var nobody = new List<MountedShieldDesire<object>>();
+            foreach (var open in new[] { true, false })
+            {
+                var late = new Ac();
+                var records = late.Ledger();
+                TestRunner.Equal(0, records.Reconcile(nobody, true), "Nothing on record.");
+                TestRunner.Equal(1, records.ReconcileRider(rider, Want(rider, horse, 3), true), "Written for the attack.");
+                TestRunner.Equal(1, records.Reconcile(nobody, open), "The next pass takes it off.");
+                TestRunner.True(records.Count == 0 && late.Total(horse) == 0, "Nothing stays on the mount.");
+                TestRunner.Equal(0, records.Reconcile(nobody, open), "And the one after it has nothing left to do.");
+            }
         }
 
         private static void InPlaceRequiredEditWithdrawsWithinAFrame()

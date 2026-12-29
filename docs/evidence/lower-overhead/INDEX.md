@@ -36,16 +36,21 @@ One limit: that recorded SHA-256 is in the runner's own file on the laptop. GitH
 ### Errors in the game's own log
 
 "Pass" means that the scenario's own checks passed. The evidence keeps the last 64 warnings and errors of the game, and the reader accepts them. All six results hold one `NullReferenceException` in
-`Kingmaker.UI.BugReportCanvas.OnEnable`; all but the loading test also say that the bundles `equipment_bundle` and `common_assets` cannot be loaded because they are loaded already. No line of Mounted Combat is among the errors.
+`Kingmaker.UI.BugReportCanvas.OnEnable`; all but `mod-load-smoke` (the start without a world) also say that the bundles `equipment_bundle` and `common_assets` cannot be loaded because they are loaded already. No line of Mounted Combat is among the errors.
 The same errors stand in a run of a build **without** this change on the same laptop (52459975299, `4bf99e09`, beside eleven other mods). Their cause was not looked into.
 
 ## Offline, on DATA
 
 - **Independent review** (Codex, read-only) of everything after `fa7d5c1b`: three rounds. The first had ten findings about tests that could pass without what they name, the second left five points, the third accepts.
   No finding was about the mod. The review of the mod's change itself (five rounds, up to `c58922c6`) had accepted it before.
-- **Independent review of the whole change** against 0.3.6 (Codex, read-only): the first round had nine findings, the second ten, the third seven, all about tests that could pass without what they name and about sentences here that said
-  too much; none about the mod. They are answered in `981ec69f`, `ac06e349` and the commit after it. The verdict of the last round stands in the pull request.
-- **Played in the game's own code without the game:** 623 cases, none failed.
+- **Independent review of the whole change** against 0.3.6 (Codex, read-only): four rounds with nine, ten, seven and ten findings: tests that could pass without what they name, sentences here that said
+  too much, and in the fourth round two test scripts that this branch had broken. None was about the mod. They are answered in `981ec69f`, `ac06e349`, `7451e768` and the commit after it. The verdict of the last round stands in the pull request.
+- **Played in the game's own code without the game:** 625 cases, none failed.
+- **Scripts outside the Candidate check.** Many of the repository's test scripts copy pieces of the mod's source into a test program, or put a pair into the mod's records by hand. Candidate does not run them. **Five of them had stopped working on this branch, from three causes, all in test material:**
+  `Test-MountedAlpha2AttackPathHarness` (and through it `Test-MmrAttackOrdersFocused`) did not copy the new lookup by command list; `Test-CavalierSword` (and through it `Test-MmrHorseBiteFocused`) and `Test-MountedPresentationContracts` wrote a pair into only one of the two records that the mod keeps.
+  All five pass again, without a changed expectation, and so do the twelve other scripts that use those helpers and were run to the end. `Test-CavalierPlan`, which uses them too, replays every plan and takes much longer; its result stands in the pull request.
+- **How that was looked for:** 342 of the repository's 637 test scripts were run on this branch, and those that failed also on 0.3.6. Left out were scripts that call the live runner, build packages, need a file or value given by hand, or neither compile code nor load the mod, as far as a search of their text shows. After the repair no other script fails on this branch that does not fail on 0.3.6 too.
+  62 fail on **both** as they were called, mostly older ones whose recorded runs are gone, whose arguments are missing or whose copied source is out of date (one, `Test-AssemblyContracts`, only wants its target named, and passes in Candidate). They were not repaired here. One of them, `Test-Chunk7ObservationLifetime`, had one error more on this branch; that one is gone, but the script still does not compile, as on 0.3.6.
 - **Faults put in on purpose:** 59 of 59 found in the action bar's rules and roster.
 - **Ownership checks:** 29 and 42, passed on 0.3.6 and on this branch alike, after both tests were brought up to date. Before that both failed on both builds; that was the tests' age, and stays recorded as such.
 - **Candidate:** **11 of 11 steps passed** on commit `0e138b00` (documents only after `8fe0dc83`), 9.77 minutes, with DATA reserved for it. It built the judged DLL again, byte for byte.

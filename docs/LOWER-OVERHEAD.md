@@ -16,9 +16,9 @@ collector has to clear such garbage, and that can cause short stops. The mod now
 
 | Part | Before | Now |
 | --- | --- | --- |
-| Action bar (`NativeMountedControlService.Toolbar.cs`, `MountedToolbarLifecycle.cs`) | In every update: for each character a list of facts per control; for each with a shortcut on record or on the bar also the lists and sets of a full reading of the bar, with new weak references for what stands there; and the party and reserve lists, collected several times for all together | The abilities, the slots and, at each request, the rosters are read in place. Every reference is compared, not only counts. A difference runs the earlier full path, in its earlier order |
+| Action bar (`NativeMountedControlService.Toolbar.cs`, `MountedToolbarLifecycle.cs`) | In every update: for each party member, pet and member of a pair (not for the reserve) a list of facts per control; for each with a shortcut on record or on the bar also the lists and sets of a full reading of the bar, with new weak references for what stands there; and the party and reserve lists, collected several times for all together | The abilities, the slots and, at each request, the rosters are read in place. Compared are: that each control of the mod is there exactly once and active; that the mod's own shortcuts are the same objects in the same slots; and every unit of the rosters, as an object. What else stands in a slot or among the abilities is read, but a change there means nothing to the bar. A difference that does matter runs the earlier full path, in its earlier order |
 | Pair of a unit (`MountedPairRegistry.cs`, `MountedWorldService.cs`) | A normalised id and a search object for every unit, townspeople included, at each animation step | The exact unit is looked for among the owners first (at most twelve). For those found the id still decides, compared without writing a new text |
-| Mounted Shield (`MountedShieldPolicy.cs`, `MountedShieldService.cs`) | Copies of the pairs, four lists and an object of terms, twice per update | The same pass in the same order. Its working list is reused and its records are copied again only after a change |
+| Mounted Shield (`MountedShieldPolicy.cs`, `MountedShieldService.cs`) | In each of the two passes of an update: three lists, a copy of the pairs, a copy of the records if there are any, and an object of terms for each mounted pair | The same pass in the same order. Its working list is reused and its records are copied again only after a change |
 | Exploration observer | Four times a second: new sets, and the detailed description of both markers, though the line is rarely written | The values are read as before and the sets reused; the detailed description is written only when a line is due. While a marker is wrong, the short key that suppresses repeats is still formed in every sample |
 
 What is kept between updates: the two roster lists and the list of everything they were read from (party, reserve, detached and former
@@ -37,10 +37,10 @@ update itself first and checks then. Before and after each group of settled meas
 | Measurement | Setting |
 | --- | --- |
 | All of them (the base roster) | 33 units: six party members, the first with the mod's Horse and its companion feature; six in reserve; 20 townspeople. The party has no abilities but the mod's own |
-| Settled updates (`Unchanged`) | The base roster, and **24 ordinary abilities and 18 filled slots for each party member**. In a fight one enemy more, who does nothing; with two pairs a Bear more |
+| Settled updates (`Unchanged`) | The base roster, and **24 ordinary abilities and 18 slots filled with ordinary ones for each party member**, and the mod's own shortcut beside them for each rider who has a mount of their own (one, with two pairs two). In a fight one enemy more, who does nothing; with two pairs a Bear more |
 | Shield worn and taken off (`Shield`) | The base roster; the rider has the feat, Shield Focus and a shield |
-| Defense scan (`Scan`) | The base roster; the 660 buffs, twenty for each unit, are in this measurement only |
-| While something happens (`Phases`) | The base roster from the 13th update on; for the attack one enemy more and a fight in turns. The registering update runs before the first unit is there, and the party arrives during the 12 updates after it: rider and mount first, then all others; the Horse feature is given last |
+| Defense scan (`Scan`) | The base roster; in turns one enemy more (34 units). The 660 buffs, twenty for each of the 33 units, are in this measurement only |
+| While something happens (`Phases`) | The base roster from the 14th update on; for the attack one enemy more and a fight in turns. The registering update is the first and runs before any unit is there; the party arrives during the 12 updates after it: rider and mount first, then all others; the Horse feature is given after them |
 
 So the numbers of different measurements are not to be compared with each other, only before with after.
 
@@ -107,7 +107,8 @@ Not measured: the Cavalier class, so a complete total is **unknown**; and anythi
 
 - The comparison itself: the abilities and slots of the party, the rosters and the pairs. A change is therefore seen in the next update, as
   before. After the main reading of the abilities the bar looks up its own control again where it did before; that allocates nothing.
-- The feat lists (1,896 bytes), pair updates (264 bytes without a pair, 779 to 1,147 with one, 1,555 with two), turns (72 to 432) and saves (240 to 256). Not part of this work.
+- The feat lists (1,896 bytes), turns (72 to 432) and saves (240 to 256). Not part of this work.
+- Pair updates: 264 bytes without a pair, 779 to 1,147 with one, 1,555 with two. That is 24 bytes less than before each time: the list of pairs that could not be cleaned up is no longer copied while it is empty. The rest was not touched.
 - The defense service (0) and the saddle check (0 with one pair or none, up to 540 with two).
 
 ## Checks
@@ -119,16 +120,18 @@ Not measured: the Cavalier class, so a complete total is **unknown**; and anythi
   A build with four faults put in on purpose (no guard before the scan, no progression, only replaced lists noticed, a focus feat read twice) fails exactly the checks meant for them.
 - Lifecycle, adapter, ownership and ledger tests: replacements of the same number (slot, ability, character, pet, pair), duplicate or
   inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes. Eighteen new faults put into the code on purpose are each found, one of them a reserve list that is not released, one a save that sweeps nothing while the mod is off.
-- After three reviews of the whole change, tests were made stricter where they could pass without what they name. The main ones: both pairs are looked for from all four units and their command lists, before and after the measurement; a shield pass inside another one uses the same
+- After four reviews of the whole change, tests were made stricter where they could pass without what they name. The main ones: both pairs are looked for from all four units and their command lists, before and after the measurement; a shield pass inside another one uses the same
   kind of list; the removing shield pass is judged alone; a sample inside another one has to report something of its own; a save while the mod is off, or its area gone, has to take away what was put there after the teardown. An attack on a mount counts its rider's shield as it is
-  at that moment, before the next update; a command that ended is forgotten by the next sample; a shield pass that failed leaves nothing for the next. All unit tests also pass with two files of 0.3.6 in place of the new ones, `MountedShieldPolicy.cs` and `MountedToolbarLifecycle.cs`. That says nothing about the third,
+  at that moment, before the next update; the next sample forgets when it first saw a command that has ended (a command it has already reported stays on the list of the reported, as in 0.3.6); what a failed shield pass had noted as wanted is not used by the next (what it had already taken off stays off). All unit tests also pass with two files of 0.3.6 in place of the new ones, `MountedShieldPolicy.cs` and `MountedToolbarLifecycle.cs`. That says nothing about the third,
   `MountedControlPlacementIntent.cs`: that it keeps the same weak reference for the same slot is new.
-- `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. After such a failure the **new roster cache is
+- `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. After a failed teardown the **new roster cache is
   released**. The lifecycle's own records of units it still has to clean up stay until that is done, as in 0.3.6. No new leak was found, and none is claimed to be excluded.
 - Two older ownership checks (`Test-WorldOwnershipContracts.ps1`, `chunk7/Test-Chunk7SixPairNativeOwnership.ps1`) had failed on this branch **and on 0.3.6** because the tests were out of date, not the
   mod. They are repaired without a changed expectation: 29 and 42 checks pass on both builds. With a lookup that ignores mounts, the second one fails.
-- Also by hand: 24 faults put one at a time into the pair lookups, the shield and the observer of this branch. 22 are found by the unit tests, the `Overhead` cases or the ownership check. The other two change no result: the next step asks the
+- Also by hand: 33 faults put one at a time into the pair lookups, the shield and the observer of this branch. 31 are found by the unit tests, the `Overhead` cases or the ownership check. The other two change no result: the next step asks the
   same question again, or the case cannot be reached.
+- Five test scripts that the usual checks do not run had stopped working on this branch, because they copy or rebuild parts of the mod that changed. They are repaired; the mod was not at fault.
+  342 scripts were run to find them. [Which, why, and what still fails on 0.3.6 as well](evidence/lower-overhead/INDEX.md#offline-on-data).
 - Done by hand and not repeatable from this repository: old and new action bar rules (`MountedToolbarLifecycle.cs` with its records) gave the
   same result, step by step, for 40,000 random sequences of 60 steps.
 

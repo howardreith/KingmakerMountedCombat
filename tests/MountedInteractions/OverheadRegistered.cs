@@ -256,6 +256,24 @@ static partial class Overhead
         table.Check(!covered(table.Rider, table.Mount) && sheet(table.Mount) == first, "and touches nothing of the first pair");
         attacked(table.Mount);
         table.Check(covered(table.Rider, table.Mount) && sheet(table.Mount) == first + 3, "an attack on the first does the same for that one");
+        // An update that fails at the second pair, after the first was asked: what it had noted for the first is not left for the next.
+        var service = root.Get("mountedShield");
+        Action ordinary = Bind(service, "Update", true);
+        ledger.Call("Release", table.Rider);
+        object armor = second.Stats.Get("AC");
+        second.Stats.Set("AC", null);
+        ordinary();
+        second.Stats.Set("AC", armor);
+        table.Check(ErrorLog.Errors.Count == 1 && ErrorLog.Errors[0].ToString().Contains("Mounted Shield reconcile: System.NullReferenceException"), "the update failed and said so: " + string.Join(" / ", ErrorLog.Errors.Select(error => error.ToString()).ToArray()));
+        ErrorLog.Errors.Clear();
+        table.Check(!covered(table.Rider, table.Mount) && covered(second, other), "before it wrote anything");
+        var worn = table.Rider.Body.SecondaryHand.MaybeItem;
+        table.Rider.Body.SecondaryHand.RemoveItem();
+        ordinary();
+        table.Check(!covered(table.Rider, table.Mount) && sheet(table.Mount) == first && covered(second, other) && sheet(other) == bare + 3, "the first rider has no shield any more and gives nothing");
+        table.Rider.Body.SecondaryHand.InsertItem(worn);
+        ordinary();
+        table.Check(covered(table.Rider, table.Mount) && sheet(table.Mount) == first + 3, "with the shield it is back");
         // The feat is withdrawn in the very array the mod published: nobody was told.
         var basic = world.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
         basic[Array.IndexOf(basic, (BlueprintFeature)animals.Get("mountedShieldFeature"))] = basic[0];
