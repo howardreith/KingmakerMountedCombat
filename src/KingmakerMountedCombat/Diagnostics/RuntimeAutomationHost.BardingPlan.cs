@@ -115,7 +115,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ((Kingmaker.UI.Vendor.FilterController)BardingMember(group, "Filter")).ChangeFilter(ItemsFilter.FilterType.Armor, true, true);
                 yield return PlanFrames(30);
                 var goods = buy ? game.Vendor.ItemsForBuy : game.Vendor.ItemsForSell;
-                var widget = BardingWidget(group, item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null);
+                Component widget = null;
+                yield return BardingFind(group, item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null, result, found => widget = found);
                 result["listed"] = widget != null;
                 if (widget == null) { yield return PlanWindowShot(overlay, shots, id, "barding"); throw new InvalidOperationException("The trade window does not show " + suit.name); }
                 var thing = (ItemEntity)BardingMember(widget, "Item");
@@ -169,7 +170,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 result["ownPlace"] = ReferenceEquals(BardingMember(place, "Slot"), slot);
                 yield return PlanWindowShot(overlay, shots, id, "barding");
                 var had = slot.MaybeItem;
-                var widget = wear ? BardingWidget(BardingMember(window, "Stash"), item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null) : place;
+                var widget = place;
+                if (wear) yield return BardingFind(BardingMember(window, "Stash"), item => ReferenceEquals(item.Blueprint, suit) && item.HoldingSlot == null, result, found => widget = found);
                 if (widget == null) throw new InvalidOperationException("The inventory does not show " + suit.name);
                 var thing = (ItemEntity)BardingMember(widget, "Item");
                 result["thing"] = CavalierPlanTrace.Id(thing);
@@ -210,6 +212,20 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static Component BardingWidget(object group, Func<ItemEntity, bool> wanted) =>
             ((IEnumerable)BardingMember(group, "Slots")).Cast<Component>().FirstOrDefault(slot => slot != null && slot.gameObject.activeInHierarchy && BardingMember(slot, "Item") is ItemEntity item && wanted(item));
+
+        // The lists draw only the rows that fit: the mouse wheel over the list, a notch at a time, until the row stands where the pointer meets it.
+        private IEnumerator BardingFind(object group, Func<ItemEntity, bool> wanted, JObject result, Action<Component> found)
+        {
+            var scroll = BardingMember(group, "Scroll") as Component;
+            for (var notches = 0; ; notches++)
+            {
+                var widget = BardingWidget(group, wanted);
+                result["notches"] = notches;
+                if (widget != null && ((bool)BardingTop(widget)["reached"] || scroll == null) || scroll == null || notches == 60) { found(widget); yield break; }
+                WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, -1f), null));
+                yield return PlanFrames(5);
+            }
+        }
 
         private static JArray BardingWords(Component of) => WindowWords(of);
 
