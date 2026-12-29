@@ -238,8 +238,11 @@ namespace KingmakerMountedCombat.Tests
             try { ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderB, bear, 2), Want(riderA, horse, 4) }, true); } catch (InvalidOperationException) { failed = true; }
             TestRunner.True(failed && taken() == "read 3,remove 3,read 2" && ledger.Count == 1, "The stale value goes before a later read fails.");
             reading = null;
-            ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderB, bear, 2), Want(riderA, horse, 4) }, true);
-            log.Clear();
+            // Nothing of the failed pass is left for the next: A does not ride any more and gets nothing.
+            TestRunner.Equal(0, ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderB, bear, 2) }, true), "The pass after a failed one writes nothing.");
+            TestRunner.True(taken() == "read 2" && ledger.RefusedDesires == 0 && ledger.Count == 1 && !ledger.TryGet(riderA, out _, out _) && values.Count == 1 && values[0].Owner == riderB, "A desire of the failed pass is still there.");
+            TestRunner.Equal(1, ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderB, bear, 2), Want(riderA, horse, 4) }, true), "A rides again.");
+            TestRunner.True(taken() == "read 2,add 4" && ledger.RefusedDesires == 0, "Only A's value is written.");
             // Reading B's value takes A's away, which is read next: found missing, asked for again before it would be taken off, written.
             reading = value => { if (value.Amount == 2) values.RemoveAll(other => other.Amount == 4); };
             TestRunner.Equal(2, ledger.Reconcile(new List<MountedShieldDesire<object>> { Want(riderA, horse, 4), Want(riderB, bear, 2) }, true), "A value lost during the pass is written again.");

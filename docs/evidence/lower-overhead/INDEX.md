@@ -20,7 +20,7 @@ Draft #172 on 0.3.6 (`17e0634d`). In no release. What changed and the numbers: [
 
 The first run is only a start of the game, beside eleven other mods (Call of the Wild, Buff Planner, Gunslinger and others), without a world. The other five ran with Mounted Combat alone in isolated test worlds. No save of the owner was used. For all of them `kmtest` says **`unknown`** and keeps saying so: GitHub had no room left and refused the evidence. Another
 session, the laptop's only operator, copied the files from the laptop. For each run: every copy equals the laptop's file; `runtime-game-result.json` has the full SHA-256 that the runner wrote down;
-run, scenario, commit and DLL agree; the commit's own reader and assertions accept a working copy in which only the laptop's lab path was replaced by the one on DATA, in the request and the game result (so that copy has another hash; the table names the originals'); the mods and the protected saves have the digests they had before.
+run, scenario, commit and DLL agree; the commit's own reader and assertions accept a working copy in which only the laptop's lab path was replaced by the one on DATA (in all six requests and in five of the six game results; that of the start names no such path. The table gives the hashes of the originals); the mods and the protected saves have the digests they had before.
 One limit: that recorded SHA-256 is in the runner's own file on the laptop. GitHub's log of the job says passed and restored, but names no hash.
 
 | Run | Test | Recovered result | What it showed |
@@ -43,8 +43,8 @@ The same errors stand in a run of a build **without** this change on the same la
 
 - **Independent review** (Codex, read-only) of everything after `fa7d5c1b`: three rounds. The first had ten findings about tests that could pass without what they name, the second left five points, the third accepts.
   No finding was about the mod. The review of the mod's change itself (five rounds, up to `c58922c6`) had accepted it before.
-- **Independent review of the whole change** against 0.3.6 (Codex, read-only): the first round had nine findings, the second ten, all about tests that could pass without what they name and about sentences here that said
-  too much; none about the mod. They are answered in `981ec69f` and in the commit after it. The verdict of the last round stands in the pull request.
+- **Independent review of the whole change** against 0.3.6 (Codex, read-only): the first round had nine findings, the second ten, the third seven, all about tests that could pass without what they name and about sentences here that said
+  too much; none about the mod. They are answered in `981ec69f`, `ac06e349` and the commit after it. The verdict of the last round stands in the pull request.
 - **Played in the game's own code without the game:** 623 cases, none failed.
 - **Faults put in on purpose:** 59 of 59 found in the action bar's rules and roster.
 - **Ownership checks:** 29 and 42, passed on 0.3.6 and on this branch alike, after both tests were brought up to date. Before that both failed on both builds; that was the tests' age, and stays recorded as such.

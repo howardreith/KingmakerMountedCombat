@@ -16,10 +16,10 @@ collector has to clear such garbage, and that can cause short stops. The mod now
 
 | Part | Before | Now |
 | --- | --- | --- |
-| Action bar (`NativeMountedControlService.Toolbar.cs`, `MountedToolbarLifecycle.cs`) | For every rider and update: a fact list per control, the bar's lists and sets, new weak references, the reserve collected three times | The abilities, the slots and, at each request, the rosters are read in place. Every reference is compared, not only counts. A difference runs the earlier full path, in its earlier order |
+| Action bar (`NativeMountedControlService.Toolbar.cs`, `MountedToolbarLifecycle.cs`) | In every update: for each character a list of facts per control; for each with a shortcut on record or on the bar also the lists and sets of a full reading of the bar, with new weak references for what stands there; and the party and reserve lists, collected several times for all together | The abilities, the slots and, at each request, the rosters are read in place. Every reference is compared, not only counts. A difference runs the earlier full path, in its earlier order |
 | Pair of a unit (`MountedPairRegistry.cs`, `MountedWorldService.cs`) | A normalised id and a search object for every unit, townspeople included, at each animation step | The exact unit is looked for among the owners first (at most twelve). For those found the id still decides, compared without writing a new text |
 | Mounted Shield (`MountedShieldPolicy.cs`, `MountedShieldService.cs`) | Copies of the pairs, four lists and an object of terms, twice per update | The same pass in the same order. Its working list is reused and its records are copied again only after a change |
-| Exploration observer | Log text built four times a second for a line that is rarely written | The values are read as before; text only when the line is written |
+| Exploration observer | Four times a second: new sets, and the detailed description of both markers, though the line is rarely written | The values are read as before and the sets reused; the detailed description is written only when a line is due. While a marker is wrong, the short key that suppresses repeats is still formed in every sample |
 
 What is kept between updates: the two roster lists and the list of everything they were read from (party, reserve, detached and former
 companions, pets, pairs), released with that player, when an area unloads and when the mod is switched off; the shield's own records a second
@@ -31,8 +31,8 @@ setting was added.
 `tests/MountedInteractions/Overhead.cs`, `OverheadRegistered.cs` and `Stock.cs`: installed game code with a stand-in for Unity, on the desktop
 runtime. The mod registers its Horse, Riding Dog, Divine Mount and three feats by itself, from empty
 stand-ins for the game's blueprints: with the game's ids where the mod looks by id, with made-up ones where it looks by name (the seven feat lists, the animal class, two feats, a bite, and what fills the lists).
-It publishes the feats to those seven lists, which are about as long as the game's. Before anything is measured the test checks that the animals are registered, that every list offers each of the three feats once, and that the Cavalier class is missing.
-Before and after each settled measurement it also checks who is in the fight, whether it goes by turns, whose turn it is, that nobody has a command, and which units belong to which pair.
+It publishes the feats to those seven lists, which are about as long as the game's. As soon as the mod has registered them, the test checks that the animals are there, that every list offers each of the three feats once, and that the Cavalier class is missing; `Phases` measures the registering
+update itself first and checks then. Before and after each group of settled measurements (not between the single ones) the test also checks who is in the fight, whether it goes by turns, whose turn it is, that nobody has a command, and which units belong to which pair.
 
 | Measurement | Setting |
 | --- | --- |
@@ -40,12 +40,12 @@ Before and after each settled measurement it also checks who is in the fight, wh
 | Settled updates (`Unchanged`) | The base roster, and **24 ordinary abilities and 18 filled slots for each party member**. In a fight one enemy more, who does nothing; with two pairs a Bear more |
 | Shield worn and taken off (`Shield`) | The base roster; the rider has the feat, Shield Focus and a shield |
 | Defense scan (`Scan`) | The base roster; the 660 buffs, twenty for each unit, are in this measurement only |
-| While something happens (`Phases`) | The base roster; for the attack one enemy more and a fight in turns |
+| While something happens (`Phases`) | The base roster from the 13th update on; for the attack one enemy more and a fight in turns. The registering update runs before the first unit is there, and the party arrives during the 12 updates after it: rider and mount first, then all others; the Horse feature is given last |
 
 So the numbers of different measurements are not to be compared with each other, only before with after.
 
 Bytes come from the thread's allocation counter: five trials of 500 calls after 100 warm-up calls, each trial an average for one call, and the table shows the middle one of the five. They
-were equal except for the whole update in peace (mounted, 42,976 to 42,983 before; after dismounting, 40,838 to 40,840 before; less than one byte now). An empty call counts 0. Before: 0.3.6 (`17e0634d`, DLL `bbf72e70`). After: `8fe0dc83` (DLL `b38cc9a6`). **The game's own runtime allocates different sizes; only the
+were equal except for the whole update in peace (mounted, 42,976 to 42,983 before; after dismounting, 40,838 to 40,840 before; less than one byte now). An empty call counts 0. Before: 0.3.6 (`17e0634d`, DLL `bbf72e70`). After: `8fe0dc83` (DLL `b38cc9a6`). The numbers were taken with the tests of that commit; the checks around them were made stricter later, and the same DLL passes those too. **The game's own runtime allocates different sizes; only the
 comparison counts.** The parts overlap and must not be added up.
 
 | Bytes for one call | State | Before | After |
@@ -119,13 +119,16 @@ Not measured: the Cavalier class, so a complete total is **unknown**; and anythi
   A build with four faults put in on purpose (no guard before the scan, no progression, only replaced lists noticed, a focus feat read twice) fails exactly the checks meant for them.
 - Lifecycle, adapter, ownership and ledger tests: replacements of the same number (slot, ability, character, pet, pair), duplicate or
   inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes. Eighteen new faults put into the code on purpose are each found, one of them a reserve list that is not released, one a save that sweeps nothing while the mod is off.
-- After two reviews of the whole change, eleven tests were made stricter, because they could pass without what they name. The main ones: both pairs are looked for from all four units and their command lists, before and after the measurement; a shield pass inside another one uses the same
-  kind of list; the removing shield pass is judged alone; a sample inside another one has to report something of its own; a save while the mod is off, or its area gone, has to take away what was put there after the teardown. The unit tests also pass with the shield and action bar rules of 0.3.6 put in their place, so they describe
-  what was so before.
+- After three reviews of the whole change, tests were made stricter where they could pass without what they name. The main ones: both pairs are looked for from all four units and their command lists, before and after the measurement; a shield pass inside another one uses the same
+  kind of list; the removing shield pass is judged alone; a sample inside another one has to report something of its own; a save while the mod is off, or its area gone, has to take away what was put there after the teardown. An attack on a mount counts its rider's shield as it is
+  at that moment, before the next update; a command that ended is forgotten by the next sample; a shield pass that failed leaves nothing for the next. All unit tests also pass with two files of 0.3.6 in place of the new ones, `MountedShieldPolicy.cs` and `MountedToolbarLifecycle.cs`. That says nothing about the third,
+  `MountedControlPlacementIntent.cs`: that it keeps the same weak reference for the same slot is new.
 - `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. After such a failure the **new roster cache is
   released**. The lifecycle's own records of units it still has to clean up stay until that is done, as in 0.3.6. No new leak was found, and none is claimed to be excluded.
 - Two older ownership checks (`Test-WorldOwnershipContracts.ps1`, `chunk7/Test-Chunk7SixPairNativeOwnership.ps1`) had failed on this branch **and on 0.3.6** because the tests were out of date, not the
   mod. They are repaired without a changed expectation: 29 and 42 checks pass on both builds. With a lookup that ignores mounts, the second one fails.
+- Also by hand: 24 faults put one at a time into the pair lookups, the shield and the observer of this branch. 22 are found by the unit tests, the `Overhead` cases or the ownership check. The other two change no result: the next step asks the
+  same question again, or the case cannot be reached.
 - Done by hand and not repeatable from this repository: old and new action bar rules (`MountedToolbarLifecycle.cs` with its records) gave the
   same result, step by step, for 40,000 random sequences of 60 steps.
 

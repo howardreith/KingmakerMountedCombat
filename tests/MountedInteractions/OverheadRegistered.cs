@@ -171,6 +171,12 @@ static partial class Overhead
         table.Rider.Body.SecondaryHand.InsertItem(worn);
         table.Frames(1);
         table.Check(ac() == bare + amount, "with it, it comes back");
+        // The terms are read into one object again and again: a reading that ends early leaves nothing of the one before.
+        table.Check((int)service.Call("Amount", table.Rider, table.Mount) == amount, "the rider earns it");
+        service.Set("enabled", false);
+        table.Check((int)service.Call("Amount", table.Rider, table.Mount) == 0, "a service that is off gives nothing");
+        service.Set("enabled", true);
+        table.Check((int)service.Call("Amount", table.Rider, table.Mount) == amount, "and gives it again");
         table.GetOff();
         table.Frames(1);
         table.Check(ac() == bare, "a mount without its rider is not covered");
@@ -193,6 +199,73 @@ static partial class Overhead
         table.Check(ac() == bare, "the removing pass alone takes it off");
         table.Frames(1);
         table.Check(ac() == bare, "and it stays off in the next");
+    }
+
+    [Scenario("An attack on the second of two mounts counts its rider's shield as it is at that moment, before the next update", "Bear")]
+    private static void Attacked(string animal)
+    {
+        List<UnitEntityData> party; UnitEntityData stranger;
+        var table = Roster(out party, out stranger);
+        var world = table.World;
+        object root = Root(world), animals = root.Get("horseCompanion"), ledger = root.Get("mountedShield").Get("ledger");
+        var second = party[1];
+        var other = world.Animal(animal, 6, 4, Table.Mounts[animal][0], Table.Mounts[animal].Skip(1).ToArray());
+        Rename(other, Guid.NewGuid().ToString());
+        world.Join(other);
+        foreach (var rider in new[] { table.Rider, second })
+            foreach (var feat in new[] { "mountedCombatFeature", "shieldFocusFeature", "mountedShieldFeature" }) rider.Descriptor.Progression.Features.AddFeature((BlueprintFeature)animals.Get(feat));
+        table.GetOn();
+        world.Mount(second, other);
+        table.Frames(5);
+        var enemy = world.Enemy("Enemy", 14, 0);
+        Func<UnitEntityData, int> sheet = unit => unit.Stats.AC.ModifiedValue;
+        Func<UnitEntityData, int> attacked = unit => Kingmaker.RuleSystem.Rulebook.Trigger(new Kingmaker.RuleSystem.Rules.RuleCalculateAC(enemy, unit, Kingmaker.RuleSystem.AttackType.Melee)).TargetAC;
+        Func<UnitEntityData, UnitEntityData, bool> covered = (rider, mount) => { var asked = new object[] { rider, null, 0 }; return (bool)ledger.GetType().GetMethod("TryGet").Invoke(ledger, asked) && asked[1] == mount && (int)asked[2] == 3; };
+        int first = sheet(table.Mount), bare = sheet(other), hit = attacked(other);
+        world.Shield(table.Rider);
+        world.Shield(second);
+        table.Frames(2);
+        table.Check(sheet(table.Mount) == first + 3 && sheet(other) == bare + 3 && covered(table.Rider, table.Mount) && covered(second, other), "both mounts are covered");
+        table.Check(attacked(other) == hit + 3, "an attack on the second counts it");
+        // Another value of the same size is not taken for this one.
+        var foreign = other.Stats.AC.AddModifier(3, null, "somebody else", ModifierDescriptor.Dodge);
+        other.Stats.AC.RemoveModifier(other.Stats.AC.Modifiers.Single(value => value.ModDescriptor == ModifierDescriptor.Shield));
+        table.Check(sheet(other) == bare + 3, "only the other value is left");
+        table.Frames(1);
+        table.Check(sheet(other) == bare + 6 && covered(second, other), "the lost one is written again beside it");
+        other.Stats.AC.RemoveModifier(foreign);
+        table.Check(sheet(other) == bare + 3, "as before");
+        // A pair that is only admitted yet, not owned: found from both its units, in its own session alone.
+        var pairs = root.Get("world");
+        var pair = pairs.Call("ForActor", second);
+        object session = pair.Get("AdmissionSession"), oldRider = pair.Get("AdmissionRider"), oldMount = pair.Get("AdmissionMount");
+        pair.Set("AdmissionRider", party[3]);
+        pair.Set("AdmissionMount", stranger);
+        pair.Set("AdmissionSession", Game.Instance.Player);
+        table.Check(pairs.Call("ForActor", party[3]) == pair && pairs.Call("ForActor", stranger) == pair && pairs.Call("ForActor", party[4]) == null, "both units lead to the admitted pair, nobody else does");
+        pair.Set("AdmissionSession", new object());
+        table.Check(pairs.Call("ForActor", party[3]) == null && pairs.Call("ForActor", stranger) == null, "but not in another session");
+        pair.Set("AdmissionRider", oldRider);
+        pair.Set("AdmissionMount", oldMount);
+        pair.Set("AdmissionSession", session);
+        // From here on no update runs: only the attack itself can notice.
+        ledger.Call("Release", second);
+        ledger.Call("Release", table.Rider);
+        table.Check(sheet(other) == bare && sheet(table.Mount) == first, "neither is covered for the moment");
+        table.Check(attacked(other) == hit + 3 && covered(second, other) && sheet(other) == bare + 3, "the attack brings the second one's back and counts it");
+        table.Check(!covered(table.Rider, table.Mount) && sheet(table.Mount) == first, "and touches nothing of the first pair");
+        attacked(table.Mount);
+        table.Check(covered(table.Rider, table.Mount) && sheet(table.Mount) == first + 3, "an attack on the first does the same for that one");
+        // The feat is withdrawn in the very array the mod published: nobody was told.
+        var basic = world.Find<BlueprintFeatureSelection>("BasicFeatSelection").AllFeatures;
+        basic[Array.IndexOf(basic, (BlueprintFeature)animals.Get("mountedShieldFeature"))] = basic[0];
+        table.Check(sheet(other) == bare + 3, "the bonus is still written");
+        table.Check(attacked(other) == hit && sheet(other) == bare && !covered(second, other), "the attack does not count what is no longer earned");
+        table.Check(sheet(table.Mount) == first + 3 && covered(table.Rider, table.Mount), "the first pair is as it was");
+        attacked(stranger);
+        table.Check(sheet(table.Mount) == first + 3, "an attack on somebody without a rider changes nobody");
+        table.Frames(1);
+        table.Check(sheet(table.Mount) == first && sheet(other) == bare, "the next update does the rest");
     }
 
     // What changes is not free, and is not meant to be: reported by phase, so that the settled numbers are not taken for these.

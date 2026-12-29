@@ -97,7 +97,7 @@ static partial class Overhead
         return table;
     }
 
-    [Scenario("A failing or nested reading is handled as it always was", "a broken queue", "a report inside a report", "a failed teardown")]
+    [Scenario("A failing or nested reading is handled as it always was", "a broken queue", "a report inside a report", "a finished command", "a failed teardown")]
     private static void Failing(string what)
     {
         var table = new Table(false, "Horse", Stock.Register);
@@ -133,6 +133,15 @@ static partial class Overhead
         observer.Set("logger", new Listener(Engine.Field(observer.GetType(), "logger").FieldType, (line, error) => { lines.Add(line + (error == null ? "" : " " + error.GetType().Name)); heard?.Invoke(line); }).GetTransparentProxy());
         Action sample = () => { UnityStandIn.Advance(0.3f); observer.Call("Update"); };
         Func<string, int> count = start => lines.Count(line => line.StartsWith(start));
+        // The sets a sample works with (0.3.6 has none of its own) hold nothing between two samples.
+        Action<string> empty = when =>
+        {
+            foreach (var name in new[] { "liveScratch", "qualifyingScratch" })
+            {
+                var field = observer.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+                if (field != null) table.Check(field.GetValue(observer) is object set && (int)set.Get("Count") == 0, when + ": " + name + " is empty");
+            }
+        };
         // An order nobody gave: a move that asks for a marker of its own.
         table.Send(table.Mount, 20, 0);
         table.Check(table.Mount.Commands.Move != null, "the mount has a move");
@@ -166,6 +175,54 @@ static partial class Overhead
             table.Check(lines.Count == 2, "and one line for one state: " + string.Join(" / ", lines.ToArray()));
             return;
         }
+        if (what == "a finished command")
+        {
+            System.Collections.IDictionary seen = (System.Collections.IDictionary)observer.Get("markerSeen"), started = (System.Collections.IDictionary)observer.Get("started");
+            table.Send(table.Rider, 24, 0);
+            UnitCommand ofMount = table.Mount.Commands.Move, ofRider = table.Rider.Commands.Move;
+            sample();
+            table.Check(ofRider != null && seen.Contains(ofMount) && seen.Contains(ofRider) && started.Contains(ofRider), "both commands are remembered while they run");
+            empty("an ordinary sample");
+            foreach (var unit in new[] { table.Rider, table.Mount }) unit.Commands.InterruptAll();
+            table.Frames(2);
+            table.Check(table.Rider.Commands.Move == null && table.Rider.Commands.Queue.Count == 0 && table.Mount.Commands.Move == null && ofMount.IsFinished && ofRider.IsFinished, "both are over, long before the rider's would be reported");
+            sample();
+            table.Check(!seen.Contains(ofMount) && !seen.Contains(ofRider) && seen.Count == 0 && started.Count == 0, "and forgotten in the next sample: " + seen.Count + ", " + started.Count);
+            empty("a sample without commands");
+            // A way to another area stands in a slot of its own: with nothing else to see, it is seen.
+            var way = (UnitCommand)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(UnitAreaTransition));
+            way.Set("Executor", table.Rider);
+            var slots = table.Rider.Commands.Raw;
+            var free = Array.IndexOf(slots, null);
+            table.Check(free >= 0 && table.Rider.Commands.Move == null, "the rider has a free slot and no move");
+            slots[free] = way;
+            sample();
+            slots[free] = null;
+            table.Check(started.Contains(way), "the rider's way to another area is noticed");
+            sample();
+            table.Check(started.Count == 0, "and forgotten when it is gone");
+            lines.Clear();
+            // What is remembered of a pair goes when the pair does: the leg of its walk, and the line that was written about it.
+            System.Collections.IDictionary legs = (System.Collections.IDictionary)observer.Get("legs"), reported = (System.Collections.IDictionary)observer.Get("markerReported");
+            table.Select(table.Rider);
+            table.Send(table.Mount, 12, 8);
+            table.Mount.Commands.Move.CreatedByPlayer = true;
+            sample();
+            table.Check(legs.Count == 1, "the player's walk is followed: " + string.Join(" / ", lines.ToArray()));
+            table.GetOff();
+            sample();
+            table.Check(legs.Count == 0, "and no longer once the rider is off");
+            table.GetOn();
+            table.Send(table.Mount, 20, 0);
+            Kingmaker.UI.ClickPointerManager.Instance.UnitMarks[table.Mount].IsVisible = true;
+            sample();
+            table.Check(reported.Count == 1, "the marker is reported");
+            table.GetOff();
+            sample();
+            table.Check(reported.Count == 0, "and nothing of it is kept for a pair that is no more");
+            table.Check(!lines.Any(line => line.Contains("skipped") || line.Contains("stopped")), "no sample failed: " + string.Join(" / ", lines.ToArray()));
+            return;
+        }
         sample();
         sample();
         table.Check(count("Mounted marker observation: ") == 1, "one line for one state, not " + string.Join(" / ", lines.ToArray()));
@@ -179,6 +236,7 @@ static partial class Overhead
             sample();
             unit.Commands.Set("m_Queue", queue);
             var all = string.Join(" / ", lines.ToArray());
+            empty("a failed sample");
             if (unit == table.Mount) table.Check(all == "Mounted marker observation skipped one pair NullReferenceException", "the mount's queue cannot be read: " + all);
             else table.Check(all == "Mounted marker observation skipped one pair ArgumentNullException / Mounted exploration observer stopped one sample ArgumentNullException", "the rider's queue cannot be read: " + all);
         }
