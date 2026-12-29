@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor loses" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "mount", "actor loses traced fades of left refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
@@ -84,7 +84,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "inject": return PlanInject(step, unit, result);
                 case "spawn": return PlanSpawn(game, step, actor, result);
                 case "remove": return PlanWithdraw(game, unit, result);
-                case "mount": return step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
+                case "mount": return (bool?)step["traced"] == true ? PlanTracedMount(actor, step, result) : step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
                 case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);

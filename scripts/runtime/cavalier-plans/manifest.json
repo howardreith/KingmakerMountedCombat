@@ -206,6 +206,8 @@
     { "name": "horse-rear", "sha256": "33fc8f837da98645081ad1d5f56857e92cd438e3be4e735b03701efe0f3f7d92", "runs": ["cav08-plan-horse-rear-01", "cav08-plan-horse-rear-02", "cav08-plan-horse-rear-03", "cav08-plan-horse-rear-04"] },
     { "name": "world-use", "sha256": "c7107147f8406de5928933d6ec5e9a4fae04011f7687fa456cfd3be5a3cab338", "runs": ["cav08-plan-world-use-01", "cav08-plan-world-use-02", "cav08-plan-world-use-03", "cav08-plan-world-use-04"] },
     { "name": "charge-use", "sha256": "cd3c9940d96397a31a004257a98399b8feb1839b848d0ba647f9995b857a6dab", "runs": ["cav08-plan-charge-use-01", "cav08-plan-charge-use-02", "cav08-plan-charge-use-03", "cav08-plan-charge-use-04"] },
-    { "name": "restart-tb", "sha256": "65a3c9f11c093739b678adbe3ac8180ad0bba92652924ae348c2ad8310f46b7f", "runs": ["cav08-plan-restart-tb-01", "cav08-plan-restart-tb-02", "cav08-plan-restart-tb-03", "cav08-plan-restart-tb-04"] }
+    { "name": "restart-tb", "sha256": "65a3c9f11c093739b678adbe3ac8180ad0bba92652924ae348c2ad8310f46b7f", "runs": ["cav08-plan-restart-tb-01", "cav08-plan-restart-tb-02", "cav08-plan-restart-tb-03", "cav08-plan-restart-tb-04"] },
+    { "name": "horse-fades", "sha256": "52ba62c74410477606993e281eddf3d47f8fcad532f0c0d93bdceb5bc2fe79f8", "runs": ["cav08-plan-horse-fades-01", "cav08-plan-horse-fades-02", "cav08-plan-horse-fades-03", "cav08-plan-horse-fades-04"] },
+    { "name": "horse-fades-tb", "sha256": "985f117f8febc8e4bc62f14c512bf403e608315aa61a0267b5cade532ce7221a", "runs": ["cav08-plan-horse-fades-tb-01", "cav08-plan-horse-fades-tb-02", "cav08-plan-horse-fades-tb-03", "cav08-plan-horse-fades-tb-04"] }
   ]
 }

@@ -6,6 +6,18 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
+**Movement question, before the first game run.** Read from the game's code: a Mount order stores its stopping distance once, at the
+click, while the body size used by the final distance check changes the moment a size effect ends. An order given while Large would then stop
+at 3.45 m and be refused where 3.24 m are allowed. This is a prediction until the game shows it, so mounting itself is unchanged.
+This build only adds a recorder for it, `Diagnostics/MountApproachTrace.cs`, used by one step of a native plan and by nothing else:
+an instrumented baseline with the mounting logic of `4967787e`. Two new plans use it. `horse-fades` (real time) lets a timed Enlarge Person run
+out by itself during one walk to a standing Huge Horse, after the same walk with a Medium rider, with a lasting effect, and with
+Animal Growth running out instead. `horse-fades-tb` repeats the walk in the rider's own turn. The reader refuses a run that misses the moment.
+
+| Command | Result |
+| --- | --- |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 43 of 43 (7.6 s): two sound records accepted, 34 unsound ones refused, among them the predicted failure, and 7 checks that the recorder's hooks come off again. Made-up evidence, no game. |
+
 **Sixth review of `3a3e8b97`.** The Horse and Mammoth growth checks accepted a mesh measurement fault and a companion
 that had already shrunk at the final dismount. The reader now checks the mesh at each mounted observation and rejects
 faults recorded between observations. On the extended growth run the same Huge animal must keep its scale on all three

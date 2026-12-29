@@ -325,6 +325,8 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierTacticianCombat.cs" />
     <Compile Include="Diagnostics\CavalierPlanTrace.cs" />
     <Compile Include="Diagnostics\PlanStepUnits.cs" />
+    <Compile Include="Diagnostics\MountApproachTrace.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.MountApproach.cs" />
     <Compile Include="Diagnostics\CrowdedMoveEnd.cs" />
     <Compile Include="Diagnostics\CrowdedEncounterObserver.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.cs" />
