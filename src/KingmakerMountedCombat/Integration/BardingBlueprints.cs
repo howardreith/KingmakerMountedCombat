@@ -86,7 +86,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (byId == null || all == null || host == null) throw new InvalidOperationException("the blueprint library is unavailable");
             foreach (var retained in Retained) if (Holds(retained, byId)) return retained;
-            var own = new HashSet<string>(BardingBlueprintIds.All.Select(identity => identity.Guid), StringComparer.Ordinal);
+            var own = new HashSet<string>(BardingBlueprintIds.Suits, StringComparer.Ordinal);
             var taken = byId.Where(entry => own.Contains(entry.Key)).Select(entry => entry.Value)
                 .Concat(all.Where(item => !ReferenceEquals(item, null) && item.AssetGuid != null && own.Contains(item.AssetGuid))).FirstOrDefault();
             if (!ReferenceEquals(taken, null)) throw new InvalidOperationException("the identity " + taken.AssetGuid + " is already held by '" + host.NameOf(taken) + "'");
