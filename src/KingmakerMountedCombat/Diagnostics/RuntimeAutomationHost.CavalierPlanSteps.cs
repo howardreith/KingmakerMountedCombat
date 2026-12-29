@@ -2175,7 +2175,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var old = actor.Descriptor.Pet;
             var level = actor.Descriptor.Progression.CharacterLevel;
             if (!PlanPeace(game) || PlanMounted(actor) || !game.Player.Difficulty.RespecAllowed) throw new InvalidOperationException("Retraining needs a dismounted pair out of combat");
-            fixtureAdmission.AssertTacticianHire(actor, old);
+            // One who lost his class with its companion can take it again: then nobody is there to leave.
+            if (old == null) fixtureAdmission.AssertPlanSingle(actor); else fixtureAdmission.AssertTacticianHire(actor, old);
             PlanLease(fixturePair.Where(unit => unit != actor && unit != old).ToArray());
             var cavalier = (string)step["class"] == "Cavalier";
             var own = PlanOwnerClass((string)step["class"]);
@@ -2222,7 +2223,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["levels"] = new JArray(build.Levels);   // from here a copy: a later level of this hire is not this step's
             result["sheet"] = PlanSheet(actor, graph);
-            result["mount"] = new JArray(old.UniqueId, pet?.UniqueId);
+            result["mount"] = new JArray(old?.UniqueId, pet?.UniqueId);
             yield return PlanWait(PlanIdle, 20, "an idle party");
             PlanLease(fixturePair.Concat(new[] { actor, pet }).Where(unit => unit != null).Distinct().ToArray());
         }
