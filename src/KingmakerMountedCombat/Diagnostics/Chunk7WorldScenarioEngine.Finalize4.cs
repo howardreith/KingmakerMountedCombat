@@ -156,7 +156,7 @@ namespace KingmakerMountedCombat.Diagnostics
             ((JObject)f4["travelBeforeOrder"])["travelCommandObject"] = Id(travel);
             ((JObject)f4["travelBeforeOrder"])["horseMovingAtClick"] = true;
             var chosenDistance = f4TravelChosenDistance;
-            var combat = F4Combat; f4ReplacedBaseline = combat.CarriedApproachReplacedTravelCount; f4TravelCommand = travel; f4BindBaseline = combat.CarriedApproachBindCount; f4TerminalBaseline = combat.CarriedApproachTerminalCount; f4TrapStopBaseline = F4Relationship.TrapGroupStopForwardCount;
+            var combat = F4Combat; f4ReplacedBaseline = combat.Interactions.ReplacedTravelCount; f4TravelCommand = travel; f4BindBaseline = combat.Interactions.BindCount; f4TerminalBaseline = combat.Interactions.TerminalCount; f4TrapStopBaseline = F4Relationship.TrapGroupStopForwardCount;
             var before = new JObject { ["selectedIds"] = new JArray(selected.Select(u => u.UniqueId)), ["horseStart"] = Point(horse),
                 ["riderStart"] = Point(secondRider.Position), ["containerPosition"] = Point(f4Container.transform.position), ["container"] = f4Container.name,
                 ["containerId"] = f4Container.Data?.UniqueId, ["distanceAtClick"] = Vector3.Distance(f4Container.transform.position, horse),
@@ -182,17 +182,17 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool F4AwaitContainerOrder()
         {
             var combat = F4Combat; var order = (JObject)f4["containerOrder"];
-            if (combat.CarriedApproachBindCount > f4BindBaseline) order["carriedBound"] = true;
+            if (combat.Interactions.BindCount > f4BindBaseline) order["carriedBound"] = true;
             // r02 correction: the bound approach publishes its terminal record on the controller's update after the command ends;
             // wait (bounded by the step deadline) for that terminal, never an earlier or arbitrary outcome; a command that ended
             // with no bind at all has no terminal to wait for and is recorded at once for the reader to refuse.
-            if (!f4Command.IsFinished || combat.HasLiveCarriedApproach) return false;
-            if (combat.CarriedApproachBindCount > f4BindBaseline && combat.CarriedApproachTerminalCount == f4TerminalBaseline) return false;
-            var outcome = combat.CarriedApproachTerminalCount > f4TerminalBaseline ? combat.LastCarriedApproachOutcome : null;
-            order["terminalsSinceClick"] = combat.CarriedApproachTerminalCount - f4TerminalBaseline;
+            if (!f4Command.IsFinished || combat.Interactions.HasLiveApproach) return false;
+            if (combat.Interactions.BindCount > f4BindBaseline && combat.Interactions.TerminalCount == f4TerminalBaseline) return false;
+            var outcome = combat.Interactions.TerminalCount > f4TerminalBaseline ? combat.Interactions.LastOutcome : null;
+            order["terminalsSinceClick"] = combat.Interactions.TerminalCount - f4TerminalBaseline;
             order["terminalMatchesOrder"] = outcome != null && outcome.TargetId == f4Container.Data?.UniqueId && outcome.Kind == MountedCarriedCommandKind.ContainerInteraction.ToString();
             order["executorId"] = f4Command.Executor?.UniqueId; order["result"] = f4Command.Result.ToString();
-            order["carriedBinds"] = combat.CarriedApproachBindCount - f4BindBaseline;
+            order["carriedBinds"] = combat.Interactions.BindCount - f4BindBaseline;
             order["carriedOutcome"] = outcome == null ? null : new JObject { ["kind"] = outcome.Kind, ["satisfied"] = outcome.Satisfied,
                 ["moveStarts"] = outcome.DelegatedMoveStartCount, ["distance"] = outcome.DistanceAtSatisfaction, ["los"] = outcome.LineOfSightAtSatisfaction,
                 ["slotRestored"] = outcome.MountMoveSlotRestored, ["reason"] = outcome.TerminalReason, ["targetId"] = outcome.TargetId, ["commandType"] = outcome.CommandType, ["result"] = outcome.Result };
@@ -201,7 +201,7 @@ namespace KingmakerMountedCombat.Diagnostics
             order["stillMounted"] = Mounted(secondRider, secondMount);
             order["lootInteractions"] = new JArray(f4Loot.Events.Select(e => new JObject { ["unitId"] = e.Key, ["frame"] = e.Value }));
             order["trapStopsForwarded"] = F4Relationship.TrapGroupStopForwardCount - f4TrapStopBaseline;
-            order["replacedTravel"] = combat.CarriedApproachReplacedTravelCount - f4ReplacedBaseline;
+            order["replacedTravel"] = combat.Interactions.ReplacedTravelCount - f4ReplacedBaseline;
             order["earlierTravelFinished"] = f4TravelCommand != null && f4TravelCommand.IsFinished;
             order["earlierTravelResult"] = f4TravelCommand?.Result.ToString();
             // Other selected members keep their own group travel natively (a chest order stops nobody else).

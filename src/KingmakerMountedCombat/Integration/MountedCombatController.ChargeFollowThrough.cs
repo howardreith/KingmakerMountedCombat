@@ -310,7 +310,7 @@ namespace KingmakerMountedCombat.Integration
                 ChargeCancelled = record.Cancelled || owner.AdmissionCompensation,
                 EndedBy = MountedChargeFollowThroughPolicy.EndedBy(trigger),
                 NewerOrder = MountedChargeFollowThroughPolicy.IsNewerOrder(trigger) || HasHeldChargeOrder || HasStockAttackIntent || HasActiveCommand ||
-                    PendingReplacement || HasActiveDoorInteraction || HasActiveGroundMovement || HasRiderPlayerOperation(relationship.Rider, relationship.Mount, true),
+                    PendingReplacement || Interactions.HasLiveApproach || HasActiveGroundMovement || HasRiderPlayerOperation(relationship.Rider, relationship.Mount, true),
                 MountReactionWaits = mount?.Commands?.Queue.Any(command => command is UnitAttackOfOpportunity) == true,
                 SamePair = relationship.State == RelationshipState.Mounted && rider != null && mount != null && rider == owner.Rider &&
                     mount == owner.Mount && owner.Generation == relationship.MountedPairGeneration,

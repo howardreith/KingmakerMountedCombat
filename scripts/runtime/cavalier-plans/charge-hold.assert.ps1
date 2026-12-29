@@ -6,8 +6,7 @@ Case 'Q04 Stop during the ride leaves the charge alone, and it ends in its one s
     $strike = Get-KmcPlanStrike $Run 'charge-hold'
     Assert-KmcPlanTrue ($strike.attack.f -gt $during.stop.frame) 'The strike came before Stop.'
     Assert-KmcPlanModifier $strike.roll.modifiers 'ChargeBuff' 2 'None' 'The attack roll after Stop'
-    $act = @(Get-KmcPlanEvents $Run 'charge-hold' 'command' @{ command = $row.result.command; phase = 'act' }); $paid = @($act[0].paid)
-    if ($act.Count -ne 1 -or $paid.Count -ne 3 -or [Math]::Abs([double]$paid[0] - 6) -gt 0.15) { throw "The charge paid $($paid -join '/')." }
+    [void](Assert-KmcPlanChargePaid $Run 'charge-hold')
     Assert-KmcPlanMountPaid $Run 'charge-hold' $strike.attack
 }
 Case 'Q04 a ground order given during the ride waits for the strikes and is then done once' {

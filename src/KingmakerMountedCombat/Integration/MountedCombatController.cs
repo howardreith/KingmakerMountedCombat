@@ -60,13 +60,6 @@ namespace KingmakerMountedCombat.Integration
         private bool groundOrderOpen;
         private const string AutomaticInputSurface = "automatic-native-target";
         private UnitEntityData automaticApproachFailedTarget;
-        private MountedDoorInteractionCommand activeDoorInteraction;
-        // Sprint 2 (SPACE-01): the owned post-interaction occupancy settlement of the last door click.
-        private MountedDoorOccupancySettlement pendingDoorSettlement;
-        // Sprint 3 (TRAP-01, SPELL-01): the mount's delegated approach for the rider's own unstarted native
-        // command (spell/item/touch delivery, discovered-trap interaction). One per pair; released when that
-        // command ends or is replaced, or when the pair's ownership ends.
-        private MountedCarriedApproach carriedApproach;
         // The last frame on which the native turn movement override admitted the mount with budget left.
         private int mountMovementOpportunityFrame = -1;
         private UnitMoveTo activeRiderTurnGroundMove;
@@ -98,6 +91,7 @@ namespace KingmakerMountedCombat.Integration
             this.pairedCommandScheduler = pairedCommandScheduler ??
                 throw new ArgumentNullException(nameof(pairedCommandScheduler));
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            Interactions = new MountedInteractionDirector(relationship, this, logger);
             relationship.CombatOwner = this;
             relationship.Dismounting += HandleDismounting;
             relationship.ChargeCleanupBarrier = trigger => TryDrainChargeOwnership("relationship cleanup " + trigger);
@@ -113,22 +107,11 @@ namespace KingmakerMountedCombat.Integration
 
         public bool HasActiveCommand => activeCommand != null && !activeCommand.IsFinished;
 
-        public bool HasPendingDoorSettlement => pendingDoorSettlement != null && !pendingDoorSettlement.IsFinished;
-
         internal bool MountMovementOpportunityRecently => mountMovementOpportunityFrame >= 0 && Time.frameCount - mountMovementOpportunityFrame <= 2;
 
         internal bool HasRetainedPairCommands => HasChargeOwnership || activeCommand != null || chargeMountStrike != null || pendingChargePush != null ||
-            finishedCommandPendingSweep != null || activeDoorInteraction != null || pendingDoorSettlement != null || activeRiderTurnGroundMove != null ||
-            riderTurnGroundMoveAdmissionPending || HasStockAttackIntent || HasLiveCarriedApproach || HasOutstandingCleanup;
-
-        public bool HasLiveCarriedApproach => carriedApproach != null && carriedApproach.IsLive;
-
-        internal bool HasLiveCarriedApproachMove => carriedApproach != null && carriedApproach.HasLiveDelegatedMove;
-
-        // A successor can take the mount's Move slot before the old rider command is released.
-        internal UnitCommand CarriedCommandForMove(UnitCommand move) =>
-            move != null && carriedApproach?.IsLive == true && ReferenceEquals(move, carriedApproach.DelegatedMove) &&
-            !move.IsFinished && ReferenceEquals(move.Executor, relationship.Mount) ? carriedApproach.Command : null;
+            finishedCommandPendingSweep != null || Interactions.HasPendingSettlement || activeRiderTurnGroundMove != null ||
+            riderTurnGroundMoveAdmissionPending || HasStockAttackIntent || Interactions.HasLiveApproach || HasOutstandingCleanup;
 
         internal bool PreservesApproachParent(UnitCommands commands, UnitCommand.CommandType type, bool interruptPaired)
         {
@@ -137,8 +120,6 @@ namespace KingmakerMountedCombat.Integration
         }
 
         public bool HasActiveGroundMovement => activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished;
-
-        public bool HasActiveDoorInteraction => activeDoorInteraction != null && !activeDoorInteraction.IsFinished;
 
         internal bool HasStockAttackIntent => stockIntentTarget != null;
 
@@ -208,8 +189,7 @@ namespace KingmakerMountedCombat.Integration
         internal bool HasExactMountMovement =>
             activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished ||
             activeCommand?.DelegatedMove != null && !activeCommand.DelegatedMove.IsFinished ||
-            activeDoorInteraction?.DelegatedMove != null && !activeDoorInteraction.DelegatedMove.IsFinished ||
-            pendingDoorSettlement?.RecoveryMove != null || HasLiveCarriedApproachMove;
+            Interactions.SettlementMove != null || Interactions.HasLiveMove;
 
         internal bool OwnsExactUnifiedMountCommand(UnitCommand command)
         {
@@ -224,8 +204,8 @@ namespace KingmakerMountedCombat.Integration
             var commands = relationship.Mount.Commands;
             return ReferenceEquals(commands.GetCommand(command.Type), command) &&
                 (OwnsExactUnifiedMountCommand(command) || ReferenceEquals(command, activeRiderTurnGroundMove) ||
-                 ReferenceEquals(command, activeCommand?.DelegatedMove) || ReferenceEquals(command, activeDoorInteraction?.DelegatedMove) ||
-                 ReferenceEquals(command, pendingDoorSettlement?.RecoveryMove) || ReferenceEquals(command, carriedApproach?.DelegatedMove) ||
+                 ReferenceEquals(command, activeCommand?.DelegatedMove) ||
+                 Interactions.OwnsMove(command) ||
                 IsMountOwnSwiftAbility(command));
         }
 
@@ -281,8 +261,6 @@ namespace KingmakerMountedCombat.Integration
         internal int ObservedClickAdmissions => unifiedTurn.AdmittedAttackClickCount;
         internal bool PairedPartnerCanGetUp => unifiedTurn.PartnerCanGetUp;
 
-        internal MountedDoorInteractionOutcome LastDoorInteractionOutcome { get; private set; }
-
         internal int LastGroundMoveDriveCount { get; private set; }
 
         internal string LastGroundMoveResult { get; private set; }
@@ -329,19 +307,14 @@ namespace KingmakerMountedCombat.Integration
                 move = activeCommand.DelegatedMove;
                 source = "attack-approach";
             }
-            else if (activeDoorInteraction?.DelegatedMove != null && !activeDoorInteraction.DelegatedMove.IsFinished)
+            else if (Interactions.SettlementMove != null)
             {
-                move = activeDoorInteraction.DelegatedMove;
-                source = "door-approach";
-            }
-            else if (pendingDoorSettlement?.RecoveryMove != null)
-            {
-                move = pendingDoorSettlement.RecoveryMove;
+                move = Interactions.SettlementMove;
                 source = "door-recovery";
             }
-            else if (carriedApproach?.DelegatedMove != null && !carriedApproach.DelegatedMove.IsFinished)
+            else if (Interactions.HasLiveMove)
             {
-                move = carriedApproach.DelegatedMove;
+                move = Interactions.ApproachMove;
                 source = "carried-approach";
             }
 
@@ -384,17 +357,13 @@ namespace KingmakerMountedCombat.Integration
 
         internal void ObserveCommandInterrupt(UnitCommand command)
         {
-            ForgetContainerOrder(command);
             if (ReferenceEquals(command, activeCommand) && !command.IsStarted)
             {
                 activeCommand.ObservePreStartInterrupt();
             }
             // The carried command ends through its own native API (Stop, a replacement order, a lost target, the
             // approach-exhausted interrupt): the mount's delegated move is released with it, nothing else is touched.
-            if (carriedApproach != null && ReferenceEquals(command, carriedApproach.Command))
-            {
-                ReleaseCarriedApproach("carried command interrupted");
-            }
+            Interactions.ObserveInterrupt(command);
             if (!ReferenceEquals(command, observedNativeMountTurnMove) ||
                 !string.Equals(LastNativeMountTurnMoveInterruptSource, "<not-interrupted>", StringComparison.Ordinal))
             {
@@ -432,7 +401,7 @@ namespace KingmakerMountedCombat.Integration
             var turnIsOpen = turn != null &&
                 (turn.Status == TurnController.TurnStatus.Preparing || turn.IsActing);
             var independentMountTurn = turnIsOpen && turn.Unit == mount &&
-                activeCommand == null && activeDoorInteraction == null && activeRiderTurnGroundMove == null && !HasLiveCarriedApproach;
+                activeCommand == null && activeRiderTurnGroundMove == null && !Interactions.HasLiveApproach;
             var delegatedRiderTurn = turnIsOpen && turn.Unit == rider &&
                 ReferenceEquals(command, activeRiderTurnGroundMove);
             var pathPoints = agent?.Path?.vectorPath;
@@ -952,7 +921,7 @@ namespace KingmakerMountedCombat.Integration
                     LastRejectionCodes = new[] { MountedCombatRejectionCode.CommandAdmissionFailure };
                     return MountedCombatClickResult.HandledRejected;
                 }
-                CancelPendingDoorSettlement("pair attack admitted");
+                Interactions.CancelSettlement("pair attack admitted");
                 activeCommand = command;
                 unifiedTurn.RememberPairedMovementInput();
                 LastOutcome = null;
@@ -1011,10 +980,8 @@ namespace KingmakerMountedCombat.Integration
             {
                 return;
             }
-            // Native completion or dequeue need not interrupt the command or tick its approach.
-            if (containerOrderCommand != null) CheckContainerOrder(containerOrderCommand, relationship.Rider?.Commands);
-            // The ground click is synchronous; one that threw never reached its postfix.
-            groundOrderOpen = false;
+            // The ground click is synchronous; one that threw never reached its postfix. Its walk is refused, wherever the game has put it since.
+            if (groundOrderOpen) CompleteGroundCommandAdmission(null);
             automaticGate.Tick(relationship.MountedPairGeneration, relationship.State == RelationshipState.Mounted,
                 IsPairInCombat(), CombatController.IsInTurnBasedCombat(), relationship.Rider?.IsAIEnabled == true);
             ObservePlayerMoveOutcome();
@@ -1032,29 +999,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 ClearProjectedNativeMountTurnGroundMove();
             }
-            if (activeDoorInteraction != null && activeDoorInteraction.IsFinished)
-            {
-                activeDoorInteraction = null;
-            }
-            // A carried command that ended natively without an interrupt (acted and finished) releases its driver here.
-            if (carriedApproach != null && !carriedApproach.IsLive)
-            {
-                ReleaseCarriedApproach("carried command ended");
-            }
-            var settlement = pendingDoorSettlement;
-            if (settlement != null)
-            {
-                settlement.Tick();
-                if (settlement.IsFinished)
-                {
-                    var settled = settlement.Outcome;
-                    logger.Info("Mounted door occupancy settled: mountId=" + settled.MountId + "; settled=" + settled.OccupancySettled +
-                        " (" + settled.OccupancySettleGameSeconds.ToString("F2") + " s); footprintClear=" + settled.FootprintClear +
-                        "; recovery=" + settled.RecoveryDisposition + "/" + settled.RecoveryTerminal +
-                        "; footprintClearAfter=" + settled.FootprintClearAfterRecovery + "; slotRestored=" + settled.MountMoveSlotRestored);
-                    if (ReferenceEquals(pendingDoorSettlement, settlement)) pendingDoorSettlement = null;
-                }
-            }
+            Interactions.Update();
             DriveRiderTurnGroundMovement();
             SweepRiderTurnGroundMovement();
             if (activeCommand != null && activeCommand.IsFinished)
@@ -1079,7 +1024,6 @@ namespace KingmakerMountedCombat.Integration
             GiveHeldOrder();
             TryDriveStockAttackIntent();
             SettleChargeRecord();
-            SettleObservedInteractions();
             // R12-F4 (round 13): outstanding owned cleanup keeps being retried after a dismount or a refused teardown.
             if (HasOutstandingCleanup) TrySettleOutstandingCleanup();
         }
@@ -1792,9 +1736,9 @@ namespace KingmakerMountedCombat.Integration
             LastFirstTickProposal = proposal;
             string refusal = null;
             if (rider == null || mount == null) refusal = "pair-unavailable";
-            else if (HasActiveCommand || activeDoorInteraction != null && !activeDoorInteraction.IsFinished || chargeOwner != null) refusal = "pair-work-live";
+            else if (HasActiveCommand || chargeOwner != null) refusal = "pair-work-live";
             // R7-F5 (round 8): a pending door settlement owns the pair; installing the provisional order would cancel it before acceptance.
-            else if (pendingDoorSettlement != null) refusal = "door-settlement-pending";
+            else if (Interactions.HasPendingSettlement) refusal = "door-settlement-pending";
             else if (!rider.Commands.Empty) refusal = "rider-holds-live-work";
             // The ordinary and step rules permit older compatible Free/Swift
             // work and reactions. Only a genuinely restricted tick needs an idle
@@ -2783,10 +2727,11 @@ namespace KingmakerMountedCombat.Integration
         }
 
         public void Cancel(string reason) => CancelCore(reason, false);
+        internal void CancelForStick(string reason) => CancelCore(reason, false, false, true);
 
         // PR-1 review R4-F1: ordinaryRetarget is a fresh player order replacing the current one (not a hard lifecycle boundary): a
         // command whose strike was already delivered stays native's until it completes; every other boundary keeps its hard cleanup.
-        private void CancelCore(string reason, bool ordinaryRetarget, bool modDisableYieldsSuccessor = false)
+        private void CancelCore(string reason, bool ordinaryRetarget, bool modDisableYieldsSuccessor = false, bool forStick = false)
         {
             if (disposed)
             {
@@ -2805,17 +2750,7 @@ namespace KingmakerMountedCombat.Integration
             ArmedAction = MountedCombatActionKind.None;
             ClearProjectedNativeMountTurnGroundMove();
             overlayWorldInputGuard.Clear();
-            ForgetContainerOrder(containerOrderCommand);
-            ReleaseCarriedApproach(reason);
-            var doorInteraction = activeDoorInteraction;
-            activeDoorInteraction = null;
-            if (doorInteraction != null && !doorInteraction.IsFinished)
-            {
-                doorInteraction.Interrupt();
-            }
-            var settlement = pendingDoorSettlement;
-            pendingDoorSettlement = null;
-            settlement?.Cancel(reason);
+            if (forStick) Interactions.CancelForStick(reason); else Interactions.Cancel(reason);
             // PR #70 R12-F4 (round 16): at mod disable the player's admitted ground order (native's own command) is released from this pair's
             // accounting without being interrupted.
             if (modDisableYieldsSuccessor) ReleaseRiderTurnGroundMovementForModDisable();
@@ -3027,7 +2962,7 @@ namespace KingmakerMountedCombat.Integration
             CancelCore("new stock hostile attack", true);
             // Codex round 3 F1: the rider's own attack order, accepted for the pair, ends the rider's pending map-object order as
             // native Run of the attack (a Standard command) on the rider would have; an order addressed to the mount never does.
-            if (!ownerIsMount) DisplaceRiderObjectOrders("attack order");
+            if (!ownerIsMount) Interactions.Orders.EndFor("attack order");
             stockIntent.Begin(target, turn, ownerIsMount, IsPairInCombat(),
                 rider, mount, weaponContext, mountWeaponContext, (int)actionContext,
                 targetUnconsciousWhenOrdered: orderedWhileUnconscious);
@@ -3065,8 +3000,8 @@ namespace KingmakerMountedCombat.Integration
             var command = p.Command;
             if (command == null || command.IsFinished || !ReferenceEquals(activeCommand, command)) return false;
             // 1. Staging.
-            if (chargeOwner != null || activeDoorInteraction != null && !activeDoorInteraction.IsFinished || pendingDoorSettlement != null ||
-                HasLiveCarriedApproach || activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished)
+            if (chargeOwner != null || Interactions.HasPendingSettlement ||
+                Interactions.HasLiveApproach || activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished)
                 throw new InvalidOperationException("other pair work is live at the commit");
             // PR #70 R14-F4 (round 15): the exact actors and their current manual targets are staged here with the other pre-transfer facts; nothing
             // after the transfer rereads them to fill the deferred-effect record.
@@ -3559,7 +3494,7 @@ namespace KingmakerMountedCombat.Integration
 
         private bool HasMountOperationBesidesAttack(UnitEntityData mount)
         {
-            return HasActiveDoorInteraction || HasPendingDoorSettlement || HasLiveCarriedApproach ||
+            return Interactions.HasPendingSettlement || Interactions.HasLiveApproach ||
                 HasActiveGroundMovement || riderTurnGroundMoveAdmissionPending ||
                 MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(mount?.Commands, stockIntentCommand?.DelegatedMove);
         }
@@ -4191,6 +4126,14 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // The Stop and Hold buttons, pressed for the pair: its orders end, not only the walk made for them.
+        internal void StopSelectedInput(bool hold)
+        {
+            if (!IsPairSelected()) return;
+            Interactions.EndForStop(hold);
+            Cancel("stop or hold");
+        }
+
         private bool IsPairSelected()
         {
             var selected = SelectionManager.Instance?.SelectedUnits;
@@ -4231,9 +4174,12 @@ namespace KingmakerMountedCombat.Integration
         {
             groundOrderOpen = true;
             groundOrderRiderToMount = requested != null && requested == relationship.Rider && routed != null && routed == relationship.Mount;
+            groundOrderOfMount = requested != null && requested == relationship.Mount && routed == requested;
+            groundOrderMove = null;
+            groundOrderUnmarked = relationship.Mount?.Commands?.Raw.Where(work => work != null && !work.InterruptAsSoonAsPossible).ToArray();
         }
 
-        private bool groundOrderRiderToMount;
+        private bool groundOrderRiderToMount, groundOrderOfMount;
 
         // Known issues M04 closeout (review of b1a88b4e, R2): the open ground order is running the exact native
         // cannot-attack click approach, as the original command object, on the mount. Native never sets its
@@ -4245,23 +4191,29 @@ namespace KingmakerMountedCombat.Integration
         }
 
         private UnitCommand groundOrderClickApproach;
+        // The exact walk that the open ground order ran on the mount, in its slot or only queued.
+        private UnitCommand groundOrderMove;
+        // What the mount was doing before that order and was not already to end early: native marks it so when it queues a walk behind it.
+        private UnitCommand[] groundOrderUnmarked;
 
         // A player order of this pair: CreatedByPlayer, or the exact native cannot-attack click approach the pair's ground
         // order ran (native never marks it CreatedByPlayer): by identity while that order is open, afterwards as the
         // watched explicit move. The watch was bound only for CreatedByPlayer moves before, so no other command changes.
         internal bool IsPairPlayerOrder(UnitCommand command) =>
-            command != null && (command.CreatedByPlayer || ReferenceEquals(command, groundOrderClickApproach) ||
+            command != null && (InteractionOrderOrigin.IsInteraction(command) ? InteractionOrderOrigin.IsPlayers(command) :
+                command.CreatedByPlayer || ReferenceEquals(command, groundOrderClickApproach) ||
                 playerMove.IsCurrent(command, relationship.MountedPairGeneration));
 
         internal void ObserveGroundOrderRun(UnitCommands commands, UnitCommand command)
         {
             // This postfix also observes native Run refusing the rider order after admission.
-            CheckContainerOrder(command, commands);
+            Interactions.Orders.CheckTravel(command, commands);
             if (!groundOrderOpen || disposed || relationship.State != RelationshipState.Mounted) return;
             if (!MountedPlayerMoveWatch.IsExplicitGroundMove(groundOrderOpen, command != null && command.GetType() == typeof(UnitMoveTo),
                 IsPairPlayerOrder(command), command?.AiAction != null,
                 commands != null && commands == relationship.Mount?.Commands,
                 commands != null && (commands.Contains(command) || commands.Queue.Contains(command)))) return;
+            if (groundOrderMove == null) groundOrderMove = command;
             playerMove.Bind(command, relationship.MountedPairGeneration);
             LastPlayerMoveOutcome = MountedPlayerMoveOutcome.Pending;
             // The native effect of a new order on the unit it was given to, which a routed click never reaches.
@@ -4271,144 +4223,10 @@ namespace KingmakerMountedCombat.Integration
             // of a Move on the rider interrupts and removes its paired Standard slot whatever the range and clears its queue. A
             // redirect the busy mount queued is the newer order too: the older rider order could only ever act after it, which
             // native promotion would end, so it ends at admission.
-            if (groundOrderRiderToMount) DisplaceRiderObjectOrders("ground order");
-        }
-
-        internal int NewerOrderDisplacedRiderOrderCount { get; private set; }
-
-        private static MountedCarriedCommandKind RiderOrderKind(UnitCommand pending) =>
-            MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(pending, pending as UnitInteractWithObject));
-
-        private static bool DisplacedByNewerOrder(UnitCommand pending)
-        {
-            return MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(RiderOrderKind(pending), pending.IsStarted, pending.IsFinished, pending.AiAction != null);
-        }
-
-        // The one slot-and-queue retirement of a rider's container, on the engine's own UnitCommands (run offline on genuine
-        // containers by Test-SkillCheckApproachContracts.ps1): each slot command endSlot selects is interrupted through interrupt
-        // (native Interrupt in play); each queued command dropQueued selects leaves the queue without an end, as native Run's
-        // queue clear drops it. Returns the retired commands with where they were.
-        internal static List<KeyValuePair<UnitCommand, string>> RetireRiderOrders(UnitCommands commands, Func<UnitCommand, bool> endSlot,
-            Func<UnitCommand, bool> dropQueued, Action<UnitCommand> interrupt)
-        {
-            var retired = new List<KeyValuePair<UnitCommand, string>>();
-            if (commands == null) return retired;
-            if (endSlot != null)
-            {
-                var raw = commands.Raw;
-                for (var index = 0; index < raw.Length; index++)
-                {
-                    var pending = raw[index];
-                    if (pending == null || !endSlot(pending)) continue;
-                    interrupt?.Invoke(pending);
-                    retired.Add(new KeyValuePair<UnitCommand, string>(pending, "slot"));
-                }
-            }
-            var queue = commands.Queue;
-            if (dropQueued == null || queue == null || queue.Count == 0) return retired;
-            var dropped = new List<UnitCommand>();
-            foreach (var queued in queue) if (queued != null && dropQueued(queued)) dropped.Add(queued);
-            foreach (var queued in dropped) { queue.Remove(queued); retired.Add(new KeyValuePair<UnitCommand, string>(queued, "queue")); }
-            return retired;
-        }
-
-        private void InterruptRiderOrder(UnitCommand pending, string newerOrder)
-        {
-            ForgetContainerOrder(pending);
-            if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, pending)) ReleaseCarriedApproach("superseded by the rider's " + newerOrder);
-            pending.Interrupt();
-        }
-
-        // Codex rounds 1 to 4: the rider's newer player order the pair runs elsewhere (the ground order rewritten to the mount, a
-        // rider-addressed attack dispatched on the mount) ends the rider's pending map-object orders, as native Run of that order on
-        // the rider would have (its Standard slot replaced or paired out, its queue cleared). The stick (slots false) drops only the
-        // queued ones, once its command owns the mount's Move slot; its slot orders are the stick capture's (below).
-        internal void DisplaceRiderObjectOrders(string newerOrder, bool slots = true)
-        {
-            if (disposed || relationship.State != RelationshipState.Mounted) return;
-            var retired = RetireRiderOrders(relationship.Rider?.Commands, slots ? (Func<UnitCommand, bool>)DisplacedByNewerOrder : null,
-                DisplacedByNewerOrder, pending => InterruptRiderOrder(pending, newerOrder));
-            foreach (var entry in retired) { ForgetContainerOrder(entry.Key); NoteRiderOrderDisplacement(RiderOrderKind(entry.Key), entry.Key, entry.Value, newerOrder); }
-        }
-
-        // Owner review of PR #93 (P2). A fresh stick takeover (the native stick layer's prefix, before it creates its command)
-        // captures the rider's eligible, still out-of-range slot orders. Native InterruptMove there only reaches orders that have
-        // already ticked an approach (IsMoveUnit), so an order clicked just before the stick, not yet ticked, would otherwise bind
-        // once the mount was idle again. An in-range order is never captured (a held stick never cancels a newly clicked chest).
-        private readonly MountedStickOrderCapture stickCapture = new MountedStickOrderCapture();
-
-        internal void CaptureRiderOrdersForStick()
-        {
-            if (disposed || relationship.State != RelationshipState.Mounted) { stickCapture.Discard(); return; }
-            var captured = new List<object>();
-            var raw = relationship.Rider?.Commands?.Raw;
-            if (raw != null)
-            {
-                foreach (var pending in raw)
-                {
-                    // Codex round 6: eligibility first, so an excluded order (a door, a spell) never has its range read; a range read
-                    // that faults keeps that one order out of the capture and stops nothing else.
-                    if (pending == null) continue;
-                    bool inRange;
-                    try
-                    {
-                        if (!DisplacedByNewerOrder(pending)) continue;
-                        inRange = pending.IsUnitEnoughClose;
-                    }
-                    catch (Exception) { continue; }
-                    if (MountedCarriedApproachPolicy.StickCapturesRiderOrder(RiderOrderKind(pending), pending.IsStarted, pending.IsFinished,
-                            pending.AiAction != null, inRange))
-                        captured.Add(pending);
-                }
-            }
-            // Codex round 8: staged, not published. The Init postfix takes it before the drive binds (whose residue Forget would otherwise
-            // see it) and publishes it bound to that exact command; an Init that aborted after this point (a cancellation that throws)
-            // publishes nothing, and the next settlement clears the staging.
-            pendingStickOrders = captured;
-        }
-
-        private List<object> pendingStickOrders;
-
-        internal List<object> TakePendingStickOrders()
-        {
-            var pending = pendingStickOrders;
-            pendingStickOrders = null;
-            return pending;
-        }
-
-        // After native UnitMoveContiniously.Init for this pair's mount: the command the takeover created.
-        internal void BindStickCapture(UnitCommand stick, List<object> stagedOrders)
-        {
-            if (stagedOrders == null || stick == null || disposed || relationship.State != RelationshipState.Mounted) { stickCapture.Discard(); return; }
-            stickCapture.Begin(relationship.MountedPairGeneration, stagedOrders);
-            stickCapture.Bind(stick);
-        }
-
-        // Codex round 6: after native Run observed a stick command that was not admitted, and at dismount or disposal.
-        internal void DiscardStickCaptureFor(UnitCommand stick) => stickCapture.DiscardIfBoundTo(stick);
-
-        internal void DiscardStickCapture() { pendingStickOrders = null; stickCapture.Discard(); }
-
-        // Codex round 7: after every settlement of the pair's stick drive, and when it forgets a command.
-        internal void DiscardStickCaptureUnlessDriveHolds(UnitCommand currentDriveCommand) { pendingStickOrders = null; stickCapture.DiscardUnlessBoundTo(currentDriveCommand); }
-
-        // At the confirmed admission of the bound stick command (it owns the mount's Move slot): the captured orders this pair still
-        // holds unstarted in the rider's slots end; nothing else is touched.
-        internal void RetireStickCapture(UnitCommand admitted)
-        {
-            var orders = stickCapture.TakeForAdmission(admitted, relationship.MountedPairGeneration);
-            if (orders.Count == 0 || disposed || relationship.State != RelationshipState.Mounted) return;
-            var retired = RetireRiderOrders(relationship.Rider?.Commands,
-                pending => orders.Contains(pending) && !pending.IsStarted && !pending.IsFinished, null,
-                pending => InterruptRiderOrder(pending, "stick movement"));
-            foreach (var entry in retired) NoteRiderOrderDisplacement(RiderOrderKind(entry.Key), entry.Key, entry.Value, "stick movement");
-        }
-
-        private void NoteRiderOrderDisplacement(MountedCarriedCommandKind kind, UnitCommand pending, string where, string newerOrder)
-        {
-            NewerOrderDisplacedRiderOrderCount++;
-            TryLog(() => "Mounted " + newerOrder + " ended the rider's pending order: kind=" + kind + "; command=" + pending.GetType().Name +
-                "; from=" + where + "; riderId=" + relationship.Rider.UniqueId + ".");
+            if (groundOrderRiderToMount) Interactions.Orders.EndFor("ground order");
+            // An order addressed to the mount leaves the rider's own work alone, but the mount cannot also carry the rider elsewhere.
+            // One that the game only queued ends nothing: CompleteGroundCommandAdmission refuses it.
+            else if (groundOrderOfMount && !commands.Queue.Contains(command)) Interactions.Orders.EndCarriedFor("mount's ground order");
         }
 
         private void ObservePlayerMoveOutcome()
@@ -4550,8 +4368,7 @@ namespace KingmakerMountedCombat.Integration
             // The door's occupancy recovery move is driven exactly like its approach: on the rider's acting turn.
             // The carried approach's delegated move is admitted exactly like the door approach: on the rider's acting turn.
             // PR #70 R1-F6 (round 7): a provisional order is the active pair command, so its carrier is admitted as the attack approach is.
-            var doorApproachActive = activeDoorInteraction != null && !activeDoorInteraction.IsFinished ||
-                pendingDoorSettlement?.RecoveryMove != null || HasLiveCarriedApproachMove;
+            var doorApproachActive = Interactions.SettlementMove != null || Interactions.HasLiveMove;
             var riderGroundMoveActive = activeRiderTurnGroundMove != null && !activeRiderTurnGroundMove.IsFinished;
             if (disposed || !attackApproachActive && !doorApproachActive && !riderGroundMoveActive ||
                 agent == null || agent.Unit?.EntityData != relationship.Mount)
@@ -4605,6 +4422,8 @@ namespace KingmakerMountedCombat.Integration
 
         public bool TryAdmitGroundCommand(UnitEntityData requestedUnit)
         {
+            // A click that threw never reached its postfix: its walk is refused before the next one is asked for.
+            if (groundOrderOpen) CompleteGroundCommandAdmission(null);
             var pairedMountInput = unifiedTurn.MaySelectPairedPartner(requestedUnit) &&
                 SelectionManager.Instance?.SingleSelectedUnit == requestedUnit;
             // The decision is MountedGroundOrderAdmissionPolicy: an order for any unit that is not
@@ -4673,8 +4492,13 @@ namespace KingmakerMountedCombat.Integration
         {
             groundOrderOpen = false;
             groundOrderRiderToMount = false;
+            groundOrderOfMount = false;
             var clickApproach = groundOrderClickApproach;
             groundOrderClickApproach = null;
+            var ordered = groundOrderMove;
+            groundOrderMove = null;
+            var unmarked = groundOrderUnmarked;
+            groundOrderUnmarked = null;
             if (!riderTurnGroundMoveAdmissionPending)
             {
                 return;
@@ -4686,13 +4510,19 @@ namespace KingmakerMountedCombat.Integration
             if (routedUnit != relationship.Mount || command == null || command.Executor != relationship.Mount ||
                 !(command.CreatedByPlayer || ReferenceEquals(command, clickApproach)) || relationship.Mount.Commands.Queue.Contains(command))
             {
-                if (command != null && !command.IsFinished)
+                // Exactly the refused walk ends, also one that the busy mount only queued: left there, it would take the mount's slot
+                // later without ever starting, and hold up both of the pair.
+                var refused = ordered ?? command;
+                var queued = refused != null && relationship.Mount.Commands.Queue.Remove(refused);
+                if (queued && unmarked != null) foreach (var work in unmarked) work.InterruptAsSoonAsPossible = false;
+                if (refused != null && !refused.IsFinished)
                 {
-                    command.Interrupt(false);
+                    refused.Interrupt(false);
                 }
                 relationship.Runtime.CancelMountMovement();
                 LastFeedback = "Mounted ground movement rejected: exact " + MountDisplayName + " command admission failed.";
                 LastRejectionCodes = new[] { MountedCombatRejectionCode.CommandAdmissionFailure };
+                logger.Info(LastFeedback + " queued=" + queued + ".");
                 return;
             }
 
@@ -4737,148 +4567,6 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Rejected exact mounted pair stock UnitAttack: owner=" +
                 (ownerIsMount ? MountDisplayName : "rider") + "; feedback=" + LastFeedback);
             return false;
-        }
-
-        public bool TryRouteMountedDoorInteraction(UnitCommands commands, ref UnitCommand command)
-        {
-            var stockInteraction = command as UnitInteractWithObject;
-            var exactDoor = stockInteraction?.Interaction as StandardDoor;
-            if (disposed || !MountedInteractionRoutingPolicy.ShouldRouteExactDoor(
-                relationship.State == RelationshipState.Mounted,
-                commands != null && commands == relationship.Rider?.Commands,
-                stockInteraction != null && command.GetType() == typeof(UnitInteractWithObject),
-                exactDoor != null && stockInteraction.Interaction.GetType() == typeof(StandardDoor)))
-            {
-                return true;
-            }
-
-            var scripted = command.Cutscene;
-            // Sprint 2 (DOOR-01): native replacement semantics. A click on the door already being approached keeps
-            // the accepted command; a click on another door replaces it; the mount's ordinary real-time player move
-            // yields to the door approach exactly as a native unit's own move yields to its new Standard command.
-            // Review correction B: two phases. Phase one evaluates every gate (turn/mode, admission disposition,
-            // whether the busy Move slot is only the pair's own recovery) WITHOUT touching the existing operation;
-            // only an admissible plan mutates, in phase two, and installs the new command. A forbidden click cancels
-            // nothing: no stock intent, no active door, no recovery, no mount move.
-            var mountCommands = relationship.Mount?.Commands;
-            var turn = Game.Instance?.TurnBasedCombatController?.CurrentTurn;
-            var turnAdmissible = MountedInteractionRoutingPolicy.CanAdmitInCurrentTurn(
-                CombatController.IsInTurnBasedCombat(),
-                turn?.Unit == relationship.Rider,
-                turn != null && turn.Status == TurnController.TurnStatus.Preparing,
-                turn != null && turn.IsActing);
-            var disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            // The pair's own recovery move or its carried approach move is the only kind of busy Move slot a door click
-            // may replace (native: the rider's new Standard replaces its pending cast; the pair's movement follows it).
-            var ownMountMove = pendingDoorSettlement?.RecoveryMove != null ? (UnitCommand)pendingDoorSettlement.RecoveryMove : carriedApproach?.DelegatedMove;
-            var busyOnlyWithOwnRecovery = ownMountMove != null && mountCommands != null &&
-                ReferenceEquals(mountCommands.GetCommand(UnitCommand.CommandType.Move), ownMountMove) &&
-                mountCommands.Standard == null && mountCommands.GetCommand(UnitCommand.CommandType.Free) == null &&
-                mountCommands.GetCommand(UnitCommand.CommandType.Swift) == null && mountCommands.Queue.Count == 0;
-            var plan = MountedDoorApproachPolicy.PlanAdmission(disposition, busyOnlyWithOwnRecovery, turnAdmissible);
-            if (plan == MountedDoorAdmissionPlan.RejectWrongTurn)
-            {
-                LastFeedback = "Open an approached door during the rider's turn.";
-                LastRejectionCodes = new[] { MountedCombatRejectionCode.WrongTurn };
-                logger.Info("Rejected mounted door interaction (nothing replaced): " + LastFeedback);
-                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, "not the rider's turn", scripted);
-                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.WrongTurn);
-                return false;
-            }
-            if (!MountedDoorApproachPolicy.PlanMutates(plan))
-            {
-                LastFeedback = MountedDoorApproachPolicy.Feedback(disposition, MountDisplayName);
-                LastRejectionCodes = new[] { MountedCombatRejectionCode.AlreadyActiveCommand };
-                if (plan == MountedDoorAdmissionPlan.RetainSameDoor) DoorInteractionRetainedClickCount++;
-                logger.Info(LastFeedback);
-                var retained = plan == MountedDoorAdmissionPlan.RetainSameDoor;
-                ObserveDoorDecision(exactDoor, retained ? MountedInteractionDecision.Carried : MountedInteractionDecision.Declined, disposition.ToString(), scripted);
-                if (!retained) WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
-                return false;
-            }
-
-            // Phase two: the admissible plan mutates exactly what it names, then the admission is re-decided. An armed
-            // stock-attack intent yields to the door click (native: a new Standard replaces the attack); only the intent
-            // is cleared here, never the controller-wide cancel, so the recovery and mount-move branches below name
-            // their own replacements.
-            if (HasStockAttackIntent)
-            {
-                var dispatched = stockIntentCommand != null && ReferenceEquals(activeCommand, stockIntentCommand) ? activeCommand : null;
-                ClearStockAttackIntent("door interaction replaced stock attack intent", true);
-                ClearObservedStockRequest();
-                if (dispatched != null && !dispatched.ChargeMode)
-                {
-                    activeCommand = null;
-                    if (!dispatched.IsFinished)
-                    {
-                        InterruptOwnedCommand(dispatched, MountedAttackEndCause.Replaced, "door interaction replaced stock attack");
-                    }
-                }
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (plan == MountedDoorAdmissionPlan.ReplaceRecovery)
-            {
-                DoorInteractionReplacedRecoveryCount++;
-                CancelPendingDoorSettlement("replaced by a new door click");
-                ReleaseCarriedApproach("replaced by a door click");
-                if (mountCommands != null && mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (plan == MountedDoorAdmissionPlan.ReplaceActiveDoor || disposition == MountedDoorAdmissionDisposition.ReplaceActiveDoor)
-            {
-                var replaced = activeDoorInteraction;
-                activeDoorInteraction = null;
-                replaced?.Interrupt();
-                // The earlier approach's finished delegated move may still sit in the Move slot; sweep it before re-deciding.
-                if (mountCommands != null && mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                logger.Info("Mounted door interaction replaced an earlier door approach: door=" + exactDoor.name);
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (disposition == MountedDoorAdmissionDisposition.ReplaceMountMovement)
-            {
-                var mountMove = mountCommands.GetCommand(UnitCommand.CommandType.Move);
-                mountMove?.Interrupt();
-                if (mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                relationship.Mount.View?.StopMoving();
-                DoorInteractionReplacedMountMoveCount++;
-                logger.Info("Mounted door interaction replaced the " + MountDisplayName + " player move: door=" + exactDoor.name +
-                    "; slotIdle=" + (mountCommands.Empty && mountCommands.Queue.Count == 0));
-                disposition = DecideDoorAdmission(mountCommands, exactDoor);
-            }
-            if (disposition != MountedDoorAdmissionDisposition.Admit)
-            {
-                // Fail closed after a replacement that did not free the pair: reported, nothing further replaced.
-                LastFeedback = MountedDoorApproachPolicy.Feedback(disposition, MountDisplayName);
-                LastRejectionCodes = new[] { MountedCombatRejectionCode.AlreadyActiveCommand };
-                logger.Warning("Mounted door interaction replacement did not free the pair: plan=" + plan + "; " + LastFeedback);
-                ObserveDoorDecision(exactDoor, MountedInteractionDecision.Declined, disposition.ToString(), scripted);
-                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.AlreadyActiveCommand);
-                return false;
-            }
-
-            // Admitted: a settlement still waiting on the previous click (no move yet) is superseded by this one.
-            CancelPendingDoorSettlement("superseded by a new door click");
-            ObserveDeliberateOrder();
-            var routed = new MountedDoorInteractionCommand(
-                relationship,
-                relationship.Rider,
-                relationship.Mount,
-                exactDoor,
-                logger,
-                (ended, outcome) => HandleDoorInteractionTerminal(ended, outcome, scripted));
-            routed.NativePartnerMovement = settings.EnablePairedActivation;
-            routed.MovementOpportunity = () => MountMovementOpportunityRecently;
-            activeDoorInteraction = routed;
-            unifiedTurn.RememberPairedMovementInput();
-            LastDoorInteractionOutcome = null;
-            LastRejectionCodes = new MountedCombatRejectionCode[0];
-            LastFeedback = "Mounted door interaction accepted: " + MountDisplayName + " approach, rider interaction.";
-            command = routed;
-            logger.Info("Mounted door interaction routed: riderId=" + relationship.Rider.UniqueId +
-                "; mountId=" + relationship.Mount.UniqueId +
-                "; door=" + exactDoor.name + "; feedback=" + LastFeedback);
-            ObserveDoorDecision(exactDoor, MountedInteractionDecision.Carried, "door approach", scripted);
-            return true;
         }
 
         public void Dispose()
@@ -5447,21 +5135,6 @@ namespace KingmakerMountedCombat.Integration
 
         internal long StockAttackUnexecutedRetirementCount { get; private set; }
 
-        internal long DoorInteractionReplacedMountMoveCount { get; private set; }
-
-        internal long DoorInteractionRetainedClickCount { get; private set; }
-
-        // Sprint 3 (TRAP-01, SPELL-01): the last released carried approach and its counters.
-        internal MountedCarriedApproachOutcome LastCarriedApproachOutcome { get; private set; }
-
-        internal long CarriedApproachBindCount { get; private set; }
-
-        internal long CarriedApproachReleaseCount { get; private set; }
-
-        internal long CarriedApproachExhaustedCount { get; private set; }
-
-        internal string LastCarriedApproachObservation { get; private set; } = "not-observed";
-
         // F4 review MINOR-2: native UnitCommands.InterruptMove interrupts every command still approaching (IsMoveUnit).
         // The rider's own approaching orders never run native TickApproaching (the mount carries them), so the trap-order
         // group stop ends them here: an unstarted carried command, and a pair attack still approaching before any strike.
@@ -5469,8 +5142,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (disposed) return 0;
             var count = 0;
-            var carried = carriedApproach?.Command;
-            if (carried != null && !carried.IsStarted && !carried.IsFinished) { carried.Interrupt(); count++; }
+            if (Interactions.InterruptApproaching()) count++;
             var active = activeCommand;
             if (active != null && !active.ChargeMode && active.IsApproachingBeforeAttack)
             {
@@ -5483,399 +5155,14 @@ namespace KingmakerMountedCombat.Integration
             return count;
         }
 
-        internal long CarriedApproachReplacedTravelCount { get; private set; }
-
-        // What the object does when it completes never decides whether its approach is carried; Direct interactions, which act
-        // at once from any distance, are the one kind of map object that stays native.
-        // A corpse click is the exact native UnitLootUnit (a Standard command on the dead unit, ApproachRadius 1 m,
-        // opened by its own OnAction); a derived command type is declined. The decision is
-        // MountedCarriedInteractionClassifier's.
-        internal static MountedCarriedInteractionClass ClassifyCarriedInteraction(UnitCommand command, UnitInteractWithObject interaction)
-        {
-            return MountedCarriedInteractionClassifier.Classify(MountedCarriedInteractionFactReader.Read(command, interaction));
-        }
-
-        // Called from the TickApproaching prefix for every unstarted native command. Returns true when the mount
-        // approaches for the rider's own command this tick (or an interaction nobody can carry was just declined, see
-        // SettleUncarriedInteraction) and the native rider approach must be skipped; false
-        // leaves the native code untouched (not a carried command, the command is in range, or another pair
-        // operation owns the mount, in which case the command waits natively exactly as before).
-        internal bool TryTickCarriedApproach(UnitCommand command, bool relationshipControlShell)
-        {
-            if (disposed || command == null) return false;
-            var ability = command as UnitUseAbility;
-            var interaction = command as UnitInteractWithObject;
-            string readDetail;
-            var facts = MountedCarriedInteractionFactReader.Read(command, interaction, out readDetail);
-            var kind = MountedCarriedApproachPolicy.Classify(ability != null, MountedCarriedInteractionClassifier.Classify(facts));
-            var chargeShell = ability != null &&
-                (string.Equals(ability.Spell?.Blueprint?.AssetGuid, NativeMountedControlService.MountedChargeAbilityGuid, StringComparison.Ordinal) ||
-                 OwnsChargeNativeAction(ability));
-            var disposition = MountedCarriedApproachPolicy.Decide(
-                relationship.State == RelationshipState.Mounted,
-                command.Executor != null && command.Executor == relationship.Rider,
-                command.IsStarted,
-                command.IsFinished,
-                kind,
-                relationshipControlShell,
-                chargeShell,
-                command.AiAction != null,
-                Kingmaker.Controllers.Clicks.PointerController.SimulatingClick);
-            if (disposition != MountedCarriedApproachDisposition.Carry)
+        // The pair's routing gates for a command on its way into native UnitCommands.Run, in their order; nothing is released while they
+        // decide. The Run postfix completes the ticket from what native Run actually did (Interactions.Complete).
+        internal bool AdmitPairCommandRun(UnitCommands container, UnitCommand command, out MountedCarriedRequestTicket ticket) =>
+            Interactions.Admit(container, command, new Func<bool>[]
             {
-                if (!Kingmaker.Controllers.Clicks.PointerController.SimulatingClick) ForgetContainerOrder(command);
-                // Codex round 1 F4: the bound command no longer qualifies (its object changed, the pair dismounted, ...): the
-                // carrier releases its own delegated move instead of driving on while native ticks the command.
-                if (carriedApproach != null && ReferenceEquals(carriedApproach.Command, command) && !command.IsStarted && !command.IsFinished &&
-                    !Kingmaker.Controllers.Clicks.PointerController.SimulatingClick)
-                    ReleaseCarriedApproach("command no longer carried");
-                return SettleUncarriedInteraction(command, interaction, facts, readDetail);
-            }
-            if (carriedApproach != null && !ReferenceEquals(carriedApproach.Command, command))
-            {
-                ReleaseCarriedApproach("replaced by another rider command");
-            }
-            if (carriedApproach == null)
-            {
-                // Another pair operation owns the mount: the native command waits unstarted, as it did before this
-                // sprint, until that operation ends; nothing is cancelled on its behalf.
-                if (HasActiveCommand || HasActiveGroundMovement || riderTurnGroundMoveAdmissionPending || HasActiveDoorInteraction ||
-                    pendingDoorSettlement?.RecoveryMove != null)
-                {
-                    LastCarriedApproachObservation = "deferred: another pair operation owns the mount";
-                    ObserveInteraction(command, interaction, MountedInteractionDecision.Deferred, "another pair operation owns the mount", facts, readDetail);
-                    return false;
-                }
-                // F4 review MAJOR-1: a new ordinary chest/loot order (Mudleaf mission: or ordinary skill check; one eligibility
-                // decision, ReplacesOwnPlayerTravel) replaces the pair's own real-time travel, as native Run
-                // makes an unmounted unit's own move yield to its new Standard command (and as a door click does). Only the
-                // exact travel the mount held when this order ran (ObserveContainerOrderRun), once, so a later player move,
-                // a pair operation's delegated move or a charge carrier is never cancelled for an older waiting order.
-                var boundTravel = TakeContainerTravel(command);
-                var firstTick = boundTravel != null;
-                var mountCommands = relationship.Mount?.Commands;
-                var mountMove = mountCommands?.GetCommand(UnitCommand.CommandType.Move);
-                if (MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, firstTick, CombatController.IsInTurnBasedCombat(), MountedCarriedInteractionFactReader.IsPlayerOrder(command),
-                        mountMove != null && ReferenceEquals(mountMove, boundTravel) && !mountMove.IsFinished,
-                        mountCommands != null && (mountCommands.Standard != null || mountCommands.GetCommand(UnitCommand.CommandType.Free) != null ||
-                            mountCommands.GetCommand(UnitCommand.CommandType.Swift) != null),
-                        mountCommands != null && mountCommands.Queue.Count == 0))
-                {
-                    mountMove.Interrupt();
-                    if (mountCommands.Queue.Count == 0) mountCommands.RemoveFinishedAndUpdateQueue();
-                    // Codex round 1 note: a successor the interrupt or the sweep installed keeps its path.
-                    if (!MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(mountCommands, null)) relationship.Mount.View?.StopMoving();
-                    CarriedApproachReplacedTravelCount++;
-                    logger.Info("Mounted " + (kind == MountedCarriedCommandKind.SkillCheckInteraction ? "skill check" :
-                        kind == MountedCarriedCommandKind.ContainerInteraction ? "container" : "interaction") +
-                        " order replaced the " + MountDisplayName + " travel: command=" + command.GetType().Name + ".");
-                }
-                // Review correction B: any other live or queued command of the mount owns its movement; it is never
-                // cancelled for a carried approach, which binds once the mount is free.
-                if (MountedCarriedApproach.MountMoveSlotHost.HasOtherLive(relationship.Mount?.Commands, null))
-                {
-                    LastCarriedApproachObservation = "deferred: another command owns the mount's movement";
-                    ObserveInteraction(command, interaction, MountedInteractionDecision.Deferred, "another command owns the mount's movement", facts, readDetail);
-                    return false;
-                }
-                // A settlement still sampling the last door click yields to the pair's new movement intent.
-                CancelPendingDoorSettlement("superseded by a carried approach");
-                carriedApproach = new MountedCarriedApproach(relationship, relationship.Rider, relationship.Mount, command, kind, logger, HandleCarriedApproachTerminal)
-                {
-                    NativePartnerMovement = settings.EnablePairedActivation,
-                    MovementOpportunity = () => MountMovementOpportunityRecently
-                };
-                unifiedTurn.RememberPairedMovementInput();
-                CarriedApproachBindCount++;
-                ObserveDeliberateOrder();
-                LastCarriedApproachOutcome = null;
-                LastFeedback = MountedCarriedApproachPolicy.Feedback(kind, MountDisplayName);
-                LastCarriedApproachObservation = "bound: " + command.GetType().Name;
-                // The carrier serves an order already in range too, but there the mount has nothing to do.
-                var inRange = !CommandNeedsApproach(command);
-                ObserveInteraction(command, interaction, inRange ? MountedInteractionDecision.Native : MountedInteractionDecision.Carried,
-                    inRange ? "already in range" : kind.ToString(), facts, readDetail);
-                // Codex round 1 note: the diagnostic line is formatted inside the guarded logger.
-                TryLog(() => "Mounted carried approach bound: kind=" + kind + "; command=" + command.GetType().Name +
-                    "; riderId=" + relationship.Rider.UniqueId + "; mountId=" + relationship.Mount.UniqueId +
-                    "; target=" + (command.TargetUnit?.UniqueId ?? interaction?.Interaction?.name ?? "<point>") +
-                    (interaction?.Interaction is InteractionSkillCheck
-                        ? "; targetId=" + (interaction.Interaction.MapObject?.Data?.UniqueId ?? "<none>") +
-                          "; skill=" + ((InteractionSkillCheck)interaction.Interaction).Skill
-                        : string.Empty) +
-                    "; approachRadius=" + command.ApproachRadius.ToString("F2", CultureInfo.InvariantCulture) + ".");
-            }
-            return carriedApproach.Tick();
-        }
-
-        // PR #8 review correction A. The UnitCommands.Run prefix runs the pair's routing gates through this admission
-        // in their existing order; nothing is released while they decide. Only a request every gate admitted gets a
-        // ticket, which the Run postfix completes from what native Run actually did (CompletePairCommandRun).
-        internal bool AdmitPairCommandRun(UnitCommands container, ref UnitCommand command, out MountedCarriedRequestTicket ticket)
-        {
-            var routed = command;
-            var admitted = MountedCarriedRequestFlow.Admit(carriedRequestHost, container, routed, new Func<bool>[]
-            {
-                () => TryRouteMountedDoorInteraction(container, ref routed),
-                () => TryRouteMountedStockAttack(container, routed),
-                () => ShouldAllowStockCommand(container, routed)
+                () => TryRouteMountedStockAttack(container, command),
+                () => ShouldAllowStockCommand(container, command)
             }, out ticket);
-            command = routed;
-            if (disposed) ticket = null;
-            if (admitted)
-            {
-                ObserveContainerOrderRun(container, routed);
-            }
-            return admitted;
-        }
-
-        // F4 re-review MAJOR: the exact mount travel a new chest/loot order may replace is the one the mount held when the
-        // rider's order ran (native Run makes a unit's own earlier move yield to its new Standard command). A move issued
-        // later, a pair operation's own delegated move or a charge carrier is never this instance, so it is never cancelled.
-        // Mudleaf mission: the same eligibility decision as the replacement (ReplacesOwnPlayerTravel).
-        private void ObserveContainerOrderRun(UnitCommands container, UnitCommand command)
-        {
-            var interaction = command as UnitInteractWithObject;
-            if (disposed || command == null || container == null || container != relationship.Rider?.Commands ||
-                relationship.State != RelationshipState.Mounted || !MountedCarriedInteractionFactReader.IsPlayerOrder(command) ||
-                !MountedCarriedApproachPolicy.ReplacesOwnPlayerTravel(MountedCarriedApproachPolicy.Classify(false, ClassifyCarriedInteraction(command, interaction))))
-                return;
-            var mountMove = relationship.Mount?.Commands?.GetCommand(UnitCommand.CommandType.Move);
-            var ownTravel = mountMove is UnitMoveTo && IsPairPlayerOrder(mountMove) && !mountMove.IsFinished && !(mountMove is MountedDoorApproachMove) &&
-                !HasActiveCommand && !HasActiveDoorInteraction && chargeOwner == null && !OwnsExactPairedNativeCommand(mountMove);
-            CaptureContainerTravel(command, ownTravel ? mountMove : null);
-        }
-
-        private UnitCommand containerOrderCommand, containerOrderTravel;
-
-        private void CaptureContainerTravel(UnitCommand command, UnitCommand travel)
-        {
-            containerOrderCommand = travel == null ? null : command;
-            containerOrderTravel = travel;
-        }
-
-        private UnitCommand TakeContainerTravel(UnitCommand command)
-        {
-            if (!ReferenceEquals(containerOrderCommand, command)) return null;
-            var travel = containerOrderTravel;
-            ForgetContainerOrder(command);
-            return travel;
-        }
-
-        private void CheckContainerOrder(UnitCommand command, UnitCommands commands)
-        {
-            if (command == null || !ReferenceEquals(containerOrderCommand, command)) return;
-            if (commands == null || command.IsFinished || containerOrderTravel.IsFinished ||
-                (!commands.Contains(command) && !commands.Queue.Contains(command)))
-                ForgetContainerOrder(command);
-        }
-
-        // A late interrupt or tick of the previous rider order cannot consume the newer order's move.
-        private void ForgetContainerOrder(UnitCommand retired)
-        {
-            if (retired == null || !ReferenceEquals(containerOrderCommand, retired)) return;
-            containerOrderCommand = null;
-            containerOrderTravel = null;
-        }
-
-        internal void CompletePairCommandRun(MountedCarriedRequestTicket ticket, UnitCommand executed)
-        {
-            if (disposed || ticket == null) return;
-            var action = MountedCarriedRequestFlow.Complete(carriedRequestHost, ticket, executed);
-            if (action != MountedCarriedRequestAction.Keep) CarriedApproachAdmittedReleaseCount++;
-        }
-
-        internal int CarriedApproachAdmittedReleaseCount { get; private set; }
-
-        private MountedCarriedRequestHost carriedRequestHostValue;
-        private MountedCarriedRequestHost carriedRequestHost => carriedRequestHostValue ?? (carriedRequestHostValue = new MountedCarriedRequestHost(this));
-
-        private sealed class MountedCarriedRequestHost : IMountedCarriedRequestHost
-        {
-            private readonly MountedCombatController owner;
-            internal MountedCarriedRequestHost(MountedCombatController owner) { this.owner = owner; }
-
-            // The bound carried approach. One whose command native Run just ended directly (an out-of-range unstarted
-            // command it interrupted without the patched slot removal) is still bound here, so the admitted request
-            // releases its delegated move at once instead of at the next update sweep.
-            public object LiveApproach => owner.carriedApproach;
-            public bool IsRiderContainer(object container) => container != null && ReferenceEquals(container, owner.relationship.Rider?.Commands);
-            public bool IsMountContainer(object container) => container != null && ReferenceEquals(container, owner.relationship.Mount?.Commands);
-            public bool IsCarriedCommand(object approach, object command) => command != null && ReferenceEquals((approach as MountedCarriedApproach)?.Command, command);
-            public bool IsDelegatedMove(object approach, object command) => command != null && ReferenceEquals((approach as MountedCarriedApproach)?.DelegatedMove, command);
-            public bool IsPlayerRequest(object command) => command is UnitCommand unit && owner.IsPairPlayerOrder(unit) && unit.AiAction == null;
-
-            public bool CarriedCommandDisplaced(object approach)
-            {
-                var carried = (approach as MountedCarriedApproach)?.Command;
-                var commands = owner.relationship.Rider?.Commands;
-                if (carried == null || carried.IsFinished || commands == null) return true;
-                return !commands.Contains(carried) && !commands.Queue.Contains(carried);
-            }
-
-            public bool OwnMoveHeld(object approach) => MountedMovementDisplacementPolicy.OwnMoveHeld(MountSlotFacts(approach));
-
-            // A queued command is not displacement: native Run left the carrier's move in its slot (see the policy).
-            // The conservative queue-aware HasOtherLive stays with cleanup and re-binding, where it protects a successor.
-            public bool MountMovementDisplaced(object approach, bool ownMoveHeldAtAdmission) =>
-                MountedMovementDisplacementPolicy.Displaced(ownMoveHeldAtAdmission, MountSlotFacts(approach));
-
-            private System.Collections.Generic.List<MountedSlotCommandFacts> MountSlotFacts(object approach)
-            {
-                var carrier = approach as MountedCarriedApproach;
-                var commands = owner.relationship.Mount?.Commands;
-                var facts = new System.Collections.Generic.List<MountedSlotCommandFacts>();
-                if (carrier == null || commands == null) return facts;
-                var own = carrier.DelegatedMove;
-                var raw = commands.Raw;
-                for (var index = 0; index < raw.Length; index++)
-                {
-                    var command = raw[index];
-                    if (command == null) continue;
-                    var unstarted = !command.IsStarted && !command.IsFinished;
-                    facts.Add(new MountedSlotCommandFacts
-                    {
-                        IsCarrierMove = own != null && ReferenceEquals(command, own),
-                        Finished = command.IsFinished,
-                        InMoveSlot = index == (int)UnitCommand.CommandType.Move,
-                        Started = command.IsStarted,
-                        EnoughClose = !unstarted || command.IsUnitEnoughClose
-                    });
-                }
-                return facts;
-            }
-
-            public void Release(object approach, string reason)
-            {
-                if (ReferenceEquals(owner.carriedApproach, approach)) owner.ReleaseCarriedApproach(reason);
-            }
-
-            public void InterruptCarriedCommand(object approach)
-            {
-                var carried = (approach as MountedCarriedApproach)?.Command;
-                if (carried != null && !carried.IsFinished && !carried.IsStarted) carried.Interrupt();
-            }
-        }
-
-        private void ReleaseCarriedApproach(string reason)
-        {
-            var releasing = carriedApproach;
-            if (releasing == null) return;
-            carriedApproach = null;
-            CarriedApproachReleaseCount++;
-            releasing.Release(reason);
-        }
-
-        internal long CarriedApproachTerminalCount { get; private set; }
-
-        private void HandleCarriedApproachTerminal(MountedCarriedApproach approach, MountedCarriedApproachOutcome outcome)
-        {
-            LastCarriedApproachOutcome = outcome;
-            CarriedApproachTerminalCount++;
-            if (ReferenceEquals(carriedApproach, approach)) carriedApproach = null;
-            var scripted = approach.Command?.Cutscene == true;
-            if (outcome.TerminalReason != null && !outcome.Satisfied)
-            {
-                CarriedApproachExhaustedCount++;
-                LastFeedback = MountedCarriedApproachPolicy.ExhaustedFeedback(
-                    MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
-                WarnUnlessScripted(scripted, LastFeedback, MountedCombatRejectionCode.NoPath);
-            }
-            else if (outcome.NativeApproachEndSignalled && !outcome.Satisfied)
-            {
-                var shortEnd = MountedCarriedApproachPolicy.ShortEndFeedback(MountedCarriedApproachPolicy.ParseKind(outcome.Kind), MountDisplayName);
-                if (shortEnd != null) WarnUnlessScripted(scripted, shortEnd, MountedCombatRejectionCode.NoPath);
-            }
-            LastCarriedApproachObservation = "released: " + outcome.Result + "; satisfied=" + outcome.Satisfied;
-            logger.Info("Mounted carried approach terminal: kind=" + outcome.Kind + "; command=" + outcome.CommandType +
-                "; targetId=" + (outcome.TargetId ?? "<none>") +
-                "; result=" + outcome.Result + "; satisfied=" + outcome.Satisfied +
-                "; moveStarts=" + outcome.DelegatedMoveStartCount + "; replans=" + outcome.ReplanCount +
-                "; withoutProgress=" + outcome.ApproachesWithoutProgress +
-                "; nativeApproachEndSignalled=" + outcome.NativeApproachEndSignalled +
-                "; trapSafePoint=" + outcome.TrapSafePointApplied +
-                "; distance=" + outcome.DistanceAtSatisfaction.ToString("F2", CultureInfo.InvariantCulture) +
-                "; los=" + outcome.LineOfSightAtSatisfaction +
-                "; operationalSeconds=" + outcome.ApproachElapsedOperationalSeconds.ToString("F2", CultureInfo.InvariantCulture) +
-                "; slotRestored=" + outcome.MountMoveSlotRestored +
-                "; reason=" + (outcome.TerminalReason ?? "<none>") + ".");
-        }
-
-        internal long DoorInteractionReplacedRecoveryCount { get; private set; }
-
-        // The settlement yields to any admitted pair command (door click, pair attack, charge): one owner of the mount.
-        private void CancelPendingDoorSettlement(string reason)
-        {
-            var yielding = pendingDoorSettlement;
-            pendingDoorSettlement = null;
-            if (yielding != null && !yielding.IsFinished) yielding.Cancel(reason);
-        }
-
-        internal long DoorOccupancyRecoveryCount { get; private set; }
-
-        private MountedDoorAdmissionDisposition DecideDoorAdmission(UnitCommands mountCommands, StandardDoor exactDoor)
-        {
-            if (mountCommands == null)
-            {
-                return MountedDoorAdmissionDisposition.RejectMountBusy;
-            }
-            var mountMove = mountCommands.GetCommand(UnitCommand.CommandType.Move);
-            var mountMoveIsPlayerMove = mountMove is UnitMoveTo && IsPairPlayerOrder(mountMove) &&
-                !(mountMove is MountedDoorApproachMove) && !mountMove.IsFinished;
-            var otherSlotOccupied = mountCommands.Standard != null ||
-                mountCommands.GetCommand(UnitCommand.CommandType.Free) != null ||
-                mountCommands.GetCommand(UnitCommand.CommandType.Swift) != null;
-            return MountedDoorApproachPolicy.DecideAdmission(
-                // A dispatched stock-attack intent is replaceable by a door click (native: a new Standard replaces the
-                // attack); it is interrupted in phase two of TryRouteMountedDoorInteraction, never here.
-                HasActiveCommand && !(HasStockAttackIntent && ReferenceEquals(activeCommand, stockIntentCommand)) ||
-                HasActiveGroundMovement || riderTurnGroundMoveAdmissionPending,
-                HasActiveDoorInteraction,
-                HasActiveDoorInteraction && ReferenceEquals(activeDoorInteraction.Door, exactDoor),
-                CombatController.IsInTurnBasedCombat(),
-                mountMove != null,
-                mountMoveIsPlayerMove,
-                otherSlotOccupied,
-                mountCommands.Queue.Count == 0);
-        }
-
-        private void HandleDoorInteractionTerminal(
-            MountedDoorInteractionCommand command,
-            MountedDoorInteractionOutcome outcome,
-            bool scripted)
-        {
-            LastDoorInteractionOutcome = outcome;
-            if (activeDoorInteraction == command)
-            {
-                activeDoorInteraction = null;
-            }
-            if (outcome.Settlement != null && !outcome.Settlement.IsFinished)
-            {
-                // The native action ended; the controller now owns the settlement (and any recovery move) until it
-                // reports a terminal result on this same outcome, or Stop/retarget/dismount/area change cancels it.
-                CancelPendingDoorSettlement("superseded by a later door interaction");
-                pendingDoorSettlement = outcome.Settlement;
-                DoorOccupancyRecoveryCount++;
-            }
-            LastFeedback = outcome.Result == UnitCommand.ResultType.Success.ToString() &&
-                outcome.InteractionCount == 1 && outcome.DoorStateChanged
-                ? "Mounted door interaction completed."
-                : "Mounted door interaction ended: " + outcome.Result + ".";
-            // A newer order or Stop leaves no reason: only a door order that failed by itself tells the player.
-            if (outcome.TerminalReason != null && outcome.Result != UnitCommand.ResultType.Success.ToString())
-                WarnUnlessScripted(scripted, MountedCarriedApproachPolicy.DoorFailureFeedback(MountDisplayName, outcome.PreventionRefused, outcome.TerminalReason), MountedCombatRejectionCode.NoPath);
-            logger.Info("Mounted door interaction terminal: result=" + outcome.Result +
-                "; interactions=" + outcome.InteractionCount +
-                "; moveStarts=" + outcome.DelegatedMoveStartCount +
-                "; moveTicks=" + outcome.DelegatedMoveTickCount +
-                "; doorStateChanged=" + outcome.DoorStateChanged +
-                "; riderPathSuppressed=" + outcome.RiderPathSuppressed +
-                "; mountMoveSlotRestored=" + outcome.MountMoveSlotRestored +
-                "; preventionRefused=" + outcome.PreventionRefused +
-                "; settlementPending=" + (outcome.Settlement != null && !outcome.Settlement.IsFinished) +
-                "; reason=" + (outcome.TerminalReason ?? "<none>") +
-                "; feedback=" + LastFeedback);
-        }
 
         private void SweepFinishedCommand()
         {

@@ -228,16 +228,22 @@
   <ItemGroup>
     <Compile Include="BuildIdentity.cs" />
     <Compile Include="Domain\ActorAllocationLifetime.cs" />
-    <Compile Include="Domain\MountedDoorApproachPolicy.cs" />
+    <Compile Include="Domain\MountedApproachPolicy.cs" />
     <Compile Include="Domain\MountedCarrierApproachLedger.cs" />
     <Compile Include="Domain\MountedDoorOccupancyPolicy.cs" />
     <Compile Include="Domain\MountedDoorSettlementLifecycle.cs" />
-    <Compile Include="Domain\MountedDoorApproachLifecycle.cs" />
+    <Compile Include="Domain\MountedApproachLifecycle.cs" />
     <Compile Include="Integration\MountedDoorOccupancySettlement.cs" />
+    <Compile Include="Integration\MountedDoorWatch.cs" />
     <Compile Include="Domain\MountedCarriedApproachPolicy.cs" />
     <Compile Include="Domain\MountedAutomaticAttackPolicy.cs" />
     <Compile Include="Integration\MountedCarriedApproach.cs" />
+    <Compile Include="Integration\IMountedInteractionHost.cs" />
+    <Compile Include="Integration\MountedInteractionDirector.cs" />
+    <Compile Include="Integration\MountedInteractionJournal.cs" />
+    <Compile Include="Integration\MountedRiderOrders.cs" />
     <Compile Include="Integration\MountedCarriedInteractionFactReader.cs" />
+    <Compile Include="Integration\InteractionOrderOrigin.cs" />
     <Compile Include="Integration\MountedFamiliarFollowAdapter.cs" />
     <Compile Include="Domain\MountedFamiliarFollowPolicy.cs" />
     <Compile Include="Domain\MountedRetainedIntentPolicy.cs" />
@@ -325,6 +331,7 @@
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierBondAfter.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlan.Cotw.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanSteps.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierPlanUse.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.CavalierRespec.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackHead.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BarebackMesh.cs" />
@@ -815,7 +822,6 @@
     <Compile Include="Integration\MountedWorldService.cs" />
     <Compile Include="Integration\GameMountedRelationshipService.World.cs" />
     <Compile Include="Integration\MountedCombatController.cs" />
-    <Compile Include="Integration\MountedDoorInteractionCommand.cs" />
     <Compile Include="Integration\NativeSingleAttackWeaponResolver.cs" />
     <Compile Include="Integration\MountedCarrierPathObserver.cs" />
     <Compile Include="Integration\MountedPairAttackCommand.cs" />

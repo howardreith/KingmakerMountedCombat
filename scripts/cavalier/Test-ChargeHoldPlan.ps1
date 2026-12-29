@@ -48,6 +48,25 @@ foreach ($case in @(
     @('admissions','two admissions',{ param($p) (Row $p 'charge-hold').result.admissions = 2 }),
     @('The pair stands','a pair that rode on afterwards',{ param($p) @((Row $p 'seen').result.units | Where-Object { $_.unit -ceq 'riderMount' })[0].at[0] += 3 })
 )) { Refuse $hold $case[0] $case[1] $case[2] }
+# Its sibling: a bag clicked during the ride. Its records altered in one way are in scripts/Test-ChargeUseReader.ps1.
+$ridden = New-KmcPlanSample $kmc 'cav08-plan-charge-use-01'; Accept $ridden 'charge-use'
+Refuse $ridden 'does not hold the orders' 'a charge without the click during its ride' { param($p) (Row $p 'charge-use').result.PSObject.Properties.Remove('during') }
+Refuse $ridden 'before the charge was over' 'a bag used during the ride' { param($p) (Row $p 'charge-use').result.during.early = 1 }
+function Act($Plan, [string]$Step, [string]$Which) { $r = (Row $Plan $Step).result; return @($Plan.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'act' -and $_.command -eq $r.$Which })[0] }
+foreach ($one in @(@($ridden,'charge-use'), @($hold,'charge-hold'))) {
+    Refuse $one[0] "The ability of $($one[1]) paid" "a mounted charge that owes a Move action, too ($($one[1]))" { param($p) (Act $p $one[1] 'command').paid[1] = 3 }
+    Refuse $one[0] "$($one[1]) charged rider a second time" "a strike that shows a second Standard action ($($one[1]))" { param($p) (Act $p $one[1] 'order').paid[0] = 12 }
+    Refuse $one[0] "$($one[1]) charged rider a second time" "a strike that starts the six seconds again ($($one[1]))" { param($p) (Act $p $one[1] 'order').paid[0] = 6 }
+}
+Refuse $ridden 'began before strike' 'a use that begins before the last strike''s end' { param($p) $r = (Row $p 'charge-use').result
+    $s = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.type -ceq 'UnitInteractWithObject' })[0]; $e = @($p.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'end' -and $_.command -eq $r.alsoOrder })[0]
+    # The two change places in the trace, each with everything that is its own.
+    foreach ($f in @($s.PSObject.Properties.Name | Where-Object { $_ -cnotin 'n','f','t' -and $e.PSObject.Properties[$_] })) { $was = $s.$f; $s.$f = $e.$f; $e.$f = $was }; $r.during.given.frame = $s.f }
+foreach ($case in @(@('no bag','lane',$null), @('no thing in it','item',$null), @('a bag beyond the way back','lane',8), @('a bag for the other orders','during','stop-then-move'))) {
+    $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans 'charge-use.json'))); $step = @($plan.steps | Where-Object { $_.id -ceq 'charge-use' })[0]
+    if ($null -eq $case[2]) { $step.PSObject.Properties.Remove($case[1]) } else { $step.($case[1]) = $case[2] }; $why = Reason { Assert-KmcCavalierPlanDocument $plan }
+    Check ($why -clike '*needs a bag on its way*') "refused: $($case[0]) ($why)"
+}
 # The field belongs to a delivered mounted charge in real time whose mount strikes beside the rider.
 foreach ($case in @(@('charge-low','stop',$true), @('charge-low','stop-then-move',$false), @('charge-first','stop-then-move',$true))) {
     $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $plans 'charge-tb.json'))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[0] })[0]

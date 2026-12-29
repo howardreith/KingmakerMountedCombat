@@ -34,6 +34,8 @@ namespace KingmakerMountedCombat.Integration
         public float DistanceAtSatisfaction { get; set; } = float.NaN;
         public bool LineOfSightAtSatisfaction { get; set; }
         public float ApproachElapsedOperationalSeconds { get; set; }
+        // Campaign time of the same approach (it stands still inside a turn).
+        public float ApproachElapsedGameSeconds { get; set; }
         // The carrier's own delegated move is finished and released (review correction B: our work, not "no commands").
         public bool MountMoveSlotRestored { get; set; }
         // Another command owned the mount's movement at a release and was left untouched (path, target and queue).
@@ -44,9 +46,27 @@ namespace KingmakerMountedCombat.Integration
         public string Result { get; set; }
     }
 
+    // The mount's delegated approach carries the target's own native LOS id, exactly as the rider's command does, so an object
+    // whose radius ends the path through the native LosPathCondition is not treated as an obstacle to itself.
+    internal sealed class MountedApproachMove : UnitMoveTo
+    {
+        private readonly int losObjectId;
+
+        public MountedApproachMove(Vector3 target, float approachRadius, int losObjectId)
+            : base(target, approachRadius)
+        {
+            this.losObjectId = losObjectId;
+        }
+
+        public override int GetTargetLOSObjectId()
+        {
+            return losObjectId;
+        }
+    }
+
     // Sprint 3 (TRAP-01, SPELL-01). The mount's delegated approach for the rider's OWN unstarted native
-    // command: a UnitUseAbility (spell, item, held touch delivery) or a UnitInteractWithObject on a
-    // discovered trap. The native command is never replaced: it starts, acts, spends, rolls and ends through
+    // command: a UnitUseAbility (spell, item, held touch delivery) or an order to use an object or a unit,
+    // doors included. The native command is never replaced: it starts, acts, spends, rolls and ends through
     // its own code. What this driver replaces is the native per-tick rider approach, which paths the carried
     // rider's disabled stock agent and therefore never moves the pair. On every approach tick it first runs
     // the engine's own OnTickApproaching (the turn-based sticky-touch range rule, the trap safe-point rule),
@@ -57,6 +77,8 @@ namespace KingmakerMountedCombat.Integration
     {
         private static readonly Action<UnitCommand> NativeOnTickApproaching = CreateNativeOnTickApproachingBridge();
         private const float MountSaddleMarginMetres = 0.5f;
+        // A door is used from as far away as the rider's reach allows: nearer, the mount could stand where the door closes.
+        private const float DoorMarginMetres = 0.1f;
         private const float MinimumDelegatedRadiusMetres = 0.3f;
 
         private readonly GameMountedRelationshipService relationship;
@@ -65,10 +87,10 @@ namespace KingmakerMountedCombat.Integration
         private readonly UnitEntityData mount;
         private readonly IModLogger logger;
         private readonly Action<MountedCarriedApproach, MountedCarriedApproachOutcome> terminal;
-        private readonly MountedDoorApproachLifecycle lifecycle = new MountedDoorApproachLifecycle();
-        private readonly MountedDoorOperationalClock operationalClock = new MountedDoorOperationalClock();
+        private readonly MountedApproachLifecycle lifecycle = new MountedApproachLifecycle();
+        private readonly MountedApproachClock operationalClock = new MountedApproachClock();
         private readonly MountedCarriedApproachOutcome outcome = new MountedCarriedApproachOutcome();
-        private MountedDoorApproachMove delegatedMove;
+        private MountedApproachMove delegatedMove;
         private Vector3 plannedPoint;
         private Vector3 lastSampledMountPosition;
         private bool mountPositionSampled;
@@ -77,6 +99,7 @@ namespace KingmakerMountedCombat.Integration
         private bool terminalReported;
         private bool nativeApproachEndSignalled;
         private string terminalReason;
+        private TimeSpan? beganAt;
 
         public MountedCarriedApproach(
             GameMountedRelationshipService relationship,
@@ -95,6 +118,7 @@ namespace KingmakerMountedCombat.Integration
             Kind = kind;
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             this.terminal = terminal ?? throw new ArgumentNullException(nameof(terminal));
+            Door = (command as UnitInteractWithObject)?.Interaction as StandardDoor;
             outcome.Kind = kind.ToString();
             outcome.CommandType = command.GetType().Name;
             outcome.RiderId = rider.UniqueId;
@@ -104,12 +128,13 @@ namespace KingmakerMountedCombat.Integration
 
         internal UnitCommand Command { get; }
         internal MountedCarriedCommandKind Kind { get; }
+        internal StandardDoor Door { get; }
         internal UnitMoveTo DelegatedMove => delegatedMove;
         internal bool NativePartnerMovement { get; set; }
         internal Func<bool> MovementOpportunity { get; set; }
         internal bool IsLive => !released && Command != null && !Command.IsFinished;
+        internal bool HasSetOut => outcome.DelegatedMoveStartCount > 0;
         internal bool HasLiveDelegatedMove => delegatedMove != null && !delegatedMove.IsFinished;
-        internal bool Satisfied => outcome.Satisfied;
 
         // Called from the TickApproaching prefix on every native approach tick of the carried command. Returns true
         // when the native approach must be skipped (the mount is approaching), false when the native code should
@@ -132,6 +157,7 @@ namespace KingmakerMountedCombat.Integration
                         outcome.Satisfied = true;
                         outcome.ApproachElapsedOperationalSeconds = lifecycle.BeganAt.HasValue
                             ? (float)Math.Max(0d, operationalClock.Seconds - lifecycle.BeganAt.Value) : 0f;
+                        outcome.ApproachElapsedGameSeconds = ElapsedGameSeconds();
                         var point = command.ApproachPoint;
                         outcome.DistanceAtSatisfaction = Kingmaker.Utility.GeometryUtils.MechanicsDistance(point, rider.Position);
                         outcome.LineOfSightAtSatisfaction = !command.NeedLoS ||
@@ -144,7 +170,7 @@ namespace KingmakerMountedCombat.Integration
                 var turnBased = CombatController.IsInTurnBasedCombat();
                 var position = mount.Position;
                 var displacement = mountPositionSampled ? HorizontalDistance(position, lastSampledMountPosition) : 0f;
-                if (!mountPositionSampled || displacement >= MountedDoorApproachPolicy.DisplacementEpsilonMetres) lastSampledMountPosition = position;
+                if (!mountPositionSampled || displacement >= MountedApproachPolicy.DisplacementEpsilonMetres) lastSampledMountPosition = position;
                 mountPositionSampled = true;
                 var approachPoint = command.ApproachPoint;
                 // A moving recipient: the live move is replanned once the point drifted; the replan is an ordinary
@@ -173,21 +199,21 @@ namespace KingmakerMountedCombat.Integration
                 if (nativeApproachEndSignalled) return true;
                 var live = delegatedMove != null && !delegatedMove.IsFinished;
                 var owned = live && mount.Commands != null && ReferenceEquals(mount.Commands.GetCommand(UnitCommand.CommandType.Move), delegatedMove);
-                var action = lifecycle.Tick(new MountedDoorApproachObservation
+                var action = lifecycle.Tick(new MountedApproachObservation
                 {
                     NowSeconds = operationalSeconds,
                     InRange = false,
-                    Move = delegatedMove == null ? MountedDoorApproachMoveState.None : delegatedMove.IsFinished ? MountedDoorApproachMoveState.Finished : MountedDoorApproachMoveState.Live,
+                    Move = delegatedMove == null ? MountedApproachMoveState.None : delegatedMove.IsFinished ? MountedApproachMoveState.Finished : MountedApproachMoveState.Live,
                     MoveResult = delegatedMove != null && delegatedMove.IsFinished ? delegatedMove.Result.ToString() : null,
                     DistanceToPoint = HorizontalDistance(position, approachPoint),
                     DisplacementSinceLastTick = displacement,
-                    StallClockRuns = MountedDoorApproachPolicy.StallClockRuns(owned, Game.Instance.IsPaused, turnBased, MovementOpportunity == null || MovementOpportunity()),
+                    StallClockRuns = MountedApproachPolicy.StallClockRuns(owned, Game.Instance.IsPaused, turnBased, MovementOpportunity == null || MovementOpportunity()),
                     ReapproachSample = UnityEngine.Random.value,
                     TurnToken = turnBased ? Game.Instance.TurnBasedCombatController?.CurrentTurn : null
                 });
                 switch (action)
                 {
-                    case MountedDoorApproachAction.BeginMove:
+                    case MountedApproachAction.BeginMove:
                         if (MountMovementOwnedByAnotherCommand())
                         {
                             // Review correction B: a successor owns the mount's movement (a queued or native order that
@@ -201,15 +227,15 @@ namespace KingmakerMountedCombat.Integration
                         }
                         BeginDelegatedMove(command, approachPoint);
                         return true;
-                    case MountedDoorApproachAction.Retry:
+                    case MountedApproachAction.Retry:
                         ClearFinishedDelegatedMove();
                         return true;
-                    case MountedDoorApproachAction.Stalled:
+                    case MountedApproachAction.Stalled:
                         delegatedMove.Interrupt(false);
                         ClearFinishedDelegatedMove();
                         logger.Info("Mounted carried approach " + lifecycle.LastApproachEnd + "; retrying after the native cooldown (mountId=" + mount.UniqueId + ").");
                         return true;
-                    case MountedDoorApproachAction.Exhausted:
+                    case MountedApproachAction.Exhausted:
                         if (delegatedMove != null) ClearFinishedDelegatedMove();
                         // The native command is interrupted through its own API (an unreachable target ends the order with
                         // the reason instead of a permanent waiting command); the interrupt observation releases this driver.
@@ -279,9 +305,11 @@ namespace KingmakerMountedCombat.Integration
             plannedPoint = approachPoint;
             // The native start gate measures the RIDER's position; the mount stops a saddle margin inside the
             // command's radius so a settled mount never leaves the rider a few centimetres out of range.
-            var radius = Math.Max(MinimumDelegatedRadiusMetres, command.ApproachRadius - MountSaddleMarginMetres);
+            var margin = Door == null ? MountSaddleMarginMetres : DoorMarginMetres + HorizontalDistance(rider.Position, mount.Position);
+            var radius = Math.Max(MinimumDelegatedRadiusMetres, command.ApproachRadius - margin);
+            if (!beganAt.HasValue) beganAt = Game.Instance.TimeController.GameTime;
             outcome.ApproachRadius = command.ApproachRadius;
-            delegatedMove = new MountedDoorApproachMove(approachPoint, radius, command.NeedLoS ? command.GetTargetLOSObjectId() : 0)
+            delegatedMove = new MountedApproachMove(approachPoint, radius, command.NeedLoS ? command.GetTargetLOSObjectId() : 0)
             {
                 CreatedByPlayer = true,
                 ShowTargetMarker = false
@@ -384,11 +412,15 @@ namespace KingmakerMountedCombat.Integration
             {
                 outcome.ApproachElapsedOperationalSeconds = (float)Math.Max(0d, operationalClock.Seconds - lifecycle.BeganAt.Value);
             }
+            if (!outcome.Satisfied) outcome.ApproachElapsedGameSeconds = ElapsedGameSeconds();
             outcome.MountMoveSlotRestored = mountMoveSlotRestored;
             outcome.TerminalReason = terminalReason;
             outcome.Result = Command.IsFinished ? Command.Result.ToString() : "released:" + (reason ?? "unspecified");
             terminal(this, outcome);
         }
+
+        private float ElapsedGameSeconds() =>
+            beganAt.HasValue ? (float)Math.Max(0d, (Game.Instance.TimeController.GameTime - beganAt.Value).TotalSeconds) : 0f;
 
         private static float HorizontalDistance(Vector3 a, Vector3 b)
         {

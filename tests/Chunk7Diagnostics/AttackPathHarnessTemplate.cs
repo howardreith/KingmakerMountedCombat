@@ -763,6 +763,7 @@ namespace Kingmaker.UnitLogic.Commands.Base
         public bool IsFinished { get; private set; }
         public bool IsActed { get; protected set; }
         public bool IsRunning => IsStarted && !IsFinished;
+        public bool InterruptAsSoonAsPossible { get; set; }
         public ResultType Result { get; private set; }
         public float ApproachRadius;
         public float MaxApproachRadius;
@@ -1215,15 +1216,7 @@ namespace KingmakerMountedCombat.Integration
         internal static void Report(string text) { Reports.Add(text); }
     }
 
-    internal sealed class MountedDoorInteractionCommand : UnitCommand
-    {
-        public UnitMoveTo DelegatedMove;
-        public override CommandType Type => CommandType.Standard;
-        public override Vector3 ApproachPoint => Vector3.zero;
-        public void TickMountedApproach() { }
-    }
-
-    internal sealed class HarnessCarrierHost { public bool TryTickCarriedApproach(UnitCommand command, bool shell) => false; }
+    internal sealed class HarnessCarrierHost { internal readonly HarnessInteractions Interactions = new HarnessInteractions(); }
 
 #if !KMC_WITHOUT_RANGED_PROVOCATION_BRIDGE
     // The production MountedReactionTrace members the spliced provocation helpers call (observation only).
@@ -2185,7 +2178,30 @@ namespace Harness
         public bool IsExactCapturedView(UnitEntityData unit) => unit != null;
     }
     internal sealed class MountedDoorOccupancySettlement { public UnitMoveTo RecoveryMove; public bool IsFinished, Cancelled; public string CancelReason; public void Cancel(string reason) { Cancelled = true; CancelReason = reason; } }
-    internal sealed class HarnessCarriedApproach { public UnitMoveTo DelegatedMove; }
+    // The pair's interactions as the attack code sees them: a door settlement it must respect, and calls it must make.
+    internal sealed class HarnessInteractions
+    {
+        internal sealed class HarnessOrders
+        {
+            internal int EndedFor;
+            internal void EndFor(string newerOrder, bool slots = true) { EndedFor++; }
+        }
+        internal readonly HarnessOrders Orders = new HarnessOrders();
+        internal MountedDoorOccupancySettlement Settlement;
+        internal bool HasPendingSettlement => Settlement != null && !Settlement.IsFinished;
+        internal bool HasLiveApproach => false;
+        internal bool HasLiveMove => false;
+        internal UnitMoveTo SettlementMove => Settlement?.RecoveryMove;
+        internal bool OwnsMove(UnitCommand command) => command != null && ReferenceEquals(command, SettlementMove);
+        internal bool Tick(UnitCommand command, bool shell) => false;
+        internal void CancelSettlement(string reason) { var yielding = Settlement; Settlement = null; if (yielding != null && !yielding.IsFinished) yielding.Cancel(reason); }
+        internal void CancelForStick(string reason) => Cancel(reason);
+        internal void Cancel(string reason)
+        {
+            if (MountedCombatController.FaultInRetirement) throw new InvalidOperationException("simulated failure between acceptance mutations");
+            CancelSettlement(reason);
+        }
+    }
     // Native capability reads (production NativeActorCapability.Read builds MountedActorCapabilityFacts from the unit's state).
     internal static class NativeActorCapability
     {
@@ -2345,9 +2361,8 @@ namespace Harness
         private bool riderTurnGroundMoveAdmissionPending;
         private bool HasMountOperationBesidesAttack(UnitEntityData mount) => false;
         private void ObservePlayerMoveOutcome() { }
-        // The production CancelPendingDoorSettlement (an unfinished settlement is cancelled and released).
-        private void CancelPendingDoorSettlement(string reason) { var yielding = pendingDoorSettlement; pendingDoorSettlement = null; if (yielding != null && !yielding.IsFinished) yielding.Cancel(reason); }
-        internal MountedDoorOccupancySettlement PendingDoorSettlement { get { return pendingDoorSettlement; } set { pendingDoorSettlement = value; } }
+        internal readonly HarnessInteractions Interactions = new HarnessInteractions();
+        internal MountedDoorOccupancySettlement PendingDoorSettlement { get { return Interactions.Settlement; } set { Interactions.Settlement = value; } }
         private void ReleaseChargeManualTarget(HarnessChargeOwner owner) { }
         internal long AutomaticProposalCount { get; private set; }
         internal long AutomaticTieBreakCount { get; private set; }
@@ -2367,13 +2382,8 @@ namespace Harness
         /* CONTROLLER_TRY_CONTAIN */
         /* CONTROLLER_CANCEL */
         private string ChargeCleanupStatus => "none";
-        private MountedDoorInteractionCommand activeDoorInteraction;
-        private MountedDoorOccupancySettlement pendingDoorSettlement;
         // ---- PR #70 round 7: the state the ACTUAL OwnsExactPairedNativeCommand, TryOverrideMountTurnMovement and NativeRunKeepsHold read ----
         private UnitMoveTo activeRiderTurnGroundMove;
-        private HarnessCarriedApproach carriedApproach;
-        private bool HasLiveCarriedApproachMove => false;
-        private bool HasLiveCarriedApproach => false;
         private int mountMovementOpportunityFrame;
         internal bool IsMountOwnSwiftAbility(UnitCommand command) => false;
         internal long AutomaticHoldKeptCount { get; private set; }
@@ -2406,18 +2416,15 @@ namespace Harness
         private void ClearProjectedNativeMountTurnGroundMove() { }
         // PR #70 R6-F7 (round 8): a fault injected inside CancelCore after the previous generation was retired (between acceptance mutations).
         internal static bool FaultInRetirement;
-        private void ReleaseCarriedApproach(string reason) { if (FaultInRetirement) throw new InvalidOperationException("simulated failure between acceptance mutations"); }
         // PR #70 R12-F4 (round 16): the production ground-order admission completion, its cancellation, the mod-disable release and the
         // Dismounting handler (spliced), over the fields they read.
-        private bool groundOrderOpen; private UnitCommand groundOrderClickApproach; private HarnessGroundOwner groundMoveOwner;
+        private bool groundOrderOpen; private UnitCommand groundOrderClickApproach, groundOrderMove; private UnitCommand[] groundOrderUnmarked; private HarnessGroundOwner groundMoveOwner;
         // Mudleaf (Codex round 3): the spliced ground completion clears the rider-to-mount mark; the spliced stock acceptance ends the
         // rider's pending map-object orders, which these attack scenarios never hold (counted, not modelled).
-        private bool groundOrderRiderToMount;
-        internal int DisplaceRiderObjectOrdersCount { get; private set; }
-        private void DisplaceRiderObjectOrders(string newerOrder) { DisplaceRiderObjectOrdersCount++; }
+        private bool groundOrderRiderToMount, groundOrderOfMount;
+        internal int DisplaceRiderObjectOrdersCount => Interactions.Orders.EndedFor;
         /* CONTROLLER_CHARGE_FOLLOW_THROUGH */
         /* CONTROLLER_CHARGE_SLOT */
-        private bool HasActiveDoorInteraction => false;
         internal bool RiderPlayerOperation;
         internal readonly List<string> Log = new List<string>();
         // The charge as admission, its own terminal and the drain leave it; the hand-over itself comes with the next Update.
@@ -2486,8 +2493,6 @@ namespace Harness
         }
         internal bool StationaryAdmissible(UnitEntityData target) => StationaryStrikeAdmissible(target);
         internal int MoveInterrupts => relationship.Runtime.MoveInterrupts;
-        /* CONTROLLER_CONTAINER_FIELDS */
-        /* CONTROLLER_FORGET_CONTAINER */
         /* CONTROLLER_CANCEL_CORE */
         /* CONTROLLER_MOUNT_LEFT */
         /* CONTROLLER_IF_INVALID */
@@ -2523,7 +2528,7 @@ namespace Harness
         private readonly MountedAutomaticAttackGate automaticGate = new MountedAutomaticAttackGate();
         // The player-facing warning (production: EventBus IWarningNotificationUIHandler.HandleWarning(LastFeedback)), captured here.
         private void ShowStockFeedback() => Warnings.Add(LastFeedback);
-        // MountedCombatController.Interactions.cs, whose own harness compiles the production body.
+        // MountedInteractionJournal.cs, whose own harness compiles the production body.
         private void WarnPlayer(string message, MountedCombatRejectionCode code) { LastFeedback = message; LastRejectionCodes = new[] { code }; ShowStockFeedback(); }
         private void TryLog(Func<string> line) { try { var text = line(); if (text.StartsWith("Mounted charge ", StringComparison.Ordinal)) Log.Add(text); } catch (Exception) { } }
         /* CONTROLLER_MOVEMENT_FORBIDDEN */

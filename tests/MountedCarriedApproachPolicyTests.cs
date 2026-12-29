@@ -75,8 +75,7 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, true, false, true, true, false, true) &&
                     !MountedCarriedApproachPolicy.NewOrderReplacesOwnTravel(kind, true, false, true, true, true, true), "Travel ownership lost.");
                 TestRunner.True(MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, false, false, false) &&
-                    !MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, true, false, false) &&
-                    !MountedCarriedApproachPolicy.StickCapturesRiderOrder(kind, false, false, false, true), "Incorrect redirect.");
+                    !MountedCarriedApproachPolicy.NewerOrderDisplacesRiderOrder(kind, true, false, false), "Incorrect redirect.");
                 TestRunner.True(!MountedCarriedApproachPolicy.ExhaustedFeedback(kind, "Horse").Contains("ability"),
                     "An unreachable interaction was reported as an ability.");
             }
@@ -94,10 +93,6 @@ namespace KingmakerMountedCombat.Tests
             foreach (var scripted in new[] { new MountedCarriedInteractionFacts { ExactUnitLootUnit = true, HasTargetUnit = true, CutsceneOrder = true },
                 new MountedCarriedInteractionFacts { ExactInteractWithObject = true, ApproachType = true, Component = MountedInteractionComponentKind.ExactChest, CutsceneOrder = true } })
                 TestRunner.True(Kind(scripted) != MountedCarriedCommandKind.None, "A cutscene's corpse or object order was left waiting.");
-            TestRunner.True(!MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "InvalidOperationException: x").Contains("Exception") &&
-                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", true, "InvalidOperationException: Refused before interaction").Contains("standing in the doorway") &&
-                MountedCarriedApproachPolicy.DoorFailureFeedback("Horse", false, "Door is not usable while the rider is in combat.").Contains("while the rider is in combat"),
-                "A caught exception was shown to the player, or a readable reason was lost.");
             TestRunner.Equal(MountedCarriedCommandKind.SkillCheckInteraction, Kind(table), "An unmarked table order is an ordinary check, not a kingdom entry.");
             table.PlayerOrder = true;
             table.ComponentTeleport = true;
@@ -536,16 +531,16 @@ namespace KingmakerMountedCombat.Tests
         // The driver reuses the accepted Sprint 2 lifecycle unchanged: one move while out of range, no move once in range.
         private static void LifecycleDrivesOnlyWhileApproaching()
         {
-            var clock = new MountedDoorOperationalClock(); var life = new MountedDoorApproachLifecycle(); var frame = 1;
-            Func<bool, MountedDoorApproachMoveState, float, MountedDoorApproachObservation> obs = (inRange, move, distance) => new MountedDoorApproachObservation
+            var clock = new MountedApproachClock(); var life = new MountedApproachLifecycle(); var frame = 1;
+            Func<bool, MountedApproachMoveState, float, MountedApproachObservation> obs = (inRange, move, distance) => new MountedApproachObservation
             {
                 NowSeconds = clock.Observe(frame++, 1f / 60f), InRange = inRange, Move = move, DistanceToPoint = distance,
-                DisplacementSinceLastTick = 0.1f, StallClockRuns = move == MountedDoorApproachMoveState.Live, ReapproachSample = 0.5f
+                DisplacementSinceLastTick = 0.1f, StallClockRuns = move == MountedApproachMoveState.Live, ReapproachSample = 0.5f
             };
-            TestRunner.Equal(MountedDoorApproachAction.BeginMove, life.Tick(obs(false, MountedDoorApproachMoveState.None, 12f)), "Out of range did not begin the mount's move.");
-            TestRunner.Equal(MountedDoorApproachAction.Wait, life.Tick(obs(false, MountedDoorApproachMoveState.Live, 8f)), "A live move was not waited for.");
-            TestRunner.Equal(MountedDoorApproachAction.Satisfied, life.Tick(obs(true, MountedDoorApproachMoveState.Live, 2f)), "In range did not satisfy.");
-            TestRunner.Equal(MountedDoorApproachAction.Satisfied, life.Tick(obs(false, MountedDoorApproachMoveState.None, 2f)), "A satisfied lifecycle began another move.");
+            TestRunner.Equal(MountedApproachAction.BeginMove, life.Tick(obs(false, MountedApproachMoveState.None, 12f)), "Out of range did not begin the mount's move.");
+            TestRunner.Equal(MountedApproachAction.Wait, life.Tick(obs(false, MountedApproachMoveState.Live, 8f)), "A live move was not waited for.");
+            TestRunner.Equal(MountedApproachAction.Satisfied, life.Tick(obs(true, MountedApproachMoveState.Live, 2f)), "In range did not satisfy.");
+            TestRunner.Equal(MountedApproachAction.Satisfied, life.Tick(obs(false, MountedApproachMoveState.None, 2f)), "A satisfied lifecycle began another move.");
             TestRunner.Equal(1, life.MoveStarts, "More than one move was started for one in-range arrival.");
             TestRunner.True(!string.IsNullOrEmpty(MountedCarriedApproachPolicy.Feedback(MountedCarriedCommandKind.TrapInteraction, "Horse")) &&
                 MountedCarriedApproachPolicy.ExhaustedFeedback(MountedCarriedCommandKind.Ability, "Horse").Contains("cannot reach"),

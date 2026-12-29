@@ -303,7 +303,8 @@ class Controller
     object DescribeChargeOwner(ChargeOwner owner) => null;
     void AbandonRegistration(object command, string reason) { }
     bool HasRegistration(object command) => false;
-    void ReleaseCarriedApproach(string reason) { }
+    sealed class RiderOrders { public void Release(string reason) { } }
+    readonly RiderOrders Interactions = new RiderOrders();
     void InterruptOwnedCommand(UnitCommand c, MountedAttackEndCause cause, string message) { c.Interrupt(false); }
     UnitEntityData Rider => relationship.Rider;
     UnitEntityData Horse => relationship.Mount;
