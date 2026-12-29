@@ -68,7 +68,7 @@ static class Barding
     private static bool PutOn(UnitEntityData unit, ItemEntity item)
     {
         var may = unit.Body.Armor.CanInsertItem(item);
-        var refusal = (string)Orders.Call("PutOn", unit, item);
+        var refusal = (string)Orders.Call("PutOn", unit, item, unit.Body.Armor.MaybeArmor);
         Check(may == (refusal == null), "the mod's answer is the game's: " + (refusal ?? "put on") + ", the game says " + may);
         return may;
     }
@@ -145,6 +145,27 @@ static class Barding
         Check(PutOn(second, two) && first.Body.Armor.MaybeArmor == one && second.Body.Armor.MaybeArmor == two, "each wears its own");
         Check(TakeOff(first) && !TakeOff(first), "it comes off once");
         Check(second.Body.Armor.MaybeArmor == two && one.HoldingSlot == null, "taking one off leaves the other");
+    }
+
+    [Scenario("An order is judged again when it is carried out", "another suit was put on meanwhile", "the suit went to another animal", "the suit was sold", "the suit was taken off meanwhile", "the owner left", "a fight began", "the slot was locked")]
+    static void Late(string what)
+    {
+        var stable = new Stable();
+        var owner = stable.Owner("Rider");
+        var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light);
+        var other = stable.Pet(stable.Owner("Second"), Animal("Bear"), ArmorProficiencyGroup.Light);
+        ItemEntityArmor worn = stable.Suit(Leather), wanted = stable.Suit(Leather), third = stable.Suit(Leather);
+        Check(PutOn(pet, worn), "the first suit goes on");
+        if (what == "another suit was put on meanwhile") Check(PutOn(pet, third), "the third goes on");
+        if (what == "the suit went to another animal") Check(PutOn(other, wanted), "the other animal has it");
+        if (what == "the suit was sold") GameWorld.Game.Player.Inventory.Remove(wanted);
+        if (what == "the suit was taken off meanwhile") Check(TakeOff(pet), "it comes off");
+        if (what == "the owner left") GameWorld.Game.Player.ExCompanions.Add(owner);
+        if (what == "a fight began") stable.World.Fight(owner, pet, stable.World.Enemy("Bandit", 5, 0));
+        if (what == "the slot was locked") pet.Body.Armor.Lock.Retain();
+        var held = pet.Body.Armor.MaybeArmor; var suits = stable.Suits; var numbers = Numbers(pet);
+        Check((string)Orders.Call("PutOn", pet, wanted, worn) != null, "the exchange agreed to is refused");
+        Check(pet.Body.Armor.MaybeArmor == held && stable.Suits == suits && Numbers(pet).SequenceEqual(numbers) && (what == "the suit went to another animal") == (wanted.HoldingSlot != null), "the refusal changes nothing");
     }
 
     [Scenario("The native armors keep their data, and the removal check names a suit that is worn or carried")]

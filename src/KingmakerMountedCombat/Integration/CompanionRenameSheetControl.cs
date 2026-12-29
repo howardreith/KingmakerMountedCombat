@@ -34,6 +34,7 @@ namespace KingmakerMountedCombat.Integration
         private static readonly PropertyInfo FontSizeMin = ExactProperty(LabelType?.GetProperty("fontSizeMin", BindingFlags.Instance | BindingFlags.Public), 0x1700012E);
         private static readonly PropertyInfo FontSizeMax = ExactProperty(LabelType?.GetProperty("fontSizeMax", BindingFlags.Instance | BindingFlags.Public), 0x1700012F);
         private static readonly PropertyInfo FontSize = ExactProperty(LabelType?.GetProperty("fontSize", BindingFlags.Instance | BindingFlags.Public), 0x17000129);
+        private static readonly PropertyInfo LabelColor = LabelType?.GetProperty("color", BindingFlags.Instance | BindingFlags.Public) is PropertyInfo color && color.GetSetMethod()?.MetadataToken == 0x0600141D ? color : null;
         private static readonly object Ellipsis = Overflow != null && Enum.IsDefined(Overflow.PropertyType, "Ellipsis") ? Enum.Parse(Overflow.PropertyType, "Ellipsis") : null;
 
         private readonly CompanionNameService names;
@@ -128,7 +129,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // One more copy of the same native button for another list of this mod (BardingInventoryPanel); null while the game has none.
-        internal static GameObject NativeButton(Transform parent, string objectName, string label, bool usable, UnityAction action)
+        internal static GameObject NativeButton(Transform parent, string objectName, string label, bool usable, UnityAction action, float leftMargin)
         {
             var source = ContractAvailable ? YesButtonField.GetValue(Kingmaker.UI.DialogMessageBox.Instance) as Component : null;
             if (source == null) return null;
@@ -138,10 +139,23 @@ namespace KingmakerMountedCombat.Integration
             {
                 // A long line shrinks and breaks instead of leaving the button.
                 var largest = FontSize.GetValue(text, null);
+                var margin = (Vector4)Margin.GetValue(text, null);
+                margin.x += leftMargin; Margin.SetValue(text, margin, null);
                 WordWrapping.SetValue(text, true, null); FontSizeMax.SetValue(text, largest, null); FontSizeMin.SetValue(text, 8f, null); AutoSizing.SetValue(text, true, null);
             }
             return clone;
         }
+
+        // The same button as a plain line of text on the page, in the colour of the sheet's name.
+        internal static void AsTitle(GameObject button, Type imageType, CharacterScreenController sheet)
+        {
+            if (imageType != null) foreach (var image in button.GetComponentsInChildren(imageType, true)) ((Behaviour)image).enabled = false;
+            var name = NameLabelOf(sheet);
+            if (LabelColor == null || name == null) return;
+            foreach (var text in button.GetComponentsInChildren(LabelType, true)) LabelColor.SetValue(text, LabelColor.GetValue(name, null), null);
+        }
+
+        internal static Component NameLabelOf(CharacterScreenController sheet) => ContractAvailable && sheet != null ? CharNameField.GetValue(sheet) as Component : null;
 
         internal static Component ButtonOf(GameObject button) => button == null || ButtonType == null ? null : button.GetComponent(ButtonType);
 

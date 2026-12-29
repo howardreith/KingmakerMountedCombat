@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "name": "barding-fitting",
+  "purpose": "The list of suits in the inventory as a player uses it: an exchange cancelled and agreed to, portraits, a window opened again, a long list, a tooltip and a small interface; and an animal too young to ride with a suit of its own.",
+  "cases": [
+    "the cancelled exchange leaves everything as it was",
+    "the confirmed exchange puts one suit on and gives the other back",
+    "every portrait shows its own list once, also after the window was closed and opened again",
+    "a long list turns its pages, and a smaller interface shows the same rows",
+    "an animal too young to be ridden wears a suit of its own"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    },
+    "second": {
+      "level": 3,
+      "order": "Lion",
+      "mount": "Dog",
+      "race": "halfling"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "stock-one", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "stock-plate", "do": "barding", "unit": "riderMount", "act": "stock", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "buy-leather", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy-plate", "do": "barding", "unit": "riderMount", "act": "buy", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "learn-light", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "learn-medium", "do": "inject", "unit": "riderMount", "fact": "46f4fb320f35704488ba3d513397789d"},
+    {"id": "young-light", "do": "inject", "unit": "secondMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
+    {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "keep", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "refuse": true, "answer": "no"},
+    {"id": "swap", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "pages", "do": "barding", "unit": "riderMount", "act": "pages", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "young", "do": "barding", "unit": "secondMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "horse-still", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "young-off", "do": "barding", "unit": "secondMount", "act": "off"},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"}
+  ]
+}

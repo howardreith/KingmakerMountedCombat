@@ -42,9 +42,11 @@ namespace KingmakerMountedCombat.Integration
             return unit.Body.Armor.CanRemoveItem() ? null : "its armor cannot be changed now";
         }
 
-        internal static string PutOn(UnitEntityData unit, ItemEntityArmor suit)
+        // "Replacing" is what the animal wore when the order was given: whoever agreed to give up one suit has not agreed to give up another.
+        internal static string PutOn(UnitEntityData unit, ItemEntityArmor suit, ItemEntityArmor replacing)
         {
             var refusal = PutOnRefusal(unit, suit);
+            if (refusal == null && !ReferenceEquals(Worn(unit), replacing)) refusal = "it wears something else now";
             if (refusal == null) unit.Body.Armor.InsertItem(suit);
             return refusal;
         }

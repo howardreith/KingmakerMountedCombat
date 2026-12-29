@@ -41,7 +41,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (game.Player.Money < 2000) game.Player.GainMoney(2000 - game.Player.Money);
             }
             else if (act == "buy" || act == "sell") yield return PlanBardingTrade(game, act == "buy", suit, (string)step["id"], result);
-            else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["id"], result);
+            else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result);
+            else if (act == "pages") yield return PlanBardingPages(game, unit, suit, (string)step["id"], result);
             else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
             yield return PlanFrames(5);
             result["after"] = BardingLook(game, unit, suit);
@@ -147,7 +148,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- the inventory window
 
-        private IEnumerator PlanBardingInventory(Game game, UnitEntityData unit, BlueprintItemArmor suit, bool wear, bool refuse, string id, JObject result)
+        private IEnumerator PlanBardingInventory(Game game, UnitEntityData unit, BlueprintItemArmor suit, bool wear, bool refuse, string answer, string id, JObject result)
         {
             var shots = new JArray(); result["shots"] = shots; Component window = null; var tabs = game.UI.ServiceWindow.WindowTabs; var slot = unit.Body.Armor;
             if (tabs.IsShow) throw new InvalidOperationException("A window of the game is already open");
@@ -186,6 +187,19 @@ namespace KingmakerMountedCombat.Diagnostics
                     result["click"] = BardingTop(button);
                     // The pointer's own press: a greyed button takes it like any other and has to do nothing.
                     if ((bool)result["click"]["reached"]) WindowPointer(button, "OnPointerClick", null);
+                    if (wear && had != null && row.Refusal == null)
+                    {
+                        // One suit for another is asked about first; the answer is a click in the game's own box.
+                        yield return PlanWait(() => NativeTextDialog.IsShown, 5, "the question before an exchange");
+                        yield return PlanFrames(45);
+                        result["asked"] = WindowWords(Kingmaker.UI.DialogMessageBox.Instance);
+                        result["heldWhileAsked"] = ReferenceEquals(slot.MaybeItem, had);
+                        yield return PlanWindowShot(overlay, shots, id + "-asked", "barding");
+                        var reply = CompanionNameService.Current.Dialog.Button(answer != "no");
+                        result["answer"] = BardingTop(reply);
+                        if ((bool)result["answer"]["reached"]) WindowPointer(reply, "OnPointerClick", null);
+                        yield return PlanWait(() => !NativeTextDialog.IsShown, 5, "the closed question");
+                    }
                 }
                 else
                 {
@@ -209,6 +223,72 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             finally
             {
+                overlay.Dispose();
+                ReturnWhenClear("Barding inventory window", () => { if (tabs.IsShow) tabs.ToggleShow(); });
+            }
+            yield return PlanWait(() => !tabs.IsShow && !GroupController.Instance.FullScreenEnabled && !tabs.gameObject.activeSelf, 10, "the closed inventory");
+        }
+
+        // What stands on the page as the player goes from portrait to portrait, closes the window and opens it again, turns the pages of a long list
+        // and reads a suit's tooltip. The suits that make the list long are the plan's own and gone again before the step ends.
+        private IEnumerator PlanBardingPages(Game game, UnitEntityData unit, BlueprintItemArmor suit, string id, JObject result)
+        {
+            var shots = new JArray(); result["shots"] = shots; var seen = new JArray(); result["seen"] = seen; Component window = null; var tabs = game.UI.ServiceWindow.WindowTabs;
+            var rider = unit.Descriptor.Master.Value; var extra = new List<ItemEntity>(); object scaler = null; System.Reflection.PropertyInfo size = null; object usual = null;
+            if (tabs.IsShow) throw new InvalidOperationException("A window of the game is already open");
+            Action<string> see = what =>
+            {
+                var panel = BardingInventoryPanel.Current; var parts = window.GetComponentsInChildren<Transform>(false).Select(item => item.name).ToArray();
+                seen.Add(new JObject { ["what"] = what, ["on"] = GroupController.Instance.GetCurrentCharacter()?.UniqueId, ["shown"] = panel.Shown?.UniqueId, ["lists"] = parts.Count(name => name == "KMC_Barding"),
+                    ["buttons"] = parts.Count(name => name.StartsWith("KMC_BardingRow", StringComparison.Ordinal)), ["pictures"] = parts.Count(name => name == "KMC_Icon"), ["openers"] = parts.Count(name => name == "KMC_BardingOpen"), ["rows"] = new JArray(panel.Rows.Select(row => (object)row.Text).ToArray()) });
+            };
+            var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease();
+            try
+            {
+                for (var visit = 0; visit < 2; visit++)
+                {
+                    EventBus.RaiseEvent<IServiceWindowUIHandler>(handler => handler.HandleOpenInventory());
+                    yield return PlanWait(() => tabs.IsShow && GroupController.Instance.FullScreenEnabled && (window = BardingWindow("Kingmaker.UI.ServiceWindow.Inventory")) != null, 20, "the inventory window");
+                    yield return PlanFrames(45);
+                    foreach (var who in new[] { rider, unit, rider, unit })
+                    {
+                        GroupController.Instance.SelectUnit(who);
+                        yield return PlanWait(() => ReferenceEquals(GroupController.Instance.GetCurrentCharacter(), who), 10, "the unit's page");
+                        yield return PlanFrames(10);
+                        see((ReferenceEquals(who, rider) ? "rider" : "animal") + visit);
+                    }
+                    if (visit > 0) break;
+                    tabs.ToggleShow();
+                    yield return PlanWait(() => !tabs.IsShow && !tabs.gameObject.activeSelf, 10, "the closed inventory");
+                }
+                var row = CompanionRenameSheetControl.ButtonOf(BardingInventoryPanel.Current.Rows.First(line => line.Suit != null).Button);
+                WindowPointer(row.GetComponent("TooltipTrigger"), "OnPointerEnter", null);
+                yield return PlanFrames(90);
+                result["tooltip"] = BardingWords(game.UI.TooltipsController);
+                yield return PlanWindowShot(overlay, shots, id + "-tooltip", "barding");
+                WindowPointer(row.GetComponent("TooltipTrigger"), "OnPointerExit", null);
+                for (var count = 0; count < 8; count++) extra.Add(game.Player.Inventory.Add(suit));
+                GroupController.Instance.SelectUnit(rider); yield return PlanFrames(10); GroupController.Instance.SelectUnit(unit); yield return PlanFrames(10);
+                see("long");
+                yield return PlanWindowShot(overlay, shots, id + "-long", "barding");
+                var next = CompanionRenameSheetControl.ButtonOf(BardingInventoryPanel.Current.NextPage);
+                result["next"] = BardingTop(next);
+                if ((bool)result["next"]["reached"]) WindowPointer(next, "OnPointerClick", null);
+                yield return PlanFrames(10);
+                see("turned");
+                // The same page as a player with a smaller interface has it: the game's own scaler with a larger page, put back afterwards.
+                scaler = window.GetComponentsInParent<Component>(true).First(item => item.GetType().FullName == "UnityEngine.UI.CanvasScaler");
+                size = scaler.GetType().GetProperty("referenceResolution"); usual = size.GetValue(scaler, null);
+                size.SetValue(scaler, (Vector2)usual * 1.3f, null);
+                yield return PlanFrames(20);
+                GroupController.Instance.SelectUnit(rider); yield return PlanFrames(10); GroupController.Instance.SelectUnit(unit); yield return PlanFrames(20);
+                see("small");
+                yield return PlanWindowShot(overlay, shots, id + "-small", "barding");
+            }
+            finally
+            {
+                if (usual != null) size.SetValue(scaler, usual, null);
+                foreach (var item in extra) game.Player.Inventory.Remove(item);
                 overlay.Dispose();
                 ReturnWhenClear("Barding inventory window", () => { if (tabs.IsShow) tabs.ToggleShow(); });
             }
