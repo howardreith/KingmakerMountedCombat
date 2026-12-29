@@ -12,7 +12,8 @@ using Kingmaker.UnitLogic.Mechanics.Components;
 using Kingmaker.Utility;
 using UnityEngine;
 
-// The shipped blueprints the mod's own registration reads, as empty ones with their names, ids and lists. With them the mod
+// Stand-ins for the shipped blueprints the mod's own registration reads: empty ones, with the game's ids where the mod looks by id
+// and with made-up ids where it looks by name (the seven feat lists, the animal class, two feats, one bite, the filling). With them the mod
 // registers its Horse, its Riding Dog, the Divine Mount and its three feats by itself, and publishes them to the seven feat lists
 // it finds in the game. The lists have about the game's length; what stands in them beside the two feats the mod looks for does
 // not matter to it. Not here: what the Cavalier class needs. That service waits, as it does before the game's root is loaded.
@@ -102,6 +103,7 @@ static class Stock
         if (animals.Get("State").ToString() != "Registered") throw new InvalidOperationException("The mod did not register its animals: " + animals.Get("Failure"));
         foreach (var part in new[] { "ridingDogFailure", "mountedCombatFailure", "mountedArcheryFailure", "mountedShieldFailure", "divineMountFailure" })
             if (animals.Get(part) is string failure) throw new InvalidOperationException(part + ": " + failure);
+        if (Unhealthy(world) is string missing) throw new InvalidOperationException("registered, but " + missing);
     }
 
     // What Register promised, asked again whenever something is measured: everything is published in every list, nothing withdrawn.

@@ -6,7 +6,7 @@ No rule, control, message or save changes. A stutter was reported; no log shows 
 | Question | Answer |
 | --- | --- |
 | Memory while nothing changes | **Less, measured offline**: 2,760 to 5,048 bytes for one update instead of 40,838 to 52,911, with the mod's animals and feats registered. A reduced offline total: the Cavalier class is not in it, and nothing was measured in the game |
-| Play | **Six automated scenarios passed their checks** in the game on OLD LAPTOP with the build of `fa7d5c1b`: loading, using a bag, charges on the Bear, turns on the Elk, a save on the Dog and its load in a fresh game. `kmtest` itself says `unknown` for all of them, because the evidence could not be uploaded; it was recovered from the laptop and checked again. The game logged [errors of its own](evidence/lower-overhead/INDEX.md#errors-in-the-games-own-log) in all six. The final build differs by one property that only tests read |
+| Play | **Six automated scenarios passed their checks** in the game on OLD LAPTOP with the build of `fa7d5c1b`: one start of the game beside eleven other mods, without a world; and with Mounted Combat alone, using a bag, charges on the Bear, turns on the Elk, a save on the Dog and its load in a fresh game. `kmtest` itself says `unknown` for all of them, because the evidence could not be uploaded; it was recovered from the laptop and checked again. The game logged [errors of its own](evidence/lower-overhead/INDEX.md#errors-in-the-games-own-log) in all six. The final build differs by one property that only tests read |
 | How often the picture stops | **Unknown.** Never measured. Nothing here says that the stutter of 6 to 10 seconds gets better |
 
 Up to 0.3.6 every update rebuilt lists for the action bar, also when nothing had changed and nobody was mounted. The game's memory
@@ -29,8 +29,10 @@ setting was added.
 ## Measured offline
 
 `tests/MountedInteractions/Overhead.cs`, `OverheadRegistered.cs` and `Stock.cs`: installed game code with a stand-in for Unity, on the desktop
-runtime. The mod registers its Horse, Riding Dog, Divine Mount and three feats by itself, from empty blueprints with the names and ids of the
-game's, and publishes the feats to the seven lists it finds in the game (about as long as there). Each case first checks that this is so.
+runtime. The mod registers its Horse, Riding Dog, Divine Mount and three feats by itself, from empty
+stand-ins for the game's blueprints: with the game's ids where the mod looks by id, with made-up ones where it looks by name (the seven feat lists, the animal class, two feats, a bite, and what fills the lists).
+It publishes the feats to those seven lists, which are about as long as the game's. Before anything is measured the test checks that the animals are registered, that every list offers each of the three feats once, and that the Cavalier class is missing.
+Before and after each settled measurement it also checks who is in the fight, whether it goes by turns, whose turn it is, that nobody has a command, and which units belong to which pair.
 
 | Measurement | Setting |
 | --- | --- |
@@ -116,9 +118,10 @@ Not measured: the Cavalier class, so a complete total is **unknown**; and anythi
   same array withdraws the feat in the same frame. The shield raises the mount's AC by 3 with Shield Focus and by 4 with both focus feats, once, and no longer when it is taken off, the rider dismounts or another mod removes the feat.
   A build with four faults put in on purpose (no guard before the scan, no progression, only replaced lists noticed, a focus feat read twice) fails exactly the checks meant for them.
 - Lifecycle, adapter, ownership and ledger tests: replacements of the same number (slot, ability, character, pet, pair), duplicate or
-  inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes. Fifteen new faults put into the code on purpose are each found, one of them a reserve list that is not released, one a save that sweeps nothing while the mod is off.
-- After a review of the whole change, five tests were made stricter, because they could pass without what they name: both pairs are looked for from all four units and their command lists, before and after the measurement; a shield pass inside another one uses the same
-  kind of list; the removing shield pass is judged alone; a sample inside another one has to report something of its own; a save while the mod is off, or its area gone, has to take away what was put there after the teardown. Each fails with the fault it is meant for.
+  inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes. Eighteen new faults put into the code on purpose are each found, one of them a reserve list that is not released, one a save that sweeps nothing while the mod is off.
+- After two reviews of the whole change, eleven tests were made stricter, because they could pass without what they name. The main ones: both pairs are looked for from all four units and their command lists, before and after the measurement; a shield pass inside another one uses the same
+  kind of list; the removing shield pass is judged alone; a sample inside another one has to report something of its own; a save while the mod is off, or its area gone, has to take away what was put there after the teardown. The unit tests also pass with the shield and action bar rules of 0.3.6 put in their place, so they describe
+  what was so before.
 - `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. After such a failure the **new roster cache is
   released**. The lifecycle's own records of units it still has to clean up stay until that is done, as in 0.3.6. No new leak was found, and none is claimed to be excluded.
 - Two older ownership checks (`Test-WorldOwnershipContracts.ps1`, `chunk7/Test-Chunk7SixPairNativeOwnership.ps1`) had failed on this branch **and on 0.3.6** because the tests were out of date, not the
@@ -134,16 +137,16 @@ Repeat the measurement for any build, one case at a time (`Unchanged:peace`, `fi
 
 ## In the game
 
-On OLD LAPTOP, Mounted Combat alone, isolated test worlds, commit `fa7d5c1b`. `kmtest` says `unknown` for every one of these runs, because GitHub had no room for the evidence; the results were
+On OLD LAPTOP, commit `fa7d5c1b`. The start (`mod-load-smoke`) ran beside eleven other mods and loaded no world; the other five ran with Mounted Combat alone in isolated test worlds. `kmtest` says `unknown` for every one of these runs, because GitHub had no room for the evidence; the results were
 recovered from the laptop and checked again. [Runs, hashes and what is not shown](evidence/lower-overhead/INDEX.md).
 
 | Test | What it showed |
 | --- | --- |
-| `mod-load-smoke` | The mod loads |
+| `mod-load-smoke` | The mod loads, beside eleven other mods; no play |
 | `world-use` | A bag on foot, from the saddle, in reach, during a ride; called off by a ride, Hold and Stop |
 | `bearboar-bear-charges` | Eight charges in real time, each with one strike of the rider and one of the Bear |
 | `bearboar-elk-walks` | Rides in the pair's own turns, and a step after both have attacked |
-| `bearboar-dog-save`, then `bearboar-cold` | Saved while mounted, loaded in a fresh game: the same pair, restored once. No cooldown and no reaction was spent by the load. Nothing had been spent when it was saved, and the check looks for losses only, so it does not show that nothing was gained |
+| `bearboar-dog-save`, then `bearboar-cold` | Saved while mounted, loaded in a fresh game: the same pair, restored once. In every frame watched after the restoration neither had a cooldown and each had at least one reaction left. Not shown: what happens before that or between two frames, and that nothing was gained (nothing had been spent when it was saved) |
 
 The final build differs from the one tested by one property that only tests read (`ToolbarRoster.Holds`). No run measured memory or frame times.
 

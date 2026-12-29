@@ -159,8 +159,10 @@ static partial class Overhead
         table.Frames(60);
         table.Check(ac() == bare + amount && (int)service.Get("AppliedCount") == 1, "and it is written only once");
         Action stale = Bind(service, "Update", false), ordinary = Bind(service, "Update", true);
+        table.Check(Stock.Unhealthy(world) == null, "registered and published when it is measured: " + Stock.Unhealthy(world));
         Cost(what, "shield, both passes, one rider with the feat and a shield", () => { stale(); ordinary(); });
         table.Check(ac() == bare + amount && (int)service.Get("AppliedCount") == 1, "nothing was written while it was measured");
+        table.Check(Stock.Unhealthy(world) == null, "and it still is: " + Stock.Unhealthy(world));
         var worn = table.Rider.Body.SecondaryHand.MaybeItem;
         table.Rider.Body.SecondaryHand.RemoveItem();
         table.Frames(1);

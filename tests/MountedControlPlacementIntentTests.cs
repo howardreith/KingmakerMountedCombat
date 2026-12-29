@@ -196,11 +196,14 @@ namespace KingmakerMountedCombat.Tests
             var first = Arranged(game, "A", 9);
             var second = Arranged(game, "B", 11);
             Update(game);
-            // While A is prepared (a fact callback), B goes to the reserve: this update finishes the riders it started with, the
-            // next one sweeps B's bar and owes its slot.
-            game.Preparing = unit => { if (unit == first && game.Party.Contains(second)) EnterCapital(game, second); };
+            // While A is prepared (a fact callback), B's control breaks and B goes to the reserve: this update finishes the riders
+            // it started with, so B gets a new control and its shortcut on it; the next one sweeps B's bar and owes its slot.
+            var broken = second.ControlFact;
+            game.Preparing = unit => { if (unit == first && game.Party.Contains(second)) { second.FactActive = false; EnterCapital(game, second); } };
             Update(game);
             game.Preparing = null;
+            TestRunner.True(second.FactActive && second.ControlFact != broken, "The rider that left during the update was not prepared in it.");
+            Equal(new[] { 11 }, Live(game, second), "the rider that left, still in the same update");
             Equal(new[] { 9 }, Live(game, first), "the unrelated rider in the same update");
             Update(game);
             Equal(new[] { 9 }, Controls(first), "the unrelated rider");

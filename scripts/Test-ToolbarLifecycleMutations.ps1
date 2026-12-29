@@ -282,6 +282,15 @@ $mutations=@(
     @{Campaign='wiring';Name='W21 a save sweeps nothing while the service is off or its area gone';File=$adapter
       Needle="            toolbar.BeginSave();`n";Replace="            if (enabled && !areaSuspended) toolbar.BeginSave();`n"
       Expect=@('a save while the service is off')},
+    @{Campaign='lifecycle';Name='M10a a rider that leaves during the update is not finished in it';File=$lifecycle
+      Needle="ReconcileRider(riders[index], riders, reserve);`n";Replace="if (host.CurrentRiders().Contains(riders[index])) ReconcileRider(riders[index], riders, reserve);`n"
+      Expect=@('a roster changed during a rider')},
+    @{Campaign='lifecycle';Name='M10b a rider that leaves during the update is swept in it';File=$lifecycle
+      Needle="            ProcessDepartures(riders);`n            SweepReserve(riders);`n";Replace="            riders = host.CurrentRiders() ?? new List<TUnit>();`n            ProcessDepartures(riders);`n            SweepReserve(riders);`n"
+      Expect=@('a roster changed during a rider')},
+    @{Campaign='wiring';Name='W22 a duplicate or inactive control fact stays beside the new one';File=$adapter
+      Needle="                foreach (var fact in facts) unit.Descriptor.Abilities.RemoveFact(fact);`n";Replace="                if (!desired) foreach (var fact in facts) unit.Descriptor.Abilities.RemoveFact(fact);`n"
+      Expect=@('a duplicate, inactive, missing or unwanted control fact')},
     @{Campaign='wiring';Name='W19 a former companion counts as reserve';File=$adapter
       Needle="if (read.FindIndex(gone, former => ReferenceEquals(former, unit)) < 0) others.Add(unit);";Replace="others.Add(unit);"
       Expect=@('the roster view equals a fresh reading')},

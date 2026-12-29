@@ -239,7 +239,17 @@ static partial class Overhead
                 table.Check((none == null || none.Get("Relationship").Get("State").ToString() != "Mounted") && (unit == table.Rider || unit == table.Mount || none == null && Owner(bridge, unit.Commands) == null), state + when + ": " + unit.UniqueId + " rides in no pair");
             }
         };
+        // The state that is measured, asked for before and after: who fights how, whose turn it is, and that nobody does anything.
+        Action<string> still = when =>
+        {
+            bool fight = state.StartsWith("fight"), turns = state.StartsWith("turns");
+            table.Check(Game.Instance.Player.IsInCombat == (fight || turns) && TurnBased.Controllers.CombatController.IsInTurnBasedCombat() == turns, state + when + ": the party is in the state that is measured");
+            foreach (var unit in new[] { table.Rider, table.Mount }.Concat(party.Skip(1))) table.Check(unit.CombatState.IsInCombat == (fight || turns), state + when + ": " + unit.UniqueId + " fights or not, as it should");
+            table.Check(!turns || table.Turn != null && table.Turn.Unit == table.Rider && (table.Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Preparing || table.Turn.Status == TurnBased.Controllers.TurnController.TurnStatus.Acting), state + when + ": it is the rider's turn");
+            foreach (var unit in Game.Instance.State.Units) table.Check(!Table.Orders(unit).Any(), state + when + ": " + unit.UniqueId + " does nothing");
+        };
         found("");
+        still("");
 
         Free(state, "nothing (the empty control)", () => { });
         Free(state, "action bar", Bind(controls, "Update"));
@@ -268,6 +278,7 @@ static partial class Overhead
         Cost(state, "saves", update("persistence"));
         Cost(state, "the whole update, a frame, WITHOUT the Cavalier class", whole);
         found(" after the measurement");
+        still(" after the measurement");
 
         for (var at = 0; at < party.Count; at++)
             table.Check(party[at].Descriptor.Abilities.Enumerable.SequenceEqual(facts[at]) && party[at].UISettings.Slots.SequenceEqual(bars[at]), state + ": every ability and every slot of " + party[at].UniqueId + " is the same object");

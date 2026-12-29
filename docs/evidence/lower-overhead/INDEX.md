@@ -18,33 +18,35 @@ Draft #172 on 0.3.6 (`17e0634d`). In no release. What changed and the numbers: [
 
 ## Games on OLD LAPTOP
 
-Mounted Combat alone, isolated test worlds, no save of the owner. For all of them `kmtest` says **`unknown`** and keeps saying so: GitHub had no room left and refused the evidence. Another
+The first run is only a start of the game, beside eleven other mods (Call of the Wild, Buff Planner, Gunslinger and others), without a world. The other five ran with Mounted Combat alone in isolated test worlds. No save of the owner was used. For all of them `kmtest` says **`unknown`** and keeps saying so: GitHub had no room left and refused the evidence. Another
 session, the laptop's only operator, copied the files from the laptop. For each run: every copy equals the laptop's file; `runtime-game-result.json` has the full SHA-256 that the runner wrote down;
-run, scenario, commit and DLL agree; the commit's own reader and assertions accept the evidence again; the mods and the protected saves have the digests they had before.
+run, scenario, commit and DLL agree; the commit's own reader and assertions accept a working copy in which only the laptop's lab path was replaced by the one on DATA, in the request and the game result (so that copy has another hash; the table names the originals'); the mods and the protected saves have the digests they had before.
 One limit: that recorded SHA-256 is in the runner's own file on the laptop. GitHub's log of the job says passed and restored, but names no hash.
 
 | Run | Test | Recovered result | What it showed |
 |---|---|---|---|
-| 52464051556 | `mod-load-smoke` | **Pass** (`d9553b757f99`) | The mod loads |
+| 52464051556 | `mod-load-smoke` | **Pass** (`d9553b757f99`) | The mod loads beside eleven other mods; no world was loaded |
 | 52464070743 | plan `world-use` | **Pass** (`fdf510d4f27d`) | A bag on foot, from the saddle, in reach, during a ride; called off by a ride, Hold and Stop |
 | 52501647079 | plan `bearboar-bear-charges` | **Pass** (`252a311dfc00`) | Eight charges on the Bear in real time: each brings one strike of the rider and one of the Bear |
 | 52504519086 | plan `bearboar-elk-walks` | **Pass** (`e9066c190112`) | Rides on the Elk in the pair's own turns, and a step after both have attacked |
 | 52506971283 | plan `bearboar-dog-save` | **Pass** (`29f4c509ce55`) | A rider on the Dog is saved by the game |
-| 52506971283 | then `bearboar-cold` | **Pass** (`6c184aa7330e`) | A fresh game loads that save: the same rider and Dog, restored once; no cooldown and no reaction spent by the load, no control twice. Not shown: that nothing was gained, because nothing had been spent and the check looks for losses only. Taken to another area as well |
+| 52506971283 | then `bearboar-cold` | **Pass** (`6c184aa7330e`) | A fresh game loads that save: the same rider and Dog, restored once, no control twice. In every frame watched after the restoration: no cooldown on either, at least one reaction left for each. Not shown: what happens before that or between two frames, and that nothing was gained (nothing had been spent when it was saved, and the check looks for losses only). Taken to another area as well |
 | 52506765961 | none | *Not a test* | A wrong request: the test's name was missing from the line I had written. The runner refused it before any game |
 
 ### Errors in the game's own log
 
 "Pass" means that the scenario's own checks passed. The evidence keeps the last 64 warnings and errors of the game, and the reader accepts them. All six results hold one `NullReferenceException` in
 `Kingmaker.UI.BugReportCanvas.OnEnable`; all but the loading test also say that the bundles `equipment_bundle` and `common_assets` cannot be loaded because they are loaded already. No line of Mounted Combat is among the errors.
-The same errors stand in a run of a build **without** this change on the same laptop (52459975299, `4bf99e09`). Their cause was not looked into.
+The same errors stand in a run of a build **without** this change on the same laptop (52459975299, `4bf99e09`, beside eleven other mods). Their cause was not looked into.
 
 ## Offline, on DATA
 
 - **Independent review** (Codex, read-only) of everything after `fa7d5c1b`: three rounds. The first had ten findings about tests that could pass without what they name, the second left five points, the third accepts.
   No finding was about the mod. The review of the mod's change itself (five rounds, up to `c58922c6`) had accepted it before.
+- **Independent review of the whole change** against 0.3.6 (Codex, read-only): the first round had nine findings, the second ten, all about tests that could pass without what they name and about sentences here that said
+  too much; none about the mod. They are answered in `981ec69f` and in the commit after it. The verdict of the last round stands in the pull request.
 - **Played in the game's own code without the game:** 623 cases, none failed.
-- **Faults put in on purpose:** 56 of 56 found in the action bar's rules and roster.
+- **Faults put in on purpose:** 59 of 59 found in the action bar's rules and roster.
 - **Ownership checks:** 29 and 42, passed on 0.3.6 and on this branch alike, after both tests were brought up to date. Before that both failed on both builds; that was the tests' age, and stays recorded as such.
 - **Candidate:** **11 of 11 steps passed** on commit `0e138b00` (documents only after `8fe0dc83`), 9.77 minutes, with DATA reserved for it. It built the judged DLL again, byte for byte.
   Command: `Test-Tiers.ps1 -Tier Candidate -AssemblyTarget Kingmaker -Focused Test-MmrHorseSeatFocused.ps1,Test-WorldOwnershipContracts.ps1,Test-ToolbarLifecycleMutations.ps1`; budget `lower-overhead-20261228`, 42.77 of 90 minutes used.
@@ -55,5 +57,5 @@ The same errors stand in a run of a build **without** this change on the same la
 ## Not shown in the game
 
 - Memory, frame times, the stutter. [What a run would need](../../LOWER-OVERHEAD.md#the-stutter-what-a-run-in-the-game-would-need).
-- An action bar that a player arranges by hand, two pairs, a rider with Mounted Shield, and other mods beside this build.
+- An action bar that a player arranges by hand, two pairs, a rider with Mounted Shield, and play with other mods: beside them the build was only started.
 - The owner's own campaign.

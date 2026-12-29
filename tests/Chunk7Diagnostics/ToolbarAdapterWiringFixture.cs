@@ -933,6 +933,7 @@ namespace KingmakerMountedCombat.Tests
                     var own = abilities.AddFact(NativeMountedControlService.StockChargeBlueprint, null);
                     service.FixtureEnable();
                     service.Update(); service.Update();
+                    var at = Controls(rider).Single();
                     var state = abilities.GetAbility(NativeMountedControlService.MountStateBlueprint);
                     var charge = abilities.GetAbility(NativeMountedControlService.MountedChargeBlueprint);
                     if (fault == "duplicate") abilities.AddFact(NativeMountedControlService.MountStateBlueprint, null);
@@ -942,7 +943,11 @@ namespace KingmakerMountedCombat.Tests
                     if (fault == "replaced") { abilities.RemoveFact(state); abilities.AddFact(NativeMountedControlService.MountPrimaryBlueprint, null); }
                     if (fault == "unwanted") service.LeaseCharge = false;
                     service.Update();
-                    True(abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountStateBlueprint) && fact.Active) == 1 &&
+                    // Exactly one, whatever state the others would be in; its shortcut stands on it in this same update.
+                    var controls = abilities.Enumerable.Where(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountStateBlueprint)).ToArray();
+                    True(controls.Length == 1 && controls[0].Active && ReferenceEquals(controls[0], state) == (fault == "unwanted"), fault + ": not one whole control: " + controls.Length);
+                    True(Controls(rider).SequenceEqual(new[] { at }) && service.FixtureHostHoldsLiveBinding(rider, at), fault + ": the shortcut does not stand on the control that is there now.");
+                    True(
                         abilities.Enumerable.Count(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountedChargeBlueprint)) == (fault == "unwanted" ? 0 : 1) &&
                         !abilities.Enumerable.Any(fact => ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountPrimaryBlueprint)), fault + ": not repaired.");
                     True(abilities.Enumerable.Contains(own) && (fault == "unwanted" || abilities.Enumerable.Contains(charge)), fault + ": an unrelated fact was replaced.");
@@ -1025,18 +1030,19 @@ namespace KingmakerMountedCombat.Tests
                         var pet = owner.Descriptor.Pet;
                         owner.UISettings.SetSlot(Binding(owner, NativeMountedControlService.MountStateBlueprint), 5);
                         owner.Descriptor.Abilities.AddFact(NativeMountedControlService.MountStateBlueprint, null);
+                        owner.AutoUseAbility = new AbilityData { Blueprint = NativeMountedControlService.MountStateBlueprint };
                         pet.UISettings.SetSlot(Binding(pet, NativeMountedControlService.MountPrimaryBlueprint), 2);
                         pet.Descriptor.Abilities.AddFact(NativeMountedControlService.MountPrimaryBlueprint, null);
                         pet.AutoUseAbility = new AbilityData { Blueprint = NativeMountedControlService.MountPrimaryBlueprint };
                     }
                     Func<UnitEntityData, int> managed = unit => unit.Descriptor.Abilities.Enumerable.Count(fact =>
                         ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountStateBlueprint) || ReferenceEquals(fact.Blueprint, NativeMountedControlService.MountPrimaryBlueprint));
-                    True(new[] { a, b }.All(owner => Controls(owner).SequenceEqual(new[] { 5 }) && managed(owner) == 1 && managed(owner.Descriptor.Pet) == 1), gone + ": nothing is there for the save to take away.");
+                    True(new[] { a, b }.All(owner => Controls(owner).SequenceEqual(new[] { 5 }) && managed(owner) == 1 && managed(owner.Descriptor.Pet) == 1 && owner.AutoUseAbility != null && owner.Descriptor.Pet.AutoUseAbility != null), gone + ": nothing is there for the save to take away.");
                     True(service.BeginSaveSerializationScope(), gone + ": the save scope did not begin.");
                     foreach (var owner in new[] { a, b })
                     {
                         var pet = owner.Descriptor.Pet;
-                        True(Controls(owner).Length == 0 && managed(owner) == 0, gone + ": " + owner.UniqueId + " is saved with a KMC binding or fact.");
+                        True(Controls(owner).Length == 0 && managed(owner) == 0 && owner.AutoUseAbility == null, gone + ": " + owner.UniqueId + " is saved with a KMC binding, fact or auto-use.");
                         True(!IsBlueprint(pet, 2, NativeMountedControlService.MountPrimaryBlueprint) && managed(pet) == 0 && pet.AutoUseAbility == null, gone + ": " + pet.UniqueId + " is saved with a managed slot, fact or auto-use.");
                     }
                     True(!service.FixtureHoldsRoster, gone + ": units are held inside the save.");
@@ -1148,21 +1154,28 @@ namespace KingmakerMountedCombat.Tests
                 service.Update();
                 True(Controls(a).Length == 1 && Controls(b).Length == 1, "Not placed.");
                 a.Descriptor.Abilities.GetAbility(NativeMountedControlService.MountStateBlueprint).Active = false;
+                var broken = b.Descriptor.Abilities.GetAbility(NativeMountedControlService.MountStateBlueprint);
+                var slot = Controls(b).Single();
                 AbilityCollection.FactRemoved = (owner, fact) =>
                 {
                     AbilityCollection.FactRemoved = null;
+                    broken.Active = false;
                     player.PartyCharacters.RemoveAll(reference => ReferenceEquals(reference.Value, b));
                     player.RemoteCompanions.Add(new UnitReference(b));
                 };
                 service.Update();
                 True(AbilityCollection.FactRemoved == null, "The callback did not run.");
+                // This update finishes the riders it began with; the next one sweeps the rider that left.
+                var whole = b.Descriptor.Abilities.Enumerable.ToArray();
+                True(whole.Length == 1 && whole[0].Active && !ReferenceEquals(whole[0], broken), "The rider that left was not repaired in the update it left in.");
+                True(Controls(b).SequenceEqual(new[] { slot }) && service.FixtureHostHoldsLiveBinding(b, slot), "Its shortcut does not stand on the new control.");
                 service.Update();
                 True(Controls(a).Length == 1 && a.Descriptor.Abilities.GetAbility(NativeMountedControlService.MountStateBlueprint).Active, "The repaired rider lost its control.");
                 True(Controls(b).Length == 0 && b.Descriptor.Abilities.Count == 0, "The rider that left kept a binding or a fact.");
                 player.RemoteCompanions.Clear();
                 player.PartyCharacters.Add(new UnitReference(b));
                 service.Update();
-                True(Controls(b).Length == 1, "The rider that came back has no shortcut.");
+                True(Controls(b).SequenceEqual(new[] { slot }) && service.FixtureHostHoldsLiveBinding(b, slot), "The rider that came back does not have its shortcut where it was.");
             });
             Console.WriteLine("TOTAL PASS=" + passed + " FAIL=" + failed);
             return failed == 0 ? 0 : 1;
