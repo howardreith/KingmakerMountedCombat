@@ -128,8 +128,24 @@ Walk-fix round 7 on `9d164cb2` verified R6-F1 and R5-F3, rejected the repairs of
 
 A loaded fight that comes back paused is now let go on after its first look; the run would have waited for the ordinary mode for ever. `Test-ClosingSaveReader.ps1`: 262 cases, 22 s.
 
+Walk-fix round 8 on `87a45168` verified R6-F2 and R7-F1, rejected the repair of R5-F5 once more and found R8-F1. Both concern the reader of the two save runs; the walking correction stays verified:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R5-F5, third time: nobody asked whether the next fighter's turn was due, and the made-up sound record itself let the Bear begin too early | The run now also looks at the fight between two turns, where a turn's cost is written and not yet run off. The next turn has to begin when the fighter's initiative and the longer of its standard and move action have run off (`GetTimeToNextTurn`), 0.05 s either way. The made-up rounds are worked out by the same rule of the game in separate code. Refused: the rider, the Bear or the enemy too early or too late, also when both processes agree. |
+| walk-fix R8-F1: in real time a load could forget the rider's blow of this round | Prepared, hit and number of blows are compared for everybody through the wait, over the load and as it settles. Only a new round of the fighter's own, announced by the game and due by its clocks, may clear them. A save without a counted blow of the rider is "Not exercised". |
+
+`Test-ClosingSaveReader.ps1`: 287 cases. `Test-ResizedRiderPlans.ps1`: 60 cases.
+
 **Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
 Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
+
+**An enlarged Halfling: the pairs work, the test of the Dog's seat was wrong in two points.** OLD LAPTOP run 52587019042 (`small-enlarged`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `test-failed`; the game's own part passed.
+On the grown Riding Dog, the Horse and the grown Horse the enlarged Halfling could choose Mount, kept the same pair as Enlarge Person ran out, and got off at its own size. The reader refused the Dog: "both legs were on one side in 5 frames".
+The Dog's idle animation carries its back, saddle and rider up to 8 cm aside. The legs were measured from the place where the Dog stands; about the hips the knees are even (11 cm to each side), and the hips stay within 2.5 cm of what the seat hangs from. The other
+mounts are measured from the moving back already (`9710690e`), the Riding Dog had been left out. It is now measured from the place of its saddle. The next check would have refused as well: a boot lay 0.1206 m under the skin, against 0.10 m. That limit was
+made on a Dog of its own size (0.05 to 0.09 m in ten recorded rides); this one is drawn 1/0.66 times as large, so its limit is now 0.15 m, for the Dog alone. A Halfling at its own size now rides the same grown Dog in the same run, as the control. The old
+record cannot be judged again, for the count of frames was made in the game: the plan has to run again. No product code is involved.
 
 The lock that run `cav08-plan-horse-fades-01` had left on DATA was released on 2026-12-29 by the owner's order, with `Recover-KingmakerRuntimeTransaction.ps1` (PASS; Mods and saves as before the run). The present `Params.xml` and game settings were kept, as the owner chose.
 

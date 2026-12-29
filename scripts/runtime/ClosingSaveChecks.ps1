@@ -41,13 +41,23 @@ function Get-KmcClosingFight($State, [string]$What) {
     }
 }
 
-# The same in real time: who fights, with which initiative and reactions, and the clocks each one still owes (standard, move and swift action, initiative, reaction).
+# The same in real time: who fights, with which initiative and reactions, what each one has done in his own round, and the clocks each one still owes (standard, move and
+# swift action, initiative, reaction).
 function Get-KmcClosingOwed($State, [string]$What) {
     $f = Get-KmcPlanField $State 'fight'
     if ($null -eq $f -or $f.TurnBased -ne $false -or $null -ne $f.Current -or @($f.Actors).Count -lt 2) { throw "$What holds no fight in real time." }
     return ,@(@($f.Actors) | Sort-Object { [string]$_.Native.Id } | ForEach-Object { $n = $_.Native
-        [ordered]@{ id = [string]$n.Id; fights = [bool]$_.InCombat; initiative = "$($_.InitiativeRoll)|$($_.CachedInitiative)"; reactions = [int]$n.ReactionsRemaining
+        [ordered]@{ id = [string]$n.Id; fights = [bool]$_.InCombat; prepared = [bool]$_.Prepared; struck = [bool]$_.HitThisRound; swings = [int]$_.ExecutedAttacks; initiative = "$($_.InitiativeRoll)|$($_.CachedInitiative)"; reactions = [int]$n.ReactionsRemaining
             left = @(@($n.Standard, $n.Move, $n.Swift, $n.Initiative, $n.Reaction) | ForEach-Object { [Math]::Round([double]$_, 3) }) } })
+}
+
+# What each one has done in his own round, from one look at a fight in real time to a later one: kept as it was, until a new round of his own begins and clears it
+# (UnitCombatState.OnNewRound). Whether that round was due is for the clocks to say. A round announced in the very frame of the later look counts if the look shows its action run off.
+function Assert-KmcClosingDone($Was, $Is, $Events, [string]$What) {
+    foreach ($a in $Is.owed) { $b = @($Was.owed | Where-Object { $_.id -ceq $a.id }); if ($b.Count -ne 1) { throw "$What has others in the fight." }; $b = $b[0]
+        $new = @($Events | Where-Object { [string]$_.k -ceq 'prepared' -and [string]$_.unit -ceq $a.id -and $_.f -ge $Was.f -and ($_.f -gt $Was.f -or $b.left[0] -gt 0) -and ($_.f -lt $Is.f -or ($_.f -eq $Is.f -and $a.left[0] -eq 0)) }).Count
+        $right = @($b.prepared, $(if ($new) { $false } else { $b.struck }), $(if ($new) { 0 } else { $b.swings }))
+        Assert-KmcClosingSame @($a.prepared, $a.struck, $a.swings) $right "$What`: what $($a.id) has done in its round (prepared, struck, blows)" }
 }
 
 # In turns the ended pair stays registered until the round of the split is over: its Bear has had its part of that round with the rider and gets no other. Exactly that
@@ -115,9 +125,11 @@ function Assert-KmcClosingQuiet($Events, [string]$What) {
 # The rest of the round after the split, from the saved turn to the rider's next one, held against the fight as it was saved ($Saved, Get-KmcClosingFight; $All, everybody's
 # clocks then) and against nothing else: exactly the turns that order owes; one native preparation for each that begins, and none for the turn that goes on or for anybody
 # out of turn; and through all of it one account of what everybody owes and of the clocks of the fight (UnitCombatCooldownsController.TickOnUnitTurnBased,
-# TurnController.Prepare, ForceToEnd and End, CombatController.TickTime and StartRound). Time passes between two turns only, and runs off for everybody alike; who begins
-# a turn owes nothing and has every reaction, at its start, as it is his to play and until it is ended; who ended one owes a standard action. The end of the rider's
-# turn is also that of the Bear's part of it: it may owe more from then on, never less. A round that is wrong in the same way in both processes is refused here, by itself.
+# TurnController.Prepare, ForceToEnd and End, CombatController.TickTime and StartRound). Time passes between two turns only, and runs off for everybody alike. Who ends a turn
+# owes a standard action, and the player, who ends his at once, a move and a swift action too. The next one begins when nothing of his initiative and of the longer of his
+# standard and move action is left (UnitEntityData.GetTimeToNextTurn), not before and not after. Then he owes nothing and has every reaction: as his turn starts, as it is
+# his to play and until it is ended. The end of the rider's turn is also that of the Bear's part of it, where the product still holds that (partnerContext). A round that is
+# wrong in the same way in both processes is refused here, by itself.
 function Get-KmcClosingRound($Round, $Saved, $All, $Events, [long]$Since, [string]$RiderId, [string]$MountId, [string]$FoeId, [string]$What) {
     $turns = @(Get-KmcPlanField $Round 'turns' | Where-Object { $null -ne $_ }); $first = [int]$Saved.round; $until = Get-KmcPlanField $Round 'until'; $due = Get-KmcClosingDue $Saved $RiderId $MountId $What
     if ($Round.from -ne $first -or $null -eq $until -or $turns.Count -lt 2) { throw "$What does not go from the rider's turn in round $first to the next one." }
@@ -134,23 +146,23 @@ function Get-KmcClosingRound($Round, $Saved, $All, $Events, [long]$Since, [strin
     }
     $owes = @{}; $ids = @(foreach ($p in $All.PSObject.Properties) { $p.Name; $v = @($p.Value | ForEach-Object { [double]$_ }); if ($v.Count -ne 8) { throw "$What says too little of $($p.Name)." }; $owes[$p.Name] = $v })
     if ((@($ids | Sort-Object) -join ',') -cne (@($Saved.list | Sort-Object) -join ',')) { throw "$What does not say what everybody in the order owes." }
-    $starts = @($began | Where-Object { [string]$_.k -ceq 'turn' }); $clock = $Saved.clock
+    $starts = @($began | Where-Object { [string]$_.k -ceq 'turn' }); $clock = $Saved.clock; $closed = $false
     for ($i = 0; $i -lt $turns.Count; $i++) {
         $turn = $turns[$i]; $unit = [string]$turn.unit; $at = "the turn of $unit in round $($turn.round)"
         if ($i) {
-            $e = $starts[$i - 1]; $now = Get-KmcClosingTime (Get-KmcPlanField $e 'time') "$What, $at,"; $gone = $now.since - $clock.since; $new = $turn.round -ne $turns[$i - 1].round
-            $right = @($clock.start, $(if ($new) { $clock.now } else { $clock.round }), $now.now, $(if ($new) { 6.0 - $gone } else { $clock.until - $gone })); $is = @($now.start, $now.round, $now.turn, $now.until); $names = 'the start of the fight','the start of the round','the start of the turn','the rest of the round'
-            if ($gone -lt -0.001 -or $gone -gt 6.05) { throw "$What`: $([Math]::Round($gone, 3)) s passed before $at." }
-            foreach ($k in 0..3) { if ([Math]::Abs($is[$k] - $right[$k]) -gt 0.05) { throw "$What, $at`: $($names[$k]) is $($is[$k]) s, not $([Math]::Round($right[$k], 3))." } }
-            $ended = [string]$turns[$i - 1].unit; $seen = Get-KmcPlanField $e 'all'; Assert-KmcClosingFighters $seen $ids "$What, $at,"
-            foreach ($id in $ids) {
-                $d = $owes[$id]; $v = @($seen.$id | ForEach-Object { [double]$_ })
-                if ($id -ceq $unit) { foreach ($k in 0..4) { $d[$k] = 0.0 }; $d[5] = $d[6]; continue }
-                $run = [Math]::Max(0.0, $gone - $d[3]); $d[3] = [Math]::Max(0.0, $d[3] - $gone); foreach ($k in 0, 1, 2, 4) { $d[$k] = [Math]::Max(0.0, $d[$k] - $run) }
-                $loose = @(if ($id -ceq $ended) { $d[0] = 6.0 - $gone; 1; 2 } elseif ($i -eq 1 -and $id -ceq $MountId) { 0; 1; 2 })
-                foreach ($k in $loose) { if ($v[$k] -ge $d[$k] - 0.05 -and $v[$k] -le [Math]::Max($d[$k], 6.0 - $gone) + 0.05) { $d[$k] = $v[$k] } }
-            }
-            Assert-KmcClosingOwed $seen $owes "$What, as $at begins"; $clock = $now
+            $e = $starts[$i - 1]; $new = $turn.round -ne $turns[$i - 1].round; $ended = [string]$turns[$i - 1].unit; $over = Get-KmcPlanField $turns[$i - 1] 'over'; if ($null -eq $over) { throw "$What does not say what the turn of $ended in round $($turns[$i - 1].round) cost." }
+            # The end of the last turn, looked at before the next one begins.
+            $after = "after the turn of $ended in round $($turns[$i - 1].round)"; $now = Get-KmcClosingTime (Get-KmcPlanField $over 'time') "$What, $after,"; $gone = $now.since - $clock.since
+            Assert-KmcClosingTimes $now @($clock.start, $(if ($new) { $clock.now } else { $clock.round }), $clock.turn, $(if ($new) { 6.0 - $gone } else { $clock.until - $gone })) $gone "$What, $after"
+            Assert-KmcClosingFighters $over.all $ids "$What, $after,"; $d = $owes[$ended]; $d[0] = 6.0; if ($ended -cne $FoeId) { $d[1] = [Math]::Max(3.0, $d[1]); $d[2] = 6.0 }
+            if ($i -eq 1) { $b = $owes[$MountId]; if ([double]@($over.all.$MountId)[2] -gt $b[2] + 0.05) { $b[0] = [Math]::Max(6.0, $b[0]); $b[1] = [Math]::Max(3.0, $b[1]); $b[2] = 6.0; $closed = $true } }
+            Step-KmcClosingOwed $owes $gone; Assert-KmcClosingOwed $over.all $owes "$What, $after"; $clock = $now
+            # The next one's wait, and its start.
+            $d = $owes[$unit]; $wait = $d[3] + [Math]::Max($d[0], $d[1]); $now = Get-KmcClosingTime (Get-KmcPlanField $e 'time') "$What, $at,"; $gone = $now.since - $clock.since
+            Assert-KmcClosingTimes $now @($clock.start, $clock.round, $now.now, ($clock.until - $gone)) $gone "$What, $at"
+            if ([Math]::Abs($gone - $wait) -gt 0.05) { throw "$What`: $unit begins its turn in round $($turn.round) after $([Math]::Round($gone, 3)) s, and was to wait $([Math]::Round($wait, 3))." }
+            Step-KmcClosingOwed $owes $gone; foreach ($k in 0..4) { $d[$k] = 0.0 }; $d[5] = $d[6]
+            $seen = Get-KmcPlanField $e 'all'; Assert-KmcClosingFighters $seen $ids "$What, $at,"; Assert-KmcClosingOwed $seen $owes "$What, as $at begins"; $clock = $now
         }
         if ($unit -ceq $FoeId) { continue }
         # Everybody but the hostile is the player's: what he may do is what the game gave him, as his turn is his to play and until he ends it.
@@ -160,7 +172,14 @@ function Get-KmcClosingRound($Round, $Saved, $All, $Events, [long]$Since, [strin
         Assert-KmcClosingSame (Get-KmcClosingActions $turn.ready) (Get-KmcClosingActions @($turn.all.$unit)[0..2]) "$What`: what $unit owes in $at"
     }
     Assert-KmcClosingOwners $Round.owners $null "$What, over,"
-    return ,@($turns | ForEach-Object { [ordered]@{ round = $_.round - $first; unit = [string]$_.unit; ready = $(if ($null -ne (Get-KmcPlanField $_ 'ready')) { Get-KmcClosingActions $_.ready }) } })
+    return ,@($turns | ForEach-Object { [ordered]@{ round = $_.round - $first; unit = [string]$_.unit; ready = $(if ($null -ne (Get-KmcPlanField $_ 'ready')) { Get-KmcClosingActions $_.ready }); bearsPartEnded = $closed } })
+}
+# Time that passes between two turns, for everybody: initiative first, then what is owed.
+function Step-KmcClosingOwed($Owes, [double]$Gone) { foreach ($d in $Owes.Values) { $run = [Math]::Max(0.0, $Gone - $d[3]); $d[3] = [Math]::Max(0.0, $d[3] - $Gone); foreach ($k in 0, 1, 2, 4) { $d[$k] = [Math]::Max(0.0, $d[$k] - $run) } } }
+function Assert-KmcClosingTimes($Now, $Right, [double]$Gone, [string]$What) {
+    $is = @($Now.start, $Now.round, $Now.turn, $Now.until); $names = 'the start of the fight','the start of the round','the start of the turn','the rest of the round'
+    foreach ($k in 0..3) { if ([Math]::Abs($is[$k] - $Right[$k]) -gt 0.05) { throw "$What`: $($names[$k]) is $($is[$k]) s, not $([Math]::Round($Right[$k], 3))." } }
+    if ($Gone -lt -0.001) { throw "$What`: the time of the fight went back by $([Math]::Round(-$Gone, 3)) s." }
 }
 function Assert-KmcClosingFighters($All, $Ids, [string]$What) {
     if ($null -eq $All) { throw "$What does not say what everybody owes." }
@@ -226,6 +245,7 @@ function Assert-KmcClosingSaveStep($R, [bool]$Turns) {
     if ([string]$at.petOfRider -cne [string]$at.mount.id -or [string]$at.masterOfMount -cne [string]$at.rider.id) { throw 'The mount is not the rider''s own companion.' }
     $rider = [string]$at.rider.id; $mount = [string]$at.mount.id; $left = Get-KmcClosingActions $at.row.rider
     if ($left[0] -le 0 -or ($Turns -and [string]$at.row.turn -cne $rider)) { throw 'The save was not asked in the rider''s turn after the attack: there is nothing a load could give back.' }
+    if (@($at.fight.Actors | Where-Object { [string]$_.Native.Id -ceq $rider -and $_.ExecutedAttacks -ge 1 }).Count -ne 1) { throw 'Not exercised: the game counts no blow of the rider in this round, so a load could lose none.' }
     $owner = @($at.owners | Where-Object { [string]$_.id -ceq [string]$at.pairId }); if ($owner.Count -ne 1) { throw 'The ridden pair is not registered under its own name.' }
     if ((@($rows[0..2] | ForEach-Object { [string]$_.at }) -join ',') -cne 'rest,ended,asked' -or [string]$rows[-1].at -cne 'after') { throw 'The frames do not begin with the end of the effect and the request.' }
     $rest, $ended, $asked = $rows[0..2]; $waited = [int]$at.deferred
@@ -318,7 +338,7 @@ function Assert-KmcClosingColdEvidence($Request, $Cold, [switch]$PassThru) {
         Assert-KmcClosingSplit $is ([string]$pick.riderId) ([string]$pick.mountId) 'The loaded fight'
         # From the first frame of the process on: the load itself prepares nobody.
         [void](Get-KmcClosingRound $b.round $is $b.loaded.row.all $events 0 ([string]$pick.riderId) ([string]$pick.mountId) ([string]$Request.cavalierCold.chargeTargetId) 'The round after the load')
-    } else { [void](Get-KmcClosingOwed $b.loaded 'The loaded fight'); Assert-KmcClosingSeconds $b.clock $b.loaded.row $events 'The fight after the load' }
+    } else { Assert-KmcClosingDone @{ f = $b.loaded.row.f; owed = (Get-KmcClosingOwed $b.loaded 'The loaded fight') } @{ f = $b.later.row.f; owed = (Get-KmcClosingOwed $b.later 'The loaded fight, settled') } $events 'As the load settled'; Assert-KmcClosingSeconds $b.clock $b.loaded.row $events 'The fight after the load' }
     $passed.Add('the fight goes on')
     $last = $b.final.state; Assert-KmcClosingOnFoot $last $null 'The end' -Fresh
     if ($last.inCombat -ne $false -or $b.final.row.mounted -ne $false -or $b.final.row.mountControl.enabled -ne $false) { throw 'The run did not end at peace, on foot and with Mount refused.' }
@@ -356,5 +376,6 @@ function Assert-KmcClosingCold($Request, $Cold, $ProducerFixture) {
     if ((@($was | ForEach-Object { "$($_.id)|$($_.fights)|$($_.initiative)" }) -join ';') -cne (@($is | ForEach-Object { "$($_.id)|$($_.fights)|$($_.initiative)" }) -join ';')) { throw 'Others fight in the loaded fight, or with another initiative.' }
     # The frames of the two processes have nothing to do with each other: the saved look stands before the first of the second.
     Assert-KmcClosingClock @($b.loaded.row) ([pscustomobject]@{ f = 0; ticks = $done.row.ticks; all = $done.row.all }) (@($b.events | Where-Object { $null -ne $_ -and $_.f -le $b.loaded.row.f })) 'The loaded fight'
+    Assert-KmcClosingDone @{ f = 0; owed = $was } @{ f = $b.loaded.row.f; owed = $is } @($b.events) 'The loaded fight'
     Write-Host ("Saved fight in real time, paused, owed $(@($done.row.rider) -join '/'); loaded $([Math]::Round($passed, 3)) s of its clock later, on foot, owed $(@($b.loaded.row.rider) -join '/')")
 }

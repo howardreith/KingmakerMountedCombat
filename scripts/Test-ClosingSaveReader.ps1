@@ -25,11 +25,11 @@ function Add-Event($Of, $Event) { $Of.events = @(@($Of.events) + @(Copy-Json $Ev
 function New-Row([string]$At, [int]$Frame, [string]$Bear, $Pair, [int]$Deferred, $Why, [bool]$Turns, $Wait = $null, [bool]$Scope = $false) { return @{ at = $At; f = $Frame; ticks = 4320000000; paused = -not $Turns; pair = $Pair; sizes = @('Medium', $Bear); deferred = $Deferred; waitsFor = $Why; wait = $Wait; scope = $Scope
     round = $(if ($Turns) { 2 } else { 0 }); turn = $(if ($Turns) { 'rider' } else { $null }); status = $(if ($Turns) { 'Acting' } else { $null }); rider = @(4.0, 0.0, 0.0); mount = @(4.0, 3.0, 0.0); all = (New-All) } }
 function New-Fight($Paired, [bool]$Turns) {
-    $actor = { param($Id, $S, $M, $Roll) @{ Native = @{ Id = $Id; Standard = $S; Move = $M; Swift = 0.0; Initiative = 0.0; Reaction = 0.0; ReactionsRemaining = 1 }; InCombat = $true; Prepared = $true; HitThisRound = $false; InitiativeRoll = $Roll; CachedInitiative = $Roll; ExecutedAttacks = 0 } }
+    $actor = { param($Id, $S, $M, $Roll, $Blows = 0) @{ Native = @{ Id = $Id; Standard = $S; Move = $M; Swift = 0.0; Initiative = 0.0; Reaction = 0.0; ReactionsRemaining = 1 }; InCombat = $true; Prepared = $true; HitThisRound = $Blows -gt 0; InitiativeRoll = $Roll; CachedInitiative = $Roll; ExecutedAttacks = $Blows } }
     $move = @{ TimeMoved = 0.5; TimeForced = 0.0; TimeStepped = 0.0; MetresStepped = 0.0 }
     return @{ TurnBased = $Turns; Round = 2; NextActor = $null; HasSurpriseRound = $true; StartTicks = 4230000000; RoundStartTicks = 4300000000; TurnStartTicks = 4310000000; TimeSinceStart = 9.0; TimeToNextRound = 4.0; Current = $(if ($Turns) { @{ ActorId = 'rider'; Status = 2; Movement = $move; ActingSurprise = $false } } else { $null })
         Roster = @(@('rider', 1), @('bear', 3), @($foe, 2) | ForEach-Object { @{ ActorId = $_[0]; Sequence = $_[1]; InitiativeProcessed = $true; Surprising = $false; Surprised = $false; ActingSurprise = $false; InitiativeOverride = $null } })
-        Actors = @((& $actor 'rider' 4.0 0.0 14), (& $actor 'bear' 4.0 3.0 12), (& $actor $foe 1.0 0.0 5)); Paired = $Paired }
+        Actors = @((& $actor 'rider' 4.0 0.0 14 1), (& $actor 'bear' 4.0 3.0 12), (& $actor $foe 1.0 0.0 5)); Paired = $Paired }
 }
 function New-Owner([string]$State) { return @{ id = $pair; generation = 1; state = $State; rider = 'rider'; mount = 'bear' } }
 # On foot in turns the ended pair stays registered to the end of its round; in real time, and at peace, nothing does.
@@ -42,27 +42,38 @@ function New-State([bool]$Mounted, [bool]$Turns, [bool]$Fighting = $true, [bool]
         profile = $(if ($Mounted) { $profileId } else { $null }); refusal = $(if (-not $Mounted) { $over } else { $null }); residue = @{ views = $true; poses = [int]$Mounted; carried = $Mounted; points = [int]$Mounted; owned = $owners.Count; held = $(if ($Fresh) { $null } else { $Mounted }) }; owners = $owners
         row = (New-Row 'state' 900 $size $(if ($Mounted) { 'Mounted' } else { $null }) ([int](-not $Mounted)) $null $Turns $(if (-not $Mounted) { 'ReadyToSerialize' } else { $null })); fight = (New-Fight $paired $Turns); deferred = [int](-not $Mounted); damage = @{ rider = 0; mount = 0 } }
 }
-# A round in turns, played out by the game's rules one twentieth of a second after another: time passes only between two turns, and everybody's clocks run off with it;
-# who begins has nothing to pay and every reaction; the player ends his turns at once (6, 3 and 6 s), the enemy's ends by itself (6 s for the standard action).
-# $Plan: round, unit and the time that passes before his turn.
-function Set-Round($Of, $Plan, [int]$Frame = 950) {
-    $now = [long]4320000000; $since = 9.0; $until = 4.0; $began = [long]4300000000; $round = 2; $all = New-All; $n = 0; $events = @(); $turns = @(@{ round = 2; unit = 'rider'; pair = $null; ready = @(4.0, 0.0, 0.0); all = (New-All); ended = (New-All) }); $last = 'rider'
+# A round in turns, played out by the game's rules one twentieth of a second after another: time passes only between two turns, and everybody's clocks run off with it. The
+# next one waits until his initiative and the longer of his standard and move action have run off; then he has nothing to pay and every reaction. The player ends his turns
+# at once (6, 3 and 6 s), the enemy's ends by itself (6 s for the standard action), and the rider's first ends the Bear's part too (unless $Open).
+# $Plan: round and unit. $Freed: who owes no standard action from the first look on. $Shift: seconds by which somebody comes too late, or too early (negative).
+function Set-Round($Of, $Plan, $Shift = @{}, [switch]$Open, [string]$Freed) {
+    $now = [long]4320000000; $since = 9.0; $until = 4.0; $began = [long]4300000000; $begun = [long]4310000000; $round = 2; $all = New-All; if ($Freed) { $all[$Freed][0] = 0.0 }; $n = 0; $Frame = 950; $events = @(); $turns = @(@{ round = 2; unit = 'rider'; pair = $null; ready = @(4.0, 0.0, 0.0); all = (Copy-Json $all); ended = (Copy-Json $all) }); $last = 'rider'
     foreach ($p in $Plan) {
-        $all[$last][0] = 6.0; if ($last -cne $foe) { $all[$last][1] = 3.0; $all[$last][2] = 6.0 }
+        $all[$last][0] = 6.0; if ($last -cne $foe) { $all[$last][1] = 3.0; $all[$last][2] = 6.0 }; if ($n -eq 0 -and -not $Open) { $all['bear'][0] = 6.0; $all['bear'][1] = 3.0; $all['bear'][2] = 6.0 }
         if ($p[0] -ne $round) { $round = $p[0]; $began = $now; $until = 6.0 }
-        for ($i = 0; $i -lt [int][Math]::Round($p[2] * 20); $i++) { $now += 500000; $since += 0.05; $until -= 0.05; foreach ($id in @($all.Keys)) { foreach ($k in 0..4) { $all[$id][$k] = [Math]::Max(0.0, $all[$id][$k] - 0.05) } } }
-        foreach ($k in 0..4) { $all[$p[1]][$k] = 0.0 }; $all[$p[1]][5] = $all[$p[1]][6]; $last = $p[1]; $Frame += 10
+        $steps = 0; $who = $all[$p[1]]; $left = $who[3] + [Math]::Max($who[0], $who[1]); while ($left -gt 0.001) { $steps++; $left -= 0.05 }; if ($Shift[$p[1]]) { $steps += [int]($Shift[$p[1]] * 20) }
+        $turns[-1].over = @{ time = @{ now = $now; start = 4230000000; round = $began; turn = $begun; since = $since; until = $until }; all = (Copy-Json $all) }
+        for ($i = 0; $i -lt $steps; $i++) { $now += 500000; $since += 0.05; $until -= 0.05; foreach ($id in @($all.Keys)) { foreach ($k in 0..4) { $all[$id][$k] = [Math]::Max(0.0, $all[$id][$k] - 0.05) } } }
+        foreach ($k in 0..4) { $all[$p[1]][$k] = 0.0 }; $all[$p[1]][5] = $all[$p[1]][6]; $last = $p[1]; $Frame += 10; $begun = $now
         foreach ($kind in 'prepared','turn') { $n++; $e = New-Event $n $kind $last $Frame $round $now; if ($kind -ceq 'turn') { $e.all = Copy-Json $all; $e.time = @{ now = $now; start = 4230000000; round = $began; turn = $now; since = $since; until = $until } }; $events += $e }
         $turn = @{ round = $round; unit = $last; pair = $null }; if ($last -cne $foe) { $turn.ready = @(0.0, 0.0, 0.0); $turn.all = Copy-Json $all; $turn.ended = Copy-Json $all }; $turns += $turn
     }
     $turns[-1].Remove('ended'); $round = @{ from = 2; until = $Frame + 10; owners = @(); turns = $turns }
     if ($Of -is [Collections.IDictionary]) { $Of.round = $round; $Of.events = $events } else { $Of.round = Copy-Json $round; $Of.events = @(foreach ($e in $events) { Copy-Json $e }) }
 }
-# The rider, the enemy, and in the next round first the rider: his Bear, slower than he, has no turn of its own before his.
-$usual = @(@(2, $foe, 1.0), @(3, 'rider', 5.0))
+# Every look at the clocks of such a round.
+function Get-Times($Of) { return @($Of.events | Where-Object { $_.k -ceq 'turn' } | ForEach-Object { $_.time }) + @($Of.round.turns | Where-Object { $_.PSObject.Properties['over'] } | ForEach-Object { $_.over.time }) }
+# The rider, the enemy, and in the next round first the rider: his Bear, slower than he, has no turn of its own before his. Or the Bear before him.
+$usual = @(@(2, $foe), @(3, 'rider')); $first = @(@(2, $foe), @(3, 'bear'), @(3, 'rider'))
 # Seven seconds from $Past on, a look every tenth of a second; each standard action that has run off begins a round of its own.
 function New-Clock([double]$Past = 0) { return @(0..70 | ForEach-Object { $s = $_ / 10 + $Past; @{ f = 950 + $_; ticks = 4320000000 + [long]($s * 1e7); pair = $null; all = (New-All $s) } }) }
 function New-Rounds([double]$Past = 0) { $n = 0; return @(foreach ($u in @($foe, 1.0), @('bear', 4.0), @('rider', 4.0)) { $n++; $look = [int][Math]::Ceiling([Math]::Round(($u[1] - $Past) * 10, 6)); New-Event $n 'prepared' $u[0] (950 + $look) 0 (4320000000 + [long](($look / 10 + $Past) * 1e7)) }) }
+# The enemy struck before the save too, and his action runs off a tenth of a second after it, before the load is looked at: a round of his own begins and clears his blow.
+function Set-Recovered($Save, $Load) {
+    foreach ($x in $Save.before, $Save.committed) { $x.row.all.$foe[0] = 0.1; $x.fight.Actors[2].Native.Standard = 0.1; $x.fight.Actors[2].ExecutedAttacks = 1; $x.fight.Actors[2].HitThisRound = $true }; foreach ($r in $Save.rows) { $r.all.$foe[0] = 0.1 }
+    foreach ($o in $Save, $Load) { foreach ($i in 0..70) { $o.clock[$i].all.$foe[0] = $(if ($o -eq $Save -and $i -eq 0) { 0.1 } else { 0.0 }) }; $e = @($o.events | Where-Object { $_.unit -ceq $foe })[0]; $e.ticks = 4321000000; $e.f = $(if ($o -eq $Save) { 951 } else { 890 }) }
+    foreach ($x in $Load.loaded, $Load.later) { $x.row.all.$foe[0] = 0.0; $x.fight.Actors[2].Native.Standard = 0.0 }
+}
 # Somebody's reaction spent before the save, $Clock seconds of it still to run; it is back from look $Back on.
 function Set-Spent($States, $Of, [int]$Back, [double]$Clock = 5.4, [string]$Unit = $foe) {
     foreach ($x in $States) { $x.row.all.$Unit[4] = $Clock; $x.row.all.$Unit[5] = 0; $a = @($x.fight.Actors | Where-Object { $_.Native.Id -ceq $Unit })[0].Native; $a.Reaction = $Clock; $a.ReactionsRemaining = 0 }; foreach ($r in $Of.rows) { $r.all.$Unit[4] = $Clock; $r.all.$Unit[5] = 0 }
@@ -71,11 +82,11 @@ function Set-Spent($States, $Of, [int]$Back, [double]$Clock = 5.4, [string]$Unit
 # The other order: the Bear stands before the rider and has its own turn in the next round, before his.
 function Set-BearFirst($Fight, $Of) {
     foreach ($f in $Fight) { $f.Roster = @($f.Roster[1], $f.Roster[0], $f.Roster[2]); $f.Actors[1].InitiativeRoll = 16; $f.Actors[1].CachedInitiative = 16 }
-    foreach ($o in $Of) { Set-Round $o @(@(2, $foe, 1.0), @(3, 'bear', 2.0), @(3, 'rider', 3.0)) }
+    foreach ($o in $Of) { Set-Round $o $first }
 }
 # In a record of a fight in turns, somebody's clocks from the start of turn $From on, wherever they are looked at.
 function Set-Later($Of, [int]$From, [string]$Unit, [int]$Field, [double]$Value) {
-    for ($i = $From; $i -lt @($Of.round.turns).Count; $i++) { $t = $Of.round.turns[$i]; if ($i) { @($Of.events | Where-Object { $_.k -ceq 'turn' })[$i - 1].all.$Unit[$Field] = $Value }
+    for ($i = $From; $i -lt @($Of.round.turns).Count; $i++) { $t = $Of.round.turns[$i]; if ($i) { @($Of.events | Where-Object { $_.k -ceq 'turn' })[$i - 1].all.$Unit[$Field] = $Value; $Of.round.turns[$i - 1].over.all.$Unit[$Field] = $Value }
         foreach ($look in 'all','ended') { if ($t.PSObject.Properties[$look]) { $t.$look.$Unit[$Field] = $Value } }; if ($t.unit -ceq $Unit -and $Field -lt 3 -and $t.PSObject.Properties['ready']) { $t.ready[$Field] = $Value } }
 }
 function New-Save([bool]$Turns) {
@@ -131,6 +142,10 @@ foreach ($c in @(
     @('the attack given back', 'both', 'what the rider owes', { $s.rows[4].rider = @(0.0, 0.0, 0.0) }),
     @('the dismount charged to the rider', 'both', 'what the rider owes', { $s.rows[3].rider = @(4.0, 3.0, 0.0) }),
     @('the attack given back in the saved fight only', 'turns', "the fight's actors", { $s.committed.fight.Actors[0].Native.Standard = 0.0 }),
+    @('the rider''s blow forgotten during the wait', 'both', 'After the wait', { $s.committed.fight.Actors[0].ExecutedAttacks = 0 }),
+    @('his hit forgotten during the wait', 'paused', 'what everybody owes', { $s.committed.fight.Actors[0].HitThisRound = $false }),
+    @('somebody no longer prepared after the wait', 'paused', 'what everybody owes', { $s.committed.fight.Actors[1].Prepared = $false }),
+    @('no blow before the save', 'both', 'counts no blow of the rider', { foreach ($x in $s.before, $s.committed) { $x.fight.Actors[0].ExecutedAttacks = 0 } }),
     @('the attack given back in the saved fight only', 'paused', 'what everybody owes', { $s.committed.fight.Actors[0].Native.Standard = 0.0 }),
     @('somebody prepared once more', 'turns', "the fight's actors", { $s.committed.fight.Actors[2].Prepared = $false }),
     @('another round in the saved fight', 'turns', "the fight's round", { $s.committed.fight.Round = 3 }),
@@ -172,7 +187,15 @@ foreach ($c in @(
     @('its turn without a look', 'turns', 'does not say what everybody owes in the turn of bear', { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); $s.round.turns[2].PSObject.Properties.Remove('all') }),
     @('its turn without a look at its end', 'turns', 'does not say what everybody owes in the turn of bear', { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); $s.round.turns[2].PSObject.Properties.Remove('ended') }),
     @('the rider''s next turn with a reaction too few', 'turns', 'rider has 0 of 1 reactions', { $s.round.turns[2].all.rider[5] = 0 }),
-    @('the Bear''s part of the round written off with the rider''s turn', 'turns', '', { Set-Later $s 1 'bear' 0 5.0; Set-Later $s 1 'bear' 1 2.0; Set-Later $s 1 'bear' 2 5.0; foreach ($k in 0..2) { Set-Later $s 2 'bear' $k 0.0 } }),
+    @('the Bear''s part of the round left open', 'turns', '', { Set-Round $s $usual -Open }),
+    @('the same, the Bear first', 'turns', '', { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); Set-Round $s $first -Open }),
+    @('the Bear begins before its wait is over', 'turns', 'bear begins its turn in round 3 after 4 s, and was to wait 5', { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); Set-Round $s $first @{ bear = -1 } }),
+    @('the rider begins again before his wait is over', 'turns', 'rider begins its turn in round 3 after 4 s, and was to wait 5', { Set-Round $s $usual @{ rider = -1 } }),
+    @('the enemy begins before its wait is over', 'turns', 'begins its turn in round 2 after 0.5 s, and was to wait 1', { Set-Round $s $usual @{ $foe = -0.5 } }),
+    @('the rider kept waiting', 'turns', 'rider begins its turn in round 3 after 6 s, and was to wait 5', { Set-Round $s $usual @{ rider = 1 } }),
+    @('the rider after the Bear kept waiting', 'turns', 'rider begins its turn in round 3 after 0.5 s, and was to wait 0', { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); Set-Round $s $first @{ rider = 0.5 } }),
+    @('no look after a turn', 'turns', 'does not say what the turn of rider in round 2 cost', { $s.round.turns[0].PSObject.Properties.Remove('over') }),
+    @('a turn whose end costs half', 'turns', 'after the turn of rider in round 2: rider owes 3 s for a standard action', { $s.round.turns[0].over.all.rider[0] = 3.0 }),
     @('the Bear''s action given back with it', 'turns', 'bear owes 0 s for a standard action', { Set-Later $s 1 'bear' 0 0.0 }),
     @('the enemy''s action written off with it', 'turns', '99999999-2222-3333-4444-555555555555 owes', { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); Set-Later $s 2 $foe 1 4.0 }),
     @('an action in the round', 'turns', 'is not quiet, rider has acted', { Add-Event $s (New-Event 0 'act' 'rider' 955 2) }),
@@ -244,12 +267,13 @@ foreach ($c in @(
     @('no word of the settings read again', 'both', 'read its settings again', { $b.PSObject.Properties.Remove('modeRefreshes') }),
     @('somebody prepared by the load itself', 'turns', 'native preparations', { Add-Event $b (New-Event 0 'prepared' 'bear' 12 2) }),
     @('somebody''s own round begun by the load itself', 'paused', 'out of its time', { Add-Event $b (New-Event 0 'prepared' 'bear' 12 0) }),
-    @('the enemy''s action given back by the load', 'turns', 'what everybody owes', { foreach ($a in $b.loaded.row.all, $b.round.turns[0].all, $b.round.turns[0].ended) { $a.$foe[0] = 0.0 } }),
+    @('the enemy''s action given back by the load', 'turns', 'what everybody owes', { $b.loaded.row.all.$foe[0] = 0.0; Set-Round $b $usual -Freed $foe }),
+    @('the same, seen only as the round is played', 'turns', 'after the turn of rider in round 2: 99999999-2222-3333-4444-555555555555 owes 1 s', { foreach ($a in $b.loaded.row.all, $b.round.turns[0].all, $b.round.turns[0].ended) { $a.$foe[0] = 0.0 } }),
     @('a reaction spent before the save, back by the time of the load', 'paused', '', { Set-Spent @($s.before, $s.committed) $s 1 0.1; $b.loaded.fight.Actors[2].Native.ReactionsRemaining = 1 }),
     @('the rider''s reaction, the same', 'paused', '', { Set-Spent @($s.before, $s.committed) $s 1 0.1 'rider'; foreach ($x in $s.before, $s.committed) { $x.rider.reactions = 0 } }),
     @('it is lost by the load', 'paused', 'reactions, not', { $b.loaded.row.all.rider[5] = 0; $b.loaded.fight.Actors[0].Native.ReactionsRemaining = 0; $b.loaded.rider.reactions = 0 }),
-    @('the round of the fight begun again by the load', 'turns', "loaded fight's clock", { foreach ($n in 'loaded','later') { $b.$n.fight.RoundStartTicks = 4320000000; $b.$n.fight.TimeToNextRound = 6.0 }; foreach ($e in $b.events) { if ($e.k -ceq 'turn' -and $e.round -eq 2) { $e.time.round = 4320000000; $e.time.until = 5.0 } } }),
-    @('the time of the fight begun again by the load', 'turns', "loaded fight's clock", { foreach ($n in 'loaded','later') { $b.$n.fight.StartTicks = 4320000000; $b.$n.fight.TimeSinceStart = 0.0 }; foreach ($e in $b.events) { if ($e.k -ceq 'turn') { $e.time.start = 4320000000; $e.time.since -= 9.0 } } }),
+    @('the round of the fight begun again by the load', 'turns', "loaded fight's clock", { foreach ($n in 'loaded','later') { $b.$n.fight.RoundStartTicks = 4320000000; $b.$n.fight.TimeToNextRound = 6.0 }; foreach ($x in (Get-Times $b)) { if ($x.round -eq 4300000000) { $x.round = 4320000000; $x.until += 2.0 } } }),
+    @('the time of the fight begun again by the load', 'turns', "loaded fight's clock", { foreach ($n in 'loaded','later') { $b.$n.fight.StartTicks = 4320000000; $b.$n.fight.TimeSinceStart = 0.0 }; foreach ($x in (Get-Times $b)) { $x.start = 4320000000; $x.since -= 9.0 } }),
     @('somebody''s six seconds begun again by the load, in turns', 'turns', 'further into its six seconds', { $b.loaded.row.all.bear[7] = 0.0; Set-Later $b 0 'bear' 7 0.0 }),
     @('a hurt rider', 'both', "rider's hp", { $b.loaded.rider.hp = 279 }),
     @('another fight', 'both', 'not the one with the saved hostile', { $b.encounter = $false }),
@@ -264,7 +288,7 @@ foreach ($c in @(
     # Wrong in the same way in both processes: the comparison of the two sees nothing, the round itself does.
     @('both rounds give the Bear a further turn', 'turns', 'has the turns', { foreach ($r in $s, $b) { $r.round.turns = @($r.round.turns[0..1]) + @(Copy-Json @{ round = 2; unit = 'bear'; pair = $null; ready = @(4.0, 3.0, 0.0) }) + @($r.round.turns[2]) } }),
     @('both rounds skip the enemy', 'turns', 'has the turns', { foreach ($r in $s, $b) { $r.round.turns = @($r.round.turns[0], $r.round.turns[2]) } }),
-    @('both rounds give the enemy two turns', 'turns', 'has the turns', { foreach ($r in $s, $b) { Set-Round $r @(@(2, $foe, 1.0), @(2, $foe, 1.0), @(3, 'rider', 4.0)) } }),
+    @('both rounds give the enemy two turns', 'turns', 'has the turns', { foreach ($r in $s, $b) { Set-Round $r @(@(2, $foe), @(2, $foe), @(3, 'rider')) } }),
     @('both give the enemy its turn a round later', 'turns', 'has the turns', { foreach ($r in $s, $b) { $r.round.turns[1].round = 3; foreach ($e in $r.events) { $e.round = 3 } } }),
     @('both give a turn to somebody outside the fight', 'turns', 'has the turns', { foreach ($r in $s, $b) { $r.round.turns = @($r.round.turns[0..1]) + @(Copy-Json @{ round = 3; unit = 'horse'; pair = $null }) + @($r.round.turns[2]) } }),
     @('both prepare the Bear once more without a turn', 'turns', 'native preparations', { foreach ($r in $s, $b) { $e = New-Event 0 'prepared' 'bear' 965 2; $e.current = $foe; Add-Event $r $e } }),
@@ -275,6 +299,16 @@ foreach ($c in @(
     @('both give the action back before the turn is ended', 'turns', 'as the turn of rider in round 2 is ended', { foreach ($r in $s, $b) { $r.round.turns[0].ended.rider[0] = 0.0 } }),
     @('both rounds a round too late', 'turns', 'does not go from', { foreach ($r in $s, $b) { $r.round.from = 3; foreach ($t in $r.round.turns) { $t.round++ } } }),
     @('the Bear before the rider in both', 'turns', '', { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b) }),
+    @('it begins in both before its wait is over', 'turns', 'bear begins its turn in round 3 after 4 s', { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b); foreach ($r in $s, $b) { Set-Round $r $first @{ bear = -1 } } }),
+    @('the rider begins in both before his wait is over', 'turns', 'rider begins its turn in round 3 after 4 s', { foreach ($r in $s, $b) { Set-Round $r $usual @{ rider = -1 } } }),
+    @('the Bear''s part of the round ended only where nothing was loaded', 'turns', 'The loaded round', { Set-Round $b $usual -Open }),
+    @('it is left open in both', 'turns', '', { foreach ($r in $s, $b) { Set-Round $r $usual -Open } }),
+    @('the rider''s blow forgotten by the load', 'paused', 'The loaded fight: what rider has done', { foreach ($n in 'loaded','later') { $b.$n.fight.Actors[0].ExecutedAttacks = 0 } }),
+    @('his hit forgotten by the load', 'paused', 'The loaded fight: what rider has done', { foreach ($n in 'loaded','later') { $b.$n.fight.Actors[0].HitThisRound = $false } }),
+    @('somebody no longer prepared by the load', 'paused', 'The loaded fight: what bear has done', { foreach ($n in 'loaded','later') { $b.$n.fight.Actors[1].Prepared = $false } }),
+    @('the rider''s blow forgotten soon after the load', 'paused', 'As the load settled: what rider has done', { $b.later.fight.Actors[0].ExecutedAttacks = 0; $b.later.fight.Actors[0].HitThisRound = $false }),
+    @('a blow cleared by a round of its own before the first look', 'paused', '', { Set-Recovered $s $b }),
+    @('a blow kept beyond that round', 'paused', 'what 99999999-2222-3333-4444-555555555555 has done', { Set-Recovered $s $b; foreach ($n in 'loaded','later') { $b.$n.fight.Actors[2].ExecutedAttacks = 1 } }),
     @('its action lost in both between its start and its input', 'turns', 'bear owes 6 s for a standard action', { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b); foreach ($r in $s, $b) { $t = $r.round.turns[2]; $t.ready[0] = 6.0; $t.all.bear[0] = 6.0; $t.ended.bear[0] = 6.0 } }),
     @('its reaction lost there in both', 'turns', 'bear has 0 of 1 reactions', { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b); foreach ($r in $s, $b) { $r.round.turns[2].all.bear[5] = 0; $r.round.turns[2].ended.bear[5] = 0 } }),
     @('both begin the round again on the clock', 'turns', 'the start of the round is', { foreach ($r in $s, $b) { $r.events[1].time.round = 4320000000; $r.events[1].time.until = 5.0 } }),

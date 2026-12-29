@@ -50,7 +50,8 @@ function New-HalflingSeat([string]$Key, [string]$Rider, [bool]$Mounted) {
 function New-Enlarged {
     $steps = @(foreach ($key in 'dog','horse','grown') {
         New-Step "foot-$key" (New-HalflingSeat $key 'Medium' $false); @{ id = "on-$key"; result = @{ pair = @{ id = "pair-$key"; generation = 3; rider = $(if ($key -ceq 'dog') { 'owner' } else { 'two' }); mount = "pet-$key" } } }
-        New-Step "seat-$key" (New-HalflingSeat $key 'Medium' $true); New-Step "back-$key" (New-HalflingSeat $key 'Small' $true); @{ id = "off-$key"; result = @{ dismounted = $true } }; New-Step "landed-$key" (New-HalflingSeat $key 'Small' $false) })
+        New-Step "seat-$key" (New-HalflingSeat $key 'Medium' $true); New-Step "back-$key" (New-HalflingSeat $key 'Small' $true); @{ id = "off-$key"; result = @{ dismounted = $true } }; New-Step "landed-$key" (New-HalflingSeat $key 'Small' $false)
+        if ($key -ceq 'dog') { @{ id = 'on-plain'; result = @{ pair = @{ id = 'pair-dog'; generation = 3; rider = 'owner'; mount = 'pet-dog' } } }; New-Step 'plain-dog' (New-HalflingSeat 'dog' 'Small' $true); @{ id = 'off-plain'; result = @{ dismounted = $true } } } })
     return @{ units = @{ rider = @{ id = 'owner' }; second = @{ id = 'two' } }; events = @(); finish = @{ mounted = 0 }; steps = $steps }
 }
 function New-Saved {
@@ -99,6 +100,15 @@ foreach ($c in @(
     @('hips far above a Small rider''s seat', 'above the back', { (& $of 'back-dog').seat[0].seat.hipsAboveSurface = 0.4 }),
     @('hips far above an enlarged rider''s seat', 'above the back', { (& $of 'seat-dog').seat[0].seat.hipsAboveSurface = 0.5 }),
     @('a boot buried as the effect ended', 'the drawn boot lay 0.2', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.2 }),
+    @('a boot as deep in the grown Dog as its size makes it', '', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.1206; (& $of 'plain-dog').sinceLast.meshDeepest.boot = 0.12 }),
+    @('a boot deeper than that', 'the drawn boot lay 0.16', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.16 }),
+    @('the same depth in a Horse of its own size', 'the drawn boot lay 0.1206', { (& $of 'back-horse').sinceLast.meshDeepest.boot = 0.1206 }),
+    @('no word of the boots', 'the drawn boot lay', { (& $of 'back-dog').sinceLast.meshDeepest.PSObject.Properties.Remove('boot') }),
+    @('both legs on one side on the Dog', 'both legs were on one side in 5', { (& $of 'back-dog').sinceLast.framesLegsOnOneSide = 5 }),
+    @('the same in the control', 'On the control both legs', { (& $of 'plain-dog').sinceLast.framesLegsOnOneSide = 5 }),
+    @('a control on a Dog that shrank', 'The control rides pet-dog, Medium', { (& $of 'plain-dog').seat[0].companion.size = 'Medium' }),
+    @('a control still enlarged', "plain-dog rider size is 'Medium'", { (& $of 'plain-dog').seat[0].riderSize = 'Medium'; foreach ($a in 'x','y','z') { (& $of 'plain-dog').seat[0].seat.riderWorldScale.$a = $grown } }),
+    @('a control that stayed up', 'The control did not dismount', { (& $of 'off-plain').dismounted = $false }),
     @('a fault as the effect ended', 'was measured on 40 frames: no live surface', { (& $of 'back-dog').sinceLast.fault = 'no live surface' }),
     @('the dog without the saddle', "does not wear the Horse's saddle", { (& $of 'seat-dog').seat[0].companion.tack.horseSaddle = $false }),
     @('the grown Horse shrinks', 'the companion is pet-grown, Large', { (& $of 'landed-grown').seat[0].companion.size = 'Large' }),

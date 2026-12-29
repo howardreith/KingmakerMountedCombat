@@ -207,7 +207,12 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 ResumeLoadedFight(game);
                 var turn = controller.CurrentTurn;
-                if (turn?.Unit == null) return false;
+                if (turn?.Unit == null)
+                {
+                    // Between two turns, at least once: what the last one cost, before the next one's wait and its fresh start hide it.
+                    if (turns.Count != 0 && turns.Last["over"] == null) turns.Last["over"] = new JObject { ["time"] = ClosingTime(controller), ["all"] = ClosingFighters(game) };
+                    return false;
+                }
                 if (!ReferenceEquals(turn, seen))
                 {
                     seen = turn;

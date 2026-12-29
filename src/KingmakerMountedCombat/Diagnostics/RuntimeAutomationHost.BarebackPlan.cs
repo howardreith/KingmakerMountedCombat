@@ -422,13 +422,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 seat["outlineDepthDeclaredLive"] = outline;
             }
             // Both legs on one side of the back they sit on. A measured back sways by up to 36 cm and rolls in the animal's own animations (the Dog's)
-            // and the rider with it, so its own middle and its own right are asked, not the animal's standing place.
+            // and the rider with it, so its own middle and its own right are asked, not the animal's standing place. The Riding Dog's back is no measured one,
+            // but it sways as much, and the place of its saddle on it is known (run 52587019042: 8 cm aside, the knees even about the hips).
             var middle = Vector3.zero; var across = Vector3.right;
-            if (bone != null)
+            var ridingDog = back == null && mount.Blueprint.AssetGuid == MountedRiderProfileCatalog.RidingDogBlueprintGuid;
+            var under = ridingDog ? Sprint5Fixture.Bone(root, SaddleSeat.RidingDogAnchor) : bone;
+            if (ridingDog && under == null) throw new InvalidOperationException("The Riding Dog's back was not found");
+            if (under != null)
             {
-                middle = root.InverseTransformPoint(bone.TransformPoint(new Vector3(back.SeatTopInAnchorBone.X, back.SeatTopInAnchorBone.Y, back.SeatTopInAnchorBone.Z)));
-                across = Vector3.Cross(root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.UpInAnchorBone.X, back.UpInAnchorBone.Y, back.UpInAnchorBone.Z))),
-                    root.InverseTransformDirection(bone.TransformDirection(new Vector3(back.ForwardInAnchorBone.X, back.ForwardInAnchorBone.Y, back.ForwardInAnchorBone.Z)))).normalized;
+                var top = ridingDog ? SaddleSeat.RidingDogSeatTop : back.SeatTopInAnchorBone; var up = ridingDog ? SaddleSeat.RidingDogUp : back.UpInAnchorBone; var ahead = ridingDog ? SaddleSeat.RidingDogForward : back.ForwardInAnchorBone;
+                middle = root.InverseTransformPoint(under.TransformPoint(new Vector3(top.X, top.Y, top.Z)));
+                across = Vector3.Cross(root.InverseTransformDirection(under.TransformDirection(new Vector3(up.X, up.Y, up.Z))),
+                    root.InverseTransformDirection(under.TransformDirection(new Vector3(ahead.X, ahead.Y, ahead.Z)))).normalized;
             }
             Func<Vector3, float> beside = point => Vector3.Dot(point - middle, across);
             seat["besideBack"] = new JObject { ["leftKnee"] = Math.Round(beside(leftKnee), 4), ["rightKnee"] = Math.Round(beside(rightKnee), 4), ["leftFoot"] = Math.Round(beside(leftFoot), 4), ["rightFoot"] = Math.Round(beside(rightFoot), 4) };

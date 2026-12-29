@@ -3,6 +3,13 @@ param($Run)
 # two sizes larger once the spell ends. Enlarge Person runs out by itself under way; the pair stays and both bodies get off at their own size.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 $large = 1 / 0.66
+# How deep a drawn boot or shin may lie under the skin while the animal moves: metres in the world, 0.10 on an animal of its own size (0.05 to 0.09 in ten recorded rides on the
+# Riding Dog). All of that Dog is drawn 1/0.66 times as large here, and so is the depth. A Halfling who was never enlarged rides the same grown Dog as the control.
+function Assert-EnlargedWatch($Watch, [string]$On, [double]$Most) {
+    if ($null -eq $Watch -or $Watch.fault -or $Watch.meshFault -or $Watch.frames -lt 8 -or $Watch.meshFrames -lt 1) { throw "The change on $On was measured on $($Watch.frames) frames: $($Watch.fault) $($Watch.meshFault)" }
+    if ($null -eq (Get-KmcPlanField $Watch 'framesLegsOnOneSide') -or $Watch.framesLegsOnOneSide -ne 0) { throw "On $On both legs were on one side in $($Watch.framesLegsOnOneSide) frames." }
+    foreach ($part in 'shin','boot') { $deep = Get-KmcPlanField $Watch.meshDeepest $part; if ($null -eq $deep -or [double]$deep -gt $Most) { throw "On $On the drawn $part lay $deep m under the skin ($($Watch.meshWorst.$part))." } }
+}
 foreach ($where in @(@('dog','RidingDog','rider','Large','an enlarged Halfling on a grown Riding Dog'), @('horse','4016c7db400ab721ff125aef9e65e202','second','Large','an enlarged Halfling on the Horse'), @('grown','4016c7db400ab721ff125aef9e65e202','second','Huge','an enlarged Halfling on a grown Horse'))) {
     $key = $where[0]; $mount = $where[1]; $who = $where[2]; $size = $where[3]
     Case $where[4] {
@@ -15,10 +22,7 @@ foreach ($where in @(@('dog','RidingDog','rider','Large','an enlarged Halfling o
             Assert-SmallSaddle $row $step $mount $(if ($grown) { 'Medium' } else { 'Small' })
             if ($row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw "$step replaced the pair." }
         }
-        $w = (Get-KmcPlanRow $Run "back-$key").result.sinceLast
-        if ($null -eq $w -or $w.fault -or $w.meshFault -or $w.frames -lt 8 -or $w.meshFrames -lt 1) { throw "The change on $key was measured on $($w.frames) frames: $($w.fault) $($w.meshFault)" }
-        if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "On $key both legs were on one side in $($w.framesLegsOnOneSide) frames." }
-        foreach ($part in 'shin','boot') { if ([double](Get-KmcPlanField $w.meshDeepest $part) -gt 0.10) { throw "On $key the drawn $part lay $($w.meshDeepest.$part) m under the skin ($($w.meshWorst.$part))." } }
+        Assert-EnlargedWatch (Get-KmcPlanRow $Run "back-$key").result.sinceLast $key $(if ($key -ceq 'dog') { 0.10 * $large } else { 0.10 })
         if ((Get-KmcPlanRow $Run "off-$key").result.dismounted -ne $true) { throw "$key did not dismount by the ordinary control." }
         $landed = Get-BarebackSeat $Run "landed-$key" $who
         if ($landed.mounted -ne $false -or $landed.riderSize -cne 'Small') { throw "After $key the rider is $($landed.riderSize), mounted $($landed.mounted)." }
@@ -31,5 +35,14 @@ foreach ($where in @(@('dog','RidingDog','rider','Large','an enlarged Halfling o
             }
         }
     }
+}
+Case 'a Halfling at its own size on the same grown Riding Dog' {
+    $before = Get-BarebackSeat $Run 'landed-dog' 'rider'; $row = Get-BarebackSeat $Run 'plain-dog' 'rider'; $pair = (Get-KmcPlanRow $Run 'on-plain').result.pair
+    if ([string]$pair.mount -cne [string]$before.companion.id -or [string]$pair.rider -cne [string]$Run.units.rider.id -or [string]$row.companion.id -cne [string]$before.companion.id -or [string]$row.companion.size -cne 'Large') { throw "The control rides $($row.companion.id), $($row.companion.size)." }
+    foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs([double]$row.companion.viewScale.$axis - [double]$before.companion.viewScale.$axis) -le 0.01)) { throw "The control's Dog is drawn at another size on $axis." } }
+    Assert-SmallSaddle $row 'plain-dog' 'RidingDog' 'Small'
+    if ($row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw 'plain-dog replaced the pair.' }
+    Assert-EnlargedWatch (Get-KmcPlanRow $Run 'plain-dog').result.sinceLast 'the control' (0.10 * $large)
+    if ((Get-KmcPlanRow $Run 'off-plain').result.dismounted -ne $true) { throw 'The control did not dismount by the ordinary control.' }
 }
 if ($Run.finish.mounted -ne 0) { throw 'A rider was still mounted at the end.' }
