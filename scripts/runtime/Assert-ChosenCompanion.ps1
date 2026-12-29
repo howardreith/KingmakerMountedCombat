@@ -43,6 +43,18 @@ function Assert-ChosenTries($Run, [string]$Who) {
         if ((@($row.preview.orders) -join ',') -cne [string]$row.order -or (@($row.preview.bonds) -join ',') -cne [string]$row.mount -or $row.preview.complete -ne $true) { throw "$what previews the orders $(@($row.preview.orders) -join ',') with $(@($row.preview.bonds) -join ',')." }
     }
 }
+# The companion of another class before and after the first level of Cavalier: the same animal from the same source, one rank and one level higher (rank 1
+# makes level 2, rank 2 level 3). The game alone gives both levels at once; beside Call of the Wild (cav07) the player takes them, one before and one after.
+function Assert-ChosenContinued($Step, [string]$Mount, [string]$Feature, [string]$Id) {
+    $by = $(if ([string]$Request.runId -clike 'cav07-*') { 2 } elseif ([string]$Request.runId -clike 'cav08-*') { 0 } else { throw "Unknown run $($Request.runId)." }); $rank = 0
+    foreach ($row in $Step.companionBefore,$Step.companionAfter) {
+        $rank++
+        if ([string]$row.feature -cne $Feature -or [string]$row.blueprint -cne $script:KmcPlanMounts[$Mount][1] -or [string]$row.id -cne $Id) { throw 'The companion or its source is another one.' }
+        if (-not (Test-KmcPlanInteger $row.rank) -or -not (Test-KmcPlanInteger $row.level) -or $row.rank -ne $rank -or $row.level -ne $rank + 1) { throw "The companion has rank $($row.rank) and level $($row.level), not $rank and $($rank + 1)." }
+    }
+    if ($null -eq $Step.granted -or [string]$Step.granted.feature -cne $Feature) { throw 'The companion has not exactly this one source.' }
+    $taken = @($Step.petLevels); if ($taken.Count -ne $by -or @($taken | Where-Object { $_.committed -isnot [bool] -or -not $_.committed }).Count) { throw "The player took $($taken.Count) levels of the companion, not $by." }
+}
 # The click of Mount that the size forbids: the reader of the step itself holds it to one refusal and nothing spent.
 function Assert-ChosenRefusal($Run, [string]$Step, [string]$Rider, [string]$Mount, [bool]$Fight) {
     $r = (Get-KmcPlanRow $Run $Step).result

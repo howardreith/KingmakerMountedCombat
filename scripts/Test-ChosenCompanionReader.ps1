@@ -58,6 +58,19 @@ foreach ($case in @(
 foreach ($side in @('cav08','Boar',7), @('cav07','Boar',4), @('cav08','Dog',7), @('cav07','Dog',4), @('cav08','Leopard',4), @('cav07','Leopard',4), @('cav07','Elk',7), @('cav08','Horse',4), @('cav08','RidingDog',4)) {
     $Request.runId = $side[0] + '-plan-x-01'; Check ((Get-ChosenGrowth $side[1]) -eq $side[2]) "$($side[0]): the $($side[1]) grows at $($side[2])"
 }
+# A companion continued by a first level of Cavalier, in both installations.
+$kept = ConvertTo-Json -Depth 6 -InputObject ([ordered]@{ petLevels = @([ordered]@{ committed = $true }, [ordered]@{ committed = $true }); granted = [ordered]@{ feature = 'wolf' }
+    companionBefore = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 1; level = 2 }; companionAfter = [ordered]@{ feature = 'wolf'; blueprint = $script:KmcPlanMounts['Wolf'][1]; id = 'pet'; rank = 2; level = 3 } })
+foreach ($case in @(
+    @('cav07','two levels taken by the player',$null,{ param($s) }), @('cav08','levels the game gave',$null,{ param($s) $s.petLevels = @() }),
+    @('cav07','levels nobody took','*took 0 levels*',{ param($s) $s.petLevels = @() }), @('cav08','levels the player had to take alone','*took 2 levels*',{ param($s) }),
+    @('cav07','a level that was not committed','*levels of the companion*',{ param($s) $s.petLevels[1].committed = $false }),
+    @('cav07','a companion that stays at its level','*not 2 and 3*',{ param($s) $s.companionAfter.level = 2 }), @('cav07','the first level of run 52416805343','*not 1 and 2*',{ param($s) $s.companionBefore.level = 1; $s.companionAfter.level = 1 }),
+    @('cav07','a rank that does not rise','*not 2 and 3*',{ param($s) $s.companionAfter.rank = 1 }), @('cav07','another animal','*another one*',{ param($s) $s.companionAfter.id = 'other' }),
+    @('cav07','another source','*another one*',{ param($s) $s.companionAfter.feature = 'cavalier' }), @('cav07','two sources','*this one source*',{ param($s) $s.granted = $null }))) {
+    $Request.runId = $case[0] + '-plan-chosen-continue-01'; $seen = ConvertFrom-Json -InputObject $kept; $null = & $case[3] $seen; $why = Reason { Assert-ChosenContinued $seen 'Wolf' 'wolf' 'pet' }
+    Check ($(if ($null -eq $case[2]) { $null -eq $why } else { $why -clike $case[2] })) "$($case[0]) continued, $($case[1])$(if ($why) { ': ' + $why })"
+}
 $Request.runId = 'other'; Check ((Reason { Get-ChosenGrowth 'Dog' }) -clike 'Unknown run*') 'a run of an unknown installation is refused'
 Write-Output "  Chosen companion reader: PASS=$($script:pass) FAIL=$($script:fail)"
 if ($script:fail) { exit 1 }

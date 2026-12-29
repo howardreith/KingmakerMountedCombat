@@ -554,6 +554,8 @@ public static partial class CavalierChassisProbe
         object created = K("KingmakerMountedCombat.Integration.CavalierClassService").GetConstructors(F).Single(x => !x.IsStatic).Invoke(new object[] { Recorder(throwingReport), companions });
         // No engine here: the service's destruction of a failed attempt's objects is recorded, not performed.
         SetMember(created, "DestroyObject", new Action<UnityEngine.Object>(value => { }));
+        // Nor a level-up window; the case about an open level sets its own answer.
+        SetMember(created, "LevelIsOpen", new Func<bool>(() => false));
         return created;
     }
     static string Publish(object service, Func<BlueprintCharacterClass[]> read, Action<BlueprintCharacterClass[]> write)

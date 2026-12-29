@@ -18,8 +18,6 @@ Case 'his first level of Cavalier offers one row: his current companion' {
     $tried = @($level[0].CavalierMountSelectionIllegalAttempts); Assert-ChosenList @($tried | ForEach-Object { $_.name }) 'What was refused'; if (@($tried | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count) { throw 'A second companion could be taken.' }
 }
 Case 'the same Wolf goes on, one companion rank higher' {
-    $before = $step.companionBefore; $after = $step.companionAfter
-    foreach ($row in $before,$after) { if ([string]$row.feature -cne $wolf -or [string]$row.blueprint -cne $script:KmcPlanMounts['Wolf'][1] -or [string]$row.id -cne [string]$Run.units.riderMount.id) { throw 'The companion or its source is another one.' } }
-    if ($before.rank -ne 1 -or $after.rank -ne 2 -or $after.level -le $before.level -or $null -eq $step.granted) { throw "The companion went from rank $($before.rank), level $($before.level) to rank $($after.rank), level $($after.level)." }
+    Assert-ChosenContinued $step 'Wolf' $wolf ([string]$Run.units.riderMount.id)
     Assert-KmcPlanEqual $step.sheet.cavalier 1 'Cavalier levels'; Assert-KmcPlanEqual $step.sheet.level 5 'character level'
 }

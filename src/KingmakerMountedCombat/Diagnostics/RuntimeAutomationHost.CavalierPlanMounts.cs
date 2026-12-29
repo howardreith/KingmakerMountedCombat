@@ -2,9 +2,11 @@ using System;
 using System.Collections;
 using System.Linq;
 using Kingmaker;
+using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.Blueprints.Root;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Class.LevelUp;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Integration;
@@ -76,6 +78,8 @@ namespace KingmakerMountedCombat.Diagnostics
             var due = BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
             if ((string)step["mount"] != "Continue" || (int)step["to"] != next || progression.GetClassLevel(graph.Class) != 0 || next > fixtureAdmission.TacticianCeiling(actor) ||
                 game.Player.ExperienceRatePercent != 100 || progression.Experience > due) throw new InvalidOperationException("The owner cannot take this first level of Cavalier");
+            var petLevels = new JArray(); result["petLevels"] = petLevels;
+            yield return PlanOwnerPetLevels(actor, petLevels);
             result["companionBefore"] = PlanCompanionRow(actor);
             if (due > progression.Experience) progression.GainExperience(due - progression.Experience, false);
             var order = (CavalierOrder)Enum.Parse(typeof(CavalierOrder), (string)step["order"]);
@@ -87,7 +91,27 @@ namespace KingmakerMountedCombat.Diagnostics
             finally { build.ClassFor = own; build.Choices.Clear(); }
             yield return PlanFrames(4);
             if (progression.CharacterLevel != next || progression.GetClassLevel(graph.Class) != 1 || !ReferenceEquals(actor.Descriptor.Pet, pet)) throw new InvalidOperationException("The level or the companion changed otherwise");
+            yield return PlanOwnerPetLevels(actor, petLevels);
             result["companionAfter"] = PlanCompanionRow(actor);
+        }
+
+        // The levels a companion's rank entitles it to. The game alone gives them at once; beside Call of the Wild it only gains the experience,
+        // and the player takes each level in the companion's own level-up.
+        private IEnumerator PlanOwnerPetLevels(UnitEntityData owner, JArray levels)
+        {
+            var pet = owner.Descriptor.Pet;
+            var source = owner.Descriptor.Progression.Features.Enumerable.Select(value => value.Get<Kingmaker.UnitLogic.FactLogic.AddPet>()).Single(value => value != null);
+            var due = HorseCompanionProgressionPolicy.ExpectedCharacterLevel(owner.Descriptor.GetFact(source.LevelRank)?.GetRank() ?? 0);
+            while (pet.Descriptor.Progression.CharacterLevel < due)
+            {
+                fixtureAdmission.AssertLive(); fixtureAdmission.AssertTacticianHire(owner, pet);
+                var before = pet.Descriptor.Progression.CharacterLevel;
+                var record = NativeHorseFixtureAcquisition.CommitPetLevel(pet, pet.Blueprint.GetComponent<AddClassLevels>().CharacterClass, source.UpgradeFeature, logger);
+                levels.Add(record);
+                if (record.Value<bool>("committed") != true || pet.Descriptor.Progression.CharacterLevel != before + 1) throw new InvalidOperationException("The companion did not gain the level its rank gives");
+                yield return PlanFrames(2);
+            }
+            if (pet.Descriptor.Progression.CharacterLevel != due || LevelUpController.CanLevelUp(pet.Descriptor)) throw new InvalidOperationException("The companion's level does not fit its rank");
         }
     }
 }
