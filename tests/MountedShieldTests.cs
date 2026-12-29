@@ -21,6 +21,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("mounted shield ledger: with the update gates closed only stale values go; nothing new is written", RemovalOnlyPass);
             runner.Run("mounted shield ledger: a value removed by something else is restored once; a contested mount gets neither rider", SelfHealAndContest);
             runner.Run("mounted shield ledger: release paths remove only this feature's values, and a failed removal is retried", ReleasePaths);
+            runner.Run("mounted shield ledger: a settled pass writes nothing, and a difference of the same size is never taken for settled", SettledPass);
             runner.Run("kmc publication: Mounted Combat, Mounted Archery, Mounted Shield once each, in order, after foreign entries", ThreeFeatPublication);
             runner.Run("kmc publication: losing Mounted Shield from a required list withdraws only Mounted Shield", ShieldWithdrawalIsolated);
             runner.Run("kmc publication: losing Mounted Archery from a required list withdraws only Mounted Archery", ArcheryWithdrawalIsolated);
@@ -187,6 +188,30 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(contested.On(shared).Count == 0 && contestedLedger.RefusedDesires == 2, "A mount claimed by two riders receives neither value.");
             contestedLedger.Reconcile(new[] { Want(riderA, shared, 3), Want(riderA, new object(), 3), Want(riderA, riderA, 2), Want(null, shared, 1), Want(riderB, shared, 0) }, true);
             TestRunner.True(contested.On(shared).Count == 1 && contestedLedger.RefusedDesires == 4, "One value per rider; self, null and zero desires are refused.");
+        }
+
+        // The settled pass writes nothing and refuses nothing; every difference of the same size still runs the full pass.
+        private static void SettledPass()
+        {
+            var ac = new Ac();
+            var ledger = ac.Ledger();
+            object riderA = new object(), riderB = new object(), horse = new object(), bear = new object();
+            var none = new MountedShieldDesire<object>[0];
+            TestRunner.True(ledger.Reconcile(none, true) == 0 && ledger.Reconcile(none, false) == 0 && ledger.Reconcile(null, true) == 0 && ledger.Count == 0, "Nothing wanted, nothing recorded.");
+            ledger.Reconcile(new[] { Want(riderA, horse, 3), Want(riderB, bear, 2) }, true);
+            var kept = ac.On(horse)[0];
+            for (var pass = 0; pass < 6; pass++)
+                TestRunner.Equal(0, ledger.Reconcile(pass % 2 == 0 ? new[] { Want(riderA, horse, 3), Want(riderB, bear, 2) } : new[] { Want(riderB, bear, 2), Want(riderA, horse, 3) }, pass < 3), "A settled pass wrote.");
+            TestRunner.True(ReferenceEquals(ac.On(horse)[0], kept) && ac.Applies == 2 && ac.Removes == 0 && ledger.RefusedDesires == 0, "The recorded value is the same object.");
+            // Two desires again, each time another difference.
+            TestRunner.True(ledger.Reconcile(new[] { Want(riderA, horse, 4), Want(riderB, bear, 2) }, true) == 2 && ac.Total(horse) == 4 && ac.Total(bear) == 2, "Another amount.");
+            TestRunner.True(ledger.Reconcile(new[] { Want(riderA, bear, 4), Want(riderB, horse, 2) }, true) == 4 && ac.Total(horse) == 2 && ac.Total(bear) == 4, "Exchanged mounts.");
+            ac.On(horse).Clear();
+            TestRunner.True(ledger.Reconcile(new[] { Want(riderA, bear, 4), Want(riderB, horse, 2) }, true) == 2 && ac.Total(horse) == 2, "A value taken off the mount.");
+            TestRunner.True(ledger.Reconcile(new[] { Want(riderA, bear, 4), Want(riderA, bear, 4) }, true) == 1 && ledger.RefusedDesires == 1 && ac.Total(horse) == 0 && ac.Total(bear) == 4, "The same desire twice is one desire.");
+            ledger.Reconcile(new[] { Want(riderA, bear, 4), Want(riderB, horse, 2) }, true);
+            TestRunner.True(ledger.Reconcile(new[] { Want(riderA, bear, 4), Want(riderB, bear, 2) }, true) == 2 && ledger.RefusedDesires == 2 && ac.Total(bear) == 0 && ac.Total(horse) == 0, "A contested mount.");
+            TestRunner.True(ledger.Reconcile(new[] { Want(riderA, horse, 3) }, true) == 1 && ledger.Reconcile(none, false) == 1 && ac.Total(horse) == 0 && ledger.Count == 0, "A stale value goes while additions are closed.");
         }
 
         private static void ReleasePaths()

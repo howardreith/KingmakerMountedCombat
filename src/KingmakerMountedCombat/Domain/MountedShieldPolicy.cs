@@ -110,9 +110,15 @@ namespace KingmakerMountedCombat.Domain
         // writes nothing new: the form used while ordinary updates are suspended. Returns the number of native writes.
         public int Reconcile(IEnumerable<MountedShieldDesire<TUnit>> desired, bool allowAdd)
         {
+            RefusedDesires = 0;
+            return desired is IList<MountedShieldDesire<TUnit>> list && Settled(list) ? 0 : ReconcileChanged(desired, allowAdd);
+        }
+
+        // On its own, so that a settled pass does not pay for the objects this one captures.
+        private int ReconcileChanged(IEnumerable<MountedShieldDesire<TUnit>> desired, bool allowAdd)
+        {
             var wanted = new List<MountedShieldDesire<TUnit>>();
             var contested = new List<TUnit>();
-            RefusedDesires = 0;
             foreach (var desire in desired ?? Enumerable.Empty<MountedShieldDesire<TUnit>>())
             {
                 if (desire == null || desire.Rider == null || desire.Mount == null || desire.Amount <= 0 || ReferenceEquals(desire.Rider, desire.Mount) ||
@@ -149,6 +155,29 @@ namespace KingmakerMountedCombat.Domain
                 writes++;
             }
             return writes;
+        }
+
+        // Every record is wanted exactly as it stands, still on its mount, and nothing else is wanted (also: nothing recorded
+        // and nothing wanted). No two desires name the same rider or mount, so none would be refused.
+        private bool Settled(IList<MountedShieldDesire<TUnit>> desired)
+        {
+            if (desired.Count != entries.Count) return false;
+            for (var index = 0; index < desired.Count; index++)
+            {
+                var desire = desired[index];
+                if (desire == null || desire.Rider == null || desire.Mount == null || desire.Amount <= 0 || ReferenceEquals(desire.Rider, desire.Mount)) return false;
+                for (var other = 0; other < index; other++)
+                    if (ReferenceEquals(desired[other].Rider, desire.Rider) || ReferenceEquals(desired[other].Mount, desire.Mount)) return false;
+                var recorded = false;
+                for (var at = 0; !recorded && at < entries.Count; at++)
+                {
+                    var entry = entries[at];
+                    recorded = ReferenceEquals(entry.Rider, desire.Rider) && ReferenceEquals(entry.Mount, desire.Mount) &&
+                        entry.Amount == desire.Amount && isApplied(entry.Mount, entry.Applied);
+                }
+                if (!recorded) return false;
+            }
+            return true;
         }
 
         // One rider only, as the next native AC read or an equipment change of that rider needs it now: the rider's own record
