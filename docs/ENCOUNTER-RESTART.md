@@ -1,6 +1,6 @@
 # A fight that a scene ends and starts again
 
-Status: merged to main with #163, proven offline and in a stand-in fight in the game. **The palace fight itself was not run.** Not released.
+Status: **released in 0.3.5 (#163)**, proven offline and in a stand-in fight in the game. **The palace fight itself was not run.** The fault is in every release up to 0.3.4.
 
 ## What the player saw
 

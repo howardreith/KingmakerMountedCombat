@@ -1,0 +1,3 @@
+TOTAL PASS=13 FAIL=0
+PACKAGE=<lab>\artifacts\KingmakerMountedCombat-0.3.5-release-diagnostic.zip
+SHA256=c1d67bafbca99fc0d123a28b01f13f2d6546f0ff7a40589490fe8931c8385962
