@@ -1,6 +1,6 @@
 # The refusal once the mount's movement is spent
 
-Status: corrected on `codex/mounted-combat-spent-step` for the version after 0.3.5. Proven offline; not released.
+Status: corrected on `codex/mounted-combat-spent-step` (#168) for the version after 0.3.5. Proven offline; the ordinary refusal was seen in the game. Not merged, not released.
 
 ## What happened
 
@@ -34,4 +34,7 @@ Farther than 1000 m from the origin the positions are coarser than 0.1 mm and th
 `tests/Finalize3MovementEconomyTests.cs` holds the numbers of that game, both sides of the limit for each counter, and 12,000 walks on float positions. The attack path harness runs the mod's own
 admission with a used mount and a fresh rider, and asks during an unsettled step. The lifecycle contract test reads the built DLL: in the four classes that hold orders and movement, only the two places above ask.
 
-The remnant depends on the lengths of the frames, so a game cannot be made to show it on demand. A pass of `turnwalk-controls` shows that the refusal and the movement are intact, not that a remnant occurred.
+The remnant depends on the lengths of the frames, so a game cannot be made to show it on demand. `turnwalk-controls` passed on `de3df031` (run 52434195428, OLD LAPTOP): the order after the step was refused in its own words with nobody moved,
+and the pair rode 3.69 m in its next turn. That step ended at its limit without a remnant, so the run shows that the refusal and the movement are intact, not the corrected case itself.
+
+Two read-only Codex reviews; their findings were corrected or are named above. The last correction (the question only reads) was not reviewed again. Candidate was not run: it belongs to the next release.
