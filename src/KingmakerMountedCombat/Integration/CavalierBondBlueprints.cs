@@ -518,7 +518,7 @@ namespace KingmakerMountedCombat.Integration
             var source = CurrentSource(unit, selectionState, out var ambiguous, IgnoredSources);
             if (ambiguous) return false;
             if (source == null) return AllowNone;
-            if (!ReferenceEquals(RequiredRank, null) && !ReferenceEquals(source.LevelRank, RequiredRank)) return false;
+            if (!ReferenceEquals(RequiredRank, null) && (!ReferenceEquals(source.LevelRank, RequiredRank) || !CavalierStockCompanions.CanAdvance(source.Pet))) return false;
             if (!ReferenceEquals(CededIn, null) && ReferenceEquals(selectionState?.Selection, CededIn) && Array.IndexOf(CededPets, source.Pet) >= 0) return false;
             return AnyPet || Pets != null && Pets.Any(value => ReferenceEquals(value, source.Pet));
         }

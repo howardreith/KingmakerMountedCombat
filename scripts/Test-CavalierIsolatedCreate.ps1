@@ -227,6 +227,9 @@ try {
         'whose Paw was refused for the Horse' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierOrderSelectionIllegalAttempts = @([ordered]@{ name = 'CavalierOrderPawProgression'; accepted = $false }) }
         'without the record of refused orders' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.Remove('CavalierOrderSelectionIllegalAttempts') }
         'whose Paw accepted a second animal' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.CavalierPawMountSelectionIllegalAttempts[6].accepted = $true }
+        'whose Paw took a second animal beside the Horse' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.choices += 'CavalierPawMountSelection=CavalierMountWolf' }
+        'whose preview was of another level' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.nextLevel = 5 }
+        'whose Horse was replaced before the preview' = { param($g) $b = $g.cavalierIsolatedCreate.paladin.caseB; $other = New-PaladinSnapshot 'pal-b' 'horse-z' '4016c7db400ab721ff125aef9e65e202' 'Horse' 5 @('PaladinClass:5') 5; $b.beforePreview = $other; $b.afterCancel = $other }
         'whose Paw never tried the Smilodon' = { param($g) $p = $g.cavalierIsolatedCreate.paladin.caseB.preview; $p.CavalierPawMountSelectionIllegalAttempts = @($p.CavalierPawMountSelectionIllegalAttempts | Where-Object { $_.name -cne 'CavalierMountSmilodon' }) }
         'whose preview was incomplete' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.complete = $false }
         'whose preview lacks the Horse continuation' = { param($g) $g.cavalierIsolatedCreate.paladin.caseB.preview.choices = @('CavalierOrderSelection=CavalierOrderPawProgression', 'CavalierPawMountSelection=CavalierMountHorse') }

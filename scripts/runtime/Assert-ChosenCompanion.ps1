@@ -26,9 +26,9 @@ function Assert-ChosenGrant($Row, [string]$Mount, [int]$Rank, [string]$Id, [stri
     if ($null -eq $Row) { throw "$What has not exactly one companion from one feature." }
     $own = $script:KmcPlanMounts[$Mount]
     if ([string]$Row.feature -cne $own[0] -or [string]$Row.blueprint -cne $own[1]) { throw "$What has $($Row.blueprint) from $($Row.feature), not the $Mount." }
-    if ($Row.rank -ne $Rank -or [string]$Row.id -cne $Id) { throw "$What has companion $($Row.id) at rank $($Row.rank), not $Id at $Rank." }
+    if (-not (Test-KmcPlanInteger $Row.rank) -or $Row.rank -ne $Rank -or [string]$Row.id -cne $Id) { throw "$What has companion $($Row.id) at rank $($Row.rank), not $Id at $Rank." }
     $grows = Get-ChosenGrowth $Mount
-    if ($Row.upgradeAt -ne $grows -or $Row.upgraded -isnot [bool] -or $Row.upgraded -ne ($Rank -ge $grows)) { throw "$What shows the growth $($Row.upgraded) at rank $Rank, set for $($Row.upgradeAt); the $Mount grows at $grows." }
+    if (-not (Test-KmcPlanInteger $Row.upgradeAt) -or $Row.upgradeAt -ne $grows -or $Row.upgraded -isnot [bool] -or $Row.upgraded -ne ($Rank -ge $grows)) { throw "$What shows the growth $($Row.upgraded) at rank $Rank, set for $($Row.upgradeAt); the $Mount grows at $grows." }
 }
 # Orders and animals taken and taken back on the first page: every one offered the same eleven, and its preview held that order, that animal's feature
 # and no other. The last one is the declared build.

@@ -590,11 +590,9 @@ namespace KingmakerMountedCombat.Integration
             {
                 throw new InvalidOperationException("The exact stock Mammoth companion has no usable AddClassLevels contract.");
             }
-            // The Dog's unit by its own identity when its companion feature no longer grants a usable one: that feature then costs one choice
-            // of the Cavalier, not the Horse, the Riding Dog and the class.
-            var dogUnit = dogFeature.GetComponent<AddPet>()?.Pet;
-            if (!ReferenceEquals(dogUnit?.GetComponent<AddClassLevels>()?.CharacterClass, classLevels.CharacterClass))
-                dogUnit = library.BlueprintsByAssetId.TryGetValue(Domain.StockCompanionMounts.DogBlueprintGuid, out var heldDog) ? heldDog as BlueprintUnit : null;
+            // The Dog's unit by its own identity, never by its companion feature: whatever another mod did to that feature costs one choice of the
+            // Cavalier, not the Horse, the Riding Dog and the class, and the Riding Dog is never built from another animal.
+            var dogUnit = library.BlueprintsByAssetId.TryGetValue(Domain.StockCompanionMounts.DogBlueprintGuid, out var heldDog) ? heldDog as BlueprintUnit : null;
             var dogClassLevels = dogUnit?.GetComponent<AddClassLevels>();
             if (dogClassLevels == null || dogClassLevels.CharacterClass == null ||
                 !ReferenceEquals(dogClassLevels.CharacterClass, classLevels.CharacterClass) ||
@@ -856,7 +854,7 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Riding Dog registered from the stock Dog: stockSize=" + dogUnit.Size + "; sizeStep=" + size.SizeDelta +
                 "; stockFacts=" + string.Join(",", CloneArray(dogUnit.AddFacts).Select(fact => fact?.name)) +
                 "; droppedSizeFacts=" + string.Join(",", CloneArray(dogUnit.AddFacts).Where(SetsSize).Select(fact => fact.name)) +
-                "; stockUpgrade=" + stockAddPet.UpgradeFeature?.name + "@" + stockAddPet.UpgradeLevel + ".");
+                "; stockUpgrade=" + (stockAddPet == null ? "none" : stockAddPet.UpgradeFeature?.name + "@" + stockAddPet.UpgradeLevel) + ".");
 
             AddExactBlueprintRegistration(library, ridingDogSize);
             AddExactBlueprintRegistration(library, ridingDogUnit);

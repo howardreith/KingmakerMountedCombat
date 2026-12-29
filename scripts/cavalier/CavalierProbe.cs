@@ -178,7 +178,7 @@ public static partial class CavalierChassisProbe
     {
         StockAnimal made = new StockAnimal { Donor = New<BlueprintFeature>("AnimalCompanionFeature" + row[0]), Growth = New<BlueprintFeature>("AnimalCompanionUpgrade" + row[0]), Unit = New<BlueprintUnit>("AnimalCompanionUnit" + row[0]) };
         made.Unit.Size = (Size)Enum.Parse(typeof(Size), row[6]); made.Unit.AddFacts = new BlueprintUnitFact[0];
-        AddClassLevels levels = New<AddClassLevels>("$Levels" + row[0]); levels.CharacterClass = New<BlueprintCharacterClass>("AnimalClass"); made.Unit.ComponentsArray = new BlueprintComponent[] { levels };
+        Advancing(made.Unit);
         made.Growth.ComponentsArray = new BlueprintComponent[] { Growing(1) };
         made.Pet = New<AddPet>("$Pet" + row[0]); made.Pet.Pet = made.Unit; made.Pet.LevelRank = rank; made.Pet.UpgradeFeature = made.Growth; made.Pet.UpgradeLevel = int.Parse(row[5]);
         PrerequisitePet none = New<PrerequisitePet>("$None" + row[0]); none.NoCompanion = true;
@@ -369,7 +369,7 @@ public static partial class CavalierChassisProbe
         n.Add((string)Get(b, "MediumArmorGuid"), n.Medium); n.Add((string)Get(b, "HeavyArmorGuid"), n.Heavy); n.Add((string)Get(b, "ShieldsGuid"), n.Shields);
         n.Add((string)Get(b, "CombatPickGuid"), n.CombatPick); n.Add((string)Get(b, "HalflingRaceGuid"), n.Halfling);
         n.Add("0000000000000000000000000000a001", n.Human); n.Add("0000000000000000000000000000a002", n.Gnome);
-        n.HorseUnit = New<BlueprintUnit>("AnimalCompanionUnitHorse"); n.DogUnit = New<BlueprintUnit>("AnimalCompanionUnitRidingDog");
+        n.HorseUnit = New<BlueprintUnit>("AnimalCompanionUnitHorse"); n.DogUnit = New<BlueprintUnit>("AnimalCompanionUnitRidingDog"); Advancing(n.HorseUnit); Advancing(n.DogUnit);
         n.HorseUpgrade = New<BlueprintFeature>("AnimalCompanionUpgradeHorse"); n.DogUpgrade = New<BlueprintFeature>("AnimalCompanionUpgradeRidingDog");
         n.LevelRank = New<BlueprintFeature>("AnimalCompanionRank"); n.LevelRank.Ranks = 20;
         foreach (string[] row in Animals.Where(x => x[2] != "")) { StockAnimal animal = NewStock(row, n.LevelRank); n.Stock.Add(row[0], animal); n.Add(row[2], animal.Donor); n.Add(row[3], animal.Unit); n.Add("5" + row[2].Substring(1), animal.Growth); }
@@ -3159,11 +3159,17 @@ public static partial class CavalierChassisProbe
 
     // A companion feature as a character owns it: a native AddPet (or KMC's HorseCompanionAddPet) naming its unit.
     static BlueprintFeature petRank;
+    // Every companion unit of the game names the class levels it advances by.
+    static void Advancing(BlueprintUnit unit)
+    {
+        if (unit == null || unit.ComponentsArray != null && unit.ComponentsArray.OfType<AddClassLevels>().Any()) return;
+        AddClassLevels levels = New<AddClassLevels>("$Levels"); levels.CharacterClass = New<BlueprintCharacterClass>("AnimalClass"); unit.ComponentsArray = (unit.ComponentsArray ?? new BlueprintComponent[0]).Concat(new BlueprintComponent[] { levels }).ToArray();
+    }
     static BlueprintFeature PetFeature(string name, BlueprintUnit unit, bool kmc)
     {
         BlueprintFeature feature = New<BlueprintFeature>(name);
         AddPet addPet = kmc ? (AddPet)NewNative(K("KingmakerMountedCombat.Integration.HorseCompanionAddPet"), "$" + name + "_AddPet") : New<AddPet>("$" + name + "_AddPet");
-        addPet.Pet = unit; addPet.LevelRank = petRank;
+        addPet.Pet = unit; addPet.LevelRank = petRank; Advancing(unit);
         feature.ComponentsArray = new BlueprintComponent[] { addPet };
         return feature;
     }
@@ -3314,10 +3320,11 @@ public static partial class CavalierChassisProbe
             Func<object, bool> same = x => (bool)Invoke(reader, "Unchanged", x, watched.ById);
             object good = read(); bool quiet = same(good); donor.ComponentsArray = new BlueprintComponent[0]; bool noticed = !same(good); object bad = read(); bool still = same(bad) && Get(bad, "Problem") != null;
             donor.ComponentsArray = whole; Check(quiet && noticed && still && !same(bad) && Get(read(), "Problem") == null, "MC-6 an animal damaged in place is noticed, left alone while it stays so, and noticed again when mended");
-            StockAnimal elk = watched.Stock["Elk"]; BlueprintFeature rank = elk.Pet.LevelRank, growth = elk.Pet.UpgradeFeature; BlueprintUnit pet = elk.Pet.Pet; BlueprintComponent[] grown = growth.ComponentsArray; string missed = "";
+            StockAnimal elk = watched.Stock["Elk"]; BlueprintFeature rank = elk.Pet.LevelRank, growth = elk.Pet.UpgradeFeature; BlueprintUnit pet = elk.Pet.Pet; BlueprintComponent[] grown = growth.ComponentsArray; AddClassLevels stage = elk.Unit.ComponentsArray.OfType<AddClassLevels>().Single(); BlueprintCharacterClass animalClass = stage.CharacterClass; string missed = "";
             var edits = new Dictionary<string, Action[]> {
                 { "rank", new Action[] { () => elk.Pet.LevelRank = null, () => elk.Pet.LevelRank = rank } }, { "growth", new Action[] { () => elk.Pet.UpgradeFeature = null, () => elk.Pet.UpgradeFeature = growth } },
-                { "pet", new Action[] { () => elk.Pet.Pet = watched.HorseUnit, () => elk.Pet.Pet = pet } }, { "growth's parts", new Action[] { () => growth.ComponentsArray = new BlueprintComponent[0], () => growth.ComponentsArray = grown } } };
+                { "pet", new Action[] { () => elk.Pet.Pet = watched.HorseUnit, () => elk.Pet.Pet = pet } }, { "growth's step", new Action[] { () => ((ChangeUnitSize)grown[0]).SizeDelta = 2, () => ((ChangeUnitSize)grown[0]).SizeDelta = 1 } },
+                { "class levels", new Action[] { () => stage.CharacterClass = null, () => stage.CharacterClass = animalClass } }, { "growth's parts", new Action[] { () => growth.ComponentsArray = new BlueprintComponent[0], () => growth.ComponentsArray = grown } } };
             foreach (var edit in edits) { object at = read(); edit.Value[0](); if (same(at)) missed += edit.Key + " changed; "; at = read(); if (!same(at)) missed += edit.Key + " read again; "; edit.Value[1](); if (same(at)) missed += edit.Key + " mended; "; }
             Check(missed == "", "MC-6 a value changed or mended inside the same component is noticed at once (" + missed + ")");
         }
@@ -3796,7 +3803,8 @@ public static partial class CavalierChassisProbe
                 new { From = horse, To = wolf, Also = "", Linked = true, Checks = 1 }, new { From = dog, To = wolf, Also = "", Linked = true, Checks = 1 }, new { From = wolf, To = wolf, Also = "", Linked = false, Checks = 0 }, new { From = none, To = horse, Also = "", Linked = false, Checks = 0 },
                 new { From = dog, To = horse, Also = "the link stood already", Linked = true, Checks = 0 }, new { From = dog, To = horse, Also = "a later level linked it", Linked = true, Checks = 1 },
                 new { From = dog, To = horse, Also = "it belongs to somebody else", Linked = false, Checks = 1 }, new { From = dog, To = horse, Also = "the old animal stayed", Linked = false, Checks = 0 },
-                new { From = dog, To = horse, Also = "the rider left the party", Linked = false, Checks = 1 }, new { From = dog, To = horse, Also = "another game was loaded", Linked = false, Checks = 1 } })
+                new { From = dog, To = horse, Also = "the rider left the party", Linked = false, Checks = 1 }, new { From = horse, To = wolf, Also = "the rider waits elsewhere", Linked = true, Checks = 1 },
+                new { From = dog, To = horse, Also = "the rider waits elsewhere", Linked = true, Checks = 1 }, new { From = dog, To = horse, Also = "another game was loaded", Linked = false, Checks = 1 } })
             {
                 string title = "C08 retraining " + (row.From == null ? "no companion" : names[row.From.ComponentsArray.OfType<AddPet>().Single().Pet]) + " to " +
                     (row.To == null ? "no companion" : names[row.To.ComponentsArray.OfType<AddPet>().Single().Pet]) + (row.Also == "" ? "" : ", " + row.Also);
@@ -3814,8 +3822,10 @@ public static partial class CavalierChassisProbe
                 };
                 if (row.From == null) link.SetValue(life.Owner, default(UnitReference)); else grant(row.From, life);
                 SetMember(game.Player, "PartyCharacters", new List<UnitReference> { (UnitReference)Ref(life.OwnerUnit, life.OwnerUnit.UniqueId) });
+                bool elsewhere = row.Also == "the rider waits elsewhere";
+                SetMember(game.Player, "RemoteCompanions", elsewhere ? game.Player.PartyCharacters.ToList() : new List<UnitReference>()); if (elsewhere) game.Player.PartyCharacters.Clear();
                 // The game's own list of units passes over everyone who is not in the game.
-                foreach (var unit in new[] { life.OwnerUnit, next.Pet }) typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(unit, true);
+                foreach (var unit in new[] { life.OwnerUnit, next.Pet }) typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(unit, !elsewhere);
                 game.State.Units.All.Add(life.OwnerUnit);
                 int succeeded = 0; Action original = () => succeeded++;
                 var wrapped = (Action)Invoke(type, "Wrap", life.OwnerUnit, original);

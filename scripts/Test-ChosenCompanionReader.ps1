@@ -44,6 +44,7 @@ foreach ($case in @(
     @('the Druid''s feature as the source','*not the Wolf*',{ param($r) $r.actors.rider.granted.feature = '67a9dc42b15d0954ca4689b13e8dedea' }),
     @('two sources or none','*exactly one companion*',{ param($r) $r.actors.rider.granted = $null }), @('a rank too many','*rank 8*',{ param($r) $r.actors.rider.granted.rank = 8 }),
     @('a growth set for another rank','*the Wolf grows at 7*',{ param($r) $r.actors.rider.granted.upgradeAt = 4 }), @('a growth set for a later rank','*the Wolf grows at 7*',{ param($r) $r.actors.rider.granted.upgradeAt = 9 }),
+    @('a growth rank that is no number','*the Wolf grows at 7*',{ param($r) $r.actors.rider.granted.upgradeAt = $true }), @('a rank that is a list','*not pet at 7*',{ param($r) $r.actors.rider.granted.rank = @(7) }),
     @('no growth at its rank','*shows the growth*',{ param($r) $r.actors.rider.granted.upgraded = $false }), @('another pet','*has companion other*',{ param($r) $r.actors.rider.granted.id = 'other' }),
     @('Continue without a companion','*does not have*',{ param($r) $r.actors.rider.levels[0].CavalierPawMountSelectionIllegalAttempts[0].accepted = $true }),
     @('a try that kept the other order','*previews the orders*',{ param($r) $r.actors.rider.levels[0].tries[1].preview.orders = @('Paw','Sword') }),

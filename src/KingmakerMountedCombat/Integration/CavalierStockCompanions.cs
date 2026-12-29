@@ -34,9 +34,9 @@ namespace KingmakerMountedCombat.Integration
     // Everything of one animal that another mod could change and that decides the choice, taken without garbage: the frame compares it.
     internal struct CavalierStockSeen
     {
-        private object donor, parts, source, pet, rank, growth, growthParts, unit, unitParts, unitFacts, race;
+        private object donor, parts, source, pet, rank, growth, growthParts, unit, unitParts, unitFacts, race, levelClass;
         private string donorId, unitId;
-        private int sources, level;
+        private int sources, level, steps;
         private Size size;
 
         internal static CavalierStockSeen Of(CavalierMount mount, IDictionary<string, BlueprintScriptableObject> byId)
@@ -52,14 +52,30 @@ namespace KingmakerMountedCombat.Integration
                     seen.sources++; seen.source = found; seen.pet = found.Pet; seen.rank = found.LevelRank; seen.growth = found.UpgradeFeature; seen.level = found.UpgradeLevel;
                     seen.growthParts = ReferenceEquals(found.UpgradeFeature, null) ? null : found.UpgradeFeature.ComponentsArray;
                 }
-            if (body is BlueprintUnit animal) { seen.unitId = animal.AssetGuid; seen.unitParts = animal.ComponentsArray; seen.unitFacts = animal.AddFacts; seen.race = animal.Race; seen.size = animal.Size; }
+            seen.steps = Steps(seen.growthParts as BlueprintComponent[], 17);
+            if (body is BlueprintUnit animal)
+            {
+                var facts = animal.AddFacts;
+                for (var index = 0; facts != null && index < facts.Length; index++) seen.steps = Steps(ReferenceEquals(facts[index], null) ? null : facts[index].ComponentsArray, seen.steps);
+                var own = animal.ComponentsArray;
+                for (var index = 0; own != null && index < own.Length; index++) if (own[index] is AddClassLevels levels) seen.levelClass = levels.CharacterClass;
+                seen.unitId = animal.AssetGuid; seen.unitParts = own; seen.unitFacts = facts; seen.race = animal.Race; seen.size = animal.Size;
+            }
             return seen;
+        }
+
+        // The game's own size changes among these parts, in order, as one number.
+        private static int Steps(BlueprintComponent[] components, int so)
+        {
+            for (var index = 0; components != null && index < components.Length; index++)
+                if (components[index] is ChangeUnitSize change) so = unchecked(so * 31 + change.SizeDelta * 16 + (int)change.Size + 1);
+            return so;
         }
 
         internal bool Same(CavalierStockSeen other) =>
             ReferenceEquals(donor, other.donor) && ReferenceEquals(parts, other.parts) && ReferenceEquals(source, other.source) && ReferenceEquals(pet, other.pet) && ReferenceEquals(rank, other.rank) &&
             ReferenceEquals(growth, other.growth) && ReferenceEquals(growthParts, other.growthParts) && ReferenceEquals(unit, other.unit) && ReferenceEquals(unitParts, other.unitParts) &&
-            ReferenceEquals(unitFacts, other.unitFacts) && ReferenceEquals(race, other.race) && donorId == other.donorId && unitId == other.unitId && sources == other.sources && level == other.level && size == other.size;
+            ReferenceEquals(unitFacts, other.unitFacts) && ReferenceEquals(race, other.race) && donorId == other.donorId && unitId == other.unitId && sources == other.sources && level == other.level && steps == other.steps && ReferenceEquals(levelClass, other.levelClass) && size == other.size;
     }
 
     // The Cavalier's own granting feature for one of them. The feature and its parts stay the same objects while the process lives.
@@ -122,7 +138,7 @@ namespace KingmakerMountedCombat.Integration
             else if (ReferenceEquals(levelRank, null) || !ReferenceEquals(sources[0].LevelRank, levelRank)) read.Problem = "its companion feature does not follow the common companion rank";
             else if (ReferenceEquals(sources[0].UpgradeFeature, null) || !byId.TryGetValue(sources[0].UpgradeFeature.AssetGuid ?? "", out var upgrade) || !ReferenceEquals(upgrade, sources[0].UpgradeFeature) ||
                 sources[0].UpgradeLevel < 1 || sources[0].UpgradeLevel > CavalierBondPolicy.RankCap) read.Problem = "its growth is missing or stands at no companion rank";
-            else if (ReferenceEquals(read.Unit.GetComponent<AddClassLevels>()?.CharacterClass, null)) read.Problem = "its pet unit has no class levels, so it could never advance";
+            else if (!CanAdvance(read.Unit)) read.Problem = "its pet unit has no class levels, so it could never advance";
             if (read.Problem != null) return read;
             read.Source = sources[0];
             read.Upgrade = read.Source.UpgradeFeature;
@@ -130,6 +146,9 @@ namespace KingmakerMountedCombat.Integration
             read.Sizes = SizesOf(read.Unit, read.Upgrade, read.UpgradeLevel);
             return read;
         }
+
+        // The game raises and grows a pet only by the class levels its own unit names.
+        internal static bool CanAdvance(BlueprintUnit pet) => !ReferenceEquals(pet, null) && !ReferenceEquals(pet.GetComponent<AddClassLevels>()?.CharacterClass, null);
 
         // Whether the library still holds what was read (asked for one animal each frame, so without garbage).
         internal static bool Unchanged(CavalierStockCompanion read, IDictionary<string, BlueprintScriptableObject> byId) =>

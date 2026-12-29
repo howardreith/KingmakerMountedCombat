@@ -365,10 +365,14 @@ if ($schemaVersion -eq 1) {
                 # The Paw is open to a halfling with any companion that advances (owner, 28 December 2026): the Horse goes on, and no second animal can be taken.
                 $ordersB = $preview.PSObject.Properties['CavalierOrderSelectionIllegalAttempts']; $secondB = $preview.PSObject.Properties['CavalierPawMountSelectionIllegalAttempts']; $refusedB = @($(if ($null -ne $secondB) { $secondB.Value }) | Where-Object { $null -ne $_ })
                 $closedB = @('Horse','RidingDog','Bear','Boar','Mammoth','Dog','Wolf','Elk','Smilodon','Leopard','MonitorLizard' | ForEach-Object { "CavalierMount$_" }) + 'CavalierMountContinueRidingDog'
-                if ($null -eq $preview -or $preview.complete -ne $true -or $null -eq $ordersB -or @($ordersB.Value).Count -ne 0 -or $choicesB -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or
+                $takenB = @($choicesB | Where-Object { $_ -clike '*OrderSelection=*' -or $_ -clike '*MountSelection=*' })
+                if ($null -eq $preview -or $preview.complete -ne $true -or $preview.nextLevel -ne 6 -or $takenB.Count -ne 2 -or $null -eq $ordersB -or @($ordersB.Value).Count -ne 0 -or $choicesB -cnotcontains 'CavalierOrderSelection=CavalierOrderPawProgression' -or
                     $choicesB -cnotcontains 'CavalierPawMountSelection=CavalierMountContinue' -or @($refusedB | Where-Object { $_.accepted -isnot [bool] -or $_.accepted }).Count -ne 0 -or
                     (@($refusedB | ForEach-Object { [string]$_.name } | Sort-Object) -join ',') -cne (@($closedB | Sort-Object) -join ',')) {
                     throw 'Cavalier isolated-paladin PASS does not show the Paw continuing the Horse in a complete preview that refuses every second animal.'
+                }
+                if ($null -eq $B.beforePreview -or [string]$B.beforePreview.owner.id -cne [string]$B.baseline.owner.id -or [string]$B.beforePreview.pet.id -cne [string]$B.baseline.pet.id) {
+                    throw 'Cavalier isolated-paladin PASS previews another Paladin or another Horse than its baseline.'
                 }
                 if ($null -eq $B.beforePreview -or ($B.beforePreview | ConvertTo-Json -Depth 8 -Compress) -cne ($B.afterCancel | ConvertTo-Json -Depth 8 -Compress) -or
                     @($B.afterCancel.owner.classes).Count -ne 1 -or [long]$B.afterCancel.owner.rank -ne 5) {

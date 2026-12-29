@@ -42,6 +42,14 @@ namespace KingmakerMountedCombat.Integration
             return graph == null ? new BlueprintFeature[0] : graph.BondGrants();
         }
 
+        // 1 in the party, 2 waiting elsewhere (the game retrains those too), 0 neither.
+        private static int Place(Game game, UnitEntityData rider)
+        {
+            var player = game?.Player;
+            if (player?.PartyCharacters != null && player.PartyCharacters.Any(u => ReferenceEquals(u.Value, rider))) return 1;
+            return player?.RemoteCompanions != null && player.RemoteCompanions.Any(u => ReferenceEquals(u.Value, rider)) ? 2 : 0;
+        }
+
         internal static Action Wrap(UnitEntityData rider, Action original)
         {
             var owner = rider?.Descriptor;
@@ -54,6 +62,7 @@ namespace KingmakerMountedCombat.Integration
                 CavalierExistingPetPrerequisite.SpawnedPetId(prior) != old.UniqueId ||
                 !ReferenceEquals(old.Descriptor.Master.Value, rider) || old.Descriptor.Master.UniqueId != rider.UniqueId) return original;
 
+            var place = Place(Game.Instance, rider);
             var ours = Bonds().Contains(prior.Fact.Blueprint as BlueprintFeature);
             return () =>
             {
@@ -74,8 +83,9 @@ namespace KingmakerMountedCombat.Integration
                             try
                             {
                                 if (ReferenceEquals(game, Game.Instance) && CavalierTacticianService.Graph != null &&
-                                    game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, rider)))
-                                    Restore(rider, owner, old, granting, current, id, game.State.Units);
+                                    place != 0 && Place(game, rider) == place)
+                                    // The game's own walk over its units passes over those who are not in the game: a companion on the bench and his animal.
+                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All);
                             }
                             catch (Exception error) { CavalierTacticianService.Report("Horse retraining check failed: " + error); }
                         }, 1);
