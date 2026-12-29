@@ -67,6 +67,29 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(ReferenceEquals(registry.FindOwner(a.Mount), first), "The admitted mount was lost as " + notation);
             }
             a.Mount.Id = ofMount;
+            // One actor alone, as an old save can leave it: the other one is null and has no id. It is found in every notation of its
+            // id, whichever notation it was admitted with, belongs to no active pair, and is released when nothing is owed.
+            foreach (var riderLeft in new[] { true, false })
+                foreach (var admitted in new[] { "N", "D" })
+                {
+                    var alone = new MountedPairRegistry<Actor, Boundary>(actor => actor.Id);
+                    var guid = Guid.NewGuid();
+                    var left = new Actor { Id = guid.ToString(admitted) };
+                    var owed = true;
+                    TestRunner.True(alone.TryRetainDetached(session, "campaign", riderLeft ? left : null, riderLeft ? null : left, 1, new Boundary(),
+                        () => owed, () => true, () => true, out var custody), "The survivor was dropped.");
+                    foreach (var notation in new[] { guid.ToString("N"), guid.ToString("D"), guid.ToString("B").ToUpperInvariant() })
+                    {
+                        left.Id = notation;
+                        TestRunner.True(ReferenceEquals(alone.FindOwner(left), custody) && alone.FindActive(left) == null,
+                            "The surviving " + (riderLeft ? "rider" : "mount") + ", admitted as " + admitted + ", was lost as " + notation);
+                    }
+                    alone.RetireSettled();
+                    TestRunner.True(ReferenceEquals(alone.FindOwner(left), custody), "Custody that is still owed was released.");
+                    owed = false;
+                    alone.RetireSettled();
+                    TestRunner.True(alone.FindOwner(left) == null && custody.State == MountedPairOwnershipState.Retired && alone.OwnerCount == 0, "The settled survivor is still held.");
+                }
             // A failing id fails the lookup, for a stranger too; a pair reserved while the id is read is found.
             Func<string> reading = null;
             var called = new MountedPairRegistry<Actor, Boundary>(actor => reading != null ? reading() : actor.Id);

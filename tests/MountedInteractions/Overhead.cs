@@ -266,9 +266,11 @@ static partial class Overhead
             slots[free] = way;
             sample();
             slots[free] = null;
-            table.Check(started.Contains(way), "the rider's way to another area is noticed");
+            // Two lookups of their own: the command whose marker the game shows, and the commands a rider holds.
+            table.Check(started.Contains(way) && started.Count == 1, "the rider's way to another area is noticed");
+            table.Check(seen.Contains(way) && seen.Count == 1, "and is the command that the rider's marker stands for");
             sample();
-            table.Check(started.Count == 0, "and forgotten when it is gone");
+            table.Check(started.Count == 0 && seen.Count == 0, "and both are forgotten when it is gone");
             // A move that waits in the rider's queue, with nothing under way: the game shows its marker, so it is seen as well.
             var waits = new UnitMoveTo(new Vector3(24, 0, 0), 0.3f) { ShowTargetMarker = true };
             waits.Set("Executor", table.Rider);

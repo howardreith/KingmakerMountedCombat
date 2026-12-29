@@ -1196,6 +1196,35 @@ namespace KingmakerMountedCombat.Tests
                 service.Update();
                 True(Controls(b).SequenceEqual(new[] { slot }) && service.FixtureHostHoldsLiveBinding(b, slot), "The rider that came back does not have its shortcut where it was.");
             });
+            Check("the reserve is swept as it stands after the riders' own work: who joined the party meanwhile keeps the shortcut, who came to the reserve does not", () =>
+            {
+                var player = NewWorld();
+                Autofill(true);
+                var service = new NativeMountedControlService();
+                UnitEntityData a = Owner("A"), b = Owner("B"), c = Owner("C");
+                player.PartyCharacters.Add(new UnitReference(a));
+                player.RemoteCompanions.Add(new UnitReference(b));
+                service.FixtureEnable();
+                service.Update();
+                True(Controls(a).Length == 1 && Controls(b).Length == 0 && service.FixtureReserve.SequenceEqual(new[] { b }), "Not begun with one in the party and one in reserve.");
+                // Both get a shortcut from outside, after the last sweep.
+                foreach (var unit in new[] { b, c }) unit.UISettings.Slots[7] = Binding(unit, NativeMountedControlService.MountStateBlueprint, Lease(unit, NativeMountedControlService.MountStateBlueprint).Data);
+                var ofB = b.UISettings.Slots[7];
+                a.Descriptor.Abilities.GetAbility(NativeMountedControlService.MountStateBlueprint).Active = false;
+                AbilityCollection.FactRemoved = (owner, fact) =>
+                {
+                    AbilityCollection.FactRemoved = null;
+                    player.RemoteCompanions.Clear();
+                    player.PartyCharacters.Add(new UnitReference(b));
+                    player.RemoteCompanions.Add(new UnitReference(c));
+                };
+                service.Update();
+                True(AbilityCollection.FactRemoved == null, "The callback did not run.");
+                True(ReferenceEquals(b.UISettings.Slots[7], ofB), "Who joined the party lost the shortcut in the same update.");
+                True(Controls(c).Length == 0, "Who came to the reserve kept the shortcut in the same update.");
+                service.Update();
+                True(Controls(b).SequenceEqual(new[] { 7 }) && service.FixtureHostHoldsLiveBinding(b, 7) && Controls(a).Length == 1 && Controls(c).Length == 0, "Not settled in the next update.");
+            });
             Console.WriteLine("TOTAL PASS=" + passed + " FAIL=" + failed);
             return failed == 0 ? 0 : 1;
         }
