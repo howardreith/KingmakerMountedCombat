@@ -1,6 +1,6 @@
 # Release 0.3.7 · December 2026
 
-[Release notes](docs/RELEASE-NOTES-0.3.7.md): the entry below (#169) on top of 0.3.6, nothing else. Tag `v0.3.7` identifies the release source once it is published. Not included: resized riders (#164), the draft for lower overhead (#172).
+[Release notes](docs/RELEASE-NOTES-0.3.7.md): the entry below (#169) on top of 0.3.6, nothing else. Published on 29 December 2026: tag `v0.3.7`, [checks and package identity](docs/evidence/release-0.3.7/INDEX.md). Not installed for the owner. Not included: resized riders (#164), the draft for lower overhead (#172).
 
 # The Cavalier chooses among eleven companions, 28 December 2026
 

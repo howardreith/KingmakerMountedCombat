@@ -24,7 +24,7 @@ The order's bonuses now work with whatever animal of his own the cavalier rides,
   - a Smilodon refused as too small and ridden once it had grown; the Dog and the Riding Dog; the Wolf and the Riding Dog in the Order of the Paw; an Elk saved while ridden and loaded again
   - a Ranger's Wolf kept as the Cavalier's companion, with Mounted Combat alone and beside Call of the Wild and ten other mods
 - **Not tried in the game:** Boar, Mammoth, Leopard and Monitor Lizard as a Cavalier's own choice, a Mounted Charge on a newly chosen animal, and the list in the creation of a new character. All of these animals were ridden in the game by other classes.
-- **Not run in a game:** the released file itself. The second PC builds its own copy from the same source, and these games ran before the version number was changed.
+- **Not run in a game:** the released file itself. The second PC builds its own copy from the same source. With this version it ran the Elk, the Bear and a loot bag used from the saddle; the other games ran on earlier builds of the same work.
 - See [each animal, the rules and the limits](CAVALIER-MOUNT-INVENTORY.md), [the companion checks](evidence/cavalier-companions/INDEX.md) and [the checks of this release](evidence/release-0.3.7/INDEX.md).
 
 ## Known issues
