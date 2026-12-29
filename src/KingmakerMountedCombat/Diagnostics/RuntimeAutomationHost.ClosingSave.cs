@@ -282,6 +282,18 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private UnitEntityData[] closingPair;
 
+        // What the game asks before it ends a fight (UnitLifeController, UnitCombatLeaveController, UnitGroup.IsInCombat), and what this run asks besides. A pure read.
+        private JObject ClosingEnding(Game game, UnitEntityData target)
+        {
+            var controller = game.TurnBasedCombatController; var state = target.Descriptor.State; var turn = controller.CurrentTurn;
+            return new JObject { ["f"] = Time.frameCount, ["ticks"] = game.TimeController.GameTime.Ticks, ["mode"] = game.CurrentMode.ToString(), ["paused"] = game.IsPaused, ["waitsForUi"] = (bool)controller.WaitingForUI,
+                ["inCombat"] = game.Player.IsInCombat, ["inTurns"] = CombatController.IsInTurnBasedCombat(), ["passing"] = CombatController.IsPassing(), ["hasEnemy"] = controller.HasEnemyInCombat, ["hadEnemy"] = controller.HadEnemyAtSomePoint,
+                ["turn"] = turn?.Unit.UniqueId, ["status"] = turn?.Status.ToString(), ["roster"] = new JArray(controller.SortedUnits.Select(unit => unit.UniqueId)),
+                ["target"] = new JObject { ["life"] = state.LifeState.ToString(), ["finally"] = state.IsFinallyDead, ["killing"] = state.ForceKill, ["awake"] = game.State.AwakeUnits.Contains(target), ["inState"] = target.IsInState, ["inCombat"] = target.IsInCombat },
+                ["fighting"] = new JArray(game.State.Units.Where(unit => unit.IsInCombat).Select(unit => new JObject { ["id"] = unit.UniqueId, ["group"] = unit.GroupId, ["timer"] = unit.Group.LeaveCombatTimer, ["offensive"] = unit.HasOffensiveCommand() })),
+                ["transition"] = nativeControls.HasUnsettledRelationshipTransition, ["poisoned"] = nativeControls.PoisonedExecutionContextCount, ["activation"] = pairedActivationPresentProvider(), ["partner"] = pairedPartnerContextPresentProvider() };
+        }
+
         private IEnumerator ClosingColdSteps(Game game, UnitEntityData rider, UnitEntityData mount)
         {
             var quiet = 0;
@@ -303,8 +315,16 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return ClosingPlayOn(game, rider, mount, planMode.TemporaryValue, bearBoarCold);
             // The proven disposable enemy ends the fight by its death; nothing of the pair is touched.
             if (!PaidEncounter(game, target, producer, true)) throw new InvalidOperationException("Not the saved encounter any more");
+            var ending = new JArray(); bearBoarCold["ending"] = ending; var began = Time.frameCount;
             target.Descriptor.State.ForceKill = true;
-            yield return PlanWait(() => { ResumeLoadedFight(game); return target.Descriptor.State.IsDead && !game.Player.IsInCombat && PlanControlsSettled(); }, 40, "the end of the loaded fight");
+            yield return PlanWait(() =>
+            {
+                ResumeLoadedFight(game);
+                var over = target.Descriptor.State.IsDead && !game.Player.IsInCombat && PlanControlsSettled();
+                // Every one of the first frames, then one in thirty, and the last: a fight that does not end says why.
+                if (over || Time.frameCount - began < 10 || Time.frameCount % 30 == 0 && ending.Count < 200) ending.Add(ClosingEnding(game, target));
+                return over;
+            }, 40, "the end of the loaded fight");
             yield return PlanFrames(10);
             bearBoarCold["dismountOrdered"] = false;
             var end = BearBoarPair(game, rider, mount); end["owners"] = ClosingOwners();

@@ -174,6 +174,29 @@ Walk-fix round 12 on `4bb7d723` verified R11-F1. It and the whole plan suite eac
 
 `Test-ClosingSaveReader.ps1`: 339 cases; its fight in real time now has only what the mod saves there.
 
+Walk-fix round 13 on `2fdb43d5` verified R12-F1 and passed the checkpoint: no findings, no gap that has to be closed before the save plans and `small-enlarged` are played. These thirteen are direct supplemental reviews; the enrolled `final` checkpoint is still to come.
+
+The whole plan suite passed on `2fdb43d5` in six parts: 30,309 checks, none failed, every one of the 1,125 keyed parts run once, 2,988 s.
+
+**First games on `2fdb43d5`, 29 December 2026, DATA** (package `99db35b9...`, DLL `ad9cab55...`). After each one Mods, saves, mod-loader settings and game profile were as before the run.
+
+| Run | Game | Reader of `2fdb43d5` | Reader now | What it shows |
+| --- | --- | --- | --- | --- |
+| `cav08-plan-bearboar-bear-savepaused-01` | PASS | **FAIL** | accepted | In real time and paused, the save waited for one ordinary dismount. No action, reaction or clock changed. |
+| `cav08-plan-bearboar-bear-saveturns-01` | PASS | PASS | accepted | The same in the rider's own turn, and the round after it. |
+| `cav08-bearboar-cold-bear-saveturns-01` | **FAIL** | **FAIL** | the load agrees with the save; the run has no end | Loaded in a fresh process: the same round and turn, on foot, the spent attack still spent, no stale pair, the same turns up to the rider's next one. Then the test kills its enemy, and the fight did not end within 40 s. |
+| `cav08-plan-small-enlarged-01` | PASS | **FAIL** | accepted | An enlarged Halfling on the grown Riding Dog, the Horse and the grown Horse, beside one never enlarged on the same Dog. |
+
+The verdicts of the runs stay as they are; the present reader only read their untouched records again.
+
+- *The paused save.* The dismount sets the rider down with the game's own `Translocate`, which bars reactions by and against him until the fight's next tick. A pause has none, so the save holds that mark. The reader now asks for exactly
+  that mark on the rider, for nobody else's, and that it is gone once a loaded fight has settled.
+- *The Halfling's hips.* They were judged from the middle of the Dog's coat, which wanders by itself: 0.077 from a rider who sat 0.007 off his seat (52157344563). Where the legs are judged from the live saddle the hips now are too, by the recorded
+  distance from what the seat hangs from, with the same limit of 0.06. In 47 recorded seats the seated were at most 0.040 off it; riders set aside on purpose were 0.070 to 0.090 off (52244646862).
+- *The boot.* In one still look the boot of the Halfling who was **never enlarged** lay 0.0889 m in the coat of the Dog drawn 1.515 times as large; the limit was 0.08 m, made on a Dog of its own size. The still look now has the rule that the ride had
+  since round 9: as many times as deep, and only with knee, shin and ankle outside the skin. The resized rider's boot lay 0.0518 m deep.
+- *The fight that did not end.* Not explained yet. The saved and loaded fight agree that there is an enemy, and the mod held nothing back at the end. The loading run now writes down, frame by frame, what the game asks before it ends a fight.
+
 **Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
 Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
 

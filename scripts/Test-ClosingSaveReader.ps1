@@ -55,10 +55,12 @@ function New-State([bool]$Mounted, [bool]$Turns, [bool]$Fighting = $true, [bool]
     $paired = $(if ($Turns) { @{ RiderId = 'rider'; MountId = 'bear'; SplitReleaseRound = $(if ($Mounted) { -1 } else { 2 }); PendingSplitId = $null; PendingSplitRound = 0; RenewalNotBeforeTicks = 4310000000; BoundaryIsCurrent = $true; Boundary = $null; Partner = (New-Context 'bear')
             Activation = @{ EncounterId = 'e' * 32; Sequence = 1; Ending = $false; Finalized = $false; Split = -not $Mounted; Suspended = $false; Rider = (New-Share 4.0 0.0); Mount = (New-Share 4.0 $(if ($Mounted) { 0.0 } else { 3.0 })) } } } else { $null })
     $owners = @(if ($Mounted) { New-Owner 'Active' } elseif ($split) { New-Owner 'Detached' })
+    # Set down in a pause, the rider keeps the game's mark against reactions until the fight ticks again.
+    $fight = New-Fight $paired $Turns; if (-not $Mounted -and -not $Turns -and -not $Fresh) { $fight.Actors[0].PreventNextReaction = $true }
     return @{ frame = 900; gameSeconds = 43200.5; paused = $Fighting -and -not $Turns; inCombat = $Fighting; mode = $(if ($Turns) { 'Default' } else { 'Pause' }); rider = (New-Unit 'rider' ('a' * 32) 'Medium' @(4.0, 0.0, 0.0) 280); mount = (New-Unit 'bear' $bear $size @(4.0, 3.0, 0.0) 290); petOfRider = 'bear'; masterOfMount = 'rider'
         activePair = $Mounted; pairState = $(if ($Mounted) { 'Mounted' } else { $null }); mounted = $Mounted; pairId = $(if ($Mounted) { $pair } else { $null }); pairGeneration = $(if ($Mounted) { 1 } else { $null }); pairRider = $(if ($Mounted) { 'rider' } else { $null }); pairMount = $(if ($Mounted) { 'bear' } else { $null })
         profile = $(if ($Mounted) { $profileId } else { $null }); refusal = $(if (-not $Mounted) { $over } else { $null }); residue = @{ views = $true; poses = [int]$Mounted; carried = $Mounted; points = [int]$Mounted; owned = $owners.Count; held = $(if ($Fresh) { $null } else { $Mounted }) }; owners = $owners
-        row = (New-Row 'state' 900 $size $(if ($Mounted) { 'Mounted' } else { $null }) ([int](-not $Mounted)) $null $Turns $(if (-not $Mounted) { 'ReadyToSerialize' } else { $null })); fight = (New-Fight $paired $Turns); deferred = [int](-not $Mounted); damage = @{ rider = 0; mount = 0 } }
+        row = (New-Row 'state' 900 $size $(if ($Mounted) { 'Mounted' } else { $null }) ([int](-not $Mounted)) $null $Turns $(if (-not $Mounted) { 'ReadyToSerialize' } else { $null })); fight = $fight; deferred = [int](-not $Mounted); damage = @{ rider = 0; mount = 0 } }
 }
 # A saved fight in which the product holds no part of the Bear's in the rider's turn.
 function Set-Partless($Fights) { foreach ($f in $Fights) { $f.Paired.Partner = $null } }
@@ -173,6 +175,11 @@ foreach ($c in @(
     @('somebody no longer prepared after the wait', 'paused', 'what everybody owes', { $s.committed.fight.Actors[1].Prepared = $false }),
     @('a move of somebody forgotten during the wait', 'paused', 'the fight has Actors.bear.LastMoveTicks as 0', { foreach ($x in $s.before, $s.committed) { foreach ($a in $x.fight.Actors) { $a | Add-Member LastMoveTicks 4319000000 -Force } }; $s.committed.fight.Actors[1].LastMoveTicks = 0 }),
     @('the enemy forgotten during the wait', 'turns', 'the fight has HasEnemy as False', { $s.committed.fight.HasEnemy = $false }),
+    @('the rider set down in the pause without the game''s mark', 'paused', 'the fight has Actors.rider.PreventNextReaction as False', { $s.committed.fight.Actors[0].PreventNextReaction = $false }),
+    @('the Bear marked with him', 'paused', 'the fight has Actors.bear.PreventNextReaction as True', { $s.committed.fight.Actors[1].PreventNextReaction = $true }),
+    @('the enemy marked', 'paused', "the fight has Actors.$foe.PreventNextReaction as True", { $s.committed.fight.Actors[2].PreventNextReaction = $true }),
+    @('the rider marked before the save already', 'paused', 'Not exercised: the rider was already barred', { $s.before.fight.Actors[0].PreventNextReaction = $true }),
+    @('the mark still there in turns, where the fight ticks', 'turns', 'the fight has Actors.rider.PreventNextReaction as True', { $s.committed.fight.Actors[0].PreventNextReaction = $true }),
     @('no blow before the save', 'both', 'counts no blow of the rider', { foreach ($x in $s.before, $s.committed) { $x.fight.Actors[0].ExecutedAttacks = 0 } }),
     @('the attack given back in the saved fight only', 'paused', 'what everybody owes', { $s.committed.fight.Actors[0].Native.Standard = 0.0 }),
     @('somebody prepared once more', 'turns', "the fight's actors", { $s.committed.fight.Actors[2].Prepared = $false }),
@@ -294,6 +301,9 @@ foreach ($c in @(
 }
 foreach ($c in @(
     @('a sound load', 'both', '', { }),
+    @('the mark of the dismount come back with the fight', 'paused', '', { $b.loaded.fight.Actors[0].PreventNextReaction = $true }),
+    @('the mark still there as the load has settled', 'paused', 'The later fight bars rider from reactions', { foreach ($n in 'loaded','later') { $b.$n.fight.Actors[0].PreventNextReaction = $true } }),
+    @('somebody else marked by the load', 'both', 'The loaded fight bars bear from reactions', { $b.loaded.fight.Actors[1].PreventNextReaction = $true }),
     @('a stale pair', 'both', 'still holds a pair', { $b.loaded.activePair = $true; $b.loaded.pairState = 'Mounted' }),
     @('a pose left on the rider', 'both', 'left something of the mounting', { $b.later.residue.poses = 1 }),
     @('the rider seated after the load', 'both', 'still seated', { $b.laterRow.mounted = $true }),

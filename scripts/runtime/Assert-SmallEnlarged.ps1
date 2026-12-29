@@ -21,11 +21,12 @@ Case 'a Halfling never enlarged on the grown Riding Dog' {
     if ($own.mounted -ne $false -or $own.riderSize -cne 'Small' -or [string]$own.companion.size -cne 'Medium') { throw "Before it grows the Dog is $($own.companion.size), the rider $($own.riderSize)." }
     if ([string]$pair.mount -cne $pet -or [string]$pair.rider -cne [string]$Run.units.rider.id) { throw 'The control attached another pair.' }
     foreach ($step in 'seat-plain','plain-dog') {
-        $row = Get-BarebackSeat $Run $step 'rider'; Assert-SmallSaddle $row $step 'RidingDog' 'Small'; Assert-EnlargedLegs $row $step 'saddle of the Riding Dog'
+        $row = Get-BarebackSeat $Run $step 'rider'; Assert-EnlargedLegs $row $step 'saddle of the Riding Dog'
         if ($row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw "$step replaced the pair." }
         if ([string]$row.companion.id -cne $pet -or [string]$row.companion.size -cne 'Large') { throw "The control rides $($row.companion.id), $($row.companion.size)." }
         foreach ($axis in 'x','y','z') { $times = [double]$row.companion.viewScale.$axis / [double]$own.companion.viewScale.$axis; $all += $times
             if (-not ([Math]::Abs($times - $large) -le 0.01)) { throw "At $step the grown Dog is drawn $([Math]::Round($times, 3)) times its own size on $axis." } }
+        Assert-SmallSaddle $row $step 'RidingDog' 'Small' ([double]($all | Measure-Object -Minimum).Minimum)
     }
     $script:dogGrowth = @($all | Sort-Object)[0]
     Assert-EnlargedWatch (Get-KmcPlanRow $Run 'plain-dog').result.sinceLast 'the control' $script:dogGrowth
@@ -34,6 +35,7 @@ Case 'a Halfling never enlarged on the grown Riding Dog' {
 foreach ($where in @(@('dog','RidingDog','rider','Large','an enlarged Halfling on a grown Riding Dog'), @('horse','4016c7db400ab721ff125aef9e65e202','second','Large','an enlarged Halfling on the Horse'), @('grown','4016c7db400ab721ff125aef9e65e202','second','Huge','an enlarged Halfling on a grown Horse'))) {
     $key = $where[0]; $mount = $where[1]; $who = $where[2]; $size = $where[3]
     Case $where[4] {
+        if ($key -ceq 'dog' -and $null -eq $script:dogGrowth) { throw 'The control did not say how large the Dog is drawn.' }; $growth = $(if ($key -ceq 'dog') { $script:dogGrowth } else { 1 })
         $foot = Get-BarebackSeat $Run "foot-$key" $who; $pet = [string]$foot.companion.id; $drawn = $foot.companion.viewScale
         if ($foot.mounted -ne $false -or $foot.riderSize -cne 'Medium' -or $foot.riderOriginalSize -cne 'Small' -or $foot.mountControl.visible -ne $true -or $foot.mountControl.enabled -ne $true) { throw "The enlarged Halfling cannot choose Mount: $($foot.riderSize), $($foot.mountControl.reason)" }
         $pair = (Get-KmcPlanRow $Run "on-$key").result.pair
@@ -42,10 +44,10 @@ foreach ($where in @(@('dog','RidingDog','rider','Large','an enlarged Halfling o
             foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs([double]$drawn.$axis - [double]$control.companion.viewScale.$axis) -le 0.01)) { throw "The control's Dog was drawn at another size on $axis." } } }
         foreach ($step in "seat-$key","back-$key") {
             $row = Get-BarebackSeat $Run $step $who; $grown = $step -clike 'seat-*'; Assert-EnlargedLegs $row $step $(if ($key -ceq 'dog') { 'saddle of the Riding Dog' } else { 'saddle of the Horse' })
-            Assert-SmallSaddle $row $step $mount $(if ($grown) { 'Medium' } else { 'Small' })
+            Assert-SmallSaddle $row $step $mount $(if ($grown) { 'Medium' } else { 'Small' }) $growth
             if ($row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw "$step replaced the pair." }
         }
-        Assert-EnlargedWatch (Get-KmcPlanRow $Run "back-$key").result.sinceLast $key $(if ($key -ceq 'dog') { $script:dogGrowth } else { 1 })
+        Assert-EnlargedWatch (Get-KmcPlanRow $Run "back-$key").result.sinceLast $key $growth
         if ((Get-KmcPlanRow $Run "off-$key").result.dismounted -ne $true) { throw "$key did not dismount by the ordinary control." }
         $landed = Get-BarebackSeat $Run "landed-$key" $who
         if ($landed.mounted -ne $false -or $landed.riderSize -cne 'Small') { throw "After $key the rider is $($landed.riderSize), mounted $($landed.mounted)." }

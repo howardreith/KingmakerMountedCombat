@@ -310,6 +310,9 @@ function Assert-KmcClosingSaveStep($R, [bool]$Turns) {
         Assert-KmcClosingSame (Get-KmcClosingOwed $done 'The state after the commit') (Get-KmcClosingOwed $at 'The state before the save') 'After the wait what everybody owes'
         # Time stood still: all the rest of the fight is as it was too. The parts that belong to turns, and to a pair, mean nothing here.
         $was = Get-KmcClosingHeld $at.fight; $is = Get-KmcClosingHeld $done.fight; foreach ($of in $was, $is) { foreach ($k in @($of.Keys | Where-Object { $_ -cmatch '^(Paired|Allocations)(\.|$)' })) { $of.Remove($k) } }
+        # The dismount sets the rider down with the game's own Translocate, which bars reactions by and against him until the fight's next tick (UnitCombatEngagementController.Tick
+        # takes the mark back as its last act). In a pause there is none, so the save holds that mark: his, and nobody else's.
+        $mark = "Actors.$rider.PreventNextReaction"; if ($was[$mark] -cne 'False') { throw 'Not exercised: the rider was already barred from reactions before the save.' }; $was[$mark] = 'True'
         Assert-KmcClosingHeld $is $was 'After the wait the fight'
         Assert-KmcClosingSeconds $R.clock $done.row $events 'The fight after the save'; return
     }
@@ -365,6 +368,8 @@ function Assert-KmcClosingColdEvidence($Request, $Cold, [switch]$PassThru) {
         if ($state.inCombat -ne $true -or [string]$state.rider.id -cne [string]$pick.riderId -or [string]$state.mount.id -cne [string]$pick.mountId) { throw "The $name record is not of the saved two in their fight." } }
     if ($b.laterRow.mounted -ne $false -or [string]$b.laterRow.unit -cne 'rider') { throw 'The rider is still seated after the load.' }
     if ($b.encounter -ne $true) { throw 'The fight is not the one with the saved hostile.' }
+    # The mark of the dismount (Assert-KmcClosingSaveStep) may come back with the fight, for the rider alone, and is gone with its first tick.
+    foreach ($look in @('loaded', [string]$pick.riderId), @('later', '')) { foreach ($a in @((Get-KmcPlanField $b $look[0]).fight.Actors)) { if ($a.PreventNextReaction -isnot [bool] -or ($a.PreventNextReaction -and [string]$a.Native.Id -cne $look[1])) { throw "The $($look[0]) fight bars $($a.Native.Id) from reactions." } } }
     $passed.Add('on foot in the fight')
     $events = @(Get-KmcClosingEvents (Get-KmcPlanField $b 'events') 'The load')
     if ($turns) {
