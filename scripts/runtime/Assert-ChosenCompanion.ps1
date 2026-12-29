@@ -114,17 +114,18 @@ function Assert-ChosenPaidAttack($Run, [string]$Id, [string]$Actor, [string]$Tar
         if ([double]$stood[2] -gt $(if ($i -eq 0) { 0.01 } elseif ($turn) { $first + 0.01 } else { [Math]::Max(0.0, $first - ([double]$swing.t - [double]$acts[0].t)) + 0.3 })) { throw "$Id had $($stood[2]) of a standard action spent as swing $i fell." }
         if ([double]$stood[3] -gt $(if ($i -eq 0) { [double]$before[1] + 0.01 } else { $move }) -or [double]$paid[1] -gt $move) { throw "$Id also paid a move action at swing $i." }
         if ([double]$stood[4] -gt $swift -or [double]$paid[2] -gt $swift) { throw "$Id also paid a swift action at swing $i." }
+        # In turn-based combat nothing that was charged comes back within the turn, not even for a moment.
+        if ($turn -and $i -gt 0 -and ([double]$stood[2] -lt $kept[0] - 0.01 -or [double]$stood[3] -lt $kept[1] - 0.01 -or [double]$stood[4] -lt $kept[2] - 0.01 -or [double]$paid[0] -lt $kept[0] - 0.01 -or [double]$paid[1] -lt $kept[1] - 0.01 -or [double]$paid[2] -lt $kept[2] - 0.01)) { throw "$Id got an action back at swing $i." }
         if ($i -eq 0) {
             if (-not (Test-KmcPlanFirstSwing $start[0] $act $paid[0]) -or ($turn -and [Math]::Abs([double]$paid[0] - 6) -gt 0.01) -or [double]$paid[0] -gt 6.01) { throw "$Id paid $($paid[0]) at its first swing, not one standard action." }
-            $first = [double]$paid[0]; $kept = @([double]$paid[1], [double]$paid[2])
+            $first = [double]$paid[0]
         }
         elseif ([double]$paid[0] -gt $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$act.t - [double]$acts[0].t)) }) + 0.3) { throw "$Id paid again at swing $i." }
-        # In turn-based combat nothing that was charged comes back within the turn.
-        if ($turn -and ([double]$paid[0] -lt $first - 0.01 -or [double]$paid[1] -lt $kept[0] - 0.01 -or [double]$paid[2] -lt $kept[1] - 0.01)) { throw "$Id got an action back at swing $i." }
+        $kept = @([double]$paid[0], [double]$paid[1], [double]$paid[2])
     }
     # Afterwards he has spent that one action, no second one, and nothing was given back.
     $due = $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$step.done.t - [double]$acts[0].t)) })
-    if ([Math]::Abs([double]$after[0] - $due) -gt 0.3) { throw "$Id left its rider with $($after[0]) of his standard action spent, not $due." }
-    if ($turn -and ([double]$after[1] -lt $kept[0] - 0.01 -or [double]$after[2] -lt $kept[1] - 0.01)) { throw "$Id got a move or a swift action back." }
+    if ([Math]::Abs([double]$after[0] - $due) -gt $(if ($turn) { 0.01 } else { 0.3 })) { throw "$Id left its rider with $($after[0]) of his standard action spent, not $due." }
+    if ($turn -and ([double]$after[1] -lt $kept[1] - 0.01 -or [double]$after[2] -lt $kept[2] - 0.01)) { throw "$Id got a move or a swift action back." }
     if ([double]$after[1] -gt $move -or [double]$after[2] -gt $swift) { throw "$Id left its rider with another action spent: $($after[1]) of a move, $($after[2]) of a swift one." }
 }
