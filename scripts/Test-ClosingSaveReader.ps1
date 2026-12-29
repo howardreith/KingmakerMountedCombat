@@ -13,6 +13,16 @@ function Try-It([string]$What, [string]$Why, [scriptblock]$Body) {
     if ($(if ($Why) { $said -clike "*$Why*" } else { $null -eq $said })) { $script:pass++; Write-Output "PASS $What" } else { $script:fail++; Write-Output "FAIL $What, said '$said'" }
 }
 function Copy-Json($Value) { return ConvertFrom-Json (ConvertTo-Json -InputObject $Value -Depth 15) }
+# The recorder's own conversion of a fight, compiled with the product's own classes, under JSON defaults like the game's (tests/ClosingSave/ClosingFightProbe.cs).
+$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')); $probe = Join-Path $repo 'obj/closing-fight-probe'; [void][IO.Directory]::CreateDirectory($probe)
+$managed = Join-Path (ConvertFrom-Json ([IO.File]::ReadAllText([IO.Path]::GetFullPath((Join-Path $repo '../../environment-intake.json'))))).requestedLayout.kingmakerInstallDir 'Kingmaker_Data/Managed'
+$compiler = @(& (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe') -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/Roslyn/csc.exe') | Select-Object -First 1
+$sources = @('Integration/MountedSaveData','Integration/SavedCombatData','Domain/PairedActivationSnapshot','Integration/MountedLoadAdmissionPolicy','Integration/MountedArchiveData','Domain/MountedControlSlotPolicy','Domain/NativeMountedControl','Integration/MountedArchiveCodec',
+    'Integration/NativeMountedSaveFormat','Integration/RetainedNativeReentryPolicy','Domain/DeclaredSmallRiderBody','Domain/MountedRiderProfileCatalog','Domain/StockCompanionMounts','Domain/MountedRiderPoseProfile','Domain/PoseVector3','Diagnostics/ClosingFightRecord' |
+    ForEach-Object { Join-Path $repo "src/KingmakerMountedCombat/$_.cs" }) + (Join-Path $repo 'tests/ClosingSave/ClosingFightProbe.cs')
+& $compiler /nologo /nowarn:0649 /target:library /langversion:7.3 "/out:$probe/ClosingFightProbe.dll" "/reference:$managed/Newtonsoft.Json.dll" $sources; if ($LASTEXITCODE -ne 0) { throw 'The recorder''s conversion of a fight does not compile.' }
+[void][Reflection.Assembly]::LoadFrom((Join-Path $managed 'Newtonsoft.Json.dll')); [void][Reflection.Assembly]::LoadFrom((Join-Path $probe 'ClosingFightProbe.dll'))
+function New-Recorded($Fight) { return ConvertFrom-Json ([ClosingFightProbe]::Record((ConvertTo-Json -InputObject $Fight -Depth 15))) }
 $bear = 'a207eff7953731b44acf1a3fa4354c2d'; $profileId = 'medium-humanoid-bear-v1'; $pair = '11111111-2222-3333-4444-555555555555'; $foe = '99999999-2222-3333-4444-555555555555'; $sha = 'c' * 64
 $over = 'This Bear is Medium now. The mount must be at least one size category larger than its rider. It can carry this Medium rider once it is Large or larger.'
 function New-Unit([string]$Id, [string]$Blueprint, [string]$Size, $Actions, [int]$Hp) { return @{ id = $Id; name = $Id; customName = $null; blueprint = $Blueprint; size = $Size; originalSize = 'Medium'; level = 1; hp = $Hp; reactions = 1; conscious = $true; dead = $false; inGame = $true; actions = $Actions } }
@@ -27,10 +37,13 @@ function New-Row([string]$At, [int]$Frame, [string]$Bear, $Pair, [int]$Deferred,
 function New-Fight($Paired, [bool]$Turns) {
     $actor = { param($Id, $S, $M, $Roll, $Blows = 0) @{ Native = @{ Id = $Id; Standard = $S; Move = $M; Swift = 0.0; Initiative = 0.0; Reaction = 0.0; ReactionsRemaining = 1 }; InCombat = $true; Prepared = $true; HitThisRound = $Blows -gt 0; InitiativeRoll = $Roll; CachedInitiative = $Roll; ExecutedAttacks = $Blows } }
     $move = @{ TimeMoved = 0.5; TimeForced = 0.0; TimeStepped = 0.0; MetresStepped = 0.0 }
-    return @{ TurnBased = $Turns; Round = 2; NextActor = $null; HasSurpriseRound = $true; StartTicks = 4230000000; RoundStartTicks = 4300000000; TurnStartTicks = 4310000000; TimeSinceStart = 9.0; TimeToNextRound = 4.0; Current = $(if ($Turns) { @{ ActorId = 'rider'; Status = 2; Movement = $move; ActingSurprise = $false } } else { $null })
+    $fight = @{ TurnBased = $Turns; Round = 2; NextActor = $null; HasSurpriseRound = $true; StartTicks = 4230000000; RoundStartTicks = 4300000000; TurnStartTicks = 4310000000; TimeSinceStart = 9.0; TimeToNextRound = 4.0; Current = $(if ($Turns) { @{ ActorId = 'rider'; Status = 2; Movement = $move; ActingSurprise = $false } } else { $null })
         Roster = @(@('rider', 1), @('bear', 3), @($foe, 2) | ForEach-Object { @{ ActorId = $_[0]; Sequence = $_[1]; InitiativeProcessed = $true; Surprising = $false; Surprised = $false; ActingSurprise = $false; InitiativeOverride = $null } })
         Actors = @((& $actor 'rider' 4.0 0.0 14 1), (& $actor 'bear' 4.0 3.0 12), (& $actor $foe 1.0 0.0 5)); Paired = $Paired; HasEnemy = $true; HadEnemy = $true; BeforeCombatSelected = 'rider'
         Engagements = @(@{ From = $foe; To = 'bear'; SinceTicks = 4310000000 }); Allocations = @(foreach ($id in 'rider','bear') { @{ ActorId = $id; Round = 2; RoundStartTicks = 4300000000; GrantId = ('e' * 32) + ':1'; Prepared = $true; MoveObserved = $(if ($id -ceq 'bear') { 3.0 } else { 0.0 }); StandardCommitted = $true; Movement = $move } }) }
+    # In real time the product saves the fighters and whom they threaten, and nothing of turns (NativeCombatTurnPersistence.Capture).
+    if (-not $Turns) { $fight = @{ TurnBased = $false; Actors = $fight.Actors; Engagements = $fight.Engagements; Roster = @(); Allocations = @() } }
+    return New-Recorded $fight
 }
 function New-Owner([string]$State) { return @{ id = $pair; generation = 1; state = $State; rider = 'rider'; mount = 'bear' } }
 # One actor's own turn as the product saves it, and what each of the pair was granted and is known to have spent (the Bear's ride is noted only as the pair is split).
@@ -159,7 +172,7 @@ foreach ($c in @(
     @('his hit forgotten during the wait', 'paused', 'what everybody owes', { $s.committed.fight.Actors[0].HitThisRound = $false }),
     @('somebody no longer prepared after the wait', 'paused', 'what everybody owes', { $s.committed.fight.Actors[1].Prepared = $false }),
     @('a move of somebody forgotten during the wait', 'paused', 'the fight has Actors.bear.LastMoveTicks as 0', { foreach ($x in $s.before, $s.committed) { foreach ($a in $x.fight.Actors) { $a | Add-Member LastMoveTicks 4319000000 -Force } }; $s.committed.fight.Actors[1].LastMoveTicks = 0 }),
-    @('the enemy forgotten during the wait', 'both', 'the fight has HasEnemy as False', { $s.committed.fight.HasEnemy = $false }),
+    @('the enemy forgotten during the wait', 'turns', 'the fight has HasEnemy as False', { $s.committed.fight.HasEnemy = $false }),
     @('no blow before the save', 'both', 'counts no blow of the rider', { foreach ($x in $s.before, $s.committed) { $x.fight.Actors[0].ExecutedAttacks = 0 } }),
     @('the attack given back in the saved fight only', 'paused', 'what everybody owes', { $s.committed.fight.Actors[0].Native.Standard = 0.0 }),
     @('somebody prepared once more', 'turns', "the fight's actors", { $s.committed.fight.Actors[2].Prepared = $false }),
@@ -398,6 +411,18 @@ foreach ($turns in $false, $true) { $s = New-Save $turns; $b = (New-Load $turns)
     Try-It "fields of the pair and the fight ($turns)" '' { foreach ($r in $s.before, $s.committed, $b.loaded, $b.later) { Assert-KmcClosingSame (Get-Names $r) @($stateFields | Where-Object { $_ -cnotin $only }) 'The fields' } }
     Try-It "fields of the last look ($turns)" '' { $last = @($pairFields) + (Get-Fields $closing 'var end = BearBoarPair' 'bearBoarCold["final"]' 'end') | Sort-Object -Unique; Assert-KmcClosingSame (Get-Names $b.final.state) @($last | Where-Object { $_ -cnotin $only }) 'The fields' }
 }
+# The conversion itself. Under the game's defaults a bare one keeps nothing of a fight, and such a record is refused in every run; the recorder's keeps all of it and never asks them.
+foreach ($turns in $false, $true) { $of = $(if ($turns) { 'in turns' } else { 'in real time' }); $fight = (New-State $true $turns).fight; $text = ConvertTo-Json -InputObject $fight -Depth 15
+    Try-It "a bare conversion loses the fight $of" '' { if ([ClosingFightProbe]::Bare($text) -cne '{"$id":"1"}' -or [ClosingFightProbe]::Consulted -eq 0) { throw 'It was kept.' } }
+    Try-It "the recorder keeps the fight $of" '' { $kept = ConvertFrom-Json ([ClosingFightProbe]::Record($text)); if ([ClosingFightProbe]::Consulted -ne 0) { throw 'It asked the defaults.' }; if ((ConvertTo-Json $kept -Depth 15 -Compress) -cne (ConvertTo-Json $fight -Depth 15 -Compress)) { throw 'It is another fight.' }
+        Assert-KmcClosingSame (Get-Names $kept) @([ClosingFightProbe].Assembly.GetType('KingmakerMountedCombat.Integration.SavedCombatData').GetProperties() | ForEach-Object { $_.Name } | Sort-Object -Unique) 'The fields'
+        if ($kept.Actors[0].Native.Standard -ne 4.0 -or $kept.Actors[0].ExecutedAttacks -ne 1 -or @($kept.Roster).Count -ne $(if ($turns) { 3 } else { 0 })) { throw 'Its debts, blows or order are lost.' }
+        if ($turns -and ([string]$kept.Current.ActorId -cne 'rider' -or $null -eq $kept.Paired.Partner -or $kept.Paired.Activation.Mount.Granted -ne $true -or $kept.Allocations[1].MoveObserved -ne 3.0)) { throw 'Its turn, the part of the Bear or the movement is lost.' } }
+    Try-It "a save with a lost fight, $of" 'Actors' { $s = Copy-Json (New-Save $turns); $s.before.fight = ConvertFrom-Json ([ClosingFightProbe]::Bare($text)); Assert-KmcClosingSaveStep $s $turns }
+}
+Try-It 'the recorder writes the fight by that conversion, and only between two actions' '' {
+    if (-not $closing.Contains('state["fight"] = ClosingFightRecord.Of(persistence.ObserveCombat());') -or $closing.Contains('.FromObject(')) { throw 'Another conversion.' }
+    if ([regex]::Matches($closing, 'persistence\.SaveEffectsReady\(\)').Count -ne 3 -or -not $closing.Contains('quiet >= 30 && persistence.SaveEffectsReady()')) { throw 'A look that does not wait.' } }
 Try-It 'fields of an announcement' '' { Assert-KmcClosingSame (Get-Names (New-Event 1 'prepared' 'rider' 1 1)) (Get-Fields $closing 'var row = new JObject { ["n"]' 'if (kind == "turn")') 'The fields' }
 Try-It 'fields of the start of a turn' '' { $e = @((New-Save $true).events | Where-Object { $_.k -ceq 'turn' })[0]; $all = (Get-Fields $closing 'var row = new JObject { ["n"]' 'if (kind == "turn")') + (Get-Fields $closing 'if (kind == "turn")' '}' 'row') | Sort-Object -Unique
     Assert-KmcClosingSame (Get-Names $e) $all 'The fields'; Assert-KmcClosingSame (Get-Names $e.time) (Get-Fields $closing 'private static JObject ClosingTime' '};') 'The fields' }

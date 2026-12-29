@@ -164,6 +164,16 @@ Walk-fix round 11 on `6b7ef0d5` verified R5-F5 at last and found its neighbour:
 
 `Test-ClosingSaveReader.ps1`: 333 cases.
 
+Walk-fix round 12 on `4bb7d723` verified R11-F1. It and the whole plan suite each found a defect in the diagnostics, not in the mod's behaviour:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R12-F1: under the game's JSON defaults the recorder would have written every saved fight as `{"$id":"1"}` | `ClosingFightRecord` converts it with the archive's own serializer. The test now sends every made-up fight through the mod's own class and that very conversion, with such defaults installed, and shows that the bare one loses it. |
+| Found beside it: after a load in real time the last look could fall into an enemy's blow, where a fight cannot be written down, and end the run | That look waits for the space between two actions, as the three others do. |
+| The plan suite on `d28083c3` stopped in all six parts at `cav05-plan-sword-l20`: the offline worlds make the host without its constructor, so the seat sampler of round 9 was missing | `PlanTick` allows for that. The plan crashes without the change and plays with it. The game itself was never affected. |
+
+`Test-ClosingSaveReader.ps1`: 339 cases; its fight in real time now has only what the mod saves there.
+
 **Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
 Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
 

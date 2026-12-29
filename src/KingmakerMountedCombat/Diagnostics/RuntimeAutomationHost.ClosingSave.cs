@@ -105,7 +105,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var state = BearBoarPair(game, rider, mount);
             state["row"] = ClosingRow(game, rider, mount, "state");
-            state["fight"] = JObject.FromObject(persistence.ObserveCombat());
+            state["fight"] = ClosingFightRecord.Of(persistence.ObserveCombat());
             state["owners"] = ClosingOwners();
             // The end of a growth takes Constitution, and hit points with it: a hurt is told by the damage.
             state["damage"] = new JObject { ["rider"] = rider.Damage, ["mount"] = mount.Damage };
@@ -289,7 +289,8 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 ClosingWatchLoad(game);
                 quiet = !IsLoadingProcessActive() && persistence.ControlPlacementSettled && !persistence.CombatRestorationPending && !nativeControls.HasUnsettledRelationshipTransition ? quiet + 1 : 0;
-                return quiet >= 30;
+                // The fight can be written down only between two actions, and in real time the enemy may be striking just now.
+                return quiet >= 30 && persistence.SaveEffectsReady();
             }, 60, "the settled restoration");
             bearBoarCold["restoration"] = BearBoarRestoration();
             if (bearBoarCold["loaded"] == null) throw new InvalidOperationException("The loaded fight was never complete");
