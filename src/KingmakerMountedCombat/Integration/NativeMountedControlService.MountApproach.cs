@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Kingmaker.EntitySystem.Entities;
@@ -47,12 +48,21 @@ namespace KingmakerMountedCombat.Integration
             var kept = order.ApproachRadius;
             float radius;
             if (!CombatMountDismountPolicy.TryShortenMountApproach(kept, rider.View.Corpulence, mount.View.Corpulence, out radius)) return;
+            KeepFormerWays(rider, order, shell, kept);
             MountApproachRadiusSetter.Invoke(order, new object[] { radius });
-            // His present way may end short of the new distance. That is no interruption (NativeMountedApproachInterruption.cs): the order's next approach tick asks the game for a
-            // path that leads on.
-            if (kept > shell.FormerApproach) shell.FormerApproach = kept;
             RecordShellLifecycle(NativeShellStage.ApproachClamped, shell.ControlIdentity, "approach-radius-shortened",
                 "radius=" + radius.ToString(CultureInfo.InvariantCulture) + ";kept=" + kept.ToString(CultureInfo.InvariantCulture));
+        }
+
+        // The way he walks and the one the game is still looking for were asked for with the distance the order has had until now, unless an earlier change has noted them.
+        // Such a way may end short of the new distance, and that is no interruption (NativeMountedApproachInterruption.cs). A queued order has no way yet.
+        private static void KeepFormerWays(UnitEntityData rider, UnitUseAbility order, NativeRelationshipShell shell, float kept)
+        {
+            var agent = rider.View.AgentASP;
+            if (agent == null || agent.ApproachRadius != kept || !ReferenceEquals(rider.Commands.GetCommand(UnitCommand.CommandType.Move), order)) return;
+            var ways = shell.FormerWays ?? (shell.FormerWays = new Dictionary<ushort, float>());
+            foreach (var way in new[] { agent.Path, RequestedPathField.GetValue(agent) as Pathfinding.Path })
+                if (way != null && !ways.ContainsKey(way.pathID)) ways.Add(way.pathID, kept);
         }
     }
 }

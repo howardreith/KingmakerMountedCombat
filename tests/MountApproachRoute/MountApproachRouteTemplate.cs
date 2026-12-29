@@ -6,7 +6,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-namespace Pathfinding { public class Path { public float End; public int Wait; } }
+// The game's paths are pooled: one object may come back as another path, with another number.
+namespace Pathfinding { public class Path { private static ushort last; public float End; public int Wait; public ushort pathID { get; private set; } = ++last; public void Reissue() { pathID = ++last; } } }
 namespace TurnBased.Controllers { public static class CombatController { public static bool Turns; public static bool IsInTurnBasedCombat() => Turns; } }
 namespace Kingmaker.Controllers.Clicks { public static class PointerController { public static bool SimulatingClick; } }
 namespace Kingmaker.UnitLogic.Buffs
@@ -67,7 +68,7 @@ namespace Kingmaker.View
     }
     public class UnitMovementAgent
     {
-        public UnitEntityView View; public Pathfinding.Path Path, Requested; public bool RepathNeeded; public float? Destination; public int Latency, Requests, Frame = 1, PathFrame, TileFrame; public float Blocked = -1f, Lead = .2f;
+        public UnitEntityView View; public Pathfinding.Path Path; private Pathfinding.Path m_RequestedPath; private float m_StuckTimeStop; public Pathfinding.Path Requested { get => m_RequestedPath; set => m_RequestedPath = value; } public bool RepathNeeded; public float? Destination; public int Latency, Requests, Frame = 1, PathFrame, TileFrame; public float Blocked = -1f, Lead = .2f, StuckAt = -1f; public Pathfinding.Path Pooled;
         public float ApproachRadius { get; private set; }
         public bool WantsToMove => Path != null || Requested != null;
         public void PathTo(float radius)
@@ -77,15 +78,17 @@ namespace Kingmaker.View
             if (same && PathFrame > TileFrame && !RepathNeeded) return;
             ApproachRadius = radius; Destination = 0f; RepathNeeded = false; PathFrame = Frame; Requests++;
             var end = radius > 3.9f ? radius - Lead : 0f;
-            Requested = new Pathfinding.Path { End = Math.Max(end, Blocked), Wait = Latency };
+            var next = Pooled ?? new Pathfinding.Path(); if (Pooled != null) next.Reissue(); Pooled = null; next.End = Math.Max(end, Blocked); next.Wait = Latency; Requested = next;
         }
         public void Follow(float end, float radius) { ApproachRadius = radius; Destination = 0f; Requests++; Path = new Pathfinding.Path { End = end }; }
-        public void Stop() { Path = null; Requested = null; Destination = null; }
+        public void Stop() { Path = null; Requested = null; Destination = null; m_StuckTimeStop = 0f; }
         public void Tick()
         {
             Frame++;
             if (Requested != null && Requested.Wait-- <= 0) { Path = Requested; Requested = null; }
             if (Path == null) return;
+            // Something holds the walker on his way: after seven seconds the game interrupts him wherever he stands.
+            if (View.EntityData.Away <= StuckAt) { m_StuckTimeStop += 1f; if (m_StuckTimeStop > 7f) { View.OnMovementInterrupted(); Stop(); } return; }
             var unit = View.EntityData; unit.Away = Math.Max(Path.End, unit.Away - .103f);
             if (unit.Away - Path.End >= .05f) return;
             // In a turn the game sets the walker onto the last point itself.
@@ -109,8 +112,10 @@ namespace KingmakerMountedCombat.Integration
     {
         internal enum NativeMountedControlKind { MountCompanion, Dismount }
         internal enum NativeShellStage { ApproachClamped, ApproachInterrupted }
-        internal sealed class NativeRelationshipShell { public NativeMountedControlKind Kind; public bool ProcessBound, Consumed, Retired; public string ControlIdentity = "c"; public float FormerApproach; }
+        internal sealed class NativeRelationshipShell { public NativeMountedControlKind Kind; public bool ProcessBound, Consumed, Retired; public string ControlIdentity = "c"; public Dictionary<ushort, float> FormerWays; }
         private static readonly MethodInfo MountApproachRadiusSetter = typeof(UnitCommand).GetProperty("ApproachRadius").GetSetMethod(true);
+        private static readonly FieldInfo RequestedPathField = typeof(UnitMovementAgent).GetField("m_RequestedPath", BindingFlags.Instance | BindingFlags.NonPublic);
+        private static readonly FieldInfo StuckTimeField = typeof(UnitMovementAgent).GetField("m_StuckTimeStop", BindingFlags.Instance | BindingFlags.NonPublic);
         private readonly Dictionary<UnitUseAbility, NativeRelationshipShell> relationshipShells = new Dictionary<UnitUseAbility, NativeRelationshipShell>();
         private bool disposed = false, enabled = true, registered = true, serializationSuspended = false;
         internal int Shortened;
@@ -194,22 +199,57 @@ namespace KingmakerMountedCombat.Integration
                 }
                 True(overlaps > 0, "no former way ended while the renewed path was awaited");
             });
+            Check("the change falls before the first path arrives: that path was asked for with the former distance and its end is no interruption", () =>
+            {
+                var overlaps = 0;
+                for (var change = 1; change <= 5; change++) for (var tiles = 45; tiles <= 70; tiles++)
+                {
+                    var w = Begin(Large, Mammoth, false, 6); Run(w, change, walk => { True(walk.Agent.Path == null && walk.Agent.Requested != null, "the first path is there already"); Resize(walk, walk.Mount, Horse); }, tiles);
+                    if (w.Rider.View.Interruptions != 0) overlaps++; Rode(w, "change in frame " + change + ", tiles in frame " + tiles + ": " + w.Said);
+                }
+                True(overlaps > 0, "the first way never ended while another was awaited");
+            });
             Check("the navigation tiles change and nothing shrinks: the game renews its path, the same distance", () =>
             {
                 for (var tiles = 0; tiles <= 75; tiles++) { var w = Run(Begin(Medium, Mammoth, false, 3), -1, null, tiles); Rode(w, "tiles in frame " + tiles + ": " + w.Said); True(w.Mod.Shortened == 0 && w.Agent.Requests <= 3, w.Said); }
             });
-            Check("blocked within the former distance: one more path, then the order ends", () =>
+            Check("the renewed path is blocked between the new distance and the former one: its first end ends the order, whether or not the obstacle then goes", () =>
             {
-                foreach (var tiles in new[] { -1, 40, 50, 55, 58, 60 }) foreach (var latency in new[] { 0, 3 })
+                foreach (var pooled in new[] { false, true }) foreach (var goes in new[] { false, true }) foreach (var companion in new[] { false, true })
+                foreach (var tiles in new[] { -1, 20, 40, 50, 52, 54, 55, 56, 57, 58, 60 }) for (var latency = 0; latency <= 4; latency++)
                 {
-                    var w = Begin(Large, Mammoth, false, latency); w.Agent.Blocked = 3.9f;
-                    Run(w, 5, walk => Resize(walk, walk.Mount, Horse), tiles);
-                    True(w.Order.Result == "Interrupt" && w.Other.Result == "Success" && w.Agent.Requests <= 4, "tiles in frame " + tiles + ": " + w.Said);
+                    var w = Begin(Large, Mammoth, false, latency); Pathfinding.Path former = null; var ways = -1;
+                    for (; w.Frames < 400 && !(w.Order.IsFinished && w.Rider.Commands.Slot == null); w.Frames++)
+                    {
+                        if (w.Frames == 5) { former = w.Agent.Path; if (companion) Resize(w, w.Mount, Horse); else Resize(w, w.Rider, Medium); w.Agent.Blocked = companion ? 3.75f : 4.15f; }
+                        if (w.Frames == tiles) w.Agent.TileFrame = w.Agent.Frame;
+                        // The former way has been given back to the pool; the game may hand the very object out again.
+                        if (pooled && former != null && w.Agent.Path != former && w.Agent.Requested != former) { w.Agent.Pooled = former; former = null; }
+                        w.Rider.Commands.Tick(); w.Agent.Tick();
+                        if (w.Order.IsFinished && ways < 0) { ways = w.Agent.Requests; if (goes) w.Agent.Blocked = -1f; }
+                    }
+                    True(w.Order.Result == "Interrupt" && !w.Order.IsActed && w.Other.Result == "Success" && w.Agent.Requests <= 3 && ways >= 2 && w.Agent.Requests - ways <= 1,
+                        "tiles in frame " + tiles + ", " + latency + " frame(s), pooled " + pooled + ", " + (companion ? "companion" : "rider") + ": " + w.Said + ", paths at its end " + ways);
                 }
+            });
+            Check("a walker who is stuck between the new distance and the former one is interrupted, on the former way as on the next", () =>
+            {
+                foreach (var at in new[] { 4.25f, 3.95f, 3.7f }) foreach (var tiles in new[] { -1, 20 })
+                {
+                    var w = Begin(Large, Mammoth, false, 0); w.Agent.StuckAt = at;
+                    Run(w, 5, walk => Resize(walk, walk.Mount, Horse), tiles);
+                    True(w.Order.Result == "Interrupt" && !w.Order.IsActed && w.Rider.View.Interruptions == 1 && w.Other.Result == "Success", "stuck at " + at + ", tiles in frame " + tiles + ": " + w.Said + ", interruptions " + w.Rider.View.Interruptions);
+                }
+            });
+            Check("a queued order shortened before it had a path: its first blocked end ends it", () =>
+            {
+                var w = Begin(Large, Mammoth, false, 0, true);
+                for (; w.Frames < 400 && !(w.Order.IsFinished && w.Rider.Commands.Slot == null); w.Frames++) { if (w.Frames == 10) Resize(w, w.Mount, Horse); if (w.Rider.Commands.Slot == w.Order) w.Agent.Blocked = 3.9f; w.Rider.Commands.Tick(); w.Agent.Tick(); }
+                True(w.Mod.Shortened == 1 && w.Order.Result == "Interrupt" && !w.Order.IsActed && w.Rider.View.Interruptions == 1 && w.Agent.Requests == 2, w.Said + ", interruptions " + w.Rider.View.Interruptions);
             });
             Check("a fight in turns that begins on the way forgives no end", () =>
             {
-                var w = Begin(Large, Mammoth, false, 0); Resize(w, w.Mount, Horse); w.Rider.Away = 4.1f; w.Rider.IsInCombat = true; CombatController.Turns = true;
+                var w = Begin(Large, Mammoth, false, 0); w.Rider.Commands.Tick(); w.Agent.Tick(); Resize(w, w.Mount, Horse); w.Rider.Away = 4.1f; w.Rider.IsInCombat = true; CombatController.Turns = true;
                 True(w.Mod.CaptureNativeMountApproachInterruption(w.Rider.View) == w.Order, "an end in a turn was forgiven");
                 w.Rider.IsInCombat = false; True(w.Mod.CaptureNativeMountApproachInterruption(w.Rider.View) == null, "an end out of the fight was not forgiven");
             });

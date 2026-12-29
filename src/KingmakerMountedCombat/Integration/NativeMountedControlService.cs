@@ -17,6 +17,7 @@ using Kingmaker.UnitLogic.Abilities.Blueprints;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
 using Kingmaker.Utility;
+using Kingmaker.View;
 using Kingmaker.Visual.Animation.Kingmaker.Actions;
 using KingmakerMountedCombat.Diagnostics;
 using KingmakerMountedCombat.Domain;
@@ -89,6 +90,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo LocalizedStringKeyField = ResolveField(
             typeof(LocalizedString), "m_Key", LocalizedStringKeyFieldToken, typeof(string));
         private static readonly MethodInfo MountApproachRadiusSetter = ResolveMountApproachRadiusSetter();
+        private static readonly FieldInfo RequestedPathField = ResolveMovementAgentField("m_RequestedPath", typeof(Pathfinding.Path));
+        private static readonly FieldInfo StuckTimeField = ResolveMovementAgentField("m_StuckTimeStop", typeof(float));
 
         private readonly GameMountedRelationshipService relationship;
         private readonly MountedPlayerActionController playerAction;
@@ -255,8 +258,8 @@ namespace KingmakerMountedCombat.Integration
             // valid again, whichever exact binding later presents it.
             public bool Retired;
             public string RetiredReason;
-            // The distance this pending order had before a body shrank on the way, until its rider has come that near once.
-            public float FormerApproach;
+            // The paths the game had given this pending order when a body shrank on the way, by the game's own number, each with the distance it was asked for.
+            public Dictionary<ushort, float> FormerWays;
         }
 
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<UnitUseAbility, NativeRelationshipShell>
@@ -828,6 +831,13 @@ namespace KingmakerMountedCombat.Integration
                 "ownership=" + ownership + ";processBound=" + shell.ProcessBound +
                 ";kind=" + shell.Kind + ";generation=" + shell.GenerationAtInit);
             return shell;
+        }
+
+        private static FieldInfo ResolveMovementAgentField(string name, Type type)
+        {
+            var field = typeof(UnitMovementAgent).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (field == null || field.FieldType != type) throw new InvalidOperationException("Exact native movement field is unavailable: " + name);
+            return field;
         }
 
         private static MethodInfo ResolveMountApproachRadiusSetter()
