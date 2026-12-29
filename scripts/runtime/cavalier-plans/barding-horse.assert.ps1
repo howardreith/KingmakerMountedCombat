@@ -23,7 +23,7 @@ Case 'leather needs no training' {
 }
 Case 'the Horse puts the bought suit on in the inventory window' {
     $r = Bard 'wear'; Pictures $r 2
-    Listed $r 'Leather Barding: put on' 'the suit'; if ($r.portrait -ne $true -or $r.ownPlace -ne $true -or $r.done -ne $true) { throw 'The suit did not go on.' }
+    Offered $r 'Leather Barding' 'the suit'; if ($r.portrait -ne $true -or $r.ownPlace -ne $true -or $r.done -ne $true) { throw 'The suit did not go on.' }
     Same (Bard 'buy-leather').after.suits[0].id $r.after.worn.id 'the bought suit'; Same 1 @($r.after.suits).Count 'suits'
     if ($r.after.worn.wielder -ne $true -or $r.after.worn.listed -ne $true) { throw 'The suit is not worn by the Horse out of the party inventory.' }
     Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'; Same ([int]$r.before.flatFooted + 2) $r.after.flatFooted 'flat-footed armor class'; Same '2' (@($r.after.armor) -join ',') 'the armor bonus'
@@ -49,7 +49,7 @@ Case 'a human cannot wear a suit' {
 Case 'the breastplate goes on over the leather suit, which comes back' {
     $r = Bard 'swap'; Asked $r 'Leather Barding' 'Breastplate Barding'; Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'
     if ($r.after.worn.item -cnotlike "*:$KmcBreastplateSuit" -or $r.done -ne $true) { throw 'The breastplate is not worn.' }
-    Same '6' (@($r.after.armor) -join ',') 'the armor bonus'; Same ([int]$r.before.ac + 4) $r.after.ac 'armor class'; Same ([int]$r.before.speed - 10) $r.after.speed 'speed'
+    Same '6' (@($r.after.armor) -join ',') 'the armor bonus'; Same ([int]$r.before.ac + 4) $r.after.ac 'armor class'; Same ([int]$r.before.speed - 15) $r.after.speed 'speed'
     foreach ($n in 'mobility','athletics','stealth') { Same ([int]$r.before.$n - 4) $r.after.$n $n }
     foreach ($n in 'dexterity','attack','weapon') { Same $r.before.$n $r.after.$n $n }; Same (Attacks $r.before) (Attacks $r.after) 'attacks'
 }

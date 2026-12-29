@@ -220,6 +220,8 @@
     { "name": "bearboar-bear-savesold", "sha256": "62f3e098f4ed6c89dd580b9fcdcb1f81c8b62ca2ce3be25f6d145ca615f68cdb", "runs": ["cav08-plan-bearboar-bear-savesold-01", "cav08-plan-bearboar-bear-savesold-02", "cav08-plan-bearboar-bear-savesold-03", "cav08-plan-bearboar-bear-savesold-04"] },
     { "name": "barding-retrain", "sha256": "1e3955b4f732ecf8f37fc689ca59056417268fb474996c4b0fd82721bfb36984", "runs": ["cav08-plan-barding-retrain-01", "cav08-plan-barding-retrain-02", "cav08-plan-barding-retrain-03", "cav08-plan-barding-retrain-04"] },
     { "name": "barding-custody", "sha256": "20d64286c40b2a8aa788a1fbc081e5918e4f454bc8a67bf20e20adfba4e6222a", "runs": ["cav08-plan-barding-custody-01", "cav08-plan-barding-custody-02", "cav08-plan-barding-custody-03", "cav08-plan-barding-custody-04"] },
-    { "name": "barding-training", "sha256": "d2c8a6f70db4978f65968702d88655fc267f0cb9cf53f55e30d71b88e4af6770", "runs": ["cav08-plan-barding-training-01", "cav08-plan-barding-training-02", "cav08-plan-barding-training-03", "cav08-plan-barding-training-04"] }
+    { "name": "barding-training", "sha256": "d2c8a6f70db4978f65968702d88655fc267f0cb9cf53f55e30d71b88e4af6770", "runs": ["cav08-plan-barding-training-01", "cav08-plan-barding-training-02", "cav08-plan-barding-training-03", "cav08-plan-barding-training-04"] },
+    { "name": "barding-combat", "sha256": "929fdd3ce3f229decd52aecac5ce3ffdff73170ddfec4feba0e915c5dddfaea7", "runs": ["cav08-plan-barding-combat-01", "cav08-plan-barding-combat-02", "cav08-plan-barding-combat-03", "cav08-plan-barding-combat-04"] },
+    { "name": "barding-turns", "sha256": "640535d4e82c6f21ed9a7f80e889cc95b57bb6de57270aa7a7e556af7399132e", "runs": ["cav08-plan-barding-turns-01", "cav08-plan-barding-turns-02", "cav08-plan-barding-turns-03", "cav08-plan-barding-turns-04"] }
   ]
 }

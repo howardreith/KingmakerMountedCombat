@@ -38,6 +38,22 @@ namespace KingmakerMountedCombat.Tests
                         TestRunner.True(BardingTrainingPolicy.HasMore(otherwise, ranks) == open > ranks, "Known " + known + ", ranks " + ranks + ": the offer is wrong.");
                     }
             });
+            runner.Run("medium and heavy barding slow by the tabletop table", () =>
+            {
+                foreach (var pair in new[] { new[] { 20, 15 }, new[] { 30, 20 }, new[] { 40, 30 }, new[] { 50, 35 }, new[] { 60, 40 }, new[] { 70, 50 }, new[] { 80, 55 } })
+                    TestRunner.True(pair[0] + BardingComparison.SpeedPenalty(pair[0]) == pair[1], pair[0] + " feet became " + (pair[0] + BardingComparison.SpeedPenalty(pair[0])) + ".");
+                TestRunner.True(BardingComparison.SpeedPenalty(0) == 0, "A unit without a speed was slowed.");
+            });
+            runner.Run("the comparison adds up as the game does", () =>
+            {
+                BardingModifier Of(string name, int value, bool stacks = false) => new BardingModifier { Descriptor = name, Value = value, Stacks = stacks,
+                    Kind = name == "Armor" ? BardingModifier.Kinds.Armor : name == "Encumbrance" ? BardingModifier.Kinds.Load : BardingModifier.Kinds.Other };
+                TestRunner.True(BardingComparison.Sum(10, new[] { Of("Armor", 6), Of("Armor", 4), Of("NaturalArmor", 4, true), Of("NaturalArmor", 2, true) }) == 22, "Two armor bonuses added up, or natural armor did not.");
+                TestRunner.True(BardingComparison.Sum(50, new[] { Of("Armor", -15), Of("Encumbrance", -10), Of("Enhancement", 30), Of("Enhancement", 10) }) == 65, "Armor and load slowed twice, or two speed bonuses added up.");
+                TestRunner.True(BardingComparison.Sum(10, new[] { Of("Size", 1), Of("Size", -1) }) == 10, "A bonus and a penalty of one kind did not both count.");
+                TestRunner.True(BardingComparison.Text(4, -15, 0) == "AC +4, speed -15" && BardingComparison.Text(0, -10, 0) == "no AC gain, speed -10" && BardingComparison.Text(0, 0, 0) == "no change" &&
+                    BardingComparison.Text(-2, 10, -4) == "AC -2, speed +10, attack -4", "The text says something else.");
+            });
             runner.Run("barding is refused to everyone else", () =>
             {
                 var horse = CavalierMounts.Horse.UnitGuid;

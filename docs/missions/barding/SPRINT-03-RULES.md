@@ -34,4 +34,34 @@ The rules are in `BardingTrainingPolicy`, `BardingTraining` and `CavalierBondBlu
   training, the feat at an ordinary level once and twice, a new animal, and another owner's animal at the end.
 - `scripts/Test-BardingTraining.ps1` (the reader against made-up faults) and `scripts/Test-CavalierBond.ps1` (feat and bond with the installed game's own classes).
 
+## Combat
+
+Armor class, the limit on dexterity and the check penalty are the game's own work on its own armor slot. Three things are the mod's:
+
+- **Speed.** The game takes 10 feet for medium and heavy armor from everybody. The rules take 15 from 50 feet and 20 from 60. A worn suit's own penalty is exchanged for
+  the right one where the game keeps it (`BardingNumbers.CorrectSpeed`, after `ItemEntityArmor.RecalculateStats`). It is still one armor penalty, so a load
+  does not add to it, and it goes with the suit. No other armor is touched.
+- **The comparison.** Each suit in the list says what it changes on this animal now: "AC +4, speed -15", or "no AC gain, speed -15" for plate on an animal
+  that is quicker than plate allows. The question before an exchange gives the totals. It is worked out, never tried on; where the sum over what is there now does not
+  give the present numbers, the list says "effect shown once worn".
+- **The text** of a suit names its limit on dexterity, its check penalty and what it does to speed.
+
+`FullPlate` is registered here so that heavy armor can be tested. The rest of the catalog comes with Sprint 04.
+
+| Suit | Armor | Dexterity up to | Check | 40 ft. | 50 ft. | 60 ft. |
+|---|---|---|---|---|---|---|
+| Leather | +2 | 6 | 0 | 40 | 50 | 60 |
+| Breastplate | +6 | 3 | -4 | 30 | 35 | 40 |
+| Full plate | +9 | 1 | -6 | 30 | 35 | 40 |
+
+Known and left alone, because it is the game's rule for people as well: a brilliant weapon passes every armor bonus on the sheet, also one that does not count
+beside a larger one. Mage Armor under plate then costs its wearer the smaller of the two bonuses against such a weapon.
+
+### How it is tested
+
+- `barding-combat` (native plan, real time): the three suits on a Horse, quick, slow, with Mage Armor, Barkskin and Haste; a real blow; the pace of a ride; a charge just inside
+  and just outside the shorter range.
+- `barding-turns` (native plan, turn-based): the same fight bare and in a breastplate, the rider first and the mount first in initiative.
+- `scripts/Test-BardingCombat.ps1` (both readers against made-up faults, and the sums with the installed game's own classes).
+
 Commit, machine and result of every run are in the pull requests.

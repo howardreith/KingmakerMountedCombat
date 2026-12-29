@@ -22,12 +22,25 @@ function Listed($R, [string]$Text, [string]$What) {
     if (@($R.rows | Where-Object { [string]$_ -clike $Text }).Count -lt 1) { throw "$What`: the list says $($R.rows -join ' / ')." }
     Written $R $What
 }
+# A suit offered to be put on, with what it changes; where it was put on, the sheet has changed by just that much.
+function Offered($R, [string]$Name, [string]$What) {
+    Listed $R "$Name`: put on: *" $What
+    $text = @($R.rows | Where-Object { [string]$_ -clike "$Name`: put on: *" })[0]; $said = @{ AC = 0; speed = 0; attack = 0 }
+    if ($text -cmatch 'effect shown once worn') { throw "$What`: the list cannot tell what the suit does." }
+    foreach ($m in [regex]::Matches($text, '(AC|speed|attack) ([+-]\d+)')) { $said[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
+    if ($said.AC -eq 0 -and $text -cnotmatch 'no AC gain|no change') { throw "$What`: a suit without a gain does not say so: $text." }
+    if ($R.done -eq $true) { Same ([int]$R.after.ac - [int]$R.before.ac) $said.AC "$What, the announced armor class"; Same ([int]$R.after.speed - [int]$R.before.speed) $said.speed "$What, the announced speed"; Same ([int]$R.after.attack - [int]$R.before.attack) $said.attack "$What, the announced attack" }
+}
 # The sheet beside the page says what is true after the click, not what was true before it.
 function Written($R, [string]$What) { foreach ($n in 'ac','touch','flatFooted','speed') { Same $R.after.$n (([string]$R.sheet.$n) -replace '\D', '') "$What, $n on the sheet" } }
 # One suit for another: asked first, with both names, and nothing moves before the answer.
 function Asked($R, [string]$Old, [string]$New) {
-    Listed $R "${New}: put on instead" 'the exchange'; Pictures $R 3
+    Offered $R $New 'the exchange'; Pictures $R 3
     if ($R.heldWhileAsked -ne $true -or $R.answer.reached -ne $true -or -not @($R.asked | Where-Object { [string]$_ -clike "*$New*$Old*" }).Count) { throw "The question was $($R.asked -join ' / ')." }
+    # The numbers in the question: what the sheet says now, and what it says once the answer was yes.
+    if (($R.asked -join ' ') -cnotmatch 'Armor Class (\d+) to (\d+), speed (\d+) to (\d+)\.') { throw "The question names no numbers: $($R.asked -join ' / ')." }
+    $n = @($Matches[1], $Matches[2], $Matches[3], $Matches[4]); Same $R.before.ac $n[0] 'the armor class in the question'; Same $R.before.speed $n[2] 'the speed in the question'
+    if ($R.done -eq $true) { Same $R.after.ac $n[1] 'the promised armor class'; Same $R.after.speed $n[3] 'the promised speed' }
 }
 function Traded($R, [int]$Price, [bool]$Bought) {
     $sign = $(if ($Bought) { -1 } else { 1 })
@@ -59,7 +72,7 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Same 1 (Pieces $Rows.'loaded-horse'.after.stocked) 'suits on the table after the load'; return }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
     $w = $Rows.'loaded-horse'.after.worn; if ($null -eq $w -or $w.wielder -ne $true -or $w.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
-    foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Leather Barding: put on' } else { 'Leather Barding: worn, take off' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }
+    foreach ($id in 'cold-off-horse','cold-wear-bear','cold-off-bear') { $r = $Rows.$id; Listed $r $(if ($id -clike '*wear*') { 'Leather Barding: put on: AC +2' } else { 'Leather Barding: worn, take off' }) $id; if ($r.done -ne $true) { throw "$id did not happen." }; Same $w.id $r.thing "$id, the suit"; Pictures $r 2; Same 1 @($r.after.suits).Count "$id, suits"; Same $horse.money $r.after.money "$id, gold" }
     Same (Numbers (& $said 'bare').after) (Numbers $Rows.'cold-off-horse'.after) 'the Horse without its suit'
     $on = $Rows.'cold-wear-bear'; Same ([int]$on.before.ac + 2) $on.after.ac 'the Bear''s armor class'; Same '2' (@($on.after.armor) -join ',') 'the Bear''s armor bonus'
     foreach ($n in 'touch','speed','mobility','athletics','stealth','attack','weapon') { Same $on.before.$n $on.after.$n "the Bear's $n" }; Same (Attacks $on.before) (Attacks $on.after) 'the Bear''s attacks'

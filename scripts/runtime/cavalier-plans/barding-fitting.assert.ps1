@@ -16,7 +16,7 @@ Case 'every portrait shows its own list once, also after the window was closed a
     foreach ($visit in 0,1) {
         $h = Seen "rider$visit"; if ($null -ne $h.shown -or $h.lists -ne 0 -or $h.buttons -ne 0 -or $h.openers -ne 0) { throw "The rider's page of visit $visit has a list." }
         $a = Seen "animal$visit"; if ($a.shown -cne $a.on -or $a.lists -ne 1 -or $a.openers -ne 0) { throw "The animal's page of visit $visit has $($a.lists) lists." }
-        Same 'Barding / Breastplate Barding: worn, take off / Leather Barding: put on instead' ($a.rows -join ' / ') "visit $visit"; Same 3 $a.buttons "visit $visit, buttons"; Same 2 $a.pictures "visit $visit, pictures"
+        Same 'Barding / Breastplate Barding: worn, take off / Leather Barding: put on: AC -4, speed +15' ($a.rows -join ' / ') "visit $visit"; Same 3 $a.buttons "visit $visit, buttons"; Same 2 $a.pictures "visit $visit, pictures"
     }
     if (-not @((Bard 'pages').tooltip | Where-Object { [string]$_ -clike '*Breastplate Barding*' }).Count) { throw "The tooltip says $((Bard 'pages').tooltip -join ' / ')." }
 }
@@ -27,7 +27,7 @@ Case 'a long list turns its pages, and a smaller interface shows the same rows' 
     Same ($one.rows -join '/') ((Seen 'small').rows -join '/') 'the small interface'
 }
 Case 'an animal too young to be ridden wears a suit of its own' {
-    $r = Bard 'young'; Listed $r 'Leather Barding: put on' 'the suit'; Pictures $r 2; if ($r.done -ne $true) { throw 'The suit did not go on.' }
+    $r = Bard 'young'; Offered $r 'Leather Barding' 'the suit'; Pictures $r 2; if ($r.done -ne $true) { throw 'The suit did not go on.' }
     Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'; Same (Numbers (Bard 'swap').after) (Numbers (Bard 'horse-still').after) 'the Horse beside it'
     Same (Numbers $r.before) (Numbers (Bard 'young-off').after) 'the young animal without the suit'; Same 0 @((Bard 'off').after.suits | Where-Object { $_.worn }).Count 'worn suits at the end'
 }

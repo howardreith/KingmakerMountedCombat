@@ -1119,12 +1119,18 @@
         "src/KingmakerMountedCombat/Integration/BardingTraining.cs",
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.BardingTraining.cs",
         "scripts/Test-BardingTraining.ps1",
-        "scripts/runtime/cavalier-plans/barding-training.assert.ps1"
+        "scripts/runtime/cavalier-plans/barding-training.assert.ps1",
+        "src/KingmakerMountedCombat/Domain/BardingComparison.cs",
+        "src/KingmakerMountedCombat/Integration/BardingNumbers.cs",
+        "scripts/Test-BardingCombat.ps1",
+        "scripts/runtime/cavalier-plans/barding-combat.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-turns.assert.ps1"
       ],
       "focusedTests": [
         "Test-BardingProof.ps1",
         "Test-BardingFitting.ps1",
         "Test-BardingTraining.ps1",
+        "Test-BardingCombat.ps1",
         "Test-BardingCustody.ps1"
       ],
       "nativeRoutes": [],

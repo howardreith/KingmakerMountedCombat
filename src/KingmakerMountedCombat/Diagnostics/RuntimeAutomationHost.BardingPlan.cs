@@ -38,7 +38,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (act == "stock")
             {
                 game.Player.SharedVendorTables.GetTable(PlanBlueprint<BlueprintSharedVendorTable>(BardingTable)).Add(suit, 1);
-                if (game.Player.Money < 2000) game.Player.GainMoney(2000 - game.Player.Money);
+                var gold = suit.Cost > 2000 ? suit.Cost + 2000 : 2000;
+                if (game.Player.Money < gold) game.Player.GainMoney(gold - game.Player.Money);
             }
             else if (act == "buy" || act == "sell") yield return PlanBardingTrade(game, act == "buy", suit, (string)step["id"], result);
             else if (act == "wear" || act == "off") yield return PlanBardingInventory(game, unit, suit, act == "wear", refuse, (string)step["answer"], (string)step["id"], result, (bool?)step["marked"] == true);
@@ -54,6 +55,18 @@ namespace KingmakerMountedCombat.Diagnostics
             else if (act != "look") throw new InvalidOperationException("Unknown act " + act);
             yield return PlanFrames(5);
             result["after"] = BardingLook(game, unit, suit);
+        }
+
+        private static JObject BardingDefense(UnitEntityData unit)
+        {
+            var against = Game.Instance.Player.MainCharacter.Value; var row = new JObject();
+            foreach (var kind in new[] { "blow", "touch", "brilliant" })
+            {
+                var rule = new Kingmaker.RuleSystem.Rules.RuleCalculateAC(against, unit, kind == "touch" ? Kingmaker.RuleSystem.AttackType.Touch : Kingmaker.RuleSystem.AttackType.Melee);
+                if (kind == "brilliant") rule.BrilliantEnergy = unit.Descriptor.Progression.Features.Enumerable.First();
+                row[kind] = Kingmaker.RuleSystem.Rulebook.Trigger(rule).TargetAC;
+            }
+            return row;
         }
 
         // The save of a plan ...-savesuit or ...-savesold, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
@@ -92,6 +105,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["worn"] = worn == null ? null : new JObject { ["item"] = CavalierPlanTrace.Of(worn.Blueprint), ["id"] = CavalierPlanTrace.Id(worn), ["wielder"] = ReferenceEquals(worn.Wielder, unit.Descriptor), ["listed"] = ReferenceEquals(worn.Collection, game.Player.Inventory), ["marks"] = BardingMarks(worn) },
                 ["slot"] = new JObject { ["locked"] = (bool)slot.Lock, ["active"] = slot.Active, ["polymorphed"] = unit.Body.IsPolymorphed, ["canRemove"] = slot.CanRemoveItem() },
                 ["training"] = new JArray(unit.Descriptor.Proficiencies.ArmorProficiencies.Select(group => group.ToString()).Distinct().OrderBy(name => name).Select(name => (object)name).ToArray()),
+                // The armor class the game's own rule holds against a blow, a touch and a brilliant weapon (which passes armor and shield).
+                ["defense"] = BardingDefense(unit),
                 // How often its owner has taken Barding Training.
                 ["trainingRank"] = unit.Descriptor.Master.Value?.Descriptor.Progression.Features.GetRank(PlanBlueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(Domain.BardingBlueprintIds.Guid("Training"))) ?? 0,
                 ["wearer"] = BardingWearerRestriction.Refusal(unit),

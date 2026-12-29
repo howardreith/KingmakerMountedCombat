@@ -7,7 +7,7 @@ function Knows($Look, [string]$Kinds, [int]$Rank, [string]$What) {
 }
 Case "a cavalier's mount has light training, and two feats add medium and heavy" {
     Knows (Bard 'never').after 'Light' 0 'without the feat'; Knows (Bard 'twice').after 'Light,Medium,Heavy' 2 'with two feats'
-    $r = Bard 'heavy-horse'; Listed $r 'Breastplate Barding: put on' 'the suit'; if ($r.done -ne $true -or $r.after.worn.item -cnotlike "*:$KmcBreastplateSuit") { throw 'The trained Horse does not wear the breastplate.' }
+    $r = Bard 'heavy-horse'; Offered $r 'Breastplate Barding' 'the suit'; if ($r.done -ne $true -or $r.after.worn.item -cnotlike "*:$KmcBreastplateSuit") { throw 'The trained Horse does not wear the breastplate.' }
     Same (Attacks $r.before) (Attacks $r.after) 'attacks'; foreach ($n in 'mobility','athletics','stealth') { Same ([int]$r.before.$n - 4) $r.after.$n $n }
 }
 Case 'an animal without the training is refused the breastplate and nothing moves' {
@@ -16,7 +16,7 @@ Case 'an animal without the training is refused the breastplate and nothing move
 }
 Case 'a retraining given up leaves the training as it was' { $r = Bard 'cancel'; Same 'Respec' $r.during.opened 'the opened window'; Unmoved $r 'the retraining given up'; Knows $r.after 'Light,Medium,Heavy' 2 'afterwards' }
 Case 'a druid''s wolf has no training and wears leather all the same' {
-    Knows (Bard 'wolf').after '' 0 'the wolf'; $r = Bard 'wolf-leather'; Listed $r 'Leather Barding: put on' 'the suit'; Listed $r 'Breastplate Barding: not trained for medium armor' 'the other suit'
+    Knows (Bard 'wolf').after '' 0 'the wolf'; $r = Bard 'wolf-leather'; Offered $r 'Leather Barding' 'the suit'; Listed $r 'Breastplate Barding: not trained for medium armor' 'the other suit'
     if ($r.done -ne $true) { throw 'The leather did not go on.' }; Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'; Same (Attacks $r.before) (Attacks $r.after) 'attacks'
     foreach ($n in 'mobility','athletics','stealth','speed','dexterity') { Same $r.before.$n $r.after.$n $n }
 }

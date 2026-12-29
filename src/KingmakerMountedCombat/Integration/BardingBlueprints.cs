@@ -76,7 +76,7 @@ namespace KingmakerMountedCombat.Integration
         internal static string NameKey(BardingSuit suit) => "KMC.Barding." + suit.Key + ".Name";
         internal static string DescriptionKey(BardingSuit suit) => "KMC.Barding." + suit.Key + ".Description";
         internal static IEnumerable<KeyValuePair<string, string>> EnglishText => BardingSuits.All.SelectMany(suit => new[]
-            { new KeyValuePair<string, string>(NameKey(suit), suit.Name), new KeyValuePair<string, string>(DescriptionKey(suit), suit.Description) });
+            { new KeyValuePair<string, string>(NameKey(suit), suit.Name), new KeyValuePair<string, string>(DescriptionKey(suit), suit.Text) });
 
         // The graphs of this process, one for each library: a reloaded mod takes its own back, because a loaded game may already hold its items.
         internal static readonly List<BardingGraph> Retained = new List<BardingGraph>();

@@ -9,6 +9,11 @@ namespace KingmakerMountedCombat.Domain
         // The training it takes: 0 none, 1 light, 2 medium, 3 heavy (the values of the native ArmorProficiencyGroup; every unit of the game has "none").
         internal int Group, ArmorBonus, MaxDexterity, CheckPenalty, Cost;
         internal float Weight;
+
+        // The item's text: what it is, and what it costs its wearer.
+        internal string Text => Description + " At most +" + MaxDexterity + " of the wearer's Dexterity bonus counts toward its Armor Class." +
+            (CheckPenalty == 0 ? "" : " The armor check penalty applies to its Mobility, Athletics and Stealth.") +
+            (Group < 2 ? "" : " It slows the wearer: 30 feet to 20, 40 to 30, 50 to 35, 60 to 40.");
     }
 
     internal static class BardingSuits
@@ -21,7 +26,10 @@ namespace KingmakerMountedCombat.Domain
                 Description = "Hardened leather cut for an animal companion. It adjusts to the animal that wears it and needs no training. Only your own animal companion can wear barding, and only the wearer is protected." },
             new BardingSuit { Key = "Breastplate", NativeTypeGuid = "d326c3c61a84c6f40977c84fab41503d", NativeItemGuid = "9809987cc12d94545a64ff20e6fdb216",
                 Group = 2, ArmorBonus = 6, MaxDexterity = 3, CheckPenalty = -4, Cost = 800, Weight = 60f, Name = "Breastplate Barding",
-                Description = "A steel breastplate shaped for an animal companion. It adjusts to the animal that wears it. The animal must be trained in medium armor (see the feat Barding Training). Only your own animal companion can wear barding, and only the wearer is protected." }
+                Description = "A steel breastplate shaped for an animal companion. It adjusts to the animal that wears it. The animal must be trained in medium armor (see the feat Barding Training). Only your own animal companion can wear barding, and only the wearer is protected." },
+            new BardingSuit { Key = "FullPlate", NativeTypeGuid = "afd9065539b3ac5499eddca923654c4b", NativeItemGuid = "559b0b6f194656c428c403a000ceee78",
+                Group = 3, ArmorBonus = 9, MaxDexterity = 1, CheckPenalty = -6, Cost = 6000, Weight = 100f, Name = "Full Plate Barding",
+                Description = "Plate that covers an animal companion from head to tail. It adjusts to the animal that wears it. The animal must be trained in heavy armor (see the feat Barding Training). Only your own animal companion can wear barding, and only the wearer is protected." }
         };
     }
 }
