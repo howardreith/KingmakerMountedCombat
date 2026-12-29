@@ -187,6 +187,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (request.Scenario == CavalierPublic.CompareCold) PartyPeace(true);
                         if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: false);
                         if (BearBoarReload) BearBoarAdmit(game);
+                        if (ClosingReload) ClosingLend();
                         if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
@@ -331,6 +332,8 @@ namespace KingmakerMountedCombat.Diagnostics
             // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
             try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
             catch (Exception error) { coldFailures.Add("Party cleanup: " + error.Message); }
+            try { if (ClosingReload) ClosingReturn(); }
+            catch (Exception error) { coldFailures.Add("Turn mode: " + error.Message); }
             try { CloseArmorProbe(); }
             catch (Exception error) { coldFailures.Add(error.Message); }
             try { if (WaitForChallengeTargetCleanup()) return; }

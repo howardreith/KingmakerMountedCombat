@@ -191,6 +191,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return DwarfHorseSave(run) && run.StartsWith("cav08-dwarfhorse-cold-", StringComparison.Ordinal) ? "cav08-plan-dwarf-horse-save-" + run.Substring("cav08-dwarfhorse-cold-".Length, 2) : null;
         }
         internal bool BearBoarSave => Scenario == CavalierPlanScenario && BearBoarWriter(RunId);
+        // The one of them that saves a fight in turns, paused, while the pair's size runs out (RuntimeAutomationHost.ClosingSave.cs), and the run that loads it.
+        internal static bool ClosingWriter(string run) => run != null && Regex.IsMatch(run, "^cav08-plan-bearboar-bear-savepaused-0[1-4]$", RegexOptions.CultureInvariant);
+        internal static bool ClosingCold(string run) => ClosingWriter(BearBoarProducer(run));
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
         public static bool IsCavalierCombatScenario(string scenario) => scenario == CavalierChallengeFixtureScenario ||
@@ -1700,8 +1703,11 @@ namespace KingmakerMountedCombat.Diagnostics
                 manual.Area == null || !Regex.IsMatch(manual.Area, "^[0-9a-f]{32}$"))
                 errors.Add("The Bear and Boar cold source is not the declared Manual of a save run.");
             var ids = new[] { source?.MainId, source?.OwnerId, source?.PetId, selection?.RiderId, selection?.MountId };
-            if (source?.ChargeTargetId != null || ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 5)
-                errors.Add("The Bear and Boar cold run names five distinct identities and no hostile.");
+            var closing = RuntimeRequest.ClosingCold(request.RunId);
+            if (closing ? !Guid.TryParse(source?.ChargeTargetId, out minted) || ids.Contains(source.ChargeTargetId) : source?.ChargeTargetId != null) errors.Add("Only the load of a saved fight names its hostile.");
+            if (closing && (selection?.Expect != "on-foot" || selection.WaitSeconds != 0 || selection.Transfer != "none")) errors.Add("The load of the saved fight expects the rider on foot at once and changes no area.");
+            if (ids.Any(string.IsNullOrWhiteSpace) || ids.Distinct(StringComparer.Ordinal).Count() != 5)
+                errors.Add("The Bear and Boar cold run names five distinct identities.");
             if (selection == null || selection.WaitSeconds < 0 || selection.WaitSeconds > MaximumWaitSeconds ||
                 selection.Expect != "restored" && selection.Expect != "on-foot" ||
                 selection.ProfileId == null || !Regex.IsMatch(selection.ProfileId, "^[A-Za-z0-9._-]{1,80}$"))

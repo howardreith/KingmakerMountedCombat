@@ -172,7 +172,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
         if ($ids.Count -eq 1 -and $do -cne 'mode') { Fail 'its first step sets the combat mode.' }
         if ($ranger -and $do -cin 'levelUp','retrain','equip') { Fail 'the comparison retains both builds and their original equipment.' }
-        if ($kept -and $do -cin @('attack','charge')) { Fail "$where breaks the peace of $kept." }
+        if ($kept -and $do -cin @('attack','charge') -and -not ($do -ceq 'attack' -and $Plan.name -ceq 'bearboar-bear-savepaused')) { Fail "$where breaks the peace of $kept." }
         if ($saved -and [string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where follows the save, which is a plan's last step." }
         foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
@@ -253,9 +253,9 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
                 if ($live.Count -ge 2) { Fail "$where would be a third hostile." }
                 # The hostile that goes into a save appears alone, under the guard that keeps the peace, and nobody fights beside it.
-                if ($Plan.name -cin 'mark-save','peace-mark') {
-                    $quiet = $Plan.name -ceq 'peace-mark'; $peace = Get-KmcPlanField $step 'peace'
-                    if ($turns -or $live.Count -or $(if ($quiet) { $peace -isnot [bool] -or !$peace } else { $null -ne $step.PSObject.Properties['peace'] }) -or $step.as -cne 't-kept' -or $step.target -cne 'kept' -or
+                if ($Plan.name -cin 'mark-save','peace-mark','bearboar-bear-savepaused') {
+                    $quiet = $Plan.name -ceq 'peace-mark'; $closing = $Plan.name -ceq 'bearboar-bear-savepaused'; $peace = Get-KmcPlanField $step 'peace'
+                    if ($turns -ne $closing -or $live.Count -or $(if ($quiet) { $peace -isnot [bool] -or !$peace } else { $null -ne $step.PSObject.Properties['peace'] }) -or $step.as -cne 't-kept' -or $step.target -cne 'kept' -or
                         (@(Get-KmcPlanNames $Plan.targets.kept) -join ',') -cne 'blueprint' -or $Plan.targets.kept.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9') { Fail "$where needs the one persistent encounter." }
                     $kept = [string]$step.as
                 } elseif (Get-KmcPlanField $step 'peace') { if ($turns -or $live.Count) { Fail "$where needs real time and no other hostile." }; $kept = [string]$step.as } elseif ($kept) { Fail "$where breaks the peace of $kept." }
@@ -285,6 +285,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $saved++
                 # Every other plan with a save step (the Cavalier's own state) keeps its one hostile over it.
                 if ([string]$Plan.name -cnotmatch $script:KmcBearBoarSavePlanPattern) { if ($turns -or -not $kept -or $saved -gt 1) { Fail "$where needs real time, the kept hostile and no save before it." } }
+                # The save of a fight in turns while the size runs out: the kept hostile, the ridden companion, no held order.
+                elseif ($Plan.name -ceq 'bearboar-bear-savepaused') { if (-not $turns -or -not $kept -or $live.Count -ne 1 -or $held -or -not $ridden['rider']) { Fail "$where needs its fight in turns and its mounted pair." } }
                 elseif ($turns -ne $false -or $held -or @($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
             }
             'inject' {

@@ -11,6 +11,7 @@
 # A dwarf on the Horse goes the same way under its own names: plan dwarf-horse-save, runs cav08-dwarfhorse-cold-*, Manual KMC_DWARFHORSE.
 . (Join-Path $PSScriptRoot 'BarebackSeatChecks.ps1')
 . (Join-Path $PSScriptRoot 'ShortLegSeatChecks.ps1')
+. (Join-Path $PSScriptRoot 'ClosingSaveChecks.ps1')
 $script:KmcHorseUnit = '4016c7db400ab721ff125aef9e65e202'
 
 # The Horse of the dwarf's route, and the stock companions the product seats without a hand-made profile (Domain MountedRiderProfileCatalog.BarebackSeat): Bear, Boar, Dog, Wolf, Ekundayo's own Wolf, Elk, Smilodon, Leopard, Monitor Lizard.
@@ -33,6 +34,8 @@ function Get-KmcBearBoarKeptRider($Plan, $Holder) {
     $row = Get-KmcBearBoarSaveRow $Plan $Holder.combatFixture.plan
     if ($null -eq $row) { return $null }
     $after = Get-KmcPlanField (Get-KmcPlanField $row 'result') 'committed'
+    # The pair of the paused save lost its size: a stock companion the product seats keeps its rider's controls at any size.
+    $before = Get-KmcPlanField (Get-KmcPlanField $row 'result') 'before'; if ([string]$Plan.name -ceq 'bearboar-bear-savepaused' -and $null -ne $before) { return [string]$before.rider.id }
     if ($null -eq $after -or [string]::IsNullOrEmpty([string]$after.profile)) { return $null }
     return [string]$after.rider.id
 }
@@ -58,6 +61,13 @@ function Assert-KmcBearBoarSaveStep($Request, $Fixture, $Run) {
     if (-not $writer) { if ($null -ne $cp) { throw 'A plan without a save step recorded a checkpoint.' }; return }
     if ([string]$steps[-1].do -cne 'save') { throw 'The save is not the plan''s last step.' }
     $r = (Get-KmcPlanRow $Run ([string]$saves[0].id)).result
+    if (Test-KmcClosingWriter ([string]$Request.runId)) {
+        Assert-KmcClosingSaveStep $r; $at = $r.before; $saved = Get-KmcPlanField $r 'saved'
+        if ($null -eq $saved -or $null -eq $cp -or $cp.inCombat -ne $true) { throw 'The save of the fight recorded no Manual or checkpoint of its own.' }
+        Assert-KmcBearBoarCommitted $Request $Run $at $cp $saved
+        if ([string]$saved.foeId -cne [string]$Run.units.'t-kept'.id -or [string]$saved.foeId -cne [string]$Fixture.foe.id) { throw 'The save names another hostile than its fight had.' }
+        return
+    }
     $at = Get-KmcPlanField $r 'atSave'; $done = Get-KmcPlanField $r 'committed'; $saved = Get-KmcPlanField $r 'saved'
     if ($null -eq $at -or $null -eq $done -or $null -eq $saved -or $null -eq $cp) { throw 'The save step did not record its two states, its Manual and its checkpoint.' }
     Assert-KmcBearBoarPairRecord $at 'The state at the save'
@@ -70,16 +80,22 @@ function Assert-KmcBearBoarSaveStep($Request, $Fixture, $Run) {
     foreach ($unit in 'rider','mount') { foreach ($field in 'name','customName') { if ([string](Get-KmcPlanField $at.$unit $field) -cne [string](Get-KmcPlanField $done.$unit $field)) { throw "Saving changed the $unit's $field." } } }
     if ($at.paused -ne $false -or $at.inCombat -ne $false -or [string]$at.mode -cne 'Default') { throw 'The save was not asked in real time, unpaused and at peace.' }
     if ([string]$at.petOfRider -cne [string]$at.mount.id -or [string]$at.masterOfMount -cne [string]$at.rider.id) { throw 'The saved mount is not the rider''s kept companion.' }
+    if ($cp.inCombat -ne $false) { throw 'The checkpoint was made in combat.' }
+    Assert-KmcBearBoarCommitted $Request $Run $at $cp $saved
+    if ([string]$saved.riderSize -cne [string]$at.rider.size -or [string]$saved.mountSize -cne [string]$at.mount.size -or [string]$saved.mounted -cne [string]$at.mounted) { throw 'What the step hands to the cold run is not the state at the save.' }
+}
+
+# The committed Manual of either kind of save step: the plan's own pair, one declared Manual of this campaign, one load and one write, and what the step hands on.
+function Assert-KmcBearBoarCommitted($Request, $Run, $At, $Cp, $Saved) {
     if ([string]$at.rider.id -cne [string]$Run.units.rider.id -or [string]$at.mount.id -cne [string]$Run.units.riderMount.id) { throw 'The saved pair is not the plan''s rider and its companion.' }
     $m = $cp.manual
     if ((Test-KmcDwarfHorseSave ([string]$Request.runId)) -ne ([string]$at.mount.blueprint -ceq $script:KmcHorseUnit)) { throw 'The saved mount is not the animal this run is named for.' }
     if ([string]$m.fileName -cne (Get-KmcPlanSaveLeaf ([string]$Request.runId)) -or [string]$m.internalName -cne (Get-KmcPlanSaveName ([string]$Request.runId)) -or [string]$m.sha256 -cnotmatch '^[0-9a-f]{64}$' -or
         [long]$m.length -le 0 -or [string]$m.gameId -cne [string]$Request.cavalierCold.manual.gameId -or [string]$m.area -cne [string]$Request.cavalierCold.manual.area) { throw 'The committed Manual is not the declared Bear and Boar Manual of this campaign.' }
-    if ($cp.callbacks -ne 1 -or $cp.loads -ne 1 -or $cp.writes -ne 1 -or [string]$cp.inputSha256 -cne [string]$Request.cavalierCold.manual.sha256 -or $cp.inCombat -ne $false) { throw 'The checkpoint is not one load and one write over the foundation.' }
+    if ($cp.callbacks -ne 1 -or $cp.loads -ne 1 -or $cp.writes -ne 1 -or [string]$cp.inputSha256 -cne [string]$Request.cavalierCold.manual.sha256) { throw 'The checkpoint is not one load and one write over the foundation.' }
     foreach ($field in 'fileName','internalName','gameId','gameName','area','sha256','length') { if ([string]$saved.manual.$field -cne [string]$m.$field) { throw "The step's Manual $field is not the committed one." } }
     if ([string]$saved.riderId -cne [string]$at.rider.id -or [string]$saved.mountId -cne [string]$at.mount.id -or [string]$saved.profile -cne [string]$at.profile -or
-        [string]$saved.pairId -cne [string]$at.pairId -or [string]$saved.riderSize -cne [string]$at.rider.size -or [string]$saved.mountSize -cne [string]$at.mount.size -or
-        [string]$saved.mounted -cne [string]$at.mounted -or [double]$saved.gameSeconds -ne [double]$at.gameSeconds) { throw 'What the step hands to the cold run is not the state at the save.' }
+        [string]$saved.pairId -cne [string]$at.pairId -or [double]$saved.gameSeconds -ne [double]$at.gameSeconds) { throw 'What the step hands to the cold run is not the state at the save.' }
 }
 
 # ---- the cold run's source
@@ -138,6 +154,7 @@ function Get-KmcBearBoarVerifiedManual([string]$LabRoot, [string]$ProducerRunId,
         gameName = [string]$cp.manual.gameName; area = [string]$cp.manual.area; length = $cp.manual.length; sha256 = $Sha256; lastWriteTimeUtcTicks = 0 }
     $source = [ordered]@{ producerRunId = $ProducerRunId; manual = $manual
         mainId = [string]$request.cavalierCold.mainId; ownerId = [string]$request.cavalierCold.ownerId; petId = [string]$request.cavalierCold.petId }
+    if (Test-KmcClosingWriter $ProducerRunId) { $source['chargeTargetId'] = [string]$saved.foeId }
     return [pscustomobject]@{ path = (Join-Path $saves $manual.fileName); sha256 = $Sha256; length = $manual.length
         dllSha256 = [string]$result.dllSha256; commit = [string]$result.commit; request = $source; planName = [string]$plan.name
         pair = [ordered]@{ riderId = [string]$saved.riderId; mountId = [string]$saved.mountId; profileId = [string]$saved.profile } }
@@ -178,6 +195,7 @@ function Assert-KmcBearBoarColdRequest($Request) {
         [string]$pick.profileId -cnotmatch '^[A-Za-z0-9._-]{1,80}$' -or -not (Test-KmcPlanInteger $pick.waitSeconds) -or $pick.waitSeconds -lt 0 -or $pick.waitSeconds -gt 120 -or
         [string]$pick.expect -cnotin @('restored','on-foot') -or [string]$pick.transfer -cnotin @('none','carry','expire') -or
         ([string]$pick.transfer -ceq 'carry' -and [string]$pick.expect -cne 'restored') -or ([string]$pick.transfer -ceq 'expire' -and ([string]$pick.expect -cne 'on-foot' -or $pick.waitSeconds -ne 0))) { throw 'The Bear and Boar cold selection is not five distinct identities, a profile, a wait of 0 to 120 seconds and a known outcome.' }
+    if (Test-KmcClosingCold ([string]$Request.runId)) { Assert-KmcClosingColdRequest $cold $pick } elseif ($null -ne (Get-KmcPlanField $cold 'chargeTargetId')) { throw 'Only the load of a saved fight names its hostile.' }
     # The restart followed by an area change is what the dwarf's route is for.
     if ((Test-KmcDwarfHorseSave ([string]$Request.runId)) -and ([string]$pick.transfer -cne 'carry' -or [string]$pick.expect -cne 'restored')) { throw 'The dwarf''s load on the Horse carries its restored pair to another area.' }
     if ($pick.roof -isnot [bool] -or $pick.roof -ne (Test-KmcRoofRun ([string]$Request.runId)) -or ($pick.roof -and [string]$pick.transfer -cne 'carry')) { throw 'Only the loading run of the roof''s own save plan, carried to another area, gets off under a roof.' }
@@ -337,6 +355,7 @@ function Assert-KmcSeatOfPair($Record, [string]$What) {
 #  on-foot:  after the wait the pair is not mounted and nothing ordered that: the rider is alive, conscious and on the ground, the
 #            mount is there and still its companion, the product no longer supports the pair and says why, and no load failed.
 function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
+    if (Test-KmcClosingCold ([string]$Request.runId)) { return Assert-KmcClosingColdEvidence $Request $Cold -PassThru:$PassThru }
     $b = Get-KmcPlanField $Cold 'bearBoarCold'; $pick = $Request.bearBoarCold
     if ($null -eq $b) { throw 'Bear and Boar cold evidence is missing.' }
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
@@ -474,6 +493,8 @@ function Assert-KmcBearBoarColdEvidence($Request, $Cold, [switch]$PassThru) {
 
 # The pictures on disk are the ones the run took: each file is there with the bytes the game recorded, and stands once in the game's own list of its artifacts.
 function Assert-KmcBearBoarColdPictures($Cold, [string]$EvidenceRoot) {
+    # The load of a saved fight draws nothing: its reader refuses a record with a look.
+    if (Test-KmcClosingWriter ([string]$Cold.bearBoarCold.producer)) { return }
     $b = $Cold.bearBoarCold; $list = Join-Path $EvidenceRoot 'runtime-artifacts.json'
     if (-not (Test-Path -LiteralPath $list -PathType Leaf)) { throw 'The run left no list of its artifacts.' }
     $listed = @((Read-KmcJson $list).artifacts)
@@ -505,6 +526,7 @@ function Assert-KmcBearBoarNames($At, $Cold) {
 
 # The final reader: the cold run against the record of the save step itself (the producer's combat fixture).
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
+    if (Test-KmcClosingCold ([string]$Request.runId)) { Assert-KmcClosingCold $Request $Cold $ProducerFixture; return }
     $b = $Cold.bearBoarCold; $pick = $Request.bearBoarCold
     $steps = @($ProducerFixture.plan.steps)
     if ($steps.Count -eq 0 -or [string]$steps[-1].do -cne 'save') { throw 'The producer''s last step is not its save.' }

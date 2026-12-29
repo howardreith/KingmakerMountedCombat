@@ -31,6 +31,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (!planUnits.TryGetValue("rider", out rider) || rider.Descriptor.Pet == null || !ReferenceEquals(PlanUnit("riderMount"), rider.Descriptor.Pet))
                 throw new InvalidOperationException("The save needs the rider and its kept companion");
             var mount = rider.Descriptor.Pet;
+            if (RuntimeRequest.ClosingWriter(request.RunId)) { yield return ClosingPlanSave(game, graph, result); yield break; }
             BearBoarRoute(rider, mount);
             yield return PlanWait(() => PlanPeace(game) && PlanIdle() && PlanControlsSettled() && persistence.SaveEffectsReady(), 20, "a quiet world");
             PlanLive();

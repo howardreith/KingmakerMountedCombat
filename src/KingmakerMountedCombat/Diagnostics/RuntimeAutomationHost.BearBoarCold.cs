@@ -86,6 +86,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // Called from every frame of the shared wait for the loaded world.
         private void BearBoarWatchLoad(Game game)
         {
+            if (ClosingReload) ClosingWatchLoad(game);
             if (bearBoarSpent.Count != 0) { BearBoarWatch(); return; }
             if (persistence.SemanticRestoreCount == 0) { bearBoarUnrestored = Time.frameCount; return; }
             // Every place the product itself takes a saved unit from, so that none is ready for it and not yet for the watch.
@@ -149,6 +150,7 @@ namespace KingmakerMountedCombat.Diagnostics
             planUnits["riderMount"] = mount; planNames[mount] = "riderMount";
 
             if (!bearBoarSpent.ContainsKey(rider) || !bearBoarSpent.ContainsKey(mount)) throw new InvalidOperationException("The saved rider and its mount were not watched from their restoration on");
+            if (ClosingReload) { yield return ClosingColdSteps(game, rider, mount); yield break; }
 
             var started = elapsedSeconds;
             var quiet = 0;

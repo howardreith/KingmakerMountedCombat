@@ -960,7 +960,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var first = fixtureTargets?.Target == null;
             if (!first && challengeBystander?.Target != null) throw new InvalidOperationException("Two hostiles are already present");
             var quiet = RuntimeRequest.QuietMark(request.RunId);
-            var marked = RuntimeRequest.MarkWriter(request.RunId);
+            var marked = RuntimeRequest.MarkWriter(request.RunId) || RuntimeRequest.ClosingWriter(request.RunId);
             var fight = marked && !quiet;
             if (marked && ((quiet ? (bool?)step["peace"] != true : step["peace"] != null) || (string)step["target"] != "kept" || (string)step["as"] != "t-kept" ||
                 spec.Count != 1 || (string)spec["blueprint"] != MarkFoe || planKept != null || partyPeaceHeld))
