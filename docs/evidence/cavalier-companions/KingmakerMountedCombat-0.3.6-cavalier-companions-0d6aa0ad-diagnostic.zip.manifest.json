@@ -1,0 +1,31 @@
+{
+    "schemaVersion":  2,
+    "generator":  "scripts/Package.ps1",
+    "generatedAtUtc":  "2026-12-29T13:42:42.9576942Z",
+    "branch":  "codex/mounted-combat-cavalier-companions",
+    "commit":  "0d6aa0ad5d2a8a9370376c2ad6898952ec29e39b",
+    "worktreeClean":  true,
+    "qualificationEligible":  true,
+    "version":  "0.3.6",
+    "packagePath":  "<lab>\\artifacts\\KingmakerMountedCombat-0.3.6-cavalier-companions-0d6aa0ad-diagnostic.zip",
+    "packageSha256":  "57fdb9a1d068b128069bf36bd087eed13c2cade22ff5e8da0f7842d331358cd6",
+    "dllSha256":  "b68d3049e99de545861d2ff0069be72c4b09c105c2e9eaf3a914b440623483aa",
+    "dllMvid":  "8233225f-02d2-423f-b253-31a0bc589a73",
+    "entries":  [
+                    {
+                        "path":  "KingmakerMountedCombat/Info.json",
+                        "length":  332,
+                        "sha256":  "60e79ab41af229cd0b26759cc7338bbe0357f22929a1a434d8cb0cc53f5c5a08"
+                    },
+                    {
+                        "path":  "KingmakerMountedCombat/KingmakerMountedCombat.dll",
+                        "length":  11132416,
+                        "sha256":  "b68d3049e99de545861d2ff0069be72c4b09c105c2e9eaf3a914b440623483aa"
+                    },
+                    {
+                        "path":  "KingmakerMountedCombat/OPEN-GAME-LICENSE.txt",
+                        "length":  9380,
+                        "sha256":  "6623b3b658ccf7a4a83951bb4c0088a00321353743d861bfcf5b49655ec4a1bb"
+                    }
+                ]
+}

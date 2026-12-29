@@ -1,0 +1,12 @@
+{
+  "contract": "kmc-original-cavalier-riding-dog-icon-v1",
+  "authoring": "Drawn by make_icon.py from this mod's own saddle painting (src/KingmakerMountedCombat/Assets/MountSaddleIconMaster.png, SADDLE-ART.md) with two gold paw prints; no game asset, font or other source",
+  "purpose": "tells the mod's Riding Dog from the game's Dog in the Cavalier's list of mounts; the two companions share one icon elsewhere",
+  "consumers": [ "the Cavalier's Riding Dog choice ddc68d9a8dd9645929f41037a8efdb9d", "his current Riding Dog (Order of the Paw)", "the Paw's mount selection" ],
+  "license": "original KMC work, as the mod's other art; no third-party source, so THIRD-PARTY-NOTICES.md needs no entry",
+  "embedded": "KingmakerMountedCombat.Assets.CavalierRidingDog.png, 128 px",
+  "files": [
+    { "path": "src/KingmakerMountedCombat/Assets/CavalierRidingDog.png", "sha256": "c0d8128481bddd66e77336fc20fdbf4e9d816a195e28adc970487aba55819953" },
+    { "path": "src/KingmakerMountedCombat/Assets/MountSaddleIconMaster.png", "sha256": "37dcc0aa7d2de8a7fd21dc036ad67612bd614ceacf6553c978d24c3cf4f767f8" }
+  ]
+}

@@ -41,12 +41,19 @@ These differ from the printed rules on purpose:
 
 ## Mounts
 
-- Every order except the Paw starts with a horse. The Paw starts with a riding dog.
-- A character who already has an animal companion keeps it, and cavalier levels advance it. You never get a second one. The Order of the Paw
-  accepts only a character without a companion or with the riding dog.
-- You can ride a companion that is larger than you and is one of these: the horse, or a bear or boar you already have (Medium riders, and
-  halfling or gnome riders); the riding dog (halfling and gnome riders); a mammoth (Medium riders). Any other companion still advances, but
-  you cannot ride it. The class itself gives only the horse or the riding dog, never a bear or a boar.
+- At 1st level you choose your mount from eleven animals: horse, riding dog, bear, boar, mammoth, dog, wolf, elk, smilodon, leopard or monitor lizard.
+  Every order and the Gendarme have the same list. The horse stands first, for the Paw the riding dog.
+- Read the animal's description before you choose. Most of them are too small for a Medium rider at first and grow at companion rank 7 (your
+  cavalier level, if nothing else advances the animal). The riding dog never carries a Medium rider, the mammoth never a halfling or gnome. In the base game the
+  leopard stays too small for a Medium rider even with a growth spell. Call of the Wild makes some animals smaller; the descriptions then say so.
+- An animal you cannot ride yet follows you, fights and advances like any animal companion.
+- A character who already has an animal companion keeps it, and cavalier levels advance it. You never get a second one. This holds for the Paw too.
+- You can ride your companion while it is larger than you and there is a seat for you on it. The horse, bear, boar, dog, wolf, elk, smilodon, leopard and
+  monitor lizard have seats for Medium riders and for halflings and gnomes, the mammoth for Medium riders only, the riding dog for halflings and gnomes only.
+  Any other companion still advances, but you cannot ride it.
+- The Order of the Paw's bonuses go to whatever animal of your own you ride. The bonus to trip only helps an animal that trips with its bite: dog,
+  wolf, leopard, monitor lizard and riding dog.
+- Older versions of Mounted Combat (0.3.6 and before) do not know the nine new choices. Keep a save from before the update if you may go back.
 - A companion that cavalier levels cannot advance bars the class at 1st level. The level-up screen says so.
 
 - Your mount turning or moving off no longer gives its rider a free attack of opportunity on a foe that stood still, and turning on the spot no

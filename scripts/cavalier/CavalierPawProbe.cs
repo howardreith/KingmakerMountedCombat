@@ -241,6 +241,10 @@ public static partial class CavalierPawProbe
         while (delivery.MoveNext()) { }
     }
 
+    // The units of the eleven companions a cavalier can choose.
+    static readonly string[][] Species = new[] { "4016c7db400ab721ff125aef9e65e202 Horse", "b7a14f25d3c94e0d8e6f1a2c5d90e431 RidingDog", "a207eff7953731b44acf1a3fa4354c2d Bear", "3eb6ad60c8b9fe34fafa32e1f429ff5b Boar",
+        "e7aa96d15a45238438ae4cfb476f6bb9 Mammoth", "918939943bf32ba4a95470ea696c2ba5 Dog", "eab864d9ca3415644a792792fd81bf87 Wolf", "8e43d402ca1a2ad44ac9d2c9fe99f32c Elk", "8a6986e17799d7d4b90f0c158b31c5b9 Smilodon",
+        "54cf380dee486ff42b803174d1b9da1b Leopard", "57381165c3f4b4740a872e54f62c3a14 MonitorLizard" }.Select(line => line.Split(' ')).ToArray();
     // The product's own pair lookup over a relationship service that holds one owner record.
     static object coordinator;
     static void Ride(UnitEntityData rider, UnitEntityData mount)
@@ -259,6 +263,7 @@ public static partial class CavalierPawProbe
         Set(runtime, "rider", rider); Set(runtime, "mount", mount); Set(pair, "runtime", runtime);
         coordinator = Blank(service.GetField("coordinator", F).FieldType);
         Set(pair, "coordinator", coordinator);
+        Set(mount.Descriptor, "Master", (UnitReference)rider); Set(rider.Descriptor, "m_Pet", (UnitReference)mount); // a cavalier rides his own companion, and the game links both ways
         PairState("Mounted");
         bridge.SetValue(null, pair);
     }
@@ -502,11 +507,16 @@ public static partial class CavalierPawProbe
             UnitEntityData stranger = Person("stranger", 8, 0f, false); Ride(stranger, dog); expect("ridden by a cavalier of no order", 11);
             UnitEntityData second = Dog("dog-second"), horse = Person("horse", 0, 0f, false); Threatens(second, mark, true); Threatens(horse, mark, true);
             Ride(rider, second); expect("replaced", 11); if (AC(mark, second) != 13) lost.Add("new dog");
-            Ride(rider, horse); if (AC(mark, horse) != 10) lost.Add("a horse");
+            foreach (string[] animal in Species)
+            {
+                horse.Descriptor.Blueprint.AssetGuid = animal[0]; Ride(rider, horse); if (AC(mark, horse) != 13) lost.Add(animal[1]);
+                Set(rider.Descriptor, "m_Pet", (UnitReference)second); if (AC(mark, horse) != 10) lost.Add("a former " + animal[1]); Set(rider.Descriptor, "m_Pet", (UnitReference)horse);
+                Set(horse.Descriptor, "Master", (UnitReference)stranger); if (AC(mark, horse) != 10) lost.Add("another cavalier's " + animal[1]);
+            }
             Ride(rider, dog); expect("ridden again", 14);
             Unmark(challenge); expect("mark ended", 11); challenge = Mark(rider, other); expect("mark elsewhere", 11); Unmark(challenge); expect("mark ended again", 11); Mark(rider, mark); expect("new mark", 14);
             Forget(rider, fact); expect("retrained", 11);
-            Check(lost.Count == 0, "C06B-1 it follows the dog's threat, the mark's hostility (a dominated mark counts for nothing), its ability to attack, the live pair, the exact dog ridden now, the live mark and the feature, stacks with another dodge bonus, and never applies to a horse or to another rider " + string.Join(", ", lost.ToArray()));
+            Check(lost.Count == 0, "C06B-1 it follows the dog's threat, the mark's hostility (a dominated mark counts for nothing), its ability to attack, the live pair, the exact animal ridden now, the live mark and the feature, stacks with another dodge bonus, holds for each of the eleven animals he can choose, and never applies to another rider or to an animal that is not his own " + string.Join(", ", lost.ToArray()));
         }
     }
 
@@ -1211,9 +1221,15 @@ public static partial class CavalierPawProbe
         Action<string, int> expect = (what, value) => { int got = cmb(dog, CombatManeuver.Trip); if (got != value) refused.Add(what + "=" + got); };
         PairState("Dismounting"); expect("dismounting", 0); PairState("Mounted"); expect("mounted", 4);
         Ride(null, null); expect("on foot", 0); Ride(foe, dog); expect("another rider", 0);
-        Ride(rider, horse); expect("replaced", 0); if (cmb(horse, CombatManeuver.Trip) != 0) refused.Add("horse");
+        Ride(rider, horse); expect("replaced", 0);
+        foreach (string[] animal in Species)
+        {
+            horse.Descriptor.Blueprint.AssetGuid = animal[0]; Ride(rider, horse); if (cmb(horse, CombatManeuver.Trip) != 4) refused.Add(animal[1]);
+            Set(horse.Descriptor, "Master", (UnitReference)foe); if (cmb(horse, CombatManeuver.Trip) != 0) refused.Add("another's " + animal[1]);
+        }
+        UnitEntityData bear = Person("no-trip", 0, 0f, false); Ride(rider, bear); log.Seen.Clear(); Swing(bear, foe, bite, null, 15, 6); if (log.Seen.Count != 0) refused.Add("an animal without a trip attempts one");
         Ride(rider, dog); expect("ridden again", 4); Forget(rider, learned); expect("retrained", 0);
-        Check(refused.Count == 0, "C06B-4 only the dog he rides now, and only while he has the feature " + string.Join(", ", refused.ToArray()));
+        Check(refused.Count == 0, "C06B-4 only the animal he rides now, his own, of each of the eleven kinds, and only while he has the feature; an animal without a trip still attempts none " + string.Join(", ", refused.ToArray()));
         // The real Mighty Charge maneuver of the same rider and target.
         Learn(rider, Granted(8)); Learn(rider, (BlueprintFeature)Get(graph, "MightyCharge")); log.Seen.Clear();
         rider.Descriptor.ActivatableAbilities.Enumerable.Single(a => ReferenceEquals(a.Blueprint, Get(graph, "MightyTrip"))).IsOn = true;

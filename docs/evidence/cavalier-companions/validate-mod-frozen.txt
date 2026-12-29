@@ -1,0 +1,3 @@
+TOTAL PASS=13 FAIL=0
+PACKAGE=<lab>\artifacts\KingmakerMountedCombat-0.3.5-cavalier-companions-e0869929-diagnostic.zip
+SHA256=9695f0f74a0876928797dd1e06e5fc945ae35daffcfc28c830c1f3e9424d5d68

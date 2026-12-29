@@ -69,6 +69,14 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **The Cavalier's eleven companions (in review, in no release):** [list and sizes](CAVALIER-MOUNT-INVENTORY.md), [checks](evidence/cavalier-companions/INDEX.md). Known limits:
+  - A character retrained into a class with a companion at the first level (Druid, for example) who takes Cavalier for the very next level finds Cavalier barred until the level-up window is closed and opened again. The game opens that level
+    before the link to the new companion is repaired. Nothing is lost; released versions do the same.
+  - Beside Call of the Wild a companion gains experience and the player takes its levels, as for every class there. A Cavalier's companion that seems to lag has a level-up waiting.
+  - One of the nine stock animals whose blueprints another mod damages leaves the list; the class and the others stay. This mod's own Horse and Riding Dog are made from the game's Dog and Mammoth: without usable, matching class data on both, their setup fails, as in released versions.
+  - The rider must have his own natural size, Small or Medium. One whom a spell has made larger or smaller cannot mount until it ends. Riders of changed size are a separate open change (#164).
+  - After a retraining the Mount button may have to be put on the action bar by hand: the game places each ability there by itself only once (seen in one game).
+  - The list, scrolled to its last animal, and the texts of the Dog and the Riding Dog were seen on the screen in a level-up from Fighter to Cavalier ([record](evidence/cavalier-companions/INDEX.md#games)). The Paw's list and the creation of a new character were not.
 - **[Release 0.3.6](RELEASE-NOTES-0.3.6.md):** one service for everything a mounted rider does to the world: doors, chests, loot, traps, skill checks, people, buttons and abilities ([design, tests and limits](MOUNTED-INTERACTIONS.md)). Checked offline; in the game only
   a loot bag was used. Known: a Mounted Charge ordered while the pair is on the way to an object, and Stop or Hold after clicking an object during a charge, were not tried. The last-step message of 0.3.5 is corrected.
 - **[Release 0.3.5](RELEASE-NOTES-0.3.5.md):** repaired: a rider who could not attack from the saddle after a scene ended a turn-based fight and the next one began at once, reported from the fight against Irovetti

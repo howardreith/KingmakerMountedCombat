@@ -3,16 +3,11 @@ using System.Collections.Generic;
 
 namespace KingmakerMountedCombat.Domain
 {
-    // What a character already has when the Cavalier bond is resolved, judged by the companion feature it owns (its AddPet's
-    // unit), never by the last selected unit.
-    internal enum CavalierExistingPet { None, KmcHorse, KmcRidingDog, StockDog, SupportedMammoth, Other }
-
-    internal enum CavalierBondChoice { NewHorse, NewRidingDog, ContinueExisting }
-
-    // Cavalier charter 01B: the order is resolved first, then exactly one companion. A Cavalier without a companion receives the
-    // KMC Horse, or the KMC Riding Dog for Order of the Paw. An existing companion continues and advances; it is never replaced
-    // or duplicated. Paw admits no companion but its own Riding Dog. One effective companion rank per Cavalier level, on the
-    // same native rank feature every other source uses, so contributions add and the native cap holds.
+    // Cavalier charter 01B, and the companion choices added after 0.3.4: the order is resolved first, then exactly one companion. A Cavalier
+    // without a companion chooses one of CavalierMounts.All, in every order. An existing companion that the native companion rank advances
+    // continues; it is never replaced or duplicated. One effective companion rank per Cavalier level, on the same native rank feature every
+    // other source uses, so contributions add and the native cap holds. Who can ride what is decided by the supported mount profiles and the
+    // sizes of the moment, never here.
     internal static class CavalierBondPolicy
     {
         internal const int RankCap = HorseCompanionProgressionPolicy.MaximumRank;
@@ -29,30 +24,5 @@ namespace KingmakerMountedCombat.Domain
 
         internal static int ExpectedPetHitDice(int cavalierLevel, int paladinLevel, int otherRanks) =>
             HorseCompanionProgressionPolicy.ExpectedCharacterLevel(EffectiveRank(cavalierLevel, paladinLevel, otherRanks));
-
-        // Paw is refused before commit to a character whose companion is anything but the KMC Riding Dog; the other orders stay open.
-        internal static bool OrderAllowed(CavalierOrder order, CavalierExistingPet pet) =>
-            order != CavalierOrder.Paw || pet == CavalierExistingPet.None || pet == CavalierExistingPet.KmcRidingDog;
-
-        internal static IReadOnlyList<CavalierBondChoice> Choices(CavalierOrder order, CavalierExistingPet pet)
-        {
-            if (!OrderAllowed(order, pet)) return new CavalierBondChoice[0];
-            if (pet != CavalierExistingPet.None) return new[] { CavalierBondChoice.ContinueExisting };
-            return new[] { order == CavalierOrder.Paw ? CavalierBondChoice.NewRidingDog : CavalierBondChoice.NewHorse };
-        }
-
-        // Whether Mounted Combat can seat this rider on the companion (README: the KMC Horse, the KMC Riding Dog for a Small
-        // rider, a supported stock Mammoth). A companion that cannot carry the rider still continues and advances.
-        internal static bool CanRide(CavalierExistingPet pet, bool smallRider)
-        {
-            switch (pet)
-            {
-                case CavalierExistingPet.KmcHorse: return true;
-                // The supported Mammoth seats Medium riders only (no Small seat in the rider profiles).
-                case CavalierExistingPet.SupportedMammoth: return !smallRider;
-                case CavalierExistingPet.KmcRidingDog: return smallRider;
-                default: return false;
-            }
-        }
     }
 }

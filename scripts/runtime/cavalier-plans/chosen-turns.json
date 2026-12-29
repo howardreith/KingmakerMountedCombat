@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "name": "chosen-turns",
+  "purpose": "Turn-based combat with an animal a Cavalier chose himself: a human takes the Bear at level 1 through the game's own character builder and is level 7 when it is Large. He mounts it, rides by one ground order inside his own turn, attacks from the saddle on his next turn for exactly one standard action, and dismounts beside the same Bear. The plan gives neither the companion nor its growth.",
+  "cases": [
+    "the six orders' list offers the eleven animals and the Bear is taken",
+    "he mounts the Bear he chose",
+    "a ride inside his own turn costs the Bear its move action",
+    "an attack from the saddle on the next turn costs one standard action",
+    "he dismounts beside the same Bear"
+  ],
+  "actors": {
+    "rider": {"level": 7, "order": "Lion", "mount": "Bear"}
+  },
+  "targets": {
+    "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}
+  },
+  "steps": [
+    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "seen", "do": "observe", "units": ["rider"], "seat": "bear-chosen-turns-quick"},
+    {"id": "home", "do": "move", "actor": "rider", "lane": 0},
+    {"id": "spawn", "do": "spawn", "target": "foe", "as": "t-chosen", "actor": "rider", "lane": 11},
+    {"id": "turn-ride", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "ride", "do": "move", "actor": "rider", "lane": 4},
+    {"id": "end-ride", "do": "end", "actor": "rider"},
+    {"id": "turn-hit", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
+    {"id": "place", "do": "place", "unit": "t-chosen", "lane": 5.65},
+    {"id": "hit", "do": "attack", "actor": "rider", "target": "t-chosen"},
+    {"id": "fought", "do": "observe", "units": ["rider"], "seat": "bear-chosen-turns-fought-quick"},
+    {"id": "end-hit", "do": "end", "actor": "rider"},
+    {"id": "clear", "do": "remove", "unit": "t-chosen"},
+    {"id": "off", "do": "dismount", "actor": "rider"},
+    {"id": "end", "do": "observe", "units": ["rider"], "seat": "bear-chosen-turns-end-quick"}
+  ]
+}

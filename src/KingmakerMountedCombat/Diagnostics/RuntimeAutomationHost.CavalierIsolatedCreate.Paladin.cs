@@ -86,22 +86,23 @@ namespace KingmakerMountedCombat.Diagnostics
                     if (createFailures.Count == 0) CreateStage(32);
                     return;
                 case 32:
-                    // Case B: Paw refused for the Horse before commit; a complete Sword preview continuing the Horse, then cancelled.
+                    // Case B: the Paw, open to a halfling with any companion that advances: a complete preview continuing the Horse, then cancelled.
                     if (!GrantExactExperience(paladinB, PaladinBaseLevel + 1, game)) return;
                     paladinCaseBBefore = PaladinSnapshot(paladinB);
                     paladinB.Evidence["beforePreview"] = paladinCaseBBefore;
                     paladinB.Build.ClassFor = level => level > PaladinBaseLevel ? graph.Class : horseCompanion.PaladinClass;
-                    paladinB.Build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Sword].AssetGuid;
-                    paladinB.Build.Choices[graph.BondSelection.AssetGuid] = graph.BondContinue.AssetGuid;
+                    paladinB.Build.Choices[graph.OrderSelection.AssetGuid] = graph.Orders[CavalierOrder.Paw].AssetGuid;
+                    paladinB.Build.Choices[graph.BondPawSelection.AssetGuid] = graph.BondContinue.AssetGuid;
                     var preview = paladinB.Build.CancelOwnLevel(paladinB.Unit);
                     paladinB.Evidence["preview"] = preview;
                     var choices = (preview["choices"] as JArray)?.Select(value => (string)value).ToArray() ?? new string[0];
-                    var refusals = preview[graph.OrderSelection.name + "IllegalAttempts"] as JArray;
-                    var pawRefused = refusals != null && refusals.Any(item => (string)item["name"] == graph.Orders[CavalierOrder.Paw].name && item.Value<bool>("accepted") == false);
-                    CreateAssert(preview.Value<bool?>("complete") == true && pawRefused &&
-                        choices.Contains(graph.OrderSelection.name + "=" + graph.Orders[CavalierOrder.Sword].name) &&
-                        choices.Contains(graph.BondSelection.name + "=" + graph.BondContinue.name),
-                        "Paw is refused before commit for the Paladin's Horse while Sword with the Horse continued fills a complete native preview");
+                    string[] Refused(string list) => (preview[list + "IllegalAttempts"] as JArray)?.Where(item => item.Value<bool>("accepted") == false).Select(item => (string)item["name"]).ToArray() ?? new string[0];
+                    var animals = graph.BondGrants().Select(grant => grant.name).ToArray();
+                    CreateAssert(preview.Value<bool?>("complete") == true && (preview[graph.OrderSelection.name + "IllegalAttempts"] as JArray)?.Count == 0 &&
+                        animals.All(Refused(graph.BondPawSelection.name).Contains) && Refused(graph.BondPawSelection.name).Contains(graph.BondContinueDog.name) &&
+                        choices.Contains(graph.OrderSelection.name + "=" + graph.Orders[CavalierOrder.Paw].name) &&
+                        choices.Contains(graph.BondPawSelection.name + "=" + graph.BondContinue.name),
+                        "the Paw continues the halfling Paladin's Horse in a complete native preview and refuses every second animal");
                     CreateStage(33);
                     return;
                 case 33:

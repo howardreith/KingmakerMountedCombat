@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "name": "bearboar-elk-savechosen",
+  "purpose": "A human Cavalier of level 7 on the Elk he chose at level 1, Large by its own growth: the seat is measured, then the game writes one guarded save of the mounted pair. A second launch loads that save in a fresh process, changes the area, and gets off and on again.",
+  "cases": [
+    "the Elk is the Cavalier's own choice",
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair"
+  ],
+  "actors": {
+    "rider": {"level": 7, "order": "Shroud", "mount": "Elk"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "human:Male"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "elk-chosen-saved-rig"},
+    {"id": "save", "do": "save"}
+  ]
+}

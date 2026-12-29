@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "name": "chosen-continue",
+  "purpose": "A human Ranger takes the Wolf by his own class at level 4; beside Call of the Wild his list stays that mod's shorter one. His next ordinary level is his first of Cavalier: the mount choice offers no new animal, only the companion he has, and the same Wolf goes on one rank higher from its one source.",
+  "cases": [
+    "the Ranger's own list is the one the game and its mods made",
+    "his first level of Cavalier offers one row: his current companion",
+    "the same Wolf goes on, one companion rank higher"
+  ],
+  "actors": {
+    "rider": {"level": 4, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "take", "do": "retrain", "actor": "rider", "class": "Ranger", "choices": {"4": {"b705c5184a96a84428eeb35ae2517a14": "ee63330662126374e8785cc901941ac7", "ee63330662126374e8785cc901941ac7": "67a9dc42b15d0954ca4689b13e8dedea"}}},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 5, "class": "Cavalier", "order": "Sword", "mount": "Continue"},
+    {"id": "last", "do": "observe", "units": ["rider"]}
+  ]
+}

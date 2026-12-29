@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "name": "chosen-window",
+  "purpose": "The game's own level-up window as a player sees it: a human Fighter opens his second level, clicks the Cavalier, goes on by the window's own button and clicks an order. The list of animals is shown, scrolled by the wheel to its last row, and the pointer rests on the Dog and on the Riding Dog until the game shows what it says about them. Pictures of the whole screen are kept, and the level is given up again.",
+  "cases": [
+    "the window opens and leads to the choice of an animal",
+    "the list shows the eleven animals and scrolls to the last one",
+    "the two dogs have their own names and descriptions",
+    "nothing is taken when the window is closed"
+  ],
+  "actors": {
+    "rider": {"level": 1, "order": "Sword", "mount": "Horse"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "window", "do": "window", "actor": "rider", "order": "Sword"},
+    {"id": "last", "do": "observe", "units": ["rider"]}
+  ]
+}

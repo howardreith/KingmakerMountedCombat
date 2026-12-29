@@ -42,7 +42,7 @@ everything a pair does in play are those of the Bear and Boar: [BEAR-BOAR-MOUNTS
   Lizard (rows below). The Wolf's and the Elk's sizes there are read from its code only.
 
   A timed growth counts while it lasts. The base game keeps only one size change at a time, counted from the animal's own size; Call of
-  the Wild lets them add up.
+  the Wild lets them add up. So in the base game a growth spell does not help a Medium rider on a Leopard, before its upgrade or after it.
 - **When that is.** The upgrade comes at companion rank 7 (Leopard 4). The rank equals a Druid's level; a Ranger's companion is three
   behind. So a Medium Druid can ride a Dog from level 7, a Medium Ranger from level 10. All classes that offer stock companions offer the
   same animals: [CAVALIER-MOUNT-INVENTORY.md](CAVALIER-MOUNT-INVENTORY.md).

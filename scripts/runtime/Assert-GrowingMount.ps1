@@ -65,9 +65,18 @@ if ($Course -ceq 'held') {
     Case 'still mounted after the growth wore off' { Assert-GrowthRow 'shrunk' 'Large'; Assert-GrowthPair 'already','shrunk' }
     Case 'after growing once more under the rider' {
         Assert-GrowthRow 'grew' 'Huge'; Assert-GrowthPair 'already','shrunk','grew'
-        # One seat at one size, however it came about; the animal breathes, so within three centimetres.
-        $a = Get-GrowthRow 'already'; $b = Get-GrowthRow 'grew'; $scale = [double]$b.seat.mountWorldScale.y
-        $apart = $scale * [Math]::Abs((Get-GrowthNumber $a.seat 'hipsAboveSurface' 'already') - (Get-GrowthNumber $b.seat 'hipsAboveSurface' 'grew'))
+        # Compare both Huge observations in metres. A Mammoth's coat can move independently of its rider.
+        $a = Get-GrowthRow 'already'; $b = Get-GrowthRow 'grew'
+        $scaleA = Get-GrowthNumber $a.seat.mountWorldScale 'y' 'already'
+        $scaleB = Get-GrowthNumber $b.seat.mountWorldScale 'y' 'grew'
+        if ($null -ne $BackAhead) {
+            $heightA = $scaleA * (Get-GrowthNumber $a.seat.hips 'y' 'already')
+            $heightB = $scaleB * (Get-GrowthNumber $b.seat.hips 'y' 'grew')
+        } else {
+            $heightA = $scaleB * (Get-GrowthNumber $a.seat 'hipsAboveSurface' 'already')   # the Horse's reading as it always was: both at one scale
+            $heightB = $scaleB * (Get-GrowthNumber $b.seat 'hipsAboveSurface' 'grew')
+        }
+        $apart = [Math]::Abs($heightA - $heightB)
         if (-not ($apart -le 0.03)) { throw "The hips are $apart m apart on one Huge $Species, mounted before and after it grew." }
     }
     Case 'after the second growth wore off' { Assert-GrowthRow 'normal' 'Large'; Assert-GrowthPair 'already','shrunk','grew','normal' }

@@ -37,6 +37,7 @@ One compiled scenario, `cavalier-plan`, executes a reviewed JSON plan in the gua
 | `scene` | in `restart-tb` only: the game's own cutscene lock in the turn of a mounted pair; everybody leaves combat, and the lock is given back in front of the game's next tick | injected |
 | `mode`, `end`, `wait` | the combat mode, native End of a turn, a condition with a deadline | native |
 | `levelUp`, `retrain` | the native level-up and respec controllers | native |
+| `window` | in `chosen-window` only: open the game's own level-up window for the hire, click Cavalier and the order there, read and scroll the list of animals, hover the two dogs, take four pictures and close it. No level is taken | native |
 | `bench` | in `bond-after` only, move the plan's own dismounted hire to the remote roster and back | native |
 | `observe` | a state snapshot; with `actor` and `ability` also which of the units that ability could take at that moment (`targets`: available, native `CanTarget`), without an order | read |
 | `save` | one guarded Manual of the plan's own leaf, with the record it was written from and the record after it; only in a plan whose manifest row declares the leaf | fixture |
