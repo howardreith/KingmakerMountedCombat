@@ -156,6 +156,14 @@ Walk-fix round 10 on `d28083c3` verified R9-F1, R9-F2 and R9-F3 and rejected R5-
 
 `Test-ClosingSaveReader.ps1`: 316 cases. The mod's DLL is the same as that of `d28083c3`.
 
+Walk-fix round 11 on `6b7ef0d5` verified R5-F5 at last and found its neighbour:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R11-F1: with one initiative for two, the dismount could exchange them, and somebody would lose a turn in both processes | The same comparison now covers the whole saved fight: the order, everybody's own state and movement, whose turn it is, the pair's part. It holds from before the save to the commit, from there to the load, and as the load settles; in real time through the paused wait. Left out are only the clocks (compared by themselves), what follows from places and sizes, the AI's own timing and the pointer's choices. |
+
+`Test-ClosingSaveReader.ps1`: 333 cases.
+
 **Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
 Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
 

@@ -29,7 +29,8 @@ function New-Fight($Paired, [bool]$Turns) {
     $move = @{ TimeMoved = 0.5; TimeForced = 0.0; TimeStepped = 0.0; MetresStepped = 0.0 }
     return @{ TurnBased = $Turns; Round = 2; NextActor = $null; HasSurpriseRound = $true; StartTicks = 4230000000; RoundStartTicks = 4300000000; TurnStartTicks = 4310000000; TimeSinceStart = 9.0; TimeToNextRound = 4.0; Current = $(if ($Turns) { @{ ActorId = 'rider'; Status = 2; Movement = $move; ActingSurprise = $false } } else { $null })
         Roster = @(@('rider', 1), @('bear', 3), @($foe, 2) | ForEach-Object { @{ ActorId = $_[0]; Sequence = $_[1]; InitiativeProcessed = $true; Surprising = $false; Surprised = $false; ActingSurprise = $false; InitiativeOverride = $null } })
-        Actors = @((& $actor 'rider' 4.0 0.0 14 1), (& $actor 'bear' 4.0 3.0 12), (& $actor $foe 1.0 0.0 5)); Paired = $Paired }
+        Actors = @((& $actor 'rider' 4.0 0.0 14 1), (& $actor 'bear' 4.0 3.0 12), (& $actor $foe 1.0 0.0 5)); Paired = $Paired; HasEnemy = $true; HadEnemy = $true; BeforeCombatSelected = 'rider'
+        Engagements = @(@{ From = $foe; To = 'bear'; SinceTicks = 4310000000 }); Allocations = @(foreach ($id in 'rider','bear') { @{ ActorId = $id; Round = 2; RoundStartTicks = 4300000000; GrantId = ('e' * 32) + ':1'; Prepared = $true; MoveObserved = $(if ($id -ceq 'bear') { 3.0 } else { 0.0 }); StandardCommitted = $true; Movement = $move } }) }
 }
 function New-Owner([string]$State) { return @{ id = $pair; generation = 1; state = $State; rider = 'rider'; mount = 'bear' } }
 # One actor's own turn as the product saves it, and what each of the pair was granted and is known to have spent (the Bear's ride is noted only as the pair is split).
@@ -93,6 +94,9 @@ function Set-BearFirst($Fight, $Of) {
     foreach ($f in $Fight) { $f.Roster = @($f.Roster[1], $f.Roster[0], $f.Roster[2]); $f.Actors[1].InitiativeRoll = 16; $f.Actors[1].CachedInitiative = 16 }
     foreach ($o in $Of) { Set-Round $o $first }
 }
+# The rider and the enemy with one initiative, the Bear after them; $Swapped: the fights in which the enemy now stands before the rider, though nothing else tells of it.
+function Set-Tied($Fights, $Swapped = @()) { foreach ($f in $Fights) { $f.Actors[2].InitiativeRoll = 14; $f.Actors[2].CachedInitiative = 14; $one, $two, $three = $f.Roster; $f.Roster = @($one, $three, $two) }; foreach ($f in $Swapped) { $one, $two, $three = $f.Roster; $f.Roster = @($two, $one, $three) } }
+$behind = @(@(3, $foe), @(3, 'rider'))
 # In a record of a fight in turns, somebody's clocks from the start of turn $From on, wherever they are looked at.
 function Set-Later($Of, [int]$From, [string]$Unit, [int]$Field, [double]$Value) {
     for ($i = $From; $i -lt @($Of.round.turns).Count; $i++) { $t = $Of.round.turns[$i]; if ($i) { @($Of.events | Where-Object { $_.k -ceq 'turn' })[$i - 1].all.$Unit[$Field] = $Value; $Of.round.turns[$i - 1].over.all.$Unit[$Field] = $Value }
@@ -154,6 +158,8 @@ foreach ($c in @(
     @('the rider''s blow forgotten during the wait', 'both', 'After the wait', { $s.committed.fight.Actors[0].ExecutedAttacks = 0 }),
     @('his hit forgotten during the wait', 'paused', 'what everybody owes', { $s.committed.fight.Actors[0].HitThisRound = $false }),
     @('somebody no longer prepared after the wait', 'paused', 'what everybody owes', { $s.committed.fight.Actors[1].Prepared = $false }),
+    @('a move of somebody forgotten during the wait', 'paused', 'the fight has Actors.bear.LastMoveTicks as 0', { foreach ($x in $s.before, $s.committed) { foreach ($a in $x.fight.Actors) { $a | Add-Member LastMoveTicks 4319000000 -Force } }; $s.committed.fight.Actors[1].LastMoveTicks = 0 }),
+    @('the enemy forgotten during the wait', 'both', 'the fight has HasEnemy as False', { $s.committed.fight.HasEnemy = $false }),
     @('no blow before the save', 'both', 'counts no blow of the rider', { foreach ($x in $s.before, $s.committed) { $x.fight.Actors[0].ExecutedAttacks = 0 } }),
     @('the attack given back in the saved fight only', 'paused', 'what everybody owes', { $s.committed.fight.Actors[0].Native.Standard = 0.0 }),
     @('somebody prepared once more', 'turns', "the fight's actors", { $s.committed.fight.Actors[2].Prepared = $false }),
@@ -200,20 +206,27 @@ foreach ($c in @(
     @('no part of the Bear''s in that turn, and none paid for', 'turns', '', { Set-Partless @($s.before.fight, $s.committed.fight); Set-Round $s $usual -Open }),
     @('no part of the Bear''s, yet paid for', 'turns', 'after the turn of rider in round 2: bear owes', { Set-Partless @($s.before.fight, $s.committed.fight) }),
     @('a part of somebody else''s', 'turns', 'after the turn of rider in round 2: bear owes', { foreach ($x in $s.before, $s.committed) { $x.fight.Paired.Partner.ActorId = 'rider' } }),
-    @('the Bear''s part of the turn lost by the dismount, and not paid for', 'turns', "pair's own turn has Partner as nothing", { Set-Partless @($s.committed.fight); Set-Round $s $usual -Open }),
-    @('the same, the Bear first', 'turns', "pair's own turn has Partner as nothing", { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); Set-Partless @($s.committed.fight); Set-Round $s $first -Open }),
-    @('a part of the turn that the Bear had not before', 'turns', "pair's own turn has Partner as gone", { Set-Partless @($s.before.fight) }),
-    @('the turn no longer the pair''s after the dismount', 'turns', 'has BoundaryIsCurrent as False', { $s.committed.fight.Paired.BoundaryIsCurrent = $false }),
-    @('the Bear''s part ended by the dismount', 'turns', 'has Activation.Mount.Ended as True', { $s.committed.fight.Paired.Activation.Mount.Ended = $true }),
-    @('the Bear''s grant taken by the dismount', 'turns', 'has Activation.Mount.Granted as False', { $s.committed.fight.Paired.Activation.Mount.Granted = $false }),
-    @('another grant after the dismount', 'turns', 'has Activation.Sequence as 2', { $s.committed.fight.Paired.Activation.Sequence = 2 }),
-    @('the whole turn closed by the dismount', 'turns', 'has Activation.Finalized as True', { $s.committed.fight.Paired.Activation.Finalized = $true }),
-    @('the Bear''s step given back by the dismount', 'turns', 'has Partner.Movement.TimeMoved as 0', { $s.committed.fight.Paired.Partner.Movement.TimeMoved = 0.0 }),
-    @('another time for the pair''s next turn', 'turns', 'has RenewalNotBeforeTicks as', { $s.committed.fight.Paired.RenewalNotBeforeTicks = 4370000000 }),
-    @('a cost noted that nobody paid', 'turns', 'has Activation.Mount.MoveObserved as 6', { $s.committed.fight.Paired.Activation.Mount.MoveObserved = 6.0 }),
-    @('a cost forgotten', 'turns', 'has Activation.Rider.StandardObserved as 0', { $s.committed.fight.Paired.Activation.Rider.StandardObserved = 0.0 }),
+    @('the Bear''s part of the turn lost by the dismount, and not paid for', 'turns', "the fight has Paired.Partner as nothing", { Set-Partless @($s.committed.fight); Set-Round $s $usual -Open }),
+    @('the same, the Bear first', 'turns', "the fight has Paired.Partner as nothing", { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); Set-Partless @($s.committed.fight); Set-Round $s $first -Open }),
+    @('a part of the turn that the Bear had not before', 'turns', "the fight has Paired.Partner as gone", { Set-Partless @($s.before.fight) }),
+    @('the turn no longer the pair''s after the dismount', 'turns', 'has Paired.BoundaryIsCurrent as False', { $s.committed.fight.Paired.BoundaryIsCurrent = $false }),
+    @('the Bear''s part ended by the dismount', 'turns', 'has Paired.Activation.Mount.Ended as True', { $s.committed.fight.Paired.Activation.Mount.Ended = $true }),
+    @('the Bear''s grant taken by the dismount', 'turns', 'has Paired.Activation.Mount.Granted as False', { $s.committed.fight.Paired.Activation.Mount.Granted = $false }),
+    @('another grant after the dismount', 'turns', 'has Paired.Activation.Sequence as 2', { $s.committed.fight.Paired.Activation.Sequence = 2 }),
+    @('the whole turn closed by the dismount', 'turns', 'has Paired.Activation.Finalized as True', { $s.committed.fight.Paired.Activation.Finalized = $true }),
+    @('the Bear''s step given back by the dismount', 'turns', 'has Paired.Partner.Movement.TimeMoved as 0', { $s.committed.fight.Paired.Partner.Movement.TimeMoved = 0.0 }),
+    @('another time for the pair''s next turn', 'turns', 'has Paired.RenewalNotBeforeTicks as', { $s.committed.fight.Paired.RenewalNotBeforeTicks = 4370000000 }),
+    @('a cost noted that nobody paid', 'turns', 'has Paired.Activation.Mount.MoveObserved as 6', { $s.committed.fight.Paired.Activation.Mount.MoveObserved = 6.0 }),
+    @('a cost forgotten', 'turns', 'has Paired.Activation.Rider.StandardObserved as 0', { $s.committed.fight.Paired.Activation.Rider.StandardObserved = 0.0 }),
     @('a cost noted before already', 'turns', '', { $s.before.fight.Paired.Activation.Mount.MoveObserved = 3.0 }),
     @('another choice of the pointer', 'turns', '', { $s.committed.fight.Paired.Partner.AttackMode = 1; $s.committed.fight.Paired.Partner.SmartIndex = 2 }),
+    @('two with one initiative', 'turns', '', { Set-Tied @($s.before.fight, $s.committed.fight) }),
+    @('two with one initiative, exchanged by the dismount: the enemy loses its turn', 'turns', 'the fight has Roster.0.ActorId as 99999999', { Set-Tied @($s.before.fight, $s.committed.fight) @($s.committed.fight); Set-Round $s $behind }),
+    @('the enemy gone from the order', 'turns', 'the fight', { $s.committed.fight.Roster = @($s.committed.fight.Roster[0], $s.committed.fight.Roster[1]) }),
+    @('a movement given back by the dismount', 'turns', 'has Allocations.bear.MoveObserved as 0', { $s.committed.fight.Allocations[1].MoveObserved = 0.0 }),
+    @('another grant of movement', 'turns', 'has Allocations.rider.GrantId as', { $s.committed.fight.Allocations[0].GrantId = ('f' * 32) + ':2' }),
+    @('a turn taken back to its preparation', 'turns', 'has Current.Status as 1', { $s.committed.fight.Current.Status = 1 }),
+    @('fewer threatened by a smaller Bear', 'turns', '', { $s.committed.fight.Engagements = @() }),
     @('part of a wait over before the look between the turns', 'turns', '', { Set-Round $s $usual @{} -Seen @{ rider = 0.3; $foe = 0.1 } }),
     @('time let pass before that look, with nobody to wait for', 'turns', 'rider begins its turn in round 3 after 0.5 s, and was to wait 0', { Set-BearFirst @($s.before.fight, $s.committed.fight) @($s); Set-Round $s $first @{ rider = 0.5 } -Seen @{ rider = 0.5 } }),
     @('the enemy kept waiting before that look', 'turns', 'begins its turn in round 2 after 1.5 s, and was to wait 1', { Set-Round $s $usual @{ $foe = 0.5 } -Seen @{ $foe = 0.6 } }),
@@ -286,8 +299,8 @@ foreach ($c in @(
     @('another order of turns', 'turns', "loaded fight's order", { foreach ($n in 'loaded','later') { $b.$n.fight.Roster[1].Sequence = 4 } }),
     @('another initiative', 'paused', 'another initiative', { $b.loaded.fight.Actors[1].InitiativeRoll = 13 }),
     @('the enemy left out', 'paused', 'Others fight', { $b.loaded.fight.Actors[2].InCombat = $false }),
-    @('the Bear let go by the load', 'turns', 'hold the Bear back', { $b.later.fight.Paired.SplitReleaseRound = 0 }),
-    @('another split of the former pair', 'turns', "loaded fight's paired", { $b.loaded.fight.Paired.PendingSplitRound = 2 }),
+    @('the Bear let go by the load', 'turns', 'hold the Bear back', { foreach ($n in 'loaded','later') { $b.$n.fight.Paired.SplitReleaseRound = 0 } }),
+    @('another split of the former pair', 'turns', "loaded fight's paired", { foreach ($n in 'loaded','later') { $b.$n.fight.Paired.PendingSplitRound = 2 } }),
     @('the ended pair forgotten by the load', 'turns', 'registers 0 pairs', { $b.loaded.owners = @(); $b.loaded.residue.owned = 0 }),
     @('it came back under another name', 'turns', 'another pair than the ended one', { $b.loaded.owners[0].id = $foe }),
     @('it was replaced after the first look', 'turns', 'another pair than the ended one', { $b.later.owners[0].id = $foe }),
@@ -334,11 +347,18 @@ foreach ($c in @(
     @('it is left open in both', 'turns', 'after the turn of rider in round 2: bear owes', { foreach ($r in $s, $b) { Set-Round $r $usual -Open } }),
     @('it is left open in both, the Bear first', 'turns', 'after the turn of rider in round 2: bear owes', { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b); foreach ($r in $s, $b) { Set-Round $r $first -Open } }),
     @('no part of the Bear''s, in both', 'turns', '', { Set-Partless @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $usual -Open } }),
-    @('the Bear''s part lost by the dismount, and in both', 'turns', "pair's own turn has Partner as nothing", { Set-Partless @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $usual -Open } }),
-    @('the same, the Bear first: it would have its turn at the fourth second', 'turns', "pair's own turn has Partner as nothing", { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b); Set-Partless @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $first -Open } }),
+    @('the Bear''s part lost by the dismount, and in both', 'turns', "the saved fight has Paired.Partner as nothing", { Set-Partless @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $usual -Open } }),
+    @('the same, the Bear first: it would have its turn at the fourth second', 'turns', "the saved fight has Paired.Partner as nothing", { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b); Set-Partless @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $first -Open } }),
     @('the Bear first, with its part paid for', 'turns', '', { Set-BearFirst @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s, $b) }),
-    @('the Bear''s part ended by the load', 'turns', "loaded fight's held", { $b.loaded.fight.Paired.Activation.Mount.Ended = $true }),
-    @('the Bear''s step given back by the load', 'turns', "loaded fight's held", { $b.loaded.fight.Paired.Partner.Movement.TimeMoved = 0.0 }),
+    @('two with one initiative, in both', 'turns', '', { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) }),
+    @('two with one initiative, exchanged by the dismount, and in both', 'turns', 'the saved fight has Roster.0.ActorId as 99999999', { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($s.committed.fight, $b.loaded.fight, $b.later.fight); foreach ($r in $s, $b) { Set-Round $r $behind } }),
+    @('two with one initiative, exchanged by the load', 'turns', "loaded fight's list", { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($b.loaded.fight, $b.later.fight); Set-Round $b $behind }),
+    @('two with one initiative, exchanged as the load settled', 'turns', 'As the load settled the fight has Roster.0.ActorId', { Set-Tied @($s.before.fight, $s.committed.fight, $b.loaded.fight, $b.later.fight) @($b.later.fight) }),
+    @('the Bear''s part lost as the load settled', 'turns', 'As the load settled the fight has Paired.Partner', { Set-Partless @($b.later.fight) }),
+    @('the Bear let go as the load settled', 'turns', 'As the load settled the fight has Paired.SplitReleaseRound as 0', { $b.later.fight.Paired.SplitReleaseRound = 0 }),
+    @('a movement given back by the load', 'turns', 'The loaded fight has Allocations.bear.MoveObserved', { foreach ($n in 'loaded','later') { $b.$n.fight.Allocations[1].MoveObserved = 0.0 } }),
+    @('the Bear''s part ended by the load', 'turns', 'The loaded fight has Paired.', { foreach ($n in 'loaded','later') { $b.$n.fight.Paired.Activation.Mount.Ended = $true } }),
+    @('the Bear''s step given back by the load', 'turns', 'The loaded fight has Paired.', { foreach ($n in 'loaded','later') { $b.$n.fight.Paired.Partner.Movement.TimeMoved = 0.0 } }),
     @('the Bear''s part of the turn lost by the load', 'turns', "loaded fight's paired", { Set-Partless @($b.loaded.fight, $b.later.fight); Set-Round $b $usual -Open }),
     @('time let pass before the look, in both', 'turns', 'after 1.5 s, and was to wait 1', { foreach ($r in $s, $b) { Set-Round $r $usual @{ $foe = 0.5 } -Seen @{ $foe = 0.6 } } }),
     @('the rider''s blow forgotten by the load', 'paused', 'The loaded fight: what rider has done', { foreach ($n in 'loaded','later') { $b.$n.fight.Actors[0].ExecutedAttacks = 0 } }),

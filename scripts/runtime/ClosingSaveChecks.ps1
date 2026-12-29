@@ -22,15 +22,23 @@ function Get-KmcClosingTime($Time, [string]$What) {
     return [ordered]@{ start = [Math]::Round([long]$Time.start / 1e7, 3); round = [Math]::Round([long]$Time.round / 1e7, 3); turn = [Math]::Round([long]$Time.turn / 1e7, 3); now = [Math]::Round([long]$Time.now / 1e7, 3)
         since = [Math]::Round([double]$Time.since, 3); until = [Math]::Round([double]$Time.until, 3) }
 }
-# All that the product's own record of the pair's turn holds (SavedPairedState), each value by its path. Left out is only how the player's pointer would attack or step, and how
-# long the turn has waited for its end: no action hangs on them.
+# The whole fight as the product saves it (SavedCombatData), each value by its path: the order as a list, everybody's own state and movement by who it is, the turn, the pair's part
+# of it. Left out is what no turn and no action hangs on, or what follows from places and sizes: whom somebody threatens, where the AI would walk back to and when it thinks again,
+# how the player's pointer would attack or step, how long a turn has waited for its end. The clocks of the fight are compared by themselves, in seconds.
+$script:KmcClosingFree = '^(Start|RoundStart|TurnStart)Ticks$|^TimeSinceStart$|^TimeToNextRound$|^Engagements(\.|$)|^Actors\.[^.]+\.(ReturnPoint|ReturnYaw|DisengageTargets|AiDelayTicks)(\.|$)|^(Current|Paired\.Partner|Paired\.Boundary)\.(AttackMode|MovementLimit|GroundLimit|ModifyCurrent|ModifyRequested|SmartIndex|SmartManual|WaitedToEnd)$'
 function Get-KmcClosingHeld($Record) {
-    $held = [ordered]@{}; $open = New-Object Collections.Stack; $open.Push(@('', $Record))
-    while ($open.Count) { $path, $value = $open.Pop()
+    $held = @{}; $open = New-Object Collections.Stack; $open.Push(@('', $Record))
+    while ($open.Count) { $path, $value = $open.Pop(); if ($path -cmatch $script:KmcClosingFree) { continue }
         if ($value -is [Management.Automation.PSCustomObject]) { foreach ($p in $value.PSObject.Properties) { $open.Push(@($(if ($path) { "$path.$($p.Name)" } else { $p.Name }), $p.Value)) }; continue }
-        if ($path -cmatch '^(Partner|Boundary)\.(AttackMode|MovementLimit|GroundLimit|ModifyCurrent|ModifyRequested|SmartIndex|SmartManual|WaitedToEnd)$') { continue }
+        if ($value -is [array]) { $held["$path.Count"] = "$($value.Count)"
+            for ($i = 0; $i -lt $value.Count; $i++) { $of = $(if ($path -ceq 'Actors') { [string]$value[$i].Native.Id } elseif ($path -ceq 'Allocations') { [string]$value[$i].ActorId } else { "$i" }); $open.Push(@("$path.$of", $value[$i])) }; continue }
+        if ($held.ContainsKey($path)) { throw "The saved fight has $path twice." }
         $held[$path] = $(if ($null -eq $value) { 'nothing' } elseif ($value -is [bool] -or $value -is [string]) { "$value" } else { [string][Math]::Round([double]$value, 3) }) }
-    $sorted = [ordered]@{}; foreach ($k in @($held.Keys | Sort-Object)) { $sorted[$k] = $held[$k] }; return $sorted
+    return $held
+}
+function Assert-KmcClosingHeld($Is, $Right, [string]$What) {
+    foreach ($k in @(@($Right.Keys) + @($Is.Keys) | Sort-Object -Unique)) { $a = $(if ($Is.ContainsKey($k)) { $Is[$k] } else { 'gone' }); $b = $(if ($Right.ContainsKey($k)) { $Right[$k] } else { 'nowhere' })
+        if ($a -cne $b) { throw "$What has $k as $a, not $b." } }
 }
 # The fight as the product saves it: its clocks, round, whose turn, the order, and everybody's own state.
 function Get-KmcClosingFight($State, [string]$What) {
@@ -50,7 +58,7 @@ function Get-KmcClosingFight($State, [string]$What) {
                 split = $(if ($null -eq $f.Paired.Activation) { $null } else { [bool]$f.Paired.Activation.Split })
                 # The Bear's part of the rider's turn, which the product keeps after the dismount and ends with that turn (partnerContext, FinishPairedActivation).
                 part = [bool]($f.Paired.BoundaryIsCurrent -eq $true -and $null -ne $f.Paired.Partner -and [string]$f.Paired.Partner.ActorId -ceq [string]$f.Paired.MountId) } })
-        held = (Get-KmcClosingHeld $f.Paired)
+        held = (Get-KmcClosingHeld $f)
     }
 }
 
@@ -300,11 +308,14 @@ function Assert-KmcClosingSaveStep($R, [bool]$Turns) {
     $early = @($events | Where-Object { $_.f -ge $rows[0].f -and $_.f -le $rows[-1].f }); if ($early.Count) { throw "During the wait the game announced $($early.Count) thing(s), first '$($early[0].k)' of $($early[0].unit)." }
     if (-not $Turns) {
         Assert-KmcClosingSame (Get-KmcClosingOwed $done 'The state after the commit') (Get-KmcClosingOwed $at 'The state before the save') 'After the wait what everybody owes'
+        # Time stood still: all the rest of the fight is as it was too. The parts that belong to turns, and to a pair, mean nothing here.
+        $was = Get-KmcClosingHeld $at.fight; $is = Get-KmcClosingHeld $done.fight; foreach ($of in $was, $is) { foreach ($k in @($of.Keys | Where-Object { $_ -cmatch '^(Paired|Allocations)(\.|$)' })) { $of.Remove($k) } }
+        Assert-KmcClosingHeld $is $was 'After the wait the fight'
         Assert-KmcClosingSeconds $R.clock $done.row $events 'The fight after the save'; return
     }
     $was = Get-KmcClosingFight $at 'The state before the save'; $is = Get-KmcClosingFight $done 'The state after the commit'
     foreach ($field in 'clock','round','turn','actors') { Assert-KmcClosingSame $is.$field $was.$field "After the wait the fight's $field" }
-    Assert-KmcClosingSplit $is $rider $mount 'The saved fight'; Assert-KmcClosingKept $was $is $rider $mount 'After the wait'
+    Assert-KmcClosingSplit $is $rider $mount 'The saved fight'; Assert-KmcClosingKept $was $is $rider $mount 'After the wait the fight'
     [void](Get-KmcClosingRound $R.round $is $done.row.all $events $rows[0].f $rider $mount ([string]$R.saved.foeId) 'The round after the save')
 }
 
@@ -314,15 +325,14 @@ function Assert-KmcClosingSplit($Fight, [string]$RiderId, [string]$MountId, [str
     if ($null -eq $p -or $p.rider -cne $RiderId -or $p.mount -cne $MountId -or $p.split -ne $true -or $p.release -ne $Fight.round) { throw "$What does not hold the Bear back for round $($Fight.round): $(ConvertTo-Json $p -Compress)" }
 }
 
-# What the dismount may change in the record of the pair's turn: the pair is split, the Bear held back for this round, and what either had spent by then may be noted
-# (SplitPairedActivationAtRound, ObservePairedCosts). All else is as it was before the save was asked for: whose turn it is, the Bear's part of it and all it was granted.
+# What the dismount may change in the fight: the pair is split, the Bear held back for this round, and what either had spent by then may be noted (SplitPairedActivationAtRound,
+# ObservePairedCosts). All else is as it was before the save was asked for: the order, whose turn it is, the Bear's part of it, what everybody was granted, has done and still owes.
 function Assert-KmcClosingKept($Was, $Is, [string]$RiderId, [string]$MountId, [string]$What) {
-    $right = [ordered]@{}; foreach ($k in $Was.held.Keys) { $right[$k] = $Was.held[$k] }; $right['Activation.Split'] = 'True'; $right['SplitReleaseRound'] = [string]$Was.round
+    $right = $Was.held.Clone(); $right['Paired.Activation.Split'] = 'True'; $right['Paired.SplitReleaseRound'] = [string]$Was.round
     foreach ($side in @('Rider', $RiderId), @('Mount', $MountId)) { $left = @($Was.actors | Where-Object { $_.id -ceq $side[1] })[0].left; $i = 0
-        foreach ($cost in 'Standard','Move','Swift') { $k = "Activation.$($side[0]).${cost}Observed"; $paid = $left[$i]; $i++
-            if ($right.Contains($k) -and $Is.held.Contains($k) -and $right["Activation.$($side[0]).Granted"] -ceq 'True' -and $Is.held[$k] -ceq [string][Math]::Max([double]$right[$k], $paid)) { $right[$k] = $Is.held[$k] } } }
-    foreach ($k in @(@($right.Keys) + @($Is.held.Keys) | Sort-Object -Unique)) { $a = $(if ($Is.held.Contains($k)) { $Is.held[$k] } else { 'gone' }); $b = $(if ($right.Contains($k)) { $right[$k] } else { 'nowhere' })
-        if ($a -cne $b) { throw "$What the pair's own turn has $k as $a, not $b." } }
+        foreach ($cost in 'Standard','Move','Swift') { $k = "Paired.Activation.$($side[0]).${cost}Observed"; $paid = $left[$i]; $i++
+            if ($right.ContainsKey($k) -and $Is.held.ContainsKey($k) -and $right["Paired.Activation.$($side[0]).Granted"] -ceq 'True' -and $Is.held[$k] -ceq [string][Math]::Max([double]$right[$k], $paid)) { $right[$k] = $Is.held[$k] } } }
+    Assert-KmcClosingHeld $Is.held $right $What
 }
 
 # The request of the loading run: the saved fight's enemy is named, the rider is expected on foot at once, and nothing else is done.
@@ -359,7 +369,7 @@ function Assert-KmcClosingColdEvidence($Request, $Cold, [switch]$PassThru) {
     $events = @(Get-KmcClosingEvents (Get-KmcPlanField $b 'events') 'The load')
     if ($turns) {
         $was = Get-KmcClosingFight $b.loaded 'The loaded fight'; $is = Get-KmcClosingFight $b.later 'The loaded fight, settled'
-        foreach ($field in 'clock','round','turn','actors') { Assert-KmcClosingSame $is.$field $was.$field "As the load settled the fight's $field" }
+        foreach ($field in 'clock','round','turn','actors') { Assert-KmcClosingSame $is.$field $was.$field "As the load settled the fight's $field" }; Assert-KmcClosingHeld $is.held $was.held 'As the load settled the fight'
         if ([string]$was.turn.of -cne [string]$pick.riderId) { throw 'The loaded fight is not in the rider''s turn.' }
         Assert-KmcClosingSplit $is ([string]$pick.riderId) ([string]$pick.mountId) 'The loaded fight'
         # From the first frame of the process on: the load itself prepares nobody.
@@ -388,8 +398,8 @@ function Assert-KmcClosingCold($Request, $Cold, $ProducerFixture) {
     if (Test-KmcClosingTurns ([string]$b.producer)) {
         $was = Get-KmcClosingFight $done 'The saved fight'; $is = Get-KmcClosingFight $b.loaded 'The loaded fight'
         # What the pair's turn held before the dismount is what both processes have to go on with: two that lost the same agree with each other.
-        Assert-KmcClosingKept (Get-KmcClosingFight $r.before 'The fight before the save') $was ([string]$pick.riderId) ([string]$pick.mountId) 'In the saved fight'
-        foreach ($field in $was.Keys) { Assert-KmcClosingSame $is.$field $was.$field "The loaded fight's $field" }
+        Assert-KmcClosingKept (Get-KmcClosingFight $r.before 'The fight before the save') $was ([string]$pick.riderId) ([string]$pick.mountId) 'After the wait the saved fight'
+        foreach ($field in @($was.Keys | Where-Object { $_ -cne 'held' })) { Assert-KmcClosingSame $is.$field $was.$field "The loaded fight's $field" }; Assert-KmcClosingHeld $is.held $was.held 'The loaded fight'
         $kept = @($done.owners)[0]; Assert-KmcClosingOwners $b.loaded.owners @{ rider = $kept.rider; mount = $kept.mount; id = $kept.id; generation = $kept.generation } 'The loaded fight'
         # The rest of the round is that of the world that was never loaded: the same turns, begun with the same actions.
         Assert-KmcClosingSame (Get-KmcClosingAll $b.loaded.row.all 7) (Get-KmcClosingAll $done.row.all 7) 'The loaded fight: what everybody owes'
