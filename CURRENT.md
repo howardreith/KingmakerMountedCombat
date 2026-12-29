@@ -148,6 +148,14 @@ Walk-fix round 9 on `3fa7a6fa` verified R8-F1, rejected R5-F5 a fourth time and 
 
 `Test-ClosingSaveReader.ps1`: 297 cases. `Test-ResizedRiderPlans.ps1`: 81 cases.
 
+Walk-fix round 10 on `d28083c3` verified R9-F1, R9-F2 and R9-F3 and rejected R5-F5 once more, in one point:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R5-F5: the dismount itself could lose the Bear's part of the turn, and both processes would then agree on too small a cost | Not another field but the whole: every value of the product's own record of the pair's turn has to be the same before the save was asked for, in the saved and in the loaded fight. The dismount may only mark the pair as split, hold the Bear back for this round and note what was spent by then. The run that saves and the run that loads both check it. Only the pointer's choices and the time a turn waited for its end are left out. |
+
+`Test-ClosingSaveReader.ps1`: 316 cases. The mod's DLL is the same as that of `d28083c3`.
+
 **Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
 Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
 

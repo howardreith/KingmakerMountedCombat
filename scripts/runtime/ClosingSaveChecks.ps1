@@ -22,6 +22,16 @@ function Get-KmcClosingTime($Time, [string]$What) {
     return [ordered]@{ start = [Math]::Round([long]$Time.start / 1e7, 3); round = [Math]::Round([long]$Time.round / 1e7, 3); turn = [Math]::Round([long]$Time.turn / 1e7, 3); now = [Math]::Round([long]$Time.now / 1e7, 3)
         since = [Math]::Round([double]$Time.since, 3); until = [Math]::Round([double]$Time.until, 3) }
 }
+# All that the product's own record of the pair's turn holds (SavedPairedState), each value by its path. Left out is only how the player's pointer would attack or step, and how
+# long the turn has waited for its end: no action hangs on them.
+function Get-KmcClosingHeld($Record) {
+    $held = [ordered]@{}; $open = New-Object Collections.Stack; $open.Push(@('', $Record))
+    while ($open.Count) { $path, $value = $open.Pop()
+        if ($value -is [Management.Automation.PSCustomObject]) { foreach ($p in $value.PSObject.Properties) { $open.Push(@($(if ($path) { "$path.$($p.Name)" } else { $p.Name }), $p.Value)) }; continue }
+        if ($path -cmatch '^(Partner|Boundary)\.(AttackMode|MovementLimit|GroundLimit|ModifyCurrent|ModifyRequested|SmartIndex|SmartManual|WaitedToEnd)$') { continue }
+        $held[$path] = $(if ($null -eq $value) { 'nothing' } elseif ($value -is [bool] -or $value -is [string]) { "$value" } else { [string][Math]::Round([double]$value, 3) }) }
+    $sorted = [ordered]@{}; foreach ($k in @($held.Keys | Sort-Object)) { $sorted[$k] = $held[$k] }; return $sorted
+}
 # The fight as the product saves it: its clocks, round, whose turn, the order, and everybody's own state.
 function Get-KmcClosingFight($State, [string]$What) {
     $f = Get-KmcPlanField $State 'fight'
@@ -40,6 +50,7 @@ function Get-KmcClosingFight($State, [string]$What) {
                 split = $(if ($null -eq $f.Paired.Activation) { $null } else { [bool]$f.Paired.Activation.Split })
                 # The Bear's part of the rider's turn, which the product keeps after the dismount and ends with that turn (partnerContext, FinishPairedActivation).
                 part = [bool]($f.Paired.BoundaryIsCurrent -eq $true -and $null -ne $f.Paired.Partner -and [string]$f.Paired.Partner.ActorId -ceq [string]$f.Paired.MountId) } })
+        held = (Get-KmcClosingHeld $f.Paired)
     }
 }
 
@@ -293,7 +304,7 @@ function Assert-KmcClosingSaveStep($R, [bool]$Turns) {
     }
     $was = Get-KmcClosingFight $at 'The state before the save'; $is = Get-KmcClosingFight $done 'The state after the commit'
     foreach ($field in 'clock','round','turn','actors') { Assert-KmcClosingSame $is.$field $was.$field "After the wait the fight's $field" }
-    Assert-KmcClosingSplit $is $rider $mount 'The saved fight'
+    Assert-KmcClosingSplit $is $rider $mount 'The saved fight'; Assert-KmcClosingKept $was $is $rider $mount 'After the wait'
     [void](Get-KmcClosingRound $R.round $is $done.row.all $events $rows[0].f $rider $mount ([string]$R.saved.foeId) 'The round after the save')
 }
 
@@ -301,6 +312,17 @@ function Assert-KmcClosingSaveStep($R, [bool]$Turns) {
 function Assert-KmcClosingSplit($Fight, [string]$RiderId, [string]$MountId, [string]$What) {
     $p = $Fight.paired
     if ($null -eq $p -or $p.rider -cne $RiderId -or $p.mount -cne $MountId -or $p.split -ne $true -or $p.release -ne $Fight.round) { throw "$What does not hold the Bear back for round $($Fight.round): $(ConvertTo-Json $p -Compress)" }
+}
+
+# What the dismount may change in the record of the pair's turn: the pair is split, the Bear held back for this round, and what either had spent by then may be noted
+# (SplitPairedActivationAtRound, ObservePairedCosts). All else is as it was before the save was asked for: whose turn it is, the Bear's part of it and all it was granted.
+function Assert-KmcClosingKept($Was, $Is, [string]$RiderId, [string]$MountId, [string]$What) {
+    $right = [ordered]@{}; foreach ($k in $Was.held.Keys) { $right[$k] = $Was.held[$k] }; $right['Activation.Split'] = 'True'; $right['SplitReleaseRound'] = [string]$Was.round
+    foreach ($side in @('Rider', $RiderId), @('Mount', $MountId)) { $left = @($Was.actors | Where-Object { $_.id -ceq $side[1] })[0].left; $i = 0
+        foreach ($cost in 'Standard','Move','Swift') { $k = "Activation.$($side[0]).${cost}Observed"; $paid = $left[$i]; $i++
+            if ($right.Contains($k) -and $Is.held.Contains($k) -and $right["Activation.$($side[0]).Granted"] -ceq 'True' -and $Is.held[$k] -ceq [string][Math]::Max([double]$right[$k], $paid)) { $right[$k] = $Is.held[$k] } } }
+    foreach ($k in @(@($right.Keys) + @($Is.held.Keys) | Sort-Object -Unique)) { $a = $(if ($Is.held.Contains($k)) { $Is.held[$k] } else { 'gone' }); $b = $(if ($right.Contains($k)) { $right[$k] } else { 'nowhere' })
+        if ($a -cne $b) { throw "$What the pair's own turn has $k as $a, not $b." } }
 }
 
 # The request of the loading run: the saved fight's enemy is named, the rider is expected on foot at once, and nothing else is done.
@@ -365,6 +387,8 @@ function Assert-KmcClosingCold($Request, $Cold, $ProducerFixture) {
     if ([Math]::Abs([double]$b.loaded.gameSeconds - [double]$saved.gameSeconds) -gt 1) { throw "The fight was loaded at game second $($b.loaded.gameSeconds), saved at $($saved.gameSeconds)." }
     if (Test-KmcClosingTurns ([string]$b.producer)) {
         $was = Get-KmcClosingFight $done 'The saved fight'; $is = Get-KmcClosingFight $b.loaded 'The loaded fight'
+        # What the pair's turn held before the dismount is what both processes have to go on with: two that lost the same agree with each other.
+        Assert-KmcClosingKept (Get-KmcClosingFight $r.before 'The fight before the save') $was ([string]$pick.riderId) ([string]$pick.mountId) 'In the saved fight'
         foreach ($field in $was.Keys) { Assert-KmcClosingSame $is.$field $was.$field "The loaded fight's $field" }
         $kept = @($done.owners)[0]; Assert-KmcClosingOwners $b.loaded.owners @{ rider = $kept.rider; mount = $kept.mount; id = $kept.id; generation = $kept.generation } 'The loaded fight'
         # The rest of the round is that of the world that was never loaded: the same turns, begun with the same actions.
