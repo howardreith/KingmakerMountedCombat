@@ -13,18 +13,19 @@ happens to the animal. Still nothing in ordinary play offers a suit.
   by now, a suit somebody else took, an animal that no longer goes with the party, or a game that is saving or loading each refuse it, and nothing has moved.
 - After an order the list makes itself again and has the game's stash, slots and numbers read again. It does not have the whole page filled again: Call of the
   Wild releases one lock of a slot each time that happens.
-- The list ends with its window, and with the services when the mod is switched off.
+- The list ends the moment its window starts to close (the game counts the page behind it as open for another 0.4 seconds), and with the services when the mod is switched off.
 - A row that cannot be used says why.
 
 Where another mod uncovers the equipment page, the slot itself can be used. Then a button "Barding" at the left end of the name
 line lays the list over the page and "Back to the equipment" takes it away again; both show the same slot. Only there does a suit take the place of armor that is
 not barding, after the same question by its name: the player can put that armor back on in the game's own slot. The list never takes such armor off by itself.
-In the game's own slot the game's own rules hold; there is no question there, as for a human.
+In the game's own slot the game's own rules hold; there is no question there, as for a human. The suit itself says who may wear it, so that slot refuses an
+animal that is not with the party too. The game asks a suit that only when it is put on: one that is worn stays on elsewhere and through a load.
 
 ## How it is tested
 
 - `barding-fitting` (native plan, [NATIVE-PLAN-ENGINE.md](../cavalier/NATIVE-PLAN-ENGINE.md)): the exchange cancelled and agreed to, a question
-  answered too late, portraits, the window opened again, a long list, a tooltip, a smaller interface, and a young animal that nobody rides.
+  answered too late or while the window closes, portraits, the window opened again, a long list, a tooltip, a smaller interface, and a young animal that nobody rides.
 - `barding-beside`: the same page beside Call of the Wild alone, which uncovers it: ordinary armor, the exchange and the way back, a slot locked while the question stands, dragging, and both views of the one slot.
 - `scripts/Test-BardingFitting.ps1`: both readers against made-up faults, and the orders with the installed game's own classes.
 

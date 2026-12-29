@@ -45,6 +45,7 @@ namespace KingmakerMountedCombat.Tests
                 var asked = new BardingTicket(7, window, animal, owner, true);
                 TestRunner.True(asked.Refusal(new BardingTicket(7, window, animal, owner, true)) == null, "A standing order was refused.");
                 TestRunner.True(asked.Refusal(null) != null, "A closed page was accepted.");
+                TestRunner.True(asked.Of(7) && !asked.Of(9), "A list does not know its own order.");
                 TestRunner.True(asked.Refusal(new BardingTicket(9, window, animal, owner, true)) != null, "Away to another portrait and back: the old question still counted.");
                 TestRunner.True(asked.Refusal(new BardingTicket(7, new object(), animal, owner, true)) != null, "Another window was accepted.");
                 TestRunner.True(asked.Refusal(new BardingTicket(7, window, new object(), owner, true)) != null, "Another animal was accepted.");

@@ -17,7 +17,7 @@ namespace KingmakerMountedCombat.Integration
         private static string Closed => WriteAllowed?.Invoke() == true ? null : "not now";
 
         // The game's own row of portraits, with the companions who wait in the capital while the party is there. An animal elsewhere would take a suit out of reach.
-        private static bool Present(UnitEntityData unit)
+        internal static bool Present(UnitEntityData unit)
         {
             var group = UIUtility.GetGroup(Game.Instance.CurrentlyLoadedArea?.IsCapital == true, true);
             return group.Contains(unit) && group.Contains(unit.Descriptor.Master.Value);

@@ -77,8 +77,18 @@ static class Barding
     }
     private static bool TakeOff(UnitEntityData unit) => (string)Orders.Call("TakeOff", unit, unit.Body.Armor.MaybeArmor) == null;
     private static int[] Numbers(UnitEntityData unit) => new[] { unit.Stats.AC.ModifiedValue, unit.Stats.Speed.ModifiedValue, unit.Stats.SkillMobility.ModifiedValue, unit.Stats.SkillAthletics.ModifiedValue, unit.Stats.SkillStealth.ModifiedValue };
-    // As the game leaves a companion behind: no longer one of the travelling party, but still the player's.
-    private static void Reserve(UnitEntityData owner) { var player = GameWorld.Game.Player; player.PartyCharacters.RemoveAll(reference => reference.Value == owner); player.InvalidateCharacterLists(); }
+    private static string Wearer(UnitEntityData unit) => (string)Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWearerRestriction").Call("Refusal", unit);
+    // As the game leaves a companion behind (Player.RemoveCompanion): no longer one of the travelling party, but still the player's, and so is its animal.
+    private static void Reserve(UnitEntityData owner)
+    {
+        var player = GameWorld.Game.Player;
+        if (!player.CrossSceneState.AllEntityData.Contains(owner)) player.CrossSceneState.AddEntityData(owner);
+        player.PartyCharacters.RemoveAll(reference => reference.Value == owner); player.RemoteCompanions.Add(owner); player.InvalidateCharacterLists();
+        var pet = owner.Descriptor.Pet;
+        Check(player.AllCharacters.Contains(owner) && ReferenceEquals(pet.Descriptor.Master.Value, owner) && Wearer(pet) == null, "the two are still the player's and belong together");
+        var row = Kingmaker.UI.Common.UIUtility.GetGroup(false, true);
+        Check(!row.Contains(owner), "their owner is not in the row of portraits");
+    }
     private static string Animal(string kind) => Table.Mounts[kind][0];
 
     [Scenario("A trained companion puts on a leather suit and takes the same one off again", "Horse", "Mammoth", "Bear", "Boar", "Dog", "Wolf", "Ekundayo's Wolf", "Elk", "Smilodon", "Leopard", "Monitor Lizard", RidingDog)]
@@ -133,7 +143,9 @@ static class Barding
         if (who == "with a locked slot") unit.Body.Armor.Lock.Retain();
         if (who == "a companion in the reserve") Reserve(owner);
         if (who == "while the game saves") Engine.Field(Orders, "WriteAllowed").SetValue(null, (Func<bool>)(() => false));
-        if (who == "a companion in the reserve" || who == "while the game saves") Check(Orders.Call("PutOn", unit, suit, null) != null, "only the mod refuses");
+        if (who == "while the game saves") Check(Orders.Call("PutOn", unit, suit, null) != null, "only the mod refuses");
+        // Another mod may show the game's own slot of an animal that is elsewhere: the slot itself has to say no.
+        else if (who == "a companion in the reserve") Check(!unit.Body.Armor.CanInsertItem(suit) && (string)Orders.Call("PutOn", unit, suit, null) == "it is not with the party", "the game's slot and the mod refuse");
         else if (who == "with a slot that is switched off")
         {
             // The game's slot would take the suit and give nothing for it.
@@ -142,6 +154,21 @@ static class Barding
         }
         else Check(!PutOn(unit, suit), "the suit is refused");
         Check(suit.HoldingSlot == null && stable.Suits == 1 && !unit.Body.Armor.HasArmor && Numbers(unit).SequenceEqual(before), "the refusal changes nothing");
+    }
+
+    [Scenario("An animal whose owner waits in the capital can be fitted there, and what it wears stays on elsewhere and through a load")]
+    static void Capital()
+    {
+        var stable = new Stable(); var owner = stable.Owner("Rider"); var pet = stable.Pet(owner, Animal("Horse"), ArmorProficiencyGroup.Light); var suit = stable.Suit(Leather); var spare = stable.Suit(Leather);
+        Check(PutOn(pet, suit), "the suit goes on");
+        Reserve(owner);
+        Check(!pet.Body.Armor.CanInsertItem(spare) && Orders.Call("TakeOff", pet, suit) != null, "elsewhere nothing goes on or off");
+        suit.PreSave(); pet.Body.Armor.PreSave(); pet.Body.Armor.PostLoad();
+        Check(pet.Body.Armor.MaybeArmor == suit && suit.HoldingSlot == pet.Body.Armor, "what it wears stays on through a load");
+        // What makes an area the capital for the game: this one part of it.
+        GameWorld.Game.CurrentlyLoadedArea.Set("m_CapitalCompanion", UnityEngine.ScriptableObject.CreateInstance<Kingmaker.Designers.TempMapCode.Capital.CapitalCompanionLogic>());
+        Check(GameWorld.Game.CurrentlyLoadedArea.IsCapital, "the party is in the capital");
+        Check(TakeOff(pet) && PutOn(pet, spare) && pet.Body.Armor.MaybeArmor == spare && suit.HoldingSlot == null && stable.Suits == 2, "in the capital it changes suits");
     }
 
     [Scenario("The game asks no wearer rule of a stranger's animal, so the mod's own order has to")]

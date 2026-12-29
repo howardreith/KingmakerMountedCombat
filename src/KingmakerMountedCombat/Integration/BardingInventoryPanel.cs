@@ -34,6 +34,7 @@ namespace KingmakerMountedCombat.Integration
         private static readonly MethodInfo SetTooltip = TooltipType?.GetMethod("SetObject") is MethodInfo method && method.MetadataToken == 0x06003234 ? method : null;
         private readonly IModLogger logger;
         private Inventory window;
+        private ServiceWindowTabs frame;
         private UnitEntityData last;
         private GameObject panel, cover;
         private bool failed, disposed, opened, enabled;
@@ -66,19 +67,22 @@ namespace KingmakerMountedCombat.Integration
         internal void Refresh(CharacterScreenController sheet)
         {
             if (disposed || failed || !enabled || sheet == null) return;
-            if (window == null) window = Object.FindObjectOfType<Inventory>();
-            if (window == null || !window.IsShow) { End(); return; }
+            if (window == null) { window = Object.FindObjectOfType<Inventory>(); frame = window == null ? null : window.GetComponentInParent<ServiceWindowTabs>(); }
+            if (!Open) { End(); return; }
             if (!ReferenceEquals(window.Sheet, sheet)) return;
             // Another portrait or a window opened again starts from the game's own page and the first suits.
             if (!ReferenceEquals(last, GroupController.Instance?.GetCurrentCharacter())) { opened = false; page = 0; }
             Make();
         }
 
+        // The page and the window around it: while that window closes, the game still calls the page itself open.
+        private bool Open => window != null && window.IsShow && frame != null && frame.IsShow;
+
         // Every frame: a list ends with its window, and with the services when the mod is switched off.
         internal void Watch(bool servicesEnabled)
         {
             enabled = servicesEnabled;
-            if ((last != null || panel != null || OpenButton != null) && (!enabled || window == null || !window.IsShow)) End();
+            if ((last != null || panel != null || OpenButton != null) && (!enabled || !Open)) End();
         }
 
         private void End()
@@ -206,7 +210,7 @@ namespace KingmakerMountedCombat.Integration
         private void Turn(Action change)
         {
             change();
-            if (enabled && window != null && window.IsShow) Make(); else End();
+            if (enabled && Open) Make(); else End();
         }
 
         private BardingTicket Ticket(UnitEntityData unit) =>
@@ -224,12 +228,14 @@ namespace KingmakerMountedCombat.Integration
         private void Carry(BardingTicket ticket, UnitEntityData unit, ItemEntityArmor suit, Func<string> order, SlotAction sound)
         {
             // The answer may come after the window went on to another character and back, or closed: it belongs to the list that asked.
-            var here = !disposed && enabled && window != null && window.IsShow;
+            var here = !disposed && enabled && Open;
             var late = ticket.Refusal(here ? Ticket(GroupController.Instance?.GetCurrentCharacter()) : null);
             if (late != null)
             {
                 LastOutcome = late;
                 if (here) EventBus.RaiseEvent<IWarningNotificationUIHandler>(handler => handler.HandleWarning(suit.Name + ": " + late, false));
+                // The list that asked still stands, with rows that can no longer be carried out: it is made again. A newer one is left alone.
+                if (here && ticket.Of(made)) Make();
                 return;
             }
             try
@@ -247,7 +253,7 @@ namespace KingmakerMountedCombat.Integration
         // (InventorySlotsController.RefreshSlots).
         private void Renew()
         {
-            if (window == null || !window.IsShow) return;
+            if (!Open) return;
             try
             {
                 window.Stash.Refresh();
@@ -281,7 +287,7 @@ namespace KingmakerMountedCombat.Integration
             if (disposed) return;
             disposed = true;
             Clear();
-            window = null;
+            window = null; frame = null;
             if (ReferenceEquals(Current, this)) Current = null;
         }
 

@@ -4,7 +4,7 @@
   "purpose": "The list of suits in the inventory as a player uses it: an exchange cancelled and agreed to, portraits, a window opened again, a long list, a tooltip and a small interface; and a young animal that nobody rides with a suit of its own.",
   "cases": [
     "the cancelled exchange leaves everything as it was",
-    "a question answered after another portrait was shown changes nothing",
+    "a question answered after another portrait was shown, or while the window closes, changes nothing",
     "the confirmed exchange puts one suit on and gives the other back",
     "every portrait shows its own list once, also after the window was closed and opened again",
     "a long list turns its pages, and a smaller interface shows the same rows",
@@ -37,6 +37,7 @@
     {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "keep", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "refuse": true, "answer": "no"},
     {"id": "late", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "refuse": true, "answer": "late"},
+    {"id": "closing", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "refuse": true, "answer": "closing"},
     {"id": "swap", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
     {"id": "pages", "do": "barding", "unit": "riderMount", "act": "pages", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "young", "do": "barding", "unit": "secondMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
