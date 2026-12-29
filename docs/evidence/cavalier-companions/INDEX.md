@@ -1,7 +1,77 @@
 # The Cavalier's eleven companions: checks of the review candidate
 
-Draft #169, on main at 0.3.5 (`a40cc0e5`). In no release. The mod's code and the package are those of `e0869929fdf4997ae5c0c37627eae3bf3c0907fc`; later commits change test readers and documents only, and rebuild the same DLL byte for byte.
+Draft #169. In no release. Two rounds, kept apart: the **second** has main at 0.3.6 merged in (`82c164fd`) and is the current state; the **first** stood on 0.3.5 and its package stays as it was.
 What the choice is and each animal's limits: [CAVALIER-MOUNT-INVENTORY.md](../../CAVALIER-MOUNT-INVENTORY.md). Budget and logs: `cavalier-companions-20261228`.
+
+## Second round, on 0.3.6
+
+### What changed in the mod
+
+- Main at 0.3.6 with #161 and #168. Both sides' test plans are there: 211 plans with 1,371 run names, and two new plans with 12 more.
+- After a retraining into the same species, the repair of the rider's link waits for up to 600 frames while a save is being written or the new animal is not found yet. A load, another area, another retraining or anybody else's claim on the animal ends it. Before, it looked once.
+- A lasting size that another mod changes inside its own component is seen again, and an animal of which the library's list and index hold two different objects is not offered.
+- Canine Ferocity says that the mount gets +4 on the trip checks it makes and that the ability gives no new trip attempt. The bonus feat is unchanged.
+- The [text table](../../CAVALIER-TEXT-TABLE.md) is now made from the built mod: all names and every description, alone and beside Call of the Wild.
+
+The first two of these faults were reproduced offline on the unchanged code before they were corrected. None was seen in a game.
+
+### Offline, on DATA
+
+- **Independent review** (Codex, read-only), four more rounds: two refused the change (seven and four findings), two accepted it with findings. All were corrected but one, which is under "Known and left". What was corrected after the last round touches test readers only and was not reviewed again.
+- **Candidate** on `0d6aa0ad`: 14 of 14 steps, Kingmaker assembly checks 853 of 853.
+- **All other suites of the usual selection** on `f8f0b215`: 110 jobs, 1,125 plan cases each run once, none failed. One suite, `Test-CavalierProfileRecoveryEntry.ps1`, refuses to start while a Kingmaker is open; it passed on `0d6aa0ad` once none was.
+  Between the two commits only five test files and one diagnostic step changed.
+- **Repeated on `0d6aa0ad` for what changed:** the full build (163 checks), the reader of a chosen companion (144), the plan cases of the five chosen-companion plans, the display suite (57), the text table against the built mod (213 texts) and the reader of rides in turns (23).
+- **Package:** `Package.ps1`, then `Validate-Package.ps1`: 13 of 13 (identities at the end of this section).
+- **Failed on the way:** nothing offline. Three earlier passes over the suites were stopped by hand, without a failure so far, because a review had changed the code.
+
+### Games
+
+All on OLD LAPTOP, each with the DLL the laptop built from the commit named; the packaged file itself was not started in a game, because the laptop's runner always builds its own. GitHub's storage was still full: **the official status of every job here is `unknown`**.
+The verdicts below are the laptop's own records. For the last three jobs `kmtest` fetched that record itself ("recovered from the laptop: pass"). Every file was also copied by hand and has the same checksum on both computers. After every game mods, saves and settings were put back and checked.
+
+| Job | Run | Commit | Mods | What it showed | Laptop's verdict |
+|---|---|---|---|---|---|
+| 52511403098 | `cav08-plan-chosen-turns-01` | `f8f0b215` | alone | Bear in turn-based combat, chosen by a human of the Order of the Sword | **test-failed**: the game passed, the reader refused a picture (below) |
+| 52524143134 | `cav08-plan-chosen-turns-02` | `568e7268` | alone | Bear in turn-based combat, the same case on the later commit | pass |
+| 52513984104 | `cav08-plan-chosen-window-01` | `f8f0b215` | alone | level-up window: list, scrolling, Dog's text | **test-failed**: a fault in the test step (below) |
+| 52516584177 | `cav08-plan-chosen-window-02` | `568e7268` | alone | level-up window, complete | pass |
+| 52519247358 | `cav07-plan-chosen-continue-02` | `568e7268` | all | *Continue* of a Ranger's Wolf | pass |
+| 52521499643 | `cav08-plan-chosen-continue-04` | `568e7268` | alone | *Continue* of a Ranger's Wolf | pass |
+
+- **Bear, in turns:** mounted; a ride inside his own turn, paid with the Bear's move action; on his next turn one attack with his sword from the saddle, paid once with one standard action and nothing given back; dismounted beside the same Bear.
+- **The window:** a human Fighter opens his second level, takes Cavalier, goes on by the window's own button and clicks the Order of the Sword. The list shows the eleven animals, Horse first; two notches of the wheel bring Wolf, the last, fully into view.
+  The pointer rests on *Mount: Dog* and *Mount: Riding Dog*, and the game shows two different names and texts. In all four pictures, looked at by eye, names and texts are complete and readable. The level was then given up and nothing was taken.
+  Pointer, wheel and clicks were given to the game's own controls by the test, not by a hand on a mouse. A human is offered five orders; the Paw's own list was not photographed.
+- ***Continue*:** the Wolf is the same animal before and after the first Cavalier level, belongs to the same character, asked from both sides, and its rank goes from 1 to 2.
+
+Two games failed on the way, neither because of the mod:
+
+- **52511403098:** the first look at the saddle fell into the moment in which the game still drew the Bear growing to Large (scale 1.38 of 1.52), and the reader measured it against the full size. The saddle had grown in step. The corrected reader holds such a look to the later one:
+  the same animal and saddle, everything smaller by one common factor; seat and saddle are still judged in full during the fight. Read again with it, the unchanged files pass, and five spoiled copies are refused. That is a second verdict; the first stays. 52524143134 met the same moment (scale 1.38) and passed with the corrected reader.
+- **52513984104:** the test step looked up a field of the game's description window on a derived class, where it cannot be found. Its reader also expected six orders, but the Paw takes halflings only. Both were corrected; the mod's own behaviour was not touched.
+
+### KingmakerMountedCombat-0.3.6-cavalier-companions-0d6aa0ad-diagnostic.zip
+
+| | |
+|---|---|
+| Source | `0d6aa0ad5d2a8a9370376c2ad6898952ec29e39b`, clean tree. Later commits change documents only |
+| ZIP | SHA-256 `57fdb9a1d068b128069bf36bd087eed13c2cade22ff5e8da0f7842d331358cd6`, 4,727,537 bytes |
+| DLL | SHA-256 `b68d3049e99de545861d2ff0069be72c4b09c105c2e9eaf3a914b440623483aa`, MVID `8233225f-02d2-423f-b253-31a0bc589a73` |
+| Original manifest | SHA-256 `91e44ca822b207085f63607ac425b3e64bcbe1425933c292965ace94c7fa658c` |
+| Built against | game 2.1.7b, `Assembly-CSharp` MVID `07fa1e4d-8618-41b3-9b8d-faa17d3b26f7`; Unity Mod Manager reference 0.33.0.0 |
+| DLL of the games | `f8f0b215`: SHA-256 `d15a591c889883ffdd82ce9035b39034f52a7ca87fb84a737cd14fd902c778e2`, MVID `ac5b13d8-3584-42fe-9b5e-900dccc1523c`; `568e7268`: `8ae5fdbd6dd5bae4e33ca168d80bd8494cf2f7d14509db9a7b01f97bb1951999`, MVID `18ca68c7-ce7f-4742-b3d2-b05c5a141e0c` |
+
+The mod's code in the package is that of `568e7268`: DATA builds the same DLL from both commits, byte for byte. The laptop's DLL is another build of that same code. **The version still reads 0.3.6, like the published one:** tell them apart by file name or hash.
+Released versions up to 0.3.6 cannot read a save that holds one of the nine new choices.
+
+### Known and left
+
+- If another mod put a second Wolf into the library's list in the place of something unrelated, without changing the list's length, after the class was offered, it would go unnoticed. Only repeated searches of the whole library would find it. No mod is known to do so.
+
+# First round, on 0.3.5
+
+The mod's code and the package are those of `e0869929fdf4997ae5c0c37627eae3bf3c0907fc`; later commits of this round changed test readers and documents only, and rebuilt the same DLL byte for byte.
 
 ## Offline, on DATA
 
@@ -84,9 +154,9 @@ No failure was traced to the mod itself. Offline, two suites without an engine f
 
 ## Not shown in the game
 
-- The list and its texts on the screen: the lab's window for a first-level hire stays blank. The offered lists were read from the game's own level-up.
-- Bear, Boar, Mammoth, Leopard and Monitor Lizard as a Cavalier's own choice (Bear, Boar and Mammoth were taken in a preview only). Riding them is shown for other owners in [COMPANION-MOUNTS.md](../../COMPANION-MOUNTS.md).
-- Riding in turn-based combat on a newly chosen animal, and a companion retrained while waiting outside the party.
+- In the first round the list and its texts on the screen; the second round shows them for a level-up. The window for a first-level *hire* stays blank in the lab, and the Paw's list was only read.
+- Boar, Mammoth, Leopard and Monitor Lizard as a Cavalier's own choice (Boar and Mammoth were taken in a preview only). Riding them is shown for other owners in [COMPANION-MOUNTS.md](../../COMPANION-MOUNTS.md).
+- A companion retrained while waiting outside the party. (Riding in turn-based combat on a newly chosen animal is shown in the second round, for the Bear.)
 - A save by an earlier version: the plans that run alone start from a Cavalier with a Horse saved by a build of 20 December 2026; it loads and its Horse is checked. That pair was not ridden, and no older save of the Order of the Paw was available.
 - The packaged file, and the mod beside a newer Tabletop Rules Expansion than the laptop's 0.0.117.
 
