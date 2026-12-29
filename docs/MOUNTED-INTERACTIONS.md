@@ -1,6 +1,6 @@
 # What a mounted rider does to the world: one service, 28 December 2026
 
-**Offline work; in the game only a loot bag was used (see below). Not released.** Doors, skill checks, traps, chests, corpses, people, buttons and abilities
+**Released in 0.3.6 (#161). Checked offline; in the game only a loot bag was used (see below).** Doors, skill checks, traps, chests, corpses, people, buttons and abilities
 used to be repaired one at a time, each with its own command, gate and clean-up. They now go through one service. The game's own
 order stays installed and decides everything that is a rule: selection, range, sight, cost, checks, outcome. The mod only lets the
 mount do the walking.
