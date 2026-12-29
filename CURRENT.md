@@ -6,6 +6,27 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
+**Sixth review of `3a3e8b97`.** The Horse and Mammoth growth checks accepted a mesh measurement fault and a companion
+that had already shrunk at the final dismount. The reader now checks the mesh at each mounted observation and rejects
+faults recorded between observations. On the extended growth run the same Huge animal must keep its scale on all three
+axes through dismount. The separate held run still ends at Large. This round changes checks only.
+
+**Sixth review checks.** Linux, PowerShell and Roslyn C# 7.3 on .NET 10. The temporary runners used stand-ins for
+the game. No game, Windows build, save file or installation.
+
+| Command | Result |
+| --- | --- |
+| `pwsh -NoProfile -File scripts/Test-GrowingMountReader.ps1` | Reproduced an ignored interval fault (11.30 s) and a separate fault on the first mounted observation (13.52 s). All 142 passed after both fixes (26.94 s), including 32 new cases. |
+| `pwsh -NoProfile -File ../plan-checks/validate.ps1` | Selection, request and case names matched all four Horse and Mammoth plans (22 cases, 13.07 s). |
+| `python3 ../r6/restore.py r6-load .` | 8,384 two-pair restoration checks passed across 131 seats, both pair orders and combat and exploration saves (8.55 s). Only the affected pair retired when a gap closed in exploration. |
+| `python3 ../validation/r6meet.py r6meet .` | 17,496 size combinations passed selection and delivery checks for a human or Halfling on a Horse, with adjacency supplied at delivery (14.45 s). |
+| `cd ../r6scale && python3 probe.py && python3 ../r5scale/run.py actual` | 426 attachment checks passed (7.98 s), including 384 more cases covering 24 fixed seats, mirrored riders, growth, reduction and dismount retries. |
+
+**Pending movement check.** Start Mount from a distance with Enlarge Person expiring en route to a Huge companion.
+Compare the rider and companion corpulence before and after expiry and the actual stopping distance. With simulated
+radii of 0.75 m dropping to 0.50 m and a 1.30 m mount, the initial 3.50 m stop fell outside the new 3.30 m limit.
+Whether the spell changes those radii or the game keeps the initial stop is unverified. Native movement is unchanged.
+
 **Fifth review of `12a5b6aa`.** A Medium rider on a Large Bear can become Small on a Medium Bear when Reduce Person
 starts as Animal Growth ends. Both size changes can take effect before the models move. If the saddle came off on that
 frame, the rider dropped 22.4 cm in the attachment test. The adapter now checks the rider's target scale when the

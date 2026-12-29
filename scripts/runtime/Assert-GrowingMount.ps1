@@ -18,6 +18,8 @@ function Assert-GrowthWatch([string]$Step, [switch]$AllowEmpty) {
     $w = Get-KmcPlanField (Get-KmcPlanRow $Run $Step).result 'sinceLast'
     if ($null -eq $w) { if (-not $AllowEmpty -and $Step -cne $(if ($Course -ceq 'held') { 'already' } else { 'normal' })) { throw "Nothing was measured before $Step." }; return }
     if ($w.fault -or ([int]$w.frames -lt 1 -and -not $AllowEmpty)) { throw "Before $Step $($w.frames) frames were measured: $($w.fault)" }
+    $meshFault = Get-KmcPlanField $w 'meshFault'
+    if ($meshFault) { throw "Before $Step the mesh measurement failed: $meshFault" }
     if ($null -eq (Get-KmcPlanField $w 'framesLegsOnOneSide') -or $w.framesLegsOnOneSide -ne 0) { throw "Before $Step both legs were on one side in $(Get-KmcPlanField $w 'framesLegsOnOneSide') frames." }
 }
 function Assert-GrowthRow([string]$Step, [string]$Size) {
@@ -40,6 +42,11 @@ function Assert-GrowthRow([string]$Step, [string]$Size) {
 }
 # Measure the rider at both sizes. Only the Medium rider's reach is compared to that of the first ride.
 function Assert-GrowthFit($Row, [string]$Step, [string]$Size, [double]$Scale, [double]$Usual, [double]$RiderScale) {
+    # The observation itself has a mesh reading even when the watch has not sampled a frame yet.
+    $mesh = Get-KmcPlanField $row.seat 'riderMesh'
+    $fault = Get-KmcPlanField $mesh 'fault'
+    if ($fault) { throw "At $Step the mesh measurement failed: $fault" }
+    if ((Get-GrowthNumber $mesh 'mountMeshes' $Step) -lt 1) { throw "$Step measured no mount meshes." }
     # At the usual size it is the declared place itself, whatever the last decimals of the drawn size say.
     $grown = $(if ($Size -ceq 'Huge') { $scale / $usual } else { 1.0 })
     $wanted = @(($Place[0] / $grown), ($BackHeight + ($Place[1] - $BackHeight) / $grown), $(if ($null -eq $BackAhead) { $Place[2] / $grown } else { $BackAhead + ($Place[2] - $BackAhead) / $grown }))
@@ -64,11 +71,20 @@ function Assert-GrowthFit($Row, [string]$Step, [string]$Size, [double]$Scale, [d
     foreach ($knee in 'leftKneeOutside','rightKneeOutside') { if ($scale * (Get-GrowthNumber $row.seat $knee $Step) -lt -0.03) { throw "$Step has $knee $([Math]::Round($scale * [double]$row.seat.$knee, 3)) m from the animal's side." } }
     return $moved
 }
+function Assert-HugeCompanion($Row, [string]$Step, $Prior) {
+    $pet = Get-KmcPlanField $Row 'companion'
+    if ($null -eq $pet -or -not $pet.id -or $pet.id -cne $Prior.companion.id -or $pet.species -cne $Species -or $pet.size -cne 'Huge') { throw "$Step lost the Huge $Species." }
+    foreach ($axis in 'x','y','z') {
+        if ([Math]::Abs((Get-GrowthNumber $pet.viewScale $axis $Step) - (Get-GrowthNumber $Prior.seat.mountWorldScale $axis 'already')) -gt 0.01) { throw "$Step changed the Huge companion's scale on $axis." }
+    }
+}
 function Assert-GrowthFoot {
     # Every sixth frame is measured. Between the last look from the saddle and the dismount there may be none.
     Assert-GrowthWatch 'foot' -AllowEmpty
     $rows = @((Get-KmcPlanRow $Run 'foot').result.seat)
     if ($rows.Count -ne 1 -or $rows[0].unit -cne 'rider' -or $rows[0].mounted -ne $false -or [string]$rows[0].riderSize -cne 'Medium') { throw 'The rider is not on foot.' }
+    # In grows, Animal Growth lasts beyond the final dismount. In held it has already worn off.
+    if ($Course -ceq 'grows') { Assert-HugeCompanion $rows[0] 'foot' (Get-GrowthRow 'already') }
     foreach ($axis in 'x','y','z') { if (-not ([Math]::Abs((Get-GrowthNumber $rows[0].rig.worldScale $axis 'foot') - 1) -le 0.001)) { throw "On foot the rider is drawn $($rows[0].rig.worldScale.$axis) times their own size." } }
     if ($Run.finish.mounted -ne 0) { throw 'The plan did not end on foot.' }
 }
@@ -115,12 +131,12 @@ Case 'a Large rider mounts the Huge companion and stays on when Enlarge Person e
     foreach ($step in 'large-foot','large-seat','returned') {
         $row = if ($step -ceq 'large-foot') { $foot[0] } else { Get-GrowthRow $step }
         $size = if ($step -ceq 'returned') { 'Medium' } else { 'Large' }
-        if ($row.riderOriginalSize -cne 'Medium' -or $row.riderSize -cne $size -or $row.companion.size -cne 'Huge' -or $row.companion.id -cne $pair.mount -or $row.companion.pairProfile -cne $profile) { throw "$step lost the $size rider, Huge $Species or original profile." }
+        Assert-HugeCompanion $row $step $prior
+        if ($row.riderOriginalSize -cne 'Medium' -or $row.riderSize -cne $size -or $row.companion.pairProfile -cne $profile) { throw "$step lost the $size rider or original profile." }
         # Compare each unit with its own scale. On the Mammoth even the ordinary Large mount has a scale above one.
         $expected = if ($size -ceq 'Large') { 1 / 0.66 } else { 1 }
         foreach ($axis in 'x','y','z') {
             if ([Math]::Abs((Get-GrowthNumber $row.rig.worldScale $axis $step) - $expected) -gt 0.01) { throw "$step drew the rider at the wrong scale on $axis." }
-            if ([Math]::Abs((Get-GrowthNumber $row.companion.viewScale $axis $step) - (Get-GrowthNumber $prior.seat.mountWorldScale $axis 'already')) -gt 0.01) { throw "$step changed the Huge companion's scale on $axis." }
         }
         if ($step -ceq 'large-foot') { continue }
         if ($row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw "$step replaced the mounted pair." }

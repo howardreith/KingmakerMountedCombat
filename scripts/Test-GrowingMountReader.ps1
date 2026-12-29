@@ -14,28 +14,31 @@ $animals = @{
 $courses = @{ held = @('already:Huge:1','shrunk:Large:1','grew:Huge:1','normal:Large:1'); grows = @('normal:Large:1','grew:Huge:1','rode:Huge:1','shrunk:Large:1','already:Huge:2','returned:Huge:3') }
 function New-Run([string]$Animal, [string]$Course) {
     $a = $animals[$Animal]; $steps = @(); $first = $true
+    $landed = @{ unit = 'rider'; mounted = $false; riderSize = 'Medium'; rig = @{ worldScale = (V 1 1 1) } }
     foreach ($look in $courses[$Course]) {
         $step, $size, $pair = $look.Split(':'); $scale = $(if ($size -ceq 'Huge') { $a.huge } else { $a.usual })
         $row = @{ unit = 'rider'; mounted = $true; riderSize = 'Medium'; poseHealthy = $true; poseFailure = $null; pair = @{ id = "pair-$pair" }; companion = @{ species = $Animal; size = $size }; rig = @{ worldScale = (V 1 1 1) }; riderEntityFromMount = $a.place[$size]
             seat = @{ mountWorldScale = (V $scale $scale $scale); hips = (V 0 $a.high[$size] 0.1); hipsAboveSurface = $a.hips[$size]; hipsInside = 0.0; kneeInside = 0.0; leftKneeOutside = 0.09; rightKneeOutside = 0.09; legsOnOneSide = $false } }
         if ($Course -ceq 'grows') { $row.companion.id = 'pet' }
+        $row.seat.riderMesh = @{ mountMeshes = 1 }
         if ($step -ceq 'returned') {
             $row.riderOriginalSize = 'Medium'; $row.pair.generation = 3
             $row.poseProfile = $row.companion.pairProfile = "medium-humanoid-$($Animal.ToLowerInvariant())-v1"
             $row.companion.viewScale = $row.seat.mountWorldScale
+            $landed.companion = $row.companion
             $large = Copy-Json $row; $large.riderSize = 'Large'; $large.rig.worldScale = V 1.5152 1.5152 1.5152
             # Both models grew one category. Their relative proportions match the normal seat.
             $large.seat.hips.y = $a.high.Large; $large.seat.hipsAboveSurface = $a.hips.Large
             $foot = @{ unit = 'rider'; mounted = $false; riderSize = 'Large'; riderOriginalSize = 'Medium'; companion = $large.companion; rig = $large.rig; mountControl = @{ visible = $true; enabled = $true } }
-            $steps += @{ id = 'large-foot'; result = @{ seat = @($foot); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } }
+            $steps += @{ id = 'large-foot'; result = @{ seat = @($foot); sinceLast = @{ frames = 2; fault = $null; meshFault = $null; framesLegsOnOneSide = 0 } } }
             $steps += @{ id = 'large-on'; result = @{ pair = @{ id = 'pair-3'; generation = 3; rider = 'owner'; mount = 'pet' } } }
-            $steps += @{ id = 'large-seat'; result = @{ seat = @($large); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } }
+            $steps += @{ id = 'large-seat'; result = @{ seat = @($large); sinceLast = @{ frames = 2; fault = $null; meshFault = $null; framesLegsOnOneSide = 0 } } }
         }
-        $steps += @{ id = $step; do = 'observe'; result = @{ seat = @($row); sinceLast = $(if ($first) { $null } else { @{ frames = 23; fault = $null; framesLegsOnOneSide = 0 } }) } }
+        $steps += @{ id = $step; do = 'observe'; result = @{ seat = @($row); sinceLast = $(if ($first) { $null } else { @{ frames = 23; fault = $null; meshFault = $null; framesLegsOnOneSide = 0 } }) } }
         $steps += @{ id = "$step-rules"; do = 'observe'; result = @{ rules = @{ threatAhead = $a.ahead[$size]; threatBehind = $a.behind[$size] } } }; $first = $false
     }
     if ($Course -ceq 'grows') { $steps += @{ id = 'returned-off'; result = @{ dismounted = $true } } }
-    $steps += @{ id = 'foot'; do = 'observe'; result = @{ seat = @(@{ unit = 'rider'; mounted = $false; riderSize = 'Medium'; rig = @{ worldScale = (V 1 1 1) } }); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } }
+    $steps += @{ id = 'foot'; do = 'observe'; result = @{ seat = @($landed); sinceLast = @{ frames = 2; fault = $null; meshFault = $null; framesLegsOnOneSide = 0 } } }
     return Copy-Json @{ steps = $steps; finish = @{ mounted = 0 }; units = @{ rider = @{ id = 'owner' } } }
 }
 function Read-Growth([string]$Animal, [string]$Course, [scriptblock]$Change = { }) {
@@ -81,6 +84,16 @@ foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
         Refused "$animal, enlarged: both legs on one side before $look" 'both legs were on one side in 2 frames' { Read-Growth $animal 'grows' { (& $at $look).sinceLast.framesLegsOnOneSide = 2 } }
     }
     Refused "$animal, enlarged: no watch across expiry" 'Nothing was measured' { Read-Growth $animal 'grows' { (& $at 'returned').sinceLast = $null } }
+    foreach ($look in 'large-foot','large-seat','returned','foot') {
+        Refused "$animal, enlarged: mesh fault before $look" 'no mount skin could be baked' { Read-Growth $animal 'grows' { (& $at $look).sinceLast.meshFault = 'no mount skin could be baked' } }
+    }
+    foreach ($look in 'large-seat','returned') {
+        Refused "$animal, enlarged: no mesh at $look" 'measured no mount meshes' { Read-Growth $animal 'grows' { (& $at $look).seat[0].seat.riderMesh.mountMeshes = 0 } }
+        Refused "$animal, enlarged: mesh fault at $look" 'no mount skin could be baked' { Read-Growth $animal 'grows' {
+            if ($look -ceq 'large-seat') { (& $at $look).sinceLast = $null }
+            (& $at $look).seat[0].seat.riderMesh = [pscustomobject]@{ fault = 'no mount skin could be baked' }
+        } }
+    }
     Refused "$animal, enlarged: disabled button" 'Mount was unavailable' { Read-Growth $animal 'grows' { (& $at 'large-foot').seat[0].mountControl.enabled = $false } }
     Refused "$animal, enlarged: another mount" 'same animal' { Read-Growth $animal 'grows' { (& $at 'large-on').pair.mount = 'other' } }
     Refused "$animal, enlarged: no rider growth" 'lost the Large rider' { Read-Growth $animal 'grows' { (& $at 'large-seat').seat[0].riderSize = 'Medium' } }
@@ -93,6 +106,14 @@ foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
         $s = (& $at 'large-seat').seat[0].seat; $s.hipsAboveSurface = $animals[$animal].hips.Huge; $s.hips.y = $animals[$animal].high.Huge
     } }
     Refused "$animal, enlarged: scale at mounting restored on dismount" 'On foot the rider is drawn' { Read-Growth $animal 'grows' { (& $at 'foot').seat[0].rig.worldScale.y = 1.5152 } }
+    Good "$animal, enlarged: no sampled frame before the final dismount" { Read-Growth $animal 'grows' { (& $at 'foot').sinceLast = $null } }
+    Refused "$animal, enlarged: lost companion on dismount" 'foot lost the Huge' { Read-Growth $animal 'grows' { (& $at 'foot').seat[0].companion = $null } }
+    Refused "$animal, enlarged: another companion on dismount" 'foot lost the Huge' { Read-Growth $animal 'grows' { (& $at 'foot').seat[0].companion.id = 'other' } }
+    Refused "$animal, enlarged: another species on dismount" 'foot lost the Huge' { Read-Growth $animal 'grows' { (& $at 'foot').seat[0].companion.species = 'Bear' } }
+    Refused "$animal, enlarged: companion shrank on dismount" 'foot lost the Huge' { Read-Growth $animal 'grows' { (& $at 'foot').seat[0].companion.size = 'Large' } }
+    foreach ($axis in 'x','y','z') {
+        Refused "$animal, enlarged: companion scale reset on $axis on dismount" "changed the Huge companion's scale on $axis" { Read-Growth $animal 'grows' { (& $at 'foot').seat[0].companion.viewScale.$axis = $animals[$animal].usual } }
+    }
     Refused "$animal, enlarged: rider still Large" 'lost the Medium rider' { Read-Growth $animal 'grows' { (& $at 'returned').seat[0].riderSize = 'Large' } }
     Refused "$animal, enlarged: another generation" 'replaced the mounted pair' { Read-Growth $animal 'grows' { (& $at 'returned').seat[0].pair.generation++ } }
     Refused "$animal, enlarged: no dismount" 'Dismount after' { Read-Growth $animal 'grows' { (& $at 'returned-off').dismounted = $false } }
