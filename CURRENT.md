@@ -1,7 +1,7 @@
 # The refusal once the mount's movement is spent, 28 December 2026
 
-**Corrected on a branch for the version after 0.3.5; not released.** A rounding remnant of a few thousandths of a millimetre could admit one more order to ride after the mount's last step; it broke off at once with
-an unclear message. A new order now needs more than 0.1 mm of movement. Running walks, costs and saves are unchanged. [Cause, rule and checks](docs/SPENT-STEP.md).
+**Corrected on a branch for the version after 0.3.5; not released.** A rounding remnant of a few thousandths of a millimetre could (the likely cause of the failed game check of 0.3.5) admit one more order to ride after the mount's last step; it broke off at once with
+an unclear message. A step with 0.1 mm or less left now counts as used up for a new order to ride and its preview. Nothing else changes. [Cause, rule and checks](docs/SPENT-STEP.md).
 
 # Release 0.3.5 · December 2026
 

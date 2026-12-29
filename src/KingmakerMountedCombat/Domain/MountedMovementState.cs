@@ -158,23 +158,13 @@ namespace KingmakerMountedCombat.Domain
             return total;
         }
 
-        // A step or a single move that was walked to its end can leave a rounding remnant: the counters add up floats, and the travel is read from
-        // positions that are floats too. Measured with this class, it stays under 0.05 mm as far as 1000 m from the map's origin.
-        public const float NegligibleMetres = 0.0001f;
+        // A step that was walked to its end can leave a rounding remnant: the counters add up floats, and the travel is read from positions that
+        // are floats too. No legal step tick is that short, so an order admitted on it breaks off at once (docs/SPENT-STEP.md).
+        public const float NegligibleStepMetres = 0.0001f;
 
-        // Whether a NEW order has movement to use. The remnant above is none: no legal tick is that short, so an order admitted on it breaks off at
-        // once (docs/SPENT-STEP.md). Only this question has a tolerance. Remaining, Advance and RemainingAcrossOrder stay exact, so a running walk
-        // still gets its last hair's breadth and nothing is charged differently. The auto-stop holds up a running order only, never this answer.
-        public bool HasUsableMovement(float speed, float nominalSpeed, float stepRange, float moveUsed, bool standardUsed, bool moveRestricted,
-            bool step, bool singleMove)
-        {
-            var next = Remaining(speed, nominalSpeed, stepRange, moveUsed, standardUsed, moveRestricted, step, singleMove);
-            if (!(next > 0f)) return false;
-            if (!(speed > 0f) || next * speed > NegligibleMetres) return true;
-            if (step) return false;
-            // A remnant in front of the lawful conversion of the Standard is no end: what counts is what follows it.
-            return Remaining(speed, nominalSpeed, stepRange, moveUsed + next, standardUsed, moveRestricted, false, singleMove) * speed > NegligibleMetres;
-        }
+        // Whether the step is used up for a NEW order to ride and for its preview. Nothing else asks this: Remaining, Advance and
+        // RemainingAcrossOrder stay exact, so an order under way, its costs and a save are unchanged.
+        public bool StepIsSpent(float stepRange) => stepRange - Math.Max(MetresStepped, MetresStepTravelled) <= NegligibleStepMetres;
 
         private static bool Finite(float value) => value >= 0f && !float.IsNaN(value) && !float.IsInfinity(value);
     }

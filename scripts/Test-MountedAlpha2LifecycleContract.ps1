@@ -166,10 +166,12 @@ $canMoveHelper = @(Method $participant 'CanMovePairedMount')[0]
 foreach ($term in @(@(Method $participant 'PairedMovementContext')[0], $movementState.GetMethod('HasGrantedMovement', $any), @(Method $participant 'CanAddressActor')[0], (GameType 'Kingmaker.EntitySystem.Entities.UnitEntityData').GetMethod('IsAbleToAct'))) {
     Check ((Calls $grantHelper $term) -ge 1 -and (Calls $canMoveHelper $term) -ge 1) ('R3-F2: the click grant and paired execution share ' + $term.Name)
 }
-$movementDomain = KmcType 'KingmakerMountedCombat.Domain.MountedMovementState'
-$granted = $movementState.GetMethod('HasGrantedMovement', $any)
-Check ((Calls $granted ($movementDomain.GetMethod('HasUsableMovement'))) -eq 1 -and @($movementDomain.GetMethods() | Where-Object { $_.Name -ceq 'Remaining' -and (Calls $granted $_) }).Count -eq 0) 'spent step: a new order asks for usable movement, never for an exact remainder (docs/SPENT-STEP.md)'
-Check ((Calls ($movementState.GetMethod('TickDelegated', $any)) ($movementDomain.GetMethod('HasUsableMovement'))) -eq 0 -and @($movementDomain.GetMethods() | Where-Object { $_.Name -cne 'HasUsableMovement' -and (Calls $_ ($movementDomain.GetMethod('HasUsableMovement'))) }).Count -eq 0) 'spent step: the tolerance reaches no running walk and no charge'
+# docs/SPENT-STEP.md: the tolerance for a rounding remnant is asked by a new order to ride and by its preview, and by nothing else.
+$stepIsSpent = $movementState.GetMethod('StepIsSpent', $any)
+$stepIsSpentRule = (KmcType 'KingmakerMountedCombat.Domain.MountedMovementState').GetMethod('StepIsSpent')
+$stepAskers = @(foreach ($type in $participant, $movementState, $stepIsSpentRule.DeclaringType, (KmcType 'KingmakerMountedCombat.Integration.MountedCombatController')) {
+    foreach ($method in @($type.GetMethods($any -bor [Reflection.BindingFlags]::DeclaredOnly))) { if ((Calls $method $stepIsSpent) -or (Calls $method $stepIsSpentRule)) { $method.Name } } }) | Sort-Object
+Check (($stepAskers -join ',') -ceq 'CanMovePairedMount,FillPairedMountStates,StepIsSpent') ('spent step: only a new order to ride and its preview ask with the tolerance (' + ($stepAskers -join ',') + ')')
 Check ((Calls $grantHelper ($movementState.GetMethod('RemainingOrderMetres', $any))) -eq 1 -and (Calls ($movementState.GetMethod('RemainingOrderMetres', $any)) ((KmcType 'KingmakerMountedCombat.Domain.MountedMovementState').GetMethod('RemainingAcrossOrder', [Type[]]@([single], [single], [single], [single], [bool], [bool], [bool], [bool], [bool])))) -eq 1) 'R3-F2/R6-F3: the click grant is the mount allocation''s distance across the order (same state Advance spends)'
 Check ((Calls $admit (@(Method $participant 'PairedMovementContext')[0])) -eq 0 -and (Calls $admit ((GameType 'TurnBased.Controllers.TurnController').GetProperty('EnabledFiveFootStep').GetGetMethod())) -eq 0) 'R3-F2: the click decision reads no rider-context step flags of its own'
 $findPath = (GameType 'Kingmaker.View.UnitMovementAgent').GetMethod('FindPath')

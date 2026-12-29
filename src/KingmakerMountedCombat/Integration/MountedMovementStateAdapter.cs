@@ -627,9 +627,18 @@ namespace KingmakerMountedCombat.Integration
             ReadSpeeds(actor, out speed, out nominal);
             if (step && !SpeedsReadable(speed, nominal, true)) return false;
             allocation.SettleStepTravel(actor.Position);
-            return allocation.Movement.HasUsableMovement(speed > 0f ? speed : 0f, NominalForMode(speed, nominal, step), TurnController.MetersOfFiveFootStep,
+            return allocation.Movement.Remaining(speed > 0f ? speed : 0f, NominalForMode(speed, nominal, step), TurnController.MetersOfFiveFootStep,
                 Math.Max(allocation.MoveUsed, actor.CombatState.Cooldown.MoveAction),
-                allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted(), step, singleMove);
+                allocation.StandardUsed || actor.UsedStandardAction(), actor.IsMoveActionRestricted(), step, singleMove) > 0f;
+        }
+
+        // The actor's step has nothing left but a rounding remnant (MountedMovementState.StepIsSpent). Without a prepared allocation nothing is said.
+        internal bool StepIsSpent(UnitEntityData actor)
+        {
+            Allocation allocation;
+            if (actor == null || !allocations.TryGetValue(actor, out allocation) || !allocation.Prepared) return false;
+            allocation.SettleStepTravel(actor.Position);
+            return allocation.Movement.StepIsSpent(TurnController.MetersOfFiveFootStep);
         }
 
         private static PropertyInfo Property(string name) => typeof(TurnController).GetProperty(name, Flags) ??
