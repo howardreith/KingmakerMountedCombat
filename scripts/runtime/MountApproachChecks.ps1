@@ -50,7 +50,13 @@ function Get-MountWalk([string]$Step) {
     }
     $long = 0.0; for ($i = 1; $i -lt $walk.Count; $i++) { $long += Get-MountApart $walk[$i].rider.where $walk[$i - 1].rider.where }
     $straight = Get-MountApart $walk[$end].rider.where $first.rider.where
-    if ($long - $straight -gt 0.3) { throw "$Step went $([Math]::Round($long, 2)) m for $([Math]::Round($straight, 2)): the lane was not clear." }
+    # A rider who faces away turns about first, in a loop that costs 0.37 m (run 52548734331, in four of five walks; the fifth faced the companion and cost nothing). That is
+    # bounded apart. From half a metre on the way has to be straight.
+    $away = 0; while ($away -lt $end -and (Get-MountApart $walk[$away].rider.where $first.rider.where) -lt 0.5) { $away++ }
+    $turn = 0.0; for ($i = 1; $i -le $away; $i++) { $turn += Get-MountApart $walk[$i].rider.where $walk[$i - 1].rider.where }
+    $loop = $turn - (Get-MountApart $walk[$away].rider.where $first.rider.where); $bent = $long - $turn - (Get-MountApart $walk[$end].rider.where $walk[$away].rider.where)
+    if ($loop -gt 0.5) { throw "$Step lost $([Math]::Round($loop, 2)) m before its first half metre: the start was not clear." }
+    if ($bent -gt 0.3) { throw "$Step went $([Math]::Round($long, 2)) m for $([Math]::Round($straight, 2)), $([Math]::Round($bent, 2)) of them beside its way: the lane was not clear." }
     $init = $one.init[0]; $start = $(if ($one.start.Count) { $one.start[0] })
     if ((Get-MountNumber $first 'apart' $Step) - (Get-MountNumber $first 'legal' $Step) -lt 2) { throw "$Step began $($first.apart) m away: already next to the companion." }
     if ((Get-MountNumber $init 'radius' $Step) -gt (Get-MountNumber $init 'legal' $Step)) { throw "$Step kept a distance of $($init.radius) m, more than the legal $($init.legal)." }

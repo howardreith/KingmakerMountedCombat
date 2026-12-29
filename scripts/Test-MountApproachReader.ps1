@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 $passed = 0; $enlarge = '4f139d125bb602f48bfaec3d3e1937cb'; $growth = '3fca5d38053677044a7ffd9a872d3a0a'
 function Case([string]$Name, [scriptblock]$Body) { & $Body }
-# A walk of 0.5 m a row from ten metres away to the distance the order keeps. With -Stale the order keeps the distance of its click; else one that is legal for both bodies.
+# A walk of 0.5 m a row from ten metres away to the distance the order keeps. With -Stale the order keeps the distance of its click; else it comes closer when a body shrinks.
 # A companion that became too small ends it unacted by the game's own question, or with -Delivered by the refusal of its delivery. In a turn the walk is charged as it goes.
 $every = 5
 function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch]$Taken, [switch]$Medium, [switch]$Stale, [switch]$Turn, [switch]$Delivered, [switch]$Thin, [double]$From = 10) {
@@ -20,6 +20,7 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
         $r = [ordered]@{ at = $At; f = $f; s = $now; paused = $false; apart = $x; legal = $rider + $pet + 1.5; adjacent = $x -le $rider + $pet + 1.5; sight = $true; moving = $Moving; mounted = $Mounted; combat = @([bool]$Turn, [bool]$Turn); can = $true
             rider = @{ size = $(if ($rider -eq $big) { 'Large' } else { 'Medium' }); body = $rider; drawn = 1.0; where = @($x, 0.0, 0.0); actions = @(0.0, ($long + $paid), 0.0); facts = @() }
             mount = @{ size = $(if ($pet -eq $huge) { 'Huge' } else { 'Large' }); body = $pet; drawn = 1.5; where = @(0.0, 0.0, 0.0); actions = @(0.0, 0.0, 0.0); facts = @() } }
+        if (-not $Stale) { $k.radius = [Math]::Min($k.radius, $rider + $pet + 1.45) }; $Radius = $k.radius
         if ($r.rider.size -ceq $r.mount.size) { $r.can = $false; $r.why = 'This Horse is Large now. The mount must be at least one size category larger than its rider. It can carry this Large rider once it is Huge or larger.' } elseif ($Mounted) { $r.can = $false; $r.why = 'Already mounted.' }
         if ($rider -eq $big) { $r.rider.facts = @(,(@($enlarge) + @(& $lasts ($Fades -ceq 'rider' -and -not $Taken)))) }
         if ($pet -eq $huge) { $r.mount.facts = @(,(@($growth) + @(& $lasts ($Fades -ceq 'mount')))) }
@@ -29,12 +30,12 @@ function New-Walk([string]$Step, [string]$Fades = '', [double]$Ends = 0, [switch
         if ($At -cin 'deliver','admit','delivered') { $r.caster = 'owner'; $r.target = 'pet' }; if ($At -cin 'deliver','delivered') { $r.own = $true }; if ($At -ceq 'admit') { $r.control = 'c-7' }
         $rows.Add($r)
     }
-    $safe = $small + $huge + 1.45; $kept = $(if ($Medium -or -not $Stale) { $safe } else { $big + $huge + 1.45 })
+    $kept = $null; $k = @{ radius = $(if ($Medium) { $small } else { $big }) + $huge + 1.45 }
     & $row 'click' $kept $false $false $false $false $false $null; & $row 'init' $kept $false $false $false $false $false $null
     # With -Thin the recorder's own cadence: the walk of a native frame (0.1219 m, docs/CHUNK6A-COMBAT-MOUNT.md), and of frames that change nothing only every fifth.
     $key = { param($r) @($r.legal, $r.adjacent, $r.moving, $r.can, $r.rider.size, $r.mount.size, $r.rider.facts.Count, $r.mount.facts.Count) -join '|' }
-    while ($x -gt $kept) {
-        $f++; $s += $pace / 3; $x = [Math]::Max($kept, $x - $pace); $before = $rows[$rows.Count - 1]; & $row 'frame' $kept $true $false $false $false $false $null
+    while ($x -gt $k.radius) {
+        $f++; $s += $pace / 3; $x = [Math]::Max($k.radius, $x - $pace); $before = $rows[$rows.Count - 1]; & $row 'frame' $kept $true $false $false $false $false $null
         if ($Thin -and (& $key $before) -ceq (& $key $rows[$rows.Count - 1]) -and ++$skipped -lt $script:every) { $rows.RemoveAt($rows.Count - 1) } else { $skipped = 0 }
         if ($Taken -and -not $took -and $From - $x -ge $Ends) { & $row 'held' $kept $true $false $false $false $false $null; $took = $true; & $row 'removed' $kept $true $false $false $false $false $null; $skipped = 0 }
     }
@@ -75,6 +76,8 @@ function Refused([string]$What, [string]$Reason, [scriptblock]$Body) {
 }
 $rt = 'horse-fades'; $tb = 'horse-fades-tb'
 Good 'real time: every order that may, puts its rider up' { Read-Mount $rt }
+# The first metre of run 52548734331: the rider faced away and turned about in a loop of 0.37 m.
+Good 'real time: a rider who turns about first' { Read-Mount $rt { $t = (& $of 'faded').trace; $t[2].rider.where = @(10.08, 0.0, 0.09); $t[3].rider.where = @(9.77, 0.0, 0.37); $t[4].rider.where = @(9.3, 0.0, 0.3) } }
 Good 'real time: the companion that became too small is refused at the delivery' { Read-Mount $rt -Delivered }
 Good 'in a turn: every order puts its rider up' { Read-Mount $tb }
 # The defect in question, as the engine's code predicts it: only the order whose rider shrinks on the way fails.
@@ -111,6 +114,7 @@ $cases = @(
     @('rows of another order', 'mixes two orders', { (& $row 'faded' 'start').order = 8 }),
     @('delivered for another pair', 'for somebody else', { (& $row 'faded' 'deliver').target = 'other' }),
     @('the companion walks', 'let the companion move', { (& $row 'faded' 'start').mount.where = @(1.0, 0.0, 0.0) }),
+    @('a wander before the first half metre', 'the start was not clear', { $t = (& $of 'faded').trace; $t[2].rider.where = @(10.2, 0.0, 0.3); $t[3].rider.where = @(9.8, 0.0, -0.3); $t[4].rider.where = @(9.7, 0.0, 0.3) }),
     @('a detour', 'the lane was not clear', { (& $of 'faded').trace[5].rider.where = @(8.0, 0.0, 3.0) }),
     @('something in between', 'lost the line of sight', { (& $of 'faded').trace[5].sight = $false }),
     @('a cut trace', 'lost 3 rows', { (& $of 'faded').dropped = 3 }),

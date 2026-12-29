@@ -422,6 +422,11 @@ namespace KingmakerMountedCombat.Domain
             return true;
         }
 
+        // The distance an order was given earlier, asked again after a body changed on the way. True only when it has to come closer than that:
+        // an order whose bodies stayed as they were, or grew, keeps the distance it has.
+        public static bool TryShortenMountApproach(float kept, float riderCorpulence, float mountCorpulence, out float radius) =>
+            TryGetMountApproachRadius(kept, riderCorpulence, mountCorpulence, out radius) && radius < kept;
+
         // A relationship transition in turn-based combat belongs to the exact rider's
         // own turn once native preparation has run: Preparing or Acting.
         //

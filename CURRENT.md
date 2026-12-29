@@ -6,17 +6,32 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
-**Movement question, before the first game run.** Read from the game's code: a Mount order stores its stopping distance once, at the
-click, while the body size used by the final distance check changes the moment a size effect ends. An order given while Large would then stop
-at 3.45 m and be refused where 3.24 m are allowed. This is a prediction until the game shows it, so mounting itself is unchanged.
-This build only adds a recorder for it, `Diagnostics/MountApproachTrace.cs`, used by one step of a native plan and by nothing else:
-an instrumented baseline with the mounting logic of `4967787e`. Two new plans use it. `horse-fades` (real time) lets a timed Enlarge Person run
-out by itself during one walk to a standing Huge Horse, after the same walk with a Medium rider, with a lasting effect, and with
-Animal Growth running out instead. `horse-fades-tb` repeats the walk in the rider's own turn. The reader refuses a run that misses the moment.
+**Movement question: answered by the game, a real fault.** A Mount order stores its stopping distance once, at the click, and the walking
+agent keeps a copy; the final check uses the bodies as they are. OLD LAPTOP run 52548734331 (`horse-fades`, commit `31ba5ffe`, mounting still that of
+`4967787e`, real time, out of combat, lane of 10 m, Huge Horse of radius 1.3636 m):
+
+| Walk | Rider at the click, at the end | Distance kept | Stopped at | Allowed | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| Medium throughout | Medium, Medium | 3.3136 m | 3.2242 m | 3.3636 m | mounted |
+| Enlarge Person lasts | Large, Large | 3.5712 m | 3.5033 m | 3.6212 m | mounted |
+| Animal Growth ends on the way (Horse Large) | Large, Large | 3.5712 m | 3.5449 m | none | the game ended the order for the size, unacted |
+| a fresh order after it | Large, Large | 3.5712 m | 3.5395 m | 3.6212 m | mounted |
+| **Enlarge Person ends on the way** | Large, Medium | **3.5712 m** | **3.4912 m** | **3.3636 m** | **refused: "Move next to your companion before mounting."** |
+
+The path led to the Horse itself, which stood still in plain sight, and the rider kept the one order: only the kept distance was wrong. No action
+was charged in any of them. Primary verdict of the run `unknown` (GitHub kept no copy), recovered from the laptop `test-failed`; installation, saves and settings verified as
+before. The reader of that commit also refused four sound walks, because the rider faces away at first and turns about in a loop of 0.37 m. The present reader
+bounds that turn apart, and of the same record refuses only the last walk.
+
+**Correction.** When a buff on the rider or the companion begins or ends, a Mount order that has not begun gets the distance of the bodies as they now are, if that is
+shorter, and the agent walking it gets the same (`NativeMountedControlService.MountApproach.cs`). Nothing is asked in ordinary frames; an order whose
+bodies do not shrink is untouched; the final check, costs, path and target stay as they were. Not yet run in the game.
 
 | Command | Result |
 | --- | --- |
-| `powershell -File scripts/Test-MountApproachReader.ps1` | 120 of 120: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 122 of 122: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `KingmakerMountedCombat.Tests.exe` | 1,828 of 1,828, among them a walk with a body shrinking at any moment (1,296 pairs of sizes, 26 moments each); without the correction the same walk repeats the recorded refusal. |
+| `powershell -File scripts/Validate-Source.ps1` | 163 of 163. |
 
 **First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
 Mounting itself is still that of `4967787e`.

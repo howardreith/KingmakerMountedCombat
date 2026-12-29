@@ -860,6 +860,7 @@
     <Compile Include="Domain\MountedPresentationPolicy.cs" />
     <Compile Include="Integration\MountedMovementStateAdapter.Presentation.cs" />
     <Compile Include="Integration\NativeMountedControlService.TargetingPresentation.cs" />
+    <Compile Include="Integration\NativeMountedControlService.MountApproach.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.ProgressionPresentation.cs" />
     <Compile Include="Integration\MountedPairPresentation.cs" />
     <Compile Include="Integration\NativeMountedControlService.Ownership.cs" />
