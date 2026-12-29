@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "bearboar-bear-savepaused",
-  "purpose": "A Medium dwarf on the stock Bear, Large only by Animal Growth, in a fight in turns. After the pair's attack the game is paused in the rider's own turn and a save is asked for; the growth ends before the save takes its first step. The save has to wait for one ordinary dismount, in the pause, with nobody's turn or actions changed. The round is then played to the rider's next turn, for comparison with a second launch that loads the save.",
+  "purpose": "A Medium dwarf on the stock Bear, Large only by Animal Growth, in a fight in real time. After the pair's attack, with the action still owed, the game is paused; the growth ends and in the same frame a save is asked for. The save has to wait for one ordinary dismount, in the pause, with the clock standing and nothing given back. Seven seconds of the fight follow, for comparison with a second launch that loads the save.",
   "cases": [
     "the pair is mounted and measured before the fight",
     "the paused save waited for the dismount and changed nothing else"
@@ -19,7 +19,7 @@
     }
   },
   "steps": [
-    {"id": "turns", "do": "mode", "turnBased": true},
+    {"id": "real-time", "do": "mode", "turnBased": false},
     {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
     {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
     {"id": "companion", "do": "inject", "unit": "rider", "fact": "f6f1cdcc404f10c4493dc1e51208fd6f"},
@@ -34,11 +34,9 @@
     {"id": "rest", "do": "observe", "units": ["rider"], "seat": "bear-closing-rig"},
     {"id": "home", "do": "move", "actor": "rider", "lane": 0},
     {"id": "spawn", "do": "spawn", "target": "kept", "as": "t-kept", "actor": "rider", "lane": 11},
-    {"id": "turn-surprise", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
-    {"id": "end-surprise", "do": "end", "actor": "rider"},
-    {"id": "turn", "do": "wait", "for": "turn", "unit": "rider", "within": 120},
     {"id": "near", "do": "place", "unit": "t-kept", "lane": 1.65},
     {"id": "hit", "do": "attack", "actor": "rider", "target": "t-kept"},
+    {"id": "away", "do": "place", "unit": "t-kept", "lane": 9, "model": true},
     {"id": "save", "do": "save"}
   ]
 }

@@ -80,13 +80,23 @@ the walk uses up the only action.
 | `KingmakerMountedCombat.Tests.exe` | 1,828 of 1,828, among them a walk with a body shrinking at any moment (1,296 pairs of sizes, 26 moments each); without the correction the same walk repeats the recorded refusal. |
 | `powershell -File scripts/Validate-Source.ps1` | 163 of 163. |
 | `powershell -File scripts/Test-ResizedRiderPlans.ps1` | 51 of 51: the readers of the three seat and save plans below, each with one defect at a time. |
-| `powershell -File scripts/Test-ClosingSaveReader.ps1` | 58 of 58: the readers of the paused save in a fight and of its loading run, each with one defect at a time; the plan's own gates. |
+| `powershell -File scripts/Test-ClosingSaveReader.ps1` | 163 of 163: the readers of the two saves in a fight and of their loading runs, each with one defect at a time, among them five that are wrong in the same way in both processes; the plans' own gates; the exact count of control orders. |
+
+**Fifth round (`5e6e29b5`): the correction of the walk is verified, no open finding.** Five new findings, all in the experiment with the save, none in the mod; all right.
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R5-F1: the game refuses a pause in a fight in turns (`Game.DoStartMode`), so the plan could never have reached its save | Two plans: `bearboar-bear-savepaused` in real time with the game's own pause, `bearboar-bear-saveturns` in the rider's turn without one. The gates refuse either in the other mode, the reader a wait that is not paused. |
+| walk-fix R5-F2: the growth ended after the product had already decided on the save | It ends in the frame of the request, before it. The record holds what that first decision waited for (new read-only `LastSaveWaitBlocker`), the one dismount with its trigger, and the release into the writing; any other blocker, order or moment is refused. |
+| walk-fix R5-F3: the reader demanded that nothing be registered any more, but in turns the ended pair stays registered until its round is over | Exactly that pair is asked for, by name, generation and state, in the saved and in the loaded fight, and nobody once the round is over. In real time nobody at once. |
+| walk-fix R5-F4: the outer reader counted a Dismount order that this plan never gives | One Mount and no Dismount for these two plans, exactly; other plans keep theirs. |
+| walk-fix R5-F5: a round that is wrong in both processes would have passed, and the made-up sound record gave the Bear a second turn | Each round is held against its own saved fight: the rider goes on with what was left, everybody else has one turn, the Bear none in the round of the split and at most one in the next. |
 
 Main at `b543a9a6` (0.3.7) is merged in. **New plans, not yet run in the game:** `mammoth-fades` (the walk to a Huge
 Mammoth, whose path the game itself ends short of it), `bearboar-bear-reduced` (a human reduced while the Bear shrinks: the pair rides on without the saddle, and gets off at both
 sizes), `small-enlarged` (an enlarged Halfling on a grown Riding Dog, on the Horse and on a grown Horse), `bearboar-bear-saveboth` (a save with both
-effects; loaded again, the Bear shrinks to the size of its rider), `bearboar-bear-savepaused` (a fight in turns, paused after the rider's attack: Animal Growth ends between the
-request for the save and its first step; the save has to wait for one ordinary dismount, and the loaded fight has to go on as the saved one did). `mammoth-fades` and `bearboar-bear-saveboth` need an installation that adds growth up.
+effects; loaded again, the Bear shrinks to the size of its rider), `bearboar-bear-savepaused` and `bearboar-bear-saveturns` (a fight in real time and paused, and one in
+turns, after the rider's attack: Animal Growth ends in the frame in which the save is asked for; the save has to wait for one ordinary dismount, and the loaded fight has to go on as the saved one did). `mammoth-fades` and `bearboar-bear-saveboth` need an installation that adds growth up.
 
 **First Codex review of the experiment (`e358dd70`): changes required, five findings, all in the recorder and its readers.** All five were right.
 Mounting itself is still that of `4967787e`.

@@ -172,7 +172,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         Names $step (@('id','do') + $shape[0]) (@('dice') + $shape[1]) $where
         if ($ids.Count -eq 1 -and $do -cne 'mode') { Fail 'its first step sets the combat mode.' }
         if ($ranger -and $do -cin 'levelUp','retrain','equip') { Fail 'the comparison retains both builds and their original equipment.' }
-        if ($kept -and $do -cin @('attack','charge') -and -not ($do -ceq 'attack' -and $Plan.name -ceq 'bearboar-bear-savepaused')) { Fail "$where breaks the peace of $kept." }
+        if ($kept -and $do -cin @('attack','charge') -and -not ($do -ceq 'attack' -and $Plan.name -cin $script:KmcClosingPlans)) { Fail "$where breaks the peace of $kept." }
         if ($saved -and [string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) { Fail "$where follows the save, which is a plan's last step." }
         foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
@@ -253,9 +253,9 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ([string]$step.as -cnotmatch $script:KmcPlanNamePattern -or $known -ccontains [string]$step.as) { Fail "$where reuses the name $($step.as)." }
                 if ($live.Count -ge 2) { Fail "$where would be a third hostile." }
                 # The hostile that goes into a save appears alone, under the guard that keeps the peace, and nobody fights beside it.
-                if ($Plan.name -cin 'mark-save','peace-mark','bearboar-bear-savepaused') {
-                    $quiet = $Plan.name -ceq 'peace-mark'; $closing = $Plan.name -ceq 'bearboar-bear-savepaused'; $peace = Get-KmcPlanField $step 'peace'
-                    if ($turns -ne $closing -or $live.Count -or $(if ($quiet) { $peace -isnot [bool] -or !$peace } else { $null -ne $step.PSObject.Properties['peace'] }) -or $step.as -cne 't-kept' -or $step.target -cne 'kept' -or
+                if ($Plan.name -cin (@('mark-save','peace-mark') + $script:KmcClosingPlans)) {
+                    $quiet = $Plan.name -ceq 'peace-mark'; $inTurns = $Plan.name -ceq 'bearboar-bear-saveturns'; $peace = Get-KmcPlanField $step 'peace'
+                    if ($turns -ne $inTurns -or $live.Count -or $(if ($quiet) { $peace -isnot [bool] -or !$peace } else { $null -ne $step.PSObject.Properties['peace'] }) -or $step.as -cne 't-kept' -or $step.target -cne 'kept' -or
                         (@(Get-KmcPlanNames $Plan.targets.kept) -join ',') -cne 'blueprint' -or $Plan.targets.kept.blueprint -cne 'e7aa96d15a45238438ae4cfb476f6bb9') { Fail "$where needs the one persistent encounter." }
                     $kept = [string]$step.as
                 } elseif (Get-KmcPlanField $step 'peace') { if ($turns -or $live.Count) { Fail "$where needs real time and no other hostile." }; $kept = [string]$step.as } elseif ($kept) { Fail "$where breaks the peace of $kept." }
@@ -285,8 +285,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $saved++
                 # Every other plan with a save step (the Cavalier's own state) keeps its one hostile over it.
                 if ([string]$Plan.name -cnotmatch $script:KmcBearBoarSavePlanPattern) { if ($turns -or -not $kept -or $saved -gt 1) { Fail "$where needs real time, the kept hostile and no save before it." } }
-                # The save of a fight in turns while the size runs out: the kept hostile, the ridden companion, no held order.
-                elseif ($Plan.name -ceq 'bearboar-bear-savepaused') { if (-not $turns -or -not $kept -or $live.Count -ne 1 -or $held -or -not $ridden['rider']) { Fail "$where needs its fight in turns and its mounted pair." } }
+                # The save of a fight while the size runs out: the kept hostile, the ridden companion, no held order; the paused one in real time, for the game knows no pause in turns.
+                elseif ($Plan.name -cin $script:KmcClosingPlans) { if ($turns -ne ($Plan.name -ceq 'bearboar-bear-saveturns') -or -not $kept -or $live.Count -ne 1 -or $held -or -not $ridden['rider']) { Fail "$where needs its own kind of fight and its mounted pair." } }
                 elseif ($turns -ne $false -or $held -or @($Plan.steps | Where-Object { $_.do -ceq 'spawn' }).Count -or $known -cnotcontains 'riderMount') { Fail "$where needs real time, no held order, no hostile in the whole plan and the rider's companion." }
             }
             'inject' {
@@ -1346,8 +1346,8 @@ function Assert-KmcPlanFinalControls($Game, $Request) {
         if ($counted.rejected -eq 1 -and [string]$said -cnotlike '*at least one size category larger*' -and -not ($short -and [string]$said -ceq 'Move next to your companion before mounting.')) { throw "The late mount order $($step.id) was rejected for another reason than the size: $said" }
         foreach ($name in @($late.Keys)) { $late[$name] += [int]$counted.$name }
     }
-    # A pair unseated by a declared size loss ends without a Dismount order: one shell, binding and request fewer each.
-    $unseats = @($plan.steps | Where-Object { Get-KmcPlanField $_ 'unseats' }).Count
+    # A pair unseated by a declared size loss ends without a Dismount order: one shell, binding and request fewer each. So does the pair whose size runs out as it is saved.
+    $unseats = @($plan.steps | Where-Object { (Get-KmcPlanField $_ 'unseats') -or ($_.do -ceq 'save' -and $plan.name -cin $script:KmcClosingPlans) }).Count
     $charges = @($plan.steps | Where-Object { $_.do -ceq 'charge' -and -not (Get-KmcPlanField $_ 'refuse') } | Where-Object { Test-KmcPlanRidden $plan $_.id }).Count
     foreach ($pair in @(@('shells',(2 * $mounts - $unseats),'registeredRelationshipShellCount'), @('bindings',(2 * $mounts - $unseats),'relationshipProcessBindingCount'), @('requests',(2 * $mounts - $unseats + $charges),'nativeCastRequestCount'),
             @('accepted',(2 * $mounts - $unseats + $charges),'dispatchAcceptedCount'), @('rejected',0,'dispatchRejectedCount'))) {

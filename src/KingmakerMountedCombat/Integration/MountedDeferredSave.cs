@@ -276,8 +276,12 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Diagnostics must never change the save's outcome: every failure here is contained.
+        // What the last decision on a save waited for, for the diagnostics; null once it may be written.
+        internal string LastSaveWaitBlocker { get; private set; }
+
         private void ObserveSaveWait(SaveWaitObservation observation, SaveReadiness readiness, double now)
         {
+            LastSaveWaitBlocker = readiness.Ready ? null : readiness.Kind + ": " + readiness.Reason;
             try
             {
                 var line = observation.Observe(readiness.Kind,

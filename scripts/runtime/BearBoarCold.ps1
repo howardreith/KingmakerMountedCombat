@@ -34,8 +34,8 @@ function Get-KmcBearBoarKeptRider($Plan, $Holder) {
     $row = Get-KmcBearBoarSaveRow $Plan $Holder.combatFixture.plan
     if ($null -eq $row) { return $null }
     $after = Get-KmcPlanField (Get-KmcPlanField $row 'result') 'committed'
-    # The pair of the paused save lost its size: a stock companion the product seats keeps its rider's controls at any size.
-    $before = Get-KmcPlanField (Get-KmcPlanField $row 'result') 'before'; if ([string]$Plan.name -ceq 'bearboar-bear-savepaused' -and $null -ne $before) { return [string]$before.rider.id }
+    # The pair of such a save lost its size: a stock companion the product seats keeps its rider's controls at any size.
+    $before = Get-KmcPlanField (Get-KmcPlanField $row 'result') 'before'; if ([string]$Plan.name -cin $script:KmcClosingPlans -and $null -ne $before) { return [string]$before.rider.id }
     if ($null -eq $after -or [string]::IsNullOrEmpty([string]$after.profile)) { return $null }
     return [string]$after.rider.id
 }
@@ -62,7 +62,7 @@ function Assert-KmcBearBoarSaveStep($Request, $Fixture, $Run) {
     if ([string]$steps[-1].do -cne 'save') { throw 'The save is not the plan''s last step.' }
     $r = (Get-KmcPlanRow $Run ([string]$saves[0].id)).result
     if (Test-KmcClosingWriter ([string]$Request.runId)) {
-        Assert-KmcClosingSaveStep $r; $at = $r.before; $saved = Get-KmcPlanField $r 'saved'
+        Assert-KmcClosingSaveStep $r (Test-KmcClosingTurns ([string]$Request.runId)); $at = $r.before; $saved = Get-KmcPlanField $r 'saved'
         if ($null -eq $saved -or $null -eq $cp -or $cp.inCombat -ne $true) { throw 'The save of the fight recorded no Manual or checkpoint of its own.' }
         Assert-KmcBearBoarCommitted $Request $Run $at $cp $saved
         if ([string]$saved.foeId -cne [string]$Run.units.'t-kept'.id -or [string]$saved.foeId -cne [string]$Fixture.foe.id) { throw 'The save names another hostile than its fight had.' }

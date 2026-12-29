@@ -191,8 +191,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return DwarfHorseSave(run) && run.StartsWith("cav08-dwarfhorse-cold-", StringComparison.Ordinal) ? "cav08-plan-dwarf-horse-save-" + run.Substring("cav08-dwarfhorse-cold-".Length, 2) : null;
         }
         internal bool BearBoarSave => Scenario == CavalierPlanScenario && BearBoarWriter(RunId);
-        // The one of them that saves a fight in turns, paused, while the pair's size runs out (RuntimeAutomationHost.ClosingSave.cs), and the run that loads it.
-        internal static bool ClosingWriter(string run) => run != null && Regex.IsMatch(run, "^cav08-plan-bearboar-bear-savepaused-0[1-4]$", RegexOptions.CultureInvariant);
+        // The two of them that save a fight while the pair's size runs out, one in a pause and one in turns (RuntimeAutomationHost.ClosingSave.cs), and the runs that load them.
+        internal static bool ClosingWriter(string run) => run != null && Regex.IsMatch(run, "^cav08-plan-bearboar-bear-save(paused|turns)-0[1-4]$", RegexOptions.CultureInvariant);
+        internal static bool ClosingTurns(string run) => ClosingWriter(run) && run.Contains("-saveturns-");
         internal static bool ClosingCold(string run) => ClosingWriter(BearBoarProducer(run));
         public const string CavalierChallengeReloadScenario = "cavalier-challenge-reload";
         public const string CavalierChallengeSpentScenario = "cavalier-challenge-spent";
