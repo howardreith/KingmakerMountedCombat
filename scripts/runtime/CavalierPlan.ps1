@@ -1314,7 +1314,9 @@ function Get-KmcPlanControlOwners($Request, $Holder) {
         $steps = @($plan.steps | Where-Object { (Get-KmcPlanField $_ 'actor') -ceq $name }); $last = @($steps | Where-Object { $_.do -ceq 'retrain' }) | Select-Object -Last 1
         # Retrained into another class, he owns a mount again only where a later first level of Cavalier continues the companion of that class.
         $continues = $null -ne $last -and $last.class -cin 'Druid','Ranger' -and @($steps | Select-Object -Skip ([Array]::IndexOf($steps, $last) + 1) | Where-Object { $_.do -ceq 'levelUp' -and (Get-KmcPlanField $_ 'class') -ceq 'Cavalier' -and (Get-KmcPlanField $_ 'mount') -ceq 'Continue' }).Count -eq 1
-        if ($null -eq $last -or $last.class -ceq 'Cavalier' -or $continues) { $ids += [string]$units.$name.id }
+        # A Druid who took an animal at his first level (Nature Bond, the animal companion) owns that one, and no first level of Cavalier has to come.
+        $took = $null -ne $last -and $last.class -ceq 'Druid' -and [string](Get-KmcPlanField (Get-KmcPlanField (Get-KmcPlanField $last 'choices') '1') '3830f3630a33eba49b60f511b4c8f2a8') -ceq '571f8434d98560c43935e132df65fe76'
+        if ($null -eq $last -or $last.class -ceq 'Cavalier' -or $continues -or $took) { $ids += [string]$units.$name.id }
     }
     # The one exception, for a plan that ends in save: its rider keeps the companion, and with a supported pair its mounted controls.
     $kept = Get-KmcBearBoarKeptRider $plan $Holder
