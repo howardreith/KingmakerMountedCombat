@@ -1,0 +1,82 @@
+using System;
+
+namespace KingmakerMountedCombat.Domain
+{
+    // The measures of the mount's walk for one order of the rider, kept free of engine types so the
+    // regressions run offline. As in the game (2.1.7b), an unstarted command approaches its target
+    // and only then starts, and a finished approach that still ends outside range is retried after
+    // the native 0.2-0.6 s cooldown. The one deliberate difference is a bound: a retried approach
+    // that makes no progress toward the interaction point is refused instead of looping.
+    public static class MountedApproachPolicy
+    {
+        // Native UnitCommand MinApproachCooldown / MaxApproachCooldown (2.1.7b).
+        public const float NativeReapproachMinimumSeconds = 0.2f;
+        public const float NativeReapproachMaximumSeconds = 0.6f;
+        // A retried approach counts as progress only when it ends this much nearer the interaction point.
+        public const float ProgressEpsilonMetres = 0.25f;
+        // Approaches that end outside range without progress before the click is refused as unreachable.
+        public const int MaximumApproachesWithoutProgress = 3;
+        // Operational seconds (MountedApproachClock) a running approach may hold the mount still before it is treated as stalled.
+        public const float StalledSecondsLimit = 4f;
+        // Displacement below this is "still" for the stall clock.
+        public const float DisplacementEpsilonMetres = 0.02f;
+        // A longer step between two samples is a hitch or a resumed process, skipped rather than charged (also the operational clock's step bound).
+        public const float MaximumTickGapSeconds = 0.5f;
+
+        public static bool ApproachProgressed(float bestDistanceMetres, float distanceNowMetres, float epsilonMetres)
+        {
+            if (!Finite(distanceNowMetres) || !Finite(epsilonMetres) || epsilonMetres < 0f)
+            {
+                return false;
+            }
+            // No recorded best yet: the first approach end is the baseline.
+            if (float.IsPositiveInfinity(bestDistanceMetres))
+            {
+                return true;
+            }
+            if (!Finite(bestDistanceMetres))
+            {
+                return false;
+            }
+            return distanceNowMetres <= bestDistanceMetres - epsilonMetres;
+        }
+
+        public static bool ApproachExhausted(int approachesWithoutProgress, int maximum)
+        {
+            return maximum > 0 && approachesWithoutProgress >= maximum;
+        }
+
+        public static bool MovementStalled(float secondsWithoutDisplacement, float limitSeconds, bool approachRunning)
+        {
+            return approachRunning && Finite(secondsWithoutDisplacement) && Finite(limitSeconds) &&
+                limitSeconds > 0f && secondsWithoutDisplacement > limitSeconds;
+        }
+
+        // Whether this tick's stillness counts toward the stall limit. The clock runs on the actual mode
+        // and the mount's legitimate movement opportunity, never on a feature toggle: a running approach
+        // in real time always counts; in turn-based combat it counts only while the native movement
+        // override admitted the mount this frame (rider's acting turn with movement budget left), so an
+        // off-turn actor, exhausted movement or a native wait is never read as pathfinding failure.
+        // A paused game advances no game time and counts nothing.
+        public static bool StallClockRuns(bool approachRunning, bool gamePaused, bool turnBasedCombat, bool mountMovementOpportunity)
+        {
+            if (!approachRunning || gamePaused)
+            {
+                return false;
+            }
+            return !turnBasedCombat || mountMovementOpportunity;
+        }
+
+        // The native re-approach delay for one uniform sample in [0, 1].
+        public static float ReapproachDelaySeconds(float unitSample)
+        {
+            var clamped = !Finite(unitSample) ? 0f : Math.Max(0f, Math.Min(1f, unitSample));
+            return NativeReapproachMinimumSeconds + (NativeReapproachMaximumSeconds - NativeReapproachMinimumSeconds) * clamped;
+        }
+
+        private static bool Finite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+    }
+}

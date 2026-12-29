@@ -25,7 +25,9 @@ namespace KingmakerMountedCombat.Domain
         UnitInteraction,
         KingdomInteraction,
         // Every other map object the rider must reach: levers, buttons, devices, scripted objects and derived types.
-        ObjectInteraction
+        ObjectInteraction,
+        // A door: carried like every other object. What is its own is the ground it takes when it moves (MountedDoorway).
+        DoorInteraction
     }
 
     // The native interaction command and, for map objects, its exact component type.
@@ -38,7 +40,6 @@ namespace KingmakerMountedCombat.Domain
         // Exact native UnitLootUnit: the ordinary corpse click (ClickUnitHandler issues it for a dead unit with
         // loot). A corpse is a unit, not a map object, so it never reaches the Container case above.
         UnitLoot,
-        // Doors keep their own Sprint 2 routing (MountedDoorInteractionCommand).
         Door,
         // A map object that never makes its user approach (Direct and proximity interactions).
         Other,
@@ -117,8 +118,7 @@ namespace KingmakerMountedCombat.Domain
             notThePlayers || !needsApproach ? MountedInteractionDecision.Native : MountedInteractionDecision.Declined;
 
         public static string DeclineReason(MountedCarriedInteractionFacts facts) =>
-            facts.Component == MountedInteractionComponentKind.Door ? "a door order given before mounting"
-                : facts.ExactInteractWithUnit || facts.ExactUnitLootUnit ? "the target unit is gone"
+            facts.ExactInteractWithUnit || facts.ExactUnitLootUnit ? "the target unit is gone"
                 : !facts.ExactInteractWithObject ? "an unknown interaction command" : "the object is gone or never approached";
 
         public static string DeclinedFeedback(string mountDisplayName) =>
@@ -129,7 +129,7 @@ namespace KingmakerMountedCombat.Domain
 
     public static class MountedCarriedInteractionClassifier
     {
-        // The single live decision (MountedCombatController.ClassifyCarriedInteraction gathers the facts). The order of the
+        // The single live decision (MountedInteractionDirector.Classify gathers the facts). The order of the
         // tests is the 0.2.21 classifier's: corpse loot, then the exact interaction command, trap, door, container.
         public static MountedCarriedInteractionClass Classify(MountedCarriedInteractionFacts facts)
         {
@@ -329,20 +329,20 @@ namespace KingmakerMountedCombat.Domain
                     return MountedCarriedCommandKind.KingdomInteraction;
                 case MountedCarriedInteractionClass.Object:
                     return MountedCarriedCommandKind.ObjectInteraction;
+                case MountedCarriedInteractionClass.Door:
+                    return MountedCarriedCommandKind.DoorInteraction;
                 default:
                     return MountedCarriedCommandKind.None;
             }
         }
 
         // The one eligibility decision both travel sites use (the travel capture when the order runs and the replacement on
-        // its first approach tick): these rider interactions (including unit and kingdom clicks) use a
-        // native Standard command, which native Run makes an unmounted unit's own earlier move yield to. Spells keep the
-        // existing deferral; traps get the native group stop instead.
+        // its first approach tick): every rider interaction is a native Standard command, which native Run makes an unmounted
+        // unit's own earlier move yield to. Spells keep the existing deferral. Traps belong here too: the native group stop
+        // comes with a mouse click only, not with the trap's icon or the gamepad, and it never ends the order itself.
         public static bool ReplacesOwnPlayerTravel(MountedCarriedCommandKind kind)
         {
-            return kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.SkillCheckInteraction ||
-                kind == MountedCarriedCommandKind.UnitInteraction || kind == MountedCarriedCommandKind.KingdomInteraction ||
-                kind == MountedCarriedCommandKind.ObjectInteraction;
+            return kind != MountedCarriedCommandKind.None && kind != MountedCarriedCommandKind.Ability;
         }
 
         // Codex rounds 1 to 3: whether the rider's newer player order that the pair runs elsewhere (the ground order rewritten to the
@@ -352,18 +352,11 @@ namespace KingmakerMountedCombat.Domain
         // (InterruptAndRemoveCommand), and a fresh Run clears the queue. A routed click never reaches the rider, so without this
         // the rider's pending map-object order (a Standard command) survived the redirect and bound again when the new move
         // ended: a delayed check on an abandoned bush. Only the ordinary map-object orders the carrier owns (the travel
-        // eligibility's kinds); spells and traps keep their existing handling; an interaction already acting stays native's.
+        // eligibility's kinds); a spell ends only when the mount would have to carry it (MountedRiderOrders); an interaction already
+        // acting stays native's.
         public static bool NewerOrderDisplacesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated)
         {
             return ReplacesOwnPlayerTravel(kind) && !started && !finished && !aiOriginated;
-        }
-
-        // Owner review of PR #93 (P2): whether a fresh stick takeover captures one of the rider's pending orders, to retire it when
-        // that exact stick command is admitted. Only an eligible order (NewerOrderDisplacesRiderOrder) that is still out of range:
-        // an in-range chest clicked under a held stick (Codex round 4 F2) is never captured and resolves once.
-        public static bool StickCapturesRiderOrder(MountedCarriedCommandKind kind, bool started, bool finished, bool aiOriginated, bool inRange)
-        {
-            return NewerOrderDisplacesRiderOrder(kind, started, finished, aiOriginated) && !inRange;
         }
 
         // F4 review MAJOR-1: whether a new real-time player object order replaces the pair's own travel (the mount's
@@ -465,6 +458,7 @@ namespace KingmakerMountedCombat.Domain
                 case MountedCarriedCommandKind.KingdomInteraction:
                     return mountDisplayName + " is approaching the kingdom table.";
                 case MountedCarriedCommandKind.ObjectInteraction:
+                case MountedCarriedCommandKind.DoorInteraction:
                     return "Mounted interaction accepted: " + mountDisplayName + " approach, rider acts.";
                 case MountedCarriedCommandKind.SkillCheckInteraction:
                     return "Mounted skill check accepted: " + mountDisplayName + " approach, rider attempts.";
@@ -478,21 +472,14 @@ namespace KingmakerMountedCombat.Domain
         {
             return (kind == MountedCarriedCommandKind.TrapInteraction ? "Mounted trap interaction"
                     : kind == MountedCarriedCommandKind.ContainerInteraction || kind == MountedCarriedCommandKind.UnitInteraction ||
-                        kind == MountedCarriedCommandKind.ObjectInteraction ? "Mounted interaction"
+                        kind == MountedCarriedCommandKind.ObjectInteraction || kind == MountedCarriedCommandKind.DoorInteraction ? "Mounted interaction"
                     : kind == MountedCarriedCommandKind.KingdomInteraction ? "Kingdom table approach"
                     : kind == MountedCarriedCommandKind.SkillCheckInteraction ? "Mounted skill check" : "Mounted ability approach") +
                 " cancelled: " + mountDisplayName + " cannot reach the target.";
         }
 
-        // A caught exception is recorded as "SomeException: text" and stays in the log; the player reads plain words.
-        private static string PlayerReason(string reason, string otherwise)
-        {
-            var colon = reason?.IndexOf(": ", StringComparison.Ordinal) ?? -1;
-            return string.IsNullOrEmpty(reason) || colon > 0 && reason.Substring(0, colon).EndsWith("Exception", StringComparison.Ordinal) ? otherwise : reason;
-        }
-
-        public static string DoorFailureFeedback(string mountDisplayName, bool standingInDoorway, string reason) =>
-            "Mounted door interaction cancelled: " + (standingInDoorway ? "the pair is standing in the doorway. Move out of it first." : PlayerReason(reason, mountDisplayName + " could not bring the rider to the door."));
+        public const string DoorwayFeedback = "Mounted interaction cancelled: the pair is standing in the doorway. Move out of it first.";
+        public const string WrongTurnFeedback = "The rider can only do this in the rider's own turn.";
 
         // Turn-based, the mount's movement ended before the rider was in range and native ends the order. A held touch spell
         // stays held, so only interactions say so.

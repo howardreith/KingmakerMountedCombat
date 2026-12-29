@@ -1,0 +1,81 @@
+using System;
+using KingmakerMountedCombat.Domain;
+
+namespace KingmakerMountedCombat.Tests
+{
+    // Sprint 2 DOOR-01 / SPACE-01: the offline decisions of one mounted door click.
+    internal static class MountedApproachPolicyTests
+    {
+        public static void Register(TestRunner runner)
+        {
+            runner.Run("mounted door re-approach is bounded by progress, not elapsed time", ReapproachIsProgressBounded);
+            runner.Run("mounted door stall clock needs a running approach and a positive limit", StallDetectionIsExact);
+            runner.Run("mounted door stall clock follows the mode and movement opportunity, not the paired-activation toggle", StallClockFollowsModeNotToggle);
+            runner.Run("mounted door re-approach delay stays inside the native cooldown", ReapproachDelayIsNative);
+        }
+
+        private static void ReapproachIsProgressBounded()
+        {
+            TestRunner.True(MountedApproachPolicy.ApproachProgressed(float.PositiveInfinity, 12f, 0.25f), "The first approach end was not progress.");
+            TestRunner.True(MountedApproachPolicy.ApproachProgressed(12f, 11.7f, 0.25f), "A 0.3 m gain was not progress.");
+            TestRunner.True(!MountedApproachPolicy.ApproachProgressed(12f, 11.9f, 0.25f), "A 0.1 m gain counted as progress.");
+            TestRunner.True(!MountedApproachPolicy.ApproachProgressed(12f, 12.5f, 0.25f), "Moving away counted as progress.");
+            TestRunner.True(!MountedApproachPolicy.ApproachProgressed(12f, float.NaN, 0.25f), "A non-finite distance counted as progress.");
+            TestRunner.True(!MountedApproachPolicy.ApproachExhausted(0, 3) && !MountedApproachPolicy.ApproachExhausted(2, 3),
+                "Fewer than the bounded approaches were exhausted.");
+            TestRunner.True(MountedApproachPolicy.ApproachExhausted(3, 3) && MountedApproachPolicy.ApproachExhausted(4, 3),
+                "The bounded approaches were not exhausted.");
+            TestRunner.True(!MountedApproachPolicy.ApproachExhausted(5, 0), "A zero bound exhausted approaches.");
+            TestRunner.Equal(3, MountedApproachPolicy.MaximumApproachesWithoutProgress, "The approach bound changed.");
+        }
+
+        private static void StallDetectionIsExact()
+        {
+            TestRunner.True(MountedApproachPolicy.MovementStalled(4.5f, 4f, true), "A 4.5 s still mount was not stalled.");
+            TestRunner.True(!MountedApproachPolicy.MovementStalled(4.5f, 4f, false), "A finished approach was stalled.");
+            TestRunner.True(!MountedApproachPolicy.MovementStalled(3.9f, 4f, true), "An approach inside the limit was stalled.");
+            TestRunner.True(!MountedApproachPolicy.MovementStalled(4.5f, 0f, true), "A zero limit stalled the approach.");
+            TestRunner.True(!MountedApproachPolicy.MovementStalled(float.NaN, 4f, true), "A non-finite clock stalled the approach.");
+        }
+
+        private static void StallClockFollowsModeNotToggle()
+        {
+            // The production-facing combination: a real-time approach with paired activation enabled is the owner's
+            // configuration; the clock must run there (the former !NativePartnerMovement guard disabled it). The
+            // toggle is not an input of the decision at all; only mode and movement opportunity are.
+            TestRunner.True(MountedApproachPolicy.StallClockRuns(true, false, false, true), "A running real-time approach did not count stillness.");
+            TestRunner.True(MountedApproachPolicy.StallClockRuns(true, false, false, false), "Real time consulted the turn-based movement opportunity.");
+            TestRunner.True(!MountedApproachPolicy.StallClockRuns(false, false, false, true), "An approach that is not running counted stillness.");
+            TestRunner.True(!MountedApproachPolicy.StallClockRuns(true, true, false, true), "A paused real-time game counted stillness.");
+            TestRunner.True(MountedApproachPolicy.StallClockRuns(true, false, true, true), "A rider-turn approach with movement budget did not count stillness.");
+            TestRunner.True(!MountedApproachPolicy.StallClockRuns(true, false, true, false),
+                "An off-turn or budget-exhausted turn-based mount was read as pathfinding failure.");
+            TestRunner.True(!MountedApproachPolicy.StallClockRuns(true, true, true, true), "A paused turn-based game counted stillness.");
+            // Sustained progress never stalls regardless of the clock: the limit applies to accumulated stillness only.
+            var stillSeconds = 0f;
+            for (var tick = 0; tick < 100; tick++)
+            {
+                var displaced = tick % 3 != 2; // moves two ticks of three
+                if (MountedApproachPolicy.StallClockRuns(true, false, false, true)) stillSeconds = displaced ? 0f : stillSeconds + 0.1f;
+                TestRunner.True(!MountedApproachPolicy.MovementStalled(stillSeconds, MountedApproachPolicy.StalledSecondsLimit, true),
+                    "Sustained progress was reported as a stall at tick " + tick + ".");
+            }
+            // Genuine no-progress in real time with paired activation on: the clock accumulates and the limit trips.
+            stillSeconds = 0f;
+            for (var tick = 0; tick < 45; tick++) if (MountedApproachPolicy.StallClockRuns(true, false, false, false)) stillSeconds += 0.1f;
+            TestRunner.True(MountedApproachPolicy.MovementStalled(stillSeconds, MountedApproachPolicy.StalledSecondsLimit, true),
+                "A real-time approach that made no progress for 4.5 s was not stalled.");
+        }
+
+        private static void ReapproachDelayIsNative()
+        {
+            TestRunner.Equal(0.2f, MountedApproachPolicy.ReapproachDelaySeconds(0f), "The minimum delay is not the native 0.2 s.");
+            TestRunner.Equal(0.6f, MountedApproachPolicy.ReapproachDelaySeconds(1f), "The maximum delay is not the native 0.6 s.");
+            TestRunner.Equal(0.2f, MountedApproachPolicy.ReapproachDelaySeconds(-5f), "A sample below zero escaped the cooldown.");
+            TestRunner.Equal(0.6f, MountedApproachPolicy.ReapproachDelaySeconds(7f), "A sample above one escaped the cooldown.");
+            TestRunner.Equal(0.2f, MountedApproachPolicy.ReapproachDelaySeconds(float.NaN), "A non-finite sample escaped the cooldown.");
+            var mid = MountedApproachPolicy.ReapproachDelaySeconds(0.5f);
+            TestRunner.True(Math.Abs(mid - 0.4f) < 1e-6f, "The midpoint delay is not 0.4 s.");
+        }
+    }
+}

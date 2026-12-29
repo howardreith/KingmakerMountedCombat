@@ -52,11 +52,68 @@ namespace KingmakerMountedCombat.Integration
             return bounds.SqrDistance(flat) <= radius * radius;
         }
 
+        // Closing a door whose cut follows its state while the pair stands in that cut would leave the pair off the navmesh.
+        internal static bool ClosingWouldEmbed(StandardDoor door, UnitEntityData mount)
+        {
+            var agent = mount.View?.AgentASP;
+            var corpulence = agent != null && agent.Corpulence > 0f ? agent.Corpulence : 0.5f;
+            return MountedDoorOccupancyPolicy.ClosingWouldEmbed(door.DisableNavmeshCutWhenOpen, door.GetState(),
+                IntersectsCut(door.GetComponentInChildren<NavmeshCut>(), mount.Position, corpulence));
+        }
+
         internal static float Horizontal(Vector3 a, Vector3 b)
         {
             a.y = 0f; b.y = 0f;
             return Vector3.Distance(a, b);
         }
+    }
+
+    // What became of one mounted door order: how the pair got there, what the door did and where that left the pair. The approach
+    // and the native order fill the first part, the settlement the rest, on the same instance.
+    internal sealed class MountedDoorInteractionOutcome
+    {
+        public string Result { get; set; }
+        public string RiderId { get; set; }
+        public string MountId { get; set; }
+        public int InteractionCount { get; set; }
+        public int DelegatedMoveStartCount { get; set; }
+        public int DelegatedMoveTickCount { get; set; }
+        public bool DoorStateChanged { get; set; }
+        public bool RiderPathSuppressed { get; set; }
+        public bool MountMoveSlotRestored { get; set; }
+        public string TerminalReason { get; set; }
+        // Sprint 2 additions: the approach's own progress record and the post-interaction occupancy check.
+        public int ApproachesWithoutProgress { get; set; }
+        // Observed campaign GameTime across the approach (frozen inside a turn-based turn: 0 there by native design).
+        public float ApproachElapsedGameSeconds { get; set; }
+        // Review 2026-10-31: the supervision clock's elapsed seconds across the approach (MountedApproachClock:
+        // the engine's per-frame gameplay timestep on the frames the command was ticked). This is what the native
+        // re-approach cooldown and the stall bound are measured in; it is not a movement charge.
+        public float ApproachElapsedOperationalSeconds { get; set; }
+        public float DistanceAtInteraction { get; set; }
+        public bool LineOfSightAtInteraction { get; set; }
+        public bool? OccupancyInsideNavmesh { get; set; }
+        public string OccupancyRecovery { get; set; }
+        public float OccupancyNearestNodeDistance { get; set; }
+        // Sprint 2 completion (SPACE-01): the owned post-interaction settlement. These fields are filled by
+        // MountedDoorOccupancySettlement after the native action ended, on the same outcome instance.
+        public bool PreventionRefused { get; set; }
+        public bool OccupancySettled { get; set; }
+        // Observed campaign GameTime across the settlement wait (frozen inside a turn-based turn).
+        public float OccupancySettleGameSeconds { get; set; }
+        // The settlement wait's own operational seconds (the bound MountedDoorOccupancyPolicy.SettleOperationalSecondsLimit applies to this).
+        public float OccupancySettleOperationalSeconds { get; set; }
+        public float MountCorpulence { get; set; }
+        public bool? FootprintClear { get; set; }
+        public int FootprintRingInside { get; set; }
+        public int FootprintRingReachable { get; set; }
+        public string RecoveryDisposition { get; set; } = "not-evaluated";
+        public string RecoveryTerminal { get; set; } = "None";
+        public int RecoveryCandidatesEvaluated { get; set; }
+        public string RecoveryCandidateReasons { get; set; } = "";
+        public float RecoveryDestinationDistance { get; set; } = float.NaN;
+        public bool? FootprintClearAfterRecovery { get; set; }
+        public string RecoveryCancelReason { get; set; }
     }
 
     // The owned post-interaction lifecycle of one mounted door click. The command's native action ends
@@ -87,7 +144,7 @@ namespace KingmakerMountedCombat.Integration
         // engine's gameplay timestep on the frames this settlement was ticked), never by campaign GameTime, which the
         // native turn-based controller rewinds to the turn's start on every frame of an acting turn. The wait is a
         // bounded operational wait independent of any movement opportunity; the recovery stall keeps its opportunity gate.
-        private readonly MountedDoorOperationalClock operationalClock = new MountedDoorOperationalClock();
+        private readonly MountedApproachClock operationalClock = new MountedApproachClock();
         private int phase;
         private UnitMoveTo recoveryMove;
         private Vector3 lastSampledPosition;
@@ -124,9 +181,8 @@ namespace KingmakerMountedCombat.Integration
         }
 
         internal bool IsFinished => phase >= 2;
+        internal bool HasBegunToMove => phase >= 1;
         internal UnitMoveTo RecoveryMove => recoveryMove != null && !recoveryMove.IsFinished ? recoveryMove : null;
-        internal UnitEntityData Mount => mount;
-        internal MountedDoorInteractionOutcome Outcome => outcome;
 
         internal void Tick()
         {
@@ -320,13 +376,13 @@ namespace KingmakerMountedCombat.Integration
                 // The same clock rule as the approach, on the operational clock: real time counts stillness; turn-based
                 // combat only on frames the native movement override admitted the mount; a pause, an off-turn frame or an
                 // oversized step is re-sampled, never charged.
-                var clockRuns = MountedDoorApproachPolicy.StallClockRuns(owned && !move.IsFinished, Game.Instance.IsPaused,
+                var clockRuns = MountedApproachPolicy.StallClockRuns(owned && !move.IsFinished, Game.Instance.IsPaused,
                     CombatController.IsInTurnBasedCombat(), movementOpportunity == null || movementOpportunity());
                 if (MountedFootprintProbe.Horizontal(position, lastSampledPosition) >= MountedDoorOccupancyPolicy.DisplacementEpsilonMetres)
                 {
                     lastSampledPosition = position; stalledSeconds = 0f;
                 }
-                else if (clockRuns && elapsed <= MountedDoorApproachPolicy.MaximumTickGapSeconds)
+                else if (clockRuns && elapsed <= MountedApproachPolicy.MaximumTickGapSeconds)
                 {
                     stalledSeconds += Math.Max(0f, elapsed);
                 }
@@ -349,21 +405,10 @@ namespace KingmakerMountedCombat.Integration
         {
             var move = recoveryMove;
             if (move == null) return;
-            var commands = mount.Commands;
-            var slot = commands?.GetCommand(UnitCommand.CommandType.Move);
-            // Only the mod's own move is touched: when another command (a native order, AI, a cutscene) now holds the
-            // slot, the agent is theirs and is left alone.
-            var slotOursOrEmpty = slot == null || ReferenceEquals(slot, move);
-            if (!move.IsFinished && ReferenceEquals(slot, move)) move.Interrupt(false);
-            if (slotOursOrEmpty && commands != null && commands.Contains(move) && commands.Queue.Count == 0)
-            {
-                commands.RemoveFinishedAndUpdateQueue();
-            }
-            if (slotOursOrEmpty) mount.View?.StopMoving();
-            outcome.MountMoveSlotRestored = commands != null &&
-                commands.GetCommand(UnitCommand.CommandType.Move) == null &&
-                !commands.Contains(move) && commands.Queue.Count == 0;
             recoveryMove = null;
+            // Only the mod's own move is touched: whoever holds the mount's movement once that has ended keeps the path.
+            var release = MountedOwnMovePolicy.Release(new MountedCarriedApproach.MountMoveSlotHost(mount), move);
+            outcome.MountMoveSlotRestored = release.OwnReleased && !release.SuccessorRetained;
         }
 
         private void Finish()

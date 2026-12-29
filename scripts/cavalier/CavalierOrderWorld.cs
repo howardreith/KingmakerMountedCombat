@@ -564,19 +564,39 @@ public static partial class CavalierChassisProbe
         }
         // The orders during a ride ("during"). This world has none of the product's waiting: that the ride goes on under Stop and that the order waits are SYNTHETIC,
         // in the engine's own shape; the frames, the ride, the strikes before the walk and the walk back are the world's.
-        JObject during; Vector3 rideFrom;
+        JObject during; Vector3 rideFrom; Vector3? rideBag;
         static JArray Spot(Vector3 at) { return new JArray(at.x, at.y, at.z); }
         void RideOrders(UnitEntityData mover)
         {
             float away = Ground.Apart(rideFrom, mover.Position);
+            if (rideBag != null)
+            {
+                if (during["click"] != null || away < 1f) return;
+                during["click"] = new JObject { { "frame", frame }, { "ridden", away }, { "charging", true }, { "moving", true }, { "clicked", true }, { "waits", true }, { "feedback", "The pair does this after the charge." }, { "underWay", true }, { "struck", false }, { "uses", 0 } }; during["waited"] = 1; during["early"] = 0;
+                return;
+            }
             if (during["stop"] == null) { if (away >= 1f) { during["ride"] = new JArray(); during["stop"] = new JObject { { "frame", frame }, { "ridden", away }, { "charging", true }, { "moving", true }, { "underWay", true } }; } return; }
             var ride = (JArray)during["ride"]; if (ride.Count == 2) return; ride.Add(new JArray(frame, away, true)); if (ride.Count < 2) return;
             during["click"] = new JObject { { "frame", frame }, { "goal", Spot(rideFrom) }, { "ridden", away }, { "waits", true }, { "feedback", "The pair does this after the charge." }, { "underWay", true }, { "struck", false }, { "moves", 0 } }; during["waited"] = 1; during["early"] = 0;
         }
         void RideBack(string by, JObject result)
         {
-            var mover = units[Mover(by)]; foreach (string part in new[] { "stop", "click" }) during[part]["order"] = result["order"];
+            var mover = units[Mover(by)]; foreach (string part in new[] { "stop", "click" }) if (during[part] != null) during[part]["order"] = result["order"];
             Pass(0.05); during["given"] = new JObject { { "frame", frame }, { "underWay", false }, { "finished", true }, { "struck", true }, { "mountStriking", false }, { "gap", Ground.Apart(rideFrom, mover.Position) } };
+            if (rideBag != null)
+            {
+                // The ride back to the bag and the use of it, its order at once started, done and ended, as the records show it.
+                Move(by, 3.5f, new JObject());
+                var use = (UnitInteractWithObject)Blank(typeof(UnitInteractWithObject)); CavalierChassisProbe.Put(use, "Executor", units[by]); CavalierChassisProbe.Put(use, "Type", UnitCommand.CommandType.Standard);
+                CavalierChassisProbe.Put(use, "Result", UnitCommand.ResultType.None); ((IUnitCommandStartHandler)trace).HandleUnitCommandDidStart(use);
+                CavalierChassisProbe.Put(use, "Result", UnitCommand.ResultType.Success); ((IUnitCommandActHandler)trace).HandleUnitCommandDidAct(use); ((IUnitCommandEndHandler)trace).HandleUnitCommandDidEnd(use);
+                during["uses"] = new JArray(new JObject { { "by", by }, { "what", "used" }, { "order", Id(use) }, { "frame", frame }, { "mounted", true }, { "mover", Spot(mover.Position) }, { "inReach", true }, { "radius", 2.0 }, { "riderDistance", 1.5 }, { "seat", 0.1 }, { "riderWalks", false } });
+                Pass(0.05);
+                during["settled"] = new JObject { { "frame", frame }, { "owned", false }, { "waits", false }, { "uses", 1 }, { "shown", 1 }, { "idle", true } };
+                result["bag"] = new JObject { { "at", Spot(rideBag.Value) }, { "peaceOnly", false }, { "removed", true }, { "mounted", true } };
+                during = null; rideBag = null;
+                return;
+            }
             Move(by, 0f, new JObject());
             // As the records show it, the game reports a walk when it arrives: start, act and end at once.
             var walk = (UnitMoveTo)Blank(typeof(UnitMoveTo)); CavalierChassisProbe.Put(walk, "Executor", mover); CavalierChassisProbe.Put(walk, "Type", UnitCommand.CommandType.Move);
@@ -863,7 +883,7 @@ public static partial class CavalierChassisProbe
                                 if (clear) result["policy"] = "Mounted Charge is available.";
                             }
                             if (Refused(step, result)) break;
-                            Ready(actor, false, true); if (step["during"] != null) { rideFrom = units[Mover(actor)].Position; result["during"] = during = new JObject { { "from", Spot(rideFrom) } }; }
+                            Ready(actor, false, true); if (step["during"] != null) { rideFrom = units[Mover(actor)].Position; rideBag = (string)step["during"] == "use" ? Lane((float)step["lane"]) : (Vector3?)null; result["during"] = during = new JObject { { "from", Spot(rideFrom) } }; }
                             Swing(actor, target, true, result);
                             if (orderFault == "unlinked-delivery") Rulebook.Trigger(new RuleDealDamage(units["rider"], units[target], new DamageBundle(new PhysicalDamage(new DiceFormula(1, DiceType.D8)))));
                             result["admissions"] = 1; result["attacks"] = PlanAttacks; FollowThrough((string)step["follow"], actor, target, result); if (during != null) RideBack(actor, result); Pass(0.3); break;

@@ -166,7 +166,7 @@ namespace KingmakerMountedCombat.Integration
                 if (command?.IsMoveUnit != true) continue;
                 if (SceneCommand(command, mount)) return true;
                 // A delegated approach is marked CreatedByPlayer even when a scene ordered the rider's spell.
-                var parent = pair.CombatOwner?.CarriedCommandForMove(command);
+                var parent = pair.CombatOwner?.Interactions.CommandCarriedBy(command);
                 if (parent != null && SceneCommand(parent, pair.Rider)) return true;
             }
             return false;
