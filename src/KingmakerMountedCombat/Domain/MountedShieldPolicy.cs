@@ -111,18 +111,56 @@ namespace KingmakerMountedCombat.Domain
         public int Reconcile(IEnumerable<MountedShieldDesire<TUnit>> desired, bool allowAdd)
         {
             RefusedDesires = 0;
-            return desired is IList<MountedShieldDesire<TUnit>> list && Settled(list) ? 0 : ReconcileChanged(desired, allowAdd);
+            // The ordinary pass: every desire is sound, so the caller's list is read as it is.
+            var wanted = desired as IList<MountedShieldDesire<TUnit>>;
+            if (wanted == null || !AllSound(wanted)) wanted = Accepted(desired);
+
+            var writes = 0;
+            // The records as they stood when the pass began, whatever a native callback does to them meanwhile.
+            foreach (var entry in Snapshot())
+            {
+                var desire = Of(wanted, entry.Rider);
+                var keep = desire != null && ReferenceEquals(desire.Mount, entry.Mount) && desire.Amount == entry.Amount && isApplied(entry.Mount, entry.Applied);
+                if (keep) continue;
+                RemoveEntry(entry);
+                writes++;
+            }
+            if (!allowAdd) return writes;
+            for (var index = 0; index < wanted.Count; index++)
+            {
+                var desire = wanted[index];
+                if (IsRecorded(desire.Rider)) continue;
+                var applied = apply(desire.Rider, desire.Mount, desire.Amount);
+                if (applied == null) continue;
+                AddEntry(new Entry { Rider = desire.Rider, Mount = desire.Mount, Amount = desire.Amount, Applied = applied });
+                writes++;
+            }
+            return writes;
         }
 
-        // On its own, so that a settled pass does not pay for the objects this one captures.
-        private int ReconcileChanged(IEnumerable<MountedShieldDesire<TUnit>> desired, bool allowAdd)
+        private static bool Sound(MountedShieldDesire<TUnit> desire) =>
+            desire != null && desire.Rider != null && desire.Mount != null && desire.Amount > 0 && !ReferenceEquals(desire.Rider, desire.Mount);
+
+        // No desire would be refused: each is sound and no rider or mount is named twice. Reads nothing native.
+        private static bool AllSound(IList<MountedShieldDesire<TUnit>> desired)
+        {
+            for (var index = 0; index < desired.Count; index++)
+            {
+                if (!Sound(desired[index])) return false;
+                for (var other = 0; other < index; other++)
+                    if (ReferenceEquals(desired[other].Rider, desired[index].Rider) || ReferenceEquals(desired[other].Mount, desired[index].Mount)) return false;
+            }
+            return true;
+        }
+
+        // The desires left after refusing the unsound ones, a rider's second one and both sides of a contested mount.
+        private List<MountedShieldDesire<TUnit>> Accepted(IEnumerable<MountedShieldDesire<TUnit>> desired)
         {
             var wanted = new List<MountedShieldDesire<TUnit>>();
             var contested = new List<TUnit>();
             foreach (var desire in desired ?? Enumerable.Empty<MountedShieldDesire<TUnit>>())
             {
-                if (desire == null || desire.Rider == null || desire.Mount == null || desire.Amount <= 0 || ReferenceEquals(desire.Rider, desire.Mount) ||
-                    wanted.Any(value => ReferenceEquals(value.Rider, desire.Rider)))
+                if (!Sound(desire) || wanted.Any(value => ReferenceEquals(value.Rider, desire.Rider)))
                 {
                     RefusedDesires++;
                     continue;
@@ -135,50 +173,25 @@ namespace KingmakerMountedCombat.Domain
                 RefusedDesires += wanted.Count(value => contested.Any(mount => ReferenceEquals(mount, value.Mount)));
                 wanted.RemoveAll(value => contested.Any(mount => ReferenceEquals(mount, value.Mount)));
             }
-
-            var writes = 0;
-            foreach (var entry in entries.ToArray())
-            {
-                var desire = wanted.FirstOrDefault(value => ReferenceEquals(value.Rider, entry.Rider));
-                var keep = desire != null && ReferenceEquals(desire.Mount, entry.Mount) && desire.Amount == entry.Amount && isApplied(entry.Mount, entry.Applied);
-                if (keep) continue;
-                RemoveEntry(entry);
-                writes++;
-            }
-            if (!allowAdd) return writes;
-            foreach (var desire in wanted)
-            {
-                if (entries.Any(entry => ReferenceEquals(entry.Rider, desire.Rider))) continue;
-                var applied = apply(desire.Rider, desire.Mount, desire.Amount);
-                if (applied == null) continue;
-                entries.Add(new Entry { Rider = desire.Rider, Mount = desire.Mount, Amount = desire.Amount, Applied = applied });
-                writes++;
-            }
-            return writes;
+            return wanted;
         }
 
-        // Every record is wanted exactly as it stands, still on its mount, and nothing else is wanted (also: nothing recorded
-        // and nothing wanted). No two desires name the same rider or mount, so none would be refused.
-        private bool Settled(IList<MountedShieldDesire<TUnit>> desired)
+        private static MountedShieldDesire<TUnit> Of(IList<MountedShieldDesire<TUnit>> wanted, TUnit rider)
         {
-            if (desired.Count != entries.Count) return false;
-            for (var index = 0; index < desired.Count; index++)
-            {
-                var desire = desired[index];
-                if (desire == null || desire.Rider == null || desire.Mount == null || desire.Amount <= 0 || ReferenceEquals(desire.Rider, desire.Mount)) return false;
-                for (var other = 0; other < index; other++)
-                    if (ReferenceEquals(desired[other].Rider, desire.Rider) || ReferenceEquals(desired[other].Mount, desire.Mount)) return false;
-                var recorded = false;
-                for (var at = 0; !recorded && at < entries.Count; at++)
-                {
-                    var entry = entries[at];
-                    recorded = ReferenceEquals(entry.Rider, desire.Rider) && ReferenceEquals(entry.Mount, desire.Mount) &&
-                        entry.Amount == desire.Amount && isApplied(entry.Mount, entry.Applied);
-                }
-                if (!recorded) return false;
-            }
-            return true;
+            for (var index = 0; index < wanted.Count; index++) if (ReferenceEquals(wanted[index].Rider, rider)) return wanted[index];
+            return null;
         }
+
+        private bool IsRecorded(TUnit rider)
+        {
+            for (var index = 0; index < entries.Count; index++) if (ReferenceEquals(entries[index].Rider, rider)) return true;
+            return false;
+        }
+
+        // A copy of the records, made again only after they changed. Nobody writes to it.
+        private Entry[] snapshot;
+        private Entry[] Snapshot() => snapshot ?? (snapshot = entries.ToArray());
+        private void AddEntry(Entry entry) { entries.Add(entry); snapshot = null; }
 
         // One rider only, as the next native AC read or an equipment change of that rider needs it now: the rider's own record
         // is kept, replaced or removed exactly as Reconcile would, and no other rider's record is touched. desire null means
@@ -199,7 +212,7 @@ namespace KingmakerMountedCombat.Domain
             if (!allowAdd || desire == null || entries.Any(value => ReferenceEquals(value.Mount, desire.Mount))) return writes;
             var applied = apply(desire.Rider, desire.Mount, desire.Amount);
             if (applied == null) return writes;
-            entries.Add(new Entry { Rider = desire.Rider, Mount = desire.Mount, Amount = desire.Amount, Applied = applied });
+            AddEntry(new Entry { Rider = desire.Rider, Mount = desire.Mount, Amount = desire.Amount, Applied = applied });
             return writes + 1;
         }
 
@@ -240,6 +253,7 @@ namespace KingmakerMountedCombat.Domain
         {
             if (isApplied(entry.Mount, entry.Applied)) remove(entry.Mount, entry.Applied);
             entries.Remove(entry);
+            snapshot = null;
         }
     }
 }

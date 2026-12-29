@@ -1,7 +1,7 @@
 # Less work while nothing changes, 29 December 2026
 
 **On branch `codex/mounted-combat-lower-overhead` for the owner's review. Checked offline only, not run in the game, not released.** The action bar, the search for a unit's pair, Mounted
-Shield and the exploration observer no longer rebuild lists in every update. Offline one update allocates 832 to 3,008 bytes instead of 33,734 to 43,829. Whether the reported
+Shield and the exploration observer no longer rebuild lists in every update. In an offline test one update allocates 832 to 3,120 bytes instead of 38,934 to 50,983. Whether the reported
 stutter changes is open. [What changed, numbers, checks and limits](docs/LOWER-OVERHEAD.md).
 
 # One service for everything a mounted rider does to the world, 28 December 2026

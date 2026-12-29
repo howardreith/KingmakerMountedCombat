@@ -22,6 +22,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("mounted shield ledger: a value removed by something else is restored once; a contested mount gets neither rider", SelfHealAndContest);
             runner.Run("mounted shield ledger: release paths remove only this feature's values, and a failed removal is retried", ReleasePaths);
             runner.Run("mounted shield ledger: a settled pass writes nothing, and a difference of the same size is never taken for settled", SettledPass);
+            runner.Run("mounted shield ledger: records are read once, in order, and a stale value goes before a later read fails", PassOrder);
             runner.Run("kmc publication: Mounted Combat, Mounted Archery, Mounted Shield once each, in order, after foreign entries", ThreeFeatPublication);
             runner.Run("kmc publication: losing Mounted Shield from a required list withdraws only Mounted Shield", ShieldWithdrawalIsolated);
             runner.Run("kmc publication: losing Mounted Archery from a required list withdraws only Mounted Archery", ArcheryWithdrawalIsolated);
@@ -212,6 +213,36 @@ namespace KingmakerMountedCombat.Tests
             ledger.Reconcile(new[] { Want(riderA, bear, 4), Want(riderB, horse, 2) }, true);
             TestRunner.True(ledger.Reconcile(new[] { Want(riderA, bear, 4), Want(riderB, bear, 2) }, true) == 2 && ledger.RefusedDesires == 2 && ac.Total(bear) == 0 && ac.Total(horse) == 0, "A contested mount.");
             TestRunner.True(ledger.Reconcile(new[] { Want(riderA, horse, 3) }, true) == 1 && ledger.Reconcile(none, false) == 1 && ac.Total(horse) == 0 && ledger.Count == 0, "A stale value goes while additions are closed.");
+        }
+
+        // What native reads and writes can observe: each record is read once, in the order it was made, whatever the order of
+        // the desires; a stale one is taken off before a later read fails; a value lost during the pass is still noticed.
+        private static void PassOrder()
+        {
+            object riderA = new object(), riderB = new object(), horse = new object(), bear = new object();
+            var values = new List<Value>();
+            var log = new List<string>();
+            Action<Value> reading = null;
+            var ledger = new MountedShieldContributionLedger<object, Value>(
+                (rider, mount, amount) => { var value = new Value { Owner = rider, Amount = amount }; values.Add(value); log.Add("add " + amount); return value; },
+                (mount, value) => { log.Add("read " + value.Amount); reading?.Invoke(value); return values.Contains(value); },
+                (mount, value) => { log.Add("remove " + value.Amount); values.Remove(value); });
+            Func<string> taken = () => { var text = string.Join(",", log); log.Clear(); return text; };
+            ledger.Reconcile(new[] { Want(riderA, horse, 3), Want(riderB, bear, 2) }, true);
+            TestRunner.Equal("add 3,add 2", taken(), "Additions in the order of the desires.");
+            ledger.Reconcile(new[] { Want(riderB, bear, 2), Want(riderA, horse, 3) }, true);
+            TestRunner.Equal("read 3,read 2", taken(), "Reads in the order of the records, each once.");
+            reading = value => { if (value.Amount == 2) throw new InvalidOperationException("native read failed"); };
+            var failed = false;
+            try { ledger.Reconcile(new[] { Want(riderB, bear, 2), Want(riderA, horse, 4) }, true); } catch (InvalidOperationException) { failed = true; }
+            TestRunner.True(failed && taken() == "read 3,remove 3,read 2" && ledger.Count == 1, "The stale value goes before a later read fails.");
+            reading = null;
+            ledger.Reconcile(new[] { Want(riderB, bear, 2), Want(riderA, horse, 4) }, true);
+            log.Clear();
+            // Reading B's value takes A's away, which is read next.
+            reading = value => { if (value.Amount == 2) values.RemoveAll(other => other.Amount == 4); };
+            TestRunner.Equal(2, ledger.Reconcile(new[] { Want(riderA, horse, 4), Want(riderB, bear, 2) }, true), "A value lost during the pass is written again.");
+            TestRunner.Equal(2, values.Count, "Both values stand.");
         }
 
         private static void ReleasePaths()

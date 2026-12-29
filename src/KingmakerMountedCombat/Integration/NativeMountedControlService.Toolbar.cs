@@ -36,8 +36,8 @@ namespace KingmakerMountedCombat.Integration
             ClearTargetingPresentation("area-unloading");
             CancelPendingNativeControls(CleanupTrigger.ModDisabled);
             // Every bar is observed before the sweep empties it; the public slots stay pending for the resume.
-            toolbar.SuspendArea();
-            toolbarRoster.Release();
+            try { toolbar.SuspendArea(); }
+            finally { toolbarRoster.Release(); }
         }
 
         internal void ResumeAreaControls()
@@ -102,7 +102,7 @@ namespace KingmakerMountedCombat.Integration
         // building anything, any difference (a member, its order, a pet, a pair's rider or mount, a former companion, the
         // player) builds two new ones. So no caller needs to report a change, and a list already handed out never changes.
         // The view holds only units of the player it was read from and is released with that player, at an area unload, at
-        // disable and at disposal.
+        // disable and at disposal. While the service is off or its area is gone (a save can still ask then), nothing is kept.
         private sealed class ToolbarRoster
         {
             private static readonly object Separator = new object();
@@ -116,9 +116,17 @@ namespace KingmakerMountedCombat.Integration
 
             internal bool Holds => riders != null || inputs.Count != 0 || read.Count != 0 || player != null;
 
-            internal List<UnitEntityData> Riders { get { Refresh(); return riders; } }
+            internal List<UnitEntityData> Riders
+            {
+                get { Refresh(); var current = riders; if (!Keeps) Release(); return current; }
+            }
 
-            internal List<UnitEntityData> Reserve { get { Refresh(); return reserve; } }
+            internal List<UnitEntityData> Reserve
+            {
+                get { Refresh(); var current = reserve; if (!Keeps) Release(); return current; }
+            }
+
+            private bool Keeps => service.enabled && !service.disposed && !service.areaSuspended;
 
             // The player world as it is now; a view of another one is dropped here (the lifecycle asks first at every update,
             // before the service's own gates).
@@ -305,8 +313,8 @@ namespace KingmakerMountedCombat.Integration
             var present = 0;
             for (var index = 0; abilities != null && index < abilities.Count; index++)
             {
-                var fact = abilities[index];
-                if (fact == null) return false;
+                // Anything that is no ability is the repair's to judge, too: its typed enumeration refuses it.
+                if (!(abilities[index] is Ability fact)) return false;
                 var blueprint = fact.Blueprint;
                 for (var at = 0; at < RegisteredControlCount; at++)
                 {

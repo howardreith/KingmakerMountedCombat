@@ -53,8 +53,21 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor with the other pair's id was found.");
             a.Rider.Id = null;
             TestRunner.True(registry.FindOwner(a.Rider) == null, "An actor without an id was found.");
+            // Another notation of the same id is the same id; the other actor's id of the same pair also leads to the pair.
+            foreach (var notation in new[] { id, Guid.Parse(id).ToString("D"), Guid.Parse(id).ToString("B").ToUpperInvariant(), a.Mount.Id })
+            {
+                a.Rider.Id = notation;
+                TestRunner.True(ReferenceEquals(registry.FindOwner(a.Rider), first), "The admitted actor was lost as " + notation);
+            }
             a.Rider.Id = id;
-            TestRunner.True(ReferenceEquals(registry.FindOwner(a.Rider), first), "The admitted actor was lost.");
+            // Ids that are no Guid are compared as they are.
+            var named = new MountedPairRegistry<Actor, Boundary>(actor => actor.Id);
+            var c = new Boundary();
+            c.Rider.Id = "Rider"; c.Mount.Id = "Mount";
+            TestRunner.True(named.TryReserve(session, "campaign", c.Rider, c.Mount, 1, c, () => c.Retained, () => true, () => true, out var third, out var why, 6), why);
+            TestRunner.True(ReferenceEquals(named.FindOwner(c.Rider), third) && ReferenceEquals(named.FindOwner(c.Mount), third), "Named actors.");
+            c.Rider.Id = "rider";
+            TestRunner.True(named.FindOwner(c.Rider) == null, "Another name was taken for the same.");
         }
 
         private sealed class Actor { internal string Id = Guid.NewGuid().ToString("N"); }

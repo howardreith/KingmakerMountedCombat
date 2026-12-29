@@ -896,8 +896,8 @@ namespace KingmakerMountedCombat.Integration
                 CancelPendingNativeControls(CleanupTrigger.ModDisabled);
                 // Disable is cleanup, not a temporary absence: every KMC binding, auto-use selection and fact leaves the
                 // units the sweep covers and nothing is remembered (MountedToolbarLifecycle.Disable).
-                toolbar.Disable();
-                toolbarRoster.Release();
+                try { toolbar.Disable(); }
+                finally { toolbarRoster.Release(); }
                 ClearSerializationHotbarLeases(false);
                 EnsureUnsubscribed();
             }
@@ -1449,8 +1449,8 @@ namespace KingmakerMountedCombat.Integration
 
             ClearTargetingPresentation("disposed");
             CancelPendingNativeControls(CleanupTrigger.ModDisabled);
-            toolbar.Disable();
-            toolbarRoster.Release();
+            try { toolbar.Disable(); }
+            finally { toolbarRoster.Release(); }
             ClearSerializationHotbarLeases(false);
             EnsureUnsubscribed();
             RemoveRegisteredBlueprints();

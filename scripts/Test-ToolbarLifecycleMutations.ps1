@@ -65,6 +65,7 @@ $campaigns=@(
 $variant={
     param([hashtable]$Campaign,[string]$Label,[hashtable]$Texts,[string]$root,[string]$compiler,[string]$framework)
     $ErrorActionPreference='Stop'
+    Set-StrictMode -Version Latest
     $dir=Join-Path $root ($Campaign.Name+'-'+$Label);[void][IO.Directory]::CreateDirectory($dir)
     $files=@()
     foreach($path in $Campaign.Sources){$target=Join-Path $dir ([IO.Path]::GetFileName($path));[IO.File]::WriteAllText($target,$Texts[$path],[Text.UTF8Encoding]::new($false));$files+=$target}
@@ -79,13 +80,14 @@ $variant={
     [pscustomobject]@{Exit=$exit;Failed=$failed;Passed=$passed.Count;Output=$output}
 }
 $pool=[RunspaceFactory]::CreateRunspacePool(1,[Math]::Max(1,[Math]::Min(8,[int][Math]::Floor([Environment]::ProcessorCount/2))));$pool.Open()
+$shells=New-Object 'System.Collections.Generic.List[object]'
 function Start-Variant([hashtable]$Campaign,[string]$Label,[hashtable]$Texts){
-    $shell=[PowerShell]::Create();$shell.RunspacePool=$pool
+    $shell=[PowerShell]::Create();$shell.RunspacePool=$pool;$shells.Add($shell)
     [void]$shell.AddScript($variant).AddArgument($Campaign).AddArgument($Label).AddArgument($Texts).AddArgument($root).AddArgument($compiler).AddArgument($framework)
     [pscustomobject]@{Shell=$shell;Pending=$shell.BeginInvoke()}
 }
 function Complete-Variant($Started){
-    try{$result=@($Started.Shell.EndInvoke($Started.Pending))}finally{$Started.Shell.Dispose()}
+    $result=@($Started.Shell.EndInvoke($Started.Pending))
     if($result.Count-ne1){throw 'A variant returned no single result.'}
     $result[0]
 }
@@ -265,6 +267,9 @@ $mutations=@(
     @{Campaign='wiring';Name='W14 a missing control fact passes as settled';File=$adapter
       Needle="ShouldLease(unit, ResolveKind(control)) != ((present & (1 << at)) != 0)";Replace="!ShouldLease(unit, ResolveKind(control)) && (present & (1 << at)) != 0"
       Expect=@('a duplicate, inactive, missing or unwanted control fact')},
+    @{Campaign='wiring';Name='W16 the roster view is kept while the service is off';File=$adapter
+      Needle="            private bool Keeps => service.enabled && !service.disposed && !service.areaSuspended;`n";Replace="            private bool Keeps => true;`n"
+      Expect=@('a save while the service is off')},
     @{Campaign='wiring';Name='W15 the roster view outlives its player';File=$adapter
       Needle="                if (player != null && !ReferenceEquals(player, current)) Release();`n";Replace="                // mutation: nothing released with the player`n"
       Expect=@('the roster view equals a fresh reading')}
@@ -272,6 +277,7 @@ $mutations=@(
 
 $problems=New-Object 'System.Collections.Generic.List[string]'
 $baselines=@{}
+try{
 foreach($campaign in $campaigns){$campaign.Started=Start-Variant $campaign 'baseline' $original}
 foreach($campaign in $campaigns){
     $result=Complete-Variant $campaign.Started
@@ -302,7 +308,11 @@ foreach($mutation in $mutations){
     $result.Failed|ForEach-Object{Write-Output ('  '+($_ -replace '^(FAIL [^:]+:[^:]+):.*$','$1'))}
     if($verdict-ne'KILLED'){$problems.Add($mutation.Name+': expected failures missing: '+($missing-join'; '))}
 }
-$pool.Close();$pool.Dispose()
+}finally{
+    # Also when one variant could not be judged: no other keeps running.
+    foreach($shell in $shells){try{$shell.Stop()}catch{};$shell.Dispose()}
+    $pool.Close();$pool.Dispose()
+}
 # The worktree's production files are unchanged (the mutations lived in the temp copies only).
 foreach($path in $all){
     if([IO.File]::ReadAllText((Join-Path $repo $path)).Replace("`r`n","`n")-cne$original[$path]){$problems.Add('worktree source changed during the run: '+$path)}

@@ -96,13 +96,25 @@ namespace KingmakerMountedCombat.Integration
         internal bool TryGetContribution(UnitEntityData rider, out UnitEntityData mount, out int amount) => ledger.TryGet(rider, out mount, out amount);
 
         // The single source of truth for both benefits: what this exact rider supplies to this exact mount now.
-        internal int Amount(UnitEntityData rider, UnitEntityData mount) => MountedShieldPolicy.Amount(ReadFacts(rider, mount));
+        internal int Amount(UnitEntityData rider, UnitEntityData mount)
+        {
+            // Asked for every mounted pair twice per update: the terms (no references) are read into one object.
+            var facts = amountFacts ?? new MountedShieldFacts();
+            amountFacts = null;
+            try { return MountedShieldPolicy.Amount(Read(facts, rider, mount)); }
+            finally { amountFacts = facts; }
+        }
+
+        private MountedShieldFacts amountFacts;
 
         // Every term read from the live native rider. Availability (the publication's full comparison) is read last and only
         // when every other term holds, so ordinary unmounted or featless frames never pay for it.
-        internal MountedShieldFacts ReadFacts(UnitEntityData rider, UnitEntityData mount)
+        internal MountedShieldFacts ReadFacts(UnitEntityData rider, UnitEntityData mount) => Read(new MountedShieldFacts(), rider, mount);
+
+        private MountedShieldFacts Read(MountedShieldFacts facts, UnitEntityData rider, UnitEntityData mount)
         {
-            var facts = new MountedShieldFacts();
+            facts.Available = facts.MountedPair = facts.OwnsFeat = facts.EffectiveShield = facts.ShieldFocus = facts.GreaterShieldFocus = false;
+            facts.ShieldBaseBonus = 0;
             if (!enabled || disposed || rider?.Descriptor == null || mount?.Descriptor == null || blueprints.MountedShieldFeature == null) return facts;
             var pair = world.ForActor(rider)?.Relationship;
             facts.MountedPair = pair != null && pair.State == RelationshipState.Mounted && ReferenceEquals(pair.Rider, rider) &&
@@ -164,8 +176,12 @@ namespace KingmakerMountedCombat.Integration
 
         // Whether the stat holds this exact modifier object. Membership, not Modifier.AppliedTo: the engine adds the modifier
         // to the stat before it sets AppliedTo, so a write whose stat-change callback threw is in the stat without it.
-        internal static bool Holds(ModifiableValue stat, ModifiableValue.Modifier modifier) =>
-            stat != null && modifier != null && stat.Modifiers.Any(value => ReferenceEquals(value, modifier));
+        internal static bool Holds(ModifiableValue stat, ModifiableValue.Modifier modifier)
+        {
+            if (stat == null || modifier == null) return false;
+            foreach (var value in stat.Modifiers) if (ReferenceEquals(value, modifier)) return true;
+            return false;
+        }
 
         // Removes this exact modifier through the stat that holds it and verifies it is gone. A stat-change callback that
         // throws after the removal is reported through onCallbackFault and does not leave the modifier behind; anything that
@@ -217,7 +233,9 @@ namespace KingmakerMountedCombat.Integration
         private void CollectDesires(List<MountedShieldDesire<UnitEntityData>> desires)
         {
             if (blueprints.MountedShieldFeature == null) return;
-            for (var index = 0; index < world.PairCount; index++)
+            // Pairs are only ever added; one added by a callback of this pass belongs to the next.
+            var count = world.PairCount;
+            for (var index = 0; index < count; index++)
             {
                 var relationship = world.PairAt(index).Relationship;
                 if (relationship == null || relationship.State != RelationshipState.Mounted) continue;

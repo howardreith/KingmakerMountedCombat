@@ -34,6 +34,11 @@ static class Overhead
         UnitEntityData stranger = null;
         for (var i = 0; i < 20; i++) stranger = world.Person("Townsman" + i, 30 + i * 2, 30, false);
         table.Frames(10);
+        // The ids the game gives: Guids, in either notation. Names, as this world has them, would be compared without parsing.
+        Rename(table.Rider, Guid.NewGuid().ToString());
+        Rename(table.Mount, Guid.NewGuid().ToString("N"));
+        foreach (var unit in party.Skip(1)) Rename(unit, Guid.NewGuid().ToString());
+        foreach (var unit in Game.Instance.Player.RemoteCompanions.Select(reference => reference.Value).ToArray()) Rename(unit, Guid.NewGuid().ToString());
 
         var modAssembly = (Assembly)world.Get("modAssembly");
         var root = Engine.Field(modAssembly.GetType("KingmakerMountedCombat.Main", true), "root").GetValue(null);
@@ -45,6 +50,7 @@ static class Overhead
         if (what == "two pairs")
         {
             var bear = world.Animal("Bear", 6, 4, Table.Mounts["Bear"][0], Table.Mounts["Bear"].Skip(1).ToArray());
+            Rename(bear, Guid.NewGuid().ToString());
             world.Join(bear);
             world.Mount(party[1], bear);
         }
@@ -57,6 +63,19 @@ static class Overhead
         }
         Settled(what + ", mounted", table, root, controls, party, stranger);
         if (what == "peace") { table.GetOff(); Settled(what + ", dismounted again", table, root, controls, party, stranger); }
+        // Every state is measured before any is judged.
+        table.Check(tooMuch.Count == 0, "nothing is allocated here:\n    " + string.Join("\n    ", tooMuch.ToArray()));
+    }
+
+    private static readonly List<string> tooMuch = new List<string>();
+
+    private static void Rename(UnitEntityData unit, string id)
+    {
+        var byId = (Dictionary<string, UnitEntityData>)Game.Instance.State.Units.Get("m_EntitiesById");
+        byId.Remove(unit.UniqueId);
+        ((Kingmaker.EntitySystem.EntityDataBase)unit).Set("UniqueId", id);
+        unit.View.UniqueId = id;
+        byId[id] = unit;
     }
 
     private static void Settled(string state, Table table, object root, object controls, List<UnitEntityData> party, UnitEntityData stranger)
@@ -72,15 +91,20 @@ static class Overhead
         Action stale = Bind(root.Get("mountedShield"), "Update", false), ordinary = Bind(root.Get("mountedShield"), "Update", true);
         Action observer = update("explorationObserver"), defense = update("mountedCombatDefense"), saddles = update("mountSaddles"), whole = Bind(root, "Update", GameWorld.FrameSeconds);
         var bridge = ModType(root, "PatchBridge");
-        var none = new Dictionary<string, double>
-        {
-            { "nothing (the empty control)", Cost(state, "nothing (the empty control)", () => { }) },
-            { "action bar", Cost(state, "action bar", Bind(controls, "Update")) },
-            { "shield, both passes", Cost(state, "shield, both passes", () => { stale(); ordinary(); }) },
-            { "pair of an unrelated unit", Cost(state, "pair of an unrelated unit", Bind(world, "ForActor", stranger)) },
-            { "pair of the rider", Cost(state, "pair of the rider", Bind(world, "ForActor", table.Rider)) },
-            { "pair of an unrelated command list", Cost(state, "pair of an unrelated command list", BindOwner(bridge, stranger.Commands)) }
-        };
+        // The lookups that cost nothing also find the right pair.
+        var riding = !state.Contains("dismounted");
+        object ofRider = world.Call("ForActor", table.Rider), ofMount = world.Call("ForActor", table.Mount);
+        table.Check(riding ? ofRider != null && ofRider == ofMount && ofRider.Get("Relationship").Get("Rider") == table.Rider && ofRider.Get("Relationship").Get("Mount") == table.Mount :
+            ofRider == null || ofRider.Get("Relationship").Get("State").ToString() != "Mounted", state + ": the pair of rider and mount is found");
+        table.Check(world.Call("ForActor", stranger) == null && Owner(bridge, stranger.Commands) == null && (!riding || Owner(bridge, table.Rider.Commands) == ofRider.Get("Relationship")), state + ": only the pair's own units and commands lead to it");
+
+        Free(state, "nothing (the empty control)", () => { });
+        Free(state, "action bar", Bind(controls, "Update"));
+        Free(state, "shield, both passes, nobody has the feat", () => { stale(); ordinary(); });
+        Free(state, "pair of an unrelated unit", Bind(world, "ForActor", stranger));
+        Free(state, "pair of the rider", Bind(world, "ForActor", table.Rider));
+        Free(state, "pair of the mount", Bind(world, "ForActor", table.Mount));
+        Free(state, "pair of an unrelated command list", BindOwner(bridge, stranger.Commands));
         // Reported, not judged.
         Cost(state, "observer, one sample", () => { UnityStandIn.Advance(0.3f); observer(); });
         Cost(state, "defense service, a frame", () => { UnityStandIn.Advance(GameWorld.FrameSeconds); defense(); });
@@ -92,7 +116,6 @@ static class Overhead
 
         for (var at = 0; at < party.Count; at++)
             table.Check(party[at].Descriptor.Abilities.Enumerable.SequenceEqual(facts[at]) && party[at].UISettings.Slots.SequenceEqual(bars[at]), state + ": every ability and every slot of " + party[at].UniqueId + " is the same object");
-        foreach (var path in none) table.Check(path.Value == 0, state + ": " + path.Key + " allocates nothing, not " + path.Value.ToString("F1") + " bytes");
 
         // And a change is seen at once, though the number of abilities stays the same.
         var lost = Own(table.Rider).Last();
@@ -101,9 +124,25 @@ static class Overhead
         controls.Call("Update");
         table.Check(Own(table.Rider).Count(fact => fact.Blueprint == lost.Blueprint && fact.Active) == 1 && abilities.Enumerable.Contains(other), state + ": a control that was taken away comes back in the next update");
         abilities.RemoveFact(other);
+
+        // An entry that is no ability at all was never passed over in silence.
+        var odd = (Kingmaker.Blueprints.Facts.Fact)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.UnitLogic.Buffs.Buff));
+        abilities.RawFacts.Add(odd);
+        var refused = false;
+        try { controls.Call("Update"); }
+        catch (TargetInvocationException error) { refused = error.InnerException is InvalidCastException; }
+        abilities.RawFacts.Remove(odd);
+        table.Check(refused, state + ": a list of abilities with something else in it is refused as before");
     }
 
-    // The middle of five trials after a warm-up; bytes and microseconds for one call.
+    // Not one of the five trials may allocate.
+    private static void Free(string state, string path, Action action)
+    {
+        var most = Cost(state, path, action);
+        if (most != 0) tooMuch.Add(state + ": " + path + ": " + most.ToString("F1") + " bytes");
+    }
+
+    // Five trials after a warm-up; bytes and microseconds for one call. The most bytes of any trial are returned.
     private static double Cost(string state, string path, Action action)
     {
         const int calls = 500;
@@ -122,7 +161,7 @@ static class Overhead
         Array.Sort(bytes);
         Array.Sort(times);
         Runner.Trace("COST | " + state + " | " + path + " | " + bytes[2].ToString("F1") + " bytes (" + bytes[0].ToString("F1") + " to " + bytes[4].ToString("F1") + ") | " + times[2].ToString("F2") + " us");
-        return bytes[2];
+        return bytes[4];
     }
 
     private static Ability[] Own(UnitEntityData unit) => unit.Descriptor.Abilities.Enumerable.Where(fact => fact.Blueprint.name.StartsWith("KMC_")).ToArray();
@@ -140,6 +179,14 @@ static class Overhead
         animals.Set("mountSaddleIcon", icon).Set("dismountSaddleIcon", icon).Set("mountStateIcon", icon)
             .Set("horseFeature", ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>().Set("m_Icon", icon));
         animals.Set("state", Enum.Parse(Engine.Field(animals.GetType(), "state").FieldType, "Faulted"));
+        // The feat exists, as in the game; nobody here has it.
+        foreach (var feat in new[] { "mountedShieldFeature", "shieldFocusFeature", "greaterShieldFocusFeature" })
+        {
+            var blueprint = ScriptableObject.CreateInstance<Kingmaker.Blueprints.Classes.BlueprintFeature>();
+            blueprint.name = feat;
+            blueprint.AssetGuid = Guid.NewGuid().ToString("N");
+            animals.Set(feat, blueprint);
+        }
         Kingmaker.UI.SettingsUI.SettingsRoot.Instance.AutofillActionbarSlots.CurrentValue = true;
         controls.Call("Update");
     }
@@ -176,8 +223,9 @@ static class Overhead
         throw new MissingMethodException(target.GetType().Name, name);
     }
 
-    private static Action BindOwner(Type bridge, UnitCommands commands) => Compile(Expression.Call(
-        bridge.GetMethod("Owner", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(UnitCommands) }, null), Expression.Constant(commands)));
+    private static MethodInfo OwnerOf(Type bridge) => bridge.GetMethod("Owner", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(UnitCommands) }, null);
+    private static object Owner(Type bridge, UnitCommands commands) => OwnerOf(bridge).Invoke(null, new object[] { commands });
+    private static Action BindOwner(Type bridge, UnitCommands commands) => Compile(Expression.Call(OwnerOf(bridge), Expression.Constant(commands)));
 
     private static Action Compile(Expression call) => Expression.Lambda<Action>(Expression.Block(call, Expression.Empty())).Compile();
 }

@@ -982,6 +982,26 @@ namespace KingmakerMountedCombat.Tests
                     True(!service.FixtureHoldsRoster, release + ": units are still held.");
                 }
             });
+            Check("a save while the service is off, or its area gone, still reads every rider and keeps none of them", () =>
+            {
+                foreach (var gone in new[] { "off", "area" })
+                {
+                    var player = NewWorld();
+                    Autofill(true);
+                    var service = new NativeMountedControlService();
+                    UnitEntityData a = Owner("A"), b = Owner("B");
+                    player.PartyCharacters.Add(new UnitReference(a));
+                    player.RemoteCompanions.Add(new UnitReference(b));
+                    service.FixtureEnable();
+                    if (gone == "off") service.FixtureDisable(); else service.SuspendAreaControls();
+                    True(service.FixtureRiders.Count == 2 && service.FixtureReserve.SequenceEqual(new[] { b }), gone + ": the rosters are not read.");
+                    service.BeginSaveSerializationScope();
+                    True(!service.FixtureHoldsRoster, gone + ": units are held inside the save.");
+                    service.EndSaveSerializationScope();
+                    service.Update();
+                    True(!service.FixtureHoldsRoster, gone + ": units are held after the save.");
+                }
+            });
             Check("a fact callback that moves a rider to the reserve during the repair leaves both riders' controls and slots whole", () =>
             {
                 var player = NewWorld();
