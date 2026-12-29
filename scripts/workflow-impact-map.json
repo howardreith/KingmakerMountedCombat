@@ -1102,6 +1102,7 @@
         "src/KingmakerMountedCombat/Integration/BardingService.cs",
         "src/KingmakerMountedCombat/Integration/BardingEquipment.cs",
         "src/KingmakerMountedCombat/Integration/BardingInventoryPanel.cs",
+        "src/KingmakerMountedCombat/Integration/BardingCustody.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingPlan.cs",
         "scripts/runtime/BardingChecks.ps1",
         "scripts/runtime/cavalier-plans/barding-horse.assert.ps1",
@@ -1123,7 +1124,8 @@
       "nativeRoutes": [],
       "neighbors": [
         "the Rename button shares the sheet hook and lends its button (CompanionRenameSheetControl.cs)",
-        "a suit makes a save depend on this mod (MountedRemovalPreparation.cs)"
+        "a suit makes a save depend on this mod (MountedRemovalPreparation.cs)",
+        "a companion that is replaced gives its suit back on the game's own SetMaster (MountedPatchController.cs, Test-PatchOrder.ps1)"
       ],
       "safetyChecks": [
         "every order is judged again when it is carried out and uses only the native slot's own insert and remove; no slot is unlocked"
