@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "name": "recovery-ridingdog",
-  "purpose": "A level 3 halfling of the Order of the Paw and the Riding Dog he chose, which has a name: a hostile kills it under him with one blow and he lands on his feet. In the same fight dies the stock Mammoth of a human. Death lasts until a rest: both lie dead when the party makes a full camp in the wild. The Mammoth shows what the game does for a companion; the Riding Dog must come back the same way, and is ridden and fights again.",
+  "purpose": "A level 3 halfling of the Order of the Paw and the Riding Dog he chose, which has a name: a hostile kills it under him with one blow and he lands on his feet. In the same fight dies the stock Dog of another halfling. Death lasts until a rest: both lie dead when the party makes a full camp in the wild. The stock Dog shows what the game does for a companion; the Riding Dog must come back the same way, and is ridden and fights again.",
   "cases": [
     "both companions die by the hostile's blows and the thrown rider lands safely",
     "the camp is one full rest of the party",
-    "the stock Mammoth comes back and is ridden",
+    "the stock Dog comes back and is ridden",
     "the Riding Dog comes back as it was",
     "the Riding Dog is ridden, fights and is left again"
   ],
   "actors": {
     "rider": {"level": 3, "order": "Paw", "mount": "RidingDog", "race": "halfling"},
-    "second": {"level": 3, "order": "Sword", "mount": "Mammoth"}
+    "second": {"level": 3, "order": "Sword", "mount": "Dog", "race": "halfling"}
   },
   "targets": {
     "foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "stats": {"Strength": 160, "AdditionalAttackBonus": 60}, "fit": {"AC": 2}}

@@ -137,8 +137,8 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private IEnumerator PlanFrames(int frames)
         {
-            var until = Time.frameCount + frames;
-            return PlanWait(() => Time.frameCount >= until, 20, "frames");
+            var until = PlanFrame() + frames;
+            return PlanWait(() => PlanFrame() >= until, 20, "frames");
         }
 
         // The plan of this run, only if the delivered manifest of reviewed plans lists its exact name, hash and run.
@@ -195,7 +195,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var row = new JObject { ["id"] = step["id"], ["do"] = step["do"], ["f"] = Time.frameCount, ["t"] = CavalierPlanTrace.Now, ["events"] = planTrace.Events.Count };
                     rows.Add(row);
-                    PlanRejoin();
+                    PlanRejoin((string)step["id"]);
                     var result = new JObject();
                     planTrace.BeginStep(step, result);
                     var observed = PlanStepUnits.Named(step).Where(name => planUnits.ContainsKey((string)name)).Select(PlanUnit)

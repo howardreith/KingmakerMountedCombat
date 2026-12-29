@@ -14,7 +14,15 @@ The Horse and the Riding Dog of Mounted Combat are built without that component.
 
 ## Offline
 
-`scripts/Test-CompanionRecovery.ps1` runs the readers on made-up records: a right one passes, and each fault is refused for its own reason. Among them are the wrong animal, a revival before the rest, a cancelled or unfinished rest, healing by other means, a missing animal, a look from the wrong time, a companion that falls again, and a replaced companion.
+`scripts/Test-CompanionRecovery.ps1` runs the readers on made-up records: a right one passes, and each fault is refused for its own reason. Among them are the wrong animal, a revival before the rest, a cancelled or unfinished rest, healing by other means, a missing animal, a look from the wrong time, a companion that falls again, and a replaced companion. A run that stopped early is read as well: each animal is judged for itself, and the run as a whole fails. The same test admits a synthetic save writer through every check of a plan run and refuses it for each single fault, in its evidence and in its ledger.
+
+`scripts/Test-CompanionRecoveryEngine.ps1` runs the compiled harness itself without a loaded world: the log, the die of a landing, the two setting leases, the area change, the start and the end of a rest, and the custody of a loading run. It shows how the harness judges and closes a run. It shows nothing about what the game does at a rest.
+
+## The log of a run
+
+From the first declared death settings, or from before the load of a recovery save, each run keeps one ordered log of the named units: every change of life, final death, revival attempt, revival and night's rest, together with the game's own recovery calls of a rest (`UseSpells`, `ApplyRestInterval`, `StartScripted`, `HealAndApplyRest`, `Resurrect`). These five methods are only watched, and the watching is removed at the end of the run. A row carries the frame, the game time, the step, and the state of the unit and of its owner or companion in that moment.
+
+A revival counts for a rest only if it stands inside a recovery call of that rest, and it must be the only one between two declared deaths. A later death never hides it, and a revival outside a rest is a fault. The log is bounded; a full one fails the run.
 
 ## In the game
 
@@ -23,7 +31,7 @@ Every run plays the same steps on a stock companion or tells the two apart, so a
 | Plan | Death | Rest | Beside it |
 | --- | --- | --- | --- |
 | `recovery-horse` | a hostile's blow while ridden, after an earlier collapse; the rider falls | camp in the wild | stock Dog; the Horse that was already in the foundation save |
-| `recovery-ridingdog` | a hostile's one blow while ridden; the rider lands safely | camp in the wild | stock Mammoth |
+| `recovery-ridingdog` | a hostile's one blow while ridden; the rider lands safely | camp in the wild | the stock Dog of a second halfling |
 | `recovery-olegs` | wounds, unridden | the rest scene at Oleg's | stock Dog; the Horse of the foundation save |
 | `recovery-rise` | a hostile's blow, with the dead rising after combat | camp afterwards | stock Dog |
 | `recovery-horse-deadsave`, `recovery-ridingdog-deadsave` | wounds; saved while finally dead | in the loading run | |
@@ -32,6 +40,8 @@ Every run plays the same steps on a stock companion or tells the two apart, so a
 Each save plan has a loading run, `cav08-recovery-cold-<animal>-<dead|well>save-0N`. In a fresh process it loads the save, checks that the load revived nobody, camps, rides, lets the companion die again, camps and rides once more. It may load a save that an earlier build wrote, because that is what a player's save is. No other loading run may.
 
 A companion counts as recovered when the game's own rest revived that very animal once, it stands healed when the party wakes and six seconds later, it kept its name, level, experience, features and equipment, it is its owner's only companion, and its owner can ride it again.
+
+A loading run goes on to play, so it stands under the launcher's revocable launch phase from before the load to the end of its cleanup, like a plan run. An area change that does not end at its declared place with the declared actors closes the run for good.
 
 ### Before the repair
 
@@ -54,4 +64,4 @@ If these runs pass instead, the suspicion is wrong, and nothing is repaired on i
 
 ### Safety
 
-The runs use the existing guarded launcher and its isolated copy of the foundation save. Only the four save plans write, each one declared Manual in its own folder, and only in the area where the foundation save stands. A loading run writes nothing. The loading run checks the writer again before it starts: its evidence, its plan, its hash, its settled transaction and its one completed launch.
+The runs use the existing guarded launcher and its isolated copy of the foundation save. Only the four save plans write, each one declared Manual in its own folder, and only in the area where the foundation save stands. A loading run writes nothing. The loading run checks the writer again before it starts, with every check of a plan run, on the list of plans the writer itself was built with: its evidence, its plan, its hash, its settled transaction and its one completed launch, which must stand in exactly one ledger.

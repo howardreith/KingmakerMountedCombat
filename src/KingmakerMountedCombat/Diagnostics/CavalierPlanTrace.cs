@@ -386,6 +386,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             Step = (string)step["id"];
             primary = companion = null;
+            landed = false;
             stockShell = null;
             granted.Clear();
             swings.Clear();
@@ -441,12 +442,26 @@ namespace KingmakerMountedCombat.Diagnostics
             attackResult[own == primary ? "order" : "alsoOrder"] = Id(exact);
         }
 
+        // A step that declares the death of a ridden animal declares its rider's landing with it. The game finds the animal dead only after the
+        // blow's own act, and the rider lands then: this one Mobility check of exactly that rider, once, with the struck animal dead.
+        private bool landed;
+        private bool Lands(Force force) => (bool?)attackStep["kills"] == true && (bool?)attackStep["unseats"] == true && force.Roll == "skill" && force.Unit != null &&
+            name(force.Unit) != null && name(force.Unit) + "Mount" == name(primary.Struck);
+        private bool Landing(Force force, RulebookEvent rule)
+        {
+            var check = rule as RuleSkillCheck;
+            return !landed && check != null && check.StatType == StatType.SkillMobility && ReferenceEquals(check.Initiator, force.Unit) &&
+                primary.Struck.Descriptor.State.IsDead && swings.Any(swing => ReferenceEquals(swing.Command, primary.Command));
+        }
+
         // The native roll knows its weapon rule before that rule publishes AttackRoll. Require the
         // direct roll on the live attack, not a nested roll or another rule with the same die value.
         private bool OwnsDie(Force force, string rollName, RulebookEvent rule)
         {
             if (attackStep == null) return true;
             if (primary == null || Step != (string)attackStep["id"]) return false;
+            // The landing's die is the landing's alone: no check of the blow itself, such as the rider's own defense, takes it.
+            if (Lands(force)) return primary.Acted && Landing(force, rule) && (landed = true);
             var calc = rule as RuleCalculateDamage;
             var roll = rule as RuleAttackRoll ?? calc?.ParentRule?.AttackRoll;
             if (!(rule is RuleAttackRoll) && calc == null)

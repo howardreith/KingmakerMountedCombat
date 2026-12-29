@@ -104,17 +104,26 @@ namespace KingmakerMountedCombat.Diagnostics
         // A companion recovery plan leaves the foundation's area by a declared area change. While the game is between the two, its units and its
         // area are in no defined state: the authority, the saves and the transaction are held all the same, and everything again on arrival.
         private string plannedArea;
-        private bool travelling;
+        private bool travelling, astray;
+        internal bool Travelling => travelling;
         internal void Travel(string area)
         {
             AssertLive();
-            if (!Plan || travelling || !RuntimeRequest.RecoveryRun(RunId)) throw new InvalidOperationException("Only a recovery plan changes its area");
+            if (!Plan || travelling || astray || !RuntimeRequest.RecoveryRun(RunId)) throw new InvalidOperationException("Only a recovery plan changes its area");
             plannedArea = area; travelling = true;
         }
-        internal void Arrived() { travelling = false; AssertLive(); }
+        internal void Arrived()
+        {
+            travelling = false;
+            try { AssertLive(); }
+            catch { astray = true; throw; }
+        }
+        // The change of the area ended in any other way: from here on this admission never holds again.
+        internal void Astray() { travelling = false; astray = true; }
 
         internal void AssertLive()
         {
+            if (astray) throw new InvalidOperationException("The declared area change did not arrive");
             var source = request.CavalierCold;
             var game = Game.Instance;
             if (!RuntimeRequest.IsDeclaredCavalierCombat(request.Scenario, RunId) ||

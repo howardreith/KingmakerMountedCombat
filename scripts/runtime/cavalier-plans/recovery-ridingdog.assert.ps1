@@ -1,5 +1,5 @@
 param($Run)
-# Companion recovery (scripts/runtime/Assert-CompanionRecovery.ps1): the Riding Dog and the stock Mammoth in one camp.
+# Companion recovery (scripts/runtime/Assert-CompanionRecovery.ps1): the Riding Dog and the stock Dog in one camp.
 . (Join-Path $PSScriptRoot '../Assert-CompanionRecovery.ps1')
 Case "both companions die by the hostile's blows and the thrown rider lands safely" {
     Assert-RecoveryPolicy $Run 'settings' $true $false
@@ -7,8 +7,8 @@ Case "both companions die by the hostile's blows and the thrown rider lands safe
     foreach ($unit in 'riderMount','secondMount') { Assert-RecoveryLying (Get-RecoverySeen $Run 'lying' $unit) "$unit after the fight" }
 }
 Case 'the camp is one full rest of the party' { [void](Assert-RecoveryRest $Run 'camp' @('riderMount','secondMount')) }
-Case 'the stock Mammoth comes back and is ridden' {
-    Assert-KmcPlanEqual (Get-RecoverySeen $Run 'alive' 'secondMount').blueprint 'e7aa96d15a45238438ae4cfb476f6bb9' 'the stock control'
+Case 'the stock Dog comes back and is ridden' {
+    Assert-KmcPlanEqual (Get-RecoverySeen $Run 'alive' 'secondMount').blueprint '918939943bf32ba4a95470ea696c2ba5' 'the stock control'
     Assert-RecoveryBack $Run 'camp' 'secondMount'; Assert-RecoveryAsBefore $Run 'alive' 'woke' 'secondMount'; Assert-RecoveryRidden $Run 'stock-up' 'stock-ride' 'stock-off' 'second'
 }
 Case 'the Riding Dog comes back as it was' {

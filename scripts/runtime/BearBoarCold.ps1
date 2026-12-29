@@ -110,7 +110,7 @@ function Get-KmcBearBoarVerifiedManual([string]$LabRoot, [string]$ProducerRunId,
     $settled = Read-KmcJson (Join-Path $evidence 'cavalier-profile-settled.json')
     if ([string]$combined.runId -cne $ProducerRunId -or [string]$combined.token -cne [string]$request.transactionToken -or [string]$combined.phase -cne 'restored' -or
         @($combined.restorationErrors).Count -or [string]$settled.runId -cne $ProducerRunId -or $settled.profileRestoredAndVerified -ne $true) { throw 'The Bear and Boar producer transaction did not settle.' }
-    # The save of an earlier build was judged by that build's own readers and list of plans; here its plan must still be the reviewed one, and its save step hold.
+    # A save of an earlier build is read again as a whole by this checkout's reader; only its list of all plans may be the older one.
     if (Test-KmcRecoverySave $ProducerRunId) { Assert-KmcRecoveryWriter $request $game } else { Assert-KmcCavalierPlanEvidence $request $game.cavalierIsolatedCold }
     $plan = ConvertFrom-Json -InputObject ([string]$request.cavalierPlan.text)
     $row = Get-KmcBearBoarSaveRow $plan $game.cavalierIsolatedCold.combatFixture.plan
@@ -161,7 +161,7 @@ function Get-KmcBearBoarColdSource([string]$LabRoot, $BudgetRecord, [string]$Pro
     $declared = Get-KmcBearBoarProducer $ConsumerRunId
     if (-not $declared -or $ProducerRunId -cne $declared) { throw 'The Bear and Boar checkpoint does not belong to this cold attempt.' }
     $verified = Get-KmcBearBoarVerifiedManual $LabRoot $ProducerRunId $ExpectedSha256
-    if (Test-KmcRecoverySave $ProducerRunId) { $BudgetRecord = Get-KmcRecoveryLedger $LabRoot $BudgetRecord $ProducerRunId }
+    if (Test-KmcRecoverySave $ProducerRunId) { $BudgetRecord = Get-KmcRecoveryLedger $LabRoot $ProducerRunId }
     $selection = 'cavalier-plan/' + $verified.planName + '/launch/' + $ProducerRunId
     $field = { param($Entry, $Name) $p = $Entry.PSObject.Properties[$Name]; if ($null -eq $p) { '' } else { [string]$p.Value } }
     $entries = @(@($BudgetRecord.entries) | Where-Object { $null -ne $_ -and (& $field $_ 'kind') -ceq 'native' -and (& $field $_ 'selection') -ceq $selection })

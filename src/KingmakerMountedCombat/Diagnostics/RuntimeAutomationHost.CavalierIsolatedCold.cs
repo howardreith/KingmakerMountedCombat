@@ -149,6 +149,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 if (CavalierDialogShown()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
                 if (ReloadPaidMarks && !PlanHeld()) coldFailures.Add("The active encounter lost its read-only transaction.");
                 if (PassageReload && !PlanHeld()) coldFailures.Add("The active party lost its read-only transaction.");
+                if (RecoveryReload && !PlanHeld()) coldFailures.Add("The active recovery load lost its read-only transaction.");
                 if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
                 if (!PublicStands(service, coldFailures)) { FinishCavalierIsolatedCold(); return; }
                 switch (coldStage)
@@ -331,6 +332,9 @@ namespace KingmakerMountedCombat.Diagnostics
             // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
             try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
             catch (Exception error) { coldFailures.Add("Party cleanup: " + error.Message); }
+            // A recovery load that ended before its steps has the log of its load still open.
+            try { if (RecoveryReload && planLog != null) PlanRecoveryBack(); }
+            catch (Exception error) { coldFailures.Add("Recovery cleanup: " + error.Message); }
             try { CloseArmorProbe(); }
             catch (Exception error) { coldFailures.Add(error.Message); }
             try { if (WaitForChallengeTargetCleanup()) return; }

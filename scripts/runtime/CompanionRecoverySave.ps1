@@ -17,28 +17,29 @@ function Assert-KmcRecoverySaved($Request, $Result, $Run) {
     if ($id -clike '*-deadsave-*') { Assert-RecoveryLying $life 'The saved companion' }
     else {
         Assert-RecoveryAlive $Run $life 'riderMount' 'The saved companion'
-        if (@($Run.steps | Where-Object { [string]$_.do -ceq 'camp' -and @($_.result.resurrected | Where-Object { [string]$_.unit -ceq 'riderMount' }).Count -eq 1 }).Count -lt 1) { throw 'No rest of the plan brought the saved companion back.' }
+        $camps = @($Run.steps | Where-Object { [string]$_.do -ceq 'camp' } | ForEach-Object { [string]$_.id }); $log = Get-RecoveryLog $Run
+        if (@(Select-RecoveryRows $log 'resurrected' 'riderMount' | Where-Object { $camps -ccontains [string]$_.step -and (Get-KmcPlanField $_ 'recovery') }).Count -ne 1) { throw 'No rest of the plan brought the saved companion back.' }
     }
 }
-# The writer as it stands on disk, whichever build it was: the plan text it ran is the one reviewed now, and its save step holds.
-function Assert-KmcRecoveryWriter($Request, $Game) {
-    $tracked = Get-KmcCavalierPlanSelection ([string]$Request.runId)
-    foreach ($field in 'name','sha256','text') { if ([string]$Request.cavalierPlan.$field -cne [string]$tracked[$field]) { throw "The writer of the recovery save ran another plan ($field)." } }
-    $f = $Game.cavalierIsolatedCold.combatFixture; $p = $f.plan
-    if ([string]$p.identity.sha256 -cne [string]$tracked['sha256'] -or [string]$f.candidate -cne [string]$Request.commit -or [string]$f.dll -cne [string]$Request.dllSha256) { throw 'The writer of the recovery save does not name its plan and build.' }
-    $run = [pscustomobject]@{ plan = (ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)); steps = @($p.steps); events = @($p.events); units = $p.units }
-    if ($run.steps.Count -ne @($run.plan.steps).Count) { throw 'The writer of the recovery save did not finish its plan.' }
-    Assert-KmcBearBoarSaveStep $Request $f $run
-}
-# The one ledger of the lab that holds the writer's launch: this batch's, or the earlier one it was made in. More than one is refused.
-function Get-KmcRecoveryLedger([string]$LabRoot, $BudgetRecord, [string]$ProducerRunId) {
-    $holds = { param($Record) @(@(Get-KmcPlanField $Record 'entries') | Where-Object { $null -ne $_ -and [string](Get-KmcPlanField $_ 'selection') -clike "cavalier-plan/*/launch/$ProducerRunId" }).Count -gt 0 }
-    if ($null -ne $BudgetRecord -and (& $holds $BudgetRecord)) { return $BudgetRecord }
-    $found = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $LabRoot 'runtime-state/workflow-budgets') -Filter '*.json' -File -ErrorAction SilentlyContinue) {
-        $text = [IO.File]::ReadAllText($file.FullName); if (-not $text.Contains($ProducerRunId)) { continue }
-        $record = ConvertFrom-Json -InputObject $text; if (& $holds $record) { $record } })
-    if ($found.Count -ne 1) { throw "The writer of the recovery save stands in $($found.Count) ledgers, not one." }
-    return $found[0]
+# The writer as it stands on disk, whichever build it was: the whole reader of a plan run, its identities, foundation, dice, orders, ending and own cases
+# included. Only one thing may be older than this checkout: the list of all plans, which grows. The plan itself is the one reviewed now.
+function Assert-KmcRecoveryWriter($Request, $Game) { Assert-KmcCavalierPlanEvidence $Request $Game.cavalierIsolatedCold -Game $Game -EarlierManifest }
+# The one ledger of the lab that holds the writer's launch: this batch's, or the earlier one it was made in. Every ledger is asked, so a second one is seen
+# whichever is current; one that cannot be read, or is not what its name says, settles nothing.
+function Get-KmcRecoveryLedger([string]$LabRoot, [string]$ProducerRunId) {
+    $folder = Join-Path $LabRoot 'runtime-state/workflow-budgets'; $found = @()
+    foreach ($file in @(Get-ChildItem -LiteralPath $folder -Filter '*.json' -File -ErrorAction Stop)) {
+        try { $text = [IO.File]::ReadAllText($file.FullName) } catch { throw "The ledger $($file.Name) cannot be read: the launch of the recovery save's writer is not settled." }
+        if (-not $text.Contains($ProducerRunId)) { continue }
+        try { $record = ConvertFrom-Json -InputObject $text } catch { throw "The ledger $($file.Name) names the writer of the recovery save and cannot be read." }
+        $entries = @(@(Get-KmcPlanField $record 'entries') | Where-Object { $null -ne $_ -and [string](Get-KmcPlanField $_ 'selection') -clike "cavalier-plan/*/launch/$ProducerRunId" })
+        if ($entries.Count -eq 0) { continue }
+        if ((Get-KmcPlanField $record 'schemaVersion') -ne 1 -or [string](Get-KmcPlanField $record 'budgetId') -cne $file.BaseName) { throw "The ledger $($file.Name) is not the budget it is named for." }
+        foreach ($entry in $entries) { $found += [pscustomobject]@{ record = $record; entry = $entry } }
+    }
+    if ($found.Count -ne 1) { throw "The writer of the recovery save stands in $($found.Count) ledger entries, not one." }
+    if ([string](Get-KmcPlanField $found[0].entry 'kind') -cne 'native' -or (Get-KmcPlanField $found[0].entry 'launch') -ne $true -or [string](Get-KmcPlanField $found[0].entry 'status') -cne 'completed') { throw 'The writer of the recovery save has no completed launch.' }
+    return $found[0].record
 }
 
 # The loading run's own record.
@@ -46,7 +47,11 @@ function Get-KmcRecoveryColdRun($Request, $Cold) {
     $b = $Cold.bearBoarCold; $src = $Request.cavalierCold; $pick = $Request.bearBoarCold; $animal = Get-KmcRecoveryUnit ([string]$Request.runId)
     $ids = [ordered]@{ rider = $pick.riderId; riderMount = $pick.mountId; owner = $src.ownerId; ownerMount = $src.petId; main = $src.mainId }; $units = [ordered]@{}
     foreach ($name in $ids.Keys) { $units[$name] = [pscustomobject]@{ id = [string]$ids[$name]; blueprint = $(if ($name -ceq 'riderMount') { $animal } else { $null }) } }
-    return [pscustomobject]@{ plan = [pscustomobject]@{ steps = @($b.steps) }; steps = @($b.steps); events = @(); units = [pscustomobject]$units; party = @($ids.Keys) }
+    # What the loading run is built to do (RecoveryColdSteps), written here apart from it.
+    $does = [ordered]@{ settings = 'policy'; loaded = 'observe'; still = 'observe'; away = 'travel'; camp = 'camp'; woke = 'observe'; up = 'mount'; off = 'dismount'; dies = 'inject'; lying = 'observe'; 'camp-again' = 'camp'; 'woke-again' = 'observe'; 'up-again' = 'mount'; 'off-again' = 'dismount'; end = 'observe' }
+    $plan = @(foreach ($id in $does.Keys) { $s = [ordered]@{ id = $id; do = $does[$id] }; if ($id -ceq 'settings') { $s.death = 'permanent' }; if ($id -ceq 'dies') { $s.unit = 'riderMount'; $s.damage = 900; $s.kills = $true }; [pscustomobject]$s })
+    return [pscustomobject]@{ plan = [pscustomobject]@{ steps = $plan }; steps = @($b.steps); events = @(); loading = $true; life = (Get-KmcPlanField $b 'life'); units = [pscustomobject]$units; party = @($ids.Keys)
+        loadedDead = $(if ([string]$Request.runId -clike '*-deadsave-*') { @('riderMount') } else { @() }) }
 }
 function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
     $b = Get-KmcPlanField $Cold 'bearBoarCold'; $pick = $Request.bearBoarCold; if ($null -eq $b) { throw 'The recovery load left no record.' }
@@ -56,11 +61,11 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
     Step 'identity' {
         if ([string]$b.producer -cne [string]$Request.cavalierCold.producerRunId -or [string]$b.riderId -cne [string]$pick.riderId -or [string]$b.mountId -cne [string]$pick.mountId -or [string]$b.profileId -cne $script:KmcRecoveryProfile) { throw 'The run does not echo its request.' }
         if ($b.finished -ne $true -or $b.admitted -ne $true -or $b.loads -ne 1 -or $b.writes -ne 0) { throw 'The run is not one admitted load without a write, or did not reach its end.' }
-        $want = 'settings,loaded,still,away,camp,woke,up,off,dies,lying,camp-again,woke-again,up-again,off-again,end'
-        if ((@($run.steps | ForEach-Object { [string]$_.id }) -join ',') -cne $want) { throw 'The run did not take its declared steps in order.' }
+        if ((@($run.steps | ForEach-Object { [string]$_.id + ':' + [string]$_.do }) -join ',') -cne (@($run.plan.steps | ForEach-Object { $_.id + ':' + $_.do }) -join ',')) { throw 'The run did not take its declared steps in order.' }
         $frame = 0; foreach ($row in $run.steps) { if ($row.f -lt $frame) { throw 'The steps are out of order.' }; $frame = $row.f }
         foreach ($name in 'restoration','restorationAfter') { if ([int]$b.$name.nativeLoadFailures -ne 0 -or $b.$name.loadInFlight -ne $false) { throw "The product recorded a failed or unfinished load ($name)." } }
         Assert-RecoveryPolicy $run 'settings' $true $false; if ($b.recovery.policy.restored -ne $true) { throw 'The death settings were not returned.' }
+        if ($b.recovery.released -ne $true -or $b.life.released -ne $true -or $null -ne (Get-KmcPlanField $b 'custodyLost')) { throw 'The watch over the lives was not taken back, or the run lost its custody.' }
     }
     Step 'a load revives nobody' {
         foreach ($look in 'loaded','still') {
@@ -68,16 +73,18 @@ function Assert-KmcRecoveryColdEvidence($Request, $Cold) {
             if ([string]$life.blueprint -cne (Get-KmcRecoveryUnit ([string]$Request.runId))) { throw 'The loaded companion is another animal.' }
             if ($wasDead) { Assert-RecoveryLying $life "The companion ($look)" } else { Assert-RecoveryAlive $run $life 'riderMount' "The companion ($look)" }
         }
+        # Kept from before the load: also what happened while it was loading, travelling, or between two looks.
+        $log = Get-RecoveryLog $run; $camp = [int](Get-KmcPlanRow $run 'camp').result.from
+        foreach ($one in $log) { if ($one.n -le $camp -and ([string]$one.k -cin 'resurrected','try' -or ($wasDead -and [string]$one.k -ceq 'life' -and [string]$one.unit -ceq 'riderMount' -and [string]$one.state -cne 'Dead'))) { throw "$($one.unit) was brought back in $($one.step), before any rest." } }
     }
     Step 'the first rest' {
-        if ($wasDead) { Assert-RecoveryBack $run 'camp' 'riderMount' 'still' }
-        else { [void](Assert-RecoveryRest $run 'camp' @()); if (@((Get-KmcPlanRow $run 'camp').result.resurrected).Count) { throw 'A rest of the living revived somebody.' } }
+        if ($wasDead) { Assert-RecoveryBack $run 'camp' 'riderMount' } else { Assert-RecoveryNobodyBack $run 'camp' }
         $was = Get-RecoverySeen $run 'loaded' 'riderMount'; $is = Get-RecoverySeen $run 'woke' 'riderMount'
         Assert-RecoveryAlive $run $is 'riderMount' 'The companion after the first rest'; Assert-RecoverySameAnimal $was $is 'The companion after the first rest'
     }
-    Step 'the second death' { $dead = (Get-KmcPlanRow $run 'dies').result.killed; Assert-RecoveryLying $dead 'The companion'; if ([string]$dead.id -cne [string]$pick.mountId) { throw 'Another animal died.' } }
+    Step 'the second death' { Assert-RecoveryDeath $run 'dies' 'riderMount' '' }
     Step 'the second rest' {
-        Assert-RecoveryBack $run 'camp-again' 'riderMount' 'lying'
+        Assert-RecoveryBack $run 'camp-again' 'riderMount'
         Assert-RecoverySameAnimal (Get-RecoverySeen $run 'loaded' 'riderMount') (Get-RecoverySeen $run 'woke-again' 'riderMount') 'The companion after the second rest'
         Assert-RecoveryAlive $run (Get-RecoverySeen $run 'end' 'riderMount') 'riderMount' 'The companion at the end'
     }

@@ -38,6 +38,12 @@ namespace KingmakerMountedCombat.Diagnostics
         private void BearBoarCustody(Game game)
         {
             var a = coldIsolation.Authority;
+            // A recovery load goes on to play: it stands under the launcher's revocable launch phase from before the load to the end of its cleanup.
+            if (RecoveryReload)
+            {
+                if (!PlanHeld()) throw new InvalidOperationException("The recovery load lost its launch phase or transaction lock");
+                RecoveryColdIdentity(game);
+            }
             if (game.CutsceneLock && !bearBoarTravelling || !coldIsolation.RuntimeAuthorityHeld || !saveAuthorization.IsExactPersistenceScope(a) || !NativePersistenceIsolation.IsExactAuthority(a) ||
                 !a.MatchesLoadedIsolatedCampaignColdPlan(request.CavalierCold.Manual.FileName, request.CavalierCold.Manual.Sha256, game.Player.GameId) ||
                 game.SaveManager.SavePath != a.Root) throw new InvalidOperationException("Bear and Boar cold custody");
@@ -60,6 +66,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 read(Path.Combine(evidence.Parent.Parent.FullName, "runtime-state", "run-transactions", request.RunId + ".json")), read(Path.Combine(evidence.FullName, "runtime-request.json")),
                 read(Path.Combine(evidence.FullName, "orchestration.json")), pid);
             if (refusal != null) throw new InvalidOperationException("Bear and Boar cold custody before the load: " + refusal);
+            if (RecoveryReload)
+            {
+                if (!PlanHeld()) throw new InvalidOperationException("The recovery load has no launch phase");
+                // Kept from before the load, by the saved identities: a revival while the save loads is seen as well.
+                var cold = request.CavalierCold; var pick = request.BearBoarCold;
+                var ids = new Dictionary<string, string> { { pick.RiderId, "rider" }, { pick.MountId, "riderMount" }, { cold.OwnerId, "owner" }, { cold.PetId, "ownerMount" }, { cold.MainId, "main" } };
+                bearBoarCold["life"] = PlanOpenLog(unit => { string called; return unit.UniqueId != null && ids.TryGetValue(unit.UniqueId, out called) ? called : null; });
+                planLog.Step = "load";
+            }
             bearBoarCold["admitted"] = true;
         }
 

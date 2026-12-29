@@ -234,6 +234,12 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $riding = Get-KmcPlanField $step 'riding'; if ($null -ne $riding -and ($riding -lt 0 -or $riding -gt 11 -or $null -ne $then)) { Fail "$where has no usable ride before the click." }
             }
             'mount' {
+                # A recovery is shown by riding again: its plans mount only pairs that can ride with Mounted Combat alone (docs/CAVALIER-MOUNT-INVENTORY.md).
+                if ($recovery) {
+                    $built = $Plan.actors.([string]$step.actor); $small = [string](Get-KmcPlanField $built 'race') -ceq 'halfling'; $animal = [string]$built.mount; $of = [int]$level[[string]$step.actor]
+                    $seat = $(if ($small) { $animal -cne 'Mammoth' -and ($animal -cne 'Leopard' -or $of -ge 4) } else { $animal -ceq 'Horse' -or ($animal -cnotin 'RidingDog','Leopard' -and $of -ge 7) })
+                    if (-not $seat) { Fail "$where seats a $(if ($small) { 'halfling' } else { 'human' }) on a $animal of level $of, which is no pair." }
+                }
                 # A companion too small to carry its owner: the click is refused, and nobody rides afterwards.
                 if (Get-KmcPlanField $step 'refuse') { if ($ridden[[string]$step.actor] -or $null -ne (Get-KmcPlanField $step 'loses')) { Fail "$where is refused to a rider on foot, and for nothing else." } }
                 elseif ($null -eq (Get-KmcPlanField $step 'loses')) { $ridden[[string]$step.actor] = $true } elseif ($ridden[[string]$step.actor]) { Fail "$where loses the size of a companion that is ridden." } }
@@ -1421,14 +1427,15 @@ function Assert-KmcPlanPreference($Record, [bool]$Expected) {
 }
 
 # With the whole game result its process counters are one more general check, made before the plan's own cases.
-function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot, $Game = $null) {
+# -EarlierManifest: a recovery save's writer of an earlier build (CompanionRecoverySave.ps1), whose list of plans is its own, listing this run and this plan.
+function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [string]$Root = $script:KmcPlanRoot, $Game = $null, [switch]$EarlierManifest) {
     $failures = New-Object 'System.Collections.Generic.List[string]'; $passed = New-Object 'System.Collections.Generic.List[string]'
     function Step([string]$Name, [scriptblock]$Body) { try { $null = & $Body; $passed.Add($Name) } catch { $failures.Add($Name + ': ' + $_.Exception.Message) } }
     $f = $Cold.combatFixture; $src = $Request.cavalierCold; $p = Get-KmcPlanField $f 'plan'
     if ($null -eq $p) { throw 'Native plan evidence is missing.' }
     $plan = ConvertFrom-Json -InputObject ([string]$Request.cavalierPlan.text)
     $riders = @(Get-KmcPlanNames $plan.actors); $party = @('owner','ownerMount','main') + $riders + @($riders | ForEach-Object { $_ + 'Mount' })
-    $run = [pscustomobject]@{ id = [string]$Request.runId; plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = $p.PSObject.Properties['finish'].Value }
+    $run = [pscustomobject]@{ id = [string]$Request.runId; plan = $plan; steps = @($p.steps); events = @($p.events); forced = @($p.forced); units = $p.units; actors = $p.actors; party = $party; finish = (Get-KmcPlanField $p 'finish'); life = (Get-KmcPlanField $p 'life') }
 
     # Choose the profile from the declared writer, never from observed claims.
     $run | Add-Member -NotePropertyName minimalLion -NotePropertyValue ($plan.name -ceq 'lion-keep' -and
@@ -1451,6 +1458,13 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'plan hash' {
         $tracked = Get-KmcCavalierPlanSelection ([string]$Request.runId) $Root
+        if ($EarlierManifest) {
+            if (-not (Test-KmcRecoverySave ([string]$Request.runId)) -or -not (Test-KmcBearBoarWriter ([string]$Request.runId))) { throw 'Only the writer of a recovery save may have an earlier list of plans.' }
+            $own = Get-KmcPlanField $Request.cavalierPlan 'manifest'; if ($own -isnot [string] -or (Get-KmcPlanHash $own) -cne [string]$Request.cavalierPlan.manifestSha256) { throw 'The writer''s list of plans is not the one it names.' }
+            $listed = @((ConvertFrom-Json -InputObject $own).plans | Where-Object { @($_.runs) -ccontains [string]$Request.runId })
+            if ($listed.Count -ne 1 -or [string]$listed[0].name -cne $tracked['name'] -or [string]$listed[0].sha256 -cne $tracked['sha256']) { throw 'The writer''s list of plans gives this run another plan.' }
+            $tracked['manifest'] = $own; $tracked['manifestSha256'] = [string]$Request.cavalierPlan.manifestSha256
+        }
         foreach ($field in $tracked.Keys) { if ($Request.cavalierPlan.$field -isnot [string] -or ![string]::Equals($Request.cavalierPlan.$field,$tracked[$field],[StringComparison]::Ordinal)) { throw "The request's plan $field is not the reviewed one." } }
         foreach ($field in 'name','sha256','manifestSha256') { Assert-KmcPlanEqual $p.identity.$field $tracked[$field] "executed plan $field" }
         Assert-KmcPlanEqual $p.identity.version 1 'engine version'

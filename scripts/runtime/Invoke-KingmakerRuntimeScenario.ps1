@@ -452,7 +452,8 @@ $cavalierLiveCreated=$false
 $lionColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Test-KmcLionReload $RunId)
 $markColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Test-KmcMarkReload $RunId)
 $passageColdPhase = $Scenario -ceq 'cavalier-own-cold' -and (Get-KmcCavalierPassage $RunId)
-if (($lionColdPhase -or $markColdPhase -or $passageColdPhase) -and ((Test-Path -LiteralPath $cavalierLivePath) -or (Test-Path -LiteralPath $cavalierAuthorizationPath))) {
+$recoveryColdPhase = $Scenario -ceq 'bearboar-cold' -and (Test-KmcRecoverySave $RunId)
+if (($lionColdPhase -or $markColdPhase -or $passageColdPhase -or $recoveryColdPhase) -and ((Test-Path -LiteralPath $cavalierLivePath) -or (Test-Path -LiteralPath $cavalierAuthorizationPath))) {
     throw 'An earlier Cavalier launch phase or authorization needs verification before the active reload.'
 }
 # Parameter-shape refusals depend on the request alone: they are decided before the budget is
@@ -1466,7 +1467,7 @@ try{
         $cavalierAuthorizationIssued=$true
         $cavalierLiveStream=[IO.File]::Open($cavalierLivePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)
         $cavalierLiveCreated=$true
-    } elseif ($markColdPhase -or $passageColdPhase) {
+    } elseif ($markColdPhase -or $passageColdPhase -or $recoveryColdPhase) {
         $cavalierLiveStream=New-KmcActiveColdPhase $runtimeState $Scenario $actualRunId
         $cavalierLiveCreated=$true
     } elseif ($lionColdPhase) {

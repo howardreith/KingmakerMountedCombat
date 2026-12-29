@@ -114,7 +114,9 @@ function New-KmcLionLaunchPhase([string]$State, [string]$Scenario, [string]$RunI
     return New-KmcActiveColdPhase $State $Scenario $RunId
 }
 function New-KmcActiveColdPhase([string]$State, [string]$Scenario, [string]$RunId) {
-    if ($Scenario -cne 'cavalier-own-cold' -or (!(Test-KmcLionReload $RunId) -and !(Test-KmcMarkReload $RunId) -and !(Get-KmcCavalierPassage $RunId))) { throw 'Not an admitted active reload.' }
+    # A recovery load goes on to travel, rest, ride and fight: it is held, and can be stopped, like the other loads that play on.
+    $recovers = $Scenario -ceq 'bearboar-cold' -and $RunId -clike 'cav08-recovery-cold-*' -and (Test-KmcRecoverySave $RunId)
+    if (!$recovers -and ($Scenario -cne 'cavalier-own-cold' -or (!(Test-KmcLionReload $RunId) -and !(Test-KmcMarkReload $RunId) -and !(Get-KmcCavalierPassage $RunId)))) { throw 'Not an admitted active reload.' }
     if (Test-Path -LiteralPath (Join-Path $State 'cavalier-publication-authorization.json') -ErrorAction Stop) { throw 'Unexpected publication authorization on active reload.' }
     $path = Join-Path $State 'cavalier-publication-live.lock'
     return [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read)

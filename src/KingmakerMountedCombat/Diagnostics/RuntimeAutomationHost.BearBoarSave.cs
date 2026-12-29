@@ -41,7 +41,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);
-            if (recovery) result["lives"] = PlanLives(planUnits.Values.Where(unit => unit.IsInState).ToArray());
+            if (recovery) result["lives"] = PlanLives(planUnits.Values.ToArray());
             planSaving = true;
             WriteCavalierCheckpoint(game, ObserveChallenge(fixtureAdmission.Rider.Descriptor, graph));
             yield return PlanWait(() => PlanSaveEnded(game, graph), 60, "the native save");

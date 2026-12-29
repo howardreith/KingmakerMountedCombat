@@ -104,10 +104,13 @@ namespace KingmakerMountedCombat.Diagnostics
             cache = typeof(SettingsEntityBool).GetField("m_Cached", BindingFlags.Instance | BindingFlags.NonPublic);
             if (setting == null || cache?.FieldType != typeof(bool?)) throw new MissingMemberException("The native autosave setting contract changed.");
             raw = cache.GetValue(setting); persisted = setting.GetSavedValueString(); before = setting.CurrentValue;
-            cache.SetValue(setting, raw);
-            cache.SetValue(setting, (bool?)false);
-            during = setting.CurrentValue;
-            if (during || setting.GetSavedValueString() != persisted) { cache.SetValue(setting, raw); throw new InvalidOperationException("The native autosave setting could not be held off."); }
+            try
+            {
+                cache.SetValue(setting, (bool?)false);
+                during = setting.CurrentValue;
+                if (during || setting.GetSavedValueString() != persisted) throw new InvalidOperationException("The native autosave setting could not be held off.");
+            }
+            finally { if (during || setting.GetSavedValueString() != persisted) cache.SetValue(setting, raw); }
         }
 
         internal JObject Capture() => new JObject { ["before"] = before, ["during"] = during, ["restored"] = restored };
