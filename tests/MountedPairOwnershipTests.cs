@@ -172,15 +172,15 @@ namespace KingmakerMountedCombat.Tests
             candidate.RiderSizeOrdinal = 5; candidate.MountSizeOrdinal = 6;
             var combat = false;
             TestRunner.True(world.Registry.TryReserve(world.Session, "campaign", pair.Rider, pair.Mount, 1, pair,
-                () => pair.Retained, () => MountedSizeExpiryPolicy.SaveWaitReason(combat,
-                    pair.Relationship.State == RelationshipState.Mounted, candidate.RiderSizeOrdinal, candidate.MountSizeOrdinal) == null,
+                () => pair.Retained, () => !MountedSizeExpiryPolicy.ShouldWaitForDismount(combat,
+                    pair.Relationship.State == RelationshipState.Mounted, candidate.RiderSizeOrdinal, candidate.MountSizeOrdinal),
                 () => true, out var owner, out var refusal, 6), refusal);
             TestRunner.True(pair.Relationship.Mount(candidate).Succeeded, "Large rider could not mount a Huge companion.");
             world.Registry.Commit(owner);
             combat = true;
             TestRunner.True(world.Registry.AllSaveReady(), "A legal combat pair held the save.");
             candidate.MountSizeOrdinal = 5;
-            TestRunner.True(MountedSizeExpiryPolicy.SaveWaitReason(false, true, 5, 5) == null, "Exploration gained a combat save wait.");
+            TestRunner.True(!MountedSizeExpiryPolicy.ShouldWaitForDismount(false, true, 5, 5), "Exploration gained a combat save wait.");
             var starts = 0;
             using (var save = new DeferredSaveEnumerator<int>(((IEnumerable<int>)new[] { 1 }).GetEnumerator(),
                 world.Registry.AllSaveReady, () => 0, () => { }, () => { }, () => { }, 30))

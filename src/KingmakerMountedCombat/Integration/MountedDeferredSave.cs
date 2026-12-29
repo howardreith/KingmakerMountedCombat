@@ -328,6 +328,7 @@ namespace KingmakerMountedCombat.Integration
             var wrappedAt = clock();
             Player world = null;
             var restorePause = false;
+            var waitingForSizeDismount = false;
             var request = ++saveWaitSequence;
             var label = (scope.Requested?.Type.ToString() ?? "none") + ":" + (scope.Requested?.Name ?? "none");
             // Created at activation (the first readiness read, inside Activate), so
@@ -370,7 +371,12 @@ namespace KingmakerMountedCombat.Integration
                     refusedReason = "mode=" + mode + "; manualLoadingScreen=" + manualScreen + "; worldBound=" + (world != null);
                     throw new InvalidOperationException(SaveWaitWorldPolicy.FailureMessage(state, mode.ToString(), observation?.WaitingFor));
                 }
-                if (game.IsPaused) { restorePause = true; game.IsPaused = false; }
+                // Pair validation runs on the mod update even in Pause. Only native effects need combat to advance.
+                if (waitingForSizeDismount)
+                {
+                    if (restorePause) { game.IsPaused = true; restorePause = false; }
+                }
+                else if (game.IsPaused) { restorePause = true; game.IsPaused = false; }
             };
             Func<bool> ready = () =>
             {
@@ -413,6 +419,8 @@ namespace KingmakerMountedCombat.Integration
                             EvaluateSnapshotReadiness();
                     }
                 }
+                waitingForSizeDismount = readiness.Kind == SaveWaitBlockerKind.PairOwnership &&
+                    readiness.Reason == SaveWaitWorldPolicy.SizeDismountReason;
                 ObserveSaveWait(observation, readiness, now);
                 return readiness.Ready;
             };
@@ -421,7 +429,8 @@ namespace KingmakerMountedCombat.Integration
                 {
                     world = Game.Instance.Player;
                     DeferredSaveCount++;
-                    NotifySaveStatus("Saving after current actions and projectiles finish; new actions are briefly held.");
+                    NotifySaveStatus(waitingForSizeDismount ? "Saving after the rider dismounts." :
+                        "Saving after current actions and projectiles finish; new actions are briefly held.");
                     tick();
                 }, tick, () =>
                 {

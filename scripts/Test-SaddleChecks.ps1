@@ -124,46 +124,69 @@ foreach ($name in 'Get-KmcPlanGuid','Test-KmcPlanRend','Test-KmcPlanFall','Get-K
     $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $RepositoryRoot 'scripts/runtime/CavalierPlan.ps1'), [ref]$null, [ref]$null)
     . ([scriptblock]::Create($tree.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name }, $true).Extent.Text))
 }
-# Exercise the enlarged mounting case against the same measured seat and saddle as above.
+# Keep the saddle and hips fitted to the animal even when a test changes its drawn size.
+function Set-EnlargedMountScale($Row, [double]$Scale) {
+    $Row.companion.viewScale = @{ x = $Scale; y = $Scale; z = $Scale }
+    $Row.seat.mountWorldScale = $Row.companion.viewScale.Clone()
+    $Row.companion.saddle.drawn.mountScale = $Scale
+    $Row.seat.hipsAboveSurface = ($Row.companion.saddle.drawn.seatHeight + 0.30 * $Row.rig.thigh) / $Scale
+    $Row.seat.hips.y = $Row.seat.declaredSeatTop.y + $Row.seat.hipsAboveSurface
+    $Row.seat.hips.z = $Row.seat.declaredSeatTop.z - 0.06 * $Row.saddleSize / $Scale
+}
+# Exercise both enlargements with a Bear whose ordinary view has a non-unit scale.
 function New-EnlargedRide {
     $r = New-ReducedSeat; $r.riderOriginalSize = 'Small'; $r.riderSize = 'Medium'
     $r.poseProfile = $r.companion.pairProfile = 'small-halfling-male-bear-v1'
     $r.saddleSize = 0.55; $r.companion.size = 'Large'; $r.companion.saddle = (New-Row 'Small').companion.saddle
     $large = @{ x = 1.515; y = 1.515; z = 1.515 }; $normal = @{ x = 1; y = 1; z = 1 }
-    $r.rig.worldScale = $r.seat.riderWorldScale = $r.seat.mountWorldScale = $large
-    $r.seat.hips.y = 1.3314; $r.seat.hips.z = 0.0782; $r.seat.hipsAboveSurface = 0.1614
+    $r.rig.worldScale = $r.seat.riderWorldScale = $large
+    $r.seat | Add-Member -NotePropertyName riderRoot -NotePropertyValue @{ x = 0; y = 0; z = -0.1 }
     $pair = @{ id = 'pair'; generation = 2; rider = 'owner'; mount = 'pet' }
     $r | Add-Member -NotePropertyMembers @{ unit = 'rider'; pair = $pair }
     $r.rig | Add-Member -NotePropertyName skeleton -NotePropertyValue 'MaleHalfling'
-    $r.companion | Add-Member -NotePropertyMembers @{ id = 'pet'; viewScale = $large }
+    $r.companion | Add-Member -NotePropertyMembers @{ id = 'pet'; viewScale = $null }
+    Set-EnlargedMountScale $r (0.7 / 0.66)
     $foot = @{ unit = 'rider'; mounted = $false; riderOriginalSize = 'Small'; riderSize = 'Medium'; companion = $r.companion; rig = $r.rig
         saddleWaitSeconds = 0.1; mountControl = @{ enabled = $true; visible = $true } }
     $watch = @{ frames = 20; moving = 0; fault = $null; headFrames = 20; headBoneFrames = 0; minimumHeadToTrunk = 0.4; framesHeadUnclear = 0
-        framesLegsOnOneSide = 0; maximumHipsInside = 0; maximumHipsAboveSurface = 0.17; maximumThighInside = 0; maximumKneeInside = 0; maximumShinInside = 0
+        framesLegsOnOneSide = 0; maximumHipsInside = 0; maximumHipsAboveSurface = 0.24; maximumThighInside = 0; maximumKneeInside = 0; maximumShinInside = 0
         maximumFootInside = 0; meshFrames = 20; meshFault = $null; meshDeepest = @{ shin = 0; boot = 0 }; maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.5 }
     $shots = @(1..4 | ForEach-Object { @{ file = "movement-visuals/sprint5-bareback-$_-leg.png"; sha256 = ('a' * 64); error = $null } })
-    $run = ConvertFrom-Json (@{ units = @{ rider = @{ id = 'owner' } }; steps = @(
+    $run = ConvertFrom-Json (@{ units = @{ rider = @{ id = 'owner' } }; events = @(); steps = @(
+        @{ id = 'large'; result = @{ seat = @($r) } }, @{ id = 'both-grown'; result = @{ seat = @($r); shots = $shots; sinceLast = $watch } },
+        @{ id = 'rider-back'; result = @{ seat = @($r); shots = $shots; sinceLast = $watch } },
         @{ id = 'grown-foot'; result = @{ seat = @($foot) } }, @{ id = 'grown-on'; result = @{ pair = $pair } },
         @{ id = 'grown-seat'; result = @{ seat = @($r); shots = $shots; sinceLast = $watch } }, @{ id = 'grown-off'; result = @{ dismounted = $true } },
         @{ id = 'grown-landed'; result = @{ seat = @($foot); sinceLast = $watch } }, @{ id = 'both-normal'; result = @{ seat = @($foot) } }) } | ConvertTo-Json -Depth 15)
+    foreach ($step in 'large','rider-back') {
+        $small = (Get-KmcPlanRow $run $step).result.seat[0]
+        $small.riderSize = 'Small'; $small.rig.worldScale = $normal.Clone(); $small.seat.riderWorldScale = $normal.Clone()
+        $small.rig.thigh *= 0.66; $small.rig.shin *= 0.66
+        Set-EnlargedMountScale $small (0.7 / 0.66)
+    }
     $back = (Get-KmcPlanRow $run 'both-normal').result.seat[0]
-    $back.riderSize = 'Small'; $back.companion.size = 'Medium'; $back.rig.worldScale = $normal; $back.companion.viewScale = $normal.Clone()
+    $back.riderSize = 'Small'; $back.companion.size = 'Medium'; $back.rig.worldScale = $normal
+    $back.companion.viewScale = @{ x = 0.7; y = 0.7; z = 0.7 }; $back.companion.saddle.drawn.mountScale = 0.7
     $run.steps += [pscustomobject]@{ id = 'foot'; result = [pscustomobject]@{ seat = @((ConvertFrom-Json ($back | ConvertTo-Json -Depth 15))) } }
     return $run
 }
 function Test-EnlargedRide($Run) {
-    function Case([string]$Name, [scriptblock]$Body) { if ($Name -ceq 'an already enlarged rider mounts a Large companion') { & $Body; 'checked' } }
+    function Case([string]$Name, [scriptblock]$Body) { if ($Name -cin 'the same pair while the rider grows and returns on a Large companion','an already enlarged rider mounts a Large companion') { & $Body; 'checked' } }
     $read = & (Join-Path $RepositoryRoot 'scripts/runtime/cavalier-plans/bearboar-bear-small.assert.ps1') $Run
-    if ($read -cne 'checked') { throw 'The enlarged ride was not checked.' }
+    if (($read -join ',') -cne 'checked,checked') { throw 'Both enlarged rides must be checked.' }
 }
 foreach ($case in @(@('both effects last through dismount', { }, ''), @('a different animal after mounting', { $seat.seat[0].companion.id = 'other' }, 'another pair'),
+    @('a pet shrinking as the seated rider grows', { Set-EnlargedMountScale (Get-KmcPlanRow $run 'both-grown').result.seat[0] 0.7 }, 'both-grown changed the companion scale'),
+    @('a pet stretched when the rider returns', { (Get-KmcPlanRow $run 'rider-back').result.seat[0].companion.viewScale.z = 1.515 }, 'rider-back changed the companion scale on z'),
+    @('a pet drawn at normal scale only while mounted', { Set-EnlargedMountScale $seat.seat[0] 0.7 }, 'grown-seat changed the companion scale'),
+    @('a mounted seat measured on a narrower pet', { $seat.seat[0].seat.mountWorldScale.x = 0.7 }, 'grown-seat changed the companion scale on x'),
     @('a missing watch', { $seat.sinceLast = $null }, 'measured'), @('a fault while settling', { $seat.sinceLast.fault = 'no live surface' }, 'no live surface'),
     @('both legs on one side while settling', { $seat.sinceLast.framesLegsOnOneSide = 3 }, 'both legs were on one side'),
     @('a fault just before dismount', { (Get-KmcPlanRow $run 'grown-landed').result.sinceLast.fault = 'no live surface' }, 'no live surface'),
     @('no sampled frame before dismount', { (Get-KmcPlanRow $run 'grown-landed').result.sinceLast = $null }, ''),
     @('a rider dismounted at normal scale', { $landed.rig.worldScale.y = 1 }, 'rider scale'),
     @('a rider still drawn enlarged after expiry', { $back.rig.worldScale.z = 1.515 }, 'rider scale'),
-    @('a pet still drawn enlarged after expiry', { $back.companion.viewScale.x = 1.515 }, 'companion scale'))) {
+    @('a pet still drawn enlarged after expiry', { $back.companion.viewScale.x = 0.7 / 0.66 }, 'companion scale'))) {
     $run = New-EnlargedRide; $seat = (Get-KmcPlanRow $run 'grown-seat').result
     $landed = (Get-KmcPlanRow $run 'grown-landed').result.seat[0]; $back = (Get-KmcPlanRow $run 'both-normal').result.seat[0]
     . $case[1]; $said = $null

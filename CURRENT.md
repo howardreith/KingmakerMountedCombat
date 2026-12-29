@@ -6,6 +6,29 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
+**Fourth review of `7d50f8ad`.** Saving a paused fight while waiting for a size dismount briefly resumed combat.
+Pair validation runs while paused, so the save now preserves pause during that wait. Each tick checks the current
+reason again. A projectile or another pair's native preparation still gets time to finish. Cancellation releases
+the hold and the existing timeout still applies.
+
+The Bear and Boar checks now compare both measurements of the mounted companion's scale against its enlarged
+scale before the rider grew or mounted. Four faulty reports previously passed, including a pet that shrank only
+while occupied. The visual check also expected an obsolete Horse seat calculation on main. Its replacement
+checks both seat paths. Moving the observed bone 8 cm after placement produced an 8 cm gap for both human
+fixtures and the dwarf, without moving the rider or the bone during measurement.
+
+**Fourth review checks.** Offline on Linux with PowerShell and Roslyn C# 7.3 on .NET 10. Temporary runners
+outside the project used the repository's sources, with Linux paths and compiler host for the Windows harnesses.
+
+| Command | Result |
+| --- | --- |
+| `python3 ../r4pause/suite.py r4-current .` for `scripts/Test-DeferredSaveWait.ps1` | 37 wait and 40 command cases passed, 52/52 mutations detected and readiness order unchanged for 1,024 combinations plus a missing world (185.59 s). With `PROD=7d50f8add1ba08443f138d6d2fa7a72e6376a4de` only the new pause test failed (7.42 s). The three historical commits reproduced all previously expected failures plus this case (39.74–41.54 s each). |
+| `KMC_FOCUS=1 python3 ../validation/run.py r4focus .` | 359/359 across ten suites in 48.50 s. |
+| `python3 ../r3expiry/retry.py r4retry .` | Five save cases in 40.64 s. Both invalid combat pairs dismounted before capture and each save started once. Stand-in units and dismount, no save written. |
+| `pwsh -NoProfile -File scripts/Test-SaddleChecks.ps1` | 136/136 in about 6 s, including the four faulty reports. |
+| `pwsh -NoProfile -File scripts/Test-VisualCapture.ps1` and `python3 ../validation/r3seat.py r4seat .` | 23/23 in 5.61 s and 41/41 in about 8 s using stand-ins for Unity. |
+| `cd ../r4 && python3 run.py reverse` | 5,600 saddle reversals across eight mounts and seven sets of rider proportions in 10.14 s. No target clamps or wrong-sided feet over 691,040 modeled frames. Largest knee step 4.0 cm at 60 Hz. |
+
 **Third review of `277d7ddf`.** A combat save could capture a pair after its size gap closed and before the next pair update.
 The combat loader requires all saved pairs to be valid. In this interval the existing save queue now waits for the ordinary
 dismount. A detached rider with a pending turn no longer holds the save for this reason. Exploration keeps its load-time handling.
@@ -77,7 +100,8 @@ The Python runners and plan-selection wrapper were temporary. The Windows game b
 **Pending.** Windows Fast build against Kingmaker and guarded game runs of `horse-grows`, `mammoth-grows`, `bearboar-bear-small` and
 `bearboar-boar-small`. Inspect both models through spell transitions, dismount, and front and rear attacks at the edge of reach. Verify cold reload
 with both effects active and dismount when the mount's growth ends first and closes the gap. Check boot clearance on the fixed Small Horse
-and Riding Dog seats in the game. Save in combat as Animal Growth ends and verify the turn on reload. Inspect a reduced human on a
+and Riding Dog seats in the game. Save in paused combat as Animal Growth ends, verify the pause holds through the dismount
+and check the turn on reload. Inspect a reduced human on a
 Bear growing and shrinking through the saddle change. No package, deployment or release.
 
 # Release 0.3.6 · December 2026

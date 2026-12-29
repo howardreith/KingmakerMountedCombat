@@ -1998,9 +1998,22 @@ internal static class Program
                     anchors.Add(rider.Unit.View.transform.parent.localPosition);
                     var pelvis = Frames(runtime, rider.Pelvis, Hold(run == "dwarf" ? 0.60f : 0.95f, 60));
                     ok &= runtime.PoseAdapter.IsHealthy && runtime.PoseAdapter.HarnessLegWrites >= 6;
-                    parts.Add(run + ":healthy=" + runtime.PoseAdapter.IsHealthy + ",failure=" + runtime.PoseAdapter.LastFailure + ",legs=" + runtime.PoseAdapter.HarnessLegWrites + ",residual=" + runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual() +
+                    var residual = runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual();
+                    parts.Add(run + ":healthy=" + runtime.PoseAdapter.IsHealthy + ",failure=" + runtime.PoseAdapter.LastFailure + ",legs=" + runtime.PoseAdapter.HarnessLegWrites + ",residual=" + residual +
                         ",pelvis=" + pelvis + ",bone=" + bone.position + ",back=" + (runtime.PoseAdapter.SeatedBack != null));
-                    if (horse) ok &= runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual() < 0.0001;
+                    if (horse)
+                    {
+                        // The horse moves after placement. Reading the gap must not move the rider or put the bone back.
+                        var source = run == "dwarf" ? bone : mount.Chest;
+                        var original = source.position;
+                        var moved = original + new Vector3(0f, 0.08f, 0f);
+                        source.position = moved;
+                        var gap = runtime.PoseAdapter.ObserveCurrentAnimatedSeatResidual();
+                        parts.Add(run + ":gap=" + gap);
+                        ok &= residual < 0.0001 && gap.HasValue && Math.Abs(gap.Value - 0.08) < 0.0001 &&
+                            Near(source.position, moved) && Near(rider.Pelvis.position, pelvis);
+                        source.position = original;
+                    }
                     if (run == "dwarf")
                     {
                         var hips = pelvis - new Vector3(0f, BarebackHipDrop, 0f);

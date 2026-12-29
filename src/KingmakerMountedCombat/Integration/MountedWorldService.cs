@@ -184,9 +184,10 @@ namespace KingmakerMountedCombat.Integration
                     pair.Combat.HasChargeOwnership ? "Mounted Charge ownership is unresolved" :
                     pair.Combat.ChargeNativeBoundaryPending ? "a Mounted Charge native boundary is pending" :
                     NativeControls?.HasUnsettledShellFor(pair.Relationship) == true ? "a Mount/Dismount command shell is unsettled" :
-                    MountedSizeExpiryPolicy.SaveWaitReason(Game.Instance?.Player?.IsInCombat == true,
+                    MountedSizeExpiryPolicy.ShouldWaitForDismount(Game.Instance?.Player?.IsInCombat == true,
                         pair.Relationship.State == RelationshipState.Mounted,
-                        (int?)pair.Relationship.Rider?.Descriptor?.State?.Size, (int?)pair.Relationship.Mount?.Descriptor?.State?.Size),
+                        (int?)pair.Relationship.Rider?.Descriptor?.State?.Size, (int?)pair.Relationship.Mount?.Descriptor?.State?.Size)
+                        ? SaveWaitWorldPolicy.SizeDismountReason : null,
                 () => !pair.Combat.ChargeAdmissionFenced && !participant.HasUnsettledPreparation &&
                     NativeControls?.HasUnsettledShellFor(pair.Relationship) != true && !pair.Combat.HasOutstandingCleanup);
         }

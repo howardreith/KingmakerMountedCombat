@@ -192,8 +192,10 @@ Assert-VisualCapture ($motion.Contains('MaximumFrames = 160') -and
     $tranche.Contains('observations["phase3fMotionFrames"] = motionEvidence.Snapshot();') -and
     -not $motion.Contains('SelectedUnits') -and -not $motion.Contains('Commands.') -and
     -not $motion.Contains('IsPaused =')) 'Horse motion evidence is bounded, hashed, after rendering, disposed and independent of gameplay driving'
-Assert-VisualCapture ($poseAdapter.Contains('internal double? ObserveCurrentAnimatedSeatResidual()') -and
-    $poseAdapter.Contains('Vector3.Distance(pelvis.position, saddleMountRoot.TransformPoint(ToUnity(seat)))')) 'render-time seat observation measures current cached source and pelvis without rewriting either'
+$seatObservation = [regex]::Match($poseAdapter, '(?ms)^([ \t]*)internal double\? ObserveCurrentAnimatedSeatResidual\(\)\s*\{.*?^\1\}').Value
+Assert-VisualCapture ($seatObservation.Contains('Vector3.Distance(pelvis.position, saddleMountRoot.TransformPoint(ToUnity(SeatOnBone())))') -and
+    $seatObservation.Contains('Vector3.Distance(0.5f * (leftLeg.Thigh.position + rightLeg.Thigh.position), HipCentreOn(seatedBack, shortLegSource, MountScale()))') -and
+    $seatObservation -notmatch '\.(?:localPosition|position)\s*[+*/-]?=(?!=)') 'render-time observation measures the current Horse seat at the pelvis or short-leg hip centre without moving either rider or source'
 
 Write-Host "TOTAL PASS=$passes FAIL=$($failures.Count)"
 if ($failures.Count -ne 0) {
