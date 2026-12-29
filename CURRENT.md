@@ -1,6 +1,7 @@
 # Release 0.3.5 · December 2026
 
-[Release notes](docs/RELEASE-NOTES-0.3.5.md): the repair below (#163) on top of 0.3.4, nothing else. Tag `v0.3.5` identifies the release source once it is published. Not included: the draft of one service for all interactions (#161).
+[Release notes](docs/RELEASE-NOTES-0.3.5.md): the repair below (#163) on top of 0.3.4, nothing else. Published on 28 December 2026: tag `v0.3.5`, [checks and package identity](docs/evidence/release-0.3.5/INDEX.md). One game check failed and is listed as a known issue by owner order:
+an unclear message when the mount has no movement left. To be corrected in the next version. Not installed for the owner. Not included: the draft of one service for all interactions (#161).
 
 # Attacking from the saddle after a scene in a fight, 28 December 2026
 
