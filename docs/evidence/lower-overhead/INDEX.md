@@ -1,0 +1,51 @@
+# Less work while nothing changes: checks of the review candidate
+
+Draft #172 on 0.3.6 (`17e0634d`). In no release. What changed and the numbers: [LOWER-OVERHEAD.md](../../LOWER-OVERHEAD.md).
+
+## Builds
+
+| Build | Commit | DLL SHA-256 |
+|---|---|---|
+| Before | 0.3.6, `17e0634d` | `bbf72e7097b6da15efea35a93fadd01b9cc74eba443a4d94f297d8c9dc403148` |
+| First candidate, built on DATA | `fa7d5c1b` | `33ba8026b4f82ad96dc3307b592e31c702a80bef6b8d890983da58df1b8f535b` |
+| The same commit, built on OLD LAPTOP and **tested in the game** | `fa7d5c1b` | `b650854f19da07a3cbf8136a39d2699d21da17304b285b67611aa574358e63c1` |
+| **Judged now**, built on DATA | `8fe0dc83` | `b38cc9a648bc2680edce34521c1302cbec8bc387d41a5eb0fbd41f00f542d13f` |
+
+- The two builds of `fa7d5c1b` hold the same instructions. The laptop's compiler writes one descriptive mark (`ParamArray`) more on three small functions inside others
+  (`CavalierPawBlueprints`, `CavalierShroudBlueprints`, and one named `Feature` in a third class); all other differences are addresses that moved. Compared as disassembled text of 2.1 million lines.
+- The judged build differs from the first candidate in one property, `ToolbarRoster.Holds`, which only tests read: it asks about the reserve list too. Compared the same way.
+  The judged file itself was not started in a game.
+
+## Games on OLD LAPTOP
+
+Mounted Combat alone, isolated test worlds, no save of the owner. For all of them `kmtest` says **`unknown`** and keeps saying so: GitHub had no room left and refused the evidence. Another
+session, the laptop's only operator, copied the files from the laptop. For each run: every copy equals the laptop's file; `runtime-game-result.json` has the full SHA-256 that the runner wrote down;
+run, scenario, commit and DLL agree; the commit's own reader and assertions accept the evidence again; the mods and the protected saves have the digests they had before.
+One limit: that recorded SHA-256 is in the runner's own file on the laptop. GitHub's log of the job says passed and restored, but names no hash.
+
+| Run | Test | Recovered result | What it showed |
+|---|---|---|---|
+| 52464051556 | `mod-load-smoke` | **Pass** (`d9553b757f99`) | The mod loads |
+| 52464070743 | plan `world-use` | **Pass** (`fdf510d4f27d`) | A bag on foot, from the saddle, in reach, during a ride; called off by a ride, Hold and Stop |
+| 52501647079 | plan `bearboar-bear-charges` | **Pass** (`252a311dfc00`) | Eight charges on the Bear in real time: each brings one strike of the rider and one of the Bear |
+| 52504519086 | plan `bearboar-elk-walks` | **Pass** (`e9066c190112`) | Rides on the Elk in the pair's own turns, and a step after both have attacked |
+| 52506971283 | plan `bearboar-dog-save` | **Pass** (`29f4c509ce55`) | A rider on the Dog is saved by the game |
+| 52506971283 | then `bearboar-cold` | **Pass** (`6c184aa7330e`) | A fresh game loads that save: the same rider and Dog, restored once; no action spent, each still with one reaction, no control twice. Taken to another area as well |
+| 52506765961 | none | *Not a test* | A wrong request: the test's name was missing from the line I had written. The runner refused it before any game |
+
+Before that, job 52464086353 was called off while it waited; it started nothing.
+
+## Offline, on DATA
+
+- **Independent review** (Codex, read-only) of everything after `fa7d5c1b`: three rounds. The first had ten findings about tests that could pass without what they name, the second left five points, the third accepts.
+  No finding was about the mod. The review of the mod's change itself (five rounds, up to `c58922c6`) had accepted it before.
+- **Played in the game's own code without the game:** 623 cases, none failed.
+- **Faults put in on purpose:** 55 of 55 found in the action bar's rules and roster.
+- **Ownership checks:** 29 and 42, passed on 0.3.6 and on this branch alike, after both tests were brought up to date. Before that both failed on both builds; that was the tests' age, and stays recorded as such.
+- **Candidate:** **not passed yet for the final state.** The run on `12d044ab` failed in its harness step: another session started a game in the middle of it. 44 checks refused because Kingmaker was running; the 17 others that failed there followed from that (a running game, or a test lock left by a refused check). The steps before it passed. To be repeated without a game.
+
+## Not shown in the game
+
+- Memory, frame times, the stutter. [What a run would need](../../LOWER-OVERHEAD.md#the-stutter-what-a-run-in-the-game-would-need).
+- An action bar that a player arranges by hand, two pairs, a rider with Mounted Shield, and other mods beside this build.
+- The owner's own campaign.

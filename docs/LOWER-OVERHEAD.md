@@ -1,7 +1,13 @@
 # What Mounted Combat costs while nothing changes
 
-29 December 2026, branch `codex/mounted-combat-lower-overhead`. **Checked offline only; not run in the game, not released.**
+29 December 2026, branch `codex/mounted-combat-lower-overhead`, draft #172. Not released.
 No rule, control, message or save changes. A stutter was reported; no log shows that Mounted Combat or a garbage collection caused it.
+
+| Question | Answer |
+| --- | --- |
+| Memory while nothing changes | **Less, measured offline**: 2,760 to 5,048 bytes for one update instead of 40,862 to 52,911, with the mod's animals and feats registered. A reduced offline total: the Cavalier class is not in it, and nothing was measured in the game |
+| Play | **No fault seen** in six games on OLD LAPTOP with the build of `fa7d5c1b`: loading, using a bag, charges on the Bear, turns on the Elk, a save on the Dog and its load in a fresh game. `kmtest` itself says `unknown` for all of them, because the evidence could not be uploaded; it was recovered from the laptop and checked again. The final build differs by one property that only tests read |
+| How often the picture stops | **Unknown.** Never measured. Nothing here says that the stutter of 6 to 10 seconds gets better |
 
 Up to 0.3.6 every update rebuilt lists for the action bar, also when nothing had changed and nobody was mounted. The game's memory
 collector has to clear such garbage, and that can cause short stops. The mod now compares what is there and builds lists only for a difference.
@@ -22,59 +28,140 @@ setting was added.
 
 ## Measured offline
 
-`tests/MountedInteractions/Overhead.cs`: installed game code with a stand-in for Unity, on the desktop runtime. Six party members with 24
-ordinary abilities and 18 filled slots each, six in reserve, 20 townspeople. The party, the reserve, the mounts and the measured
-townsman have Guid ids as in the game. Bytes are the thread's allocation
-counter as an average for one call: five trials of 500 calls after 100 warm-up calls. All five gave the same number, except the saddle check with two pairs
-(518 to 540); an empty call counts 0. Baseline: 0.3.6 (main `17e0634d`). **The game's own runtime allocates different sizes; only the comparison counts.**
+`tests/MountedInteractions/Overhead.cs`, `OverheadRegistered.cs` and `Stock.cs`: installed game code with a stand-in for Unity, on the desktop
+runtime. The mod registers its Horse, Riding Dog, Divine Mount and three feats by itself, from empty blueprints with the names and ids of the
+game's, and publishes the feats to the seven lists it finds in the game (about as long as there). Each case first checks that this is so. 33 units: six party
+members with 24 ordinary abilities and 18 filled slots each, the first with the mod's Horse and its companion feature; six in reserve, 20 townspeople. The second pair rides a Bear.
+Bytes are the thread's allocation counter as an average for one call: five trials of 500 calls after 100 warm-up calls, all five equal except for the
+saddle check with two pairs; an empty call counts 0. Before: 0.3.6 (`17e0634d`, DLL `bbf72e70`). After: `8fe0dc83` (DLL `b38cc9a6`). **The game's own runtime allocates different sizes; only the
+comparison counts.** The parts overlap and must not be added up.
 
 | Bytes for one call | State | Before | After |
 | --- | --- | ---: | ---: |
-| Whole update of the mod | dismounted (also after a ride) | 38,934 | 832 |
-| | mounted, peace | 41,167 | 1,535 |
-| | mounted, fight without turns | 41,284 | 1,727 |
-| | mounted, the rider's turn | 40,916 | 1,359 |
-| | two pairs, peace | 50,983 | 3,120 |
-| Action bar alone | dismounted | 37,400 | **0** |
-| | one pair | 37,800 | **0** |
-| | two pairs | 44,912 | **0** |
-| Mounted Shield, both passes, nobody has the feat | dismounted | 480 | **0** |
-| | one pair | 1,056 | **0** |
-| | two pairs | 1,648 | **0** |
+| Whole update of the mod, **without the Cavalier class** | dismounted (also after a ride) | 40,862 | 2,760 |
+| | mounted, peace | 42,976 | 3,461 |
+| | mounted, fight without turns, nobody acts | 43,212 | 3,655 |
+| | mounted, the rider's turn, nobody acts | 42,844 | 3,287 |
+| | two pairs, peace | 52,911 | 5,048 |
+| Action bar alone | dismounted / one pair / two pairs | 37,400 / 37,800 / 44,912 | **0** |
+| Mounted Shield, both passes, nobody has the feat | dismounted / one pair / two pairs | 480 / 1,056 / 1,648 | **0** |
+| Mounted Shield, both passes, feat and shield worn | one pair | 7,216 | 4,896 |
+| | the same rider, shield taken off | 1,056 | 0 |
 | Pair of an unrelated unit | all | 232 | **0** |
 | Pair of the rider / of the mount | mounted | 256 / 424 | **0** |
 | Pair of an unrelated command list | one pair | 152 | **0** |
-| Observer, one sample (four a second) | dismounted | 768 | 0 |
-| | one pair, peace / fight | 3,560 / 3,184 | 64 |
+| Observer, one sample (four a second) | dismounted / peace / fight | 768 / 3,560 / 3,184 | 0 / 64 / 64 |
+| Feat lists compared (M2 below) | all | 1,896 | 1,896 |
+| Companion progression | all | 32 | 32 |
+| Defense service, one scan | no buffs / 660 buffs | 0 / 0 | 0 / 0 |
 
-The test fails if one trial of a bold number is not 0; the others are only reported. Time for the whole update, one state
-after the other: 59 to 81 µs before, 18 to 32 µs after. One run each, on a computer in use: a direction, not a frame time.
+The test fails if one trial of a bold number is not 0; the others are only reported. Time for the whole update: 225 to 262 µs before, 156 to 178 µs
+after, one run each on a computer in use: a direction, not a frame time.
 
-Not measured: a mounted rider who carries a shield, with or without the feat (the game's own list of modifiers still allocates there, as
-before), and anything in the game: frame times, long frames, collections, the cost of the hooks. **No statement about stutter follows from this table.**
+**The largest part left is the comparison of the feat lists**: about 1.9 KB and 0.1 ms of the 0.16 to 0.18 ms on this computer, in every update, and twice more for a rider with
+Mounted Shield and a worn shield. It was so before and is unchanged.
 
-## What still runs every frame
+**The defense service's scan** runs once in thirty updates in real time. 2,600 scans each: 0.6 µs over 33 units without a buff, 3.3 µs over the same units with twenty
+buffs each, the same in both builds; 0.1 µs for an update between two scans. It is proven to run: a townsman gets the marker of a spent or an owed use, and only the scan starts its
+window. The same question fails while the service is off or its feat missing, and in a fight in turns; there the units are gone through 0 times in 90 updates, in real time 3 times.
+
+**While something happens**, average and (most) bytes for one update, with the game running around it; this is not meant to be free:
+
+| | Before | After |
+| --- | ---: | ---: |
+| The one update that registers the animals and feats | 7,880,024 | 7,878,640 |
+| 12 updates while the party arrives | 28,842 (32,920) | 3,136 (5,024) |
+| First 30 updates of the full party | 41,022 (81,608) | 4,317 (49,480) |
+| 5 updates after mounting | 44,388 (50,760) | 6,489 (16,744) |
+| The Horse pair and five others walk | 42,304 (48,296) | 3,605 (5,840) |
+| 5 updates after dismounting | 40,393 (43,304) | 4,200 (9,656) |
+| 5 updates after mounting again | 43,942 (49,720) | 6,596 (12,032) |
+| The rider's attack in a turn, until the blow falls | 43,333 (48,224) | 5,032 (7,720) |
+
+Mounting and dismounting themselves happen in one call between two updates, with the game's own work in it: 112,848 and 113,480 bytes the first time, 60,352 and 60,560 the second,
+52,880 and 52,616 for dismounting. Nothing is saved there. The registering update reads the mod's pictures; here a stand-in decodes them, so its size says little about the game.
+
+### Corrected on 29 December
+
+The first table of this page (commit `fa7d5c1b`: 38,934 to 50,983 bytes before, 832 to 3,120 after, 18 to 32 µs) came from a **reduced, settled setting**: the registration of the animals and feats was
+switched off, so the comparison of the feat lists and the progression did not run, and the mount was a Mammoth. Its numbers for the
+action bar, the shield without the feat and the pair lookups were right and are the same now. Its statement that the defense service allocates 0 bytes is **withdrawn**: without
+the feat that service returned before its scan. The numbers above replace it.
+
+Not measured: the Cavalier class, so a complete total is **unknown**; and anything in the game: frame times, long frames, collections, the cost of the hooks. **No statement about stutter follows from these tables.**
+
+## What still runs every update
 
 - The comparison itself: the abilities and slots of the party, the rosters and the pairs. A change is therefore seen in the next update, as
   before. After the main reading of the abilities the bar looks up its own control again where it did before; that allocates nothing.
-- Pair updates (264 bytes without a pair, 779 to 1,147 with one, 1,555 with two), turns (72 to 432) and saves (240 to 256). Not part of this work.
-- The defense service and the saddle check were measured and left alone: 0 bytes each with one pair or none. With two pairs the saddle
-  check averages up to 540.
+- The feat lists (1,896 bytes), pair updates (264 bytes without a pair, 779 to 1,147 with one, 1,555 with two), turns (72 to 432) and saves (240 to 256). Not part of this work.
+- The defense service (0) and the saddle check (0 with one pair or none, up to 540 with two).
 
 ## Checks
 
-- `Overhead.cs` also checks that every ability and slot object stays the same, that the lookups find the right pair, and that a control
-  taken away comes back in the next update. Main fails it, this branch passes.
+- `Overhead.Unchanged`: also that every ability and slot object stays the same, that the lookups find the right pair, and that a control
+  taken away comes back in the next update. 0.3.6 fails it, this branch passes.
+- `Overhead.Registration`, `Scan`, `Shield`, `Phases`: both builds pass. A second copy of a feat is gone in the next update; an entry replaced inside the
+  same array withdraws the feat in the same frame. The shield raises the mount's AC by 3 with Shield Focus and by 4 with both focus feats, once, and no longer when it is taken off, the rider dismounts or another mod removes the feat.
+  A build with four faults put in on purpose (no guard before the scan, no progression, only replaced lists noticed, a focus feat read twice) fails exactly the checks meant for them.
 - Lifecycle, adapter, ownership and ledger tests: replacements of the same number (slot, ability, character, pet, pair), duplicate or
-  inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes, release of the kept lists, also
-  after a save while the mod is off and after a failed teardown. Thirteen new faults put into the code on purpose are each found.
-- `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. Main and this branch
-  pass alike.
+  inactive abilities, a roster that changes inside a callback, the order of the shield's reads and writes. Fourteen new faults put into the code on purpose are each found, one of them a reserve list that is not released.
+- `Overhead.Failing`: a queue that cannot be read, a log line that starts another sample, and a teardown that fails. After such a failure the **new roster cache is
+  released**. The lifecycle's own records of units it still has to clean up stay until that is done, as in 0.3.6. No new leak was found, and none is claimed to be excluded.
+- Two older ownership checks (`Test-WorldOwnershipContracts.ps1`, `chunk7/Test-Chunk7SixPairNativeOwnership.ps1`) had failed on this branch **and on 0.3.6** because the tests were out of date, not the
+  mod. They are repaired without a changed expectation: 29 and 42 checks pass on both builds. With a lookup that ignores mounts, the second one fails.
 - Done by hand and not repeatable from this repository: old and new action bar rules (`MountedToolbarLifecycle.cs` with its records) gave the
   same result, step by step, for 40,000 random sequences of 60 steps.
 
-Repeat the measurement for any build, one state at a time (`peace`, `fight`, `turns`, `two pairs`):
+Repeat the measurement for any build, one case at a time (`Unchanged:peace`, `fight`, `turns`, `two pairs`; `Scan:no buffs`, `twenty buffs each`, `turns`; `Shield:with Shield Focus`; `Phases:Horse`):
 
 ```powershell
 .\scripts\Test-MountedInteractionBehavior.ps1 -Scenario "=Overhead.Unchanged:peace" -DllPath <DLL>
 ```
+
+## In the game
+
+On OLD LAPTOP, Mounted Combat alone, isolated test worlds, commit `fa7d5c1b`. `kmtest` says `unknown` for every one of these runs, because GitHub had no room for the evidence; the results were
+recovered from the laptop and checked again. [Runs, hashes and what is not shown](evidence/lower-overhead/INDEX.md).
+
+| Test | What it showed |
+| --- | --- |
+| `mod-load-smoke` | The mod loads |
+| `world-use` | A bag on foot, from the saddle, in reach, during a ride; called off by a ride, Hold and Stop |
+| `bearboar-bear-charges` | Eight charges in real time, each with one strike of the rider and one of the Bear |
+| `bearboar-elk-walks` | Rides in the pair's own turns, and a step after both have attacked |
+| `bearboar-dog-save`, then `bearboar-cold` | Saved while mounted, loaded in a fresh game: the same pair, restored once, no action spent and none gained |
+
+The final build differs from the one tested by one property that only tests read (`ToolbarRoster.Holds`). No run measured memory or frame times.
+
+## The stutter: what a run in the game would need
+
+Not possible with what the repository has. `MountedRuntimeMeasurement` covers 120 frames and counts collections for the whole window, so it cannot say whether a long frame and a collection fall together. The qualified measuring run
+(`chunk7-owned-two-pair-campaign` with `-F11NativeAllocationProbe`, `-OwnedPairsSelectionPath`, `-BaseGameOnly` and `-SaveAccessAllowed`) needs the saves `KMC_AUTOMATION_BASELINE` and
+`KMC_AUTOMATION_WORKING`; neither computer has them, and nothing may stand in for them.
+
+The isolated Cavalier plan can carry a smaller run: it makes its own world and needs no save of the owner. Missing, in this order, as a change of its own with its own review:
+
+1. A sampler that is off unless asked for: arrays made before the start (frame number, clock, collection counts, time in the mod's update and hooks), written to a file only afterwards. At most 150 seconds at the frame limit used.
+2. A plan step that starts and ends it, with the frame limit, camera and route fixed, and the plan's own per-frame work (`PlanTick`) and trace measured by one empty run.
+3. An entry in the plan reader for its file, and the review and commit pin that every plan has.
+
+**Exact next run**, then: that plan, 0.3.6 and this branch in turn, three fresh processes each on one computer, 30 s warm-up and 120 s recorded: a walk on foot, a mounted group walk, a fight in real time. Six processes are more than the five
+cases of one batch, so two batches of alternating pairs. Reported per run: median, 95th and 99th percentile, longest frame, frames over 33.3, 50 and 100 ms a minute, their spacing, and how many contain a collection.
+
+## The wider performance audit
+
+It stays open. This branch answers M1, M5, the shield part of M3 and the observer part of M15. Nothing else in the list was changed.
+
+| Item | State |
+| --- | --- |
+| M1 action bar, M5 pair lookup | here |
+| M2 feat lists compared in every update | **next, a change of its own**: measured above; one walk per list without new arrays, looking into every array as now |
+| M3 shield passes | here, except for the two feat comparisons of a worn shield, which belong to M2 |
+| M3 companion progression | measured: 32 bytes, about 4 µs. No change proposed |
+| M4 defense scan | measured: 0 bytes, 3.3 µs at 660 buffs, once in thirty updates. No change proposed |
+| M6 portraits, M7 zones, M8 seat and pose, M10 mount availability | open, not measured |
+| M9 saddles | the recurring check: 0 bytes, 540 with two pairs. First fitting open |
+| M11 paths of a refused click, M12 reactions, M13 charge | open, not measured; they cost when used, not in every update |
+| M14 saves | measured: 240 to 256 bytes in every update. Save time itself open |
+| M15 | the observer's marker line is done here; the record of a finished charge is open |
