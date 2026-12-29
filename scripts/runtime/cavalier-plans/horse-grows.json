@@ -55,6 +55,7 @@
     {"id": "settle-medium", "do": "wait", "for": "seconds", "count": 4},
     {"id": "returned", "do": "observe", "units": ["rider"], "seat": "horse-grows-returned-quick"},
     {"id": "returned-rules", "do": "observe", "units": ["rider"], "rules": "main"},
-    {"id": "returned-off", "do": "dismount", "actor": "rider"}
+    {"id": "returned-off", "do": "dismount", "actor": "rider"},
+    {"id": "foot", "do": "observe", "units": ["rider"], "seat": "horse-grows-foot-quick"}
   ]
 }

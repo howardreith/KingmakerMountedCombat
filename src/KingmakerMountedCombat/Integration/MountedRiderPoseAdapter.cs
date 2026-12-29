@@ -38,7 +38,8 @@ namespace KingmakerMountedCombat.Integration
         // much larger the animal is in this frame (1 at the ordinary size). A declared Small seat follows with its anchor only.
         private BarebackSeatProfile grownBack;
         private Vector3 ordinaryAnchor;
-        private float ordinaryMountScale, grown = 1f, relativeGrowth = 1f, grownShare;
+        private float ordinaryMountScale, grown = 1f, riderGrowth = 1f, relativeGrowth = 1f, grownShare;
+        private float fixedSeatClearance;
         private bool grownRulesPlace, grownRefitsSeat;
         // Horse: the saddle's place seen from the bone the drawn seat follows, both at rest.
         private PoseVector3? backFromSource;
@@ -256,6 +257,13 @@ namespace KingmakerMountedCombat.Integration
             if (seatIsFixedFromSource)
             {
                 animatedSaddle.Acquire(source, source + ToPose(anatomicalCorrection), new PoseVector3(0f, 0f, 0f));
+                // A fixed Small seat follows the animal's bone. Only the lift of the pelvis above the
+                // measured surface follows the rider, even if both models change size at different times.
+                if (sourceAtAnchor is Vector3 resting)
+                {
+                    var surface = grownBack != null ? MountedRiderPoseProfiles.SmallHorseSurface : MountedRiderPoseProfiles.RidingDogSurface;
+                    fixedSeatClearance = resting.y + anatomicalCorrection.y - surface;
+                }
                 SeatCalibrationKind = "fixed";
                 CalibrationObservedSeatFromSource = new PoseVector3(0f, 0f, 0f);
                 CalibrationAppliedSeatFromSource = ToPose(anatomicalCorrection);
@@ -420,10 +428,11 @@ namespace KingmakerMountedCombat.Integration
             grown = GrownMountSeat.Of(MountScale(), ordinaryMountScale);
         }
 
-        // rulesPlaceOnly: the drawn seat follows the back's bone (the Horse), so the anchor is the rider's place for the rules and no more. On the Mammoth the
-        // body hangs on it.
-        internal static Vector3 GrownAnchor(Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, bool rulesPlaceOnly, float size) => size == 1f ? anchorAtOrdinarySize :
-            ToUnity(rulesPlaceOnly ? GrownMountSeat.RulesPlace(ToPose(anchorAtOrdinarySize), back.MechanicsSeat, size) : GrownMountSeat.Hold(ToPose(anchorAtOrdinarySize), back.MechanicsSeat, size));
+        // The Horse holds its usual horizontal distance. The Mammoth follows its back up to the attack allowance.
+        internal static Vector3 GrownAnchor(Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, bool rulesPlaceOnly, float size, float mountScale) =>
+            size == 1f ? anchorAtOrdinarySize : ToUnity(rulesPlaceOnly
+                ? GrownMountSeat.RulesPlace(ToPose(anchorAtOrdinarySize), back.MechanicsSeat, size)
+                : GrownMountSeat.LimitRulesOffset(GrownMountSeat.Hold(ToPose(anchorAtOrdinarySize), back.MechanicsSeat, size), mountScale));
 
         // The stock companions. Nothing is sampled here: the seat's top rides on the mount's spine bone, the rider's hips rest a
         // thigh's thickness above it, and each leg is solved from its own length against the mount's measured back. The
@@ -482,7 +491,8 @@ namespace KingmakerMountedCombat.Integration
         private void PlaceBarebackAnchor(float mountScale)
         {
             var leg = LegLength();
-            scaleCompensatedAnchor.localPosition = ToUnity(BarebackSeatSolver.MechanicsAnchor(bareback, ThighLength() / mountScale, leg / mountScale));
+            var place = BarebackSeatSolver.MechanicsAnchor(bareback, ThighLength() / mountScale, leg / mountScale);
+            scaleCompensatedAnchor.localPosition = ToUnity(GrownMountSeat.LimitRulesOffset(place, mountScale));
             barebackAnchorScale = mountScale;
             barebackAnchorLeg = leg;
         }
@@ -500,7 +510,8 @@ namespace KingmakerMountedCombat.Integration
             var thigh = 0.5f * (Vector3.Distance(left.Thigh.position, left.LowerLeg.position) + Vector3.Distance(right.Thigh.position, right.LowerLeg.position));
             var leg = thigh + 0.5f * (Vector3.Distance(left.LowerLeg.position, left.Foot.position) + Vector3.Distance(right.LowerLeg.position, right.Foot.position));
             if (!(thigh > 0.0001f) || !(leg > thigh)) return false;
-            exactAnchor.localPosition = ToUnity(BarebackSeatSolver.MechanicsAnchor(exactProfile, thigh / mountScale, leg / mountScale));
+            var place = BarebackSeatSolver.MechanicsAnchor(exactProfile, thigh / mountScale, leg / mountScale);
+            exactAnchor.localPosition = ToUnity(GrownMountSeat.LimitRulesOffset(place, mountScale));
             return true;
         }
 
@@ -535,7 +546,7 @@ namespace KingmakerMountedCombat.Integration
             bareback = null;
             shortLegSeat = null;
             seatedBack = null;
-            grownBack = null; backFromSource = null; relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
+            grownBack = null; backFromSource = null; fixedSeatClearance = 0f; riderGrowth = relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
             shortLegSource = null;
             saddleMountRoot = null;
             saddleSource = null;
@@ -595,14 +606,16 @@ namespace KingmakerMountedCombat.Integration
             {
                 scaleCompensatedAnchor.localScale = ToUnity(MountScaleCompensation.AnchorScale(mountScaleAtAttach, ToPose(saddleMountRoot.lossyScale)));
             }
+            riderGrowth = GrownMountSeat.Of(Math.Abs(riderView.transform.localScale.y), Math.Abs(riderView.OriginalScale.y));
             if (grownBack != null)
             {
-                var size = GrownMountSeat.Of(MountScale(), ordinaryMountScale);
-                if (size != grown) scaleCompensatedAnchor.localPosition = GrownAnchor(ordinaryAnchor, grownBack, grownRulesPlace, size);
+                var mountScale = MountScale();
+                var size = GrownMountSeat.Of(mountScale, ordinaryMountScale);
+                if (size != grown) scaleCompensatedAnchor.localPosition = GrownAnchor(ordinaryAnchor, grownBack, grownRulesPlace, size, mountScale);
                 grown = size;
                 // Only the mount moves the rules anchor. Fit the drawn body to the relative size of the two models
                 // throughout a native size transition, including when they grow by the same amount.
-                relativeGrowth = grownRefitsSeat ? grown / GrownMountSeat.Of(Math.Abs(riderView.transform.localScale.y), Math.Abs(riderView.OriginalScale.y)) : grown;
+                relativeGrowth = grown / riderGrowth;
             }
             var pelvisPosition = pelvis.localPosition;
             var pelvisRotation = pelvis.localRotation;
@@ -619,10 +632,11 @@ namespace KingmakerMountedCombat.Integration
             }
             seatedBack = bareback ?? (HasShortLegs() ? shortLegSeat : null);
             if (bareback == null && seatedBack != null) SeatHipsOn(seatedBack, shortLegSource, MountScale());
-            else if (grownRefitsSeat && !grownRulesPlace && seatedBack == null && relativeGrowth != grown)
+            else if (grownRefitsSeat && !grownRulesPlace && seatedBack == null && (grown != 1f || relativeGrowth != 1f))
             {
-                // A Mammoth's fixed seat hangs from the rules anchor. Adjust only the drawn pelvis for the rider's height.
-                pelvis.position += saddleMountRoot.TransformPoint(GrownAnchor(ordinaryAnchor, grownBack, false, relativeGrowth)) - scaleCompensatedAnchor.position;
+                // The drawn Mammoth seat follows the full back offset even if the combat anchor had to stay closer.
+                var drawn = GrownMountSeat.Hold(ToPose(ordinaryAnchor), grownBack.MechanicsSeat, relativeGrowth);
+                pelvis.position += saddleMountRoot.TransformPoint(ToUnity(drawn)) - scaleCompensatedAnchor.position;
             }
             // Blend to the measured back as the mount becomes wider relative to the rider.
             grownShare = grownRefitsSeat && seatedBack == null && shortLegSeat != null && shortLegSource != null ? GrownMountSeat.MeasuredShare(relativeGrowth) : 0f;
@@ -651,6 +665,8 @@ namespace KingmakerMountedCombat.Integration
         {
             var source = ToPose(saddleMountRoot.InverseTransformPoint(saddleSource.position));
             var seat = animatedSaddle.Project(source);
+            if (fixedSeatClearance != 0f)
+                return new PoseVector3(seat.X, seat.Y + fixedSeatClearance * (riderGrowth / MountScale() - 1f), seat.Z);
             return grownRefitsSeat && relativeGrowth != 1f && backFromSource is PoseVector3 back ? GrownMountSeat.Hold(seat, source + back, relativeGrowth) : seat;
         }
 
@@ -717,7 +733,7 @@ namespace KingmakerMountedCombat.Integration
                 var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
                 side = SideByHips(binding, hip);
                 SaddleSeat.Leg(seatedBack, barebackTop, barebackRight, barebackUp, barebackForward, hip, side, saddleSize / mountScale,
-                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
+                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, riderGrowth, out var knee, out var foot);
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(foot));
                 bendHint = saddleMountRoot.TransformPoint(ToUnity(knee));
                 // The boots lie along the back; level ones would dig their toes into a back that slopes up ahead of them.

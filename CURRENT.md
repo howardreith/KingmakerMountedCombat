@@ -1,14 +1,32 @@
-# Resized riders · 28 December 2026 · draft after 0.3.4
+# Resized riders · draft #164 · 29 December 2026
 
-Based on #162 at `ab990e1f`. Keep this separate from that release. An enlarged Medium character on a Huge Horse reproduced the player's
+Updated from `321c312c` to include main at `17e0634d` (0.3.6), keeping the Mammoth height and final-frame checks from main.
+An enlarged Medium character on a Huge Horse reproduced the player's
 exact native-size refusal. The button, mount command, ongoing relationship and restoration now use both current sizes. The original body still
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
-The Horse and Mammoth visuals use the relative growth of the two bodies while their rules anchor still follows the mount. Dismount preserves
-the rider's own change of scale through cleanup retries. Small rigs keep the existing skeleton and shape checks.
+**Review fixes.** A failed dismount could restore the intermediate size from the first attempt after the spell animation had
+finished. The same rider can now update the restore target under its original parent after a verified scale write. Replacement views
+and foreign parents cannot supply that change. The original slot and rollback checks still apply.
 
-**Offline development checks.** Linux, Roslyn C# 7.3 on .NET 10. The temporary runners below were outside the project. No game files or saves touched.
+On a Colossal Mammoth, a rider 0.903 m behind the mount could miss an attack at the front edge of the pair's reach. Some stock
+companions put the rider even farther away. The horizontal offset used by combat now stays inside the existing 0.75 m allowance
+including the 0.05 m range tolerance and rounding. The visible seat still follows the full back. The Horse and Riding Dog keep a
+Small rider's pelvis above the saddle in proportion to the rider. The stock saddle uses the rider's original proportions to choose
+the leg pose and current lengths to fit it. On a broad back a greatly reduced rider can rest the sole on top without locking the knee.
+
+**Review checks on 0.3.6.** Offline on Linux, using the repository's real C# methods and test facades with Roslyn C# 7.3 on .NET 10.
+The Python runners and plan-selection wrapper were temporary. The Windows game build and native evidence remain outstanding.
+
+| Check | Result |
+| --- | --- |
+| `KMC_FOCUS=1 python3 ../validation/run.py review-final-focus .` | 356/356 in 27.01 s, ten suites including MountedRiderPoseTests. The new boot test failed before the fix. The first bareback adjustment lifted a reachable foot. Limiting the change to near-full extension kept the old test intact. |
+| `python3 ../validation/seats.py review-final-seats .` | Test-MountedAlpha2SeatAttachment 40/40 in 19.42 s and Test-Chunk7AttachmentSlotRuntime 17/17 in 9.21 s. The five new cases failed before their fixes, covering one retry, two Colossal mounts and two Small seats. |
+| `pwsh -NoProfile -File scripts/Test-GrowingMountReader.ps1` and `pwsh -NoProfile -File ../plan-checks/validate.ps1` | 92/92 in 24.31 s including eight corrupt observations the old reader accepted. Four Horse/Mammoth plans passed selection, request and case checks in 25.19 s. |
+| `cd ../seat && python3 combined.py` | 66/66 in 15.08 s including the 40 seat checks and 24 declared fixed seats. The same run checked 1,584 saddled and 432 bareback observations across eight backs and seven sets of measured rider proportions. |
+
+**Original checks on `321c312c` against #162 at `ab990e1f`.** Linux, Roslyn C# 7.3 on .NET 10. The temporary runners below were outside the project. No game files or saves touched.
 
 | Check | Result |
 | --- | --- |
@@ -19,7 +37,7 @@ the rider's own change of scale through cleanup retries. Small rigs keep the exi
 | `python3 ../validation/run.py final-core .` | 1,801 passed, 27 failed (5.96 s). Same 27 failing cases as unmodified #162 (1,794 passed), covering Windows paths and interop plus the tack symmetry check. |
 
 **Pending.** Windows Fast build against Kingmaker and guarded game runs of `horse-grows`, `mammoth-grows`, `bearboar-bear-small` and
-`bearboar-boar-small`. Inspect the pose during transitions, especially Small fixed seats and extreme size differences. Verify cold reload
+`bearboar-boar-small`. Inspect both models through spell transitions, dismount, and front and rear attacks at the edge of reach. Verify cold reload
 with both effects active and dismount when the mount's growth ends first and closes the gap. No package, deployment or release.
 
 # Release 0.3.6 · December 2026

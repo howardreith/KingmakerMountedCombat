@@ -355,7 +355,7 @@ namespace KingmakerMountedCombat.Integration
             bool settleSeatFromIdlePose = false, Transform exactRiderAnchor = null, Vector3? sourceAtAnchor = null) { }
         internal void CompensateMountScale(Transform anchor) { }
         internal void FollowMountSize(Transform root, Transform anchor, Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, float ordinaryScale, bool rulesPlaceOnly, bool refitsSeat) { }
-        internal static Vector3 GrownAnchor(Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, bool rulesPlaceOnly, float size) => anchorAtOrdinarySize;
+        internal static Vector3 GrownAnchor(Vector3 anchorAtOrdinarySize, BarebackSeatProfile back, bool rulesPlaceOnly, float size, float mountScale) => anchorAtOrdinarySize;
         internal void ConfigureBarebackSeat(Transform root, Transform source, BarebackSeatProfile profile, Transform anchor) { }
         internal void ConfigureShortLegSeat(Transform root, Transform source, BarebackSeatProfile profile) { }
         internal static bool TryPlaceBarebackAnchor(UnitEntityView view, MountedRiderPoseProfile pose, BarebackSeatProfile profile, Transform root, Transform anchor) => false;

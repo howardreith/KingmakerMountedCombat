@@ -45,6 +45,18 @@ namespace KingmakerMountedCombat.Domain
 
         public static float MeasuredShare(float grown) => Math.Max(0f, Math.Min(1f, (grown - 1f) / (MeasuredFrom - 1f)));
 
+        // A target at the far edge of the pair's reach must remain within the rider's native attack allowance
+        // from any heading. Leave room for the admission epsilon and for rounding. Keep the full drawn seat offset.
+        public static PoseVector3 LimitRulesOffset(PoseVector3 place, float mountScale)
+        {
+            const float limit = MountedCombatSpatialPolicy.MaximumNativeExecutorRadiusAdjustment -
+                MountedCombatSpatialPolicy.RangeTolerance - 2f * MountedCombatSpatialPolicy.NativeAdmissionEpsilon;
+            var distance = mountScale * (float)Math.Sqrt(place.X * place.X + place.Z * place.Z);
+            if (distance <= limit) return place;
+            var ratio = limit / distance;
+            return new PoseVector3(place.X * ratio, place.Y, place.Z * ratio);
+        }
+
         // A place of the rider's body near the back: as far from the back as at the ordinary size, in metres.
         public static PoseVector3 Hold(PoseVector3 ordinary, PoseVector3 back, float grown) => back + (ordinary - back) * (1f / grown);
 

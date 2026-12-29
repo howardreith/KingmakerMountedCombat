@@ -65,7 +65,7 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   ([state of each animal, sizes and open points](COMPANION-MOUNTS.md)). The Giant Centipede is no mount.
 - **Rider bodies.** Native Medium characters have seats on the Horse and Mammoth. Halflings and Gnomes have seats on the Horse and Riding Dog
   ([0.2.0 notes](RELEASE-NOTES-0.2.0.md#supported)). All three groups have seats on the Bear, Boar and six animals added in 0.3.4.
-- **Current sizes (unreleased change after 0.3.4).** A size spell preserves the rider's original seat. The companion must be at least one size
+- **Current sizes (draft #164, after 0.3.6).** A size spell preserves the rider's original seat. The companion must be at least one size
   category larger than the rider now. An enlarged Large rider can mount a Huge Horse. If Enlarge Person ends first the rider stays mounted.
   If Animal Growth ends first and leaves both Large, the rider dismounts without harm or action cost. The same rule applies on loading a save.
   Both bodies must still be supported, the rider must own the companion and neither can be polymorphed.

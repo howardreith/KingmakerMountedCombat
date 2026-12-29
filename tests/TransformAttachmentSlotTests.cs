@@ -317,7 +317,7 @@ namespace KingmakerMountedCombat.Tests
             var lease = hierarchy.CreateLease();
             lease.Acquire(rider, anchor);
             rider.LocalScale = "grown";
-            lease.RetainLocalScale(rider.LocalScale);
+            TestRunner.True(lease.TryRetainLocalScale(rider.LocalScale), "The attached rider lost its size change.");
             rider.FailNextRotationWrite = true;
             var failed = false;
             try { lease.Restore(); }

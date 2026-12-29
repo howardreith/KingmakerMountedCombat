@@ -24,14 +24,16 @@ function New-Run([string]$Animal, [string]$Course) {
             $row.poseProfile = $row.companion.pairProfile = "medium-humanoid-$($Animal.ToLowerInvariant())-v1"
             $row.companion.viewScale = $row.seat.mountWorldScale
             $large = Copy-Json $row; $large.riderSize = 'Large'; $large.rig.worldScale = V 1.5152 1.5152 1.5152
+            # Both models grew one category. Their relative proportions match the normal seat.
+            $large.seat.hips.y = $a.high.Large; $large.seat.hipsAboveSurface = $a.hips.Large
             $foot = @{ unit = 'rider'; mounted = $false; riderSize = 'Large'; riderOriginalSize = 'Medium'; companion = $large.companion; rig = $large.rig; mountControl = @{ visible = $true; enabled = $true } }
             $steps += @{ id = 'large-foot'; result = @{ seat = @($foot) } }, @{ id = 'large-on'; result = @{ pair = @{ id = 'pair-3'; generation = 3; rider = 'owner'; mount = 'pet' } } }, @{ id = 'large-seat'; result = @{ seat = @($large) } }
         }
         $steps += @{ id = $step; do = 'observe'; result = @{ seat = @($row); sinceLast = $(if ($first) { $null } else { @{ frames = 23; fault = $null; framesLegsOnOneSide = 0 } }) } }
         $steps += @{ id = "$step-rules"; do = 'observe'; result = @{ rules = @{ threatAhead = $a.ahead[$size]; threatBehind = $a.behind[$size] } } }; $first = $false
     }
-    if ($Course -ceq 'held') { $steps += @{ id = 'foot'; do = 'observe'; result = @{ seat = @(@{ unit = 'rider'; mounted = $false; riderSize = 'Medium'; rig = @{ worldScale = (V 1 1 1) } }); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } } }
-    else { $steps += @{ id = 'returned-off'; result = @{ dismounted = $true } } }
+    if ($Course -ceq 'grows') { $steps += @{ id = 'returned-off'; result = @{ dismounted = $true } } }
+    $steps += @{ id = 'foot'; do = 'observe'; result = @{ seat = @(@{ unit = 'rider'; mounted = $false; riderSize = 'Medium'; rig = @{ worldScale = (V 1 1 1) } }); sinceLast = @{ frames = 2; fault = $null; framesLegsOnOneSide = 0 } } }
     return Copy-Json @{ steps = $steps; finish = @{ mounted = 0 }; units = @{ rider = @{ id = 'owner' } } }
 }
 function Read-Growth([string]$Animal, [string]$Course, [scriptblock]$Change = { }) {
@@ -76,6 +78,12 @@ foreach ($animal in 'Horse','Mammoth') { foreach ($course in 'held','grows') {
     Refused "$animal, enlarged: inherited animal scale" 'drew the rider' { Read-Growth $animal 'grows' { (& $at 'large-seat').seat[0].rig.worldScale.y = 2.2957 } }
     Refused "$animal, enlarged: animal shrank too" "changed the Huge companion" { Read-Growth $animal 'grows' { (& $at 'returned').seat[0].companion.viewScale.y = $animals[$animal].usual } }
     Refused "$animal, enlarged: wrong pose" 'lost the original seat' { Read-Growth $animal 'grows' { (& $at 'large-seat').seat[0].poseProfile = 'other' } }
+    Refused "$animal, enlarged: anchor moves with the rider" "puts the rider's point at" { Read-Growth $animal 'grows' { (& $at 'large-seat').seat[0].riderEntityFromMount.z += 0.01 } }
+    Refused "$animal, enlarged: knee buried before expiry" 'a knee' { Read-Growth $animal 'grows' { (& $at 'large-seat').seat[0].seat.kneeInside = 0.05 } }
+    Refused "$animal, enlarged: sits at the smaller rider's height" 'has the hips' { Read-Growth $animal 'grows' {
+        $s = (& $at 'large-seat').seat[0].seat; $s.hipsAboveSurface = $animals[$animal].hips.Huge; $s.hips.y = $animals[$animal].high.Huge
+    } }
+    Refused "$animal, enlarged: scale at mounting restored on dismount" 'On foot the rider is drawn' { Read-Growth $animal 'grows' { (& $at 'foot').seat[0].rig.worldScale.y = 1.5152 } }
     Refused "$animal, enlarged: rider still Large" 'lost the Medium rider' { Read-Growth $animal 'grows' { (& $at 'returned').seat[0].riderSize = 'Large' } }
     Refused "$animal, enlarged: another generation" 'replaced the mounted pair' { Read-Growth $animal 'grows' { (& $at 'returned').seat[0].pair.generation++ } }
     Refused "$animal, enlarged: no dismount" 'Dismount after' { Read-Growth $animal 'grows' { (& $at 'returned-off').dismounted = $false } }

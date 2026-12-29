@@ -17,6 +17,7 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("a saddle is refused on bodies it cannot read, never half built", Refuses);
             runner.Run("the bone weights of a body that cannot be read come out of its drawn shape, or not at all", DrawnWeights);
             runner.Run("a rider in a saddle keeps its thighs forward and its feet beside the coat, for every body on every size of Bear and Boar", Legs);
+            runner.Run("resized riders keep their own leg proportions and boots clear of the companion", ResizedLegs);
             runner.Run("a boot in the saddle keeps its sole along the back whatever the animation does to the foot", FlatBoots);
             runner.Run("a rider's boots follow a swaying back without jumps", SmoothLegs);
             runner.Run("a rider moves over to another saddle without a jump while its animal grows", EasedSaddle);
@@ -197,6 +198,33 @@ namespace KingmakerMountedCombat.Tests
                 var depth = top.Y - foot.Y + back.SoleDropFraction * 2f * half + (rig < 2 ? 0f : back.RiseAhead) * Math.Max(0f, foot.Z - top.Z + 0.6f * shin);
                 TestRunner.True(depth < 0f || foot.X - top.X >= back.HalfWidthAt(depth), "A boot lies in the coat: rig " + rig + " scale " + scale + ".");
                 TestRunner.True(Math.Abs(foot.X - top.X + (otherFoot.X - top.X)) < 0.0001f && Math.Abs(foot.Y - otherFoot.Y) < 0.0001f && Math.Abs(knee.Z - otherKnee.Z) < 0.0001f, "The legs are not mirror images.");
+            }
+        }
+
+        private static void ResizedLegs()
+        {
+            foreach (var back in Backs) for (var rig = 0; rig < Rigs.Length; rig++)
+            {
+                var small = rig >= FirstSmall;
+                var natural = small ? 3 : 4;
+                var ordinaryMount = back == StockCompanionMounts.LeopardBack ? 3 : 4;
+                // The saddle is fitted to the original rider. While mounted it can be worn at any of these legal sizes.
+                for (var current = 0; current < 8; current++)
+                for (var pet = Math.Max(natural, current) + 1; pet <= 8; pet++)
+                {
+                    var growth = (float)Math.Pow(1f / 0.66f, current - natural);
+                    var scale = (float)Math.Pow(1f / 0.66f, pet - ordinaryMount);
+                    var saddle = SaddleSeat.WorldScale(small) / scale;
+                    float thigh = Rigs[rig][0] * growth / scale, shin = Rigs[rig][1] * growth / scale, width = Rigs[rig][2] * growth / scale;
+                    var top = new PoseVector3();
+                    var hip = SaddleSeat.HipCentre(top, Up, Ahead, saddle, thigh) + Right * (0.5f * width);
+                    SaddleSeat.Leg(back, top, Right, Up, Ahead, hip, 1f, saddle, thigh, shin, width, growth, out var knee, out var foot);
+                    var depth = -foot.Y + back.SoleDropFraction * width + (rig < 2 ? 0f : back.RiseAhead) * Math.Max(0f, foot.Z + 0.6f * shin);
+                    var where = back.AnchorBoneName + " rig " + rig + " rider " + current + " on " + pet;
+                    TestRunner.True(depth < 0f || foot.X >= back.HalfWidthAt(depth), "A resized boot lies in the coat: " + where);
+                    TestRunner.True(Math.Abs((knee - hip).Magnitude - thigh) < 0.001f * thigh &&
+                        Math.Abs((foot - knee).Magnitude - shin) < 0.001f * shin, "A resized limb changed length: " + where);
+                }
             }
         }
 

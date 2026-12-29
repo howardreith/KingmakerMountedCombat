@@ -19,7 +19,7 @@ $adapterPath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/M
 # ApplyLeg is a stub in the scene below, so its choice of side on a grown back is read here: by the two hip joints, for the foot and for the knee.
 foreach($needed in 'var told = seatedBack != null ? 0f : SideByHips(binding, hip);','hip, legLength, HipWidth() / mountScale, told)));','barebackRight, barebackUp, barebackForward, hip, legLength, told)));'){if($adapter.IndexOf($needed,[StringComparison]::Ordinal)-lt0){throw ('A leg on a grown back is not told its side: '+$needed)}}
 $profilePath=Join-Path $RepositoryRoot 'src/KingmakerMountedCombat/Integration/SupportedMountedProfile.cs';$profile=[IO.File]::ReadAllText($profilePath)
-$domain=@('ScopedTransformAttachmentLease.cs','ScopedPoseBaselineLease.cs','AnimatedSaddlePosition.cs','AnimatedSaddleCalibration.cs','MountedRiderPoseProfile.cs','PoseVector3.cs')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_)}
+$domain=@('ScopedTransformAttachmentLease.cs','ScopedPoseBaselineLease.cs','AnimatedSaddlePosition.cs','MountedCombatSpatialPolicy.cs','AnimatedSaddleCalibration.cs','MountedRiderPoseProfile.cs','PoseVector3.cs','MountedRiderProfileCatalog.cs','DeclaredSmallRiderBody.cs','StockCompanionMounts.cs')|ForEach-Object{Join-Path $RepositoryRoot ('src/KingmakerMountedCombat/Domain/'+$_)}
 $members=[ordered]@{
  'HORSE_GUID'=(ExtractExpression $profile 'internal const string HorseBlueprintGuid =')
  'MAMMOTH_GUID'=(ExtractExpression $profile 'internal const string MammothBlueprintGuid =')

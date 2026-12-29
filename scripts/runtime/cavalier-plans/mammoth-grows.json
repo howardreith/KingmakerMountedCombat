@@ -60,6 +60,7 @@
     {"id": "returned", "do": "observe", "units": ["rider"], "seat": "mammoth-grows-returned-quick"},
     {"id": "returned-rules", "do": "observe", "units": ["rider"], "rules": "main"},
     {"id": "returned-off", "do": "dismount", "actor": "rider"},
+    {"id": "foot", "do": "observe", "units": ["rider"], "seat": "mammoth-grows-foot-quick"},
     {"id": "release", "do": "inject", "unit": "rider", "remove": "6adc3aab7cde56b40aa189a797254271"}
   ]
 }
