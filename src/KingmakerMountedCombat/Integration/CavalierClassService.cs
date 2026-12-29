@@ -121,7 +121,7 @@ namespace KingmakerMountedCombat.Integration
                     if (Graph.BondStock.Count > 0 && ReferenceEquals(active, libraryById))
                     {
                         nextCompanion = (nextCompanion + 1) % Graph.BondStock.Count;
-                        if (!CavalierStockCompanions.Unchanged(Graph.BondStock[nextCompanion].Companion, libraryById)) ReadCompanions();
+                        if (!CavalierStockCompanions.Unchanged(Graph.BondStock[nextCompanion].Companion, libraryById, libraryAll)) ReadCompanions();
                     }
                     // A held offer is withdrawn when a patch the class needs is lost, or the mixed-class companion filter stops admitting the companions.
                     if (PrivatelyPublished && (Graph.Class.AssetGuid == null ? "the class has lost its identity" : CavalierPatchPolicy.Problem ?? ListProblem()) is string listProblem)

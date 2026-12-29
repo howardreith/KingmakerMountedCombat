@@ -30,6 +30,12 @@ namespace KingmakerMountedCombat.Integration
         internal UnityEngine.Sprite Icon;
         internal CavalierMountSizes? Sizes;
         internal string Problem;
+        // Where the library's list held its feature and its pet unit when it was read, what stood there, and how long the list was.
+        internal int FeatureAt = -1, UnitAt = -1, Listed = -1;
+        internal BlueprintScriptableObject FeatureThere, UnitThere;
+
+        internal bool StillListed(IList<BlueprintScriptableObject> all) => all == null || Listed < 0 || all.Count == Listed &&
+            (FeatureAt < 0 || ReferenceEquals(all[FeatureAt], FeatureThere)) && (UnitAt < 0 || ReferenceEquals(all[UnitAt], UnitThere));
     }
 
     // Everything of one animal that another mod could change and that decides the choice, taken without garbage: the frame compares it.
@@ -143,21 +149,35 @@ namespace KingmakerMountedCombat.Integration
 
         internal static CavalierStockCompanion[] Read(IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all, BlueprintFeature levelRank)
         {
-            var carriers = new Dictionary<string, int>(StringComparer.Ordinal);
+            var carriers = new Dictionary<string, int>(StringComparer.Ordinal); var places = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var mount in CavalierMounts.Stock) { carriers[mount.DonorGuid] = 0; carriers[mount.UnitGuid] = 0; }
             if (all != null)
-                foreach (var item in all)
+                for (var index = 0; index < all.Count; index++)
                 {
-                    var guid = ReferenceEquals(item, null) ? null : item.AssetGuid;
+                    var item = all[index]; var guid = ReferenceEquals(item, null) ? null : item.AssetGuid;
+                    if (guid == null || !carriers.TryGetValue(guid, out var count)) continue;
                     // Another object of the same identity than the index holds: the game's lists and a loaded save would name two different animals.
-                    if (guid != null && carriers.TryGetValue(guid, out var count)) carriers[guid] = count + (byId != null && byId.TryGetValue(guid, out var held) && ReferenceEquals(held, item) ? 1 : 2);
+                    var same = byId != null && byId.TryGetValue(guid, out var held) && ReferenceEquals(held, item);
+                    carriers[guid] = count + (same ? 1 : 2);
+                    if (!same || !places.ContainsKey(guid)) places[guid] = index;
                 }
-            return CavalierMounts.Stock.Select(mount =>
+            return CavalierMounts.Stock.Select(mount => Placed(One(mount), all, places)).ToArray();
+
+            CavalierStockCompanion One(CavalierMount mount)
             {
                 try { return Read(mount, byId, all == null ? null : carriers, levelRank); }
                 // Remembers what it could not read, so the frame's look does not read the whole library again and again.
                 catch (Exception exception) { return new CavalierStockCompanion { Mount = mount, Unit = UnitOf(mount, byId), Seen = CavalierStockSeen.Of(mount, byId), Problem = "it could not be read (" + exception.GetType().Name + ": " + exception.Message + ")" }; }
-            }).ToArray();
+            }
+        }
+
+        private static CavalierStockCompanion Placed(CavalierStockCompanion read, IList<BlueprintScriptableObject> all, Dictionary<string, int> places)
+        {
+            if (all == null) return read;
+            read.Listed = all.Count;
+            if (places.TryGetValue(read.Mount.DonorGuid, out read.FeatureAt)) read.FeatureThere = all[read.FeatureAt]; else read.FeatureAt = -1;
+            if (places.TryGetValue(read.Mount.UnitGuid, out read.UnitAt)) read.UnitThere = all[read.UnitAt]; else read.UnitAt = -1;
+            return read;
         }
 
         private static BlueprintUnit UnitOf(CavalierMount mount, IDictionary<string, BlueprintScriptableObject> byId) =>
@@ -197,8 +217,8 @@ namespace KingmakerMountedCombat.Integration
         internal static bool CanAdvance(BlueprintUnit pet) => !ReferenceEquals(pet, null) && !ReferenceEquals(pet.GetComponent<AddClassLevels>()?.CharacterClass, null);
 
         // Whether the library still holds what was read (asked for one animal each frame, so without garbage).
-        internal static bool Unchanged(CavalierStockCompanion read, IDictionary<string, BlueprintScriptableObject> byId) =>
-            read != null && byId != null && read.Seen.Same(CavalierStockSeen.Of(read.Mount, byId));
+        internal static bool Unchanged(CavalierStockCompanion read, IDictionary<string, BlueprintScriptableObject> byId, IList<BlueprintScriptableObject> all) =>
+            read != null && byId != null && read.StillListed(all) && read.Seen.Same(CavalierStockSeen.Of(read.Mount, byId));
 
         // The size the pet has at first and after its growth. Null when a part this cannot read sets one of them.
         internal static CavalierMountSizes? SizesOf(BlueprintUnit unit, BlueprintFeature upgrade, int upgradeLevel)

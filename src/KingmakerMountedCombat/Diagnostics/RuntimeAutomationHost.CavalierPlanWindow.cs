@@ -42,7 +42,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var window = game.UI.CharacterBuildController; var progression = actor.Descriptor.Progression; var next = progression.CharacterLevel + 1;
             var order = graph.Orders[(CavalierOrder)Enum.Parse(typeof(CavalierOrder), (string)step["order"])];
-            fixtureAdmission.AssertTacticianHire(actor, actor.Descriptor.Pet);
+            fixtureAdmission.AssertPlanSingle(actor);
             var due = BlueprintRoot.Instance.Progression.XPTable.GetBonus(next);
             if (progression.GetClassLevel(graph.Class) != 0 || actor.Descriptor.Pet != null || window.LevelUpController != null || window.HideInterface || CavalierPublicSteps.Settling(window) || PublicWindowShown(window))
                 throw new InvalidOperationException("The level-up window is busy or hidden, or its owner has a companion");
@@ -52,21 +52,27 @@ namespace KingmakerMountedCombat.Diagnostics
             var overlay = MovementScreenshotCaptureCoordinator.AcquireClosedUmmLease();
             try
             {
+                PlanLive();
                 EventBus.RaiseEvent<ILevelUpInitiateUIHandler>(handler => handler.HandleLevelUpStart(actor.Descriptor, null, null, LevelUpState.CharBuildMode.LevelUp));
                 var session = window.LevelUpController;
-                Func<bool> ours = () => session != null && ReferenceEquals(window.LevelUpController, session) && ReferenceEquals(window.Unit, actor.Descriptor) && PublicWindowShown(window) && !CavalierPublicSteps.Settling(window);
+                if (session == null || !ReferenceEquals(window.Unit, actor.Descriptor) || !ReferenceEquals(session.Unit, actor.Descriptor) || session.State.NextLevel != next) throw new InvalidOperationException("The game opened no level-up window for this hire");
+                // From here the window is this step's own until it is closed: an early end closes it, and never one that took its place (ReleaseBuilder).
+                HoldBuilder(window, session, actor.Descriptor);
+                Func<bool> ours = () => HoldsBuilder() && PublicWindowShown(window) && !CavalierPublicSteps.Settling(window);
+                // Asked right before every click and every turn of the wheel.
+                Action require = () => { PlanLive(); if (!ours() || BuilderBusy() || game.Player.IsInCombat) throw new InvalidOperationException("The level-up window is no longer this step's own"); };
                 result["window"] = CavalierPublicSteps.WindowState(window);
                 yield return PlanWait(() => { result["window"] = CavalierPublicSteps.WindowState(window); return ours() && CavalierPublicSteps.Rows(window).Length != 0; }, 20, "the class page of the level-up window");
                 yield return PlanFrames(10);
-                CavalierPublicSteps.Click(CavalierPublicSteps.Rows(window).Single(row => ReferenceEquals(row.CharacterClass, graph.Class)));
+                require(); CavalierPublicSteps.Click(CavalierPublicSteps.Rows(window).Single(row => ReferenceEquals(row.CharacterClass, graph.Class)));
                 yield return PlanWait(() => ours() && ReferenceEquals(session.State.SelectedClass, graph.Class), 10, "the chosen class");
 
-                yield return PlanWindowPage(window, ours, graph.OrderSelection, result, "orderPages");
+                yield return PlanWindowPage(window, ours, require, graph.OrderSelection, result, "orderPages");
                 result["orders"] = new JArray(WindowRows(window, graph.OrderSelection).Select(row => (object)row.Feature.Feature.name).ToArray());
-                CavalierPublicSteps.Click(WindowRows(window, graph.OrderSelection).Single(row => ReferenceEquals(row.Feature.Feature, order)));
+                require(); CavalierPublicSteps.Click(WindowRows(window, graph.OrderSelection).Single(row => ReferenceEquals(row.Feature.Feature, order)));
                 yield return PlanWait(() => ours() && session.State.Selections.Any(state => ReferenceEquals(state.Selection, graph.BondSelection)), 10, "the choice of a mount");
 
-                yield return PlanWindowPage(window, ours, graph.BondSelection, result, "mountPages");
+                yield return PlanWindowPage(window, ours, require, graph.BondSelection, result, "mountPages");
                 yield return PlanFrames(30);
                 var layer = WindowLayer(window, graph.BondSelection); var scroll = WindowScroll(layer);
                 result["title"] = WindowText(typeof(CharBFeatureSelector).GetField("Label").GetValue(layer.m_Selector));
@@ -76,7 +82,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var notches = 0;
                 while (notches < 60 && !(bool)((JObject)WindowList(window, graph, scroll).Last)["inside"])
                 {
-                    WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, -1f), null)); notches++;
+                    require(); WindowPointer(scroll, "OnScroll", data => data.GetType().GetProperty("scrollDelta").SetValue(data, new Vector2(0f, -1f), null)); notches++;
                     yield return PlanFrames(3);
                 }
                 yield return PlanFrames(30);
@@ -89,7 +95,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 {
                     var row = WindowRows(window, graph.BondSelection).Single(item => ReferenceEquals(item.Feature.Feature, PlanMountGrant(graph, key)));
                     var tip = row.GetComponents<Component>().Single(item => item.GetType().Name == "TooltipTrigger");
-                    WindowPointer(tip, "OnPointerEnter", null);
+                    require(); WindowPointer(tip, "OnPointerEnter", null);
                     var controller = game.UI.TooltipsController; var shown = controller.GetType().GetField("m_IsShowed", WindowMembers); var last = controller.GetType().GetField("LastTooltipData");
                     var data = tip.GetType().GetProperty("Data").GetValue(tip, null);
                     var seen = new JObject { ["name"] = WindowText(typeof(CharBuildSelectorItem).GetField("m_ItemName", WindowMembers).GetValue(row)), ["feature"] = row.Feature.Feature.AssetGuid, ["text"] = row.Feature.Feature.Description, ["asked"] = data != null };
@@ -100,29 +106,33 @@ namespace KingmakerMountedCombat.Diagnostics
                     seen["shown"] = data != null && (bool)shown.GetValue(controller) && ReferenceEquals(last.GetValue(controller), data);
                     seen["words"] = WindowWords(controller.TooltipConstructor);
                     yield return PlanWindowShot(overlay, shots, key == "Dog" ? "dog" : "riding-dog");
-                    WindowPointer(tip, "OnPointerExit", null);
+                    require(); WindowPointer(tip, "OnPointerExit", null);
                     yield return PlanFrames(20);
                 }
                 if (!ours()) throw new InvalidOperationException("The window changed while it was read");
             }
             finally
             {
-                try { PublicCloseBuilder(true); }
+                // If it cannot be closed now, the plan's end asks again and settles nothing before it is closed (SettlePlan).
+                try { ReleaseBuilder(); }
                 finally { overlay.Dispose(); }
             }
-            yield return PlanWait(() => window.LevelUpController == null && !PublicWindowShown(window), 10, "the closed window");
+            yield return PlanWait(() => ReleaseBuilder() && window.LevelUpController == null && !PublicWindowShown(window), 10, "the closed window");
             yield return PlanFrames(10);
             result["after"] = new JObject { ["level"] = progression.CharacterLevel, ["cavalier"] = progression.GetClassLevel(graph.Class), ["companion"] = actor.Descriptor.Pet != null, ["pending"] = CavalierLevelSessions.Pending() };
         }
 
         // Goes on by the window's own button until the page with this choice is open, spending the skill points on the way, and opens the choice there.
-        private IEnumerator PlanWindowPage(CharacterBuildController window, Func<bool> ours, BlueprintFeature selection, JObject result, string into)
+        private IEnumerator PlanWindowPage(CharacterBuildController window, Func<bool> ours, Action require, BlueprintFeature selection, JObject result, string into)
         {
             var pages = new JArray(); result[into] = pages;
             for (var turn = 0; turn < 8; turn++)
             {
                 var page = WindowPage(window, selection); pages.Add(window.CurrentPhase + (page != null && window.CurrentPhase == page.Phase ? ": here" : ""));
                 if (page != null && window.CurrentPhase == page.Phase) break;
+                // On the last page the same button completes the level: never there.
+                require();
+                if (window.CurrentPhase == CharBPhase.Type.Total || window.CurrentPhase == CharBPhase.Type.TotalInChargen || window.NextPhase == window.CurrentPhase) throw new InvalidOperationException("The window came to its last page before " + selection.name);
                 if (window.CurrentPhase == CharBPhase.Type.Skills)
                     foreach (var skill in StatTypeHelper.Skills) for (var i = 0; i < 40 && window.LevelUpController.State.SkillPointsRemaining > 0; i++)
                     {
@@ -140,7 +150,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var index = open.FeatureCollections.FindIndex(state => ReferenceEquals(state.Selection, selection));
                 var switcher = (CharBSelectionSwitchFeatures)typeof(CharBPhaseFeatures).GetField("m_CollectionSwitcher", WindowMembers).GetValue(open);
                 var item = switcher.Items.Single(value => value.gameObject.activeInHierarchy && ReferenceEquals(value.FeatureSelection, selection));
-                pages.Add("choice " + index); CavalierPublicSteps.PointerClick(typeof(CharBSelectionSwitchItem).GetField("Toggle").GetValue(item));
+                require(); pages.Add("choice " + index); CavalierPublicSteps.PointerClick(typeof(CharBSelectionSwitchItem).GetField("Toggle").GetValue(item));
             }
             yield return PlanWait(() => ours() && WindowRows(window, selection).Length != 0, 10, "the rows of " + selection.name);
             yield return PlanFrames(30);

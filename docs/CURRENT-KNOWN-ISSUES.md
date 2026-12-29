@@ -73,7 +73,8 @@ Current material comes first; the detail and the reconciliation history follow i
   - A character retrained into a class with a companion at the first level (Druid, for example) who takes Cavalier for the very next level finds Cavalier barred until the level-up window is closed and opened again. The game opens that level
     before the link to the new companion is repaired. Nothing is lost; released versions do the same.
   - Beside Call of the Wild a companion gains experience and the player takes its levels, as for every class there. A Cavalier's companion that seems to lag has a level-up waiting.
-  - An animal whose blueprints another mod damages leaves the list; the class and the others stay. A game without the Mammoth's or the Dog's blueprints at all stops this mod's Horse and Riding Dog too, as in released versions.
+  - One of the nine stock animals whose blueprints another mod damages leaves the list; the class and the others stay. This mod's own Horse and Riding Dog are made from the game's Dog and Mammoth: without usable, matching class data on both, their setup fails, as in released versions.
+  - The sizes and rules listed assume a rider at his normal size. Riders made smaller by a spell are a separate open change (#164).
   - After a retraining the Mount button may have to be put on the action bar by hand: the game places each ability there by itself only once (seen in one game).
   - The list and its texts have been read from the game's own level-up, not looked at on the screen.
 - **[Release 0.3.6](RELEASE-NOTES-0.3.6.md):** one service for everything a mounted rider does to the world: doors, chests, loot, traps, skill checks, people, buttons and abilities ([design, tests and limits](MOUNTED-INTERACTIONS.md)). Checked offline; in the game only

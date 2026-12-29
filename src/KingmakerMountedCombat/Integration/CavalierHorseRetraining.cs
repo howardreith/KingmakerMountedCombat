@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Kingmaker;
 using Kingmaker.Blueprints.Classes;
 using Kingmaker.EntitySystem.Entities;
@@ -22,6 +23,8 @@ namespace KingmakerMountedCombat.Integration
     {
         // How many frames the repair waits for what is only not there yet: a save being written, or an animal or master the game does not find yet.
         private const int Looks = 600;
+        // The retraining each rider's repair belongs to: a later one of the same rider ends the earlier wait.
+        private static readonly ConditionalWeakTable<UnitEntityData, object> Latest = new ConditionalWeakTable<UnitEntityData, object>();
         private static readonly FieldInfo Link = typeof(UnitDescriptor).GetField("m_Pet", BindingFlags.NonPublic | BindingFlags.Instance);
 
         private static AddPet OnlySource(UnitDescriptor owner)
@@ -54,6 +57,7 @@ namespace KingmakerMountedCombat.Integration
 
         internal static Action Wrap(UnitEntityData rider, Action original)
         {
+            if (rider != null) Latest.Remove(rider);
             var owner = rider?.Descriptor;
             var prior = CavalierTacticianService.Graph == null ? null : OnlySource(owner);
             if (prior == null || !rider.IsInState || !ReferenceEquals(owner.Unit, rider)) return original;
@@ -81,15 +85,19 @@ namespace KingmakerMountedCombat.Integration
                         (old.Destroyed || old.ShouldBeDestroyed))
                     {
                         var looks = 0;
+                        // The wait belongs to this retraining, this loaded game and this area. A change of any of them ends it.
+                        var turn = new object(); Latest.Remove(rider); Latest.Add(rider, turn);
+                        var player = game.Player; var state = game.State; var area = state.LoadedAreaState;
                         Action look = null;
                         look = () =>
                         {
                             try
                             {
-                                if (ReferenceEquals(game, Game.Instance) && CavalierTacticianService.Graph != null &&
+                                if (ReferenceEquals(game, Game.Instance) && ReferenceEquals(player, game.Player) && ReferenceEquals(state, game.State) && ReferenceEquals(area, state.LoadedAreaState) &&
+                                    Latest.TryGetValue(rider, out var latest) && ReferenceEquals(latest, turn) && CavalierTacticianService.Graph != null &&
                                     place != 0 && Place(game, rider) == place &&
                                     // The game's own walk over its units passes over those who are not in the game: a companion on the bench and his animal.
-                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All) && ++looks < Looks)
+                                    Restore(rider, owner, old, granting, current, id, place == 1 ? (IEnumerable<UnitEntityData>)game.State.Units : game.State.Units.All, game.State.Units.All) && ++looks < Looks)
                                     DelayedInvoker.InvokeInFrames(look, 1);
                             }
                             catch (Exception error) { CavalierTacticianService.Report("Horse retraining check failed: " + error); }
@@ -104,7 +112,7 @@ namespace KingmakerMountedCombat.Integration
 
         // True when nothing speaks against the repair but something is not there yet. Every other answer is final.
         private static bool Restore(UnitEntityData rider, UnitDescriptor owner, UnitEntityData old, BlueprintFeature granting,
-            AddPet current, string id, IEnumerable<UnitEntityData> units)
+            AddPet current, string id, IEnumerable<UnitEntityData> units, IEnumerable<UnitEntityData> everyone)
         {
             if (Link == null || Link.FieldType != typeof(UnitReference) || Link.MetadataToken != 0x04001575 ||
                 rider.Destroyed || rider.ShouldBeDestroyed || !rider.IsInState ||
@@ -114,6 +122,9 @@ namespace KingmakerMountedCombat.Integration
                 current == null || !ReferenceEquals(current, OnlySource(owner, granting)) ||
                 CavalierExistingPetPrerequisite.SpawnedPetId(current) != id) return false;
             if (CavalierPetBenefit.WriteAllowed?.Invoke() != true) return true;
+            // Somebody else who claims the animal ends it, whether he is in the game or waits on the bench.
+            foreach (var unit in everyone)
+                if (!unit.Destroyed && !unit.ShouldBeDestroyed && !ReferenceEquals(unit, rider) && (unit.UniqueId == rider.UniqueId || unit.Descriptor?.PetUniqueId == id)) return false;
             // Find it among live units first. Resolving a destroyed reference
             // through AddPet can ask the game to look it up again.
             UnitEntityData pet = null;
@@ -122,7 +133,6 @@ namespace KingmakerMountedCombat.Integration
             {
                 if (unit.Destroyed || unit.ShouldBeDestroyed) continue;
                 if (ReferenceEquals(unit, rider)) riders++;
-                else if (unit.UniqueId == rider.UniqueId || unit.Descriptor?.PetUniqueId == id) return false;
                 if (unit.UniqueId == id)
                 {
                     if (pet != null) return false;

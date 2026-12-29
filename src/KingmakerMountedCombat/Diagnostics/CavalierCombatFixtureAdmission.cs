@@ -199,6 +199,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 throw new InvalidOperationException("Plan owner admission");
             tacticianHires[unit] = ceiling;
         }
+        // The same hire retrained into a class without a companion: still the plan's own, in the party, and with no companion from anywhere.
+        internal void AssertPlanSingle(UnitEntityData unit)
+        {
+            AssertLive();
+            if (!Plan || unit == null || !tacticianHires.ContainsKey(unit) || ReferenceEquals(unit, Rider) || !unit.IsInGame || unit.Destroyed || unit.Descriptor.Pet != null || !string.IsNullOrEmpty(unit.Descriptor.PetUniqueId) ||
+                unit.Descriptor.Progression.Features.Enumerable.Any(fact => fact.Get<Kingmaker.UnitLogic.FactLogic.AddPet>() != null) ||
+                !Game.Instance.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, unit)))
+                throw new InvalidOperationException("Plan hire without a companion: identity changed");
+        }
         internal void AssertTacticianHire(UnitEntityData unit, UnitEntityData pet)
         {
             AssertLive();

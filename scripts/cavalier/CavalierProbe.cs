@@ -3319,7 +3319,7 @@ public static partial class CavalierChassisProbe
         {
             Natives watched = NativeLibrary(); BlueprintFeature donor = watched.Stock["Elk"].Donor; BlueprintComponent[] whole = donor.ComponentsArray; Type reader = K("KingmakerMountedCombat.Integration.CavalierStockCompanions");
             Func<object> read = () => ((Array)Invoke(reader, "Read", watched.ById, watched.All, watched.LevelRank)).Cast<object>().Single(x => (string)Get(Get(x, "Mount"), "Key") == "Elk");
-            Func<object, bool> same = x => (bool)Invoke(reader, "Unchanged", x, watched.ById);
+            Func<object, bool> same = x => (bool)Invoke(reader, "Unchanged", x, watched.ById, watched.All);
             object good = read(); bool quiet = same(good); donor.ComponentsArray = new BlueprintComponent[0]; bool noticed = !same(good); object bad = read(); bool still = same(bad) && Get(bad, "Problem") != null;
             donor.ComponentsArray = whole; Check(quiet && noticed && still && !same(bad) && Get(read(), "Problem") == null, "MC-6 an animal damaged in place is noticed, left alone while it stays so, and noticed again when mended");
             StockAnimal elk = watched.Stock["Elk"]; BlueprintFeature rank = elk.Pet.LevelRank, growth = elk.Pet.UpgradeFeature; BlueprintUnit pet = elk.Pet.Pet; BlueprintComponent[] grown = growth.ComponentsArray; AddClassLevels stage = elk.Unit.ComponentsArray.OfType<AddClassLevels>().Single(); BlueprintCharacterClass animalClass = stage.CharacterClass; string missed = "";
@@ -3335,9 +3335,9 @@ public static partial class CavalierChassisProbe
             string overlooked = "";
             foreach (var part in new[] { boar.Growth.ComponentsArray.OfType<PermanentSizeOverride>().Single(), boar.Unit.AddFacts[0].ComponentsArray.OfType<PermanentSizeOverride>().Single() })
             {
-                object at = readBoar(); Size was = part.size; string first = Get(at, "Sizes").ToString() + (string)Get(Get(at, "Sizes"), "Key"); part.size = was + 1; bool saw = !(bool)Invoke(reader, "Unchanged", at, heavy.ById);
-                at = readBoar(); bool settled = (bool)Invoke(reader, "Unchanged", at, heavy.ById) && Get(at, "Sizes").ToString() + (string)Get(Get(at, "Sizes"), "Key") != first; part.size = was;
-                bool back = !(bool)Invoke(reader, "Unchanged", at, heavy.ById); if (!saw || !settled || !back) overlooked += was + ": seen " + saw + ", read again " + settled + ", mended " + back + "; ";
+                object at = readBoar(); Size was = part.size; string first = Get(at, "Sizes").ToString() + (string)Get(Get(at, "Sizes"), "Key"); part.size = was + 1; bool saw = !(bool)Invoke(reader, "Unchanged", at, heavy.ById, heavy.All);
+                at = readBoar(); bool settled = (bool)Invoke(reader, "Unchanged", at, heavy.ById, heavy.All) && Get(at, "Sizes").ToString() + (string)Get(Get(at, "Sizes"), "Key") != first; part.size = was;
+                bool back = !(bool)Invoke(reader, "Unchanged", at, heavy.ById, heavy.All); if (!saw || !settled || !back) overlooked += was + ": seen " + saw + ", read again " + settled + ", mended " + back + "; ";
             }
             Check(overlooked == "", "MC-6 a lasting size changed inside Call of the Wild's own component is noticed at once (" + overlooked + ")");
             // The library's list and its index can hold two objects of one identity: a game list may then grant another animal than a loaded save finds.
@@ -3348,6 +3348,17 @@ public static partial class CavalierChassisProbe
                 twin.AssetGuid = listed.AssetGuid; split.All[split.All.IndexOf(listed)] = twin;
                 var rows = ((Array)Invoke(reader, "Read", split.ById, split.All, split.LevelRank)).Cast<object>().ToArray();
                 string problem = (string)Get(rows.Single(x => (string)Get(Get(x, "Mount"), "Key") == "Wolf"), "Problem"); if (problem == null || rows.Count(x => Get(x, "Problem") != null) != 1) accepted += (unitSide ? "pet unit" : "companion feature") + ": " + (problem ?? "offered") + "; ";
+            }
+            // The same after the class was offered: the frame looks at the places in the list, too, and at its length.
+            foreach (bool unitSide in new[] { false, true }) foreach (bool added in new[] { false, true })
+            {
+                Natives split = NativeLibrary(); StockAnimal wolf = split.Stock["Wolf"]; BlueprintScriptableObject listed = unitSide ? (BlueprintScriptableObject)wolf.Unit : wolf.Donor, twin = unitSide ? (BlueprintScriptableObject)New<BlueprintUnit>("AnimalCompanionUnitWolf") : New<BlueprintFeature>("AnimalCompanionFeatureWolf");
+                Func<object> readWolf = () => ((Array)Invoke(reader, "Read", split.ById, split.All, split.LevelRank)).Cast<object>().Single(x => (string)Get(Get(x, "Mount"), "Key") == "Wolf");
+                Func<object, bool> stays = x => (bool)Invoke(reader, "Unchanged", x, split.ById, split.All);
+                object intact = readWolf(); bool still2 = stays(intact); int place2 = split.All.IndexOf(listed); twin.AssetGuid = listed.AssetGuid; if (added) split.All.Add(twin); else split.All[place2] = twin;
+                bool seen2 = !stays(intact); object broken2 = readWolf(); bool refused2 = Get(broken2, "Problem") != null && stays(broken2);
+                if (added) split.All.RemoveAt(split.All.Count - 1); else split.All[place2] = listed; bool mended2 = !stays(broken2) && Get(readWolf(), "Problem") == null;
+                if (!still2 || !seen2 || !refused2 || !mended2) accepted += (unitSide ? "pet unit" : "companion feature") + (added ? " added" : " replaced") + " later: " + still2 + "," + seen2 + "," + refused2 + "," + mended2 + "; ";
             }
             Check(accepted == "", "MC-6 an identity for which the library's list and index hold different objects is not offered, and only it (" + accepted + ")");
         }
@@ -3779,7 +3790,7 @@ public static partial class CavalierChassisProbe
                 string before = life.Owner.PetUniqueId;
                 Action apply = delegate {
                     Invoke(type, "Restore", life.OwnerUnit, fault == "preview" ? NewLife(race).Owner : life.Owner, old,
-                        fault == "wrongBond" ? other : mount, add, fault == "stale" ? "prior" : id, roster);
+                        fault == "wrongBond" ? other : mount, add, fault == "stale" ? "prior" : id, roster, roster);
                 };
                 apply();
                 Check(fault == "none" ? life.Owner.PetUniqueId == id && ReferenceEquals(life.Owner.Pet, life.Pet) &&
@@ -3829,6 +3840,8 @@ public static partial class CavalierChassisProbe
                 new { From = dog, To = horse, Also = "the rider left the party", Linked = false, Checks = 1 }, new { From = horse, To = wolf, Also = "the rider waits elsewhere", Linked = true, Checks = 1 },
                 new { From = horse, To = horse, Also = "a save is being written", Linked = true, Checks = 2 }, new { From = horse, To = horse, Also = "its master is not found yet", Linked = true, Checks = 2 },
                 new { From = horse, To = horse, Also = "it is not among the units yet", Linked = true, Checks = 2 }, new { From = horse, To = horse, Also = "it never appears", Linked = false, Checks = 0 },
+                new { From = horse, To = horse, Also = "the area changes meanwhile", Linked = false, Checks = 2 }, new { From = horse, To = horse, Also = "another game is loaded meanwhile", Linked = false, Checks = 2 },
+                new { From = horse, To = horse, Also = "the rider is retrained again meanwhile", Linked = false, Checks = 2 }, new { From = horse, To = horse, Also = "somebody on the bench claims it", Linked = false, Checks = 1 },
                 new { From = dog, To = horse, Also = "the rider waits elsewhere", Linked = true, Checks = 1 }, new { From = dog, To = horse, Also = "another game was loaded", Linked = false, Checks = 1 } })
             {
                 string title = "C08 retraining " + (row.From == null ? "no companion" : names[row.From.ComponentsArray.OfType<AddPet>().Single().Pet]) + " to " +
@@ -3861,16 +3874,16 @@ public static partial class CavalierChassisProbe
                 if (row.From != null && row.Also != "the link stood already") link.SetValue(life.Owner, default(UnitReference));
                 string before = life.Owner.PetUniqueId;
                 wrapped();
-                bool late = row.Also == "a save is being written" || row.Also == "its master is not found yet" || row.Also == "it is not among the units yet" || row.Also == "it never appears";
+                bool late = row.Also == "a save is being written" || row.Also == "its master is not found yet" || row.Also == "it is not among the units yet" || row.Also == "it never appears" || row.Also.EndsWith("meanwhile");
                 Check(succeeded == 1 && nextFrame.Count == (late ? 1 : row.Checks) && life.Owner.PetUniqueId == before, title + ": the native callback runs once, and the check waits for the next frame");
                 if (row.Also == "a later level linked it") link.SetValue(life.Owner, Ref(next.Pet, next.Pet.UniqueId));
-                if (row.Also == "it belongs to somebody else") { var foreign = NewLife(a.Human); link.SetValue(foreign.Owner, Ref(next.Pet, next.Pet.UniqueId)); typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(foreign.OwnerUnit, true); game.State.Units.All.Add(foreign.OwnerUnit); }
+                if (row.Also == "it belongs to somebody else" || row.Also == "somebody on the bench claims it") { var foreign = NewLife(a.Human); link.SetValue(foreign.Owner, Ref(next.Pet, next.Pet.UniqueId)); typeof(Kingmaker.EntitySystem.EntityDataBase).GetField("m_IsInGame", F).SetValue(foreign.OwnerUnit, row.Also == "it belongs to somebody else"); game.State.Units.All.Add(foreign.OwnerUnit); }
                 if (row.Also == "the rider left the party") game.Player.PartyCharacters.Clear();
                 if (row.Also == "another game was loaded") instance.SetValue(null, FormatterServices.GetUninitializedObject(typeof(Kingmaker.Game)));
                 if (late)
                 {
                     // The first look comes too early. It links nothing and looks again on a later frame; the look has an end.
-                    object wholeMaster = master.GetValue(next.PetD); if (row.Also == "a save is being written") write.SetValue(null, new Func<bool>(() => false)); else if (row.Also == "its master is not found yet") master.SetValue(next.PetD, Ref(null, "elsewhere")); else game.State.Units.All.Remove(next.Pet);
+                    object wholeMaster = master.GetValue(next.PetD); if (row.Also == "a save is being written" || row.Also.EndsWith("meanwhile")) write.SetValue(null, new Func<bool>(() => false)); else if (row.Also == "its master is not found yet") master.SetValue(next.PetD, Ref(null, "elsewhere")); else game.State.Units.All.Remove(next.Pet);
                     if (row.Also == "its master is not found yet") { typeof(UnitReference).GetField("m_UniqueId", F).SetValue(wholeMaster, life.OwnerUnit.UniqueId); object lost = Ref(null, life.OwnerUnit.UniqueId); game.State.Units.All.Remove(life.OwnerUnit); master.SetValue(next.PetD, lost); }
                     nextFrame[0](); bool early = life.Owner.PetUniqueId == before;
                     if (row.Also == "it never appears")
@@ -3879,7 +3892,13 @@ public static partial class CavalierChassisProbe
                         Check(early && life.Owner.PetUniqueId == before && looks > 1 && looks < 2000 && said.Count == 0, title + ": nothing is linked and the looking ends (" + looks + ")"); continue;
                     }
                     write.SetValue(null, new Func<bool>(() => true)); master.SetValue(next.PetD, wholeMaster); if (!game.State.Units.All.Contains(next.Pet)) game.State.Units.All.Add(next.Pet); if (!game.State.Units.All.Contains(life.OwnerUnit)) game.State.Units.All.Add(life.OwnerUnit);
-                    Check(early && nextFrame.Count == 2, title + ": too early nothing is linked, and it looks once more"); if (nextFrame.Count == 2) nextFrame[1]();
+                    Check(early && nextFrame.Count == 2, title + ": too early nothing is linked, and it looks once more");
+                    object player = game.State.PlayerState;
+                    if (row.Also == "the area changes meanwhile") SetMember(game.State, "LoadedAreaState", FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.AreaPersistentState)));
+                    if (row.Also == "another game is loaded meanwhile") SetMember(game.State, "PlayerState", FormatterServices.GetUninitializedObject(typeof(Kingmaker.Player)));
+                    if (row.Also == "the rider is retrained again meanwhile") Invoke(type, "Wrap", life.OwnerUnit, new Action(() => { }));
+                    if (nextFrame.Count == 2) nextFrame[1]();
+                    SetMember(game.State, "LoadedAreaState", null); SetMember(game.State, "PlayerState", player);
                 }
                 else foreach (Action check in nextFrame.ToArray()) check();
                 Check((row.Linked ? ReferenceEquals(life.Owner.Pet, next.Pet) : life.Owner.PetUniqueId == before) && said.Count == 0 && nextFrame.Count == row.Checks &&

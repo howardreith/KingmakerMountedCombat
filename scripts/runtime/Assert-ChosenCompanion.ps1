@@ -103,13 +103,19 @@ function Assert-ChosenPaidAttack($Run, [string]$Id, [string]$Actor, [string]$Tar
     if ($before.Count -lt 3 -or $after.Count -lt 3 -or @(@($before)[0..2] + @($after)[0..2] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Id does not show its rider's actions before and after." }
     if ([double]$before[0] -ne 0) { throw "$Id began with a standard action already spent." }
     $turn = $null -ne (Get-KmcPlanField $start[0] 'turn'); $first = $null
+    # His other two actions: in turn-based combat the game charges a full attack its move action too; nothing else is ever added to them.
+    $move = [double]$before[1] + $(if ($turn -and $swings[0].full -eq $true) { 3 } else { 0 }) + 0.01; $swift = [double]$before[2] + 0.01
     for ($i = 0; $i -lt $acts.Count; $i++) {
         $act = $acts[$i]; $swing = $swings[$i]; $paid = @(Get-KmcPlanField $act 'paid' | Where-Object { $null -ne $_ })
         if ($swing.order -ne $order -or [string]$swing.to -cne $Target -or $swing.charge -or $swing.number -ne $i -or $swing.n -lt $start[0].n -or $swing.n -gt $act.n -or ($i -gt 0 -and $swing.n -lt $acts[$i - 1].n)) { throw "$Id swing $i is not this order's own on $Target." }
         if ($paid.Count -ne 3 -or @($paid | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Id does not show what it paid." }
+        # What stood against him as this swing fell: nothing before the first one, and later no more than what the first one left.
+        $stood = @(Get-KmcPlanField (Get-KmcPlanField $swing 'standing') $Actor | Where-Object { $null -ne $_ }); if ($stood.Count -lt 5 -or @($stood[2..4] | Where-Object { -not (Test-KmcPlanNumber $_) }).Count) { throw "$Id does not show its rider's actions at swing $i." }
+        if ([double]$stood[2] -gt $(if ($i -eq 0) { 0.01 } elseif ($turn) { $first + 0.01 } else { [Math]::Max(0.0, $first - ([double]$swing.t - [double]$acts[0].t)) + 0.3 })) { throw "$Id had $($stood[2]) of a standard action spent as swing $i fell." }
+        if ([double]$stood[3] -gt $(if ($i -eq 0) { [double]$before[1] + 0.01 } else { $move }) -or [double]$paid[1] -gt $move) { throw "$Id also paid a move action at swing $i." }
+        if ([double]$stood[4] -gt $swift -or [double]$paid[2] -gt $swift) { throw "$Id also paid a swift action at swing $i." }
         if ($i -eq 0) {
             if (-not (Test-KmcPlanFirstSwing $start[0] $act $paid[0]) -or ($turn -and [Math]::Abs([double]$paid[0] - 6) -gt 0.01) -or [double]$paid[0] -gt 6.01) { throw "$Id paid $($paid[0]) at its first swing, not one standard action." }
-            if ([double]$paid[2] -gt [double]$before[2] + 0.01) { throw "$Id also paid a swift action." }
             $first = [double]$paid[0]
         }
         elseif ([double]$paid[0] -gt $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$act.t - [double]$acts[0].t)) }) + 0.3) { throw "$Id paid again at swing $i." }
@@ -117,4 +123,5 @@ function Assert-ChosenPaidAttack($Run, [string]$Id, [string]$Actor, [string]$Tar
     # Afterwards he has spent that one action, no second one, and nothing was given back.
     $due = $(if ($turn) { $first } else { [Math]::Max(0.0, $first - ([double]$step.done.t - [double]$acts[0].t)) })
     if ([Math]::Abs([double]$after[0] - $due) -gt 0.3) { throw "$Id left its rider with $($after[0]) of his standard action spent, not $due." }
+    if ([double]$after[1] -gt $move -or [double]$after[2] -gt $swift) { throw "$Id left its rider with another action spent: $($after[1]) of a move, $($after[2]) of a swift one." }
 }
