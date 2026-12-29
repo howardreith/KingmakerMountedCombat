@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace KingmakerMountedCombat.Diagnostics
+{
+    // When a plan looks at a seat between two observations, and from where it judges whether both legs hang on one side. No engine type, so that
+    // Test-ResizedRiderPlans.ps1 runs this very code: a control ride once waited 25 seconds without one look (found by Codex, walk-fix round 9).
+    internal sealed class PlanSeatSampling
+    {
+        // Set when a plan's injected companion has a measured back: only then is a mounted pair measured between observations.
+        internal bool Armed;
+        // Set by a seat observation whose mounted riders all keep an older fixed seat: such a pair is then measured in between as well.
+        internal bool Fixed { get; private set; }
+
+        // A seat observation has ended. One value for each rider it found mounted: does that seat lie on a measured back? The first look at
+        // a pair starts the sampling between steps, and one that finds nobody mounted ends that of the fixed seats.
+        internal void Observed(IEnumerable<bool> measuredBacks)
+        {
+            var seated = measuredBacks.ToArray();
+            if (seated.Any(measured => measured)) Armed = true;
+            Fixed = seated.Length != 0 && seated.All(measured => !measured);
+            if (Fixed) Armed = true;
+        }
+
+        internal bool Samples(bool measuredBack) { return Armed && (Fixed || measuredBack); }
+
+        internal const string Measured = "measured back", Standing = "standing place", Dog = "saddle of the Riding Dog", Horse = "saddle of the Horse";
+
+        // A measured back has always been asked itself. The older fixed seats are judged from the animal's standing place in every plan but this one,
+        // whose Dog carries its saddle 8 cm aside in its idle animation (run 52587019042): there the live saddle is asked, the Horse's as well.
+        internal static string LegsFrom(string plan, bool measuredBack, bool ridingDog, bool horse)
+        {
+            if (measuredBack) return Measured;
+            if (plan != "small-enlarged") return Standing;
+            if (ridingDog == horse) throw new InvalidOperationException("No live saddle is known for this seat");
+            return ridingDog ? Dog : Horse;
+        }
+
+        // How far a point lies to the right of a back: its middle, its own up and forward, all in one frame (the engine's, left-handed).
+        internal static float Beside(float[] point, float[] middle, float[] up, float[] forward)
+        {
+            var across = new[] { up[1] * forward[2] - up[2] * forward[1], up[2] * forward[0] - up[0] * forward[2], up[0] * forward[1] - up[1] * forward[0] };
+            var length = (float)Math.Sqrt(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
+            if (!(length > 0.0001f)) throw new InvalidOperationException("The back has no direction");
+            return ((point[0] - middle[0]) * across[0] + (point[1] - middle[1]) * across[1] + (point[2] - middle[2]) * across[2]) / length;
+        }
+
+        internal static bool OneSide(float leftKnee, float rightKnee, float leftFoot, float rightFoot) { return leftFoot * rightFoot >= 0f || leftKnee * rightKnee >= 0f; }
+    }
+}

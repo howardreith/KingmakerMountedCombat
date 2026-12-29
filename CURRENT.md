@@ -137,14 +137,25 @@ Walk-fix round 8 on `87a45168` verified R6-F2 and R7-F1, rejected the repair of 
 
 `Test-ClosingSaveReader.ps1`: 287 cases. `Test-ResizedRiderPlans.ps1`: 60 cases.
 
+Walk-fix round 9 on `3fa7a6fa` verified R8-F1, rejected R5-F5 a fourth time and found three faults in the new test of the enlarged Halfling. No product code is concerned, and no game had been played with any of it:
+
+| Finding | What was done |
+| --- | --- |
+| walk-fix R5-F5: what the Bear had to pay at the end of the rider's turn was read from what it had paid | It now follows from the saved record alone: whether the product holds the Bear's part of that turn (the current boundary and the partner's context). With it 6, 3 and 6 s are due, without it nothing; anything else is refused, also when both processes agree. A turn's wait is counted from the end of the turn before, so time that passes before the look between the turns counts as well. |
+| walk-fix R9-F1: nobody would have looked at the control ride; its first observation only starts the looking | The control now has a first look of its own, and it comes before Enlarge Person, so that Halfling really was never enlarged. When a seat is looked at is a small class of its own (`PlanSeatSampling`); the offline test plays the plan's own steps through it and refuses the plan as it was. |
+| walk-fix R9-F2: the new way of measuring reached the Riding Dog in every plan and left out the Horse in this one | It holds in `small-enlarged` only, for the Dog and both Horses, each from its live saddle. Every other plan measures as before. A saddle that is not found is a fault. |
+| walk-fix R9-F3: the deeper limit was given by name | The run first looks at the Dog at its own size. The limit is 0.10 m times the growth it then measures, for the Dog alone, and only while knee, shin and ankle stay outside the skin in every frame. In run 52587019042 they did (0.0), and only the toe lay 0.1206 m deep. |
+
+`Test-ClosingSaveReader.ps1`: 297 cases. `Test-ResizedRiderPlans.ps1`: 81 cases.
+
 **Rider and Bear shrunk together.** OLD LAPTOP run 52581394866 (`bearboar-bear-reduced`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `pass`, by the game and the reader. The Medium rider became Small as the Large Bear became
 Medium: the same pair, the seat healthy, 8.98 m and 8.45 m ridden, grown back and shrunk again, one ordinary dismount, and refused at equal sizes. 17 of its 42 pictures are on DATA; the two looked at (side and front, Small on Medium) show seat, knees and boots in place.
 
 **An enlarged Halfling: the pairs work, the test of the Dog's seat was wrong in two points.** OLD LAPTOP run 52587019042 (`small-enlarged`, `3cb5f2ad`): primary `unknown` (GitHub kept no copy), recovered `test-failed`; the game's own part passed.
 On the grown Riding Dog, the Horse and the grown Horse the enlarged Halfling could choose Mount, kept the same pair as Enlarge Person ran out, and got off at its own size. The reader refused the Dog: "both legs were on one side in 5 frames".
 The Dog's idle animation carries its back, saddle and rider up to 8 cm aside. The legs were measured from the place where the Dog stands; about the hips the knees are even (11 cm to each side), and the hips stay within 2.5 cm of what the seat hangs from. The other
-mounts are measured from the moving back already (`9710690e`), the Riding Dog had been left out. It is now measured from the place of its saddle. The next check would have refused as well: a boot lay 0.1206 m under the skin, against 0.10 m. That limit was
-made on a Dog of its own size (0.05 to 0.09 m in ten recorded rides); this one is drawn 1/0.66 times as large, so its limit is now 0.15 m, for the Dog alone. A Halfling at its own size now rides the same grown Dog in the same run, as the control. The old
+mounts with a measured back are judged from it already (`9710690e`), the older fixed seats are not. In this plan the legs are now judged from the live saddle. The next check would have refused as well: a boot lay 0.1206 m under the skin, against 0.10 m. That limit was
+made on a Dog of its own size (0.05 to 0.09 m in ten recorded rides); this one is drawn 1/0.66 times as large, so its limit now grows with it, under the conditions below (round 9). A Halfling who was never enlarged now rides the same grown Dog in the same run, as the control. The old
 record cannot be judged again, for the count of frames was made in the game: the plan has to run again. No product code is involved.
 
 The lock that run `cav08-plan-horse-fades-01` had left on DATA was released on 2026-12-29 by the owner's order, with `Recover-KingmakerRuntimeTransaction.ps1` (PASS; Mods and saves as before the run). The present `Params.xml` and game settings were kept, as the owner chose.

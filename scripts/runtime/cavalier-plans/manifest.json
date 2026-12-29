@@ -221,6 +221,6 @@
     { "name": "mammoth-fades", "sha256": "f4b8583b2a8165b00b60fb040d91c7bf52899e644539a9dde9f6f6240874183a", "runs": ["cav07-plan-mammoth-fades-01", "cav07-plan-mammoth-fades-02", "cav07-plan-mammoth-fades-03", "cav07-plan-mammoth-fades-04"] },
     { "name": "bearboar-bear-saveboth", "sha256": "9870a3941445801ae6a6d90ed540b9d1294a756ebd7f98fd2af161e8c8be55c8", "runs": ["cav07-plan-bearboar-bear-saveboth-01", "cav07-plan-bearboar-bear-saveboth-02", "cav07-plan-bearboar-bear-saveboth-03", "cav07-plan-bearboar-bear-saveboth-04"] },
     { "name": "bearboar-bear-reduced", "sha256": "3371f30dd15d5b7011836e6b49bb65f3a5e755d8bc86efc88d2d33208abe212e", "runs": ["cav08-plan-bearboar-bear-reduced-01", "cav08-plan-bearboar-bear-reduced-02", "cav08-plan-bearboar-bear-reduced-03", "cav08-plan-bearboar-bear-reduced-04"] },
-    { "name": "small-enlarged", "sha256": "8ef08bfbbc8bb6393eb07319f4004295bce4e46179b5410afbc77c57ac068f3a", "runs": ["cav08-plan-small-enlarged-01", "cav08-plan-small-enlarged-02", "cav08-plan-small-enlarged-03", "cav08-plan-small-enlarged-04"] }
+    { "name": "small-enlarged", "sha256": "97e50ffabd6ba611f125a9c7a7043591bafd5d6a1d5f13fc33288aac0382b21e", "runs": ["cav08-plan-small-enlarged-01", "cav08-plan-small-enlarged-02", "cav08-plan-small-enlarged-03", "cav08-plan-small-enlarged-04"] }
   ]
 }

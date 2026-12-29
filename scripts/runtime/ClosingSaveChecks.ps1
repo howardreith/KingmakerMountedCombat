@@ -37,7 +37,9 @@ function Get-KmcClosingFight($State, [string]$What) {
             [ordered]@{ id = [string]$n.Id; fights = [bool]$_.InCombat; prepared = [bool]$_.Prepared; struck = [bool]$_.HitThisRound; initiative = "$($_.InitiativeRoll)|$($_.CachedInitiative)"; roll = [int]$_.InitiativeRoll; swings = [int]$_.ExecutedAttacks
                 left = (Get-KmcClosingActions @($n.Standard, $n.Move, $n.Swift)); waits = [Math]::Round([double]$n.Initiative, 3); reaction = [Math]::Round([double]$n.Reaction, 3); reactions = [int]$n.ReactionsRemaining } })
         paired = $(if ($null -eq $f.Paired) { $null } else { [ordered]@{ rider = [string]$f.Paired.RiderId; mount = [string]$f.Paired.MountId; release = [int]$f.Paired.SplitReleaseRound; pending = [int]$f.Paired.PendingSplitRound
-                split = $(if ($null -eq $f.Paired.Activation) { $null } else { [bool]$f.Paired.Activation.Split }) } })
+                split = $(if ($null -eq $f.Paired.Activation) { $null } else { [bool]$f.Paired.Activation.Split })
+                # The Bear's part of the rider's turn, which the product keeps after the dismount and ends with that turn (partnerContext, FinishPairedActivation).
+                part = [bool]($f.Paired.BoundaryIsCurrent -eq $true -and $null -ne $f.Paired.Partner -and [string]$f.Paired.Partner.ActorId -ceq [string]$f.Paired.MountId) } })
     }
 }
 
@@ -128,7 +130,7 @@ function Assert-KmcClosingQuiet($Events, [string]$What) {
 # TurnController.Prepare, ForceToEnd and End, CombatController.TickTime and StartRound). Time passes between two turns only, and runs off for everybody alike. Who ends a turn
 # owes a standard action, and the player, who ends his at once, a move and a swift action too. The next one begins when nothing of his initiative and of the longer of his
 # standard and move action is left (UnitEntityData.GetTimeToNextTurn), not before and not after. Then he owes nothing and has every reaction: as his turn starts, as it is
-# his to play and until it is ended. The end of the rider's turn is also that of the Bear's part of it, where the product still holds that (partnerContext). A round that is
+# his to play and until it is ended. The end of the rider's first turn is also that of the Bear's part of it, if the saved record holds one (paired.part): that says what the Bear has to pay, not the payment. A round that is
 # wrong in the same way in both processes is refused here, by itself.
 function Get-KmcClosingRound($Round, $Saved, $All, $Events, [long]$Since, [string]$RiderId, [string]$MountId, [string]$FoeId, [string]$What) {
     $turns = @(Get-KmcPlanField $Round 'turns' | Where-Object { $null -ne $_ }); $first = [int]$Saved.round; $until = Get-KmcPlanField $Round 'until'; $due = Get-KmcClosingDue $Saved $RiderId $MountId $What
@@ -146,7 +148,7 @@ function Get-KmcClosingRound($Round, $Saved, $All, $Events, [long]$Since, [strin
     }
     $owes = @{}; $ids = @(foreach ($p in $All.PSObject.Properties) { $p.Name; $v = @($p.Value | ForEach-Object { [double]$_ }); if ($v.Count -ne 8) { throw "$What says too little of $($p.Name)." }; $owes[$p.Name] = $v })
     if ((@($ids | Sort-Object) -join ',') -cne (@($Saved.list | Sort-Object) -join ',')) { throw "$What does not say what everybody in the order owes." }
-    $starts = @($began | Where-Object { [string]$_.k -ceq 'turn' }); $clock = $Saved.clock; $closed = $false
+    $starts = @($began | Where-Object { [string]$_.k -ceq 'turn' }); $clock = $Saved.clock; $part = $null -ne $Saved.paired -and $Saved.paired.part
     for ($i = 0; $i -lt $turns.Count; $i++) {
         $turn = $turns[$i]; $unit = [string]$turn.unit; $at = "the turn of $unit in round $($turn.round)"
         if ($i) {
@@ -155,13 +157,15 @@ function Get-KmcClosingRound($Round, $Saved, $All, $Events, [long]$Since, [strin
             $after = "after the turn of $ended in round $($turns[$i - 1].round)"; $now = Get-KmcClosingTime (Get-KmcPlanField $over 'time') "$What, $after,"; $gone = $now.since - $clock.since
             Assert-KmcClosingTimes $now @($clock.start, $(if ($new) { $clock.now } else { $clock.round }), $clock.turn, $(if ($new) { 6.0 - $gone } else { $clock.until - $gone })) $gone "$What, $after"
             Assert-KmcClosingFighters $over.all $ids "$What, $after,"; $d = $owes[$ended]; $d[0] = 6.0; if ($ended -cne $FoeId) { $d[1] = [Math]::Max(3.0, $d[1]); $d[2] = 6.0 }
-            if ($i -eq 1) { $b = $owes[$MountId]; if ([double]@($over.all.$MountId)[2] -gt $b[2] + 0.05) { $b[0] = [Math]::Max(6.0, $b[0]); $b[1] = [Math]::Max(3.0, $b[1]); $b[2] = 6.0; $closed = $true } }
+            if ($i -eq 1 -and $part) { $b = $owes[$MountId]; $b[0] = 6.0; $b[1] = [Math]::Max(3.0, $b[1]); $b[2] = 6.0 }
+            # All the next one has to wait, from the end of this turn on: what ran off before this look counts with it.
+            $d = $owes[$unit]; $wait = $d[3] + [Math]::Max($d[0], $d[1]); $ends = $clock.since
             Step-KmcClosingOwed $owes $gone; Assert-KmcClosingOwed $over.all $owes "$What, $after"; $clock = $now
-            # The next one's wait, and its start.
-            $d = $owes[$unit]; $wait = $d[3] + [Math]::Max($d[0], $d[1]); $now = Get-KmcClosingTime (Get-KmcPlanField $e 'time') "$What, $at,"; $gone = $now.since - $clock.since
+            # The next one's start.
+            $now = Get-KmcClosingTime (Get-KmcPlanField $e 'time') "$What, $at,"; $gone = $now.since - $clock.since
             Assert-KmcClosingTimes $now @($clock.start, $clock.round, $now.now, ($clock.until - $gone)) $gone "$What, $at"
-            if ([Math]::Abs($gone - $wait) -gt 0.05) { throw "$What`: $unit begins its turn in round $($turn.round) after $([Math]::Round($gone, 3)) s, and was to wait $([Math]::Round($wait, 3))." }
-            Step-KmcClosingOwed $owes $gone; foreach ($k in 0..4) { $d[$k] = 0.0 }; $d[5] = $d[6]
+            $waited = $now.since - $ends; if ([Math]::Abs($waited - $wait) -gt 0.05) { throw "$What`: $unit begins its turn in round $($turn.round) after $([Math]::Round($waited, 3)) s, and was to wait $([Math]::Round($wait, 3))." }
+            Step-KmcClosingOwed $owes $gone; $d = $owes[$unit]; foreach ($k in 0..4) { $d[$k] = 0.0 }; $d[5] = $d[6]
             $seen = Get-KmcPlanField $e 'all'; Assert-KmcClosingFighters $seen $ids "$What, $at,"; Assert-KmcClosingOwed $seen $owes "$What, as $at begins"; $clock = $now
         }
         if ($unit -ceq $FoeId) { continue }
@@ -172,7 +176,7 @@ function Get-KmcClosingRound($Round, $Saved, $All, $Events, [long]$Since, [strin
         Assert-KmcClosingSame (Get-KmcClosingActions $turn.ready) (Get-KmcClosingActions @($turn.all.$unit)[0..2]) "$What`: what $unit owes in $at"
     }
     Assert-KmcClosingOwners $Round.owners $null "$What, over,"
-    return ,@($turns | ForEach-Object { [ordered]@{ round = $_.round - $first; unit = [string]$_.unit; ready = $(if ($null -ne (Get-KmcPlanField $_ 'ready')) { Get-KmcClosingActions $_.ready }); bearsPartEnded = $closed } })
+    return ,@($turns | ForEach-Object { [ordered]@{ round = $_.round - $first; unit = [string]$_.unit; ready = $(if ($null -ne (Get-KmcPlanField $_ 'ready')) { Get-KmcClosingActions $_.ready }) } })
 }
 # Time that passes between two turns, for everybody: initiative first, then what is owed.
 function Step-KmcClosingOwed($Owes, [double]$Gone) { foreach ($d in $Owes.Values) { $run = [Math]::Max(0.0, $Gone - $d[3]); $d[3] = [Math]::Max(0.0, $d[3] - $Gone); foreach ($k in 0, 1, 2, 4) { $d[$k] = [Math]::Max(0.0, $d[$k] - $run) } } }

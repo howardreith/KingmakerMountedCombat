@@ -38,28 +38,44 @@ function New-Reduced {
         (New-Step 'more' (New-BearSeat 'Medium' 'Large' $true)), (New-Step 'last' (New-BearSeat 'Small' 'Medium' $true)), @{ id = 'off'; result = @{ dismounted = $true } }, (New-Step 'landed' (New-BearSeat 'Small' 'Medium' $false)), (New-Step 'equal' (New-BearSeat 'Medium' 'Medium' $false))) }
 }
 # A Halfling, enlarged or at its own size, on the Riding Dog or the Horse.
-function New-HalflingSeat([string]$Key, [string]$Rider, [bool]$Mounted) {
-    $body = $(if ($Rider -ceq 'Medium') { $grown } else { 1.0 }); $dog = $Key -ceq 'dog'; $scale = $(if ($Key -ceq 'horse') { 1.1 } elseif ($dog) { 0.9 * $grown } else { 1.1 * $grown }); $profile = $(if ($dog) { 'small-halfling-male-ridingdog-v1' } else { 'small-halfling-male-horse-v1' })
+function New-HalflingSeat([string]$Key, [string]$Rider, [bool]$Mounted, [bool]$Ungrown = $false) {
+    $body = $(if ($Rider -ceq 'Medium') { $grown } else { 1.0 }); $dog = $Key -ceq 'dog'; $scale = $(if ($Key -ceq 'horse') { 1.1 } elseif ($dog) { 0.9 * $grown } else { 1.1 * $grown }); if ($Ungrown) { $scale = 0.9 }; $profile = $(if ($dog) { 'small-halfling-male-ridingdog-v1' } else { 'small-halfling-male-horse-v1' })
     $row = @{ unit = $(if ($dog) { 'rider' } else { 'second' }); mounted = $Mounted; riderOriginalSize = 'Small'; riderSize = $Rider; mountControl = @{ visible = $true; enabled = $true; reason = '' }
-        companion = @{ id = "pet-$Key"; blueprint = $(if ($dog) { 'dogunit' } else { $horse }); blueprintName = 'x'; size = $(if ($Key -ceq 'grown') { 'Huge' } else { 'Large' }); pairProfile = $profile; viewScale = (Axes $scale) }; rig = @{ worldScale = (Axes $body) } }
+        companion = @{ id = "pet-$Key"; blueprint = $(if ($dog) { 'dogunit' } else { $horse }); blueprintName = 'x'; size = $(if ($Ungrown) { 'Medium' } elseif ($Key -ceq 'grown') { 'Huge' } else { 'Large' }); pairProfile = $profile; viewScale = (Axes $scale) }; rig = @{ worldScale = (Axes $body) } }
     if ($dog) { $row.companion.tack = @{ horseSaddle = $true; drawnWithAnimal = $true; vertices = 750; drawn = @{ length = 0.403 * $scale; seatHeight = 0.0246 * $scale; coat = -0.01; askewDegrees = 0.1; blanket = -0.04 * $scale; mountScale = $scale } } }
     if ($Mounted) { $row.pair = @{ id = "pair-$Key"; generation = 3 }; $row.poseHealthy = $true; $row.poseFailure = $null; $row.poseProfile = $profile; $row.footClamps = 0
-        $row.seat = @{ riderWorldScale = (Axes $body); surfacePoints = 3000; hipsAboveSurface = 0.2 * $body; hips = @{ x = 0.0; y = 1; z = 0 }; surfaceCentre = 0.0; legsOnOneSide = $false; riderMesh = (New-Mesh) } }
+        $row.seat = @{ riderWorldScale = (Axes $body); surfacePoints = 3000; hipsAboveSurface = 0.2 * $body; hips = @{ x = 0.0; y = 1; z = 0 }; surfaceCentre = 0.0; legsOnOneSide = $false; legsFrom = $(if ($dog) { 'saddle of the Riding Dog' } else { 'saddle of the Horse' }); riderMesh = (New-Mesh) } }
     return $row
 }
-function New-Enlarged {
-    $steps = @(foreach ($key in 'dog','horse','grown') {
+# Which frames each observation of the plan reports: the plan's own steps, played with the code of the run itself (Diagnostics/PlanSeatSampling.cs). A second of waiting is five looks.
+$script:seatCode = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/PlanSeatSampling.cs')) -creplace '\binternal\b', 'public'
+if (-not ('KingmakerMountedCombat.Diagnostics.PlanSeatSampling' -as [type])) { Add-Type -TypeDefinition $script:seatCode -ReferencedAssemblies 'System.Core', 'System' }
+function Get-Looks([string[]]$Without = @()) {
+    $seats = New-Object KingmakerMountedCombat.Diagnostics.PlanSeatSampling; $up = @(); $frames = $null; $looks = @{}; $steps = (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'runtime/cavalier-plans/small-enlarged.json')))).steps
+    foreach ($step in $steps) { if ($Without -ccontains $step.id) { continue }
+        switch -CaseSensitive ([string]$step.do) {
+            'mount' { $up = @($up) + [string]$step.actor } 'dismount' { $up = @($up | Where-Object { $_ -cne $step.actor }) }
+            'wait' { if ($up.Count -and $seats.Samples($false)) { $frames = [int]$frames + $(if ($step.for -ceq 'seconds') { 5 * $step.count } else { 40 }) } }
+            'observe' { $looks[[string]$step.id] = $frames; $frames = $null; $seats.Observed([bool[]]@(@($step.units) | Where-Object { $up -ccontains $_ } | ForEach-Object { $false })) }
+        } }
+    return $looks
+}
+function New-Enlarged([string[]]$Without = @()) {
+    $looks = Get-Looks $Without
+    $steps = @((New-Step 'own-dog' (New-HalflingSeat 'dog' 'Small' $false $true)), @{ id = 'on-plain'; result = @{ pair = @{ id = 'pair-dog'; generation = 3; rider = 'owner'; mount = 'pet-dog' } } }
+        (New-Step 'seat-plain' (New-HalflingSeat 'dog' 'Small' $true)); (New-Step 'plain-dog' (New-HalflingSeat 'dog' 'Small' $true)); @{ id = 'off-plain'; result = @{ dismounted = $true } }
+        foreach ($key in 'dog','horse','grown') {
         New-Step "foot-$key" (New-HalflingSeat $key 'Medium' $false); @{ id = "on-$key"; result = @{ pair = @{ id = "pair-$key"; generation = 3; rider = $(if ($key -ceq 'dog') { 'owner' } else { 'two' }); mount = "pet-$key" } } }
-        New-Step "seat-$key" (New-HalflingSeat $key 'Medium' $true); New-Step "back-$key" (New-HalflingSeat $key 'Small' $true); @{ id = "off-$key"; result = @{ dismounted = $true } }; New-Step "landed-$key" (New-HalflingSeat $key 'Small' $false)
-        if ($key -ceq 'dog') { @{ id = 'on-plain'; result = @{ pair = @{ id = 'pair-dog'; generation = 3; rider = 'owner'; mount = 'pet-dog' } } }; New-Step 'plain-dog' (New-HalflingSeat 'dog' 'Small' $true); @{ id = 'off-plain'; result = @{ dismounted = $true } } } })
+        New-Step "seat-$key" (New-HalflingSeat $key 'Medium' $true); New-Step "back-$key" (New-HalflingSeat $key 'Small' $true); @{ id = "off-$key"; result = @{ dismounted = $true } }; New-Step "landed-$key" (New-HalflingSeat $key 'Small' $false) })
+    foreach ($step in $steps) { if ($step.result.ContainsKey('sinceLast')) { $n = $looks[$step.id]; $step.result.sinceLast = $(if ($null -eq $n) { $null } else { $w = New-Watch 0; $w.frames = $n; $w.meshFrames = $n; $w.headFrames = $n; $w }) } }
     return @{ units = @{ rider = @{ id = 'owner' }; second = @{ id = 'two' } }; events = @(); finish = @{ mounted = 0 }; steps = $steps }
 }
 function New-Saved {
     $saved = @{ mounted = $true; profile = 'medium-humanoid-bear-v1'; riderSize = 'Large'; mountSize = 'Huge'; mountId = 'pet'; pairId = 'pair' }
     return @{ units = @{ rider = @{ id = 'owner' } }; events = @(); finish = @{ mounted = 1 }; steps = @((New-Step 'rest' (New-BearSeat 'Large' 'Huge' $true)), @{ id = 'save'; result = @{ saved = $saved } }) }
 }
-function Try-Plan([string]$Plan, [string]$What, [string]$Why, [scriptblock]$Change) {
-    $made = switch ($Plan) { 'bearboar-bear-reduced' { New-Reduced } 'small-enlarged' { New-Enlarged } default { New-Saved } }
+function Try-Plan([string]$Plan, [string]$What, [string]$Why, [scriptblock]$Change, [string[]]$Without = @()) {
+    $made = switch ($Plan) { 'bearboar-bear-reduced' { New-Reduced } 'small-enlarged' { New-Enlarged $Without } default { New-Saved } }
     $run = ConvertFrom-Json (ConvertTo-Json $made -Depth 15); $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $said = $null
     . $Change; try { $null = & (Join-Path $plans "$Plan.assert.ps1") $run } catch { $said = $_.Exception.Message }
     if ($(if ($Why) { $said -clike "*$Why*" } else { $null -eq $said })) { $script:pass++; Write-Output "PASS ${Plan}: $What" } else { $script:fail++; Write-Output "FAIL ${Plan}: $What, said '$said'" }
@@ -100,21 +116,54 @@ foreach ($c in @(
     @('hips far above a Small rider''s seat', 'above the back', { (& $of 'back-dog').seat[0].seat.hipsAboveSurface = 0.4 }),
     @('hips far above an enlarged rider''s seat', 'above the back', { (& $of 'seat-dog').seat[0].seat.hipsAboveSurface = 0.5 }),
     @('a boot buried as the effect ended', 'the drawn boot lay 0.2', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.2 }),
-    @('a boot as deep in the grown Dog as its size makes it', '', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.1206; (& $of 'plain-dog').sinceLast.meshDeepest.boot = 0.12 }),
+    @('a boot of the enlarged rider as deep in the grown Dog as its size makes it', '', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.1206 }),
+    @('the same in both rides', '', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.1206; (& $of 'plain-dog').sinceLast.meshDeepest.boot = 0.12 }),
     @('a boot deeper than that', 'the drawn boot lay 0.16', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.16 }),
     @('the same depth in a Horse of its own size', 'the drawn boot lay 0.1206', { (& $of 'back-horse').sinceLast.meshDeepest.boot = 0.1206 }),
     @('no word of the boots', 'the drawn boot lay', { (& $of 'back-dog').sinceLast.meshDeepest.PSObject.Properties.Remove('boot') }),
     @('both legs on one side on the Dog', 'both legs were on one side in 5', { (& $of 'back-dog').sinceLast.framesLegsOnOneSide = 5 }),
     @('the same in the control', 'On the control both legs', { (& $of 'plain-dog').sinceLast.framesLegsOnOneSide = 5 }),
+    @('that depth on a Dog drawn at its own size', "drawn 1 times its own size", { foreach ($row in @($run.steps | Where-Object { $_.id -clike '*-dog' -or $_.id -clike '*-plain' } | ForEach-Object { if ($_.result.PSObject.Properties['seat']) { $_.result.seat[0] } })) { foreach ($a in 'x','y','z') { $row.companion.viewScale.$a = 0.9 } }; (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.12 }),
+    @('that depth with the ankle in the Dog for a moment', 'the maximumFootInside was 0.06', { (& $of 'back-dog').sinceLast.meshDeepest.boot = 0.12; (& $of 'back-dog').sinceLast.maximumFootInside = 0.06 }),
+    @('that depth with the shin in the Dog for a moment', 'the maximumShinInside was 0.05', { (& $of 'back-dog').sinceLast.maximumShinInside = 0.05 }),
+    @('no word of the joints', 'the maximumKneeInside was', { (& $of 'back-dog').sinceLast.PSObject.Properties.Remove('maximumKneeInside') }),
+    @('the legs judged from the standing place', 'judges the legs from the standing place', { (& $of 'back-dog').seat[0].seat.legsFrom = 'standing place' }),
+    @('the same on the grown Horse', 'judges the legs from the standing place', { (& $of 'seat-grown').seat[0].seat.legsFrom = 'standing place' }),
+    @('a Dog already grown at the first look', 'Before it grows the Dog is Large', { (& $of 'own-dog').seat[0].companion.size = 'Large' }),
+    @('another Dog for the control', 'The control rode another Dog', { foreach ($id in 'foot-dog','seat-dog','back-dog','landed-dog') { (& $of $id).seat[0].companion.id = 'other' }; (& $of 'on-dog').pair.mount = 'other' }),
+    @('another pair at the first look of the control', 'seat-plain replaced the pair', { (& $of 'seat-plain').seat[0].pair.id = 'other' }),
     @('a control on a Dog that shrank', 'The control rides pet-dog, Medium', { (& $of 'plain-dog').seat[0].companion.size = 'Medium' }),
     @('a control still enlarged', "plain-dog rider size is 'Medium'", { (& $of 'plain-dog').seat[0].riderSize = 'Medium'; foreach ($a in 'x','y','z') { (& $of 'plain-dog').seat[0].seat.riderWorldScale.$a = $grown } }),
     @('a control that stayed up', 'The control did not dismount', { (& $of 'off-plain').dismounted = $false }),
-    @('a fault as the effect ended', 'was measured on 40 frames: no live surface', { (& $of 'back-dog').sinceLast.fault = 'no live surface' }),
+    @('a fault as the effect ended', 'was measured on 60 frames: no live surface', { (& $of 'back-dog').sinceLast.fault = 'no live surface' }),
     @('the dog without the saddle', "does not wear the Horse's saddle", { (& $of 'seat-dog').seat[0].companion.tack.horseSaddle = $false }),
     @('the grown Horse shrinks', 'the companion is pet-grown, Large', { (& $of 'landed-grown').seat[0].companion.size = 'Large' }),
     @('the Horse drawn smaller at the dismount', "drawn size changed", { (& $of 'landed-grown').seat[0].companion.viewScale.y = 1.1 }),
     @('no ordinary dismount', 'did not dismount', { (& $of 'off-horse').dismounted = $false }),
     @('still enlarged on the ground', 'After dog the rider is Medium', { (& $of 'landed-dog').seat[0].riderSize = 'Medium' }))) { Try-Plan 'small-enlarged' $c[0] $c[1] $c[2] }
+# The control waited unseen when nothing looked at its seat first, and a landing in between ends the looks (Codex, walk-fix round 9).
+Try-Plan 'small-enlarged' 'a plan without the first look at the control' 'Nobody looked at the seat on the control' { } 'seat-plain'
+Try-Plan 'small-enlarged' 'a plan without the wait of the control' 'Nobody looked at the seat on the control' { } 'ride-plain'
+Try-Plan 'small-enlarged' 'a plan without the first look at the enlarged rider' 'Nobody looked at the seat on dog' { } 'seat-dog'
+function Test-That([string]$What, [bool]$Is) { if ($Is) { $script:pass++; "PASS $What" } else { $script:fail++; "FAIL $What" } }
+$looks = Get-Looks; Test-That 'the first look at each pair reports nothing, the next one its own ride only' ($null -eq $looks['seat-plain'] -and $looks['plain-dog'] -eq 125 -and $null -eq $looks['seat-dog'] -and $looks['back-dog'] -eq 60 -and $null -eq $looks['foot-dog'] -and $looks['back-horse'] -eq 60)
+$code = [KingmakerMountedCombat.Diagnostics.PlanSeatSampling]
+Test-That 'the live saddle is asked in this plan alone' ($code::LegsFrom('small-enlarged', $false, $true, $false) -ceq 'saddle of the Riding Dog' -and $code::LegsFrom('small-enlarged', $false, $false, $true) -ceq 'saddle of the Horse' -and
+    $code::LegsFrom('small-saddles', $false, $true, $false) -ceq 'standing place' -and $code::LegsFrom('small-saddles', $false, $false, $true) -ceq 'standing place' -and $code::LegsFrom('small-enlarged', $true, $false, $false) -ceq 'measured back' -and $code::LegsFrom('bearboar-dog-late', $true, $false, $false) -ceq 'measured back')
+$said = $null; try { [void]$code::LegsFrom('small-enlarged', $false, $false, $false) } catch { $said = "$_" }; Test-That 'another fixed seat in this plan is refused' ($said -clike '*No live saddle is known*')
+# A back moved $Aside and rolled by $Roll degrees about its own length, and the legs that hang $Left and $Right of it, at the knee and at the foot; judged from the back itself and from the standing place.
+function Get-Sides([double]$Aside, [double]$Roll, [double]$Left, [double]$Right) {
+    $r = $Roll * [Math]::PI / 180; $across = @([Math]::Cos($r), [Math]::Sin($r)); $up = [single[]]@((-$across[1]), $across[0], 0); $ahead = [single[]]@(0, 0, 1); $middle = [single[]]@($Aside, 1.1, 0.2)
+    $at = { param($Beside, $Below) [single[]]@(($Aside + $Beside * $across[0] - $Below * $up[0]), (1.1 + $Beside * $across[1] - $Below * $up[1]), 0.3) }; $points = @((& $at $Left 0.2), (& $at $Right 0.2), (& $at $Left 0.5), (& $at $Right 0.5))
+    $live = @($points | ForEach-Object { $code::Beside($_, $middle, $up, $ahead) }); $still = @($points | ForEach-Object { $code::Beside($_, [single[]]@(0, 0, 0), [single[]]@(0, 1, 0), $ahead) })
+    return @($code::OneSide($live[0], $live[1], $live[2], $live[3]), $code::OneSide($still[0], $still[1], $still[2], $still[3]), [Math]::Round($live[0], 4), [Math]::Round($live[1], 4))
+}
+$level = Get-Sides 0 0 -0.11 0.11; Test-That 'a still back: both ways say the same' (-not $level[0] -and -not $level[1] -and $level[2] -eq -0.11 -and $level[3] -eq 0.11)
+foreach ($c in @(@('the swaying back of the grown Dog', -0.14, 0), @('a back swayed and rolled', 0.10, 30), @('a back rolled the other way', -0.05, -40))) {
+    $astride = Get-Sides $c[1] $c[2] -0.11 0.11; $aside = Get-Sides $c[1] $c[2] 0.04 0.20
+    Test-That "$($c[0]): legs astride are astride, legs on one side are not" (-not $astride[0] -and $aside[0] -and $astride[2] -eq -0.11 -and $astride[3] -eq 0.11)
+}
+Test-That 'the standing place alone would misjudge the swaying Dog' ((Get-Sides -0.14 0 -0.11 0.11)[1])
 foreach ($c in @(
     @('a sound record', '', { }),
     @('a rider who was not enlarged', "changed the rider's scale", { (& $of 'rest').seat[0] = ConvertFrom-Json (ConvertTo-Json (New-BearSeat 'Medium' 'Huge' $true) -Depth 12) }),
