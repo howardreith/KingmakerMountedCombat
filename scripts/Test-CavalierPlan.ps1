@@ -538,6 +538,9 @@ Check ((@(Get-KmcPlanControlOwners $sample.request $sample.game.cavalierIsolated
 foreach ($endCase in @(
     @('a Ranger whose first level of Cavalier continues his companion','owner,rider',@(@{ do = 'retrain'; class = 'Ranger' }, @{ do = 'levelUp'; class = 'Cavalier'; mount = 'Continue' })),
     @('a Ranger who takes no Cavalier','owner',@(,@{ do = 'retrain'; class = 'Ranger' })), @('a Fighter','owner',@(,@{ do = 'retrain'; class = 'Fighter' })),
+    @('a Druid with an animal companion','owner,rider',@(,@{ do = 'retrain'; class = 'Druid'; choices = @{ '1' = @{ '3830f3630a33eba49b60f511b4c8f2a8' = '571f8434d98560c43935e132df65fe76' } } })),
+    @('a Druid with a domain','owner',@(,@{ do = 'retrain'; class = 'Druid'; choices = @{ '1' = @{ '3830f3630a33eba49b60f511b4c8f2a8' = 'ffffffffffffffffffffffffffffffff' } } })), @('a Druid who chose nothing','owner',@(,@{ do = 'retrain'; class = 'Druid' })),
+    @('a Druid with an animal companion, then made a Fighter','owner',@(@{ do = 'retrain'; class = 'Druid'; choices = @{ '1' = @{ '3830f3630a33eba49b60f511b4c8f2a8' = '571f8434d98560c43935e132df65fe76' } } }, @{ do = 'retrain'; class = 'Fighter' })),
     @('a Ranger with another later level','owner',@(@{ do = 'retrain'; class = 'Ranger' }, @{ do = 'levelUp' })),
     @('one who continued and was then made a Fighter','owner',@(@{ do = 'retrain'; class = 'Ranger' }, @{ do = 'levelUp'; class = 'Cavalier'; mount = 'Continue' }, @{ do = 'retrain'; class = 'Fighter' })))) {
     $endSteps = @($endCase[2] | ForEach-Object { $_['id'] = 'x'; $_['actor'] = 'rider'; [pscustomobject]$_ }) + @([pscustomobject]@{ id = 'end'; do = 'observe'; units = @('rider') })
