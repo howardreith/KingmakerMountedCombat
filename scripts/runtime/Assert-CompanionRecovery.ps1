@@ -138,7 +138,7 @@ function Assert-RecoveryLanding($Run, [string]$Step, [string]$Rider, [bool]$Safe
 
 # The rest itself, whoever it brings back: the declared area, the whole party, and the game's own route from its first call to its end, read from the
 # record of the lives. In the field that is one recovery of the dead in the evening of the player's camp, one night given to everybody alive, and the
-# rest's own end. At Oleg's it is one immediate scripted rest that came to its end, with its one night inside. Every dead companion of the plan lay
+# rest's own end. At Oleg's the scene starts one scripted rest and is over; its one night and the rest's own end follow. Every dead companion of the plan lay
 # finally dead when it began, and from its death to the game's own recovery call nothing had brought it back, not for one frame.
 function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead) {
     $row = Get-KmcPlanRow $Run $Camp; $r = $row.result; $at = [string]$r.at; $log = Get-RecoveryLog $Run
@@ -161,10 +161,10 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead) {
     if ($nights.Count -ne 1) { throw "$Camp gave the party $($nights.Count) nights." }
     $night = $nights[0]; $inner = @($calls | Where-Object { $_.n -gt $night.n -and $_.n -le $night.done })
     if ($inner.Count -ne 1 -or $inner[0].interval -ne $night.n) { throw "The night of $Camp has not its own one recovery." }
+    if ($ends.Count -ne 1) { throw "$Camp came to its end $($ends.Count) times." }
+    $end = $ends[0]
+    if ($end.succeeded -ne $true -or $end.applied -ne $true -or $end.skipped -ne $false -or $end.nightEncounter -ne $false -or $end.huntingEncounter -ne $false -or $null -ne $end.special) { throw "$Camp was cancelled, cut short or no more than waiting ($($end.result))." }
     if ($at -ceq 'field') {
-        if ($ends.Count -ne 1) { throw "$Camp came to its end $($ends.Count) times." }
-        $end = $ends[0]
-        if ($end.succeeded -ne $true -or $end.applied -ne $true -or $end.skipped -ne $false -or $end.nightEncounter -ne $false -or $end.huntingEncounter -ne $false -or $null -ne $end.special) { throw "$Camp was cancelled, cut short or no more than waiting ($($end.result))." }
         $evening = @($calls | Where-Object { $_.n -lt $night.n })
         if ($scenes.Count -or $calls.Count -ne 2 -or $evening.Count -ne 1 -or [string]$evening[0].phase -cne 'Camp' -or $evening[0].scripted -ne $false -or $evening[0].done -ge $night.n) { throw "$Camp is not the player's camp: its evening has not the game's one recovery." }
         if ([string]$night.phase -cne 'Sleep' -or $night.scripted -ne $false -or $night.done -ge $end.n) { throw "$Camp never slept, or not before its end." }
@@ -173,8 +173,8 @@ function Assert-RecoveryRest($Run, [string]$Camp, [string[]]$Dead) {
         if ($r.rations.needed -lt 1 -or $r.rations.before - $r.rations.after -ne $r.rations.needed) { throw "$Camp did not eat its rations." }
     }
     else {
-        if ($r.scene -ne $true -or $ends.Count -or $scenes.Count -ne 1 -or $scenes[0].immediate -ne $true -or $calls.Count -ne 1) { throw "$Camp is not the rest scene at Oleg's." }
-        if ($night.scripted -ne $true -or $night.scene -ne $scenes[0].n -or $night.done -gt $scenes[0].done) { throw "The night of $Camp does not belong to the scene at Oleg's." }
+        if ($r.scene -ne $true -or $scenes.Count -ne 1 -or $scenes[0].immediate -ne $false -or $calls.Count -ne 1) { throw "$Camp is not the rest scene at Oleg's." }
+        if ($night.scripted -ne $true -or [string]$night.phase -cne 'Sleep' -or $scenes[0].done -ge $night.n -or $night.done -ge $end.n) { throw "The night of $Camp does not belong to the scene at Oleg's." }
     }
     # Each member of the party who was alive had the game's own night's rest inside it; whether the dead had is asked of each of them alone.
     foreach ($unit in @($Run.party)) {

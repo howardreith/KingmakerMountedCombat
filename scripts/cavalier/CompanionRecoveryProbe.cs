@@ -156,7 +156,7 @@ public static class CompanionRecoveryProbe
             // The call throws: its end never comes. What follows in a later frame is not its own.
             frame = 11; back(horse, true); Check(last()["recovery"] == null && last()["interval"] == null, "nothing is laid to a native call that threw in an earlier frame");
             int count = rows.Count; back(stranger, true); ((IUnitFinallyDeadHandler)log).HandleUnitBecameFinallyDead(stranger); Check(rows.Count == count, "nobody the plan does not name gets a row");
-            Check((int)Call(log, "Since", 0, "resurrected") == 3 && (int)Call(log, "Since", 3, "resurrected") == 2 && (bool)Call(log, "Ended", 0, "recover") && !(bool)Call(log, "Ended", night - 1, "interval"), "rows are counted from the row asked for, and a call without its end has none");
+            Check((int)Call(log, "Since", 0, "resurrected") == 3 && (int)Call(log, "Since", 3, "resurrected") == 2, "rows are counted from the row asked for");
             faulty = true; ((IUnitFinallyDeadHandler)log).HandleUnitBecameFinallyDead(horse); Check(((string)last()["is"]["fault"]).Contains("unreadable") && record["fault"] == null, "a unit that cannot be read is recorded as that, and the game goes on");
             hook("BeforeRecover", new object[] { null }); Check(((string)record["fault"]).StartsWith("recover: "), "a fault of the record is written into it and never reaches the game");
             int limit = (int)type.GetField("Limit", F).GetValue(null); while (rows.Count < limit) rows.Add(new JObject()); ((IUnitFinallyDeadHandler)log).HandleUnitBecameFinallyDead(horse); Check(rows.Count == limit && (bool)record["overflow"], "a full record takes no more and says so");

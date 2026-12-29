@@ -27,6 +27,7 @@
     {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
     {"id": "camp", "do": "camp", "at": "olegs"},
     {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    { "id": "onward", "do": "travel", "to": "field" },
     {"id": "stock-lane", "do": "arena", "actor": "second"},
     {"id": "stock-up", "do": "mount", "actor": "second"},
     {"id": "stock-ride", "do": "move", "actor": "second", "lane": 7},

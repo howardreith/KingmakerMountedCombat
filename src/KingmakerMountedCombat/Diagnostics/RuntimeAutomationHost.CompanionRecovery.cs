@@ -472,8 +472,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 planUnits.Values.All(unit => !unit.IsInState || unit.Descriptor.State.IsDead || ObstacleAnalyzer.GetArea(unit.Position) == area);
         }
 
-        // Oleg's: the same button. The area answers it with its own scene, which rests the whole party at once; the camp's window and its end
-        // never come: its end is the return of the native scripted rest, with the one night of everybody inside it.
+        // Oleg's: the same button. The area answers it with its own scene, which starts the game's scripted rest and is over; the camp's
+        // window never comes. The one night of everybody follows a frame later, and then the rest's own end.
         private IEnumerator PlanCampScene(Game game, Action watch, int from, JObject result)
         {
             var flag = ResourcesLibrary.TryGetBlueprint<BlueprintUnlockableFlag>(RecoveryOlegsState);
@@ -484,7 +484,7 @@ namespace KingmakerMountedCombat.Diagnostics
             RestCampController.ShowRestUI();
             yield return PlanWait(() => { watch(); return planLog.Since(from, "scene") != 0 || game.CutsceneLock; }, 30, "the scene of the rest at Oleg's");
             result["scene"] = true;
-            yield return PlanWait(() => { watch(); return planLog.Ended(from, "scene") && !game.CutsceneLock && game.CurrentMode == GameModeType.Default; }, 90, "the end of the rest at Oleg's");
+            yield return PlanWait(() => { watch(); return planLog.Since(from, "finished") != 0 && !game.CutsceneLock && game.CurrentMode == GameModeType.Default; }, 90, "the end of the rest at Oleg's");
             result["pointer"] = game.ClickEventsController.Mode.ToString();
         }
     }

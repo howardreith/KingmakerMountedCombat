@@ -30,8 +30,8 @@ function Log-Recovery($Names, $Lives, [string]$Phase, [bool]$Scripted, $Interval
     $call.done = $script:log.Count; $call.ended = @(foreach ($unit in $Names) { [pscustomobject]((Pair $unit $Lives[$unit]) + @{ finallyDead = ($Lives[$unit] -ceq 'gone'); resurrectOnRest = 1 }) })
     foreach ($unit in $Names) { if ($Lives[$unit] -ceq 'one') { $Lives[$unit] = 'up' } }
 }
-function Log-Night($Names, $Lives, [string]$Phase, [bool]$Scripted, $Scene) {
-    $night = Log 'interval' @{ phase = $Phase; scripted = $Scripted }; if ($Scene) { $night.scene = $Scene }
+function Log-Night($Names, $Lives, [string]$Phase, [bool]$Scripted) {
+    $night = Log 'interval' @{ phase = $Phase; scripted = $Scripted }
     Log-Recovery $Names $Lives $Phase $Scripted $night.n
     foreach ($unit in $Names) { $null = Log 'night' ((Pair $unit 'up') + @{ interval = $night.n }); $null = Log 'rest' ((Pair $unit 'up') + @{ interval = $night.n }) }
     $night.done = $script:log.Count
@@ -41,7 +41,7 @@ function Lives-Record { return [ordered]@{ rows = $script:log.ToArray(); overflo
 # A row put into a finished record after row $After, every number behind it moved on; and rows made to say nothing.
 function Put($Record, $Steps, [int]$After, [hashtable]$Row) {
     $move = { param($x) if ($null -ne $x -and [int]$x -gt $After) { [int]$x + 1 } else { $x } }
-    foreach ($one in $Record.rows) { foreach ($field in 'n','done','recovery','interval','scene') { if ($one.PSObject.Properties[$field]) { $one.$field = & $move $one.$field } } }
+    foreach ($one in $Record.rows) { foreach ($field in 'n','done','recovery','interval') { if ($one.PSObject.Properties[$field]) { $one.$field = & $move $one.$field } } }
     foreach ($step in $Steps) { if ($step.result.PSObject.Properties['to'] -and $step.do -ceq 'camp') { if ($step.result.from -ge $After) { $step.result.from++ }; $step.result.to = & $move $step.result.to }
         foreach ($looks in @($step.result.PSObject.Properties | Where-Object { $_.Value -is [pscustomobject] } | ForEach-Object { $_.Value })) { foreach ($look in @($looks) + @($looks.PSObject.Properties | ForEach-Object { $_.Value })) { if ($look -is [pscustomobject] -and $look.PSObject.Properties['n']) { if ($step.do -ceq 'camp' -and $look.n -eq $After) { $look.n++ } else { $look.n = & $move $look.n } } } } }
     $near = @(@($Record.rows)[0]) + @($Record.rows | Where-Object { $_.n -le $After }); $near = $near[-1]; $new = [ordered]@{ n = $After + 1; f = $near.f; s = $near.s; step = $near.step }; foreach ($key in $Row.Keys) { $new[$key] = $Row[$key] }
@@ -112,9 +112,12 @@ function New-Record([string]$Name) {
                 if ($step.at -ceq 'field') {
                     Log-Recovery $names $lives 'Camp' $false $null
                     $result.evening = All 1; $result.healedByParty = @($names); foreach ($unit in $names) { if ($unit -cnotlike '*Mount') { $result.evening[$unit] = Life $unit 'up' } }
-                    $script:f += 100; $result.phases = @(@(($script:f - 150), 'Rest/None/CampPreparing/False'), @($script:f, 'Rest/Sleep/CampProcess/False')); Log-Night $names $lives 'Sleep' $false $null; $script:f += 5; Log-End
+                    $script:f += 100; $result.phases = @(@(($script:f - 150), 'Rest/None/CampPreparing/False'), @($script:f, 'Rest/Sleep/CampProcess/False')); Log-Night $names $lives 'Sleep' $false; $script:f += 5; Log-End
                     $result.window = [ordered]@{ startsRest = $true }; $result.rations = [ordered]@{ needed = 6; had = 0; before = 6; after = 0 }
-                } else { $scene = Log 'scene' @{ phase = 'Finished'; scripted = $false; immediate = $true }; Log-Night $names $lives 'Finished' $true $scene.n; $scene.done = $script:log.Count; $result.phases = @(); $result.scene = $true }
+                } else {
+                    # As a real run recorded it: the scene starts the rest and is over, the night comes a frame later, and the rest ends itself.
+                    $scene = Log 'scene' @{ phase = 'Manage'; scripted = $false; immediate = $false }; $scene.done = $script:log.Count; $script:f++; Log-Night $names $lives 'Sleep' $true; $script:f += 2; Log-End; $result.phases = @(); $result.scene = $true
+                }
                 $result.to = $script:log.Count
                 $script:f += 60; $script:t += 30600; $result.after = All; $script:f += 200; $script:t += 6.1; $result.later = All; $result.autosave = [ordered]@{ before = $true; during = $false; restored = $true }
             }
@@ -253,10 +256,13 @@ foreach ($case in @(
 foreach ($case in @(
     @('recovery-olegs','a night at Oleg''s that one member did not have','*owner did not rest*',{ param($r) Mute $r.life 'camp' @('rest') 'owner' }),
     @('recovery-olegs','the Riding Dog still dead after Oleg''s','*riderMount back 0 times*still lies dead; the game skipped it*',{ param($r) Set-Unmarked $r.life (Row $r 'camp') 'riderMount' }),
-    @('recovery-olegs','a scene that broke off in the night','*never came to its end*',{ param($r) (Logged $r.life 'camp' 'interval')[0].done = $null; (Logged $r.life 'camp' 'scene')[0].done = $null }),
-    @('recovery-olegs','a night beside the scene','*does not belong to the scene*',{ param($r) (Logged $r.life 'camp' 'interval')[0].scene = $null }),
+    @('recovery-olegs','a scene that broke off in the night','*never came to its end*',{ param($r) (Logged $r.life 'camp' 'interval')[0].done = $null }),
+    @('recovery-olegs','a night that no scene started','*does not belong to the scene*',{ param($r) (Logged $r.life 'camp' 'interval')[0].scripted = $false }),
+    @('recovery-olegs','a night that began before its scene was over','*does not belong to the scene*',{ param($r) $n = (Logged $r.life 'camp' 'interval')[0]; (Logged $r.life 'camp' 'scene')[0].done = $n.n }),
+    @('recovery-olegs','a scene whose rest never ended','*came to its end 0 times*',{ param($r) Mute $r.life 'camp' @('finished') }),
+    @('recovery-olegs','a scene whose rest was cancelled','*was cancelled, cut short*',{ param($r) (Logged $r.life 'camp' 'finished')[0].succeeded = $false }),
     @('recovery-olegs','the player''s camp in the place of the scene','*not the rest scene*',{ param($r) Mute $r.life 'camp' @('scene') }),
-    @('recovery-olegs','a scene that is no immediate rest','*not the rest scene*',{ param($r) (Logged $r.life 'camp' 'scene')[0].immediate = $false }),
+    @('recovery-olegs','an immediate rest in the place of the scene''s own','*not the rest scene*',{ param($r) (Logged $r.life 'camp' 'scene')[0].immediate = $true }),
     @('recovery-olegs','no scene at Oleg''s','*not the rest scene*',{ param($r) (Row $r 'camp').result.scene = $false }),
     @('recovery-rise','a death for good under the gentle setting','*is finally dead after blow*',{ param($r) (Row $r 'blow').result.killed.finallyDead = $true }),
     @('recovery-rise','a Horse that waited for the rest','*riderMount in risen is Dead*',{ param($r) $l = (Row $r 'risen').result.life.riderMount; $l.life = 'Dead'; $l.conscious = $false; $l.dead = $true; $l.hp = -4 }),
@@ -323,7 +329,7 @@ function New-Load([string]$Name) {
         $script:stepId = $Id; $start = $script:f; $script:f++; $lives = @{}; foreach ($unit in $names) { $lives[$unit] = 'up' }; if ($Gone) { $lives['riderMount'] = 'gone' }
         $r = [ordered]@{ at = 'field'; area = '15204920895b4c54a9ac88c58cff10bf'; gameHoursBefore = 10.0; gameHoursAfter = 18.5; from = $script:log.Count; before = Look $Gone }; $script:f += 100
         Log-Recovery $names $lives 'Camp' $false $null; $r.evening = Look $false $(if ($Gone) { 1 } else { 30 }); $r.healedByParty = @(); $script:f += 100
-        $r.phases = @(,@($script:f, 'Rest/Sleep/CampProcess/False')); Log-Night $names $lives 'Sleep' $false $null; $script:f += 5; Log-End; $r.to = $script:log.Count
+        $r.phases = @(,@($script:f, 'Rest/Sleep/CampProcess/False')); Log-Night $names $lives 'Sleep' $false; $script:f += 5; Log-End; $r.to = $script:log.Count
         $r.window = [ordered]@{ startsRest = $true }; $r.rations = [ordered]@{ needed = 6; had = 0; before = 6; after = 0 }
         $script:f += 60; $script:t += 30600; $r.after = Look $false; $script:f += 200; $script:t += 6.1; $r.later = Look $false; $r.autosave = [ordered]@{ restored = $true }
         $rows.Add([ordered]@{ id = $Id; do = 'camp'; f = $start; result = $r; done = [ordered]@{ f = $script:f } }); $script:f += 10; $script:t += 7

@@ -51,7 +51,6 @@ namespace KingmakerMountedCombat.Diagnostics
         internal int Count => Rows.Count;
         // Rows of one kind after the row from, and whether one of them is a native call that came to its end.
         internal int Since(int from, string kind) => Rows.Skip(from).Count(row => (string)row["k"] == kind);
-        internal bool Ended(int from, string kind) => Rows.Skip(from).Any(row => (string)row["k"] == kind && row["done"] != null);
 
         // name: the plan's name of a unit, null for everybody else, who gets no row. roster: whom the native recovery goes through.
         internal CompanionRecoveryLog(Func<UnitEntityData, string> name, Func<int> frame, Func<double> seconds, Func<UnitEntityData, JObject> vital, Func<IEnumerable<UnitEntityData>> roster)
@@ -187,7 +186,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static void BeforeRecover(RestController __instance) => Safely("recover", log => { log.recovering = null; var row = log.Call("recover", __instance); log.Chosen(row); if (log.Under(log.resting)) row["interval"] = log.resting["n"]; log.recovering = row; });
         private static void AfterRecover(bool __result) => Safely("recovered", log => { log.Done(log.recovering); if (log.recovering != null) { log.recovering["cast"] = __result; log.recovering["ended"] = log.Members(); } log.recovering = null; });
-        private static void BeforeInterval(RestController __instance) => Safely("interval", log => { log.resting = null; log.resting = log.Call("interval", __instance); if (log.Under(log.scene)) log.resting["scene"] = log.scene["n"]; });
+        private static void BeforeInterval(RestController __instance) => Safely("interval", log => { log.resting = null; log.resting = log.Call("interval", __instance); });
         private static void AfterInterval() => Safely("interval", log => { log.Done(log.resting); log.resting = null; });
         private static void BeforeScripted(RestController __instance, bool immediate) => Safely("scene", log => { log.scene = log.Call("scene", __instance); log.scene["immediate"] = immediate; });
         private static void AfterScripted() => Safely("scene", log => { log.Done(log.scene); log.scene = null; });
