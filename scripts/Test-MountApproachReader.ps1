@@ -100,6 +100,25 @@ $cases = @(
     @('an unpaid order', 'cost only', { (& $row 'lost' 'settled').rider.actions = @(0.0, 0.0, 0.0) }),
     @('nothing taken away', 'took nothing away', { (& $row 'lost' 'removed').at = 'frame' }))
 foreach ($c in $cases) { Refused "in a turn: $($c[0])" $c[1] { Read-Mount $tb $c[2] } }
+# ---- the step's vocabulary, by the launcher's own validator
+function Read-Plan([string]$Step, [scriptblock]$Change) {
+    $plan = ConvertFrom-Json -InputObject (Read-KmcPlanText (Join-Path $PSScriptRoot 'runtime/cavalier-plans/horse-fades.json'))
+    $it = @($plan.steps | Where-Object { $_.id -ceq $Step })[0]; & $Change; Assert-KmcCavalierPlanDocument $plan
+}
+Good 'the reviewed real-time plan' { Read-Plan 'faded' { } }
+foreach ($c in @(
+    @('a fading effect without a trace', 'faded', 'is not traced', { $it.PSObject.Properties.Remove('traced') }),
+    @('a refusal without a trace', 'gone', 'is not traced', { foreach ($n in 'traced','fades','of','left') { $it.PSObject.Properties.Remove($n) } }),
+    @('traced: false', 'faded', 'traces no one order', { $it.traced = $false }),
+    @('traced as a word', 'faded', 'is not true or false', { $it.traced = 'yes' }),
+    @('an effect that fades and is taken away', 'faded', 'traces no one order', { $it | Add-Member loses $it.fades }),
+    @('an effect of nobody', 'faded', 'traces no one order', { $it.PSObject.Properties.Remove('of') }),
+    @('an effect of another unit', 'faded', 'traces no one order', { $it.of = 'main' }),
+    @('a holder without an effect', 'plain', 'traces no one order', { $it | Add-Member of 'rider' }),
+    @('a click with too much time left', 'faded', 'traces no one order', { $it.left = 9 }),
+    @('a click after the end', 'faded', 'traces no one order', { $it.left = 0 }),
+    @('a refusal as a word', 'gone', 'is not true or false', { $it.refuse = 'yes' }),
+    @('a second order while riding', 'off-plain', 'traces no one order', { $it.do = 'mount'; $it | Add-Member traced $true }))) { Refused "the step: $($c[0])" $c[2] { Read-Plan $c[1] $c[3] } }
 # ---- the trace's own hooks
 function Check([bool]$Is, [string]$What) { if (-not $Is) { throw "FAIL $What" }; $script:passed++; Write-Output "PASS $What" }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))

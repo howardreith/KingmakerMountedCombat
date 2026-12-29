@@ -16,7 +16,7 @@ Animal Growth running out instead. `horse-fades-tb` repeats the walk in the ride
 
 | Command | Result |
 | --- | --- |
-| `powershell -File scripts/Test-MountApproachReader.ps1` | 43 of 43 (7.6 s): two sound records accepted, 34 unsound ones refused, among them the predicted failure, and 7 checks that the recorder's hooks come off again. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 56 of 56 (8 s): two sound records accepted, 34 unsound ones refused, among them the predicted failure; 13 checks of the new plan step, 12 of them refusals; 7 checks that the recorder's hooks come off again. Made-up evidence, no game. |
 
 **Sixth review of `3a3e8b97`.** The Horse and Mammoth growth checks accepted a mesh measurement fault and a companion
 that had already shrunk at the final dismount. The reader now checks the mesh at each mounted observation and rejects
