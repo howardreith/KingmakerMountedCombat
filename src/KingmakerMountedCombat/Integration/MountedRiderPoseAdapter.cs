@@ -681,8 +681,11 @@ namespace KingmakerMountedCombat.Integration
             if (!IsHealthy) { throw new InvalidOperationException("Owned bareback seat frame changed."); }
             var mountScale = MountScale();
             if (Math.Abs(mountScale - barebackAnchorScale) > 0.0005f || Math.Abs(LegLength() - barebackAnchorLeg) > 0.002f) PlaceBarebackAnchor(mountScale);
-            // By the clock the saddles are changed by, which runs on while the game is paused.
-            saddle.Advance(SaddleWorn == null ? 0f : SaddleWorn(saddleMountRoot), riderGrowth < 1f, Time.unscaledDeltaTime);
+            // A saddle can come off on the same update as Reduce Person, before the rider's model starts shrinking.
+            // Check the target scale at removal. The transition then runs on the saddle clock even while paused.
+            var worn = SaddleWorn == null ? 0f : SaddleWorn(saddleMountRoot);
+            var reduced = riderGrowth < 1f || (worn == 0f && saddle.Share == 1f && riderView.GetSizeScale() < 1f);
+            saddle.Advance(worn, reduced, Time.unscaledDeltaTime);
             SeatHipsOn(bareback, saddleSource, mountScale);
             AnimatedSaddleSampleCount++;
         }

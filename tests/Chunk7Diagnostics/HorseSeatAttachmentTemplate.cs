@@ -425,6 +425,8 @@ namespace KingmakerMountedCombat.Integration
     {
         public object Animator => this;
         public Vector3 OriginalScale => Vector3.one;
+        public float SizeScale = 1f;
+        public float GetSizeScale() => SizeScale;
         public Character CharacterAvatar { get; set; }
         public HarnessAnimationManager AnimationManager { get; set; }
     }
@@ -1714,6 +1716,44 @@ internal static class Program
                 runtime.RestorePresentation(PairOf(rider, bear));
                 Engine.EndOfFrame();
                 return ok && Near(rider.Unit.View.transform.localScale, Vector3.one * reduced);
+            }
+            finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
+        });
+
+        Check("a Bear loses its saddle as Reduce Person takes effect before the rider's model shrinks", () =>
+        {
+            var back = MountedRiderPoseProfiles.BearBack;
+            var worn = SaddleSeat.MediumScale;
+            KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = root => worn;
+            try
+            {
+                var bear = NewMount("bear-shrinking", back.AnchorBoneName, mountRoot);
+                bear.Root.localScale = Vector3.one * (1f / 0.66f);
+                var rider = NewStraddlingRider("reducing-human", MountedRiderPoseProfiles.MediumHumanoidOnBear, new Vector3(9f, 0f, 4f), 0.95f);
+                var runtime = NewRuntime();
+                runtime.Seed(rider.Unit, bear.Unit, Bear());
+                runtime.AttachPresentation(PairOf(rider, bear));
+                var previous = Frames(runtime, rider.Pelvis, Hold(0.95f, 2));
+                // The pair is already Small on Medium. Both views still have their old scale on the first frame.
+                rider.Unit.View.SizeScale = 0.66f;
+                worn = 0f;
+                var largest = 0f;
+                for (var i = 0; i <= 60; i++)
+                {
+                    var scale = 1f - (1f - rider.Unit.View.SizeScale) * i / 60f;
+                    rider.Unit.View.transform.localScale = Vector3.one * scale;
+                    bear.Root.localScale = Vector3.one * (scale / 0.66f);
+                    var current = Frames(runtime, rider.Pelvis, Hold(0.95f, 1));
+                    largest = Math.Max(largest, Vector3.Distance(current, previous));
+                    previous = current;
+                }
+                var bare = bear.Root.position + ChestLocal + U(back.SeatTopInAnchorBone) +
+                    new Vector3(0f, 0.66f * (BarebackHipDrop + back.SeatPadFraction * BarebackThigh), 0f);
+                Console.WriteLine("  simultaneous reduction largest step=" + largest + " final=" + previous + " bare=" + bare);
+                var ok = largest < 0.07f && Near(previous, bare) && runtime.PoseAdapter.SaddleSize == 0f && runtime.PoseAdapter.IsHealthy;
+                runtime.RestorePresentation(PairOf(rider, bear));
+                Engine.EndOfFrame();
+                return ok && Near(rider.Unit.View.transform.localScale, Vector3.one * 0.66f);
             }
             finally { KingmakerMountedCombat.Integration.MountedRiderPoseAdapter.SaddleWorn = null; }
         });

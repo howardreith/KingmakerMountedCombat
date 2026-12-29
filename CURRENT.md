@@ -6,6 +6,28 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
+**Fifth review of `12a5b6aa`.** A Medium rider on a Large Bear can become Small on a Medium Bear when Reduce Person
+starts as Animal Growth ends. Both size changes can take effect before the models move. If the saddle came off on that
+frame, the rider dropped 22.4 cm in the attachment test. The adapter now checks the rider's target scale when the
+saddle comes off so the usual quarter-second transition can begin immediately. The largest step fell to 1.5 cm.
+Ordinary tack failure still switches directly to bareback. Companion and Divine Mount descriptions now explain
+the current size gap, including a Halfling or Gnome enlarged to Medium on a Large Riding Dog.
+
+**Fifth review checks.** Linux, PowerShell and Roslyn C# 7.3 on .NET 10. The temporary runners below used
+stand-ins for game objects. No game was launched or save written.
+
+| Command | Result |
+| --- | --- |
+| `python3 ../validation/r3seat.py r5-seat .` for `scripts/Test-MountedAlpha2SeatAttachment.ps1` | The new simultaneous reduction case alone failed before the change (7.86 s). All 42 passed afterward (7.75 s), including the final seat and dismounted scale. |
+| `cd ../r5 && python3 multi.py && python3 ../r5scale/run.py multi` | Across eight backs and seven sets of rider proportions, 10,080 changes at 60, 120 and 180 Hz (1,260,000 modeled frames, 8.76 s). No target clamps, crossed feet or knee or foot steps over 7 cm. |
+| `pwsh -NoProfile -File` with `scripts/Test-FinalizeF1LocalizationKeys.ps1`, `scripts/Test-VisualCapture.ps1` and `scripts/Test-Sprint8PaladinReaders.ps1` | 23 key registrations (1.17 s), 23 visual checks (0.49 s) and 75 Paladin reader cases (6.03 s) passed. |
+| `python3 ../validation/r5admit.py r5admit2 .` on the reviewed head | 42,444 checks passed (10.96 s). The resolver, refusal, expiry and combat save wait agreed across 131 seats, 81 current size combinations and four view setups. |
+| `python3 ../r5save/check.py r5-wait1 .` on the reviewed head | 1,000 cases passed (2.77 s) with three simulated owners and varied pause, combat, dismount, preparation and projectile states. |
+
+In the game, check the simultaneous shrink on a Bear as well as the pending runs below. Separate PR #169 at
+`568e7268` has its own Cavalier text saying a Medium rider can never ride a Riding Dog. That wording would
+exclude enlarged Halflings and Gnomes even when the dog is Large.
+
 **Fourth review of `7d50f8ad`.** Saving a paused fight while waiting for a size dismount briefly resumed combat.
 Pair validation runs while paused, so the save now preserves pause during that wait. Each tick checks the current
 reason again. A projectile or another pair's native preparation still gets time to finish. Cancellation releases
