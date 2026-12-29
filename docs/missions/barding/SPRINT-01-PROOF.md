@@ -31,6 +31,40 @@ table, but in the test campaign's hall and not in his trading post; the plan put
 - `barding-retrain`: what retraining does to a worn suit.
 - `scripts/Test-MountedInteractionBehavior.ps1 -Scenario Barding`: the wearer rule with the installed game's own classes, all twelve wearers and seven who may not.
 
+## The narrow fix
+
+While the inventory shows an animal, the game lays a drawing over the equipment page (`Inventory.Placeholder`). The slot below it is active, unlocked and
+takes armor, but the pointer test meets the drawing first, over the slot and over the stash. So the slot is **unreachable, not locked**.
+
+`BardingInventoryPanel` puts a list on that drawing: one of the game's own buttons for what the animal wears, one for each suit at hand, or the reason
+instead. `BardingEquipment` judges each order again when it is carried out and then uses only `ItemSlot.InsertItem` and `RemoveItem`. The list is a child of the
+drawing, so it is not there where the drawing is not (humans; a mod that uncovers the page). It needed no patch of its own: the mod already follows
+`CharacterScreenController.SetupInfo` for the Rename button. Nothing shows until the party owns a suit or the animal wears armor.
+
 ## Results
 
-RESULTS
+A Horse of level 2 in a campaign with this mod alone. Commit and machine of every run are in the pull request.
+
+| | AC / touch / flat-footed | Dexterity | Speed | Mobility / Athletics / Stealth |
+|---|---|---|---|---|
+| Bare | 18 / 11 / 16 | +1 | 50 | +1 / +3 / -3 |
+| Leather, ridden or not | 20 / 11 / 18 | +1 | 50 | +1 / +3 / -3 |
+| Breastplate | 24 / 11 / 22 | +1 | 40 | -3 / -1 / -7 |
+| Bare again | 18 / 11 / 16 | +1 | 50 | +1 / +3 / -3 |
+
+| ID | What was seen | Limit |
+|---|---|---|
+| BD01A1 | The slot of a bare Horse is open, unlocked and empty, a human's holds armor. Dog and Riding Dog of one party have two slots; a suit on one leaves the other bare | The two dogs with the installed game's own classes, not in a running game |
+| BD01A2 | Leather for 40 gold: the window shows -40 and 2000, then 1960, as the party has; one suit fewer on the table, one more in the bags. Put on by one click on the list, ridden, dismounted: same numbers, same suit | Oleg's unit and table stand in the test campaign, not in his trading post. The plan stocks the table and grants the training |
+| BD01A3 | A human and a Horse without the training are refused and nothing moves. The exchange returns the leather. SAVED | A summon only with the installed game's classes |
+| BD01A4 | Breastplate without training: the slot is open, the kind right, the wearer allowed, only the training is missing. With it: -4 on the three skills, no change to the attack bonus, speed 50 to 40. Retraining: the suit stays held by the animal that is gone; the party cannot reach it | Attacks as bonuses, not as rolls in a fight |
+
+## Verdict: NARROW FIX
+
+The ordinary slot carries real armor for an animal, with right numbers. Three things have to be added, each small:
+
+1. a control on the page, because the game covers its own (a first form is here; Sprint 02 finishes it);
+2. the suit has to come back when the game replaces the animal (Sprint 02, before any suit can be bought);
+3. speed: the game takes 10 feet from 50, the rule wants 15 (Sprint 03).
+
+Open risks: a mod that uncovers the page (then its slot and our list have to agree), and the training, which no animal has in an ordinary campaign yet.
