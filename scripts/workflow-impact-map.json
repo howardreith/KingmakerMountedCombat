@@ -820,6 +820,9 @@
         "scripts/Test-GrowingMountReader.ps1",
         "scripts/Test-MountApproachReader.ps1",
         "scripts/Test-ResizedRiderPlans.ps1",
+        "scripts/Test-MountApproachRoute.ps1",
+        "tests/MountApproachRoute/MountApproachRouteTemplate.cs",
+        "src/KingmakerMountedCombat/Integration/NativeMountedControlService.MountApproach.cs",
         "scripts/runtime/MountApproachChecks.ps1",
         "src/KingmakerMountedCombat/Diagnostics/MountApproachTrace.cs",
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.MountApproach.cs"
@@ -834,6 +837,7 @@
         "Test-GrowingMountReader.ps1",
         "Test-MountApproachReader.ps1",
         "Test-ResizedRiderPlans.ps1",
+        "Test-MountApproachRoute.ps1",
         "Test-CavalierPlanTraceBinding.ps1",
         "Test-CavalierBondAfter.ps1",
         "Test-CavalierPartnerCover.ps1",

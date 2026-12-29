@@ -24,12 +24,22 @@ before. The reader of that commit also refused four sound walks, because the rid
 bounds that turn apart, and of the same record refuses only the last walk.
 
 **Correction.** When a buff on the rider or the companion begins or ends, a Mount order that has not begun gets the distance of the bodies as they now are, if that is
-shorter, and the agent walking it gets the same (`NativeMountedControlService.MountApproach.cs`). Nothing is asked in ordinary frames; an order whose
-bodies do not shrink is untouched; the final check, costs, path and target stay as they were. Not yet run in the game.
+shorter (`NativeMountedControlService.MountApproach.cs`). The walker is not touched: where his path ends short of the new distance he has arrived for the
+game, and the order's next tick asks it for a path that leads on. Nothing is asked in ordinary frames; an order whose bodies do not shrink is untouched; the final check, costs and
+target stay as they were. **Not in a turn:** there the game gives an order one path only, and would end the order and empty the queue at its end. The clock of
+effects stands still during a turn, so no effect runs out on such a walk; one taken away in another way in that moment still leads to the refusal above. Not yet run in the game.
+
+**Codex review of the correction (`78f5d34a`): changes required, two findings, both right.**
+
+| Finding | Correction |
+| --- | --- |
+| walk-fix R1-F1: the walker was given the shorter distance too, so the end of his path counted as an interruption and cancelled the order; in a turn the queue was lost as well | The two changes above. `Test-MountApproachRoute.ps1` compiles the production files against the game's own branches, with a second order queued. The version reviewed fails four of its cases, the missing exception for turns fails the turn. |
+| walk-fix R1-F2: the check of a clear lane left out the corner between the first turn and the rest of the way | The whole way may cost half a metre, that corner included, and has to be straight after its first half metre. The review's detour (1.05 m) is refused; the five recorded walks (up to 0.37 m) are accepted. |
 
 | Command | Result |
 | --- | --- |
-| `powershell -File scripts/Test-MountApproachReader.ps1` | 129 of 129: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachReader.ps1` | 131 of 131: sound records accepted, unsound ones refused, among them the predicted failure; the validator of the new plan step; the recorder's wait and hooks; the outer result reader's own statements on whole records. Made-up evidence, no game. |
+| `powershell -File scripts/Test-MountApproachRoute.ps1` | 16 of 16: ten cases, among them 76 moments of the change with five waits for the next path each, and six parts of the correction taken away, each noticed. |
 | `KingmakerMountedCombat.Tests.exe` | 1,828 of 1,828, among them a walk with a body shrinking at any moment (1,296 pairs of sizes, 26 moments each); without the correction the same walk repeats the recorded refusal. |
 | `powershell -File scripts/Validate-Source.ps1` | 163 of 163. |
 | `powershell -File scripts/Test-ResizedRiderPlans.ps1` | 51 of 51: the readers of the three seat and save plans below, each with one defect at a time. |

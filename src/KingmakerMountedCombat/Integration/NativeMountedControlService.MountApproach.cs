@@ -1,14 +1,12 @@
-using System;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic.Buffs;
 using Kingmaker.UnitLogic.Commands;
 using Kingmaker.UnitLogic.Commands.Base;
-using Kingmaker.View;
 using KingmakerMountedCombat.Domain;
+using TurnBased.Controllers;
 
 namespace KingmakerMountedCombat.Integration
 {
@@ -17,9 +15,6 @@ namespace KingmakerMountedCombat.Integration
     // the game has already changed it when it reports the buff, so nothing is asked in ordinary frames.
     internal sealed partial class NativeMountedControlService : IUnitBuffHandler
     {
-        private static readonly MethodInfo AgentApproachRadiusSetter = typeof(UnitMovementAgent).GetProperty("ApproachRadius")?.GetSetMethod(true)
-            ?? throw new InvalidOperationException("The walking agent's stopping distance is unavailable.");
-
         public void HandleBuffDidAdded(Buff buff) => RefreshMountApproach(buff?.Owner?.Unit);
         public void HandleBuffDidRemoved(Buff buff) => RefreshMountApproach(buff?.Owner?.Unit);
 
@@ -35,13 +30,15 @@ namespace KingmakerMountedCombat.Integration
         // A queued order was given its distance when it was queued.
         private void RefreshMountOrders(UnitEntityData rider)
         {
-            if (rider.Commands == null) return;
-            ShortenMountApproach(rider, rider.Commands.GetCommand(UnitCommand.CommandType.Move) as UnitUseAbility, true);
-            if (rider.Commands.Queue.Count != 0) foreach (var queued in rider.Commands.Queue.OfType<UnitUseAbility>().ToArray()) ShortenMountApproach(rider, queued, false);
+            // In a turn the game gives an order one path, up to the distance it had then, and ends the order there and empties the queue if that is not close enough. The clock
+            // of effects stands still during a turn, so no size runs out on such a walk; an order given in a turn stays as the game made it.
+            if (rider.Commands == null || CombatController.IsInTurnBasedCombat() && rider.IsInCombat) return;
+            ShortenMountApproach(rider, rider.Commands.GetCommand(UnitCommand.CommandType.Move) as UnitUseAbility);
+            if (rider.Commands.Queue.Count != 0) foreach (var queued in rider.Commands.Queue.OfType<UnitUseAbility>().ToArray()) ShortenMountApproach(rider, queued);
         }
 
-        // Only this service's own order that has not begun. The distance is only ever shortened: permission, target, path, costs and the delivery's own check stay the game's.
-        private void ShortenMountApproach(UnitEntityData rider, UnitUseAbility order, bool walking)
+        // Only this service's own order that has not begun. The distance is only ever shortened: permission, target, costs and the delivery's own check stay the game's.
+        private void ShortenMountApproach(UnitEntityData rider, UnitUseAbility order)
         {
             NativeRelationshipShell shell;
             if (order == null || order.IsStarted || order.IsFinished || !relationshipShells.TryGetValue(order, out shell) || shell?.Kind != NativeMountedControlKind.MountCompanion) return;
@@ -51,9 +48,8 @@ namespace KingmakerMountedCombat.Integration
             float radius;
             if (!CombatMountDismountPolicy.TryShortenMountApproach(kept, rider.View.Corpulence, mount.View.Corpulence, out radius)) return;
             MountApproachRadiusSetter.Invoke(order, new object[] { radius });
-            // The agent walks by its own copy and takes no other while it heads for the same place; in a turn it is never given a second one.
-            var agent = walking ? rider.View.AgentASP : null;
-            if (agent != null && rider.View.IsMoving() && agent.ApproachRadius == kept) AgentApproachRadiusSetter.Invoke(agent, new object[] { radius });
+            // The walker keeps the distance of his path. Where that path ends short of the new distance he has therefore arrived and is not interrupted, and the order's next
+            // approach tick asks the game for a path that leads on.
             RecordShellLifecycle(NativeShellStage.ApproachClamped, shell.ControlIdentity, "approach-radius-shortened",
                 "radius=" + radius.ToString(CultureInfo.InvariantCulture) + ";kept=" + kept.ToString(CultureInfo.InvariantCulture));
         }

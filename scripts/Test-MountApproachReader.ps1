@@ -120,8 +120,13 @@ $cases = @(
     @('rows of another order', 'mixes two orders', { (& $row 'faded' 'start').order = 8 }),
     @('delivered for another pair', 'for somebody else', { (& $row 'faded' 'deliver').target = 'other' }),
     @('the companion walks', 'let the companion move', { (& $row 'faded' 'start').mount.where = @(1.0, 0.0, 0.0) }),
-    @('a wander before the first half metre', 'the start was not clear', { $t = (& $of 'faded').trace; $t[2].rider.where = @(10.2, 0.0, 0.3); $t[3].rider.where = @(9.8, 0.0, -0.3); $t[4].rider.where = @(9.7, 0.0, 0.3) }),
-    @('a detour', 'the lane was not clear', { (& $of 'faded').trace[5].rider.where = @(8.0, 0.0, 3.0) }),
+    @('a wander before the first half metre', 'the way was not clear', { $t = (& $of 'faded').trace; $t[2].rider.where = @(10.2, 0.0, 0.3); $t[3].rider.where = @(9.8, 0.0, -0.3); $t[4].rider.where = @(9.7, 0.0, 0.3) }),
+    @('a detour', 'the way was not clear', { (& $of 'faded').trace[5].rider.where = @(8.0, 0.0, 3.0) }),
+    # Sideways round something in the first half metre, then straight to the companion: 1.05 m more than the way, and next to none of it on either part alone.
+    @('one early way round', 'the way was not clear', { $t = @((& $of 'faded').trace | Where-Object { $_.at -cin 'click','init','frame','start','deliver' }); $n = 0
+        foreach ($at in @(10.0, 0.47), @(10.0, 0.94), @(9.81, 1.12), @(9.4, 1.16), @(8.92, 1.11)) { $n++; $t[$n].rider.where = @($at[0], 0.0, $at[1]) }
+        for ($i = $n + 1; $i -lt $t.Count; $i++) { $far = [Math]::Min(1.0, ($i - $n) / ($t.Count - 3.0 - $n)); $t[$i].rider.where = @((8.92 - 5.62 * $far), 0.0, (1.11 * (1 - $far))) } }),
+    @('a bend after the first half metre', 'the lane was not clear', { $t = (& $of 'faded').trace; $t[8].rider.where = @($t[8].rider.where[0], 0.0, 0.46) }),
     @('something in between', 'lost the line of sight', { (& $of 'faded').trace[5].sight = $false }),
     @('a cut trace', 'lost 3 rows', { (& $of 'faded').dropped = 3 }),
     @('a pause on the way', 'was paused', { (& $of 'faded').trace[5].paused = $true }),

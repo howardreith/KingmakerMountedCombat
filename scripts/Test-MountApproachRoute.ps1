@@ -1,0 +1,49 @@
+<#
+A Mount order whose bodies shrink on the way, walked to the end of its path: the production files that shorten its distance and that end it when a walk is
+interrupted, compiled unchanged against a model of the game's own branches (tests/MountApproachRoute/MountApproachRouteTemplate.cs). Then each part of the
+correction is taken away in turn, and the cases have to notice. Component evidence, never play.
+#>
+[CmdletBinding()] param()
+$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
+$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $repo 'scripts/runtime/RuntimeHarness.Common.ps1')
+$vs = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+$compiler = @(& $vs -latest -products * -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/Roslyn/csc.exe') | Select-Object -First 1
+if (-not $compiler) { throw 'Roslyn csc.exe was not found through vswhere.' }
+$probe = Join-Path (Get-KmcLabRoot) ('analysis-cache/mount-approach-route/' + [Guid]::NewGuid().ToString('N')); [void][IO.Directory]::CreateDirectory($probe)
+$source = Join-Path $repo 'src/KingmakerMountedCombat'
+$approach = [IO.File]::ReadAllText((Join-Path $source 'Integration/NativeMountedControlService.MountApproach.cs')).Replace("`r", '')
+$interruption = [IO.File]::ReadAllText((Join-Path $source 'Integration/NativeMountedApproachInterruption.cs')).Replace("`r", '')
+$policy = [IO.File]::ReadAllText((Join-Path $source 'Domain/MountedPlayerAction.cs')).Replace("`r", '')
+$from = $policy.IndexOf('    public static class CombatMountDismountPolicy'); if ($from -lt 0) { throw 'The distance policy is not where it was.' }
+$to = $policy.IndexOf("`n    }", $from); $policy = "using System;`nnamespace KingmakerMountedCombat.Domain`n{`n" + $policy.Substring($from, $to + 6 - $from) + "`n}`n"
+function Invoke-Route([string]$Name, [string]$First, [string]$Second) {
+    $dir = Join-Path $probe $Name; [void][IO.Directory]::CreateDirectory($dir)
+    foreach ($file in @(@('approach.cs', $First), @('interruption.cs', $Second), @('policy.cs', $policy))) {
+        # The model's service is public for its view; nothing else of the production text changes.
+        [IO.File]::WriteAllText((Join-Path $dir $file[0]), $file[1].Replace('internal sealed partial class NativeMountedControlService', 'public sealed partial class NativeMountedControlService'))
+    }
+    $exe = Join-Path $dir 'route.exe'
+    $said = & $compiler /nologo /langversion:7.3 /warn:0 "/out:$exe" (Join-Path $dir 'approach.cs') (Join-Path $dir 'interruption.cs') (Join-Path $dir 'policy.cs') (Join-Path $repo 'tests/MountApproachRoute/MountApproachRouteTemplate.cs')
+    if ($LASTEXITCODE -ne 0) { throw "$Name does not compile: $($said -join "`n")" }
+    $lines = @(& $exe); return @{ code = $LASTEXITCODE; lines = $lines; failed = @($lines | Where-Object { $_ -like 'FAIL *' }) }
+}
+try {
+    $real = Invoke-Route 'production' $approach $interruption; $real.lines | ForEach-Object { Write-Host $_ }
+    if ($real.code -ne 0) { throw 'The production route cases failed.' }
+    $cases = @(
+        # The correction as reviewed in walk-fix round 1: with the new distance the walker counts the end of his path as an interruption, and the order is cancelled.
+        @('the walker is given the new distance as well', 'MountApproachRadiusSetter.Invoke(order, new object[] { radius });', 'MountApproachRadiusSetter.Invoke(order, new object[] { radius }); if (rider.View.IsMoving()) typeof(Kingmaker.View.UnitMovementAgent).GetProperty("ApproachRadius").GetSetMethod(true).Invoke(rider.View.AgentASP, new object[] { radius });', 'to a Mammoth: the path ends short'),
+        @('a turn is no exception', 'CombatController.IsInTurnBasedCombat() && rider.IsInCombat', 'false', 'in a turn the order stays'),
+        @('the order keeps its distance', 'MountApproachRadiusSetter.Invoke(order, new object[] { radius });', '', 'to a Horse: a rider who shrinks'),
+        @('the companion is not asked', 'if (master != null && master != changed) RefreshMountOrders(master);', '', 'to a Mammoth: the companion shrinks'),
+        @('a queued order is forgotten', 'if (rider.Commands.Queue.Count != 0)', 'if (false)', 'a queued order is given'),
+        @('any ability will do', '|| !relationshipShells.TryGetValue(order, out shell) || shell?.Kind != NativeMountedControlKind.MountCompanion', '|| (relationshipShells.TryGetValue(order, out shell) ? shell : shell = new NativeRelationshipShell()) == null', 'another ability'))
+    foreach ($case in $cases) {
+        if (-not $approach.Contains($case[1])) { throw "The part '$($case[0])' is not in the production text." }
+        $run = Invoke-Route ('without-' + [Array]::IndexOf($cases, $case)) $approach.Replace($case[1], $case[2]) $interruption
+        if (-not @($run.failed | Where-Object { $_ -like ('FAIL ' + $case[3] + '*') }).Count) { throw "Not noticed: $($case[0]). Failed: $($run.failed -join ' | ')" }
+        Write-Host "PASS noticed: $($case[0]) ($($run.failed.Count) case(s))"
+    }
+    Write-Host "MOUNT APPROACH ROUTE PASS=$(@($real.lines | Where-Object { $_ -like 'PASS *' }).Count + $cases.Count) FAIL=0 (offline)"
+} finally { Assert-KmcChildPath $probe (Join-Path (Get-KmcLabRoot) 'analysis-cache/mount-approach-route') 'route probe' | Out-Null; Remove-Item -LiteralPath $probe -Recurse -Force }
