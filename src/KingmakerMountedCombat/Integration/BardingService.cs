@@ -18,7 +18,7 @@ namespace KingmakerMountedCombat.Integration
         private IDictionary<string, BlueprintScriptableObject> library;
         private LocalizationPack pack;
         private string reported;
-        private float nextTry;
+        private float nextTry, nextLook;
 
         internal BardingService(IModLogger logger)
         {
@@ -47,9 +47,14 @@ namespace KingmakerMountedCombat.Integration
             pack = texts;
         }
 
-        // One identity stands for all in the check of every frame: a library is replaced or rebuilt whole.
+        // One identity stands for all in the check of every frame, because a library is replaced or rebuilt whole; all of them are looked up once a second.
         private bool Registered(IDictionary<string, BlueprintScriptableObject> active)
         {
+            if (Time.unscaledTime >= nextLook)
+            {
+                nextLook = Time.unscaledTime + 1;
+                return BardingBlueprints.Holds(Graph, active);
+            }
             foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);
             return false;
         }

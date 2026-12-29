@@ -5,11 +5,11 @@ function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 function Seen([string]$What) { return @((Bard 'pages').seen | Where-Object { $_.what -ceq $What })[0] }
 Case 'the cancelled exchange leaves everything as it was' {
     $r = Bard 'keep'; Asked $r 'Leather Barding' 'Breastplate Barding'; Unmoved $r 'the cancelled exchange'
-    if ($r.done -ne $false -or (Worn $r.after 'item') -cnotlike "*:$L") { throw 'The Horse does not keep its leather suit.' }
+    if ($r.done -ne $false -or (Worn $r.after 'item') -cnotlike "*:$KmcLeatherSuit") { throw 'The Horse does not keep its leather suit.' }
 }
 Case 'the confirmed exchange puts one suit on and gives the other back' {
     $r = Bard 'swap'; Asked $r 'Leather Barding' 'Breastplate Barding'
-    if ($r.done -ne $true -or (Worn $r.after 'item') -cnotlike "*:$B") { throw 'The breastplate is not worn.' }
+    if ($r.done -ne $true -or (Worn $r.after 'item') -cnotlike "*:$KmcBreastplateSuit") { throw 'The breastplate is not worn.' }
     Same 2 @($r.after.suits).Count 'suits'; Same 1 @($r.after.suits | Where-Object { $_.worn }).Count 'worn suits'; Same ([int]$r.before.ac + 4) $r.after.ac 'armor class'; Same $r.before.money $r.after.money 'gold'
 }
 Case 'every portrait shows its own list once, also after the window was closed and opened again' {

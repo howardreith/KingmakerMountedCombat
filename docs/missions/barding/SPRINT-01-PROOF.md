@@ -10,7 +10,8 @@ on a merchant's table, in a disposable campaign.
 |---|---|---|
 | The slot | `UnitBody.Armor`, one `ArmorSlot` made for each unit | None of the eleven companions' bodies, nor the wolf's, locks it. Two animals of one blueprint have two slots |
 | Ask | `ItemSlot.CanInsertItem`: `IsPossibleInsertItems` (lock), `ArmorSlot.IsItemSupported` (armor, wearer not in combat), `ItemEntity.CanBeEquippedBy` | One yes or no for all three |
-| The item's part | `ItemEntityArmor.CanBeEquippedInternal`: the blueprint's `EquipmentRestriction` components, then `Proficiencies.Contains` | Our wearer rule is such a component. It is asked when a suit is put on, never when a save is loaded |
+| The item's part | `ItemEntityArmor.CanBeEquippedInternal`: the blueprint's `EquipmentRestriction` components, then `Proficiencies.Contains` | Our wearer rule is such a component. It is asked when a suit is put on, never when a save is loaded, and only for units of the player's faction in their own shape. For the others the game asks nothing, so the mod's own orders refuse them |
+| Active | `ItemSlot.Active` | Not part of the question: an inactive slot takes a suit and gives none of its numbers. The mod's orders refuse it |
 | Put on | `ItemSlot.InsertItem`: an item already there goes back to the party inventory, then `OnDidEquipped` and `RecalculateStats` | Armor bonus, check penalty on Mobility, Athletics and Stealth, Dexterity limit, speed |
 | Take off | `ItemSlot.RemoveItem` if `CanRemoveItem` (not in combat, not locked): `OnWillUnequip`, then the holding slot is cleared | The item never leaves the party inventory: a worn one is the same entry with a holding slot |
 | In the window | A double click on a stash row: `InventorySlotsController.TryEquipItem`, `CharDoll.EquipItem`, the first slot that takes it | Out of combat a refusal says nothing. Only the combat refusal has a message |
@@ -29,7 +30,7 @@ table, but in the test campaign's hall and not in his trading post; the plan put
 - `bearboar-bear-savesuit` and its loading run: saved on the Horse; in a new process off the Horse, onto the Bear, off and sold.
 - `bearboar-bear-savesold` and its loading run: the same way before the save; gold, table and animals are as saved.
 - `barding-retrain`: what retraining does to a worn suit.
-- `scripts/Test-MountedInteractionBehavior.ps1 -Scenario Barding`: the wearer rule with the installed game's own classes, all twelve wearers and seven who may not.
+- `scripts/Test-MountedInteractionBehavior.ps1 -Scenario Barding`: the wearer rule with the installed game's own classes, all twelve wearers and nine cases that are refused.
 
 ## The narrow fix
 
@@ -37,7 +38,8 @@ While the inventory shows an animal, the game lays a drawing over the equipment 
 takes armor, but the pointer test meets the drawing first, over the slot and over the stash. So the slot is **unreachable, not locked**.
 
 `BardingInventoryPanel` puts a list on that drawing: one of the game's own buttons for what the animal wears, one for each suit at hand, or the reason
-instead. `BardingEquipment` judges each order again when it is carried out and then uses only `ItemSlot.InsertItem` and `RemoveItem`. The list is a child of the
+instead. `BardingEquipment` judges each order again when it is carried out and then uses only `ItemSlot.InsertItem` and `RemoveItem`. An order counts only for
+the list it was given on, and only while the animal still wears what it wore then. Armor that is not barding stays on: the list could not put it back. The list is a child of the
 drawing, so it is not there where the drawing is not (humans; a mod that uncovers the page). It needed no patch of its own: the mod already follows
 `CharacterScreenController.SetupInfo` for the Rename button. Nothing shows until the party owns a suit or the animal wears armor.
 
@@ -57,7 +59,7 @@ A Horse of level 2 in a campaign with this mod alone. Commit and machine of ever
 | BD01A1 | The slot of a bare Horse is open, unlocked and empty, a human's holds armor. Dog and Riding Dog of one party have two slots; a suit on one leaves the other bare | The two dogs with the installed game's own classes, not in a running game |
 | BD01A2 | Leather for 40 gold: the window shows -40 and 2000, then 1960, as the party has; one suit fewer on the table, one more in the bags. Put on by one click on the list, ridden, dismounted: same numbers, same suit | Oleg's unit and table stand in the test campaign, not in his trading post. The plan stocks the table and grants the training |
 | BD01A3 | A human and a Horse without the training are refused and nothing moves. The exchange returns the leather. SAVED | A summon only with the installed game's classes |
-| BD01A4 | Breastplate without training: the slot is open, the kind right, the wearer allowed, only the training is missing. With it: -4 on the three skills, no change to the attack bonus, speed 50 to 40. Retraining: the suit stays held by the animal that is gone; the party cannot reach it | Attacks as bonuses, not as rolls in a fight |
+| BD01A4 | Breastplate without training: the slot is open, the kind right, the wearer allowed, only the training is missing. With it: -4 on the three skills, no change to the attack bonus of the bite or either hoof, speed 50 to 40. Retraining: the suit stays held by the animal that is gone; the party cannot reach it | Attacks as bonuses, not as rolls in a fight |
 
 ## Verdict: NARROW FIX
 

@@ -115,7 +115,7 @@ static class Barding
         for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
     }
 
-    [Scenario("The suit of a companion that is gone for good is back in the inventory", "retrained away", "the animal is destroyed", "the owner is destroyed", "the owner leaves for good", "released in a fight", "released with a locked slot")]
+    [Scenario("The suit of a companion that is gone for good is back in the inventory", "retrained away", "the animal is destroyed", "the owner is destroyed", "released in a fight", "released with a locked slot")]
     static void Returned(string how)
     {
         var stable = new Stable();
@@ -128,7 +128,6 @@ static class Barding
         if (how == "released with a locked slot") pet.Body.Armor.Lock.Retain();
         if (how == "the animal is destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(pet));
         else if (how == "the owner is destroyed") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDestroyed(owner));
-        else if (how == "the owner leaves for good") EventBus.RaiseEvent<ICompanionChangeHandler>(handler => handler.HandleUnrecruit(owner));
         else pet.Descriptor.SetMaster(null);
         Check(!pet.Body.Armor.HasArmor && suit.HoldingSlot == null && suit.Collection == GameWorld.Game.Player.Inventory, "the very suit is within reach");
         Check(Numbers(pet).SequenceEqual(before), "nothing of it stays on the animal");
@@ -137,7 +136,7 @@ static class Barding
         Check(stable.Suits == 3 && !ItemSlot.IgnoreLock, "a second release does nothing and the locks hold again");
     }
 
-    [Scenario("A companion that stays keeps its suit", "a preview lets go of it", "an owner it has already is offered", "it dies", "another companion leaves")]
+    [Scenario("A companion that stays keeps its suit", "a preview lets go of it", "an owner it has already is offered", "it dies", "its owner leaves the story with it")]
     static void Kept(string what)
     {
         var stable = new Stable();
@@ -149,7 +148,11 @@ static class Barding
         if (what == "a preview lets go of it") pet.Descriptor.RemoveMaster(other.Descriptor);
         if (what == "an owner it has already is offered") pet.Descriptor.SetMaster(owner);
         if (what == "it dies") EventBus.RaiseEvent<IUnitHandler>(handler => handler.HandleUnitDeath(pet));
-        if (what == "another companion leaves") EventBus.RaiseEvent<ICompanionChangeHandler>(handler => handler.HandleUnrecruit(other));
+        if (what == "its owner leaves the story with it")
+        {
+            foreach (var gone in new[] { owner, pet }) GameWorld.Game.Player.ExCompanions.Add(gone);
+            EventBus.RaiseEvent<ICompanionChangeHandler>(handler => handler.HandleUnrecruit(owner));
+        }
         Check(pet.Body.Armor.MaybeArmor == suit && Numbers(pet).SequenceEqual(worn) && stable.Suits == 1, "it is still worn");
     }
 
@@ -165,7 +168,7 @@ static class Barding
         Check(pet.Body.Armor.MaybeArmor == armor && armor.HoldingSlot == pet.Body.Armor, "it is not touched");
     }
 
-    [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot")]
+    [Scenario("Nobody but the player's own companion can wear a suit", "a person", "a wild animal", "a summon", "another kind of animal", "a companion whose owner left", "in combat", "with a locked slot", "with a slot that is switched off")]
     static void Refused(string who)
     {
         var stable = new Stable();
@@ -178,8 +181,51 @@ static class Barding
         if (who == "a companion whose owner left") GameWorld.Game.Player.ExCompanions.Add(owner);
         if (who == "in combat") stable.World.Fight(owner, unit, stable.World.Enemy("Bandit", 5, 0));
         if (who == "with a locked slot") unit.Body.Armor.Lock.Retain();
-        Check(!PutOn(unit, suit), "the suit is refused");
+        if (who == "with a slot that is switched off")
+        {
+            // The game's slot would take the suit and give nothing for it.
+            unit.Body.Armor.RetainDeactivateFlag();
+            Check(unit.Body.Armor.CanInsertItem(suit) && Orders.Call("PutOn", unit, suit, null) != null, "only the mod refuses");
+        }
+        else Check(!PutOn(unit, suit), "the suit is refused");
         Check(suit.HoldingSlot == null && stable.Suits == 1 && !unit.Body.Armor.HasArmor && Numbers(unit).SequenceEqual(before), "the refusal changes nothing");
+    }
+
+    [Scenario("The game asks no wearer rule of a stranger's animal, so the mod's own order has to")]
+    static void Stranger()
+    {
+        var stable = new Stable(); stable.Owner("Rider");
+        var wild = stable.World.Enemy(Animal("Horse"), 1, 0);
+        wild.Descriptor.Proficiencies.Add(ArmorProficiencyGroup.Light);
+        var suit = stable.Suit(Leather);
+        Check(wild.Body.Armor.CanInsertItem(suit), "the game's slot takes it");
+        Check(Orders.Call("PutOn", wild, suit, null) != null && suit.HoldingSlot == null && !wild.Body.Armor.HasArmor, "the mod does not");
+    }
+
+    [Scenario("The list takes off no armor but a suit, and leaves on what was put on since", "another mod's armor", "a changed suit")]
+    static void Foreign(string what)
+    {
+        var stable = new Stable();
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.TowerShield);
+        ItemEntityArmor suit = stable.Suit(Leather), other = stable.Suit(what == "a changed suit" ? Leather : "9f76e9a3353e914479c5ddb4b4a82fb4");
+        pet.Body.Armor.InsertItem(other);
+        if (what == "another mod's armor") Check(!TakeOff(pet), "it cannot be taken off here");
+        Check(Orders.Call("PutOn", pet, suit, null) != null && pet.Body.Armor.MaybeArmor == other && suit.HoldingSlot == null, "an order given for a bare animal does not replace it");
+        Check(PutOn(pet, suit) && other.HoldingSlot == null && other.Collection == GameWorld.Game.Player.Inventory, "one given for this armor does, and the armor is kept");
+    }
+
+    [Scenario("A suit whose place in the library somebody else took is noticed, whichever it is", "Leather", "Breastplate")]
+    static void Replaced(string which)
+    {
+        var stable = new Stable(); var service = stable.Root.Get("barding"); var id = which == "Leather" ? Leather : Breastplate;
+        var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var ours = byId[id];
+        var stranger = UnityEngine.ScriptableObject.CreateInstance<BlueprintItemArmor>().Set("m_Type", stable.NativeTypes[0]).Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[0]); stranger.AssetGuid = id;
+        byId[id] = stranger;
+        service.Set("nextLook", 0f); service.Call("Update");
+        Check(service.Get("Graph") == null, "the suits count as not registered");
+        Check(!(bool)Orders.Call("IsSuit", new ItemEntityArmor(stranger)), "the stranger's armor is no suit");
+        byId[id] = ours; service.Set("nextTry", 0f); service.Call("Update");
+        Check(service.Get("Graph") != null, "with ours back they are registered again");
     }
 
     [Scenario("Two animals wear a suit each: one's suit never changes the other", "Dog and Riding Dog", "two Dogs")]
@@ -218,6 +264,26 @@ static class Barding
         var held = pet.Body.Armor.MaybeArmor; var suits = stable.Suits; var numbers = Numbers(pet);
         Check((string)Orders.Call("PutOn", pet, wanted, worn) != null, "the exchange agreed to is refused");
         Check(pet.Body.Armor.MaybeArmor == held && stable.Suits == suits && Numbers(pet).SequenceEqual(numbers) && (what == "the suit went to another animal") == (wanted.HoldingSlot != null), "the refusal changes nothing");
+    }
+
+    [Scenario("The removal check names a suit in a merchant's stock, and an unreadable stock as such", "opened in this session", "saved earlier", "sold out", "unreadable")]
+    static void Stocked(string how)
+    {
+        var stable = new Stable(); var shared = GameWorld.Game.Player.SharedVendorTables;
+        var table = stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>("0123456789abcdef0123456789abcde0", t => t.name = "SomeTable");
+        shared.GetTable(table).Add(ResourcesLibrary.TryGetBlueprint<BlueprintItemArmor>(Leather));
+        if (how != "opened in this session")
+        {
+            shared.PreSave();
+            ((System.Collections.IDictionary)shared.Get("m_Dictionary")).Clear();
+        }
+        var saved = ((System.Collections.IEnumerable)shared.Get("m_PersistentTables")).Cast<object>().Single();
+        if (how == "sold out") ((System.Collections.Generic.List<Kingmaker.Blueprints.Loot.LootEntry>)saved.Get("Entries"))[0].Count = 0;
+        if (how == "unreadable") saved.Set("Entries", null);
+        var named = stable.Guarded;
+        Same(how == "sold out" ? 0 : 1, named.Length, "references");
+        if (how != "sold out") Check(named[0].Contains(how == "unreadable" ? "could not be read" : "[SomeTable] holds"), named[0]);
+        Same(how == "opened in this session" ? 1 : 0, ((System.Collections.IDictionary)shared.Get("m_Dictionary")).Count, "looking opens no table");
     }
 
     [Scenario("The native armors keep their data, and the removal check names a suit that is worn or carried")]
