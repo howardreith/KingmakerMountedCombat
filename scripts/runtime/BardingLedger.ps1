@@ -6,9 +6,9 @@
 # run that carries something is named by what it left behind: the SHA-256 of its result and of the mod's own file it played, for a plan that saves also of the run that loaded the save.
 $KmcBardingCriteria = @(foreach ($s in @('01A',4), @('02A',4), @('02B',4), @('03A',4), @('03B',4), @('04A',4), @('04B',4), @('04C',4), @('05A',4), @('05B',4), @('06A',4)) { foreach ($n in 1..$s[1]) { "BD$($s[0])$n" } })
 # The runs that play the whole with the finished build; no word can stand in for them.
-$KmcBardingWhole = 'barding-life','barding-wearers','barding-cost','bearboar-bear-saveplay'
+$KmcBardingWhole = 'barding-life','barding-wearers','barding-cost','barding-trips','bearboar-bear-saveplay'
 $KmcBardingOffline = 'BD01A1','BD02A2','BD02B4','BD04B4'; $KmcBardingElsewhere = @('BD04B2')
-$KmcBardingNeeds = @{ BD06A1 = 'barding-life','bearboar-bear-saveplay','barding-sites','bearboar-bear-savegifts'; BD06A2 = @('barding-wearers'); BD06A3 = @('barding-cost') }
+$KmcBardingNeeds = @{ BD06A1 = 'barding-life','bearboar-bear-saveplay','barding-sites','bearboar-bear-savegifts'; BD06A2 = @('barding-wearers'); BD06A3 = 'barding-cost','barding-trips' }
 # $Observer says 'same' if the test host and the plan of a run are what they were at its commit, and its readers what they were when they last accepted it (reread, or the run itself).
 # $Commit says of a commit: '' unknown to this tree, 'same' if the product is what it was, 'changed' if not. $File says whether a file is there.
 function Read-KmcBardingLedger($Ledger, [scriptblock]$Commit, [scriptblock]$File, [scriptblock]$Observer) {

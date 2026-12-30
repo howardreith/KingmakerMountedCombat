@@ -14,7 +14,7 @@ foreach ($step in $windows) {
 }
 Case 'two suits are bought, worn whenever they should be, and are there at the end' {
     Traded (Bard 'buy-one') 40 $true; Traded (Bard 'buy-two') 40 $true
-    foreach ($k in '1','2','3','trip') {
+    foreach ($k in '1','2','3') {
         foreach ($x in "wear-$k", "wear-other-$k") { $r = Bard $x; if ($null -ne $r.before.worn -or $null -eq $r.after.worn) { throw "$x put nothing on." } }
         foreach ($x in "off-$k", "off-other-$k") { $r = Bard $x; if ($null -eq $r.before.worn -or $null -ne $r.after.worn) { throw "$x took nothing off." } }
     }
@@ -37,12 +37,10 @@ Case 'standing, a page and a fight cost with the suits what they cost without th
         foreach ($how in 'bare','worn') { $x = $line[$how]; "    ${what}, ${how}: middle frame $($x.middle.ToString('F2')) ms, 95 of 100 under $($x.high.ToString('F2')) ms, longest $($x.longest.ToString('F0')) ms, the heap grows $($x.kb.ToString('F1')) KB a frame, $($x.runs) collections in $($x.seconds.ToString('F0')) s, $($x.stalls) frames over 100 ms$(if ($what -ceq 'page') { ", $($x.open.ToString('F0')) ms to open it and $($x.turn.ToString('F0')) ms to turn to the animal" })" }
         # A quarter and a millisecond more is what a player could begin to notice, and more than two windows of the same thing differ by.
         foreach ($f in 'middle','high') { if ($line.worn.$f -gt 1.25 * $line.bare.$f + 1) { throw "${what}: a frame takes $($line.worn.$f.ToString('F2')) ms with the suits and $($line.bare.$f.ToString('F2')) ms without ($f)." } }
-        if ($line.worn.kb -gt 1.25 * $line.bare.kb + 8) { throw "${what}: a frame asks for $($line.worn.kb.ToString('F1')) KB with the suits and $($line.bare.kb.ToString('F1')) KB without." }
+        # With suits and without, nearly two megabytes are asked for in every frame of these windows, and one window differs from the next by a few in a hundred: a smaller difference cannot be seen here.
+        if ($line.worn.kb -gt 1.1 * $line.bare.kb + 8) { throw "${what}: a frame asks for $($line.worn.kb.ToString('F1')) KB with the suits and $($line.bare.kb.ToString('F1')) KB without." }
         # Rare long frames show neither in the middle nor in 95 of 100: they are counted, and the wait for the page is compared by itself.
         if ($line.worn.stalls -gt 2 * $line.bare.stalls + 3) { throw "${what}: $($line.worn.stalls) frames over 100 ms with the suits and $($line.bare.stalls) without." }
         foreach ($f in 'open','turn') { if ($line.worn.$f -gt 1.25 * $line.bare.$f + 10) { throw "${what}: the player waits $($line.worn.$f.ToString('F0')) ms with the suits and $($line.bare.$f.ToString('F0')) ms without ($f)." } }
     }
-}
-Case 'the journeys are timed' {
-    foreach ($k in 'warm','bare','worn') { $t = @(foreach ($way in 'village','home') { [double](Bard "$way-$k").seconds }); if (@($t | Where-Object { $_ -le 0 }).Count) { throw "The journey $k took no time." }; "    ${k}: to the capital $($t[0].ToString('F1')) s, home $($t[1].ToString('F1')) s" }
 }
