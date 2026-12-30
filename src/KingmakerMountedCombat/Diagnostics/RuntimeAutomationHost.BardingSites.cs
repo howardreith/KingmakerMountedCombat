@@ -51,6 +51,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 var foes = game.State.Units.Where(foe => SquareStands(foe) && foe.IsPlayersEnemy).ToArray();
                 result["foes"] = new JArray(foes.Select(foe => (object)foe.CharacterName).ToArray());
                 foreach (var foe in foes) foe.IsInGame = false;
+                // The place's own story waits on the ground: whoever walks there starts a talk. That is the road, not the container.
+                var zones = game.State.MapObjects.Select(thing => thing.View).OfType<Kingmaker.View.MapObjects.SriptZones.ScriptZone>().Where(zone => zone.Data != null && zone.IsActive).ToArray();
+                result["zones"] = new JArray(zones.Select(zone => (object)zone.name).ToArray());
+                foreach (var zone in zones) zone.IsActive = false;
                 yield return PlanFrames(30); yield break;
             }
             result["before"] = SiteLook(game, find, container, player);

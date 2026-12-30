@@ -35,7 +35,7 @@ $places = [ordered]@{
     hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; place = "the Hodag's lair"; things = @(@{ item = $cure; count = 4; id = 12 }, @{ item = $heroism; count = 1; id = 13 }); known = $false; seen = $false }
     armag = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '2d63e87d70f79884ab344b2487ff511a'; area = 'f0e41714d8f2bc14bb604bc0d4cfe40d'; box = '904f4210-574a-44b1-8dbf-4e62b13c886f'; place = "Armag's Tomb"; things = @($n = 30; foreach ($g in $tombGoods.Keys) { if ($tombGoods[$g] -eq 2) { 1, 2 | ForEach-Object { $n++; @{ item = $g; count = 1; id = $n } } } else { $n++; @{ item = $g; count = $tombGoods[$g]; id = $n } } }); known = $false; seen = $false }
 }
-$dcs = @{ fort = 22; armag = 35 }; $script:bags = @(); $script:offered = $false; $script:here = $null; $script:new = 500; $s = @()
+$dcs = @{ fort = 22; armag = 33 }; $script:bags = @(); $script:offered = $false; $script:here = $null; $script:new = 500; $s = @()
 function Site-Look([string]$At) {
     $p = $places[$At]; $refs = @(foreach ($i in $bags) { }) ; if ($p.known) { $refs += @(if (@($p.things | Where-Object { $_.item -ceq $p.suit }).Count) { "a container here [$($p.box)] holds $($p.name)" }) + "a container here [$($p.box)] remembers $($p.name)" }
     foreach ($o in $places.Keys) { if ($o -cne $At -and $places[$o].known) { $refs += "$($places[$o].place) [$($places[$o].area)] remembers $($places[$o].name)" } }
@@ -47,7 +47,7 @@ function Go([string]$Id, [string]$At) {
     if ($offered -and -not $p.known) { $script:new++; $p.things = @($p.things) + @{ item = $p.suit; count = 1; id = $script:new; name = $p.name }; $p.known = $true }
     $script:s += @{ id = "look-$Id"; do = 'site'; result = @{ injected = $true; act = 'look'; before = Site-Look $At } }
 }
-function Quiet([string]$Id) { $script:s += @{ id = "quiet-$Id"; do = 'site'; result = @{ injected = $true; act = 'quiet'; foes = @('Bandit') } } }
+function Quiet([string]$Id) { $script:s += @{ id = "quiet-$Id"; do = 'site'; result = @{ injected = $true; act = 'quiet'; foes = @('Bandit'); zones = @('Zone') } } }
 function Open-It([string]$Id, [string]$Take, [bool]$Mounted = $false) {
     $p = $places[$here]; $r = @{ injected = $true; act = 'open'; mounted = $Mounted; before = Site-Look $here; available = $true; clicked = $true; orders = @(@{ by = 'Man'; on = $p.box; result = 'Success' }); near = 1.4; checks = @(if (-not $p.ContainsKey('open') -and $here -cne 'hodag') { @{ by = 'Man'; stat = 'SkillThievery'; dc = $dcs[$here]; d20 = 7; value = 40; passed = $true } })
         window = @{ mode = 'Default'; containers = 1; own = $true; bags = $false; title = 'Chest' }; pick = @{ reached = $true; met = @('Slot') }; shots = Shots $Id 2 }

@@ -86,6 +86,6 @@ again before every place is made; the mod loader gives a mod that is switched of
 
 - `barding-sites` (native plan): the Fort and the lair seen before the offer, the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the
   one in the cart from the saddle; the Fort's chest opened and shut again, then emptied; every place seen once more; the tomb thrown away as the story does it, entered again and found without a second suit. The areas are entered by the game's own test starts and their enemies are taken out of the
-  game first, and the click on the container is handed to the game without the pointer: it proves the containers, not the way there.
+  game and the zones of their story on the ground are switched off first, and the click on the container is handed to the game without the pointer: it proves the containers, not the way there.
 - `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, a
   place made again, the mod switched off, and the removal check over the files of areas that were left.
