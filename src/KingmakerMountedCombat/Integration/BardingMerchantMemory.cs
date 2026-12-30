@@ -53,6 +53,18 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        // The same by identity, for the test host: which deliveries each table has had, and how many of each suit the game remembers as given, sold or not.
+        internal static IEnumerable<string> Record(SharedVendorTables shared)
+        {
+            if (!Readable(shared)) { yield return "unreadable"; yield break; }
+            foreach (var data in RowsOf(shared))
+            {
+                var table = (Table?.GetValue(data) as BlueprintSharedVendorTable)?.AssetGuid;
+                foreach (var loot in LootOf(data).Where(Own)) yield return table + " had " + loot.AssetGuid;
+                foreach (var known in KnownOf(data)?.Where(pair => Own(pair.Key)).ToArray() ?? new KeyValuePair<BlueprintItem, int>[0]) yield return table + " knows " + known.Key.AssetGuid + "x" + known.Value;
+            }
+        }
+
         internal void Withhold(SharedVendorTables shared)
         {
             if (shared == null) return;
