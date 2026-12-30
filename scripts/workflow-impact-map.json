@@ -1170,6 +1170,8 @@
         "scripts/runtime/cavalier-plans/barding-life.json",
         "scripts/runtime/cavalier-plans/bearboar-bear-saveplay.assert.ps1",
         "scripts/runtime/cavalier-plans/bearboar-bear-saveplay.json",
+        "scripts/runtime/cavalier-plans/bearboar-bear-savegifts.assert.ps1",
+        "scripts/runtime/cavalier-plans/bearboar-bear-savegifts.json",
         "scripts/runtime/cavalier-plans/bearboar-boar-saveworn.assert.ps1",
         "scripts/runtime/cavalier-plans/bearboar-boar-saveworn.json",
         "scripts/runtime/cavalier-plans/bearboar-dog-saveworn.assert.ps1",
