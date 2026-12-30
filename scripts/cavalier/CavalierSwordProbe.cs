@@ -169,10 +169,13 @@ public static partial class CavalierChassisProbe
         object registry = Activator.CreateInstance(service.GetProperty("Ownership", F).PropertyType, F, null, new object[] { (Func<UnitEntityData, string>)(u => u.UniqueId) }, null);
         Put(pair, "Ownership", registry);
         var actors = (IDictionary)Get(registry, "actors");
-        object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, rider.UniqueId, mount.UniqueId, 1L, pair,
-            (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
         // The registry's own key: a GUID without its dashes, any other identity as it is.
-        foreach (string id in new[] { rider.UniqueId, mount.UniqueId }) { Guid parsed; actors.Add(Guid.TryParse(id, out parsed) ? parsed.ToString("N") : id, owner); }
+        Func<UnitEntityData, string> key = u => { Guid parsed; return Guid.TryParse(u.UniqueId, out parsed) ? parsed.ToString("N") : u.UniqueId; };
+        object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, key(rider), key(mount), 1L, pair,
+            (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
+        actors.Add(key(rider), owner); actors.Add(key(mount), owner);
+        // As MountedPairRegistry.TryReserve does: the owner is in the index and in the list of owners.
+        ((IList)Get(registry, "owners")).Add(owner);
         object runtime = FormatterServices.GetUninitializedObject(service.GetField("runtime", F).FieldType);
         Put(runtime, "rider", rider); Put(runtime, "mount", mount); Put(pair, "runtime", runtime);
         swordCoordinator = FormatterServices.GetUninitializedObject(service.GetField("coordinator", F).FieldType);

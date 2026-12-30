@@ -33,11 +33,22 @@ namespace KingmakerMountedCombat.Domain
                 return Copies.TryGetValue(index, out copy) && ReferenceEquals(copy.Target, identity);
             }
 
-            public void RecordCopy(int index, object identity) => Copies[index] = new WeakReference(identity);
+            // The same slot object keeps its reference; another object always gets a new one. An existing reference is
+            // never pointed at another object: earlier evidence (KnownBindings) may hold it.
+            public void RecordCopy(int index, object identity)
+            {
+                if (identity == null || !IsCopyObject(index, identity)) Copies[index] = new WeakReference(identity);
+            }
             // The slot object of the binding at the chosen slot when it was last seen or written (held weakly), or null.
             public WeakReference ChoiceIdentity;
 
-            public void RecordChoice(object identity) => ChoiceIdentity = identity == null ? null : new WeakReference(identity);
+            public bool IsChoiceObject(object identity) => identity != null && ReferenceEquals(ChoiceIdentity?.Target, identity);
+
+            public void RecordChoice(object identity)
+            {
+                if (identity == null) ChoiceIdentity = null;
+                else if (!IsChoiceObject(identity)) ChoiceIdentity = new WeakReference(identity);
+            }
 
             // Every public binding this arrangement knows on the bar by slot object: the chosen binding and the copies.
             public List<KeyValuePair<int, WeakReference>> KnownBindings()
@@ -93,6 +104,7 @@ namespace KingmakerMountedCombat.Domain
         public int Count => arrangements.Count;
         public IEnumerable<string> ActorIds => arrangements.Keys.ToArray();
         public IEnumerable<string> PlacedIds => placed.ToArray();
+        public void CopyActorIds(List<string> into) { foreach (var arrangement in arrangements) into.Add(arrangement.Key); }
         public bool IsPlaced(string id) => id != null && placed.Contains(id);
         public bool IsRetired(string id) => id != null && retired.Contains(id);
         public void MarkPlaced(string id) { if (id != null) placed.Add(id); }
