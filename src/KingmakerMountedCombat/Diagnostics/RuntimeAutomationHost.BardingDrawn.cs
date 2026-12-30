@@ -188,25 +188,24 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The armor against its rider, asked without the seat's own measures: how many points of the drawn armor lie inside the rider's drawn body, how deep, and at which part of them. Then the
-        // same of a panel nobody cut open for the legs: a flat one on either side, as long and as high as the armor, a point every two centimetres, from the armor's outermost side inward by four
-        // centimetres at a time. It goes through both legs somewhere, and a sound check must find that there. The game's own objects are not touched for it.
+        // same of an oversized panel nobody cut open for the legs: a flat upright one on either side, right where the calf hangs, a point every fifteen millimetres as far as the leg goes. A sound check must
+        // find it at both legs, whether they hang on the coat, beside a narrow dog or above a mammoth's back. The game's own objects are not touched for it.
         private static JObject BardingAgainstRider(UnitEntityData mount, UnitEntityData rider)
         {
             var on = BardingAppearanceService.On(mount.View); if (on == null) return null;
-            var root = mount.View.transform; var scale = root.lossyScale.x; var grids = BardingRiderSkins(mount, rider, out var unread); var legs = BardingLegs(mount, rider);
-            var armor = BardingBaked(on.Renderer, root); var least = armor.Aggregate(Vector3.Min); var most = armor.Aggregate(Vector3.Max);
-            Func<JObject, string, int> legsHit = (row, side) => ((JObject)row["where"]).Properties().Where(part => part.Name.StartsWith(side, StringComparison.Ordinal)).Sum(part => (int)part.Value);
+            var root = mount.View.transform; var scale = root.lossyScale.x; var grids = BardingRiderSkins(mount, rider, out var unread); var legs = BardingLegs(mount, rider); var armor = BardingBaked(on.Renderer, root);
             return new JObject
             {
                 ["bodies"] = grids.Count, ["unread"] = unread, ["points"] = armor.Length, ["worn"] = BardingInside(armor, grids, legs, scale),
-                ["uncut"] = Enumerable.Range(0, 10).Select(step => BardingInside(BardingUncut(least, most, step * 0.04f / scale, 0.02f / scale), grids, legs, scale)).OrderByDescending(row => Math.Min(legsHit(row, "L"), legsHit(row, "R"))).First()
+                ["uncut"] = BardingInside(new[] { "L", "R" }.SelectMany(side => BardingUncut(legs, side, 0.015f / scale, 0.08f / scale)), grids, legs, scale)
             };
         }
 
-        private static IEnumerable<Vector3> BardingUncut(Vector3 least, Vector3 most, float inward, float apart)
+        private static IEnumerable<Vector3> BardingUncut(List<KeyValuePair<string, Vector3[]>> legs, string side, float apart, float around)
         {
-            for (var y = least.y; y <= most.y; y += apart)
-                for (var z = least.z; z <= most.z; z += apart) { yield return new Vector3(least.x + inward, y, z); yield return new Vector3(most.x - inward, y, z); }
+            var joints = legs.Where(leg => leg.Key.StartsWith(side, StringComparison.Ordinal)).SelectMany(leg => leg.Value).ToArray(); var calf = legs.First(leg => leg.Key == side + "Calf").Value;
+            var x = (calf[0].x + calf[1].x) * 0.5f; var least = joints.Aggregate(Vector3.Min); var most = joints.Aggregate(Vector3.Max);
+            for (var y = least.y - around; y <= most.y + around; y += apart) for (var z = least.z - around; z <= most.z + around; z += apart) yield return new Vector3(x, y, z);
         }
 
         // The coat as it is drawn now, to ask how far a point lies off it, or how deep under it.
