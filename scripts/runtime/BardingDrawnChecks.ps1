@@ -48,11 +48,15 @@ function Off-Panel($P, [double]$Middle = 0.10, [double]$Far = 0.20, [double]$Und
 }
 # The armor against the rider's drawn body, by the test host's own question, which must find a panel that nobody cut open for the legs, at both legs.
 function At-Leg($Row, [string]$Side) { $n = 0; foreach ($p in @($Row.where.PSObject.Properties)) { if ($p.Name -clike "$Side*") { $n += [int]$p.Value } }; return $n }
-function Apart($R, [string]$What) {
+# The Mammoth's rider crouches at a fixed place over a back that breathes, and their feet hardly touch it: there an uncut panel is now at both legs and now at one, so it must be found once in each class ($Once),
+# which its caller asks by Legs-Found. That the worn armor keeps out of the rider is asked at every look, there too.
+function Legs-Found($Row) { $r = Get-KmcPlanField $Row 'rider'; return $null -ne $r -and (At-Leg $r.uncut 'L') -ge 10 -and (At-Leg $r.uncut 'R') -ge 10 -and $r.uncut.deepest -gt 0.02 }
+function Apart($R, [string]$What, [bool]$Once = $false) {
+    $found = Legs-Found $R
     $r = Get-KmcPlanField $R 'rider'; if ($null -eq $r -or $r.bodies -lt 1 -or $r.unread) { throw "$What does not say how the armor stands to its rider." }
     $where = @(@($r.worn.where.PSObject.Properties) | ForEach-Object { "$($_.Name) $($_.Value)" }) -join ', '
     if ($r.worn.deep -gt [Math]::Max(12, 0.004 * $r.points) -or $r.worn.deepest -gt 0.05) { throw "${What}: $($r.worn.deep) points of the armor are inside the rider ($where), the deepest $($r.worn.deepest) m." }
-    if ((At-Leg $r.uncut 'L') -lt 10 -or (At-Leg $r.uncut 'R') -lt 10 -or $r.uncut.deepest -le 0.02) { throw "${What}: the question does not find a panel that goes through both legs ($(At-Leg $r.uncut 'L') and $(At-Leg $r.uncut 'R') points)." }
+    if (-not $Once -and -not $found) { throw "${What}: the question does not find a panel that goes through both legs ($(At-Leg $r.uncut 'L') and $(At-Leg $r.uncut 'R') points)." }
     "    ${What}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep$(if ($where) { " ($where)" }); an uncut panel $(At-Leg $r.uncut 'L') at the left leg and $(At-Leg $r.uncut 'R') at the right"
 }
 # What was seen three times a second while the pair moved and struck, by what it did. In motion hems swing and knees press: the limits are wider, and a panel through a leg or off the body still fails.
