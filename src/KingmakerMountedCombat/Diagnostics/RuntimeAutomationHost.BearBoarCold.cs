@@ -155,6 +155,7 @@ namespace KingmakerMountedCombat.Diagnostics
             yield return PlanWait(() => { quiet = BearBoarSettled() ? quiet + 1 : 0; return quiet >= 30; }, 60, "the settled restoration");
             bearBoarCold["settleSeconds"] = Math.Round(elapsedSeconds - started, 2);
             bearBoarCold["restoration"] = BearBoarRestoration();
+            BardingFirst(game, mount);
 
             yield return BearBoarSettle();
             var first = new JObject();

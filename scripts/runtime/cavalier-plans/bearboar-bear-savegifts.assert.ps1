@@ -10,5 +10,5 @@ Case 'each of the two animals wears a named suit with its gift' {
 }
 Case 'both wear them at the save' {
     Same (Numbers (Bard 'wear-horse').after) (Numbers (Bard 'horse-at-save').after) 'the Horse at the save'; Same (Numbers (Bard 'wear-bear').after) (Numbers (Bard 'bear-at-save').after) 'the Bear at the save'
-    $other = @{}; foreach ($id in 'bare-horse','wear-horse','horse-at-save') { $other[$id] = 'ownerMount' }; Unbroken $Run $other; Accounted $Run
+    $other = @{}; foreach ($id in 'bare-horse','wear-horse','horse-at-save') { $other[$id] = 'ownerMount' }; Unbroken $Run $other; Accounted $Run; Steady $Run
 }
