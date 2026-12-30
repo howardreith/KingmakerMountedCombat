@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingLedger.ps1')
-foreach ($n in 'barding-wearers','barding-life','bearboar-bear-saveplay') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+foreach ($n in 'barding-wearers','barding-life','barding-cost','bearboar-bear-saveplay') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 $studded = '1a933910cf6030989a79e3e27a467754'
 # What a blow, a touch and a brilliant weapon meet, as the game's own rule says.
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; $k | Add-Member defense (Copy-Deep @{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - (@($k.armor) | Measure-Object -Sum).Sum }); return $k }
@@ -60,6 +60,32 @@ Try-Life 'gold gone on the way' 'gold' { $on = $false; foreach ($x in $run.steps
 Try-Life 'a Bear that came back without its suit' 'at home again' { foreach ($k in 'before','after') { $x = (Row 'travelled').$k; $x.worn = $null; $x.armor = @(); $x.ac -= 3; foreach ($p in @($x.suits)) { $p.worn = $false; $p.on = $null } } }
 Try-Life 'the Horse in another suit' 'on the Horse' { (Row 'wear-horse').after.worn.id = 88 }
 Try-Life 'a suit bought back that he still has' 'the shelf at the end' { (Row 'shelf-end').shelf[-1].count = 2 }
+
+# ---- what the suits cost
+New-World; $w.friends = 'RidingDog'; $w.money = 2000; $w.next = 2; $w.stock = @(1, 2 | ForEach-Object { @{ guid = $L; id = $_; on = $null; marks = @() } }); $w.units.Bear = @(16, 11, 15, 40, 4, 3, 1, 1); $w.training.Bear = @('None','Light'); $w.training.Horse = @('None','Light'); $s = @(); $e = @()
+foreach ($step in (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-cost.json"))).steps) {
+    $id = [string]$step.id; $on = $(if ((Get-KmcPlanField $step 'unit') -ceq 'ownerMount') { 'Bear' } else { 'Horse' })
+    switch ($step.do) {
+        'barding' { $s += Act $id $on $step.act ([string](Get-KmcPlanField $step 'item')) }
+        'measure' { $n = 0; $page = $null -ne (Get-KmcPlanField $step 'page'); $s += @{ id = $id; do = 'measure'; result = @{ injected = $true; cap = 60; sync = 1; ms = @(1..$step.frames | ForEach-Object { 8 + ($_ % 10) / 10 }); counted = $step.frames - 1; collections = 1; bytes = 20480 * ($step.frames - 1); visits = $(if ($page) { 10 } else { 0 }); warmup = 60 } }
+            if ($id -clike 'fight-*') { $e += @{ step = $id; k = 'attack'; by = 'rider'; to = 't-first'; weapon = 'W:1'; roll = 5 } } }
+        'travel' { $s += @{ id = $id; do = 'travel'; result = @{ seconds = 14.5 } } }
+    }
+}
+$cost = @{ steps = $s; events = $e; units = @{ riderMount = @{ id = 'Horse' }; ownerMount = @{ id = 'Bear' } } }
+function Try-Cost([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-cost' $cost $What $Refusal $Change }
+function Slower([string]$Like, [double]$By) { foreach ($x in $run.steps) { if ($x.id -clike $Like) { $x.result.ms = @($x.result.ms | ForEach-Object { $_ * $By }) } } }
+Try-Cost 'a sound run' ''
+Try-Cost 'a fight that is slower in suits' 'fight: a frame takes' { Slower 'fight-worn-*' 1.6 }
+Try-Cost 'a single slow window among three' '' { Slower 'still-worn-2' 1.6 }
+Try-Cost 'suits that ask for memory in every frame' 'still: a frame asks for' { foreach ($x in $run.steps) { if ($x.id -clike 'still-worn-*') { $x.result.bytes = $x.result.bytes * 4 } } }
+Try-Cost 'hitches while the page is open' 'page: a frame takes' { foreach ($x in $run.steps) { if ($x.id -clike 'page-worn-*') { $n = 0; $x.result.ms = @($x.result.ms | ForEach-Object { $n++; if ($n % 12) { $_ } else { 40 } }) } } }
+Try-Cost 'a window that lost frames' 'did not time' { (Row 'still-bare-2').ms = @(1, 2, 3) }
+Try-Cost 'a page nobody opened' 'opened the page' { (Row 'page-worn-1').visits = 0 }
+Try-Cost 'memory nobody counted' 'counted the memory' { (Row 'fight-bare-3').counted = 20 }
+Try-Cost 'a fight without a blow' 'Nobody struck' { $run.events = @($run.events | Where-Object { $_.step -cne 'fight-worn-1' }) }
+Try-Cost 'a window without the suits it should have' 'put nothing on' { (Row 'wear-other-2').after.worn = $null }
+Try-Cost 'a journey nobody timed' 'took no time' { (Row 'home-worn').seconds = 0 }
 
 # ---- two suits around a save
 New-Life
