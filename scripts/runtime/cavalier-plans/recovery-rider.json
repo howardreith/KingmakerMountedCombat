@@ -20,7 +20,7 @@
     {"id": "name", "do": "rename", "unit": "riderMount", "name": "Bramble"},
     {"id": "away", "do": "travel", "to": "field"},
     {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
-    {"id": "out-cold", "do": "inject", "unit": "rider", "damage": 28},
+    {"id": "out-cold", "do": "inject", "unit": "rider", "damage": 33},
     {"id": "dies-second", "do": "inject", "unit": "secondMount", "damage": 900, "kills": true},
     {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
     {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},

@@ -1,6 +1,6 @@
 # Recovery of a dead companion
 
-Players report that the Horse of Mounted Combat stays dead after the party rests, while the game's own companions come back. This page says what the game does, what was wrong, what the repair changes and how both are tested. **The fault is shown in the game. The repair is shown offline only; no game has run with it yet.**
+Players report that the Horse of Mounted Combat stays dead after the party rests, while the game's own companions come back. This page says what the game does, what was wrong, what the repair changes and how both are tested. **Both the fault and the repair are shown in the game.**
 
 ## What the game does (2.1.7b, read from its code and data)
 
@@ -88,6 +88,41 @@ The rows of each run that say what its rest did, its hashes and its restoration 
 - the two `wellsave` plans cannot write their save, because no rest brings the companion back.
 
 The plans, the dice and the readers stay as they are between the two builds. A failed run keeps its evidence.
+
+### After the repair
+
+The same plans, foundation save and dice, with the repaired product. "Back" means: up in the evening of the camp with 1 hit point (at Oleg's the scene does both at once), all hit points after the night, still so six seconds later, the same animal with the same name, level, experience, features and equipment, and its owner's only companion.
+
+| Run | Rest | What the game did |
+| --- | --- | --- |
+| `recovery-horse` (52702109970) | camp | the rider's Horse, the Horse of the foundation save and the stock Dog are back; Horse and Dog ridden |
+| `recovery-ridingdog` (52715890357) | camp | Riding Dog and stock Dog are back and ridden |
+| `recovery-olegs` (52723645717) | the scene at Oleg's | Riding Dog, the Horse of the foundation save and the stock Dog are back; both Dogs ridden |
+| `recovery-cold-horse-deadsave-03` (52708017620), `recovery-cold-ridingdog-deadsave-01` (52730717285) | camp after the load, twice | saved dead, still dead after the load; back after the camp, ridden, killed again, back after the next camp, ridden again |
+| `recovery-cold-horse-deadsave-02` (DATA) | camp after the load, twice | the same with a save that version 0.3.6 wrote, whose Horse has no mark. It loads finally dead and gets the mark |
+| `recovery-cold-horse-wellsave-01` (52763138322) | camp after the load, twice | a recovered Horse loads well, a camp leaves it as it is; then it dies and is back after the second camp |
+| `recovery-turns` (52738912142) | camp after a fight in turns | Horse and Riding Dog are back and ridden; then both riders reach level 4, both companions grow, and are ridden again |
+| `recovery-door` (52746806034) | camp | up from Death's Door after the fight, dead for good by a second wound, then back; Horse and stock Dog alike |
+| `recovery-spells` (52754760609) | camp | the game refuses Raise Dead and Resurrection for the Horse and for the stock Dog; then both are back |
+| `recovery-conditions` (52772443054, 52822180361) | camp | Horse and stock Dog are back with the same conditions as each other; the second run passed at once |
+| `recovery-mammoth-wolf` (52781255909), `recovery-bear-boar` (52789755808), `recovery-elk-smilodon` (52797954694), `recovery-leopard-monitorlizard` (52804288201) | camp | each of the eight at level 7 is back and ridden; the Horse of the foundation save is back too |
+
+Two of these runs, and the first run about experience below, first failed on a fault of the test, not of the game. The reader took the rest that belongs to gaining a level (`recovery-turns`) for a second camp. The expectation of `recovery-conditions` was that a living companion keeps its curse; the game frees every companion of it at a rest. In `recovery-gendarme-dead` the first look came in the frame that created the new Horse, before the game had listed it as awake. The records were judged again unchanged, and both verdicts are kept.
+
+The rows of each run, its hashes and its restoration are in [evidence/companion-recovery/candidate.json](evidence/companion-recovery/candidate.json).
+
+### The 15,000 experience
+
+A player reported a Horse with 15,000 experience after a retraining to Gendarme. That is the threshold of level 5; a level 3 Cavalier's Horse has level 3 and 5,000.
+
+`recovery-gendarme-dead` (52810331471) retrained a level 3 Cavalier with a finally dead Horse by the game's own retraining. The game destroyed the dead Horse and granted a new one. The rider kept companion rank 3, and the new Horse had level 3 and 5,000 experience at once, seven seconds later and in another area, exactly like the Horse of a Gendarme of the first level beside it. So the game's own retraining does not explain the number, and a living Horse after it is a new animal, not a recovery. No reload was played after a retraining, and no retraining by another mod.
+
+### Not played
+
+- **A camp broken off by a night encounter.** The game's code revives in the evening, before it rolls for an encounter, and an encounter ends the camp in the night. So a dead companion is then already up, with 1 hit point and without the night's healing. This is one loop for all companions; the mark is its only input that differs from animal to animal. The readers refuse a cancelled camp as proof of a recovery.
+- **A former companion.** A rest asks every character the game still keeps, those who have left the party included, for final death and the mark, and nobody else. So a marked animal of somebody who has left is treated as a stock one in the same place is, and Mounted Combat makes no exception. An animal that a retraining replaces is destroyed by the game, and no rest finds it.
+- **A summoned animal.** The mark sits on the two animals' own blueprints, and no summon uses them.
+- **Other mods.** The runs have Mounted Combat alone.
 
 ### Limits of the control
 
