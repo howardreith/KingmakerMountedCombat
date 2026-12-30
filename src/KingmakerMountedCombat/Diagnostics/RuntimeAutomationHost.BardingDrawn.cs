@@ -295,13 +295,19 @@ namespace KingmakerMountedCombat.Diagnostics
                 side = Math.Sign(out_(flank[0])); return flank;
             }
             internal int Panels => panels.Length;
-            internal JObject Panel(int which, int asked, Func<Vector3, Vector3> moved)
+            internal JObject Panel(int which, int asked, Func<Vector3, Vector3> moved) { var row = Panel(panels[which], asked, moved); row["panel"] = which; return row; }
+            internal JObject Panel(int[] own, int asked, Func<Vector3, Vector3> moved)
             {
-                var own = panels[which]; var step = Math.Max(1, own.Length / asked); var row = BardingRow(Enumerable.Range(0, own.Length / step).Select(i => moved(Armor[own[i * step]])), Coat, Scale); row["panel"] = which; return row;
+                var step = Math.Max(1, own.Length / asked); var row = BardingRow(Enumerable.Range(0, own.Length / step).Select(i => moved(Armor[own[i * step]])), Coat, Scale); return row;
             }
-            // The largest panel that hangs at a side.
-            internal int Side() { Func<int[], float> out_ = own => Math.Abs(own.Average(i => Armor[i].x)); var far = panels.Max(out_); return Enumerable.Range(0, panels.Length).Where(i => out_(panels[i]) > 0.7f * far).OrderByDescending(i => panels[i].Length).First(); }
-            internal float SideOf(int which) => Math.Sign(panels[which].Average(i => Armor[i].x));
+            // The largest panel that hangs at a side; without an opening each goes over the back, and then the outer half of one side of the longest one, as with the pieces.
+            internal int[] Hanging(out float side)
+            {
+                var own = panels[Side()]; float least = Armor.Min(point => point.x), most = Armor.Max(point => point.x), middle = (least + most) * 0.5f, half = (most - least) * 0.5f; Func<int, float> out_ = k => Armor[k].x - middle;
+                if (!own.All(k => out_(k) > 0f) && !own.All(k => out_(k) < 0f)) own = panels.SelectMany(panel => new[] { panel.Where(k => out_(k) > 0.5f * half).ToArray(), panel.Where(k => out_(k) < -0.5f * half).ToArray() }).OrderByDescending(part => part.Length).First();
+                side = Math.Sign(out_(own[0])); return own;
+            }
+            private int Side() { Func<int[], float> out_ = own => Math.Abs(own.Average(i => Armor[i].x)); var far = panels.Max(out_); return Enumerable.Range(0, panels.Length).Where(i => out_(panels[i]) > 0.7f * far).OrderByDescending(i => panels[i].Length).First(); }
         }
 
         // How the drawn armor lies on the drawn coat, by twelve parts of it (rear, middle, front; upper and lower half; left and right) and by each of its panels, in metres: the middle distance, the
@@ -309,7 +315,7 @@ namespace KingmakerMountedCombat.Diagnostics
         // of one side panel alone moved by fifteen centimetres into the animal and thirty away from it: a sound rule refuses all four.
         private static JObject BardingLies(UnitEntityData unit)
         {
-            if (BardingAppearanceService.On(unit.View) == null) return null; var lie = new BardingLie(unit); var armor = lie.Armor; var scale = lie.Scale; var middle = (armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max)) * 0.5f; var side = lie.Side(); var way = Vector3.right * lie.SideOf(side) / scale; var flank = lie.Flank(out var flankSide);
+            if (BardingAppearanceService.On(unit.View) == null) return null; var lie = new BardingLie(unit); var armor = lie.Armor; var scale = lie.Scale; var middle = (armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max)) * 0.5f; var side = lie.Hanging(out var hangs); var way = Vector3.right * hangs / scale; var flank = lie.Flank(out var flankSide);
             return new JObject
             {
                 ["worn"] = BardingParts(armor, lie.Coat, scale, 500, point => point), ["lifted"] = BardingParts(armor, lie.Coat, scale, 300, point => point + Vector3.up * (0.4f / scale)), ["pressed"] = BardingParts(armor, lie.Coat, scale, 300, point => new Vector3(middle.x + (point.x - middle.x) * 0.5f, point.y, point.z)),
