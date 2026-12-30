@@ -1,6 +1,6 @@
 # Less work while nothing changes: checks of the review candidate
 
-#172. In no release. Everything below was done on 0.3.6 (`17e0634d`) or on the change on top of it, up to `68df1ebd7dbca8398d0901195df5bae3a5ba8dc9`. After that, main with 0.3.7 (`b543a9a6`) was merged into the branch:
+#172, released in 0.3.8. Everything below was done on 0.3.6 (`17e0634d`) or on the change on top of it, up to `68df1ebd7dbca8398d0901195df5bae3a5ba8dc9`. After that, main with 0.3.7 (`b543a9a6`) was merged into the branch:
 only the start of `CURRENT.md` conflicted, and in `src`, `scripts` and `tests` the difference to main is line for line the difference reviewed before to 0.3.6. The results below belong to the builds they name, not to the merged one. What changed and the numbers: [LOWER-OVERHEAD.md](../../LOWER-OVERHEAD.md).
 
 ## Builds

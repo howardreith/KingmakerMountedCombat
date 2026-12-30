@@ -1,6 +1,10 @@
+# Release 0.3.8 · December 2026
+
+[Release notes](docs/RELEASE-NOTES-0.3.8.md): the entry below (#172) on top of 0.3.7, nothing else. Tag `v0.3.8` identifies the release source once it is published. Not included: resized riders (#164), companion recovery (#174), barding (#176, #177).
+
 # Less work while nothing changes, 29 December 2026
 
-**#172, implementation accepted by the owner. Not released; 0.3.7 does not contain it.** All measurements and game runs below were made on top of 0.3.6, before 0.3.7 was merged in. The action bar, the search for a unit's pair, Mounted
+**Released in 0.3.8 (#172).** All measurements and game runs below were made on top of 0.3.6, before 0.3.7 was merged in. The action bar, the search for a unit's pair, Mounted
 Shield and the exploration observer no longer rebuild lists in every update. In an offline test one update allocates 2,760 to 5,048 bytes instead of 40,838 to 52,911, without the Cavalier class. Six automated scenarios passed their checks in the game on OLD LAPTOP: a start beside eleven other mods, and five played with Mounted Combat alone (each `unknown` in `kmtest`, recovered and checked by hand; the game logged errors of its own, listed in the evidence).
 Whether the reported stutter changes is unknown and was never measured. Proposed next: a matched timing comparison, and only then the feat lists that are compared in every update (M2).
 [What changed, numbers, checks and limits](docs/LOWER-OVERHEAD.md) · [builds and runs](docs/evidence/lower-overhead/INDEX.md).
