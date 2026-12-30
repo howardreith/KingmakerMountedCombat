@@ -55,7 +55,7 @@ function Test-KmcPlanNumber($Value) { return (Test-KmcPlanInteger $Value) -or $V
 # A look at a square with "at" sends the main character there, and a click on the merchant sends that same one to talk to him: that one order, and nobody else's.
 function Get-KmcPlanErrands($Steps) {
     # Whoever is sent to a container walks to it and opens it; from the saddle it is the mount that walks.
-    $riding = @{}; $errands = @{}; foreach ($want in $Steps) { if ($want.do -cin 'mount','dismount') { $riding[[string]$want.actor] = $want.do -ceq 'mount' }; if ($want.do -ceq 'site' -and $want.act -ceq 'open') { $who = [string]$want.unit; $errands[[string]$want.id] = @("${who}:UnitInteractWithObject", $(if ($riding[$who]) { "${who}Mount:UnitMoveTo" } else { "${who}:UnitMoveTo" })) }; if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
+    $riding = @{}; $errands = @{}; foreach ($want in $Steps) { if ($want.do -cin 'mount','dismount') { $riding[[string]$want.actor] = $want.do -ceq 'mount' }; if ($want.do -ceq 'site' -and $want.act -cin 'open','clear') { $who = [string]$want.unit; $errands[[string]$want.id] = @("${who}:UnitInteractWithObject", $(if ($riding[$who]) { "${who}Mount:UnitMoveTo" } else { "${who}:UnitMoveTo" })) }; if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
     return $errands
 }
 function Get-KmcPlanNames($Value) { if ($null -eq $Value) { return @() }; return @($Value.PSObject.Properties | ForEach-Object { $_.Name }) }
@@ -228,7 +228,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 elseif ($act -ceq 'retire') { if ($given -cne 'find' -or $far -cnotin @($script:KmcPlanFinds.Values) -or -not $script:KmcPlanFinds.Contains([string]$step.find) -or $script:KmcPlanFinds[[string]$step.find] -ceq $far) { Fail "$where throws away no place that was left." } }
                 else {
                     if ($turns -ne $false -or $live.Count -or $held -or -not $far -or -not $script:KmcPlanFinds.Contains([string](Get-KmcPlanField $step 'find')) -or $script:KmcPlanFinds[[string]$step.find] -cne $far) { Fail "$where is not at the place of that find." }
-                    if (-not (($act -cin @('look','quiet') -and $given -ceq 'find') -or ($act -ceq 'open' -and $given -ceq 'find,unit,take' -and $riders -ccontains [string]$step.unit -and [string]$step.take -cin @('suit','all','nothing')))) { Fail "$where does no single thing there." }
+                    if (-not (($act -cin @('look','quiet') -and $given -ceq 'find') -or ($act -ceq 'clear' -and $given -ceq 'find,unit' -and [string]$step.find -ceq 'Stagrunner' -and $riders -ccontains [string]$step.unit) -or ($act -ceq 'open' -and $given -ceq 'find,unit,take' -and $riders -ccontains [string]$step.unit -and [string]$step.take -cin @('suit','all','nothing')))) { Fail "$where does no single thing there." }
                 }
             }
             'square' {
