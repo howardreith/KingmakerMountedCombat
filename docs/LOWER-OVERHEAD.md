@@ -1,6 +1,6 @@
 # What Mounted Combat costs while nothing changes
 
-29 December 2026, #172. Not released. Every number and game run below was made on 0.3.6 or on the change on top of 0.3.6, before 0.3.7 (the eleven Cavalier companions) was merged in. They are kept as history of those builds.
+29 December 2026, #172, released in 0.3.8. Every number and game run below was made on 0.3.6 or on the change on top of 0.3.6, before 0.3.7 (the eleven Cavalier companions) was merged in. They are kept as history of those builds.
 No rule, control, message or save changes. A stutter was reported; no log shows that Mounted Combat or a garbage collection caused it.
 
 | Question | Answer |
