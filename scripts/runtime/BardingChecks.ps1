@@ -291,7 +291,10 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Stand $Rows.'loaded-horse'.after.stocked "${KmcLeatherSuit}x1" 'the table after the load'; Strictly; return }
     if ($Producer -clike '*-saveworn-*') {
         # The animal of the plan, whichever it is, in its suit after the load, and without it.
-        if ($names -cne 'loaded-horse,loaded-bear,cold-off-bear') { throw "The loading run did $names." }
+        if ($names -cne 'loaded-horse,loaded-bear,loaded-drawn,cold-off-bear,cold-drawn') { throw "The loading run did $names." }
+        . (Join-Path $PSScriptRoot 'BardingDrawnChecks.ps1')
+        One $Rows.'loaded-drawn'.drawn 'Light/Leather' 'after the load'; Same $bear.unit $Rows.'loaded-drawn'.drawn.unit 'after the load, the animal'; None $Rows.'cold-drawn'.drawn 'after the load, the suit off'
+        foreach ($k in 'loaded-drawn','cold-drawn') { Same $(if ($k -ceq 'loaded-drawn') { 1 } else { 0 }) $Rows.$k.service.parts "$k, armors in the whole game"; Same 0 $Rows.$k.service.refusals "$k, armors refused" }
         $id = Worn $Rows.'loaded-bear'.after 'id'; $o = $Rows.'cold-off-bear'; Same (Worn $bear 'item') (Worn $Rows.'loaded-bear'.after 'item') 'the suit after the load'
         foreach ($step in $names -split ',') { foreach ($look in (Looks $Rows.$step $step)) { Seated $look $step; Stand $look.suits "${KmcLeatherSuit}x1" "$step, the bags"; Same $id (@($look.suits | ForEach-Object { $_.id }) -join ',') "$step, the one suit"; Same $horse.money $look.money "$step, the gold" } }
         Moved $o 'the suit taken off' '' $id ''; Same (Numbers (& $said 'bare').after) (Numbers $o.after) 'the animal without the suit'; Strictly; return
