@@ -53,6 +53,15 @@ classes, ridden and alone. The reader was wrong to ask for the same material obj
 a leg, so three widths are asked now. The pictures and the numbers also showed three faults of the armor itself: the paint was far too bright in the game's light, copies of its materials piled
 up, and the first suit of a kind stopped the game for up to 0.4 seconds. These are corrected; the next game has to show it.
 
+### The second game
+
+Commit `687739b5` (job 52712753876, laptop): `kmtest` said unknown, the evidence recovered from the laptop says test-failed. One check was refused: the armor widened on purpose was not found
+inside the rider at all, because widening pushed it out past the boots. The plan now asks for a panel nobody cut open for the legs. Everything else passed: the pictures of leather, mail and plate on the
+Horse are clearly different, the saddle is free, and the rider sits as before.
+
+**A small flaw in it:** the game's own reins run down the Horse's shoulder. Under plate they lie below the front piece and show through it in two places as long as a thumb beside the rider's
+knee. It is seen in the close-up pictures only. The reins hang from the head and move with it, so no fixed plate stays clear of them in every pose; the remedy would be to leave them out where the armor lies, which means changing the Horse's own model, and that is not done here.
+
 ### Not shown by these
 
 A cold load and an area change with armor on (the save plans of Sprint 02 carry a suit over both and will record what is drawn), and how it looks: that is for eyes, on the pictures of a run.
