@@ -23,4 +23,4 @@ Case 'each class and each enhancement goes on with its own numbers' {
         Same $KmcMagic[$suit[3]] (Magic $a.worn) "$($suit[0]), its magic"
     }
 }
-Case 'nothing is left on the Horse' { Moved (Bard 'off') 'taking it off' '' ([string](Bard 'wear-plate3').after.worn.id) ''; Same (Numbers (Bard 'bare').after) (Numbers (Bard 'off').after) 'the bare Horse'; Same 7 @((Bard 'off').after.suits).Count 'suits in the bags' }
+Case 'nothing is left on the Horse' { Moved (Bard 'off') 'taking it off' '' ([string](Bard 'wear-plate3').after.worn.id) ''; Same (Numbers (Bard 'bare').after) (Numbers (Bard 'off').after) 'the bare Horse'; Same 7 @((Bard 'off').after.suits).Count 'suits in the bags'; Accounted $Run }
