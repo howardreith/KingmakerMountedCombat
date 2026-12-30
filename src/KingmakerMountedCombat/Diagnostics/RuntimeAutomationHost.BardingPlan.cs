@@ -26,6 +26,11 @@ namespace KingmakerMountedCombat.Diagnostics
     {
         // Oleg as he stands in his trading post, and his table.
         private const string BardingTrader = "5db389e0409ef534d81358555e6ab99d", BardingTable = "f720440559fc00949900bfa1575196ac";
+        // The plans from before the merchants had suits: each brings its own goods and reads the table bare, or opens the offer itself. Every other run, and every game of a player, has what the mod offers.
+        private static readonly string[] BardingWithoutOffer = { "-barding-horse-", "-barding-fitting-", "-barding-beside-", "-barding-retrain-", "-barding-custody-", "-barding-fall-", "-barding-training-", "-barding-combat-", "-barding-turns-",
+            "-barding-capital-", "-barding-treasures-", "-barding-sites-", "-savesuit-", "-savedead-", "-savesold-" };
+        internal static bool BardingOffered(string runId) => !BardingWithoutOffer.Any(runId.Contains);
+
         // The merchant's table the plan trades at: Oleg's, or in the capital the smith's.
         private string planTable = BardingTable;
 
@@ -132,12 +137,12 @@ namespace KingmakerMountedCombat.Diagnostics
             result["felled"] = BardingLook(game, target, null);
         }
 
-        // The save of a plan ...-savesuit, ...-savedead, ...-savesold or ...-saveshop, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
+        // The save of a plan ...-savesuit, ...-savedead, ...-savesold, ...-saveshop, ...-saveplay or ...-saveworn, opened in a new process (RuntimeAutomationHost.BearBoarCold.cs): what each animal wears and what
         // the party owns, before anything is done; then, with the suit still on the Horse, off it, onto the Bear, off again and sold.
         private IEnumerator BardingCold(Game game)
         {
-            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-"); var dead = producer.Contains("-savedead-"); var shop = producer.Contains("-saveshop-");
-            if (!worn && !dead && !shop && !producer.Contains("-savesold-")) yield break;
+            var producer = request.CavalierCold.ProducerRunId; var worn = producer.Contains("-savesuit-"); var dead = producer.Contains("-savedead-"); var shop = producer.Contains("-saveshop-"); var play = producer.Contains("-saveplay-"); var any = producer.Contains("-saveworn-");
+            if (!worn && !dead && !shop && !play && !any && !producer.Contains("-savesold-")) yield break;
             var horse = game.State.Units.Concat(game.Player.CrossSceneState.AllEntityData.OfType<UnitEntityData>()).First(unit => unit?.UniqueId == request.CavalierCold.PetId);
             planUnits["ownerMount"] = horse; planNames[horse] = "ownerMount";
             var rows = new JObject(); bearBoarCold["barding"] = rows; var leather = KingmakerMountedCombat.Domain.BardingBlueprintIds.Guid("Leather");
@@ -145,6 +150,10 @@ namespace KingmakerMountedCombat.Diagnostics
             if (worn) acts.AddRange(new[] { new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-wear-bear", "riderMount", "wear" }, new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-sell", "riderMount", "sell" } });
             // What the merchant has after the load, the last suit of a kind bought, and what he has then.
             if (shop) acts.AddRange(new[] { new[] { "loaded-shelf", "ownerMount", "shelf" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });
+            if (any) acts.Add(new[] { "cold-off-bear", "riderMount", "off" });
+            // The rest of one suit's life: off the Bear, on the Horse, sold and bought back.
+            if (play) acts.AddRange(new[] { new[] { "cold-off-bear", "riderMount", "off" }, new[] { "cold-wear-horse", "ownerMount", "wear", "StuddedLeather" }, new[] { "cold-off-horse", "ownerMount", "off" },
+                new[] { "cold-sell", "ownerMount", "sell", "StuddedLeather" }, new[] { "cold-buy", "ownerMount", "buy", "StuddedLeather" }, new[] { "cold-shelf", "ownerMount", "shelf" } });
             // Dead when it was saved, and raised by the game's own rest only now; the second suit lies in the capital's chest.
             if (dead) acts.AddRange(new[] { new[] { "cold-sleep", "ownerMount", "sleep" }, new[] { "cold-off-horse", "ownerMount", "off" }, new[] { "cold-fetch", "ownerMount", "fetch" } });
             foreach (var act in acts)
@@ -160,7 +169,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var inventory = game.Player.Inventory.Items.OfType<ItemEntityArmor>().Where(item => BardingOwn(item.Blueprint)).ToArray();
             var look = new JObject
             {
-                ["frame"] = Time.frameCount, ["money"] = game.Player.Money, ["mounted"] = PlanMounted(unit), ["pet"] = unit.Descriptor.IsPet, ["unit"] = unit.UniqueId, ["level"] = unit.Descriptor.Progression.CharacterLevel, ["size"] = unit.Descriptor.State.Size.ToString(),
+                ["frame"] = Time.frameCount, ["money"] = game.Player.Money, ["mounted"] = PlanMounted(unit), ["pet"] = unit.Descriptor.IsPet, ["kind"] = CavalierPlanTrace.Of(unit.Blueprint), ["unit"] = unit.UniqueId, ["level"] = unit.Descriptor.Progression.CharacterLevel, ["size"] = unit.Descriptor.State.Size.ToString(),
                 ["dead"] = unit.Descriptor.State.IsDead, ["life"] = unit.Descriptor.State.LifeState.ToString(), ["finally"] = unit.Descriptor.State.IsFinallyDead, ["door"] = unit.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.DeathDoor), ["hp"] = unit.HPLeft, ["whole"] = unit.Damage == 0, ["owner"] = unit.Descriptor.Master.UniqueId, ["present"] = unit.IsInGame, ["returned"] = BardingCustody.Current?.Returned,
                 ["ac"] = stats.AC.ModifiedValue, ["touch"] = stats.AC.Touch, ["flatFooted"] = stats.AC.FlatFooted, ["dexterity"] = stats.Dexterity.Bonus,
                 ["armor"] = new JArray(stats.AC.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Armor).Select(m => (object)m.ModValue).ToArray()),

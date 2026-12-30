@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "bearboar-dog-saveworn",
+  "purpose": "A suit bought of Oleg on the Dog, grown and ridden, and the one save: the loading run finds it worn just so and takes it off.",
+  "cases": [
+    "the pair is mounted and measured before the save",
+    "the game wrote one save of the mounted pair",
+    "the animal wears the one suit at the save"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "fighter", "do": "retrain", "actor": "rider", "class": "Fighter"},
+    {"id": "body", "do": "inject", "unit": "rider", "body": "dwarf:Male"},
+    {"id": "companion", "do": "inject", "unit": "rider", "fact": "f894e003d31461f48a02f5caec4e3359"},
+    {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "9763e77bfdcd32541848a9095ac53455"},
+    {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "bare", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "purse", "do": "barding", "unit": "riderMount", "act": "purse"},
+    {"id": "buy", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "settle", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "rest", "do": "observe", "units": ["rider"], "seat": "dog-saved-rig"},
+    {"id": "horse-at-save", "do": "barding", "unit": "ownerMount", "act": "look"},
+    {"id": "bear-at-save", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "save", "do": "save"}
+  ]
+}

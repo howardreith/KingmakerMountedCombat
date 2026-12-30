@@ -15,10 +15,10 @@ using KingmakerMountedCombat.Logging;
 
 namespace KingmakerMountedCombat.Integration
 {
-    // Whether suits are offered to the player at all. They stay registered either way: a save may hold one.
+    // Whether suits are offered to the player at all: they are, but for a test that brings its own. They stay registered either way: a save may hold one.
     internal static class BardingOffer
     {
-        internal static bool Open { get; set; }
+        internal static bool Open { get; set; } = true;
     }
 
     // The suits on the merchants' shared tables, as rows of the game's own kind. Each table gets a new list of its rows with ours at the end; a row of the
