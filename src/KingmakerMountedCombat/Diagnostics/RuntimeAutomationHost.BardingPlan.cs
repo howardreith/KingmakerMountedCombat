@@ -163,7 +163,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 // The game wakes whoever is down once the fight is over, unless the death is final; nothing is done here but waiting.
                 yield return PlanWait(() => unit.Descriptor.State.IsConscious, 15, "the companion's own waking");
-                PlanLease(planUnits.Values.Distinct().ToArray());
+                PlanLease(fixturePair.Concat(new[] { unit }).Distinct().ToArray());
                 yield return PlanFrames(60);
                 yield break;
             }
@@ -173,7 +173,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 during["dead"] = BardingLook(game, unit, suit);
                 game.RestController.StartScripted(true);
                 yield return PlanWait(() => unit.Descriptor.State.IsConscious && unit.IsInGame, 20, "the companion raised by the rest");
-                if (planDocument != null) PlanLease(planUnits.Values.Distinct().ToArray());
+                if (planDocument != null) PlanLease(fixturePair.Concat(new[] { unit }).Distinct().ToArray());
                 yield return PlanFrames(60);
                 yield break;
             }
@@ -200,7 +200,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield return PlanFrames(30);
                 yield break;
             }
-            PlanLease(planUnits.Values.Where(other => other != owner && other != unit).ToArray());
+            var lease = fixturePair; PlanLease(lease.Where(other => other != owner && other != unit).ToArray());
             // A fault in between leaves the owner away in a run that has failed and whose world is never saved.
             player.RemoveCompanion(owner);
             yield return PlanFrames(10);
@@ -215,7 +215,7 @@ namespace KingmakerMountedCombat.Diagnostics
             during["detached"] = owner.IsDetached && unit.IsDetached;
             player.AttachPartyMember(owner);
             yield return PlanFrames(30);
-            PlanLease(planUnits.Values.Distinct().ToArray());
+            PlanLease(lease);
         }
 
         private static bool BardingOwn(BlueprintItem item) => item != null && KingmakerMountedCombat.Domain.BardingBlueprintIds.All.Any(identity => identity.Guid == item.AssetGuid);
