@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "name": "barding-on-bear",
+  "name": "barding-onbear",
   "purpose": "The drawn armor of all three classes on a Bear: alone, ridden, riding, striking, charging, grown, dead and raised, and before it is grown.",
   "cases": ["each class has a shape and a surface of its own on every animal", "ridden, the armor stays out of the rider, who sits as without it", "riding, striking and charging leave the armor on the animal, whole and near it", "an animal too small for its rider, a grown one, a dead one and a raised one keep one armor", "taken off, nothing is left and nothing has piled up"],
   "actors": {"rider": {"level": 1, "order": "Sword", "mount": "Bear"}},

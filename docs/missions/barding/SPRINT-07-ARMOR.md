@@ -45,7 +45,7 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 
 ### The first three bodies
 
-`barding-on-horse`, `barding-on-bear` and `barding-on-smilodon`, one game each, in each of the three classes: alone, ridden, riding and striking, and in plate also in a charge; the Bear and the Smilodon also while they are too
+`barding-onhorse`, `barding-onbear` and `barding-onsmilodon`, one game each, in each of the three classes: alone, ridden, riding and striking, and in plate also in a charge; the Bear and the Smilodon also while they are too
 small for their rider, all three grown, dead and raised, and the Horse in the three named suits. `scripts/runtime/Assert-BardingBodies.ps1` reads these plans and the later ones for the other
 animals, and `scripts/Test-BardingPilot.ps1` tries it on runs made up from each plan's own steps. They were one plan first: `cav08-plan-barding-pilot-01` (DATA, `ab9960f3`) **failed** at the Bear's
 first blow, because a retrained rider has no weapon in hand; so it showed the Bear in leather only and the Smilodon not at all, and it would not have fitted into the 480 seconds of a game either.
