@@ -57,12 +57,13 @@ Armor class, the limit on dexterity and the check penalty are the game's own wor
 
 - **Speed.** The game takes 10 feet for medium and heavy armor from everybody. The rules take 15 from 50 feet and 20 from 60. The one penalty the game
   gives for a suit is set to the right number and stays the game's own (`BardingNumbers.CorrectSpeed`, after `ItemEntityArmor.RecalculateStats`): it goes with the suit, also when somebody takes it off
-  at that very moment, and a load does not add to it. An animal whose own speed changes while it wears the suit is counted again. No other armor is touched. This stays so while the mod is switched off
+  at that very moment, and a load does not add to it. When the animal's own speed changes while it wears the suit, that one penalty is set anew and nothing else is
+  counted again, because the game would take an equal penalty of another item along. No other armor is touched. This stays so while the mod is switched off
   in the mod manager: a saved suit keeps its numbers as it keeps its name, and nothing changes on the animal by that switch.
 - **The comparison.** Each suit in the list says what it changes on this animal now: "AC +4, speed -15", or "no AC gain, speed -15" for plate on an animal
   that is quicker than plate allows. The question before an exchange gives the totals. It is worked out, never tried on; where the sum over what is there now does not
   give the present numbers, or where the animal has a trait that waits for armor or eases it (Armor Focus, for example, or one of another mod), the list says "effect shown once worn". The open list follows
-  the animal: the game counts a new load a moment after the suit is on, and the rows change with it. A suit weighs on the animal that wears it: where that makes a burden (a chain shirt on a weak animal), the list counts it.
+  the animal: the game counts a new load a moment after the suit is on, and the rows change with it, also for a spell or a trait that shows nothing on the sheet now but would count in another suit. A suit weighs on the animal that wears it: where that makes a burden (a chain shirt on a weak animal), the list counts it.
 - **The text** of a suit names its limit on dexterity, its check penalty with the number, the skills it touches and what it does to speed.
 
 `FullPlate` is registered here so that heavy armor can be tested. The rest of the catalog comes with Sprint 04.
@@ -84,7 +85,11 @@ magic a suit has of its own, where the rules take the larger of the two. An anim
 - `barding-wards` (native plan): a suit of +1 under Magical Vestment, on a grown Horse and after the growth, on a weak one, beside its rider's Mounted Shield; a five-foot step
   and an attack from a few metres away in turns.
 - `barding-turns` (native plan, turn-based): the same fight bare and in a breastplate, the rider first and the mount first in initiative.
-- `scripts/Test-BardingCombat.ps1` (both readers against made-up faults, and the sums with the installed game's own classes).
+- `scripts/Test-BardingCombat.ps1` (the three readers against made-up faults, and the sums with the installed game's own classes).
+
+Not shown by any of these, and open for the playable build or a later one: a full table of dexterity by suit; real touch and brilliant attacks (the sheet's numbers are read instead); heavy armor on an
+animal of 50 or 60 feet over a real distance; walking while growth or a spell ends; a saved and loaded penalty of 15 or 20; a second defense in one round; a dismount in the fight; the same fights in real
+time and by an unmounted animal.
 
 Commit, machine and result of every run are in the pull requests.
 

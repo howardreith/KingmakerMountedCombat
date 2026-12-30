@@ -489,7 +489,6 @@ namespace KingmakerMountedCombat
             horseCompanion.Update();
             cavalierClass.Update();
             barding.Update();
-            barding.Watch(IsEnabled);
             persistence.Update();
             if (CavalierChallengeService.PendingLoad && !persistence.LoadInFlight && !persistence.ActiveSaveWorkerRunning &&
                 !persistence.CombatRestorationPending && !Kingmaker.EntitySystem.Persistence.LoadingProcess.Instance.IsLoadingInProcess)
@@ -525,6 +524,8 @@ namespace KingmakerMountedCombat
             riderFalls.Update();
             companionNames.Update();
             mountSaddles.Update();
+            // Here and not above: the retries of outstanding cleanup come before anything asks whether the mod is switched on.
+            barding.Watch(IsEnabled);
             runtimeAutomation?.ObserveStartupPreHostEnd();
             runtimeAutomation?.Update(deltaTime);
             if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
