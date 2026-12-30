@@ -66,6 +66,8 @@ namespace KingmakerMountedCombat.Integration
         internal BlueprintFeature Proficiencies;
         // The six native proficiency facts the proficiency feature grants, in order (simple, martial, light, medium, heavy, shields).
         internal BlueprintFeature[] ProficiencyDonors;
+        // The native light armor proficiency, which the class has and its mount gets too.
+        internal BlueprintFeature LightArmor;
         internal BlueprintFeatureSelection OrderSelection;
         internal readonly Dictionary<CavalierOrder, BlueprintProgression> Orders = new Dictionary<CavalierOrder, BlueprintProgression>();
         // Sprints 05 to 07: what each implemented order grants (CavalierOrderBlueprints).
@@ -259,6 +261,7 @@ namespace KingmakerMountedCombat.Integration
                 RequireProficiency(byId, HeavyArmorGuid, "heavy armor proficiency", new[] { ArmorProficiencyGroup.Heavy }, host, graph),
                 RequireProficiency(byId, ShieldsGuid, "shield proficiency (no tower shield)", new[] { ArmorProficiencyGroup.Buckler, ArmorProficiencyGroup.LightShield, ArmorProficiencyGroup.HeavyShield }, host, graph)
             };
+            graph.LightArmor = proficiencies[2];
             graph.CombatPick = Require<BlueprintFeatureSelection>(byId, CombatPickGuid, "fighter bonus combat feat selection", host, graph);
             graph.NativeInputs[graph.NativeInputs.Count - 1] += " offers " + (graph.CombatPick.AllFeatures?.Length ?? 0) + " feats, " +
                 (graph.CombatPick.AllFeatures ?? new BlueprintFeature[0]).Count(feature => !ReferenceEquals(feature, null) && feature.Groups != null && feature.Groups.Contains(FeatureGroup.CombatFeat)) +

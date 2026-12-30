@@ -35,8 +35,6 @@
     {"id": "mark", "do": "barding", "unit": "riderMount", "act": "mark", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "buy-2", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "buy-3", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
-    {"id": "learn-horse", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
-    {"id": "learn-dog", "do": "inject", "unit": "secondMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
     {"id": "wear-horse", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "marked": true},
     {"id": "wear-dog", "do": "barding", "unit": "secondMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "level", "do": "levelUp", "actor": "rider", "to": 2},
@@ -60,7 +58,6 @@
     {"id": "lost", "do": "barding", "unit": "rider", "act": "look"},
     {"id": "dog-still", "do": "barding", "unit": "secondMount", "act": "look"},
     {"id": "regain", "do": "retrain", "actor": "rider", "order": "Sword", "mount": "Horse", "class": "Cavalier"},
-    {"id": "learn-new", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
     {"id": "wear-new", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937", "marked": true},
     {"id": "replace", "do": "retrain", "actor": "rider", "order": "Sword", "mount": "Bear", "class": "Cavalier"},
     {"id": "replaced", "do": "barding", "unit": "riderMount", "act": "look"}

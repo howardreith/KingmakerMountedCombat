@@ -209,8 +209,8 @@ namespace KingmakerMountedCombat.Diagnostics
             PublicAssert(WithdrawCreatePublication(service) && PublicNative(service), "the offer is taken back");
         }
 
-        // The mod's own three feats stand in the same lists; a run about the class takes a native one.
-        private static readonly string[] OwnFeats = { HorseCompanionBlueprintService.MountedCombatFeatureGuid, HorseCompanionBlueprintService.MountedArcheryFeatureGuid, HorseCompanionBlueprintService.MountedShieldFeatureGuid };
+        // The mod's own feats stand in the same lists; a run about the class takes a native one.
+        private static readonly string[] OwnFeats = { HorseCompanionBlueprintService.MountedCombatFeatureGuid, HorseCompanionBlueprintService.MountedArcheryFeatureGuid, HorseCompanionBlueprintService.MountedShieldFeatureGuid, HorseCompanionBlueprintService.BardingTrainingGuid };
 
         // The builder keeps what it did for the failure record; every order the character may take or not is read from the choice itself.
         private Sprint8Build PublicBuild(CavalierClassGraph graph, BlueprintRace race, string name, CavalierOrder order, JObject into)

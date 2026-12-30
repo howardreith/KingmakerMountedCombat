@@ -313,7 +313,8 @@ present (`MountedRemovalPreparation`):
 - the Mounted Combat feat;
 - the Mounted Archery feat;
 - the Mounted Shield feat (since 0.2.16);
-- a suit of KMC barding in the party's bags, worn, in the shared stash or on a merchant's table (not released yet; nothing in ordinary play offers one).
+- a suit of KMC barding in the party's bags, worn, in the shared stash or on a merchant's table (not released yet; nothing in ordinary play offers one);
+- the Barding Training feat (not released yet).
 
 After writing the cleanup save it also scans every member of that save for any registered KMC blueprint reference and
 refuses if one remains.

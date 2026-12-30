@@ -1,27 +1,35 @@
 # Barding offline: what the focused checks share (Test-BardingProof.ps1, Test-BardingFitting.ps1): a small model of what the game does with a suit, for sound
 # records of a run, and the way a reader is tried on a sound record and on one with a planted defect.
 . (Join-Path $PSScriptRoot 'BardingChecks.ps1')
+$kindOf = @{ Horse = '4016c7db400ab721ff125aef9e65e202'; RidingDog = 'b7a14f25d3c94e0d8e6f1a2c5d90e431'; Bear = 'a207eff7953731b44acf1a3fa4354c2d'; Boar = '3eb6ad60c8b9fe34fafa32e1f429ff5b'; Mammoth = 'e7aa96d15a45238438ae4cfb476f6bb9'; Dog = '918939943bf32ba4a95470ea696c2ba5'; Wolf = 'eab864d9ca3415644a792792fd81bf87'
+    Elk = '8e43d402ca1a2ad44ac9d2c9fe99f32c'; Smilodon = '8a6986e17799d7d4b90f0c158b31c5b9'; Leopard = '54cf380dee486ff42b803174d1b9da1b'; MonitorLizard = '57381165c3f4b4740a872e54f62c3a14' }
 $plans = Join-Path $PSScriptRoot 'cavalier-plans'; $script:passed = 0
 function Case([string]$Name, [scriptblock]$Body) { & $Body }
 function Pass([string]$What) { $script:passed++; Write-Output "PASS $What" }
 function Copy-Deep($Value) { return ConvertFrom-Json -InputObject (ConvertTo-Json -Depth 20 -Compress -InputObject $Value) }
 
 # ---- a small model of what the game does with a suit, for sound records
-$L = '14a227093a21b7f73c8b5fe05329c937'; $B = '290dad4a3d51c1b1b7a1226f6fccf2ad'; $kinds = @{ $L = @(2, 40, 0, 0, 'Light'); $B = @(6, 800, -4, -10, 'Medium') }
+$L = '14a227093a21b7f73c8b5fe05329c937'; $B = '290dad4a3d51c1b1b7a1226f6fccf2ad'; $kinds = @{ $L = @(2, 40, 0, 0, 'None'); $B = @(6, 800, -4, -10, 'Medium') }
 # An armor of the game's own: worn like a suit, but none.
 $O = '9f76e9a3353e914479c5ddb4b4a82fb4'; $kinds[$O] = @(2, 10, 0, 0, 'Light')
 $script:w = $null
-function New-World { $script:w = @{ money = 2000; stock = @(); suits = @(); next = 0; chest = @(); dead = @(); returned = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2); Dog = @(16, 13, 14, 40, 3, 2, 3, 1) }; training = @{ Horse = @('None'); Bear = @('None'); Man = @('Light','Medium','Heavy'); Dog = @('None') } } }
+function New-World { $script:w = @{ ranks = @{}; money = 2000; stock = @(); suits = @(); next = 0; chest = @(); dead = @(); returned = 0; riding = $false; gone = @(); units = @{ Horse = @(18, 11, 16, 50, 1, 3, -3, 0); Bear = @(15, 11, 14, 40, 2, 5, -1, 1); Man = @(17, 11, 16, 30, 0, 2, 0, 2); Dog = @(16, 13, 14, 40, 3, 2, 3, 1) }; training = @{ Horse = @('None','Light'); Bear = @('None','Light'); Man = @('None','Light','Medium','Heavy'); Dog = @('None') } } }
 function Look([string]$Unit, [string]$Suit = '') {
     $n = $w.units[$Unit]; $worn = $w.suits | Where-Object { $_.on -ceq $Unit } | Select-Object -First 1; $k = $(if ($worn) { $kinds[$worn.guid] } else { @(0, 0, 0, 0, '') })
-    $look = @{ unit = $Unit; level = 1; size = 'Large'; dead = $w.dead -ccontains $Unit; life = $(if ($w.dead -ccontains $Unit) { 'Dead' } else { 'Conscious' }); finally = $w.dead -ccontains $Unit; door = $false; hp = 13; whole = $true; stash = @($w.chest | Where-Object { $_ } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; count = 1 } }); returned = $w.returned; money = $w.money; mounted = $w.riding; pet = $Unit -cne 'Man'; owner = $(switch ($Unit) { 'Man' { $null } 'Dog' { 'Friend' } default { 'Man' } }); ac = $n[0] + $k[0]; touch = $n[1]; flatFooted = $n[2] + $k[0]; speed = $n[3] + $k[3]; mobility = $n[4] + $k[2]; athletics = $n[5] + $k[2]; stealth = $n[6] + $k[2]; attack = $n[7]; weapon = 'Bite'; dexterity = 1; attacks = @('Bite','Hoof','Hoof' | ForEach-Object { @{ weapon = $_; bonus = $n[7] + 3 } })
+    $look = @{ unit = $Unit; level = 1; size = 'Large'; dead = $w.dead -ccontains $Unit; life = $(if ($w.dead -ccontains $Unit) { 'Dead' } else { 'Conscious' }); finally = $w.dead -ccontains $Unit; door = $false; hp = 13; whole = $true; stash = @($w.chest | Where-Object { $_ } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; count = 1 } }); returned = $w.returned; money = $w.money; mounted = $w.riding; pet = $Unit -cne 'Man'; kind = "${Unit}Unit:$($kindOf[$Unit])"; owner = $(switch ($Unit) { 'Man' { $null } 'Dog' { 'Friend' } default { 'Man' } }); ac = $n[0] + $k[0]; touch = $n[1]; flatFooted = $n[2] + $k[0]; speed = $n[3] + $k[3]; mobility = $n[4] + $k[2]; athletics = $n[5] + $k[2]; stealth = $n[6] + $k[2]; attack = $n[7]; weapon = 'Bite'; dexterity = 1; attacks = @('Bite','Hoof','Hoof' | ForEach-Object { @{ weapon = $_; bonus = $n[7] + 3 } })
         armor = @(if ($worn) { $k[0] } elseif ($Unit -ceq 'Man') { 5 }); worn = $(if ($worn) { @{ item = "KMC_Suit:$($worn.guid)"; id = $worn.id; wielder = $true; listed = $true; marks = @($worn.marks | Where-Object { $_ }) } } elseif ($Unit -ceq 'Man') { @{ item = 'Scalemail:0'; id = 77; wielder = $true; listed = $true; marks = @() } } else { $null })
-        slot = @{ locked = $false; active = $true; polymorphed = $false; canRemove = $true }; training = $w.training[$Unit]; wearer = $(if ($Unit -ceq 'Man') { 'no animal' } else { $null })
+        slot = @{ locked = $false; active = $true; polymorphed = $false; canRemove = $true }; training = $w.training[$Unit]; trainingRank = [int]$w.ranks[$Unit]; wearer = $(if ($Unit -ceq 'Man') { 'no animal' } else { $null })
         suits = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { @{ item = "Suit:$($_.guid)"; id = $_.id; worn = $null -ne $_.on; count = 1; marks = @($_.marks | Where-Object { $_ }); on = $_.on; onLives = $(if ($_.on) { $w.gone -cnotcontains $_.on } else { $null }) } })
         stocked = @($w.stock | Group-Object { $_.guid } | ForEach-Object { @{ item = "Suit:$($_.Name)"; id = $_.Group[0].id; count = $_.Count } }); guarded = @($w.suits | Where-Object { $_.guid -cne $O } | ForEach-Object { 'party inventory' }) }
     $look.armors = @(@{ item = 'Scalemail:0'; id = 77; worn = $true; count = 1; on = 'Man'; onLives = $true }) + @($w.suits | Where-Object { $_.guid -ceq $O } | ForEach-Object { @{ item = "Armor:$O"; id = $_.id; worn = $null -ne $_.on; count = 1; on = $_.on; onLives = $(if ($_.on) { $true } else { $null }) } })
     $kept = $w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on } | Select-Object -First 1
     if ($kept) { $t = $w.training[$Unit] -ccontains $kinds[$Suit][4]; $r = $Unit -cne 'Man'; $look.asks = @{ slotOpen = $true; slotTakesKind = $true; trained = $t; wearerRule = $r; itemTakes = $t -and $r; all = $t -and $r } }
+    # Whose animal it is where a check says so; and beside a mod that lets an untrained animal wear a suit, what that costs its attacks.
+    if ($w.ContainsKey('friends') -and @($w.friends) -ccontains $Unit) { $look.owner = 'Friend' }
+    if ($w.ContainsKey('lax') -and $Unit -cne 'Man') {
+        if ($look.ContainsKey('asks')) { $look.asks.itemTakes = $true; $look.asks.all = $true }
+        if ($worn -and $w.training[$Unit] -cnotcontains $k[4]) { $look.attack += $k[2]; foreach ($one in $look.attacks) { $one.bonus += $k[2] } }
+    }
     return Copy-Deep $look
 }
 function Shots([string]$Id, [int]$Count) { return @(1..$Count | ForEach-Object { @{ name = "$Id$_"; file = "movement-visuals/barding-$Id$_.png"; sha256 = 'a' * 64 } }) }

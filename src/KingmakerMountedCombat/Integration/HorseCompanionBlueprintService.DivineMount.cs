@@ -516,13 +516,35 @@ namespace KingmakerMountedCombat.Integration
             internal Kingmaker.EntitySystem.Entities.UnitEntityData Pet;
             internal int HitDice;
             internal BlueprintFeature[] Expected;
-            internal bool Matches(Kingmaker.EntitySystem.Entities.UnitEntityData pet, int hitDice)
+            // Barding Training: the kinds of armor and what the pet had of them when it settled (null without the feat).
+            internal BlueprintFeature[] Kinds;
+            internal int Known;
+            // Whether the pet was one that learns armor when it settled: a companion source may name it later, or no longer.
+            internal bool Fit;
+            // What the owner and the pet had of features then: one that is new may bring the pet a fact it has already, which nothing else shows.
+            internal int Facts;
+            internal bool Matches(UnitDescriptor owner, Kingmaker.EntitySystem.Entities.UnitEntityData pet, int hitDice)
             {
-                if (!ReferenceEquals(Pet, pet) || HitDice != hitDice || Expected == null) return false;
+                if (!ReferenceEquals(Pet, pet) || HitDice != hitDice || Expected == null || Fit != BondPetBenefits.MayLearnArmor(owner, pet.Descriptor) || Facts != FactsOf(owner, pet.Descriptor)) return false;
                 var features = pet.Descriptor.Progression.Features;
                 for (var index = 0; index < Expected.Length; index++)
                     if (!ReferenceEquals(Expected[index], null) && !features.HasFact(Expected[index])) return false;
-                return true;
+                return Kinds == null || BardingTrainingBenefit.Known(pet.Descriptor, Kinds) == Known;
+            }
+        }
+        // One number for all features of both and their ranks. Asked on every update, so it allocates nothing.
+        private static int FactsOf(UnitDescriptor owner, UnitDescriptor pet)
+        {
+            unchecked
+            {
+                var all = 17;
+                for (var side = 0; side < 2; side++)
+                {
+                    var facts = (side == 0 ? owner : pet).Progression.Features.RawFacts;
+                    for (var index = 0; index < facts.Count; index++)
+                        all = all * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(facts[index].Blueprint) + ((facts[index] as Kingmaker.UnitLogic.Feature)?.Rank ?? 0);
+                }
+                return all;
             }
         }
         private readonly Dictionary<string, SettledPet> divineMountPetByOwner = new Dictionary<string, SettledPet>(StringComparer.Ordinal);
@@ -533,17 +555,18 @@ namespace KingmakerMountedCombat.Integration
 
         private void SyncDivineMountPetBenefits(Kingmaker.EntitySystem.Entities.UnitEntityData owner)
         {
-            if ((divineMountSelection == null && cavalierBondSelections.Length == 0) || owner?.Descriptor == null) return;
-            // The Paladin's bond and the Cavalier's (HorseCompanionBlueprintService.CavalierBond.cs) both carry stock pet benefits.
+            if ((divineMountSelection == null && cavalierBondSelections.Length == 0 && bardingTrainingFeature == null) || owner?.Descriptor == null) return;
+            // The Paladin's bond and the Cavalier's (HorseCompanionBlueprintService.CavalierBond.cs) both carry stock pet benefits, and so does Barding Training.
             var features = owner.Descriptor.Progression.Features;
-            var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || HasAnyCavalierBond(features) ? owner.Descriptor.Pet : null;
+            var pet = (divineMountSelection != null && features.HasFact(divineMountSelection)) || HasAnyCavalierBond(features) ||
+                (bardingTrainingFeature != null && features.HasFact(bardingTrainingFeature)) ? owner.Descriptor.Pet : null;
             SettledPet prior;
             if (pet == null) { divineMountPetByOwner.Remove(owner.UniqueId); return; }
             // The settled fast path first (no write, so no world-write check): the same pet at the same Hit Dice with the same facts
             // and no unsettled apply pending.
             var hitDice = pet.Descriptor.Progression.CharacterLevel;
             var skipped = CavalierPetBenefit.SkippedOwners.Contains(owner.UniqueId);
-            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && prior.Matches(pet, hitDice)) return;
+            if (!skipped && divineMountPetByOwner.TryGetValue(owner.UniqueId, out prior) && prior.Matches(owner.Descriptor, pet, hitDice)) return;
             // Pet benefits are written only when the world may be written (not while a save worker serializes the units); the
             // owner stays unsettled and is tried again on a later update.
             if (!BondBenefitsWritable()) return;
@@ -563,7 +586,7 @@ namespace KingmakerMountedCombat.Integration
             }
             foreach (var benefit in owner.Descriptor.Progression.Features.SelectFactComponents<CavalierPetBenefit>().ToArray())
             {
-                expected.Add(benefit.Feature);
+                expected.Add(benefit.Expected());
                 try { if (!benefit.TryApply()) settled = false; }
                 catch (Exception exception)
                 {
@@ -571,9 +594,22 @@ namespace KingmakerMountedCombat.Integration
                     if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Cavalier mount pet benefits", exception);
                 }
             }
+            // After the bonds: what one of them gives, the feat need not teach.
+            BlueprintFeature[] kinds = null;
+            foreach (var training in owner.Descriptor.Progression.Features.SelectFactComponents<BardingTrainingBenefit>().ToArray())
+            {
+                try { if (!training.TryApply()) settled = false; }
+                catch (Exception exception)
+                {
+                    settled = false;
+                    if (divineMountSyncFaultReported.Add(owner.UniqueId)) logger.Exception("Barding Training", exception);
+                }
+                expected.AddRange(training.Expected());
+                kinds = training.Kinds;
+            }
             if (settled)
             {
-                divineMountPetByOwner[owner.UniqueId] = new SettledPet { Pet = pet, HitDice = hitDice, Expected = expected.ToArray() };
+                divineMountPetByOwner[owner.UniqueId] = new SettledPet { Pet = pet, HitDice = hitDice, Expected = expected.ToArray(), Fit = BondPetBenefits.MayLearnArmor(owner.Descriptor, pet.Descriptor), Facts = FactsOf(owner.Descriptor, pet.Descriptor), Kinds = kinds, Known = kinds == null ? 0 : BardingTrainingBenefit.Known(pet.Descriptor, kinds) };
                 CavalierPetBenefit.SkippedOwners.Remove(owner.UniqueId);
             }
             else

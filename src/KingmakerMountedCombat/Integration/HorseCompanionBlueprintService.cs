@@ -107,6 +107,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo LocalizedStringKeyField = ResolveField(typeof(LocalizedString), "m_Key", LocalizedStringKeyFieldToken, typeof(string));
 
         private readonly IModLogger logger;
+        private readonly BardingWatch bardingWatch;
+        private bool bardingWatchFailureReported;
         private readonly Dictionary<string, string> localization = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Horse.Name", "Horse" },
@@ -133,6 +135,9 @@ namespace KingmakerMountedCombat.Integration
             { "KMC.MountedArchery.Description", "Reduce the penalty on ranged weapon attacks from -4 to -2 when your mount moves more than one move action allows. Count movement this turn or, in real time, over the last 6 seconds. Five-foot steps and charges do not count." },
             { "KMC.MountedShield.Name", "Mounted Shield" },
             { "KMC.MountedShield.Description", "While you are mounted and using a shield, your mount gains a shield bonus to AC equal to your shield's base bonus, including Shield Focus and Greater Shield Focus but excluding enhancement bonuses. You also add this amount to Mobility checks made by Mounted Combat to negate hits against your mount. This benefit is passive." },
+            { "KMC.Barding.Training.Name", "Barding Training" },
+            { "KMC.Barding.Training.Description", "You teach your animal companion to move and fight in armor. It gains the first of these it does not have yet: light, medium or heavy armor proficiency. You can take this feat up to three times, once for each kind of armor. A cavalier's mount already knows light armor. Leather barding needs no training. If you get a new companion, the feat teaches it instead: again the first kinds that this one does not have yet." },
+            { "KMC.Barding.Training.Companion", "An animal companion that can wear barding and has a kind of armor left to learn" },
             { "KMC.MountedRangedMovement.Name", "Mounted movement" },
             { "KMC.MountedRangedMovement.Description", "Your mount has moved more than one move action allows. You take a -4 penalty on this ranged attack." },
             { "KMC.MountedRangedMovement.Reduced.Name", "Mounted movement (Mounted Archery)" },
@@ -214,6 +219,7 @@ namespace KingmakerMountedCombat.Integration
         public HorseCompanionBlueprintService(IModLogger logger)
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            bardingWatch = new BardingWatch(logger, BondBenefitsWritable);
             state = HorseCompanionBlueprintState.Pending;
         }
 
@@ -338,12 +344,20 @@ namespace KingmakerMountedCombat.Integration
             observedOwnersThisUpdate.Clear();
             expiredObservationOwners.Clear();
             loadedHorsesThisUpdate.Clear();
+            bardingWatch.Begin();
             try
             {
                 foreach (var reference in party)
                 {
                     var owner = reference.Value;
                     SyncDivineMountPetBenefits(owner);
+                    // After what the owner's own feats and bonds teach, and whoever else changed something.
+                    try { bardingWatch.Look(owner?.Descriptor?.Pet); }
+                    catch (Exception exception)
+                    {
+                        if (!bardingWatchFailureReported) logger.Exception("Worn barding (tried again on a later update)", exception);
+                        bardingWatchFailureReported = true;
+                    }
                     var fact = owner?.Descriptor?.GetFact(horseFeature) ??
                         (ridingDogFeature == null ? null : owner?.Descriptor?.GetFact(ridingDogFeature)) ??
                         (divineMountHorse == null ? null : owner?.Descriptor?.GetFact(divineMountHorse)) ??
@@ -1375,6 +1389,7 @@ namespace KingmakerMountedCombat.Integration
             }
             RemoveDivineMount(library);
             RemoveRidingDog(library);
+            RemoveBardingTraining(library);
             RemoveMountedShieldFeat(library);
             RemoveMountedArcheryFeat(library);
             RemoveMountedCombatFeat(library);

@@ -17,8 +17,6 @@
     {"id": "grow", "do": "inject", "unit": "riderMount", "fact": "abda5a76b8a5901478495ffdc5450c9e"},
     {"id": "grown", "do": "wait", "count": 5, "for": "seconds"},
     {"id": "lane", "do": "arena", "actor": "rider"},
-    {"id": "learn-horse", "do": "inject", "unit": "ownerMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
-    {"id": "learn-bear", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
     {"id": "bare", "do": "barding", "unit": "ownerMount", "act": "look"},
     {"id": "stock", "do": "barding", "unit": "ownerMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "buy", "do": "barding", "unit": "ownerMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},

@@ -2,10 +2,12 @@ param($Run)
 # One suit from Oleg's table to the Horse and back (RuntimeAutomationHost.BardingPlan.cs). What a player sees is judged by eye from the pictures.
 . (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
-Case 'a bare Horse has an open armor slot and no training' {
+Case 'a bare cavalier''s Horse has an open armor slot and light training' {
     $b = (Bard 'bare').after
     if ($b.pet -ne $true -or $null -ne $b.worn -or $b.slot.locked -ne $false -or $b.slot.active -ne $true -or $null -ne $b.wearer) { throw 'The slot is not open and empty, or the Horse may not wear a suit.' }
-    if (@($b.training | Where-Object { $_ -cin @('Light','Medium','Heavy') }).Count -or @($b.suits).Count -or @($b.stocked).Count -or @($b.guarded).Count) { throw 'The Horse is trained already, or a suit is there already.' }
+    # The light training comes from its owner's bond (CavalierBondBlueprints.cs).
+    Same 'Light' (@($b.training | Where-Object { $_ -cin @('Light','Medium','Heavy') }) -join ',') 'training'
+    if (@($b.suits).Count -or @($b.stocked).Count -or @($b.guarded).Count) { throw 'A suit is there already.' }
     # Its bite and two hooves.
     Same 3 @($b.attacks).Count 'natural attacks'
     "    $(Numbers $b)"
@@ -15,11 +17,11 @@ Case "one leather suit is bought from Oleg's table for the price shown" {
     if (@($r.after.guarded).Count -ne 1) { throw 'The removal check does not name the carried suit.' }
     "    $($r.trader.name): $($r.name) for $($r.price); gold $($r.before.money) to $($r.after.money)"
 }
-Case 'an untrained Horse is refused and nothing moves' {
-    $r = Bard 'untrained'; $a = $r.before.asks; Unmoved $r 'the refusal'; Pictures $r 2; Listed $r 'Leather Barding: not trained for light armor' 'the refusal'
-    if ($r.done -ne $false -or $a.slotOpen -ne $true -or $a.slotTakesKind -ne $true -or $a.wearerRule -ne $true -or $a.trained -ne $false -or $a.all -ne $false) { throw "The refusal has another reason: $(ConvertTo-Json $a -Compress)." }
+Case 'leather needs no training' {
+    # The group every unit of the game has: no feat of owner or animal stands behind it.
+    $a = (Bard 'wear').before.asks; if ($a.trained -ne $true -or $a.all -ne $true -or (Bard 'wear').before.training -cnotcontains 'None') { throw "Leather asks for more: $(ConvertTo-Json $a -Compress)." }
 }
-Case 'the trained Horse puts the bought suit on in the inventory window' {
+Case 'the Horse puts the bought suit on in the inventory window' {
     $r = Bard 'wear'; Pictures $r 2
     Listed $r 'Leather Barding: put on' 'the suit'; if ($r.portrait -ne $true -or $r.ownPlace -ne $true -or $r.done -ne $true) { throw 'The suit did not go on.' }
     Same (Bard 'buy-leather').after.suits[0].id $r.after.worn.id 'the bought suit'; Same 1 @($r.after.suits).Count 'suits'

@@ -26,6 +26,18 @@ namespace KingmakerMountedCombat.Tests
                 TestRunner.True(Refusal(StockCompanionMounts.EkundayoWolfBlueprintGuid) == null, "Ekundayo's wolf was refused.");
                 TestRunner.True(StockCompanionMounts.DogBlueprintGuid != CavalierMounts.RidingDog.UnitGuid, "The two dogs are one animal.");
             });
+            runner.Run("barding training teaches the next unknown kind for each rank and never sells an empty one", () =>
+            {
+                for (var known = 0; known < 8; known++)
+                    for (var ranks = 0; ranks <= 3; ranks++)
+                    {
+                        var otherwise = Enumerable.Range(0, 3).Select(kind => (known & 1 << kind) != 0).ToArray();
+                        var taught = BardingTrainingPolicy.Taught(otherwise, ranks); var open = otherwise.Count(kind => !kind);
+                        TestRunner.True(taught.Count(kind => kind) == Math.Min(ranks, open) && !Enumerable.Range(0, 3).Any(kind => taught[kind] && otherwise[kind]), "Known " + known + ", ranks " + ranks + ": a rank is lost or spent twice.");
+                        TestRunner.True(!Enumerable.Range(1, 2).Any(kind => taught[kind] && !taught[kind - 1] && !otherwise[kind - 1]), "Known " + known + ", ranks " + ranks + ": a kind is skipped.");
+                        TestRunner.True(BardingTrainingPolicy.HasMore(otherwise, ranks) == open > ranks, "Known " + known + ", ranks " + ranks + ": the offer is wrong.");
+                    }
+            });
             runner.Run("barding is refused to everyone else", () =>
             {
                 var horse = CavalierMounts.Horse.UnitGuid;

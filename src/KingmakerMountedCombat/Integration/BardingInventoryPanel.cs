@@ -134,7 +134,7 @@ namespace KingmakerMountedCombat.Integration
             page = Math.Min(page, pages - 1);
             foreach (var line in lines.Skip(page * PageRows).Take(PageRows))
             {
-                var state = line.TakeOff ? (line.Refusal == null ? "worn, take off" : "worn; " + line.Refusal) : line.Refusal ?? (worn == null ? "put on" : "put on instead");
+                var state = line.TakeOff ? (line.Refusal == null ? "worn, take off" : "worn; " + line.Refusal) : line.Refusal ?? (worn == null ? "put on" : "put on instead") + (BardingEquipment.Trained(unit, line.Suit) ? "" : ", untrained");
                 Add(state, line.Suit, line.TakeOff, line.Refusal, line.Refusal != null ? (Action)null : () => Order(ticket, unit, line.Suit, line.TakeOff, worn, closes));
             }
             if (pages > 1) NextPage = Add("More suits (" + (page + 1) + "/" + pages + ")", null, false, null, () => Turn(() => page = (page + 1) % pages));

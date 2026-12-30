@@ -1099,6 +1099,7 @@
         "src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs",
         "src/KingmakerMountedCombat/Domain/BardingSuits.cs",
         "src/KingmakerMountedCombat/Integration/BardingBlueprints.cs",
+        "src/KingmakerMountedCombat/Integration/BardingWatch.cs",
         "src/KingmakerMountedCombat/Integration/BardingService.cs",
         "src/KingmakerMountedCombat/Integration/BardingEquipment.cs",
         "src/KingmakerMountedCombat/Integration/BardingInventoryPanel.cs",
@@ -1118,11 +1119,21 @@
         "scripts/runtime/cavalier-plans/barding-beside.json",
         "scripts/runtime/cavalier-plans/barding-fitting.assert.ps1",
         "tests/MountedInteractions/Barding.cs",
-        "tests/BardingPolicyTests.cs"
+        "tests/BardingPolicyTests.cs",
+        "src/KingmakerMountedCombat/Domain/BardingTrainingPolicy.cs",
+        "src/KingmakerMountedCombat/Integration/BardingTraining.cs",
+        "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.BardingTraining.cs",
+        "scripts/Test-BardingTraining.ps1",
+        "scripts/runtime/cavalier-plans/barding-classes.json",
+        "scripts/runtime/cavalier-plans/barding-classes.assert.ps1",
+        "scripts/runtime/cavalier-plans/bearboar-bear-savetrain.json",
+        "scripts/runtime/cavalier-plans/bearboar-bear-savetrain.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-training.assert.ps1"
       ],
       "focusedTests": [
         "Test-BardingProof.ps1",
         "Test-BardingFitting.ps1",
+        "Test-BardingTraining.ps1",
         "Test-BardingCustody.ps1"
       ],
       "nativeRoutes": [],

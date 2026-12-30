@@ -14,13 +14,13 @@ foreach ($bad in @(@('an unknown act', 'known act', { param($s) $s.act = 'steal'
 }
 
 New-World
-$steps = @((Act 'bare' 'Horse' 'look'), (Act 'stock-leather' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L), (Act 'untrained' 'Horse' 'wear' $L))
-$w.training.Horse = @('Light'); $steps += Act 'wear' 'Horse' 'wear' $L
+$steps = @((Act 'bare' 'Horse' 'look'), (Act 'stock-leather' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L))
+$steps += Act 'wear' 'Horse' 'wear' $L
 $w.riding = $true; $steps += Act 'ridden' 'Horse' 'look'; $w.riding = $false; $steps += @((Act 'on-foot' 'Horse' 'look'), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'no-medium' 'Horse' 'wear' $B), (Act 'human' 'Man' 'wear' $B))
-$w.training.Horse = @('Light','Medium'); $steps += @((Act 'swap' 'Horse' 'wear' $B), (Act 'sell' 'Horse' 'sell' $L), (Act 'take-off' 'Horse' 'off'))
+$w.training.Horse = @('None','Light','Medium'); $steps += @((Act 'swap' 'Horse' 'wear' $B), (Act 'sell' 'Horse' 'sell' $L), (Act 'take-off' 'Horse' 'off'))
 $horse = @{ steps = $steps }
 New-World
-$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $w.training.Horse = @('Light'); $steps += Act 'wear' 'Horse' 'wear' $L; $w.suits[0].on = $null; $steps += @{ id = 'retrain'; do = 'retrain'; result = @{ mount = @('Horse', $null) } }; $steps += Act 'after-retrain' 'Man' 'look'
+$steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $steps += Act 'wear' 'Horse' 'wear' $L; $w.suits[0].on = $null; $steps += @{ id = 'retrain'; do = 'retrain'; result = @{ mount = @('Horse', $null) } }; $steps += Act 'after-retrain' 'Man' 'look'
 $retrain = @{ steps = $steps; units = @{ rider = @{ id = 'Man' } } }
 
 Test-Plan 'barding-horse' $horse 'a sound run' ''
@@ -44,9 +44,8 @@ Test-Plan 'barding-horse' $horse 'a locked slot taken for missing medium trainin
 Test-Plan 'barding-horse' $horse 'a human without armor' 'no armor of their own' { foreach ($s in 'before','after') { (Row 'human').$s.worn = $null; (Row 'human').$s.armor = @() } }
 Test-Plan 'barding-horse' $horse 'a human who loses their armor' 'worn' { (Row 'human').after.worn = $null }
 Test-Plan 'barding-horse' $horse 'a carried suit the removal check misses' 'removal check' { (Row 'buy-leather').after.guarded = @() }
-Test-Plan 'barding-horse' $horse 'a covered control taken for a refusal' 'player''s clicks' { (Row 'untrained').click.reached = $false }
-Test-Plan 'barding-horse' $horse 'a locked slot taken for missing training' 'another reason' { (Row 'untrained').before.asks.slotOpen = $false }
-Test-Plan 'barding-horse' $horse 'a refusal that costs gold' 'gold' { (Row 'untrained').after.money = 1 }
+Test-Plan 'barding-horse' $horse 'a covered control taken for a refusal' 'player''s clicks' { (Row 'no-medium').click.reached = $false }
+Test-Plan 'barding-horse' $horse 'a refusal that costs gold' 'gold' { (Row 'no-medium').after.money = 1 }
 Test-Plan 'barding-horse' $horse 'a suit put on without a click' 'player''s clicks' { (Row 'wear').click.reached = $false }
 Test-Plan 'barding-horse' $horse 'a bonus counted twice' 'armor class' { Truly (Row 'wear') 'ac' 22 }
 Test-Plan 'barding-horse' $horse 'a leather suit that slows' 'speed' { Truly (Row 'wear') 'speed' 40 }
@@ -58,7 +57,7 @@ Test-Plan 'barding-horse' $horse 'a breastplate without its check penalty' 'mobi
 Test-Plan 'barding-horse' $horse 'another suit sold' 'the traded suit before' { (Row 'sell').thing = 9 }
 Test-Plan 'barding-horse' $horse 'a control nobody could reach' 'player''s clicks' { (Row 'take-off').click.reached = $false }
 Test-Plan 'barding-horse' $horse 'a bonus left behind' 'the bare Horse' { Truly (Row 'take-off') 'ac' 24 }
-Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' { (Row 'untrained').rows = @('Barding', 'Leather Barding: put on') }
+Test-Plan 'barding-horse' $horse 'a refusal without its reason' 'the list says' { (Row 'no-medium').rows = @('Barding', 'Leather Barding: worn, take off', 'Breastplate Barding: put on instead') }
 Test-Plan 'barding-horse' $horse 'a sheet that still shows the old armor class' 'ac on the sheet' { (Row 'wear').sheet.ac = (Row 'wear').before.ac }
 Test-Plan 'barding-horse' $horse 'a list where the game''s own slot is open' 'has no business' { (Row 'wear').place.reached = $true }
 Test-Plan 'barding-horse' $horse 'a missing picture' 'pictures' { (Row 'wear').shots = @((Row 'wear').shots[0]) }
@@ -66,14 +65,14 @@ Test-Plan 'barding-retrain' $retrain 'a suit that came back' ''
 Test-Plan 'barding-retrain' $retrain 'the loss as the game alone makes it' 'The suit is' { $s = @((Row 'after-retrain').after.suits)[0]; $s.worn = $true; $s.on = 'Horse'; $s.onLives = $false }
 Test-Plan 'barding-retrain' $retrain 'another suit than the bought one' 'the suit that was bought' { @((Row 'after-retrain').after.suits)[0].id = 9 }
 Test-Plan 'barding-retrain' $retrain 'a breastplate in its place' 'the party inventory' { @((Row 'after-retrain').after.suits)[0].item = "Suit:$B" }
-Test-Plan 'barding-horse' $horse 'a refusal that doubles the suit' 'suits' { (Row 'untrained').after.suits[0].count = 2 }
+Test-Plan 'barding-horse' $horse 'a refusal that doubles the suit' 'suits' { (Row 'no-medium').after.suits[0].count = 2 }
 Test-Plan 'barding-horse' $horse 'a refusal that gives the leather to another' 'suits' { @((Row 'human').after.suits | Where-Object { $_.worn })[0].on = 'Man' }
 Test-Plan 'barding-horse' $horse 'a bonus that is gone after the ride' 'the armor bonus after the ride' { (Row 'on-foot').after.armor = @() }
 
 # ---- the loading runs
 . (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
 function New-Saved([bool]$Sold) {
-    New-World; $w.training.Horse = @('Light'); $w.training.Bear = @('Light')
+    New-World
     $s = @((Act 'bare' 'Horse' 'look'), (Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'wear-horse' 'Horse' 'wear' $L))
     if ($Sold) { $s += @((Act 'off-horse' 'Horse' 'off'), (Act 'wear-bear' 'Bear' 'wear' $L), (Act 'off-bear' 'Bear' 'off'), (Act 'sell' 'Bear' 'sell' $L)) }
     $s += @((Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look')); $rows = [ordered]@{ 'loaded-horse' = (Act 'x' 'Horse' 'look').result; 'loaded-bear' = (Act 'x' 'Bear' 'look').result }

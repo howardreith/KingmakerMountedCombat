@@ -10,12 +10,12 @@ namespace KingmakerMountedCombat.Domain
         // Mounted Combat is required; Mounted Archery is appended after it only when it registered.
         public static T[] Items<T>(T mountedCombat, T mountedArchery) where T : class => Items(mountedCombat, mountedArchery, null);
 
-        // Mounted Combat first, then each optional feat that registered, in the fixed order Mounted Archery, Mounted Shield.
-        public static T[] Items<T>(T mountedCombat, T mountedArchery, T mountedShield) where T : class
+        // Mounted Combat first, then each optional feat that registered, in the fixed order Mounted Archery, Mounted Shield, Barding Training.
+        public static T[] Items<T>(T mountedCombat, T mountedArchery, T mountedShield, T bardingTraining = null) where T : class
         {
             if (mountedCombat == null) throw new ArgumentNullException(nameof(mountedCombat));
             var items = new List<T> { mountedCombat };
-            foreach (var optional in new[] { mountedArchery, mountedShield })
+            foreach (var optional in new[] { mountedArchery, mountedShield, bardingTraining })
             {
                 if (optional == null) continue;
                 if (items.Any(item => ReferenceEquals(item, optional)))
@@ -55,7 +55,8 @@ namespace KingmakerMountedCombat.Domain
     public enum KmcOptionalCombatFeat
     {
         MountedArchery = 0,
-        MountedShield = 1
+        MountedShield = 1,
+        BardingTraining = 2
     }
 
     // One shared selection array. Every exact lease is captured from the same original value, so the array has a small set
@@ -65,7 +66,7 @@ namespace KingmakerMountedCombat.Domain
     // a foreign append or reorder that keeps the entry still offers it.
     public sealed class KmcCombatFeatArrayPublication<T> where T : class
     {
-        internal const int OptionalCount = 2;
+        internal const int OptionalCount = 3;
         private readonly T mountedCombat;
         private readonly T[] optional;
         // Indexed by inclusion mask (bit i: optional feat i is offered); null where the mask names a feat that did not register.
@@ -74,10 +75,10 @@ namespace KingmakerMountedCombat.Domain
 
         public KmcCombatFeatArrayPublication(T[] source, T mountedCombat, T mountedArchery) : this(source, mountedCombat, mountedArchery, null) { }
 
-        public KmcCombatFeatArrayPublication(T[] source, T mountedCombat, T mountedArchery, T mountedShield)
+        public KmcCombatFeatArrayPublication(T[] source, T mountedCombat, T mountedArchery, T mountedShield, T bardingTraining = null)
         {
             this.mountedCombat = mountedCombat;
-            optional = new[] { mountedArchery, mountedShield };
+            optional = new[] { mountedArchery, mountedShield, bardingTraining };
             values = Leases(source);
         }
 
@@ -88,7 +89,7 @@ namespace KingmakerMountedCombat.Domain
             {
                 if (!Registered(mask)) continue;
                 leases[mask] = new ExactAppendOnlyArrayLease<T>(source, KmcCombatFeatPublication.Items(mountedCombat,
-                    Pick(KmcOptionalCombatFeat.MountedArchery, mask), Pick(KmcOptionalCombatFeat.MountedShield, mask)));
+                    Pick(KmcOptionalCombatFeat.MountedArchery, mask), Pick(KmcOptionalCombatFeat.MountedShield, mask), Pick(KmcOptionalCombatFeat.BardingTraining, mask)));
             }
             return leases;
         }
@@ -266,17 +267,18 @@ namespace KingmakerMountedCombat.Domain
             Func<TKey, T[]> read, Action<TKey, T[]> write) : this(selections, requiredSelections, mountedCombat, mountedArchery, null, read, write) { }
 
         public KmcCombatFeatPublicationSet(IEnumerable<TKey> selections, IEnumerable<TKey> requiredSelections, T mountedCombat, T mountedArchery,
-            T mountedShield, Func<TKey, T[]> read, Action<TKey, T[]> write)
+            T mountedShield, Func<TKey, T[]> read, Action<TKey, T[]> write, T bardingTraining = null)
         {
             this.read = read ?? throw new ArgumentNullException(nameof(read));
             this.write = write ?? throw new ArgumentNullException(nameof(write));
             registered[(int)KmcOptionalCombatFeat.MountedArchery] = mountedArchery != null;
             registered[(int)KmcOptionalCombatFeat.MountedShield] = mountedShield != null;
+            registered[(int)KmcOptionalCombatFeat.BardingTraining] = bardingTraining != null;
             foreach (var key in selections ?? throw new ArgumentNullException(nameof(selections)))
             {
                 if (key == null || arrays.Any(pair => ReferenceEquals(pair.Key, key))) throw new ArgumentException("Each selection once.", nameof(selections));
                 arrays.Add(new KeyValuePair<TKey, KmcCombatFeatArrayPublication<T>>(key,
-                    new KmcCombatFeatArrayPublication<T>(read(key), mountedCombat, mountedArchery, mountedShield)));
+                    new KmcCombatFeatArrayPublication<T>(read(key), mountedCombat, mountedArchery, mountedShield, bardingTraining)));
             }
             required = (requiredSelections ?? throw new ArgumentNullException(nameof(requiredSelections))).ToList();
             if (required.Count == 0 || required.Any(key => !arrays.Any(pair => ReferenceEquals(pair.Key, key))))

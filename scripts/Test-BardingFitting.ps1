@@ -16,7 +16,7 @@ function Page([string]$What, [string]$On, $Rows) {
     $rows = @($Rows); $suits = @($rows | Where-Object { $_ -clike '*Barding: *' }).Count
     return @{ what = $What; portrait = $true; on = $On; shown = $(if ($rows.Count) { $On } else { $null }); lists = [int]($rows.Count -gt 0); buttons = $rows.Count; pictures = $suits; openers = 0; rows = $rows }
 }
-New-World; $w.training.Horse = @('Light','Medium'); $w.training.Dog = @('Light')
+New-World; $w.training.Horse = @('None','Light','Medium')
 $steps = @((Act 'stock-one' 'Horse' 'stock' $L), (Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-leather' 'Horse' 'buy' $L), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'wear' 'Horse' 'wear' $L), (Act 'keep' 'Horse' 'wear' $B 'no'), (Act 'late' 'Horse' 'wear' $B 'late'), (Act 'closing' 'Horse' 'wear' $B 'closing'), (Act 'swap' 'Horse' 'wear' $B))
 $look = Act 'pages' 'Horse' 'look' $L; $own = @('Barding', 'Breastplate Barding: worn, take off', 'Leather Barding: put on instead'); $again = 'Leather Barding: put on instead'
 $first = @($own[0], $own[1]) + @(1..6 | ForEach-Object { $again }) + 'More suits (1/2)'
@@ -94,14 +94,39 @@ Test-Plan 'barding-fitting' $run0 'the young animal''s suit on the Horse as well
 $beside = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-beside.json")); Assert-KmcCavalierPlanDocument $beside; Pass 'barding-beside is accepted as written'
 (@($beside.steps | Where-Object { $_.id -ceq 'off' })[0]).by = 'drag'; $said = $null; try { Assert-KmcCavalierPlanDocument $beside } catch { $said = $_.Exception.Message }
 if ([string]$said -cnotlike '*an unknown way*') { throw "FAIL a suit drawn off: $said" }; Pass 'refused: a suit drawn off'
-New-World; $w.training.Horse = @('Light')
+New-World; $w.training.Horse = @('None','Light')
 $run1 = @{ units = $units; steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'ordinary' 'Horse' 'ordinary' $O), (Act 'bare' 'Horse' 'look'), (Act 'wear-ordinary' 'Horse' 'wear' $O '' 'slot'), (Act 'keep' 'Horse' 'wear' $L 'no' 'list'), (Act 'locked' 'Horse' 'wear' $L 'locked' 'list'), (Act 'late' 'Horse' 'wear' $L 'late' 'list'), (Act 'swap' 'Horse' 'wear' $L '' 'list'),
     (Act 'return' 'Horse' 'wear' $O '' 'slot'), (Act 'not-ours' 'Horse' 'off' '' '' 'list'), (Act 'ordinary-off' 'Horse' 'off' '' '' 'slot'), (Act 'drag' 'Horse' 'wear' $L '' 'drag'), $(Set-Riding $true (Act 'ridden' 'Horse' 'look')), (Act 'off' 'Horse' 'off' '' '' 'slot')) }
+# The other mod lets the Horse wear what it is not trained for, and takes the check penalty from its attacks.
+$w.lax = $true; $run1.steps += @((Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'plate' 'Horse' 'wear' $B '' 'slot')); $w.training.Horse = @('None','Light','Medium'); $w.ranks.Horse = 1; $run1.steps += @((Act 'learned' 'Horse' 'look'), (Act 'plate-off' 'Horse' 'off' '' '' 'slot'))
+# Its weapons by their full names, and one full attack in the breastplate before the lesson and one after it: a stranger's blow in between belongs to no full attack.
+$arms = @{ Bite = 'Bite1d4:35dfad6517f401145af54111be04d6cf'; Hoof = 'Hoof1d4:b0e472a49ff2a294f93faa3ab757a4a5' }
+foreach ($s in $run1.steps) { foreach ($k in $s.result.before, $s.result.after) { foreach ($a in @($k.attacks)) { if ($arms.ContainsKey([string]$a.weapon)) { $a.weapon = $arms[[string]$a.weapon] } } } }
+$run1.events = @(); $n = 0
+foreach ($h in @(@('hit-raw', 'plate'), @('hit-taught', 'learned'))) {
+    $now = @($run1.steps | Where-Object { $_.id -ceq $h[1] })[0].result.after
+    $run1.steps = @($run1.steps | ForEach-Object { $_; if ($_.id -ceq $h[1]) { @{ id = $h[0]; do = 'attack'; result = @{ before = Copy-Deep $now; after = Copy-Deep $now } } } })
+    foreach ($a in $now.attacks) {
+        $n += 2; $run1.events += @{ step = $h[0]; k = 'attack'; id = $n; parent = 0; by = 'riderMount'; to = 't-foe'; weapon = $a.weapon; full = $true; order = $h[0].Length }
+        $run1.events += @{ step = $h[0]; k = 'roll'; id = $n + 1; parent = $n; by = 'riderMount'; to = 't-foe'; bonus = $a.bonus; modifiers = @(@{ v = -1; d = 'Size'; s = $null }) + @(if ($h[1] -ceq 'plate') { @{ v = -4; d = 'None'; s = "Suit:$B" } }) }
+    }
+}
 Test-Plan 'barding-beside' $run1 'a sound run' ''
+Test-Plan 'barding-beside' $run1 'a Horse whose weapons nobody wrote down' 'the Horse''s weapons' { foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { $k.attacks = @() } } }
+Test-Plan 'barding-beside' $run1 'a Horse with one hoof throughout' 'the Horse''s weapons' { foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { $k.attacks = @($k.attacks | Select-Object -First 2) } } }
+Test-Plan 'barding-beside' $run1 'a full attack without a hoof' 'no full attack' { $run.events = @($run.events | Where-Object { $_.id -notin 6, 7 }) }
+Test-Plan 'barding-beside' $run1 'a full attack with the bite twice' 'the weapons of one full attack' { @($run.events | Where-Object { $_.id -eq 4 })[0].weapon = $arms.Bite }
+Test-Plan 'barding-beside' $run1 'a hoof that strikes without the penalty' 'the roll of Hoof' { @($run.events | Where-Object { $_.id -eq 5 })[0].bonus += 4 }
+Test-Plan 'barding-beside' $run1 'a penalty that counts twice in the roll' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 5 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None'; s = "Suit:$B" }) }
+Test-Plan 'barding-beside' $run1 'a penalty that comes from something else' 'penalties in the roll' { @(@($run.events | Where-Object { $_.id -eq 5 })[0].modifiers | Where-Object { $_.v -eq -4 })[0].s = 'Fatigued:1' }
+Test-Plan 'barding-beside' $run1 'a breastplate that costs the roll five' 'what the breastplate does' { @(@($run.events | Where-Object { $_.id -eq 5 })[0].modifiers | Where-Object { $_.v -eq -4 })[0].v = -5 }
+Test-Plan 'barding-beside' $run1 'a Horse with one hoof while it wears leather' 'in leather' { foreach ($k in (Row 'drag').after, (Row 'ridden').before, (Row 'ridden').after, (Row 'off').before) { $k.attacks = @($k.attacks | Select-Object -First 2) } }
+Test-Plan 'barding-beside' $run1 'leather that costs the Horse its attacks' 'in leather, the attacks' { foreach ($k in (Row 'drag').after, (Row 'ridden').before, (Row 'ridden').after, (Row 'off').before) { foreach ($a in $k.attacks) { $a.bonus -= 1 } } }
+Test-Plan 'barding-beside' $run1 'a penalty in the roll after the feat' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 9 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None'; s = "Suit:$B" }) }
 Test-Plan 'barding-beside' $run1 'a second suit that came with the ordinary armor' 'ordinary, the party''s suits' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.suits = @($k.suits) + @([pscustomobject]@{ item = "Suit:$L"; id = 98; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
 Test-Plan 'barding-beside' $run1 'two ordinary armors for one' 'ordinary, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors) + @([pscustomobject]@{ item = "Armor:$O"; id = 96; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
 Test-Plan 'barding-beside' $run1 'the rider''s armor gone with the purchase' 'buy, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'buy' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) } } } }
-Test-Plan 'barding-beside' $run1 'gold gone with the ordinary armor' 'ordinary, the merchant and the gold' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.money -= 10 } } } }
+Test-Plan 'barding-beside' $run1 'gold gone with the ordinary armor' 'ordinary, the merchant and the gold' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($s.id -ceq 'stock-plate' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $false }; if ($on) { $k.money -= 10 } } } }
 Test-Plan 'barding-beside' $run1 'a locked list that still offers the exchange' 'locked, the list afterwards' { (Row 'locked').shownThen.list = (Row 'keep').shownThen.list }
 Test-Plan 'barding-beside' $run1 'a list over the page without its way back' 'the list afterwards' { $s = Row 'keep'; $s.shownThen.list = @('Barding') + @($s.shownThen.list | Select-Object -Skip 1) }
 Test-Plan 'barding-beside' $run1 'a purchase under another name' 'buy, what it does' { (Row 'buy').act = 'Buy' }
@@ -121,24 +146,38 @@ Test-Plan 'barding-beside' $run1 'a second piece out of nothing' 'count of' { @(
 Test-Plan 'barding-beside' $run1 'another piece at the end' 'the pieces (suits)' { @((Row 'off').after.suits)[0].id = 99 }
 Test-Plan 'barding-beside' $run1 'a lock the list released' 'the locks of the slots' { (Row 'locked').locksAfter = @('Belt=0', 'Armor=0', 'Head=1') }
 Test-Plan 'barding-beside' $run1 'a belt the list unlocked' 'the locks of the slots' { (Row 'keep').locks = @('Belt=1', 'Armor=0', 'Head=1') }
+Test-Plan 'barding-beside' $run1 'an untrained breastplate that costs nothing' 'untrained, attack' { (Row 'plate').after.attack += 4 }
+Test-Plan 'barding-beside' $run1 'a penalty the hooves do not feel' 'untrained, the attacks' { (Row 'plate').after.attacks[1].bonus += 4 }
+Test-Plan 'barding-beside' $run1 'the penalty that stays after the feat' 'trained, the attacks' { foreach ($k in (Row 'learned').before, (Row 'learned').after, (Row 'plate-off').before) { $k.attack -= 4; foreach ($a in $k.attacks) { $a.bonus -= 4 } }; foreach ($x in $run.events) { if ($x.step -ceq 'hit-taught' -and $x.k -ceq 'roll') { $x.bonus -= 4 } } }
+Test-Plan 'barding-beside' $run1 'a feat that teaches nothing' 'with the feat, training' { (Row 'learned').after.training = @('None','Light') }
+Test-Plan 'barding-beside' $run1 'armor counted twice after the lesson' 'the armor bonus' { foreach ($k in (Row 'learned').before, (Row 'learned').after) { $k.armor = @(6, 6) } }
 Test-Plan 'barding-beside' $run1 'a list that lags behind the slot' 'the list beside the slot' { (Row 'swap').shownThen.wornRow = (Row 'wear-ordinary').slotShows }
 Test-Plan 'barding-beside' $run1 'a slot that lags behind the list' 'the game''s own slot' { (Row 'swap').shownThen.slot = (Row 'wear-ordinary').slotShows }
 Test-Plan 'barding-beside' $run1 'a slot that is wrong after the late answer' 'the game''s own slot' { (Row 'late').slotShows = (Row 'swap').slotShows }
 Test-Plan 'barding-beside' $run1 'a slot out of reach after the late answer' 'could not be reached' { (Row 'late').slotReached = $false }
 # What the loaded companion holds, for the runner's last check: beside Call of the Wild one feature of that mod more, exactly once, and alone nothing more.
 $cotw = @{ fact = 'CavalierMountSelection'; feature = 'ShareFavoredEnemyPet'; featureGuid = 'cd7b831693c0f3947b019321c0510915'; claimsPet = $true; claimCount = 1; petHolds = $true; petRank = 1; petSource = $null; petEarns = $false; nativeGrants = $false }
-function Loaded([string]$What, [string]$Id, [bool]$Fits, [object[]]$Rows, [scriptblock]$Change = { }) {
+# A cavalier's mount holds the bond's light armor training after every load, whether its save already had it or not.
+$light = @{} + $cotw; $light.feature = 'LightArmorProficiency'; $light.featureGuid = '6d3728d4e9c9898458fe5e9532951132'
+function Loaded([string]$What, [string]$Id, [bool]$Fits, [object[]]$Rows, [scriptblock]$Change = { }, [object[]]$Saved = @()) {
     $order = 'fact','feature','featureGuid','claimsPet','claimCount','petHolds','petRank','petSource','petEarns','nativeGrants'; $list = @(foreach ($r in $Rows) { $o = [ordered]@{}; foreach ($k in $order) { $o[$k] = $r[$k] }; & $Change $o; $o })
-    $made = ConvertFrom-Json '{"r":[]}'; $got = ConvertFrom-Json (ConvertTo-Json -Depth 6 -InputObject @{ r = $list })
+    $made = ConvertFrom-Json (ConvertTo-Json -Depth 6 -InputObject @{ r = @(foreach ($r in $Saved) { $o = [ordered]@{}; foreach ($k in $order) { $o[$k] = $r[$k] }; $o }) }); $got = ConvertFrom-Json (ConvertTo-Json -Depth 6 -InputObject @{ r = $list })
     if ((Test-KmcLoadedBenefits $Id $made.r $got.r) -ne $Fits) { throw "FAIL loaded companion: $What" }; Pass "loaded companion: $What"
 }
-Loaded 'the other mod''s one feature' 'cav08-plan-barding-beside-04' $true @(,$cotw)
-Loaded 'none beside the other mod' 'cav08-plan-barding-beside-04' $false @()
-Loaded 'that feature twice' 'cav08-plan-barding-beside-04' $false @($cotw, $cotw)
-Loaded 'two claims to it' 'cav08-plan-barding-beside-04' $false @(,$cotw) { param($o) $o.claimCount = 2 }
-Loaded 'a claim the companion does not hold' 'cav08-plan-barding-beside-04' $false @(,$cotw) { param($o) $o.petHolds = $false }
-Loaded 'nothing more, alone' 'cav08-plan-barding-fitting-04' $true @()
-Loaded 'the feature without the other mod' 'cav08-plan-barding-fitting-04' $false @(,$cotw)
+Loaded 'the other mod''s one feature' 'cav08-plan-barding-beside-04' $true @($light, $cotw)
+Loaded 'the other mod''s feature and no training' 'cav08-plan-barding-beside-04' $false @(,$cotw)
+Loaded 'none beside the other mod' 'cav08-plan-barding-beside-04' $false @(,$light)
+Loaded 'that feature twice' 'cav08-plan-barding-beside-04' $false @($light, $cotw, $cotw)
+Loaded 'two claims to it' 'cav08-plan-barding-beside-04' $false @($light, $cotw) { param($o) if ($o.feature -ceq 'ShareFavoredEnemyPet') { $o.claimCount = 2 } }
+Loaded 'a claim the companion does not hold' 'cav08-plan-barding-beside-04' $false @($light, $cotw) { param($o) if ($o.feature -ceq 'ShareFavoredEnemyPet') { $o.petHolds = $false } }
+Loaded 'the training a save of an older release receives' 'cav08-plan-barding-fitting-04' $true @(,$light)
+Loaded 'no training after the load' 'cav08-plan-barding-fitting-04' $false @()
+Loaded 'the training twice' 'cav08-plan-barding-fitting-04' $false @($light, $light)
+Loaded 'the training twice where the save had it' 'cav08-plan-barding-fitting-04' $false @($light, $light) { } @(,$light)
+Loaded 'two claims to the training' 'cav08-plan-barding-fitting-04' $false @(,$light) { param($o) $o.claimCount = 2 }
+Loaded 'the training a save already had' 'cav08-plan-barding-fitting-04' $true @(,$light) { } @(,$light)
+Loaded 'the training a save had, lost by the load' 'cav08-plan-barding-fitting-04' $false @() { } @(,$light)
+Loaded 'the feature without the other mod' 'cav08-plan-barding-fitting-04' $false @($light, $cotw)
 Test-Plan 'barding-beside' $run1 'a list still there after the late answer' 'still over the page' { (Row 'late').shownThen.list = @('Barding') }
 Test-Plan 'barding-beside' $run1 'the ordinary armor gone from the drag on' 'between' { foreach ($id in 'drag', 'off') { foreach ($k in (Row $id).before, (Row $id).after) { $k.armors = @($k.armors | Where-Object { $_.id -eq 77 }) } } }
 Test-Plan 'barding-beside' $run1 'an armor bonus twice after the lock' 'the armor bonus' { (Row 'locked').after.armor = @(2, 2) }

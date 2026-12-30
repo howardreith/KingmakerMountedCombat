@@ -48,9 +48,12 @@ namespace KingmakerMountedCombat.Integration
             // Armor of the game or of another mod stays on where the list could not put it back.
             if (slot.HasItem && !open && !IsSuit(slot.MaybeItem)) return "it wears other armor";
             if (slot.HasItem && !slot.CanRemoveItem()) return "what it wears cannot be taken off";
-            if (!unit.Descriptor.Proficiencies.Contains(suit.Blueprint.ProficiencyGroup)) return "not trained for " + suit.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor";
-            return slot.CanInsertItem(suit) ? null : "the suit does not fit";
+            // The game's own answer decides, also where another mod lets an untrained animal wear it: the list and the slot never disagree.
+            if (slot.CanInsertItem(suit)) return null;
+            return Trained(unit, suit) ? "the suit does not fit" : "not trained for " + suit.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor";
         }
+
+        internal static bool Trained(UnitEntityData unit, ItemEntityArmor suit) => unit.Descriptor.Proficiencies.Contains(suit.Blueprint.ProficiencyGroup);
 
         internal static string TakeOffRefusal(UnitEntityData unit, ItemEntityArmor worn)
         {
@@ -73,16 +76,32 @@ namespace KingmakerMountedCombat.Integration
 
         private static string Insert(UnitEntityData unit, ItemEntityArmor suit, ItemEntityArmor replacing, bool open)
         {
-            var refusal = Closed ?? PutOnRefusal(unit, suit, open) ?? (ReferenceEquals(Worn(unit), replacing) ? null : "it wears something else now");
+            // The game tells everybody of a transfer, and whoever hears of it may lock the slot; its own exchange would then put the suit over one that never came off.
+            Func<string> judged = () => Closed ?? PutOnRefusal(unit, suit, open) ?? (ReferenceEquals(Worn(unit), replacing) ? null : "it wears something else now");
+            var refusal = judged() ?? Home(unit, replacing) ?? judged();
             if (refusal == null) unit.Body.Armor.InsertItem(suit);
             return refusal;
         }
 
         internal static string TakeOff(UnitEntityData unit, ItemEntityArmor worn)
         {
-            var refusal = Closed ?? TakeOffRefusal(unit, worn);
+            var refusal = Closed ?? TakeOffRefusal(unit, worn) ?? Home(unit, worn) ?? Closed ?? TakeOffRefusal(unit, worn);
             if (refusal == null && !unit.Body.Armor.RemoveItem()) refusal = "its armor cannot be changed now";
             return refusal;
+        }
+
+        // While a companion is on another side the game keeps what it wears in a bag of the animal's own; a lock on the slot then stops the game from bringing it back. Taken off
+        // there, also by the game's own slot, it would be in nobody's hands, so it comes to the party's bags first, by the game's own way and still worn.
+        internal static string Home(UnitEntityData unit, ItemEntityArmor worn)
+        {
+            var bags = Game.Instance.Player.Inventory;
+            if (worn == null || ReferenceEquals(worn.Collection, bags)) return null;
+            if (worn.Collection == null || !ReferenceEquals(worn.Collection.Owner, unit.Descriptor)) return "what it wears is not the party's";
+            var kept = ItemsCollection.DoNotRemoveFromSlot;
+            ItemsCollection.DoNotRemoveFromSlot = true;
+            try { worn.Collection.Transfer(worn, bags); }
+            finally { ItemsCollection.DoNotRemoveFromSlot = kept; }
+            return ReferenceEquals(worn.Collection, bags) && ReferenceEquals(Worn(unit), worn) ? null : "its armor cannot be changed now";
         }
 
         private static bool Fighting(UnitEntityData unit) => unit.IsInCombat || Game.Instance.Player.IsInCombat;

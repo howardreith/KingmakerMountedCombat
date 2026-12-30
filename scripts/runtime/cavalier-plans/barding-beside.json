@@ -8,7 +8,8 @@
     "a lock that came with the question holds, and one asked before another portrait was shown is void",
     "the confirmed exchange gives the ordinary armor back, and both views agree",
     "the ordinary armor goes on again in the game's own slot, and the list will not take it off",
-    "a suit drawn onto the slot goes on, stays on under a rider, and a double click takes it off"
+    "a suit drawn onto the slot goes on, stays on under a rider, and a double click takes it off",
+    "a breastplate without the training costs the Horse its attacks, once, until its owner takes the feat"
   ],
   "actors": {
     "rider": {
@@ -17,11 +18,15 @@
       "mount": "Horse"
     }
   },
-  "targets": {},
+  "targets": {
+    "foe": {
+      "blueprint": "e7aa96d15a45238438ae4cfb476f6bb9",
+      "hp": 3000
+    }
+  },
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "lane", "do": "arena", "actor": "rider"},
-    {"id": "learn-light", "do": "inject", "unit": "riderMount", "fact": "6d3728d4e9c9898458fe5e9532951132"},
     {"id": "stock", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "buy", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "ordinary", "do": "barding", "unit": "riderMount", "act": "ordinary", "item": "9f76e9a3353e914479c5ddb4b4a82fb4"},
@@ -38,6 +43,22 @@
     {"id": "mount", "do": "mount", "actor": "rider"},
     {"id": "ridden", "do": "barding", "unit": "riderMount", "act": "look"},
     {"id": "foot", "do": "dismount", "actor": "rider"},
-    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"}
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"},
+    {"id": "stock-plate", "do": "barding", "unit": "riderMount", "act": "stock", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "buy-plate", "do": "barding", "unit": "riderMount", "act": "buy", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
+    {"id": "plate", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad", "by": "slot"},
+    {"id": "spawn-raw", "do": "spawn", "target": "foe", "as": "t-raw", "actor": "rider", "lane": 7},
+    {"id": "near-raw", "do": "place", "unit": "riderMount", "of": "t-raw", "min": 1.6, "max": 2.2},
+    {"id": "hit-raw", "do": "attack", "actor": "riderMount", "target": "t-raw", "full": true},
+    {"id": "clear-raw", "do": "remove", "unit": "t-raw"},
+    {"id": "calm-raw", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 3, "choices": {"3": {"247a4068296e8be42890143f451b4b45": "9f3393cb3f9c5c7504be719aab878698"}}},
+    {"id": "learned", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "spawn-taught", "do": "spawn", "target": "foe", "as": "t-taught", "actor": "rider", "lane": 7},
+    {"id": "near-taught", "do": "place", "unit": "riderMount", "of": "t-taught", "min": 1.6, "max": 2.2},
+    {"id": "hit-taught", "do": "attack", "actor": "riderMount", "target": "t-taught", "full": true},
+    {"id": "clear-taught", "do": "remove", "unit": "t-taught"},
+    {"id": "calm-taught", "do": "wait", "for": "seconds", "count": 3},
+    {"id": "plate-off", "do": "barding", "unit": "riderMount", "act": "off", "by": "slot"}
   ]
 }

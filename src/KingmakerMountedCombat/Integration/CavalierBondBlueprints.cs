@@ -408,6 +408,10 @@ namespace KingmakerMountedCombat.Integration
                     components.Add(copy);
                 }
             }
+            // A cavalier's mount is trained in light armor, a new one and a continued one alike.
+            var armor = host.Create<CavalierPetBenefit>("$KMC_" + objectName + "_LightArmor");
+            armor.Feature = graph.LightArmor;
+            components.Add(armor);
             selection.ComponentsArray = components.ToArray();
             return selection;
         }
@@ -481,6 +485,33 @@ namespace KingmakerMountedCombat.Integration
             return ambiguous || sources.Length == 0 ? null : sources[0];
         }
 
+        // A retraining brings the new animal at its first level, but the game puts it into the world only after the last one: until then the copy that is
+        // asked about cannot find it by its id, and for one level the link itself may be gone (CavalierHorseRetraining). The feature of the character
+        // who is levelled still holds the very animal it brought. An animal that is in the world already has no such excuse. Null wherever that is not certain. For a choice that only asks which animal it is;
+        // the bond, which would take the animal over, keeps waiting for the link.
+        internal static AddPet HeldBackSource(UnitDescriptor unit, FeatureSelectionState selectionState, out UnitDescriptor pet)
+        {
+            pet = null;
+            Tuple<UnitDescriptor, UnitDescriptor, string> builder;
+            try { builder = BuilderLookup?.Invoke(); } catch (Exception) { return null; }
+            var levelled = builder?.Item1;
+            if (levelled?.Unit == null || unit.Pet != null || !ReferenceEquals(unit, levelled) && !ReferenceEquals(unit, builder.Item2)) return null;
+            var selected = selectionState?.SelectedItem?.Feature;
+            var asked = unit.Progression.Features.Enumerable.Where(fact => !ReferenceEquals(fact.Blueprint, selected)).SelectMany(fact => fact.SelectComponents<AddPet>()).Take(2).ToArray();
+            var held = levelled.Progression.Features.Enumerable.SelectMany(fact => fact.SelectComponents<AddPet>()).Take(2).ToArray();
+            if (asked.Length != 1 || held.Length != 1 || !ReferenceEquals(asked[0].Fact.Blueprint, held[0].Fact.Blueprint)) return null;
+            AddPet source = asked[0], own = held[0];
+            var id = SpawnedPetId(own);
+            if (string.IsNullOrEmpty(id) || SpawnedPetId(source) != id || !Links(unit, id) || !Links(levelled, id) || Kingmaker.Game.Instance?.State?.Units[id] != null) return null;
+            var animal = own.SpawnedPet;
+            if (animal?.Descriptor == null || animal.Destroyed || animal.ShouldBeDestroyed || animal.UniqueId != id || !ReferenceEquals(animal.Blueprint, source.Pet) ||
+                !ReferenceEquals(animal.Descriptor.Master.Value, levelled.Unit)) return null;
+            pet = animal.Descriptor;
+            return source;
+        }
+
+        private static bool Links(UnitDescriptor unit, string id) => string.IsNullOrEmpty(unit.PetUniqueId) || unit.PetUniqueId == id;
+
         // The native builder's leveling unit, its preview and the leveling unit's id (null when no builder is open); only this
         // external lookup is replaceable for detached tests.
         internal static Func<Tuple<UnitDescriptor, UnitDescriptor, string>> BuilderLookup = NativeBuilder;
@@ -549,6 +580,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature) && cavalier.Claims(petId)) return true;
                     if (component is DivineMountPetBenefit divine && divine.ClaimsShared(feature, petId)) return true;
+                    if (component is BardingTrainingBenefit training && training.Claims(feature, petId)) return true;
                 }
             }
             return false;
@@ -613,6 +645,20 @@ namespace KingmakerMountedCombat.Integration
             }
         }
 
+        internal static bool TeachesArmor(BlueprintFeature feature) => feature?.ComponentsArray != null &&
+            feature.ComponentsArray.OfType<AddProficiencies>().Any(part => part.ArmorProficiencies != null && part.ArmorProficiencies.Length > 0);
+
+        // Armor is taught to an animal that barding fits, and only to the very one a companion feature of this owner brought: neither a Giant Centipede a bond goes on with
+        // nor an animal that stands in for the owner's own learns it. The other benefits of the bonds do not ask this.
+        internal static bool MayLearnArmor(UnitDescriptor owner, UnitDescriptor pet)
+        {
+            if (pet?.Unit == null || !BardingWearerPolicy.IsSupportedAnimal(pet.Blueprint?.AssetGuid)) return false;
+            foreach (var fact in owner.Progression.Features.RawFacts)
+                foreach (var part in fact.Components)
+                    if (part is AddPet source && ReferenceEquals(source.Pet, pet.Blueprint) && (ReferenceEquals(source.SpawnedPet, pet.Unit) || string.Equals(CavalierExistingPetPrerequisite.SpawnedPetId(source), pet.Unit.UniqueId, StringComparison.Ordinal))) return true;
+            return false;
+        }
+
         // A write that threw before adding the fact proves every bond claim on this pet for this feature stale (a claim names only
         // a fact a bond added, and the fact is absent): all of them are cleared. A claim on another pet is untouched.
         internal static void ClearStaleClaims(UnitDescriptor owner, BlueprintFeature feature, string petId)
@@ -623,6 +669,7 @@ namespace KingmakerMountedCombat.Integration
                 {
                     if (component is CavalierPetBenefit cavalier && ReferenceEquals(cavalier.Feature, feature)) cavalier.ReleaseClaim(petId);
                     else if (component is DivineMountPetBenefit divine) divine.ClearShared(feature, petId);
+                    else if (component is BardingTrainingBenefit training) training.ReleaseClaim(feature, petId);
                 }
         }
 
@@ -713,6 +760,11 @@ namespace KingmakerMountedCombat.Integration
         // save worker is an observation still to verify in the game.
         public override void OnFactDeactivate()
         {
+            Release();
+        }
+
+        private void Release()
+        {
             // Only the current pet, as the native AddFeatureToCompanion: reaching a former pet through the unit pool would let a
             // respec preview (which shares the owner's unit id) touch the live pet.
             var petId = Owner.Pet?.UniqueId;
@@ -727,6 +779,9 @@ namespace KingmakerMountedCombat.Integration
             addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
         }
 
+        // What the pet must hold for this owner to count as settled; null where this benefit is not meant for the animal.
+        internal BlueprintFeature Expected() => BondPetBenefits.TeachesArmor(Feature) && !BondPetBenefits.MayLearnArmor(Owner, Owner.Pet?.Descriptor) ? null : Feature;
+
         // False while the pet is linked but not yet settled (its master link not resolved), so the synchronization tries again.
         internal bool TryApply()
         {
@@ -734,6 +789,12 @@ namespace KingmakerMountedCombat.Integration
             var features = PetFeatures();
             if (features == null) return false;
             var petId = Owner.Pet.UniqueId;
+            if (BondPetBenefits.TeachesArmor(Feature) && !BondPetBenefits.MayLearnArmor(Owner, Owner.Pet.Descriptor))
+            {
+                // What an older state of the bond gave such an animal goes again.
+                if (Claims(petId)) Release();
+                return true;
+            }
             if (features.HasFact(Feature))
             {
                 // Present already: the bond's own earlier write (claimed before writing), or a hold another bond claims (shared). A

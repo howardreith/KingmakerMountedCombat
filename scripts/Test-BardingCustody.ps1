@@ -11,7 +11,7 @@ foreach ($bad in @(@('a ridden companion', 'companion on foot', 'ridden-horse', 
 }
 
 # ---- a sound run
-New-World; $w.training.Horse = @('Light'); $w.training.Dog = @('Light'); $w.units.Second = @(17, 11, 15, 50, 0, 2, -3, 0); $w.training.Second = @('Light'); $w.units.Third = $w.units.Bear; $w.training.Third = @('Light')
+New-World; $w.units.Second = @(17, 11, 15, 50, 0, 2, -3, 0); $w.training.Second = @('None'); $w.units.Third = $w.units.Bear; $w.training.Third = @('None')
 # The mark counts as armor too.
 function Seen([string]$Unit) { $l = Look $Unit $L; if ($null -ne $l.worn -and @($l.worn.marks).Count) { $l.armor = @(3); $l.ac++; $l.flatFooted++ }; return $l }
 function Again($Row, [string]$Unit) { $Row.result.after = Seen $Unit; if ($Row.result.ContainsKey('sheet')) { $Row.result.sheet.ac = "$($Row.result.after.ac)"; $Row.result.sheet.flatFooted = "$($Row.result.after.flatFooted)" }; return $Row }
@@ -79,7 +79,7 @@ foreach ($bad in @(@('a fall of a ridden companion', 'brings no companion on foo
     if ([string]$said -cnotlike "*$($bad[1])*") { throw "FAIL $($bad[0]): $said" }; Pass "refused: $($bad[0])"
 }
 function Now([string]$Unit, [string]$LifeState, [bool]$Final, [bool]$Door, [int]$Hp) { $l = Look $Unit $L; $l.life = $LifeState; $l.dead = $LifeState -ceq 'Dead'; $l.finally = $Final; $l.door = $Door; $l.hp = $Hp; $l.whole = $Hp -eq 13; return $l }
-New-World; $w.training.Horse = @('Light'); $w.training.Dog = @('Light'); $w.training.Bear = @('Light'); $s = @(); $e = @()
+New-World; $s = @(); $e = @()
 foreach ($n in 1, 2) { $s += Act "stock-$n" 'Horse' 'stock' $L; $s += Act "buy-$n" 'Horse' 'buy' $L }; $s += @((Act 'wear-horse' 'Horse' 'wear' $L), (Act 'wear-dog' 'Dog' 'wear' $L))
 foreach ($who in @(@('horse','Horse','riderMount'), @('dog','Dog','secondMount'), @('bear','Bear','riderMount'))) {
     $n, $u, $as = $who; if ($n -ceq 'bear') { @($w.suits | Where-Object { $_.on -ceq 'Horse' })[0].on = $null; $s += & $again 'bear' 'Horse' 'Bear'; $s += Act 'wear-bear' 'Bear' 'wear' $L }
@@ -124,7 +124,7 @@ foreach ($n in @(4, ''), @(5, 'the armor bonus')) { $two.armor = @($n[0]); Try-R
 # ---- dead in its suit when the game was saved
 Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/bearboar-bear-savedead.json"))); Pass 'bearboar-bear-savedead is accepted as written'
 . (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
-New-World; $w.training.Horse = @('Light'); $w.training.Bear = @('Light')
+New-World
 $s = @((Act 'bare' 'Horse' 'look'), (Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'wear-horse' 'Horse' 'wear' $L), (Act 'stock-2' 'Horse' 'stock' $L), (Act 'buy-2' 'Horse' 'buy' $L), (Act 'stash' 'Horse' 'stash' $L)); $w.dead = @('Horse')
 $s += @((Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look')); $rows = [ordered]@{ 'loaded-horse' = (Act 'x' 'Horse' 'look').result; 'loaded-bear' = (Act 'x' 'Bear' 'look').result }; $gone = Look 'Horse' $L; $w.dead = @()
 $up = (Act 'x' 'Horse' 'look').result; $up.act = 'raise'; $up.during = @{ dead = $gone }; $rows['cold-sleep'] = @{ injected = $true; act = 'sleep'; before = $gone; after = $gone; during = @{ dead = $gone; raises = $false } }; $rows['cold-raise'] = $up; $rows['cold-off-horse'] = (Act 'a' 'Horse' 'off').result; $rows['cold-fetch'] = (Act 'b' 'Horse' 'fetch' $L).result

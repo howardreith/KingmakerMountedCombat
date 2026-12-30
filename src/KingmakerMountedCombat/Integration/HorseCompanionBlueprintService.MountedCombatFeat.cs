@@ -64,6 +64,9 @@ namespace KingmakerMountedCombat.Integration
             else mountedArcheryFailure = "Mounted Combat did not register.";
             if (mountedCombatFeature != null) RegisterMountedShieldFeatReported(library);
             else mountedShieldFailure = "Mounted Combat did not register.";
+            // It needs only the lists Mounted Combat found.
+            if (mountedCombatFeature != null) RegisterBardingTrainingReported(library);
+            else bardingTrainingFailure = "Mounted Combat did not register.";
             if (mountedCombatFeature != null)
             {
                 try { LeaseKmcCombatFeatSelections(); }
@@ -73,6 +76,8 @@ namespace KingmakerMountedCombat.Integration
                     mountedArcheryFailure = mountedArcheryFailure ?? "Mounted Combat selections could not be leased.";
                     mountedShieldFailure = mountedShieldFailure ?? "Mounted Combat selections could not be leased.";
                     logger.Exception("KMC combat feat selection lease", exception);
+                    bardingTrainingFailure = bardingTrainingFailure ?? "Mounted Combat selections could not be leased.";
+                    RemoveBardingTraining(library);
                     RemoveMountedShieldFeat(library);
                     RemoveMountedArcheryFeat(library);
                     RemoveMountedCombatFeat(library);
@@ -81,7 +86,8 @@ namespace KingmakerMountedCombat.Integration
             logger.Info("Mounted Combat feat selections: " + string.Join(",", MountedCombatSelections.Select(selection => selection.name).ToArray()) +
                 "; failure=" + (mountedCombatFailure ?? "none") + "; Mounted Archery " +
                 (mountedArcheryFeature != null ? "offered" : "absent") + "; failure=" + (mountedArcheryFailure ?? "none") + "; Mounted Shield " +
-                (mountedShieldFeature != null ? "offered" : "absent") + "; failure=" + (mountedShieldFailure ?? "none") + ".");
+                (mountedShieldFeature != null ? "offered" : "absent") + "; failure=" + (mountedShieldFailure ?? "none") + "; Barding Training " +
+                (bardingTrainingFeature != null ? "offered" : "absent") + "; failure=" + (bardingTrainingFailure ?? "none") + ".");
         }
 
         private void RegisterMountedCombatFeat(LibraryScriptableObject library)
@@ -162,7 +168,7 @@ namespace KingmakerMountedCombat.Integration
         {
             mountedCombatPublication = new KmcCombatFeatPublicationSet<BlueprintFeatureSelection, BlueprintFeature>(
                 mountedCombatSelectionTargets, requiredCombatFeatSelections, mountedCombatFeature, mountedArcheryFeature, mountedShieldFeature,
-                selection => selection.AllFeatures, (selection, value) => selection.AllFeatures = value);
+                selection => selection.AllFeatures, (selection, value) => selection.AllFeatures = value, bardingTrainingFeature);
             // A terminal stop that came before registration finished keeps Mounted Shield out of the first publication.
             if (mountedShieldOffersSuspended) mountedCombatPublication.Suspend(KmcOptionalCombatFeat.MountedShield);
         }
