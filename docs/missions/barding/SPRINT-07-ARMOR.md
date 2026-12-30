@@ -88,6 +88,19 @@ the Horse keeps its suit and stands bare, the Riding Dog beside it keeps its arm
 Commit `e2dd31c9` (`cav08-plan-barding-drawn-04`, DATA), with both faults repaired: the game passed and everything was restored, but the run **failed** at its reader, because the plan's own list of
 cases lacked the new one about the skeleton. Every single check in it passed, the new one too. The plan now names the case, and the offline tests refuse a plan whose list differs from its reader.
 
+### Three questions that were put wrongly
+
+The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review showed three, all of the test and none of the armor. No limit was widened for any of them.
+
+- **The seat.** The rider was measured from the ground up, and a standing Horse sways by up to sixteen centimetres with its rider, armor or not. Now the rider is measured on the animal's own bone: the pelvis from the
+  chest the saddle hangs on, or the hips from the seat's place on a bare back. That is the same with and without armor to a tenth of a millimetre in the later games, and the limit stays at five centimetres.
+- **A fallen animal.** The armor had to be half as wide as the animal, but a fallen Horse stretches its legs far out. A fallen one is now asked how the armor lies on its coat, by the limits of motion, and whether it is the
+  same armor.
+- **Plate on a closed back.** The planted fault moves a plate that hangs at one side only. Without a saddle opening there is none, and the Mammoth's game would have stopped there. It now moves the outer half of the longest band;
+  offline, on the stored models, the coat then covers all of it on the Mammoth.
+
+A change of suit is also timed from the moment the game's slot holds the new one until the animal wears its armor, no longer from the next step of the plan.
+
 ### What the numbers are asked of
 
 - The twelve parts of a fitted armor, offline on the stored poses of all eleven animals: up to 4 cm off the coat in the middle and up to 13 at nineteen of twenty points, less than a quarter of any part
