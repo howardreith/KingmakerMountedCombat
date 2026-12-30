@@ -5,6 +5,7 @@
   "cases": [
     "one suit shows one armor, in the look of its class, and magic changes nothing",
     "worn a second time, no new armor is made and nothing piles up",
+    "armor first made for a bleeding Horse is clean on a healthy one",
     "the armor hangs on the Horse's own bones and is never taken for its coat",
     "the rider sits as before, and the armor stays out of the rider",
     "switched off, unreadable or in another shape, the suit works and the Horse is drawn as it was",
@@ -33,8 +34,10 @@
     {"id": "buy-other", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "wear-other", "do": "barding", "unit": "secondMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "other", "do": "barding", "unit": "secondMount", "act": "draw", "marked": true},
+    {"id": "wound", "do": "inject", "unit": "riderMount", "left": 1},
     {"id": "wear-leather", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
     {"id": "draw-leather", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
+    {"id": "heal", "do": "inject", "unit": "riderMount", "damage": 0},
     {"id": "wear-breastplate", "do": "barding", "unit": "riderMount", "act": "wear", "item": "290dad4a3d51c1b1b7a1226f6fccf2ad"},
     {"id": "draw-breastplate", "do": "barding", "unit": "riderMount", "act": "draw", "marked": true},
     {"id": "wear-plate", "do": "barding", "unit": "riderMount", "act": "wear", "item": "9ed54d2df18439da00c29efdca719e9a"},
