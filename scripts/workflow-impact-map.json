@@ -1150,6 +1150,12 @@
         "scripts/Test-BardingTreasures.ps1",
         "scripts/runtime/cavalier-plans/barding-treasures.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-treasures.json",
+        "src/KingmakerMountedCombat/Domain/BardingFinds.cs",
+        "src/KingmakerMountedCombat/Integration/BardingSites.cs",
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingSites.cs",
+        "scripts/Test-BardingSites.ps1",
+        "scripts/runtime/cavalier-plans/barding-sites.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-sites.json",
         "scripts/runtime/cavalier-plans/barding-wards.json",
         "scripts/runtime/cavalier-plans/barding-wards.assert.ps1"
       ],
@@ -1162,7 +1168,8 @@
         "Test-BardingCatalog.ps1",
         "Test-BardingSaddler.ps1",
         "Test-BardingSupply.ps1",
-        "Test-BardingTreasures.ps1"
+        "Test-BardingTreasures.ps1",
+        "Test-BardingSites.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

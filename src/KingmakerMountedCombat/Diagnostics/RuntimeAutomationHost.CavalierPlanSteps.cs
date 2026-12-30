@@ -52,7 +52,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" },
-            { "barding", "unit act item refuse answer marked by" }, { "travel", "preset enter" }, { "square", "irlene at chapter trade item" }
+            { "barding", "unit act item refuse answer marked by" }, { "travel", "preset enter" }, { "square", "irlene at chapter trade item" }, { "site", "act find unit take" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -78,6 +78,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "arena": return PlanArena(game, actor, result);
                 case "travel": return PlanTravel(game, step, result);
                 case "square": return PlanSquare(game, step, result);
+                case "site": return PlanSite(game, step, unit, result);
                 case "equip": return PlanEquip(actor, PlanBlueprint<BlueprintItemEquipment>(step["item"]), result);
                 case "place": return PlanPlace(unit, PlanPoint(step, unit), result);
                 case "rest":

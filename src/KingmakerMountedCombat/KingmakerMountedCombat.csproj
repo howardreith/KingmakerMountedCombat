@@ -14,6 +14,7 @@
     <Compile Include="Diagnostics\SixPairAttachmentObservation.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BardingPlan.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.BardingTravel.cs" />
+    <Compile Include="Diagnostics\RuntimeAutomationHost.BardingSites.cs" />
     <Compile Include="Diagnostics\RuntimeAutomationHost.SixPairFailure.cs" />
     <Compile Include="Diagnostics\Chunk7WorldScenarioEngine.ThirdHorseManual.cs" />
     <Compile Include="Diagnostics\Chunk7StockMammothFixtureSelection.cs" />
@@ -251,6 +252,7 @@
     <Compile Include="Integration\BardingCustody.cs" />
     <Compile Include="Integration\BardingNumbers.cs" />
     <Compile Include="Integration\BardingMerchants.cs" />
+    <Compile Include="Integration\BardingSites.cs" />
     <Compile Include="Integration\BardingMerchantMemory.cs" />
     <Compile Include="Integration\BardingTraining.cs" />
     <Compile Include="Integration\BardingWatch.cs" />
@@ -607,6 +609,7 @@
     <Compile Include="Domain\BardingTrainingPolicy.cs" />
     <Compile Include="Domain\BardingSuits.cs" />
     <Compile Include="Domain\BardingStock.cs" />
+    <Compile Include="Domain\BardingFinds.cs" />
     <Compile Include="Domain\BardingTicket.cs" />
     <Compile Include="Domain\BardingWearerPolicy.cs" />
     <Compile Include="Domain\CavalierBlueprintIds.cs" />

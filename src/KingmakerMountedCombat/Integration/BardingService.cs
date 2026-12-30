@@ -19,6 +19,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly BardingInventoryPanel panel;
         private readonly BardingCustody custody;
         private readonly BardingMerchants merchants;
+        private readonly BardingSites sites;
         private IDictionary<string, BlueprintScriptableObject> library;
         private LocalizationPack pack;
         private string reported;
@@ -30,6 +31,7 @@ namespace KingmakerMountedCombat.Integration
             panel = new BardingInventoryPanel(logger);
             custody = new BardingCustody(logger);
             merchants = new BardingMerchants(logger);
+            sites = new BardingSites(logger);
             events = EventBus.Subscribe(this);
         }
 
@@ -45,7 +47,7 @@ namespace KingmakerMountedCombat.Integration
 
         private void Offer()
         {
-            if (BardingOffer.Open && Graph != null && ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, library)) merchants.Publish(Graph, library, on);
+            if (BardingOffer.Open && Graph != null && ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, library)) { merchants.Publish(Graph, library, on); sites.Publish(Graph, library, on); }
         }
 
         // Before anything of an area is made: the campaign may be another one, and its merchants open their tables later than this.
@@ -58,6 +60,7 @@ namespace KingmakerMountedCombat.Integration
         {
             events?.Dispose();
             merchants.Withdraw();
+            sites.Dispose();
             custody.Dispose();
             panel.Dispose();
         }
@@ -83,7 +86,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 nextLook = Time.unscaledTime + 1;
                 if (!BardingBlueprints.Holds(Graph, active)) return false;
-                if (BardingOffer.Open) { merchants.Publish(Graph, active, on); if (on) merchants.Deliver(Graph, active); }
+                if (BardingOffer.Open) { merchants.Publish(Graph, active, on); if (on) merchants.Deliver(Graph, active); sites.Publish(Graph, active, on); }
                 return true;
             }
             foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);
@@ -127,8 +130,8 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             reported = null;
-            if (BardingOffer.Open) merchants.Publish(Graph, active, on);
-            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants." : "Not offered in ordinary play."));
+            if (BardingOffer.Open) { merchants.Publish(Graph, active, on); sites.Publish(Graph, active, on); }
+            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants, " + sites.Rows + " finds." : "Not offered in ordinary play."));
             return true;
         }
     }

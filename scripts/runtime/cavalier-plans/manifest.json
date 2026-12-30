@@ -233,6 +233,7 @@
     { "name": "bearboar-bear-saveshop", "sha256": "6712f885e379a7aa0b05e5ef90766ed076aac263017ee0b33c6a35062714dc03", "runs": ["cav08-plan-bearboar-bear-saveshop-01", "cav08-plan-bearboar-bear-saveshop-02", "cav08-plan-bearboar-bear-saveshop-03", "cav08-plan-bearboar-bear-saveshop-04"] },
     { "name": "barding-capital", "sha256": "8841babfa374cdf475d4e4c85e8725765d1385197506a8a81d1d2734a502db1e", "runs": ["cav08-plan-barding-capital-01", "cav08-plan-barding-capital-02", "cav08-plan-barding-capital-03", "cav08-plan-barding-capital-04"] },
     { "name": "barding-supply", "sha256": "719d1431e3263b20f45f20b21b841763b328d47d4aef9383de017b137232949d", "runs": ["cav08-plan-barding-supply-01", "cav08-plan-barding-supply-02", "cav08-plan-barding-supply-03", "cav08-plan-barding-supply-04"] },
-    { "name": "barding-treasures", "sha256": "8554eb5306d553c4f8efc83245db96921085fdaf140b41914f3c856ddfd987c7", "runs": ["cav08-plan-barding-treasures-01", "cav08-plan-barding-treasures-02", "cav08-plan-barding-treasures-03", "cav08-plan-barding-treasures-04"] }
+    { "name": "barding-treasures", "sha256": "8554eb5306d553c4f8efc83245db96921085fdaf140b41914f3c856ddfd987c7", "runs": ["cav08-plan-barding-treasures-01", "cav08-plan-barding-treasures-02", "cav08-plan-barding-treasures-03", "cav08-plan-barding-treasures-04"] },
+    { "name": "barding-sites", "sha256": "680806e90ced051f99b643c457fc1c64de658205b28001bc3e671f90527b9f0d", "runs": ["cav08-plan-barding-sites-01", "cav08-plan-barding-sites-02", "cav08-plan-barding-sites-03", "cav08-plan-barding-sites-04"] }
   ]
 }

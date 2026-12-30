@@ -17,14 +17,15 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','trade','item')
+    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','trade','item'); site = @('act'),@('find','unit','take')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene','window','barding','travel','square')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene','window','barding','travel','square','site')
 # Where a plan may travel: the game's own test starts of areas of the campaign, and the one way back into the fixture's own area.
-$script:KmcPlanTravels = @('ac7254d362e6fbb40a636075015b8550','ad9de06862bcf3d4ba62b04fe9aea472'); $script:KmcPlanHome = 'd27d1d11f23ba9b46b6cdf00584ad08c'
+$script:KmcPlanFinds = [ordered]@{ Stagrunner = '697421c1ee892f64d86a2245c6e5dfc0'; Cartguard = '2387e06a40633bc4aaf68f587c1f20a8'; LastOutrider = '8d5e788766a3ddb4db380f6377d396af' }
+$script:KmcPlanTravels = @('ac7254d362e6fbb40a636075015b8550','ad9de06862bcf3d4ba62b04fe9aea472') + @($script:KmcPlanFinds.Values); $script:KmcPlanHome = 'd27d1d11f23ba9b46b6cdf00584ad08c'
 # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
 function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
     if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
@@ -53,7 +54,8 @@ function Test-KmcPlanInteger($Value) { return $Value -is [int] -or $Value -is [l
 function Test-KmcPlanNumber($Value) { return (Test-KmcPlanInteger $Value) -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single] }
 # A look at a square with "at" sends the main character there, and a click on the merchant sends that same one to talk to him: that one order, and nobody else's.
 function Get-KmcPlanErrands($Steps) {
-    $errands = @{}; foreach ($want in $Steps) { if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
+    # Whoever is sent to a container walks to it and opens it; from the saddle it is the mount that walks.
+    $riding = @{}; $errands = @{}; foreach ($want in $Steps) { if ($want.do -cin 'mount','dismount') { $riding[[string]$want.actor] = $want.do -ceq 'mount' }; if ($want.do -ceq 'site' -and $want.act -cin 'open','clear') { $who = [string]$want.unit; $errands[[string]$want.id] = @("${who}:UnitInteractWithObject", $(if ($riding[$who]) { "${who}Mount:UnitMoveTo" } else { "${who}:UnitMoveTo" })) }; if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
     return $errands
 }
 function Get-KmcPlanNames($Value) { if ($null -eq $Value) { return @() }; return @($Value.PSObject.Properties | ForEach-Object { $_.Name }) }
@@ -167,7 +169,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false; $hidden = $null
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false; $offered = $false; $hidden = $null
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -184,8 +186,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
-        # Away from its own area a plan only looks around: its hires are out of the party in the capital.
-        if ($far -and $do -cnotin @('travel','square')) { Fail "$where is done away from the plan's own area." }
+        # Away from its own area a plan only looks around: its hires are out of the party in the capital. At the place of a find they are there, may ride and may open its container.
+        if ($far -and $do -cnotin $(if ($far -cin @($script:KmcPlanFinds.Values)) { 'travel','site','inject','mount','dismount' } else { 'travel','square' })) { Fail "$where is done away from the plan's own area." }
         foreach ($key in 'item','ability','fact','remove','loses','preset','enter') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
         foreach ($key in 'refuse','lands','on','irlene','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         if ($null -ne (Get-KmcPlanField $step 'lands') -and ($step.lands -ne $true -or (Get-KmcPlanField $step 'refuse') -or -not @(@(Get-KmcPlanField $step 'dice') | Where-Object { $_ -and $_.roll -ceq 'damage' }).Count)) { Fail "$where waits for nothing that lands." }
@@ -216,11 +218,22 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 $preset = Get-KmcPlanField $step 'preset'; $enter = Get-KmcPlanField $step 'enter'
                 if ($turns -ne $false -or $live.Count -or $held -or @($ridden.Values | Where-Object { $_ }).Count -or @($Plan.steps | Where-Object { $_.do -ceq 'save' }).Count) { Fail "$where needs a party on foot in peace and a plan without a save." }
                 if (($null -ne $preset) -eq ($null -ne $enter) -or ($null -ne $preset -and [string]$preset -cnotin $script:KmcPlanTravels) -or ($null -ne $enter -and ([string]$enter -cne $script:KmcPlanHome -or -not $far))) { Fail "$where goes to no area a plan may travel to." }
-                $far = $null -ne $preset; $arena = $false
+                $far = $(if ($null -ne $preset) { [string]$preset } else { $false }); $arena = $false
+            }
+            'site' {
+                # The offer begins at home or anywhere, once; everything else is about the one container of the place the party is at, and a member of the party opens it.
+                $act = [string]$step.act; $given = @('find','unit','take' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }) -join ','
+                if ($act -ceq 'offer') { if ($given -or $offered) { Fail "$where begins the offer more than once." }; $offered = $true }
+                # What the game kept of a place is thrown away from another place.
+                elseif ($act -ceq 'retire') { if ($given -cne 'find' -or $far -cnotin @($script:KmcPlanFinds.Values) -or -not $script:KmcPlanFinds.Contains([string]$step.find) -or $script:KmcPlanFinds[[string]$step.find] -ceq $far) { Fail "$where throws away no place that was left." } }
+                else {
+                    if ($turns -ne $false -or $live.Count -or $held -or -not $far -or -not $script:KmcPlanFinds.Contains([string](Get-KmcPlanField $step 'find')) -or $script:KmcPlanFinds[[string]$step.find] -cne $far) { Fail "$where is not at the place of that find." }
+                    if (-not (($act -cin @('look','quiet') -and $given -ceq 'find') -or ($act -ceq 'clear' -and $given -ceq 'find,unit' -and [string]$step.find -ceq 'Stagrunner' -and $riders -ccontains [string]$step.unit) -or ($act -ceq 'open' -and $given -ceq 'find,unit,take' -and $riders -ccontains [string]$step.unit -and [string]$step.take -cin @('suit','all','nothing')))) { Fail "$where does no single thing there." }
+                }
             }
             'square' {
                 $at = Get-KmcPlanField $step 'at'
-                if (-not $far -or ($null -ne $at -and ([string]$at -cnotin @('spot','smith') -or $null -ne (Get-KmcPlanField $step 'irlene')))) { Fail "$where looks at no square." }
+                if (-not $far -or $far -cin @($script:KmcPlanFinds.Values) -or ($null -ne $at -and ([string]$at -cnotin @('spot','smith') -or $null -ne (Get-KmcPlanField $step 'irlene')))) { Fail "$where looks at no square." }
                 # One thing at a time: a look, a walk, a chapter that begins, or a trade at the smith's.
                 $trade = Get-KmcPlanField $step 'trade'; $chapter = Get-KmcPlanField $step 'chapter'; $item = Get-KmcPlanField $step 'item'
                 if (@('irlene','at','chapter','trade' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -gt 1 -or ($null -ne $chapter -and $chapter -cnotin @(3, 4)) -or ($null -ne $trade -and [string]$trade -cnotin @('shelf','buy','sell')) -or
@@ -418,12 +431,14 @@ function Assert-KmcPlanEqual($Actual, $Expected, [string]$What) {
 function Assert-KmcPlanTrue([bool]$Condition, [string]$What) { if (-not $Condition) { throw $What } }
 # The value used: a plain die, or the first entry of a native reroll's list.
 # A creature that looks for somebody who hides throws one die and keeps it until it notices (RuleCachedPerceptionCheck): the later checks show that die again. By the number of the event.
-# Its own first throw must stand before the check: thrown by the same creature, for this very rule, a plain number from 1 to 20, and for Perception.
+# Its own first throw must stand before the check: one die, thrown by the same creature, for this very rule, a plain number from 1 to 20, and for Perception.
 function Get-KmcPlanRecalled($Events) {
     $kept = @{}; $recalled = @{}
     foreach ($e in @($Events | Where-Object { $_.k -ceq 'skill' -and [string](Get-KmcPlanField $_ 'source') -ceq 'RuleCachedPerceptionCheck' -and [string](Get-KmcPlanField $_ 'stat') -ceq 'SkillPerception' -and (Test-KmcPlanInteger $_.d20) } | Sort-Object { [int]$_.n })) {
-        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
-        if ($own.Count -eq 1 -and $own[0].value -eq $e.d20) { $kept[$who] = $own[0].value } elseif ($own.Count) { $kept.Remove($who) } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
+        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and (Get-KmcPlanField $_ 'rolls') -eq 1 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
+        # Whatever was thrown for this check itself, two dice too, is no look with an earlier die.
+        $any = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id }).Count
+        if ($own.Count -eq 1 -and $own[0].value -eq $e.d20) { $kept[$who] = $own[0].value } elseif ($any) { $kept.Remove($who) } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
         if ($e.passed) { $kept.Remove($who) }
     }
     return $recalled
@@ -1675,7 +1690,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $holders = @{}; $held = $null
         $errands = Get-KmcPlanErrands $plan.steps
         foreach ($want in $plan.steps) { if ($want.do -ceq 'attack' -and (Get-KmcPlanField $want 'hold')) { $held = [string]$want.actor }; if ($held) { $holders[[string]$want.id] = $held }; if ($want.do -ceq 'stop') { $held = $null } }
-        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and "$($e.unit):$($e.type)" -cne [string]$errands[[string]$e.step] -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
+        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and @($errands[[string]$e.step]) -cnotcontains "$($e.unit):$($e.type)" -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
         foreach ($e in @($run.events | Where-Object { $_.k -ceq 'attack' -and $party -ccontains [string]$_.by -and -not $_.opportunity })) {
             $holder = $holders[[string]$e.step]; if ($holder -and [string]$e.by -cin @($holder, ($holder + 'Mount'))) { continue }
             if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }

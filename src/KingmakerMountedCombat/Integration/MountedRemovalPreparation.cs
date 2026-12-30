@@ -204,7 +204,9 @@ namespace KingmakerMountedCombat.Integration
         {
             var shown = references.GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First()).Take(ShownReferences).ToArray();
             return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
-                "). A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.";
+                "). " + (references.All(reference => reference.Contains("] remembers ")) ? "Whether a save with it can be opened without KMC is not known, so keep KMC installed for this campaign." :
+                "A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign.") +
+                (references.Any(reference => reference.Contains("] remembers ")) ? " A chest that had one of the named suits of barding goes on naming it, taken or not, for as long as the game keeps that place. If such a name is all that is left, the save may well open without KMC, but that was not tried." : "");
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -259,7 +261,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Every suit within reach of the party: worn (an animal wears it out of its owner's inventory), carried, stored, on a merchant's table
-        // about to change hands, or with a loaded unit. Containers and other areas are left to the scan of the written save.
+        // about to change hands, with a loaded unit, or in a container (BardingSites). Everything else is left to the scan of the written save.
         internal static IEnumerable<string> BardingReferences(Game game)
         {
             var player = game.Player;
@@ -279,6 +281,7 @@ namespace KingmakerMountedCombat.Integration
             }
             // What a merchant still offers is left out of the cleanup save (BardingMerchantMemory); only a stock that cannot be read is in the way.
             if (!BardingMerchantMemory.Readable(player.SharedVendorTables)) yield return "merchant stock [merchants] could not be read";
+            foreach (var place in BardingSites.References(game)) yield return place;
         }
 
         private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.Names(item.AssetGuid);
