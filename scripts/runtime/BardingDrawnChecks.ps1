@@ -27,7 +27,12 @@ function Lies($R, [string]$What) {
     if (@($l.panels).Count -lt 4 -or @($l.panels | Where-Object { $_.points -lt 8 }).Count) { throw "$What does not say how each panel lies." }
     $wrong = @($l.panels | ForEach-Object { Off-Panel $_ }); if ($wrong.Count) { throw "$What`: $($wrong -join '; ')." }
     foreach ($bad in 'sunk','loose') { if (-not @(Off-Panel $l.$bad).Count) { throw "$What`: the question does not find one panel that was $bad." } }
+    # And each piece as it was made, by what one sees of its outer side. A flat one can be all under the coat and still be near it everywhere.
+    if (@($l.covered).Count -lt 8) { throw "$What does not say what the coat covers." }; for ($i = 0; $i -lt @($l.covered).Count; $i++) { if (@($l.covered)[$i] -gt $KmcBardingCovered) { throw "$What`: the coat covers $(@($l.covered)[$i]) of piece $i." } }
+    if ($l.concealed -le $KmcBardingCovered) { throw "$What`: the question does not find a piece that was moved under the coat." }
 }
+# Offline, on all eleven animals: standing and in every idle pose at most 0.54 of a piece is covered, where a raised paw or a lowered throat comes before it; one flank piece moved in by ten centimetres 0.68 or more.
+$KmcBardingCovered = 0.62
 # Offline, on the stored bodies of all eleven animals and in every stored animation, a panel's middle lies up to 7 cm off the standing coat and 10 cm off the moving one, its hem 13 and 19, and
 # up to 0.4 of a standing chest piece is under it, where the throat hangs over the piece. One side panel moved 15 cm in has 0.55 or more of it under the coat, and 30 cm out it lies 18 or more off.
 function Off-Panel($P, [double]$Middle = 0.10, [double]$Far = 0.20, [double]$Under = 0.50) {
@@ -50,12 +55,22 @@ function Moves($R, [string[]]$Kinds, [string]$What) {
         $k = $p.Name; $v = $p.Value; if ($v.unread -or $v.asked -lt 200 -or $v.looks -lt 1) { throw "$What, $k`: a look that saw nothing." }
         if ($v.deep -gt 0.02 * $v.asked -or $v.deepest -gt 0.08) { throw "$What, $k`: the armor goes into the rider ($($v.deep) of $($v.asked) points, $($v.deepest) m)." }
         if ($v.middle -gt 0.14 -or $v.under -gt 0.55 -or $v.panel -gt 0.16 -or $v.far -gt 0.28) { throw "$What, $k`: the armor leaves the coat ($($v.middle) m off, $($v.under) under; one panel $($v.panel) m off, a hem $($v.far) m)." }
+        # What was so at every look while they did just this. Of one or two looks that says nothing: the limits above hold for those.
+        $l = Get-KmcPlanField $v 'lasts'; if ($null -eq $l -or $l.panels -lt 4 -or $l.pieces -lt 8) { throw "$What, $k`: it does not say what lasted." }
+        if ($v.looks -ge 3) { Lasting $l "$What, at every '$k'" 0.65 }
         "    ${What}, ${k}: $($v.looks) looks, at worst $($v.deep) of $($v.asked) points in the rider by $($v.deepest) m, $($v.middle) m off the coat, one panel $($v.panel) m, a hem $($v.far) m"
     }
     # What was so at every look: no panel that stays in the animal or off it, no leg that stays in the armor; and never a look at which the armor was not there.
     $a = Get-KmcPlanField $R 'always'; if ($null -eq $a -or $a.looks -lt 2 -or $a.panels -lt 4) { throw "$What does not say what lasted." }; Same 0 $a.missed "$What, looks at which there was no armor"
-    if ($a.buried -gt 0.50 -or $a.away -gt 0.10) { throw "$What`: one panel is $($a.buried) under the coat or $($a.away) m off it all the while." }
-    if ($a.leg -gt 6 -or $a.legDeep -gt 0.05) { throw "$What`: a leg is in the armor all the while ($($a.leg) points, $($a.legDeep) m)." }
+    Lasting $a $What 0.55
+    # Every swing of the two since the watch began, by the trace's own list: one order can hold several.
+    $swings = @($Run.events | Where-Object { $_.k -ceq 'attack' -and $_.by -cin 'rider','riderMount' -and $_.n -gt $a.from -and $_.n -le $a.to } | ForEach-Object { [int]$_.n }); Same ($swings -join ' ') (@($a.blows) -join ' ') "$What, the blows that were looked at"
+}
+# What never got better: a panel that stays in the animal or off it, a piece the coat hides, a leg that stays in the armor.
+function Lasting($A, [string]$What, [double]$Covered) {
+    if ($A.buried -gt 0.50 -or $A.away -gt 0.10) { throw "$What`: one panel is $($A.buried) under the coat or $($A.away) m off it all the while." }
+    if ($A.covered -gt $Covered) { throw "$What`: the coat covers $($A.covered) of one piece all the while." }
+    if ($A.leg -gt 6 -or $A.legDeep -gt 0.05) { throw "$What`: a leg is in the armor all the while ($($A.leg) points, $($A.legDeep) m)." }
 }
 # The seat with armor and without: the same body is measured, and the rider sits where they sat.
 function Sits($With, $Without, [string]$What) {
