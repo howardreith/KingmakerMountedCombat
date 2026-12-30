@@ -506,6 +506,18 @@ function Test-KmcPlanFall($Run, $Deal) {
     if ($checks.Count -ne 1 -or $checks[0].passed -isnot [bool] -or $checks[0].passed -or -not ([int]$checks[0].n -lt [int]$calc[0].n) -or -not ([int]$calc[0].n -lt [int]$Deal.n)) { return $false }
     return @($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.step -ceq $Deal.step }).Count -eq 1
 }
+# A spell that needs an attack roll and no weapon: its damage arrives with the projectile, up to some steps after the cast, and names that roll. The roll hit,
+# is of the same two units, belongs to a cast the plan ordered with this very ability at this very target, and has no other delivery.
+function Test-KmcPlanSpellHit($Run, $Deal) {
+    if ($Deal.attack -ne 0 -or $Deal.roll -eq 0 -or $Deal.fake -ne $false) { return $false }
+    $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $Deal.roll }); if ($roll.Count -ne 1) { return $false }; $roll = $roll[0]
+    if ($roll.hit -ne $true -or $roll.attack -ne 0 -or $roll.by -cne $Deal.by -or $roll.to -cne $Deal.to -or -not ([int]$roll.n -lt [int]$Deal.n)) { return $false }
+    if (@($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.roll -eq $Deal.roll }).Count -ne 1) { return $false }
+    $cast = @($Run.plan.steps | Where-Object { $_.id -ceq $roll.step -and $_.do -ceq 'cast' -and $_.actor -ceq $Deal.by -and $_.target -ceq $Deal.to -and [string]$Deal.source -clike "*:$($_.ability)" })
+    $used = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.step -ceq $roll.step -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitUseAbility' -and $_.unit -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.ability -ceq $Deal.source })
+    $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to })
+    return $cast.Count -eq 1 -and $used.Count -eq 1 -and $calc.Count -eq 1 -and @($calc[0].chunks | Where-Object { $_.weapon -ne $false }).Count -eq 0
+}
 # Every attack roll, save and maneuver recomputed from its own die, bonus and defense.
 function Assert-KmcPlanRoll($Run, $Event) {
     $what = "$($Event.k) $($Event.n)"; $die = Get-KmcPlanDie $Event.d20
@@ -1672,8 +1684,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'deliveries' {
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {
-            # No plan orders damage without an attack: each delivery is the one of the attack that names it, a Rend, or a rider's own fall.
-            if ((Test-KmcPlanRend $run $deal) -or (Test-KmcPlanFall $run $deal) -or @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -eq 1) { continue }
+            # No plan orders damage without an attack: each delivery is the one of the attack that names it, a Rend, a rider's own fall, or the hit of a spell the plan has cast.
+            if ((Test-KmcPlanRend $run $deal) -or (Test-KmcPlanFall $run $deal) -or (Test-KmcPlanSpellHit $run $deal) -or @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -eq 1) { continue }
             throw "delivery $($deal.n) of $($deal.by) belongs to no attack."
         }
     }

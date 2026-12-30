@@ -47,7 +47,14 @@ function Hidden([string]$N, [int]$Die) {
 $s += Act 'wear-stag' 'Horse' 'wear' $stag; $s += Hidden 'stag' 11; $s += Act 'wear-studded' 'Horse' 'wear' $s1; $s += Hidden 'studded' 4; $s += Act 'stag-again' 'Horse' 'wear' $stag
 $w.riding = $true; $s += Act 'ridden' 'Horse' 'look'; $s += Act 'rider-beside-stag' 'Man' 'look'; $w.riding = $false; $s += Act 'on-foot' 'Horse' 'look'
 function Save-Of([string]$Id, [string]$Who, [string]$Type, [string]$Spell, [int]$Stat, [int]$Brave) { return @(@{ id = $Id; do = 'cast'; result = @{} }), @{ step = $Id; k = 'save'; by = $Who; type = $Type; source = "${Spell}:1"; stat = $Stat + $Brave; modifiers = @(if ($Brave) { @{ v = $Brave; d = 'Morale'; s = 'KingsHeartFeature:2' } }) } }
-function Hit-Of([string]$Id, [string]$Who, [string]$Type, [int]$Rolled, [int]$Less) { return @(@{ id = $Id; do = 'cast'; result = @{} }), @{ step = $Id; k = 'calc'; by = 't'; to = $Who; chunks = @(, @{ type = $Type; before = $Rolled; reduction = $Less; after = [Math]::Max(0, $Rolled - $Less) }) } }
+# A spell's hit: the cast with its attack roll, and the damage that lands in the wait after it.
+$script:next = 100; $abilities = @{ Cold = 'Snowball:9f10909f0be1f5141bf1c102041f93d9'; Acid = 'AcidSplash:0c852a2405dd9f14a8bbcfaf245ff823' }
+function Hit-Of([string]$Id, [string]$Who, [string]$Type, [int]$Rolled, [int]$Less) {
+    $n = $script:next; $script:next += 10; $by = $(if ($Id -ceq 'snow-plate') { 't-cold-plate' } else { 't-cold-outrider' }); $off = [Math]::Min($Less, $Rolled)
+    return @(@{ id = $Id; do = 'cast'; result = @{} }, @{ id = "land-$Id"; do = 'wait'; result = @{} }), @(@{ n = $n; step = $Id; k = 'command'; phase = 'act'; type = 'UnitUseAbility'; unit = $by; to = $Who; ability = $abilities[$Type] },
+        @{ n = $n + 1; step = $Id; k = 'roll'; id = $n + 1; by = $by; to = $Who; hit = $true; attack = 0 }, @{ n = $n + 2; step = "land-$Id"; k = 'calc'; id = $n + 2; deal = $n + 3; by = $by; to = $Who; chunks = @(, @{ type = $Type; weapon = $false; before = $Rolled; reduction = $off; after = $Rolled - $off }) },
+        @{ n = $n + 3; step = "land-$Id"; k = 'deal'; id = $n + 3; calc = $n + 2; roll = $n + 1; attack = 0; fake = $false; by = $by; to = $Who; source = $abilities[$Type] })
+}
 function Add-Both($Pair) { $script:s += $Pair[0]; $script:e += $Pair[1] }
 $s += Act 'wear-cart' 'Horse' 'wear' $cart; Add-Both (Save-Of 'flare-cart' 'riderMount' 'Fortitude' 'Flare' 5 0); Add-Both (Save-Of 'fright-cart' 'riderMount' 'Will' 'CauseFear' 1 4); Add-Both (Save-Of 'fright-rider' 'rider' 'Will' 'CauseFear' 0 0)
 $s += Act 'wear-breast' 'Horse' 'wear' $b1; Add-Both (Save-Of 'flare-breast' 'riderMount' 'Fortitude' 'Flare' 5 0); Add-Both (Save-Of 'fright-breast' 'riderMount' 'Will' 'CauseFear' 1 0)
@@ -56,6 +63,7 @@ $s += Act 'wear-plate' 'Horse' 'wear' $p3; Add-Both (Hit-Of 'snow-plate' 'riderM
 $sound = @{ steps = $s; events = $e; units = @{ riderMount = @{ id = 'Horse' }; rider = @{ id = 'Man' } } }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-treasures' $sound $What $Refusal $Change }
 function Event([string]$Id) { return @($run.events | Where-Object { $_.step -ceq $Id })[0] }
+function Landed([string]$Id, [string]$Kind = 'calc') { return @($run.events | Where-Object { $_.step -ceq "land-$Id" -and $_.k -ceq $Kind })[0] }
 Try-It 'a sound run' ''
 Try-It 'a named suit without its gift' 'Stagrunner, its gift' { (Row 'wear-stag').after.gifts = @() }
 Try-It 'a gift that came twice' 'Cartguard, its gift' { (Row 'wear-cart').after.gifts = @('KingsHeartFeature', 'KingsHeartFeature') }
@@ -71,12 +79,34 @@ Try-It 'a bonus that is listed and does not count' 'the save against fear' { (Ev
 Try-It 'a bonus against everything' 'the bonus against a flare' { (Event 'flare-cart').modifiers = @(, [pscustomobject]@{ v = 4; d = 'Morale'; s = 'KingsHeartFeature:2' }) }
 Try-It 'a Horse still frightened by the spell before' 'was still frightened' { (Event 'fright-breast').modifiers = @(, [pscustomobject]@{ v = -2; d = 'FearPenalty'; s = 'Shaken:3' }) }
 Try-It 'a rider who is braver too' 'the rider against fear' { (Event 'fright-rider').modifiers = @(, [pscustomobject]@{ v = 4; d = 'Morale'; s = 'KingsHeartFeature:2' }) }
-Try-It 'cold that goes through' 'snow-outrider, what is kept off' { (Event 'snow-outrider').chunks[0].reduction = 0 }
-Try-It 'a reduction that takes nothing off' 'snow-outrider, what goes through' { (Event 'snow-outrider').chunks[0].after = 17 }
-Try-It 'a suit against every element' 'acid-outrider, what is kept off' { (Event 'acid-outrider').chunks[0].reduction = 10 }
-Try-It 'two resistances that add up' 'snow-warmer, what is kept off' { (Event 'snow-warmer').chunks[0].reduction = 40 }
-Try-It 'a rider who is warm too' 'snow-rider, what is kept off' { (Event 'snow-rider').chunks[0].reduction = 10 }
-Try-It 'a spell of another kind' 'the damage' { (Event 'snow-outrider').chunks[0].type = 'Fire' }
+Try-It 'cold that goes through' 'snow-outrider, what is kept off' { (Landed 'snow-outrider').chunks[0].reduction = 0 }
+Try-It 'a reduction that takes nothing off' 'snow-outrider, what goes through' { (Landed 'snow-outrider').chunks[0].after = 17 }
+Try-It 'a suit against every element' 'acid-outrider, what is kept off' { (Landed 'acid-outrider').chunks[0].reduction = 10 }
+Try-It 'two resistances that add up' 'snow-warmer, what is kept off' { (Landed 'snow-warmer').chunks[0].reduction = 40 }
+Try-It 'a rider who is warm too' 'snow-rider, what is kept off' { (Landed 'snow-rider').chunks[0].reduction = 10 }
+Try-It 'a spell of another kind' 'the damage' { (Landed 'snow-outrider').chunks[0].type = 'Fire' }
+Try-It 'a hit too small to tell ten from thirty' 'too little to tell' { $c = (Landed 'snow-outrider').chunks[0]; $c.before = 9; $c.reduction = 9; $c.after = 0 }
+Try-It 'a snowball that lands in the next cast' 'did not land once' { (Landed 'snow-outrider' 'deal').step = 'acid-outrider' }
+Try-It 'a snowball that lands twice' 'did not land once' { $run.events = @($run.events) + (Copy-Deep (Landed 'snow-rider' 'deal')) }
+Try-It 'a snowball that missed' 'is not one hit' { @($run.events | Where-Object { $_.step -ceq 'snow-plate' -and $_.k -ceq 'roll' })[0].hit = $false }
+# The common reader's rule for damage that no attack dealt: the hit of a spell the plan has cast (Test-KmcPlanSpellHit).
+function Spell([string]$What, [bool]$Fits, [scriptblock]$Change = { }) {
+    $run = As-Handed 'barding-treasures' (Copy-Deep $sound); $deal = Landed 'snow-outrider' 'deal'; $roll = @($run.events | Where-Object { $_.step -ceq 'snow-outrider' -and $_.k -ceq 'roll' })[0]; $command = @($run.events | Where-Object { $_.step -ceq 'snow-outrider' -and $_.k -ceq 'command' })[0]; $calc = Landed 'snow-outrider'; & $Change
+    if ((Test-KmcPlanSpellHit $run $deal) -ne $Fits) { throw "FAIL a spell's hit: $What" }; Pass "a spell's hit: $What"
+}
+Spell 'as cast' $true
+Spell 'no roll' $false { $deal.roll = 0 }
+Spell 'a roll nobody made' $false { $deal.roll = 9 }
+Spell 'a miss' $false { $roll.hit = $false }
+Spell 'on somebody else' $false { $deal.to = 'rider' }
+Spell 'by somebody else' $false { $deal.by = 't-fear-cart' }
+Spell 'before its roll' $false { $deal.n = 1 }
+Spell 'a second time for one roll' $false { $run.events = @($run.events) + (Copy-Deep $deal) }
+Spell 'of another ability than was cast' $false { $deal.source = $abilities.Acid }
+Spell 'of an ability the plan did not order' $false { $deal.source = 'Other:1'; $command.ability = 'Other:1' }
+Spell 'never used' $false { $command.phase = 'end' }
+Spell 'with a weapon''s damage' $false { $calc.chunks[0].weapon = $true }
+Spell 'of a weapon''s attack' $false { $deal.attack = 5 }
 Try-It 'a gift lost in the saddle' 'ridden, the gift' { (Row 'ridden').after.gifts = @(); (Row 'ridden').before.gifts = @() }
 Try-It 'a gift left on the bare Horse' 'the gifts of the bare Horse' { (Row 'off').after.gifts = @('ColdResistance10Feature') }
 
