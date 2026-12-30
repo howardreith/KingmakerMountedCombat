@@ -123,4 +123,7 @@ function Model-Rider { return @{ bodies = 1; unread = 0; points = 2077; worn = @
 function Model-Motion([string[]]$Kinds) { $m = @{}; foreach ($k in $Kinds) { $m[$k] = @{ looks = 4; asked = 520; unread = 0; deep = 3; deepest = 0.031; middle = 0.05; under = 0.1; far = 0.14; panel = 0.07; where = @{ RCalf = 3 }; lasts = Model-Lasts } }; return $m }
 function Model-Lasts { return @{ panels = 6; pieces = 10; buried = 0.05; away = 0.04; covered = 0.1; leg = 1; legDeep = 0.024 } }
 function Model-Always([int]$From = 0, [int]$To = 0, [int[]]$Blows = @()) { return (Model-Lasts) + @{ looks = 9; missed = 0; from = $From; to = $To; blows = @($Blows) } }
+# A seat step's own record: on a saddled animal (the pelvis from the chest) and on a bare back (the hips from the seat's place).
+function Model-Seated([bool]$Saddle = $true) { $s = @{ unit = 'rider'; mounted = $true; poseHealthy = $true; presentation = 'relationship=Mounted;seatGeometry={unavailable};'; seat = @{ hips = @{ x = 0.0; y = 1.7; z = 0.1 } } }
+    if ($Saddle) { $s.presentation = 'relationship=Mounted;seatGeometry={pelvisMountLocal=(0.0198, 2.2040, 0.2810);chestMountLocal=(-0.0002, 1.4936, 0.4754);chestWorld=(1.0, 2.0, 3.0)};' } else { $s.seat.declaredSeatTop = @{ x = 0.0; y = 1.6; z = 0.12 } }; return ,@($s) }
 function Model-Seat { return @{ skins = 1; lost = 0; triangles = 8000; points = 700; bones = @{ Pelvis = @(0, 1.7, 0); Head = @(0, 2.4, 0); L_foot = @(-0.4, 1.1, 0.1); R_foot = @(0.4, 1.1, 0.1) } } }
