@@ -4,6 +4,18 @@ param($Run)
 $ordinary = '9f76e9a3353e914479c5ddb4b4a82fb4'; $suit = [string]((Get-KmcPlanRow $Run 'buy').result).thing; $plain = [string](Worn ((Get-KmcPlanRow $Run 'wear-ordinary').result).after 'id')
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 # By the game's own slot, or through the list laid over that page and away again; afterwards the slot shows what is worn.
+# The Horse's own weapons: one bite and two hooves, each named.
+$bite = '35dfad6517f401145af54111be04d6cf'; $hoof = 'b0e472a49ff2a294f93faa3ab757a4a5'
+function Weapons($Look, [string]$What) { Same "$bite,$hoof,$hoof" (@($Look.attacks | ForEach-Object { ([string]$_.weapon -split ':')[-1] } | Sort-Object) -join ',') "$What, the Horse's weapons" }
+function Swung([string]$Step, $Look, [int]$Penalties) {
+    $first = @(Get-KmcPlanEvents $Run $Step 'attack' @{ by = 'riderMount' } | Where-Object { $_.full -eq $true }); $whole = @($first | Where-Object { $_.order -eq $first[0].order }); if ($whole.Count -lt 3) { throw "${Step}: no full attack." }
+    Same "$bite,$hoof,$hoof" (@($whole | ForEach-Object { ([string]$_.weapon -split ':')[-1] } | Sort-Object) -join ',') "$Step, the weapons of one full attack"
+    foreach ($blow in $whole) {
+        $roll = @(Get-KmcPlanEvents $Run $Step 'roll' @{ by = 'riderMount' } | Where-Object { $_.parent -eq $blow.id }); Same 1 $roll.Count "$Step, rolls of $($blow.weapon)"
+        Same @($Look.attacks | Where-Object { [string]$_.weapon -ceq [string]$blow.weapon })[0].bonus $roll[0].bonus "$Step, the roll of $($blow.weapon)"
+        Same $Penalties @($roll[0].modifiers | Where-Object { [int]$_.v -eq -4 }).Count "$Step, penalties in the roll of $($blow.weapon)"
+    }
+}
 function Way([string]$Id, [string]$By, [int]$Count) {
     $r = Bard $Id; Pictures $r $Count; Written $r $Id
     if ($r.place.reached -ne $true -or $r.ownPlace -ne $true -or $r.click.reached -ne $true -or $r.slotReached -ne $true) { throw "$Id`: the game's own slot, or the click, could not be reached." }
@@ -52,5 +64,16 @@ Case 'a suit drawn onto the slot goes on, stays on under a rider, and a double c
     $o = Way 'ordinary-off' 'slot' 2; Same (Numbers (Bard 'bare').after) (Numbers $o.after) 'the Horse without the ordinary armor'; Moved $o 'taking the ordinary armor off' '' $plain ''
     $r = Way 'drag' 'drag' 2; Moved $r 'the drawn suit' $suit '' '2'; Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'
     $m = Bard 'ridden'; Same $true $m.after.mounted 'the ridden Horse'; Same (Numbers $r.after) (Numbers $m.after) 'the ridden Horse, numbers'; Same $false (Bard 'off').before.mounted 'the Horse after the ride'; Same (Numbers $r.after) (Numbers (Bard 'off').before) 'the Horse after the ride, numbers'
-    $f = Way 'off' 'slot' 2; Moved $f 'taking the suit off' '' $suit ''; Same (Numbers (Bard 'bare').after) (Numbers $f.after) 'the bare Horse'; Unbroken $Run @{}
+    $f = Way 'off' 'slot' 2; Moved $f 'taking the suit off' '' $suit ''; Same (Numbers (Bard 'bare').after) (Numbers $f.after) 'the bare Horse'
+}
+# Call of the Wild lets an untrained animal wear any suit and takes the check penalty from its attacks. The Horse learns while the suit is on.
+Case 'a breastplate without the training costs the Horse its attacks, once, until its owner takes the feat' {
+    Traded (Bard 'buy-plate') 800 $true; $plate = [string](Bard 'buy-plate').thing; $p = Way 'plate' 'slot' 2; Moved $p 'the untrained breastplate' $plate '' '6'; Trained $p.before 'Light' 0 'before'; Same ([int]$p.before.ac + 6) $p.after.ac 'armor class'
+    foreach ($n in 'attack','mobility','athletics','stealth') { Same ([int]$p.before.$n - 4) $p.after.$n "untrained, $n" }; Same (@($p.before.attacks | ForEach-Object { "$($_.weapon)=$([int]$_.bonus - 4)" }) -join ',') (Attacks $p.after) 'untrained, the attacks'
+    # A full attack of the bite and both hooves, before and after: every weapon rolls what the sheet says, and the penalty is one entry in the roll itself.
+    foreach ($x in @(@('bare', (Bard 'bare').after), @('untrained', $p.after), @('trained', (Bard 'learned').after), @('without it', (Bard 'plate-off').after))) { Weapons $x[1] $x[0] }
+    Swung 'hit-raw' $p.after 1; Swung 'hit-taught' (Bard 'learned').after 0
+    $l = (Bard 'learned').after; $o = Way 'plate-off' 'slot' 2; Trained $l 'Light,Medium' 1 'with the feat'; Same $plate (Worn $l 'id') 'the suit that stayed on'; Moved $o 'taking the breastplate off' '' $plate ''
+    Same (Attacks $o.after) (Attacks $l) 'trained, the attacks'; Same $o.after.attack $l.attack 'trained, attack'; Same ([int]$o.after.ac + 6) $l.ac 'trained, armor class'; foreach ($n in 'mobility','athletics','stealth') { Same ([int]$o.after.$n - 4) $l.$n "trained, $n" }
+    Unbroken $Run @{}
 }

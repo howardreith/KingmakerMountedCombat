@@ -18,23 +18,38 @@ The game asks one question before armor goes on: does the unit have the proficie
   mount does not: their classes say nothing about it. A campaign saved with an older release gets it with its first load, once.
 - **Barding Training** is a feat of the owner: an animal of this game chooses no feats. It stands in the same lists as Mounted Shield and can be taken up to three
   times. Each time teaches the current companion the next kind it does not know: light, then medium, then heavy. On a cavalier's mount the first one is medium.
-- The feat is offered only to the owner of an animal that barding fits, and only while there is something left to teach.
+- The feat is offered only to the owner of an animal that barding fits, and only while there is something left to teach. In a first level of Cavalier the light
+  armor of the bond counts from the start, also before the order is chosen, so no rank is paid for nothing.
 - What a feat or bond taught is remembered on the owner, for each animal. Only that is taken away again, and only when nothing else gives it. A new companion is taught
   what the owner's feats teach; the former one is left alone.
+- **Whom it reaches.** Bond and feat teach armor only to an animal that barding fits, and only to the very one a companion feature of this owner brought: not to a
+  Giant Centipede a Cavalier's bond goes on with, nor to an animal that stands in for the owner's own. What else a bond gives is not limited.
+- **Other sources.** The game counts every source of a proficiency. If something else gives a kind the feat already taught, the feat's rank teaches the next kind; if
+  the other source goes, the rank teaches the first kind again.
 - **Without the training** a suit is refused, with the reason in the list, and nothing moves. There is no silent penalty for the animal or the rider.
+- **Training lost with the suit on.** The game asks only when armor goes on. An animal that can no longer wear its suit (a feat retrained, a bond given up, another
+  mod's grant withdrawn) gives it back to the party's inventory after a moment, with a message, but not during a fight, in another shape or while it is away.
+  Only suits of this mod are taken off.
 
-With Call of the Wild the game's question has another answer: that mod lets an untrained animal wear body armor and takes the check penalty from its attacks. The list
+With Call of the Wild the game's question has another answer: that mod lets an untrained animal wear body armor and takes the check penalty from its attacks. When the animal learns or loses a kind with the suit on, by
+this mod or by anything else, the mod has the game count the suit again, so that the penalty comes and goes with the training. The suit stays on there. The same count is made
+once when an animal comes back from anywhere the party was not, because that mod leaves its penalty out for whoever is away. The list
 follows the game's answer and says "untrained". Animals choose their own feats there; what one learned by itself costs no rank of Barding Training.
 
-The rules are in `BardingTrainingPolicy`, `BardingTraining` and `CavalierBondBlueprints`. The feat's identity is in the list the removal check looks for.
+The rules are in `BardingTrainingPolicy`, `BardingTraining`, `BardingWatch` (what is worn already) and `CavalierBondBlueprints`. The feat's identity is in the list the removal check looks for.
 
 ### How it is tested
 
 - `barding-training` (native plan): a cavalier's mount without the feat and with it twice, a refusal, a retraining given up, a Druid's wolf in leather without
   training, the feat at an ordinary level once and twice, a new animal, and another owner's animal at the end.
-- `barding-classes`: a Gendarme's Riding Dog, a Ranger's wolf, and the same wolf once a first level of Cavalier continues it.
+- `barding-classes`: a Cavalier's Horse that goes on as a Paladin's Divine Mount, with the feat once; a Gendarme's Riding Dog, a Ranger's wolf, and the same wolf once a first level of Cavalier continues it.
 - `bearboar-bear-savetrain` and its loading run: a Fighter's Bear, taught light and medium by two feats, in a breastplate over a save and a new process.
+- `barding-beside`: beside Call of the Wild, an untrained Horse in a breastplate, and its attacks once the feat is learned with the suit on; one full attack of the bite and both hooves in each state, roll by roll.
 - `scripts/Test-BardingTraining.ps1` (the readers against made-up faults) and `scripts/Test-CavalierBond.ps1` (feat and bond with the installed game's own classes).
+- The behavior scenario "A suit that is on follows what its wearer can wear" (the game's own items, slots and numbers, without its engine).
+
+Not run in the game: the loss of training with the suit on, a grant of another mod that overlaps the feat, a third rank of the feat, and a level-up given up after the
+feat was already chosen. These rest on the tests above.
 
 ## Combat
 

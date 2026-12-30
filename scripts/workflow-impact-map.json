@@ -1099,6 +1099,7 @@
         "src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs",
         "src/KingmakerMountedCombat/Domain/BardingSuits.cs",
         "src/KingmakerMountedCombat/Integration/BardingBlueprints.cs",
+        "src/KingmakerMountedCombat/Integration/BardingWatch.cs",
         "src/KingmakerMountedCombat/Integration/BardingService.cs",
         "src/KingmakerMountedCombat/Integration/BardingEquipment.cs",
         "src/KingmakerMountedCombat/Integration/BardingInventoryPanel.cs",

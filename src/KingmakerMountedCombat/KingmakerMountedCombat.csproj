@@ -241,6 +241,7 @@
     <Compile Include="Integration\BardingCustody.cs" />
     <Compile Include="Integration\BardingNumbers.cs" />
     <Compile Include="Integration\BardingTraining.cs" />
+    <Compile Include="Integration\BardingWatch.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.BardingTraining.cs" />
     <Compile Include="Integration\BardingEquipment.cs" />
     <Compile Include="Integration\BardingInventoryPanel.cs" />
