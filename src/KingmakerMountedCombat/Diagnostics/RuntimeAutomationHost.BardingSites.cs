@@ -89,7 +89,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["lists"] = new JArray(container.LootTables.Select(list => (object)list.Get()?.AssetGuid).ToArray()), ["revealed"] = thing.IsRevealed, ["noticed"] = thing.IsPerceptionCheckPassed, ["usable"] = container.CanInteract(), ["kind"] = container.LootContainerType.ToString(),
                 ["unlocked"] = container.Data.AlreadyUnlocked, ["trap"] = container.Trap == null ? null : container.Trap.name,
                 ["locks"] = new JArray(container.GetComponents<InteractionRestriction>().Select(SiteLock).ToArray()),
-                ["items"] = SiteItems(container.Loot), ["noted"] = BardingSites.Noted(game.Player, find), ["remembers"] = new JArray(BardingSites.Names((LootComponent.LootPersistentData)container.Data).Select(name => (object)name).ToArray()),
+                ["items"] = SiteItems(container.Loot), ["noted"] = BardingSites.Noted(game.Player, find), ["had"] = BardingSites.Had((LootComponent.LootPersistentData)container.Data, find), ["remembers"] = new JArray(BardingSites.Names((LootComponent.LootPersistentData)container.Data).Select(name => (object)name).ToArray()),
                 // Wherever else in this place a suit of the mod lies.
                 ["elsewhere"] = new JArray(containers.Where(other => other.UniqueId != thing.UniqueId && other.Loot.Loot.Any(item => BardingOwn(item.Blueprint))).Select(other => (object)other.UniqueId).ToArray()),
                 ["neighbours"] = new JArray(containers.Where(other => other.UniqueId != thing.UniqueId && BannerDistance(other.Loot.transform.position, at) < 12f).Select(other => new JObject { ["id"] = other.UniqueId, ["at"] = StrikeXYZ(other.Loot.transform.position), ["items"] = SiteItems(other.Loot.Loot) }).ToArray()),

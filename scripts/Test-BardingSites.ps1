@@ -40,7 +40,7 @@ function Site-Look([string]$At) {
     $p = $places[$At]; $refs = @(foreach ($i in $bags) { }) ; if ($p.known) { $refs += @(if (@($p.things | Where-Object { $_.item -ceq $p.suit }).Count) { "a container here [$($p.box)] holds $($p.name)" }) + "a container here [$($p.box)] remembers $($p.name)" }
     foreach ($o in $places.Keys) { if ($o -cne $At -and $places[$o].known) { $refs += "$($places[$o].place) [$($places[$o].area)] remembers $($places[$o].name)" } }
     return Copy-Deep @{ area = $p.area; container = $p.box; name = "Box$At"; at = @(1, 0, 1); player = @(9, 0, 9); distance = 11.3; lists = @($p.list); revealed = $true; noticed = $true; usable = $true; kind = 'Chest'; unlocked = $p.ContainsKey('open'); trap = $null; locks = @(if ($At -cne 'hodag') { @{ kind = 'DisableDeviceRestriction'; dc = $dcs[$At] } }); items = @($p.things)
-        noted = $p.ContainsKey('noted'); remembers = @(if ($p.known) { "remembers $($p.name)" }); elsewhere = @(); neighbours = @(@{ id = 'near'; at = @(2, 0, 2); items = @(@{ item = $cure; count = 1; id = 9; name = 'Cure' }) }); bags = @($bags); money = 2000; foes = 3; foesNear = 0; references = $refs }
+        noted = $p.ContainsKey('noted'); had = [bool]$p.known; remembers = @(if ($p.known) { "remembers $($p.name)" }); elsewhere = @(); neighbours = @(@{ id = 'near'; at = @(2, 0, 2); items = @(@{ item = $cure; count = 1; id = 9; name = 'Cure' }) }); bags = @($bags); money = 2000; foes = 3; foesNear = 0; references = $refs }
 }
 function Go([string]$Id, [string]$At) {
     $from = $(if ($here) { $places[$here].area } else { 'c49315fe499f0e5468af6f19242499a2' }); $script:here = $At; $p = $places[$At]; $script:s += @{ id = $Id; do = 'travel'; result = @{ injected = $true; from = $from; to = $p.area; area = $p.area; autoSave = 'None'; loads = 1; writes = 0; seconds = 20.0 } }
@@ -130,6 +130,10 @@ Try-It 'a member who already stood there and says he meant to walk far' 'did not
 Try-It 'a walk that began somewhere else' 'did not end beside the container' { (Row 'empty').before.player = @(1, 0, 2) }
 Try-It 'one find that turned into another on the way home' 'the suits on the way home' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { foreach ($x in @((Row $id).$look.suits)) { if ([string]$x.item -clike '*9b5900e0cc020332de6430ac46ee0509') { $x.item = 'Suit:df4f8d2cd280e075d5b3c6e307d66731' } } } } }
 Try-It 'a find that lost its gift on the way home' 'the books: the magic of Cartguard' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { foreach ($x in @((Row $id).$look.suits)) { if ([string]$x.item -clike '*9b5900e0cc020332de6430ac46ee0509') { $x.marks = @($x.marks | Select-Object -First 1) } } } } }
+Try-It 'a rider who already stood beside the cart' 'nobody came riding' { (Row 'take-cart').before.player = @(1, 0, 2) }
+Try-It 'gold lost on the way home' 'the gold on the way home' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { (Row $id).$look.money = 0 } } }
+Try-It 'a container that remembers its suit as none' 'got its suit out of its list' { $on = $false; foreach ($r in $run.steps) { if ($r.id -ceq 'look-fort-last') { $r.result.before.had = $false } } }
+Try-It 'a find worn at home by another Horse' 'the books: the animal' { foreach ($id in 'bare','wear','worn','off') { foreach ($look in 'before','after') { $l = (Row $id).$look; $l.unit = 'Dog'; foreach ($x in @($l.suits)) { if ($x.on) { $x.on = 'Dog' } } } } }
 Try-It 'a cart opened from far away' 'm away' { (Row 'take-cart').near = 50 }
 Try-It 'a suit nobody can identify' 'identified in the bags' { (Row 'take-outrider').identified = $false }
 Try-It 'a tomb without its gold' 'the goods of the tomb' { (In-It 'look-armag').items = @((In-It 'look-armag').items | Where-Object { $_.item -cne 'f2bc0997c24e573448c6c91d2be88afa' }) }
@@ -144,7 +148,7 @@ Try-It 'gold gone while the chest is shut' 'the gold' { (Row 'shut-again').after
 Try-It 'another cloak than before' 'every piece of the rest' { $x = @((Row 'take-stag').after.items | Where-Object { $_.item -ceq $cloak })[0]; $x.id = 996 }
 Try-It 'a place that was not made again' 'the lock of the new chest' { (In-It 'look-armag-anew').unlocked = $true }
 Try-It 'a place thrown away that is still in the way' 'Named before and after' { (Row 'retire').namedAfter = (Row 'retire').named }
-Try-It 'another suit worn at home' 'the worn suit' { (Row 'worn').after.worn.id = 99 }
+Try-It 'another suit worn at home' 'the slot and the bags' { (Row 'worn').after.worn.id = 99 }
 
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
 if ($LASTEXITCODE -ne 0) { throw 'The rows of the three finds failed.' }
