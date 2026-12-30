@@ -31,4 +31,34 @@ Try-It 'a first feat that teaches two kinds' 'the first, training' { (Row 'wolf-
 Try-It 'a second feat that teaches nothing' 'the second, training' { (Row 'wolf-medium').after.training = @('None','Light') }
 Try-It 'a new Horse that keeps the old one''s training' 'the Horse without the feat, training' { (Row 'plain-horse').after.training = @('None','Light','Medium') }
 Try-It 'another owner''s wolf that forgets' 'the wolf, training' { (Row 'wolf-still').after.training = @('None') }
+
+# ---- whose class trains whose animal
+Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-classes.json"))); Pass 'barding-classes is accepted as written'
+Try-Reader 'barding-classes: another plan that continues a companion' 'continues no companion' { $p = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-classes.json")); $p.name = 'barding-other'; Assert-KmcCavalierPlanDocument $p }
+New-World; $w.training.RidingDog = @('None','Light'); $w.units.RidingDog = $w.units.Dog; $w.units.Wolf = $w.units.Dog; $w.training.Wolf = @('None'); $s = @((Act 'dog' 'RidingDog' 'look'), (Act 'wolf' 'Wolf' 'look')); $w.training.Wolf = @('None','Light'); $s += Act 'continued' 'Wolf' 'look'
+$classes = @{ steps = $s }
+function Try-Class([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-classes' $classes $What $Refusal $Change }
+Try-Class 'a sound run' ''
+Try-Class 'a Gendarme''s Riding Dog without training' 'dog, training' { (Row 'dog').after.training = @('None') }
+Try-Class 'a Ranger''s wolf trained by nobody' 'wolf, training' { (Row 'wolf').after.training = @('None','Light') }
+Try-Class 'a continued wolf without training' 'continued, training' { (Row 'continued').after.training = @('None') }
+Try-Class 'a new wolf in place of the continued one' 'the wolf' { (Row 'continued').after.unit = 'Another' }
+Try-Class 'another animal than the Riding Dog' 'another animal' { (Row 'dog').after.kind = (Row 'wolf').after.kind }
+
+# ---- the feat over a save
+. (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
+Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/bearboar-bear-savetrain.json"))); Pass 'bearboar-bear-savetrain is accepted as written'
+New-World; $w.training.Bear = @('None'); $s = @(Act 'untaught' 'Bear' 'look'); $w.training.Bear = @('None','Light','Medium'); $w.ranks.Bear = 2; $s += Act 'taught' 'Bear' 'look'
+$s += @((Act 'stock' 'Bear' 'stock' $B), (Act 'buy' 'Bear' 'buy' $B), (Act 'wear-bear' 'Bear' 'wear' $B), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
+$rows = [ordered]@{ 'loaded-horse' = (Act 'x' 'Horse' 'look').result; 'loaded-bear' = (Act 'x' 'Bear' 'look').result; 'cold-off-bear' = (Act 'a' 'Bear' 'off').result; 'cold-wear-bear' = (Act 'b' 'Bear' 'wear' $B).result }
+$taught = @{ steps = $s; rows = $rows }
+function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $taught; & $Change; Try-Reader "loading savetrain: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savetrain-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+Try-Load 'a sound run' ''
+Try-Load 'training forgotten by the load' 'training' { foreach ($r in 'loaded-bear','cold-off-bear','cold-wear-bear') { foreach ($k in 'before','after') { $c.rows.$r.$k.training = @('None') } } }
+Try-Load 'training that goes with the suit' 'the Bear after the load, training' { $c.rows.'cold-off-bear'.after.training = @('None') }
+Try-Load 'a rank lost' 'the owner''s feats' { $c.rows.'cold-wear-bear'.after.trainingRank = 1 }
+Try-Load 'a suit that stays off' 'did not go on again' { $c.rows.'cold-wear-bear'.done = $false }
+Try-Load 'a Bear hindered by the armor it learned' 'attacks' { $c.rows.'cold-wear-bear'.after.attacks[0].bonus -= 4 }
+Try-Load 'gold taken by the load' 'gold' { $c.rows.'cold-off-bear'.after.money -= 5 }
+Try-Load 'no word of it' 'says nothing' { $c.rows = $null }
 Write-Output "Barding training: $($script:passed) checks passed."

@@ -348,7 +348,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 # A Druid or Ranger of the plan takes his first level of Cavalier and continues the companion of his own class.
                 $continues = $null -ne $step.PSObject.Properties['class'] -and $step.class -is [string] -and $step.class -ceq 'Cavalier'
                 if ($continues) {
-                    if (-not $owned[[string]$step.actor] -or $Plan.name -cnotlike 'chosen-*' -or $step.to -ne $level[[string]$step.actor] + 1 -or $null -ne (Get-KmcPlanField $step 'choices') -or
+                    if (-not $owned[[string]$step.actor] -or $Plan.name -cnotmatch '^(chosen-.*|barding-classes)$' -or $step.to -ne $level[[string]$step.actor] + 1 -or $null -ne (Get-KmcPlanField $step 'choices') -or
                         [string](Get-KmcPlanField $step 'order') -cnotin @('Sword','Lion','Cockatrice','Shroud','Flame') -or [string](Get-KmcPlanField $step 'mount') -cne 'Continue') { Fail "$where continues no companion of another class." }
                     $owned[[string]$step.actor] = $false
                 }
@@ -1506,9 +1506,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         for ($i = 0; $i -lt $run.steps.Count; $i++) {
             $row = $run.steps[$i]; $want = $plan.steps[$i]
             if ($row -isnot [pscustomobject] -or $row.id -isnot [string] -or $row.do -isnot [string] -or $row.id -cne $want.id -or $row.do -cne $want.do) { throw "Step $($i + 1) is $($row.id) ($($row.do)), not $($want.id) ($($want.do))." }
-            # A level of the game's own Druid or Ranger opens no choice of this mod: nothing is published for it, and nothing may be.
+            # A level of the game's own Druid, Ranger or Fighter opens no choice of this mod's class: nothing is published for it, and nothing may be.
             $another = $null; for ($k = 0; $k -lt $i; $k++) { if ($plan.steps[$k].do -ceq 'retrain' -and $plan.steps[$k].actor -ceq (Get-KmcPlanField $want 'actor')) { $another = [string]$plan.steps[$k].class } }
-            if ($want.do -ceq 'levelUp' -and $null -eq (Get-KmcPlanField $want 'class') -and $another -cin 'Druid','Ranger') {
+            if ($want.do -ceq 'levelUp' -and $null -eq (Get-KmcPlanField $want 'class') -and $another -cin 'Druid','Ranger','Fighter') {
                 if ($null -ne $row.result.PSObject.Properties['publication']) { throw "$($row.id) published something for a $another's own level." }
             }
             elseif ($want.do -cin 'levelUp','retrain') {
