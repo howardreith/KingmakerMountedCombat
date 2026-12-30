@@ -22,7 +22,9 @@ and pictures). Same slot, same wearer rule, same training, removable, no random 
 | Cartguard | Hodag Lair, second or third chapter | the smith's Breastplate +1, 1,950 | medium training: one feat for a Cavalier's mount, two for others |
 | The Last Outrider | Armag's Tomb, fourth chapter | the smith's Full Plate +3, 15,150, which comes in the same chapter | heavy training: two or three feats. A quick animal is better off in studded leather +3 |
 
-Each saves the price of its like and brings something that cannot be bought; none protects better than what is sold in its chapter. A mount without the training cannot put it on and the
+Each saves the price of its like and brings something that cannot be bought; Cartguard and The Last Outrider protect no better than what the smith sells in
+their chapter; Stagrunner has its +1 before the capital offers one.
+The list of suits and the question before an exchange name the gift that comes and the one that goes ("no AC gain, loses cold resistance 10"), because the numbers of a named suit and its like are the same. A mount without the training cannot put it on and the
 list says why. Sold, they bring 562, 737 and 4,537 gold.
 
 ### How it is tested
@@ -59,19 +61,27 @@ The game remembers for every container it has shown which rows its list had, and
 | seen before, looted or not | the suit once, by the game's own rule for a new row, the next time the party is there |
 | taken, sold, put into the stash or put back | what the player did; no second one |
 | seen, but without the game's memory of it (saves from before the game had one) | nothing: the game adds nothing to such a container, and neither does the mod |
+| thrown away by the story and made again | the place's own treasure once more, as the game does it, and no suit |
 
 The Fort, the lair and the outside of the tomb can be visited again as long as the game's own map shows them. A campaign that can no longer get there has no other way to these three suits.
 
 ### Before this mod is removed
 
-A container keeps the name of the suit in that memory **for good**, also after the suit was taken and sold. A save in which one of these three areas was entered while the suits were offered
-therefore needs this mod from then on: without it the game cannot load that area ("Failed to load blueprint by guid"). The check before removing the mod names each such place, by reading the
-areas the party left as well. The row is never withdrawn for this reason either: the game would take the suit out of the container and, if the row came back, put a new one in.
+A container keeps the name of the suit in that memory, also after the suit was taken and sold, for as long as the game keeps the place. A suit that still lies there cannot be loaded without this
+mod. A name alone the game may well skip, but that was not tried, so the check before removing the mod counts both. It names each such place, by reading the areas the party left as well: only
+those the game still keeps, not the files of a place the story has done with. A suit the party put into a chest somewhere else is found by the scan of the written save.
+
+The story does throw places away: the Fort at the start of the troll chapter, all three later on. Nothing on the map leads back there, but Bag of Tricks can send the party, and the game then
+makes the place anew. The mod sees that the party has been there and that the container is not among what the game kept, and takes the second suit out before anybody can open it. A campaign
+whose place was thrown away untouched gets none there either.
+
+While the mod is switched off, a place this campaign has not been to has no suit. Where the party has been the row stays: the game would otherwise take the suit out of the container and, when
+the row came back, put a new one in.
 
 ### How the sites are tested
 
 - `barding-sites` (native plan): the Fort and the lair seen before the offer, the cart emptied before it; then the offer; then each suit taken out of the game's own loot window after a walk, the
-  one in the cart from the saddle; Stagrunner put back and taken again; every place seen once more. The areas are entered by the game's own test starts and their enemies are taken out of the
-  game first: it proves the containers, not the way there.
-- `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, and the
-  removal check over the files of areas that were left.
+  one in the cart from the saddle; Stagrunner put back and taken again; every place seen once more; the tomb thrown away as the story does it, entered again and found without a second suit. The areas are entered by the game's own test starts and their enemies are taken out of the
+  game first, and the click on the container is handed to the game without the pointer: it proves the containers, not the way there.
+- `scripts/Test-BardingSites.ps1`: that plan's rules and reader with made-up faults; with the game's own classes the row added once, beside other mods' rows, nothing on a list that differs, a
+  place made again, the mod switched off, and the removal check over the files of areas that were left.

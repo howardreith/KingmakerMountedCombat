@@ -52,6 +52,11 @@ function Get-KmcPlanHash([string]$Text) {
 }
 function Test-KmcPlanInteger($Value) { return $Value -is [int] -or $Value -is [long] }
 function Test-KmcPlanNumber($Value) { return (Test-KmcPlanInteger $Value) -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single] }
+# A look at a square with "at" sends the main character there, and a click on the merchant sends that same one to talk to him: that one order, and nobody else's.
+function Get-KmcPlanErrands($Steps) {
+    $errands = @{}; foreach ($want in $Steps) { if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
+    return $errands
+}
 function Get-KmcPlanNames($Value) { if ($null -eq $Value) { return @() }; return @($Value.PSObject.Properties | ForEach-Object { $_.Name }) }
 function Get-KmcPlanField($Value, [string]$Name) { if ($null -eq $Value) { return $null }; $p = $Value.PSObject.Properties[$Name]; if ($null -eq $p) { return $null }; return $p.Value }
 
@@ -217,6 +222,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 # The offer begins at home or anywhere, once; everything else is about the one container of the place the party is at, and a member of the party opens it.
                 $act = [string]$step.act; $given = @('find','unit','take' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }) -join ','
                 if ($act -ceq 'offer') { if ($given -or $offered) { Fail "$where begins the offer more than once." }; $offered = $true }
+                # What the game kept of a place is thrown away from another place.
+                elseif ($act -ceq 'retire') { if ($given -cne 'find' -or $far -cnotin @($script:KmcPlanFinds.Values) -or -not $script:KmcPlanFinds.Contains([string]$step.find) -or $script:KmcPlanFinds[[string]$step.find] -ceq $far) { Fail "$where throws away no place that was left." } }
                 else {
                     if ($turns -ne $false -or $live.Count -or $held -or -not $far -or -not $script:KmcPlanFinds.Contains([string](Get-KmcPlanField $step 'find')) -or $script:KmcPlanFinds[[string]$step.find] -cne $far) { Fail "$where is not at the place of that find." }
                     if (-not (($act -cin @('look','quiet') -and $given -ceq 'find') -or ($act -ceq 'open' -and $given -ceq 'find,unit,take' -and $riders -ccontains [string]$step.unit -and [string]$step.take -cin @('suit','back','all')))) { Fail "$where does no single thing there." }
@@ -339,7 +346,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     if ($step.owners -isnot [array] -or -not $given.Count -or $rides -or @($given | Where-Object { $_ -cne 'nobody' -and ($known -cnotcontains $_ -or $_ -ceq [string]$step.unit) }).Count -or ([string]$step.unit -cnotlike '*Mount' -and $given -ccontains 'nobody')) { Fail "$where names no owners of an animal on foot." }
                 }
                 if ($kinds[0] -ceq 'stat' -and @('set','add' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -ne 1) { Fail "$where sets or adds one value." }
-                $level = Get-KmcPlanField $step 'level'; if ($null -ne $level -and ($kinds[0] -cne 'fact' -or $level -isnot [ValueType] -or $level -lt 1 -or $level -gt 20 -or $level -ne [Math]::Floor($level))) { Fail "$where gives a spell at no level from 1 to 20." }
+                $spell = $step.PSObject.Properties['level']; if ($null -ne $spell -and ($kinds[0] -cne 'fact' -or !(Test-KmcPlanInteger $spell.Value) -or $spell.Value -lt 1 -or $spell.Value -gt 20)) { Fail "$where gives a spell at no level from 1 to 20." }
                 if ($kinds[0] -ceq 'condition' -and $null -eq (Get-KmcPlanField $step 'on')) { Fail "$where needs on." }
                 # A change declared to end a mounted pair by its own invariants (a size lost while seated, or the ridden companion
                 # brought down: its own collapse or death, never the rider's): the pair must be ridden,
@@ -1668,10 +1675,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
         $holders = @{}; $held = $null
-        # A look at a square with "at" sends the main character there, and nobody else.
-        $walkers = @{}; foreach ($want in $plan.steps) { if ($want.do -ceq 'square' -and $null -ne (Get-KmcPlanField $want 'at')) { $walkers[[string]$want.id] = 'main' } }
+        $errands = Get-KmcPlanErrands $plan.steps
         foreach ($want in $plan.steps) { if ($want.do -ceq 'attack' -and (Get-KmcPlanField $want 'hold')) { $held = [string]$want.actor }; if ($held) { $holders[[string]$want.id] = $held }; if ($want.do -ceq 'stop') { $held = $null } }
-        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and -not ([string]$e.unit -ceq [string]$walkers[[string]$e.step] -and [string]$e.type -ceq 'UnitMoveTo') -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
+        foreach ($e in $acts) { if ([string]$e.type -cne 'UnitAttackOfOpportunity' -and $script:KmcPlanOrders -cnotcontains $kinds[[string]$e.step] -and [string]$e.step -cne 'finish' -and "$($e.unit):$($e.type)" -cne [string]$errands[[string]$e.step] -and ($null -eq $holders[[string]$e.step] -or [string]$e.unit -cnotin @($holders[[string]$e.step], ($holders[[string]$e.step] + 'Mount')))) { throw "$($e.unit) acted in the step $($e.step) without an order." } }
         foreach ($e in @($run.events | Where-Object { $_.k -ceq 'attack' -and $party -ccontains [string]$_.by -and -not $_.opportunity })) {
             $holder = $holders[[string]$e.step]; if ($holder -and [string]$e.by -cin @($holder, ($holder + 'Mount'))) { continue }
             if ($kinds[[string]$e.step] -cnotin @('attack','charge')) { throw "$($e.by) attacked in the step $($e.step)." }
