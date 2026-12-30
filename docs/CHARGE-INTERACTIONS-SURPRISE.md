@@ -13,8 +13,9 @@ needs a legal charge, a target in reach and the mount's available Standard. With
   `MountedPairAttackCommand.StartNativeAttack` reads the mount's current Pounce feature and asks Kingmaker for
   the full routine against the original target. A staggered mount gets no exception.
 - In a paired turn the forced ride can make the game limit the attack to one swing. The game's own charge ignores
-  its actor's travel there by ignoring cooldowns. The mount's command must pay, so it uses the game's switch for a full
-  attack (`ForceFullAttack`) for its own start only, and only on a turn. A lost move action still allows one swing.
+  its actor's travel there, and the attack mode chosen with the cursor, by ignoring cooldowns. The mount's command must
+  pay, so it uses the game's switch for a full attack (`ForceFullAttack`) for its own start only, only on a turn and only
+  while it holds the mount's Standard slot. A lost move action still allows one swing.
   In real time the switch stays off: a ride restricts nothing there, and what does restrict (a move action such as
   drinking a potion) is left to the game. The shared movement check is unchanged. The travel and the native cost of the
   attack stand. No second attack command or charge effect is added.

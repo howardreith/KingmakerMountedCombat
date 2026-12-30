@@ -2985,20 +2985,24 @@ namespace KingmakerMountedCombat.Integration
         // For the test trace only: what the native replan of a mount's charge strike saw, and the plan it replaced. Null for every other command.
         internal bool? MountPounceAtStart { get; private set; }
         internal bool MountHadPounceAtStart { get; private set; }
+        internal bool MountHeldSlotAtStart { get; private set; }
         internal bool MountStaggeredAtStart { get; private set; }
         internal IList<AttackHandInfo> MountPlanBeforeStart { get; private set; }
 
         private void StartNativeAttack()
         {
             // Both the joint command and a delayed follow-through arrive with a single primary weapon for
-            // admission. Decide at the final native replan, after any wait, using only the mount's live feature.
+            // admission. Decide at the final native replan, after any wait, using only the mount's live feature, and only
+            // for the command that holds the mount's Standard slot at that moment.
+            var held = ReferenceEquals(mount?.Commands?.Standard, this);
             mountPounce = MountChargeTarget != null && MountedChargeMountRules.CanPounce(
-                action == MountedCombatActionKind.MountPrimaryNatural && ReferenceEquals(Executor, mount),
+                action == MountedCombatActionKind.MountPrimaryNatural && ReferenceEquals(Executor, mount) && held,
                 ReferenceEquals(Target, MountChargeTarget), mount.Descriptor.State.Features.Pounce,
                 mount.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered));
             if (MountChargeTarget != null)
             {
                 MountPounceAtStart = mountPounce;
+                MountHeldSlotAtStart = held;
                 MountHadPounceAtStart = mount.Descriptor.State.Features.Pounce;
                 MountStaggeredAtStart = mount.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered);
                 MountPlanBeforeStart = AllAttacks;
@@ -3009,8 +3013,9 @@ namespace KingmakerMountedCombat.Integration
                 {
                     IsSingleAttack = false;
                     IsCharge = true;
-                    // On a turn the game's own charge ignores what its actor moved, and only a lost move action keeps it to one attack. This command
-                    // pays, so it cannot ignore cooldowns as that one does: it says so for itself alone. In real time a ride restricts nothing, and
+                    // On a turn the game's own charge ignores what its actor moved and the attack mode chosen with the cursor, and only a lost move
+                    // action keeps it to one attack. This command pays, so it cannot ignore cooldowns as that one does: it says so for itself
+                    // alone. In real time a ride restricts nothing, and
                     // what does restrict there (a move action other than walking) is left to native.
                     ForceFullAttack = MountedChargeMountRules.IgnoresTravel(CombatController.IsInTurnBasedCombat() && mount.IsInCombat, mount.IsMoveActionRestricted());
                 }

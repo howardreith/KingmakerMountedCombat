@@ -182,7 +182,7 @@ switch -Regex ([string]$Run.plan.name) {
             if (@(Get-BarebackShots $Run 'charged' 8 | Where-Object { [string]$_.name -clike 'bareback-charge-moving*' }).Count -lt 1) { throw 'No render of the running charge.' }
             Assert-BarebackReleased $Run $row
         }
-        if (@($Run.plan.steps | Where-Object { $_.id -ceq 'quiet' }).Count) { Case 'left alone beside the living foe until its action is back it does not strike again' { Assert-PounceQuiet $Run 'charge' 'quiet' 't-charge' } }
+        if (@($Run.plan.steps | Where-Object { $_.id -ceq 'rested' }).Count) { Case 'left alone beside the living foe until its action is back it does not strike again' { Assert-PounceQuiet $Run 'charge' 'rested' 't-charge' } }
     }
     '-turns$' {
         Case 'the companion attacks on foot on its own turn' { Assert-BarebackOwnAttack $Run 'hit-own' $Species -One; [void](Get-BarebackTurn $Run @('hit-own') 'riderMount' @('riderMount')) }

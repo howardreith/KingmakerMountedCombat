@@ -69,21 +69,38 @@ function Assert-PounceInitiative($Run, [string]$Step, [bool]$MountFirst) {
     foreach ($unit in 'rider','riderMount') { $rolls = @($Run.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq $unit -and $_.n -lt $from } | Sort-Object n); if ($rolls.Count -eq 0) { throw "No initiative of $unit before $Step." }; $score[$unit] = [int]$rolls[-1].result }
     if ($score.rider -eq $score.riderMount -or ($score.riderMount -gt $score.rider) -ne $MountFirst) { throw "Initiative in ${Step}: rider $($score.rider), mount $($score.riderMount)." }
 }
-# From the turn of the first step to that of the second: the pair's turn once in every round, each with one preparation of the mount, and no turn of the mount's own.
-function Assert-PounceTurns($Run, [string]$From, [string]$To) {
+# From the turn of the first step to that of the second, from the encounter's first turns on: the pair's turn once in every round, each with one preparation of the mount, none before the
+# first step, and no turn of the mount's own. The turns the plan itself passed say the same.
+function Assert-PounceTurns($Run, [string]$From, [string]$To, [switch]$Later) {
     $at = @(foreach ($step in $From, $To) { $e = @($Run.events | Where-Object { $_.step -ceq $step -and $_.k -ceq 'command' -and $null -ne (Get-KmcPlanField $_ 'turn') } | Sort-Object n); if ($e.Count -eq 0 -or @($e[0].turn)[1] -cne 'rider') { throw "$step was not on the rider's turn." }; $e[0] })
     $first = [int]@($at[0].turn)[0]; $last = [int]@($at[1].turn)[0]; if ($last -le $first) { throw "$To was not on a later turn than $From." }
-    $starts = @($Run.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.unit -cin 'rider','riderMount' -and $_.n -lt $at[1].n } | Sort-Object n); $begin = -1
-    for ($i = $starts.Count - 1; $i -ge 0; $i--) { if ($starts[$i].n -lt $at[0].n -and $starts[$i].unit -ceq 'rider') { $begin = $i; break } }; if ($begin -lt 0) { throw "The turn of $From has no start." }
-    $have = @($starts | Select-Object -Skip $begin | ForEach-Object { "$(@($_.turn)[0]) $($_.unit) in $(@($_.turn)[1])" }) -join '; '
-    $due = @(for ($r = $first; $r -le $last; $r++) { "$r rider in rider"; "$r riderMount in rider" }) -join '; '; if ($have -cne $due) { throw "The turns of the pair from $From to ${To}: $have." }
+    $rolled = @($Run.events | Where-Object { $_.k -ceq 'init' -and $_.by -ceq 'rider' -and $_.n -lt $at[0].n } | Sort-Object n); if ($rolled.Count -eq 0) { throw "No initiative before $From." }
+    $starts = @($Run.events | Where-Object { $_.k -ceq 'turn' -and $_.phase -ceq 'start' -and $_.n -gt $rolled[-1].n -and $_.n -lt $at[1].n } | Sort-Object n); if ($starts.Count -eq 0) { throw "No turn began before $To." }
+    # Later: another tested turn came before this one in the same encounter, so only the rounds in between must be whole.
+    $opening = [int]@($starts[0].turn)[0]; if (-not $Later -and $opening -ne $first) { throw "$From came in the round $first, but the encounter began with $opening." }
+    $have = @($starts | Where-Object { $_.unit -cin 'rider','riderMount' } | ForEach-Object { "$(@($_.turn)[0]) $($_.unit) in $(@($_.turn)[1])" }) -join '; '
+    $due = @(for ($r = $opening; $r -le $last; $r++) { "$r rider in rider"; "$r riderMount in rider" }) -join '; '; if ($have -cne $due) { throw "The turns of the pair from $From to ${To}: $have." }
+    # Only the rider's own turn is ever passed, and only after its tested step.
+    $from1 = [int](Get-KmcPlanRow $Run $From).done.events; $to1 = [int](Get-KmcPlanRow $Run $To).done.events
+    foreach ($row in @($Run.steps | Where-Object { $_.do -ceq 'wait' -and $_.done.events -gt $rolled[-1].n -and $_.done.events -le $to1 })) {
+        foreach ($turn in @(Get-KmcPlanField $row.result 'ended' | Where-Object { $_ })) {
+            if (@($turn)[1] -ceq 'riderMount') { throw "The plan passed a turn of the mount's own in $($row.id)." }
+            if (@($turn)[1] -ceq 'rider' -and -not $Later -and $row.done.events -lt $from1) { throw "The plan passed the rider's turn in $($row.id), before $From." }
+        }
+    }
 }
-# Left alone beside a living foe it reaches until its action is back and longer, the mount begins nothing: the charge's strike is not repeated.
-function Assert-PounceQuiet($Run, [string]$Charge, [string]$Wait, [string]$Foe) {
-    $row = Get-KmcPlanRow $Run $Charge; $end = Get-KmcPlanState $Run $Charge 'riderMount'; $now = Get-KmcPlanState $Run $Wait 'riderMount'; $enemy = Get-KmcPlanState $Run $Wait $Foe
-    if ([double]@($end.actions)[0] -le 0 -or [double]$now.t - [double]$end.t -lt [double]@($end.actions)[0] + 0.5 -or [double]@($now.actions)[0] -ne 0) { throw "$Wait ended before the mount's action was back for a while ($(@($end.actions)[0]) s owed, $([double]$now.t - [double]$end.t) s waited, $(@($now.actions)[0]) s left)." }
-    if ($enemy.life -cne 'Conscious' -or $enemy.combat -ne $true -or -not (Test-KmcPlanReached $row.result.follow.others $Foe)) { throw "In $Wait the mount had no enemy it could have struck." }
-    $last = (Get-KmcPlanRow $Run $Wait).done.events
-    $between = @($Run.events | Where-Object { $_.n -gt $row.done.events -and $_.n -le $last -and $_.k -cin 'command','attack' -and $(if ($_.k -ceq 'attack') { $_.by -ceq 'riderMount' -and -not $_.opportunity } else { $_.unit -ceq 'riderMount' -and $_.type -cin 'MountedPairAttackCommand','UnitAttack' }) })
-    if ($between.Count) { throw "In $Wait the mount attacked again." }
+# Left alone beside a living foe it reaches until its action is back and longer, the mount begins nothing: the charge's strike is not repeated. A wait step records no
+# units, so an observation after it does; between the charge and that observation the plan has cancelled nothing.
+function Assert-PounceQuiet($Run, [string]$Charge, [string]$Seen, [string]$Foe) {
+    $row = Get-KmcPlanRow $Run $Charge; $watch = Get-KmcPlanRow $Run $Seen; $end = Get-KmcPlanState $Run $Charge 'riderMount'; $now = Get-KmcPlanState $Run $Seen 'riderMount'; $enemy = Get-KmcPlanState $Run $Seen $Foe
+    if ($watch.do -cne 'observe') { throw "$Seen is no observation." }
+    if ((Get-KmcPlanField $row.result 'orderStopped') -eq $true) { throw "The plan itself stopped the order of $Charge." }
+    $between = @($Run.steps | Where-Object { $_.done.events -ge $row.done.events -and $_.t -ge $row.t -and $_.t -le $watch.t -and $_.id -cnotin $Charge, $Seen })
+    if (@($between | Where-Object { $_.do -cnotin 'wait','inject','observe' }).Count) { throw "Between $Charge and $Seen the plan gave another order." }
+    if ([double]@($end.actions)[0] -le 0 -or [double]$now.t - [double]$end.t -lt [double]@($end.actions)[0] + 0.5 -or [double]@($now.actions)[0] -ne 0) { throw "$Seen came before the mount's action was back for a while ($(@($end.actions)[0]) s owed, $([double]$now.t - [double]$end.t) s waited, $(@($now.actions)[0]) s left)." }
+    # Where both stand now, against the reach measured at the charge: bodies and weapon are the same.
+    $reach = @($row.result.follow.others | Where-Object { @($_)[0] -ceq $Foe }); $far = [Math]::Sqrt([Math]::Pow([double]$now.at[0] - [double]$enemy.at[0], 2) + [Math]::Pow([double]$now.at[2] - [double]$enemy.at[2], 2))
+    if ($enemy.life -cne 'Conscious' -or $enemy.combat -ne $true -or $now.combat -ne $true -or $now.life -cne 'Conscious' -or $reach.Count -ne 1 -or $far -gt [double]@($reach[0])[3] + 0.05) { throw "In $Seen the mount had no enemy it could have struck ($($enemy.life), $far m)." }
+    $again = @($Run.events | Where-Object { $_.n -gt $row.done.events -and $_.n -le $watch.done.events -and $(if ($_.k -ceq 'attack') { $_.by -ceq 'riderMount' -and -not $_.opportunity } else { $_.k -ceq 'command' -and $_.unit -ceq 'riderMount' -and ($_.type -cin 'MountedPairAttackCommand','UnitAttack' -or ($null -ne (Get-KmcPlanField $_ 'paid') -and $_.free -eq $false -and $_.type -cne 'UnitAttackOfOpportunity')) }) })
+    if ($again.Count) { throw "Before $Seen the mount attacked or paid again." }
 }

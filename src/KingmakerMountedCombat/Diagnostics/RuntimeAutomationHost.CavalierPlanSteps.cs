@@ -1754,11 +1754,12 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // Which living hostiles of the plan the standing mount reaches with its own weapon, by the native bodies: name, conscious, distance, reach.
+        // The ordinary reach: the charge's 5 cm belong to its own strike at the charged enemy.
         private JArray PlanReached(UnitEntityData mount) => new JArray(planTrace.Hostiles(mount).Select(foe => (object)new JArray(PlanName(foe),
             foe.Descriptor.State.IsConscious && foe.HPLeft > 0, GeometryUtils.MechanicsDistance(mount.Position, foe.Position), PlanMountReach(mount, foe))).ToArray());
 
         private static float PlanMountReach(UnitEntityData mount, UnitEntityData foe) =>
-            mount.View.Corpulence + foe.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f) + MountedCombatSpatialPolicy.RangeTolerance;
+            mount.View.Corpulence + foe.View.Corpulence + (mount.GetFirstWeapon()?.AttackRange.Meters ?? 0f);
 
         private PlanMeanwhile PlanDuringStrikes(JObject what, UnitEntityData rider, UnitEntityData mount, int since, JObject result)
         {
@@ -1886,7 +1887,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     // An attack carried to another foe is an ordinary one, measured against that foe: from where the mount stood when the charged one fell.
                     if (carried == null && own != null && own.MountChargeTarget == null && own.PairDistanceAtNativeStart > 0f && own.Target != null && own.Target != target)
                         carried = new JObject { ["command"] = CavalierPlanTrace.Id(own), ["to"] = PlanName(own.Target), ["distance"] = own.PairDistanceAtNativeStart,
-                            ["reach"] = PlanMountReach(mount, own.Target), ["at"] = new JArray(mount.Position.x, mount.Position.z) };
+                            ["reach"] = PlanMountReach(mount, own.Target), ["admitted"] = own.PairApproachRadius, ["at"] = new JArray(mount.Position.x, mount.Position.z) };
                     if (atRider == null && pair.OwnedChargeCommand is MountedPairAttackCommand winding && winding.NativeSequenceStarted)
                         atRider = GeometryUtils.MechanicsDistance(mount.Position, target.Position);
                 };
@@ -1909,7 +1910,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 // an earlier end would leave that attack to the next step, or take it away with the hostile.
                 // Without a strike of the mount the place where the charge ended decides, by the native bodies and its native weapon.
                 var ended = GeometryUtils.MechanicsDistance(mount.Position, target.Position);
-                var reach = PlanMountReach(mount, target);
+                var reach = PlanMountReach(mount, target) + MountedCombatSpatialPolicy.RangeTolerance;
                 var stood = new JArray(mount.Position.x, mount.Position.z);
                 yield return PlanWait(() => { measure(); change?.Sample(); riding?.Sample(order); return !pair.ChargeFollowThroughPending && actor.Commands.Empty && mount.Commands.Empty; }, 12, "the mount's attack after the charge");
                 if (riding != null)

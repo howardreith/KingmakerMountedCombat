@@ -22,6 +22,6 @@ Case 'after a ride the mount''s ordinary attack has neither Pounce nor the bonus
     $ride = [Math]::Abs([double](Get-KmcPlanState $Run 'ride' 'riderMount').at[0] - [double](Get-KmcPlanState $Run 'ride' 'riderMount' -Before).at[0]) + [Math]::Abs([double](Get-KmcPlanState $Run 'ride' 'riderMount').at[2] - [double](Get-KmcPlanState $Run 'ride' 'riderMount' -Before).at[2])
     if ($ride -lt 1.5) { throw "The mount rode $ride m." }
     $blows = @(Assert-PounceOrdinary $Run @('hit','own','stop') 't-turns'); if ($blows.Count -ne 1 -or $blows[0].full -ne $false) { throw "After its ride the mount made $($blows.Count) blow(s), full $($blows[0].full)." }
-    Assert-PounceTurns $Run 'both' 'hit'
+    Assert-PounceTurns $Run 'both' 'hit' -Later
     if ([int]@($blows[0].turn)[0] -ne [int]$turn.both.Split('/')[0] + 1) { throw 'The ordinary attack was not in the next turn.' }
 }

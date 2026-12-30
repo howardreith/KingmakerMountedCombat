@@ -37,6 +37,7 @@
     {"id": "charged", "do": "observe", "units": ["rider"], "seat": "smilodon-charged"},
     {"id": "calm", "do": "inject", "unit": "t-charge", "condition": "CanNotAttack", "on": true},
     {"id": "quiet", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "rested", "do": "observe", "units": ["rider", "riderMount", "t-charge"]},
     {"id": "clear", "do": "remove", "unit": "t-charge"},
     {"id": "off", "do": "dismount", "actor": "rider"},
     {"id": "release", "do": "inject", "unit": "rider", "remove": "126712ef923ab204983d6f107629c895"}

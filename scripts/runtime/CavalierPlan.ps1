@@ -618,8 +618,9 @@ function Get-KmcPlanStrikePlan($Acts, [string]$Step, [string]$Target) {
     $plans = @($Acts | ForEach-Object { Get-KmcPlanField $_ 'plan' } | Where-Object { $null -ne $_ }); if ($plans.Count -eq 0) { return $null }
     if ($plans.Count -ne @($Acts).Count) { throw "The mount's strike in $Step does not show its plan at each blow." }
     foreach ($p in $plans) {
-        foreach ($field in 'pounce','feature','staggered','full','single') { if ((Get-KmcPlanField $p $field) -isnot [bool]) { throw "The mount's strike in $Step does not show its $field." } }
+        foreach ($field in 'pounce','feature','staggered','slot','full','single') { if ((Get-KmcPlanField $p $field) -isnot [bool]) { throw "The mount's strike in $Step does not show its $field." } }
         if (!(Test-KmcPlanInteger $p.count) -or $p.count -lt 1 -or $p.charged -cne $Target) { throw "The mount's strike in $Step was planned for $($p.count) blows against $($p.charged)." }
+        if (-not $p.slot) { throw "The mount's strike in $Step did not hold its Standard slot when it began." }
         if ($p.pounce -ne ($p.feature -and -not $p.staggered)) { throw "The mount's strike in $Step decided on Pounce $($p.pounce) with the feature $($p.feature), staggered $($p.staggered)." }
         if ($p.full -ne $p.pounce -or $p.single -eq $p.pounce -or (-not $p.pounce -and $p.count -ne 1)) { throw "The mount's strike in $Step was planned as $($p.count) blows, full $($p.full), single $($p.single), with Pounce $($p.pounce)." }
         # The one weapon it was admitted with, and what the game's replan made of it, in the order of its blows.
@@ -697,8 +698,11 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     } elseif ($ended.Count -ne 1 -or $phases.start[0].n -le $ended[0].n) { throw "The mount's attack began before the charge of $step had ended." }
     if ($follow -ceq $script:KmcPlanCut) {
         # By what was done to it: the game finds no living enemy, or the pair's orders were stopped.
-        $why = [string](Get-KmcPlanField $phases.end[0] 'cause'); $stopped = [string]$Want.meanwhile.do -ceq 'stop'
-        if ($phases.end[0].result -cne 'Interrupt' -or $phases.end[0].n -le $change.event -or $why -cnotin $(if ($stopped) { 'Cancelled' } else { 'TargetInvalid','Unrecorded' })) { throw "The mount's attack in $step ended as $($phases.end[0].result) ($why), which was to be cut short." }
+        $end = $phases.end[0]; $why = [string](Get-KmcPlanField $end 'cause'); $stopped = [string]$Want.meanwhile.do -ceq 'stop'
+        # The pair names a lost target. The game ends such an attack without a reason, sometimes first: then nothing else may have been there to end it.
+        $lost = (Get-KmcPlanField $end 'lost') -eq $true -and [string](Get-KmcPlanField $end 'life') -ceq 'Dead'
+        $named = if ($stopped) { $why -ceq 'Cancelled' -and (Get-KmcPlanField $end 'lost') -eq $false } else { $lost -and ($why -ceq 'TargetInvalid' -or ($why -ceq 'Unrecorded' -and (Get-KmcPlanField $end 'able') -eq $true -and (Get-KmcPlanField $end 'asked') -eq $false)) }
+        if ($end.result -cne 'Interrupt' -or $end.n -le $change.event -or -not $named) { throw "The mount's attack in $step ended as $($end.result) ($why, target lost $(Get-KmcPlanField $end 'lost'), $(Get-KmcPlanField $end 'life')), which was to be cut short by its declared change." }
         if (-not $stopped -and (Get-KmcPlanState $Run $step ([string]$Want.target)).life -cne 'Dead') { throw "The charged enemy of $step did not die." }
         # Nothing begins in its place before the step is over.
         if (@($Run.events | Where-Object { $_.k -ceq 'command' -and $_.step -ceq $step -and $_.phase -ceq 'start' -and $_.unit -ceq $mount -and $_.type -cin 'MountedPairAttackCommand','UnitAttack' -and $_.command -ne $order }).Count) { throw "Another attack of the mount began in $step." }
@@ -754,7 +758,7 @@ function Assert-KmcPlanOtherStrike($Run, $Row, $Want, [string]$Mount, $Own, $Cha
     # The charge's own carried order made it, from the place where the charge had ended, at an enemy in reach when the first one fell.
     $carried = Get-KmcPlanField $seen 'carried'; $command = Get-KmcPlanField $seen 'command'
     if ($null -eq $command -or $command -ne $a.order -or $carried -isnot [pscustomobject] -or $carried.command -ne $a.order -or $carried.to -cne $a.to) { throw "The mount's late attack in $step is not the one its charge carried on." }
-    if (!(Test-KmcPlanNumber $carried.distance) -or !(Test-KmcPlanNumber $carried.reach) -or [double]$carried.distance -le 0 -or [double]$carried.distance -gt [double]$carried.reach -or -not (Test-KmcPlanReached (Get-KmcPlanField $Change 'others') $a.to)) { throw "The mount's late attack in $step went to $($a.to), which it did not reach." }
+    if (!(Test-KmcPlanNumber $carried.distance) -or !(Test-KmcPlanNumber $carried.reach) -or [double]$carried.distance -le 0 -or !(Test-KmcPlanNumber (Get-KmcPlanField $carried 'admitted')) -or [double]$carried.distance -gt [Math]::Min([double]$carried.reach, [double]$carried.admitted) + 0.001 -or -not (Test-KmcPlanReached (Get-KmcPlanField $Change 'others') $a.to)) { throw "The mount's late attack in $step went to $($a.to), which it did not reach." }
     $stood = @(Get-KmcPlanField $seen 'stood'); $at = @($carried.at); if ($stood.Count -ne 2 -or $at.Count -ne 2 -or [Math]::Sqrt([Math]::Pow([double]$at[0] - [double]$stood[0], 2) + [Math]::Pow([double]$at[1] - [double]$stood[1], 2)) -gt 0.05) { throw "The mount moved for its late attack in $step." }
     $commands = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $a.order }); $ended = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.command -eq $Row.result.order -and $_.phase -ceq 'end' })
     if ((@($commands | ForEach-Object { $_.phase }) -join ',') -cne 'start,act,end' -or $commands[0].type -cne 'MountedPairAttackCommand' -or $commands[2].result -cne 'Success' -or $ended.Count -ne 1 -or $commands[0].n -le $ended[0].n -or $null -ne (Get-KmcPlanField $commands[1] 'plan')) { throw "The mount's late attack in $step is not one whole command after the charge." }

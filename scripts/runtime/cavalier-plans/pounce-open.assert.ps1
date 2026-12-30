@@ -16,7 +16,7 @@ Case 'the bull rush waits for the last claw and comes once' {
 }
 Case 'a staggered Smilodon bites once' { Assert-PounceCharge $Run 'staggered' 'Bite' $false $true; $p = Get-PouncePlan $Run 'staggered'; Assert-KmcPlanEqual $p.feature $true 'the feature'; Assert-KmcPlanEqual $p.staggered $true 'staggered' }
 Case 'Stop after three blows ends the Pounce: nothing is made up for and nothing is given back' {
-    Assert-KmcPlanEqual (Get-PouncePlan $Run 'stopped').count 5 'planned blows'; Assert-KmcPlanEqual @(Get-PounceSwings $Run 'stopped' 'riderMount').Count 3 'blows'; Assert-PounceQuiet $Run 'stopped' 'rest-2' 't-three'
+    Assert-KmcPlanEqual (Get-PouncePlan $Run 'stopped').count 5 'planned blows'; Assert-KmcPlanEqual @(Get-PounceSwings $Run 'stopped' 'riderMount').Count 3 'blows'; Assert-PounceQuiet $Run 'stopped' 'rested' 't-three'
 }
 Case 'when both have Pounce each makes its own full attack and pays once' {
     Assert-PounceCharge $Run 'both' $PounceSmilodon $true $true 3; Assert-KmcPlanEqual @(Assert-KmcPlanChargePaid $Run 'both').Count 3 'the blows his ability paid'

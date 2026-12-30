@@ -37,6 +37,7 @@
     {"id": "forth-2", "do": "place", "unit": "t-elk", "lane": 9},
     {"id": "late-gained", "do": "charge", "actor": "rider", "target": "t-elk", "follow": "attack", "meanwhile": {"after": "rider", "swings": 1, "do": "give", "unit": "riderMount"}},
     {"id": "rest", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "rested", "do": "observe", "units": ["rider", "riderMount", "t-elk"]},
     {"id": "back-3", "do": "place", "unit": "t-elk", "lane": 2},
     {"id": "joint-pounce", "do": "charge", "actor": "rider", "target": "t-elk", "follow": "attack"},
     {"id": "end-lend", "do": "inject", "unit": "riderMount", "remove": "1a8149c09e0bdfc48a305ee6ac3729a8"},

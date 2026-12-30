@@ -51,6 +51,7 @@
     {"id": "back", "do": "place", "unit": "t-three", "lane": 2},
     {"id": "stopped", "do": "charge", "actor": "rider", "target": "t-three", "follow": "cut short", "meanwhile": {"after": "riderMount", "swings": 3, "do": "stop"}},
     {"id": "rest-2", "do": "wait", "for": "seconds", "count": 8},
+    {"id": "rested", "do": "observe", "units": ["rider", "riderMount", "t-three"]},
     {"id": "lend", "do": "inject", "unit": "rider", "fact": "1a8149c09e0bdfc48a305ee6ac3729a8"},
     {"id": "forth", "do": "place", "unit": "t-three", "lane": 9},
     {"id": "both", "do": "charge", "actor": "rider", "target": "t-three", "follow": "attack"},

@@ -1077,10 +1077,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 row["owed"] = Round(command.Executor.CombatState.Cooldown.StandardAction);
                 row["waiting"] = command.Executor.CombatState.IsWaitingInitiative;
             }
-            if (phase == "end" && command is MountedPairAttackCommand over) row["cause"] = over.ObservedEndCause.ToString();
+            // The game ends an attack on a lost target too, before the pair does, and gives no reason: what held at that moment is kept beside the cause.
+            if (phase == "end" && command is MountedPairAttackCommand over)
+            {
+                row["cause"] = over.ObservedEndCause.ToString();
+                row["lost"] = over.TargetInvalidNow();
+                row["life"] = over.Target?.Descriptor.State.LifeState.ToString();
+                row["able"] = over.Executor.IsInState && over.Executor.Descriptor.State.CanAct;
+                row["asked"] = over.InterruptAsSoonAsPossible || over.ShouldBeInterrupted;
+            }
             // The mount's charge strike: the plan this command runs, the one admitted before it, and the live feature the native replan saw when it began.
             if (phase == "act" && command is MountedPairAttackCommand strike && strike.MountPounceAtStart.HasValue)
-                row["plan"] = new JObject { ["pounce"] = strike.MountPounceAtStart, ["feature"] = strike.MountHadPounceAtStart, ["staggered"] = strike.MountStaggeredAtStart,
+                row["plan"] = new JObject { ["pounce"] = strike.MountPounceAtStart, ["feature"] = strike.MountHadPounceAtStart, ["staggered"] = strike.MountStaggeredAtStart, ["slot"] = strike.MountHeldSlotAtStart,
                     ["full"] = strike.IsFullAttack, ["single"] = strike.IsSingleAttack, ["count"] = strike.AllAttacks.Count, ["charged"] = Who(strike.MountChargeTarget),
                     ["weapons"] = Weapons(strike.AllAttacks), ["admitted"] = Weapons(strike.MountPlanBeforeStart) };
             if (phase == "act") paying.Add(new KeyValuePair<JObject, UnitEntityData>(row, command.Executor));
