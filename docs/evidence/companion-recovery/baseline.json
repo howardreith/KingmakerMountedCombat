@@ -1,0 +1,1561 @@
+{
+ "schema": 1,
+ "note": "Unrepaired builds. Extract of the private run records: only the rows that say what the rest did. resurrectOnRest is the game's own mark (UnitState.ResurrectOnRest).",
+ "runs": [
+  {
+   "run": "52625156798",
+   "plan": "recovery-olegs",
+   "machine": "test laptop",
+   "commit": "86a867e8ed00ab779ed658471ed742f941298b2d",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-olegs-04",
+   "dllSha256": "ccf66b1d023bf90cb351c686d1a344f18653fe3972adbb04dad4a03384e1e67c",
+   "gameResultSha256": "9bd760baa9bba784df935343a30754b98c6b503486e1c2fe223f2509f2d349f2",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 4: InvalidOperationException: The native mount click was refused",
+    "The mounted fixture did not return its original relationship and selection."
+   ],
+   "rests": [
+    {
+     "step": "camp",
+     "at": "olegs",
+     "gameHours": [
+      12.0025,
+      20.0029
+     ],
+     "companions": {
+      "riderMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 4545
+       },
+       "blueprint": "b7a14f25d3c94e0d8e6f1a2c5d90e431",
+       "after": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 4649
+       },
+       "later": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5000
+       }
+      },
+      "secondMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 1,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 4545
+       },
+       "blueprint": "918939943bf32ba4a95470ea696c2ba5",
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 4649
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5000
+       }
+      },
+      "ownerMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -887,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 4545
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "after": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -887,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 4649
+       },
+       "later": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -887,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 5000
+       }
+      }
+     },
+     "log": [
+      {
+       "n": 7,
+       "f": 4571,
+       "k": "scene",
+       "phase": "Manage",
+       "scripted": false
+      },
+      {
+       "n": 8,
+       "f": 4572,
+       "k": "interval",
+       "phase": "Sleep",
+       "scripted": true
+      },
+      {
+       "n": 9,
+       "f": 4572,
+       "k": "recover",
+       "phase": "Sleep",
+       "scripted": true
+      },
+      {
+       "n": 10,
+       "f": 4572,
+       "k": "try",
+       "unit": "secondMount",
+       "recovery": 9
+      },
+      {
+       "n": 11,
+       "f": 4572,
+       "k": "resurrected",
+       "unit": "secondMount",
+       "recovery": 9
+      },
+      {
+       "n": 13,
+       "f": 4572,
+       "k": "rest",
+       "unit": "main"
+      },
+      {
+       "n": 15,
+       "f": 4572,
+       "k": "rest",
+       "unit": "owner"
+      },
+      {
+       "n": 17,
+       "f": 4572,
+       "k": "rest",
+       "unit": "rider"
+      },
+      {
+       "n": 19,
+       "f": 4572,
+       "k": "rest",
+       "unit": "second"
+      },
+      {
+       "n": 21,
+       "f": 4572,
+       "k": "rest",
+       "unit": "secondMount"
+      },
+      {
+       "n": 22,
+       "f": 4574,
+       "k": "finished",
+       "succeeded": true,
+       "applied": true
+      }
+     ],
+     "asked": [
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "secondMount",
+        "finallyDead": true,
+        "resurrectOnRest": 1
+       }
+      ]
+     ]
+    }
+   ],
+   "mounted": [
+    "stock-up"
+   ],
+   "lastStep": {
+    "id": "dog-up",
+    "do": "mount",
+    "done": false
+   }
+  },
+  {
+   "run": "52645295740",
+   "plan": "recovery-horse",
+   "machine": "test laptop",
+   "commit": "3af91370814d3bfd2038a2e16a2baf921e0d1b78",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-horse-04",
+   "dllSha256": "81ccf249d3995921444771c8c5ddb49ac148d3e7659c526d4f99d399a3ec9f4c",
+   "gameResultSha256": "388153dbf6946d631055c62f3365efa0131495763ad88b4134b811a7300216fe",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 4: InvalidOperationException: The native mount click was refused",
+    "The disposable target did not settle within eight seconds of cleanup."
+   ],
+   "rests": [
+    {
+     "step": "camp",
+     "at": "field",
+     "gameHours": [
+      12.0114,
+      21.0141
+     ],
+     "companions": {
+      "riderMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -21,
+        "maxHp": 49,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5940
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "evening": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -21,
+        "maxHp": 49,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6636
+       },
+       "after": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -21,
+        "maxHp": 49,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6712
+       },
+       "later": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -21,
+        "maxHp": 49,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6999
+       }
+      },
+      "secondMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 1,
+        "hp": -43,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5940
+       },
+       "blueprint": "918939943bf32ba4a95470ea696c2ba5",
+       "evening": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 1,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6636
+       },
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6712
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6999
+       }
+      },
+      "ownerMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -58,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 5940
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "evening": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -58,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6636
+       },
+       "after": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -58,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6712
+       },
+       "later": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -58,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6999
+       }
+      }
+     },
+     "log": [
+      {
+       "n": 9,
+       "f": 6635,
+       "k": "recover",
+       "phase": "Camp",
+       "scripted": false
+      },
+      {
+       "n": 10,
+       "f": 6635,
+       "k": "try",
+       "unit": "secondMount",
+       "recovery": 9
+      },
+      {
+       "n": 11,
+       "f": 6635,
+       "k": "resurrected",
+       "unit": "secondMount",
+       "recovery": 9
+      },
+      {
+       "n": 12,
+       "f": 6642,
+       "k": "interval",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 13,
+       "f": 6642,
+       "k": "recover",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 15,
+       "f": 6642,
+       "k": "rest",
+       "unit": "main"
+      },
+      {
+       "n": 17,
+       "f": 6642,
+       "k": "rest",
+       "unit": "owner"
+      },
+      {
+       "n": 19,
+       "f": 6642,
+       "k": "rest",
+       "unit": "rider"
+      },
+      {
+       "n": 21,
+       "f": 6642,
+       "k": "rest",
+       "unit": "second"
+      },
+      {
+       "n": 23,
+       "f": 6642,
+       "k": "rest",
+       "unit": "secondMount"
+      },
+      {
+       "n": 24,
+       "f": 6644,
+       "k": "finished",
+       "succeeded": true,
+       "applied": true
+      }
+     ],
+     "asked": [
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "secondMount",
+        "finallyDead": true,
+        "resurrectOnRest": 1
+       }
+      ],
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "secondMount",
+        "finallyDead": false,
+        "resurrectOnRest": 1
+       }
+      ]
+     ]
+    }
+   ],
+   "mounted": [
+    "mount",
+    "again",
+    "dog-up"
+   ],
+   "lastStep": {
+    "id": "horse-up",
+    "do": "mount",
+    "done": false
+   }
+  },
+  {
+   "run": "52662064783",
+   "plan": "recovery-cold-horse-deadsave",
+   "machine": "test laptop",
+   "commit": "dc084111b9695516c783dfffc021b46d49bf53f9",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-recovery-cold-horse-deadsave-02",
+   "dllSha256": "e49136a76b52db98a330336db2b7edfb7e662a10f2f1b4f1ff46edf33201ebc0",
+   "gameResultSha256": "cb39632b770f0cd043508a910bff35060637e2fed1243729a812ab7aa67c61df",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 6: InvalidOperationException: The native mount click was refused"
+   ],
+   "rests": [
+    {
+     "step": "camp",
+     "at": "field",
+     "gameHours": [
+      12.0048,
+      21.0137
+     ],
+     "companions": {
+      "riderMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 4467
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "evening": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6748
+       },
+       "after": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6837
+       },
+       "later": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -877,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 7217
+       }
+      },
+      "ownerMount": {
+       "before": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 4467
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "evening": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6748
+       },
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6837
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 7217
+       }
+      }
+     },
+     "log": [
+      {
+       "n": 1,
+       "f": 6747,
+       "k": "recover",
+       "phase": "Camp",
+       "scripted": false
+      },
+      {
+       "n": 2,
+       "f": 6767,
+       "k": "interval",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 3,
+       "f": 6767,
+       "k": "recover",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 5,
+       "f": 6767,
+       "k": "rest",
+       "unit": "main"
+      },
+      {
+       "n": 7,
+       "f": 6767,
+       "k": "rest",
+       "unit": "owner"
+      },
+      {
+       "n": 9,
+       "f": 6767,
+       "k": "rest",
+       "unit": "rider"
+      },
+      {
+       "n": 11,
+       "f": 6767,
+       "k": "rest",
+       "unit": "ownerMount"
+      },
+      {
+       "n": 12,
+       "f": 6769,
+       "k": "finished",
+       "succeeded": true,
+       "applied": true
+      }
+     ],
+     "asked": [
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       }
+      ],
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       }
+      ]
+     ]
+    }
+   ],
+   "mounted": [],
+   "lastStep": {
+    "id": "up",
+    "do": "mount",
+    "done": true
+   }
+  },
+  {
+   "run": "52665998578",
+   "plan": "recovery-ridingdog",
+   "machine": "test laptop",
+   "commit": "d1b542a44c1be6388308b49f640dafbcaa70dab3",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-ridingdog-04",
+   "dllSha256": "e49136a76b52db98a330336db2b7edfb7e662a10f2f1b4f1ff46edf33201ebc0",
+   "gameResultSha256": "39374ea60a380bbaf6528ac5a080f25f380910d4aac19135c036d6594f8a1fe5",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 4: InvalidOperationException: The native mount click was refused"
+   ],
+   "rests": [
+    {
+     "step": "camp",
+     "at": "field",
+     "gameHours": [
+      12.0073,
+      21.0157
+     ],
+     "companions": {
+      "riderMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -45,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5216
+       },
+       "blueprint": "b7a14f25d3c94e0d8e6f1a2c5d90e431",
+       "evening": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -45,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6868
+       },
+       "after": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -45,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6954
+       },
+       "later": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 0,
+        "hp": -45,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 7243
+       }
+      },
+      "secondMount": {
+       "before": {
+        "life": "Dead",
+        "finallyDead": true,
+        "conscious": false,
+        "resurrectOnRest": 1,
+        "hp": -47,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5216
+       },
+       "blueprint": "918939943bf32ba4a95470ea696c2ba5",
+       "evening": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 1,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6868
+       },
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6954
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 7243
+       }
+      },
+      "ownerMount": {
+       "before": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 5216
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "evening": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6868
+       },
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6954
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 7243
+       }
+      }
+     },
+     "log": [
+      {
+       "n": 5,
+       "f": 6867,
+       "k": "recover",
+       "phase": "Camp",
+       "scripted": false
+      },
+      {
+       "n": 6,
+       "f": 6867,
+       "k": "try",
+       "unit": "secondMount",
+       "recovery": 5
+      },
+      {
+       "n": 7,
+       "f": 6867,
+       "k": "resurrected",
+       "unit": "secondMount",
+       "recovery": 5
+      },
+      {
+       "n": 8,
+       "f": 6884,
+       "k": "interval",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 9,
+       "f": 6884,
+       "k": "recover",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 11,
+       "f": 6884,
+       "k": "rest",
+       "unit": "main"
+      },
+      {
+       "n": 13,
+       "f": 6884,
+       "k": "rest",
+       "unit": "owner"
+      },
+      {
+       "n": 15,
+       "f": 6884,
+       "k": "rest",
+       "unit": "rider"
+      },
+      {
+       "n": 17,
+       "f": 6884,
+       "k": "rest",
+       "unit": "second"
+      },
+      {
+       "n": 19,
+       "f": 6884,
+       "k": "rest",
+       "unit": "ownerMount"
+      },
+      {
+       "n": 21,
+       "f": 6884,
+       "k": "rest",
+       "unit": "secondMount"
+      },
+      {
+       "n": 22,
+       "f": 6886,
+       "k": "finished",
+       "succeeded": true,
+       "applied": true
+      }
+     ],
+     "asked": [
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "secondMount",
+        "finallyDead": true,
+        "resurrectOnRest": 1
+       }
+      ],
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": true,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "secondMount",
+        "finallyDead": false,
+        "resurrectOnRest": 1
+       }
+      ]
+     ]
+    }
+   ],
+   "mounted": [
+    "mount",
+    "stock-up"
+   ],
+   "lastStep": {
+    "id": "dog-up",
+    "do": "mount",
+    "done": false
+   }
+  },
+  {
+   "run": "52670421320",
+   "plan": "recovery-rise",
+   "machine": "test laptop",
+   "commit": "d1b542a44c1be6388308b49f640dafbcaa70dab3",
+   "kmtest": "unknown (no upload)",
+   "recovered": "pass",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-rise-04",
+   "dllSha256": "e49136a76b52db98a330336db2b7edfb7e662a10f2f1b4f1ff46edf33201ebc0",
+   "gameResultSha256": "0a8051034fd299b74a89e064e80c2373b989ff950dad28de4d7d3cb10520b158",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [],
+   "rests": [
+    {
+     "step": "camp",
+     "at": "field",
+     "gameHours": [
+      12.0065,
+      21.0149
+     ],
+     "companions": {
+      "riderMount": {
+       "before": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 3,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5097
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "evening": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 3,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6748
+       },
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6826
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 7113
+       }
+      },
+      "secondMount": {
+       "before": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 3,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 5097
+       },
+       "blueprint": "918939943bf32ba4a95470ea696c2ba5",
+       "evening": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 3,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6748
+       },
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 6826
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 1,
+        "hp": 23,
+        "maxHp": 23,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 3,
+        "experience": 5000,
+        "frame": 7113
+       }
+      },
+      "ownerMount": {
+       "before": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 5097
+       },
+       "blueprint": "4016c7db400ab721ff125aef9e65e202",
+       "evening": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6748
+       },
+       "after": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 6826
+       },
+       "later": {
+        "life": "Conscious",
+        "finallyDead": false,
+        "conscious": true,
+        "resurrectOnRest": 0,
+        "hp": 13,
+        "maxHp": 13,
+        "attributeDamage": 0,
+        "negativeLevels": 0,
+        "level": 2,
+        "experience": 2000,
+        "frame": 7113
+       }
+      }
+     },
+     "log": [
+      {
+       "n": 5,
+       "f": 6747,
+       "k": "recover",
+       "phase": "Camp",
+       "scripted": false
+      },
+      {
+       "n": 6,
+       "f": 6756,
+       "k": "interval",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 7,
+       "f": 6756,
+       "k": "recover",
+       "phase": "Sleep",
+       "scripted": false
+      },
+      {
+       "n": 9,
+       "f": 6756,
+       "k": "rest",
+       "unit": "main"
+      },
+      {
+       "n": 11,
+       "f": 6756,
+       "k": "rest",
+       "unit": "owner"
+      },
+      {
+       "n": 13,
+       "f": 6756,
+       "k": "rest",
+       "unit": "rider"
+      },
+      {
+       "n": 15,
+       "f": 6756,
+       "k": "rest",
+       "unit": "second"
+      },
+      {
+       "n": 17,
+       "f": 6756,
+       "k": "rest",
+       "unit": "ownerMount"
+      },
+      {
+       "n": 19,
+       "f": 6756,
+       "k": "rest",
+       "unit": "riderMount"
+      },
+      {
+       "n": 21,
+       "f": 6756,
+       "k": "rest",
+       "unit": "secondMount"
+      },
+      {
+       "n": 22,
+       "f": 6758,
+       "k": "finished",
+       "succeeded": true,
+       "applied": true
+      }
+     ],
+     "asked": [
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "secondMount",
+        "finallyDead": false,
+        "resurrectOnRest": 1
+       }
+      ],
+      [
+       {
+        "unit": "ownerMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "riderMount",
+        "finallyDead": false,
+        "resurrectOnRest": 0
+       },
+       {
+        "unit": "secondMount",
+        "finallyDead": false,
+        "resurrectOnRest": 1
+       }
+      ]
+     ]
+    }
+   ],
+   "mounted": [
+    "mount",
+    "horse-up"
+   ],
+   "lastStep": {
+    "id": "end",
+    "do": "observe",
+    "done": true
+   }
+  }
+ ],
+ "stoppedByTheTestDriver": [
+  {
+   "run": "52612009204",
+   "plan": "recovery-horse",
+   "machine": "test laptop",
+   "commit": "fdb1b76c4a45a83d9d3ea172f10b2956050c647c",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-horse-04",
+   "dllSha256": "d79e62629ef048be3badcf6e019338eda54015ddf43cdaf977def734eba39b87",
+   "gameResultSha256": "6dc12442cc48275708d5b4fb1db1a919b047593b9c07bdb647b76a546a28b357",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 4: InvalidOperationException: Plan step camp waited 60 s for the open rest window",
+    "The disposable target did not settle within eight seconds of cleanup.",
+    "Challenge fixture cleanup: System.InvalidOperationException: Challenge fixture cleanup failed: ["
+   ],
+   "reason": "the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 4: InvalidOperationException: Plan step camp waited 60 s for the open rest window; The disposable target did not settle within eight seconds of cleanup.; Challenge fixture cleanup: System.InvalidOperationException: Challenge fixture cleanup failed: [ \"pair AI: System.AggregateException: Diagnostic AI lease restoration retained residue. ---> System.InvalidOpera..."
+  },
+  {
+   "run": "52612075552",
+   "plan": "recovery-olegs",
+   "machine": "test laptop",
+   "commit": "fdb1b76c4a45a83d9d3ea172f10b2956050c647c",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-olegs-04",
+   "dllSha256": "d79e62629ef048be3badcf6e019338eda54015ddf43cdaf977def734eba39b87",
+   "gameResultSha256": "615efe25140c97a4810c19fac632446087294082b1e35e874b32490f5c44c181",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 4: InvalidOperationException: No clear lane for the plan's arena",
+    "The mounted fixture did not return its original relationship and selection."
+   ],
+   "reason": "the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 4: InvalidOperationException: No clear lane for the plan's arena; The mounted fixture did not return its original relationship and selection."
+  },
+  {
+   "run": "52619752247",
+   "plan": "recovery-horse",
+   "machine": "test laptop",
+   "commit": "0bd43f668d73754a2cf8e2e38d5c5d2f7d840720",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-horse-04",
+   "dllSha256": "1e6c09b76d990167997645ebb6ba3a7a87d73d0d84dbd594d376778e059c434c",
+   "gameResultSha256": "a0e0a05e94c05cc7f683c12328b6f1771390fa184bdb3807e45ba24d2e7ff472",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 4: InvalidOperationException: No free and even ground for a camp near the party",
+    "The disposable target did not settle within eight seconds of cleanup."
+   ],
+   "reason": "the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 4: InvalidOperationException: No free and even ground for a camp near the party; The disposable target did not settle within eight seconds of cleanup."
+  },
+  {
+   "run": "52636807963",
+   "plan": "recovery-horse",
+   "machine": "test laptop",
+   "commit": "26dd7e71ae7a68ed9df10b4f52a33dc74eae6bf9",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-plan-recovery-horse-04",
+   "dllSha256": "8a9b9ec09c7a73c46fd4d0604a5ac1713e921a2444c28939de03355c7ee1d86b",
+   "gameResultSha256": "c3033cc8f4a2f93e9b348a332e6c0515922ca9fd12e30964b2292b5e8ac264e7",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 4: InvalidOperationException: Plan step camp waited 60 s for the open rest window",
+    "The disposable target did not settle within eight seconds of cleanup.",
+    "Challenge fixture cleanup: System.InvalidOperationException: Challenge fixture cleanup failed: ["
+   ],
+   "reason": "the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 4: InvalidOperationException: Plan step camp waited 60 s for the open rest window; The disposable target did not settle within eight seconds of cleanup.; Challenge fixture cleanup: System.InvalidOperationException: Challenge fixture cleanup failed: [ \"pair AI: System.AggregateException: Diagnostic AI lease restoration retained residue. ---> System.InvalidOpera..."
+  },
+  {
+   "run": "52648946066",
+   "plan": "recovery-cold-horse-deadsave",
+   "machine": "test laptop",
+   "commit": "3af91370814d3bfd2038a2e16a2baf921e0d1b78",
+   "kmtest": "unknown (no upload)",
+   "recovered": "infrastructure-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "reason": "the Mounted Combat runner stopped without a result for bearboar-cold; see run.log"
+  },
+  {
+   "run": "52653207217",
+   "plan": "recovery-cold-horse-deadsave",
+   "machine": "test laptop",
+   "commit": "3af91370814d3bfd2038a2e16a2baf921e0d1b78",
+   "kmtest": "unknown (no upload)",
+   "recovered": "test-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "runId": "cav08-recovery-cold-horse-deadsave-01",
+   "dllSha256": "81ccf249d3995921444771c8c5ddb49ac148d3e7659c526d4f99d399a3ec9f4c",
+   "gameResultSha256": "53fdfd774356109115bd34fee7e978aa4894b3aace922d5faa71db0ca3233d56",
+   "modsRestored": true,
+   "saveProtectionPassed": true,
+   "stopped": [
+    "Cavalier isolated cold fault at stage 6: InvalidOperationException: The party found no camp near it where the rest window opens"
+   ],
+   "reason": "step 2 of 2, bearboar-cold: the game reported FAIL and recorded no assertions: Cavalier isolated cold fault at stage 6: InvalidOperationException: The party found no camp near it where the rest window opens"
+  },
+  {
+   "run": "52657891635",
+   "plan": "recovery-cold-horse-deadsave",
+   "machine": "test laptop",
+   "commit": "dc084111b9695516c783dfffc021b46d49bf53f9",
+   "kmtest": "unknown (no upload)",
+   "recovered": "infrastructure-failed",
+   "restorationVerified": true,
+   "installedMatchesPreRun": true,
+   "reason": "the Mounted Combat runner stopped without a result for bearboar-cold; see run.log"
+  }
+ ]
+}

@@ -112,7 +112,7 @@ public static class CompanionRecoveryProbe
         try
         {
             instance.SetValue(null, game);
-            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "native recovery", () => Native(game) } })
+            foreach (var part in new Dictionary<string, Action> { { "log", () => Log(game) }, { "landing die", () => Landing(game) }, { "leases", () => Leases() }, { "death", () => Death(game) }, { "travel", () => Travel(game) }, { "camp", () => Camps(game) }, { "early end", () => Early(game) }, { "native recovery", () => Native(game) }, { "rest mark", () => Mark(game) } })
                 try { part.Value(); } catch (Exception error) { Check(false, "the part '" + part.Key + "' ended: " + error); }
         }
         finally { harmony.UnpatchAll(Id); instance.SetValue(null, held); }
@@ -194,6 +194,23 @@ public static class CompanionRecoveryProbe
         var ended = (JArray)rows[0]["ended"]; Check((string)ended[0]["unit"] == "dog" && (bool)ended[0]["is"]["conscious"] && !(bool)ended[0]["is"]["dead"] && (int)ended[0]["is"]["hp"] == 1, "and the same call ends with it awake and with one hit point: " + ended[0]["is"].ToString(Newtonsoft.Json.Formatting.None));
         Check((string)ended[1]["unit"] == "horse" && (bool)ended[1]["is"]["finallyDead"] && (int)rows[0]["roster"][1]["resurrectOnRest"] == 0 && (int)rows[0]["roster"][0]["resurrectOnRest"] == 1, "while the one without the mark is passed over and lies as before");
     }
+
+    // ---- a companion saved without the mark, dead, under the product's own fixer and then the game's own recovery
+    static void Mark(Game game)
+    {
+        Type type = K("Integration.CompanionRestMark"); Check(type.BaseType == typeof(Kingmaker.UnitLogic.Mechanics.Components.Fixers.FixUnitOnPostLoad) && type.GetMethods(F | BindingFlags.DeclaredOnly).Length == 1, "the fixer is the game's own kind and does one thing");
+        Set(game.Player, "m_Camping", Blank<Kingmaker.Controllers.Rest.State.CampingState>()); Stub(typeof(Player).GetProperty("AllCharacters", F).GetGetMethod(), "Everybody");
+        UnitEntityData owner = Unit("id-owner"), saved = Lying("id-saved", 3, 25), fine = Lying("id-fine", 3, 25); Set(owner.Descriptor, "m_Pet", (UnitReference)saved); saved.Descriptor.Master = owner;
+        var fixer = (Kingmaker.UnitLogic.Mechanics.Components.Fixers.FixUnitOnPostLoad)ScriptableLess(type); Func<UnitEntityData, int> marks = u => (int)Get(u.Descriptor.State.ResurrectOnRest, "m_Count"); fine.Descriptor.State.ResurrectOnRest.Retain();
+        everybody = new List<UnitEntityData> { saved }; Action night = () => typeof(RestController).GetMethod("UseSpells", F).Invoke(game.RestController, null);
+        night(); Check(saved.Descriptor.State.IsFinallyDead && marks(saved) == 0, "without the mark the game's recovery passes a dead companion over");
+        fixer.OnPostLoad(saved.Descriptor); fixer.OnPostLoad(fine.Descriptor);
+        Check(marks(saved) == 1 && saved.Descriptor.State.IsFinallyDead && saved.Descriptor.State.IsDead && saved.Descriptor.Damage == 90, "loading gives it the mark and leaves it as dead as it was saved");
+        fixer.OnPostLoad(saved.Descriptor); Check(marks(saved) == 1 && marks(fine) == 1, "a second load and a companion that has the mark change nothing");
+        night(); Check(!saved.Descriptor.State.IsFinallyDead && saved.Descriptor.State.IsConscious && saved.Descriptor.Pet == null && saved.Descriptor.Master.Value == owner && owner.Descriptor.Pet == saved, "the next rest brings the same companion back to the same owner");
+        saved.Descriptor.State.LifeState = UnitLifeState.Dead; saved.Descriptor.State.IsFinallyDead = true; saved.Descriptor.Damage = 90; night(); Check(marks(saved) == 1 && !saved.Descriptor.State.IsFinallyDead && saved.Descriptor.State.IsConscious, "and after a second death the rest after that");
+    }
+    static object ScriptableLess(Type type) { return System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type); }
 
     // ---- the die of a landing: a declared blow, its act, the death, and then the one Mobility check of the rider
     static int native;

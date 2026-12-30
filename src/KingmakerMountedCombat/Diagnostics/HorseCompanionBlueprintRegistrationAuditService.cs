@@ -133,6 +133,11 @@ namespace KingmakerMountedCombat.Diagnostics
                     "The Horse owns one native dying-condition component after exact stock Mammoth/Dog companion parity was verified.",
                     ref passed, ref failed);
                 AddAssertion(assertions, errors,
+                    initial.StockResurrectOnRestComponents && initial.OwnResurrectOnRestComponents,
+                    "native-rest-recovery-contract",
+                    "The Horse and the Riding Dog each own one native rest-recovery component, as the stock Mammoth and Dog do, and one fixer for units saved without its mark.",
+                    ref passed, ref failed);
+                AddAssertion(assertions, errors,
                     horseUnit != null && horseUnit.Size == Size.Large && horseUnit.Speed.Value == 50 &&
                     string.Equals(horseUnit.Prefab?.AssetId, NativeHorsePrefabAssetId, StringComparison.Ordinal),
                     "native-view-size-speed", "The KMC horse is Large, speed 50, and uses the exact native HorseRiding prefab.", ref passed, ref failed);

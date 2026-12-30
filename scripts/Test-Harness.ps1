@@ -11010,7 +11010,7 @@ try {
         $disabled.rangerCurrentOptionCount=7;$disabled.rangerAppendOwned=$false;$disabled.rangerSelectionDesired=$false
         $requiredAssertions = @(
             'registration-state','initialized-blueprint-library','exact-library-identities','add-pet-contract',
-            'companion-class-contract','native-dying-condition-contract','native-view-size-speed','base-ability-scores','natural-attack-loadout',
+            'companion-class-contract','native-dying-condition-contract','native-rest-recovery-contract','native-view-size-speed','base-ability-scores','natural-attack-loadout',
             'rank-four-upgrade','localization-contract','ranger-append','exact-disable-restore','exact-reenable-append'
         )
         $assertions = @($requiredAssertions | ForEach-Object { [ordered]@{name=$_;status='PASS';detail="Synthetic exact contract for $_."} })

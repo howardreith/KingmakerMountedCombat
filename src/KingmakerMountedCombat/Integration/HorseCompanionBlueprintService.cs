@@ -56,6 +56,9 @@ namespace KingmakerMountedCombat.Integration
         public bool StockMammothAllowDyingConditionComponent { get; set; }
         public bool StockDogAllowDyingConditionComponent { get; set; }
         public bool HorseAllowDyingConditionComponent { get; set; }
+        // What lets a party rest bring a finally dead companion back: on both stock companions and, once each, on both of Mounted Combat's own.
+        public bool StockResurrectOnRestComponents { get; set; }
+        public bool OwnResurrectOnRestComponents { get; set; }
         public string LevelRankGuid { get; set; }
         public int UpgradeLevel { get; set; }
         public string BiteGuid { get; set; }
@@ -208,6 +211,7 @@ namespace KingmakerMountedCombat.Integration
         private int stockDogInitialClassLevels;
         private bool stockMammothAllowDyingConditionComponent;
         private bool stockDogAllowDyingConditionComponent;
+        private bool stockResurrectOnRestComponents;
         private int upgradeLevel;
         private bool disposed;
 
@@ -514,6 +518,8 @@ namespace KingmakerMountedCombat.Integration
                 StockMammothAllowDyingConditionComponent = stockMammothAllowDyingConditionComponent,
                 StockDogAllowDyingConditionComponent = stockDogAllowDyingConditionComponent,
                 HorseAllowDyingConditionComponent = horseUnit?.GetComponent<AllowDyingCondition>() != null,
+                StockResurrectOnRestComponents = stockResurrectOnRestComponents,
+                OwnResurrectOnRestComponents = ComesBackAtRest(horseUnit) && ComesBackAtRest(ridingDogUnit),
                 LevelRankGuid = levelRank?.AssetGuid,
                 UpgradeLevel = upgradeLevel,
                 BiteGuid = biteGuid,
@@ -610,6 +616,8 @@ namespace KingmakerMountedCombat.Integration
                 throw new InvalidOperationException(
                     "The exact stock Mammoth/Dog companion dying-condition component contract changed.");
             }
+            // Recorded, not required: another mod that took it from a stock companion must not cost the player the Horse.
+            stockResurrectOnRestComponents = mammothUnit.GetComponents<AddResurrectOnRest>().Count() == 1 && dogUnit.GetComponents<AddResurrectOnRest>().Count() == 1;
 
             var name = NewLocalizedString("KMC.Horse.Name");
             var featureName = NewLocalizedString("KMC.Horse.Feature.Name");
@@ -682,7 +690,9 @@ namespace KingmakerMountedCombat.Integration
             horseUnit.ComponentsArray = new BlueprintComponent[]
             {
                 CopyAddClassLevels(classLevels, "KMC_Horse_AddClassLevels"),
-                CreateOwned<AllowDyingCondition>("KMC_Horse_AllowDyingCondition")
+                CreateOwned<AllowDyingCondition>("KMC_Horse_AllowDyingCondition"),
+                CreateOwned<AddResurrectOnRest>("KMC_Horse_AddResurrectOnRest"),
+                CreateOwned<CompanionRestMark>("KMC_Horse_RestMark")
             };
 
             horseFeature = CreateOwned<BlueprintFeature>("AnimalCompanionFeatureHorse");
@@ -837,7 +847,9 @@ namespace KingmakerMountedCombat.Integration
             ridingDogUnit.ComponentsArray = new BlueprintComponent[]
             {
                 CopyAddClassLevels(dogClassLevels, "KMC_RidingDog_AddClassLevels"),
-                CreateOwned<AllowDyingCondition>("KMC_RidingDog_AllowDyingCondition")
+                CreateOwned<AllowDyingCondition>("KMC_RidingDog_AllowDyingCondition"),
+                CreateOwned<AddResurrectOnRest>("KMC_RidingDog_AddResurrectOnRest"),
+                CreateOwned<CompanionRestMark>("KMC_RidingDog_RestMark")
             };
 
             ridingDogFeature = CreateOwned<BlueprintFeature>("AnimalCompanionFeatureRidingDog");
@@ -973,6 +985,8 @@ namespace KingmakerMountedCombat.Integration
             rangerSelection.AllFeatures = restored;
             return true;
         }
+
+        internal static bool ComesBackAtRest(BlueprintUnit unit) => unit != null && unit.GetComponents<AddResurrectOnRest>().Count() == 1 && unit.GetComponents<CompanionRestMark>().Count() == 1;
 
         private void ValidateRegisteredContract(LibraryScriptableObject library)
         {

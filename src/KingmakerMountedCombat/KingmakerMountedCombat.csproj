@@ -765,6 +765,7 @@
     <Compile Include="Diagnostics\Chunk7PersistenceScenario.MountedShield.cs" />
     <Compile Include="Diagnostics\Chunk7PersistenceScenario.MountedCharge.cs" />
     <Compile Include="Diagnostics\Sprint5BootObservation.cs" />
+    <Compile Include="Integration\CompanionRestMark.cs" />
     <Compile Include="Integration\HorseCompanionAddPet.cs" />
     <Compile Include="Integration\HorseCompanionBlueprintService.cs" />
     <Compile Include="Integration\RangerCompanionOptions.cs" />

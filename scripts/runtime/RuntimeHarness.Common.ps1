@@ -5747,7 +5747,7 @@ function Assert-KmcHorseCompanionBlueprintRegistrationEvidence {
         }
         foreach ($requiredAssertion in @(
             'registration-state','initialized-blueprint-library','exact-library-identities','add-pet-contract',
-            'companion-class-contract','native-dying-condition-contract','native-view-size-speed','base-ability-scores','natural-attack-loadout',
+            'companion-class-contract','native-dying-condition-contract','native-rest-recovery-contract','native-view-size-speed','base-ability-scores','natural-attack-loadout',
             'rank-four-upgrade','localization-contract','ranger-append','exact-disable-restore','exact-reenable-append'
         )) {
             if (-not $assertionNames.Contains($requiredAssertion)) {
