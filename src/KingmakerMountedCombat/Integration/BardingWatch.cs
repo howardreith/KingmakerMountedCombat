@@ -55,8 +55,8 @@ namespace KingmakerMountedCombat.Integration
             var armor = wearer.Body?.Armor?.MaybeArmor;
             if (armor == null)
             {
-                // The game counts armor by itself when it is put on again.
-                if (seen.TryGetValue(animal.UniqueId, out var off)) { owing.Remove(off.Armor); seen.Remove(animal.UniqueId); }
+                // The game counts armor by itself when it is put on again; somebody else who wears it by now may still be owed a count.
+                if (seen.TryGetValue(animal.UniqueId, out var off)) { if (off.Armor.Wielder == null) owing.Remove(off.Armor); seen.Remove(animal.UniqueId); }
                 return;
             }
             // Another shape has the armor switched off; it is counted again when it is on.
@@ -101,8 +101,19 @@ namespace KingmakerMountedCombat.Integration
         {
             owing.Remove(armor); owing.Add(armor, armor.Blueprint);
             try { Recount(armor); }
-            catch { Adopt(armor, wearer); throw; }
+            catch { if (Worn(armor, wearer)) Adopt(armor, wearer); else Strip(armor, wearer); throw; }
+            if (!Worn(armor, wearer)) Strip(armor, wearer);
             owing.Remove(armor);
+        }
+
+        private static bool Worn(ItemEntityArmor armor, UnitDescriptor wearer) => ReferenceEquals(armor.Wielder, wearer) && ReferenceEquals(wearer.Body.Armor.MaybeArmor, armor);
+
+        // A listener took the armor off, or put on another, while it was counted: what the rest of that count gave its former wearer goes.
+        private static void Strip(ItemEntityArmor armor, UnitDescriptor wearer)
+        {
+            foreach (var stat in wearer.Stats.GetList())
+                foreach (var modifier in new List<ModifiableValue.Modifier>(stat.Modifiers))
+                    if (modifier.Source == null && ReferenceEquals(modifier.ItemSource, armor)) try { stat.RemoveModifier(modifier); } catch (Exception) { }
         }
 
         // The game puts a modifier on a stat, tells everybody, and only then notes it down for the armor. When a listener fails in between, the modifier is on the stat and the armor does not know
