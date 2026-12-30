@@ -228,6 +228,6 @@
     { "name": "barding-training", "sha256": "8a61dac967b1eff0799fd7229dfd6fc26cf839ce83cf9c4016ed4475cee29167", "runs": ["cav08-plan-barding-training-01", "cav08-plan-barding-training-02", "cav08-plan-barding-training-03", "cav08-plan-barding-training-04"] },
     { "name": "barding-combat", "sha256": "929fdd3ce3f229decd52aecac5ce3ffdff73170ddfec4feba0e915c5dddfaea7", "runs": ["cav08-plan-barding-combat-01", "cav08-plan-barding-combat-02", "cav08-plan-barding-combat-03", "cav08-plan-barding-combat-04"] },
     { "name": "barding-turns", "sha256": "c0f7c5175e673ecc96923466b4dad78276430ca3151ae7478eda8a4d7e164a7d", "runs": ["cav08-plan-barding-turns-01", "cav08-plan-barding-turns-02", "cav08-plan-barding-turns-03", "cav08-plan-barding-turns-04"] },
-    { "name": "barding-wards", "sha256": "296b715557fdff405f0554ff1efe721e621f5c60d65bc4fbbac07177ef9a06c7", "runs": ["cav08-plan-barding-wards-01", "cav08-plan-barding-wards-02", "cav08-plan-barding-wards-03", "cav08-plan-barding-wards-04"] }
+    { "name": "barding-wards", "sha256": "491ed9eba5cf5d995c2aba79ee933be6ef2739c85f1a2f9b4a382bb6d9cdc6d5", "runs": ["cav08-plan-barding-wards-01", "cav08-plan-barding-wards-02", "cav08-plan-barding-wards-03", "cav08-plan-barding-wards-04"] }
   ]
 }

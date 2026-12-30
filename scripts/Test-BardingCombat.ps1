@@ -150,6 +150,11 @@ $s += Step 'approach' 'attack' (Pair 3.7 $full $full) (Pair 7.256 @(6, 0, 0, 1) 
 $w.riding = $false; $s += @((Act 'alone' 'Horse' 'look'), (Act 'off' 'Horse' 'off')); $kinds[$B] = $six; Set-Item function:Offer $offer; $sound = @{ units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = 'Horse' } }; steps = $s; events = $e }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-wards' $sound $What $Refusal $Change }
 Try-It 'a sound run' ''
+foreach ($level in 0, 21, 2.5, 'high') {
+    $d = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-wards.json")); @($d.steps | Where-Object { $_.id -ceq 'vest' })[0].level = $level; $said = ''; try { Assert-KmcCavalierPlanDocument $d } catch { $said = $_.Exception.Message }
+    if ($said -cnotlike '*no level from 1 to 20*') { throw "FAIL a spell of level ${level}: $said" }; Pass "barding-wards: a spell of level $level is refused"
+}
+Try-It 'a spell that gives nothing' 'the spell of +5' { (Row 'vested').after.ac -= 5 }
 Try-It 'a suit whose magic does not count' 'the announced armor class' { Truly (Row 'breast') 'ac' 24 }
 Try-It 'a spell that replaces the suit''s magic' 'the spell of +5' { (Row 'vested').after.ac -= 1 }
 Try-It 'a spell that stops a brilliant weapon' 'a brilliant weapon against both' { (Row 'vested').after.defense.brilliant += 5 }

@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private static readonly Dictionary<string, string> PlanShapes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
-            { "inject", "unit stat set add fact remove seconds caster condition on damage left kill body unseats owners" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
+            { "inject", "unit stat set add fact remove seconds caster condition on damage left kill body unseats owners level" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
             { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats fells" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
@@ -919,7 +919,9 @@ namespace KingmakerMountedCombat.Diagnostics
                 var seconds = (double?)step["seconds"];
                 var alone = d.Pet == null;
                 if (buff == null) d.AddFact(fact);
-                else d.AddBuff(buff, step["caster"] == null ? unit : PlanUnit(step["caster"]), seconds == null ? (TimeSpan?)null : TimeSpan.FromSeconds(seconds.Value));
+                // "level": as a caster of that level gives it, for a spell that grows with its caster.
+                else d.AddBuff(buff, step["caster"] == null ? unit : PlanUnit(step["caster"]), seconds == null ? (TimeSpan?)null : TimeSpan.FromSeconds(seconds.Value),
+                    step["level"] == null ? null : new Kingmaker.UnitLogic.Abilities.AbilityParams { CasterLevel = (int)step["level"] });
                 if (!d.HasFact(fact)) throw new InvalidOperationException("The unit did not keep " + fact.name);
                 // A companion feature on a unit without a companion: the game's own AddPet makes the pet, and the plan names it.
                 if (buff == null && alone) return PlanAdopt(unit, result);
