@@ -82,4 +82,4 @@ Case 'riding changes nothing about it' {
     $on = (Bard 'stag-again').after; Same $stealthy (Gifts $on) 'on again, the gift'; Same (Numbers (Bard 'wear-stag').after) (Numbers $on) 'on again, the numbers'; foreach ($id in 'ridden','on-foot') { Same (Gifts $on) (Gifts (Bard $id).after) "$id, the gift"; Same $on.stealth (Bard $id).after.stealth "$id, stealth"; Same $on.ac (Bard $id).after.ac "$id, armor class" }
     Same $true (Bard 'ridden').after.mounted 'riding'
 }
-Case 'nothing is left behind' { At-Every-Look; $end = (Bard 'off').after; Same (Numbers (Bard 'bare').after) (Numbers $end) 'the bare Horse'; Same '' (Gifts $end) 'the gifts of the bare Horse'; Same 6 @($end.suits).Count 'suits'; Same 0 @($end.suits | Where-Object { $_.worn }).Count 'worn suits' }
+Case 'nothing is left behind' { At-Every-Look; Moved (Bard 'off') 'taking the last one off' '' ([string](Bard 'off').before.worn.id) ''; $end = (Bard 'off').after; Same (Numbers (Bard 'bare').after) (Numbers $end) 'the bare Horse'; Same '' (Gifts $end) 'the gifts of the bare Horse'; Same 6 @($end.suits).Count 'suits'; Same 0 @($end.suits | Where-Object { $_.worn }).Count 'worn suits' }
