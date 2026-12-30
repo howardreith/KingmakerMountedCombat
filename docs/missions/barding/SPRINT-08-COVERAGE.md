@@ -28,4 +28,4 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | BD08B1 | plan `barding-onboar`: the Boar strikes, charges, falls and is raised in armor; how the armor lies on chest and shoulders in those moments is for eyes |
 | BD08B2 | plan `barding-onelk`: the armor against its rider and the seat with and without it are asked apart; its armor ends before the neck, so head and antlers stay free |
 | BD08B3 | too small for its rider, grown, alone, ridden and riding in the same plans; `bearboar-boar-saveworn` and `bearboar-elk-saveworn` with their loading runs |
-| BD08B4 | every class on both; the unreadable Elk is the control of a fit that fails: no armor, the same suit, numbers and saddle |
+| BD08B4 | every class on both; the Elk refused for a skeleton that counts as another one is the control of a fit that fails: no armor, the same suit, numbers and saddle, no second try on that figure, and its armor on the next |
