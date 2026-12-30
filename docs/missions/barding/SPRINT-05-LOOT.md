@@ -61,7 +61,7 @@ The game remembers for every container it has shown which rows its list had, and
 | seen before, looted or not | the suit once, by the game's own rule for a new row, the next time the party is there |
 | taken, then worn, sold or put into the stash | what the player did; no second one |
 | seen, but without the game's memory of it (saves from before the game had one) | nothing: the game adds nothing to such a container, and neither does the mod |
-| thrown away by the story and made again | the place's own treasure once more, as the game does it, and no suit |
+| thrown away by the story and made again | the place's own treasure once more, as the game does it, and the suit only if the campaign never had it there |
 
 Nothing can be put back into these three containers: the game opens them in its small window, which has no side for the bags. (Whether the window at the edge of an area, which gathers what was
 left behind, would take something back was not tried. Offline, a suit that is back in its container stays there once.)
@@ -75,9 +75,10 @@ mod. A name alone the game may well skip, but that was not tried, so the check b
 those the game still keeps, not the files of a place the story has done with. A suit the party put into a chest somewhere else is found by the scan of the written save.
 
 The story does throw places away: the Fort at the start of the troll chapter, all three later on. Nothing on the map leads back there, but Bag of Tricks can send the party, and the game then
-makes the place anew. The mod sees that the party has been there and that the container is not among what the game kept: that chest then has no suit on its list,
-and a note in the game's own memory of it (none of the game's bare hand, which means nothing without the mod) keeps it so, whether the mod is switched on or off then or later. A campaign
-whose place was thrown away untouched gets none there either.
+makes the place anew. So the campaign notes that a place had its suit, in the game's own list of the places the party has visited (`Player.VisitedAreasData`): it is saved with the campaign, the game never
+shortens it, and the note is a line of text that means nothing without the mod. From then on only the container that remembers the suit keeps its row. A place made anew gets none, whether the mod was
+switched on, switched off or not there at all when the game made it. A campaign whose place was thrown away with the suit still in it gets no second chance either; one whose place was thrown away before
+the mod came gets the suit once.
 
 While the mod is switched off, only a container that already had its suit keeps the row: the game would otherwise take the suit out and, when the row came back, put a new one in. Every other
 container gets nothing, also in a place the party has been to before, so playing on with the mod switched off does not make a campaign need it. The rows are set at the moment of the switch and

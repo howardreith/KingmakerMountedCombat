@@ -6,6 +6,7 @@ function Got([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 $fort = @{ suit = '9f02805c56462ebf2ee3a783439e6c66'; name = 'Stagrunner'; list = '666567493e164a441abe48a38f06957b'; area = '083fa331576e43047b3159d32c3474e5'; box = 'ef1ca02a-1fc3-4a2c-a3c6-b5197e038469'; place = "the Stag Lord's Fort"; locks = 'DisableDeviceRestriction 22' }
 $hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; place = "the Hodag's lair"; locks = '' }
 $armag = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '2d63e87d70f79884ab344b2487ff511a'; area = 'f0e41714d8f2bc14bb604bc0d4cfe40d'; box = '904f4210-574a-44b1-8dbf-4e62b13c886f'; place = "Armag's Tomb"; locks = 'DisableDeviceRestriction 33' }
+$fresh = 'empty','take-stag','take-outrider','take-cloak' # the first opening on foot of a visit
 $cloak = '4aea6773c1da01c42bd382c1b7c384bc'; $cure = 'd52566ae8cbe8dc4dae977ef51c27d91'; $heroism = '42f01c3ad12d4f84c93f89e165384780'; $all = @($fort.suit, $hodag.suit, $armag.suit)
 # The tomb's chest as the game's own list has it (Barbarians_PoorLootLockedRoot): the gold, its powder, two scale mails, two wooden plates and a tongi.
 $tomb = @('f2bc0997c24e573448c6c91d2be88afax589', 'c114efc6d19807646ab34a069303c019x1', 'd7963e1fcf260c148877afd3252dbc91x2', '9d0287136fe35344e855ff111cbb824dx2', 'b47455bac4f039747ad5e4ddc4e981a4x1' | Sort-Object) -join ','
@@ -29,13 +30,17 @@ function Opened([string]$Id, $Of, [bool]$Takes = $true) {
     if ($r.mounted -ne $true -and ($r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true)) { throw "$Id`: nobody walked there: $(ConvertTo-Json $r.walk -Compress)" }
     # Only the Fort's gate, which the story opens, may lie between: then the walk begins at one of the game's own entry points inside, and is a walk.
     if ($r.mounted -ne $true) { $in = Get-KmcPlanField $r.walk 'entry'; $go = [Math]::Sqrt([Math]::Pow($r.walk.goal[0] - $r.walk.from[0], 2) + [Math]::Pow($r.walk.goal[2] - $r.walk.from[2], 2))
-        if ($in -and ($Of.box -cne $fort.box -or $in.name -cnotlike 'StagLordFort_*' -or $go -lt 5)) { throw "$Id`: the walk did not begin at an entry of the Fort: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
+        if ($in) { $way = @((Get-KmcPlanField $r.walk 'entries') | Where-Object { $null -ne $_ -and $_.name -ceq $in.name -and $_.joined -eq $true })
+            if ($Of.box -cne $fort.box -or $way.Count -ne 1 -or [Math]::Sqrt([Math]::Pow($way[0].at[0] - $r.walk.from[0], 2) + [Math]::Pow($way[0].at[2] - $r.walk.from[2], 2)) -gt 1.5) { throw "$Id`: the walk did not begin at an entry of the Fort: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
+        # Who has only just come to the place comes from some way off; who has opened it already stands there.
+        if ($Id -cin $fresh -and ($go -lt 5 -or [double]$r.walk.seconds -le 0 -or ($Of.box -ceq $fort.box) -ne ($null -ne $in))) { throw "$Id`: nobody came walking: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
     # One order, of the one who was sent, for this very container, from beside it; and a lock gives way to a check of theirs and to nothing else.
     $done = @($r.orders | Where-Object { $_.result -ceq 'Success' }); if ($done.Count -ne 1) { throw "$Id`: no order of the game opened it." }
     $man = [string]$Run.units.rider.id; if ($done[0].by -cne $man -or $done[0].on -cne $Of.box) { throw "$Id`: somebody else opened something else: $(ConvertTo-Json $done[0] -Compress)" }
     Same $b.money $a.money "$Id, the gold"; if ([double]$r.near -gt 4.5) { throw "$Id`: opened from $($r.near) m away." }
-    $checks = @($r.checks | Where-Object { $null -ne $_ }); if (@($checks | Where-Object { $_.passed -ne $true -or $_.by -cne $man }).Count) { throw "$Id`: a check that failed, or of another: $(ConvertTo-Json $checks -Compress)" }
+    $checks = @($r.checks | Where-Object { $null -ne $_ }); if (@($checks | Where-Object { $_.passed -ne $true -or $_.by -cne $man -or [int]$_.d20 -notin 1..20 }).Count) { throw "$Id`: a check that failed, or of another: $(ConvertTo-Json $checks -Compress)" }
     if (@($b.locks | Where-Object { $_ }).Count -and $b.unlocked -ne $true -and (@($checks | Where-Object { $_.stat -ceq 'SkillThievery' -and "DisableDeviceRestriction $($_.dc)" -ceq $Of.locks -and [int]$_.d20 -in 1..20 -and [int]$_.d20 + [int]$_.value -ge [int]$_.dc }).Count -ne 1 -or $a.unlocked -ne $true)) { throw "$Id`: the lock did not give way to a check." }
+    if (-not $Takes) { Same (Single $b.items) (Single $a.items) "$Id, every piece in it" }
     # Every suit of the mod is one thing in one place, before and after, and none came or went.
     $were, $are = @($b, $a | ForEach-Object { $look = $_; , @(@($look.items) + @($look.bags) | Where-Object { $null -ne $_ -and $all -ccontains $_.item } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) })
     Same ($were -join ',') ($are -join ',') "$Id, all suits"; Same $are.Count @($are | ForEach-Object { ($_ -split ':')[0] } | Sort-Object -Unique).Count "$Id, suits in one place each"; if (@($are | Where-Object { $_ -cnotlike '*x1' }).Count) { throw "$Id`: a stack of suits." }
@@ -46,6 +51,7 @@ function Took([string]$Id, $Of) {
     $r = Opened $Id $Of; $b = $r.before; $a = $r.after; Same "$($Of.suit)x1" (Named $b.items) "$Id, suits in the container before"; Same '' (Named $a.items) "$Id, suits in the container after"; Same (Rest $b.items) (Rest $a.items) "$Id, the rest of the container"; Same (Single $b.items) (Single $a.items) "$Id, every piece of the rest"
     $new = @($a.bags | Where-Object { $_.id -eq $r.thing }); if ($new.Count -ne 1 -or $new[0].item -cne $Of.suit -or $new[0].count -ne 1 -or @($b.bags | Where-Object { $_.id -eq $r.thing }).Count) { throw "$Id`: the suit did not come into the bags." }
     Same (@($b.bags).Count + 1) @($a.bags).Count "$Id, suits in the bags"; Same $b.money $a.money "$Id, the gold"; Same $Of.name $r.shown "$Id, its name"; Same $Of.name $r.shownAfter "$Id, its name in the bags"; Same $false $r.identifiedBefore "$Id, identified in the container"; Same $true $r.identified "$Id, identified in the bags"
+    if ($Of.locks) { Same $false $b.unlocked "$Id, the lock nobody has opened yet" }
     $lock = @($r.checks | ForEach-Object { "$($_.stat) $($_.value)+$($_.d20) against $($_.dc)" }) -join '; '
     return "    ${Id}: $(if ($r.mounted -eq $true) { 'from the saddle' } else { "walked in $($r.walk.seconds) s$(if (Get-KmcPlanField $r.walk 'entry') { " from $($r.walk.entry.name)" })" })$(if ($lock) { "; $lock" }); $(@($b.items).Count) things in it"
 }
@@ -53,15 +59,15 @@ function Came([string]$Id, [string]$To) { $r = Got $Id; Same "$To>$To" "$($r.to)
 # From one look to the next nothing comes into the bags or leaves them, no gold either, and a container holds what it held: the same pieces while the party stays, and as much of each when it is back.
 # Only the offer puts a suit into one, and only the place that was thrown away is made anew.
 function From-Look-To-Look {
-    $last = $null; $held = @{}; $open = @{}; $knew = @{}
+    $last = $null; $held = @{}; $open = @{}; $offered = $false
     $anew = $false; foreach ($row in @($Run.steps | Where-Object { $_.do -cin 'site','travel' })) {
-        if ($row.do -ceq 'travel') { $stay = $false; continue }; $r = $row.result; if ($r.act -ceq 'retire') { $held.Remove($armag.box); $open.Remove($armag.box); $knew.Remove($armag.box); $anew = $true }; if ($r.act -cnotin 'look','open') { continue }
+        if ($row.do -ceq 'travel') { $stay = $false; continue }; $r = $row.result; if ($r.act -ceq 'retire') { $held.Remove($armag.box); $open.Remove($armag.box); $anew = $true }; if ($r.act -ceq 'offer') { $offered = $true }; if ($r.act -cnotin 'look','open') { continue }
         $b = $r.before; $end = $(if ($r.act -ceq 'open') { $r.after } else { $b }); $pieces = { param($items) (@($items | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)" } | Sort-Object) -join ',') }
         if ($last) { Same (& $pieces $last.bags) (& $pieces $b.bags) "$($row.id), the suits in the bags since the last look"; Same $last.money $b.money "$($row.id), the gold since the last look" }
         if ($held.ContainsKey($b.container)) { Same (Rest $held[$b.container]) (Rest $b.items) "$($row.id), what is in it since the last look"; if ($stay) { Same (& $pieces $held[$b.container]) (& $pieces $b.items) "$($row.id), every piece since the last look" } }
-        # A lock that was opened stays open and one that was shut stays shut, but for the one who opens it. What a container once had it goes on remembering. Only the one made anew has the note that it gets none.
+        # A lock that was opened stays open and one that was shut stays shut, but for the one who opens it. What a container once had it goes on remembering. From the offer on each has it, but for the one made anew; and the campaign notes both.
         $box = [string]$b.container; if ($open.ContainsKey($box)) { Same $open[$box] $b.unlocked "$($row.id), its lock since the last look" }; $open[$box] = $end.unlocked; $of = @($fort, $hodag, $armag | Where-Object { $_.box -ceq $box })[0]
-        foreach ($k in $b, $end) { $knows = @($k.remembers) -ccontains "remembers $($of.name)"; if ($knew[$box] -and -not $knows) { throw "$($row.id): the container forgot the suit: it would come again." }; $knew[$box] = $knows; Same ($anew -and $box -ceq $armag.box) $k.closed "$($row.id), whether it gets no suit any more" }
+        foreach ($k in $b, $end) { $knows = @($k.remembers) -ccontains "remembers $($of.name)"; $again = $anew -and $box -ceq $armag.box; Same ($offered -and -not $again) $knows "$($row.id), whether the container remembers its suit"; Same $offered $k.noted "$($row.id), whether the campaign knows that this place had its suit" }
         $held[$box] = @($end.items); $last = $end; $stay = $true
     }
 }
@@ -96,9 +102,9 @@ Case 'the check before removing the mod names each place the game keeps' {
 Case 'a place that was thrown away and made again has no second suit' {
     $r = Got 'retire'; $line = "$($armag.place) [$($armag.area)] remembers $($armag.name)"; if (@($r.named | Where-Object { $_ -ceq $line }).Count -ne 1 -or @($r.namedAfter | Where-Object { [string]$_ -clike "*$($armag.area)*" }).Count) { throw "Named before and after: $(ConvertTo-Json @(@($r.named), @($r.namedAfter)) -Compress)" }
     Same (@($r.named | Where-Object { $_ -cne $line }) -join ' / ') (@($r.namedAfter) -join ' / ') 'the other places'
-    # Made again: its lock is shut once more, its own goods are there, the suit is not, and the container has the note that it gets none, by no name of the mod.
+    # Made again: its lock is shut once more, its own goods are there, the suit is not, and the container names nothing of the mod: that the tomb had its suit is noted with the campaign.
     Same $true (Got 'look-armag-again').before.unlocked 'the lock that was opened'; $l = Seen 'look-armag-anew' $armag ''; Same $false $l.unlocked 'the lock of the new chest'; Same $tomb (Rest $l.items) 'the goods of the new chest'
-    if ($l.closed -ne $true) { throw 'The new chest is not closed to a second suit: it would come at the next visit.' }; Same 0 (@($l.remembers).Count + @($l.references | Where-Object { [string]$_ -clike "*$($armag.name)*" }).Count) 'names of the mod in the new chest'; Same (@($all | Sort-Object | ForEach-Object { "${_}x1" }) -join ',') (Named $l.bags) 'the suits in the bags'
+    Same $true $l.noted 'the campaign knows that the tomb had its suit'; Same 0 (@($l.remembers).Count + @($l.references | Where-Object { [string]$_ -clike "*$($armag.name)*" }).Count) 'names of the mod in the new chest'; Same (@($all | Sort-Object | ForEach-Object { "${_}x1" }) -join ',') (Named $l.bags) 'the suits in the bags'
 }
 Case 'the found suit is worn at home' {
     Same 'c49315fe499f0e5468af6f19242499a2' (Got 'home').area 'home'; $w = Got 'wear'; $thing = [string](Got 'take-stag').thing; Offered $w 'Stagrunner' 'Stagrunner'; Pictures $w 2; Moved $w 'the suit' $thing '' (@($w.after.armor) -join ','); Same 4 ((@($w.after.armor) | Measure-Object -Sum).Sum) 'its armor bonus'; Same 3 @($w.after.suits).Count 'suits'
