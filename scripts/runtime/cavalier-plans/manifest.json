@@ -257,7 +257,7 @@
     { "name": "barding-on-dog", "sha256": "d16ef80b2c9e7c72382f15a0b42e653aa494867d49a98191eaced4cb89358760", "runs": ["cav08-plan-barding-on-dog-01", "cav08-plan-barding-on-dog-02", "cav08-plan-barding-on-dog-03", "cav08-plan-barding-on-dog-04"] },
     { "name": "barding-on-wolf", "sha256": "25dd02fe66c623b59d827ca8edddf3f7bb22dcb1c2941d9aaf16da8135c138b7", "runs": ["cav08-plan-barding-on-wolf-01", "cav08-plan-barding-on-wolf-02", "cav08-plan-barding-on-wolf-03", "cav08-plan-barding-on-wolf-04"] },
     { "name": "barding-on-leopard", "sha256": "e1bf6c36bc543d8047bac2323e534d8185bc4753536bb6a3258b337893e9d56e", "runs": ["cav08-plan-barding-on-leopard-01", "cav08-plan-barding-on-leopard-02", "cav08-plan-barding-on-leopard-03", "cav08-plan-barding-on-leopard-04"] },
-    { "name": "barding-on-boar", "sha256": "778061cdf53810686c2961efc285651aed744db63c48ea0f1525702f77846faf", "runs": ["cav08-plan-barding-on-boar-01", "cav08-plan-barding-on-boar-02", "cav08-plan-barding-on-boar-03", "cav08-plan-barding-on-boar-04"] },
-    { "name": "barding-on-elk", "sha256": "69e6fb9fe4de24dc3dfb19199c887053b2b939dd39dd98a2e26c87cc72f48520", "runs": ["cav08-plan-barding-on-elk-01", "cav08-plan-barding-on-elk-02", "cav08-plan-barding-on-elk-03", "cav08-plan-barding-on-elk-04"] }
+    { "name": "barding-on-boar", "sha256": "86fb8db89f21c7e6726c788f7eaa9221445317db474b8adda7d04fb56a6e59f1", "runs": ["cav08-plan-barding-on-boar-01", "cav08-plan-barding-on-boar-02", "cav08-plan-barding-on-boar-03", "cav08-plan-barding-on-boar-04"] },
+    { "name": "barding-on-elk", "sha256": "2233be5fa4b8fcf0f4bef44641e35e178ca0e5472ec1069153b5cef4aab7a3b3", "runs": ["cav08-plan-barding-on-elk-01", "cav08-plan-barding-on-elk-02", "cav08-plan-barding-on-elk-03", "cav08-plan-barding-on-elk-04"] }
   ]
 }
