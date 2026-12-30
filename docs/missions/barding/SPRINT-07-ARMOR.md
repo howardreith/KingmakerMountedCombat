@@ -31,6 +31,21 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 
 `scripts/Test-BardingRenderer.ps1` tries the plan's reader on sound and broken records.
 
+### The first three bodies
+
+`barding-pilot` is one game with a Horse, a Bear and a Smilodon, in each of the three classes: alone, ridden, riding, striking and charging; the Bear and the Smilodon also while they are too
+small for their rider, all three grown, dead and raised, and the Horse in the three named suits. `scripts/runtime/Assert-BardingBodies.ps1` reads this plan and the later ones for the other
+animals, and `scripts/Test-BardingPilot.ps1` tries it on runs made up from each plan's own steps.
+
+| Contract | How |
+|---|---|
+| BD07B1 | shapes and surfaces by numbers; whether they can be told apart from where one plays is for eyes, on the pictures `barding-draw-*-play.png` |
+| BD07B2 | the same plan; idle, riding, striking, charging, dead, raised and grown, with the pictures the seat steps take on the way |
+| BD07B3 | the armor against the rider in each class before and after a fight, and the seat with the armor hidden and shown; no seat threshold is touched |
+| BD07B4 | the counts at the end of the plan; time and memory with Sprint 06's comparison |
+
+The owner's own judgment of the look is a separate decision and is not in any of these.
+
 ### The first game
 
 `barding-drawn` on the laptop, commit `a15eb966` (job 52686490319): the game passed, the reader refused the run on four points. The armor sat on the Horse and the Riding Dog in all three
