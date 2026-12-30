@@ -161,7 +161,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $policy = $null; $place = $null; $fallen = @{}
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $policy = $null; $place = $null; $fallen = @{}; $doored = @{}
     $recovery = [string]$Plan.name -cmatch '^recovery-[a-z]+(-[a-z]+)?$'
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
@@ -208,7 +208,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             if (-not $recovery -or -not $policy -or $dies -cnotlike '*Mount' -or $fallen[$dies] -or ($do -ceq 'attack' -and [string]$step.actor -cnotlike 't-*') -or
                 ($do -ceq 'inject' -and $null -eq (Get-KmcPlanField $step 'damage') -and $null -eq (Get-KmcPlanField $step 'kill')) -or
                 [bool]$ridden[$dies -creplace 'Mount$', ''] -ne [bool](Get-KmcPlanField $step 'unseats')) { Fail "$where declares no death of a living companion." }
-            $fallen[$dies] = $true
+            # With Death's Door the first death is not final: that companion is up again when the fight is over.
+            $fallen[$dies] = $(if ($policy -ceq 'door' -and -not $doored[$dies]) { $doored[$dies] = $true; 'door' } else { 'dead' })
         }
         elseif ($do -cin 'mount','attack','cast','charge','move','toggle' -and ($fallen[[string]$step.actor] -or ($do -ceq 'mount' -and $fallen[[string]$step.actor + 'Mount']))) { Fail "$where gives an order to a dead companion or its rider." }
         switch ($do) {
@@ -219,7 +220,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'camp' {
                 if (-not $recovery -or $live.Count -or $turns -ne $false -or @($ridden.Values | Where-Object { $_ }).Count -or [string]$step.at -cne $place) { Fail "$where rests no quiet party on foot in the area it was taken to." }
-                $fallen = @{}; $arena = $false
+                $fallen = @{}; $doored = @{}; $arena = $false
             }
             'arena' { $arena = $true }
             'window' {
@@ -333,6 +334,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'wait' {
                 $needs = switch -CaseSensitive ([string]$step.for) { 'ready' { 'unit' } 'turn' { 'unit' } 'seconds' { 'count' } 'round' { 'count' } 'idle' { 'unit','count' } 'pause' { 'count' } 'fact' { 'unit','fact' } 'condition' { 'unit','condition' } 'combat' { @() } 'event' { 'event' } default { Fail "$where waits for nothing known." } }
                 foreach ($key in @($needs)) { if ($null -eq (Get-KmcPlanField $step $key)) { Fail "$where needs $key." } }
+                if ([string]$step.for -ceq 'combat' -and (Get-KmcPlanField $step 'present') -eq $false -and -not $live.Count) { foreach ($up in @($fallen.Keys | Where-Object { $fallen[$_] -ceq 'door' })) { $fallen.Remove($up) } }
                 $since = Get-KmcPlanField $step 'since'
                 if ($null -ne $since -and ([string]$step.for -cne 'event' -or $since -ceq $step.id -or -not $ids.ContainsKey([string]$since))) { Fail "$where counts from no earlier step." }
                 if ([string]$step.for -ceq 'event' -and [string]$step.event -cnotin $script:KmcPlanEventKinds) { Fail "$where waits for an unknown event." }

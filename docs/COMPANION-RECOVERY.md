@@ -53,6 +53,11 @@ For the repaired build there are more, each with a camp in the wild after deaths
 | `recovery-druid-ranger` | a Druid's Horse and a Ranger's Riding Dog, each by the class's own choice; both ridden afterwards |
 | `recovery-wolf-centipede` | Ekundayo's Wolf, ridden afterwards, and the Giant Centipede, which nobody can ride |
 | `recovery-conditions` | Horse and stock Dog with the same curse, fatigue and carried disease; the living Horse and the main character cursed and tired |
+| `recovery-turns` | Horse and Riding Dog, killed by a hostile in its own turns of a fight in turns; ridden afterwards, then both riders reach level 4 and both companions take the growth of that rank |
+| `recovery-door` | Horse and stock Dog with the setting for Death's Door: up after the fight, dead for good by a second lethal wound, then the camp |
+| `recovery-spells` | Horse and stock Dog, finally dead: the game is asked whom Raise Dead and Resurrection would take, then the camp |
+
+Raise Dead and Resurrection take only a member of the party, dead or at Death's Door (`AbilityTargetIsDeadCompanion`), and the game counts no animal companion among them. So a rest is the only way back for any companion that is finally dead, a stock one included, and Mounted Combat leaves that as it is.
 
 Two more ask a separate question, a Horse that showed 15,000 experience after a retraining: `recovery-gendarme` and `recovery-gendarme-dead` retrain a level 3 Cavalier to Gendarme with the game's own retraining, once with a living Horse and once with a finally dead one, beside a Gendarme of the first level. They compare the owner's companion rank and the Horse's level and experience. They have no rest and no reload.
 

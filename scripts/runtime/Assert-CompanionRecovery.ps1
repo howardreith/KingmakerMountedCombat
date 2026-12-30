@@ -98,13 +98,15 @@ function Select-RecoveryRows($Rows, [string]$Kind, [string]$Unit = '', [int]$Aft
 }
 # Who lies finally dead when this rest begins: whom the plan has killed since the rest before it, or who lay so in the save it loaded.
 function Get-RecoveryFallen($Run, [string]$Camp) {
-    $fallen = [ordered]@{}; $permanent = $false
+    $fallen = [ordered]@{}; $permanent = $false; $door = $false; $once = @{}   # With Death's Door only the second death between two rests is final.
     foreach ($unit in @(Get-KmcPlanField $Run 'loadedDead')) { if ($unit) { $fallen[[string]$unit] = 'load' } }
     foreach ($step in $Run.plan.steps) {
         if ([string]$step.id -ceq $Camp) { return $fallen }
-        if ([string]$step.do -ceq 'policy') { $permanent = [string](Get-KmcPlanField $step 'death') -ceq 'permanent' }
-        elseif ([string]$step.do -ceq 'camp') { $fallen = [ordered]@{} }
-        elseif ((Get-KmcPlanField $step 'kills') -eq $true -and $permanent) { $fallen[[string]$(if ($step.do -ceq 'inject') { $step.unit } else { $step.target })] = [string]$step.id }
+        if ([string]$step.do -ceq 'policy') { $permanent = [string](Get-KmcPlanField $step 'death') -cin 'permanent','door'; $door = [string](Get-KmcPlanField $step 'death') -ceq 'door' }
+        elseif ([string]$step.do -ceq 'camp') { $fallen = [ordered]@{}; $once = @{} }
+        elseif ((Get-KmcPlanField $step 'kills') -eq $true -and $permanent) {
+            $dies = [string]$(if ($step.do -ceq 'inject') { $step.unit } else { $step.target }); if ($door -and -not $once[$dies]) { $once[$dies] = $true } else { $fallen[$dies] = [string]$step.id }
+        }
     }
     throw "The plan has no rest $Camp."
 }
