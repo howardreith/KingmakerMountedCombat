@@ -10,7 +10,7 @@ $bare = (Bard 'bare').after; $worn = (Bard 'breast').after
 Case 'a suit''s own magic and a spell on it count as they do for a person' {
     On 'breast' 'Breastplate Barding' 7 -15; $vested = (Bard 'vested').after
     # The suit gives +6 and its own +1 as one armor bonus. The game adds the spell's +5 beside it for everybody, though the rules would take the larger of the two.
-    Same ([int]$worn.ac + 5) $vested.ac 'the spell of +5 on a suit of +1'; Same $worn.touch $vested.touch 'touch under the spell'; Same $bare.defense.brilliant $vested.defense.brilliant 'a brilliant weapon against both'
+    Same 20 (Bard 'vest').level 'the level the spell was cast at'; Same ([int]$worn.ac + 5) $vested.ac 'the spell of +5 on a suit of +1'; Same $worn.touch $vested.touch 'touch under the spell'; Same $bare.defense.brilliant $vested.defense.brilliant 'a brilliant weapon against both'
     Same (Numbers $worn) (Numbers (Bard 'unvested').after) 'the suit after the spell'
 }
 Case 'a suit goes with growth and with its end' {
