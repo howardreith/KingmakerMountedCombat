@@ -13,7 +13,7 @@ A release needs the owner's own decision in any case.
 |---|---|---|
 | Suits, wearers, training, numbers | HOLD | Everything written is in; some criteria are carried only in part (see the ledger), above all played ones |
 | Shops | HOLD | Oleg and, in the capital, **Verdel the smith**, the choice of [Sprint 04](SPRINT-04-COMMERCE.md). No campaign was played up to him by a player |
-| The three named suits | HOLD | Until the ledger has a passed game of all three places |
+| The three named suits | HOLD | `barding-sites` passed at all three places, entered by test starts with the enemies out of the way. Nobody has played his way to one |
 | Beside other mods | HOLD | Call of the Wild was played; Better Vendors, Bag of Tricks, Tabletop and Craft Magic Items were read or tried alone, and never all together with the owner's own set |
 | Seeing the suits | later | Sprints 07 and 08. It holds nothing else up |
 
@@ -67,7 +67,8 @@ table whose history it still has. If they are missing there, please note it.
 5. Save, quit to Windows, load. *The suit is still on, once.*
 6. Go to the capital, if you have one. *Verdel, the smith, sells every kind.* Look at the heavier suits. *The list says "not trained" until the owner takes Barding Training.*
 7. Sell one suit, close the window, open it again, buy it back.
-8. If you can still go there: the cloak chest in the Stag Lord's fort, the cart in the Hodag's lair, the locked chest outside Armag's Tomb. *One named suit each.* A place that is closed to your campaign stays closed;
+8. If you can still go there: the locked chest with the cloak in the Stag Lord's fort (a pile of boxes stands before it; click them, one Athletics check, and a failure costs four hours but clears them too), the cart in the
+   Hodag's lair, the locked chest outside Armag's Tomb. *One named suit each.* A place that is closed to your campaign stays closed;
    there is no other way to its suit.
 
 Please note: anything you had to look for, a text you had to read twice, a price that seems wrong, and whether you miss seeing the suit on the animal.

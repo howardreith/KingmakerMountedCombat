@@ -37,7 +37,12 @@ namespace KingmakerMountedCombat.Integration
         // The game has made a view's lists of renderers and colliders (EntityViewBase.UpdateCachedRenderersAndColliders).
         internal static void Listed(EntityViewBase view)
         {
-            var ride = Of(view); if (ride == null) return;
+            var ride = Of(view); if (ride != null) Unlist(view, ride);
+        }
+
+        // Apart from the hook, which runs for every view of the game: what follows takes memory, and is for a ridden mount only.
+        private static void Unlist(EntityViewBase view, Ride ride)
+        {
             ride.Renewed = true; var theirs = ride.Rider.transform;
             var taken = view.Renderers == null ? 0 : view.Renderers.RemoveAll(part => part != null && part.transform.IsChildOf(theirs));
             if (Clicks?.GetValue(view) is IList clicks) for (var i = clicks.Count - 1; i >= 0; i--) if (clicks[i] is Component part && part != null && part.transform.IsChildOf(theirs)) { clicks.RemoveAt(i); taken++; }
@@ -56,9 +61,10 @@ namespace KingmakerMountedCombat.Integration
         // The game has listed what bleeds with a view (BloodyFaceController.UpdateRenderers).
         internal static void Bleeds(BloodyFaceController view)
         {
-            var ride = Of(view); if (ride == null || view.MyRenderers == null) return;
-            view.MyRenderers = System.Array.FindAll(view.MyRenderers, part => part != null && !part.transform.IsChildOf(ride.Rider.transform));
+            var ride = Of(view); if (ride != null && view.MyRenderers != null) view.MyRenderers = Without(view.MyRenderers, ride.Rider.transform);
         }
+
+        private static Renderer[] Without(Renderer[] parts, Transform theirs) => System.Array.FindAll(parts, part => part != null && !part.transform.IsChildOf(theirs));
 
         // Drawn parts in the lists of this view that do not hang below it: another unit's, once the two have parted.
         internal static int Strays(UnitEntityView view)

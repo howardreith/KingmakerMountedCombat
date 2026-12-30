@@ -28,6 +28,12 @@ Case 'worn a second time, no new armor is made and nothing piles up' {
     $last = (Bard 'draw-nobody').service; Kept-Small 'draw-nobody' $last 0 $shapes 3
     "    one armor took $($first.lastFit) ms of the game's own time to make, the longest look at the animals $($last.longest) ms; $($last.builds) made, $($last.attachments) put on"
 }
+Case 'armor first made for a bleeding Horse is clean on a healthy one' {
+    # The game may be told to show no blood. Then this says so, and only that the kept material is clean is known.
+    $b = (Drawn 'draw-leather').blood; Same 1 (Get-KmcPlanRow $Run 'wound').result.after 'the wounded Horse, hit points'
+    foreach ($k in @($looks.Keys) + $none + 'other') { $d = Drawn $k; Same 0 (Bard $k).service.stained "$k, kept materials with blood on them"; if ($k -cnotin $none -and $k -cne 'draw-leather') { Same 'False/False' "$($d.blood.coat)/$($d.blood.armor)" "$k, blood on the coat and the armor" } }
+    Same ([string]$b.coat) ([string]$b.armor) 'the bleeding Horse, its coat and its armor'; "    $(if ($b.coat) { 'the wounded Horse and its leather bled, and the same leather is clean after it' } else { 'this game shows no blood at all: only the kept materials were looked at' })"
+}
 Case 'the armor hangs on the Horse''s own bones and is never taken for its coat' {
     $bare = Drawn 'bare'; None $bare 'the bare Horse'
     foreach ($k in @($looks.Keys) + $none) { $d = Drawn $k; if ($d.view -eq $bare.view) { foreach ($f in 'name','points','mesh','material') { Same $bare.coat.$f $d.coat.$f "$k, the coat's $f" } } else { Same $bare.coat.points $d.coat.points "$k, the coat's points" } }
