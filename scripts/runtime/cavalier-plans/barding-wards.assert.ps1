@@ -15,7 +15,8 @@ Case 'a suit''s own magic and a spell on it count as they do for a person' {
 }
 Case 'a suit goes with growth and with its end' {
     $big = (Bard 'big').after; $off = (Bard 'big-off').after; if ([string]$big.size -ceq [string]$worn.size) { throw "The Horse did not grow: $($big.size)." }; Same $big.size $off.size 'the size without the suit'
-    Same $worn.worn.id $big.worn.id 'the suit through the growth'; Given $big 7 -15 -4 'the suit on the grown Horse'; Given $off 0 0 0 'the grown Horse without it'; Given (Bard 'small').after 7 -15 -4 'the suit after the growth'; Same $big.speed $worn.speed 'speed of the grown Horse in the suit'; Same $bare.speed $off.speed 'speed of the grown Horse without it'
+    # The game's +1 eases the breastplate's check penalty of 4 by one.
+    Same $worn.worn.id $big.worn.id 'the suit through the growth'; Given $big 7 -15 -3 'the suit on the grown Horse'; Given $off 0 0 0 'the grown Horse without it'; Given (Bard 'small').after 7 -15 -3 'the suit after the growth'; Same $big.speed $worn.speed 'speed of the grown Horse in the suit'; Same $bare.speed $off.speed 'speed of the grown Horse without it'
     Same (Numbers $big) (Numbers (Bard 'big-on').after) 'the suit put on by the grown Horse'; Offered (Bard 'big-on') 'Breastplate Barding' 'big-on'
     Same (Numbers $worn) (Numbers (Bard 'small').after) 'the suit after the growth'; Same $worn.size (Bard 'small').after.size 'the size after it'; Same (Numbers $bare) (Numbers (Bard 'small-off').after) 'the bare Horse after it'
 }
