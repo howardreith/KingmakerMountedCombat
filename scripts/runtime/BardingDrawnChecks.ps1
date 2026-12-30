@@ -83,9 +83,14 @@ function Sits($With, $Without, [string]$What) {
     foreach ($f in 'skins','triangles','points') { Same $Without.$f $With.$f "$What, the body the seat is measured on, $f" }
     foreach ($b in 'Pelvis','L_foot','R_foot') { foreach ($i in 0..2) { $far = [Math]::Abs([double]@($With.bones.$b)[$i] - [double]@($Without.bones.$b)[$i]); if ($far -gt 0.05) { throw "${What}: the rider's $b is $($far.ToString('F3')) away from where it is without armor." } } }
 }
+# Its four pictures, each from its own side. The pictures of a ride before it are told with the next look and stand beside them.
+function Four([string]$Id) {
+    $s = @((Bard $Id).shots); foreach ($view in 'side','front','rear','play') { $own = @($s | Where-Object { [string]$_.name -ceq "bareback-barding-$Id-$view" }); if ($own.Count -ne 1 -or (Get-KmcPlanField $own[0] 'error') -or [string]$own[0].sha256 -cnotmatch '^[0-9a-f]{64}$') { throw "$Id has no picture from the $view." } }
+    if (@($s | Where-Object { [string]$_.name -clike "bareback-barding-$Id-*" } | ForEach-Object { [string]$_.sha256 } | Sort-Object -Unique).Count -ne 4) { throw "$Id has one picture twice." }
+}
 # Everything of the drawing that is in the game: parts, by their mark and by their mesh; and no more shapes, materials and surfaces than the suits, animals and saddles that the run has shown.
-function Kept-Small([string]$Id, $Service, [int]$Parts, [int]$Shapes, [int]$Surfaces) {
-    foreach ($f in 'parts','renderers') { Same $Parts $Service.$f "$Id, $f in the whole game" }; Same 0 $Service.refusals "$Id, armors refused"
+function Kept-Small([string]$Id, $Service, [int]$Parts, [int]$Shapes, [int]$Surfaces, [int]$Refused = 0) {
+    foreach ($f in 'parts','renderers') { Same $Parts $Service.$f "$Id, $f in the whole game" }; Same $Refused $Service.refusals "$Id, armors refused"
     foreach ($f in 'fits','builds','meshes') { Same $Shapes $Service.$f "$Id, $f" }; foreach ($f in 'pictures','textures') { Same $Surfaces $Service.$f "$Id, $f" }
     if ($Service.materials -gt $Shapes + $Parts) { throw "$Id`: $($Service.materials) materials for $Shapes armors, $Parts of them worn." }
 }
