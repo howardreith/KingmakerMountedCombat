@@ -153,8 +153,8 @@ Try-Load 'a gift that does not go to the other animal' 'cold-wear-horse, the gif
 Try-Load 'stealth that does not come with Stagrunner' 'the Bear in Stagrunner, stealth' { $c.rows.'cold-wear-bear'.after.stealth -= 5 }
 Try-Load 'a second suit made by the load' 'the loaded' { foreach ($k in 'before','after') { $c.rows.'loaded-horse'.$k.suits += @{ item = "Suit:$stag"; id = 990; worn = $false; count = 1; marks = @(Enchanted $stag); on = $null; onLives = $null } } }
 Try-Load 'a suit exchanged between two steps' 'the three suits' { $x = $c.rows.'cold-bare-bear'; foreach ($k in 'before','after') { foreach ($p in $x.$k.suits) { if ([string]$p.item -clike "*$out") { $p.id = 991 } } } }
-Try-Load 'armor class that stays on the Horse' 'the Horse without a suit' { $c.rows.'cold-off-horse'.after.ac += 1 }
-Try-Load 'a step that was left out' 'The loading run did' { $c.rows.Remove('cold-bare-bear') }
+Try-Load 'armor class that stays on the Horse' 'the Horse without a suit' { $r = $c.rows.'cold-off-horse'; Truly $r 'ac' ([int]$r.after.ac + 1) }
+Try-Load 'a step that was left out' 'The loading run did' { $c.rows.PSObject.Properties.Remove('cold-bare-bear') }
 
 # ---- the gifts with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
