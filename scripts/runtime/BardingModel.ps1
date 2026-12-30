@@ -92,7 +92,13 @@ function Try-Reader([string]$What, [string]$Refusal, [scriptblock]$Read) {
     if (($Refusal -and [string]$said -cnotlike "*$Refusal*") -or (-not $Refusal -and $null -ne $said)) { throw "FAIL ${What}: $(if ($null -eq $said) { 'accepted' } else { $said })" }
     Pass $What
 }
-function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = Copy-Deep $Sound; & $Change; Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run } }
+# A made-up run comes to its reader in the very shape the common reader hands over (Assert-KmcCavalierPlanEvidence), with the plan as it is written.
+function As-Handed([string]$Plan, $Run) {
+    $handed = [ordered]@{ id = "cav08-plan-$Plan-01"; plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$Plan.json")); steps = @(); events = @(); forced = @(); units = $null; actors = $null; party = @(); finish = $null }
+    foreach ($p in $Run.PSObject.Properties) { if (-not $handed.Contains($p.Name)) { throw "A made-up run has $($p.Name), which no real one has." }; $handed[$p.Name] = $p.Value }
+    return [pscustomobject]$handed
+}
+function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed $Plan (Copy-Deep $Sound); & $Change; Try-Reader "${Plan}: $What" $Refusal { & "$plans/$Plan.assert.ps1" $run } }
 # A wrong number that the sheet shows as well, so that only the rule itself can find it.
 function Truly($R, [string]$Number, [int]$Value) { $R.after.$Number = $Value; $R.sheet.$Number = "$Value" }
 function Row([string]$Id) { return @($run.steps | Where-Object { $_.id -ceq $Id })[0].result }

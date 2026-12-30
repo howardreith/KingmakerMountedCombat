@@ -21,7 +21,7 @@ $w.training.Horse = @('None','Light','Medium'); $steps += @((Act 'swap' 'Horse' 
 $horse = @{ steps = $steps }
 New-World
 $steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L)); $steps += Act 'wear' 'Horse' 'wear' $L; $w.suits[0].on = $null; $steps += Act 'after-retrain' 'Man' 'look'
-$retrain = @{ identity = @{ name = 'barding-retrain' }; steps = $steps }
+$retrain = @{ steps = $steps }
 
 Test-Plan 'barding-horse' $horse 'a sound run' ''
 Test-Plan 'barding-horse' $horse 'a locked slot' 'not open' { (Row 'bare').after.slot.locked = $true }
