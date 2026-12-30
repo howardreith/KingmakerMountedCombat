@@ -64,4 +64,26 @@ namespace KingmakerMountedCombat.Diagnostics
             return true;
         }
     }
+
+    // The looks between two observations: the worst share of either boot, and the least of what each look was made with. A look without the saddle or without
+    // a boot covers nothing and proves nothing, so the reader has to see that none was (Codex, walk-fix round 15).
+    internal sealed class BootCoverWatch
+    {
+        internal int Frames, LeastLeather, LeastCoat;
+        internal readonly int[] LeastPoints = new int[2];
+        internal readonly double[] Covered = new double[2];
+        internal readonly string[] At = new string[2];
+
+        internal void Add(int leather, int coat, int[] points, int[] covered, string where)
+        {
+            LeastLeather = Frames == 0 ? leather : Math.Min(LeastLeather, leather); LeastCoat = Frames == 0 ? coat : Math.Min(LeastCoat, coat);
+            for (var side = 0; side < 2; side++)
+            {
+                var share = points[side] == 0 ? 1d : (double)covered[side] / points[side];
+                LeastPoints[side] = Frames == 0 ? points[side] : Math.Min(LeastPoints[side], points[side]);
+                if (Frames == 0 || share > Covered[side]) { Covered[side] = share; At[side] = where; }
+            }
+            Frames++;
+        }
+    }
 }

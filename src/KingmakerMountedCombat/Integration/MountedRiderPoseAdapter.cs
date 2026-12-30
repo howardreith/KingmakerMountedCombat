@@ -657,7 +657,7 @@ namespace KingmakerMountedCombat.Integration
             // Blend to the measured back as the mount becomes wider relative to the rider.
             grownShare = grownRefitsSeat && seatedBack == null && shortLegSeat != null && shortLegSource != null ? GrownMountSeat.MeasuredShare(relativeGrowth) : 0f;
             if (grownShare > 0f) ObserveBack(shortLegSeat, shortLegSource);
-            outgrownShare = outgrownSaddle != null ? GrownMountSeat.MeasuredShare(GrownMountSeat.Of(MountScale(), riderGrowth)) : 0f;
+            outgrownShare = outgrownSaddle != null ? SaddleSeat.OutgrownShare(GrownMountSeat.Of(MountScale(), riderGrowth)) : 0f;
             if (outgrownShare > 0f) ObserveBack(outgrownSaddle, saddleSource);
 
             ApplyLeg(leftLeg, profile.LeftLeg.On(IsMirrored()));
@@ -793,8 +793,8 @@ namespace KingmakerMountedCombat.Integration
                 side = SideByHips(binding, hip);
                 SaddleSeat.LegBesideDeclaredSeat(outgrownSaddle, barebackTop, barebackRight, barebackUp, barebackForward, hip, side,
                     SaddleSeat.RidingDogScale * SaddleSeat.RidingDogLiftPerScale + fixedSeatClearance * riderGrowth / mountScale,
-                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, HipWidth() / mountScale, out var knee, out var foot);
-                requestedTarget += (saddleMountRoot.TransformPoint(ToUnity(foot)) - requestedTarget) * outgrownShare;
+                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, SaddleSeat.SmallBoot * riderGrowth / mountScale, out var knee, out var foot);
+                requestedTarget = ToUnity(SaddleSeat.PassOver(ToPose(requestedTarget), ToPose(saddleMountRoot.TransformPoint(ToUnity(foot))), ToPose(saddleMountRoot.TransformDirection(ToUnity(barebackUp))), outgrownShare, firstLengthBefore + secondLengthBefore));
                 bendHint += (saddleMountRoot.TransformPoint(ToUnity(knee)) - bendHint) * outgrownShare;
                 evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
             }

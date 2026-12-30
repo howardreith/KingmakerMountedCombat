@@ -12,7 +12,7 @@ function Axes([double]$Of) { return @{ x = $Of; y = $Of; z = $Of } }
 function New-Mesh { return @{ vertices = 4300; mountTriangles = 2400; skinCheck = @{ spineBoneDepth = 0.2; underBellyDepth = 0 }; bakeCheck = @{ nearestToHead = 0.05; nearestToKnee = 0.03; nearestToFoot = 0.02 }
     bodyCheck = @{ skinned = $true; farthestFromBaked = 0.002 }; byNearest = 0; pointsBelowKnee = @(120, 120); bootCover = @{ leather = 900; coat = 3672; left = @{ points = 81; covered = 4; deepest = 0.03 }; right = @{ points = 82; covered = 0; deepest = 0.01 } }; shin = @{ deepest = 0.01; over5cm = 0 }; boot = @{ deepest = 0.02; over5cm = 0 } } }
 function New-Watch([int]$Moving) { return @{ frames = 40; moving = $Moving; fault = $null; headFrames = 40; headBoneFrames = 0; minimumHeadToTrunk = 0.4; framesHeadUnclear = 0; framesLegsOnOneSide = 0; maximumHipsInside = 0; maximumHipsAboveSurface = 0.24
-    maximumThighInside = 0; maximumKneeInside = 0; maximumShinInside = 0; maximumFootInside = 0; meshFrames = 40; meshFault = $null; meshDeepest = @{ shin = 0; boot = 0 }; meshWorst = @{ shin = 'a'; boot = 'b' }; bootCover = @{ frames = 40; left = 0.1; right = 0.05; leftAt = 'l'; rightAt = 'r' }; maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.5 } }
+    maximumThighInside = 0; maximumKneeInside = 0; maximumShinInside = 0; maximumFootInside = 0; meshFrames = 40; meshFault = $null; meshDeepest = @{ shin = 0; boot = 0 }; meshWorst = @{ shin = 'a'; boot = 'b' }; bootCover = @{ frames = 40; leather = 900; coat = 3672; leftPoints = 81; rightPoints = 82; left = 0.1; right = 0.05; leftAt = 'l'; rightAt = 'r' }; maximumDeclaredTopError = 0.01; maximumRiderEntityDistance = 0.5 } }
 # A Medium rider on the stock Bear. $Rider and $Mount are the sizes now; the Bear is Medium by nature and drawn 0.7, larger by 1/0.66 for each size.
 function New-BearSeat([string]$Rider, [string]$Mount, [bool]$Mounted) {
     $sizes = @{ Small = 0; Medium = 1; Large = 2; Huge = 3 }; $body = [Math]::Pow(0.66, 1 - $sizes[$Rider]); $scale = 0.7 * [Math]::Pow(0.66, 1 - $sizes[$Mount]); $due = $sizes[$Mount] -gt 1; $legal = $sizes[$Mount] -gt $sizes[$Rider]
@@ -135,6 +135,8 @@ foreach ($c in @(
     @('a boot without points', 'back-dog has its right boot covered: 0 of 0', { $x = (& $of 'back-dog').seat[0].seat.riderMesh.bootCover.right; $x.points = 0; $x.covered = 0 }),
     @('a boot covered for a moment of the change', 'On dog the right boot was covered to 0.6 (r)', { (& $of 'back-dog').sinceLast.bootCover.right = 0.6 }),
     @('the same on the control', 'On the control the left boot was covered to 0.3', { (& $of 'plain-dog').sinceLast.bootCover.left = 0.3 }),
+    @('a word of the shares alone', 'nobody wrote down what the boots were asked against: no leather', { (& $of 'back-dog').sinceLast.bootCover.PSObject.Properties.Remove('leather') }),
+    @('the Horses, whose boots are not judged by it', '', { foreach ($step in 'back-horse','back-grown') { $x = (& $of $step).sinceLast.bootCover; $x.leather = 0; $x.left = 1 } }),
     @('looks in which nobody asked', 'nobody asked whether the boots were covered in every look', { (& $of 'back-dog').sinceLast.bootCover.frames = 3 }),
     @('no such word of the ride', 'On the control nobody asked whether the boots were covered.', { (& $of 'plain-dog').sinceLast.bootCover = $null }),
     @('that depth in the grown Horse', 'back-grown drawn boot lies 0.0889 m', { (& $of 'back-grown').seat[0].seat.riderMesh.boot.deepest = 0.0889 }),
@@ -159,6 +161,22 @@ Try-Plan 'small-enlarged' 'a plan without the first look at the enlarged rider' 
 function Test-That([string]$What, [bool]$Is) { if ($Is) { $script:pass++; "PASS $What" } else { $script:fail++; "FAIL $What" } }
 $looks = Get-Looks; Test-That 'the first look at each pair reports nothing, the next one its own ride only' ($null -eq $looks['seat-plain'] -and $looks['plain-dog'] -eq 125 -and $null -eq $looks['seat-dog'] -and $looks['back-dog'] -eq 60 -and $null -eq $looks['foot-dog'] -and $looks['back-horse'] -eq 60)
 $code = [KingmakerMountedCombat.Diagnostics.PlanSeatSampling]
+# The looks of a ride as the run itself puts them together (Diagnostics/BootCover.cs), read by the reader: between sound looks, one look by itself.
+$coverCode = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../src/KingmakerMountedCombat/Diagnostics/BootCover.cs')) -creplace '\binternal\b', 'public'
+if (-not ('KingmakerMountedCombat.Diagnostics.BootCoverWatch' -as [type])) { Add-Type -TypeDefinition $coverCode -ReferencedAssemblies 'System.Core', 'System' }
+foreach ($c in @(
+    @('a whole one, a quarter of the boot covered', '', 900, 3672, 80, 80, 20), @('one a point over a quarter', 'the right boot was covered to 0.2625 (odd)', 900, 3672, 80, 80, 21),
+    @('one without the saddle', 'only 0 faces of a saddle', 0, 3672, 80, 80, 0), @('one with a piece of the coat', '999 of a coat', 900, 999, 80, 80, 0),
+    @('one with too little of the left boot', '39 and 80 points', 900, 3672, 39, 80, 0), @('one without the right boot', '80 and 0 points', 900, 3672, 80, 0, 0))) {
+    foreach ($place in 0, 2, 4) {
+        $made = New-Object KingmakerMountedCombat.Diagnostics.BootCoverWatch
+        for ($i = 0; $i -lt 5; $i++) { if ($i -eq $place) { $made.Add($c[2], $c[3], [int[]]@($c[4], $c[5]), [int[]]@(0, $c[6]), 'odd') } else { $made.Add(900, 3672, [int[]]@(80, 80), [int[]]@(4, 0), 'sound') } }
+        $cover = [pscustomobject]@{ frames = $made.Frames; leather = $made.LeastLeather; coat = $made.LeastCoat; leftPoints = $made.LeastPoints[0]; rightPoints = $made.LeastPoints[1]; left = $made.Covered[0]; right = $made.Covered[1]; leftAt = $made.At[0]; rightAt = $made.At[1] }
+        foreach ($at in @(@('back-dog', "$($c[1])"), @('plain-dog', "$($c[1])"), @('back-horse', ''), @('back-grown', ''))) {
+            Try-Plan 'small-enlarged' "between sound looks and sound still ones, look $($place + 1) of $($at[0]): $($c[0])" $at[1] { $w = (& $of $at[0]).sinceLast; $w.meshFrames = 5; $w.bootCover = $cover }
+        }
+    }
+}
 Test-That 'the live saddle is asked in this plan alone' ($code::LegsFrom('small-enlarged', $false, $true, $false) -ceq 'saddle of the Riding Dog' -and $code::LegsFrom('small-enlarged', $false, $false, $true) -ceq 'saddle of the Horse' -and
     $code::LegsFrom('small-saddles', $false, $true, $false) -ceq 'standing place' -and $code::LegsFrom('small-saddles', $false, $false, $true) -ceq 'standing place' -and $code::LegsFrom('small-enlarged', $true, $false, $false) -ceq 'measured back' -and $code::LegsFrom('bearboar-dog-late', $true, $false, $false) -ceq 'measured back')
 $said = $null; try { [void]$code::LegsFrom('small-enlarged', $false, $false, $false) } catch { $said = "$_" }; Test-That 'another fixed seat in this plan is refused' ($said -clike '*No live saddle is known*')

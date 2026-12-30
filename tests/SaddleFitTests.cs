@@ -203,25 +203,38 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(Covered(new PoseVector3(0.1343f, -0.052f, 0.05f), 1, -20f, grown) > 0.5f, "The boot buried after the spell was not told.");
             TestRunner.True(Covered(new PoseVector3(-0.265f, -0.10f, 0.05f), -1, 20f, 1f) == 0f, "A boot beside the flap was called covered.");
             TestRunner.True(Covered(new PoseVector3(0.17f, 0.09f, 0.05f), 1, 20f, grown) == 0f, "A boot standing on the leather was called covered.");
-            // Every Small body: hips level, and leaning to either side as recorded, through every size between, on a level and on a rolled back.
-            for (var rig = FirstSmall; rig < Rigs.Length; rig++)
-                foreach (var size in new[] { new[] { grown, 1f }, new[] { grown, 1.1f }, new[] { 1.3f, 1f }, new[] { 1f, 0.66f } })
-                    foreach (var lean in new[] { -0.039f, 0f, 0.039f })
-                        foreach (var roll in new[] { 0f, 8f, -8f })
-                            for (var side = -1; side <= 1; side += 2)
-                            {
-                                float mount = size[0], rider = size[1], thigh = Rigs[rig][0] * rider / mount, shin = Rigs[rig][1] * rider / mount, width = Rigs[rig][2] * rider / mount;
-                                var height = 0.025f + (rig < FirstSmall + 2 ? 0.135f : 0.155f) * rider / mount; var turn = roll * (float)Math.PI / 180f;
-                                var right = new PoseVector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0f); var up = new PoseVector3(-(float)Math.Sin(turn), (float)Math.Cos(turn), 0f);
-                                var hip = up * height + new PoseVector3(lean * rider / mount + side * 0.5f * width, side * 0.5f * lean * rider / mount, 0.01f);
-                                SaddleSeat.LegBesideDeclaredSeat(back, new PoseVector3(), right, up, Ahead, hip, side, height, thigh, shin, width, out knee, out foot);
-                                TestRunner.True(Math.Abs((knee - hip).Magnitude - thigh) < 0.001f && Math.Abs((foot - knee).Magnitude - shin) < 0.001f, "A leg changed its length.");
-                                TestRunner.True(PoseVector3.Dot(foot, right) * side > 0f && knee.Z > hip.Z, "A leg crossed over or points back.");
-                                var place = new PoseVector3(PoseVector3.Dot(foot, right), PoseVector3.Dot(foot, up), foot.Z); var share = Covered(place, side, 10f, mount);
-                                TestRunner.True(share <= 0.25f, "Rig " + rig + " on " + mount + " by " + rider + ", lean " + lean + ", roll " + roll + ", side " + side + ": " + share + " of the boot is covered at " + place.X + ", " + place.Y + ".");
-                            }
-            // No jump as the Dog grows or the rider shrinks: the pose passes over by the share the adapter uses.
-            TestRunner.True(GrownMountSeat.MeasuredShare(GrownMountSeat.Of(1f, 1f)) == 0f && GrownMountSeat.MeasuredShare(GrownMountSeat.Of(grown, grown)) == 0f && GrownMountSeat.MeasuredShare(GrownMountSeat.Of(grown, 1f)) == 1f, "The usual proportion was refitted, or the outgrown one was not.");
+            // Every Small body and the recorded Halfling's own rig, his hip joints as wide apart as he stands and as close as the idle clips bring them (0.0552 in the control,
+            // 0.0393 after the spell, 0.21 of a thigh in other rides), through every size between, leaning as recorded to either side, on a level and on a rolled back.
+            // The legs pass from their usual places to the saddle as the adapter does it; a boot that the usual place hides already need not come out before the passing is over.
+            var rigs = Rigs.Skip(FirstSmall).Concat(new[] { new[] { 0.1696f, 0.1811f, 0.1168f } }).ToArray();
+            for (var rig = 0; rig < rigs.Length; rig++)
+                foreach (var spacing in new[] { rigs[rig][2], 0.0552f, 0.0393f, 0.21f * rigs[rig][0] })
+                    foreach (var size in new[] { new[] { grown, 1f }, new[] { grown, 1.1f }, new[] { grown, 1.3f }, new[] { 1.3f, 1f }, new[] { 1.2f, 1f }, new[] { 1.1f, 1f }, new[] { 1.06f, 1f }, new[] { 1.03f, 1f }, new[] { 1f, 0.66f } })
+                        foreach (var lean in new[] { -0.039f, 0f, 0.039f })
+                            foreach (var roll in new[] { 0f, 8f, -8f })
+                                for (var side = -1; side <= 1; side += 2)
+                                {
+                                    float mount = size[0], rider = size[1], part = rider / mount, thigh = rigs[rig][0] * part, shin = rigs[rig][1] * part; var gnome = rig == 2 || rig == 3;
+                                    var height = 0.025f + (gnome ? 0.155f : 0.135f) * part; var turn = roll * (float)Math.PI / 180f; var share = SaddleSeat.OutgrownShare(GrownMountSeat.Of(mount, rider));
+                                    var right = new PoseVector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0f); var up = new PoseVector3(-(float)Math.Sin(turn), (float)Math.Cos(turn), 0f);
+                                    var hip = up * height + new PoseVector3(lean * part + side * 0.5f * spacing * part, side * 0.5f * lean * part, 0.01f);
+                                    SaddleSeat.LegBesideDeclaredSeat(back, new PoseVector3(), right, up, Ahead, hip, side, height, thigh, shin, SaddleSeat.SmallBoot * part, out knee, out foot);
+                                    TestRunner.True(Math.Abs((knee - hip).Magnitude - thigh) < 0.001f && Math.Abs((foot - knee).Magnitude - shin) < 0.001f, "A leg changed its length.");
+                                    TestRunner.True(PoseVector3.Dot(foot - hip, right) * side > 0f && knee.Z > hip.Z, "A leg crossed over or points back.");
+                                    Func<PoseVector3, float> hidden = at => Covered(new PoseVector3(PoseVector3.Dot(at, right), PoseVector3.Dot(at, up), at.Z), side, 10f, mount);
+                                    var reach = (gnome ? 0.46f : 0.34f) * part; var usual = hip + new PoseVector3(side * 0.68f * reach, -0.67f * reach, 0.13f * reach);
+                                    var seen = hidden(SaddleSeat.PassOver(usual, foot, up, share, thigh + shin));
+                                    TestRunner.True(seen <= 0.25f || share < 1f && seen <= hidden(usual), "Rig " + rig + ", hips " + spacing + ", on " + mount + " by " + rider + ", lean " + lean + ", roll " + roll + ", side " + side + ": " + seen + " of the boot is covered.");
+                                }
+            // By the moment's hip joints instead, the recorded rider's right boot goes in again (Codex, walk-fix round 15: 131 of 425 points).
+            {
+                const float part = 1f / grown, turn = 8f * (float)Math.PI / 180f; var right = new PoseVector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0f); var up = new PoseVector3(-(float)Math.Sin(turn), (float)Math.Cos(turn), 0f);
+                var height = 0.025f + 0.135f * part; var hip = up * height + new PoseVector3((-0.039f + 0.5f * 0.0393f) * part, -0.5f * 0.039f * part, 0.01f);
+                SaddleSeat.LegBesideDeclaredSeat(back, new PoseVector3(), right, up, Ahead, hip, 1f, height, 0.1696f * part, 0.1811f * part, 0.0393f * part, out knee, out foot);
+                TestRunner.True(Covered(new PoseVector3(PoseVector3.Dot(foot, right), PoseVector3.Dot(foot, up), foot.Z), 1, 10f, grown) > 0.25f, "The recorded rider's boot was not told by the old measure.");
+            }
+            TestRunner.True(SaddleSeat.OutgrownShare(GrownMountSeat.Of(1f, 1f)) == 0f && SaddleSeat.OutgrownShare(GrownMountSeat.Of(grown, grown)) == 0f && SaddleSeat.OutgrownShare(GrownMountSeat.Of(1f, grown)) == 0f &&
+                Math.Abs(SaddleSeat.OutgrownShare(1.05f) - 0.5f) < 0.001f && SaddleSeat.OutgrownShare(1.11f) == 1f, "The usual proportion was refitted, or the outgrown one was not.");
             var refused = false; try { SaddleSeat.LegBesideDeclaredSeat(back, new PoseVector3(), Right, Up, Ahead, new PoseVector3(0.04f, 0.01f, 0f), 1f, 0.01f, 0.112f, 0.1195f, 0.077f, out knee, out foot); } catch (ArgumentException) { refused = true; }
             TestRunner.True(refused, "Hips on the back itself were accepted.");
         }

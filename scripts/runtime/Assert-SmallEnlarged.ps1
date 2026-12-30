@@ -15,6 +15,8 @@ function Assert-EnlargedWatch($Watch, [string]$On, [bool]$Dog = $false) {
     if ($Dog) {
         $cover = Get-KmcPlanField $Watch 'bootCover'; if ($null -eq $cover) { throw "On $On nobody asked whether the boots were covered." }
         if (-not ($cover.frames -ge 1 -and $cover.frames -eq $Watch.meshFrames)) { throw "On $On nobody asked whether the boots were covered in every look ($($cover.frames) of $($Watch.meshFrames))." }
+        $least = @{}; foreach ($part in 'leather','coat','leftPoints','rightPoints') { $least[$part] = Get-KmcPlanField $cover $part; if ($null -eq $least[$part]) { throw "On $On nobody wrote down what the boots were asked against: no $part." } }
+        if (-not ([int]$least.leather -ge 300 -and [int]$least.coat -ge 1000 -and [int]$least.leftPoints -ge 40 -and [int]$least.rightPoints -ge 40)) { throw "On $On a look had only $($least.leather) faces of a saddle, $($least.coat) of a coat, $($least.leftPoints) and $($least.rightPoints) points of the boots." }
         foreach ($side in 'left','right') { $share = Get-KmcPlanField $cover $side; if ($null -eq $share -or -not ([double]$share -ge 0 -and [double]$share -le $covered)) { throw "On $On the $side boot was covered to $share ($($cover."${side}At"))." } }
     }
 }

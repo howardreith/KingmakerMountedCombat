@@ -501,12 +501,22 @@ namespace KingmakerMountedCombat.Domain
 
         // The legs of a rider whose hips rest at a declared height over the back, not at the height of a saddle of its own. The solver above asks for the size
         // of that saddle; the one that would hold these hips is told by their height. It is the declared height, never the moment's.
+        // Boots are as large as the body, not as wide apart as its hip joints: the game's idle clips bring those together, a Halfling's from 0.117 to 0.039 m in one ride.
+        // The solver takes the sole's drop from the hip width, so here it gets a standing width of the Small bodies (0.112 to 0.135), scaled with the rider (Codex, walk-fix round 15).
+        public const float SmallBoot = 0.125f;
+        // A tenth larger than usual, and the legs lie wholly over the saddle: the fixed places fail soon after, and a size changes within moments.
+        private const float OutgrownFrom = 0.10f;
+        public static float OutgrownShare(float relativeGrowth) => Math.Max(0f, Math.Min(1f, (relativeGrowth - 1f) / OutgrownFrom));
+        // On the way from the usual place to the one over the saddle the boot goes over the flap's edge, not through it.
+        private const float OutgrownArc = 0.15f;
+        public static PoseVector3 PassOver(PoseVector3 usual, PoseVector3 overSaddle, PoseVector3 up, float share, float legLength) =>
+            usual + (overSaddle - usual) * share + up * (4f * share * (1f - share) * OutgrownArc * legLength);
         internal static void LegBesideDeclaredSeat(BarebackSeatProfile back, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, PoseVector3 forward, PoseVector3 hip, float side,
-            float hipsOverBack, float thighLength, float shinLength, float hipWidth, out PoseVector3 knee, out PoseVector3 foot)
+            float hipsOverBack, float thighLength, float shinLength, float bootSize, out PoseVector3 knee, out PoseVector3 foot)
         {
             var saddle = (hipsOverBack - HipPadPerThigh * thighLength) / LiftPerScale;
             if (!(saddle > 0f)) throw new ArgumentException("A declared seat needs its hips above the back.");
-            Leg(back, backTop, right, up, forward, hip, side, saddle, thighLength, shinLength, hipWidth, out knee, out foot);
+            Leg(back, backTop, right, up, forward, hip, side, saddle, thighLength, shinLength, bootSize, out knee, out foot);
         }
 
         // Where a boot points in the saddle: its own heading, never inward and at most so far outward, its sole along the back. The game's animations are made for
