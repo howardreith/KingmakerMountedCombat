@@ -134,7 +134,7 @@ static class Barding
     }
 
     [Scenario("A suit that is on follows what its wearer can wear", "learns beside another mod", "forgets beside another mod", "forgets", "forgets for a moment", "forgets in a fight", "forgets while the game saves", "forgets while switched off",
-        "forgets in another shape", "armor of the game's own", "wears nothing", "goes away untrained beside another mod", "forgets while its count fails beside another mod", "forgets on another side")]
+        "forgets in another shape", "armor of the game's own", "wears nothing", "goes away untrained beside another mod", "forgets while its count fails beside another mod", "forgets on another side", "forgets on another side with a locked slot", "taken off after a lock on another side", "the gate was closed meanwhile beside another mod", "the question fails", "gone for long")]
     static void CountedAgain(string what)
     {
         var stable = new Stable();
@@ -157,9 +157,27 @@ static class Barding
         Action<int> look = times => { for (var i = 0; i < times; i++) { watch.Call("Begin"); try { watch.Call("Look", pet); } catch (Exception thrown) when (broken) { Check(thrown.ToString().Contains("the other mod's count"), "that very fault: " + thrown); } } };
         try
         {
-            if (what == "learns beside another mod" || what == "goes away untrained beside another mod") trained.Remove(group);
+            if (what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate")) trained.Remove(group);
             look(100); Same(what == "wears nothing" ? 0 : 1, counts, "counted once when it is first seen");
-            Same(what == "learns beside another mod" || what == "goes away untrained beside another mod" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack before");
+            Same(what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate") ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack before");
+            if (what == "the gate was closed meanwhile beside another mod")
+            {
+                // The training stays gone, and while nothing may be written somebody counts the armor by the rule for whoever is not in the party.
+                open = false; look(1); inParty = false; recountNow(suit); inParty = true; look(10); Same(2, counts, "not counted while the gate is closed");
+                open = true; look(50); Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "the penalty is there again"); Same(3, counts, "counted once more"); return;
+            }
+            if (what == "the question fails")
+            {
+                var asked = 0; mayWear.SetValue(null, new Func<ItemEntityArmor, UnitDescriptor, bool>((armor, wearer) => { asked++; throw new InvalidOperationException("the other mod's count"); }));
+                broken = true; trained.Remove(group); recount.SetValue(null, new Action<ItemEntityArmor>(armor => { counts++; armor.RecalculateStats(); }));
+                look(10); Same(1, asked, "a question that fails is not asked on every update"); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "it stays on");
+                mayWear.SetValue(null, savedMay); broken = false; look(100); Check(pet.Body.Armor.MaybeArmor == null && ReferenceEquals(suit.Collection, GameWorld.Game.Player.Inventory), "answered again, it comes off"); return;
+            }
+            if (what == "gone for long")
+            {
+                Func<int> kept = () => ((System.Collections.IDictionary)watch.Get("seen")).Count; Same(1, kept(), "known");
+                for (var i = 0; i < 100; i++) watch.Call("Begin"); Same(0, kept(), "forgotten, and its armor with it"); look(5); Same(2, counts, "back, it is counted once"); return;
+            }
             if (what == "goes away untrained beside another mod")
             {
                 // Its owner is detached: nobody looks, and a save counts the armor by the other mod's rule for whoever is not in the party.
@@ -171,11 +189,21 @@ static class Barding
                 broken = true; trained.Remove(group); look(10); Same(2, counts, "a count that fails is not tried on every update"); broken = false; look(100);
                 Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "counted again after the fault"); Same(3, counts, "once"); return;
             }
-            if (what == "forgets on another side")
+            if (what.Contains("on another side"))
             {
+                var bags = GameWorld.Game.Player.Inventory; var locked = what.Contains("lock");
                 var faction = pet.Descriptor.Faction; pet.Descriptor.SwitchFactions(stable.World.Enemy("Bandit", 5, 0).Descriptor.Faction, false); Check(!pet.Descriptor.IsPlayerFaction, "it is on another side");
-                trained.Remove(group); look(100); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "nothing is decided there");
-                pet.Descriptor.SwitchFactions(faction, false); Check(pet.Descriptor.IsPlayerFaction, "it is back"); look(100); Check(pet.Body.Armor.MaybeArmor == null && suit.HoldingSlot == null, "back on the player's side it comes off"); return;
+                Check(!ReferenceEquals(suit.Collection, bags), "and its suit in a bag of its own"); if (locked) pet.Body.Armor.Lock.Retain();
+                if (what.StartsWith("forgets")) trained.Remove(group); look(100); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "nothing is decided there");
+                pet.Descriptor.SwitchFactions(faction, false); Check(pet.Descriptor.IsPlayerFaction, "it is back");
+                if (locked)
+                {
+                    look(100); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit) && !ReferenceEquals(suit.Collection, bags), "the lock keeps it on, and out of the party's bags");
+                    pet.Body.Armor.Lock.Release(); if (what.StartsWith("taken")) Check(TakeOff(pet), "the player takes it off");
+                }
+                look(100); Check(pet.Body.Armor.MaybeArmor == null && suit.HoldingSlot == null, "back on the player's side it comes off");
+                Check(ReferenceEquals(suit.Collection, bags) && bags.Items.Count(item => ReferenceEquals(item, suit)) == 1 && stable.Suits == 1, "it is the party's, once");
+                trained.Add(group); Check(PutOn(pet, suit) && Numbers(pet).SequenceEqual(worn), "and goes on again as before"); return;
             }
             if (what == "learns beside another mod") trained.Add(group); else trained.Remove(group);
             if (what == "forgets in a fight") stable.World.Fight(pet.Descriptor.Master.Value, pet, stable.World.Enemy("Bandit", 5, 0));

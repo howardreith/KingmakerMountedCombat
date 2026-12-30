@@ -108,7 +108,7 @@ foreach ($h in @(@('hit-raw', 'plate'), @('hit-taught', 'learned'))) {
     $run1.steps = @($run1.steps | ForEach-Object { $_; if ($_.id -ceq $h[1]) { @{ id = $h[0]; do = 'attack'; result = @{ before = Copy-Deep $now; after = Copy-Deep $now } } } })
     foreach ($a in $now.attacks) {
         $n += 2; $run1.events += @{ step = $h[0]; k = 'attack'; id = $n; parent = 0; by = 'riderMount'; to = 't-foe'; weapon = $a.weapon; full = $true; order = $h[0].Length }
-        $run1.events += @{ step = $h[0]; k = 'roll'; id = $n + 1; parent = $n; by = 'riderMount'; to = 't-foe'; bonus = $a.bonus; modifiers = @(@{ v = -1; d = 'Size' }) + @(if ($h[1] -ceq 'plate') { @{ v = -4; d = 'None' } }) }
+        $run1.events += @{ step = $h[0]; k = 'roll'; id = $n + 1; parent = $n; by = 'riderMount'; to = 't-foe'; bonus = $a.bonus; modifiers = @(@{ v = -1; d = 'Size'; s = $null }) + @(if ($h[1] -ceq 'plate') { @{ v = -4; d = 'None'; s = "Suit:$B" } }) }
     }
 }
 Test-Plan 'barding-beside' $run1 'a sound run' ''
@@ -117,8 +117,12 @@ Test-Plan 'barding-beside' $run1 'a Horse with one hoof throughout' 'the Horse''
 Test-Plan 'barding-beside' $run1 'a full attack without a hoof' 'no full attack' { $run.events = @($run.events | Where-Object { $_.id -notin 6, 7 }) }
 Test-Plan 'barding-beside' $run1 'a full attack with the bite twice' 'the weapons of one full attack' { @($run.events | Where-Object { $_.id -eq 4 })[0].weapon = $arms.Bite }
 Test-Plan 'barding-beside' $run1 'a hoof that strikes without the penalty' 'the roll of Hoof' { @($run.events | Where-Object { $_.id -eq 5 })[0].bonus += 4 }
-Test-Plan 'barding-beside' $run1 'a penalty that counts twice in the roll' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 5 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None' }) }
-Test-Plan 'barding-beside' $run1 'a penalty in the roll after the feat' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 9 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None' }) }
+Test-Plan 'barding-beside' $run1 'a penalty that counts twice in the roll' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 5 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None'; s = "Suit:$B" }) }
+Test-Plan 'barding-beside' $run1 'a penalty that comes from something else' 'penalties in the roll' { @(@($run.events | Where-Object { $_.id -eq 5 })[0].modifiers | Where-Object { $_.v -eq -4 })[0].s = 'Fatigued:1' }
+Test-Plan 'barding-beside' $run1 'a breastplate that costs the roll five' 'what the breastplate does' { @(@($run.events | Where-Object { $_.id -eq 5 })[0].modifiers | Where-Object { $_.v -eq -4 })[0].v = -5 }
+Test-Plan 'barding-beside' $run1 'a Horse with one hoof while it wears leather' 'in leather' { foreach ($k in (Row 'drag').after, (Row 'ridden').before, (Row 'ridden').after, (Row 'off').before) { $k.attacks = @($k.attacks | Select-Object -First 2) } }
+Test-Plan 'barding-beside' $run1 'leather that costs the Horse its attacks' 'in leather, the attacks' { foreach ($k in (Row 'drag').after, (Row 'ridden').before, (Row 'ridden').after, (Row 'off').before) { foreach ($a in $k.attacks) { $a.bonus -= 1 } } }
+Test-Plan 'barding-beside' $run1 'a penalty in the roll after the feat' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 9 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None'; s = "Suit:$B" }) }
 Test-Plan 'barding-beside' $run1 'a second suit that came with the ordinary armor' 'ordinary, the party''s suits' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.suits = @($k.suits) + @([pscustomobject]@{ item = "Suit:$L"; id = 98; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
 Test-Plan 'barding-beside' $run1 'two ordinary armors for one' 'ordinary, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors) + @([pscustomobject]@{ item = "Armor:$O"; id = 96; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
 Test-Plan 'barding-beside' $run1 'the rider''s armor gone with the purchase' 'buy, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'buy' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) } } } }

@@ -36,7 +36,7 @@ this mod or by anything else, the mod has the game count the suit again, so that
 once when an animal comes back from anywhere the party was not, because that mod leaves its penalty out for whoever is away. The list
 follows the game's answer and says "untrained". Animals choose their own feats there; what one learned by itself costs no rank of Barding Training.
 
-The rules are in `BardingTrainingPolicy`, `BardingTraining`, `BardingWatch` (what is worn already) and `CavalierBondBlueprints`. The feat's identity is in the list the removal check looks for.
+The rules are in `BardingTrainingPolicy`, `BardingTraining`, `BardingWatch` (what is worn already) and `CavalierBondBlueprints`. The feat's identity is in the list the removal check looks for. A companion that was on another side for a while carries its suit in a bag of its own; if a lock on the slot kept the game from bringing that bag's contents back, the suit comes to the party's bags before it is taken off, and otherwise it stays on.
 
 ### How it is tested
 
