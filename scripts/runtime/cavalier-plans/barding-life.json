@@ -25,7 +25,7 @@
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "take", "do": "retrain", "actor": "rider", "class": "Cavalier", "order": "Sword", "mount": "Bear"},
-    {"id": "level", "do": "levelUp", "actor": "rider", "to": 4},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 7},
     {"id": "grown", "do": "wait", "for": "seconds", "count": 5},
     {"id": "sword", "do": "equip", "actor": "rider", "item": "6fd0a849531617844b195f452661b2cd"},
     {"id": "lane", "do": "arena", "actor": "rider"},

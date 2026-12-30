@@ -3,7 +3,7 @@
 The renderer and the shapes are those of [Sprint 07](SPRINT-07-ARMOR.md). `BardingFits` gives each kind of animal its own measures, by the animal's own blueprint and never by its name, its fur or
 its number of bones. A kind without a fit is drawn as it was, and its suit works.
 
-Each group is one game: every animal bare, in leather, in a breastplate and in full plate; alone, ridden, riding, striking and charging; too small for its rider first, where it starts small;
+Each group is one game: every animal bare, in leather, in a breastplate and in full plate; alone, ridden, riding, striking and charging; too small for its rider first, where it starts small; the dogs, the Wolf and the Leopard under a halfling, because a human never rides a Riding Dog or a Leopard;
 grown, dead and raised. The last animal of a group is also drawn with a model that counts as unreadable, and again after a journey to the capital and back. `scripts/runtime/Assert-BardingBodies.ps1`
 reads all of them, and `scripts/Test-BardingPilot.ps1` tries it on sound and broken runs made up from each plan's own steps. How the armor looks is for eyes, on the four pictures of every
 `draw` step (`barding-draw-*-side`, `-front`, `-rear`, `-play`).

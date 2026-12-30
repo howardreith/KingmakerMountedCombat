@@ -17,8 +17,8 @@ using KingmakerMountedCombat.Logging;
 namespace KingmakerMountedCombat.Integration
 {
     // The three named suits as rows of the game's own fixed loot. The game alone fills its containers from there; the mod opens and refills none.
-    // The story can throw away what the game kept of a place. If the party gets there again (Bag of Tricks can send it), the game fills the place anew, and would add a second suit. So a container it
-    // makes anew gets none, neither then nor later, the mod switched on or off: the game still knows that the party has been there, and the container is not among what it kept.
+    // The story can throw away what the game kept of a place. If the party gets there again (Bag of Tricks can send it), the game fills the place anew, and would add a second suit. So the campaign
+    // notes that a place had its suit: from then on only the very container that remembers it has the row, whoever made the place anew, this mod or the game alone.
     internal sealed class BardingSites : IResourcePreloadHandler, IAreaLoadingStagesHandler, IDisposable
     {
         private static readonly FieldInfo Known = Memory();
@@ -30,51 +30,38 @@ namespace KingmakerMountedCombat.Integration
         private BardingGraph graph;
         private IDictionary<string, BlueprintScriptableObject> library;
         private bool on = true;
-        private BardingFind again;
 
         internal BardingSites(IModLogger logger) { this.logger = logger; events = EventBus.Subscribe(this); }
         public void Dispose() => events?.Dispose();
 
         // The state of the place is there, and none of its containers has been compared with the lists yet.
-        public void OnPreloadResources()
+        public void OnPreloadResources() { if (BardingOffer.Open && graph != null && Game.Instance?.State?.LoadedAreaState?.Blueprint != null) Publish(graph, library, on); }
+
+        public void OnAreaScenesLoaded() { }
+
+        // Written each time the party has come to a place, also with a load. (The game's own save on entering is a moment earlier; whoever loads it comes to the place again.)
+        public void OnAreaLoadingComplete()
         {
-            again = null;
-            if (!BardingOffer.Open || graph == null) return;
-            var game = Game.Instance; var state = game?.State?.LoadedAreaState; var area = state?.Blueprint;
-            if (area == null) return;
-            again = Refilled(area.AssetGuid, state.MainState.AllEntityData.Select(thing => thing.UniqueId), Visited(game.Player, area));
-            Publish(graph, library, on);
+            try
+            {
+                var game = Game.Instance; var area = game?.State?.LoadedAreaState?.Blueprint; var find = area == null ? null : BardingFinds.All.FirstOrDefault(row => row.Area == area.AssetGuid);
+                if (find == null || Noted(game.Player, find)) return;
+                if (Had(Kept(find))) Remember(game.Player, area, find);
+            }
+            catch (Exception exception) { logger?.Error("That a place had its named suit could not be noted: " + exception.GetBaseException().Message); }
         }
 
-        public void OnAreaScenesLoaded()
+        // The note stands with the player's own list of places visited (Player.VisitedAreasData), which the game saves with the campaign and never shortens. It reads of it only whether a place is there.
+        // It names the container, which is the game's, and nothing of this mod: it is there without the mod too, and does not make the campaign need it.
+        private static string Note(BardingFind find) => "had its find: " + find.Container;
+
+        internal static bool Noted(Player player, BardingFind find) => player?.VisitedAreasData != null && player.VisitedAreasData.Any(place => place.Key != null && place.Key.AssetGuid == find.Area && place.Value != null && place.Value.Contains(Note(find)));
+
+        private static void Remember(Player player, BlueprintArea area, BardingFind find)
         {
-            var find = again; again = null;
-            if (find == null) return;
-            var container = Game.Instance.State.MapObjects.FirstOrDefault(thing => thing.UniqueId == find.Container)?.View?.InteractionComponent as LootComponent;
-            if (container?.Data is LootComponent.LootPersistentData data && Close(data)) logger?.Info(find.Place + " was made anew by the game. Its find was there once and does not come again.");
-            else logger?.Error("The container of " + find.Suit + " in " + find.Place + " could not be closed to a second suit.");
+            if (!player.VisitedAreasData.TryGetValue(area, out var place) || place == null) player.VisitedAreasData[area] = place = new List<string>();
+            if (!place.Contains(Note(find))) place.Add(Note(find));
         }
-
-        public void OnAreaLoadingComplete() { }
-
-        // The party has been to the place, and what the game kept of it does not have the container: the game will make it again.
-        internal static BardingFind Refilled(string area, IEnumerable<string> kept, bool visited)
-        {
-            var find = visited ? BardingFinds.All.FirstOrDefault(row => row.Area == area) : null;
-            return find == null || kept.Contains(find.Container) ? null : find;
-        }
-
-        // The note that a container gets no suit any more stands in the game's own memory of it, saved with the place: none of the game's bare hand, a thing no list has. It means nothing to the game
-        // and names nothing of this mod, so it is there with the mod switched off and does not make the campaign need it.
-        private const string Note = "20375b5a0c9243d45966bd72c690ab74";
-
-        internal static bool Close(LootComponent.LootPersistentData data)
-        {
-            if (!(Known?.GetValue(data) is Dictionary<BlueprintItem, int> known) || !(ResourcesLibrary.TryGetBlueprint(Note) is BlueprintItem hand)) return false;
-            known[hand] = 0; return true;
-        }
-
-        internal static bool Closed(LootComponent.LootPersistentData data) => data != null && Known?.GetValue(data) is Dictionary<BlueprintItem, int> known && known.Keys.Any(item => item != null && item.AssetGuid == Note);
 
         // Whether this container, as the game kept it from the last visit, had a suit of this mod. What it has but nobody can read counts as yes: a row too few would take a suit out of it.
         internal static bool Had(LootComponent.LootPersistentData kept) => kept != null && Names(kept).Any();
@@ -85,14 +72,11 @@ namespace KingmakerMountedCombat.Integration
             return state?.Blueprint?.AssetGuid != find.Area ? null : state.MainState?.AllEntityData.OfType<Kingmaker.EntitySystem.Entities.MapObjectEntityData>().FirstOrDefault(thing => thing.UniqueId == find.Container)?.GetComponentData<LootComponent.LootPersistentData>();
         }
 
-        private static bool Visited(Player player, BlueprintArea area) => player?.VisitedAreasData != null && player.VisitedAreasData.ContainsKey(area);
-
         internal int Rows { get; private set; }
 
-        // Again and again is the same as once. A list that is not the expected one stays as it is, and the other two get theirs. A container that was made
-        // anew has no row, ever. While the mod is switched off, a place has its
-        // row only if its container had a suit before, so playing on does not make a campaign need the mod. There the row stays: without it the game would take the suit back and later put a new one
-        // there. The game reads a list only when it makes the place, so this is decided anew before each.
+        // Again and again is the same as once. A list that is not the expected one stays as it is, and the other two get theirs. A container that
+        // remembers its suit keeps the row: without it the game would take the suit back and later put a new one there. Any other gets the row only if the mod is switched on, so that playing on
+        // without it does not make a campaign need it, and only if the campaign has not had this find before. The game reads a list only when it makes the place, so this is decided anew before each.
         internal void Publish(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId, bool on = true)
         {
             this.graph = graph; library = byId; this.on = on;
@@ -104,8 +88,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!byId.TryGetValue(find.Loot, out var held) || !(held is BlueprintLoot loot) || loot.name != find.LootName || loot.Area?.AssetGuid != find.Area || loot.Items == null)
                         throw new InvalidOperationException("the loot " + find.Loot + " is missing or another one");
                     var suit = graph.Items[find.Suit];
-                    var kept = Kept(find);
-                    if (find == again || Closed(kept) || !on && !Had(kept))
+                    if (!Had(Kept(find)) && (!on || Noted(Game.Instance?.Player, find)))
                     {
                         if (loot.Items.Any(entry => IsSuit(entry, suit))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, suit)).ToArray();
                         continue;

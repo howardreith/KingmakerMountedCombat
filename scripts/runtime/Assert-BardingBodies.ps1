@@ -5,6 +5,8 @@
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 function Drawn([string]$Id) { $r = Bard $Id; if ($null -eq (Get-KmcPlanField $r 'drawn')) { throw "$Id does not say what is drawn." }; return $r.drawn }
 function Planned([string]$Id) { return @($Run.plan.steps | Where-Object { $_.id -ceq $Id }).Count -eq 1 }
+# A halfling rides an animal of medium size at once, and it has its saddle from the start; all but the Leopard begin at that size.
+$short = (Get-KmcPlanField $Run.plan.actors.rider 'race') -ceq 'halfling'
 # The armor of another owner's animal, which some plans keep beside the others and nothing touches.
 $beside = $(if (Planned 'neighbour') { 1 } else { 0 })
 # Written here apart from the product (BardingWearerPolicy.cs).
@@ -54,7 +56,7 @@ Case 'riding, striking and charging leave the armor on the animal, whole and nea
 }
 Case 'an animal too small for its rider, a grown one, a dead one and a raised one keep one armor' {
     foreach ($a in $who) {
-        if (Planned "draw-small-$a") { Whose "draw-small-$a" $looks.light $a; Four "draw-small-$a"; Same 0 ([double](Drawn "draw-small-$a").open) "the small ${a}: an opening for a saddle it does not wear"; Same $false (Drawn "draw-small-$a").saddle.own "the small ${a}, a saddle" }
+        if (Planned "draw-small-$a") { Whose "draw-small-$a" $looks.light $a; Four "draw-small-$a"; $sat = $short -and $a -cne 'leopard'; Same $sat ([double](Drawn "draw-small-$a").open -gt 0) "the small ${a}, an opening for a saddle"; Same $sat (Drawn "draw-small-$a").saddle.own "the small ${a}, a saddle" }
         One (Get-KmcPlanField (Bard "grow-$a").during 'drawn') $looks.heavy "the grown $a"
         Whose "dead-$a" $looks.heavy $a; Four "dead-$a"; Same $true (Bard "dead-$a").after.dead "dead-${a}, a dead animal"; Whose "raised-$a" $looks.heavy $a; Same $false (Bard "raised-$a").after.dead "raised-${a}, a dead animal"
     }
