@@ -286,11 +286,11 @@ namespace KingmakerMountedCombat.Diagnostics
             // The share of a piece's outer side with coat right before it, up to thirty centimetres off: nobody sees that. The piece as it is, or moved. In the animal's own measure, not in metres, so a grown one is asked the same.
             internal double Covered(int which, int asked, Vector3 moved) => Covered(pieces[which], asked, moved);
             internal double Covered(int[] piece, int asked, Vector3 moved) { var step = Math.Max(1, piece.Length / asked); var hid = 0; var all = 0; for (var i = 0; i < piece.Length; i += step) { all++; if (Coat.Before(Armor[piece[i]] + moved, ways[piece[i]].normalized, 0.0005f, 0.3f)) hid++; } return Math.Round(hid / (double)all, 3); }
-            // The largest piece that hangs at one side only. Plate without an opening has none, each of its bands goes over the back: there, the outer half of one side of the longest band.
+            // The largest piece that hangs at one side only, well out from the middle: a narrow one before the chest is at one side as soon as the animal stands askew. Plate without an opening has none, each of its bands goes over the back: there, the outer half of one side of the longest band.
             internal int[] Flank(out float side)
             {
                 float least = Armor.Min(point => point.x), most = Armor.Max(point => point.x), middle = (least + most) * 0.5f, half = (most - least) * 0.5f; Func<int, float> out_ = k => Armor[k].x - middle;
-                var flank = pieces.Where(piece => piece.All(k => out_(k) > 0f) || piece.All(k => out_(k) < 0f)).OrderByDescending(piece => piece.Length).FirstOrDefault() ??
+                var flank = pieces.Where(piece => (piece.All(k => out_(k) > 0f) || piece.All(k => out_(k) < 0f)) && Math.Abs(piece.Average(out_)) > 0.5f * half).OrderByDescending(piece => piece.Length).FirstOrDefault() ??
                     pieces.SelectMany(piece => new[] { piece.Where(k => out_(k) > 0.5f * half).ToArray(), piece.Where(k => out_(k) < -0.5f * half).ToArray() }).OrderByDescending(part => part.Length).First();
                 side = Math.Sign(out_(flank[0])); return flank;
             }
