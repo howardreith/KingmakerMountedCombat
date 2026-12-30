@@ -9,6 +9,7 @@ using Kingmaker.Blueprints.Items.Armors;
 using Kingmaker.Blueprints.Items.Components;
 using Kingmaker.Blueprints.Items.Ecnchantments;
 using Kingmaker.Blueprints.Items.Equipment;
+using Kingmaker.Blueprints.Loot;
 using Kingmaker.EntitySystem.Entities;
 using Kingmaker.Localization;
 using Kingmaker.UnitLogic;
@@ -38,7 +39,8 @@ namespace KingmakerMountedCombat.Integration
     {
         internal readonly Dictionary<string, BlueprintArmorType> Types = new Dictionary<string, BlueprintArmorType>(StringComparer.Ordinal);
         internal readonly Dictionary<string, BlueprintItemArmor> Items = new Dictionary<string, BlueprintItemArmor>(StringComparer.Ordinal);
-        internal IEnumerable<BlueprintScriptableObject> All => Types.Values.Cast<BlueprintScriptableObject>().Concat(Items.Values);
+        internal readonly Dictionary<string, BlueprintUnitLoot> Deliveries = new Dictionary<string, BlueprintUnitLoot>(StringComparer.Ordinal);
+        internal IEnumerable<BlueprintScriptableObject> All => Types.Values.Cast<BlueprintScriptableObject>().Concat(Items.Values).Concat(Deliveries.Values);
     }
 
     // Each suit is an ordinary native armor item with a type of its own: a copy of the native item of that kind with this mod's identity, numbers,
@@ -103,6 +105,13 @@ namespace KingmakerMountedCombat.Integration
                 var magic = suit.EnchantmentGuid == null ? null : Donor<BlueprintArmorEnchantment>(byId, suit.EnchantmentGuid);
                 if (magic != null && magic.GetComponent<ArmorEnhancementBonus>()?.EnhancementValue != suit.Enhancement) throw new InvalidOperationException("the native enhancement " + suit.EnchantmentGuid + " is not +" + suit.Enhancement);
                 graph.Items.Add(suit.Key, BuildItem(suit, type, magic, Donor<BlueprintItemArmor>(byId, suit.NativeItemGuid), host));
+            }
+            foreach (var delivery in BardingStock.Deliveries)
+            {
+                var loot = host.Create<BlueprintUnitLoot>("KMC_Barding" + delivery.Key.Replace(".", ""));
+                loot.AssetGuid = BardingBlueprintIds.Guid(delivery.Key);
+                loot.ComponentsArray = delivery.Suits.Select(suit => BardingMerchants.Row(graph.Items[suit], 1, host.Create<LootItemsPackFixed>)).ToArray();
+                graph.Deliveries.Add(delivery.Key, loot);
             }
             var added = new List<BlueprintScriptableObject>();
             try

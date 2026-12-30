@@ -25,6 +25,13 @@ namespace KingmakerMountedCombat.Integration
         // True where everything about every table can be read: unknown is not clean.
         internal static bool Readable(SharedVendorTables shared) => shared == null || OpenedOf(shared) != null && RowsOf(shared) != null && RowsOf(shared).All(data => data != null && EntriesOf(data) != null && LootOf(data) != null);
 
+        // Whether this delivery is on the merchant's table of this campaign, sold or not. A table that cannot be read counts as "yes": nothing is given twice.
+        internal static bool Given(SharedVendorTables shared, BlueprintSharedVendorTable table, BlueprintUnitLoot delivery) =>
+            !Readable(shared) || RowsOf(shared).Where(data => ReferenceEquals(Table?.GetValue(data), table)).Any(data => LootOf(data).Contains(delivery));
+
+        // While a cleanup save is written the tables lack what they had; nobody may take that for a delivery that never came.
+        internal static bool Withholding { get; private set; }
+
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)
         {
@@ -43,6 +50,7 @@ namespace KingmakerMountedCombat.Integration
         {
             if (shared == null) return;
             if (!Readable(shared)) throw new InvalidOperationException("The merchants' tables could not be read.");
+            Withholding = true;
             foreach (var table in OpenedOf(shared)) Take(table.Value.Items, item => Own(item.Blueprint));
             foreach (var data in RowsOf(shared))
             {
@@ -56,6 +64,7 @@ namespace KingmakerMountedCombat.Integration
         {
             for (var index = back.Count - 1; index >= 0; index--) back[index]();
             back.Clear();
+            Withholding = false;
         }
 
         // Out of the list without a word to anybody: nothing was bought, sold or lost. Written back from the last to the first, each to its own place.

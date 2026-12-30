@@ -2,9 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Kingmaker;
+using Kingmaker.AreaLogic.QuestSystem;
 using Kingmaker.Blueprints;
 using Kingmaker.Blueprints.Items;
 using Kingmaker.Blueprints.Loot;
+using Kingmaker.Blueprints.Quests;
+using Kingmaker.EntitySystem.Persistence;
+using Kingmaker.GameModes;
 using KingmakerMountedCombat.Domain;
 using KingmakerMountedCombat.Logging;
 
@@ -40,7 +45,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!byId.TryGetValue(rows.Key, out var held) || !(held is BlueprintSharedVendorTable table) || table.ComponentsArray == null) throw new InvalidOperationException("the merchant's table " + rows.Key + " is missing or has another type");
                     if (!own.TryGetValue(table, out var mine))
                     {
-                        mine = rows.Select(row => Row(graph.Items[row.Suit], row.Count)).ToArray();
+                        mine = rows.Select(row => Row(graph.Items[row.Suit], row.Count, Create)).ToArray();
                         own.Add(table, mine);
                     }
                     if (mine.All(row => table.ComponentsArray.Contains(row))) continue;
@@ -61,15 +66,44 @@ namespace KingmakerMountedCombat.Integration
             own.Clear();
         }
 
-        private static BlueprintComponent Row(BlueprintItem item, int count)
+        // What is due at a merchant by now and has not come yet. In the capital only, where he is, and never while he trades or the game loads or writes a save.
+        internal void Deliver(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId)
         {
-            var row = UnityEngine.ScriptableObject.CreateInstance<LootItemsPackFixed>();
-            row.name = "$KMC_Barding_" + item.name; row.hideFlags = UnityEngine.HideFlags.HideAndDontSave;
+            var game = Game.Instance; var shared = game?.Player?.SharedVendorTables;
+            if (shared == null || game.CurrentlyLoadedArea?.IsCapital != true || game.CurrentMode != GameModeType.Default || LoadingProcess.Instance.IsLoadingInProcess || BardingMerchantMemory.Withholding) return;
+            foreach (var delivery in BardingStock.Deliveries)
+            {
+                try
+                {
+                    if (!byId.TryGetValue(delivery.Quest, out var due) || !(due is BlueprintQuest quest)) throw new InvalidOperationException("the quest " + delivery.Quest + " is missing");
+                    if (!byId.TryGetValue(delivery.Table, out var held) || !(held is BlueprintSharedVendorTable table)) continue; // Publish has said so
+                    if (game.Player.QuestBook.GetQuestState(quest) == QuestState.None || BardingMerchantMemory.Given(shared, table, graph.Deliveries[delivery.Key])) continue;
+                    shared.AddLoot(table, graph.Deliveries[delivery.Key]);
+                    logger?.Info("Barding: " + delivery.Suits.Count + " suits were delivered to " + table.name + " (" + delivery.Key + ").");
+                }
+                catch (Exception exception)
+                {
+                    var message = "A delivery of barding stays away: " + exception.GetBaseException().Message + ".";
+                    if (reported.Add(message)) logger?.Error(message);
+                }
+            }
+        }
+
+        internal static BlueprintComponent Row(BlueprintItem item, int count, Func<string, LootItemsPackFixed> create)
+        {
+            var row = create("$KMC_Barding_" + item.name);
             var loot = new LootItem();
             LootKind.SetValue(loot, LootItemType.Item);
             LootBlueprint.SetValue(loot, item);
             RowItem.SetValue(row, loot);
             RowCount.SetValue(row, count);
+            return row;
+        }
+
+        private static LootItemsPackFixed Create(string name)
+        {
+            var row = UnityEngine.ScriptableObject.CreateInstance<LootItemsPackFixed>();
+            row.name = name; row.hideFlags = UnityEngine.HideFlags.HideAndDontSave;
             return row;
         }
 
