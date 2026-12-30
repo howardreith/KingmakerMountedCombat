@@ -69,6 +69,7 @@ Current material comes first; the detail and the reconciliation history follow i
   rider whose mount is moving gets no such attack, as the game rules for anyone who is moving. Losing reach with nobody moving (a changed
   weapon) gives none either. Attacks of opportunity for other causes, and between units on foot, are unchanged. Remaining: in real time a
   foe that moves, in any direction, in the moment the mount turns still provokes the rider. Offline tests pass; the game runs are pending.
+- **[Release 0.3.8](RELEASE-NOTES-0.3.8.md), less work while nothing changes:** a hitch roughly every 6 to 10 seconds while walking was reported. Its cause is unknown, and whether 0.3.8 changes it was not measured ([numbers and limits](LOWER-OVERHEAD.md)). 0.3.8 was not started in a game before its release.
 - **[Release 0.3.7](RELEASE-NOTES-0.3.7.md), the Cavalier's eleven companions:** [list and sizes](CAVALIER-MOUNT-INVENTORY.md), [checks](evidence/cavalier-companions/INDEX.md). Known limits:
   - A character retrained into a class with a companion at the first level (Druid, for example) who takes Cavalier for the very next level finds Cavalier barred until the level-up window is closed and opened again. The game opens that level
     before the link to the new companion is repaired. Nothing is lost; released versions do the same.
