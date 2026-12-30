@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly List<Action> back = new List<Action>();
 
         // True where everything about every table can be read: unknown is not clean.
-        internal static bool Readable(SharedVendorTables shared) => shared == null || OpenedOf(shared) != null && RowsOf(shared) != null && RowsOf(shared).All(data => data != null && EntriesOf(data) != null && LootOf(data) != null);
+        internal static bool Readable(SharedVendorTables shared) => shared != null && OpenedOf(shared) != null && RowsOf(shared) != null && RowsOf(shared).All(data => data != null && EntriesOf(data) != null && LootOf(data) != null);
 
         // Whether this delivery is on the merchant's table of this campaign, sold or not. A table that cannot be read counts as "yes": nothing is given twice.
         internal static bool Given(SharedVendorTables shared, BlueprintSharedVendorTable table, BlueprintUnitLoot delivery) =>
@@ -35,7 +35,7 @@ namespace KingmakerMountedCombat.Integration
         // What the mod has on the tables, for the log and the tests.
         internal static IEnumerable<string> Held(SharedVendorTables shared)
         {
-            if (shared == null || !Readable(shared)) yield break;
+            if (!Readable(shared)) yield break;
             foreach (var table in OpenedOf(shared)) foreach (var item in table.Value.Items.Where(item => Own(item.Blueprint))) yield return table.Key.name + " offers " + item.Blueprint.name + " x" + item.Count;
             foreach (var data in RowsOf(shared))
             {

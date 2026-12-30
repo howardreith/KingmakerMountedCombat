@@ -36,5 +36,5 @@ Case 'a companion killed for good keeps its suit, and the game''s rest raises it
 Case 'each of them is ridden again, in the one suit' {
     foreach ($n in $who) { $r = (Bard "ridden-$n").after; Same $true $r.mounted "ridden-$n, mounted"; Held $r $n "ridden-$n"; Same (Numbers (Bard "wear-$n").after) (Numbers $r) "ridden-$n, numbers" }
     if ((Bard 'wear-horse').after.unit -ceq (Bard 'wear-bear').after.unit) { throw 'The Bear is the Horse.' }; Same 2 @((Bard 'ridden-bear').after.suits).Count 'suits at the end'
-    Same (Worn (Bard 'wear-dog').after 'id') (@((Bard 'ridden-bear').after.suits | Where-Object { $_.on -ceq (Bard 'wear-dog').after.unit })[0].id) 'the dog''s suit at the end'; Whole $Run 'wear-bear'
+    Same (Worn (Bard 'wear-dog').after 'id') (@((Bard 'ridden-bear').after.suits | Where-Object { $_.on -ceq (Bard 'wear-dog').after.unit })[0].id) 'the dog''s suit at the end'; Whole $Run @{ 'wear-bear' = (Bard 'wear-horse').after.unit }
 }
