@@ -1,4 +1,4 @@
-# The drawn armor on whole groups of animals, one after the other (the plans barding-pilot, barding-canids, barding-hooves and barding-outliers). Which animals, the plan's own steps say.
+# The drawn armor on one animal in every class (the plans barding-on-<animal>). Which animal, the plan's own steps say; a plan may name more than one.
 # How it looks is for eyes: the pictures are kept with the run. Dot-sourced by each plan's reader with $Run.
 . (Join-Path $PSScriptRoot 'BardingChecks.ps1')
 . (Join-Path $PSScriptRoot 'BardingDrawnChecks.ps1')
@@ -15,7 +15,7 @@ $kinds = @{ horse = '4016c7db400ab721ff125aef9e65e202'; ridingdog = 'b7a14f25d3c
 $looks = [ordered]@{ light = 'Light/Leather'; medium = 'Medium/Mail'; heavy = 'Heavy/Plate' }
 $suits = @{ light = '14a227093a21b7f73c8b5fe05329c937'; medium = '290dad4a3d51c1b1b7a1226f6fccf2ad'; heavy = '9ed54d2df18439da00c29efdca719e9a' }
 $who = @($Run.plan.steps | Where-Object { [string]$_.id -cmatch '^bare-' } | ForEach-Object { ([string]$_.id).Substring(5) }); if (-not $who.Count) { throw 'The plan names no animal.' }
-# Which animal it was, by the record of taking it and not by the drawing itself: the one the owner took, or the one that left with the next.
+# Which animal it was, by the record of the hire or of taking the next one, and not by the drawing itself.
 function Taken([string]$Animal) {
     $i = [Array]::IndexOf($who, $Animal); $own = $(if (Planned "take-$Animal") { @((Bard "take-$Animal").mount)[1] } elseif ($i + 1 -lt $who.Count) { @((Bard "take-$($who[$i + 1])").mount)[0] } else { $Run.units.riderMount.id })
     if (-not $own) { throw "Nobody knows which $Animal this was." }; return [pscustomobject]@{ id = [string]$own }
@@ -31,7 +31,8 @@ function Whose([string]$Id, [string]$Look, [string]$Animal, [bool]$Fallen = $fal
 }
 
 Case 'each class has a shape and a surface of its own on every animal' {
-    $all = @{}
+    # The neighbour's armor is made for its kind: one animal of another kind may not wear it.
+    $all = @{}; if ($beside -and $kinds.dog -cne $kinds[$who[0]]) { $all[[string](Drawn 'neighbour').mesh] = 'neighbour' }
     foreach ($a in $who) {
         Bare "bare-$a" $a ''; Four "bare-$a"; $seen = @{}
         foreach ($k in $looks.Keys) {
