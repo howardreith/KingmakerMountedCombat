@@ -34,7 +34,7 @@ $kinds[$stag] = @(4, 2250, 0, 0, 'Light'); $kinds[$b1] = @(7, 1950, -3, 1, 'Medi
 New-World; $w.training.Horse = @('None','Light','Medium','Heavy'); $gift = @{ $stag = 'Stealth 5'; $cart = 'KingsHeartFeature'; $out = 'ColdResistance10Feature' }
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') {
     $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; Add-Member -InputObject $k -NotePropertyName gifts -NotePropertyValue @(if ($on -and $gift.ContainsKey($on)) { $gift[$on] })
-    if ($on) { $k.worn.marks = @('Enhancement') + @(if ($gift.ContainsKey($on)) { 'Gift' }); if ($on -ceq $stag) { $k.stealth = [int]$k.stealth + 5 } }; return $k
+    if ($on) { $bonus = [int]@($k.armor)[0] - $KmcSuitArmor[$on]; $k.worn.marks = @("ArmorEnhancementBonus${bonus}:$(@('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')[$bonus])") + @(if ($gift.ContainsKey($on)) { 'Gift' }); if ($on -ceq $stag) { $k.stealth = [int]$k.stealth + 5 } }; return $k
 }
 $s = @(); $e = @(); $order = @(@('stag', $stag), @('studded', $s1), @('cart', $cart), @('breast', $b1), @('outrider', $out), @('plate', $p3))
 foreach ($r in $order) { $s += Act "stock-$($r[0])" 'Horse' 'stock' $r[1]; $b = Act "buy-$($r[0])" 'Horse' 'buy' $r[1]; $s += $b }
