@@ -16,6 +16,10 @@ Refused 'a trade and a walk at once' 'no single thing' { Add-Member -InputObject
 Refused 'a trade by another name' 'no single thing' { (Step 'first-shelf').trade = 'gift' }
 Refused 'a trade at home' 'looks at no square' { $plan.steps = @($plan.steps | Where-Object { $_.id -cne 'village' }) }
 
+$errands = Get-KmcPlanErrands (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-supply.json"))).steps; $talks = @($errands.Keys | Where-Object { $errands[$_] -ceq 'main:UnitInteractWithUnit' })
+if ($talks.Count -ne $errands.Count -or $talks.Count -ne 13 -or $errands.ContainsKey('third') -or $errands.ContainsKey('home')) { throw "FAIL the orders of the shop plan: $($talks.Count) of $($errands.Count)" }; Pass 'a visit to the smith is one order of the main character, a chapter and a journey none'
+$errands = Get-KmcPlanErrands (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-capital.json"))).steps; if (@($errands.Values | Where-Object { $_ -cne 'main:UnitMoveTo' }).Count -or -not $errands.Count) { throw 'FAIL the orders of the survey' }; Pass 'a walk across the square is one walk of the main character'
+
 # ---- the shop
 New-World; $w.training.Horse = @('None','Light'); $home0 = 'c49315fe499f0e5468af6f19242499a2'; $village = '0eed7a8820af0c549a7eee0a6bd1feb9'; $stone = '1544f37490679e4459c458199ed47240'
 function Come([string[]]$Guids) { foreach ($g in $Guids) { $w.next++; $script:w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }
@@ -24,7 +28,7 @@ $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k
 function Deal([string]$Id, [string]$Act, [string]$Suit = '') {
     if ($Act -ceq 'buy') { $w.money = [Math]::Max($w.money, $kinds[$Suit][1]) }
     $row = Act $Id 'Man' $Act $Suit; $row.do = 'square'; if ($Suit) { $row.result.name = $KmcSuits[$Suit][0] }
-    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true }; cue = '1ee0a3b7fbb8c434c8e7c98e43849db0'; end = @{ reached = $true } }; return $row
+    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true }; cue = '1ee0a3b7fbb8c434c8e7c98e43849db0'; end = @{ reached = $true } }; if ($Act -ceq 'shelf') { $row.result.Remove('left') }; return $row
 }
 function Trip([string]$Id, [string]$To) { return @{ id = $Id; do = 'travel'; result = @{ area = $To; autoSave = 'None'; writes = 0 } } }
 function Begin([string]$Id) { return @{ id = $Id; do = 'square'; result = @{ was = 'None'; is = 'Started' } } }
@@ -51,6 +55,7 @@ Try-It 'a talk across the square' 'he talks over' { (Row 'buy-light').talk.near 
 Try-It 'an answer that was covered' 'by its own buttons' { (Row 'sell-back').talk.goods.reached = $false }
 Try-It 'a last line that was covered' 'by its own buttons' { (Row 'sell-back').talk.end.reached = $false }
 Try-It 'a talk that ended with another line' 'his last line' { (Row 'sell-back').talk.cue = '2f1c916ef0aedba40982188951f2d147' }
+Try-It 'a window that stayed open' 'the window closed' { (Row 'buy-heavy').left = $false }
 Try-It 'a suit lost between two visits' 'from buy-last-one to third-shelf, suits' { (Row 'third-shelf').before.suits = @((Row 'third-shelf').before.suits | Select-Object -Skip 1) }
 Try-It 'a suit lost on the way home' 'the suits at home' { (Row 'back').after.suits = @((Row 'back').after.suits | Select-Object -Skip 1) }
 Try-It 'a journey that saved' 'the town' { (Row 'stone').writes = 1 }
