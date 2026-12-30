@@ -1138,7 +1138,10 @@
         "scripts/Test-BardingSaddler.ps1",
         "scripts/runtime/cavalier-plans/barding-capital.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-capital.json",
-        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingTravel.cs"
+        "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingTravel.cs",
+        "scripts/Test-BardingSupply.ps1",
+        "scripts/runtime/cavalier-plans/barding-supply.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-supply.json"
       ],
       "focusedTests": [
         "Test-BardingProof.ps1",
@@ -1147,7 +1150,8 @@
         "Test-BardingCombat.ps1",
         "Test-BardingCustody.ps1",
         "Test-BardingCatalog.ps1",
-        "Test-BardingSaddler.ps1"
+        "Test-BardingSaddler.ps1",
+        "Test-BardingSupply.ps1"
       ],
       "nativeRoutes": [],
       "neighbors": [

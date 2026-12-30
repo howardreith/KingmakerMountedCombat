@@ -17,7 +17,7 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at')
+    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at','chapter','trade','item')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
@@ -215,6 +215,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'square' {
                 $at = Get-KmcPlanField $step 'at'
                 if (-not $far -or ($null -ne $at -and ([string]$at -cnotin @('spot','smith') -or $null -ne (Get-KmcPlanField $step 'irlene')))) { Fail "$where looks at no square." }
+                # One thing at a time: a look, a walk, a chapter that begins, or a trade at the smith's.
+                $trade = Get-KmcPlanField $step 'trade'; $chapter = Get-KmcPlanField $step 'chapter'; $item = Get-KmcPlanField $step 'item'
+                if (@('irlene','at','chapter','trade' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -gt 1 -or ($null -ne $chapter -and $chapter -cnotin @(3, 4)) -or ($null -ne $trade -and [string]$trade -cnotin @('shelf','buy','sell')) -or
+                    ($null -ne $item) -ne ([string]$trade -cin @('buy','sell'))) { Fail "$where does no single thing at the square." }
             }
             'window' {
                 # The level-up window of an owner on foot who is no Cavalier yet; the page of a human's orders and animals.

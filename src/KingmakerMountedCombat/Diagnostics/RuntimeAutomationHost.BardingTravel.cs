@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using Kingmaker;
 using Kingmaker.Blueprints;
@@ -65,6 +66,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (!PlanPeace(game) || !fixtureAdmission.Away) throw new InvalidOperationException("There is no square to look at");
             result["injected"] = true;
+            if (step["chapter"] != null) { yield return PlanSquareChapter(game, (int)step["chapter"], result); yield break; }
+            if (step["trade"] != null) { yield return PlanSquareTrade(game, step, result); yield break; }
             if (step["at"] != null) { yield return PlanSquareWalk(game, (string)step["at"], planSquare, result); yield break; }
             var player = game.Player.MainCharacter.Value; var place = UnityEngine.Object.FindObjectsOfType<UnitSpawner>().Where(spawner => spawner.Blueprint?.AssetGuid == SquareIrlene).ToArray();
             // Her own spawner, as the game calls it once her shop is built. She is not made otherwise.
@@ -96,6 +99,81 @@ namespace KingmakerMountedCombat.Diagnostics
                 spots.Add(row); if (spots.Count == 8) break;
             }
             square["tried"] = tried;
+        }
+
+        // ---- the smith's own shop
+
+        private const string SquareTable = "7de959347266092448d8a72089ef9778", SquareDialog = "4a5fb1e37cf69544f8cdd6ae50a2972a", SquareGoods = "1c760babdd28243458c77828e70b1f2d", SquareFarewell = "7203028f48e89534bbb2f06456ba7c94";
+        private bool squareTalk;
+        // The smith's own talk, while a step of the plan has it, and no message box over it.
+        private bool SquareTalks() => squareTalk && Game.Instance.IsModeActive(GameModeType.Dialog) && Game.Instance.DialogController.Dialog?.AssetGuid == SquareDialog && !Kingmaker.UI.DialogMessageBox.Instance.IsShown;
+
+        // A chapter begins, as far as the merchants ask: the first task of its quest is given by the game's own quest book. Nothing else of the chapter happens.
+        private IEnumerator PlanSquareChapter(Game game, int chapter, JObject result)
+        {
+            var quest = PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuest>(chapter == 3 ? "d17bf30b5c2e33544be4524d3b43c4ff" : "d0b158c96db81964f91208edc540cd6b"); var book = game.Player.QuestBook;
+            result["was"] = book.GetQuestState(quest).ToString();
+            book.GiveObjective(PlanBlueprint<Kingmaker.Blueprints.Quests.BlueprintQuestObjective>(chapter == 3 ? "c605889e22787cf4da67c4837f10d420" : "cbd73e7f08af4fa4fa507a6f2172a299"));
+            result["is"] = book.GetQuestState(quest).ToString();
+            var since = elapsedSeconds; yield return PlanWait(() => elapsedSeconds - since > 3f, 10, "the merchants' next look");
+        }
+
+        // The player walks up to the smith by a click on him, asks for his goods in his own talk, and buys, sells or looks there.
+        private IEnumerator PlanSquareTrade(Game game, JObject step, JObject result)
+        {
+            var act = (string)step["trade"]; var suit = step["item"] == null ? null : PlanBlueprint<Kingmaker.Blueprints.Items.Armors.BlueprintItemArmor>(step["item"]); var player = game.Player.MainCharacter.Value;
+            var smith = game.State.Units.Single(unit => SquareStands(unit) && unit.Blueprint.AssetGuid == SquareSmith);
+            planTable = SquareTable;
+            try
+            {
+                if (act == "buy" && game.Player.Money < suit.Cost) game.Player.GainMoney(suit.Cost - game.Player.Money);
+                result["act"] = act; result["before"] = BardingLook(game, player, suit);
+                yield return PlanBardingTrade(game, act != "sell", act == "shelf" ? null : suit, (string)step["id"], result, smith);
+                result["after"] = BardingLook(game, player, suit);
+            }
+            finally { planTable = BardingTable; squareTalk = false; }
+        }
+
+        private static Kingmaker.UI.Dialog.TempOptionUI SquareAnswer(string guid) => UnityEngine.Object.FindObjectsOfType<Kingmaker.UI.Dialog.TempOptionUI>()
+            .SingleOrDefault(row => row.isActiveAndEnabled && (BardingMember(row, "m_Answer") as Kingmaker.DialogSystem.Blueprints.BlueprintAnswer)?.AssetGuid == guid);
+
+        private IEnumerator PlanSquareTalk(Game game, UnitEntityData smith, JObject result)
+        {
+            var player = game.Player.MainCharacter.Value; var talk = new JObject(); result["talk"] = talk; Kingmaker.UI.Dialog.TempOptionUI goods = null;
+            Kingmaker.UI.Selection.SelectionManager.Instance.SelectUnit(player.View, true, true, false); yield return PlanFrames(5);
+            talk["from"] = Math.Round(BannerDistance(player.Position, smith.Position), 2);
+            squareTalk = true;
+            talk["clicked"] = new Kingmaker.Controllers.Clicks.Handlers.ClickUnitHandler().OnClick(smith.View.gameObject, smith.Position, 0);
+            var orders = new HashSet<UnitCommand>();
+            yield return PlanWait(() =>
+            {
+                foreach (var order in player.Commands.Raw.OfType<UnitInteractWithUnit>()) orders.Add(order);
+                return SquareTalks() && (goods = SquareAnswer(SquareGoods)) != null;
+            }, 90, "the smith's talk");
+            yield return PlanFrames(60);
+            talk["orders"] = orders.Count; talk["near"] = Math.Round(BannerDistance(player.Position, smith.Position), 2); talk["dialog"] = game.DialogController.Dialog.AssetGuid; talk["speaker"] = game.DialogController.FirstSpeaker?.UniqueId; talk["smith"] = smith.UniqueId;
+            goods = SquareAnswer(SquareGoods); talk["goods"] = BardingTop(goods);
+            if ((bool?)talk["goods"]["reached"] != true) throw new InvalidOperationException("The smith's answer is covered");
+            goods.OnClick();
+        }
+
+        // Out of the talk by its own buttons, however many it still shows.
+        private IEnumerator PlanSquareLeave(Game game, JObject result)
+        {
+            var said = new JArray(); result["leave"] = said;
+            for (var turn = 0; turn < 4 && game.IsModeActive(GameModeType.Dialog); turn++)
+            {
+                Component button = null;
+                yield return PlanWait(() => !game.IsModeActive(GameModeType.Dialog) || (button = (Component)SquareAnswer(SquareFarewell) ?? UnityEngine.Object.FindObjectsOfType<Kingmaker.UI.Dialog.DialogueSystemButton>().FirstOrDefault(item => item.isActiveAndEnabled)) != null, 15, "a way out of the talk");
+                yield return PlanFrames(30);
+                if (!game.IsModeActive(GameModeType.Dialog)) break;
+                var row = BardingTop(button); row["button"] = button.GetType().Name; said.Add(row);
+                if ((bool?)row["reached"] != true) throw new InvalidOperationException("The way out of the talk is covered");
+                button.GetType().GetMethod("OnClick").Invoke(button, null);
+                yield return PlanFrames(30);
+            }
+            yield return PlanWait(() => game.CurrentMode == GameModeType.Default && !CavalierDialogShown(), 15, "the end of the talk");
+            squareTalk = false;
         }
 
         private static bool Blocked(Vector3 from, Vector3 to) => BannerDistance(ObstacleAnalyzer.TraceAlongNavmesh(from, to), to) > .05f;
