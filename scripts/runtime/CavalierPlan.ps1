@@ -11,7 +11,7 @@ $script:KmcPlanNamePattern = '^[A-Za-z][A-Za-z0-9-]{0,40}$'
 $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen','behind','model'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','kill','body','unseats','owners','with')
-    spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses','traced','fades','of','left','refuse','target'); dismount = @('actor'),@()
+    spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses','traced','fades','of','left','refuse','target','seatless'); dismount = @('actor'),@()
     toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
@@ -178,7 +178,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
         foreach ($key in 'item','ability','fact','remove','loses','fades') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats','traced','model') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats','traced','model','seatless') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         foreach ($key in 'min','max','least','most','lane','behind','riding','set','add','damage','count','within','seconds','to','left') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -ceq 'place' -and $null -ne (Get-KmcPlanField $step 'behind')) {
@@ -217,6 +217,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 if ($null -eq $traced) {
                     if (@('fades','of','left' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count) { Fail "$where is not traced." }
                     if ($null -ne (Get-KmcPlanField $step 'target') -and (-not (Get-KmcPlanField $step 'refuse') -or [string]$step.target -cnotlike '*Mount')) { Fail "$where clicks another animal only to be refused." }
+                    if ($null -ne (Get-KmcPlanField $step 'seatless') -and (-not $step.seatless -or -not (Get-KmcPlanField $step 'refuse') -or $null -ne (Get-KmcPlanField $step 'target') -or $changes)) { Fail "$where is seatless only as a refusal of the own companion." }
                     # A companion too small to carry its owner: the click is refused, and nobody rides afterwards.
                     if ((Get-KmcPlanField $step 'refuse') -and ($ridden[[string]$step.actor] -or $changes)) { Fail "$where is refused to a rider on foot, and for nothing else." }
                 }
@@ -543,6 +544,25 @@ function Get-KmcPlanClicked($Plan, $Run, $P, [string]$Named, [int]$At) {
     $rider = $Named -creplace 'Mount$', ''
     for ($k = $At + 1; $k -lt $Plan.steps.Count; $k++) { if ($Plan.steps[$k].do -ceq 'retrain' -and $Plan.steps[$k].actor -ceq $rider) { return [string]@($Run.steps[$k].result.mount)[0] } }
     return [string]$P.units.$Named.id
+}
+# The plan's own assertions: every declared case exactly once and in the plan's order, and nothing undeclared.
+function Assert-KmcPlanCases([string[]]$Ran, [string[]]$Declared) {
+    if ($Ran.Count -eq 0 -or ($Ran -join '|') -cne ($Declared -join '|')) { throw "the assertions ran $($Ran.Count) case(s), not exactly the $($Declared.Count) the plan declares in order." }
+}
+# Refused at the click: one refusal counted and nothing else, no order, nobody mounted, and neither has less of his actions than before.
+function Assert-KmcPlanRefusedMount($Row, $Want, [string]$Clicked) {
+    $r = $Row.result; $t = Get-KmcPlanField $r 'target'; $seatless = [bool](Get-KmcPlanField $Want 'seatless')
+    # Only a step the plan declares seatless: the owner of an animal the mod has no seat for has no Mount control at all. There is nothing to click, so nothing is refused either.
+    # Everybody else has the control, and the click reaches the game's own refusal. Records of before the target was written down say nothing of either.
+    if ($seatless -and ($null -eq $t -or $t.offered -ne $false -or $t.ownReady -ne $false -or $null -ne $t.supported)) { throw "$($Row.id) is declared without a seat, and the companion has one or Mount was offered." }
+    if (-not $seatless -and $null -ne $t -and $t.offered -ne $true) { throw "$($Row.id) had no Mount control to click." }
+    if ($null -ne (Get-KmcPlanField $Want 'target') -and [string](Get-KmcPlanField $t 'id') -cne $Clicked) { throw "$($Row.id) clicked another animal than the plan names." }
+    foreach ($field in 'clicked','ordered','mounted') { if ((Get-KmcPlanField $r $field) -isnot [bool] -or $r.$field) { throw "$($Row.id) was not refused at the click ($field)." } }
+    foreach ($field in 'shells','bindings','requests','accepted','rejected','refused') { Assert-KmcPlanEqual $r.counted.$field ([int]($field -ceq 'refused' -and -not $seatless)) "$($Row.id) native count of $field" }
+    foreach ($unit in 'rider','mount') {
+        $had = @($r.had.$unit); $has = @($r.has.$unit); if ($had.Count -ne 3 -or $has.Count -ne 3) { throw "$($Row.id) does not say what its $unit had left." }
+        for ($k = 0; $k -lt 3; $k++) { if (-not (Test-KmcPlanNumber $has[$k]) -or -not (Test-KmcPlanNumber $had[$k]) -or [double]$has[$k] -gt [double]$had[$k]) { throw "$($Row.id) took an action from the $unit." } }
+    }
 }
 function Test-KmcPlanMounts($Step) { if (Get-KmcPlanField $Step 'refuse') { return $false }; return [bool](Get-KmcPlanField $Step 'traced') -or $null -eq (Get-KmcPlanField $Step 'loses') }
 # Whether the actor of a step rides by the plan's own mount and dismount steps before it: what the record says about it is judged by this.
@@ -1520,17 +1540,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             $at = $row.done.events; $frame = $row.done.f
             $refuse = [bool](Get-KmcPlanField $want 'refuse')
             if ($want.do -ceq 'mount' -and (Get-KmcPlanField $want 'refuse') -and -not (Get-KmcPlanField $want 'traced')) {
-                # Refused at the click: one refusal counted and nothing else, no order, nobody mounted, and neither has less of his actions than before.
-                $r = $row.result
-                # An owner of an animal without a seat has no Mount control at all: there was nothing to click, so nothing was refused either.
-                $offered = -not ((Get-KmcPlanField (Get-KmcPlanField $r 'target') 'offered') -is [bool] -and $r.target.offered -eq $false -and $r.target.ownReady -eq $false)
-                if ($null -ne (Get-KmcPlanField $want 'target') -and [string](Get-KmcPlanField (Get-KmcPlanField $r 'target') 'id') -cne [string](Get-KmcPlanClicked $plan $run $p ([string]$want.target) $i)) { throw "$($row.id) clicked another animal than the plan names." }
-                foreach ($field in 'clicked','ordered','mounted') { if ((Get-KmcPlanField $r $field) -isnot [bool] -or $r.$field) { throw "$($row.id) was not refused at the click ($field)." } }
-                foreach ($field in 'shells','bindings','requests','accepted','rejected','refused') { Assert-KmcPlanEqual $r.counted.$field ([int]($field -ceq 'refused' -and $offered)) "$($row.id) native count of $field" }
-                foreach ($unit in 'rider','mount') {
-                    $had = @($r.had.$unit); $has = @($r.has.$unit); if ($had.Count -ne 3 -or $has.Count -ne 3) { throw "$($row.id) does not say what its $unit had left." }
-                    for ($k = 0; $k -lt 3; $k++) { if (-not (Test-KmcPlanNumber $has[$k]) -or -not (Test-KmcPlanNumber $had[$k]) -or [double]$has[$k] -gt [double]$had[$k]) { throw "$($row.id) took an action from the $unit." } }
-                }
+                Assert-KmcPlanRefusedMount $row $want $(if ($null -ne (Get-KmcPlanField $want 'target')) { Get-KmcPlanClicked $plan $run $p ([string]$want.target) $i })
             }
             elseif ($want.do -ceq 'mount' -and -not (Test-KmcPlanMounts $want)) {
                 if ($row.result.mounted -isnot [bool] -or $row.result.mounted -or $null -ne (Get-KmcPlanField $row.result 'pair')) { throw "$($row.id) mounted somebody after the size was lost." }
@@ -1720,11 +1730,10 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
 
     if ($null -ne $Game) { Step 'native controls' { Assert-KmcPlanFinalControls $Game $Request } }
 
-    # The plan's own assertions: every declared case exactly once, and nothing undeclared.
     $cases = New-Object 'System.Collections.Generic.List[string]'
     function Case([string]$Name, [scriptblock]$Body) { $cases.Add($Name); Step ('case ' + $Name) $Body }
     try { . (Join-Path $Root ([string]$plan.name + '.assert.ps1')) $run } catch { $failures.Add('cases: ' + $_.Exception.Message) }
-    if ($cases.Count -eq 0 -or ($cases -join '|') -cne (@($plan.cases) -join '|')) { $failures.Add('cases: the assertions ran ' + $cases.Count + ' case(s), not exactly the ' + @($plan.cases).Count + ' the plan declares in order.') }
+    try { Assert-KmcPlanCases $cases.ToArray() @($plan.cases) } catch { $failures.Add('cases: ' + $_.Exception.Message) }
     if ($failures.Count -ne 0) { throw ('Native plan evidence failed ' + $failures.Count + ' check(s): ' + ($failures -join ' || ')) }
     if ($PassThru) { return ,$passed.ToArray() }
 }

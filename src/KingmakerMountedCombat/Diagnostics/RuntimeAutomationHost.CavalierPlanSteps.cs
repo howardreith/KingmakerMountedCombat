@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind model" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage kill body unseats owners with" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor loses traced fades of left refuse target" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "mount", "actor loses traced fades of left refuse target seatless" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
             { "attack", "actor target full opportunity also hold refuse taker unseats" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
@@ -1137,8 +1137,8 @@ namespace KingmakerMountedCombat.Diagnostics
             rules["mountAfter"] = StrikeXYZ(mount.Position);
         }
 
-        // The pair the last mount order made: what a save at the plan's end has to be of.
-        private string planPair;
+        // The pair each rider's last mount order made: what a save at the plan's end has to be of.
+        private readonly Dictionary<string, string> planPairs = new Dictionary<string, string>(StringComparer.Ordinal);
         private IEnumerator PlanMount(UnitEntityData rider, JObject result)
         {
             var mount = rider.Descriptor.Pet;
@@ -1155,7 +1155,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }, 30, "the mounted pair");
             var owner = relationship.World.Registry.FindActive(rider);
             result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
-            planPair = owner.Id.ToString("D");
+            planPairs[rider.UniqueId] = owner.Id.ToString("D");
         }
 
         // An ordinary mount order that is legal when given and no longer when it would begin: while the rider is still on the way, the companion loses

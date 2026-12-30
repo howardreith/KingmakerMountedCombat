@@ -31,12 +31,12 @@ Case 'both one size smaller, still one pair' {
     [void](Assert-ReducedSeat 'walked' 'Small' 'Medium' 10 5)
     Assert-BarebackNoRuleEvents $Run @('reduce','shrunk','less') 'Both getting smaller'
 }
-Case 'smoothly out of the saddle, in every drawn frame' { Assert-KmcTogether $Run 'reduce' @('Medium','Large') @('Small','Medium') $false (Get-BarebackSeat $Run 'rest').pair }
-Case 'smoothly into the saddle, in every drawn frame' { Assert-KmcTogether $Run 'regrow' @('Small','Medium') @('Medium','Large') $true (Get-BarebackSeat $Run 'rest').pair }
+Case 'smoothly out of the saddle, in every drawn frame' { Assert-KmcTogether $Run 'reduce' @('Medium','Large') @('Small','Medium') $false (Get-BarebackSeat $Run 'rest').pair 0.10 }
 Case 'both back at their first sizes' {
     $row = Assert-ReducedSeat 'more' 'Medium' 'Large' 10 0; Assert-BarebackSameSeat (Get-BarebackSeat $Run 'rest') $row
     Assert-BarebackNoRuleEvents $Run @('regrow','regrown','more') 'Both returning'
 }
+Case 'smoothly into the saddle, in every drawn frame' { Assert-KmcTogether $Run 'regrow' @('Small','Medium') @('Medium','Large') $true (Get-BarebackSeat $Run 'rest').pair 0.10 }
 Case 'off the Bear while both are smaller' {
     $row = Assert-ReducedSeat 'last' 'Small' 'Medium' 10 0; Assert-BarebackSameSeat (Get-BarebackSeat $Run 'less') $row
     if ((Get-KmcPlanRow $Run 'off').result.dismounted -ne $true) { throw 'The ordinary dismount failed.' }

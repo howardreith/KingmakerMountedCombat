@@ -188,6 +188,12 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(BearBoarColdSelection.SaveRefusal(true, "h", "h", "1", "1") == null && BearBoarColdSelection.SaveRefusal(false, null, "h", null, "1") != null &&
                 BearBoarColdSelection.SaveRefusal(true, "x", "h", "1", "1") != null && BearBoarColdSelection.SaveRefusal(true, "h", "h", "2", "1") != null &&
                 BearBoarColdSelection.SaveRefusal(true, "h", "h", "1", null) != null, "A save was let through without the pair it is for.");
+            // Two pairs, the second one mounted last: each rider is held to his own.
+            var made = new Dictionary<string, string>(StringComparer.Ordinal); made["first"] = "1"; made["second"] = "2";
+            TestRunner.True(BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "1", made, "first") == null && BearBoarColdSelection.SaveRefusal(true, "horse", "horse", "2", made, "second") == null, "The pair that got on first cannot be saved after another got on.");
+            TestRunner.True(BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "2", made, "first") != null && BearBoarColdSelection.SaveRefusal(true, "horse", "horse", "3", made, "second") != null &&
+                BearBoarColdSelection.SaveRefusal(true, "horse", "bear", "1", made, "first") != null && BearBoarColdSelection.SaveRefusal(false, null, "bear", null, made, "first") != null &&
+                BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "1", made, "third") != null && BearBoarColdSelection.SaveRefusal(true, "bear", "bear", "1", made, null) != null, "A missing, replaced or mixed-up pair is saved.");
             ColdCustody(load, save, leafOwn);
             DwarfHorseWriter(save);
             // The write's authority takes no other foundation than the pinned one, and no other run.

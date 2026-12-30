@@ -1,5 +1,5 @@
 param($Run)
-# Three refused Mount clicks and the ordinary rides around them. The generic reader has already asked that every refused click ordered nothing, mounted nobody and took no action.
+# Four refused Mount clicks and the ordinary rides around them. The generic reader has already asked that every refused click ordered nothing, mounted nobody and took no action.
 . (Join-Path $PSScriptRoot '../BarebackSeatChecks.ps1')
 $order = @{ Small = 0; Medium = 1; Large = 2; Huge = 3 }; $bear = 'a207eff7953731b44acf1a3fa4354c2d'; $horseUnit = '4016c7db400ab721ff125aef9e65e202'
 $centipede = '^AnimalCompanionUnitCentipede'
@@ -41,11 +41,20 @@ Case 'a companion without a seat is refused although it is large enough' {
     if ($r.target.offered -ne $false -or $r.target.ownReady -ne $false -or @($r.warnings).Count -ne 0) { throw "Mount was offered to the owner of a $($r.target.name)." }
     if ([string]::IsNullOrWhiteSpace([string]$r.reason)) { throw 'The control gives no reason.' }
 }
+Case 'a reduced Medium body is refused on the Riding Dog that carries a Small one' {
+    $dog = [string](Get-KmcPlanRow $Run 'dog').result.companion.id; $r = Get-Refused 'wrong-body' 'second' $dog; Assert-Fits $r 'wrong-body'; $t = $r.target
+    if ([string]$r.riderSize -cne 'Small' -or [string]$t.riderOriginalSize -cne 'Medium' -or [string]$r.mountSize -cne 'Medium') { throw "The rider is $($r.riderSize), by nature $($t.riderOriginalSize), on a $($r.mountSize) Dog." }
+    if ([string]$t.blueprint -cne 'b7a14f25d3c94e0d8e6f1a2c5d90e431' -or [string]::IsNullOrEmpty([string]$t.supported) -or [string]$t.master -cne [string]$Run.units.second.id -or [string]$t.ownPet -cne $dog) { throw 'The refused animal is not the rider''s own Riding Dog with its seat.' }
+    if ($t.offered -ne $true -or $t.ownReady -ne $false) { throw 'The rider had no Mount control for the Dog, or a ready one.' }
+    Assert-Told $r 'wrong-body' '*A rider with a native Medium body has no seat on a Riding Dog.*'
+    # The same animal at the same two sizes carries a body that is Small by nature.
+    $pair = (Get-KmcPlanRow $Run 'right-body').result.pair; if ([string]$pair.mount -cne $dog -or [string]$pair.rider -cne [string]$Run.units.second.id -or (Get-KmcPlanRow $Run 'off-two').result.dismounted -ne $true) { throw 'The Small body did not ride the same Dog.' }
+}
 Case 'the own Bear carries its rider again after each refusal' {
     $seen = @{}
-    foreach ($step in 'own','own-again','own-last') { $pair = (Get-KmcPlanRow $Run $step).result.pair
+    foreach ($step in 'own','own-again','own-third','own-last') { $pair = (Get-KmcPlanRow $Run $step).result.pair
         if ([string]$pair.mount -cne $own -or [string]$pair.rider -cne [string]$Run.units.rider.id -or $seen.ContainsKey([string]$pair.id)) { throw "$step is not a new ride on the own Bear." }; $seen[[string]$pair.id] = $true }
-    foreach ($step in 'off-again','off-last') { if ((Get-KmcPlanRow $Run $step).result.dismounted -ne $true) { throw "$step did not end the ride." } }
-    Assert-BarebackNoRuleEvents $Run @('strange','smaller','seatless') 'A refused click'
+    foreach ($step in 'off-again','off-third','off-last') { if ((Get-KmcPlanRow $Run $step).result.dismounted -ne $true) { throw "$step did not end the ride." } }
+    Assert-BarebackNoRuleEvents $Run @('strange','smaller','seatless','wrong-body') 'A refused click'
     if ($Run.finish.mounted -ne 0) { throw 'Somebody was still mounted at the end.' }
 }

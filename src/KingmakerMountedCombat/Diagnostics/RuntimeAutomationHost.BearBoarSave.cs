@@ -37,7 +37,10 @@ namespace KingmakerMountedCombat.Diagnostics
             PlanLive();
             var clear = PlanSaveConditions(game);
             var pair = relationship.World.Registry.FindActive(rider);
-            var lost = BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPair);
+            var lost = BearBoarColdSelection.SaveRefusal(PlanMounted(rider), pair?.Mount?.UniqueId, mount.UniqueId, pair?.Id.ToString("D"), planPairs, rider.UniqueId);
+            // Every other pair that rides is held to its own rider's order and companion as well.
+            foreach (var other in relationship.World.Registry.Owners.Where(owner => !ReferenceEquals(owner.Rider, rider)))
+                lost = lost ?? BearBoarColdSelection.SaveRefusal(PlanMounted(other.Rider), other.Mount?.UniqueId, other.Rider?.Descriptor.Pet?.UniqueId, other.Id.ToString("D"), planPairs, other.Rider?.UniqueId);
             if (lost != null) throw new InvalidOperationException("The save is refused: " + lost);
             if (clear.Contains(false)) throw new InvalidOperationException("The save is refused by condition " + Array.IndexOf(clear, false));
             result["atSave"] = BearBoarPair(game, rider, mount);

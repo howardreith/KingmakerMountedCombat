@@ -1730,6 +1730,14 @@ namespace KingmakerMountedCombat.Diagnostics
         internal static string SaveRefusal(bool mounted, string pairMount, string companion, string pair, string declaredPair) =>
             !mounted ? "the rider is not mounted" : string.IsNullOrEmpty(companion) || pairMount != companion ? "the rider is on another animal" :
             string.IsNullOrEmpty(declaredPair) || pair != declaredPair ? "it is another pair than the one that got on" : null;
+
+        // Where several riders got on in one plan, each is held to the pair its own last order made (rider to pair), whoever got on after it.
+        internal static string SaveRefusal(bool mounted, string pairMount, string companion, string pair, IDictionary<string, string> made, string rider)
+        {
+            string own = null;
+            if (rider != null) made.TryGetValue(rider, out own);
+            return SaveRefusal(mounted, pairMount, companion, pair, own);
+        }
     }
 
     // The reviewed plan of one cavalier-plan run, delivered whole: the plan and the manifest of reviewed plans as LF text, each with its hash.

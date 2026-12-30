@@ -77,7 +77,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["semanticRestores"] = persistence.SemanticRestoreCount }; bearBoarCold[name] = bearBoarWatched = spent;
             foreach (var pair in new[] { new KeyValuePair<string, UnitEntityData>("rider", rider), new KeyValuePair<string, UnitEntityData>("mount", mount) })
             {
-                var row = new JObject { ["id"] = pair.Value.UniqueId, ["most"] = new JArray(0.0, 0.0, 0.0, 0.0), ["reactions"] = pair.Value.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
+                var row = BearBoarWatchRow(pair.Value);
                 spent[pair.Key] = row; bearBoarSpent[pair.Value] = row;
             }
             bearBoarSpentFrame = -1; if (BearBoarLapses) BearBoarWatchParty(); BearBoarWatch();
@@ -109,6 +109,14 @@ namespace KingmakerMountedCombat.Diagnostics
             if (BearBoarLapses) BearBoarLapse(rider, mount);
         }
 
+        // "first" and "at": what it owed when the watch found it, and the game's clock then; "reactions" and "mostReactions": the fewest and the most it had since.
+        private static JObject BearBoarWatchRow(UnitEntityData unit)
+        {
+            var c = unit.CombatState.Cooldown; var left = unit.CombatState.AttackOfOpportunityCount;
+            return new JObject { ["id"] = unit.UniqueId, ["most"] = new JArray(0.0, 0.0, 0.0, 0.0), ["reactions"] = left, ["looks"] = 0, ["mostReactions"] = left, ["at"] = Math.Round(Game.Instance.TimeController.GameTime.TotalSeconds, 3),
+                ["first"] = new JArray(new[] { c.StandardAction, c.MoveAction, c.SwiftAction, c.AttackOfOpportunity }.Select(value => (object)Math.Round(value, 3)).ToArray()) };
+        }
+
         private void BearBoarWatch()
         {
             if (Time.frameCount == bearBoarSpentFrame) return;
@@ -118,6 +126,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 var c = row.Key.CombatState.Cooldown; var seen = new[] { c.StandardAction, c.MoveAction, c.SwiftAction, c.AttackOfOpportunity }; var most = (JArray)row.Value["most"];
                 for (var i = 0; i < 4; i++) if (Math.Round(seen[i], 3) > (double)most[i]) most[i] = Math.Round(seen[i], 3);
+                if (row.Key.CombatState.AttackOfOpportunityCount > (int)row.Value["mostReactions"]) row.Value["mostReactions"] = row.Key.CombatState.AttackOfOpportunityCount;
                 if (row.Key.CombatState.AttackOfOpportunityCount < (int)row.Value["reactions"]) row.Value["reactions"] = row.Key.CombatState.AttackOfOpportunityCount;
                 row.Value["looks"] = (int)row.Value["looks"] + 1;
             }
@@ -238,6 +247,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             bearBoarCold["restorationAfter"] = BearBoarRestoration();
             bearBoarCold["controls"] = ChallengeControlCounters();
+            if (BearBoarLapses) bearBoarCold["heard"] = new JObject { ["until"] = Time.frameCount, ["rows"] = closingWitness.Rows };
             bearBoarCold["finished"] = true;
         }
 

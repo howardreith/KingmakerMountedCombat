@@ -188,6 +188,8 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: false);
                         if (BearBoarReload) BearBoarAdmit(game);
                         if (ClosingReload) ClosingLend();
+                        // From before the load to the end: a native preparation of anybody announces itself, also where nothing was owed and the counters show nothing.
+                        if (BearBoarLapses) { closingWitness = new ClosingWitness(); bearBoarCold["heardFrom"] = UnityEngine.Time.frameCount; }
                         if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:
@@ -332,7 +334,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The party run's own finally blocks (the turn-based preferences) run before anything is restored.
             try { (partyCold as IDisposable)?.Dispose(); partyCold = null; }
             catch (Exception error) { coldFailures.Add("Party cleanup: " + error.Message); }
-            try { if (ClosingReload) ClosingReturn(); }
+            try { if (ClosingReload) ClosingReturn(); else ClosingUnwitness(); }
             catch (Exception error) { coldFailures.Add("Turn mode: " + error.Message); }
             try { CloseArmorProbe(); }
             catch (Exception error) { coldFailures.Add(error.Message); }

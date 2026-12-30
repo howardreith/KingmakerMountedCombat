@@ -121,7 +121,7 @@ namespace KingmakerMountedCombat.Diagnostics
         private JObject PlanRefusedTarget(UnitEntityData rider, UnitEntityData target) => new JObject
         {
             ["offered"] = rider.Descriptor.Abilities.GetAbility(nativeControls.MountAbility) != null, ["id"] = target.UniqueId, ["blueprint"] = target.Blueprint.AssetGuid, ["name"] = target.Blueprint.name, ["master"] = target.Descriptor.Master.Value?.UniqueId,
-            ["ownPet"] = rider.Descriptor.Pet?.UniqueId, ["supported"] = SupportedMountedProfiles.Resolve(target)?.Id,
+            ["riderOriginalSize"] = rider.Descriptor.OriginalSize.ToString(), ["ownPet"] = rider.Descriptor.Pet?.UniqueId, ["supported"] = SupportedMountedProfiles.Resolve(target)?.Id,
             ["polymorphed"] = rider.GetActivePolymorph() != null || target.GetActivePolymorph() != null,
             ["ownReady"] = nativeControls.Evaluate(NativeMountedControlKind.MountCompanion, rider).IsEnabled
         };
@@ -133,10 +133,20 @@ namespace KingmakerMountedCombat.Diagnostics
             .Where(pair => pair.Rider != null && pair.Mount != null && !ReferenceEquals(pair.Rider, rider))
             .Select(pair => { var row = BearBoarPair(game, pair.Rider, pair.Mount); row["slots"] = BearBoarSlots(pair.Rider); return (object)row; }).ToArray());
 
-        private static JArray BearBoarSlots(UnitEntityData unit) => new JArray((unit.UISettings?.Slots ?? new MechanicActionBarSlot[0])
-            .Select((slot, index) => new { index, id = (slot as MechanicActionBarSlotAbility)?.Ability?.Blueprint?.AssetGuid })
-            .Where(slot => slot.id == NativeMountedControlService.MountAbilityGuid || slot.id == NativeMountedControlService.DismountAbilityGuid)
-            .Select(slot => (object)new JArray(slot.index, slot.id)).ToArray());
+        // Every place where the rider's bar holds the public Mount / Dismount control or one of the two abilities behind it, which belong on no bar. live: the slot casts
+        // the very ability the rider has now, as the product asks of a binding (NativeMountedControlService.IsCallableLiveBinding).
+        private static JArray BearBoarSlots(UnitEntityData unit)
+        {
+            var rows = new JArray(); var slots = unit.UISettings?.Slots ?? new MechanicActionBarSlot[0];
+            for (var index = 0; index < slots.Length; index++)
+            {
+                var slot = slots[index] as MechanicActionBarSlotAbility; var ability = slot?.Ability; var id = ability?.Blueprint?.AssetGuid;
+                if (id != NativeMountedControlService.MountStateAbilityGuid && id != NativeMountedControlService.MountAbilityGuid && id != NativeMountedControlService.DismountAbilityGuid) continue;
+                var fact = unit.Descriptor.Abilities.GetAbility(ability.Blueprint);
+                rows.Add(new JObject { ["index"] = index, ["id"] = id, ["live"] = fact != null && fact.Active && ReferenceEquals(fact.Data, ability) && ReferenceEquals(ability.Caster?.Unit, unit) && ReferenceEquals(slot.Unit, unit) });
+            }
+            return rows;
+        }
 
         private bool BearBoarLapses => request.BearBoarCold?.Transfer == "lapse";
 
@@ -146,8 +156,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (bearBoarWatched["party"] == null) bearBoarWatched["party"] = new JArray();
             foreach (var unit in BearBoarSavedUnits().Where(unit => !bearBoarSpent.ContainsKey(unit) && unit.Descriptor != null && (unit.Descriptor.Pet != null || unit.Descriptor.Master.Value != null)))
             {
-                var row = new JObject { ["id"] = unit.UniqueId, ["from"] = Time.frameCount + (bearBoarSpentFrame == Time.frameCount ? 1 : 0), ["most"] = new JArray(0.0, 0.0, 0.0, 0.0),
-                    ["reactions"] = unit.CombatState.AttackOfOpportunityCount, ["looks"] = 0 };
+                var row = BearBoarWatchRow(unit); row["from"] = Time.frameCount + (bearBoarSpentFrame == Time.frameCount ? 1 : 0);
                 ((JArray)bearBoarWatched["party"]).Add(row); bearBoarSpent[unit] = row;
             }
         }

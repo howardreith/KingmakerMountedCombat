@@ -80,7 +80,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var owner = PlanMounted(rider) ? relationship.World.Registry.FindActive(rider) : null;
             if (owner == null) yield break;
             result["pair"] = new JObject { ["id"] = owner.Id.ToString("D"), ["generation"] = owner.Generation, ["rider"] = owner.Rider.UniqueId, ["mount"] = owner.Mount.UniqueId };
-            planPair = owner.Id.ToString("D");
+            planPairs[rider.UniqueId] = owner.Id.ToString("D");
         }
     }
 }

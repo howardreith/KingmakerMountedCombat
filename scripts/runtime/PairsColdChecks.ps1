@@ -4,6 +4,27 @@
 # which comes back whole and gets off by the only order of the run.
 function Test-KmcPairsCold([string]$RunId) { return [string](Get-KmcBearBoarProducer $RunId) -clike '*-savepairs-*' }
 
+# The one place where a rider's bar holds the public Mount / Dismount control: a live binding, once, and neither of the two abilities behind it. Both runs give fresh
+# bars, so an older Mount or Dismount alias has no business there (its migration is held by MountedControlPlacementIntentTests, LegacyAliases).
+function Get-KmcPublicControl($Slots, [string]$What) {
+    $rows = @($Slots | Where-Object { $null -ne $_ }); $public = @($rows | Where-Object { [string]$_.id -ceq '26151090ad4744ea96dbb7e0537a4a7f' })
+    if ($rows.Count -ne 1 -or $public.Count -ne 1) { throw "$What holds the public Mount control $($public.Count) time(s) and $($rows.Count - $public.Count) other mounted control(s) on its bar." }
+    if ($public[0].live -ne $true -or -not (Test-KmcPlanInteger $public[0].index) -or $public[0].index -lt 0) { throw "$What has a dead Mount control on its bar." }
+    return [int]$public[0].index
+}
+# What one unit owed and had left, from the first frame after it was given back: never more than when it was saved, and never less than the game's clock explains; its
+# reactions neither fewer nor more. Out of combat nothing renews them.
+function Assert-KmcNothingGained($Seen, $Was, [double]$SavedAt, [string]$What) {
+    $had = @($Was.actions) + @($Was.reactionWait); $first = @(Get-KmcPlanField $Seen 'first'); $at = Get-KmcPlanField $Seen 'at'
+    if ($had.Count -ne 4 -or $first.Count -ne 4 -or $null -eq $at -or $null -eq (Get-KmcPlanField $Seen 'mostReactions')) { throw "What $What had when it came back was not recorded." }
+    $gone = [Math]::Max(0.0, [double]$at - $SavedAt)
+    for ($i = 0; $i -lt 4; $i++) {
+        if ([double]$first[$i] -gt [double]$had[$i] + 0.0005) { throw "$What came back with less of its actions ($(@($first) -join '/') owed, saved $(@($had) -join '/'))." }
+        if ([double]$first[$i] -lt [Math]::Max(0.0, [double]$had[$i] - $gone) - 0.002) { throw "$What was given an action back: $(@($first) -join '/') owed after $([Math]::Round($gone, 3)) s, saved $(@($had) -join '/')." }
+    }
+    if ($Seen.reactions -ne $Was.reactions -or $Seen.mostReactions -ne $Was.reactions) { throw "$What had $($Seen.reactions) to $($Seen.mostReactions) reactions, saved $($Was.reactions)." }
+}
+
 # On foot beside a pair that still rides: nothing of a mounting on these two, and the product holds the other pair alone.
 function Assert-KmcOnFootBeside($State, $Row, [string]$What) {
     if ($State.mounted -ne $false -or $State.activePair -ne $false -or $null -ne $State.pairId -or $Row.mounted -ne $false) { throw "$What does not show the rider on foot." }
@@ -52,14 +73,23 @@ function Assert-KmcPairsColdEvidence($Request, $B) {
 
 # The run against the record of its save.
 function Assert-KmcPairsCold($B, $SaveResult, $Steps) {
+    # Both pairs, all four: what they came back with, and that nobody was prepared for a round. A preparation clears what is owed and gives reactions back; where nothing
+    # was owed only its own announcement shows it. Listened from before the load to the end.
+    $saved = $SaveResult.committed; $heard = Get-KmcPlanField $B 'heard'; $began = Get-KmcPlanField $B 'heardFrom'
+    if ($null -eq $heard -or $null -eq $began -or $began -gt $B.spent.unrestored -or $heard.until -lt $B.final.state.frame) { throw 'Nobody listened for preparations from before the load to the end.' }
+    $rows = @(Get-KmcPlanField $heard 'rows' | Where-Object { $null -ne $_ }); if (@($rows | Where-Object { [string]$_.k -ceq 'fault' }).Count) { throw 'The listening for preparations broke.' }
+    $four = @($saved.rider.id, $saved.mount.id, @($SaveResult.othersCommitted)[0].rider.id, @($SaveResult.othersCommitted)[0].mount.id | ForEach-Object { [string]$_ })
+    $bad = @($rows | Where-Object { [string](Get-KmcPlanField $_ 'unit') -cin $four }); if ($bad.Count) { throw "The load prepared a saved unit or let it act ($(@($bad | ForEach-Object { "$($_.k) of $($_.unit) in frame $($_.f)" }) -join '; '))." }
+    foreach ($unit in 'rider','mount') { Assert-KmcNothingGained $B.spent.$unit $saved.$unit ([double]$saved.gameSeconds) "The first $unit"
+        if ($B.ordered.$unit.mostReactions -ne $saved.$unit.reactions) { throw "The first $unit was given a reaction later on." } }
     $was = @($SaveResult.othersCommitted); if ($was.Count -ne 1) { throw 'The save run does not name its one other pair.' }; $was = $was[0]
     foreach ($name in 'first','later') { $p = @($B.other.$name.pairs)[0]
         # The pair's number within its process is given anew by a load, as for a single pair; its identity and profile are the saved ones.
         foreach ($field in 'pairId','profile') { if ([string]$p.$field -cne [string]$was.$field) { throw "The other pair's $field is $($p.$field), saved was $($was.$field) ($name)." } }
         foreach ($unit in 'rider','mount') { foreach ($field in 'id','name','customName','blueprint','size','originalSize','level','hp') { if ([string]$p.$unit.$field -cne [string]$was.$unit.$field) { throw "The other pair's $unit has the $field $($p.$unit.$field), saved was $($was.$unit.$field) ($name)." } } }
-        if ((ConvertTo-Json @($p.slots) -Depth 4 -Compress) -cne (ConvertTo-Json @(@($SaveResult.othersAtSave)[0].slots) -Depth 4 -Compress)) { throw "The other rider's bar holds its mounted controls elsewhere than when it was saved ($name)." }
+        if ((Get-KmcPublicControl $p.slots "The other rider ($name)") -ne (Get-KmcPublicControl @($SaveResult.othersAtSave)[0].slots 'The other rider at the save')) { throw "The other rider's Mount control moved on its bar ($name)." }
     }
-    if ((ConvertTo-Json @($B.slots) -Depth 4 -Compress) -cne (ConvertTo-Json @($SaveResult.slotsAtSave) -Depth 4 -Compress)) { throw 'The rider on foot has its mounted controls elsewhere on its bar than when it was saved.' }
+    if ((Get-KmcPublicControl $B.slots 'The rider on foot') -ne (Get-KmcPublicControl $SaveResult.slotsAtSave 'The first rider at the save')) { throw 'The Mount control of the rider on foot moved on its bar.' }
     # Nothing is spent by the load or after it, watched in every frame from the restoration of all four on.
     foreach ($watch in 'spent','ordered') { $all = $B.$watch; foreach ($unit in 'rider','mount') {
         $had = @($was.$unit.actions) + @($was.$unit.reactionWait); $seen = @(@(Get-KmcPlanField $all 'party') | Where-Object { [string]$_.id -ceq [string]$was.$unit.id })
@@ -68,6 +98,7 @@ function Assert-KmcPairsCold($B, $SaveResult, $Steps) {
         if ($seen[0].from -gt $from -or $seen[0].looks -ne $all.until - $seen[0].from + 1) { throw "The watch of the other $unit has holes ($watch): $($seen[0].looks) looks from $($seen[0].from) to $($all.until)." }
         for ($i = 0; $i -lt 4; $i++) { if ([double]@($seen[0].most)[$i] -gt [double]$had[$i] + 0.0005) { throw "The other $unit has less of its actions left than when it was saved ($watch, $(@($seen[0].most) -join '/'))." } }
         if ($seen[0].reactions -lt $was.$unit.reactions) { throw "The other $unit lost a reaction ($watch)." }
+        if ($watch -ceq 'spent') { Assert-KmcNothingGained $seen[0] $was.$unit ([double]$was.gameSeconds) "The other $unit" } elseif ($seen[0].mostReactions -ne $was.$unit.reactions) { throw "The other $unit was given a reaction later on." }
     } }
     $seat = @(foreach ($step in $Steps) { foreach ($row in @(Get-KmcPlanField $step.result 'seat')) { if ($null -ne $row -and [string]$row.unit -ceq 'second' -and $row.mounted -eq $true) { $row } } })
     if ($seat.Count -eq 0) { throw 'The save run did not observe the other pair.' }

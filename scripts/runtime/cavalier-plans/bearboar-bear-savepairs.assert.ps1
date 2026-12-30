@@ -16,5 +16,5 @@ Case 'the game wrote one save of both pairs' {
         if ($others[0].mounted -ne $true -or [string]$others[0].pairId -cne [string]$two.pair.id -or [string]$others[0].rider.id -cne [string]$Run.units.second.id -or [string]$others[0].mount.id -cne [string]$two.companion.id -or
             [string]$others[0].profile -cne [string]$two.companion.pairProfile -or $others[0].inCombat -ne $false) { throw "The other pair at the save is not the one measured ($name)." }
     }
-    if (@($r.othersAtSave[0].slots).Count -lt 1 -or @(Get-KmcPlanField $r 'slotsAtSave').Count -lt 1) { throw 'A rider had no Mount or Dismount control on its bar when it was saved.' }
+    [void](Get-KmcPublicControl (Get-KmcPlanField $r 'slotsAtSave') 'The first rider at the save'); [void](Get-KmcPublicControl $r.othersAtSave[0].slots 'The other rider at the save')
 }
