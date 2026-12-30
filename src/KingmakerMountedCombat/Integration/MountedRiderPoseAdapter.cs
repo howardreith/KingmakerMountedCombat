@@ -788,14 +788,9 @@ namespace KingmakerMountedCombat.Integration
             }
             else if (outgrownShare > 0f)
             {
-                var mountScale = MountScale();
-                var hip = ToPose(saddleMountRoot.InverseTransformPoint(root));
-                side = SideByHips(binding, hip);
-                SaddleSeat.LegBesideDeclaredSeat(outgrownSaddle, barebackTop, barebackRight, barebackUp, barebackForward, hip, side,
-                    SaddleSeat.RidingDogScale * SaddleSeat.RidingDogLiftPerScale + fixedSeatClearance * riderGrowth / mountScale,
-                    firstLengthBefore / mountScale, secondLengthBefore / mountScale, SaddleSeat.SmallBoot * riderGrowth / mountScale, out var knee, out var foot);
-                requestedTarget = ToUnity(SaddleSeat.PassOver(ToPose(requestedTarget), ToPose(saddleMountRoot.TransformPoint(ToUnity(foot))), ToPose(saddleMountRoot.TransformDirection(ToUnity(barebackUp))), outgrownShare, firstLengthBefore + secondLengthBefore));
-                bendHint += (saddleMountRoot.TransformPoint(ToUnity(knee)) - bendHint) * outgrownShare;
+                side = SideByHips(binding, ToPose(saddleMountRoot.InverseTransformPoint(root)));
+                requestedTarget = saddleMountRoot.TransformPoint(ToUnity(SaddleSeat.OnLeather(ToPose(saddleMountRoot.InverseTransformPoint(requestedTarget)), barebackTop, barebackRight, barebackUp,
+                    side, riderGrowth / MountScale(), outgrownShare)));
                 evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
             }
             var solution = TwoBonePoseSolver.Solve(
