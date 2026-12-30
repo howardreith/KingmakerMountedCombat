@@ -748,6 +748,15 @@ function Assert-KmcPlanStrikeDebt($Run, [string]$Step, [string]$Mount, $Start, $
         if (!(Test-KmcPlanNumber $x.left) -or [double]$x.left -lt $low - 0.3 -or [double]$x.left -gt $high + 0.3) { throw "At $($x.what) in $Step $Mount owed $($x.left) s, not $([Math]::Round($low, 2))$(if ($high -ne $low) { " to $([Math]::Round($high, 2))" })." }
     }
 }
+# No later swing of a command pays again. An action stands still while its actor waits for initiative (UnitCombatCooldownsController): at most until the first swing
+# that finds it not waiting.
+function Assert-KmcPlanPaidOnce([string]$Name, $Swings, $Acts) {
+    $swings = @($Swings); $acts = @($Acts); $first = $acts[0]; $stood = 0.0
+    for ($i = 1; $i -lt $acts.Count; $i++) {
+        $gone = [double]$acts[$i].t - [double]$first.t; if (@(Get-KmcPlanField $swings[$i - 1] 'waiting') -ccontains $first.unit) { $stood = $gone }
+        if ([double]@($acts[$i].paid)[0] -gt [Math]::Max(0.0, [double]@($first.paid)[0] - $gone + $stood) + 0.3) { throw "Command $Name paid again at swing $i." }
+    }
+}
 # What the mount reached when the record was made: one row for each hostile (name, conscious, distance, reach).
 function Test-KmcPlanReached($Rows, [string]$Foe) {
     $row = @($Rows | Where-Object { @($_)[0] -ceq $Foe }); if ($row.Count -ne 1 -or @($row[0]).Count -ne 4 -or !(Test-KmcPlanNumber @($row[0])[2]) -or !(Test-KmcPlanNumber @($row[0])[3])) { throw "The record does not say whether the mount reached $Foe." }
@@ -1723,7 +1732,7 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             }
             elseif ($null -ne (Get-KmcPlanField $begun[0] 'turn')) { if ([double]$paid[0][0] -le 0) { throw "Command $($group.Name) did not pay at its first swing." } }
             elseif ([Math]::Abs([double]$paid[0][0] - 6 + [double]$acts1[0].t - [double]$begun[0].t) -gt 0.3) { throw "Command $($group.Name) did not pay at its first swing." }
-            for ($i = 1; $i -le $last; $i++) { if ([double]$paid[$i][0] -gt [Math]::Max(0.0, [double]$paid[0][0] - ([double]$acts1[$i].t - [double]$acts1[0].t)) + 0.3) { throw "Command $($group.Name) paid again at swing $i." } }
+            Assert-KmcPlanPaidOnce $group.Name $swings $acts1
         }
         $kinds = @{}; foreach ($row in $run.steps) { $kinds[[string]$row.id] = [string]$row.do }
         # A held order belongs to its pair from its own step to the stop, whatever steps lie between.
