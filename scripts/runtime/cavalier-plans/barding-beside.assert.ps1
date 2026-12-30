@@ -17,9 +17,9 @@ function Way([string]$Id, [string]$By, [int]$Count) {
     if ($By -ceq 'drag' -and $r.drawn -ne $true) { throw "$Id`: the game held nothing at the pointer." }
     # Both views at once (a list that is not there has the worn row 0), and the slot again on the page the player goes back to.
     foreach ($seen in $r.shownThen.slot, $r.slotShows) { Same (Worn $r.after 'id') $seen "$Id, the game's own slot" }
-    if ($By -ceq 'list' -and $null -ne $r.shownThen.list) { Same (Worn $r.after 'id') $r.shownThen.wornRow "$Id, the list beside the slot"
+    if ($By -ceq 'list' -and $Id -cne 'late') { Same (Worn $r.after 'id') $r.shownThen.wornRow "$Id, the list beside the slot"
         # Everything the list says once the answer is through: no order it would refuse.
-        Settled $r $(if ([string]$r.after.worn.item -cnotlike "*:$ordinary") { 'Back to the equipment / Leather Barding: worn, take off' } else { "Back to the equipment / Leather Armor: worn; not barding / Leather Barding: $(if ($Id -ceq 'locked') { 'its armor cannot be changed now' } else { 'put on: no change' })" }) $Id }
+        Settled $r $(if ((Worn $r.after 'item') -cnotlike "*:$ordinary") { 'Back to the equipment / Leather Barding: worn, take off' } else { "Back to the equipment / Leather Armor: worn; not barding / Leather Barding: $(if ($Id -ceq 'locked') { 'its armor cannot be changed now' } else { 'put on: no change' })" }) $Id }
     # The list leaves every lock as it was; the page itself, filled again for another portrait, is the game's and the other mod's affair.
     if ($By -ceq 'list' -and $Id -cne 'late') { Same (@($r.locks) -join ' ') (@($r.locksAfter) -join ' ') "$Id, the locks of the slots" }
     return $r
@@ -51,6 +51,6 @@ Case "the ordinary armor goes on again in the game's own slot, and the list will
 Case 'a suit drawn onto the slot goes on, stays on under a rider, and a double click takes it off' {
     $o = Way 'ordinary-off' 'slot' 2; Same (Numbers (Bard 'bare').after) (Numbers $o.after) 'the Horse without the ordinary armor'; Moved $o 'taking the ordinary armor off' '' $plain ''
     $r = Way 'drag' 'drag' 2; Moved $r 'the drawn suit' $suit '' '2'; Same ([int]$r.before.ac + 2) $r.after.ac 'armor class'
-    $m = Bard 'ridden'; Same $true $m.after.mounted 'the ridden Horse'; Same (Numbers $r.after) (Numbers $m.after) 'the ridden Horse, numbers'; Same $false (Bard 'off').before.mounted 'the Horse after the ride'
+    $m = Bard 'ridden'; Same $true $m.after.mounted 'the ridden Horse'; Same (Numbers $r.after) (Numbers $m.after) 'the ridden Horse, numbers'; Same $false (Bard 'off').before.mounted 'the Horse after the ride'; Same (Numbers $r.after) (Numbers (Bard 'off').before) 'the Horse after the ride, numbers'
     $f = Way 'off' 'slot' 2; Moved $f 'taking the suit off' '' $suit ''; Same (Numbers (Bard 'bare').after) (Numbers $f.after) 'the bare Horse'; Unbroken $Run @{}
 }

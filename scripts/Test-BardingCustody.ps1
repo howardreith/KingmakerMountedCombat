@@ -26,7 +26,7 @@ $big = Seen 'Horse'; $big.size = 'Huge'; $s += Life 'grow' 'Horse' 'grow' @{ on 
 foreach ($who in @(@('horse','Horse'),@('dog','Dog'))) { $dead = Seen $who[1]; $dead.dead = $true; $s += Life "raise-$($who[0])" $who[1] 'raise' @{ dead = $dead }; $ride = Life "ridden-$($who[0])" $who[1] 'look' $null; $ride.result.after.mounted = $true; $s += $ride }
 $s += Life 'before-loss' 'Horse' 'look' $null; $w.suits[0].on = $null; $w.returned = 1; $s += @((Life 'lost' 'Man' 'look' $null), (Life 'dog-still' 'Dog' 'look' $null)); $s += Again (Act 'wear-new' 'Second' 'wear' $L) 'Second'
 $w.suits[0].on = $null; $w.returned = 2; $s += Life 'replaced' 'Third' 'look' $null
-$sound = @{ identity = @{ name = 'barding-custody' }; steps = $s }
+$sound = @{ steps = $s }
 function Suit([string]$Step, [int]$Index) { return @((Row $Step).after.suits)[$Index] }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-custody' $sound $What $Refusal $Change }
 Try-It 'a sound run' ''
@@ -72,7 +72,7 @@ foreach ($who in @(@('horse','Horse','riderMount'), @('dog','Dog','secondMount')
     & $strike 'kill' 'Dead' $false $true; & $stand 'door' (Now $u 'Conscious' $false $true 1) (Now $u 'Conscious' $false $true 1); & $strike 'end' 'Dead' $true $true
     & $stand 'slept' (Now $u 'Dead' $true $true -5) (Now $u 'Conscious' $false $false 13); $up = Now $u 'Conscious' $false $false 13; $up.mounted = $true; & $stand 'ridden' $up $up
 }
-$fallen = @{ identity = @{ name = 'barding-fall' }; steps = $s; events = $e }
+$fallen = @{ steps = $s; events = $e }
 function Try-Fall([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-fall' $fallen $What $Refusal $Change }
 Try-Fall 'a sound run' ''
 Try-Fall 'a collapse that was a death' 'what became of the animal' { @($run.events | Where-Object { $_.step -ceq 'down-horse' -and $_.k -ceq 'life' })[0].state = 'Dead' }
