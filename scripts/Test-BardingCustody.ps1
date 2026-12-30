@@ -13,10 +13,10 @@ foreach ($bad in @(@('a ridden companion', 'companion on foot', 'ridden-horse', 
 # ---- a sound run
 New-World; $w.training.Horse = @('Light'); $w.training.Dog = @('Light'); $w.units.Second = @(17, 11, 15, 50, 0, 2, -3, 0); $w.training.Second = @('Light'); $w.units.Third = $w.units.Bear; $w.training.Third = @('Light')
 # The mark counts as armor too.
-function Seen([string]$Unit) { $l = Look $Unit $L; if ($null -ne $l.worn -and @($l.worn.marks).Count) { $l.armor = @($l.armor) + 1; $l.ac++; $l.flatFooted++ }; return $l }
-function Again($Row, [string]$Unit) { $Row.result.after = Seen $Unit; if ($Row.result.ContainsKey('sheet')) { $Row.result.sheet.ac = "$($Row.result.after.ac)" }; return $Row }
+function Seen([string]$Unit) { $l = Look $Unit $L; if ($null -ne $l.worn -and @($l.worn.marks).Count) { $l.armor = @(3); $l.ac++; $l.flatFooted++ }; return $l }
+function Again($Row, [string]$Unit) { $Row.result.after = Seen $Unit; if ($Row.result.ContainsKey('sheet')) { $Row.result.sheet.ac = "$($Row.result.after.ac)"; $Row.result.sheet.flatFooted = "$($Row.result.after.flatFooted)" }; return $Row }
 function Life([string]$Id, [string]$Unit, [string]$Act, $During) { return @{ id = $Id; do = 'barding'; result = @{ injected = $true; act = $Act; before = Seen $Unit; after = Seen $Unit; during = $During } } }
-$s = @(1..3 | ForEach-Object { Act "stock-$_" 'Horse' 'stock' $L }); $s += Act 'buy-1' 'Horse' 'buy' $L; $w.suits[0].marks = @('Plus1'); $s += @{ id = 'mark'; do = 'barding'; result = @{ thing = $w.suits[0].id } }
+$s = @(1..3 | ForEach-Object { Act "stock-$_" 'Horse' 'stock' $L }); $s += Act 'buy-1' 'Horse' 'buy' $L; $w.suits[0].marks = @('Plus1'); $m = Act 'mark' 'Horse' 'mark' $L; $m.result.thing = $w.suits[0].id; $s += $m
 $s += @((Act 'buy-2' 'Horse' 'buy' $L), (Act 'buy-3' 'Horse' 'buy' $L)); $s += Again (Act 'wear-horse' 'Horse' 'wear' $L) 'Horse'; $s += Act 'wear-dog' 'Dog' 'wear' $L
 $levelled = Life 'levelled' 'Horse' 'look' $null; $levelled.result.after.level = 2; $s += $levelled
 $s += Life 'cancel' 'Horse' 'cancel' @{ opened = 'Respec'; open = Seen 'Horse' }
@@ -26,7 +26,7 @@ $big = Seen 'Horse'; $big.size = 'Huge'; $s += Life 'grow' 'Horse' 'grow' @{ on 
 foreach ($who in @(@('horse','Horse'),@('dog','Dog'))) { $dead = Seen $who[1]; $dead.dead = $true; $s += Life "raise-$($who[0])" $who[1] 'raise' @{ dead = $dead }; $ride = Life "ridden-$($who[0])" $who[1] 'look' $null; $ride.result.after.mounted = $true; $s += $ride }
 $s += Life 'before-loss' 'Horse' 'look' $null; $w.suits[0].on = $null; $w.returned = 1; $s += @((Life 'lost' 'Man' 'look' $null), (Life 'dog-still' 'Dog' 'look' $null)); $s += Again (Act 'wear-new' 'Second' 'wear' $L) 'Second'
 $w.suits[0].on = $null; $w.returned = 2; $s += Life 'replaced' 'Third' 'look' $null
-$sound = @{ steps = $s }
+$sound = @{ identity = @{ name = 'barding-custody' }; steps = $s }
 function Suit([string]$Step, [int]$Index) { return @((Row $Step).after.suits)[$Index] }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-custody' $sound $What $Refusal $Change }
 Try-It 'a sound run' ''
@@ -48,7 +48,11 @@ Try-It 'a plain suit in place of the marked one' 'the marked suit' { (Suit 'lost
 Try-It 'a fourth suit' 'suits' { (Row 'lost').after.suits = @((Row 'lost').after.suits) + (Copy-Deep (Suit 'lost' 1)) }
 Try-It 'the dog''s suit taken as well' 'still worn' { foreach ($x in (Row 'lost').after.suits) { $x.worn = $false; $x.on = $null } }
 Try-It 'a suit brought back twice' 'brought back' { (Row 'lost').after.returned = 2 }
-Try-It 'the old Horse again' 'No new Horse' { (Row 'wear-new').after.unit = 'Horse' }
+Try-It 'gold gone from the first level on' 'levelled, the merchant and the gold' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'levelled' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.money -= 10 } } } }
+Try-It 'the rider''s armor gone with a death' 'raise-horse, other armor' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'raise-horse' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) } } } }
+Try-It 'a first suit nobody clicked on' 'was not done by a player' { (Row 'wear-horse').click.reached = $false }
+Try-It 'a sheet that lags behind the dog''s suit' 'on the sheet' { (Row 'wear-dog').sheet.ac = (Row 'wear-dog').before.ac }
+Try-It 'the old Horse again' 'No new Horse' { $k = (Row 'wear-new').after; $k.unit = 'Horse'; foreach ($x in $k.suits) { if ($x.on -ceq 'Second') { $x.on = 'Horse' } } }
 Try-It 'a replaced Horse that keeps the suit' 'not back' { $x = Suit 'replaced' 0; $x.worn = $true; $x.on = 'Second' }
 
 # ---- fallen and raised
@@ -63,12 +67,12 @@ foreach ($n in 1, 2) { $s += Act "stock-$n" 'Horse' 'stock' $L; $s += Act "buy-$
 foreach ($who in @(@('horse','Horse','riderMount'), @('dog','Dog','secondMount'), @('bear','Bear','riderMount'))) {
     $n, $u, $as = $who; if ($n -ceq 'bear') { @($w.suits | Where-Object { $_.on -ceq 'Horse' })[0].on = $null; $s += Act 'wear-bear' 'Bear' 'wear' $L }
     $strike = { param($kind, $life, $final, $door) $script:s += @{ id = "$kind-$n"; do = 'attack'; result = @{ attacks = 1; felled = Now $u $life $final $door -5 } }; $script:e += @(@{ step = "$kind-$n"; k = 'deal'; by = "t-$kind-$n"; to = $as }, @{ step = "$kind-$n"; k = 'life'; unit = $as; state = $life }) }
-    $stand = { param($id, $was, $is) $script:s += @{ id = "$id-$n"; do = 'barding'; result = @{ injected = $true; before = $was; after = $is; during = @{ dead = $was } } } }
+    $stand = { param($id, $was, $is) $script:s += @{ id = "$id-$n"; do = 'barding'; result = @{ injected = $true; act = @{ woke = 'woken'; door = 'woken'; slept = 'sleep'; ridden = 'look' }[$id]; before = $was; after = $is; during = @{ dead = $was } } } }
     & $strike 'down' 'Unconscious' $false $false; & $stand 'woke' (Now $u 'Conscious' $false $false 1) (Now $u 'Conscious' $false $false 1)
     & $strike 'kill' 'Dead' $false $true; & $stand 'door' (Now $u 'Conscious' $false $true 1) (Now $u 'Conscious' $false $true 1); & $strike 'end' 'Dead' $true $true
     & $stand 'slept' (Now $u 'Dead' $true $true -5) (Now $u 'Conscious' $false $false 13); $up = Now $u 'Conscious' $false $false 13; $up.mounted = $true; & $stand 'ridden' $up $up
 }
-$fallen = @{ steps = $s; events = $e }
+$fallen = @{ identity = @{ name = 'barding-fall' }; steps = $s; events = $e }
 function Try-Fall([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-fall' $fallen $What $Refusal $Change }
 Try-Fall 'a sound run' ''
 Try-Fall 'a collapse that was a death' 'what became of the animal' { @($run.events | Where-Object { $_.step -ceq 'down-horse' -and $_.k -ceq 'life' })[0].state = 'Dead' }
@@ -81,6 +85,8 @@ Try-Fall 'a dead one that stands up by itself' 'before the rest' { (Row 'slept-d
 Try-Fall 'a rest that leaves it wounded' 'whole' { (Row 'slept-horse').after.whole = $false }
 Try-Fall 'a rest that costs its speed' 'numbers' { (Row 'slept-bear').after.speed -= 10 }
 Try-Fall 'a third suit after the rest' 'suits' { (Row 'slept-dog').after.suits = @((Row 'slept-dog').after.suits) + (Copy-Deep (Row 'slept-dog').after.suits[0]) }
+Try-Fall 'gold gone with the rest' 'slept-dog, the merchant and the gold' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'slept-dog' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.money -= 10 } } } }
+Try-Fall 'the rider''s armor gone with a fall' 'woke-dog, other armor' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'woke-dog' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) } } } }
 Try-Fall 'a raised Horse nobody rides' 'mounted' { (Row 'ridden-horse').after.mounted = $false }
 Try-Fall 'the dog''s suit on the Bear at the end' 'ridden-bear, suits' { @((Row 'ridden-bear').after.suits | Where-Object { $_.on -ceq 'Dog' })[0].on = 'Bear' }
 
