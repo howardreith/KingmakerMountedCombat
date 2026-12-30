@@ -1166,6 +1166,8 @@
         "scripts/runtime/cavalier-plans/barding-wearers.json",
         "scripts/runtime/cavalier-plans/barding-cost.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-cost.json",
+        "scripts/runtime/cavalier-plans/barding-trips.assert.ps1",
+        "scripts/runtime/cavalier-plans/barding-trips.json",
         "scripts/runtime/cavalier-plans/barding-life.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-life.json",
         "scripts/runtime/cavalier-plans/bearboar-bear-saveplay.assert.ps1",

@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingLedger.ps1')
-foreach ($n in 'barding-wearers','barding-life','barding-cost','bearboar-bear-saveplay') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+foreach ($n in 'barding-wearers','barding-life','barding-cost','barding-trips','bearboar-bear-saveplay') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 $studded = '1a933910cf6030989a79e3e27a467754'
 # What a blow, a touch and a brilliant weapon meet, as the game's own rule says.
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; $k | Add-Member defense (Copy-Deep @{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - (@($k.armor) | Measure-Object -Sum).Sum }); return $k }
@@ -75,7 +75,6 @@ foreach ($step in (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans
         'barding' { $s += Act $id $on $step.act ([string](Get-KmcPlanField $step 'item')) }
         'measure' { $n = 0; $page = $null -ne (Get-KmcPlanField $step 'page'); $s += @{ id = $id; do = 'measure'; result = @{ injected = $true; cap = 60; sync = 1; ms = @(1..$step.frames | ForEach-Object { 8 + ($_ % 10) / 10 }); counted = $step.frames - 1; collections = 1; bytes = 20480 * ($step.frames - 1); visits = $(if ($page) { 10 } else { 0 }); pages = @(if ($page) { 1..10 | ForEach-Object { 'Horse' } }); from = 1000; to = 1000 + $step.frames; warmup = 60 } }
             if ($id -clike 'fight-*') { $e += @(1100, 1300, 1500 | ForEach-Object { @{ step = $id; f = $_; k = 'attack'; by = 'rider'; to = 't-first'; weapon = 'W:1'; roll = 5 } }) } }
-        'travel' { $s += @{ id = $id; do = 'travel'; result = @{ seconds = 14.5 } } }
     }
 }
 $cost = @{ steps = $s; events = $e; units = @{ riderMount = @{ id = 'Horse' }; ownerMount = @{ id = 'Bear' } } }
@@ -94,10 +93,25 @@ Try-Cost 'a fight that was over before it was measured' 'Fewer than two blows' {
 Try-Cost 'somebody else''s page' 'whose page was shown' { (Row 'page-worn-2').pages = @(1..10 | ForEach-Object { 'Man' }) }
 Try-Cost 'one animal looked at twice' 'the animal' { foreach ($x in $run.steps) { if ($x.id -like 'wear-other-*' -or $x.id -like 'off-other-*') { foreach ($k in 'before','after') { $x.result.$k = Copy-Deep (Row ($x.id -replace 'other-', '')).$k } } } }
 Try-Cost 'collections in every frame' 'counted the memory' { foreach ($x in $run.steps) { if ($x.do -ceq 'measure') { $x.result.counted = 0; $x.result.collections = @($x.result.ms).Count } } }
-Try-Cost 'a page that takes a second to open' 'page: 30 frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'page-worn-*') { $n = -1; $x.result.ms = @($x.result.ms | ForEach-Object { $n++; if ($n % 90 -eq 1) { 1000 } else { $_ } }) } } }
+Try-Cost 'a page that takes a second to open' 'page: 18 frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'page-worn-*') { $n = -1; $x.result.ms = @($x.result.ms | ForEach-Object { $n++; if ($n % 90 -eq 1) { 1000 } else { $_ } }) } } }
 Try-Cost 'a page that opens a little later every time' 'the player waits' { foreach ($x in $run.steps) { if ($x.id -clike 'page-worn-*') { $n = -1; $x.result.ms = @($x.result.ms | ForEach-Object { $n++; if ($n % 90 -eq 31) { 60 } else { $_ } }) } } }
 Try-Cost 'a window without the suits it should have' 'put nothing on' { (Row 'wear-other-2').after.worn = $null }
-Try-Cost 'a journey nobody timed' 'took no time' { (Row 'home-worn').seconds = 0 }
+# ---- the way to the capital with the suits and without
+New-World; $w.friends = 'RidingDog'; $w.money = 2000; $w.next = 2; $w.stock = @(1, 2 | ForEach-Object { @{ guid = $L; id = $_; on = $null; marks = @() } }); $w.units.Bear = @(16, 11, 15, 40, 4, 3, 1, 1); $w.training.Bear = @('None','Light'); $w.training.Horse = @('None','Light'); $s = @()
+foreach ($step in (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-trips.json"))).steps) {
+    $id = [string]$step.id; $on = $(if ((Get-KmcPlanField $step 'unit') -ceq 'ownerMount') { 'Bear' } else { 'Horse' }); $to = $(if ($id -clike 'home-*') { 'c49315fe499f0e5468af6f19242499a2' } else { '0eed7a8820af0c549a7eee0a6bd1feb9' })
+    if ($step.do -ceq 'barding') { $s += Act $id $on $step.act ([string](Get-KmcPlanField $step 'item')) } elseif ($step.do -ceq 'travel') { $s += @{ id = $id; do = 'travel'; result = @{ to = $to; area = $to; autoSave = 'None'; writes = 0; seconds = 14.5 } } }
+}
+$trips = @{ steps = $s; events = @(); units = @{ riderMount = @{ id = 'Horse' }; ownerMount = @{ id = 'Bear' } } }
+function Try-Trips([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-trips' $trips $What $Refusal $Change }
+Try-Trips 'a sound run' ''
+Try-Trips 'a journey nobody timed' 'took no time' { (Row 'home-worn-1').seconds = 0 }
+Try-Trips 'suits that hold up both ways to the capital' 'The way village takes' { foreach ($k in 1, 2) { (Row "village-worn-$k").seconds = 22 } }
+Try-Trips 'one way of two held up by something else' '' { (Row 'home-worn-2').seconds = 40 }
+Try-Trips 'a first way that is slow for everybody' '' { (Row 'village-warm').seconds = 60 }
+Try-Trips 'a journey that ends somewhere else' 'ended in' { (Row 'village-worn-2').area = 'c49315fe499f0e5468af6f19242499a2' }
+Try-Trips 'an animal that went without its suit' 'put nothing on' { (Row 'wear-other').after.worn = $null }
+Try-Trips 'a suit lost on the way' 'was gone after the journeys' { (Row 'off').before.worn = $null }
 
 # ---- two suits around a save
 New-Life

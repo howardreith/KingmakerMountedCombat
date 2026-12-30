@@ -5,7 +5,7 @@ suits of the test plans exist only in a game that a test plan started, and the t
 
 **Decision and evidence:** [EVIDENCE.json](EVIDENCE.json). It names for each of the 44 criteria of Sprints 01 to 06 the runs and tests that carry it, or what is missing.
 `scripts/runtime/BardingLedger.ps1` refuses a ledger with a missing criterion, a run that failed or restored nothing, an older run that does not say so, or READY with something open. An older run counts only with a written reason why later changes do not touch it, and READY needs
-`barding-life`, `barding-wearers`, `barding-cost` and `bearboar-bear-saveplay` played with the finished build, test host and plan themselves, and of every run that carries something the SHA-256 of its result and of
+`barding-life`, `barding-wearers`, `barding-cost`, `barding-trips` and `bearboar-bear-saveplay` played with the finished build, test host and plan themselves, and of every run that carries something the SHA-256 of its result and of
 the mod's file (of a save also of its loading run). Which criteria may do without the game, and which plans the whole rests on, is written in the reader and not in the ledger.
 A release needs the owner's own decision in any case.
 
@@ -40,11 +40,15 @@ worn save of a Riding Dog and a Mammoth, Ekundayo's own wolf (its template stand
 - `bearboar-bear-savegifts` and its loading run: the three named suits, The Last Outrider on the Horse, Cartguard on the ridden Bear, Stagrunner in the bags; after the load each gift is there once,
   Cartguard goes from the Bear to the Horse and Stagrunner onto the Bear, and nothing of a gift stays when a suit comes off.
 - `bearboar-<animal>-saveworn` and its loading run for the eight other animals, Ekundayo's wolf among them: the grown, ridden animal in a bought suit, over a save and a new process.
-- `barding-cost`: what it costs. Three times in turn without and with leather on two animals, in one game: 1500 frames standing, 900 while the animal's page is opened again and again, 1500 in a fight, and
-  one journey to the capital and home each. It fails at a difference a player could notice (a quarter and a millisecond a frame, a wait for the
-  page longer by a quarter and ten milliseconds, or many more frames over a tenth of a second) and prints every number. The memory is by how much the game's heap grew, no count of objects; there is no
+- `barding-cost`: what it costs. Three times in turn without and with leather on two animals, in one game: 600 frames standing, 540 while the animal's page is opened again and again and 600 in a fight.
+  It fails at a difference a player could notice (a quarter and a millisecond a frame, a wait for the
+  page longer by a quarter and ten milliseconds, or many more frames over a tenth of a second) and prints every number. The memory is by how much the game's heap grew, no count of objects. With suits
+  and without, nearly two megabytes a frame are asked for in these windows (by the game, this mod or the test host: not looked into), so the suits' own share shows only from about a tenth of that on; there is no
   run of the mod without barding to compare with. The fight is small: the older guard of the
-  test plans allows two enemies. The window of 1500 frames is short for rare stutters.
+  test plans allows two enemies. A window of 600 frames is short for rare stutters.
+- `barding-trips`: the way to the capital and home, twice with both animals in leather and twice without, in one game. It fails if the shorter of the two ways with the suits takes a quarter and a second
+  more than the shorter one without.
+  Both were one plan with longer windows until `barding-cost-01` ran out of the 480 seconds a plan may take (DATA, `c98dbdd4`, **failed**, everything restored): two of its three rounds were over.
 - `scripts/Test-BardingPlayable.ps1`: the readers of all these plans on made-up runs with planted faults, that an ordinary game offers the suits, and the ledger.
 
 No plan that saves may fight or travel; that is an older guard of the test plans and stays. The journey after a load is the loading run of `bearboar-bear-savesuit` that carries its pair to another area.
