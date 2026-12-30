@@ -126,7 +126,35 @@ Try-It 'a gift left on the bare Horse' 'off, the gift at every look' { (Row 'off
 Try-It 'the last suit exchanged as it comes off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -ceq [string]$r.before.worn.id })[0]; $x.id = 994 }
 Try-It 'the last suit without its magic once it is off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -ceq [string]$r.before.worn.id })[0]; $x.marks = @('Other:0') }
 Try-It 'a suit in the bags changed as the last one comes off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -cne [string]$r.before.worn.id })[0]; $x.marks = @('Other:0') }
+Try-It 'a named suit that loses its magic as another takes its place' 'wear-plate, the books: the magic of The Last Outrider' { foreach ($r in @((Row 'wear-plate').after, (Row 'off').before, (Row 'off').after)) { foreach ($x in @($r.suits)) { if ([string]$x.item -clike "*$out") { $x.marks = @() } } } }
+Try-It 'a named suit exchanged as another takes its place' 'wear-plate, the books: the suits' { foreach ($r in @((Row 'wear-plate').after, (Row 'off').before, (Row 'off').after)) { foreach ($x in @($r.suits)) { if ([string]$x.item -clike "*$out") { $x.id = 996 } } } }
 Try-It 'a rider who had the gift for a moment' 'the gifts of the rider' { $r = Row 'rider-beside-stag'; $r.before.gifts = (Row 'ridden').after.gifts }
+
+# ---- the three suits around a save, two of them worn
+New-World; $w.training.Horse = @('None','Light','Medium','Heavy'); $w.training.Bear = @('None','Light','Medium'); $s = @((Act 'bare-horse' 'Horse' 'look'), (Act 'bare' 'Bear' 'look'))
+foreach ($r in @('stag', $stag), @('cart', $cart), @('outrider', $out)) { $s += Act "stock-$($r[0])" 'Bear' 'stock' $r[1]; $s += Act "buy-$($r[0])" 'Bear' 'buy' $r[1] }
+$s += @((Act 'wear-horse' 'Horse' 'wear' $out), (Act 'wear-bear' 'Bear' 'wear' $cart), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look')); $both = @{ steps = $s; units = @{ riderMount = @{ id = 'Bear' }; ownerMount = @{ id = 'Horse' } } }
+$cold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result; 'cold-wear-bear' = (Act 'd' 'Bear' 'wear' $stag).result
+    'cold-wear-horse' = (Act 'e' 'Horse' 'wear' $cart).result; 'cold-off-horse' = (Act 'f' 'Horse' 'off').result; 'cold-bare-bear' = (Act 'g' 'Bear' 'off').result } }
+# The seat and the save themselves are judged by the script every such plan has; here only the suits.
+$whole = [IO.File]::ReadAllText("$plans/bearboar-bear-savegifts.assert.ps1"); $line = @($whole -split "`r?`n" | Where-Object { $_ -clike '*Assert-BarebackSave.ps1*' }); if ($line.Count -ne 1) { throw 'The save is not judged.' }
+$body = [scriptblock]::Create($whole.Replace($line[0], '').Replace('(Join-Path $PSScriptRoot ''../BardingChecks.ps1'')', "'$((Join-Path $PSScriptRoot 'runtime/BardingChecks.ps1') -replace "'", "''")'"))
+function Try-Save([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed 'bearboar-bear-savegifts' (Copy-Deep $both); & $Change; Try-Reader "bearboar-bear-savegifts: $What" $Refusal { & $body $run } }
+Try-Save 'a sound run' ''
+Try-Save 'a Horse in The Last Outrider without its gift' 'wear-horse, the gift' { (Row 'wear-horse').after.gifts = @() }
+Try-Save 'a Bear with a gift twice at the save' 'bear-at-save, the gift' { (Row 'bear-at-save').after.gifts = @('KingsHeartFeature', 'KingsHeartFeature') }
+Try-Save 'a suit in the bags without its gift' 'the magic of Stagrunner' { @((Row 'bear-at-save').before.suits | Where-Object { [string]$_.item -clike "*$stag" })[0].marks = @(Enchanted $s1) }
+function Try-Load([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading savegifts: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savegifts-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
+Try-Load 'a sound run' ''
+Try-Load 'a gift lost over the load' 'loaded-horse, the gift' { foreach ($k in 'before','after') { $c.rows.'loaded-horse'.$k.gifts = @() } }
+Try-Load 'a gift that is there twice after the load' 'loaded-bear, the gift' { foreach ($k in 'before','after') { $c.rows.'loaded-bear'.$k.gifts = @('KingsHeartFeature', 'KingsHeartFeature') } }
+Try-Load 'a gift that stays when its suit comes off' 'cold-off-bear, the gift' { $c.rows.'cold-off-bear'.after.gifts = @('KingsHeartFeature') }
+Try-Load 'a gift that does not go to the other animal' 'cold-wear-horse, the gift' { $c.rows.'cold-wear-horse'.after.gifts = @() }
+Try-Load 'stealth that does not come with Stagrunner' 'the Bear in Stagrunner, stealth' { $c.rows.'cold-wear-bear'.after.stealth -= 5 }
+Try-Load 'a second suit made by the load' 'the loaded' { foreach ($k in 'before','after') { $c.rows.'loaded-horse'.$k.suits += @{ item = "Suit:$stag"; id = 990; worn = $false; count = 1; marks = @(Enchanted $stag); on = $null; onLives = $null } } }
+Try-Load 'a suit exchanged between two steps' 'the three suits' { $x = $c.rows.'cold-bare-bear'; foreach ($k in 'before','after') { foreach ($p in $x.$k.suits) { if ([string]$p.item -clike "*$out") { $p.id = 991 } } } }
+Try-Load 'armor class that stays on the Horse' 'the Horse without a suit' { $r = $c.rows.'cold-off-horse'; Truly $r 'ac' ([int]$r.after.ac + 1) }
+Try-Load 'a step that was left out' 'The loading run did' { $c.rows.PSObject.Properties.Remove('cold-bare-bear') }
 
 # ---- the gifts with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2

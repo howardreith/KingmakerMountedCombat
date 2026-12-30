@@ -51,11 +51,11 @@ function Quiet([string]$Id) { $script:s += @{ id = "quiet-$Id"; do = 'site'; res
 function Open-It([string]$Id, [string]$Take, [bool]$Mounted = $false) {
     $p = $places[$here]; $r = @{ injected = $true; act = 'open'; mounted = $Mounted; before = Site-Look $here; available = $true; clicked = $true; orders = @(@{ by = 'Man'; on = $p.box; result = 'Success' }); near = 1.4; checks = @(if (-not $p.ContainsKey('open') -and $here -cne 'hodag') { @{ by = 'Man'; stat = 'SkillThievery'; dc = $dcs[$here]; d20 = 7; value = 40; passed = $true } })
         window = @{ mode = 'Default'; containers = 1; own = $true; bags = $false; title = 'Chest' }; pick = @{ reached = $true; met = @('Slot') }; shots = Shots $Id 2 }
-    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true; from = @(9, 0, 9); goal = @(1, 0, 2) }; if ($Id -cin 'take-stag','take-cloak') { $r.walk.entry = @{ injected = $true; name = 'StagLordFort_StagFortIn' }; $r.walk.entries = @(@{ name = 'StagLordFort_StagFortIn'; at = @(9.2, 0, 9.1); joined = $true }, @{ name = 'StagLordFort_Enter'; at = @(60, 0, 45); joined = $false }) }; if ($Id -ceq 'shut-again') { $r.walk.from = @(1, 0, 2.4) } }
+    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true; from = @(9, 0, 9); goal = @(1, 0, 2) }; if ($Id -cin 'take-stag','take-cloak') { $r.walk.entry = @{ injected = $true; name = 'StagLordFort_StagFortIn' }; $r.walk.entries = @(@{ name = 'StagLordFort_StagFortIn'; at = @(9.2, 0, 9.1); joined = $true }, @{ name = 'StagLordFort_Enter'; at = @(60, 0, 45); joined = $false }) }; if ($Id -ceq 'shut-again') { $r.walk.from = @(1, 0, 2.4); $r.before.player = @(1, 0, 2.4) } }
     $p.open = $true; if ($Take -ceq 'all') { $p.things = @() }
     if ($Take -ceq 'suit') { $x = @($p.things | Where-Object { $_.item -ceq $p.suit })[0]; $r.thing = $x.id; $r.shown = $p.name; $r.shownAfter = $p.name; $r.identifiedBefore = $false; $r.identified = $true; $p.things = @($p.things | Where-Object { $_.id -ne $x.id }); $script:bags = @($bags) + $x }
     if ($Take -ceq 'nothing') { $r.Remove('pick') }
-    $r.after = Site-Look $here; $script:s += @{ id = $Id; do = 'site'; result = $r }
+    $r.after = Site-Look $here; $r.after.player = @(1, 0, 2.1); $script:s += @{ id = $Id; do = 'site'; result = $r }
 }
 $s += Act 'bare' 'Horse' 'look'
 Go 'fort-before' 'fort'; Go 'hodag-before' 'hodag'; Quiet 'hodag-before'; Open-It 'empty' 'all'
@@ -66,6 +66,9 @@ $p = $places.armag; $line = "$($p.place) [$($p.area)] remembers $($p.name)"; $ot
 $s += @{ id = 'retire'; do = 'site'; result = @{ injected = $true; act = 'retire'; named = $others + $line; namedAfter = $others } }; [void]$p.Remove('open'); $p.known = $false; $old = $offered; $script:offered = $false; Go 'armag-anew' 'armag'; $script:offered = $old
 $home0 = 'c49315fe499f0e5468af6f19242499a2'; $s += @{ id = 'home'; do = 'travel'; result = @{ injected = $true; from = $places.armag.area; to = $home0; area = $home0; autoSave = 'None'; loads = 1; writes = 0; seconds = 20.0 } }
 foreach ($b in $bags) { $kinds[$b.item] = $(if ($b.item -ceq $stag) { $kinds[$stag] } else { @(7, 2950, -3, -15, 'Medium') }); $w.suits += @{ guid = $b.item; id = $b.id; on = $null; marks = @() } }
+# Each has the magic of its kind and its gift.
+function Enchanted([string]$Item) { $g = ($Item -split ':')[-1]; return @("ArmorEnhancementBonus$($KmcSuits[$g][3]):$($KmcMagic[$KmcSuits[$g][3]])", "Gift:$($KmcGiftMagic[$g])") }
+$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; foreach ($x in @($k.suits)) { $x.marks = @(Enchanted $x.item) }; if ($k.worn) { $k.worn.marks = @(Enchanted $k.worn.item) }; return $k }
 $s += Act 'wear' 'Horse' 'wear' $stag; $s += Act 'worn' 'Horse' 'look'; $s += Act 'off' 'Horse' 'off'
 $sound = @{ steps = $s; units = @{ riderMount = @{ id = 'Horse' }; rider = @{ id = 'Man' } } }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-sites' $sound $What $Refusal $Change }
@@ -122,6 +125,11 @@ Try-It 'an extra suit in the bags for one step' 'since the last look' { foreach 
 Try-It 'a lock nobody tried' 'did not give way to a check' { (Row 'take-outrider').checks = @() }
 Try-It 'a cart somebody else opened' 'somebody else opened' { (Row 'take-cart').orders[0].by = 'Friend' }
 Try-It 'an order for another container' 'somebody else opened' { (Row 'take-cart').orders[0].on = 'near' }
+Try-It 'a member in the saddle whom the plan has on foot' 'take-stag, riding' { $r = Row 'take-stag'; $r.mounted = $true; $r.PSObject.Properties.Remove('walk') }
+Try-It 'a member who already stood there and says he meant to walk far' 'did not end beside the container' { $r = Row 'empty'; $r.before.player = @(1, 0, 2); $r.walk.goal = @(9, 0, 9); $r.walk.from = @(1, 0, 2); $r.walk.left = 10.65 }
+Try-It 'a walk that began somewhere else' 'did not end beside the container' { (Row 'empty').before.player = @(1, 0, 2) }
+Try-It 'one find that turned into another on the way home' 'the suits on the way home' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { foreach ($x in @((Row $id).$look.suits)) { if ([string]$x.item -clike '*9b5900e0cc020332de6430ac46ee0509') { $x.item = 'Suit:df4f8d2cd280e075d5b3c6e307d66731' } } } } }
+Try-It 'a find that lost its gift on the way home' 'the books: the magic of Cartguard' { foreach ($id in 'wear','worn','off') { foreach ($look in 'before','after') { foreach ($x in @((Row $id).$look.suits)) { if ([string]$x.item -clike '*9b5900e0cc020332de6430ac46ee0509') { $x.marks = @($x.marks | Select-Object -First 1) } } } } }
 Try-It 'a cart opened from far away' 'm away' { (Row 'take-cart').near = 50 }
 Try-It 'a suit nobody can identify' 'identified in the bags' { (Row 'take-outrider').identified = $false }
 Try-It 'a tomb without its gold' 'the goods of the tomb' { (In-It 'look-armag').items = @((In-It 'look-armag').items | Where-Object { $_.item -cne 'f2bc0997c24e573448c6c91d2be88afa' }) }
