@@ -18,6 +18,7 @@ Up to 0.3.7 the mod rebuilt its lists many times a second, for the action bar, f
 
 ## Known issues
 
+- **After loading a save made in the middle of a turn-based mounted fight, the fight may not end when the last enemy dies.** Seen twice in test games. It is not new in 0.3.8: 0.3.7 and earlier have the same code. A repair is being worked on (#164). Until then, save before or after such a fight, not during it.
 - The known issues of [0.3.7](RELEASE-NOTES-0.3.7.md#known-issues) still apply. In particular: **once a Cavalier has chosen one of the nine animals that 0.3.7 added, that save does not work in 0.3.6 or earlier.**
 - With the Tabletop Rules Expansion, use its version 0.0.221 or later. This version of Mounted Combat was not run together with that one.
 
