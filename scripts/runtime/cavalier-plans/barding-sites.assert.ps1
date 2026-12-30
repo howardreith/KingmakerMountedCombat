@@ -39,6 +39,8 @@ function Opened([string]$Id, $Of, [bool]$Takes = $true) {
         if ($Id -cin $fresh -and ($go -lt 5 -or [double]$r.walk.seconds -le 0 -or ($Of.box -ceq $fort.box) -ne ($null -ne $in))) { throw "$Id`: nobody came walking: $(ConvertTo-Json $r.walk -Compress -Depth 5)" }
         # The goal is beside the container, the walk ended there, and it began where the member stood, or at the entry.
         if ((Apart-From $r.walk.goal $b.at) -gt 3 -or [double]$r.walk.left -gt 1 -or (Apart-From $a.player $r.walk.goal) -gt 3 -or (-not $in -and (Apart-From $b.player $r.walk.from) -gt 1.5)) { throw "$Id`: the walk did not end beside the container: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
+    # From the saddle too the pair comes from some way off and ends beside it.
+    if ($r.mounted -eq $true -and ((Apart-From $b.player $b.at) -lt 5 -or (Apart-From $a.player $b.at) -gt 4.5)) { throw "$Id`: nobody came riding: $(ConvertTo-Json @($b.player, $a.player, $b.at) -Compress -Depth 3)" }
     # One order, of the one who was sent, for this very container, from beside it; and a lock gives way to a check of theirs and to nothing else.
     $done = @($r.orders | Where-Object { $_.result -ceq 'Success' }); if ($done.Count -ne 1) { throw "$Id`: no order of the game opened it." }
     $man = [string]$Run.units.rider.id; if ($done[0].by -cne $man -or $done[0].on -cne $Of.box) { throw "$Id`: somebody else opened something else: $(ConvertTo-Json $done[0] -Compress)" }
@@ -72,7 +74,7 @@ function From-Look-To-Look {
         if ($held.ContainsKey($b.container)) { Same (Rest $held[$b.container]) (Rest $b.items) "$($row.id), what is in it since the last look"; if ($stay) { Same (& $pieces $held[$b.container]) (& $pieces $b.items) "$($row.id), every piece since the last look" } }
         # A lock that was opened stays open and one that was shut stays shut, but for the one who opens it. What a container once had it goes on remembering. From the offer on each has it, but for the one made anew; and the campaign notes both.
         $box = [string]$b.container; if ($open.ContainsKey($box)) { Same $open[$box] $b.unlocked "$($row.id), its lock since the last look" }; $open[$box] = $end.unlocked; $of = @($fort, $hodag, $armag | Where-Object { $_.box -ceq $box })[0]
-        foreach ($k in $b, $end) { $knows = @($k.remembers) -ccontains "remembers $($of.name)"; $again = $anew -and $box -ceq $armag.box; Same ($offered -and -not $again) $knows "$($row.id), whether the container remembers its suit"; Same $offered $k.noted "$($row.id), whether the campaign knows that this place had its suit" }
+        foreach ($k in $b, $end) { $knows = @($k.remembers) -ccontains "remembers $($of.name)"; $again = $anew -and $box -ceq $armag.box; Same ($offered -and -not $again) $k.had "$($row.id), whether the container got its suit out of its list"; Same ($offered -and -not $again) $knows "$($row.id), whether the container remembers its suit"; Same $offered $k.noted "$($row.id), whether the campaign knows that this place had its suit" }
         $held[$box] = @($end.items); $last = $end; $stay = $true
     }
 }
@@ -114,7 +116,8 @@ Case 'a place that was thrown away and made again has no second suit' {
 Case 'the found suit is worn at home' {
     # The three the party had at its last look are the three it has at home, with their own magic, until the end.
     Same (@((Got 'look-armag-anew').before.bags | ForEach-Object { "$($_.id):$($_.item)" } | Sort-Object) -join ',') (@((Got 'wear').before.suits | ForEach-Object { "$($_.id):$(([string]$_.item -split ':')[-1])" } | Sort-Object) -join ',') 'the suits on the way home'
-    Accounted ([pscustomobject]@{ plan = $Run.plan; steps = @($Run.steps | Where-Object { $_.id -cin 'wear','worn','off' }) })
+    Same (Got 'look-armag-anew').before.money (Got 'wear').before.money 'the gold on the way home'
+    Accounted ([pscustomobject]@{ plan = $Run.plan; units = $Run.units; steps = @($Run.steps | Where-Object { $_.id -cin 'wear','worn','off' }) })
     Same 'c49315fe499f0e5468af6f19242499a2' (Got 'home').area 'home'; $w = Got 'wear'; $thing = [string](Got 'take-stag').thing; Offered $w 'Stagrunner' 'Stagrunner'; Pictures $w 2; Moved $w 'the suit' $thing '' (@($w.after.armor) -join ','); Same 4 ((@($w.after.armor) | Measure-Object -Sum).Sum) 'its armor bonus'; Same 3 @($w.after.suits).Count 'suits'
     Same $thing (Worn (Got 'worn').after 'id') 'the worn suit'; Moved (Got 'off') 'taking it off' '' $thing ''; Same (Numbers (Got 'bare').after) (Numbers (Got 'off').after) 'the Horse without it'
 }
