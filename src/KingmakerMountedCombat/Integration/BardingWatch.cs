@@ -59,6 +59,8 @@ namespace KingmakerMountedCombat.Integration
             // A count that throws has not been done: it is done again after a while.
             if (!now.Counted) { now.Wait = Patience; Recount(armor); now.Counted = true; }
             now.Wait = Patience;
+            // One of this mod's suits that a stay on another side left out of the party's bags comes back to them while it is worn, as soon as the slot allows it.
+            if (BardingEquipment.IsSuit(armor) && BardingEquipment.Home(animal, armor) != null) return;
             // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
             if (trained || !BardingEquipment.IsSuit(armor) || MayWear(armor, wearer)) { now.Settled = true; now.Wait = 0; return; }
             if (!now.Doubted) { now.Doubted = true; return; }

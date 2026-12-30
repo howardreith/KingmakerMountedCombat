@@ -196,7 +196,7 @@ static class Barding
     }
 
     [Scenario("A suit that is on follows what its wearer can wear", "learns beside another mod", "forgets beside another mod", "forgets", "forgets for a moment", "forgets in a fight", "forgets while the game saves", "forgets while switched off",
-        "forgets in another shape", "armor of the game's own", "wears nothing", "goes away untrained beside another mod", "forgets while its count fails beside another mod", "forgets on another side", "forgets on another side with a locked slot", "taken off after a lock on another side", "the gate was closed meanwhile beside another mod", "the question fails", "gone for long")]
+        "forgets in another shape", "armor of the game's own", "wears nothing", "goes away untrained beside another mod", "forgets while its count fails beside another mod", "forgets on another side", "forgets on another side with a locked slot", "taken off after a lock on another side", "kept after a lock on another side", "exchanged after a lock on another side", "exchanged while somebody locks the slot after another side", "the gate was closed meanwhile beside another mod", "the question fails", "gone for long")]
     static void CountedAgain(string what)
     {
         var stable = new Stable();
@@ -251,7 +251,7 @@ static class Barding
                 broken = true; trained.Remove(group); look(10); Same(2, counts, "a count that fails is not tried on every update"); broken = false; look(100);
                 Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "counted again after the fault"); Same(3, counts, "once"); return;
             }
-            if (what.Contains("on another side"))
+            if (what.Contains("another side"))
             {
                 var bags = GameWorld.Game.Player.Inventory; var locked = what.Contains("lock");
                 var faction = pet.Descriptor.Faction; pet.Descriptor.SwitchFactions(stable.World.Enemy("Bandit", 5, 0).Descriptor.Faction, false); Check(!pet.Descriptor.IsPlayerFaction, "it is on another side");
@@ -262,6 +262,20 @@ static class Barding
                 {
                     look(100); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit) && !ReferenceEquals(suit.Collection, bags), "the lock keeps it on, and out of the party's bags");
                     pet.Body.Armor.Lock.Release(); if (what.StartsWith("taken")) Check(TakeOff(pet), "the player takes it off");
+                    if (what.StartsWith("kept"))
+                    {
+                        look(100); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit) && ReferenceEquals(suit.Wielder, pet.Descriptor), "it stays on"); Check(ReferenceEquals(suit.Collection, bags), "in the party's bags again");
+                        Check(Numbers(pet).SequenceEqual(worn), "with the same numbers"); Check(pet.Body.Armor.RemoveItem(), "the game's own slot lets it go");
+                    }
+                    if (what.StartsWith("exchanged"))
+                    {
+                        var leather = stable.Suit(Leather); trained.Add(ArmorProficiencyGroup.Light); var meddler = new Listener { Heard = item => { if (ReferenceEquals(item, suit)) pet.Body.Armor.Lock.Retain(); } };
+                        if (what.Contains("somebody")) EventBus.Subscribe(meddler);
+                        string refusal; try { refusal = (string)Orders.Call("PutOn", pet, leather, suit); } finally { EventBus.Unsubscribe(meddler); }
+                        var on = what.Contains("somebody") ? suit : leather; var off = on == suit ? leather : suit;
+                        Check(refusal == (on == suit ? "its armor cannot be changed now" : null), "the answer: " + refusal); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, on) && ReferenceEquals(on.Wielder, pet.Descriptor) && off.HoldingSlot == null && off.Wielder == null, "one of them is on");
+                        Check(new[] { suit, leather }.All(one => ReferenceEquals(one.Collection, bags) && bags.Items.Count(item => ReferenceEquals(item, one)) == 1), "both are the party's, once"); if (on == suit) Check(Numbers(pet).SequenceEqual(worn), "and nothing has changed"); return;
+                    }
                 }
                 look(100); Check(pet.Body.Armor.MaybeArmor == null && suit.HoldingSlot == null, "back on the player's side it comes off");
                 Check(ReferenceEquals(suit.Collection, bags) && bags.Items.Count(item => ReferenceEquals(item, suit)) == 1 && stable.Suits == 1, "it is the party's, once");
@@ -372,6 +386,7 @@ static class Barding
     }
 
     // Somebody listens to armor that is taken off, and puts it elsewhere.
+    private sealed class Listener : IItemsCollectionHandler { public Action<ItemEntity> Heard; public void HandleItemsAdded(ItemsCollection collection, ItemEntity item, int count) => Heard(item); public void HandleItemsRemoved(ItemsCollection collection, ItemEntity item, int count) { } }
     private sealed class Meddler : IUnitEquipmentHandler, IGlobalSubscriber { public Action<ItemSlot> Do; public void HandleEquipmentSlotUpdated(ItemSlot slot, ItemEntity previous) => Do(slot); }
 
     [Scenario("A suit is said to be back only when it is", "an effect cannot be taken off", "its magic cannot be read", "somebody puts it on another animal", "an effect cannot be taken off and somebody puts it on another animal", "its magic cannot be read and somebody puts it on another animal",
