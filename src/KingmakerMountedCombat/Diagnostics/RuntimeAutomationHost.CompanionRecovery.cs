@@ -412,14 +412,14 @@ namespace KingmakerMountedCombat.Diagnostics
             var missed = new JArray();
             result["uneven"] = uneven;
             result["missed"] = missed;
-            foreach (var spot in PlacementOrigins(main.Position, 5f, 7f, 9f, 12f, 16f, 20f, 25f).Where(point => handler.CanPlace(point) && PlanCampReached(game, point)).Take(24).ToArray())
+            foreach (var spot in PlacementOrigins(main.Position, 5f, 7f, 9f, 12f, 16f, 20f, 25f, 30f, 35f).Where(point => handler.CanPlace(point) && PlanCampReached(game, point)).Take(24).ToArray())
             {
                 handler.CursorValid = true;
                 result["placed"] = handler.OnClick(null, PlanOnSurface(spot), 0);
                 var camp = CampPlaceView.PlayerPlacedInstance;
                 if (!(bool)result["placed"] || camp == null) throw new InvalidOperationException("The game placed no camp");
                 yield return PlanFrames(5);
-                var most = PlanCampUneven(camp);
+                var most = PlanCampUneven(game, camp);
                 uneven.Add(Math.Round(most, 2));
                 if (most > 1.5f) continue;
                 result["camp"] = StrikeXYZ(camp.transform.position);
@@ -457,18 +457,21 @@ namespace KingmakerMountedCombat.Diagnostics
             result["quietNightUsed"] = !camping.DisableRandomEncountersOnce;
         }
 
-        // How far the topmost ground lies above any seat of this camp; the seat's place is the game's own answer for it, found from the walking surface
-        // down. A member who walks there climbs what lies on that surface, a rock for one. Up to a metre and a half the game counts only the level
+        // How far the topmost ground lies above any seat that a member of this party gets in this camp: the game's own choice of seats, asked for in its
+        // own order, first for the way to the camp (RestInteraction) and then for the posts (MoveParty). The rest of the camp's seats stay empty. A seat's place is found from the walking surface down. A member who walks there climbs what lies on that surface, a rock for one. Up to a metre and a half the game counts only the level
         // distance to a seat (GeometryUtils.MechanicsDistance); from two metres on whoever stands there never counts as arrived, and the rest window
         // stays shut.
-        private static readonly System.Reflection.MethodInfo CampSeat = typeof(CampPositionsSelector).GetMethod("CreateCampPosition", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-        private static float PlanCampUneven(CampPlaceView camp)
+        private static float PlanCampUneven(Game game, CampPlaceView camp)
         {
             var most = 0f;
-            foreach (var seat in camp.GetComponentsInChildren<CampPositionMarker>())
+            foreach (var members in new[] { game.Player.GetPartyCharactersForGroupCommand(camp.transform.position, false).ToArray(), game.Player.ControllableCharacters.Where(unit => !unit.Descriptor.State.IsDead).ToArray() })
             {
-                var ground = ((CampPosition)CampSeat.Invoke(null, new object[] { seat.gameObject })).Position;
-                most = Mathf.Max(most, Mathf.Abs(ground.y - Kingmaker.Utility.GeometryUtils.ProjectToGround(ground).y));
+                var seats = new CampPositionsSelector(camp.gameObject);
+                foreach (var member in members)
+                {
+                    var ground = seats.RequestPosition(member).Position;
+                    most = Mathf.Max(most, Mathf.Abs(ground.y - Kingmaker.Utility.GeometryUtils.ProjectToGround(ground).y));
+                }
             }
             return most;
         }
