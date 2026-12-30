@@ -18,10 +18,10 @@ namespace KingmakerMountedCombat.Diagnostics
 {
     internal sealed partial class RuntimeAutomationHost
     {
-        // Only the new hire of this read-only plan. The original fixture pair stays in the party.
+        // Only the new hire of these read-only plans. The original fixture pair stays in the party.
         private UnitEntityData BondAfterHire(Game game, CavalierClassGraph graph, UnitEntityData rider, int level)
         {
-            if (request.CavalierPlan.Name != "bond-after" || !fixtureAdmission.Plan || fixtureAdmission.Checkpoint ||
+            if ((request.CavalierPlan.Name != "bond-after" && request.CavalierPlan.Name != "barding-classes") || !fixtureAdmission.Plan || fixtureAdmission.Checkpoint ||
                 !PlanPeace(game) || PlanName(rider) != "rider" || fixtureAdmission.TacticianCeiling(rider) != 8 ||
                 rider.Descriptor.Progression.CharacterLevel != level || rider.Descriptor.Progression.GetClassLevel(graph.Class) != 1 ||
                 horseCompanion.PaladinClass == null || rider.Descriptor.Progression.GetClassLevel(horseCompanion.PaladinClass) != level - 1 ||

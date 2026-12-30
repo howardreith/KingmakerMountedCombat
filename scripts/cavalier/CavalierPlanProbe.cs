@@ -117,6 +117,16 @@ public static class CavalierPlanProbe
             Check(!settle(), "an early end is not settled while the selection stays as an order left it");
             returned = new[] { rider, other };
             Check(settle() && manager.SelectedUnits.SequenceEqual(returned) && (bool)((JObject)Get(host, "plan"))["reselected"], "an early end returns the selection the plan found, and records it");
+            // The game selects no dead unit: one that the plan itself killed is left out while it is dead, any other death still fails.
+            Action<Kingmaker.UnitLogic.UnitLifeState> life = value => typeof(Kingmaker.UnitLogic.UnitState).GetProperty("LifeState", F).GetSetMethod(true).Invoke(other.Descriptor.State, new object[] { value });
+            life(Kingmaker.UnitLogic.UnitLifeState.Dead); manager.SelectedUnits.Remove(other); returned = new[] { rider };
+            Check(!settle(), "a dead unit that the plan did not kill is missed in the selection");
+            Set(host, "planKilled", new HashSet<UnitEntityData> { other });
+            Check(settle() && manager.SelectedUnits.SequenceEqual(returned), "a unit the plan killed is left out of the selection it returns");
+            life(Kingmaker.UnitLogic.UnitLifeState.Conscious);
+            Check(!settle(), "a unit the plan killed is missed again once it lives");
+            returned = new[] { rider, other };
+            Check(settle(), "and it is selected again with the others");
             harmony.Patch(type.GetMethod("LionRideLive", F), new Harmony12.HarmonyMethod(typeof(CavalierPlanProbe).GetMethod("LionLiveProbe", F)), null, null);
             foreach (string stop in new[] { "phase", "isolation", "dialog", "clear" })
             {

@@ -34,6 +34,8 @@ namespace KingmakerMountedCombat.Diagnostics
         private NativeModeTransitionProbe planMode;
         private Phase3dHorseScenarioTranche.NativeAutomaticEndProbe planAutoEnd;
         private UnitEntityData[] planSelection;
+        // Whom a plan's own step killed: the game selects no dead unit, so while they are dead they are left out of the selection it returns.
+        private HashSet<UnitEntityData> planKilled;
         private int planAiReasserted;
         private bool planDismounting;
 
@@ -447,8 +449,9 @@ namespace KingmakerMountedCombat.Diagnostics
         private bool PlanReselect()
         {
             var manager = SelectionManager.Instance;
-            if (!manager.SelectedUnits.SequenceEqual(planSelection)) manager.MultiSelect(planSelection.Select(unit => unit.View), false);
-            return manager.SelectedUnits.SequenceEqual(planSelection);
+            var wanted = planSelection.Where(unit => planKilled?.Contains(unit) != true || !unit.Descriptor.State.IsDead).ToArray();
+            if (!manager.SelectedUnits.SequenceEqual(wanted)) manager.MultiSelect(wanted.Select(unit => unit.View), false);
+            return manager.SelectedUnits.SequenceEqual(wanted);
         }
 
         // The game's texture quality is one engine value: High 0, Medium 1, Low 2 (its own graphics settings set the same). It is never written
