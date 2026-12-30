@@ -62,6 +62,7 @@ namespace KingmakerMountedCombat.Integration
         internal GameObject OpenButton { get; private set; }
         internal GameObject NextPage { get; private set; }
         internal string LastOutcome { get; private set; }
+        private int stamp;
 
         // The sheet beside the page has just been filled: the game does that right after it decided about the drawing.
         internal void Refresh(CharacterScreenController sheet)
@@ -82,7 +83,9 @@ namespace KingmakerMountedCombat.Integration
         internal void Watch(bool servicesEnabled)
         {
             enabled = servicesEnabled;
-            if ((last != null || panel != null || OpenButton != null) && (!enabled || !Open)) End();
+            if ((last != null || panel != null || OpenButton != null) && (!enabled || !Open)) { End(); return; }
+            // The game counts the load a little later than the suit goes on, and refills the sheet without this page: what the rows foretell has to follow.
+            if (Shown != null && BardingNumbers.Stamp(Shown) != stamp) Make();
         }
 
         private void End()
@@ -123,7 +126,7 @@ namespace KingmakerMountedCombat.Integration
             // The left margin of the page, beside the drawn arms.
             area.anchorMin = new Vector2(.07f, .08f); area.anchorMax = new Vector2(.39f, .92f);
             area.offsetMin = area.offsetMax = Vector2.zero;
-            Shown = unit;
+            Shown = unit; stamp = BardingNumbers.Stamp(unit);
             var ticket = Ticket(unit);
             Add(closes ? "Back to the equipment" : "Barding", null, false, null, closes ? () => Turn(() => opened = false) : (Action)null);
             // What it wears first, then what it can wear, then the rest with the reason.

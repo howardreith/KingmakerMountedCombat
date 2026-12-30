@@ -1779,6 +1779,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["flanks"] = MountedChargeGeometry.FootprintClear(mount, actor, target), ["body"] = mount.View?.Corpulence };
             result["distance"] = BannerDistance(mount.Position, target.Position);
             result["range"] = MountedChargeGeometry.MaximumRange(mount);
+            // The circle the player sees while aiming, by the game's own question, and the mount's own breadth that is part of it.
+            result["circle"] = PlanAbility(actor, nativeControls.MountedChargeAbility)?.GetVisualDistance(); result["breadth"] = mount.View?.Corpulence;
             var admitted = pair.MountedChargeAdmittedCount;
             var opening = OpeningChargePlan;
             var pause = opening && (string)planDocument["name"] == "opening-paused";
