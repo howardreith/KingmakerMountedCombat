@@ -23,7 +23,7 @@ function Sums([string]$Unit, [string]$Guid) { return @(($w.units[$Unit][0] + $(i
 function Signed([string]$Name, [int]$Value) { if ($Value) { "$Name $(if ($Value -gt 0) { '+' })$Value" } }
 function Offer([string]$Unit, [string]$Guid, [int]$Marks = 0) {
     $old = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $now = Sums $Unit $old; $then = Sums $Unit $Guid; $ac = $then[0] + $Marks - $now[0]
-    $parts = @((Signed 'AC' $ac), (Signed 'speed' ($then[1] - $now[1])) | Where-Object { $_ })
+    $parts = @((Signed 'AC' $ac), (Signed 'speed' ($then[1] - $now[1])) | Where-Object { $_ }) + @(Gift-Text $old $Guid | Where-Object { $_ })
     return 'put on: ' + $(if (-not $parts.Count) { 'no change' } else { $(if (-not $ac) { 'no AC gain, ' }) + ($parts -join ', ') })
 }
 function Look([string]$Unit, [string]$Suit = '') {
@@ -56,7 +56,7 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
     if ($Act -ceq 'purse') { $w.money = [Math]::Max($w.money, 2000) }
     if ($Act -ceq 'shelf') {
         $r += @{ trader = @{ name = 'Oleg'; ownTable = $true }; shots = Shots $Id 1; left = $true; others = @{ kinds = 84; missing = @() }
-            shelf = @($w.stock | Group-Object { $_.guid } | ForEach-Object { $s = $KmcSuits[$_.Name]; @{ item = "Suit:$($_.Name)"; count = $_.Count; name = $s[0]; text = 'Cut for an animal companion.'; kind = "$($(if ($s[0] -clike 'Breast*') { 'Medium' } elseif ($s[0] -clike 'Full*') { 'Heavy' } else { 'Light' })) Barding - $($s[0] -creplace ' Barding.*')"; icon = 'Icon'; weight = [double]$s[2]; price = $s[1]; back = [int][Math]::Floor($s[1] / 4); reached = $true; enchantments = @(if ($s[3]) { "Enhancement$($s[3])" }) } }) }
+            shelf = @($w.stock | Group-Object { $_.guid } | ForEach-Object { $s = $KmcSuits[$_.Name]; @{ item = "Suit:$($_.Name)"; count = $_.Count; name = $s[0]; text = 'Cut for an animal companion.'; kind = "$($(if ($s[0] -clike 'Breast*') { 'Medium' } elseif ($s[0] -clike 'Full*') { 'Heavy' } else { 'Light' })) Barding - $($s[0] -creplace ' Barding.*')"; icon = 'Icon'; weight = [double]$s[2]; price = $s[1]; back = [int][Math]::Floor($s[1] / 4); reached = $true; enchantments = @(if ($s[3]) { "ArmorEnhancementBonus$($s[3]):$($KmcMagic[$s[3]])" }) } }) }
     }
     if ($Act -ceq 'ordinary') { $w.next++; $w.suits += @{ guid = $Suit; id = $w.next; on = $null; marks = @() } }
     if ($Act -ceq 'stash') { $x = @($w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $r.thing = $x.id; $w.suits = @($w.suits | Where-Object { $_.id -ne $x.id }); $w.chest += $x }
@@ -76,7 +76,7 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
         if ($Act -ceq 'off') { $r.thing = $old.id; $r.done = -not ($panel -and $old.guid -ceq $O); if ($r.done) { $old.on = $null; $r.returned = $true } }
         else {
             $new = @($w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $r.thing = $new.id; $r.done = [bool]$r.before.asks.all -and -not $Answer
-            if ($old -and $panel -and $r.before.asks.all) { $r.asked = @("Put $(& $own $new.guid) on $Unit instead of $(& $own $old.guid)?`nArmor Class $($r.before.ac) to $((Sums $Unit $new.guid)[0]), speed $($r.before.speed) to $((Sums $Unit $new.guid)[1]).`n$(& $own $old.guid) goes back to your inventory.", 'Yes', 'No'); $r.heldWhileAsked = $true; $r.answer = $top; $r.shots = Shots $Id 3 }
+            if ($old -and $panel -and $r.before.asks.all) { $r.asked = @("Put $(& $own $new.guid) on $Unit instead of $(& $own $old.guid)?`nArmor Class $($r.before.ac) to $((Sums $Unit $new.guid)[0]), speed $($r.before.speed) to $((Sums $Unit $new.guid)[1]).`n$($g = Gift-Text $old.guid $new.guid; if ($g) { "$($g.Substring(0, 1).ToUpperInvariant())$($g.Substring(1)).`n" })$(& $own $old.guid) goes back to your inventory.", 'Yes', 'No'); $r.heldWhileAsked = $true; $r.answer = $top; $r.shots = Shots $Id 3 }
             if ($r.done) { if ($old) { $old.on = $null }; $new.on = $Unit }
         }
     }

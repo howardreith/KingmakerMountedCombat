@@ -106,8 +106,8 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // What the wearer has of the three gifts: each competence bonus to Stealth, and how often the two features.
-        private static JArray BardingGifts(UnitEntityData unit) => new JArray(unit.Stats.SkillStealth.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Competence).Select(m => (object)("Stealth " + m.ModValue))
+        // What the wearer has of the three gifts: each competence bonus to Stealth, and whether it is the worn armor's, and how often the two features.
+        private static JArray BardingGifts(UnitEntityData unit) => new JArray(unit.Stats.SkillStealth.Modifiers.Where(m => m.ModDescriptor == Kingmaker.Enums.ModifierDescriptor.Competence).Select(m => (object)("Stealth " + m.ModValue + (BardingNumbers.Of(m, unit.Body.Armor.MaybeArmor) ? "" : " of something else")))
             .Concat(unit.Descriptor.Logic.RawFacts.Where(f => f.Active && (f.Blueprint.AssetGuid == "b278f7e92319eb74389cbb801480a45d" || f.Blueprint.AssetGuid == "71aaf33acc890ea4283d8868afbe56df")).Select(f => (object)f.Blueprint.name)).ToArray());
 
         private static JObject BardingDefense(UnitEntityData unit)

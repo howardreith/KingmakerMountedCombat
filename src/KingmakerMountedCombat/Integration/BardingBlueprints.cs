@@ -134,13 +134,27 @@ namespace KingmakerMountedCombat.Integration
             return graph;
         }
 
-        internal static bool IsOwn(BlueprintItem item) => item != null && Retained.Exists(graph => graph.Items.Values.Any(own => ReferenceEquals(own, item)));
+        internal static bool IsOwn(BlueprintItem item) => Origin(item, graph => true) != null;
+
+        // The registered suit an item is, or was made from. A suit that was enchanted with Craft Magic Items is a copy of ours that names it, with the very armor type and the very
+        // wearer rule this mod made. Something that has the name alone, or only looks like it, is none.
+        internal static BlueprintItem Origin(BlueprintItem item) => Origin(item, graph => true);
+
+        private static BlueprintItem Origin(BlueprintItem item, Func<BardingGraph, bool> among)
+        {
+            if (!(item is BlueprintItemArmor armor)) return null;
+            foreach (var graph in Retained)
+                foreach (var own in graph.Items.Values)
+                    if (ReferenceEquals(own, item) || BardingBlueprintIds.IsCopy(item.AssetGuid, own.AssetGuid) && ReferenceEquals(own.Type, armor.Type) &&
+                        armor.ComponentsArray != null && armor.ComponentsArray.Contains(own.ComponentsArray[0])) return among(graph) ? own : null;
+            return null;
+        }
 
         // One of ours whose whole graph stands in the library the game uses now.
         internal static bool IsHeld(BlueprintItem item)
         {
             var active = ResourcesLibrary.LibraryObject?.BlueprintsByAssetId;
-            return item != null && active != null && Retained.Exists(graph => graph.Items.Values.Any(own => ReferenceEquals(own, item)) && Holds(graph, active));
+            return active != null && Origin(item, graph => Holds(graph, active)) != null;
         }
 
         internal static bool Holds(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId) =>
