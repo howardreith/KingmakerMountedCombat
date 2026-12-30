@@ -48,11 +48,11 @@ function Play([string]$Plan) {
     return @{ steps = $steps; events = $events; units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = "$($m.animal)$($m.nr)" } } }
 }
 foreach ($name in @(Get-ChildItem $plans -Filter 'barding-*.assert.ps1' | Where-Object { [IO.File]::ReadAllText($_.FullName) -clike '*Assert-BardingBodies.ps1*' } | ForEach-Object { $_.Name -creplace '\.assert\.ps1$', '' })) {
-    Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$name.json"))); Pass "$name is accepted as written"; Test-Plan $name (Play $name) 'a sound run' ''
+    Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$name.json"))); Pass "$name is accepted as written"; if (-not (Test-KmcOrdinaryRun "cav08-plan-$name-01")) { throw "No game of $name would be let in." }; Pass "$name may be played"; Test-Plan $name (Play $name) 'a sound run' ''
 }
 # Each fault goes into the run of the animal it names.
-$sound = @{}; foreach ($a in 'horse','bear','smilodon') { $sound[$a] = Play "barding-on-$a" }
-function Try-Bodies([string]$What, [string]$Refusal, [scriptblock]$Change) { $a = 'bear','smilodon','horse' | Where-Object { "$Change" -cmatch "-$_'" } | Select-Object -First 1; if (-not $a) { $a = 'horse' }; Test-Plan "barding-on-$a" $sound[$a] $What $Refusal $Change }
+$sound = @{}; foreach ($a in 'horse','bear','smilodon') { $sound[$a] = Play "barding-on$a" }
+function Try-Bodies([string]$What, [string]$Refusal, [scriptblock]$Change) { $a = 'bear','smilodon','horse' | Where-Object { "$Change" -cmatch "-$_'" } | Select-Object -First 1; if (-not $a) { $a = 'horse' }; Test-Plan "barding-on$a" $sound[$a] $What $Refusal $Change }
 function Of([string]$Id) { return (Row $Id).drawn }
 function Blows([string]$Step, [string]$By) { $run.events = @($run.events | Where-Object { $_.step -cne $Step -or $_.by -cne $By }); foreach ($s in $run.steps) { $a = Get-KmcPlanField $s.result 'always'; if ($a) { $a.blows = @($a.blows | Where-Object { @($run.events | ForEach-Object { $_.n }) -contains $_ }) } } }
 Try-Bodies 'the armor of the class before' 'the look it has' { (Of 'draw-heavy-bear').style = 'Medium/Mail' }
@@ -103,9 +103,9 @@ Try-Bodies 'a surface too many' 'surfaces were made' { foreach ($f in 'pictures'
 Try-Bodies 'an armor nobody took off' 'draw-off-bear' { (Row 'draw-off-bear').service.parts = 1 }
 Try-Bodies 'a missing picture' 'no four pictures' { (Row 'dead-smilodon').shots = @((Row 'dead-smilodon').shots | Select-Object -First 3) }
 # A neighbour beside the others: with the plan that has one.
-if (Test-Path "$plans/barding-on-dog.json") {
-foreach ($a in 'dog','ridingdog','leopard') { $sound[$a] = Play "barding-on-$a" }
-function Try-Group([string]$What, [string]$Refusal, [scriptblock]$Change) { $a = 'ridingdog','dog','leopard' | Where-Object { "$Change" -cmatch "-$_'" } | Select-Object -First 1; Test-Plan "barding-on-$a" $sound[$a] $What $Refusal $Change }
+if (Test-Path "$plans/barding-ondog.json") {
+foreach ($a in 'dog','ridingdog','leopard') { $sound[$a] = Play "barding-on$a" }
+function Try-Group([string]$What, [string]$Refusal, [scriptblock]$Change) { $a = 'ridingdog','dog','leopard' | Where-Object { "$Change" -cmatch "-$_'" } | Select-Object -First 1; Test-Plan "barding-on$a" $sound[$a] $What $Refusal $Change }
 function Beside([string]$Id) { return @((Row $Id).others)[0] }
 Try-Group 'a neighbour that changes with the Riding Dog' 'the neighbour at draw-heavy-ridingdog' { $o = Beside 'draw-heavy-ridingdog'; $o.style = 'Heavy/Plate'; $o.due = 'Heavy/Plate' }
 Try-Group 'a neighbour whose armor goes with another Dog''s' 'the neighbour at draw-off-dog, armors' { (Beside 'draw-off-dog').count = 0; (Row 'draw-off-dog').service.parts = 1 }
