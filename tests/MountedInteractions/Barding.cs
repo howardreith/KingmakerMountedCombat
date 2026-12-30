@@ -10,6 +10,7 @@ using Kingmaker.Items.Slots;
 using Kingmaker.Localization;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic.Parts;
+using LootData = Kingmaker.View.MapObjects.LootComponent.LootPersistentData;
 
 // Barding in the game's own armor slot, decided by the game's own slot, item and stat code. The native armors lend their data only: here they
 // are stand-ins with absurd numbers, so a number taken from one would show.
@@ -42,6 +43,8 @@ static class Barding
                 var feature = World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>(pair[1], f => { f.name = "Gift " + pair[1]; f.Ranks = 10; });
                 Gift<Kingmaker.Designers.Mechanics.EquipmentEnchants.AddUnitFeatureEquipment>(pair[0], part => part.Feature = feature);
             }
+            // The game keeps the places the party left as files; here it left none.
+            typeof(Game).Assembly.GetType("Kingmaker.EntitySystem.Persistence.AreaDataStash").GetField("s_Folder", Static).SetValue(null, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-no-places"));
             // As in the game: the mod's own feat is in the library before the suits.
             World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>("9f3393cb3f9c5c7504be719aab878698", feat => feat.name = "KMC_BardingTraining");
             // The registration waits for the texts; the other services of the mod need far more of the library and are not asked.
@@ -436,6 +439,7 @@ static class Barding
         public readonly BlueprintItemArmor Goods;
         public readonly BlueprintComponent Theirs;
         public readonly Kingmaker.Blueprints.Items.BlueprintSharedVendorTable Smithy;
+        public readonly System.Collections.Generic.List<Kingmaker.Blueprints.Loot.BlueprintLoot> Lists = new System.Collections.Generic.List<Kingmaker.Blueprints.Loot.BlueprintLoot>();
         public SharedVendorTables Shared => GameWorld.Game.Player.SharedVendorTables;
 
         public Post(bool open = true)
@@ -444,6 +448,11 @@ static class Barding
             Theirs = Row(Goods, 5);
             Table = Stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>(Oleg, t => { t.name = "C11_OlegVendorTable"; t.ComponentsArray = new[] { Theirs }; });
             Smithy = Stable.World.Blueprint<Kingmaker.Blueprints.Items.BlueprintSharedVendorTable>(Smith, t => { t.name = "SmithVendorTable"; t.ComponentsArray = new[] { Theirs }; });
+            foreach (var row in Sites)
+            {
+                var area = Stable.World.Blueprint<Kingmaker.Blueprints.Area.BlueprintArea>(row[3]);
+                Lists.Add(Stable.World.Blueprint<Kingmaker.Blueprints.Loot.BlueprintLoot>(row[1], l => { l.name = row[2]; l.Area = area; l.Items = new[] { new Kingmaker.Blueprints.Loot.LootEntry { Item = Goods, Count = 4 } }; }));
+            }
             if (open) Offer(true);
         }
 
@@ -692,6 +701,128 @@ static class Barding
         var entries = (System.Collections.Generic.List<Kingmaker.Blueprints.Loot.LootEntry>)row.Get("Entries");
         Check(entries.Count == 1 && entries[0].Count == 1 && entries[0].Item.AssetGuid == Leather, "one leather suit is saved on the table");
         Check(stable.Suits == 0 && horse.Body.Armor.MaybeItem == null && bear.Body.Armor.MaybeItem == null && suit.HoldingSlot == null && suit.Wielder == null, "nobody else holds it");
+    }
+
+    // One of the three containers as the game fills it, with goods of its own, and the mod told to offer its suits.
+    private sealed class Place
+    {
+        public readonly Post Post = new Post(false);
+        public System.Collections.Generic.List<Kingmaker.Blueprints.Loot.BlueprintLoot> Lists => Post.Lists;
+        public readonly BlueprintItemArmor Suit;
+        private readonly int which;
+
+        public Place(string suit)
+        {
+            which = Array.FindIndex(Sites, row => row[0] == suit);
+            Suit = Kind(Named[which]);
+        }
+
+        public Kingmaker.Blueprints.Loot.BlueprintLoot List => Lists[which];
+        public LootData Fill() => new LootData(List.Items);
+        // What entering the place again does: the game compares its memory of the list with the list.
+        public void Enter(LootData data) => data.Call("UpdateLoot", (System.Collections.Generic.IEnumerable<Kingmaker.Blueprints.Loot.LootEntry>)List.Items);
+        public void Holds(LootData data, int suits, int goods, string when) { Same(suits, data.Loot.Count(Suit), when + ", the suit"); Same(goods, data.Loot.Count(Post.Goods), when + ", the goods of the place"); }
+    }
+
+    private static readonly string[][] Sites =
+    {
+        new[] { "Stagrunner", "666567493e164a441abe48a38f06957b", "Forest_BarrikadedChest2#2", "083fa331576e43047b3159d32c3474e5" },
+        new[] { "Cartguard", "da9b19f85f722ea41bf67489b01c35ed", "Forest_LootPoor", "b73e04776eac5e7499b1dbfd1690f4cd" },
+        new[] { "The Last Outrider", "2d63e87d70f79884ab344b2487ff511a", "Barbarians_PoorLootLockedRoot", "f0e41714d8f2bc14bb604bc0d4cfe40d" }
+    };
+
+    [Scenario("A find lies in its own container once, among what was there", "Stagrunner", "Cartguard", "The Last Outrider")]
+    static void Placed(string suit)
+    {
+        var place = new Place(suit); var goods = place.List.Items[0];
+        try
+        {
+            place.Post.Again(); Check(place.Lists.All(list => list.Items.Length == 1), "nothing lies there while the mod offers nothing");
+            for (var again = 0; again < 3; again++) place.Post.Offer(true);
+            for (var index = 0; index < 3; index++) Check(place.Lists[index].Items.Length == 2 && ReferenceEquals(place.Lists[index].Items[1].Item, Kind(Named[index])) && place.Lists[index].Items[1].Count == 1, "each has its own suit behind the rest");
+            Check(ReferenceEquals(place.List.Items[0], goods), "the goods of the place are the same");
+            // Another mod puts its list there, with a thing of its own and without ours.
+            var added = new Kingmaker.Blueprints.Loot.LootEntry { Item = Kind(Leather), Count = 1 };
+            place.List.Items = new[] { goods, added, null }; place.Post.Again(); place.Post.Again();
+            Check(place.List.Items.Length == 4 && place.List.Items[1] == added && place.List.Items[2] == null && place.List.Items.Count(entry => entry?.Item == place.Suit) == 1, "another mod's thing stays and the suit is there once");
+            place.List.Items = place.List.Items.Concat(new[] { new Kingmaker.Blueprints.Loot.LootEntry { Item = place.Suit, Count = 1 } }).ToArray(); place.Post.Again();
+            Same(1, place.List.Items.Count(entry => entry?.Item == place.Suit), "a second one of it");
+        }
+        finally { place.Post.Offer(false); }
+    }
+
+    [Scenario("A container that is not the expected one gets nothing, and the others get theirs", "missing", "something else", "another area", "another name", "no list")]
+    static void Misplaced(string how)
+    {
+        var place = new Place("Cartguard"); var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var list = place.List;
+        if (how == "missing") byId.Remove(Sites[1][1]);
+        if (how == "something else") byId[Sites[1][1]] = place.Post.Goods;
+        if (how == "another area") list.Area = place.Lists[0].Area;
+        if (how == "another name") list.name = "Forest_LootPoor#2";
+        if (how == "no list") list.Items = null;
+        try
+        {
+            place.Post.Offer(true); place.Post.Again(); Reported(Sites[1][1]);
+            Check(place.Post.Service.Get("Graph") != null, "the suits are there");
+            Check(how == "no list" ? list.Items == null : list.Items.Length == 1, "the container is as it was");
+            Check(place.Lists[0].Items.Length == 2 && place.Lists[2].Items.Length == 2, "the other two have theirs");
+        }
+        finally { place.Post.Offer(false); }
+    }
+
+    [Scenario("A campaign gets a find once, however far it is", "never been there", "been there before the mod", "looted before the mod", "taken", "taken and put back", "taken and sold", "left there", "a place without a memory", "the mod does not offer it for a while")]
+    static void Found(string how)
+    {
+        var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var bags = GameWorld.Game.Player.Inventory; var old = how == "been there before the mod" || how == "looted before the mod" || how == "a place without a memory";
+        LootData data = null;
+        try
+        {
+            if (old)
+            {
+                data = place.Fill(); place.Holds(data, 0, 4, "before the mod");
+                if (how == "looted before the mod") data.Loot.Remove(place.Post.Goods, 4);
+                if (how == "a place without a memory") data.Set("m_KnownItems", null);
+            }
+            place.Post.Offer(true);
+            var goods = how == "looted before the mod" ? 0 : 4;
+            if (!old) data = place.Fill(); else place.Enter(data);
+            if (how == "a place without a memory") { place.Holds(data, 0, 4, "a place without a memory"); place.Enter(data); place.Holds(data, 0, 4, "again"); return; }
+            place.Holds(data, 1, goods, "the first visit with the mod");
+            if (how.StartsWith("taken"))
+            {
+                var suit = data.Loot.Single(item => item.Blueprint == place.Suit); data.Loot.Transfer(suit, bags); place.Holds(data, 0, 4, "taken"); Same(1, bags.Count(place.Suit), "in the bags");
+                if (how == "taken and put back") bags.Transfer(suit, data.Loot);
+                if (how == "taken and sold") bags.Remove(suit);
+            }
+            var left = how == "taken" || how == "taken and sold" ? 0 : 1;
+            for (var visit = 0; visit < 3; visit++) { place.Post.Again(); place.Enter(data); place.Holds(data, left, goods, "visit " + visit); }
+            Same(how == "taken" ? 1 : 0, bags.Count(place.Suit), "in the bags at the end");
+            // Not offered any more in this session: the row stays, or a suit that was taken would come again with it.
+            if (how == "the mod does not offer it for a while") { place.Post.Offer(false); place.Enter(data); place.Holds(data, 1, 4, "not offered"); place.Post.Offer(true); place.Enter(data); place.Holds(data, 1, 4, "offered again"); }
+        }
+        finally { place.Post.Offer(false); }
+    }
+
+    [Scenario("The removal check names a container that has or had a find, here and in a place the party left")]
+    static void Remembered()
+    {
+        var place = new Place("Stagrunner"); var sites = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites");
+        Func<LootData, string> names = held => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)sites.Call("Names", held)).ToArray());
+        Func<string, string, string> left = (folder, here) => string.Join(", ", ((System.Collections.Generic.IEnumerable<string>)sites.Call("Left", folder, here)).ToArray());
+        var away = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmc-places-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var data = place.Fill(); Check(names(data) == "", "nothing before the mod");
+            place.Post.Offer(true); place.Enter(data); var name = place.Suit.Name;
+            Check(names(data) == "holds " + name + ", remembers " + name, "a suit that lies there: " + names(data));
+            data.Loot.Remove(place.Suit, 1); Check(names(data) == "remembers " + name, "one that was taken: " + names(data));
+            Check(left(away, null) == "", "no place was left yet"); Check(left(null, null).Contains("could not be read"), "an unreadable folder is not clean");
+            System.IO.Directory.CreateDirectory(away);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[0][3] + ".json"), "{\"m_KnownItems\":[]}"); System.IO.File.WriteAllText(System.IO.Path.Combine(away, Sites[2][3] + "armagstomb_mechanics.json"), "{\"Key\":\"" + Named[2] + "\"}");
+            Check(left(away, null).StartsWith("Armag's Tomb [") && left(away, null).EndsWith("remembers The Last Outrider"), "a place that was left: " + left(away, null));
+            Check(left(away, Sites[2][3]) == "", "the place the party is in has its own look");
+        }
+        finally { place.Post.Offer(false); if (System.IO.Directory.Exists(away)) System.IO.Directory.Delete(away, true); }
     }
 
     [Scenario("The native armors keep their data, and the removal check names a suit that is worn or carried")]

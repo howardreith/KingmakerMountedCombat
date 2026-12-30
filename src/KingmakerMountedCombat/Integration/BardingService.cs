@@ -16,6 +16,7 @@ namespace KingmakerMountedCombat.Integration
         private readonly BardingInventoryPanel panel;
         private readonly BardingCustody custody;
         private readonly BardingMerchants merchants;
+        private readonly BardingSites sites;
         private IDictionary<string, BlueprintScriptableObject> library;
         private LocalizationPack pack;
         private string reported;
@@ -27,6 +28,7 @@ namespace KingmakerMountedCombat.Integration
             panel = new BardingInventoryPanel(logger);
             custody = new BardingCustody(logger);
             merchants = new BardingMerchants(logger);
+            sites = new BardingSites(logger);
         }
 
         internal void Watch(bool servicesEnabled) => panel.Watch(servicesEnabled);
@@ -59,7 +61,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 nextLook = Time.unscaledTime + 1;
                 if (!BardingBlueprints.Holds(Graph, active)) return false;
-                if (BardingOffer.Open) { merchants.Publish(Graph, active); merchants.Deliver(Graph, active); }
+                if (BardingOffer.Open) { merchants.Publish(Graph, active); merchants.Deliver(Graph, active); sites.Publish(Graph, active); }
                 return true;
             }
             foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);
@@ -103,8 +105,8 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             reported = null;
-            if (BardingOffer.Open) merchants.Publish(Graph, active);
-            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants." : "Not offered in ordinary play."));
+            if (BardingOffer.Open) { merchants.Publish(Graph, active); sites.Publish(Graph, active); }
+            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants, " + sites.Rows + " finds." : "Not offered in ordinary play."));
             return true;
         }
     }
