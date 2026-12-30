@@ -146,18 +146,18 @@ namespace KingmakerMountedCombat.Diagnostics
                 try
                 {
                     var collector = BardingMember(window, "m_Collector"); var row = ((IEnumerable)BardingMember(collector, "ContextLoot")).Cast<object>().ToArray();
-                    result["window"] = new JObject { ["mode"] = window.WindowMode.ToString(), ["containers"] = row.Length, ["own"] = row.Length == 1 && ReferenceEquals(BardingMember(row[0], "ItemCollections"), container.Loot), ["title"] = (string)BardingMember(row[0], "DisplayName") };
+                    result["window"] = new JObject { ["mode"] = window.WindowMode.ToString(), ["containers"] = row.Length, ["bags"] = ((GameObject)BardingMember(window, "m_StashContainer")).activeInHierarchy, ["own"] = row.Length == 1 && ReferenceEquals(BardingMember(row[0], "ItemCollections"), container.Loot), ["title"] = (string)BardingMember(row[0], "DisplayName") };
                     var group = ((IEnumerable)BardingMember(collector, "m_LootObjects")).Cast<object>().First(held => (bool)BardingMember(held, "HasObject"));
                     yield return PlanWindowShot(overlay, shots, id, "barding");
-                    if (take == "suit" || take == "back")
+                    if (take == "suit")
                     {
-                        // The suit alone by one click on it; or it goes back from the bags beside, the same way.
-                        var from = take == "suit" ? container.Loot : game.Player.Inventory; var to = take == "suit" ? game.Player.Inventory : container.Loot; Component widget = null;
-                        yield return BardingFind(take == "suit" ? group : BardingMember(window, "m_Stash"), item => item.Blueprint.AssetGuid == suit && item.HoldingSlot == null, result, found => widget = found);
+                        // The suit alone by one click on it. The window of such a container has no side for the bags: nothing can go back into it.
+                        Component widget = null;
+                        yield return BardingFind(group, item => item.Blueprint.AssetGuid == suit && item.HoldingSlot == null, result, found => widget = found);
                         if (widget == null) throw new InvalidOperationException("The loot window does not show the suit");
                         var thing = (ItemEntity)BardingMember(widget, "Item"); result["thing"] = CavalierPlanTrace.Id(thing); result["shown"] = thing.Name; result["identifiedBefore"] = thing.IsIdentified;
                         result["pick"] = BardingClick(widget, 1);
-                        yield return PlanWait(() => ReferenceEquals(thing.Collection, to), 10, "the suit on the other side");
+                        yield return PlanWait(() => ReferenceEquals(thing.Collection, game.Player.Inventory), 10, "the suit in the bags");
                         result["shownAfter"] = thing.Name; result["identified"] = thing.IsIdentified;
                     }
                     else if (take == "all")
