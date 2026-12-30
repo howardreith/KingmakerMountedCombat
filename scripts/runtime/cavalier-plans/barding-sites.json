@@ -5,6 +5,7 @@
   "cases": [
     "before the offer no container has a suit, and what the game put there is there",
     "from the offer on each of the three lists has one suit, once",
+    "the boxes before the chest in the Fort give way to a check, and only then can anybody get to it",
     "a chest seen before the offer has the one suit beside its cloak, and a player opens it and takes it",
     "a cart emptied before the offer has the one suit, and a rider takes it from the saddle",
     "a chest never seen before has the one suit beside its gold, and a player opens it and takes it",
@@ -33,6 +34,8 @@
     {"id": "quiet-fort", "do": "site", "act": "quiet", "find": "Stagrunner"},
     {"id": "fingers", "do": "inject", "unit": "rider", "stat": "SkillThievery", "set": 40},
     {"id": "learned", "do": "inject", "unit": "rider", "stat": "SkillKnowledgeArcana", "set": 40},
+    {"id": "arms", "do": "inject", "unit": "rider", "stat": "SkillAthletics", "set": 40},
+    {"id": "clear-boxes", "do": "site", "act": "clear", "find": "Stagrunner", "unit": "rider"},
     {"id": "take-stag", "do": "site", "act": "open", "find": "Stagrunner", "unit": "rider", "take": "suit"},
     {"id": "shut-again", "do": "site", "act": "open", "find": "Stagrunner", "unit": "rider", "take": "nothing"},
     {"id": "armag", "do": "travel", "preset": "8d5e788766a3ddb4db380f6377d396af"},
