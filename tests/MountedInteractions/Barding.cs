@@ -775,6 +775,19 @@ static class Barding
         public void Stock(int leather, int studded, int goods, string when) { Same(leather, Has(Kind(Leather)), when + ", leather"); Same(studded, Has(Kind(Studded)), when + ", studded leather"); Same(goods, Has(Goods), when + ", the goods of somebody else"); }
     }
 
+    [Scenario("Switching the mod off and on reaches the merchants in the same call")]
+    static void MerchantsAtOnce()
+    {
+        // The two bodies the switch runs; the rest of it needs the Horse of the installed game.
+        var post = new Post(); var root = post.Stable.Root;
+        try
+        {
+            Same(3, post.Table.ComponentsArray.Length, "offered"); root.Call("DisableRemainingServices"); Same(1, post.Table.ComponentsArray.Length, "off, a merchant nobody has met");
+            root.Call("EnableRemainingServices"); Same(3, post.Table.ComponentsArray.Length, "on");
+        }
+        finally { root.Call("EnableRemainingServices"); post.Offer(false); }
+    }
+
     [Scenario("Oleg's suits enter a campaign once and stay as the player left them", "a new campaign", "a campaign that knew him before the mod", "bought out", "one bought", "sold back", "the mod does not offer them for a while")]
     static void Offered(string how)
     {
