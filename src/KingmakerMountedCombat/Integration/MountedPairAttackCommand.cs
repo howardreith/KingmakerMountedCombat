@@ -1446,7 +1446,7 @@ namespace KingmakerMountedCombat.Integration
             // As native UpdateTarget: a target ordered while already unconscious is down only once it dies.
             var targetDown = attackTarget == null || !attackTarget.IsInState || !TargetLifeAdmits(attackTarget);
             var planned = PlannedAttack;
-            if (!MountedRoutineContinuationPolicy.MayContinue(chargeMode, transaction.State == MountedCombatTransactionState.Attacking,
+            if (!MountedRoutineContinuationPolicy.MayContinue(chargeMode || mountPounce, transaction.State == MountedCombatTransactionState.Attacking,
                     IsActed && LastAttackRule != null, planned != null, targetDown) || Executor?.View == null || actionActor?.Group == null)
                 return;
             var previous = Target;
@@ -1848,11 +1848,11 @@ namespace KingmakerMountedCombat.Integration
             var first = Strike;
             Strike = null;
             CavalierChargeEffects.Delivering = first;
-            // The mount's blow is a charge attack to the rules, never to the command: the game reads the command's mark for Pounce, the pace and
-            // the charge animation, and none of these is this one attack's. MountedChargeMountService marks the blow's own rule once it is under way.
+            // The command's planning flag has been cleared. MountedChargeMountService checks the actual rule and target
+            // of each blow so a redirected attack or a reaction cannot inherit the charge.
             var previousMount = DeliveringMountCharge;
             DeliveringMountCharge = !chargeMode && MountedChargeMountRules.Charges(Executor == mount,
-                MountChargeTarget != null && ReferenceEquals(Target, MountChargeTarget), GetAttackIndex() != 0) ? this : null;
+                MountChargeTarget != null && ReferenceEquals(Target, MountChargeTarget), GetAttackIndex() != 0, mountPounce) ? this : null;
             ResultType result;
             try { result = base.OnAction(); }
             finally
@@ -2969,7 +2969,7 @@ namespace KingmakerMountedCombat.Integration
                 return;
             }
 
-            base.OnStart();
+            StartNativeAttack();
             LogNativePlan();
             StartSilentBiteClip();
             SampleHorseStrikeWindup();
@@ -2979,6 +2979,41 @@ namespace KingmakerMountedCombat.Integration
             }
             try { ChargeStrikeStarted?.Invoke(); }
             catch (Exception exception) { TryLogException("Charge strike start", exception); }
+        }
+
+        private bool mountPounce;
+        [ThreadStatic] private static MountedPairAttackCommand planningPounce;
+
+        // UnitAttack.InitAttacks asks about travel on the actor's combat state. Limit the exception to the
+        // mount's own Standard command while native builds this plan, including on a paired turn.
+        internal static bool PlanningMountPounce(UnitEntityData unit) =>
+            planningPounce != null && ReferenceEquals(planningPounce.Executor, unit) &&
+            ReferenceEquals(unit.Commands?.Standard, planningPounce) && !planningPounce.IsFinished;
+
+        private void StartNativeAttack()
+        {
+            // Both the joint command and a delayed follow-through arrive with a single primary weapon for
+            // admission. Decide at the final native replan, after any wait, using only the mount's live feature.
+            mountPounce = MountChargeTarget != null && MountedChargeMountRules.CanPounce(
+                action == MountedCombatActionKind.MountPrimaryNatural && ReferenceEquals(Executor, mount),
+                ReferenceEquals(Target, MountChargeTarget), mount.Descriptor.State.Features.Pounce,
+                mount.Descriptor.State.HasCondition(Kingmaker.UnitLogic.UnitCondition.Staggered));
+            var previous = planningPounce;
+            planningPounce = mountPounce ? this : null;
+            try
+            {
+                if (mountPounce)
+                {
+                    IsSingleAttack = false;
+                    IsCharge = true;
+                }
+                base.OnStart();
+            }
+            finally
+            {
+                planningPounce = previous;
+                if (mountPounce) IsCharge = false;
+            }
         }
 
         private void LogNativePlan()

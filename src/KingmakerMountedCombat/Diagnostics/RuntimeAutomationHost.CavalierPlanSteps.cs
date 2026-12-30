@@ -1754,6 +1754,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 yield break;
             }
             var mount = PlanMountOf(actor);
+            result["mountPounce"] = (bool)mount.Descriptor.State.Features.Pounce;
             var pair = relationship.World.ForActor(actor).Combat;
             var ready = pair.ObserveMountedChargeTarget(actor, target);
             if (!ready.IsAllowed && !refuse && planHome != null && !FlameBarrierPlan)

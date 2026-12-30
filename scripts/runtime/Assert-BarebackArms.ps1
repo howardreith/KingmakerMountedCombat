@@ -164,8 +164,15 @@ switch -Regex ([string]$Run.plan.name) {
         Case 'the mounted pair charges' {
             $strike = @(Get-BarebackSwings $Run @('charge') 'rider' 't-charge' | Where-Object { $_.charge })
             if ((Get-KmcPlanRow $Run 'charge').result.acted -ne $true -or $strike.Count -lt 1) { throw "The charge made $($strike.Count) charging attack(s)." }
-            # The generic reader proves the mount's one paid strike, or that the target was out of its reach; here it is the animal's own weapon, with what that brings.
+            # The generic reader checks each charged swing and its payment. In the base game the grown cats must actually pounce.
             Assert-BarebackStrike $Run 'charge' $Species
+            if ([string]$Run.id -clike 'cav08-*' -and ($pounces -ccontains $Species -or $Species -ceq 'Elk')) {
+                $pounce = Get-KmcPlanField (Get-KmcPlanRow $Run 'charge').result 'mountPounce'
+                if ($pounce -isnot [bool] -or $pounce -ne ($pounces -ccontains $Species)) { throw "Unexpected or missing Pounce for the grown $Species." }
+                $expected = if ($pounce) { $natural[$Species].Count } else { 1 }
+                $swings = @(Get-BarebackSwings $Run @('charge') 'riderMount' 't-charge')
+                if ($swings.Count -ne $expected -or (Get-KmcPlanState $Run 'charge' 't-charge').life -cne 'Conscious') { throw "Expected $expected attacks by the $Species against a surviving foe, saw $($swings.Count)." }
+            }
         }
         Case 'the seat through the charge' {
             $row = Assert-BarebackFought $Run 'charged' $Species $PetUnit $Profile

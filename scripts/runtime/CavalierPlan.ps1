@@ -220,7 +220,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             'charge' {
                 $opening = Get-KmcPlanField $step 'opening'
                 if ($null -ne $opening -and ($opening -cnotin @('running','paused') -or $turns -or (Get-KmcPlanField $step 'refuse') -or $live.Count -ne 1)) { Fail "$where cannot open a fight in real time." }
-                # What the mount does after a delivered mounted charge: its one attack, or the product's own reason for none.
+                # What the mount does after a delivered mounted charge: its attack, or the product's own reason for none.
                 $follow = Get-KmcPlanField $step 'follow'; $owes = $ridden[[string]$step.actor] -and -not (Get-KmcPlanField $step 'refuse')
                 if ($owes -ne ($null -ne $follow)) { Fail "$where must say what the mount does after a mounted charge, and only then." }
                 # The player's Stop and then one ground order while the mount carries the charge. The mount's blow falls beside the rider's: after the charge the order that waited comes first.
@@ -543,7 +543,7 @@ $script:KmcPlanPlainMounts = @('611c7746d75fc6a620e3d59932ebf7dbc3936c52','f018e
 $script:KmcPlanPounce = '1a8149c09e0bdfc48a305ee6ac3729a8'
 $script:KmcPlanChargeBuff = 'ChargeBuff:f36da144a379d534cad8e21667079066'
 function Get-KmcPlanChargeRows($Rows) { return @($Rows | Where-Object { $null -ne $_ -and $_.s -ceq $script:KmcPlanChargeBuff }) }
-# The mount's part in every roll of a run: +2, once and named by its rider's charge effect, on its one charged strike and on no other roll of anybody;
+# The mount's part in every roll of a run: +2, once and named by its rider's charge effect, on each charged strike and on no other roll of anybody;
 # -2 to Armor Class, once and named by the same effect, on every roll against it while that effect lasts, and on no other roll. The game's own effect,
 # which gives the rider the same two numbers as modifiers of his own, is never on a mount, except when the plan orders a companion on foot to charge by itself.
 function Assert-KmcPlanMountCharges($Run) {
@@ -586,8 +586,7 @@ function Test-KmcPlanAllowance($Seen, [string]$Step) {
     if ([string]$Seen.strike -cne 'skipped' -and [string](Get-KmcPlanField $Seen 'measured') -cne 'mount strike') { throw "$Step does not measure the mount's own strike." }
     return $true
 }
-# After a mounted charge the mount makes exactly one attack on the charged foe, a charge attack too, by a command of its own that begins when the charge has
-# ended and costs its own standard action, or none for the reason the plan declares. The product's own summary must say the same.
+# One charge order of the mount. The rider's ability pays for the rider alone. Pounce adds swings to the mount's paid command.
 function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     $step = [string]$Row.id; $mount = [string]$Want.actor + 'Mount'; $follow = [string](Get-KmcPlanFollow $Row $Want); $seen = Get-KmcPlanField $Row.result 'follow'
     if ($seen -isnot [pscustomobject] -or (Get-KmcPlanField $seen 'strike') -isnot [string]) { throw "$step does not show how its mount's part ended." }
@@ -603,13 +602,28 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         if ($seen.strike -cne 'skipped' -or $seen.reason -cne $follow) { throw "The mount's part of $step ended as '$($seen.strike)', '$($seen.reason)'." }
         return
     }
-    if ($own.Count -ne 1) { throw "$mount made $($own.Count) attacks after $step ('$($seen.strike)', '$($seen.reason)')." }
-    # One single attack, whatever the animal could do in a charge of its own: never the first swing of a full attack.
-    if ($own[0].full -isnot [bool] -or $own[0].full -or $own[0].count -ne 1 -or $own[0].number -ne 0) { throw "The mount's attack after $step is swing $($own[0].number) of $($own[0].count) (full $($own[0].full)), not one single attack." }
-    $a = $own[0]; $order = Get-KmcPlanField $Row.result 'alsoOrder'; $charges = [bool](Get-KmcPlanField $Run 'mountCharges')
-    if ($a.charge -ne $charges -or $a.qualifies -or $a.to -cne $Want.target -or $a.order -ne $order -or $order -eq $Row.result.order) { throw "The mount's attack after $step is not its own $(if ($charges) { 'charged' } else { 'ordinary' }) one." }
+    $pounce = Get-KmcPlanField $Row.result 'mountPounce'
+    if ($null -ne $pounce -and $pounce -isnot [bool]) { throw "$step has an invalid Pounce observation." }
+    if ($pounce) {
+        $weapons = @(Get-KmcPlanField $Row.result 'weapons' | Where-Object { $_ })
+        $swung = @($own | ForEach-Object { $_.weapon })
+        if (!$weapons.Count -or (@($swung | Sort-Object) -join '|') -cne (@($weapons | Sort-Object) -join '|')) { throw "Pounce in $step used $($swung -join ', ') instead of $($weapons -join ', ')." }
+        for ($i = 0; $i -lt $own.Count; $i++) {
+            if ($own[$i].full -isnot [bool] -or !$own[$i].full -or $own[$i].count -ne $own.Count -or $own[$i].number -ne $i) { throw "Pounce in $step lacks full attack swing $i." }
+        }
+    } else {
+        # Includes older recordings which did not observe Pounce. Never accept the start of a full attack in place of a single attack.
+        if ($own.Count -ne 1) { throw "$mount made $($own.Count) attacks after $step ('$($seen.strike)', '$($seen.reason)')." }
+        if ($own[0].full -isnot [bool] -or $own[0].full -or $own[0].count -ne 1 -or $own[0].number -ne 0) { throw "The mount's attack after $step is swing $($own[0].number) of $($own[0].count) (full $($own[0].full)), not one single attack." }
+    }
+    $order = Get-KmcPlanField $Row.result 'alsoOrder'; $charges = [bool](Get-KmcPlanField $Run 'mountCharges')
     $commands = @($Run.events | Where-Object { $_.k -ceq 'command' }); $ended = @($commands | Where-Object { $_.command -eq $Row.result.order -and $_.phase -ceq 'end' })
-    $phases = @{}; foreach ($phase in 'start','act','end') { $phases[$phase] = @($commands | Where-Object { $_.command -eq $order -and $_.phase -ceq $phase }); if ($phases[$phase].Count -ne 1) { throw "The mount's attack after $step has no single $phase." } }
+    $phases = @{}
+    foreach ($phase in 'start','act','end') {
+        $phases[$phase] = @($commands | Where-Object { $_.command -eq $order -and $_.phase -ceq $phase })
+        $expected = if ($phase -ceq 'act') { $own.Count } else { 1 }
+        if ($phases[$phase].Count -ne $expected) { throw "The mount's attack after $step does not have $expected $phase event(s)." }
+    }
     # Beside the rider: after the rider's strike began and before it ended. Otherwise only after the charge.
     if ((Get-KmcPlanField $seen 'together') -eq $true) {
         $began = @($commands | Where-Object { $_.command -eq $Row.result.order -and $_.phase -ceq 'start' })
@@ -624,9 +638,16 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
         $whole = [double]@($paid)[0] + $(if ($null -ne (Get-KmcPlanField $phases.act[0] 'turn')) { 0.0 } else { [double]$phases.act[0].attackAge })
         if ([Math]::Abs($whole - 6) -gt 0.1) { throw "The mount's attack after $step left $(@($paid)[0]) s to wait $($phases.act[0].attackAge) s into it: that debt is not its own." }
     } elseif ($charges) { throw "The mount's attack after $step does not show its age." }
-    $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
-    if ($roll.Count -ne 1 -or $seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
-    if (!$charges) { return }
+    foreach ($a in $own) {
+        if ($a.charge -ne $charges -or $a.qualifies -or $a.to -cne $Want.target -or $a.order -ne $order -or $order -eq $Row.result.order) { throw "The mount's attack after $step is not its own $(if ($charges) { 'charged' } else { 'ordinary' }) one." }
+        $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $a.roll })
+        if ($roll.Count -ne 1) { throw "The mount's attack after $step lacks its roll." }
+        if ($charges) { Assert-KmcPlanMountRoll $Run $Want $step $mount $a $roll }
+    }
+    # The product reports the last roll of the command, including when its first and last swings differ.
+    if ($seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or $null -ne $seen.reason) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
+}
+function Assert-KmcPlanMountRoll($Run, $Want, [string]$Step, [string]$Mount, $a, $roll) {
     # The roll is this strike's own, and as a charge it holds the +2 once: no plan forces a mount's die, so nothing else compares the two. Recordings of
     # mounts that did not charge keep their own rule, above.
     if (@($roll[0].id,$roll[0].attack,$roll[0].parent,$a.id,$a.roll | Where-Object { !(Test-KmcPlanInteger $_) }).Count -or @($roll[0].step,$roll[0].by,$roll[0].to | Where-Object { $_ -isnot [string] }).Count -or
@@ -1567,9 +1588,11 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
             $paid = @($acts1 | ForEach-Object { , (Get-KmcPlanField $_ 'paid') }); $begun = @($run.events | Where-Object { $_.k -ceq 'command' -and $_.phase -ceq 'start' -and $_.command -eq $group.Group[0].command })
             if (@($paid | Where-Object { $null -eq $_ }).Count) { if ([string]$Request.runId -clike 'cav04-*') { continue }; throw "Command $($group.Name) does not show what it paid." }
             if ($begun.Count -ne 1) { throw "Command $($group.Name) has no single start." }
-            # A charge was paid by the ability that gave the order, in the same step before it; its own command pays nothing.
-            if ($swings[0].charge) { $begun = @($every | Where-Object { $_.type -ceq 'UnitUseAbility' -and $_.unit -ceq $begun[0].unit -and $_.step -ceq $begun[0].step -and $_.n -lt $begun[0].n }); if ($begun.Count -ne 1) { throw "Command $($group.Name) is a charge that no one ability paid." } }
-            if (-not $swings[0].charge) {
+            # The ability pays for its caster. A pouncing mount instead pays at its own first swing.
+            $paidByAbility = $swings[0].charge -and -not ($acts1[0].type -ceq 'MountedPairAttackCommand' -and $acts1[0].unit -clike '*Mount' -and
+                (Get-KmcPlanField (Get-KmcPlanRow $run $acts1[0].step).result 'alsoOrder') -eq $acts1[0].command)
+            if ($paidByAbility) { $begun = @($every | Where-Object { $_.type -ceq 'UnitUseAbility' -and $_.unit -ceq $begun[0].unit -and $_.step -ceq $begun[0].step -and $_.n -lt $begun[0].n }); if ($begun.Count -ne 1) { throw "Command $($group.Name) is a charge that no one ability paid." } }
+            if (-not $paidByAbility) {
                 if (-not (Test-KmcPlanFirstSwing $begun[0] $acts1[0] $paid[0][0])) { throw "Command $($group.Name) did not pay at its first swing." }
             }
             elseif ($null -ne (Get-KmcPlanField $begun[0] 'turn')) { if ([double]$paid[0][0] -le 0) { throw "Command $($group.Name) did not pay at its first swing." } }

@@ -2531,10 +2531,15 @@ namespace KingmakerMountedCombat.Integration
                 try { return PatchBridge.UnifiedTurn?.RiderPathUse(states, metres) ?? metres; }
                 catch (Exception exception) { ReportPresentationFault("rider path cost", exception); return metres; }
             }
-            // Native asks this once before it plans a full attack; its own refusals stand.
+            // The forced charge already accounted for the mount's travel. Pounce permits the full routine
+            // despite that travel. The command still spends its own Standard at the first act.
             internal static void RiderFullAttackRestrictionPostfix(UnitCombatState __instance, ref bool __result)
             {
-                if (__result) return;
+                if (__result)
+                {
+                    if (MountedPairAttackCommand.PlanningMountPounce(__instance.Unit)) __result = false;
+                    return;
+                }
                 try { __result = CombatController.IsInTurnBasedCombat() && PatchBridge.UnifiedTurn != null && PatchBridge.UnifiedTurn.RestrictsRiderFullAttack(__instance.Unit); }
                 catch (Exception exception) { ReportPresentationFault("rider full-attack restriction", exception); }
             }

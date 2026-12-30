@@ -422,7 +422,7 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // At the end of a mounted charge the mount strikes once, by a command of its own, and that blow is a charge attack too.
+        // The mount's single command can deliver several charged blows with Pounce.
         internal void ArmFollowThrough(UnitEntityData mount, Func<UnitCommand> current)
         {
             if (primary?.Charge != true || companion != null || ReferenceEquals(mount, primary.Actor))
@@ -451,8 +451,9 @@ namespace KingmakerMountedCombat.Diagnostics
             var roll = rule as RuleAttackRoll ?? calc?.ParentRule?.AttackRoll;
             if (!(rule is RuleAttackRoll) && calc == null)
             {
-                // The bull rush of a charge waits for the blow of the mount that struck beside the rider.
-                if (rule is RuleCombatManeuver push && push.Type == CombatManeuver.BullRush && primary.Charge && primary.Acted && companion?.Attacks == 1)
+                // The bull rush waits for the last blow of the mount that struck beside the rider.
+                if (rule is RuleCombatManeuver push && push.Type == CombatManeuver.BullRush && primary.Charge && primary.Acted &&
+                    companion?.Command is UnitAttack mountStrike && companion.Attacks > 0 && companion.Attacks == mountStrike.AllAttacks.Count)
                     return ReferenceEquals(push.Initiator, primary.Actor) && ReferenceEquals(push.Target, primary.Target) &&
                         swings.Any(s => ReferenceEquals(s.Command, primary.Command)) &&
                         !Rulebook.CurrentContext.EventStack.OfType<RuleAttackWithWeapon>().Any();
