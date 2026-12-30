@@ -21,7 +21,7 @@ A release needs the owner's own decision in any case.
 
 ## How the whole is tested
 
-- `barding-life` (native plan): an ordinary cavalier of level 4 with a grown Bear, nothing taught or given but gold. Two suits bought of Oleg, compared, one exchanged for the better after the question,
+- `barding-life` (native plan): an ordinary cavalier of level 7 with a Bear just grown large enough to ride, nothing taught or given but gold. Two suits bought of Oleg, compared, one exchanged for the better after the question,
   ridden into a fight in which a real blow meets it, taken to the capital and home, worn by another animal, sold and bought back. The journey uses the game's own test start of the capital.
 - `barding-wearers`: all eleven animals a cavalier can choose, each by the game's own retraining, in the one suit: bare, in it, attacking in it, without it.
 - `bearboar-bear-saveplay` and its loading run: two suits, the exchange and the one save; after the load the suit goes from the Bear to the Horse, over the counter and back.
