@@ -103,7 +103,8 @@ The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review
   place without armor. The question now takes the pelvis in the animal's own frame there, with the same limit.
 - **The planted faults on the Mammoth.** `barding-onmammoth-02` (DATA, `96ae4970`; game passed, everything restored, **failed** at its reader). At every look at most two of about 6500 points of the worn armor are in the rider and none is deep,
   but the uncut panel that must be found at both legs was once found at 3 and 35 points: this rider crouches at a fixed place and their feet hardly touch the breathing back. `barding-onridingdog-01` (DATA, `1813e19c`; the same
-  outcome) found it at 7 and 0: a halfling's legs hang beside a dog and not on it. The planted panel now stands where the calves hang, on every animal, and must be found at both legs at every look. And with the animal standing askew the piece that is moved under the coat was a narrow one from the chest; it must now hang well out at the side.
+  outcome) found it at 7 and 0: a halfling's legs hang beside a dog and not on it. A flat panel where the calves hang came next; `barding-onridingdog-02` (DATA, `97c7236d`) passed with it, and `barding-ondog-01` (DATA, `97c7236d`; the game passed, the reader refused) found it at 5 points of the right leg where 10 are asked,
+  because a rider leans with a moving animal and their legs are then not upright. The planted armor is now a strip that follows each leg from hip to toe, on every animal, and must be found at both legs at every look. And with the animal standing askew the piece that is moved under the coat was a narrow one from the chest; it must now hang well out at the side.
 
 ### What the Smilodon's game found in the armor
 
