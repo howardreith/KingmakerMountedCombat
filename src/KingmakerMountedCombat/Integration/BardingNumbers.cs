@@ -51,13 +51,22 @@ namespace KingmakerMountedCombat.Integration
             if (unit.Descriptor.Progression.Features.Enumerable.Any(Eases) || unit.Buffs.Enumerable.Any(Eases)) return null;
 
             var limits = (DexterityLimits.GetValue(stats.AC) as List<ModifiableValueArmorClass.DexBonusLimiter> ?? new List<ModifiableValueArmorClass.DexBonusLimiter>()).ToArray();
-            var other = limits.Where(limit => limit.Source != ModifiableValueArmorClass.DexBonusLimiter.SourceType.Armor).Select(limit => limit.Value).ToArray();
+            // The suit weighs on the animal itself: from the game's next look on, that may be another load than now.
+            var load = LoadIn(unit.Descriptor, worn, suit);
+            var other = limits.Where(limit => limit.Source != ModifiableValueArmorClass.DexBonusLimiter.SourceType.Armor && (load == null || limit.Source != ModifiableValueArmorClass.DexBonusLimiter.SourceType.Encumbrance)).Select(limit => limit.Value).ToArray();
+            if (load != null) { var limited = Kingmaker.UnitLogic.Parts.UnitPartEncumbrance.GetMaxDexterityBonus(unit.Descriptor, load.Value); if (limited != null) other = other.Concat(new[] { limited.Value }).ToArray(); }
             var fixedPart = stats.AC.Modifiers.Where(modifier => modifier.ModDescriptor != ModifierDescriptor.DexterityBonus && !Of(modifier, worn)).Select(Plain).ToList();
             var dexterity = stats.Dexterity.Bonus;
             var protection = new BardingModifier { Descriptor = ModifierDescriptor.Armor.ToString(), Kind = BardingModifier.Kinds.Armor, Value = suit.Blueprint.ArmorBonus + Kingmaker.Designers.GameHelper.GetItemEnhancementBonus(suit) };
             var newLimits = suit.Blueprint.HasDexterityBonusLimit ? other.Concat(new[] { suit.Blueprint.MaxDexterityBonus + Shift(suit, true) }) : other;
 
             var pace = stats.Speed.Modifiers.Where(modifier => !Of(modifier, worn)).Select(Plain).ToList();
+            if (load != null)
+            {
+                pace.RemoveAll(modifier => modifier.Kind == BardingModifier.Kinds.Load);
+                if (load.Value != Encumbrance.Light)
+                    pace.Add(new BardingModifier { Descriptor = ModifierDescriptor.Encumbrance.ToString(), Kind = BardingModifier.Kinds.Load, Value = Kingmaker.UnitLogic.Parts.UnitPartEncumbrance.GetSpeedPenalty(unit.Descriptor, load.Value) });
+            }
             var slows = Slows(unit.Descriptor, suit);
             var drag = new BardingModifier { Descriptor = ModifierDescriptor.Armor.ToString(), Kind = BardingModifier.Kinds.Armor, Value = slows ? BardingComparison.SpeedPenalty(stats.Speed.Racial) : 0 };
 
@@ -74,6 +83,15 @@ namespace KingmakerMountedCombat.Integration
             var paceAsIs = Math.Max(5, BardingComparison.Sum(stats.Speed.BaseValue, stats.Speed.Modifiers.Select(Plain)));
             var bonusAsIs = limits.Select(limit => limit.Value).Concat(new[] { dexterity }).Min();
             return asIs == change.ArmorClass && paceAsIs == change.Speed && bonusAsIs == stats.AC.DexterityBonus ? change : null;
+        }
+
+        // The load of the animal in the other suit, or null where it stays as it is. In the capital the game counts no load.
+        private static Encumbrance? LoadIn(UnitDescriptor wearer, ItemEntityArmor worn, ItemEntityArmor suit)
+        {
+            if (Kingmaker.Game.Instance?.CurrentlyLoadedArea?.IsCapital == true) return null;
+            var able = EncumbranceHelper.GetCarryingCapacity(wearer);
+            var then = able.GetEncumbrance(able.CurrentWeight - (worn?.TotalWeight ?? 0f) + suit.TotalWeight);
+            return then == able.GetEncumbrance() ? (Encumbrance?)null : then;
         }
 
         private static bool Slows(UnitDescriptor wearer, ItemEntityArmor suit)

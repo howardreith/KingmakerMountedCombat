@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
 . (Join-Path $PSScriptRoot 'runtime/BardingModel.ps1')
-foreach ($n in 'barding-combat','barding-turns') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
+foreach ($n in 'barding-combat','barding-turns','barding-wards') { Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$n.json"))); Pass "$n is accepted as written" }
 # Without the feat the game rolls no defense, and the plan's third die stays unused.
 if (-not @((ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-turns.json"))).steps | Where-Object { $_.do -ceq 'inject' -and $_.unit -ceq 'rider' -and $_.PSObject.Properties['fact'] -and $_.fact -ceq 'a7d2e94c6f1b4830b5c9e28d17f3a604' }).Count) { throw 'The rider of barding-turns has no Mounted Combat.' }
 
@@ -90,6 +90,49 @@ Try-It 'an action fewer in the suit' 'actions at again' { @((Of-Step 'again-brea
 Try-It 'a second reaction for a mount that comes first' 'actions at next' { @((Of-Step 'next-mount').after)[1].actions[3] = 2 }
 Try-It 'an attack that costs nothing in the suit' 'standard action after hit' { @((Of-Step 'hit-breast').after)[1].actions[0] = 0 }
 Try-It 'a suit changed by the fights' 'after both fights' { (Row 'worn').after.ac -= 1 }
+
+# ---- magic, growth, a burden, the rider's shield, the step and the way to an attack
+$offer = ${function:Offer}; function Offer([string]$Unit, [string]$Guid, [int]$Marks = 0) { return & $offer $Unit $Guid 0 }
+$weights = @{ $L = 30; $B = 60 }; $six = $kinds[$B]; Fresh; foreach ($n in 'vest','grown','weak','shield') { $h[$n] = 0 }
+# A weak Horse carries 24 pounds lightly, 47 as a medium load.
+function Burden([string]$Guid) { $x = $(if ($Guid) { $weights[$Guid] } else { 0 }); return $(if (-not $h.weak -or $x -le 24) { 0 } elseif ($x -le 47) { 1 } else { 2 }) }
+function Dex([string]$Guid) { return [Math]::Min($h.dex - $h.grown, [Math]::Min($(if ($Guid) { $most[$Guid] } else { 99 }), @(99, 3, 1)[(Burden $Guid)])) }
+function Sums([string]$Unit, [string]$Guid) { return @((17 + (Dex $Guid) + $h.vest + $h.grown + $(if ($w.riding) { $h.shield } else { 0 }) + $(if ($Guid) { $kinds[$Guid][0] } else { 0 })), ($h.base + [Math]::Min((Drag $Unit $Guid), @(0, -10, -10)[(Burden $Guid)]))) }
+function Look([string]$Unit, [string]$Suit = '') {
+    $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $n = Sums $Unit $on; $k.ac = $n[0]; $k.speed = $n[1]; $k.dexterity = $h.dex - $h.grown
+    $k.touch = 10 + (Dex $on) - $h.grown; $k.flatFooted = $k.ac - (Dex $on); $k.size = $(if ($h.grown) { 'Huge' } else { 'Large' }); $load = Burden $on; Add-Member -InputObject $k -NotePropertyName load -NotePropertyValue @('Light','Medium','Heavy')[$load]
+    foreach ($c in 'mobility','athletics','stealth') { $own = $(if ($on) { $kinds[$on][2] } else { 0 }); $k.$c += [Math]::Min($own, @(0, -3, -6)[$load]) - $own - 4 * $(if ($h.weak -and $c -ceq 'athletics') { 1 } else { 0 }) }
+    Add-Member -InputObject $k -NotePropertyName defense -NotePropertyValue ([pscustomobject]@{ blow = $k.ac; touch = $k.touch; brilliant = $k.ac - $h.vest - $(if ($on) { $kinds[$on][0] } else { 0 }) }); return $k
+}
+$s = @(); $e = @(); foreach ($row in @(@('leather', $L), @('breast', $B))) { $s += Act "stock-$($row[0])" 'Horse' 'stock' $row[1]; $s += Act "buy-$($row[0])" 'Horse' 'buy' $row[1] }
+$mark = Act 'mark' 'Horse' 'mark' $B; $x = @($w.suits | Where-Object { $_.guid -ceq $B })[0]; $x.marks = @('ArmorEnhancementBonus1:a9ea95c5e02f9b7468447bc1010fe152'); $kinds[$B] = @(7) + $six[1..4]; $mark.result.after = Look 'Horse' $B; $mark.result.thing = $x.id; $s += $mark
+$s += @((Act 'bare' 'Horse' 'look'), (Act 'breast' 'Horse' 'wear' $B)); $h.vest = 5; $s += Act 'vested' 'Horse' 'look'; $h.vest = 0; $s += Act 'unvested' 'Horse' 'look'
+$h.grown = 1; $s += @((Act 'big' 'Horse' 'look'), (Act 'big-off' 'Horse' 'off'), (Act 'big-on' 'Horse' 'wear' $B)); $h.grown = 0; $s += @((Act 'small' 'Horse' 'look'), (Act 'small-off' 'Horse' 'off'))
+$h.weak = 1; $s += @((Act 'weak' 'Horse' 'look'), (Act 'weak-leather' 'Horse' 'wear' $L), (Act 'weak-breast' 'Horse' 'wear' $B), (Act 'weak-off' 'Horse' 'off')); $h.weak = 0; $s += Act 'strong' 'Horse' 'look'
+$h.shield = 2; $w.riding = $true; $s += Act 'guard-bare' 'Horse' 'look'; $w.riding = $false; $s += Act 'guard-breast' 'Horse' 'wear' $B; $w.riding = $true; $s += Act 'guarded' 'Horse' 'look'
+$full = @(0, 0, 0, 1); $s += Step 'turn-step' 'wait' @() (Pair 5 $full $full); $s += Step 'step' 'move' @() @() @{ stepping = $true; orders = 1; stepped = @(1.4, 0.4, 0.4) }; $s += Step 'turn-near' 'wait' @() (Pair 3.7 $full $full)
+$s += Step 'approach' 'attack' (Pair 3.7 $full $full) (Pair 7.256 @(6, 0, 0, 1) @(0, 1, 0, 1)) @{ acted = $true }; $e += @{ step = 'approach'; k = 'roll'; by = 'rider'; to = 't-foe'; bonus = 4 }
+$w.riding = $false; $s += @((Act 'alone' 'Horse' 'look'), (Act 'off' 'Horse' 'off')); $kinds[$B] = $six; Set-Item function:Offer $offer; $sound = @{ units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = 'Horse' } }; steps = $s; events = $e }
+function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-wards' $sound $What $Refusal $Change }
+Try-It 'a sound run' ''
+Try-It 'a suit whose magic does not count' 'the announced armor class' { Truly (Row 'breast') 'ac' 24 }
+Try-It 'a spell that replaces the suit''s magic' 'the spell of +5' { (Row 'vested').after.ac -= 1 }
+Try-It 'a spell that stops a brilliant weapon' 'a brilliant weapon against both' { (Row 'vested').after.defense.brilliant += 5 }
+Try-It 'a spell that stays' 'the suit after the spell' { (Row 'unvested').after.ac += 5 }
+Try-It 'growth that never came' 'did not grow' { foreach ($k in 'big','big-off') { (Row $k).after.size = 'Large' } }
+Try-It 'a grown Horse slowed twice' 'speed of the grown Horse in the suit' { (Row 'big').after.speed -= 15 }
+Try-It 'growth that stays in the suit' 'the suit after the growth' { (Row 'small').after.ac += 1 }
+Try-It 'a list silent about the burden' 'the announced speed' { (Row 'weak-leather').rows = @((Row 'weak-leather').rows | ForEach-Object { $_ -replace ', speed -10', '' }) }
+Try-It 'a burden and a suit added up' 'the announced speed' { Truly (Row 'weak-breast') 'speed' 25 }
+Try-It 'a burden that is not there' 'the weak Horse in leather' { (Row 'weak-leather').after.load = 'Light' }
+Try-It 'a burden that stays' 'the bare Horse' { (Row 'strong').after.load = 'Medium' }
+Try-It 'a shield lost under the suit' 'suit and shield' { (Row 'guarded').after.ac -= 2 }
+Try-It 'no shield at all' 'The shield gives' { (Row 'guard-bare').after.ac -= 2 }
+Try-It 'a shorter step' 'The step covered' { (Row 'step').stepped = @(0.6, 0.2, 0.2) }
+Try-It 'a step that is also a ride' 'otherwise than by its step' { (Row 'step').stepped[2] = 0.9 }
+Try-It 'a way at the bare pace' 'the sheet says 35' { @((Of-Step 'approach').after)[1].actions[1] = 0.7 }
+Try-It 'an approach without a blow' 'made no attack' { $run.events = @() }
+Try-It 'a suit exchanged during the fight' 'the animal since its last step' { $k = (Row 'alone').before; $k.worn.id = 99; foreach ($s in @($k.suits)) { if ($s.worn) { $s.id = 99 } } }
 
 # ---- the numbers, with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2

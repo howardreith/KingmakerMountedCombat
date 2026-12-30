@@ -32,9 +32,11 @@ Refused 'a person who hides' 'companion on foot' { (Step 'hide-stag').unit = 'ri
 $stag = '9f02805c56462ebf2ee3a783439e6c66'; $cart = '9b5900e0cc020332de6430ac46ee0509'; $out = 'df4f8d2cd280e075d5b3c6e307d66731'; $s1 = '5be12256ce91e8322911a0c8d7a3d1b9'; $b1 = '140991e7f20188d0db5b06a721749c8d'; $p3 = '41578dd782d10d293291e378b8a222cc'
 $kinds[$stag] = @(4, 2250, 0, 0, 'Light'); $kinds[$b1] = @(7, 1950, -3, 1, 'Medium'); $kinds[$cart] = @(7, 2950, -3, 1, 'Medium'); $kinds[$p3] = @(12, 15150, -5, 1, 'Heavy'); $kinds[$out] = @(12, 18150, -5, 1, 'Heavy')
 New-World; $w.training.Horse = @('None','Light','Medium','Heavy'); $gift = @{ $stag = 'Stealth 5'; $cart = 'KingsHeartFeature'; $out = 'ColdResistance10Feature' }
+# The magic of each kind, the same in the slot and in the bags.
+function Enchanted([string]$Guid) { $bonus = [int]$kinds[$Guid][0] - $KmcSuitArmor[$Guid]; return @("ArmorEnhancementBonus${bonus}:$(@('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')[$bonus])") + @(if ($gift.ContainsKey($Guid)) { 'Gift' }) }
 $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') {
     $k = & $plain $Unit $Suit; $on = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; Add-Member -InputObject $k -NotePropertyName gifts -NotePropertyValue @(if ($on -and $gift.ContainsKey($on)) { $gift[$on] })
-    if ($on) { $bonus = [int]@($k.armor)[0] - $KmcSuitArmor[$on]; $k.worn.marks = @("ArmorEnhancementBonus${bonus}:$(@('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')[$bonus])") + @(if ($gift.ContainsKey($on)) { 'Gift' }); if ($on -ceq $stag) { $k.stealth = [int]$k.stealth + 5 } }; return $k
+    foreach ($x in @($k.suits)) { $x.marks = @(Enchanted ([string]$x.item -split ':')[-1]) }; if ($on) { $k.worn.marks = @(Enchanted $on); if ($on -ceq $stag) { $k.stealth = [int]$k.stealth + 5 } }; return $k
 }
 $s = @(); $e = @(); $order = @(@('stag', $stag), @('studded', $s1), @('cart', $cart), @('breast', $b1), @('outrider', $out), @('plate', $p3))
 foreach ($r in $order) { $s += Act "stock-$($r[0])" 'Horse' 'stock' $r[1]; $b = Act "buy-$($r[0])" 'Horse' 'buy' $r[1]; $s += $b }

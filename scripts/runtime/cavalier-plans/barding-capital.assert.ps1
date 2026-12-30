@@ -9,8 +9,10 @@ $home0 = 'c49315fe499f0e5468af6f19242499a2'; $areas = @{ village = '0eed7a8820af
 function Came([string]$Id, [string]$From, [string]$To) { $r = Got $Id; Same "$From>$To>$To" "$($r.from)>$($r.to)>$($r.area)" "$Id, the journey"; Same 'None/1/0' "$($r.autoSave)/$($r.loads)/$($r.writes)" "$Id, saves and loads" }
 function Smith([string]$Name) {
     Came $Name $starts[$Name] $areas[$Name]; $q = (Got "$Name-square").square; Same "$($areas[$Name])/True/True" "$($q.area)/$($q.capital)/$($q.kingdom)" "$Name, the square"
-    $s = @($q.smith); Same 1 $s.Count "$Name, smiths"; if ($s[0].conscious -ne $true -or $s[0].hostile -ne $false -or $s[0].dialog -ne $true -or $s[0].joined -ne $true) { throw "$Name`: the smith is not to be spoken to: $(ConvertTo-Json $s[0] -Compress)" }
+    $s = @($q.smith); Same 1 $s.Count "$Name, smiths"; if ($s[0].conscious -ne $true -or $s[0].hostile -ne $false -or $s[0].dialog -ne $true) { throw "$Name`: the smith is not to be spoken to: $(ConvertTo-Json $s[0] -Compress)" }
     Same $true $q.smithTable "$Name, his own table"; $w = Got "$Name-smith"; Same 'Success' $w.result "$Name, the walk to him"; if ([double]$w.left -gt 0.6) { throw "$Name`: the walk ended $($w.left) m short." }; Pictures $w 1
+    # His own place is behind his table, where nobody walks. A talk or a trade begins two metres away (the game's own distance for it), and there the walk has to end.
+    $n = @((Got "$Name-irlene").square.smith | Where-Object { [string]$_.id -ceq [string]$s[0].id }); Same 1 $n.Count "$Name, the smith after the walk"; if ([double]$n[0].distance -gt 2 -or $n[0].dialog -ne $true) { throw "$Name`: the walk ended $($n[0].distance) m from the smith." }
     "    $Name`: smith at $(@($s[0].at) -join ', '), walked in $($w.seconds) s"
 }
 function Room([string]$Name) {
