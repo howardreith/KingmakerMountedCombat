@@ -5,7 +5,7 @@ param($Run)
 function Got([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 $fort = @{ suit = '9f02805c56462ebf2ee3a783439e6c66'; name = 'Stagrunner'; list = '666567493e164a441abe48a38f06957b'; area = '083fa331576e43047b3159d32c3474e5'; box = 'ef1ca02a-1fc3-4a2c-a3c6-b5197e038469'; place = "the Stag Lord's Fort"; locks = 'DisableDeviceRestriction 22' }
 $hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; place = "the Hodag's lair"; locks = '' }
-$armag = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '2d63e87d70f79884ab344b2487ff511a'; area = 'f0e41714d8f2bc14bb604bc0d4cfe40d'; box = '904f4210-574a-44b1-8dbf-4e62b13c886f'; place = "Armag's Tomb"; locks = 'DisableDeviceRestriction 35' }
+$armag = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '2d63e87d70f79884ab344b2487ff511a'; area = 'f0e41714d8f2bc14bb604bc0d4cfe40d'; box = '904f4210-574a-44b1-8dbf-4e62b13c886f'; place = "Armag's Tomb"; locks = 'DisableDeviceRestriction 33' }
 $cloak = '4aea6773c1da01c42bd382c1b7c384bc'; $cure = 'd52566ae8cbe8dc4dae977ef51c27d91'; $heroism = '42f01c3ad12d4f84c93f89e165384780'; $all = @($fort.suit, $hodag.suit, $armag.suit)
 # The tomb's chest as the game's own list has it (Barbarians_PoorLootLockedRoot): the gold, its powder, two scale mails, two wooden plates and a tongi.
 $tomb = @('f2bc0997c24e573448c6c91d2be88afax589', 'c114efc6d19807646ab34a069303c019x1', 'd7963e1fcf260c148877afd3252dbc91x2', '9d0287136fe35344e855ff111cbb824dx2', 'b47455bac4f039747ad5e4ddc4e981a4x1' | Sort-Object) -join ','
@@ -25,6 +25,9 @@ function Opened([string]$Id, $Of, [bool]$Takes = $true) {
     $r = Got $Id; $b = Box $r.before $Of "$Id, before"; $a = Box $r.after $Of "$Id, after"
     if ($r.available -ne $true -or $r.clicked -ne $true -or $r.window.own -ne $true -or $r.window.containers -ne 1 -or $r.window.bags -ne $false -or ($Takes -and $r.pick.reached -ne $true)) { throw "$Id`: not opened by a player: $(ConvertTo-Json $r.window -Compress)" }
     if ($r.mounted -ne $true -and ($r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true)) { throw "$Id`: nobody walked there: $(ConvertTo-Json $r.walk -Compress)" }
+    # Only the Fort's gate, which the story opens, may lie between: then the walk begins at one of the game's own entry points inside, and is a walk.
+    if ($r.mounted -ne $true) { $in = Get-KmcPlanField $r.walk 'entry'; $go = [Math]::Sqrt([Math]::Pow($r.walk.goal[0] - $r.walk.from[0], 2) + [Math]::Pow($r.walk.goal[2] - $r.walk.from[2], 2))
+        if ($in -and ($Of.box -cne $fort.box -or $in.name -cnotlike 'StagLordFort_*' -or $go -lt 5)) { throw "$Id`: the walk did not begin at an entry of the Fort: $(ConvertTo-Json $r.walk -Compress -Depth 5)" } }
     # One order, of the one who was sent, for this very container, from beside it; and a lock gives way to a check of theirs and to nothing else.
     $done = @($r.orders | Where-Object { $_.result -ceq 'Success' }); if ($done.Count -ne 1) { throw "$Id`: no order of the game opened it." }
     $man = [string]$Run.units.rider.id; if ($done[0].by -cne $man -or $done[0].on -cne $Of.box) { throw "$Id`: somebody else opened something else: $(ConvertTo-Json $done[0] -Compress)" }
@@ -42,7 +45,7 @@ function Took([string]$Id, $Of) {
     $new = @($a.bags | Where-Object { $_.id -eq $r.thing }); if ($new.Count -ne 1 -or $new[0].item -cne $Of.suit -or $new[0].count -ne 1 -or @($b.bags | Where-Object { $_.id -eq $r.thing }).Count) { throw "$Id`: the suit did not come into the bags." }
     Same (@($b.bags).Count + 1) @($a.bags).Count "$Id, suits in the bags"; Same $b.money $a.money "$Id, the gold"; Same $Of.name $r.shown "$Id, its name"; Same $Of.name $r.shownAfter "$Id, its name in the bags"; Same $false $r.identifiedBefore "$Id, identified in the container"; Same $true $r.identified "$Id, identified in the bags"
     $lock = @($r.checks | ForEach-Object { "$($_.stat) $($_.value)+$($_.d20) against $($_.dc)" }) -join '; '
-    return "    ${Id}: $(if ($r.mounted -eq $true) { 'from the saddle' } else { "walked in $($r.walk.seconds) s" })$(if ($lock) { "; $lock" }); $(@($b.items).Count) things in it"
+    return "    ${Id}: $(if ($r.mounted -eq $true) { 'from the saddle' } else { "walked in $($r.walk.seconds) s$(if (Get-KmcPlanField $r.walk 'entry') { " from $($r.walk.entry.name)" })" })$(if ($lock) { "; $lock" }); $(@($b.items).Count) things in it"
 }
 function Came([string]$Id, [string]$To) { $r = Got $Id; Same "$To>$To" "$($r.to)>$($r.area)" "$Id, the journey"; Same 'None/0' "$($r.autoSave)/$($r.writes)" "$Id, saves" }
 # From one look to the next nothing comes into the bags or leaves them, no gold either, and a container holds what it held: the same pieces while the party stays, and as much of each when it is back.

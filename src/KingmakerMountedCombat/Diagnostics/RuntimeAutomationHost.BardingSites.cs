@@ -51,6 +51,10 @@ namespace KingmakerMountedCombat.Diagnostics
                 var foes = game.State.Units.Where(foe => SquareStands(foe) && foe.IsPlayersEnemy).ToArray();
                 result["foes"] = new JArray(foes.Select(foe => (object)foe.CharacterName).ToArray());
                 foreach (var foe in foes) foe.IsInGame = false;
+                // The place's own story waits on the ground: whoever walks there starts a talk. That is the road, not the container.
+                var zones = game.State.MapObjects.Select(thing => thing.View).OfType<Kingmaker.View.MapObjects.SriptZones.ScriptZone>().Where(zone => zone.Data != null && zone.IsActive).ToArray();
+                result["zones"] = new JArray(zones.Select(zone => (object)zone.name).ToArray());
+                foreach (var zone in zones) zone.IsActive = false;
                 yield return PlanFrames(30); yield break;
             }
             result["before"] = SiteLook(game, find, container, player);
@@ -106,7 +110,17 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var at = container.transform.position; var walked = new JObject(); result["walk"] = walked;
             var goals = Enumerable.Range(0, 72).Select(turn => PlanOnSurface(at + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * (1.2f + turn / 24 * .5f))).Where(point => BannerDistance(point, at) < 3f).ToArray();
-            var open = goals.Where(point => PlanJoined(player.Position, point)).OrderBy(point => BannerDistance(point, at)).ThenBy(point => BannerDistance(point, player.Position)).ToArray();
+            Func<Vector3[]> joined = () => goals.Where(point => PlanJoined(player.Position, point)).OrderBy(point => BannerDistance(point, at)).ThenBy(point => BannerDistance(point, player.Position)).ToArray();
+            var open = joined();
+            if (open.Length == 0)
+            {
+                // A gate the story opens lies between: the walk begins at the farthest of the game's own entry points on the container's side of it.
+                var entries = Kingmaker.View.AreaEnterPoint.Instances.Where(entry => entry != null && entry.Blueprint?.Area == Game.Instance.CurrentlyLoadedArea)
+                    .Select(entry => new { entry.Blueprint.name, at = PlanOnSurface(entry.transform.position) }).ToArray();
+                walked["entries"] = new JArray(entries.Select(entry => new JObject { ["name"] = entry.name, ["at"] = StrikeXYZ(entry.at), ["joined"] = goals.Any(point => PlanJoined(entry.at, point)) }).ToArray());
+                var inside = entries.Where(entry => goals.Any(point => PlanJoined(entry.at, point))).OrderByDescending(entry => BannerDistance(entry.at, at)).FirstOrDefault();
+                if (inside != null) { var placed = new JObject { ["name"] = inside.name }; walked["entry"] = placed; yield return PlanPlace(player, inside.at, placed); open = joined(); }
+            }
             walked["from"] = StrikeXYZ(player.Position); walked["joined"] = open.Length != 0;
             if (open.Length != 0)
             {

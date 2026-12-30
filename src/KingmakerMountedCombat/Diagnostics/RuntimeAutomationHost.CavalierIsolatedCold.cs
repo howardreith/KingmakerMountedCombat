@@ -146,7 +146,7 @@ namespace KingmakerMountedCombat.Diagnostics
             if (OnlyFinish) { FinishCavalierIsolatedCold(); return; }
             try
             {
-                if (CavalierDialogShown() && !BardingAsks() && !SquareTalks()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + "."); }
+                if (CavalierDialogShown() && !BardingAsks() && !SquareTalks()) { coldFailures.Add("An unexpected native dialog is shown at stage " + coldStage + ": " + (Game.Instance.DialogController?.Dialog?.name ?? "a message") + "."); }
                 if (ReloadPaidMarks && !PlanHeld()) coldFailures.Add("The active encounter lost its read-only transaction.");
                 if (PassageReload && !PlanHeld()) coldFailures.Add("The active party lost its read-only transaction.");
                 if (coldFailures.Count != 0) { FinishCavalierIsolatedCold(); return; }
