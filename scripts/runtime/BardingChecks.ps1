@@ -297,7 +297,7 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
         $l = $Rows.'loaded-bear'.after; $o = $Rows.'cold-off-bear'; $n = $Rows.'cold-wear-bear'
         foreach ($look in $l, $o.after, $n.after) { Trained $look 'Light,Medium' 2 'the Bear after the load'; Stand $look.suits "${KmcBreastplateSuit}x1" 'the bags'; Same $horse.money $look.money 'the gold' }
         if ($null -eq $l.worn -or $l.worn.wielder -ne $true -or $l.worn.listed -ne $true) { throw 'The loaded Bear does not wear its suit.' }
-        Moved $o 'taking the suit off' '' ([string]$l.worn.id) ''; Listed $n 'Breastplate Barding: put on' 'the suit again'; if ($n.done -ne $true) { throw 'The breastplate did not go on again.' }
+        Moved $o 'taking the suit off' '' ([string]$l.worn.id) ''; Offered $n 'Breastplate Barding' 'the suit again'; if ($n.done -ne $true) { throw 'The breastplate did not go on again.' }
         Same $l.worn.id $n.after.worn.id 'the suit again'; Same (Numbers $l) (Numbers $n.after) 'the Bear in its suit again'; Same (Attacks $l) (Attacks $o.after) 'the attacks without the suit'; Same (Attacks $l) (Attacks $n.after) 'the attacks in it again'
         Strictly; return
     }
