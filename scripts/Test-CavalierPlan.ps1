@@ -389,7 +389,7 @@ Refuse $mighty 'native control count' 'one dispatch too many' { param($p) $p.fin
 Defect 'mighty-l11' 'redirected' 'is not its attack''s own on t-trip' 'the damage goes to somebody else'
 Defect 'mighty-l11' 'second-swing' 'not exactly one attack of rider' 'the charge strikes twice'
 foreach ($case in @('follow-lost','lacks an order for riderMount','the mount makes no attack after the charge'), @('follow-twice','made 2 attacks after charge-ten','the mount attacks twice after the charge'), @('follow-uncharged','lacks an order for riderMount','the mount''s strike is no charge attack'),
-    @('follow-unpaid','cost no standard action','the mount''s attack costs it nothing'), @('follow-silent','does not show how its mount''s part ended','the product says nothing of the mount''s part')) { Defect 'mighty-l11' $case[0] $case[1] $case[2] }
+    @('follow-unpaid','cost no standard action','the mount''s attack costs it nothing'), @('follow-unplanned','does not show the mount''s Pounce when its strike began','the mount''s strike says nothing of its plan'), @('follow-silent','does not show how its mount''s part ended','the product says nothing of the mount''s part')) { Defect 'mighty-l11' $case[0] $case[1] $case[2] }
 Defect 'gendarme-l20' 'follow-reaches' 'riderMount attacked in the step charge-spearhit' 'the mount attacks a foe out of its reach'
 Defect 'gendarme-l20' 'follow-other' 'The mount''s part of charge-spearhit ended as' 'the mount''s attack is skipped for another reason'
 # Alpha.2: the mount strikes beside the rider. An attack after the charge is no joint strike, and a joint one is no attack after it.

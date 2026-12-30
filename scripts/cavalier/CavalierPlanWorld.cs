@@ -276,7 +276,7 @@ public static partial class CavalierChargeProbe
                 Set(command, "Target", wrapper); Set(command, "Executor", mount); Set(command, "actionActor", mount); Set(command, "attackTarget", victim); Set(command, "mount", mount);
                 Set(command, "deliveredStrikeTargets", new List<UnitEntityData>()); Set(command, "horseBiteHoof", Activator.CreateInstance(pair.GetField("horseBiteHoof", F).FieldType, true));
                 FieldInfo attacks = typeof(UnitAttack).GetField("m_AllAttacks", F); var planned = (IList)Activator.CreateInstance(attacks.FieldType); planned.Add(Blank(attacks.FieldType.GetGenericArguments()[0])); attacks.SetValue(command, planned);
-                if (planFault != "follow-uncharged") MountedChargePlay.Order(command, victim); if (planFault == "mount-marked-command") command.IsCharge = true;
+                if (planFault != "follow-uncharged") { MountedChargePlay.Order(command, victim); if (planFault != "follow-unplanned") MountedChargePlay.Begin(command, hands[mount]); } if (planFault == "mount-marked-command") command.IsCharge = true;
                 Phase(command, true); if (blow != null) blow(); Pass(0.5); mount.CombatState.Cooldown.StandardAction = planFault == "follow-unpaid" ? 0f : 6f; delivering = command;
                 command.OverrideAction = () =>
                 {
@@ -290,7 +290,7 @@ public static partial class CavalierChargeProbe
             }
             traceType.GetMethod("Flush", F).Invoke(trace, null); var roll = Events.Skip(from).LastOrDefault(e => (string)e["k"] == "roll" && (string)e["by"] == "riderMount");
             if (planFault == "follow-silent") return;
-            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : gap <= reach ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "together", blow != null }, { "distance", gap }, { "reach", reach }, { "within", within },
+            result["follow"] = new JObject { { "strike", !strikes ? "skipped" : (bool)roll["hit"] ? "hit" : "miss" }, { "reason", strikes ? null : gap <= reach ? "a newer order" : planFault == "follow-other" ? "the rider's turn ended" : "the target is out of the mount's reach" }, { "command", strikes ? (int?)Id(command) : null }, { "together", blow != null }, { "distance", gap }, { "reach", reach }, { "within", within },
                 { "defense", MountedChargePlay.Defense(kmc, victim, mount, true, 0) } };
         }
 
@@ -314,7 +314,7 @@ public static partial class CavalierChargeProbe
                 var shell = Blank<UnitUseAbility>(); Set(shell, "Executor", rider); Set(shell, "Target", wrapper); Set(shell, "Spell", spell); Act(shell);
                 // The ability is what a charge costs: native charges it in the same frame, before anything else happens.
                 rider.CombatState.Cooldown.StandardAction = planFault == "charge-free" ? 0f : 6f; traceType.GetMethod("Flush", F).Invoke(trace, null);
-                result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true;
+                result["command"] = Id(shell); result["order"] = Id(command); result["mounted"] = true; result["mountPounce"] = false;
             }
             // A preference that is no longer what the player set when the strike lands.
             var toggles = ((FactCollection)rider.Descriptor.ActivatableAbilities).RawFacts.Cast<ActivatableAbility>().Where(a => a.IsOn).ToArray(); bool control = new[] { "t-tripimmune", "t-tripmiss", "t-rushimmune", "t-rushmiss", "t-tripfails" }.Contains(target) && (target != "t-tripfails" || !charge);
@@ -436,7 +436,7 @@ public static partial class CavalierChargeProbe
             stub(effects.GetMethod("Source", F), "ChargeFact"); stub(typeof(UnitProgressionData).GetMethod("GetClassLevel", F, null, new[] { typeof(BlueprintCharacterClass) }, null), "ClassLevel");
             stub(typeof(Kingmaker.View.UnitEntityView).GetMethod("get_Corpulence", F), "Corpulence"); stub(typeof(UnitEntityData).GetMethod("HasLOS", F, null, new[] { typeof(UnitEntityData) }, null), "Sight");
             stub(typeof(UnitDescriptor).GetMethod("get_IsPlayerFaction", F), "Never"); stub(typeof(EntityDataBase).GetMethod("get_IsInGame", F), "InGame"); stub(typeof(UnitEntityData).GetMethod("IsEnemy", F), "Enemy"); stub(typeof(UnitEntityData).GetMethod("get_CharacterName", F), "Named");
-            stub(typeof(UnitEntityData).GetMethod("GetFirstWeapon", F), "FirstWeapon"); stub(typeof(RuleCheckTargetFlatFooted).GetMethod("OnTrigger", F), "FlatFooted");
+            MountedChargePlay.Stub(harmony); stub(typeof(UnitEntityData).GetMethod("GetFirstWeapon", F), "FirstWeapon"); stub(typeof(RuleCheckTargetFlatFooted).GetMethod("OnTrigger", F), "FlatFooted");
             stub(typeof(ItemEntityWeapon).GetMethod("get_HoldInTwoHands", F), "OneHand"); stub(typeof(TurnBased.Controllers.CombatController).GetMethod("IsInTurnBasedCombat", F), "Never"); stub(typeof(Kingmaker.View.UnitEntityView).GetMethod("get_IsGetUp", F), "Never");
             stub(typeof(Kingmaker.View.UnitEntityView).GetMethod("HandleDamage", F), "Skip"); stub(typeof(UnitState).GetMethod("UpdateStatusEffect", F), "Skip");
             stub(typeof(UnitPartConcealment).GetMethod("Calculate", F), "InTheOpen"); stub(typeof(Kingmaker.Controllers.Combat.UnitEngagementExtension).GetMethod("IsEngage", F), "Engages");
@@ -484,6 +484,16 @@ static class MountedChargePlay
     internal static void Carry(Assembly kmc, Buff buff, UnitEntityData mount) { Service(kmc).GetMethod("Observe", F).Invoke(null, new object[] { buff, mount }); }
     internal static void Adopt(Assembly kmc, UnitEntityData rider, UnitEntityData mount) { Service(kmc).GetMethod("Adopt", F).Invoke(null, new object[] { rider, mount }); }
     internal static void Order(UnitCommand strike, UnitEntityData charged) { strike.GetType().GetField("MountChargeTarget", F).SetValue(strike, charged); }
+    // As StartNativeAttack leaves the strike of a mount without Pounce: one blow, on its own Standard slot. The trace's record of it is the product's own.
+    static readonly Dictionary<AttackHandInfo, ItemEntityWeapon> bites = new Dictionary<AttackHandInfo, ItemEntityWeapon>();
+    public static bool PlannedWeapon(AttackHandInfo __instance, ref ItemEntityWeapon __result) { bites.TryGetValue(__instance, out __result); return false; }
+    internal static void Stub(HarmonyInstance harmony) { bites.Clear(); harmony.Patch(typeof(AttackHandInfo).GetProperty("Weapon", F).GetGetMethod(true), new HarmonyMethod(typeof(MountedChargePlay).GetMethod("PlannedWeapon", F)), null, null); }
+    internal static void Begin(UnitAttack strike, ItemEntityWeapon weapon)
+    {
+        strike.IsSingleAttack = true; foreach (AttackHandInfo blow in strike.AllAttacks) bites[blow] = weapon;
+        Action<string, object> set = (name, value) => { FieldInfo field = strike.GetType().GetField("<" + name + ">k__BackingField", F); if (field == null) throw new MissingFieldException(name); field.SetValue(strike, value); };
+        set("MountPounceAtStart", (bool?)false); set("MountHadPounceAtStart", false); set("MountStaggeredAtStart", false); set("MountHeldSlotAtStart", true); set("MountPlanBeforeStart", strike.AllAttacks);
+    }
     // Stands in for a mod that decides where the game triggers the rule whether a maneuver takes the place of a charge's attack: the mount's strike
     // is no charge attack yet, so it stays an attack.
     internal static void Before(UnitCommand strike, RuleAttackWithWeapon rule)
