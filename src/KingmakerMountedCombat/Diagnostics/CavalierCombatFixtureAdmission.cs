@@ -101,6 +101,18 @@ namespace KingmakerMountedCombat.Diagnostics
             AssertLive();
         }
 
+        // Barding: a plan that writes no save may leave its area for one its own step names, and has to be there, or on the way, from then on. The hires are out of the
+        // party while it is in the capital: that is the game's own rule there. Everything else holds as before.
+        private string away; private bool travelling;
+        internal bool Away => away != null;
+        internal void Depart(string area)
+        {
+            AssertLive();
+            if (!Plan || Checkpoint || string.IsNullOrEmpty(area)) throw new InvalidOperationException("This run stays in its area");
+            away = area == request.CavalierCold.Manual.Area ? null : area; travelling = true;
+        }
+        internal void Arrive() { travelling = false; AssertLive(); }
+
         internal void AssertLive()
         {
             var source = request.CavalierCold;
@@ -114,12 +126,12 @@ namespace KingmakerMountedCombat.Diagnostics
                     : SpentSelection || Checkpoint ? isolation.Authority.MatchesCavalierSpentInput(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId, 1)
                     : isolation.Authority.MatchesLoadedIsolatedCampaignColdPlan(source.Manual.FileName, source.Manual.Sha256, source.Manual.GameId)) ||
                 isolation.Authority.AdmittedNativeLoadRequests != 1 || isolation.Authority.AdmittedNativeWriteRequests != (committedCharge != null ? 1 : 0) ||
-                game.Player.GameId != source.Manual.GameId || game.CurrentlyLoadedArea?.AssetGuidThreadSafe != source.Manual.Area ||
+                game.Player.GameId != source.Manual.GameId || !travelling && game.CurrentlyLoadedArea?.AssetGuidThreadSafe != (away ?? source.Manual.Area) ||
                 game.Player.MainCharacter.Value?.UniqueId != source.MainId || Rider?.UniqueId != source.OwnerId || Horse?.UniqueId != source.PetId ||
-                !Rider.IsInGame || !Horse.IsInGame || Rider.Destroyed || Horse.Destroyed || Rider.ShouldBeDestroyed || Horse.ShouldBeDestroyed ||
+                away == null && !travelling && (!Rider.IsInGame || !Horse.IsInGame) || Rider.Destroyed || Horse.Destroyed || Rider.ShouldBeDestroyed || Horse.ShouldBeDestroyed ||
                 !ReferenceEquals(Rider.Descriptor.Pet, Horse) || !ReferenceEquals(Horse.Descriptor.Master.Value, Rider) ||
                 Horse.Blueprint.AssetGuid != HorseCompanionBlueprintService.UnitGuid || Rider.Descriptor.Progression.GetClassLevel(graph.Class) < 1 ||
-                !Rider.Descriptor.Progression.Features.HasFact(graph.BondHorse) || !game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, Rider)))
+                !Rider.Descriptor.Progression.Features.HasFact(graph.BondHorse) || away == null && !travelling && !game.Player.PartyCharacters.Any(u => ReferenceEquals(u.Value, Rider)))
                 throw new InvalidOperationException("Load identity mismatch");
 
             var evidence = new DirectoryInfo(Path.GetFullPath(request.EvidenceRoot));

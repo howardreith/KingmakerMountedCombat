@@ -23,3 +23,29 @@ is the game's way with any mod's rows, and it needs the mod to be taken out and 
 - `bearboar-bear-saveshop` and its loading run: the bought-out table over a save and a new process, and the last suit bought there.
 - `scripts/Test-BardingCatalog.ps1`: the written catalog, both readers against made-up faults, and the installed game's own table classes: a new campaign, one that knew Oleg before, bought out,
   sold back, rows withdrawn and offered again, foreign rows and lists, a missing or changed table, failed and repeated registration, and the save for removing the mod.
+
+## Saddler: nobody new at Irlene's place
+
+**Decision: the capital's own smith sells the suits. The saddler of the mod's own is not built.** The mission allows a new seller only if they are proven through a real upgrade of the
+capital, and says that a changed flag proves an isolated layout and no more. No save of the main campaign with a kingdom exists for these tests, so that proof cannot be had. This says the
+proof is missing, not that such a seller is impossible.
+
+The smith is Verdel (`478862ab88b8ef24385cb386c1644dc2`), with the table `7de959347266092448d8a72089ef9778`. He stands in every scene the game has for the square before and after the
+upgrade (`CapitalSquareVillage` `0eed7a8820af0c549a7eee0a6bd1feb9`, `CapitalSquare` `1544f37490679e4459c458199ed47240`), both with the first kingdom scenes and later. His table is
+one shared table, so one stock follows him from the village to the town. Hassuf (`e0449cfcf8ad6084ebfc161fb73e9a27`) would be the next choice. The mod never changes over by itself.
+
+Irlene's own scene has a place for her at (12.1, -0.2, 64.6) in both squares, with horses of the square standing close by: the nearest 6.5 m away in the village and 2.5 m in the town. She stands there only once her shop is built.
+
+### How it is tested
+
+- `barding-capital` (native plan): both squares by the game's own test starts, with a suited Horse. Who sells there, whether a player walks up to the smith, where near Irlene's place
+  another could stand with her and without her, a walk to the first such spot, and home again. **It shows two separate layouts. It is no played campaign and no upgrade.**
+- `scripts/Test-BardingSaddler.ps1`: the rules for a plan that travels, the survey's reader against made-up faults, and that no person, talk, spawner or vendor of the mod's own is in the product.
+  A save therefore holds none either, and there is nothing of the kind for the removal to look for.
+
+| Criterion | State |
+|---|---|
+| BD04B1 | the survey, both squares apart |
+| BD04B2 | does not apply: nobody was built. Clicks on the existing seller belong to supply |
+| BD04B3 | not proven; it is the reason for the decision |
+| BD04B4 | the existing seller, with the absence check |

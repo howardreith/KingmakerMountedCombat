@@ -227,6 +227,7 @@
     { "name": "barding-combat", "sha256": "929fdd3ce3f229decd52aecac5ce3ffdff73170ddfec4feba0e915c5dddfaea7", "runs": ["cav08-plan-barding-combat-01", "cav08-plan-barding-combat-02", "cav08-plan-barding-combat-03", "cav08-plan-barding-combat-04"] },
     { "name": "barding-turns", "sha256": "c0f7c5175e673ecc96923466b4dad78276430ca3151ae7478eda8a4d7e164a7d", "runs": ["cav08-plan-barding-turns-01", "cav08-plan-barding-turns-02", "cav08-plan-barding-turns-03", "cav08-plan-barding-turns-04"] },
     { "name": "barding-shop", "sha256": "0f26d63a157b582d533957ea199f7a26aa478c1e44cbac1f3da33560982c4e98", "runs": ["cav08-plan-barding-shop-01", "cav08-plan-barding-shop-02", "cav08-plan-barding-shop-03", "cav08-plan-barding-shop-04"] },
-    { "name": "bearboar-bear-saveshop", "sha256": "81d768eeaeb411e5cc854c3aaed0dcbc5520306949a0d07e3762b0add49c15dc", "runs": ["cav08-plan-bearboar-bear-saveshop-01", "cav08-plan-bearboar-bear-saveshop-02", "cav08-plan-bearboar-bear-saveshop-03", "cav08-plan-bearboar-bear-saveshop-04"] }
+    { "name": "bearboar-bear-saveshop", "sha256": "81d768eeaeb411e5cc854c3aaed0dcbc5520306949a0d07e3762b0add49c15dc", "runs": ["cav08-plan-bearboar-bear-saveshop-01", "cav08-plan-bearboar-bear-saveshop-02", "cav08-plan-bearboar-bear-saveshop-03", "cav08-plan-bearboar-bear-saveshop-04"] },
+    { "name": "barding-capital", "sha256": "8841babfa374cdf475d4e4c85e8725765d1385197506a8a81d1d2734a502db1e", "runs": ["cav08-plan-barding-capital-01", "cav08-plan-barding-capital-02", "cav08-plan-barding-capital-03", "cav08-plan-barding-capital-04"] }
   ]
 }

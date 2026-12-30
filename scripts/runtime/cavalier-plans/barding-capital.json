@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "name": "barding-capital",
+  "purpose": "Both capital squares by the game's own test starts: who sells there, whether a player gets to the smith, and where near Irlene's place another seller could stand. A suited Horse makes the journey.",
+  "cases": [
+    "the village square has its smith, and a player walks up to him",
+    "near Irlene's place in the village there is room for another, with her and without her",
+    "the stone square has its smith, and a player walks up to him",
+    "near Irlene's place in the stone square there is room for another, with her and without her",
+    "the Horse comes home in its suit"
+  ],
+  "actors": {
+    "rider": {
+      "level": 1,
+      "order": "Sword",
+      "mount": "Horse"
+    }
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "lane", "do": "arena", "actor": "rider"},
+    {"id": "stock", "do": "barding", "unit": "riderMount", "act": "stock", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "buy", "do": "barding", "unit": "riderMount", "act": "buy", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "wear", "do": "barding", "unit": "riderMount", "act": "wear", "item": "14a227093a21b7f73c8b5fe05329c937"},
+    {"id": "mount", "do": "mount", "actor": "rider"},
+    {"id": "foot", "do": "dismount", "actor": "rider"},
+    {"id": "leaving", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "village", "do": "travel", "preset": "ac7254d362e6fbb40a636075015b8550"},
+    {"id": "village-square", "do": "square"},
+    {"id": "village-spot", "do": "square", "at": "spot"},
+    {"id": "village-smith", "do": "square", "at": "smith"},
+    {"id": "village-irlene", "do": "square", "irlene": true},
+    {"id": "stone", "do": "travel", "preset": "ad9de06862bcf3d4ba62b04fe9aea472"},
+    {"id": "stone-square", "do": "square"},
+    {"id": "stone-spot", "do": "square", "at": "spot"},
+    {"id": "stone-smith", "do": "square", "at": "smith"},
+    {"id": "stone-irlene", "do": "square", "irlene": true},
+    {"id": "home", "do": "travel", "enter": "d27d1d11f23ba9b46b6cdf00584ad08c"},
+    {"id": "back", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "mount-again", "do": "mount", "actor": "rider"},
+    {"id": "ridden", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "foot-again", "do": "dismount", "actor": "rider"},
+    {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"}
+  ]
+}

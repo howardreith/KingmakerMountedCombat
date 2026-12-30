@@ -17,12 +17,14 @@ $script:KmcPlanShapes = [ordered]@{
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
     retrain = @('actor','class'),@('archetype','order','mount','race','choices'); observe = @('units'),@('actor','ability','seat','rules'); save = @(),@(); textures = @('limit'),@(); rename = @('unit','name'),@(); scene = @('actor'),@()
-    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by')
+    use = @('actor','lane','item'),@('riding','then'); window = @('actor','order'),@(); barding = @('unit','act'),@('item','refuse','answer','marked','by'); travel = @(),@('preset','enter'); square = @(),@('irlene','at')
 }
 # The third is for a charge that natively ends sometimes within the mount's reach and sometimes just out of it: the measured distance decides.
 $script:KmcPlanOutOfReach = "the target is out of the mount's reach"; $script:KmcPlanByReach = 'as its reach allows'
 $script:KmcPlanFollows = @('attack',$script:KmcPlanOutOfReach,$script:KmcPlanByReach)
-$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene','window','barding')
+$script:KmcPlanInjected = @('arena','equip','place','rest','inject','spawn','textures','rename','use','scene','window','barding','travel','square')
+# Where a plan may travel: the game's own test starts of areas of the campaign, and the one way back into the fixture's own area.
+$script:KmcPlanTravels = @('ac7254d362e6fbb40a636075015b8550','ad9de06862bcf3d4ba62b04fe9aea472'); $script:KmcPlanHome = 'd27d1d11f23ba9b46b6cdf00584ad08c'
 # What the plan arranged itself is always marked, and a native order never is (a charge records a moved hostile by itself).
 function Assert-KmcPlanInjected([string]$Id, [string]$Do, $Result) {
     if ((@(Get-KmcPlanNames $Result) -ccontains 'injected') -ne ($Do -cin $script:KmcPlanInjected)) { throw "Step $Id does not record its injected setup." }
@@ -160,7 +162,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -177,8 +179,10 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($key in 'actor','unit','of','caster','also','beside','seen','taker') { $unit = Get-KmcPlanField $step $key; if ($null -ne $unit -and $known -cnotcontains [string]$unit) { Fail "$where names the unknown unit $unit." } }
         if ($do -cin @('arena','mount','dismount','move','charge','levelUp','retrain','spawn','use','window') -and $do -cne 'charge' -and $riders -cnotcontains [string]$step.actor) { Fail "$where needs one of the plan's riders." }
         if ($do -cne 'spawn' -and $null -ne (Get-KmcPlanField $step 'target') -and $known -cnotcontains [string]$step.target) { Fail "$where names the unknown target $($step.target)." }
-        foreach ($key in 'item','ability','fact','remove','loses') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        # Away from its own area a plan only looks around: its hires are out of the party in the capital.
+        if ($far -and $do -cnotin @('travel','square')) { Fail "$where is done away from the plan's own area." }
+        foreach ($key in 'item','ability','fact','remove','loses','preset','enter') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
+        foreach ($key in 'refuse','on','irlene','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
         foreach ($key in 'min','max','least','most','lane','behind','riding','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -ceq 'place' -and $null -ne (Get-KmcPlanField $step 'behind')) {
@@ -201,6 +205,17 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         }
         switch ($do) {
             'arena' { $arena = $true }
+            'travel' {
+                # By the game's own test start of that area, and home again before the plan ends; on foot, in peace, and never in a plan that saves.
+                $preset = Get-KmcPlanField $step 'preset'; $enter = Get-KmcPlanField $step 'enter'
+                if ($turns -ne $false -or $live.Count -or $held -or @($ridden.Values | Where-Object { $_ }).Count -or @($Plan.steps | Where-Object { $_.do -ceq 'save' }).Count) { Fail "$where needs a party on foot in peace and a plan without a save." }
+                if (($null -ne $preset) -eq ($null -ne $enter) -or ($null -ne $preset -and [string]$preset -cnotin $script:KmcPlanTravels) -or ($null -ne $enter -and ([string]$enter -cne $script:KmcPlanHome -or -not $far))) { Fail "$where goes to no area a plan may travel to." }
+                $far = $null -ne $preset; $arena = $false
+            }
+            'square' {
+                $at = Get-KmcPlanField $step 'at'
+                if (-not $far -or ($null -ne $at -and ([string]$at -cnotin @('spot','smith') -or $null -ne (Get-KmcPlanField $step 'irlene')))) { Fail "$where looks at no square." }
+            }
             'window' {
                 # The level-up window of an owner on foot who is no Cavalier yet; the page of a human's orders and animals.
                 $was = @($Plan.steps | Select-Object -First ([Array]::IndexOf(@($Plan.steps), $step)) | Where-Object { $_.do -ceq 'retrain' -and $_.actor -ceq $step.actor }) | Select-Object -Last 1
@@ -376,6 +391,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         }
     }
     if ($held) { Fail "it never stops the held order of $held." }
+    if ($far) { Fail 'its last travel does not lead home.' }
     if (([string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) -and -not $saved) { Fail 'a plan named bearboar-<animal>-save... or dwarf-horse-save ends in the step save.' }
 }
 
