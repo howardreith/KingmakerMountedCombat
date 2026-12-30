@@ -18,7 +18,7 @@ using TurnBased.Controllers;
 // the mod runs between the two. Fights end and begin here through the game's own mode switch and its own join controller.
 static class Restart
 {
-    sealed class Rolls : IGlobalSubscriber, IGlobalRulebookHandler<RuleAttackWithWeapon>
+    internal sealed class Rolls : IGlobalSubscriber, IGlobalRulebookHandler<RuleAttackWithWeapon>
     {
         public readonly List<string> All = new List<string>();
         public void OnEventAboutToTrigger(RuleAttackWithWeapon rule) { }
@@ -49,7 +49,7 @@ static class Restart
     private static void Preparing(TurnController __instance) { prepares.Add(Fight.RoundNumber + ":" + __instance.Unit.UniqueId); }
     private static void Starting() { prepares.Clear(); }
 
-    private static void Install()
+    internal static void Install()
     {
         var watch = HarmonyInstance.Create("kmc.tests.turns");
         const BindingFlags own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -323,7 +323,7 @@ static class Restart
         return table;
     }
 
-    static void Meet(Table table, UnitEntityData enemy, out Rolls rolls, params UnitEntityData[] more)
+    internal static void Meet(Table table, UnitEntityData enemy, out Rolls rolls, params UnitEntityData[] more)
     {
         var party = new[] { table.Rider, table.Mount }.Concat(more).ToArray();
         foreach (var one in party) Knows(one, enemy);
