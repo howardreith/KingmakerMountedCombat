@@ -8,7 +8,7 @@ appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-an
 
 ## Final build (0.3.8), 30 December 2026
 
-**Several commits, one gameplay.** Most games ran on `d13edc5f`: package `64e82c9e...`, manifest `8aecdcb2...`, DLL `8f5dc7ab...`, MVID `71094b6b...`. The two strike plans ran on `7ac0b6eb`: package `1ae97f6d...`, manifest `eecacc49...`, DLL `96b13957...`, MVID `6549d4cc...`. In `src` the two differ by one condition in the diagnostics: the measuring of `horse-rear` is written for `horse-rear-large` and `mammoth-rear-large` too. No other plan and no play reaches it, so the earlier games were not repeated. The last games ran on `ef99faa8`: package `200c4112...`, manifest `327b08be...`, DLL `37441889...`, MVID `ce040305-3272-40ba-b96f-6ab2e312de3e`; one save run and one laptop run on `9722fc1d`: package `a8a8cee9...`, manifest `cd743384...`, DLL `e5bbde37...`, MVID `44a786c9...`. From `7ac0b6eb` to `ef99faa8` only `Diagnostics/`, tests, plans, readers and records differ, so earlier results about playing still hold. After `ef99faa8` one reader and its test (`a55259f7`) and records changed, nothing that is built into the mod. The laptop builds the commit itself: `d13edc5f` gave DLL `5d8af145...`, MVID `2ec5b7de...`.
+**Several commits, one gameplay.** Most games ran on `d13edc5f`: package `64e82c9e...`, manifest `8aecdcb2...`, DLL `8f5dc7ab...`, MVID `71094b6b...`. The two strike plans ran on `7ac0b6eb`: package `1ae97f6d...`, manifest `eecacc49...`, DLL `96b13957...`, MVID `6549d4cc...`. In `src` the two differ by one condition in the diagnostics: the measuring of `horse-rear` is written for `horse-rear-large` and `mammoth-rear-large` too. No other plan and no play reaches it, so the earlier games were not repeated. The last games ran on `ef99faa8`: package `200c4112...`, manifest `327b08be...`, DLL `37441889...`, MVID `ce040305-3272-40ba-b96f-6ab2e312de3e`; one save run on DATA and two laptop runs (`mount-refusals`, `bearboar-bear-reduced`) on `9722fc1d`: package `a8a8cee9...`, manifest `cd743384...`, DLL `e5bbde37...`, MVID `44a786c9...`. From `7ac0b6eb` to `ef99faa8` only `Diagnostics/`, tests, plans, readers and records differ, so earlier results about playing still hold. After `ef99faa8` one reader and its test (`a55259f7`) and records changed, nothing that is built into the mod. The laptop builds the commit itself: `d13edc5f` gave DLL `5d8af145...`, MVID `2ec5b7de...`.
 Against `55b52ba2`, which Codex passed in direct round 21 (R20-F1 verified, no findings), it differs by the merge of 0.3.8: version number and documents.
 
 **The walk, start 10 m from a Huge Horse, before and after the correction** (stopped at / allowed; both on OLD LAPTOP, runs 52548734331 and 52694709862):
@@ -31,7 +31,7 @@ with the reason, and the walked move stays spent. The timer cannot bring that ca
 | `cav08-plan-bearboar-bear-saveturns-03` | PASS | PASS | Animal Growth ends as the save is asked for, in the rider's turn: one ordinary dismount, then the save. |
 | `cav08-bearboar-cold-bear-saveturns-03` | PASS | PASS | The loaded fight goes on as saved and **ends 3 frames after its last enemy**; the groups count 5 for 5 and 1 for 1. On `1e810b46` it was still on after 40 s. |
 | `cav08-plan-bearboar-bear-savepaused-03` | PASS | PASS | The same in real time; the pause lasts through the wait. |
-| `cav08-bearboar-cold-bear-savepaused-03` | FAIL | none | **The game was never started:** my wrapper asked for 780 s where this scenario has 600 s, and the time budget refused. Evidence kept. |
+| `cav08-bearboar-cold-bear-savepaused-03` | not started | not reached | **The launcher refused before the game started:** my wrapper asked for 780 s where this scenario has 600 s, and the time budget refused. Evidence kept. |
 | `cav08-bearboar-cold-bear-savepaused-03b` | PASS | PASS | On foot, no stale pair, no action or clock changed by the load. |
 | `cav07-plan-bearboar-bear-saveboth-01` | PASS | PASS | Beside the owner's other mods (growth adds up there): a dwarf made Large on a Bear made Huge, saved with both spells running. |
 | `cav07-bearboar-cold-bear-saveboth-01` | PASS | PASS | A new process brings the same pair back, Large on Huge. Animal Growth ends first: one ordinary dismount, hit points 11 before and after, no action spent, and Mount is then refused with the size as the reason. |
@@ -59,12 +59,12 @@ with the reason, and the walked move stays spent. The timer cannot bring that ca
 | 52757516949 | `bearboar-boar-small` | pass | the same on the Boar. The first try to read the result ran into the 120 s limit for copying from the laptop; the second read it. The game was played once. |
 | 52766289378 | `small-saddles` | pass | a Halfling on the Riding Dog, the Horse and an already grown Horse: no knee, shin or foot in the animal, the boots clear of the coat. The first try to read the result ended on a GitHub request that timed out; played once. |
 | 52775189793 | `bearboar-bear-reduced` | pass | Reduce Person takes hold of a human as Animal Growth ends on the Bear, twice, with a walk between: Small on Medium without a saddle, the same pair, no fall, legs never on one side, no knee, shin or foot in the Bear. Pictures of both sides seen. Both models are right after the dismount, and at Medium on Medium the button is off with the size as the reason. |
-| 52820485652 (`9722fc1d`) | `mount-refusals` | pass | Real clicks that must be refused, each beside an accepted one: another character's animal, a companion too small for an enlarged rider, a companion that is no mount (Giant Centipede), and a Medium body reduced to Small on a Riding Dog. No action is spent and each refusal says why; a real Small body on the same Dog mounts. |
+| 52820485652 (`9722fc1d`) | `mount-refusals` | pass | Three real clicks that must be refused, each with its warning on the screen and beside an accepted one: another character's animal, a companion too small for an enlarged rider, and a Medium body reduced to Small on a Riding Dog; a real Small body on the same Dog mounts. For the owner of a Giant Centipede, which is no mount, there was nothing to click: the mod offers no Mount control, so there was no click and no warning, only the reason it keeps. No action is spent in any of the four. |
 | 52836907549 (`ef99faa8`) | `bearboar-bear-forms` | pass | An enlarged rider on an equally large Bear, a dwarf turned into a wolf, a Bear turned into a leopard: each ends the ride, the button is off with the reason, and afterwards the same pair rides again in the same seat. **Seen in the pictures, not judged by the reader:** after a change of body the dismounted rider stays in the air at seat height. The run of 25 December (`f5d5558e`, 52002115915) shows the same, so it is older; [known issue](docs/CURRENT-KNOWN-ISSUES.md), not repaired here. |
-| 52828706903 (`9722fc1d`) | `bearboar-bear-reduced` | **test-failed** | Game passed, reader refused: frames of 0.14 s and 0.18 s, where it admits 0.1 s. Both lie before the size change (19 and 10 frames), while nothing moved; three more lie 47 frames and more after it, none within the change itself (at most 0.083 s there). The plan was played again on DATA, below. |
+| 52828706903 (`9722fc1d`) | `bearboar-bear-reduced` | **test-failed** | Game passed, reader refused: frames of 0.14 s and 0.18 s, where it admits 0.1 s. Those two lie 19 and 10 frames before the size change; one more lies 13 frames before it and three lie 47 frames and more after it, none within the change itself (at most 0.083 s there), and nothing moved in any of them. The corrected rule of `a55259f7` accepts them too, but this run stays a recovered `test-failed`. The plan was played again on DATA, above. |
 | 52783866633 | `bearboar-bear-party` | pass | Two pairs in one party, a dwarf on the Bear and a Cavalier on the Horse. Animal Growth ends on the Bear while both ride: only that pair is dismounted, the other keeps pair, mount and seat. Pictures of both seen. |
 
-**The settings of the first DATA run, reconciled (R4-F1).** `cav08-plan-horse-fades-01` stays a FAIL: its launcher could not prove `Params.xml` restored (`profileBytesRestoredExactly: false`) and kept its lock. I asked the owner whether the repository's recovery script may clear my own leftover lock on this PC while `Params.xml` and the screen settings stay as they are; the owner answered on 29 December 2026, 17:36:30 UTC: "yes, keep the current settings and release the lock". The recovery then ran at 17:37:31 UTC. Surface by surface, before the run (16:12:24 UTC) against the first DATA run after it:
+**The settings of the first DATA run, reconciled (R4-F1).** `cav08-plan-horse-fades-01` stays a FAIL: its launcher could not prove `Params.xml` restored (`profileBytesRestoredExactly: false`) and kept its lock. I asked the owner whether the repository's recovery script may clear my own leftover lock on this PC while `Params.xml` and the screen settings stay as they are; the owner answered on 29 December 2026, 17:36:30 UTC: "yes, keep the current settings and release the lock" (a reply the program had suggested and the owner sent). An earlier message of mine, 16:52:31 UTC, had named this run and explained both changes. The four original lines of the transcript, with their hashes, lie outside Git: `analysis-cache/resized-riders-20261229/owner-disposition-20261229` (`transcript-lines.jsonl`, SHA-256 `dc1ac870...`). The recovery then ran at 17:37:31 UTC and proves Mods and saves only. Surface by surface, before the run (16:12:24 UTC) against the first DATA run after it:
 
 | Surface | Result |
 | --- | --- |
@@ -76,56 +76,58 @@ with the reason, and the walked move stays spent. The timer cannot bring that ca
 
 Since then neither has changed, and every later DATA run is compared with that accepted state. So "as before" below means: identical for each of those runs, and for the first run only as far as this table goes.
 
-**Index of the runs.** Seconds: the game's own elapsed time, without packaging and restoration. Plan: first figures of its SHA-256; the readers are those of the same commit. Save F: `cav02-foundation-horse-01` (`eb4e8342...`), M: `cav08-minimal-horse-02` (`4ba19ddc...`), otherwise the run that wrote it. Evidence on DATA: `runtime-evidence/<run>` for DATA, `%LOCALAPPDATA%/kmtest/results/<number>.laptop-*` for the laptop, pictures, where a plan takes any, under `movement-visuals` or `images`; the laptop hands over at most 17 a run, the rest stays there. Game 2.1.7b (`Assembly-CSharp` `3b6450ff...`), mod loader 0.33.0 on DATA and 0.33.3 on the laptop, Harmony12 `aa1cd483...`. On DATA the games on save F ran beside the owner's 16 other mods, those on save M and their loads with Mounted Combat alone; the records brought back from the laptop do not list its mods. Restored after every run, except as the reconciliation above says.
+**Index of the runs.** Seconds: the game's own elapsed time, without packaging and restoration. Plan: first figures of its SHA-256; the readers are those of the same commit. Save F: `cav02-foundation-horse-01` (`eb4e8342...`), M: `cav08-minimal-horse-02` (`4ba19ddc...`), otherwise the run that wrote it. Evidence on DATA: `runtime-evidence/<run>` for DATA, `%LOCALAPPDATA%/kmtest/results/<number>.laptop-*` for the laptop, pictures, where a plan takes any, under `movement-visuals` or `images`; the laptop hands over at most 17 a run, the rest stays there. Game 2.1.7b (`Assembly-CSharp` `3b6450ff...`), mod loader 0.33.0 on DATA and 0.33.3 on the laptop, Harmony12 `aa1cd483...`. On DATA the games on save F ran beside the owner's 16 other mods, those on save M and their loads with Mounted Combat alone; the records brought back from the laptop do not list its mods. These are all 48 runs of this branch, 25 on the laptop and 23 on DATA. Game: what the game itself reported. Reader: the plan's reader on that record; "not reached" where the game failed or never started, "later accepted" where a corrected reader accepts the unchanged record. Restored: Mods and saves by the launcher, on the laptop its own comparison. Verdict: the launcher's, which keeps every first FAIL; on the laptop the primary one and the one recovered. `savepaused-03` was refused by the time budget before the game started. `horse-fades-01` passed in the game and with the reader and is a FAIL for its settings alone.
 
-| Run | Machine | Commit | DLL | Seconds | Plan | Save | Game / reader |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 52690198734 `cav08-plan-small-enlarged-04` | laptop | `55b52ba2` | `aa15c7c4` | 382.7 | `1bac91c3` | F | PASS / PASS |
-| 52694709862 `cav08-plan-horse-fades-04` | laptop | `d13edc5f` | `5d8af145` | 192.9 | `52ba62c7` | F | PASS / PASS |
-| 52699136246 `cav08-plan-horse-fades-tb-04` | laptop | `d13edc5f` | `5d8af145` | 185.5 | `e2231dc5` | F | PASS / PASS |
-| 52703444996 `cav07-plan-mammoth-fades-04` | laptop | `d13edc5f` | `5d8af145` | 161.2 | `f4b8583b` | F | PASS / PASS |
-| 52710169222 `cav08-plan-turnwalk-controls-04` | laptop | `d13edc5f` | `5d8af145` | 161.0 | `1bad9601` | M | PASS / PASS |
-| 52718083123 `cav08-plan-bearboar-dog-late-04` | laptop | `d13edc5f` | `5d8af145` | 94.6 | `6218d57f` | M | PASS / PASS |
-| 52725795912 `cav08-plan-horse-grows-04` | laptop | `d13edc5f` | `5d8af145` | 260.1 | `e2aa2653` | F | PASS / PASS |
-| 52733373865 `cav07-plan-mammoth-grows-04` | laptop | `d13edc5f` | `5d8af145` | 263.9 | `c5aac25d` | F | PASS / PASS |
-| 52741502047 `cav08-plan-horse-rear-04` | laptop | `d13edc5f` | `5d8af145` | 154.0 | `33fc8f83` | F | PASS / PASS |
-| 52748558067 `cav08-plan-bearboar-bear-small-04` | laptop | `d13edc5f` | `5d8af145` | 261.3 | `f291c585` | M | PASS / PASS |
-| 52757516949 `cav08-plan-bearboar-boar-small-04` | laptop | `d13edc5f` | `5d8af145` | 259.7 | `81382ef7` | M | PASS / PASS |
-| 52766289378 `cav08-plan-small-saddles-04` | laptop | `d13edc5f` | `5d8af145` | 196.1 | `384fd30c` | F | PASS / PASS |
-| 52775189793 `cav08-plan-bearboar-bear-reduced-04` | laptop | `d13edc5f` | `5d8af145` | 135.8 | `3371f30d` | M | PASS / PASS |
-| 52783866633 `cav08-plan-bearboar-bear-party-04` | laptop | `d13edc5f` | `5d8af145` | 93.4 | `df13ff7d` | M | PASS / PASS |
-| 52820485652 `cav08-plan-mount-refusals-04` | laptop | `9722fc1d` | `e08ccdb7` | 165.3 | `83b09552` | F | PASS / PASS |
-| 52828706903 `cav08-plan-bearboar-bear-reduced-04` | laptop | `9722fc1d` | `e08ccdb7` | 148.9 | `34403671` | M | PASS / FAIL |
-| 52836907549 `cav08-plan-bearboar-bear-forms-04` | laptop | `ef99faa8` | `56de4c82` | 160.2 | `66add667` | M | PASS / PASS |
-| 52548734331 `cav08-plan-horse-fades-04` | laptop | `31ba5ffe` | `0020029b` | 195.3 | `52ba62c7` | F | PASS / FAIL |
-| 52551929663 `cav08-plan-horse-fades-tb-04` | laptop | `31ba5ffe` | `0020029b` | 141.5 | `985f117f` | F | FAIL / FAIL |
-| 52563603264 `cav08-plan-horse-fades-tb-04` | laptop | `6bf069ee` | `70bd5a88` | 179.1 | `6b6a9636` | F | PASS / FAIL |
-| 52575800955 `cav07-plan-mammoth-fades-04` | laptop | `5e6e29b5` | `8904af10` | 162.2 | `16e0100f` | F | PASS / FAIL |
-| 52587019042 `cav08-plan-small-enlarged-04` | laptop | `3cb5f2ad` | `47080969` | 325.5 | `f47b901b` | F | PASS / FAIL |
-| 52676898056 `cav08-plan-small-enlarged-04` | laptop | `1e810b46` | `81bf292c` | 168.3 | `97e50ffa` | F | FAIL / FAIL |
-| `cav07-bearboar-cold-bear-saveboth-01` | DATA | `d13edc5f` | `8f5dc7ab` | 141.0 | - | of `cav07-plan-bearboar-bear-saveboth-01`, `5e8adf37` | PASS / PASS |
-| `cav07-plan-bearboar-bear-saveboth-01` | DATA | `d13edc5f` | `8f5dc7ab` | 71.8 | `9870a394` | F | PASS / PASS |
-| `cav07-plan-mammoth-rear-large-01` | DATA | `7ac0b6eb` | `96b13957` | 100.0 | `7cf51054` | F | PASS / PASS |
-| `cav08-bearboar-cold-bear-savepairs-02` | DATA | `ef99faa8` | `37441889` | 71.8 | - | of `cav08-plan-bearboar-bear-savepairs-02`, `ce4cc971` | PASS / PASS |
-| `cav08-bearboar-cold-bear-savepaused-03` | DATA | `d13edc5f` | `8f5dc7ab` | not started | - | of `cav08-plan-bearboar-bear-savepaused-03`, `57988a83` | none / FAIL |
-| `cav08-bearboar-cold-bear-savepaused-03b` | DATA | `d13edc5f` | `8f5dc7ab` | 65.1 | - | of `cav08-plan-bearboar-bear-savepaused-03`, `57988a83` | PASS / PASS |
-| `cav08-bearboar-cold-bear-saveturns-01` | DATA | `2fdb43d5` | `ad9cab55` | 108.7 | - | of `cav08-plan-bearboar-bear-saveturns-01`, `c9f109c8` | FAIL / FAIL |
-| `cav08-bearboar-cold-bear-saveturns-02` | DATA | `1e810b46` | `253ccc1f` | 108.4 | - | of `cav08-plan-bearboar-bear-saveturns-02`, `68375297` | FAIL / FAIL |
-| `cav08-bearboar-cold-bear-saveturns-03` | DATA | `d13edc5f` | `8f5dc7ab` | 65.1 | - | of `cav08-plan-bearboar-bear-saveturns-03`, `8abec947` | PASS / PASS |
-| `cav08-plan-bearboar-bear-reduced-01` | DATA | `ef99faa8` | `37441889` | 127.6 | `34403671` | M | PASS / FAIL |
-| `cav08-plan-bearboar-bear-savepairs-01` | DATA | `9722fc1d` | `e5bbde37` | 78.1 | `ca67fedc` | M | PASS / FAIL |
-| `cav08-plan-bearboar-bear-savepairs-02` | DATA | `ef99faa8` | `37441889` | 88.9 | `4bce2545` | M | PASS / PASS |
-| `cav08-plan-bearboar-bear-savepaused-01` | DATA | `2fdb43d5` | `ad9cab55` | 96.6 | `7ce53dcd` | M | PASS / FAIL |
-| `cav08-plan-bearboar-bear-savepaused-03` | DATA | `d13edc5f` | `8f5dc7ab` | 111.6 | `7ce53dcd` | M | PASS / PASS |
-| `cav08-plan-bearboar-bear-saveturns-01` | DATA | `2fdb43d5` | `ad9cab55` | 131.1 | `e1dabea8` | M | PASS / PASS |
-| `cav08-plan-bearboar-bear-saveturns-02` | DATA | `1e810b46` | `253ccc1f` | 116.0 | `e1dabea8` | M | PASS / PASS |
-| `cav08-plan-bearboar-bear-saveturns-03` | DATA | `d13edc5f` | `8f5dc7ab` | 104.1 | `e1dabea8` | M | PASS / PASS |
-| `cav08-plan-horse-fades-01` | DATA | `8630e04f` | `33e60fd9` | 163.1 | `52ba62c7` | F | PASS / FAIL |
-| `cav08-plan-horse-held-01` | DATA | `ab990e1f` | `18442cd9` | 133.0 | `dd601367` | F | PASS / PASS |
-| `cav08-plan-horse-rear-01` | DATA | `ab990e1f` | `18442cd9` | 99.9 | `33fc8f83` | F | PASS / PASS |
-| `cav08-plan-horse-rear-large-01` | DATA | `7ac0b6eb` | `96b13957` | 94.4 | `fe5036fe` | F | PASS / PASS |
-| `cav08-plan-small-enlarged-01` | DATA | `2fdb43d5` | `ad9cab55` | 275.1 | `97e50ffa` | F | PASS / FAIL |
-| `cav08-plan-small-saddles-04` | DATA | `97b2255e` | `0df73da1` | 115.9 | `384fd30c` | F | PASS / PASS |
+| Run | Machine | Commit | DLL | Seconds | Plan | Save | Game | Reader | Restored | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 52690198734 `cav08-plan-small-enlarged-04` | laptop | `55b52ba2` | `aa15c7c4` | 382.7 | `1bac91c3` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52694709862 `cav08-plan-horse-fades-04` | laptop | `d13edc5f` | `5d8af145` | 192.9 | `52ba62c7` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52699136246 `cav08-plan-horse-fades-tb-04` | laptop | `d13edc5f` | `5d8af145` | 185.5 | `e2231dc5` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52703444996 `cav07-plan-mammoth-fades-04` | laptop | `d13edc5f` | `5d8af145` | 161.2 | `f4b8583b` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52710169222 `cav08-plan-turnwalk-controls-04` | laptop | `d13edc5f` | `5d8af145` | 161.0 | `1bad9601` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52718083123 `cav08-plan-bearboar-dog-late-04` | laptop | `d13edc5f` | `5d8af145` | 94.6 | `6218d57f` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52725795912 `cav08-plan-horse-grows-04` | laptop | `d13edc5f` | `5d8af145` | 260.1 | `e2aa2653` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52733373865 `cav07-plan-mammoth-grows-04` | laptop | `d13edc5f` | `5d8af145` | 263.9 | `c5aac25d` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52741502047 `cav08-plan-horse-rear-04` | laptop | `d13edc5f` | `5d8af145` | 154.0 | `33fc8f83` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52748558067 `cav08-plan-bearboar-bear-small-04` | laptop | `d13edc5f` | `5d8af145` | 261.3 | `f291c585` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52757516949 `cav08-plan-bearboar-boar-small-04` | laptop | `d13edc5f` | `5d8af145` | 259.7 | `81382ef7` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52766289378 `cav08-plan-small-saddles-04` | laptop | `d13edc5f` | `5d8af145` | 196.1 | `384fd30c` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52775189793 `cav08-plan-bearboar-bear-reduced-04` | laptop | `d13edc5f` | `5d8af145` | 135.8 | `3371f30d` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52783866633 `cav08-plan-bearboar-bear-party-04` | laptop | `d13edc5f` | `5d8af145` | 93.4 | `df13ff7d` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52820485652 `cav08-plan-mount-refusals-04` | laptop | `9722fc1d` | `e08ccdb7` | 165.3 | `83b09552` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52828706903 `cav08-plan-bearboar-bear-reduced-04` | laptop | `9722fc1d` | `e08ccdb7` | 148.9 | `34403671` | M | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52836907549 `cav08-plan-bearboar-bear-forms-04` | laptop | `ef99faa8` | `56de4c82` | 160.2 | `66add667` | M | PASS | PASS | yes | unknown; recovered pass |
+| 52548734331 `cav08-plan-horse-fades-04` | laptop | `31ba5ffe` | `0020029b` | 195.3 | `52ba62c7` | F | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52551929663 `cav08-plan-horse-fades-tb-04` | laptop | `31ba5ffe` | `0020029b` | 141.5 | `985f117f` | F | FAIL | not reached | yes | unknown; recovered test-failed |
+| 52563603264 `cav08-plan-horse-fades-tb-04` | laptop | `6bf069ee` | `70bd5a88` | 179.1 | `6b6a9636` | F | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52575800955 `cav07-plan-mammoth-fades-04` | laptop | `5e6e29b5` | `8904af10` | 162.2 | `16e0100f` | F | PASS | FAIL, later accepted | yes | unknown; recovered test-failed |
+| 52587019042 `cav08-plan-small-enlarged-04` | laptop | `3cb5f2ad` | `47080969` | 325.5 | `f47b901b` | F | PASS | FAIL | yes | unknown; recovered test-failed |
+| 52676898056 `cav08-plan-small-enlarged-04` | laptop | `1e810b46` | `81bf292c` | 168.3 | `97e50ffa` | F | FAIL | not reached | yes | unknown; recovered test-failed |
+| 52572424412 `cav08-plan-horse-fades-tb-04` | laptop | `5e6e29b5` | `8904af10` | 189.9 | `e2231dc5` | F | PASS | PASS | yes | unknown; recovered pass |
+| 52581394866 `cav08-plan-bearboar-bear-reduced-04` | laptop | `3cb5f2ad` | `47080969` | 138.7 | `3371f30d` | M | PASS | PASS | yes | unknown; recovered pass |
+| `cav07-bearboar-cold-bear-saveboth-01` | DATA | `d13edc5f` | `8f5dc7ab` | 141.0 | - | of `cav07-plan-bearboar-bear-saveboth-01`, `5e8adf37` | PASS | PASS | yes | PASS |
+| `cav07-plan-bearboar-bear-saveboth-01` | DATA | `d13edc5f` | `8f5dc7ab` | 71.8 | `9870a394` | F | PASS | PASS | yes | PASS |
+| `cav07-plan-mammoth-rear-large-01` | DATA | `7ac0b6eb` | `96b13957` | 100.0 | `7cf51054` | F | PASS | PASS | yes | PASS |
+| `cav08-bearboar-cold-bear-savepairs-02` | DATA | `ef99faa8` | `37441889` | 71.8 | - | of `cav08-plan-bearboar-bear-savepairs-02`, `ce4cc971` | PASS | PASS | yes | PASS |
+| `cav08-bearboar-cold-bear-savepaused-03` | DATA | `d13edc5f` | `8f5dc7ab` | - | - | of `cav08-plan-bearboar-bear-savepaused-03`, `57988a83` | not started | not reached | yes | FAIL |
+| `cav08-bearboar-cold-bear-savepaused-03b` | DATA | `d13edc5f` | `8f5dc7ab` | 65.1 | - | of `cav08-plan-bearboar-bear-savepaused-03`, `57988a83` | PASS | PASS | yes | PASS |
+| `cav08-bearboar-cold-bear-saveturns-01` | DATA | `2fdb43d5` | `ad9cab55` | 108.7 | - | of `cav08-plan-bearboar-bear-saveturns-01`, `c9f109c8` | FAIL | not reached | yes | FAIL |
+| `cav08-bearboar-cold-bear-saveturns-02` | DATA | `1e810b46` | `253ccc1f` | 108.4 | - | of `cav08-plan-bearboar-bear-saveturns-02`, `68375297` | FAIL | not reached | yes | FAIL |
+| `cav08-bearboar-cold-bear-saveturns-03` | DATA | `d13edc5f` | `8f5dc7ab` | 65.1 | - | of `cav08-plan-bearboar-bear-saveturns-03`, `8abec947` | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-reduced-01` | DATA | `ef99faa8` | `37441889` | 127.6 | `34403671` | M | PASS | FAIL, later accepted | yes | FAIL |
+| `cav08-plan-bearboar-bear-savepairs-01` | DATA | `9722fc1d` | `e5bbde37` | 78.1 | `ca67fedc` | M | PASS | FAIL | yes | FAIL |
+| `cav08-plan-bearboar-bear-savepairs-02` | DATA | `ef99faa8` | `37441889` | 88.9 | `4bce2545` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-savepaused-01` | DATA | `2fdb43d5` | `ad9cab55` | 96.6 | `7ce53dcd` | M | PASS | FAIL, later accepted | yes | FAIL |
+| `cav08-plan-bearboar-bear-savepaused-03` | DATA | `d13edc5f` | `8f5dc7ab` | 111.6 | `7ce53dcd` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-saveturns-01` | DATA | `2fdb43d5` | `ad9cab55` | 131.1 | `e1dabea8` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-saveturns-02` | DATA | `1e810b46` | `253ccc1f` | 116.0 | `e1dabea8` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-bearboar-bear-saveturns-03` | DATA | `d13edc5f` | `8f5dc7ab` | 104.1 | `e1dabea8` | M | PASS | PASS | yes | PASS |
+| `cav08-plan-horse-fades-01` | DATA | `8630e04f` | `33e60fd9` | 163.1 | `52ba62c7` | F | PASS | PASS | Mods and saves by the recovery; settings kept | FAIL |
+| `cav08-plan-horse-held-01` | DATA | `ab990e1f` | `18442cd9` | 133.0 | `dd601367` | F | PASS | PASS | yes | PASS |
+| `cav08-plan-horse-rear-01` | DATA | `ab990e1f` | `18442cd9` | 99.9 | `33fc8f83` | F | PASS | PASS | yes | PASS |
+| `cav08-plan-horse-rear-large-01` | DATA | `7ac0b6eb` | `96b13957` | 94.4 | `fe5036fe` | F | PASS | PASS | yes | PASS |
+| `cav08-plan-small-enlarged-01` | DATA | `2fdb43d5` | `ad9cab55` | 275.1 | `97e50ffa` | F | PASS | FAIL | yes | FAIL |
+| `cav08-plan-small-saddles-04` | DATA | `97b2255e` | `0df73da1` | 115.9 | `384fd30c` | F | PASS | PASS | yes | PASS |
 
 *Seat of the Large rider.* Hips above the back, in the mount's own measure: Horse 0.368 (Medium on Large 0.392), Mammoth 0.369 (0.375); the knees bend by the same 101.5 and 92.2 degrees. On the Horse the boots lie up to 0.136 m in the coat, 0.110 m at the ordinary size, with a rider drawn 1.5 times as large.
 *What looks odd and is older.* A **Medium** rider on a Huge mount has nearly straight legs (136.8 degrees and more) and looks as if standing. It is that of 0.3.4 (`ab990e1f`: the same 136.8) and noted for the Horse in [Growing mounts](docs/GROWING-MOUNTS.md); not changed here. The laptop kept 17 of the pictures of each growth run, and in several a rock hides the far side.
@@ -136,11 +138,13 @@ Since then neither has changed, and every later DATA run is compared with that a
 
 **Checks on `7ac0b6eb`.** Whole plan suite 30,543 of 30,543 (six parts at low priority, 3,053 s, every keyed case once); unit tests 1,838; interaction test 629; related readers and seats: saddles 136, seat attachment 42, growing mounts 146, walk reader 148, walk route 31, resized riders 253, closing saves 385, left-handed 160, dwarf reload 164, plan steps 6,323, deferred save wait and mode lease, all without a failure.
 
-*Test time on DATA.* The owner raised the allowance of `resized-riders-20261229` from 90 to 300 minutes on 30 December 2026; the change is in the ledger (`allowanceAdjustments`), nothing already spent was taken off. Used so far: 111.4 minutes.
+*Test time on DATA.* The owner raised the allowance of `resized-riders-20261229` from 90 to 300 minutes on 30 December 2026; the change is in the ledger (`allowanceAdjustments`), nothing already spent was taken off. Used when this was written: 117.1 minutes.
 
 **Codex on the two strike plans.** Direct round 22 (`f029956a`) found R22-F1: my reader took the distance before the order waited for its action, so an enemy that walked inside the reach meanwhile would have passed. Reproduced; the verdict now rests on the click, the blow and the state after it, 83 offline cases on both animals. Round 23 (`7ac0b6eb`): fixed, no findings, both plans admitted to the game.
 
 **Codex on the plans the final review asked for.** Six direct rounds on diagnostics, plans and readers, no gameplay finding: round 24 (`6b7fe492`) seven findings, 25 (`78d1e477`) three, 26 (`9722fc1d`) passed with one optional remark, 27 (`f6cd9009`) one, because my new plan step made 29 step kinds and the vocabulary check still asked for 28; 28 (`ef99faa8`) passed. 29 (`a55259f7`, the rule for long frames) passed; Codex got both verdicts on the unchanged record again and found the rejudgment justified without another game. Every finding was right and is corrected.
+
+**The final review through the controller.** Round 4 (`0067d505`) asked for five things, R4-F1 to R4-F5. Round 5 (`25a180b2`) found no fault in the game's behaviour and closed R4-F2 (two pairs, one lost), R4-F3 (both sizes at once) and R4-F4 (refused mounts). It kept R4-F1, because the owner's decision about the settings stood here only in my words, and R4-F5, because my table called launcher failures reader failures, left out two laptop runs and spoke of a click on a Giant Centipede that never was. All three points were right; they are corrected above, from the same records and without another game.
 
 **What went wrong on the way,** besides the failed runs below: the plan suite on `d13edc5f` failed 12 checks at first, because my starter handed Windows PowerShell the module path of PowerShell 7 and `Get-FileHash` was missing; with a clean environment 30,309 of 30,309, 2,472 s. On `7ac0b6eb` the interaction test once gave 622 passed, 7 failed, each with "no end after 60 s": it ran at low priority beside the plan suite and took 430 s instead of about 232. The two groups alone, same binary, 14 of 14 in 6 s each; the whole test again in quiet 629 of 629 in 176 s.
 
@@ -183,7 +187,7 @@ so no effect runs out on such a walk; one taken away in another way in that mome
 | a fresh order after it | 3.5712 m | 3.5068 m | 3.6212 m | mounted |
 | **Enlarge Person ends on the way** | 3.5712 m, **3.3136 m** | **3.2575 m** | 3.3636 m | **mounted, with the one order** |
 
-The launcher's verdict is FAIL ("UMM parameters include an unrelated change"), and its lock is still held. Mods and saves came back with identical digests. The mod loader's
+The launcher's verdict is FAIL ("UMM parameters include an unrelated change"), and it kept its lock until the recovery the owner allowed (see the reconciliation above). Mods and saves came back with identical digests. The mod loader's
 `Params.xml` had been cut down to two entries by another project's tests that morning (its session confirms this and has the earlier file); this run's loader added
 the other installed mods again, which the guard rightly does not know. Nothing was repaired by hand; the choice is the owner's. The walking code of this run is the version
 before walk-fix round 3, so the final build has to walk again.
