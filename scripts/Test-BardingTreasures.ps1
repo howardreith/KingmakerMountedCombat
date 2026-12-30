@@ -136,6 +136,16 @@ Try-It 'a named suit that an exchange puts on another animal' 'worn suits' { $on
 Try-It 'an exchange that destroys the rider''s own armor' 'the books: other armor and the chest' { foreach ($look in (Row 'wear-plate').after, (Row 'off').before, (Row 'off').after) { $look.armors = @() } }
 Try-It 'a rider who had the gift for a moment' 'the gifts of the rider' { $r = Row 'rider-beside-stag'; $r.before.gifts = (Row 'ridden').after.gifts }
 
+# ---- a creature that looks for the hidden Horse keeps its die until it notices
+function Look-At([int]$N, [int]$D20, [bool]$Passed, [string]$By = 'guard', [string]$Source = 'RuleCachedPerceptionCheck') { return [pscustomobject]@{ n = $N; k = 'skill'; id = 100 + $N; by = $By; d20 = $D20; passed = $Passed; source = $Source } }
+function Die-Of([int]$N, [int]$Value, [string]$By = 'guard') { return [pscustomobject]@{ n = $N - 1; k = 'die'; rule = 100 + $N; roll = 'skill'; by = $By; die = 20; value = $Value } }
+foreach ($c in @(@('looks again with its die', '4,6', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 7 $false), (Look-At 6 7 $true))),
+    @('another number than its die', '', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 19 $true))), @('the die of somebody else', '', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 7 $false 'friend'))),
+    @('a die kept after it noticed', '', @((Die-Of 2 17), (Look-At 2 17 $true), (Look-At 4 17 $true))), @('a die nobody threw', '', @((Look-At 2 7 $false), (Look-At 4 7 $false))),
+    @('a check of another kind', '', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 7 $false 'guard' 'RuleSkillCheck'))), @('a second die', '6', @((Die-Of 2 17), (Look-At 2 17 $true), (Die-Of 4 3), (Look-At 4 3 $false), (Look-At 6 3 $false))))) {
+    Same $c[1] (@((Get-KmcPlanRecalled $c[2]).Keys | Sort-Object) -join ',') "looks for somebody who hides: $($c[0])"; Pass "looks for somebody who hides: $($c[0])"
+}
+
 # ---- the gifts with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
 if ($LASTEXITCODE -ne 0) { throw 'The suits or their gifts failed.' }

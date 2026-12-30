@@ -430,6 +430,16 @@ function Assert-KmcPlanEqual($Actual, $Expected, [string]$What) {
 }
 function Assert-KmcPlanTrue([bool]$Condition, [string]$What) { if (-not $Condition) { throw $What } }
 # The value used: a plain die, or the first entry of a native reroll's list.
+# A creature that looks for somebody who hides throws one die and keeps it until it notices (RuleCachedPerceptionCheck): the later checks show that die again. By the number of the event.
+function Get-KmcPlanRecalled($Events) {
+    $kept = @{}; $recalled = @{}
+    foreach ($e in @($Events | Where-Object { $_.k -ceq 'skill' -and [string](Get-KmcPlanField $_ 'source') -ceq 'RuleCachedPerceptionCheck' })) {
+        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and $_.roll -ceq 'skill' }); $who = [string]$e.by
+        if ($own.Count) { $kept[$who] = $own[0].value } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
+        if ($e.passed) { $kept.Remove($who) }
+    }
+    return $recalled
+}
 function Get-KmcPlanDie($Roll) { if ($Roll -is [array]) { return [int]$Roll[0] }; return [int]$Roll }
 # The native name part of a "name:guid" identity.
 function Get-KmcPlanGuid([string]$Identity) { return $Identity.Substring($Identity.LastIndexOf(':') + 1) }
@@ -1637,7 +1647,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         if ($marked.Count -ne $used.Count) { throw 'A forced die is not declared.' }
         Assert-KmcPlanEqual $run.finish.unusedDice 0 'unused dice'
         # A rule's recorded d20 is the die the trace holds for it.
+        $recalled = Get-KmcPlanRecalled $run.events
         foreach ($e in @($run.events | Where-Object { $_.k -cin @('roll','save','maneuver','init','skill') })) {
+            if ($recalled.ContainsKey([int]$e.n)) { continue }
             $value = Get-KmcPlanDie $e.d20; $name = switch -CaseSensitive ($e.k) { 'roll' { 'attack' } 'init' { 'initiative' } default { $e.k } }
             if ($value -eq 0) { continue }
             $thrown = @($run.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 }); $again = $null -ne (Get-KmcPlanField $e 'final')
