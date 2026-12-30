@@ -210,7 +210,7 @@ static class Barding
         Check(Gives(unit, suit, unit.Stats.Speed).Length <= (on ? 1 : 0), "the suit counts once in the speed");
     }
 
-    [Scenario("The one speed penalty of a suit is the right one and goes with it", "taken off while it is set", "counted again while it is set", "beside another armor's penalty", "beside a load", "another own speed", "another own speed for a while", "another own speed under haste", "another own speed beside another item's penalty")]
+    [Scenario("The one speed penalty of a suit is the right one and goes with it", "taken off while it is set", "counted again while it is set", "beside another armor's penalty", "beside a load", "another own speed", "another own speed for a while", "another own speed under haste", "another own speed beside another item's penalty", "a look left out beside another item's penalty", "nearly no speed for a while", "another own speed, undone while it is set", "another own speed while nobody looked")]
     static void Slows(string how)
     {
         var stable = new Stable(); var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light, ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.Heavy);
@@ -235,9 +235,23 @@ static class Barding
             if (other != null) { Check(other.ModValue == (how == "beside a load" ? -10 : -5) && ReferenceEquals(other.AppliedTo, speed), "the other penalty is untouched"); Check(TakeOff(pet), "it comes off"); Same(50 + other.ModValue, speed.ModifiedValue, "the other penalty alone"); other.Remove(); }
             else
             {
-                var watch = Activator.CreateInstance(Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWatch"), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { null, (Func<bool>)(() => true) }, null);
+                var open = true; var watch = Activator.CreateInstance(Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWatch"), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { null, (Func<bool>)(() => open) }, null);
                 Action<int> look = times => { for (var i = 0; i < times; i++) { watch.Call("Begin"); watch.Call("Look", pet); } };
                 look(40);
+                if (how.StartsWith("nearly")) { speed.BaseValue = 10; look(2); Same(10, speed.ModifiedValue, "speed of an animal that can hardly walk"); speed.BaseValue = 50; look(2); Same(35, speed.ModifiedValue, "speed when that is over"); Once(pet, suit); Check(TakeOff(pet), "it comes off"); Same(50, speed.ModifiedValue, "speed without it"); return; }
+                if (how.EndsWith("undone while it is set"))
+                {
+                    var heard = 0; Action<ModifiableValue, int> undo = (stat, was) => { if (stat.ModifiedValue == 40 && heard++ == 0) stat.BaseValue = 50; };
+                    speed.BaseValue = 60; speed.OnChanged += undo; try { look(2); } finally { speed.OnChanged -= undo; }
+                    Check(heard > 0, "somebody heard of it"); look(2); Same(35, speed.ModifiedValue, "speed by what the animal has in the end"); Once(pet, suit); Check(TakeOff(pet), "it comes off"); Same(50, speed.ModifiedValue, "speed without it"); return;
+                }
+                if (how.EndsWith("nobody looked")) { open = false; look(1); speed.BaseValue = 60; look(1); open = true; look(2); Same(40, speed.ModifiedValue, "speed once somebody looks again"); Once(pet, suit); Check(TakeOff(pet), "it comes off"); Same(60, speed.ModifiedValue, "speed without it"); return; }
+                if (how.StartsWith("a look left out"))
+                {
+                    var foreign = speed.AddModifier(-10, (Kingmaker.Blueprints.GameLogicComponent)null, Kingmaker.Enums.ModifierDescriptor.Armor); open = false; look(1); open = true; look(40);
+                    Check(speed.Modifiers.Contains(foreign) && foreign.ModValue == -10, "the other item's penalty is still there"); Same(35, speed.ModifiedValue, "speed, by the larger of the two"); Once(pet, suit);
+                    Check(TakeOff(pet), "it comes off"); Same(40, speed.ModifiedValue, "speed under the other item's penalty"); return;
+                }
                 if (how.EndsWith("item's penalty"))
                 {
                     // As large as the game's own for this suit, and like it without a source: the game would take the two for one if it counted the suit again.
@@ -318,7 +332,8 @@ static class Barding
         try
         {
             if (what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate")) trained.Remove(group);
-            look(100); Same(what == "wears nothing" ? 0 : 1, counts, "counted once when it is first seen");
+            var untrained = what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate");
+            look(100); Same(untrained ? 1 : 0, counts, "counted when it is first seen, only where a penalty is missing");
             Same(what == "learns beside another mod" || what == "goes away untrained beside another mod" || what.StartsWith("the gate") ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack before");
             if (what == "the gate was closed meanwhile beside another mod")
             {
@@ -336,7 +351,7 @@ static class Barding
             if (what == "gone for long")
             {
                 Func<int> kept = () => ((System.Collections.IDictionary)watch.Get("seen")).Count; Same(1, kept(), "known");
-                for (var i = 0; i < 100; i++) watch.Call("Begin"); Same(0, kept(), "forgotten, and its armor with it"); look(5); Same(2, counts, "back, it is counted once"); return;
+                for (var i = 0; i < 100; i++) watch.Call("Begin"); Same(0, kept(), "forgotten, and its armor with it"); look(5); Same(0, counts, "back, there is nothing to count"); return;
             }
             if (what == "goes away untrained beside another mod")
             {
@@ -346,8 +361,8 @@ static class Barding
             }
             if (what == "forgets while its count fails beside another mod")
             {
-                broken = true; trained.Remove(group); look(10); Same(2, counts, "a count that fails is not tried on every update"); broken = false; look(100);
-                Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "counted again after the fault"); Same(3, counts, "once"); return;
+                broken = true; trained.Remove(group); look(10); Same(1, counts, "a count that fails is not tried on every update"); broken = false; look(100);
+                Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "counted again after the fault"); Same(2, counts, "once"); return;
             }
             if (what.Contains("another side"))
             {
@@ -388,7 +403,7 @@ static class Barding
             if (what == "forgets for a moment") { trained.Add(group); look(10); trained.Remove(group); look(10); trained.Add(group); }
             look(100);
             var gone = what == "forgets"; var idle = what == "forgets while the game saves" || what == "forgets while switched off" || what == "forgets in another shape";
-            if (idle) { Same(1, counts, "not counted meanwhile"); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "it stays on meanwhile"); }
+            if (idle) { Same(0, counts, "not counted meanwhile"); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "it stays on meanwhile"); }
             if (what == "forgets while the game saves") { open = true; look(100); gone = true; }
             Same(what == "forgets beside another mod" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack afterwards");
             if (what == "wears nothing") { Same(0, counts, "nothing to count"); return; }

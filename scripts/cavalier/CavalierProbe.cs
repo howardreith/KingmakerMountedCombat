@@ -4141,6 +4141,37 @@ public static partial class CavalierChassisProbe
             Check(!offered(fits, false, 0, l => { foreach (BlueprintFeature k in kinds) has(l, k); }) && !offered(fits, false, 1, l => { has(l, kinds[0]); has(l, kinds[1]); }), "barding training: not offered for an animal that has nothing left to learn");
             Check(!offered(fits, false, 2, l => can(l, Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.Light)), "barding training: not offered where the last rank would teach what the animal can already wear");
             linkedTo = crawls; Check(!offered(fits, false, 0, null), "barding training: not offered for a companion source whose animal is another one than the linked"); linkedTo = null;
+            // A retraining: the game keeps the new animal out of the world until the last level is done, so the copy that is asked cannot find it.
+            FieldInfo builderField = K("KingmakerMountedCombat.Integration.CavalierExistingPetPrerequisite").GetField("BuilderLookup", F), heldGame = typeof(Kingmaker.Game).GetField("s_Instance", F);
+            object savedBuilder = builderField.GetValue(null), savedGame = null; var noGame = Harmony12.HarmonyInstance.Create("probe.cavalier.heldback");
+            try
+            {
+                noGame.Patch(typeof(Kingmaker.Game).GetConstructors(F).Single(c => !c.IsStatic), new Harmony12.HarmonyMethod(typeof(CavalierChassisProbe).GetMethod("PartyNoGame", F)), null, null);
+                savedGame = heldGame.GetValue(null); var game = (Kingmaker.Game)FormatterServices.GetUninitializedObject(typeof(Kingmaker.Game));
+                typeof(Kingmaker.Game).GetField("State", F).SetValue(game, FormatterServices.GetUninitializedObject(typeof(Kingmaker.EntitySystem.PersistentState)));
+                typeof(Kingmaker.EntitySystem.PersistentState).GetField("Units", F).SetValue(game.State, new Kingmaker.EntitySystem.EntityPool<UnitEntityData>(true)); heldGame.SetValue(null, game);
+                FieldInfo petLink = typeof(UnitDescriptor).GetField("m_Pet", F);
+                Func<string, int, bool> rebuilt = (what, ranks) =>
+                {
+                    BlueprintUnit animal = what == "crawls" ? crawls : fits; Life l = NewLife(a.Human); UnitDescriptor copy = Unit(a.Human, false, null, 0); Entity(copy, "a-copy");
+                    BlueprintFeature newBond = New<BlueprintFeature>("Companion"); AddPet held = New<AddPet>("own"), copied = New<AddPet>("asked"); held.Pet = copied.Pet = animal; string id = l.Pet.UniqueId;
+                    Grant(l.Owner, newBond, held); Grant(copy, what == "another source" ? New<BlueprintFeature>("Other") : newBond, copied); if (what == "two sources") Grant(copy, New<BlueprintFeature>("Second"), New<AddPet>("second"));
+                    typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(l.PetD, new object[] { what == "another kind" ? crawls : animal });
+                    typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(held, Ref(l.Pet, id)); typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(copied, Ref(null, what == "another animal" ? "other" : id));
+                    // The level right after the first has lost the link; a later one has it again, by an id that leads nowhere yet.
+                    if (what == "link gone") { petLink.SetValue(l.Owner, Ref(null, null)); petLink.SetValue(copy, Ref(null, null)); } else petLink.SetValue(copy, Ref(null, what == "linked to another" ? "other" : id));
+                    if (what == "another master") Bind(l, Entity(Unit(a.Human, false, null, 0), "another-master"));
+                    if (what == "learned") foreach (BlueprintFeature k in kinds) has(l, k);
+                    if (ranks > 0) { GameLogicComponent c = (GameLogicComponent)NewNative(tra, null); tra.GetField("Kinds", F).SetValue(c, kinds); Ranks(Grant(copy, training, c), ranks); }
+                    UnitDescriptor shown = what == "somebody else's window" ? Unit(a.Human, false, null, 0) : copy;
+                    if (what == "no window") builderField.SetValue(null, null); else builderField.SetValue(null, (Func<Tuple<UnitDescriptor, UnitDescriptor, string>>)(() => Tuple.Create(l.Owner, shown, l.OwnerUnit.UniqueId)));
+                    return rule.Check(null, copy, at);
+                };
+                Check(rebuilt("link gone", 0) && rebuilt("not found yet", 0) && rebuilt("not found yet", 2) && !rebuilt("not found yet", 3), "barding training: offered during a retraining too, while the game still keeps the new animal out of the world");
+                string wrong = string.Join(", ", new[] { "crawls", "another source", "two sources", "another kind", "another animal", "linked to another", "another master", "learned", "somebody else's window", "no window" }.Where(what => rebuilt(what, 0)).ToArray());
+                Check(wrong == "", "barding training: an animal that is not certainly the new one of who is levelled gets nobody the feat (" + wrong + ")");
+            }
+            finally { builderField.SetValue(null, savedBuilder); if (savedGame != null) heldGame.SetValue(null, savedGame); noGame.UnpatchAll("probe.cavalier.heldback"); }
             // A first level of Cavalier, with the feat asked for before the order (and its bond) is chosen; then a later level, and another class.
             var cavalier = New<BlueprintCharacterClass>("Cavalier"); cavalier.AssetGuid = "a6e90935699aeabbd4a3f3b15fe9f5f0"; at = (LevelUpState)FormatterServices.GetUninitializedObject(typeof(LevelUpState)); at.SelectedClass = cavalier; at.NextClassLevel = 1;
             bool early = offered(fits, false, 2, null), stillOne = offered(fits, false, 1, null), ordered = offered(fits, true, 2, null); at.NextClassLevel = 2; bool lateLevel = offered(fits, false, 2, null); at.NextClassLevel = 1; at.SelectedClass = New<BlueprintCharacterClass>("Druid"); at.SelectedClass.AssetGuid = "610d836f3a3a9ed42a4349b62f002e96";
