@@ -30,7 +30,8 @@ animal: the suit stays marked as held, and nobody can reach it (runs `barding-re
 
 | Event | What the game does | What happens to the suit |
 |---|---|---|
-| Level, a retraining given up, reserve, detachment, area change | The same animal goes on | Nothing |
+| Level or rank | The feature that grants the animal is switched off and on: `SetMaster(null)`, and the same animal is given back at once | Nothing: a passing renewal (`Feature.IsReapplying`) is no farewell |
+| A retraining given up, reserve, detachment, area change | The same animal goes on | Nothing |
 | Growth and its end | Size only | Stays on |
 | Another shape | `UnitBody` switches the slots off and on | Stays on, gives nothing meanwhile, and its numbers once afterwards |
 | It collapses | The game wakes it when the fight is over | Stays on; its numbers once |
@@ -44,8 +45,8 @@ Only suits of this mod, and only out of the party's own inventory. Nothing is cr
 
 ## Removing the mod
 
-`MountedRemovalPreparation` names every suit it knows of: in the bags, worn, in the shared stash, on a merchant's table. What it cannot read counts as not
-clean. The scan of the written save stays the last word.
+`MountedRemovalPreparation` names every suit it knows of: in the bags, worn, in the shared stash, on a merchant's table (sold out or only remembered by
+it, too: the game writes that as well). What it cannot read counts as not clean. The scan of the written save stays the last word.
 
 ## How it is tested
 
