@@ -62,7 +62,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var row = new JObject
             {
                 ["unit"] = unit.UniqueId, ["kind"] = unit.Blueprint.AssetGuid, ["frame"] = Time.frameCount, ["wears"] = unit.Body.Armor.MaybeArmor?.Blueprint.AssetGuid, ["shaped"] = unit.Body.IsPolymorphed,
-                ["due"] = look == null ? null : look.Style + "/" + look.Pattern, ["count"] = marks.Length, ["view"] = view == null ? 0 : view.GetInstanceID(), ["strays"] = MountViewParts.Strays(view),
+                ["due"] = look == null ? null : look.Style + "/" + look.Pattern, ["count"] = marks.Length, ["view"] = view == null ? 0 : view.GetInstanceID(), ["strays"] = MountViewParts.Strays(view) + (view == null ? 0 : BardingClicks(view).Count(part => !part.transform.IsChildOf(view.transform))),
                 ["size"] = unit.Descriptor.State.Size.ToString(), ["dead"] = unit.Descriptor.State.IsDead,
                 ["coat"] = coat == null ? null : new JObject { ["name"] = coat.name, ["points"] = coat.sharedMesh.vertexCount, ["mesh"] = coat.sharedMesh.GetInstanceID(), ["armor"] = BardingAppearanceService.IsBarding(coat), ["material"] = coat.sharedMaterial == null ? 0 : coat.sharedMaterial.GetInstanceID() },
                 ["saddle"] = new JObject { ["own"] = MountSaddleService.On(view) != null, ["due"] = MountSaddleService.WearsSaddles(unit) && MountSaddleService.IsDue(unit), ["tack"] = RidingDogTackService.Bindings(view).Length }
@@ -259,11 +259,15 @@ namespace KingmakerMountedCombat.Diagnostics
                 }).ToArray());
         }
 
+        // What of a view can be clicked, by the game's own list. Asked by name: the mod does not refer to the engine's part for bodies.
+        private static readonly System.Reflection.PropertyInfo BardingClickList = typeof(Kingmaker.View.UnitEntityView).GetProperty("Colliders", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        private static Component[] BardingClicks(Kingmaker.View.UnitEntityView view) => ((System.Collections.IEnumerable)BardingClickList.GetValue(view, null))?.Cast<Component>().Where(part => part != null).ToArray() ?? new Component[0];
+
         // The animal alone is hidden and shown again within one frame, as the game hides one that fell into a pit: whether its rider, who stands beside it, stays in sight and can be clicked.
         private JObject BardingApart(UnitEntityData unit, UnitEntityData rider)
         {
             var view = unit.View; var was = view.IsVisible; var on = BardingAppearanceService.On(view);
-            Func<JObject> look = () => new JObject { ["riderShown"] = rider.View.Renderers.Count(part => part != null && part.enabled), ["riderClicks"] = rider.View.Colliders.Count(part => part != null && part.gameObject.layer == 10 && part.enabled), ["animalShown"] = view.Renderers.Count(part => part != null && part.enabled), ["armorShown"] = on != null && on.Renderer.enabled };
+            Func<JObject> look = () => new JObject { ["riderShown"] = rider.View.Renderers.Count(part => part != null && part.enabled), ["riderClicks"] = BardingClicks(rider.View).Count(part => part.gameObject.layer == 10 && (bool)part.GetType().GetProperty("enabled").GetValue(part, null)), ["animalShown"] = view.Renderers.Count(part => part != null && part.enabled), ["armorShown"] = on != null && on.Renderer.enabled };
             var result = new JObject { ["mounted"] = PlanMounted(unit), ["before"] = look() };
             try { view.SetVisible(false, true); result["hidden"] = look(); } finally { view.SetVisible(was, true); }
             result["after"] = look(); return result;
