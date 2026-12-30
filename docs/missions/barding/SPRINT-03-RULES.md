@@ -32,7 +32,9 @@ The rules are in `BardingTrainingPolicy`, `BardingTraining` and `CavalierBondBlu
 
 - `barding-training` (native plan): a cavalier's mount without the feat and with it twice, a refusal, a retraining given up, a Druid's wolf in leather without
   training, the feat at an ordinary level once and twice, a new animal, and another owner's animal at the end.
-- `scripts/Test-BardingTraining.ps1` (the reader against made-up faults) and `scripts/Test-CavalierBond.ps1` (feat and bond with the installed game's own classes).
+- `barding-classes`: a Gendarme's Riding Dog, a Ranger's wolf, and the same wolf once a first level of Cavalier continues it.
+- `bearboar-bear-savetrain` and its loading run: a Fighter's Bear, taught light and medium by two feats, in a breastplate over a save and a new process.
+- `scripts/Test-BardingTraining.ps1` (the readers against made-up faults) and `scripts/Test-CavalierBond.ps1` (feat and bond with the installed game's own classes).
 
 ## Combat
 
