@@ -305,7 +305,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                     if ($step.owners -isnot [array] -or -not $given.Count -or $rides -or @($given | Where-Object { $_ -cne 'nobody' -and ($known -cnotcontains $_ -or $_ -ceq [string]$step.unit) }).Count -or ([string]$step.unit -cnotlike '*Mount' -and $given -ccontains 'nobody')) { Fail "$where names no owners of an animal on foot." }
                 }
                 if ($kinds[0] -ceq 'stat' -and @('set','add' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count -ne 1) { Fail "$where sets or adds one value." }
-                $level = Get-KmcPlanField $step 'level'; if ($null -ne $level -and ($kinds[0] -cne 'fact' -or $level -isnot [ValueType] -or $level -lt 1 -or $level -gt 20 -or $level -ne [Math]::Floor($level))) { Fail "$where gives a spell at no level from 1 to 20." }
+                $spell = $step.PSObject.Properties['level']; if ($null -ne $spell -and ($kinds[0] -cne 'fact' -or !(Test-KmcPlanInteger $spell.Value) -or $spell.Value -lt 1 -or $spell.Value -gt 20)) { Fail "$where gives a spell at no level from 1 to 20." }
                 if ($kinds[0] -ceq 'condition' -and $null -eq (Get-KmcPlanField $step 'on')) { Fail "$where needs on." }
                 # A change declared to end a mounted pair by its own invariants (a size lost while seated, or the ridden companion
                 # brought down: its own collapse or death, never the rider's): the pair must be ridden,
