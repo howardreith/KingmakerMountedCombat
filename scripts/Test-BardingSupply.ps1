@@ -24,7 +24,7 @@ $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k
 function Deal([string]$Id, [string]$Act, [string]$Suit = '') {
     if ($Act -ceq 'buy') { $w.money = [Math]::Max($w.money, $kinds[$Suit][1]) }
     $row = Act $Id 'Man' $Act $Suit; $row.do = 'square'; if ($Suit) { $row.result.name = $KmcSuits[$Suit][0] }
-    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true } }; $row.result.leave = @(, @{ reached = $true; button = 'TempOptionUI' }); return $row
+    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true }; cue = '1ee0a3b7fbb8c434c8e7c98e43849db0'; end = @{ reached = $true } }; return $row
 }
 function Trip([string]$Id, [string]$To) { return @{ id = $Id; do = 'travel'; result = @{ area = $To; autoSave = 'None'; writes = 0 } } }
 function Begin([string]$Id) { return @{ id = $Id; do = 'square'; result = @{ was = 'None'; is = 'Started' } } }
@@ -49,7 +49,8 @@ Try-It 'two orders for one click' 'orders' { (Row 'buy-light').talk.orders = 2 }
 Try-It 'somebody else who talks' 'who speaks' { (Row 'buy-light').talk.speaker = 'Hassuf' }
 Try-It 'a talk across the square' 'he talks over' { (Row 'buy-light').talk.near = 30.0 }
 Try-It 'an answer that was covered' 'by its own buttons' { (Row 'sell-back').talk.goods.reached = $false }
-Try-It 'a talk nobody left' 'by its own buttons' { (Row 'sell-back').leave = @() }
+Try-It 'a last line that was covered' 'by its own buttons' { (Row 'sell-back').talk.end.reached = $false }
+Try-It 'a talk that ended with another line' 'his last line' { (Row 'sell-back').talk.cue = '2f1c916ef0aedba40982188951f2d147' }
 Try-It 'a suit lost between two visits' 'from buy-last-one to third-shelf, suits' { (Row 'third-shelf').before.suits = @((Row 'third-shelf').before.suits | Select-Object -Skip 1) }
 Try-It 'a suit lost on the way home' 'the suits at home' { (Row 'back').after.suits = @((Row 'back').after.suits | Select-Object -Skip 1) }
 Try-It 'a journey that saved' 'the town' { (Row 'stone').writes = 1 }

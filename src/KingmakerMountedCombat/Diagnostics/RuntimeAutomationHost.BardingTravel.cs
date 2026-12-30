@@ -103,7 +103,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         // ---- the smith's own shop
 
-        private const string SquareTable = "7de959347266092448d8a72089ef9778", SquareDialog = "4a5fb1e37cf69544f8cdd6ae50a2972a", SquareGoods = "1c760babdd28243458c77828e70b1f2d", SquareFarewell = "7203028f48e89534bbb2f06456ba7c94";
+        private const string SquareTable = "7de959347266092448d8a72089ef9778", SquareDialog = "4a5fb1e37cf69544f8cdd6ae50a2972a", SquareGoods = "1c760babdd28243458c77828e70b1f2d";
         private bool squareTalk;
         // The smith's own talk, while a step of the plan has it, and no message box over it.
         private bool SquareTalks() => squareTalk && Game.Instance.IsModeActive(GameModeType.Dialog) && Game.Instance.DialogController.Dialog?.AssetGuid == SquareDialog && !Kingmaker.UI.DialogMessageBox.Instance.IsShown;
@@ -155,24 +155,20 @@ namespace KingmakerMountedCombat.Diagnostics
             goods = SquareAnswer(SquareGoods); talk["goods"] = BardingTop(goods);
             if ((bool?)talk["goods"]["reached"] != true) throw new InvalidOperationException("The smith's answer is covered");
             goods.OnClick();
+            // He agrees, and only when that line is clicked away, by the talk's own one button, does the talk end and his trade begin.
+            Kingmaker.UI.Dialog.DialogueSystemButton end = null;
+            yield return PlanFrames(30);
+            yield return PlanWait(() => SquareTalks() && (end = UnityEngine.Object.FindObjectsOfType<Kingmaker.UI.Dialog.DialogueSystemButton>().SingleOrDefault(item => item.isActiveAndEnabled)) != null, 15, "the smith's last line");
+            yield return PlanFrames(30);
+            talk["cue"] = game.DialogController.CurrentCue?.AssetGuid; talk["end"] = BardingTop(end);
+            if ((bool?)talk["end"]["reached"] != true) throw new InvalidOperationException("The way out of the talk is covered");
+            end.OnClick();
         }
 
-        // Out of the talk by its own buttons, however many it still shows.
-        private IEnumerator PlanSquareLeave(Game game, JObject result)
+        // The talk ended before the trade began, so that nothing of it is left when the window is closed.
+        private IEnumerator PlanSquareLeave(Game game)
         {
-            var said = new JArray(); result["leave"] = said;
-            for (var turn = 0; turn < 4 && game.IsModeActive(GameModeType.Dialog); turn++)
-            {
-                Component button = null;
-                yield return PlanWait(() => !game.IsModeActive(GameModeType.Dialog) || (button = (Component)SquareAnswer(SquareFarewell) ?? UnityEngine.Object.FindObjectsOfType<Kingmaker.UI.Dialog.DialogueSystemButton>().FirstOrDefault(item => item.isActiveAndEnabled)) != null, 15, "a way out of the talk");
-                yield return PlanFrames(30);
-                if (!game.IsModeActive(GameModeType.Dialog)) break;
-                var row = BardingTop(button); row["button"] = button.GetType().Name; said.Add(row);
-                if ((bool?)row["reached"] != true) throw new InvalidOperationException("The way out of the talk is covered");
-                button.GetType().GetMethod("OnClick").Invoke(button, null);
-                yield return PlanFrames(30);
-            }
-            yield return PlanWait(() => game.CurrentMode == GameModeType.Default && !CavalierDialogShown(), 15, "the end of the talk");
+            yield return PlanWait(() => game.CurrentMode == GameModeType.Default && !CavalierDialogShown(), 15, "the end of the visit");
             squareTalk = false;
         }
 
