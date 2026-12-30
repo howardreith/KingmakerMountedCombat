@@ -153,9 +153,9 @@ $s = @((Act 'bare' 'Bear' 'look'), (Act 'purse' 'Bear' 'purse'), (Act 'buy' 'Bea
 $worn = @{ steps = $s; units = $people }; $wornCold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'loaded-drawn' = (Act 'x' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result; 'cold-drawn' = (Act 'y' 'Bear' 'look').result } }
 # What is drawn of the one suit, after the load and without it.
 foreach ($n in 'loaded-drawn','cold-drawn') { $wornCold.rows.$n.act = 'draw' }
-$bare = @{ unit = 'Bear'; due = $null; count = 0; coat = @{ points = 3000; armor = $false } }; $wornCold.rows.'cold-drawn'.drawn = $bare; $wornCold.rows.'cold-drawn'.service = @{ parts = 0; refusals = 0 }
-$wornCold.rows.'loaded-drawn'.drawn = @{ unit = 'Bear'; due = 'Light/Leather'; style = 'Light/Leather'; count = 1; coat = $bare.coat; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; picture = 'KMC_Barding_Leather'; armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
-$wornCold.rows.'loaded-drawn'.service = @{ parts = 1; refusals = 0 }
+$bare = @{ unit = 'Bear'; kind = 'the Bear''s'; wears = $null; strays = 0; due = $null; count = 0; coat = @{ points = 3000; armor = $false } }; $wornCold.rows.'cold-drawn'.drawn = $bare; $wornCold.rows.'cold-drawn'.service = @{ parts = 0; renderers = 0; refusals = 0 }
+$wornCold.rows.'loaded-drawn'.lies = Model-Lies; $wornCold.rows.'loaded-drawn'.drawn = @{ unit = 'Bear'; kind = 'the Bear''s'; wears = $L; strays = 0; due = 'Light/Leather'; style = 'Light/Leather'; count = 1; coat = $bare.coat; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; picture = 'KMC_Barding_Leather'; armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
+$wornCold.rows.'loaded-drawn'.service = @{ parts = 1; renderers = 1; refusals = 0 }
 function Try-Worn([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $run = As-Handed 'bearboar-boar-saveworn' (Copy-Deep $worn); & $Change; Try-Reader "the save of a worn suit: $What" $Refusal { & (Join-Path $PSScriptRoot 'runtime/Assert-BardingWornSave.ps1') $run } }
 Try-Worn 'a sound run' ''
 Try-Worn 'an animal that saves without it' 'bear-at-save' { foreach ($k in 'before','after') { $x = (Row 'bear-at-save').$k; $x.worn = $null; $x.armor = @() } }
@@ -170,6 +170,9 @@ Try-WornLoad 'an animal that comes back bare' 'the loaded Bear' { $x = $c.rows.'
 Try-WornLoad 'a second suit after the load' 'the bags' { foreach ($r in $c.rows.PSObject.Properties) { foreach ($k in 'before','after') { $r.Value.$k.suits = @($r.Value.$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }; foreach ($k in 'horse','bear') { $c.first.$k.suits = @($c.first.$k.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) }; foreach ($x in @($c.steps | Where-Object { $_.id -clike '*-at-save' })) { $x.result.after.suits = @($x.result.after.suits) + (Copy-Deep @{ item = "Suit:$L"; id = 99; worn = $false; count = 1; marks = @(); on = $null; onLives = $null }) } }
 Try-WornLoad 'a suit that is not drawn after the load' 'after the load, armors' { $c.rows.'loaded-drawn'.drawn.count = 0 }
 Try-WornLoad 'an armor drawn twice after the load' 'armors in the whole game' { $c.rows.'loaded-drawn'.service.parts = 2 }
+Try-WornLoad 'an armor that hangs beside the animal after the load' 'off the coat' { $c.rows.'loaded-drawn'.lies.worn = $c.rows.'loaded-drawn'.lies.lifted }
+Try-WornLoad 'the drawing of another animal after the load' 'the animal' { $c.rows.'loaded-drawn'.drawn.unit = 'Horse' }
+Try-WornLoad 'a drawing that says it is bare' 'the suit' { $c.rows.'loaded-drawn'.drawn.wears = $null }
 Try-WornLoad 'an armor drawn on without the suit' 'the suit off, armors' { $c.rows.'cold-drawn'.drawn.count = 1 }
 Try-WornLoad 'armor that stays when the suit is off' 'without the suit' { Truly $c.rows.'cold-off-bear' 'ac' 20 }
 

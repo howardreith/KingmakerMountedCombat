@@ -112,3 +112,9 @@ function Test-Plan([string]$Plan, $Sound, [string]$What, [string]$Refusal, [scri
 # A wrong number that the sheet shows as well, so that only the rule itself can find it.
 function Truly($R, [string]$Number, [int]$Value) { $R.after.$Number = $Value; $R.sheet.$Number = "$Value" }
 function Row([string]$Id) { return @($run.steps | Where-Object { $_.id -ceq $Id })[0].result }
+# What the test host measures of drawn armor in a sound run (RuntimeAutomationHost.BardingDrawn.cs): how it lies on the coat, how it stands to its rider, and what was seen of a ride.
+function Model-Parts([double]$Middle, [double]$Far, [double]$Under) { foreach ($a in 'front','middle','rear') { foreach ($b in 'lower','upper') { foreach ($c in 'left','right') { @{ part = "$a-$b-$c"; points = 40; middle = $Middle; far = $Far; under = $Under } } } } }
+function Model-Lies { return @{ worn = @(Model-Parts 0.02 0.07 0.02); lifted = @(Model-Parts 0.36 0.4 0.0); pressed = @(Model-Parts 0.0 0.01 0.8) } }
+function Model-Rider { return @{ bodies = 1; unread = 0; points = 2077; worn = @{ inside = 6; deep = 1; deepest = 0.021; at = @(0, 0, 0); where = @{ LCalf = 1 } }; uncut = @{ inside = 300; deep = 180; deepest = 0.11; at = @(0, 0, 0); where = @{ LCalf = 60; LThigh = 40; RCalf = 50; RThigh = 30 } } } }
+function Model-Motion([string[]]$Kinds) { $m = @{}; foreach ($k in $Kinds) { $m[$k] = @{ looks = 4; asked = 520; unread = 0; deep = 3; deepest = 0.031; middle = 0.05; under = 0.1; where = @{ RCalf = 3 } } }; return $m }
+function Model-Seat { return @{ skins = 1; lost = 0; triangles = 8000; points = 700; bones = @{ Pelvis = @(0, 1.7, 0); Head = @(0, 2.4, 0); L_foot = @(-0.4, 1.1, 0.1); R_foot = @(0.4, 1.1, 0.1) } } }
