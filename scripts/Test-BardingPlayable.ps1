@@ -138,6 +138,7 @@ New-World; Open-Shop; $w.training.Bear = @('None','Light'); $w.training.Horse = 
 $s = @((Act 'bare' 'Bear' 'look'), (Act 'purse' 'Bear' 'purse'), (Act 'buy' 'Bear' 'buy' $L), (Act 'wear' 'Bear' 'wear' $L), (Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look'))
 $worn = @{ steps = $s; units = $people }; $wornCold = @{ steps = $s; rows = [ordered]@{ 'loaded-horse' = (Act 'a' 'Horse' 'look').result; 'loaded-bear' = (Act 'b' 'Bear' 'look').result; 'loaded-drawn' = (Act 'x' 'Bear' 'look').result; 'cold-off-bear' = (Act 'c' 'Bear' 'off').result; 'cold-drawn' = (Act 'y' 'Bear' 'look').result } }
 # What is drawn of the one suit, after the load and without it.
+foreach ($n in 'loaded-drawn','cold-drawn') { $wornCold.rows.$n.act = 'draw' }
 $bare = @{ unit = 'Bear'; due = $null; count = 0; coat = @{ points = 3000; armor = $false } }; $wornCold.rows.'cold-drawn'.drawn = $bare; $wornCold.rows.'cold-drawn'.service = @{ parts = 0; refusals = 0 }
 $wornCold.rows.'loaded-drawn'.drawn = @{ unit = 'Bear'; due = 'Light/Leather'; style = 'Light/Leather'; count = 1; coat = $bare.coat; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; picture = 'KMC_Barding_Leather'; armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
 $wornCold.rows.'loaded-drawn'.service = @{ parts = 1; refusals = 0 }

@@ -307,7 +307,7 @@ function Accounted($Run) {
             if ($act -cne 'stock') { Same $(if ($act -ceq 'buy') { $KmcSuits[$kind][1] } else { [Math]::Floor($KmcSuits[$kind][1] / 4) }) $r.price "$id, the books: the price" } else { Same (Suits $r.before) (Suits $r.after) "$id, the books: the suits"; $due = $KmcSuits[$kind][1]; Same ([Math]::Max($(if ($due -gt 2000) { $due + 2000 } else { 2000 }), [long]$r.before.money)) $r.after.money "$id, the books: the plan's gold" }
             Entered $r $kind $act $id; continue
         }
-        if ($act -cnotin 'look','shelf','purse','wear','off','hide','show') { throw "$id, the books: nobody can account for $act." }
+        if ($act -cnotin 'look','draw','shelf','purse','wear','off','hide','show') { throw "$id, the books: nobody can account for $act." }
         Same (Goods $r.before) (Goods $r.after) "$id, the books: the table"; if ($act -ceq 'purse') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the books: the purse" } else { Same $r.before.money $r.after.money "$id, the books: the gold" }
         $changed = $(if ($act -cin 'wear','off') { @((Worn $r.before 'id'), (Worn $r.after 'id')) } else { @() })
         $all = { param($look) @($look.suits | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.id):$($_.item)x$($_.count)$(if ($changed -cnotcontains [string]$_.id) { ":$($_.worn):$($_.on)" })" } | Sort-Object) -join ',' }; Same (& $all $r.before) (& $all $r.after) "$id, the books: the suits"
@@ -366,7 +366,7 @@ function Kept($Was, $Is, [string]$What) {
 # The books of a loading run, from the save to its last step. Each step is at the animal it names, and gold, suits, chest, merchant, ordinary armor and their wearers change by that one
 # step and nothing else. What a suit is called may change with the process, so across the load itself it is compared by kind and wearer (Kept).
 $KmcColdSteps = [ordered]@{
-    'savesuit' = 'cold-off-horse off ownerMount','cold-wear-bear wear riderMount','cold-off-bear off riderMount',"cold-sell sell riderMount $KmcLeatherSuit"; 'savesold' = @(); 'saveworn' = @('cold-off-bear off riderMount'); 'savetrain' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount'
+    'savesuit' = 'cold-off-horse off ownerMount','cold-wear-bear wear riderMount','cold-off-bear off riderMount',"cold-sell sell riderMount $KmcLeatherSuit"; 'savesold' = @(); 'saveworn' = 'loaded-drawn draw riderMount','cold-off-bear off riderMount','cold-drawn draw riderMount'; 'savetrain' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount'
     'saveshop' = 'loaded-shelf shelf ownerMount','cold-buy buy ownerMount 1a933910cf6030989a79e3e27a467754','cold-shelf shelf ownerMount'
     'saveplay' = 'cold-off-bear off riderMount','cold-wear-horse wear ownerMount','cold-off-horse off ownerMount','cold-sell sell ownerMount 1a933910cf6030989a79e3e27a467754','cold-buy buy ownerMount 1a933910cf6030989a79e3e27a467754','cold-shelf shelf ownerMount'
     'savegifts' = 'cold-off-bear off riderMount','cold-wear-bear wear riderMount','cold-wear-horse wear ownerMount','cold-off-horse off ownerMount','cold-bare-bear off riderMount' }
