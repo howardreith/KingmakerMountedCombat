@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Domain
             // Elk
             { "8e43d402ca1a2ad44ac9d2c9fe99f32c", Fit("cent_back1_jnt", V(-0.1036f, 0.1749f, 0f), V(0f, 1f, 0f), V(1f, 0f, 0f), 0.5f, -0.50f, 0.46f, -0.20f, -0.44f, -0.10f, -0.42f, 0.30f) },
             // Smilodon
-            { "8a6986e17799d7d4b90f0c158b31c5b9", Fit("LowerTorso", V(0f, 0.1765f, 0.1283f), V(0f, 0.9998f, -0.0193f), V(0f, 0.0193f, 0.9998f), 0.65f, -0.46f, 0.66f, -0.27f, -0.56f, -0.16f, -0.58f, 0.50f, false) },
+            { "8a6986e17799d7d4b90f0c158b31c5b9", Fit("LowerTorso", V(0f, 0.1765f, 0.1283f), V(0f, 0.9998f, -0.0193f), V(0f, 0.0193f, 0.9998f), 0.65f, -0.38f, 0.66f, -0.27f, -0.56f, -0.16f, -0.58f, 0.50f, false) },
             // Leopard
             { "54cf380dee486ff42b803174d1b9da1b", Fit("UpperTorso", V(0.0486f, 0.1401f, 0f), V(-0.1034f, 0.9946f, 0f), V(-0.9946f, -0.1034f, 0f), 0.45f, -0.42f, 0.30f, -0.15f, -0.32f, -0.10f, -0.34f, 0.20f) },
             // Monitor Lizard
