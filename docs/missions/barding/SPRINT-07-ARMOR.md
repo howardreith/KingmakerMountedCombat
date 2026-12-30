@@ -9,7 +9,7 @@ equipment release; a body on which no armor fits is drawn as it was.
 coat, on the animal's own bones. It asks the armor slot what is worn; it keeps nothing of its own, and no save carries anything of it. The renderer goes with the view.
 
 - **The shape is made, not modelled.** `BardingShape` lays the armor on the animal's stored standing pose: it feels the trunk from the spine outward, slice by slice, leaves out head, neck and
-  legs, smooths what it feels and draws cloth, mail or plates a finger's breadth outside it. Each point is held by the bones of the coat below it, so it moves as the coat does. `BardingFits`
+  legs, smooths what it feels, goes out over a chest or a muscle that would come through between two slices, and draws cloth, mail or plates a finger's breadth outside it. Each point is held by the bones of the coat below it, so it moves as the coat does. `BardingFits`
   says for each kind of animal where its back is and where the armor begins and ends. The game's models are only read, in memory; none is changed, and none is in this repository.
 - **The surfaces are original.** `BardingPaint` draws them with code: leather, rings, mail and plate, and one each for Stagrunner, Cartguard and The Last Outrider. The material is a copy of the
   animal's own with another picture, so light, fog and fading treat it like the animal; the animal's own material stays as it is.
@@ -23,8 +23,9 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 - **Off with the mod.** Switching the mod off (Ctrl+F10) takes all drawn armor off at once, because a mod that is off is asked nothing any more; switching it on draws it again.
 - **The figure on the equipment page.** The game shows an animal there as a copy of its view, where another mod opens that page for animals. The copy wears what the animal wears, also when the
   suit is changed with the page open.
-- **Rider and mount stay two.** A view keeps lists of its parts, and one that is told of a new part lists everything below it, a rider included. When the two part, the animal's lists are made
-  anew (`MountViewParts`), so an animal that is hidden later does not take its former rider along. That holds for the saddles too, which had the same fault.
+- **Rider and mount stay two.** A view keeps lists of its parts, of what can be clicked and of the materials that fade and bleed with it, and one that is told of a new part lists everything
+  below it, a rider included. Each time the game makes these lists for an animal that is ridden, the rider's parts are taken out again (`MountViewParts`, three hooks behind the game's own
+  methods), so an animal that is swallowed or hidden, with its rider in the saddle or later, does not take the rider along. That holds for the saddles too, which had the same fault.
 - **What it costs.** One mesh for each kind of animal, class and opening, one picture for each surface, made the first time and kept. Shape and picture are computed beside the game, so the
   first suit shows about half a second later. Reading the animal's model once and handing mesh and picture to the graphics card is the game's own time: one new armor for each look, so several
   animals do not add up. Plan and log say how long. The game copies the material for every part of a view and throws no copy away; the service does that for its own parts. No work each frame.
@@ -32,7 +33,7 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 | Contract | How |
 |---|---|
 | BD07A1 | plan `barding-drawn`: every class worn twice, ridden and alone, taken off; a Riding Dog in its own leather beside it |
-| BD07A2 | the same plan: the seat's body and the rider's bones with and without armor; the armor's points inside the drawn rider, by leg and part of the leg, and the same for a panel that nobody cut open for the legs, which must be found at both; how far off the coat, or how deep under it, each of twelve parts of the armor lies, and the same armor lifted and pressed on purpose, which must be refused; the animal's own lists after its rider got off, and the rider in sight and clickable while the animal alone is hidden |
+| BD07A2 | the same plan: the seat's body and the rider's bones with and without armor; the armor's points inside the drawn rider, by leg and part of the leg, and the same for a panel that nobody cut open for the legs, which must be found at both; how far off the coat, or how deep under it, each of twelve parts and each single panel of the armor lies, and the same armor lifted and pressed and one side panel alone moved in and out on purpose, which must be refused; the animal's own lists with its rider in the saddle and after, and the rider in sight and clickable while the animal alone is hidden, both ways |
 | BD07A3 | the same plan: drawing switched off, the mod's own switch, a model that counts as unreadable, another shape, grown; the figure on the equipment page; `tests/BardingShapeTests.cs`: bodies that must be refused. A model that was really exchanged for one with other bones is not among them |
 | BD07A4 | the same plan: meshes, materials, pictures and parts in the whole game, no more than the suits and animals that were shown, after repeated changes; drawn parts without a mark are counted too. Time and memory each frame with and without the drawing: `barding-seen` in Sprint 08. (Sprint 06's comparison is of bare and suited animals, so of rules and drawing together.) |
 
@@ -69,14 +70,23 @@ Horse are clearly different, the saddle is free, and the rider sits as before.
 **A small flaw in it:** the game's own reins run down the Horse's shoulder. Under plate they lie below the front piece and show through it in two places as long as a thumb beside the rider's
 knee. It is seen in the close-up pictures only. The reins hang from the head and move with it, so no fixed plate stays clear of them in every pose; the remedy would be to leave them out where the armor lies, which means changing the Horse's own model, and that is not done here.
 
+### The third game
+
+Commit `a726b4a0` (`cav08-plan-barding-drawn-01`, DATA): passed, everything restored. Worn, the armor lay up to 4 cm off the coat in the middle of each part and up to 11 at a hem; with the Horse
+hidden alone its former rider stayed in sight and clickable; the mod switched off took every armor along at once; the equipment page's figure changed with the suit; a first suit cost 5 to 8
+milliseconds of the game's own time. The pictures showed skin coming through the mail at the chest, which the shape no longer allows, and the review asked for more: the rider in the saddle of
+an animal that is hidden, each panel for itself, and what lasts through a whole ride. The code has changed for that since, so this game is not of the code as it is now either.
+
+### What the numbers are asked of
+
+- The twelve parts of a fitted armor, offline on the stored poses of all eleven animals: up to 4 cm off the coat in the middle and up to 13 at nineteen of twenty points, less than a quarter of any part
+  under the coat. Lifted by forty centimetres the upper parts lie 31 to 39 off, and pressed to half its width more than half of some part is under the coat. The reader's limits stand between those.
+- Each panel for itself, in the same poses and in every stored animation: see `BardingDrawnChecks.ps1`.
+- On a ride: at every blow and otherwise at most three times a second, not in every frame. The armor must be there at every such look. What is refused is what goes too far once, and what never gets
+  better: a panel that stays in the animal, a leg that stays in the armor.
+
 ### Not shown by these
 
-How it looks: that is for eyes, on the pictures of a run. An area change with armor on. The Riding Dog wears leather only here, and the Horse is ridden in plate only; the other classes and
-animals follow in the next parts. The armor against the rider is asked standing, and on a ride three times a second, not in every frame.
-
-### After the review
-
-Neither game above is of the code as it is now. The review of Sprint 07 found the three faults that the paragraphs on switching off, the figure and the two lists describe, and that a floating or a
-sunken armor could pass the plan's reader. Offline, on the stored poses of all eleven animals, the fitted armor lies up to four centimetres off the coat in the middle of each part and up to thirteen at a hem, with less than a quarter of
-any part under the coat; lifted by forty centimetres it lies 31 to 39 off in the upper parts, and pressed to half its width more than half of some part is under the coat. The reader's limits
-stand between those.
+How it looks: that is for eyes, on the pictures of a run. An area change with armor on. The Riding Dog wears leather only here, the Horse is ridden in plate only, and the seat with and without
+armor is compared in plate only; the other classes and animals follow in the next parts. The mod's own switch is the call behind it, not the click on the loader's page, and the figure on the
+equipment page is told to draw or not to draw a suit; nobody exchanges a suit on that page.
