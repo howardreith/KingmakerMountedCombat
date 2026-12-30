@@ -987,7 +987,7 @@ static class Barding
         finally { post.Offer(false); }
     }
 
-    [Scenario("A suit that was sold is still at the merchant after a week, loaded in between or not, and other plain things go as ever", "sold out before", "beside others of its kind", "loaded in between", "sold to another merchant")]
+    [Scenario("A suit that was sold is still at the merchant after a week, loaded in between or not, and other plain things go as ever", "sold out before", "beside others of its kind", "loaded in between", "sold to another merchant", "sold while the mod is switched off", "and switched on again")]
     static void SoldForGood(string how)
     {
         var post = new Post(); var game = GameWorld.Game; var player = game.Player; var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance;
@@ -996,33 +996,38 @@ static class Barding
         try
         {
             var trader = post.Stable.World.Enemy("Trader", 5, 0); trader.Descriptor.Ensure<Kingmaker.UnitLogic.Parts.UnitPartVendor>(); if (how != "sold to another merchant") trader.Descriptor.Get<Kingmaker.UnitLogic.Parts.UnitPartVendor>().SetSharedInventory(post.Table);
-            Func<BlueprintItemArmor, int> there = kind => trader.VendorInventory.Count(kind); if (how == "sold out before") trader.VendorInventory.Remove(Kind(Leather), 2);
+            Func<BlueprintItemArmor, int> there = kind => trader.VendorInventory.Count(kind); if (how == "sold out before" || how.EndsWith("switched off") || how.EndsWith("switched on again")) trader.VendorInventory.Remove(Kind(Leather), 2);
             var suits = there(Kind(Leather)); var goods = there(post.Goods); if (goods > 0) trader.VendorInventory.Remove(post.Goods, goods);
             var suit = post.Stable.Suit(Leather); var other = post.Stable.Suit(Wares);
-            game.Vendor.BeginTrading(trader); game.Vendor.AddForSell(suit, 1); game.Vendor.AddForSell(other, 1); game.Vendor.Deal(); post.Service.Call("Update"); game.Vendor.EndTraiding();
+            // Nobody asks the mod for an update while he trades, and none at all while it is switched off.
+            var off = how == "sold while the mod is switched off" || how == "and switched on again"; if (off) post.Service.Call("Watch", false);
+            game.Vendor.BeginTrading(trader); game.Vendor.AddForSell(suit, 1); game.Vendor.AddForSell(other, 1); game.Vendor.Deal(); game.Vendor.EndTraiding();
+            if (how == "and switched on again") { post.Service.Call("Watch", true); post.Again(); }
             Same(suits + 1, there(Kind(Leather)), "sold"); Same(1, there(post.Goods), "and the other thing with it");
             if (how == "loaded in between") post.Reload();
             for (var week = 1; week < 4; week++) { player.GameTime += TimeSpan.FromDays(8); game.Vendor.BeginTrading(trader); game.Vendor.EndTraiding(); Same(suits + 1, there(Kind(Leather)), "suits after week " + week); }
             Same(how == "loaded in between" ? 1 : 0, there(post.Goods), "the game's own way with the other thing");
         }
-        finally { post.Offer(false); }
+        finally { post.Service.Call("Watch", true); post.Offer(false); }
     }
 
     [Scenario("While the mod is switched off no merchant the campaign has not met gets a suit, and one it has met keeps what is there", "not met", "met", "met and bought out", "another campaign")]
     static void SwitchedOff(string how)
     {
-        var post = new Post(); Action<bool> turn = on => { post.Service.Call("Watch", on); post.Service.Call("Update"); };
+        var post = new Post(); Action<bool> turn = on => { post.Service.Call("Watch", on); if (on) post.Service.Call("Update"); };
+        // As the game and the mod manager do it: a mod that is switched off is asked for no update, and the game says when it is about to make an area.
+        Action area = () => Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IResourcePreloadHandler>(handler => { if (ReferenceEquals(handler, post.Service)) handler.OnPreloadResources(); });
         try
         {
             if (how != "not met") { post.Stock(2, 2, 5, "met"); if (how == "met and bought out") post.Shared.GetTable(post.Table).Remove(Kind(Leather), 2); }
             var leather = how == "met and bought out" ? 0 : 2; turn(false);
             if (how == "another campaign")
             {
-                var player = GameWorld.Game.Player; var first = post.Shared; player.Set("SharedVendorTables", new SharedVendorTables()); post.Again(); Check(post.Table.ComponentsArray.SequenceEqual(new[] { post.Theirs }), "nothing for the new one"); post.Stock(0, 0, 5, "the new one");
-                player.Set("SharedVendorTables", first); post.Again(); post.Reload(); post.Stock(2, 2, 5, "back in the first"); return;
+                var player = GameWorld.Game.Player; var first = post.Shared; player.Set("SharedVendorTables", new SharedVendorTables()); area(); Check(post.Table.ComponentsArray.SequenceEqual(new[] { post.Theirs }), "nothing for the new one"); post.Stock(0, 0, 5, "the new one");
+                player.Set("SharedVendorTables", first); post.Reload(); area(); post.Stock(2, 2, 5, "back in the first"); return;
             }
-            if (how == "not met") { Check(post.Table.ComponentsArray.SequenceEqual(new[] { post.Theirs }), "only his own rows"); post.Stock(0, 0, 5, "met while it is off"); post.Again(); post.Reload(); post.Stock(0, 0, 5, "loaded again"); }
-            else { post.Again(); post.Reload(); post.Stock(leather, 2, 5, "off"); post.Again(); post.Reload(); post.Stock(leather, 2, 5, "off, and loaded again"); }
+            if (how == "not met") { Check(post.Table.ComponentsArray.SequenceEqual(new[] { post.Theirs }), "only his own rows"); post.Stock(0, 0, 5, "met while it is off"); post.Reload(); area(); post.Stock(0, 0, 5, "loaded again"); }
+            else { post.Reload(); area(); post.Stock(leather, 2, 5, "off"); post.Reload(); area(); post.Stock(leather, 2, 5, "off, and loaded again"); }
             turn(true); post.Reload(); post.Stock(leather, 2, 5, "on again"); post.Again(); post.Reload(); post.Stock(leather, 2, 5, "and loaded again");
         }
         finally { turn(true); post.Offer(false); }
@@ -1253,18 +1258,42 @@ static class Barding
         finally { place.Post.Offer(false); }
     }
 
-    [Scenario("While the mod is switched off, only places the party has been to have a find", "been there", "never been there")]
+    // What the game kept of a place: one container with what it holds and remembers, or none.
+    private static Kingmaker.EntitySystem.AreaPersistentState KeptArea(Kingmaker.Blueprints.Area.BlueprintArea area, string container, LootData data)
+    {
+        var place = (Kingmaker.AreaLogic.Area)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(Kingmaker.AreaLogic.Area)); place.Set("Blueprint", area);
+        var kept = new Kingmaker.EntitySystem.AreaPersistentState(area.AssetGuid).Set("m_Area", place);
+        if (data == null) return kept;
+        var kind = typeof(Kingmaker.EntitySystem.Entities.MapObjectEntityData); var part = kind.GetNestedType("ComponentData", System.Reflection.BindingFlags.NonPublic);
+        var parts = (System.Collections.IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(part)); var one = Activator.CreateInstance(part, true); one.Set("Data", data); parts.Add(one);
+        var thing = (Kingmaker.EntitySystem.Entities.MapObjectEntityData)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(kind); thing.Set("UniqueId", container).Set("m_ComponentsData", parts);
+        kept.MainState.AllEntityData.Add(thing); return kept;
+    }
+
+    [Scenario("While the mod is switched off, only a container that had a find before has it on its list", "had one", "had one that was taken", "seen before the mod", "never seen", "had one, and another place is entered")]
     static void PlacesSwitchedOff(string how)
     {
-        var place = new Place("Stagrunner"); var visited = GameWorld.Game.Player.VisitedAreasData; var area = place.List.Area;
+        // As the game does it: the state of the place is there, then the word that it is about to be made, then the container is compared with its list. The mod is asked for no update.
+        var place = new Place("Stagrunner"); var game = GameWorld.Game; var state = game.State; var before = state.LoadedAreaState; var visited = game.Player.VisitedAreasData; var area = place.List.Area;
+        var here = how.EndsWith("another place is entered") ? place.Lists[1].Area : area;
+        Action enter = () => Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IResourcePreloadHandler>(handler => { if (ReferenceEquals(handler, place.Post.Service)) handler.OnPreloadResources(); });
         try
         {
-            if (how == "been there") visited[area] = new System.Collections.Generic.List<string>();
-            place.Post.Offer(true); Same(2, place.List.Items.Length, "offered"); place.Post.Service.Call("Watch", false); place.Post.Again();
-            Same(how == "been there" ? 2 : 1, place.List.Items.Length, "switched off"); Check(place.List.Items[0].Item == place.Post.Goods, "the goods of the place are the same");
-            place.Post.Service.Call("Watch", true); place.Post.Again(); Same(2, place.List.Items.Length, "switched on again");
+            if (how != "seen before the mod") place.Post.Offer(true);
+            var data = place.Fill(); var had = how.StartsWith("had one"); if (how != "never seen") visited[area] = new System.Collections.Generic.List<string>();
+            if (how == "seen before the mod") place.Post.Offer(true); if (how == "had one that was taken") data.Loot.Remove(place.Suit, 1);
+            place.Post.Service.Call("Watch", false);
+            for (var visit = 0; visit < 3; visit++)
+            {
+                state.Set("LoadedAreaState", KeptArea(here, "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469", how == "never seen" ? null : data)); enter();
+                var there = had && here == area; Same(there ? 2 : 1, place.List.Items.Length, "the list, visit " + visit); Check(place.List.Items[0].Item == place.Post.Goods, "the goods of the place are the same");
+                if (here == area && how != "never seen") { place.Enter(data); place.Holds(data, had && how != "had one that was taken" ? 1 : 0, 4, "visit " + visit); }
+            }
+            if (how == "never seen") place.Holds(place.Fill(), 0, 4, "made while it is off");
+            place.Post.Service.Call("Watch", true); Same(2, place.List.Items.Length, "switched on again");
+            if (here == area && how != "never seen") { place.Enter(data); place.Holds(data, how == "had one that was taken" ? 0 : 1, 4, "with the mod on again"); }
         }
-        finally { visited.Remove(area); place.Post.Service.Call("Watch", true); place.Post.Offer(false); }
+        finally { state.Set("LoadedAreaState", before); visited.Remove(area); place.Post.Service.Call("Watch", true); place.Post.Offer(false); }
     }
 
     [Scenario("The removal check names a container that has or had a find, here and in a place the party left")]

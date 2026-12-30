@@ -28,11 +28,18 @@ $plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k
 function Deal([string]$Id, [string]$Act, [string]$Suit = '') {
     if ($Act -ceq 'buy') { $w.money = [Math]::Max($w.money, $kinds[$Suit][1]) }
     $row = Act $Id 'Man' $Act $Suit; $row.do = 'square'; if ($Suit) { $row.result.name = $KmcSuits[$Suit][0] }
-    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true }; cue = '1ee0a3b7fbb8c434c8e7c98e43849db0'; end = @{ reached = $true } }; $row.result.received = @(@('SmithVendorTable was given second', 'SmithVendorTable was given third') | Select-Object -First $script:deliveries); if ($Act -ceq 'shelf') { $row.result.Remove('left'); $row.result.others.kinds = 16 }; return $row
+    $row.result.talk = @{ from = 20.0; near = 2.5; clicked = $true; orders = 1; dialog = '4a5fb1e37cf69544f8cdd6ae50a2972a'; speaker = 'smith'; smith = 'smith'; goods = @{ reached = $true }; cue = '1ee0a3b7fbb8c434c8e7c98e43849db0'; end = @{ reached = $true } }; $row.result.received = Remembered $script:deliveries; if ($Act -ceq 'shelf') { $row.result.Remove('left'); $row.result.others.kinds = 16 }; return $row
 }
 function Trip([string]$Id, [string]$To) { return @{ id = $Id; do = 'travel'; result = @{ area = $To; autoSave = 'None'; writes = 0 } } }
 function Begin([string]$Id) { return @{ id = $Id; do = 'square'; result = @{ was = 'None'; is = 'Started' } } }
 Come $L,$L,$studded,$studded,$chain,$chain,$B,$B,$plate,$plate,'5be12256ce91e8322911a0c8d7a3d1b9','140991e7f20188d0db5b06a721749c8d','464f3a69800f5f1fc8ce193608eca1e1'
+$KmcTables[16] = $KmcTables[84] # the made-up smith has the made-up goods
+function Remembered([int]$Deliveries) {
+    $smith = '7de959347266092448d8a72089ef9778'; $was = [ordered]@{ $L = 2; '1a933910cf6030989a79e3e27a467754' = 2; '78d27fca6e096596e89cf22056b5d743' = 2; $B = 2; $plate = 2; '5be12256ce91e8322911a0c8d7a3d1b9' = 1; '140991e7f20188d0db5b06a721749c8d' = 1; '464f3a69800f5f1fc8ce193608eca1e1' = 1 }
+    if ($Deliveries -ge 1) { "$smith had 2b015e7e5f67cd3d5b51066fc4680123"; foreach ($g in '53e859268b33afad169a1474b1aa0653','b13fcc277e2441a5ffb36d003bf9ea1b','db33640e24e63539be9ec990739c9dc5') { $was[$g] = 1 } }
+    if ($Deliveries -ge 2) { "$smith had bb35fb4b160eb2d7a8147609099ec8dc"; foreach ($g in 'b2f8995b1ea94be4f526dbb7b4ea383a','da97c92b5073976ad9e2037611d7c348','41578dd782d10d293291e378b8a222cc') { $was[$g] = 1 } }
+    foreach ($g in $was.Keys) { "$smith knows ${g}x$($was[$g])" }; "f720440559fc00949900bfa1575196ac knows ${L}x2"
+}
 $s = @((Act 'leaving' 'Horse' 'look'), (Trip 'village' $village), (Deal 'first-shelf' 'shelf'), (Deal 'buy-light' 'buy' $L), (Deal 'buy-medium' 'buy' $B), (Deal 'buy-heavy' 'buy' $plate), (Deal 'buy-last-one' 'buy' $plate), (Begin 'third'))
 Come '53e859268b33afad169a1474b1aa0653',$breast2,'db33640e24e63539be9ec990739c9dc5'; $s += @((Deal 'third-shelf' 'shelf'), (Deal 'buy-magic' 'buy' $breast2), (Deal 'sell-back' 'sell' $L), (Deal 'village-shelf' 'shelf'), (Trip 'stone' $stone), (Deal 'stone-shelf' 'shelf'), (Begin 'fourth'))
 Come $studded3,'da97c92b5073976ad9e2037611d7c348','41578dd782d10d293291e378b8a222cc'; $s += @((Deal 'fourth-shelf' 'shelf'), (Deal 'buy-best' 'buy' $studded3), (Deal 'last-shelf' 'shelf'), (Trip 'home' $home0), (Act 'back' 'Horse' 'look'), (Act 'wear-light' 'Horse' 'wear' $studded3), (Act 'off' 'Horse' 'off'))
@@ -40,8 +47,12 @@ $sound = @{ steps = $s }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-supply' $sound $What $Refusal $Change }
 function Shelf-Of([string]$Id, [string]$Guid) { return @((Row $Id).shelf | Where-Object { [string]$_.item -clike "*:$Guid" })[0] }
 Try-It 'a sound run' ''
-Try-It 'a delivery the campaign does not remember' 'the deliveries he has had' { (Row 'third-shelf').received = @() }
-Try-It 'a delivery it remembers twice' 'each of them once' { (Row 'fourth-shelf').received = @('SmithVendorTable was given second', 'SmithVendorTable was given second') }
+Try-It 'a delivery the campaign does not remember' 'the deliveries he has had' { (Row 'third-shelf').received = @((Row 'third-shelf').received | Where-Object { $_ -cnotlike '* had *' }) }
+Try-It 'a delivery it remembers twice' 'the deliveries he has had' { $r = Row 'fourth-shelf'; $r.received = @($r.received | ForEach-Object { $_ -creplace 'bb35fb4b160eb2d7a8147609099ec8dc', '2b015e7e5f67cd3d5b51066fc4680123' }) }
+Try-It 'the last delivery in the place of the first' 'the deliveries he has had' { $r = Row 'third-shelf'; $r.received = @($r.received | ForEach-Object { $_ -creplace '2b015e7e5f67cd3d5b51066fc4680123', 'bb35fb4b160eb2d7a8147609099ec8dc' }) }
+Try-It 'a delivery of his that Oleg had' 'the deliveries he has had' { $r = Row 'third-shelf'; $r.received = @($r.received | ForEach-Object { $_ -creplace '^7de959347266092448d8a72089ef9778 had', 'f720440559fc00949900bfa1575196ac had' }) }
+Try-It 'a suit that was bought out and forgotten' 'what the campaign remembers' { $r = Row 'third-shelf'; $r.received = @($r.received | Where-Object { $_ -cnotlike "*$plate*" }) }
+Try-It 'gold that came on the way home' 'back, the gold' { foreach ($id in 'back','wear-light','off') { foreach ($look in 'before','after') { (Row $id).$look.money += 1000 } } }
 Try-It 'goods of the smith that the mod lost' 'goods of the game' { (Row 'first-shelf').others.kinds = 15 }
 Try-It 'gold that came between two visits' 'the gold between the visits' { foreach ($look in 'before','after') { (Row 'village-shelf').$look.money += 1000 } }
 Try-It 'magic of another kind' 'the magic of' { (Shelf-Of 'third-shelf' $breast2).enchantments = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }
