@@ -47,7 +47,7 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             { "arena", "actor" }, { "equip", "actor item" }, { "place", "unit of min max lane beside least most seen behind" }, { "rest", "actor" },
             { "inject", "unit stat set add fact remove seconds caster condition on damage left kill body unseats owners level" }, { "spawn", "target as actor lane of min max peace" }, { "remove", "unit" },
-            { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse" },
+            { "mount", "actor loses refuse" }, { "dismount", "actor" }, { "toggle", "actor ability on refuse" }, { "cast", "actor ability target refuse lands" },
             { "attack", "actor target full opportunity also hold refuse taker unseats fells" }, { "stop", "actor" }, { "charge", "actor target refuse follow opening during lane item" }, { "move", "actor lane refuse step" }, { "mode", "turnBased" }, { "end", "actor" },
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
@@ -90,7 +90,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 case "mount": return refuse ? PlanRefusedMount(actor, result) : step["loses"] == null ? PlanMount(actor, result) : PlanLateMount(actor, PlanBlueprint<BlueprintUnitFact>(step["loses"]), result);
                 case "dismount": return PlanDismount(actor, result);
                 case "toggle": return PlanToggle(actor, PlanBlueprint<BlueprintActivatableAbility>(step["ability"]), (bool)step["on"], refuse, result);
-                case "cast": return PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result);
+                case "cast": { var cast = PlanCast(actor, PlanBlueprint<BlueprintAbility>(step["ability"]), target ?? actor, refuse, result); return (bool?)step["lands"] == true ? PlanLands(cast) : cast; }
                 case "attack": return step["fells"] != null ? PlanFell(game, actor, target, (string)step["fells"], result) : PlanUnseating(step, target, result, () => PlanAttack(actor, target, (bool?)step["full"] == true, (bool?)step["opportunity"] == true, step["also"] == null ? null : PlanUnit(step["also"]), (bool?)step["hold"] == true, refuse, result));
                 case "stop": return PlanStop(actor, result);
                 case "charge": return (string)step["during"] == "use"
@@ -1239,6 +1239,13 @@ namespace KingmakerMountedCombat.Diagnostics
             new JArray(units.Select(unit => (object)new JArray(name(unit), data?.IsAvailable == true, data?.CanTarget(new TargetWrapper(unit)) == true)).ToArray());
 
         private PlanStart planStart;
+
+        // A thing that flies lands before or after the caster is done, by the machine and the distance: the step ends when both are over, that is, when every die it declared was rolled.
+        private IEnumerator PlanLands(IEnumerator cast)
+        {
+            yield return cast;
+            yield return PlanWait(() => planTrace.Unused == 0, 10, "the landing of what was cast");
+        }
 
         private IEnumerator PlanCast(UnitEntityData actor, BlueprintAbility blueprint, UnitEntityData target, bool refuse, JObject result, bool stockCharge = false, string opens = null)
         {

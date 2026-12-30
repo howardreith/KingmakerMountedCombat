@@ -12,7 +12,7 @@ $script:KmcPlanShapes = [ordered]@{
     arena = @('actor'),@(); equip = @('actor','item'),@(); place = @('unit'),@('of','min','max','lane','beside','least','most','seen','behind'); rest = @('actor'),@()
     inject = @('unit'),@('stat','set','add','fact','remove','seconds','caster','condition','on','damage','left','kill','body','unseats','owners','level')
     spawn = @('target','as','actor'),@('lane','of','min','max','peace'); remove = @('unit'),@(); mount = @('actor'),@('loses','refuse'); dismount = @('actor'),@()
-    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats','fells'); stop = @('actor'),@()
+    toggle = @('actor','ability','on'),@('refuse'); cast = @('actor','ability'),@('target','refuse','lands'); attack = @('actor','target'),@('full','opportunity','also','hold','refuse','taker','unseats','fells'); stop = @('actor'),@()
     charge = @('actor','target'),@('refuse','follow','opening','during','lane','item'); move = @('actor'),@('lane','refuse','step'); mode = @('turnBased'),@(); end = @('actor'),@()
     wait = @('for'),@('unit','fact','caster','condition','present','count','event','within','since'); levelUp = @('actor','to'),@('class','choices','order','mount')
     bench = @('actor'),@()
@@ -167,7 +167,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false; $hidden = $null
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -187,7 +187,8 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         # Away from its own area a plan only looks around: its hires are out of the party in the capital.
         if ($far -and $do -cnotin @('travel','square')) { Fail "$where is done away from the plan's own area." }
         foreach ($key in 'item','ability','fact','remove','loses','preset','enter') { $value = Get-KmcPlanField $step $key; if ($null -ne $value) { Blueprint $value "$where $key" } }
-        foreach ($key in 'refuse','on','irlene','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        foreach ($key in 'refuse','lands','on','irlene','full','opportunity','hold','present','kill','turnBased','peace','step','unseats') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and $value -isnot [bool]) { Fail "$where $key is not true or false." } }
+        if ($null -ne (Get-KmcPlanField $step 'lands') -and ($step.lands -ne $true -or (Get-KmcPlanField $step 'refuse') -or -not @(@(Get-KmcPlanField $step 'dice') | Where-Object { $_ -and $_.roll -ceq 'damage' }).Count)) { Fail "$where waits for nothing that lands." }
         foreach ($key in 'min','max','least','most','lane','behind','riding','set','add','damage','count','within','seconds','to') { $value = Get-KmcPlanField $step $key; if ($null -ne $value -and -not (Test-KmcPlanNumber $value)) { Fail "$where $key is not a number." } }
         if ($null -ne (Get-KmcPlanField $step 'within') -and ($step.within -le 0 -or $step.within -gt 150)) { Fail "$where waits longer than 150 s." }
         if ($do -ceq 'place' -and $null -ne (Get-KmcPlanField $step 'behind')) {
@@ -232,10 +233,11 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'barding' {
                 # A suit in the game's own windows, out of combat; the merchant stands on the lane.
-                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel','woken','sleep','stash','fetch') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
+                if ([string]$step.act -cnotin @('stock','purse','shelf','buy','sell','wear','off','look','pages','ordinary','mark','away','shape','grow','raise','cancel','woken','sleep','stash','fetch','hide','show') -or $turns -or $live.Count) { Fail "$where needs a known act, real time and no hostile." }
                 if (([string]$step.act -cin @('stock','buy','sell','wear','pages','mark','ordinary','stash','fetch')) -and $null -eq (Get-KmcPlanField $step 'item')) { Fail "$where names no suit." }
                 if ($null -ne (Get-KmcPlanField $step 'marked') -and ($step.marked -isnot [bool] -or [string]$step.act -cne 'wear')) { Fail "$where picks no suit." }
-                if ([string]$step.act -cin @('away','shape','grow','raise','cancel','woken','sleep') -and ([string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where needs a companion on foot." }
+                if ([string]$step.act -cin @('hide','show')) { if (($null -ne $hidden) -eq ([string]$step.act -ceq 'hide') -or ([string]$step.act -ceq 'show' -and $hidden -cne [string]$step.unit)) { Fail "$where hides twice, or ends no hiding." }; $hidden = $(if ([string]$step.act -ceq 'hide') { [string]$step.unit }) }
+                if ([string]$step.act -cin @('away','shape','grow','raise','cancel','woken','sleep','hide','show') -and ([string]$step.unit -cnotlike '*Mount' -or $ridden[([string]$step.unit) -creplace 'Mount$', ''])) { Fail "$where needs a companion on foot." }
                 if ([string]$step.act -cin @('shelf','buy','sell') -and -not $arena) { Fail "$where needs an arena for its merchant." }
                 if ($null -ne (Get-KmcPlanField $step 'refuse') -and [string]$step.act -cnotin @('wear','off')) { Fail "$where refuses what is never refused." }
                 if ($null -ne (Get-KmcPlanField $step 'by') -and ([string]$step.by -cnotin @('slot','list','drag') -or [string]$step.act -cnotin @('wear','off') -or ([string]$step.by -ceq 'drag' -and [string]$step.act -cne 'wear'))) { Fail "$where goes an unknown way." }
@@ -415,6 +417,17 @@ function Assert-KmcPlanEqual($Actual, $Expected, [string]$What) {
 }
 function Assert-KmcPlanTrue([bool]$Condition, [string]$What) { if (-not $Condition) { throw $What } }
 # The value used: a plain die, or the first entry of a native reroll's list.
+# A creature that looks for somebody who hides throws one die and keeps it until it notices (RuleCachedPerceptionCheck): the later checks show that die again. By the number of the event.
+# Its own first throw must stand before the check: thrown by the same creature, for this very rule, a plain number from 1 to 20, and for Perception.
+function Get-KmcPlanRecalled($Events) {
+    $kept = @{}; $recalled = @{}
+    foreach ($e in @($Events | Where-Object { $_.k -ceq 'skill' -and [string](Get-KmcPlanField $_ 'source') -ceq 'RuleCachedPerceptionCheck' -and [string](Get-KmcPlanField $_ 'stat') -ceq 'SkillPerception' -and (Test-KmcPlanInteger $_.d20) } | Sort-Object { [int]$_.n })) {
+        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
+        if ($own.Count -eq 1 -and $own[0].value -eq $e.d20) { $kept[$who] = $own[0].value } elseif ($own.Count) { $kept.Remove($who) } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
+        if ($e.passed) { $kept.Remove($who) }
+    }
+    return $recalled
+}
 function Get-KmcPlanDie($Roll) { if ($Roll -is [array]) { return [int]$Roll[0] }; return [int]$Roll }
 # The native name part of a "name:guid" identity.
 function Get-KmcPlanGuid([string]$Identity) { return $Identity.Substring($Identity.LastIndexOf(':') + 1) }
@@ -534,6 +547,18 @@ function Test-KmcPlanFall($Run, $Deal) {
         ($_.k -ceq 'prone' -or ($_.k -ceq 'life' -and [string](Get-KmcPlanField $_ 'state') -cin @('Unconscious','Dead'))) }).Count -eq 0) { return $false }
     if ($checks.Count -ne 1 -or $checks[0].passed -isnot [bool] -or $checks[0].passed -or -not ([int]$checks[0].n -lt [int]$calc[0].n) -or -not ([int]$calc[0].n -lt [int]$Deal.n)) { return $false }
     return @($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.step -ceq $Deal.step }).Count -eq 1
+}
+# A spell that needs an attack roll and no weapon: its damage arrives with the projectile, up to some steps after the cast, and names that roll. The roll hit,
+# is of the same two units, belongs to a cast the plan ordered with this very ability at this very target, and has no other delivery.
+function Test-KmcPlanSpellHit($Run, $Deal) {
+    if ($Deal.attack -ne 0 -or $Deal.roll -eq 0 -or $Deal.fake -ne $false) { return $false }
+    $roll = @($Run.events | Where-Object { $_.k -ceq 'roll' -and $_.id -eq $Deal.roll }); if ($roll.Count -ne 1) { return $false }; $roll = $roll[0]
+    if ($roll.hit -ne $true -or $roll.attack -ne 0 -or $roll.by -cne $Deal.by -or $roll.to -cne $Deal.to -or -not ([int]$roll.n -lt [int]$Deal.n)) { return $false }
+    if (@($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.roll -eq $Deal.roll }).Count -ne 1) { return $false }
+    $cast = @($Run.plan.steps | Where-Object { $_.id -ceq $roll.step -and $_.do -ceq 'cast' -and $_.actor -ceq $Deal.by -and $_.target -ceq $Deal.to -and [string]$Deal.source -clike "*:$($_.ability)" })
+    $used = @($Run.events | Where-Object { $_.k -ceq 'command' -and $_.step -ceq $roll.step -and $_.phase -ceq 'act' -and $_.type -ceq 'UnitUseAbility' -and $_.unit -ceq $Deal.by -and $_.to -ceq $Deal.to -and $_.ability -ceq $Deal.source })
+    $calc = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.id -eq $Deal.calc -and $_.deal -eq $Deal.id -and $_.by -ceq $Deal.by -and $_.to -ceq $Deal.to })
+    return $cast.Count -eq 1 -and $used.Count -eq 1 -and $calc.Count -eq 1 -and @($calc[0].chunks | Where-Object { $_.weapon -ne $false }).Count -eq 0
 }
 # Every attack roll, save and maneuver recomputed from its own die, bonus and defense.
 function Assert-KmcPlanRoll($Run, $Event) {
@@ -1610,7 +1635,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         if ($marked.Count -ne $used.Count) { throw 'A forced die is not declared.' }
         Assert-KmcPlanEqual $run.finish.unusedDice 0 'unused dice'
         # A rule's recorded d20 is the die the trace holds for it.
+        $recalled = Get-KmcPlanRecalled $run.events
         foreach ($e in @($run.events | Where-Object { $_.k -cin @('roll','save','maneuver','init','skill') })) {
+            if ($recalled.ContainsKey([int]$e.n)) { continue }
             $value = Get-KmcPlanDie $e.d20; $name = switch -CaseSensitive ($e.k) { 'roll' { 'attack' } 'init' { 'initiative' } default { $e.k } }
             if ($value -eq 0) { continue }
             $thrown = @($run.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 }); $again = $null -ne (Get-KmcPlanField $e 'final')
@@ -1704,8 +1731,8 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
     }
     Step 'deliveries' {
         foreach ($deal in @($run.events | Where-Object { $_.k -ceq 'deal' -and -not $_.fake })) {
-            # No plan orders damage without an attack: each delivery is the one of the attack that names it, a Rend, or a rider's own fall.
-            if ((Test-KmcPlanRend $run $deal) -or (Test-KmcPlanFall $run $deal) -or @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -eq 1) { continue }
+            # No plan orders damage without an attack: each delivery is the one of the attack that names it, a Rend, a rider's own fall, or the hit of a spell the plan has cast.
+            if ((Test-KmcPlanRend $run $deal) -or (Test-KmcPlanFall $run $deal) -or (Test-KmcPlanSpellHit $run $deal) -or @($run.events | Where-Object { $_.k -ceq 'attack' -and $_.id -eq $deal.attack -and $_.deal -eq $deal.id -and $_.by -ceq $deal.by -and $_.to -ceq $deal.to }).Count -eq 1) { continue }
             throw "delivery $($deal.n) of $($deal.by) belongs to no attack."
         }
     }

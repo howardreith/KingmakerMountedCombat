@@ -208,6 +208,15 @@
     <EmbeddedResource Include="Assets\MountStateControl.png">
       <LogicalName>KingmakerMountedCombat.Assets.MountStateControl.png</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="Assets\BardingStagrunner.png">
+      <LogicalName>KingmakerMountedCombat.Assets.BardingStagrunner.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\BardingCartguard.png">
+      <LogicalName>KingmakerMountedCombat.Assets.BardingCartguard.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\BardingLastOutrider.png">
+      <LogicalName>KingmakerMountedCombat.Assets.BardingLastOutrider.png</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="Assets\CavalierOrderSword.png">
       <LogicalName>KingmakerMountedCombat.Assets.CavalierOrderSword.png</LogicalName>
     </EmbeddedResource>

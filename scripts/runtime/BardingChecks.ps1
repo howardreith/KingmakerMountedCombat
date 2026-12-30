@@ -35,7 +35,8 @@ function Holds($Look) { if ($null -eq $Look.worn) { return '' }; return "$($Look
 function Magic($Piece) { return (@($Piece.marks | Where-Object { $_ } | ForEach-Object { ([string]$_ -split ':')[-1] } | Sort-Object) -join '+') }
 # What each suit gives without magic.
 $KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6; '9ed54d2df18439da00c29efdca719e9a' = 9; '1a933910cf6030989a79e3e27a467754' = 3; '5be12256ce91e8322911a0c8d7a3d1b9' = 3; '53e859268b33afad169a1474b1aa0653' = 3; 'b2f8995b1ea94be4f526dbb7b4ea383a' = 3; '78d27fca6e096596e89cf22056b5d743' = 4
-    '140991e7f20188d0db5b06a721749c8d' = 6; 'b13fcc277e2441a5ffb36d003bf9ea1b' = 6; 'da97c92b5073976ad9e2037611d7c348' = 6; '464f3a69800f5f1fc8ce193608eca1e1' = 9; 'db33640e24e63539be9ec990739c9dc5' = 9; '41578dd782d10d293291e378b8a222cc' = 9 }
+    '140991e7f20188d0db5b06a721749c8d' = 6; 'b13fcc277e2441a5ffb36d003bf9ea1b' = 6; 'da97c92b5073976ad9e2037611d7c348' = 6; '464f3a69800f5f1fc8ce193608eca1e1' = 9; 'db33640e24e63539be9ec990739c9dc5' = 9; '41578dd782d10d293291e378b8a222cc' = 9
+    '9f02805c56462ebf2ee3a783439e6c66' = 3; '9b5900e0cc020332de6430ac46ee0509' = 6; 'df4f8d2cd280e075d5b3c6e307d66731' = 9 }
 # The looks a step takes in between, by what it does. One that is missing, or does not say what the party has, is no look.
 $KmcBetween = @{ cancel = @('open'); away = @('reserve','rejoined','detachment'); shape = @('on'); grow = @('on'); raise = @('dead'); sleep = @('dead') }
 # Every look a step took: before, after and in between, all at the one animal.
@@ -95,7 +96,8 @@ function Supplied($Run, $Row) {
     if ($act -cne 'ordinary') { Same (Armors $r.before) (Armors $r.after) "$id, other armor" } else { [void](OneMore $r.before.armors $r.after.armors $kind $false "$id, other armor") }
     if ($act -cin 'stock','ordinary') { Same (Suits $r.before) (Suits $r.after) "$id, the party's suits" }
     if ($act -ceq 'ordinary') { Same (Table $r.before) (Table $r.after) "$id, the merchant and the gold"; return }
-    if ($act -ceq 'stock') { Same ([Math]::Max(2000, [long]$r.before.money)) $r.after.money "$id, the plan's gold"; [void](OneMore $r.before.stocked $r.after.stocked $kind $true "$id, the merchant"); return }
+    # The plan gives gold for a dear suit and 2000 more.
+    if ($act -ceq 'stock') { $dear = $(if ($KmcSuits.Contains($kind)) { [int]$KmcSuits[$kind][1] } else { 0 }); Same ([Math]::Max($(if ($dear -gt 2000) { $dear + 2000 } else { 2000 }), [long]$r.before.money)) $r.after.money "$id, the plan's gold"; [void](OneMore $r.before.stocked $r.after.stocked $kind $true "$id, the merchant"); return }
     $buy = $act -ceq 'buy'; Same ([long]$r.before.money + $(if ($buy) { -1 } else { 1 }) * [int]$r.price) $r.after.money "$id, the gold"
     # Sold is bought the other way round.
     $was, $is = $(if ($buy) { $r.before, $r.after } else { $r.after, $r.before }); $moved = OneMore $was.suits $is.suits $kind $false "$id, the party's suits"; $shelf = OneMore $is.stocked $was.stocked $kind $true "$id, the merchant"
@@ -200,6 +202,8 @@ function Offered($R, [string]$Name, [string]$What) {
     if ($text -cmatch 'effect shown once worn') { throw "$What`: the list cannot tell what the suit does." }
     foreach ($m in [regex]::Matches($text, '(AC|speed|attack) ([+-]\d+)')) { $said[$m.Groups[1].Value] = [int]$m.Groups[2].Value }
     if ($said.AC -eq 0 -and $text -cnotmatch 'no AC gain|no change') { throw "$What`: a suit without a gain does not say so: $text." }
+    $gifts = [regex]::Match($text, '(?:gains|loses) .*$').Value; $new = @($KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -ceq $Name }); if ($new.Count) { Same (Gift-Text (Suit-Of $R.before) $new[0]) $gifts "$What, the announced gifts" }
+    if ($gifts -and $text -cmatch 'no change') { throw "$What`: a gift is no change: $text." }
     if ($R.done -eq $true) { Same ([int]$R.after.ac - [int]$R.before.ac) $said.AC "$What, the announced armor class"; Same ([int]$R.after.speed - [int]$R.before.speed) $said.speed "$What, the announced speed"; Same ([int]$R.after.attack - [int]$R.before.attack) $said.attack "$What, the announced attack" }
 }
 # The sheet beside the page says what is true after the click, not what was true before it.
@@ -215,7 +219,8 @@ function Question($R, [string]$Old, [string]$New, [string]$Animal) {
     if (($R.asked -join ' ') -cnotmatch 'Armor Class (\d+) to (\d+), speed (\d+) to (\d+)\.') { throw "The question names no numbers: $($R.asked -join ' / ')." }
     $n = @($Matches[1], $Matches[2], $Matches[3], $Matches[4]); Same $R.before.ac $n[0] 'the armor class in the question'; Same $R.before.speed $n[2] 'the speed in the question'
     if ($R.done -eq $true) { Same $R.after.ac $n[1] 'the promised armor class'; Same $R.after.speed $n[3] 'the promised speed' }
-    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? Armor Class $($n[0]) to $($n[1]), speed $($n[2]) to $($n[3]). $Old goes back to your inventory." })
+    $guid = { param($name) $KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -ceq $name } | Select-Object -First 1 }; $gifts = Gift-Text (& $guid $Old) (& $guid $New); if ($gifts) { $gifts = " $($gifts.Substring(0, 1).ToUpperInvariant())$($gifts.Substring(1))." }
+    $said = @($R.asked | ForEach-Object { (([string]$_ -replace '<[^>]*>', '') -replace '\s+', ' ').Trim() } | Where-Object { $_ -ceq "Put $New on $Animal instead of ${Old}? Armor Class $($n[0]) to $($n[1]), speed $($n[2]) to $($n[3]).$gifts $Old goes back to your inventory." })
     if ($said.Count -ne 1) { throw "The question was $($R.asked -join ' / ')." }
 }
 function Traded($R, [int]$Price, [bool]$Bought) {
@@ -261,14 +266,21 @@ $KmcSuits = [ordered]@{
     '290dad4a3d51c1b1b7a1226f6fccf2ad' = @('Breastplate Barding', 800, 60, 0); '140991e7f20188d0db5b06a721749c8d' = @('Breastplate Barding +1', 1950, 60, 1); 'b13fcc277e2441a5ffb36d003bf9ea1b' = @('Breastplate Barding +2', 4950, 60, 2)
     'da97c92b5073976ad9e2037611d7c348' = @('Breastplate Barding +3', 9950, 60, 3); '9ed54d2df18439da00c29efdca719e9a' = @('Full Plate Barding', 6000, 100, 0); '464f3a69800f5f1fc8ce193608eca1e1' = @('Full Plate Barding +1', 7150, 100, 1)
     'db33640e24e63539be9ec990739c9dc5' = @('Full Plate Barding +2', 10150, 100, 2); '41578dd782d10d293291e378b8a222cc' = @('Full Plate Barding +3', 15150, 100, 3)
+    # The three named ones, which nobody sells.
+    '9f02805c56462ebf2ee3a783439e6c66' = @('Stagrunner', 2250, 40, 1); '9b5900e0cc020332de6430ac46ee0509' = @('Cartguard', 2950, 60, 1); 'df4f8d2cd280e075d5b3c6e307d66731' = @('The Last Outrider', 18150, 100, 3)
 }
+# The three gifts in the words of the list, and what it says of an exchange (guids, or nothing): what comes, then what goes.
+$KmcGifts = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'Stealth +5'; '9b5900e0cc020332de6430ac46ee0509' = '+4 on saves against fear'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'cold resistance 10' }
+function Gift-Text([string]$Old, [string]$New) { $was = $(if ($Old) { $KmcGifts[$Old] }); $is = $(if ($New) { $KmcGifts[$New] }); if ($was -ceq $is) { return '' }; return (@($(if ($is) { "gains $is" }), $(if ($was) { "loses $was" }) | Where-Object { $_ }) -join ', ') }
+function Suit-Of($Look) { return ([string](Worn $Look 'item') -split ':')[-1] }
 $KmcMagic = @('', 'a9ea95c5e02f9b7468447bc1010fe152', '758b77a97640fd747abf149f5bf538d0', '9448d3026111d6d49b31fc85e7f3745a')
 # From one visit to the next the party's gold is the same. A plan that pays for a dear suit says so: it fills the purse up to that very price before the purchase.
 function Purse($Was, $Is, [string]$What, [int]$Filled = 0) { Same ([Math]::Max([long]$Was.after.money, $Filled)) $Is.before.money "$What, the gold between the visits" }
 # And the suits in the bags and on his table are the same pieces with the same magic.
 function Onward($Was, $Is, [string]$What) { Same (Suits $Was.after) (Suits $Is.before) "$What, the suits between the visits"; Same (Goods $Was.after) (Goods $Is.before) "$What, his table between the visits" }
-# The magic a suit of this kind has, and no other: the game's own enhancement of its number.
-function Kind-Magic([string]$Guid) { if (-not $KmcSuits.Contains($Guid)) { throw "Nobody knows a suit $Guid." }; return $KmcMagic[$KmcSuits[$Guid][3]] }
+# The magic a suit of this kind has, and no other: the game's own enhancement of its number, and of a named suit its gift.
+$KmcGiftMagic = @{ '9f02805c56462ebf2ee3a783439e6c66' = 'd64d7aa52626bc24da3906dce17dbc7d'; '9b5900e0cc020332de6430ac46ee0509' = '35c2191e8fb0e1749b79fdb5a4b5e5ed'; 'df4f8d2cd280e075d5b3c6e307d66731' = 'c872314ecfab32949ad2e0eebd834919' }
+function Kind-Magic([string]$Guid) { if (-not $KmcSuits.Contains($Guid)) { throw "Nobody knows a suit $Guid." }; return (@($KmcMagic[$KmcSuits[$Guid][3]], $KmcGiftMagic[$Guid] | Where-Object { $_ } | Sort-Object) -join '+') }
 # The books of a whole plan in which suits are only looked at, laid out, traded, put on and taken off: from its first step to its last every piece, its magic and the gold are accounted for.
 function Accounted($Run) {
     $last = $null

@@ -25,7 +25,7 @@ function Sums([string]$Unit, [string]$Guid) { return @(($w.units[$Unit][0] + $(i
 function Signed([string]$Name, [int]$Value) { if ($Value) { "$Name $(if ($Value -gt 0) { '+' })$Value" } }
 function Offer([string]$Unit, [string]$Guid, [int]$Marks = 0) {
     $old = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $now = Sums $Unit $old; $then = Sums $Unit $Guid; $ac = $then[0] + $Marks - $now[0]
-    $parts = @((Signed 'AC' $ac), (Signed 'speed' ($then[1] - $now[1])) | Where-Object { $_ })
+    $parts = @((Signed 'AC' $ac), (Signed 'speed' ($then[1] - $now[1])) | Where-Object { $_ }) + @(Gift-Text $old $Guid | Where-Object { $_ })
     return 'put on: ' + $(if (-not $parts.Count) { 'no change' } else { $(if (-not $ac) { 'no AC gain, ' }) + ($parts -join ', ') })
 }
 function Look([string]$Unit, [string]$Suit = '') {
@@ -78,7 +78,7 @@ function Act([string]$Id, [string]$Unit, [string]$Act, [string]$Suit = '', [stri
         if ($Act -ceq 'off') { $r.thing = $old.id; $r.done = -not ($panel -and $old.guid -ceq $O); if ($r.done) { $old.on = $null; $r.returned = $true } }
         else {
             $new = @($w.suits | Where-Object { $_.guid -ceq $Suit -and -not $_.on })[0]; $r.thing = $new.id; $r.done = [bool]$r.before.asks.all -and -not $Answer
-            if ($old -and $panel -and $r.before.asks.all) { $r.asked = @("Put $(& $own $new.guid) on $Unit instead of $(& $own $old.guid)?`nArmor Class $($r.before.ac) to $((Sums $Unit $new.guid)[0]), speed $($r.before.speed) to $((Sums $Unit $new.guid)[1]).`n$(& $own $old.guid) goes back to your inventory.", 'Yes', 'No'); $r.heldWhileAsked = $true; $r.answer = $top; $r.shots = Shots $Id 3 }
+            if ($old -and $panel -and $r.before.asks.all) { $r.asked = @("Put $(& $own $new.guid) on $Unit instead of $(& $own $old.guid)?`nArmor Class $($r.before.ac) to $((Sums $Unit $new.guid)[0]), speed $($r.before.speed) to $((Sums $Unit $new.guid)[1]).`n$($g = Gift-Text $old.guid $new.guid; if ($g) { "$($g.Substring(0, 1).ToUpperInvariant())$($g.Substring(1)).`n" })$(& $own $old.guid) goes back to your inventory.", 'Yes', 'No'); $r.heldWhileAsked = $true; $r.answer = $top; $r.shots = Shots $Id 3 }
             if ($r.done) { if ($old) { $old.on = $null }; $new.on = $Unit }
         }
     }
