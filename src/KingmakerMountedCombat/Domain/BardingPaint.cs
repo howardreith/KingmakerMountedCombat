@@ -44,13 +44,12 @@ namespace KingmakerMountedCombat.Domain
                 for (var x = 0; x < Size; x++)
                 {
                     var color = Point(pattern, x, y); var at = (y * Size + x) * 4;
-                    for (var c = 0; c < 3; c++) pixels[at + c] = (byte)Math.Max(0f, Math.Min(255f, color[c] * 255f + 0.5f));
-                    pixels[at + 3] = 255;
+                    pixels[at] = Byte(color.R); pixels[at + 1] = Byte(color.G); pixels[at + 2] = Byte(color.B); pixels[at + 3] = 255;
                 }
             return pixels;
         }
 
-        private static float[] Point(BardingPattern pattern, int x, int y)
+        private static Shade Point(BardingPattern pattern, int x, int y)
         {
             // Two kinds of unevenness that fit together at the edges of the picture: a fine grain and broad stains.
             var grain = 0.93f + 0.07f * Noise(x, y, 3) + 0.10f * (Noise(x, y, 64) - 0.5f);
@@ -67,7 +66,7 @@ namespace KingmakerMountedCombat.Domain
             }
         }
 
-        private static float[] Edging(BardingPattern pattern, int x, int y, float grain)
+        private static Shade Edging(BardingPattern pattern, int x, int y, float grain)
         {
             var base_ = pattern == BardingPattern.Plate ? C(0.42f, 0.32f, 0.13f) : pattern == BardingPattern.LastOutrider ? C(0.46f, 0.48f, 0.53f) :
                 pattern == BardingPattern.Stagrunner ? C(0.24f, 0.17f, 0.08f) : pattern == BardingPattern.Cartguard ? C(0.32f, 0.08f, 0.06f) : C(0.15f, 0.09f, 0.05f);
@@ -79,7 +78,7 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // Leather with crossed seams and a rivet where they meet.
-        private static float[] Quilted(float[] leather, float[] rivet, int x, int y)
+        private static Shade Quilted(Shade leather, Shade rivet, int x, int y)
         {
             const int step = 64; float a = (x + y) % step, b = (x - y + Size * 4) % step; float da = Math.Min(a, step - a), db = Math.Min(b, step - b);
             if (da * da + db * db < 34f) return Scale(rivet, 1.2f - 0.012f * (da * da + db * db));
@@ -87,7 +86,7 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // Rings in rows, every second row set off by half a ring.
-        private static float[] Ring(float[] steel, int x, int y)
+        private static Shade Ring(Shade steel, int x, int y)
         {
             const float wide = 16f, high = 12f; var row = (int)(y / high); var px = (x + (row % 2) * wide / 2f) % wide - wide / 2f; var py = y - (row + 0.5f) * high;
             var off = (Math.Sqrt(px * px / 42.0 + py * py / 24.0) - 1.0) / 0.34;
@@ -95,15 +94,15 @@ namespace KingmakerMountedCombat.Domain
         }
 
         // A spoked wheel in red on the mail, over and over along the armor.
-        private static float[] Wheel(int x, int y)
+        private static Shade? Wheel(int x, int y)
         {
             const int step = 256; float dx = x % step - step / 2f, dy = y - 0.40f * Size; var far = (float)Math.Sqrt(dx * dx + dy * dy); if (far > 58f) return null;
             var spoke = Math.Abs(Math.Sin(4.0 * Math.Atan2(dy, dx))) * far < 9.0;
-            return far > 47f || far < 13f || spoke ? C(0.34f, 0.08f, 0.06f) : null;
+            return far > 47f || far < 13f || spoke ? C(0.34f, 0.08f, 0.06f) : (Shade?)null;
         }
 
         // Brushed plates that overlap along the armor: each is lighter toward its free edge, throws a shadow on the next one and is held by a row of rivets.
-        private static float[] Metal(float[] steel, int x, int y)
+        private static Shade Metal(Shade steel, int x, int y)
         {
             const int plate = 128; var at = x % plate; float dx = at - (plate - 13f), dy = y % 48 - 24f; var far = dx * dx + dy * dy;
             var by = 0.90f + 0.10f * Noise(x / 24, y, 2);
@@ -112,8 +111,11 @@ namespace KingmakerMountedCombat.Domain
             return Scale(steel, by * (at < 4 ? 0.28f : at < 16 ? 0.50f + 0.030f * (at - 4) : at >= plate - 4 ? 1.55f : 0.86f + 0.26f * at / plate));
         }
 
-        private static float[] C(float r, float g, float b) => new[] { r, g, b };
-        private static float[] Scale(float[] color, float by) => new[] { color[0] * by, color[1] * by, color[2] * by };
+        // A color by value: a picture asks for more than half a million of them, and none may be left for the game to sweep up.
+        private struct Shade { internal float R, G, B; }
+        private static byte Byte(float value) => (byte)Math.Max(0f, Math.Min(255f, value * 255f + 0.5f));
+        private static Shade C(float r, float g, float b) => new Shade { R = r, G = g, B = b };
+        private static Shade Scale(Shade color, float by) => new Shade { R = color.R * by, G = color.G * by, B = color.B * by };
 
         // Smooth value noise in [0, 1] that repeats with the picture.
         private static float Noise(int x, int y, int cell)

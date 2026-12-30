@@ -21,11 +21,13 @@ Refused 'something else taken' 'no single thing' { (Step 'take-stag').take = 'cl
 Refused 'a look that takes' 'no single thing' { (Step 'take-stag').act = 'look' }
 Refused 'a place thrown away while the party is in it' 'throws away no place' { (Step 'retire').find = 'Stagrunner' }
 Refused 'a place thrown away from home' 'throws away no place' { $x = Step 'retire'; $rest = @($plan.steps | Where-Object { $_.id -cne 'retire' }); $plan.steps = @($rest[0]) + $x + @($rest | Select-Object -Skip 1) }
+Refused 'boxes cleared at the tomb' 'no single thing' { $x = Step 'take-outrider'; $x.act = 'clear'; $x.PSObject.Properties.Remove('take') }
+Refused 'boxes the Horse clears' 'no single thing' { (Step 'clear-boxes').unit = 'riderMount' }
 Refused 'an attack at the place of a find' "away from the plan's own area" { $x = Step 'fingers'; $x.do = 'stop'; $x.PSObject.Properties.Remove('unit'); $x.PSObject.Properties.Remove('stat'); $x.PSObject.Properties.Remove('set'); $x | Add-Member actor 'rider' }
 Refused 'a journey in the saddle' 'needs a party on foot' { Without 'foot' }
 Refused 'an end away from home' 'does not lead home' { Without 'home','wear','worn','off' }
 
-$errands = Get-KmcPlanErrands (Plan-Of).steps; if (($errands['take-stag'] -join ',') -cne 'rider:UnitInteractWithObject,rider:UnitMoveTo' -or ($errands['take-cart'] -join ',') -cne 'rider:UnitInteractWithObject,riderMount:UnitMoveTo' -or $errands.Count -ne 6) { throw 'FAIL the orders at the containers' }; Pass 'whoever is sent opens the container, and from the saddle the mount walks'
+$errands = Get-KmcPlanErrands (Plan-Of).steps; if (($errands['take-stag'] -join ',') -cne 'rider:UnitInteractWithObject,rider:UnitMoveTo' -or ($errands['take-cart'] -join ',') -cne 'rider:UnitInteractWithObject,riderMount:UnitMoveTo' -or ($errands['clear-boxes'] -join ',') -cne 'rider:UnitInteractWithObject,rider:UnitMoveTo' -or $errands.Count -ne 7) { throw 'FAIL the orders at the containers' }; Pass 'whoever is sent opens the container, and from the saddle the mount walks'
 
 # ---- the plan's reader
 New-World; $w.training.Horse = @('None','Light'); $stag = '9f02805c56462ebf2ee3a783439e6c66'; $kinds[$stag] = @(4, 2250, 0, 0, 'Light')
@@ -51,7 +53,7 @@ function Quiet([string]$Id) { $script:s += @{ id = "quiet-$Id"; do = 'site'; res
 function Open-It([string]$Id, [string]$Take, [bool]$Mounted = $false) {
     $p = $places[$here]; $r = @{ injected = $true; act = 'open'; mounted = $Mounted; before = Site-Look $here; available = $true; clicked = $true; orders = @(@{ by = 'Man'; on = $p.box; result = 'Success' }); near = 1.4; checks = @(if (-not $p.ContainsKey('open') -and $here -cne 'hodag') { @{ by = 'Man'; stat = 'SkillThievery'; dc = $dcs[$here]; d20 = 7; value = 40; passed = $true } })
         window = @{ mode = 'Default'; containers = 1; own = $true; bags = $false; title = 'Chest' }; pick = @{ reached = $true; met = @('Slot') }; shots = Shots $Id 2 }
-    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true; from = @(9, 0, 9); goal = @(1, 0, 2) }; if ($Id -cin 'take-stag','take-cloak') { $r.walk.entry = @{ injected = $true; name = 'StagLordFort_StagFortIn' }; $r.walk.entries = @(@{ name = 'StagLordFort_StagFortIn'; at = @(9.2, 0, 9.1); joined = $true }, @{ name = 'StagLordFort_Enter'; at = @(60, 0, 45); joined = $false }) }; if ($Id -ceq 'shut-again') { $r.walk.from = @(1, 0, 2.4); $r.before.player = @(1, 0, 2.4) } }
+    if (-not $Mounted) { $r.walk = @{ joined = $true; result = 'Success'; seconds = 6.1; left = 0.1; arrived = $true; from = @(9, 0, 9); goal = @(1, 0, 2) }; if ($Id -ceq 'take-cloak') { $r.walk.entry = @{ injected = $true; name = 'StagLordFort_StagFortIn' }; $r.walk.entries = @(@{ name = 'StagLordFort_StagFortIn'; at = @(9.2, 0, 9.1); joined = $true }, @{ name = 'StagLordFort_Enter'; at = @(60, 0, 45); joined = $false }) }; if ($Id -ceq 'shut-again') { $r.walk.from = @(1, 0, 2.4); $r.before.player = @(1, 0, 2.4) } }
     $p.open = $true; if ($Take -ceq 'all') { $p.things = @() }
     if ($Take -ceq 'suit') { $x = @($p.things | Where-Object { $_.item -ceq $p.suit })[0]; $r.thing = $x.id; $r.shown = $p.name; $r.shownAfter = $p.name; $r.identifiedBefore = $false; $r.identified = $true; $p.things = @($p.things | Where-Object { $_.id -ne $x.id }); $script:bags = @($bags) + $x }
     if ($Take -ceq 'nothing') { $r.Remove('pick') }
@@ -60,7 +62,11 @@ function Open-It([string]$Id, [string]$Take, [bool]$Mounted = $false) {
 $s += Act 'bare' 'Horse' 'look'
 Go 'fort-before' 'fort'; Go 'hodag-before' 'hodag'; Quiet 'hodag-before'; Open-It 'empty' 'all'
 $script:offered = $true; $s += @{ id = 'offer'; do = 'site'; result = @{ injected = $true; act = 'offer'; before = @(); after = @($places.Values | ForEach-Object { "$($_.list) $($_.suit) 1" }) } }
-Go 'fort' 'fort'; Quiet 'fort'; Open-It 'take-stag' 'suit'; Open-It 'shut-again' 'nothing'; Go 'armag' 'armag'; Quiet 'armag'; Open-It 'take-outrider' 'suit'; Go 'hodag' 'hodag'; Quiet 'hodag'; Open-It 'take-cart' 'suit' $true
+Go 'fort' 'fort'; Quiet 'fort'
+$pile = '16f9b2b9-f291-4b31-9c6a-dc6eaa0f7846'; $s += @{ id = 'clear-boxes'; do = 'site'; result = @{ injected = $true; act = 'clear'; pile = @{ id = $pile; name = 'BoxesAndBarreslToClear'; at = @(1, 0, 4); skill = 'SkillAthletics'; dc = 18; used = $false; passed = $false }; player = @(60, 0, 45); available = $true; clicked = $true; passed = $true; reach = 0; reachAfter = 9; playerAfter = @(9, 0, 9)
+    walk = @{ joined = $true; result = 'Success'; seconds = 8.0; left = 0.1; arrived = $true; from = @(30, 0, 9); goal = @(1, 0, 6); entry = @{ injected = $true; name = 'StagLordFort_StagFortIn' }; entries = @(@{ name = 'StagLordFort_StagFortIn'; at = @(30.2, 0, 9.1); joined = $true }) }
+    orders = @(@{ by = 'Man'; on = $pile; result = 'Success' }); checks = @(@{ by = 'Man'; stat = 'SkillAthletics'; dc = 18; d20 = 4; value = 40; passed = $true }) } }
+Open-It 'take-stag' 'suit'; Open-It 'shut-again' 'nothing'; Go 'armag' 'armag'; Quiet 'armag'; Open-It 'take-outrider' 'suit'; Go 'hodag' 'hodag'; Quiet 'hodag'; Open-It 'take-cart' 'suit' $true
 Go 'fort-again' 'fort'; Quiet 'fort-again'; Open-It 'take-cloak' 'all'; Go 'armag-again' 'armag'; Go 'hodag-again' 'hodag'; Go 'fort-last' 'fort'
 $p = $places.armag; $line = "$($p.place) [$($p.area)] remembers $($p.name)"; $others = @($s[-1].result.before.references | Where-Object { $_ -cne $line })
 $s += @{ id = 'retire'; do = 'site'; result = @{ injected = $true; act = 'retire'; named = $others + $line; namedAfter = $others } }; [void]$p.Remove('open'); $p.known = $false; $old = $offered; $script:offered = $false; Go 'armag-anew' 'armag'; $script:offered = $old
@@ -88,11 +94,21 @@ Try-It 'another container' 'the container' { (In-It 'take-outrider').container =
 Try-It 'another place' 'the journey' { (Row 'armag').area = $places.fort.area }
 Try-It 'a journey that saves' 'saves' { (Row 'armag').writes = 1 }
 Try-It 'a member who was carried there' 'nobody walked there' { (Row 'take-stag').walk.arrived = $false }
-Try-It 'a member who was put beside the chest' 'did not begin at an entry' { (Row 'take-stag').walk.from = @(1, 0, 3) }
-Try-It 'an entry beside the chest' 'nobody came walking' { $x = (Row 'take-stag').walk; $x.from = @(1, 0, 3); $x.entries[0].at = @(1, 0, 3) }
-Try-It 'a member who already stood there' 'nobody came walking' { $x = (Row 'take-stag').walk; $x.PSObject.Properties.Remove('entry'); $x.from = $x.goal; $x.seconds = 0 }
-Try-It 'an entry the place does not have' 'did not begin at an entry' { (Row 'take-stag').walk.entry.name = 'StagLordFort_NoSuchPlace' }
-Try-It 'an entry nobody recorded' 'did not begin at an entry' { (Row 'take-stag').walk.entries = @() }
+Try-It 'a member who was put beside the chest' 'the walk did not end beside' { (Row 'take-stag').walk.from = @(9, 0, 3) }
+Try-It 'an entry beside the chest' 'nobody came walking' { $x = (Row 'take-cloak').walk; $x.from = @(1, 0, 3); $x.entries[0].at = @(1, 0, 3) }
+Try-It 'a member who already stood there' 'nobody came walking' { $x = (Row 'take-cloak').walk; $x.PSObject.Properties.Remove('entry'); $x.from = $x.goal; $x.seconds = 0 }
+Try-It 'an entry the place does not have' 'did not begin at an entry' { (Row 'take-cloak').walk.entry.name = 'StagLordFort_NoSuchPlace' }
+Try-It 'an entry nobody recorded' 'did not begin at an entry' { (Row 'take-cloak').walk.entries = @() }
+function Boxes { return Row 'clear-boxes' }
+Try-It 'boxes that did not bar the way' 'ways to the chest before' { (Boxes).reach = 3 }
+Try-It 'boxes that still bar the way' 'still bar the way' { (Boxes).reachAfter = 0 }
+Try-It 'other boxes' 'the boxes' { (Boxes).pile.id = 'other' }
+Try-It 'boxes cleared before' 'the boxes before' { (Boxes).pile.used = $true }
+Try-It 'boxes that nobody checked' 'Not one check' { (Boxes).checks = @() }
+Try-It 'boxes that gave way to a failed check' 'Not one check' { (Boxes).checks[0].value = 2 }
+Try-It 'boxes cleared by another' 'not cleared by the member' { (Boxes).orders[0].by = 'Horse' }
+Try-It 'boxes nobody walked to' 'Nobody walked to the boxes' { (Boxes).walk.from = @(1, 0, 5) }
+Try-It 'a member set down behind the gate a second time' 'did not begin at the boxes' { (Row 'take-stag').walk | Add-Member entry ([pscustomobject]@{ name = 'StagLordFort_StagFortIn' }) }
 Try-It 'a tomb that stood open' 'the lock nobody has opened yet' { (In-It 'look-armag').unlocked = $true; (In-It 'take-outrider').unlocked = $true; (Row 'take-outrider').checks = @() }
 Try-It 'an impossible die beside the right one' 'a check that failed' { $c = (Row 'take-outrider').checks; $x = Copy-Deep $c[0]; $x.d20 = 35; (Row 'take-outrider').checks = @($c) + $x }
 Try-It 'another cloak after a look into the chest' 'every piece in it' { $x = @((Row 'shut-again').after.items)[0]; $x.id = 995 }

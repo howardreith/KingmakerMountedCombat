@@ -1102,6 +1102,7 @@
         "src/KingmakerMountedCombat/Domain/BardingFits.cs",
         "src/KingmakerMountedCombat/Domain/BardingPaint.cs",
         "src/KingmakerMountedCombat/Integration/BardingAppearanceService.cs",
+        "src/KingmakerMountedCombat/Integration/MountViewParts.cs",
         "tests/BardingShapeTests.cs",
         "src/KingmakerMountedCombat/Integration/BardingBlueprints.cs",
         "src/KingmakerMountedCombat/Integration/BardingWatch.cs",
