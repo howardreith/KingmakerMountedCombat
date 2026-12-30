@@ -243,6 +243,7 @@ namespace KingmakerMountedCombat
             pairPresentation.Enabled = true;
             persistence.Enabled = true;
             nativeControls.SetEnabled(true);
+            barding.Watch(true);
             var overlayEnabled = settings.EnableDiagnosticOverlay ||
                 (runtimeAutomation != null && runtimeAutomation.RequiresLegacyDiagnosticOverlay);
             playerAction.SetOverlayEnabled(overlayEnabled);

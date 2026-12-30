@@ -1234,26 +1234,56 @@ static class Barding
         finally { place.Post.Offer(false); }
     }
 
-    [Scenario("A place the game throws away and makes again has no second find", "thrown away and made again", "kept", "never been there", "another place", "made again before the mod")]
+    // As the game does it: the state of the place is there, then the word that it is about to be made.
+    private static void Preload(Place place, Kingmaker.EntitySystem.AreaPersistentState state)
+    {
+        GameWorld.Game.State.Set("LoadedAreaState", state); var sites = place.Post.Service.Get("sites");
+        Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IResourcePreloadHandler>(handler => { if (ReferenceEquals(handler, place.Post.Service) || ReferenceEquals(handler, sites)) handler.OnPreloadResources(); });
+    }
+
+    [Scenario("A place the game throws away and makes again has no second find", "made again", "made again while the mod is switched off", "made again before the mod", "kept", "never been there", "another place")]
     static void MadeAgain(string how)
     {
-        var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var bags = GameWorld.Game.Player.Inventory; var sites = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites");
-        const string chest = "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469"; var area = how == "another place" ? "ac7254d362e6fbb40a636075015b8550" : Sites[0][3];
+        var place = new Place("Stagrunner"); place.Post.Stable.Owner("Finder"); var game = GameWorld.Game; var bags = game.Player.Inventory; var sites = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingSites");
+        const string chest = "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469"; var area = place.List.Area; var elsewhere = place.Lists[1].Area; var before = game.State.LoadedAreaState; var visited = game.Player.VisitedAreasData; var hand = place.Post.Stable.World.Blueprint<BlueprintItemArmor>("20375b5a0c9243d45966bd72c690ab74");
         try
         {
             if (how != "made again before the mod") place.Post.Offer(true);
-            var data = place.Fill();
-            if (how != "made again before the mod") data.Loot.Transfer(data.Loot.Single(item => item.Blueprint == place.Suit), bags);
-            var find = sites.Call("Refilled", area, how == "kept" ? new[] { "somebody", chest } : new[] { "somebody" }, how != "never been there");
-            Check((find != null) == (how == "thrown away and made again" || how == "made again before the mod"), "made again or not");
-            if (find == null) return;
-            var fresh = place.Fill(); Same(how == "made again before the mod" ? 0 : 1, (int)sites.Call("TakeOut", fresh, find), "taken out"); place.Holds(fresh, 0, 4, "made again");
-            // Before the mod nothing was found there; the offer then puts its row into the container as into any other.
-            if (how == "made again before the mod") { place.Post.Offer(true); place.Enter(fresh); place.Holds(fresh, 1, 4, "with the offer"); return; }
-            for (var visit = 0; visit < 3; visit++) { place.Post.Again(); place.Enter(fresh); place.Holds(fresh, 0, 4, "visit " + visit); }
+            var data = place.Fill(); if (how != "never been there") visited[area] = visited[elsewhere] = new System.Collections.Generic.List<string>();
+            if (how != "made again before the mod" && how != "never been there") data.Loot.Transfer(data.Loot.Single(item => item.Blueprint == place.Suit), bags);
+            if (how == "made again before the mod")
+            {
+                // Nothing was found there; the offer then puts its row into the container as into any other.
+                place.Post.Offer(true); Preload(place, KeptArea(area, chest, data)); place.Enter(data); place.Holds(data, 1, 4, "with the offer"); return;
+            }
+            var off = how == "made again while the mod is switched off"; if (off) place.Post.Service.Call("Watch", false);
+            Preload(place, KeptArea(how == "another place" ? elsewhere : area, how == "kept" ? chest : "somebody", how == "never been there" ? null : data));
+            var anew = how.StartsWith("made again"); Check((place.Post.Service.Get("sites").Get("again") != null) == (anew || how == "another place"), "made again or not");
+            Same(anew ? 1 : 2, place.List.Items.Length, "the list while the place is made"); if (!anew) return;
+            var fresh = place.Fill(); Check((bool)sites.Call("Close", fresh), "closed"); place.Holds(fresh, 0, 4, "made again"); Check(!((System.Collections.Generic.IEnumerable<string>)sites.Call("Names", fresh)).Any(), "nothing of the mod in it");
+            // Whatever the player does with the switch after that.
+            foreach (var on in new[] { off, !off, false, true, true })
+            {
+                place.Post.Service.Call("Watch", on); place.Post.Again(); Preload(place, KeptArea(elsewhere, "somebody", data)); Same(on ? 2 : 1, place.List.Items.Length, "the list while the party is elsewhere");
+                Preload(place, KeptArea(area, chest, fresh)); place.Enter(fresh); place.Holds(fresh, 0, 4, "a later visit"); if (on) place.Post.Again(); Same(1, place.List.Items.Length, "the list a second later");
+            }
             Same(1, bags.Count(place.Suit), "the first one is still in the bags");
         }
-        finally { place.Post.Offer(false); }
+        finally { game.State.Set("LoadedAreaState", before); visited.Remove(area); visited.Remove(elsewhere); place.Post.Service.Call("Watch", true); Preload(place, before); place.Post.Offer(false); }
+    }
+
+    [Scenario("Switching the mod off and on reaches the merchants and the places in the same call")]
+    static void SwitchedAtOnce()
+    {
+        // The two bodies the switch runs; the rest of it needs the Horse of the installed game.
+        var place = new Place("Stagrunner"); var root = place.Post.Stable.Root;
+        try
+        {
+            place.Post.Offer(true); Same(2, place.List.Items.Length, "offered");
+            root.Call("DisableRemainingServices"); Same(1, place.List.Items.Length, "off, a place nobody has seen"); Same(1, place.Post.Table.ComponentsArray.Length, "off, a merchant nobody has met");
+            root.Call("EnableRemainingServices"); Same(2, place.List.Items.Length, "on, the place"); Same(3, place.Post.Table.ComponentsArray.Length, "on, the merchant");
+        }
+        finally { root.Call("EnableRemainingServices"); place.Post.Offer(false); }
     }
 
     // What the game kept of a place: one container with what it holds and remembers, or none.
@@ -1274,7 +1304,6 @@ static class Barding
         // As the game does it: the state of the place is there, then the word that it is about to be made, then the container is compared with its list. The mod is asked for no update.
         var place = new Place("Stagrunner"); var game = GameWorld.Game; var state = game.State; var before = state.LoadedAreaState; var visited = game.Player.VisitedAreasData; var area = place.List.Area;
         var here = how.EndsWith("another place is entered") ? place.Lists[1].Area : area;
-        Action enter = () => Kingmaker.PubSubSystem.EventBus.RaiseEvent<Kingmaker.PubSubSystem.IResourcePreloadHandler>(handler => { if (ReferenceEquals(handler, place.Post.Service)) handler.OnPreloadResources(); });
         try
         {
             if (how != "seen before the mod") place.Post.Offer(true);
@@ -1283,7 +1312,7 @@ static class Barding
             place.Post.Service.Call("Watch", false);
             for (var visit = 0; visit < 3; visit++)
             {
-                state.Set("LoadedAreaState", KeptArea(here, "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469", how == "never seen" ? null : data)); enter();
+                Preload(place, KeptArea(here, "ef1ca02a-1fc3-4a2c-a3c6-b5197e038469", how == "never seen" ? null : data));
                 var there = had && here == area; Same(there ? 2 : 1, place.List.Items.Length, "the list, visit " + visit); Check(place.List.Items[0].Item == place.Post.Goods, "the goods of the place are the same");
                 if (here == area && how != "never seen") { place.Enter(data); place.Holds(data, had && how != "had one that was taken" ? 1 : 0, 4, "visit " + visit); }
             }
