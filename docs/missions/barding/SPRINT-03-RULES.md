@@ -55,13 +55,15 @@ feat was already chosen. These rest on the tests above.
 
 Armor class, the limit on dexterity and the check penalty are the game's own work on its own armor slot. Three things are the mod's:
 
-- **Speed.** The game takes 10 feet for medium and heavy armor from everybody. The rules take 15 from 50 feet and 20 from 60. A worn suit's own penalty is exchanged for
-  the right one where the game keeps it (`BardingNumbers.CorrectSpeed`, after `ItemEntityArmor.RecalculateStats`). It is still one armor penalty, so a load
-  does not add to it, and it goes with the suit. No other armor is touched.
+- **Speed.** The game takes 10 feet for medium and heavy armor from everybody. The rules take 15 from 50 feet and 20 from 60. The one penalty the game
+  gives for a suit is set to the right number and stays the game's own (`BardingNumbers.CorrectSpeed`, after `ItemEntityArmor.RecalculateStats`): it goes with the suit, also when somebody takes it off
+  at that very moment, and a load does not add to it. An animal whose own speed changes while it wears the suit is counted again. No other armor is touched. This stays so while the mod is switched off
+  in the mod manager: a saved suit keeps its numbers as it keeps its name, and nothing changes on the animal by that switch.
 - **The comparison.** Each suit in the list says what it changes on this animal now: "AC +4, speed -15", or "no AC gain, speed -15" for plate on an animal
   that is quicker than plate allows. The question before an exchange gives the totals. It is worked out, never tried on; where the sum over what is there now does not
-  give the present numbers, the list says "effect shown once worn". A suit weighs on the animal that wears it: where that makes a burden (a chain shirt on a weak animal), the list counts it.
-- **The text** of a suit names its limit on dexterity, its check penalty and what it does to speed.
+  give the present numbers, or where the animal has a trait that waits for armor or eases it (Armor Focus, for example, or one of another mod), the list says "effect shown once worn". The open list follows
+  the animal: the game counts a new load a moment after the suit is on, and the rows change with it. A suit weighs on the animal that wears it: where that makes a burden (a chain shirt on a weak animal), the list counts it.
+- **The text** of a suit names its limit on dexterity, its check penalty with the number, the skills it touches and what it does to speed.
 
 `FullPlate` is registered here so that heavy armor can be tested. The rest of the catalog comes with Sprint 04.
 
@@ -88,4 +90,4 @@ Commit, machine and result of every run are in the pull requests.
 
 `barding-combat-02` (DATA, commit 1016398b) ran to its end, and its first reader refused two of its own readings: it took the dexterity score for the part of it that counts in plate, and it
 wanted both foes to meet the Horse on the same footing, while the first blow found it flat-footed. The recorded numbers are 27 in plate, 26 in a breastplate and 27 bare at dexterity 30, and 25
-flat-footed in plate. The corrected reader accepts the same record; both verdicts are kept.
+flat-footed in plate. The reader corrected for that accepted the same record; both verdicts are kept. The reader of today asks for more than that run recorded.
