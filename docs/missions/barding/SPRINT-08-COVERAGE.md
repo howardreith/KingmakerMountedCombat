@@ -47,7 +47,7 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | BD08D3 | plan `barding-seen`: two suited animals standing, on the page and in a fight, three times each with the armor drawn and not, in turn in one game; then ten changes of suit |
 | BD08D4 | the decisions below |
 
-`barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, more than eight kilobytes a frame beyond a quarter more, an armor that
+`barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, more than eight kilobytes a frame beyond a tenth more, an armor that
 took more than a tenth of a second to make, and anything that grows between the first change of suit and the tenth. Like `barding-cost` it also counts frames over a tenth of a second, compares the
 wait for the page by itself, and wants two blows inside the measured frames of each fight. `scripts/Test-BardingCloseout.ps1` tries both readers on sound and broken runs.
 The fight has two enemies, because the older guard of the test plans allows no more; it is not a crowd.
