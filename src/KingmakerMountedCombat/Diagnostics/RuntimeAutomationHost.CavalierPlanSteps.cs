@@ -1330,7 +1330,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 var samples = crowd ? new JArray() : null;
                 var origin = mount.Position;
                 var victim = target.Position;
-                var edge = name == "horse-rear" ? new JObject { ["before"] = PlanEdge(actor, mount, target), ["gates"] = new JArray() } : null;
+                var edge = name == "horse-rear" || name == "horse-rear-large" || name == "mammoth-rear-large" ? new JObject { ["before"] = PlanEdge(actor, mount, target), ["gates"] = new JArray() } : null;
                 if (edge != null) result["edge"] = edge;
                 var previousTarget = MountedPairSingleAttack.ObservedTarget;
                 bool displaced = false, released = false;

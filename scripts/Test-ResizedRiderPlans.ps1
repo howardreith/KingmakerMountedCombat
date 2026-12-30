@@ -74,21 +74,29 @@ function New-Saved {
     $saved = @{ mounted = $true; profile = 'medium-humanoid-bear-v1'; riderSize = 'Large'; mountSize = 'Huge'; mountId = 'pet'; pairId = 'pair' }
     return @{ units = @{ rider = @{ id = 'owner' } }; events = @(); finish = @{ mounted = 1 }; steps = @((New-Step 'rest' (New-BearSeat 'Large' 'Huge' $true)), @{ id = 'save'; result = @{ saved = $saved } }) }
 }
-# A Large rider at (0, 0) on a Huge animal that first looks along z; the enemy is put behind it, and the animal has turned to it before the second strike. Shapes as recorded by run 52741502047.
+# A Large rider on a Huge animal at (0, 0) that first looks along z; the enemy is put behind it, and the animal turns to it during the windup of the first strike. Shapes as recorded by run 52741502047.
 function New-Edge([double]$Body) {
-    $far = $Body + 0.7 + 0.6096 + 0.045; $place = @(0, 6.59, (-$far)); $steps = @(); $events = @()
-    foreach ($mode in 'rt','tb') { $foe = "t-$mode"; $steps += @{ id = "rear-$mode"; result = @{ injected = $true; to = $place } }
-        foreach ($way in 'rear','front') { $id = "hit-$way-$mode"
+    $reach = $Body + 0.7 + 0.6096; $far = $reach + 0.045; $place = @(0, 6.59, (-$far)); $steps = @(); $events = @(); $order = 10
+    foreach ($mode in 'rt','tb') { $foe = "t-$mode"; $tb = $mode -ceq 'tb'; $steps += @{ id = "rear-$mode"; result = @{ injected = $true; to = $place } }
+        foreach ($way in 'rear','front') { $id = "hit-$way-$mode"; $order++; $heading = $(if ($way -ceq 'rear') { 0.0 } else { 180.0 })
             $units = { param([double]$Paid) @(@{ unit = 'rider'; size = 'Large'; at = @(0, 8.9, 0.468); actions = @($Paid, 0.0, 0.0, 1) }, @{ unit = 'riderMount'; size = 'Huge'; at = @(0, 6.589, 0); actions = @(0.0, 0.0, 0.0, 1) }, @{ unit = $foe; size = 'Medium'; at = @(0, 7.25, [Math]::Round(-$far, 3)); actions = @(0.0, 0.0, 0.0, 1) }) }
-            $steps += @{ id = "look-$way-$mode"; result = @{ rules = @{ mount = @(0, 6.589, 0); heading = $(if ($way -ceq 'rear') { 0.0 } else { 180.0 }); ahead = 0.468; range = 0.6096 } } }
-            $steps += @{ id = $id; before = @(& $units 0.0); after = @(& $units 5.168); result = @{ attacks = 1; acted = $true } }
-            $events += @{ step = $id; k = 'command'; unit = 'rider'; type = 'MountedPairAttackCommand' }, @{ step = $id; k = 'attack'; by = 'rider'; to = $foe } } }
+            $edge = { param([double]$Heading) @{ mount = @(0, 6.589, 0); heading = $Heading; reach = $reach; pair = $far; target = $place; turnOf = $(if ($tb) { 'owner' } else { $null }); movement = $(if ($tb) { @(0.0, 0.0, 0.0, 0.0) } else { @(0.0, 0.0, $null, $null) }) } }
+            $steps += @{ id = "look-$way-$mode"; result = @{ rules = @{ ahead = 0.468; range = 0.6096 } } }
+            $steps += @{ id = $id; before = @(& $units 0.0); after = @(& $units 5.168); result = @{ attacks = 1; acted = $true; order = $order
+                edge = @{ before = (& $edge $heading); gates = @(@{ gate = 'Unavailable'; moved = 0.0 }, @{ gate = 'Admitted'; moved = 0.0 }); after = (& $edge 180.0) } } }
+            $blow = @{ step = $id; k = 'attack'; by = 'rider'; to = $foe; order = $order; opportunity = $false; standing = @{ rider = @(0, -0.468, 0.0, 0.0, 0.0, 1); riderMount = @(0, 0, 0.0, 0.0, 0.0, 1); $foe = @(0, [Math]::Round(-$far, 3), 0.0, 0.0, 0.0, 1) } }
+            if ($tb) { $blow.turn = @(1, 'rider', 43232.0) }
+            $events += @{ step = $id; k = 'command'; unit = 'rider'; type = 'MountedPairAttackCommand' }, $blow } }
     $steps += @{ id = 'off'; result = @{ dismounted = $true } }
     return @{ units = @{ rider = @{ id = 'owner' }; 't-rt' = @{ body = 0.7 }; 't-tb' = @{ body = 0.7 } }; events = $events; finish = @{ mounted = 0 }; steps = $steps }
 }
 function Try-Plan([string]$Plan, [string]$What, [string]$Why, [scriptblock]$Change, [string[]]$Without = @()) {
     $made = switch ($Plan) { 'bearboar-bear-reduced' { New-Reduced } 'small-enlarged' { New-Enlarged $Without } 'horse-rear-large' { New-Edge (0.9 / 0.66) } 'mammoth-rear-large' { New-Edge (0.7 / 0.66 / 0.66) } default { New-Saved } }
     $run = ConvertFrom-Json (ConvertTo-Json $made -Depth 15); $of = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0].result }; $row = { param($Step) @($run.steps | Where-Object { $_.id -ceq $Step })[0] }; $said = $null
+    $blow = { param($Step) @($run.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'attack' })[0] }
+    # The enemy $By metres nearer at the blow and after it, with the game's own distance; from the click on when $Click. Its place before the step and by the plan stays.
+    $near = { param([string]$Step, [bool]$Click, [double]$By = 0.1) $e = (& $of $Step).edge; foreach ($at in @($(if ($Click) { $e.before }), $e.after)) { if ($null -ne $at) { $at.target = @($at.target[0], $at.target[1], ($at.target[2] + $By)); $at.pair -= $By } }
+        $b = & $blow $Step; $b.standing.($b.to)[1] += $By; $last = (& $row $Step).after[2]; $last.at[2] += $By }
     . $Change; try { $null = & (Join-Path $plans "$Plan.assert.ps1") $run } catch { $said = $_.Exception.Message }
     if ($(if ($Why) { $said -clike "*$Why*" } else { $null -eq $said })) { $script:pass++; Write-Output "PASS ${Plan}: $What" } else { $script:fail++; Write-Output "FAIL ${Plan}: $What, said '$said'" }
 }
@@ -217,30 +225,48 @@ foreach ($c in @(
     @('a save with the Bear shrunk', 'The save holds Large on Large', { (& $of 'save').saved.mountSize = 'Large' }),
     @('a save on foot', 'mounted=False', { (& $of 'save').saved.mounted = $false }))) { Try-Plan 'bearboar-bear-saveboth' $c[0] $c[1] $c[2] }
 foreach ($plan in 'horse-rear-large','mammoth-rear-large') { foreach ($c in @(
-    @('a sound record', '', { }),
+    @('a sound record, the animal turning during the windup', '', { }),
     @('a rider of the own size', 'hit-rear-rt has a rider Medium on an animal Huge', { (& $row 'hit-rear-rt').before[0].size = 'Medium' }),
     @('Enlarge Person over by the end of a strike', 'hit-front-tb has a rider Medium', { (& $row 'hit-front-tb').after[0].size = 'Medium' }),
     @('an animal that is only Large', 'on an animal Large', { (& $row 'hit-rear-tb').before[1].size = 'Large' }),
-    @('an enemy that walked nearer', 'the enemy no longer stands where rear-tb put it', { (& $row 'hit-front-tb').before[2].at[2] += 0.1 }),
-    @('an enemy put 10 cm inside the reach', 'the enemy is -0.1', { (& $of 'rear-rt').to[2] += 0.145; foreach ($id in 'hit-rear-rt','hit-front-rt') { (& $row $id).before[2].at[2] += 0.145 } }),
-    @('an enemy put out of reach', 'the enemy is 0.1', { (& $of 'rear-tb').to[2] -= 0.055; foreach ($id in 'hit-rear-tb','hit-front-tb') { (& $row $id).before[2].at[2] -= 0.055 } }),
-    @('a weapon of another range', 'm beyond the reach', { (& $of 'look-front-rt').rules.range = 1.2 }),
-    @('an animal that has not turned', 'in hit-front-rt the enemy stands 180 degrees off the line ahead', { (& $of 'look-front-rt').rules.heading = 0.0 }),
-    @('an animal already facing the enemy', 'in hit-rear-tb the enemy stands 180 degrees off the line behind', { (& $of 'look-rear-tb').rules.heading = 180.0 }),
-    @('an enemy at the side', 'degrees off the line behind', { (& $of 'look-rear-rt').rules.heading = 40.0 }),
-    @('an animal that went on after the look', 'went on after the look', { (& $of 'look-front-tb').rules.mount[0] = 0.02 }),
+    @('an order that was not measured', 'hit-rear-rt was not measured at its order', { (& $of 'hit-rear-rt').PSObject.Properties.Remove('edge') }),
+    @('an enemy that walked in while the order waited, in front in real time', 'at the click of hit-front-rt the enemy no longer stands where rear-rt put it', { & $near 'hit-front-rt' $true }),
+    @('the same behind in real time', 'at the click of hit-rear-rt the enemy no longer stands', { & $near 'hit-rear-rt' $true }),
+    @('the same behind in a turn', 'at the click of hit-rear-tb the enemy no longer stands', { & $near 'hit-rear-tb' $true }),
+    @('the same in front in a turn', 'at the click of hit-front-tb the enemy no longer stands', { & $near 'hit-front-tb' $true }),
+    @('an enemy that walked in between click and blow', 'the enemy of hit-front-rt moved 0.1 m at the blow', { & $near 'hit-front-rt' $false }),
+    @('an enemy that walked in after the blow', 'the enemy of hit-front-tb moved 0.1 m after the blow', { (& $of 'hit-front-tb').edge.after.target[2] += 0.1 }),
+    @('an enemy put 10 cm inside the reach', 'the enemy is -0.1 m beyond the reach at the click', { (& $of 'rear-rt').to[2] += 0.145; & $near 'hit-rear-rt' $true 0.145 }),
+    @('an enemy put out of reach', 'the enemy is 0.1 m beyond the reach at the click', { (& $of 'rear-tb').to[2] -= 0.055; & $near 'hit-rear-tb' $true -0.055 }),
+    @('a weapon of another range', 'm beyond the reach at the click', { (& $of 'look-front-rt').rules.range = 1.2 }),
+    @('a reach of the game that is another', 'hit-rear-tb gives a reach of 9', { (& $of 'hit-rear-tb').edge.before.reach = 9 }),
+    @('an animal that has not turned', 'at the click of hit-front-rt the enemy stands 180 degrees off the line ahead', { (& $of 'hit-front-rt').edge.before.heading = 0.0 }),
+    @('an animal that turned to the enemy before the click', 'at the click of hit-rear-tb the enemy stands 180 degrees off the line behind', { (& $of 'hit-rear-tb').edge.before.heading = 180.0 }),
+    @('an enemy at the side', 'degrees off the line behind', { (& $of 'hit-rear-rt').edge.before.heading = 40.0 }),
+    @('no word of the direction', 'heading is no number', { (& $of 'hit-rear-rt').edge.before.heading = $null }),
     @('no strike', 'hit-front-rt made 0 attacks', { (& $of 'hit-front-rt').attacks = 0; (& $of 'hit-front-rt').acted = $false }),
-    @('two strikes', 'hit-rear-rt holds 2 strikes', { $run.events += [pscustomobject]@{ step = 'hit-rear-rt'; k = 'attack'; by = 'rider'; to = 't-rt' } }),
-    @('a strike of the animal alone', 'hit-rear-tb holds 0 strikes of the rider', { @($run.events | Where-Object { $_.step -ceq 'hit-rear-tb' -and $_.k -ceq 'attack' })[0].by = 'riderMount' }),
-    @('a strike at somebody else', 'hit-front-tb holds 0 strikes', { @($run.events | Where-Object { $_.step -ceq 'hit-front-tb' -and $_.k -ceq 'attack' })[0].to = 'other' }),
-    @('a step to the enemy', 'The animal went 0.18 m in hit-rear-tb', { (& $row 'hit-rear-tb').after[1].at[2] = -0.18 }),
+    @('two strikes', 'hit-rear-rt holds 2 strikes', { $run.events += (& $blow 'hit-rear-rt') }),
+    @('a strike of the animal alone', 'hit-rear-tb holds 0 strikes of the rider', { (& $blow 'hit-rear-tb').by = 'riderMount' }),
+    @('a strike at somebody else', 'hit-front-tb holds 0 strikes', { (& $blow 'hit-front-tb').to = 'other' }),
+    @('a strike of another order', 'The strike of hit-rear-rt is not that of its order', { (& $blow 'hit-rear-rt').order = 99 }),
+    @('a strike out of turn as an opportunity', 'The strike of hit-front-tb is not that of its order', { (& $blow 'hit-front-tb').opportunity = $true }),
+    @('a strike that does not say where they stood', 'does not say where the two stood', { (& $blow 'hit-rear-tb').PSObject.Properties.Remove('standing') }),
+    @('an order never taken', 'hit-rear-rt does not say that its order was taken', { (& $of 'hit-rear-rt').edge.gates[1].gate = 'Unavailable' }),
+    @('a step before the order was taken', 'The animal went 0.18 m before the order of hit-rear-tb', { (& $of 'hit-rear-tb').edge.gates[1].moved = 0.18 }),
+    @('a step before the blow', 'The animal went 0.18 m in hit-rear-tb: at the blow', { (& $blow 'hit-rear-tb').standing.riderMount[1] = -0.18 }),
+    @('a step after it', 'The animal went 0.18 m in hit-rear-tb: after the blow', { (& $of 'hit-rear-tb').edge.after.mount[2] = -0.18 }),
     @('a walk ordered for it', 'The pair was sent walking in hit-rear-rt', { $run.events += [pscustomobject]@{ step = 'hit-rear-rt'; k = 'command'; unit = 'riderMount'; type = 'UnitMoveTo' } }),
     @('a walk of a bystander', '', { $run.events += [pscustomobject]@{ step = 'hit-rear-rt'; k = 'command'; unit = 'owner'; type = 'UnitMoveTo' } }),
-    @('a move action spent by the rider', 'cost rider a move action: 3', { (& $row 'hit-front-tb').after[0].actions[1] = 3.0 }),
-    @('a move action spent by the animal', 'cost riderMount a move action: 3', { (& $row 'hit-rear-tb').after[1].actions[1] = 3.0 }),
-    @('no word of the direction', 'heading is no number', { (& $of 'look-rear-rt').rules.heading = $null }),
+    @('a move action spent by the rider', 'hit-front-tb cost movement: 3', { (& $of 'hit-front-tb').edge.after.movement[0] = 3.0 }),
+    @('a move action spent by the animal', 'hit-rear-rt cost movement: 0, 3', { (& $of 'hit-rear-rt').edge.after.movement[1] = 3.0 }),
+    @('a five-foot step of the animal', 'hit-rear-tb cost movement: 0, 0, 0, 0.18', { (& $of 'hit-rear-tb').edge.after.movement[3] = 0.18 }),
+    @('steps nobody counted in a turn', 'hit-rear-tb movement is no number', { (& $of 'hit-rear-tb').edge.before.movement[3] = $null }),
+    @('a move action spent at the blow', 'At the blow of hit-front-rt riderMount had spent', { (& $blow 'hit-front-rt').standing.riderMount[3] = 3.0 }),
+    @('a blow in somebody else''s turn', 'the blow of hit-rear-tb fell in the turn', { (& $blow 'hit-rear-tb').turn[1] = 'owner' }),
+    @('an order in somebody else''s turn', 'hit-front-tb was ordered or ended in the turn of', { (& $of 'hit-front-tb').edge.before.turnOf = 'two' }),
+    @('a fight in turns where real time was meant', 'the blow of hit-rear-rt fell in the turn', { (& $blow 'hit-rear-rt') | Add-Member turn @(1, 'rider', 1.0) }),
     @('somebody still mounted', 'did not end on foot', { $run.finish.mounted = 1 }))) { Try-Plan $plan $c[0] $c[1] $c[2] } }
-Try-Plan 'mammoth-rear-large' 'the distance of the narrower Horse' 'the enemy is -0.19' { foreach ($m in 'rt','tb') { (& $of "rear-$m").to[2] += 0.2433; foreach ($w in 'rear','front') { (& $row "hit-$w-$m").before[2].at[2] += 0.2433 } } }
+Try-Plan 'mammoth-rear-large' 'the distance of the narrower Horse' 'the enemy is -0.198 m beyond the reach' { (& $of 'rear-rt').to[2] += 0.2433; & $near 'hit-rear-rt' $true 0.2433 }
 # The loading run holds a rider to the drawn size that goes with the saved one (BearBoarCold.ps1), at every size.
 foreach ($c in @(@('own size', 'Medium', 'Large', 1.0, $true), @('enlarged', 'Large', 'Huge', $grown, $true), @('reduced', 'Small', 'Medium', 0.66, $true), @('enlarged, drawn at the own size', 'Large', 'Huge', 1.0, $false), @('own size, drawn enlarged', 'Medium', 'Large', $grown, $false))) {
     $row = ConvertFrom-Json (ConvertTo-Json (New-BearSeat $c[1] $c[2] $true) -Depth 12); foreach ($axis in 'x','y','z') { $row.seat.riderWorldScale.$axis = $c[3]; $row.rig.worldScale.$axis = $c[3] }
