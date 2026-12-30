@@ -169,12 +169,13 @@ Try-Load 'a step that was left out' 'The loading run did' { $c.rows.PSObject.Pro
 
 # ---- a creature that looks for the hidden Horse keeps its die until it notices
 function Look-At([int]$N, [int]$D20, [bool]$Passed, [string]$By = 'guard', [string]$Source = 'RuleCachedPerceptionCheck', [string]$Stat = 'SkillPerception') { return [pscustomobject]@{ stat = $Stat; n = $N; k = 'skill'; id = 100 + $N; by = $By; d20 = $D20; passed = $Passed; source = $Source } }
-function Die-Of([int]$N, [int]$Value, [string]$By = 'guard', [int]$At = 0) { return [pscustomobject]@{ n = $(if ($At) { $At } else { $N - 1 }); k = 'die'; rule = 100 + $N; roll = 'skill'; by = $By; die = 20; value = $Value } }
+function Die-Of([int]$N, [int]$Value, [string]$By = 'guard', [int]$At = 0, [int]$Rolls = 1) { return [pscustomobject]@{ n = $(if ($At) { $At } else { $N - 1 }); k = 'die'; rule = 100 + $N; roll = 'skill'; by = $By; rolls = $Rolls; die = 20; value = $Value } }
 foreach ($c in @(@('looks again with its die', '4,6', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 7 $false), (Look-At 6 7 $true))),
     @('another number than its die', '', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 19 $true))), @('the die of somebody else', '', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 7 $false 'friend'))),
     @('a die kept after it noticed', '', @((Die-Of 2 17), (Look-At 2 17 $true), (Look-At 4 17 $true))), @('a die nobody threw', '', @((Look-At 2 7 $false), (Look-At 4 7 $false))),
     @('a die thrown for it by somebody else', '', @((Die-Of 2 7 'friend'), (Look-At 2 7 $false), (Look-At 4 7 $false))), @('a die thrown after the check', '', @((Look-At 2 7 $false), (Die-Of 2 7 'guard' 3), (Look-At 4 7 $false))),
     @('a check of another skill', '', @((Die-Of 2 7), (Look-At 2 7 $false 'guard' 'RuleCachedPerceptionCheck' 'SkillStealth'), (Look-At 4 7 $false 'guard' 'RuleCachedPerceptionCheck' 'SkillStealth'))), @('a first look that shows another number', '', @((Die-Of 2 7), (Look-At 2 9 $false), (Look-At 4 9 $false))),
+    @('the sum of two dice', '', @((Die-Of 2 7 'guard' 0 2), (Look-At 2 7 $false), (Look-At 4 7 $false))),
     @('a die that is no number of a die', '', @((Die-Of 2 27), (Look-At 2 27 $false), (Look-At 4 27 $false))),
     @('a check of another kind', '', @((Die-Of 2 7), (Look-At 2 7 $false), (Look-At 4 7 $false 'guard' 'RuleSkillCheck'))), @('a second die', '6', @((Die-Of 2 17), (Look-At 2 17 $true), (Die-Of 4 3), (Look-At 4 3 $false), (Look-At 6 3 $false))))) {
     Same $c[1] (@((Get-KmcPlanRecalled $c[2]).Keys | Sort-Object) -join ',') "looks for somebody who hides: $($c[0])"; Pass "looks for somebody who hides: $($c[0])"
