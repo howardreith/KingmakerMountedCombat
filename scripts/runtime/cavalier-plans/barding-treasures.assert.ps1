@@ -58,10 +58,10 @@ Case 'a Horse in Cartguard saves better against fear and against nothing else' {
     $flare = Saved 'flare-cart' 'riderMount' 'Fortitude' 'Flare'; Same '' (Morale $flare) 'the bonus against a flare'; Same (Saved 'flare-breast' 'riderMount' 'Fortitude' 'Flare').stat $flare.stat 'the save against a flare'
     "    against fear $($with.stat) and $($without.stat), against a flare $($flare.stat)"
 }
-# The one hit of a cast: what kind of damage, how much of it, and what was kept off. It lands with the snowball, after the cast itself, and names the cast's own attack roll.
+# The one hit of a cast: what kind of damage, how much of it, and what was kept off. It lands with what flies, before or after the caster is done, and names the cast's own attack roll.
 function Struck([string]$Id, [string]$Unit, [string]$Type) {
     $roll = @(Get-KmcPlanEvents $Run $Id 'roll' @{ to = $Unit }); if ($roll.Count -ne 1 -or $roll[0].hit -ne $true) { throw "$Id is not one hit on $Unit." }
-    $deal = @($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.roll -eq $roll[0].id }); if ($deal.Count -ne 1 -or $deal[0].step -cne "land-$Id") { throw "$Id did not land once, before the next step." }
+    $deal = @($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.roll -eq $roll[0].id }); if ($deal.Count -ne 1 -or $deal[0].step -cnotin $Id, "land-$Id") { throw "$Id did not land once, before the next step." }
     $all = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.deal -eq $deal[0].id -and $_.to -ceq $Unit }); if ($all.Count -ne 1 -or @($all[0].chunks).Count -ne 1) { throw "$Id is not one hit on $Unit." }
     $c = @($all[0].chunks)[0]; Same $Type $c.type "$Id, the damage"; if ([int]$c.before -lt 1) { throw "$Id did no damage." }; return $c
 }
