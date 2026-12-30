@@ -302,7 +302,7 @@ static class Barding
     }
 
     [Scenario("A suit that is on follows what its wearer can wear", "learns beside another mod", "forgets beside another mod", "forgets", "forgets for a moment", "forgets in a fight", "forgets while the game saves", "forgets while switched off",
-        "forgets in another shape", "armor of the game's own", "wears nothing", "goes away untrained beside another mod", "forgets while its count fails beside another mod", "learns while its count fails beside another mod", "kept by nobody beside another mod", "a listener fails before its penalty is noted beside another mod", "a listener fails before its penalty is noted, taken off beside another mod", "a listener fails before its armor bonus is noted beside another mod", "a listener fails before its armor bonus is noted, taken off beside another mod", "a listener fails before its speed is noted beside another mod", "a listener fails before its speed is noted, taken off beside another mod", "a listener fails before its limit is noted beside another mod", "a listener fails before its limit is noted, taken off beside another mod", "forgets for a moment beside another item's penalty", "forgets on another side", "forgets on another side with a locked slot", "taken off after a lock on another side", "kept after a lock on another side", "kept after a lock and a moment on another side", "exchanged after a lock on another side", "exchanged while somebody locks the slot after another side", "the gate was closed meanwhile beside another mod", "the question fails", "gone for long")]
+        "forgets in another shape", "armor of the game's own", "wears nothing", "goes away untrained beside another mod", "forgets while its count fails beside another mod", "learns while its count fails beside another mod", "kept by nobody beside another mod", "a listener takes it off beside another mod", "a listener takes it off for its speed beside another mod", "a listener puts on leather beside another mod", "worn by another animal by now beside another mod", "a listener fails before its penalty is noted beside another mod", "a listener fails before its penalty is noted, taken off beside another mod", "a listener fails before its armor bonus is noted beside another mod", "a listener fails before its armor bonus is noted, taken off beside another mod", "a listener fails before its speed is noted beside another mod", "a listener fails before its speed is noted, taken off beside another mod", "a listener fails before its limit is noted beside another mod", "a listener fails before its limit is noted, taken off beside another mod", "forgets for a moment beside another item's penalty", "forgets on another side", "forgets on another side with a locked slot", "taken off after a lock on another side", "kept after a lock on another side", "kept after a lock and a moment on another side", "exchanged after a lock on another side", "exchanged while somebody locks the slot after another side", "the gate was closed meanwhile beside another mod", "the question fails", "gone for long")]
     static void CountedAgain(string what)
     {
         var stable = new Stable();
@@ -383,8 +383,27 @@ static class Barding
             }
             if (what == "kept by nobody beside another mod")
             {
-                broken = true; trained.Remove(group); look(10); broken = false; for (var i = 0; i < 100; i++) watch.Call("Begin");
+                broken = true; trained.Remove(group); look(10); broken = false; trained.Add(group); for (var i = 0; i < 100; i++) watch.Call("Begin");
                 Same(0, ((System.Collections.IDictionary)watch.Get("seen")).Count, "forgotten, though a count is due"); look(1); Same(2, counts, "and counted as soon as it is seen again"); return;
+            }
+            if (what.StartsWith("a listener takes") || what.StartsWith("a listener puts"))
+            {
+                // In the middle of the count somebody changes the armor: at the penalty on the attack, at the speed, or when the limit on Dexterity makes the armor class fall for the second time.
+                var leather = what.Contains("puts") ? stable.Suit(Leather) : null; var falls = 0; ModifiableValue heard = pet.Stats.AC;
+                if (leather != null) { Check(TakeOff(pet), "off for a moment"); pet.Stats.Dexterity.BaseValue = 30; naked = Numbers(pet); pet.Body.Armor.InsertItem(leather); worn = Numbers(pet); Check(TakeOff(pet), "leather off"); pet.Body.Armor.InsertItem(suit); look(1); }
+                else if (what.Contains("speed")) heard = pet.Stats.Speed; else heard = pet.Stats.AdditionalAttackBonus;
+                Action<ModifiableValue, int> meddles = (stat, was) => { if (stat.ModifiedValue < was && ++falls == (leather != null ? 2 : 1)) { if (leather != null) pet.Body.Armor.InsertItem(leather); else TakeOff(pet); } };
+                trained.Remove(group); heard.OnChanged += meddles; try { for (var i = 0; i < 10; i++) { watch.Call("Begin"); try { watch.Call("Look", pet); } catch (Exception) { } } } finally { heard.OnChanged -= meddles; }
+                Check(falls > 0 && suit.HoldingSlot == null && suit.Wielder == null, "the breastplate is off"); look(100); Check(Numbers(pet).SequenceEqual(leather != null ? worn : naked), "nothing of the breastplate is left"); Same(attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack without it");
+                var heir = stable.Pet(stable.Owner("Heir"), Animal("Bear"), ArmorProficiencyGroup.Medium); heir.Body.Armor.InsertItem(suit); Check(heir.Body.Armor.MaybeArmor == suit, "another animal wears it");
+                Check(Numbers(pet).SequenceEqual(leather != null ? worn : naked), "which changes nothing here"); return;
+            }
+            if (what == "worn by another animal by now beside another mod")
+            {
+                // The former wearer is looked at after the new one, whose count has just failed.
+                var heir = stable.Pet(stable.Owner("Heir"), Animal("Bear"), ArmorProficiencyGroup.Medium); Check(TakeOff(pet), "off the Horse"); heir.Body.Armor.InsertItem(suit); var whole = Numbers(heir); heir.Descriptor.Proficiencies.Remove(group);
+                broken = true; watch.Call("Begin"); try { watch.Call("Look", heir); } catch (Exception) { } broken = false; Same(1, counts, "in vain"); watch.Call("Look", pet); heir.Descriptor.Proficiencies.Add(group);
+                for (var i = 0; i < 100; i++) { watch.Call("Begin"); watch.Call("Look", heir); watch.Call("Look", pet); } Same(2, counts, "the new wearer's count is made again"); Check(Numbers(heir).SequenceEqual(whole), "whole"); return;
             }
             if (foreigner)
             {
