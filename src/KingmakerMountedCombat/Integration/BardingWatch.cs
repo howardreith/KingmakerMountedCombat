@@ -13,7 +13,7 @@ namespace KingmakerMountedCombat.Integration
     // long after whatever changed is done: its numbers are made again by the game's own count, and a suit its wearer may no longer wear goes back to the bags.
     internal sealed class BardingWatch
     {
-        private sealed class Seen { internal ItemEntityArmor Armor; internal bool Trained, Counted, Settled, Doubted, Reported; internal int Wait; internal uint Pass; }
+        private sealed class Seen { internal ItemEntityArmor Armor; internal bool Suit, Trained, Counted, Settled, Doubted, Reported; internal int Wait; internal uint Pass; }
         // A training may be away for a moment while the game lays a character's features out again; what failed or was refused is not tried on every update either.
         private const int Patience = 30;
 
@@ -54,16 +54,17 @@ namespace KingmakerMountedCombat.Integration
             if (!writeAllowed()) return;
             // One of this mod's suits that a stay on another side left out of the party's bags comes back to them while it is worn, at the first moment the slot allows it: the game's own
             // slot would let it go into nobody's hands. Until then nothing about it is settled.
-            if (BardingEquipment.IsSuit(armor) && BardingEquipment.Home(animal, armor) != null) return;
+            var suit = now != null && ReferenceEquals(now.Armor, armor) ? now.Suit : BardingEquipment.IsSuit(armor);
+            if (suit && BardingEquipment.Home(animal, armor) != null) return;
             if (known && now.Settled) { now.Pass = pass; return; }
-            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Trained = trained, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
+            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             now.Pass = pass;
             if (now.Wait > 0) { now.Wait--; return; }
             // A count that throws has not been done: it is done again after a while.
             if (!now.Counted) { now.Wait = Patience; Recount(armor); now.Counted = true; }
             now.Wait = Patience;
             // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
-            if (trained || !BardingEquipment.IsSuit(armor) || MayWear(armor, wearer)) { now.Settled = true; now.Wait = 0; return; }
+            if (trained || !suit || MayWear(armor, wearer)) { now.Settled = true; now.Wait = 0; return; }
             if (!now.Doubted) { now.Doubted = true; return; }
             // Not in a fight and not while the animal is elsewhere: then it is asked again after as many updates more.
             var refusal = BardingEquipment.TakeOff(animal, armor);
