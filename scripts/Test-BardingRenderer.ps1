@@ -42,7 +42,7 @@ $s += @{ id = 'wound'; do = 'inject'; result = @{ before = 60; after = 1 } }; $s
 foreach ($x in @(@('breastplate', $B), @('plate', $F))) { $s += @((Act "wear-$($x[0])" 'Horse' 'wear' $x[1]), (Draw "draw-$($x[0])" 'Horse' $true)) }
 $s += @((Act 'wear-magic' 'Horse' 'wear' $M), (Draw 'draw-magic' 'Horse'))
 foreach ($x in @(@('leather', $L), @('breastplate', $B), @('plate', $F))) { $s += @((Act "wear-$($x[0])-again" 'Horse' 'wear' $x[1]), (Draw "draw-$($x[0])-again" 'Horse')) }
-$script:riding = $true; $w.riding = $true; $s += @((Draw 'draw-ridden' 'Horse' $true), (Draw 'draw-ridden-on' 'Horse')); $s[-1].result.motion = Model-Motion 'stands','moves'; $s[-1].result.always = Model-Always; $script:hidden = $true; $s += Draw 'hide' 'Horse'; $script:hidden = $false; $s += Draw 'show' 'Horse'
+$script:riding = $true; $w.riding = $true; $s += @((Draw 'draw-ridden' 'Horse' $true), (Draw 'draw-ridden-on' 'Horse')); $s[-1].result.motion = Model-Motion 'stands','moves'; $s[-1].result.always = Model-Always; $s += @{ id = 'seat'; do = 'observe'; result = @{ seat = Model-Seated } }; $script:hidden = $true; $s += Draw 'hide' 'Horse'; $s += @{ id = 'seat-hidden'; do = 'observe'; result = @{ seat = Model-Seated } }; $script:hidden = $false; $s += Draw 'show' 'Horse'
 $script:broken = $true; $s += Draw 'unreadable' 'Horse'; $script:broken = $false; $s += Draw 'readable' 'Horse'
 $there = @{ riderShown = 9; riderClicks = 2; animalShown = 4; armorShown = $true }; $gone = @{ riderShown = 9; riderClicks = 2; animalShown = 0; armorShown = $false }
 $s += Draw 'apart-ridden' 'Horse'; $s[-1].result.apart = @{ mounted = $true; before = $there; hidden = $gone; listed = $gone; theirs = 0; after = $there }; $script:riding = $false; $w.riding = $false
@@ -120,7 +120,11 @@ Try-Drawn 'armor the fog does not know' 'draw-leather, adopted' { (Of 'draw-leat
 Try-Drawn 'armor nobody sees' 'draw-ridden, seen' { (Of 'draw-ridden').seen = $false }
 Try-Drawn 'a panel that stands far out' 'stands out of the animal' { (Of 'draw-plate').armorBox[0] = -0.9 }
 Try-Drawn 'an armor for a doll' 'too small' { (Of 'draw-plate').armorBox = @(-0.1, 0.5, -0.1, 0.1, 0.8, 0.1) }
-Try-Drawn 'a rider who sits higher in armor' 'away from where it is' { (Row 'draw-ridden-on').seat.bones.Pelvis[1] = 1.8 }
+Try-Drawn 'a rider who sits higher in armor' 'the rider sits 0.100 away' { $x = @((Row 'seat').seat)[0]; $x.presentation = $x.presentation.Replace('2.2040', '2.3040') }
+Try-Drawn 'a Horse that sways with its rider' '' { $x = @((Row 'seat').seat)[0]; $x.presentation = $x.presentation.Replace('0.2810', '0.1810').Replace('0.4754', '0.3754'); foreach ($b in 'Pelvis','L_foot','R_foot') { (Row 'draw-ridden-on').seat.bones.$b[2] -= 0.1 } }
+Try-Drawn 'a foot that armor lifts' 'away from where it is' { (Row 'draw-ridden-on').seat.bones.L_foot[1] = 1.2 }
+Try-Drawn 'a seat nobody measured' 'where on the animal the rider sits' { @((Row 'seat-hidden').seat)[0].presentation = 'seatGeometry={unavailable}' }
+Try-Drawn 'a rider who is not in the saddle' 'no sound seat' { @((Row 'seat').seat)[0].mounted = $false }
 Try-Drawn 'a seat measured on the armor' 'the body the seat is measured on' { (Row 'draw-ridden-on').seat.triangles = 12000 }
 Try-Drawn 'armor through the rider''s legs' 'are inside the rider' { (Row 'draw-ridden').rider.worn.deep = 90 }
 Try-Drawn 'a spike in the rider' 'are inside the rider' { (Row 'draw-ridden').rider.worn.deepest = 0.2 }
