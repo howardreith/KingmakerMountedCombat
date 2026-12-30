@@ -247,6 +247,8 @@ namespace KingmakerMountedCombat.Integration
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] has the KMC Mounted Archery feat");
                 if (horseCompanion.MountedShieldFeature != null && descriptor.GetFact(horseCompanion.MountedShieldFeature) != null)
                     references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] has the KMC Mounted Shield feat");
+                if (horseCompanion.BardingTrainingFeature != null && descriptor.GetFact(horseCompanion.BardingTrainingFeature) != null)
+                    references.Add("character " + unit.CharacterName + " [" + unit.UniqueId + "] has the KMC Barding Training feat");
                 // Cavalier Sprint 01: class levels and every active Cavalier fact, on any unit the scan reaches (the loaded party
                 // and benched companions alike), so the live assessment refuses before any cleanup or save.
                 foreach (var cavalierReference in CavalierReferences(descriptor).Concat(StaleSlots(descriptor)))

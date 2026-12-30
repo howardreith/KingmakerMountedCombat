@@ -4043,48 +4043,108 @@ public static partial class CavalierChassisProbe
         try
         {
             BlueprintFeature training = New<BlueprintFeature>("Training"); BlueprintFeature[] kinds = { New<BlueprintFeature>("Light"), New<BlueprintFeature>("Medium"), New<BlueprintFeature>("Heavy") };
+            for (int k = 0; k < 3; k++) { AddProficiencies teaches = New<AddProficiencies>("teaches" + k); teaches.ArmorProficiencies = new[] { (Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup)(k + 1) }; kinds[k].ComponentsArray = new BlueprintComponent[] { teaches }; }
+            // A companion as the game has it: a feature of the owner that brought this very animal, and the animal switched on.
+            BlueprintUnit fits = New<BlueprintUnit>("Horse"), crawls = New<BlueprintUnit>("Centipede"); fits.AssetGuid = "4016c7db400ab721ff125aef9e65e202"; crawls.AssetGuid = "f9df16ffd0c8cec4d99a0ae6f025a3f8";
+            Action<Life, BlueprintUnit, BlueprintUnit> companion = (l, named, linked) =>
+            {
+                AddPet add = New<AddPet>("source"); add.Pet = named; Grant(l.Owner, New<BlueprintFeature>("Companion"), add); typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(add, Ref(l.Pet, l.Pet.UniqueId));
+                typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(l.PetD, new object[] { linked }); typeof(UnitDescriptor).GetProperty("IsTurnedOn", F).GetSetMethod(true).Invoke(l.PetD, new object[] { true });
+            };
+            Func<Life> fit = () => { Life l = NewLife(a.Human); companion(l, fits, fits); return l; };
             object svc = BondSync(seam, bond, pawBond, horse, dog, null); svc.GetType().GetField("bardingTrainingFeature", F).SetValue(svc, training);
             Func<Life, string> wears = l => string.Join("", kinds.Select(k => Holds(l, k).ToString()).ToArray());
             Func<Life, Feature> take = l => { GameLogicComponent c = (GameLogicComponent)NewNative(tra, null); tra.GetField("Kinds", F).SetValue(c, kinds); Feature f = Grant(l.Owner, training, c); Ranks(f, 1); return f; };
             Action<Feature, int> rank = (f, n) => { Reapplying(f, true); foreach (GameLogicComponent c in f.Components) Call(c, "OnFactDeactivate"); Ranks(f, n); foreach (GameLogicComponent c in f.Components) Call(c, "OnFactActivate"); Reapplying(f, false); };
             Action<Life, BlueprintFeature> has = (l, f) => l.PetD.Progression.Features.RawFacts.Add(PetFact(f));
 
-            Life one = NewLife(a.Human); Feature fact = take(one); Call(fact.Components[0], "OnFactActivate"); Sync(svc, one); string first = wears(one);
+            Life one = fit(); Feature fact = take(one); Call(fact.Components[0], "OnFactActivate"); Sync(svc, one); string first = wears(one);
             rank(fact, 2); Sync(svc, one); string second = wears(one); rank(fact, 3); Sync(svc, one); Sync(svc, one);
             Check(first == "100" && second == "110" && wears(one) == "111" && seam.Adds == 3 && seam.Removes == 0, "barding training: each rank teaches the next kind once, and a further rank takes nothing away on the way (" + first + " " + second + " " + wears(one) + ", " + seam.Adds + " writes)");
             Withdraw(one.Owner, fact); Check(wears(one) == "000", "barding training: without the feat everything it taught is gone");
 
-            Life known = NewLife(a.Human); has(known, kinds[0]); fact = take(known); Sync(svc, known); string beside = wears(known); Withdraw(known.Owner, fact);
+            Life known = fit(); has(known, kinds[0]); fact = take(known); Sync(svc, known); string beside = wears(known); Withdraw(known.Owner, fact);
             Check(beside == "110" && wears(known) == "100", "barding training: what the animal learned by itself costs no rank and stays when the feat goes");
-            Life odd = NewLife(a.Human); has(odd, kinds[1]); fact = take(odd); Ranks(fact, 2); Sync(svc, odd); Check(wears(odd) == "111", "barding training: a kind learned out of order is skipped");
+            Life odd = fit(); has(odd, kinds[1]); fact = take(odd); Ranks(fact, 2); Sync(svc, odd); Check(wears(odd) == "111", "barding training: a kind learned out of order is skipped");
+
+            // Somebody else gives or takes a kind, and nothing else changes: the ranks are laid out again.
+            Life lent = fit(); has(lent, kinds[0]); fact = take(lent); Sync(svc, lent); string borrowed = wears(lent); lent.PetD.Progression.Features.RawFacts.RemoveAll(f => ReferenceEquals(f.Blueprint, kinds[0])); Sync(svc, lent); string back = wears(lent);
+            has(lent, kinds[1]); Sync(svc, lent); Sync(svc, lent); Check(borrowed == "110" && back == "100" && wears(lent) == "110", "barding training: a kind the animal loses or learns elsewhere lays the ranks out again (" + borrowed + " " + back + " " + wears(lent) + ")");
+            Action<Life, Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup> can = (l, group) => { var all = new UnitProficiency(); all.Add(group); typeof(UnitDescriptor).GetField("Proficiencies", F).SetValue(l.PetD, all); };
+            Life able = fit(); can(able, Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.Light); fact = take(able); Sync(svc, able); Check(wears(able) == "010", "barding training: what the animal can wear without the stock feature costs no rank either");
+
+            // The game counts every source of a group: another one beside the feat's own is seen, before the feat and after it, and so is its loss.
+            Action<Life, int> sources = (l, n) => { var all = new UnitProficiency(); for (int k = 0; k < n; k++) all.Add(Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.Light); typeof(UnitDescriptor).GetField("Proficiencies", F).SetValue(l.PetD, all); };
+            Life shared = fit(); fact = take(shared); Sync(svc, shared); sources(shared, 1); Sync(svc, shared); string own = wears(shared); sources(shared, 2); Sync(svc, shared); string joined = wears(shared);
+            sources(shared, 1); Sync(svc, shared); string kept = wears(shared); sources(shared, 0); Sync(svc, shared); string lost = wears(shared); sources(shared, 1); Sync(svc, shared); string last = wears(shared);
+            Check(own == "100" && joined == "010" && kept == "010" && lost == "100" && last == "100", "barding training: a second source of a kind frees the rank, and its loss takes the rank back (" + own + " " + joined + " " + kept + " " + lost + " " + last + ")");
+            Life leaves = fit(); fact = take(leaves); Sync(svc, leaves); sources(leaves, 2); Withdraw(leaves.Owner, fact); Check(wears(leaves) == "000", "barding training: the feat's own copy goes with the feat, whoever else gives the kind");
+            Life off = fit(); fact = take(off); typeof(UnitDescriptor).GetProperty("IsTurnedOn", F).GetSetMethod(true).Invoke(off.PetD, new object[] { false }); Sync(svc, off); string asleep = wears(off);
+            typeof(UnitDescriptor).GetProperty("IsTurnedOn", F).GetSetMethod(true).Invoke(off.PetD, new object[] { true }); Sync(svc, off); Check(asleep == "000" && wears(off) == "100", "barding training: an animal the game has switched off is taught once it is on");
+
+            // Only an animal that barding fits learns armor, and only the one the owner's companion feature brought. What else a bond gives is not asked that.
+            BlueprintFeature senses = New<BlueprintFeature>("Senses");
+            Func<Life, Life> joins = l => { Grant(l.Owner, bond, Benefit(cav, senses)); Grant(l.Owner, bond, Benefit(cav, kinds[0])); take(l); return l; };
+            Life crawler = NewLife(a.Human); companion(crawler, crawls, crawls); joins(crawler); int adds = seam.Adds; Sync(svc, crawler); Sync(svc, crawler); Sync(svc, crawler);
+            Check(wears(crawler) == "000" && Holds(crawler, senses) == 1 && seam.Adds == adds + 1, "barding training: a Giant Centipede learns no armor from the bond or the feat, and is settled without it");
+            var pending = (HashSet<string>)cav.GetField("SkippedOwners", F).GetValue(null); Check(!pending.Contains(crawler.OwnerUnit.UniqueId), "barding training: such an owner is not tried again on every update");
+            Life standin = fit(); joins(standin); Replace(standin, "stand-in"); typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(standin.PetD, new object[] { fits }); typeof(UnitDescriptor).GetProperty("IsTurnedOn", F).GetSetMethod(true).Invoke(standin.PetD, new object[] { true });
+            Sync(svc, standin); string guest = wears(standin); int others = Holds(standin, senses); companion(standin, fits, fits); Sync(svc, standin);
+            Check(guest == "000" && others == 1 && wears(standin) == "110", "barding training: an animal no companion feature brought learns no armor, and does once one names it (" + guest + " " + wears(standin) + ")");
+            Life older = fit(); joins(older); Sync(svc, older); string taught = wears(older); typeof(UnitDescriptor).GetProperty("Blueprint", F).GetSetMethod(true).Invoke(older.PetD, new object[] { crawls });
+            object fresh = BondSync(seam, bond, pawBond, horse, dog, null); fresh.GetType().GetField("bardingTrainingFeature", F).SetValue(fresh, training); Sync(fresh, older);
+            Check(taught == "110" && wears(older) == "000" && Holds(older, senses) == 1, "barding training: what an older state taught such an animal goes again (" + taught + " " + wears(older) + ")");
+
+            // The same synchronization sees it when the companion source no longer names the animal, and when it names it again.
+            Life unnamed = fit(); joins(unnamed); Sync(svc, unnamed); string before = wears(unnamed); Action<Life, string> brings = (l, id) => { foreach (Fact f in l.Owner.Progression.Features.RawFacts) foreach (GameLogicComponent c in f.Components) if (c is AddPet) typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(c, id == null ? (object)default(UnitReference) : Ref(l.Pet, id)); };
+            brings(unnamed, null); Sync(svc, unnamed); string dropped = wears(unnamed); brings(unnamed, unnamed.Pet.UniqueId); Sync(svc, unnamed);
+            Check(before == "110" && dropped == "000" && wears(unnamed) == "110" && Holds(unnamed, senses) == 1, "barding training: an animal its source no longer names loses the training, and gets it back when it is named again (" + before + " " + dropped + " " + wears(unnamed) + ")");
+            // Another feature of the owner that brings the same stock feature adds nothing to the animal, and frees the rank all the same; without it the rank is worth light armor again.
+            Life doubled = fit(); fact = take(doubled); Sync(svc, doubled); string ranked = wears(doubled); AddFeatureToCompanion native = New<AddFeatureToCompanion>("native"); native.Feature = kinds[0]; BlueprintFeature gift = New<BlueprintFeature>("Gift"); gift.ComponentsArray = new BlueprintComponent[] { native };
+            Fact gifted = PetFact(gift); doubled.Owner.Progression.Features.RawFacts.Add(gifted); Sync(svc, doubled); string twice = wears(doubled);
+            Check(ranked == "100" && twice == "110", "barding training: a grant the animal has already still frees the rank (" + ranked + " " + twice + ")");
+            // A part of the stock feature for another race gives the animal nothing, and is not counted among its sources.
+            AddProficiencies elsewhere = New<AddProficiencies>("elsewhere"); elsewhere.ArmorProficiencies = new[] { Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.Light }; elsewhere.RaceRestriction = New<Kingmaker.Blueprints.Classes.BlueprintRace>("Elsewhere");
+            BlueprintComponent[] plain = kinds[0].ComponentsArray; kinds[0].ComponentsArray = plain.Concat(new BlueprintComponent[] { elsewhere }).ToArray(); Life foreign = fit(); fact = take(foreign); Sync(svc, foreign); sources(foreign, 2); Sync(svc, foreign); string freed = wears(foreign); kinds[0].ComponentsArray = plain;
+            Check(freed == "010", "barding training: a part for another race does not hide a second source (" + freed + ")");
 
             // The Cavalier's bond gives light armor, before the feat and after it.
-            Life rider = NewLife(a.Human); Feature mount = Grant(rider.Owner, bond, Benefit(cav, kinds[0])); fact = take(rider); Sync(svc, rider);
+            Life rider = fit(); Feature mount = Grant(rider.Owner, bond, Benefit(cav, kinds[0])); fact = take(rider); Sync(svc, rider);
             Check(wears(rider) == "110", "barding training: on a cavalier's mount the first rank teaches medium armor");
-            Life later = NewLife(a.Human); fact = take(later); Sync(svc, later); string alone = wears(later); mount = Grant(later.Owner, bond, Benefit(cav, kinds[0])); Call(mount.Components[0], "OnFactActivate"); Sync(svc, later);
+            Life later = fit(); fact = take(later); Sync(svc, later); string alone = wears(later); mount = Grant(later.Owner, bond, Benefit(cav, kinds[0])); Call(mount.Components[0], "OnFactActivate"); Sync(svc, later);
             string both = wears(later); Withdraw(later.Owner, mount); Sync(svc, later); Sync(svc, later);
             Check(alone == "100" && both == "110" && wears(later) == "100", "barding training: a bond taken later makes the rank worth medium armor, and without it the rank is worth light armor again (" + alone + " " + both + " " + wears(later) + ")");
 
-            Life shut = NewLife(a.Human); seam.Open = false; fact = take(shut); Call(fact.Components[0], "OnFactActivate"); Sync(svc, shut); string closed = wears(shut); seam.Open = true; Sync(svc, shut);
+            Life shut = fit(); seam.Open = false; fact = take(shut); Call(fact.Components[0], "OnFactActivate"); Sync(svc, shut); string closed = wears(shut); seam.Open = true; Sync(svc, shut);
             Check(closed == "000" && wears(shut) == "100", "barding training: nothing is written while the world may not be, and it is taught afterwards");
-            Life other = NewLife(a.Human); Bind(other, Entity(Unit(a.Human, false, null, 0), "another-master")); take(other); Sync(svc, other); Check(wears(other) == "000", "barding training: another master's animal is not taught");
-            Life swap = NewLife(a.Human); fact = take(swap); Ranks(fact, 2); Sync(svc, swap); Life old = new Life { PetD = swap.PetD }; Replace(swap, "next"); Sync(svc, swap);
+            Life other = fit(); Bind(other, Entity(Unit(a.Human, false, null, 0), "another-master")); take(other); Sync(svc, other); Check(wears(other) == "000", "barding training: another master's animal is not taught");
+            Life swap = fit(); fact = take(swap); Ranks(fact, 2); Sync(svc, swap); Life old = new Life { PetD = swap.PetD }; Replace(swap, "next"); companion(swap, fits, fits); Sync(svc, swap);
             Check(wears(swap) == "110" && wears(old) == "110", "barding training: a new companion is taught the same, and the former one is left alone");
-            Life armored = NewLife(a.Human); foreach (BlueprintFeature k in kinds) armored.Owner.Progression.Features.RawFacts.Add(PetFact(k)); Sync(svc, armored); Check(wears(armored) == "000", "barding training: the owner's own armor training is not the animal's");
+            Life armored = fit(); foreach (BlueprintFeature k in kinds) armored.Owner.Progression.Features.RawFacts.Add(PetFact(k)); Sync(svc, armored); Check(wears(armored) == "000", "barding training: the owner's own armor training is not the animal's");
 
             // Who is offered the feat.
-            BlueprintUnit fits = New<BlueprintUnit>("Horse"), crawls = New<BlueprintUnit>("Centipede"); fits.AssetGuid = "4016c7db400ab721ff125aef9e65e202"; crawls.AssetGuid = "f9df16ffd0c8cec4d99a0ae6f025a3f8";
             var rule = (Kingmaker.Blueprints.Classes.Prerequisites.Prerequisite)NewNative(ask, null); ask.GetField("Training", F).SetValue(rule, training); ask.GetField("Kinds", F).SetValue(rule, kinds);
+            Kingmaker.UnitLogic.Class.LevelUp.LevelUpState at = null; BlueprintUnit linkedTo = null;
             Func<BlueprintUnit, bool, int, Action<Life>, bool> offered = (animal, bonded, ranks, more) =>
             {
-                Life l = NewLife(a.Human); if (animal != null) { AddPet add = New<AddPet>("source"); add.Pet = animal; Grant(l.Owner, New<BlueprintFeature>("Companion"), add); }
+                Life l = NewLife(a.Human);
+                if (animal != null)
+                {
+                    companion(l, animal, linkedTo ?? animal);
+                }
                 if (bonded) Grant(l.Owner, bond, Benefit(cav, kinds[0])); if (ranks > 0) Ranks(take(l), ranks); if (more != null) more(l); Sync(svc, l);
-                return rule.Check(null, l.Owner, null);
+                return rule.Check(null, l.Owner, at);
             };
             Check(!offered(null, false, 0, null) && !offered(crawls, false, 0, null), "barding training: not offered without a companion, nor for one that barding does not fit");
             Check(offered(fits, false, 0, null) && offered(fits, false, 1, null) && offered(fits, false, 2, null) && !offered(fits, false, 3, null), "barding training: offered three times to the owner of an untrained animal");
             Check(offered(fits, true, 1, null) && !offered(fits, true, 2, null), "barding training: offered twice to a cavalier");
             Check(!offered(fits, false, 0, l => { foreach (BlueprintFeature k in kinds) has(l, k); }) && !offered(fits, false, 1, l => { has(l, kinds[0]); has(l, kinds[1]); }), "barding training: not offered for an animal that has nothing left to learn");
+            Check(!offered(fits, false, 2, l => can(l, Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.Light)), "barding training: not offered where the last rank would teach what the animal can already wear");
+            linkedTo = crawls; Check(!offered(fits, false, 0, null), "barding training: not offered for a companion source whose animal is another one than the linked"); linkedTo = null;
+            // A first level of Cavalier, with the feat asked for before the order (and its bond) is chosen; then a later level, and another class.
+            var cavalier = New<BlueprintCharacterClass>("Cavalier"); cavalier.AssetGuid = "a6e90935699aeabbd4a3f3b15fe9f5f0"; at = (LevelUpState)FormatterServices.GetUninitializedObject(typeof(LevelUpState)); at.SelectedClass = cavalier; at.NextClassLevel = 1;
+            bool early = offered(fits, false, 2, null), stillOne = offered(fits, false, 1, null), ordered = offered(fits, true, 2, null); at.NextClassLevel = 2; bool lateLevel = offered(fits, false, 2, null); at.NextClassLevel = 1; at.SelectedClass = New<BlueprintCharacterClass>("Druid"); at.SelectedClass.AssetGuid = "610d836f3a3a9ed42a4349b62f002e96";
+            Check(!early && stillOne && !ordered && lateLevel && offered(fits, false, 2, null), "barding training: a first level of Cavalier counts its bond before the order is chosen, so no rank is paid for nothing"); at = null;
         }
         finally { addField.SetValue(null, savedAdd); removeField.SetValue(null, savedRemove); gateField.SetValue(null, savedGate); }
     }

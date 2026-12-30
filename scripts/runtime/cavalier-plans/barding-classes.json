@@ -1,22 +1,31 @@
 {
   "schema": 1,
   "name": "barding-classes",
-  "purpose": "Whose animal is trained by whose class: a Gendarme of the Paw with a Riding Dog, the same hire as a Ranger with a wolf, and that wolf once its Ranger takes a first level of Cavalier and continues it.",
+  "purpose": "Whose animal is trained by whose class: a Cavalier's Horse that goes on as the Divine Mount of a Paladin and is taught once by the feat, a Gendarme of the Paw with a Riding Dog, the same hire as a Ranger with a wolf, and that wolf once its Ranger takes a first level of Cavalier and continues it.",
   "cases": [
+    "a Horse of two bonds has light training once, and the feat teaches it medium",
     "a Gendarme's Riding Dog has light training by the bond",
     "a Ranger's wolf has none",
     "the same wolf has light training once a Cavalier's bond continues it"
   ],
   "actors": {
-    "rider": {"level": 4, "order": "Paw", "mount": "RidingDog", "race": "halfling", "archetype": "Archetype.Gendarme"}
+    "rider": {"level": 1, "order": "Sword", "mount": "Horse"},
+    "second": {"level": 4, "order": "Paw", "mount": "RidingDog", "race": "halfling", "archetype": "Archetype.Gendarme"}
   },
   "targets": {},
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
-    {"id": "dog", "do": "barding", "unit": "riderMount", "act": "look"},
-    {"id": "ranger", "do": "retrain", "actor": "rider", "class": "Ranger", "choices": {"4": {"b705c5184a96a84428eeb35ae2517a14": "ee63330662126374e8785cc901941ac7", "ee63330662126374e8785cc901941ac7": "67a9dc42b15d0954ca4689b13e8dedea"}}},
-    {"id": "wolf", "do": "barding", "unit": "riderMount", "act": "look"},
-    {"id": "level", "do": "levelUp", "actor": "rider", "to": 5, "class": "Cavalier", "order": "Sword", "mount": "Continue"},
-    {"id": "continued", "do": "barding", "unit": "riderMount", "act": "look"}
+    {"id": "cavalier", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "divine", "do": "levelUp", "actor": "rider", "class": "Paladin", "to": 8,
+      "choices": {"3": {"247a4068296e8be42890143f451b4b45": "9f3393cb3f9c5c7504be719aab878698"}, "6": {
+        "6e0f3b7ac1d94f2e8a51c7d0294be163": "b14c9d27e6a3480fa97e03d5c18f6a42",
+        "b14c9d27e6a3480fa97e03d5c18f6a42": "472091361cf118049a2b4339c4ea836a"
+      }}},
+    {"id": "both", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "dog", "do": "barding", "unit": "secondMount", "act": "look"},
+    {"id": "ranger", "do": "retrain", "actor": "second", "class": "Ranger", "choices": {"4": {"b705c5184a96a84428eeb35ae2517a14": "ee63330662126374e8785cc901941ac7", "ee63330662126374e8785cc901941ac7": "67a9dc42b15d0954ca4689b13e8dedea"}}},
+    {"id": "wolf", "do": "barding", "unit": "secondMount", "act": "look"},
+    {"id": "level", "do": "levelUp", "actor": "second", "to": 5, "class": "Cavalier", "order": "Sword", "mount": "Continue"},
+    {"id": "continued", "do": "barding", "unit": "secondMount", "act": "look"}
   ]
 }
