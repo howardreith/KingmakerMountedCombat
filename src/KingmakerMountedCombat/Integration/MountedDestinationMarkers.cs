@@ -44,7 +44,7 @@ namespace KingmakerMountedCombat.Integration
         {
             var commands = unit?.Commands;
             if (commands == null) return null;
-            var move = commands.Move ?? commands.Queue.OfType<UnitMoveTo>().FirstOrDefault();
+            var move = commands.Move ?? (commands.Queue?.Count == 0 ? null : commands.Queue.OfType<UnitMoveTo>().FirstOrDefault());
             if (move != null && !move.IsFinished && move.ShowTargetMarker) return move;
             var transition = commands.GetCommand<UnitAreaTransition>();
             return transition != null && !transition.IsFinished ? transition : null;

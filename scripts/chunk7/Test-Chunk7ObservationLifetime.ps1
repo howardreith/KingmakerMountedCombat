@@ -29,6 +29,12 @@ function ExpressionMember([string]$text,[string]$signature){
     if($end-lt0){throw ('Unclosed expression member: '+$signature)}
     return $text.Substring($start,$end-$start+1)
 }
+# A member written with a body or as one expression (an older source, SourceOverlayRoot): whichever stands after its signature.
+function EitherMember([string]$text,[string]$signature){
+    $start=$text.IndexOf($signature,[StringComparison]::Ordinal)
+    if($start-ge0-and$text.Substring($start+$signature.Length).TrimStart().StartsWith('=>',[StringComparison]::Ordinal)){return ExpressionMember $text $signature}
+    return Member $text $signature
+}
 $relative=@('src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.cs','src/KingmakerMountedCombat/Integration/MountedPairAttackCommand.cs','src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.cs','src/KingmakerMountedCombat/Integration/MountedCombatController.cs','src/KingmakerMountedCombat/Integration/MountedWorldService.cs','tests/Chunk7Diagnostics/ObservationLifetimeTemplate.cs')
 $paths=@($relative|ForEach-Object{Source $_})
 $inputs=@($paths|ForEach-Object{[ordered]@{path=$_;sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()}})
@@ -38,7 +44,7 @@ $fieldsStart=$horse.IndexOf('private readonly Dictionary<string, HorseActivation
 if($fieldsStart-lt0){$fieldsStart=$horse.IndexOf('private readonly Dictionary<string, string> observedActivationByOwner',[StringComparison]::Ordinal)}
 $fieldsEnd=$horse.IndexOf('private HorseCompanionBlueprintState state;',[StringComparison]::Ordinal)
 if($fieldsStart-lt0-or$fieldsEnd-le$fieldsStart){throw 'Horse observation-cache field boundary changed.'}
-$code=$template.Replace('__OBSERVATION_VALUE__',(Member $horse 'private struct HorseActivationObservation' $true)).Replace('__CACHE_FIELDS__',$horse.Substring($fieldsStart,$fieldsEnd-$fieldsStart)).Replace('__SYNC__',(Member $horse 'private void SynchronizeLiveHorseCompanionProgression()')).Replace('__DISPOSE__',(Member $horse 'public void Dispose()')).Replace('__WORLD_FIND__',(ExpressionMember $world 'internal MountedPairServices Find(GameMountedRelationshipService relationship)')).Replace('__HOST_GATE__',(Member $hostText 'internal static bool ShouldCaptureMountedPreStartInterruption(' $true)).Replace('__INTERRUPT__',(Member $attack 'internal void ObservePreStartInterrupt()')).Replace('__CONTROLLER__',(Member $controller 'internal void ObserveCommandInterrupt(UnitCommand command)'))
+$code=$template.Replace('__OBSERVATION_VALUE__',(Member $horse 'private struct HorseActivationObservation' $true)).Replace('__CACHE_FIELDS__',$horse.Substring($fieldsStart,$fieldsEnd-$fieldsStart)).Replace('__SYNC__',(Member $horse 'private void SynchronizeLiveHorseCompanionProgression()')).Replace('__DISPOSE__',(Member $horse 'public void Dispose()')).Replace('__WORLD_FIND__',(EitherMember $world 'internal MountedPairServices Find(GameMountedRelationshipService relationship)')).Replace('__HOST_GATE__',(Member $hostText 'internal static bool ShouldCaptureMountedPreStartInterruption(' $true)).Replace('__INTERRUPT__',(Member $attack 'internal void ObservePreStartInterrupt()')).Replace('__CONTROLLER__',(Member $controller 'internal void ObserveCommandInterrupt(UnitCommand command)'))
 if($code-match'__[A-Z_]+__'){throw 'Unexpanded exact-method template marker.'}
 $codePath=Join-Path $OutputRoot 'ObservationLifetimeActual.cs'
 [IO.File]::WriteAllText($codePath,$code,(New-Object Text.UTF8Encoding($false)))

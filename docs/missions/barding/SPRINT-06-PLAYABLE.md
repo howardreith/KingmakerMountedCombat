@@ -25,6 +25,9 @@ A release needs the owner's own decision in any case.
 - `barding-wearers`: all eleven animals a cavalier can choose, each by the game's own retraining, in the one suit: bare, in it, attacking in it, without it.
 - `bearboar-bear-saveplay` and its loading run: two suits, the exchange and the one save; after the load the suit goes from the Bear to the Horse, over the counter and back.
 - `bearboar-<animal>-saveworn` and its loading run for the eight other animals, Ekundayo's wolf among them: the grown, ridden animal in a bought suit, over a save and a new process.
+- `barding-cost`: what it costs. Three times in turn without and with leather on two animals, in one game: 1500 frames standing, 900 while the animal's page is opened again and again, 1500 in a fight, and
+  one journey to the capital and home each. It fails at a difference a player could notice (a quarter and a millisecond a frame) and prints every number. The fight is small: the older guard of the
+  test plans allows two enemies. The window of 1500 frames is short for rare stutters.
 - `scripts/Test-BardingPlayable.ps1`: the readers of all these plans on made-up runs with planted faults, that an ordinary game offers the suits, and the ledger.
 
 No plan that saves may fight or travel; that is an older guard of the test plans and stays. The journey after a load is the loading run of `bearboar-bear-savesuit` that carries its pair to another area.

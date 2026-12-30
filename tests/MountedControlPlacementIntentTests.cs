@@ -86,6 +86,262 @@ namespace KingmakerMountedCombat.Tests
             runner.Run("toolbar: archived R17-F2 an aborted native call immediately followed by a successful GetSlot stays recoverable", ArchivedR17F2AbortedThenSuccessfulRead);
             runner.Run("toolbar: archived R19-F3 a replacement companion's fresh placement invalidated before its first observation is kept", ArchivedR19F3ReplacementPlacementInvalidated);
             runner.Run("toolbar: review R6-F1 a former instance never supplies what predates the current rider's unread retirement", FormerInstanceNeverPinsRetirement);
+            runner.Run("toolbar: a settled bar keeps its records, references and slots; every same-count change is still seen", SettledBarKeepsReferences);
+            runner.Run("toolbar: a pair's rider whom no roster holds keeps its arrangement", RiderOfAPairOffTheRoster);
+            runner.Run("toolbar: the departure of the unit seen last is not missed", LastObservedDeparts);
+            runner.Run("toolbar: a settled pending slot, reserve rider and bar without the control stay as recorded until something changes", SettledPendingAndReserve);
+            runner.Run("toolbar: a roster changed during a rider's own preparation loses nothing of either rider", RosterChangedDuringPreparation);
+        }
+
+        // The production record itself (its references are not part of the component's public view).
+        private static MountedControlPlacementIntent.Arrangement Record(Game game, string id) =>
+            ((MountedControlPlacementIntent)typeof(MountedToolbarLifecycle<Unit>).GetField("records",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(game.Toolbar)).Get(id);
+
+        private static void SettledBarKeepsReferences()
+        {
+            var game = new Game();
+            var rider = Arranged(game, "A", 9);
+            Update(game);
+            var record = Record(game, "A");
+            var choice = record.ChoiceIdentity;
+            var bar = (Slot[])rider.Bar.Clone();
+            var binds = game.Binds;
+            for (var pass = 0; pass < 5; pass++) Update(game);
+            TestRunner.True(ReferenceEquals(Record(game, "A"), record) && ReferenceEquals(record.ChoiceIdentity, choice) && game.Binds == binds &&
+                rider.Bar.SequenceEqual(bar), "A settled bar was written or recorded again.");
+            var watched = ((System.Collections.IEnumerable)Field(game.Toolbar, "observed")).Cast<object>().Count();
+            TestRunner.True(watched == 2 && game.Toolbar.ObservedUnits.Distinct().Count() == 2, "The rider and the pet are not on the list of the observed once each: " + watched);
+            // The same slot, the same data, another slot object: the number of bindings alone does not show it.
+            var evidence = record.KnownBindings().Single().Value;
+            var before = rider.Bar[9];
+            LiveControl(rider, 9);
+            var after = rider.Bar[9];
+            Update(game);
+            TestRunner.True(!ReferenceEquals(before, after) && ReferenceEquals(evidence.Target, before) && !ReferenceEquals(record.ChoiceIdentity, evidence) &&
+                ReferenceEquals(record.ChoiceIdentity.Target, after), "A replaced slot object was missed, or earlier evidence was pointed at it.");
+            // One binding before and one after, elsewhere.
+            Move(rider, 9, 4);
+            Update(game);
+            Equal(new[] { 4 }, Controls(rider), "a move between two settled updates");
+            TestRunner.True(record.Slot == 4 && ReferenceEquals(record.ChoiceIdentity.Target, rider.Bar[4]), "The move was not recorded.");
+            Remove(rider, 4);
+            Update(game); Update(game);
+            Equal(new int[0], Controls(rider), "a removal between two settled updates");
+            TestRunner.True(record.Slot == MountedControlPlacementIntent.OffBar && !record.Pending && record.ChoiceIdentity == null, "The removal was not recorded.");
+            // Known copies (kept while the control is not live): their references stay, a copy replaced by another object at the
+            // same index is the player's new placement, and one moved to another slot as well.
+            foreach (var moved in new[] { false, true })
+            {
+                game = new Game();
+                rider = Unobserved(game, "A", live: false);
+                rider.Desired = false;
+                StaleControl(rider, 3); StaleControl(rider, 7); StaleControl(rider, 9);
+                Update(game);
+                record = Record(game, "A");
+                TestRunner.True(record.Slot == 3 && record.Copies.Count == 2, "The first choice and its copies were not recorded.");
+                var seven = record.Copies[7];
+                var nine = record.Copies[9];
+                for (var pass = 0; pass < 3; pass++) Update(game);
+                TestRunner.True(ReferenceEquals(record.Copies[7], seven) && ReferenceEquals(record.Copies[9], nine) && record.Copies.Count == 2 && record.Slot == 3,
+                    "Settled copies were recorded again.");
+                var former = rider.Bar[9];
+                if (moved) Move(rider, 9, 12); else StaleControl(rider, 9);
+                Update(game);
+                TestRunner.True(record.Slot == 3 && record.Copies.Count == 2 && ReferenceEquals(record.Copies[7], seven) &&
+                    ReferenceEquals(record.Copies[moved ? 12 : 9].Target, rider.Bar[moved ? 12 : 9]) && ReferenceEquals(nine.Target, former),
+                    "A same-count change among the copies was missed, or an earlier reference was pointed at another object.");
+                // One copy less, and nothing new.
+                Remove(rider, 7);
+                Update(game);
+                TestRunner.True(record.Slot == 3 && record.Copies.Count == 1 && !record.Copies.ContainsKey(7), "A copy that is gone is still on record.");
+            }
+            // A record that differs from the bar in one field alone is put right by the next update.
+            var alterations = new Dictionary<string, Action<MountedControlPlacementIntent.Arrangement>>
+            {
+                { "owed", altered => altered.Pending = true }, { "from an alias row", altered => altered.FromAliasRow = true }, { "an alias", altered => altered.ChoiceIsAlias = true },
+                { "never observed", altered => altered.Observed = false }, { "no slot object", altered => altered.ChoiceIdentity = null }, { "another slot object", altered => altered.ChoiceIdentity = new WeakReference(altered) },
+                { "a copy too many", altered => altered.Copies[2] = new WeakReference(altered) }
+            };
+            foreach (var alteration in alterations)
+            {
+                game = new Game();
+                rider = Arranged(game, "A", 9);
+                Update(game);
+                record = Record(game, "A");
+                alteration.Value(record);
+                Update(game);
+                record = Record(game, "A");
+                TestRunner.True(record.Slot == 9 && record.Observed && !record.Pending && !record.FromAliasRow && !record.ChoiceIsAlias && record.Copies.Count == 0 &&
+                    ReferenceEquals(record.ChoiceIdentity?.Target, rider.Bar[9]) && Controls(rider).SequenceEqual(new[] { 9 }), "Not put right: " + alteration.Key);
+            }
+            alterations = new Dictionary<string, Action<MountedControlPlacementIntent.Arrangement>>
+            {
+                { "a slot nobody is owed", altered => altered.Slot = 5 }, { "a slot object", altered => altered.ChoiceIdentity = new WeakReference(altered) },
+                { "owed beyond the bar", altered => { altered.Slot = 9999; altered.Pending = true; } }
+            };
+            foreach (var alteration in alterations)
+            {
+                game = new Game();
+                rider = Arranged(game, "A", 9);
+                Remove(rider, 9);
+                Update(game);
+                record = Record(game, "A");
+                TestRunner.True(record.Slot == MountedControlPlacementIntent.OffBar && !record.Pending, "Off the bar.");
+                alteration.Value(record);
+                Update(game);
+                record = Record(game, "A");
+                TestRunner.True(record.Slot == MountedControlPlacementIntent.OffBar && !record.Pending && record.ChoiceIdentity == null && Controls(rider).Length == 0, "Not put right off the bar: " + alteration.Key);
+            }
+            // Owed beyond the end of the bar, while the unit does not have the control: nothing can be placed, and the slot is given up.
+            game = new Game();
+            rider = Arranged(game, "A", 9);
+            Remove(rider, 9);
+            rider.Desired = false;
+            Update(game);
+            record = Record(game, "A");
+            record.Slot = 9999;
+            record.Pending = true;
+            Update(game);
+            TestRunner.True(Record(game, "A").Slot == MountedControlPlacementIntent.OffBar && !Record(game, "A").Pending, "A slot beyond the bar is still owed: " + Record(game, "A").Slot);
+            // The mark that a shortcut was placed once is written with every reading, a settled one too.
+            game = new Game();
+            rider = Arranged(game, "A", 9);
+            Update(game);
+            var records = Field(game.Toolbar, "records");
+            ((HashSet<string>)Field(records, "placed")).Remove("A");
+            TestRunner.True(!game.Toolbar.IsPlaced("A"), "The mark is gone.");
+            Update(game);
+            TestRunner.True(game.Toolbar.IsPlaced("A"), "The mark is not written on a settled bar.");
+            // The ids a pass works with (0.3.6 has no list of its own) are gone after it.
+            var scratch = typeof(MountedToolbarLifecycle<Unit>).GetField("actorIdScratch", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (scratch != null) TestRunner.True(scratch.GetValue(game.Toolbar) is List<string> ids && ids.Count == 0, "Ids are left between two updates.");
+        }
+
+        private static object Field(object holder, string name) =>
+            holder.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(holder);
+
+        // A pair keeps a rider on the list of riders whom the player's rosters no longer hold: its arrangement is not given up.
+        private static void RiderOfAPairOffTheRoster()
+        {
+            var game = new Game();
+            var rider = Arranged(game, "A", 9);
+            Update(game);
+            var record = Record(game, "A");
+            game.PairMembers.Add(rider);
+            game.Party.Remove(rider);
+            game.Remote.Add(rider);
+            game.Ex.Add(rider);
+            Update(game); Update(game);
+            TestRunner.True(ReferenceEquals(Record(game, "A"), record) && record.Slot == 9 && !game.Toolbar.IsRetired("A"), "A rider's arrangement was given up while the pair is there.");
+            // Another former one with the same id, off the rosters too, does not speak for it: the rider's own bar still counts.
+            var twin = new Unit("A", game.Current) { HasBar = false, PetLink = rider.PetLink };
+            game.PairMembers.Add(twin);
+            game.Ex.Add(twin);
+            Move(rider, 9, 4);
+            Update(game);
+            TestRunner.True(Record(game, "A").Slot == 4, "The rider's own move was not recorded: " + Record(game, "A").Slot);
+            // The same with another object of the rider, whose id is an equal text and not the one on record. It takes the first
+            // one's place in the party, and leaves the rosters after that.
+            game = new Game();
+            rider = Arranged(game, "A", 9);
+            Update(game);
+            record = Record(game, "A");
+            var again = new Unit("A", game.Current) { Desired = true, PetLink = rider.PetLink, Pet = rider.Pet };
+            again.ControlFact = ++game.Generation; again.FactActive = true;
+            LiveControl(again, 9);
+            game.Party.Remove(rider);
+            game.Party.Add(again);
+            game.PairMembers.Add(again);
+            Update(game);
+            TestRunner.True(ReferenceEquals(Record(game, "A"), record) && record.Slot == 9, "The new object did not take over the arrangement.");
+            game.Party.Remove(again);
+            game.Remote.Add(again);
+            game.Ex.Add(again);
+            Update(game); Update(game);
+            TestRunner.True(ReferenceEquals(Record(game, "A"), record) && record.Slot == 9 && !game.Toolbar.IsRetired("A"), "The arrangement was given up because the id is another string.");
+        }
+
+        // The unit that was seen last leaves alone, and has no pet that would show it.
+        private static void LastObservedDeparts()
+        {
+            var game = new Game();
+            var stay = Arranged(game, "A", 9);
+            var goes = new Unit("L", game.Current);
+            game.Party.Add(goes);
+            Update(game);
+            TestRunner.True(ReferenceEquals(game.Toolbar.ObservedUnits.Last(), goes), "It was seen last.");
+            goes.AutoUse = "KMC_RiderPrimary";
+            game.Party.Remove(goes);
+            game.Ex.Add(goes);
+            Update(game);
+            TestRunner.True(goes.AutoUse == null && game.Toolbar.ObservedUnits.All(unit => unit != goes), "The last unit's departure was missed.");
+            Equal(new[] { 9 }, Controls(stay), "the one that stays");
+        }
+
+        private static void SettledPendingAndReserve()
+        {
+            var game = new Game();
+            var rider = Arranged(game, "A", 9);
+            EnterCapital(game, rider);
+            for (var pass = 0; pass < 4; pass++) Update(game);
+            var record = Record(game, "A");
+            TestRunner.True(record.Pending && record.Slot == 9 && record.ChoiceIdentity == null, "The reserve rider's slot is not owed.");
+            // The player fills the owed slot: it is given up, not restored elsewhere.
+            rider.Bar[9] = new ItemSlot("potion");
+            Update(game);
+            TestRunner.True(!record.Pending && record.Slot == MountedControlPlacementIntent.OffBar, "A filled pending slot was missed.");
+            LeaveCapital(game, rider);
+            Update(game);
+            Equal(new int[0], Controls(rider), "back in the party with the slot filled");
+            // A bar without the control: a fresh placement is seen at the next update.
+            Update(game);
+            LiveControl(rider, 5);
+            Update(game);
+            Equal(new[] { 5 }, Controls(rider), "a fresh placement after settled updates");
+            TestRunner.True(record.Slot == 5 || Record(game, "A").Slot == 5, "The fresh placement was not recorded.");
+            // The companion is replaced while nothing on the bar moved.
+            rider.PetLink = "another";
+            Update(game);
+            TestRunner.True(game.Toolbar.IsRetired("A") || Record(game, "A").PetId == "another", "A replaced companion was missed on a settled bar.");
+            // It is replaced for one moment while the settled bar is read: at whichever slot, the old arrangement is not kept.
+            for (var at = 0; at < 60; at += 7)
+            {
+                game = new Game();
+                rider = Arranged(game, "A", 9);
+                Update(game); Update(game);
+                var slot = at;
+                var armed = true;
+                game.Reading = (unit, index) => { if (armed && index == slot) { armed = false; unit.PetLink = "another"; } };
+                Update(game);
+                game.Reading = null;
+                TestRunner.True(!armed && (game.Toolbar.IsRetired("A") || Record(game, "A").PetId == "another"), "A companion replaced at slot " + slot + " was missed.");
+            }
+        }
+
+        private static void RosterChangedDuringPreparation()
+        {
+            var game = new Game();
+            var first = Arranged(game, "A", 9);
+            var second = Arranged(game, "B", 11);
+            Update(game);
+            // While A is prepared (a fact callback), B's control breaks and B goes to the reserve: this update finishes the riders
+            // it started with, so B gets a new control and its shortcut on it; the next one sweeps B's bar and owes its slot.
+            var broken = second.ControlFact;
+            game.Preparing = unit => { if (unit == first && game.Party.Contains(second)) { second.FactActive = false; EnterCapital(game, second); } };
+            Update(game);
+            game.Preparing = null;
+            TestRunner.True(second.FactActive && second.ControlFact != broken, "The rider that left during the update was not prepared in it.");
+            Equal(new[] { 11 }, Live(game, second), "the rider that left, still in the same update");
+            Equal(new[] { 9 }, Live(game, first), "the unrelated rider in the same update");
+            Update(game);
+            Equal(new[] { 9 }, Controls(first), "the unrelated rider");
+            Equal(new int[0], Controls(second), "the rider that left during the update");
+            TestRunner.True(Record(game, "B").Pending && Record(game, "B").Slot == 11, "The rider that left during the update is not owed its slot.");
+            LeaveCapital(game, second);
+            Update(game);
+            Equal(new[] { 11 }, Live(game, second), "the rider that came back");
+            Equal(new[] { 9 }, Live(game, first), "the unrelated rider afterwards");
         }
 
         private static void KingdomToolbar(bool removed, bool settlement, bool delayed)
@@ -206,7 +462,8 @@ namespace KingmakerMountedCombat.Tests
             internal int OtherFacts;
             internal string AutoUse;
             internal bool HasStockCharge;
-            internal Unit(string id, World world) { Id = id; World = world; }
+            // Each object has a text of its own, as after a load: two objects of one character have equal ids, never the same string.
+            internal Unit(string id, World world) { Id = id == null ? null : new string(id.ToCharArray()); World = world; }
             public override string ToString() => Id + "@" + World;
         }
 
@@ -282,9 +539,11 @@ namespace KingmakerMountedCombat.Tests
 
             // The adapter's fact leasing: a missing or inactive desired fact is replaced (new AbilityData), an undesired one
             // removed.
+            internal Action<Unit> Preparing;
             public void PrepareRider(Unit unit)
             {
                 PrepareCalls++;
+                Preparing?.Invoke(unit);
                 if (!unit.Desired) { unit.ControlFact = 0; unit.FactActive = false; return; }
                 if (unit.ControlFact != 0 && unit.FactActive) return;
                 unit.ControlFact = ++Generation;
@@ -299,8 +558,10 @@ namespace KingmakerMountedCombat.Tests
 
             private object Registration(string kind) => Registered.Contains(kind) ? KindBlueprints[kind] : null;
 
+            internal Action<Unit, int> Reading;
             public MountedToolbarSlot ReadSlot(Unit unit, int index)
             {
+                Reading?.Invoke(unit, index);
                 var any = unit.Bar[index];
                 if (any == null || any is EmptySlot) return MountedToolbarSlot.Empty;
                 // A non-ability slot (an item) forwards a null blueprint, as the adapter's (slot as
@@ -2489,6 +2750,7 @@ namespace KingmakerMountedCombat.Tests
                 current.ControlFact = ++game.Generation; current.FactActive = true;
                 LiveControl(current, 11);
                 TestRunner.True(game.HoldsLiveBinding(former, 9), label + ": the fixture's former object lost its live binding.");
+                TestRunner.True(former.Id == current.Id && !ReferenceEquals(former.Id, current.Id), label + ": equal ids in two strings.");
                 var rows = game.Toolbar.CaptureRows(false);
                 ExpectRows(rows, "A", new[] { 11 }, 1, label + ": in-world capture before an update");
                 // The area transfer / retained remount: suspension, then the captured rows replayed into the same world.
