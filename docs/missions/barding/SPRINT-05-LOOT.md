@@ -75,7 +75,8 @@ mod. A name alone the game may well skip, but that was not tried, so the check b
 those the game still keeps, not the files of a place the story has done with. A suit the party put into a chest somewhere else is found by the scan of the written save.
 
 The story does throw places away: the Fort at the start of the troll chapter, all three later on. Nothing on the map leads back there, but Bag of Tricks can send the party, and the game then
-makes the place anew. The mod sees that the party has been there and that the container is not among what the game kept, and takes the second suit out before anybody can open it. A campaign
+makes the place anew. The mod sees that the party has been there and that the container is not among what the game kept: that chest then has no suit on its list,
+and a note in the game's own memory of it (none of the game's bare hand, which means nothing without the mod) keeps it so, whether the mod is switched on or off then or later. A campaign
 whose place was thrown away untouched gets none there either.
 
 While the mod is switched off, only a container that already had its suit keeps the row: the game would otherwise take the suit out and, when the row came back, put a new one in. Every other
