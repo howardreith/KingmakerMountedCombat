@@ -357,8 +357,8 @@ public static class CavalierPlanProbe
             };
             Action pair = () =>
             {
-                Type owners = roster.FieldType.Assembly.GetType("KingmakerMountedCombat.Domain.MountedPairOwner`2").MakeGenericType(typeof(UnitEntityData), service); object owner = Blank(owners); Set(owner, "Rider", rider); Set(owner, "Mount", dog); Set(owner, "Boundary", boundary); Set(owner, "Generation", 1L); owners.GetMethod("Activate", F).Invoke(owner, null);
-                var actors = (IDictionary)Get(registry, "actors"); actors.Add("id-rider", owner); actors.Add("id-dog", owner); Set(coordinator, "State", Enum.Parse(K("Domain.RelationshipState"), "Mounted"));
+                Type owners = roster.FieldType.Assembly.GetType("KingmakerMountedCombat.Domain.MountedPairOwner`2").MakeGenericType(typeof(UnitEntityData), service); object owner = Blank(owners); Set(owner, "Rider", rider); Set(owner, "Mount", dog); Set(owner, "Boundary", boundary); Set(owner, "Generation", 1L); Set(owner, "RiderId", "id-rider"); Set(owner, "MountId", "id-dog"); owners.GetMethod("Activate", F).Invoke(owner, null);
+                var actors = (IDictionary)Get(registry, "actors"); actors.Add("id-rider", owner); actors.Add("id-dog", owner); ((IList)Get(registry, "owners")).Add(owner); Set(coordinator, "State", Enum.Parse(K("Domain.RelationshipState"), "Mounted"));
             };
             string why = ""; var result = new JObject(); int waits = 0;
             order(dispatch, rider, other, null); clicked = () => order(dispatch, rider, dog, pair);

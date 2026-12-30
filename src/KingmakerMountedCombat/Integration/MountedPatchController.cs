@@ -907,9 +907,7 @@ namespace KingmakerMountedCombat.Integration
             internal static GameMountedRelationshipService Owner(UnitEntityData actor) =>
                 World != null ? World.ForActor(actor)?.Relationship : Service?.ResolveActorOwner(actor);
             internal static GameMountedRelationshipService Owner(UnitCommands commands) =>
-                World != null ? World.Pairs.FirstOrDefault(pair => commands != null &&
-                    (ReferenceEquals(pair.Relationship.PairOwner?.Rider?.Commands, commands) ||
-                     ReferenceEquals(pair.Relationship.PairOwner?.Mount?.Commands, commands)))?.Relationship : Service;
+                World != null ? World.ForCommands(commands)?.Relationship : Service;
             internal static MountedCombatController CombatFor(UnitEntityData actor) => Owner(actor)?.CombatOwner;
             internal static MountedCombatController CombatFor(UnitCommands commands) => Owner(commands)?.CombatOwner;
             internal static MountedPairServices[] Pairs => World?.Pairs;

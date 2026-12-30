@@ -70,7 +70,7 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
     // Everything an order can have as its object. A person and a corpse are units, the others are map objects.
     public const string Chest = "Chest", OldChest = "OldChest", Door = "Door", SkillCheck = "SkillCheck", Button = "Button", Trap = "Trap", Person = "Person", Corpse = "Corpse";
 
-    public readonly GameWorld World = new GameWorld(ModPath);
+    public readonly GameWorld World;
     public readonly UnitEntityData Rider, Mount;
     // Whether the rider is, and has to stay, in the saddle.
     private bool mounted;
@@ -102,9 +102,12 @@ sealed class Table : IInteractionHandler, ILootInterractionHandler, IWarningNoti
 
     private readonly string animal;
 
-    public Table(bool mounted = true, string animal = "Mammoth")
+    // before: what the world has to hold before its first unit.
+    public Table(bool mounted = true, string animal = "Mammoth", Action<GameWorld> before = null)
     {
+        World = new GameWorld(ModPath);
         this.animal = animal;
+        before?.Invoke(World);
         Rider = Companion("Rider", 0, 0);
         Mount = World.Animal("Mount", 1, 0, Mounts[animal][0], Mounts[animal].Skip(1).ToArray());
         World.Join(Mount);

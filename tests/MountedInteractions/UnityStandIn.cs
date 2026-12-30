@@ -414,6 +414,43 @@ public static class UnityStandIn
         if (keepWorldPlace) SetPositionAndRotation(t, ref position, ref rotation);
     }
 
+    // ---- Pictures: read, never seen ----
+
+    [Native("UnityEngine.Texture2D::Internal_CreateImpl")]
+    public static bool NewTexture(Texture2D mono, int w, int h, UnityEngine.Experimental.Rendering.GraphicsFormat format, UnityEngine.Experimental.Rendering.TextureCreationFlags flags, IntPtr nativeTex) => true;
+    [Native("UnityEngine.SystemInfo::SupportsTextureFormatNative")] public static bool SupportsFormat(TextureFormat format) => true;
+    [Native("UnityEngine.Experimental.Rendering.GraphicsFormatUtility::IsCompressedTextureFormat")] public static bool IsCompressed(TextureFormat format) => false;
+    [Native("UnityEngine.Experimental.Rendering.GraphicsFormatUtility::GetGraphicsFormat_Native_TextureFormat")]
+    public static UnityEngine.Experimental.Rendering.GraphicsFormat FormatOf(TextureFormat format, bool isSRGB) => UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm;
+    private static readonly ConditionalWeakTable<Texture, int[]> PictureSizes = new ConditionalWeakTable<Texture, int[]>();
+    [Native("UnityEngine.ImageConversion::LoadImage")]
+    public static bool LoadImage(Texture2D tex, byte[] data, bool markNonReadable)
+    {
+        // A picture that cannot be decoded is refused, as by Unity.
+        try
+        {
+            using (var picture = System.Drawing.Image.FromStream(new System.IO.MemoryStream(data), false, true))
+            {
+                PictureSizes.Remove(tex);
+                PictureSizes.Add(tex, new[] { picture.Width, picture.Height });
+                return true;
+            }
+        }
+        catch (ArgumentException) { return false; }
+    }
+    [Native("UnityEngine.Texture::GetDataWidth")] public static int PictureWidth(Texture t) { int[] size; return PictureSizes.TryGetValue(t, out size) ? size[0] : 0; }
+    [Native("UnityEngine.Texture::GetDataHeight")] public static int PictureHeight(Texture t) { int[] size; return PictureSizes.TryGetValue(t, out size) ? size[1] : 0; }
+    private static readonly ConditionalWeakTable<Sprite, Texture2D> Pictures = new ConditionalWeakTable<Sprite, Texture2D>();
+    [Native("UnityEngine.Sprite::get_texture")] public static Texture2D PictureOf(Sprite s) { Texture2D picture; return Pictures.TryGetValue(s, out picture) ? picture : null; }
+
+    [Native("UnityEngine.Sprite::CreateSprite_Injected")]
+    public static Sprite NewSprite(Texture2D texture, ref Rect rect, ref Vector2 pivot, float pixelsPerUnit, uint extrude, SpriteMeshType meshType, ref Vector4 border, bool generateFallbackPhysicsShape)
+    {
+        var sprite = (Sprite)Create(typeof(Sprite));
+        Pictures.Add(sprite, texture);
+        return sprite;
+    }
+
     // ---- Boxes ----
 
     [Native("UnityEngine.Bounds::Contains_Injected")]
