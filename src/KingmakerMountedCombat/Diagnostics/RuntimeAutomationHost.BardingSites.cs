@@ -57,6 +57,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 foreach (var zone in zones) zone.IsActive = false;
                 yield return PlanFrames(30); yield break;
             }
+            if (act == "clear") { yield return PlanSiteClear(game, player, container, result); yield break; }
             result["before"] = SiteLook(game, find, container, player);
             if (act == "look") yield break;
             if (act != "open") throw new InvalidOperationException("Unknown act " + act);
@@ -105,13 +106,46 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject { ["kind"] = held.GetType().Name, ["dc"] = pick == null ? (int?)null : ((DisableDeviceRestriction.DisableDeviceRestrictionData)data).DCOverride == 0 ? pick.DC : ((DisableDeviceRestriction.DisableDeviceRestrictionData)data).DCOverride };
         }
 
+        // What a player clears away first where a place has its container behind something: at the Fort a pile of boxes, one of the game's own checks. The member walks to it, and the game's own
+        // click gives the order. How many spots from which the container can be opened the member can walk to is read before and after.
+        private IEnumerator PlanSiteClear(Game game, UnitEntityData player, LootComponent container, JObject result)
+        {
+            var at = container.transform.position;
+            var pile = game.State.MapObjects.Where(thing => thing.View != null).Select(thing => thing.View.GetComponent<InteractionSkillCheck>()).Single(check => check != null && BannerDistance(check.transform.position, at) < 4f);
+            var data = (SkillCheckData)pile.Data; var view = pile.MapObject;
+            result["pile"] = new JObject { ["id"] = view.Data.UniqueId, ["name"] = pile.name, ["at"] = StrikeXYZ(pile.transform.position), ["skill"] = pile.Skill.ToString(), ["dc"] = data.DCOverride == 0 ? pile.DC : data.DCOverride, ["used"] = data.AlreadyUsed, ["passed"] = data.CheckPassed };
+            result["player"] = StrikeXYZ(player.Position); yield return PlanSiteWalk(player, pile, result);
+            result["reach"] = SiteReach(container, player);
+            Kingmaker.UI.Selection.SelectionManager.Instance.SelectUnit(player.View, true, true, false); yield return PlanFrames(5);
+            result["available"] = ClickMapObjectHandler.HasAvailableInteractions(view.gameObject);
+            var orders = new HashSet<UnitInteractWithObject>(); var checks = new JArray(); result["checks"] = checks;
+            using (Kingmaker.PubSubSystem.EventBus.Subscribe(new SiteLockWatch(checks)))
+            {
+                result["clicked"] = new ClickMapObjectHandler().OnClick(view.gameObject, view.transform.position, 0);
+                yield return PlanWait(() => { foreach (var order in game.Player.Party.SelectMany(member => member.Commands.Raw).OfType<UnitInteractWithObject>()) orders.Add(order); return data.AlreadyUsed && orders.All(order => order.IsFinished); }, 60, "the check at the boxes");
+            }
+            result["orders"] = new JArray(orders.Select(order => new JObject { ["by"] = order.Executor.UniqueId, ["on"] = order.Interaction.MapObject.Data.UniqueId, ["result"] = order.Result.ToString() }).ToArray());
+            result["passed"] = data.CheckPassed; if (!data.CheckPassed) throw new InvalidOperationException("The boxes did not give way: " + checks.ToString(Newtonsoft.Json.Formatting.None));
+            // The game takes the boxes away by a small scene of its own.
+            yield return PlanWait(() => PlanPeace(game) && PlanIdle() && SiteReach(container, player) > 0, 60, "the way to the container");
+            yield return PlanFrames(30); result["reachAfter"] = SiteReach(container, player); result["playerAfter"] = StrikeXYZ(player.Position);
+        }
+
+        // Spots on the walkable ground from which the game lets somebody open it, and to which this one can walk.
+        private static int SiteReach(LootComponent container, UnitEntityData player)
+        {
+            var at = container.transform.position; var near = container.ProximityRadius > 0f ? container.ProximityRadius : 4f; var ground = new Pathfinding.NNConstraint { graphMask = 1 };
+            return Enumerable.Range(0, 48).Select(turn => PlanOnSurface(at + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * (near * (turn / 24 == 0 ? .6f : .9f)))).Select(point => global::AstarPath.active.GetNearest(point, ground)).Where(spot => spot.node != null)
+                .Select(spot => spot.clampedPosition).Count(point => BannerDistance(point, at) <= near && PlanJoined(player.Position, point));
+        }
+
         // One ordinary walk to an arm's length from the container. Where the way is shut, the walk says so and the member is set there; the reader does not take that for a way.
-        private IEnumerator PlanSiteWalk(UnitEntityData player, LootComponent container, JObject result)
+        private IEnumerator PlanSiteWalk(UnitEntityData player, Component container, JObject result)
         {
             var at = container.transform.position; var walked = new JObject(); result["walk"] = walked;
             var goals = Enumerable.Range(0, 72).Select(turn => PlanOnSurface(at + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * (1.2f + turn / 24 * .5f))).Where(point => BannerDistance(point, at) < 3f).ToArray();
             // Points on the walkable ground itself, or the walk ends short of one and never counts as there. The order to open begins only where the member also sees the container, as the game's own order asks
-            // (UnitCommand.IsUnitEnoughClose): at the Fort's chest a barricade stands on one side.
+            // (UnitCommand.IsUnitEnoughClose).
             var ground = new Pathfinding.NNConstraint { graphMask = 1 }; Func<Vector3, bool> sees = point => !Kingmaker.Visual.FogOfWar.LineOfSightGeometry.Instance.HasObstacle(point + Kingmaker.Visual.FogOfWar.LineOfSightGeometry.EyeShift, at, container.transform.GetInstanceID());
             goals = goals.Select(point => global::AstarPath.active.GetNearest(point, ground)).Where(spot => spot.node != null).Select(spot => spot.clampedPosition).Where(point => BannerDistance(point, at) < 3f).ToArray();
             var seen = goals.Where(sees).ToArray(); walked["spots"] = goals.Length; walked["seen"] = seen.Length; if (seen.Length != 0) goals = seen;

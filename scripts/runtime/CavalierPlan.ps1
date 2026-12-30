@@ -55,7 +55,7 @@ function Test-KmcPlanNumber($Value) { return (Test-KmcPlanInteger $Value) -or $V
 # A look at a square with "at" sends the main character there, and a click on the merchant sends that same one to talk to him: that one order, and nobody else's.
 function Get-KmcPlanErrands($Steps) {
     # Whoever is sent to a container walks to it and opens it; from the saddle it is the mount that walks.
-    $riding = @{}; $errands = @{}; foreach ($want in $Steps) { if ($want.do -cin 'mount','dismount') { $riding[[string]$want.actor] = $want.do -ceq 'mount' }; if ($want.do -ceq 'site' -and $want.act -ceq 'open') { $who = [string]$want.unit; $errands[[string]$want.id] = @("${who}:UnitInteractWithObject", $(if ($riding[$who]) { "${who}Mount:UnitMoveTo" } else { "${who}:UnitMoveTo" })) }; if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
+    $riding = @{}; $errands = @{}; foreach ($want in $Steps) { if ($want.do -cin 'mount','dismount') { $riding[[string]$want.actor] = $want.do -ceq 'mount' }; if ($want.do -ceq 'site' -and $want.act -cin 'open','clear') { $who = [string]$want.unit; $errands[[string]$want.id] = @("${who}:UnitInteractWithObject", $(if ($riding[$who]) { "${who}Mount:UnitMoveTo" } else { "${who}:UnitMoveTo" })) }; if ($want.do -ceq 'square') { if ($null -ne (Get-KmcPlanField $want 'at')) { $errands[[string]$want.id] = 'main:UnitMoveTo' } elseif ($null -ne (Get-KmcPlanField $want 'trade')) { $errands[[string]$want.id] = 'main:UnitInteractWithUnit' } } }
     return $errands
 }
 function Get-KmcPlanNames($Value) { if ($null -eq $Value) { return @() }; return @($Value.PSObject.Properties | ForEach-Object { $_.Name }) }
@@ -228,7 +228,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 elseif ($act -ceq 'retire') { if ($given -cne 'find' -or $far -cnotin @($script:KmcPlanFinds.Values) -or -not $script:KmcPlanFinds.Contains([string]$step.find) -or $script:KmcPlanFinds[[string]$step.find] -ceq $far) { Fail "$where throws away no place that was left." } }
                 else {
                     if ($turns -ne $false -or $live.Count -or $held -or -not $far -or -not $script:KmcPlanFinds.Contains([string](Get-KmcPlanField $step 'find')) -or $script:KmcPlanFinds[[string]$step.find] -cne $far) { Fail "$where is not at the place of that find." }
-                    if (-not (($act -cin @('look','quiet') -and $given -ceq 'find') -or ($act -ceq 'open' -and $given -ceq 'find,unit,take' -and $riders -ccontains [string]$step.unit -and [string]$step.take -cin @('suit','all','nothing')))) { Fail "$where does no single thing there." }
+                    if (-not (($act -cin @('look','quiet') -and $given -ceq 'find') -or ($act -ceq 'clear' -and $given -ceq 'find,unit' -and [string]$step.find -ceq 'Stagrunner' -and $riders -ccontains [string]$step.unit) -or ($act -ceq 'open' -and $given -ceq 'find,unit,take' -and $riders -ccontains [string]$step.unit -and [string]$step.take -cin @('suit','all','nothing')))) { Fail "$where does no single thing there." }
                 }
             }
             'square' {
@@ -434,6 +434,16 @@ function Assert-KmcPlanEqual($Actual, $Expected, [string]$What) {
 }
 function Assert-KmcPlanTrue([bool]$Condition, [string]$What) { if (-not $Condition) { throw $What } }
 # The value used: a plain die, or the first entry of a native reroll's list.
+# A creature that looks for somebody who hides throws one die and keeps it until it notices (RuleCachedPerceptionCheck): the later checks show that die again. By the number of the event.
+function Get-KmcPlanRecalled($Events) {
+    $kept = @{}; $recalled = @{}
+    foreach ($e in @($Events | Where-Object { $_.k -ceq 'skill' -and [string](Get-KmcPlanField $_ 'source') -ceq 'RuleCachedPerceptionCheck' })) {
+        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and $_.roll -ceq 'skill' }); $who = [string]$e.by
+        if ($own.Count) { $kept[$who] = $own[0].value } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
+        if ($e.passed) { $kept.Remove($who) }
+    }
+    return $recalled
+}
 function Get-KmcPlanDie($Roll) { if ($Roll -is [array]) { return [int]$Roll[0] }; return [int]$Roll }
 # The native name part of a "name:guid" identity.
 function Get-KmcPlanGuid([string]$Identity) { return $Identity.Substring($Identity.LastIndexOf(':') + 1) }
@@ -1641,7 +1651,9 @@ function Assert-KmcCavalierPlanEvidence($Request, $Cold, [switch]$PassThru, [str
         if ($marked.Count -ne $used.Count) { throw 'A forced die is not declared.' }
         Assert-KmcPlanEqual $run.finish.unusedDice 0 'unused dice'
         # A rule's recorded d20 is the die the trace holds for it.
+        $recalled = Get-KmcPlanRecalled $run.events
         foreach ($e in @($run.events | Where-Object { $_.k -cin @('roll','save','maneuver','init','skill') })) {
+            if ($recalled.ContainsKey([int]$e.n)) { continue }
             $value = Get-KmcPlanDie $e.d20; $name = switch -CaseSensitive ($e.k) { 'roll' { 'attack' } 'init' { 'initiative' } default { $e.k } }
             if ($value -eq 0) { continue }
             $thrown = @($run.events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 }); $again = $null -ne (Get-KmcPlanField $e 'final')

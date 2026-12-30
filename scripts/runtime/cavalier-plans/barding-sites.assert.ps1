@@ -6,7 +6,7 @@ function Got([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 $fort = @{ suit = '9f02805c56462ebf2ee3a783439e6c66'; name = 'Stagrunner'; list = '666567493e164a441abe48a38f06957b'; area = '083fa331576e43047b3159d32c3474e5'; box = 'ef1ca02a-1fc3-4a2c-a3c6-b5197e038469'; place = "the Stag Lord's Fort"; locks = 'DisableDeviceRestriction 22' }
 $hodag = @{ suit = '9b5900e0cc020332de6430ac46ee0509'; name = 'Cartguard'; list = 'da9b19f85f722ea41bf67489b01c35ed'; area = 'b73e04776eac5e7499b1dbfd1690f4cd'; box = '9dc89475-b413-4bde-8811-651e7fe8e32c'; place = "the Hodag's lair"; locks = '' }
 $armag = @{ suit = 'df4f8d2cd280e075d5b3c6e307d66731'; name = 'The Last Outrider'; list = '2d63e87d70f79884ab344b2487ff511a'; area = 'f0e41714d8f2bc14bb604bc0d4cfe40d'; box = '904f4210-574a-44b1-8dbf-4e62b13c886f'; place = "Armag's Tomb"; locks = 'DisableDeviceRestriction 33' }
-$fresh = 'empty','take-stag','take-outrider','take-cloak' # the first opening on foot of a visit
+$fresh = 'empty','take-outrider','take-cloak' # the first opening on foot of a visit
 $cloak = '4aea6773c1da01c42bd382c1b7c384bc'; $cure = 'd52566ae8cbe8dc4dae977ef51c27d91'; $heroism = '42f01c3ad12d4f84c93f89e165384780'; $all = @($fort.suit, $hodag.suit, $armag.suit)
 # The tomb's chest as the game's own list has it (Barbarians_PoorLootLockedRoot): the gold, its powder, two scale mails, two wooden plates and a tongi.
 $tomb = @('f2bc0997c24e573448c6c91d2be88afax589', 'c114efc6d19807646ab34a069303c019x1', 'd7963e1fcf260c148877afd3252dbc91x2', '9d0287136fe35344e855ff111cbb824dx2', 'b47455bac4f039747ad5e4ddc4e981a4x1' | Sort-Object) -join ','
@@ -87,6 +87,17 @@ Case 'before the offer no container has a suit, and what the game put there is t
 }
 Case 'from the offer on each of the three lists has one suit, once' {
     $o = Got 'offer'; Same 0 @($o.before).Count 'rows before the offer'; Same (@($fort, $hodag, $armag | ForEach-Object { "$($_.list) $($_.suit) 1" } | Sort-Object) -join ',') (@($o.after | Sort-Object) -join ',') 'rows after it'
+}
+Case 'the boxes before the chest in the Fort give way to a check, and only then can anybody get to it' {
+    $r = Got 'clear-boxes'; $man = [string]$Run.units.rider.id; Same '16f9b2b9-f291-4b31-9c6a-dc6eaa0f7846' $r.pile.id 'the boxes'; Same 'False/False' "$($r.pile.used)/$($r.pile.passed)" 'the boxes before'; Same $true $r.passed 'the check'
+    # From one of the game's own entry points behind the gate, on foot to the boxes; before the check nobody gets close enough to the chest, after it the member does.
+    $in = Get-KmcPlanField $r.walk 'entry'; $way = @($r.walk.entries | Where-Object { $null -ne $_ -and $in -and $_.name -ceq $in.name -and $_.joined -eq $true })
+    if ($way.Count -ne 1 -or (Apart-From $way[0].at $r.walk.from) -gt 1.5 -or $r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true -or [double]$r.walk.left -gt 1 -or (Apart-From $r.walk.goal $r.walk.from) -lt 5 -or (Apart-From $r.walk.goal $r.pile.at) -gt 3) { throw "Nobody walked to the boxes: $(ConvertTo-Json $r.walk -Compress -Depth 5)" }
+    Same 0 $r.reach 'ways to the chest before'; if ($r.reachAfter -lt 1) { throw 'The boxes still bar the way.' }
+    $done = @($r.orders | Where-Object { $null -ne $_ }); if ($r.clicked -ne $true -or $r.available -ne $true -or $done.Count -ne 1 -or $done[0].result -cne 'Success' -or $done[0].by -cne $man -or $done[0].on -cne $r.pile.id) { throw "The boxes were not cleared by the member who was sent: $(ConvertTo-Json $done -Compress)" }
+    $c = @($r.checks | Where-Object { $null -ne $_ }); if ($c.Count -ne 1 -or $c[0].passed -ne $true -or $c[0].by -cne $man -or $c[0].stat -cne 'SkillAthletics' -or $c[0].stat -cne $r.pile.skill -or $c[0].dc -ne $r.pile.dc -or [int]$c[0].d20 -notin 1..20 -or [int]$c[0].d20 + [int]$c[0].value -lt [int]$c[0].dc) { throw "Not one check that passed: $(ConvertTo-Json $c -Compress)" }
+    if (Get-KmcPlanField (Get-KmcPlanField (Got 'take-stag') 'walk') 'entry') { throw 'The way to the chest did not begin at the boxes.' }
+    "    $($c[0].stat) $($c[0].value)+$($c[0].d20) against $($c[0].dc); ways to the chest $($r.reach) and then $($r.reachAfter)"
 }
 Case 'a chest seen before the offer has the one suit beside its cloak, and a player opens it and takes it' { $l = Seen 'look-fort' $fort "$($fort.suit)x1"; Same "${cloak}x1" (Rest $l.items) 'the cloak'; Took 'take-stag' $fort }
 Case 'a cart emptied before the offer has the one suit, and a rider takes it from the saddle' { $l = Seen 'look-hodag' $hodag "$($hodag.suit)x1"; Same '' (Rest $l.items) 'the rest of the emptied cart'; Same $true $l.usable 'the emptied cart can be opened'; Same $true (Got 'take-cart').mounted 'riding'; Took 'take-cart' $hodag }
