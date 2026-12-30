@@ -34,7 +34,7 @@ namespace KingmakerMountedCombat.Integration
         private BarebackSeatProfile shortLegSeat, seatedBack;
         // The Riding Dog's saddle, and how far the legs are laid over it: none while the Dog and its rider keep their usual proportion.
         private BarebackSeatProfile outgrownSaddle;
-        private float outgrownShare;
+        private float outgrownShare, outgrown = 1f;
         private Transform shortLegSource;
         internal BarebackSeatProfile SeatedBack => seatedBack;
         // Horse and Mammoth: the back the rider is refitted to while the animal is larger than usual, the anchor's place at the ordinary size, and how
@@ -561,7 +561,7 @@ namespace KingmakerMountedCombat.Integration
             fittedSaddleSize = 0f;
             shortLegSeat = null;
             seatedBack = null;
-            outgrownSaddle = null; outgrownShare = 0f;
+            outgrownSaddle = null; outgrownShare = 0f; outgrown = 1f;
             grownBack = null; backFromSource = null; fixedSeatClearance = 0f; riderGrowth = relativeGrowth = grown = 1f; grownShare = 0f; grownRefitsSeat = false;
             shortLegSource = null;
             saddleMountRoot = null;
@@ -657,7 +657,8 @@ namespace KingmakerMountedCombat.Integration
             // Blend to the measured back as the mount becomes wider relative to the rider.
             grownShare = grownRefitsSeat && seatedBack == null && shortLegSeat != null && shortLegSource != null ? GrownMountSeat.MeasuredShare(relativeGrowth) : 0f;
             if (grownShare > 0f) ObserveBack(shortLegSeat, shortLegSource);
-            outgrownShare = outgrownSaddle != null ? SaddleSeat.OutgrownShare(GrownMountSeat.Of(MountScale(), riderGrowth)) : 0f;
+            outgrown = outgrownSaddle != null ? GrownMountSeat.Proportion(MountScale(), Math.Abs(riderView.transform.localScale.y), Math.Abs(riderView.OriginalScale.y)) : 1f;
+            outgrownShare = SaddleSeat.OutgrownShare(outgrown);
             if (outgrownShare > 0f) ObserveBack(outgrownSaddle, saddleSource);
 
             ApplyLeg(leftLeg, profile.LeftLeg.On(IsMirrored()));
@@ -790,7 +791,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 side = SideByHips(binding, ToPose(saddleMountRoot.InverseTransformPoint(root)));
                 requestedTarget = saddleMountRoot.TransformPoint(ToUnity(SaddleSeat.OnLeather(ToPose(saddleMountRoot.InverseTransformPoint(requestedTarget)), barebackTop, barebackRight, barebackUp,
-                    side, riderGrowth / MountScale(), outgrownShare)));
+                    side, outgrown)));
                 evaluatedFootRotation = Quaternion.FromToRotation(saddleMountRoot.TransformDirection(Vector3.up), saddleMountRoot.TransformDirection(ToUnity(barebackUp))) * evaluatedFootRotation;
             }
             var solution = TwoBonePoseSolver.Solve(

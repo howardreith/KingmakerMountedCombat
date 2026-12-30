@@ -43,6 +43,14 @@ namespace KingmakerMountedCombat.Domain
             return Math.Abs(grown - 1f) <= OrdinaryBand ? 1f : grown;
         }
 
+        // How much larger than usual the mount is drawn for its rider, as it is. Rounding either size by itself would bring a rest back while both change (Codex, walk-fix round 17).
+        public static float Proportion(float mountScale, float riderScale, float ordinaryRiderScale)
+        {
+            if (!(mountScale > 0f) || !(riderScale > 0f) || !(ordinaryRiderScale > 0f) || float.IsInfinity(mountScale) || float.IsInfinity(riderScale) || float.IsInfinity(ordinaryRiderScale))
+                throw new InvalidOperationException("A pair's proportion requires finite positive scales.");
+            return mountScale * ordinaryRiderScale / riderScale;
+        }
+
         public static float MeasuredShare(float grown) => Math.Max(0f, Math.Min(1f, (grown - 1f) / (MeasuredFrom - 1f)));
 
         // A target at the far edge of the pair's reach must remain within the rider's native attack allowance

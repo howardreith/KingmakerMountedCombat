@@ -57,6 +57,8 @@ foreach ($where in @(@('dog','RidingDog','rider','Large','an enlarged Halfling o
             if ($row.pair.id -cne $pair.id -or $row.pair.generation -ne $pair.generation) { throw "$step replaced the pair." }
         }
         Assert-EnlargedWatch (Get-KmcPlanRow $Run "back-$key").result.sinceLast $key ($key -ceq 'dog')
+        if ($key -ceq 'dog') { $during = Get-KmcPlanField (Get-KmcPlanRow $Run 'back-dog').result.sinceLast 'framesResizing'
+            if ($null -eq $during -or -not ([int]$during -ge 10)) { throw "The change of size on the Dog was looked at in $([int]$during) frames only; every one of them is wanted." } }
         if ((Get-KmcPlanRow $Run "off-$key").result.dismounted -ne $true) { throw "$key did not dismount by the ordinary control." }
         $landed = Get-BarebackSeat $Run "landed-$key" $who
         if ($landed.mounted -ne $false -or $landed.riderSize -cne 'Small') { throw "After $key the rider is $($landed.riderSize), mounted $($landed.mounted)." }

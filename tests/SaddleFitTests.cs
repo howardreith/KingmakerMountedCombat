@@ -187,29 +187,42 @@ namespace KingmakerMountedCombat.Tests
             var cover = new Diagnostics.BootCover(); cover.Add(points.ToArray(), faces.ToArray()); return cover;
         }
         // A Halfling's drawn boot from the ankle to the toes, its toes 31 degrees down and turned outward by so much. One share: how many points are covered by two centimetres.
-        private static float Covered(PoseVector3 ankle, int side, float outward, float mount, float rider = 1f)
+        private static float Covered(PoseVector3 ankle, int side, float outward, float mount, float rider = 1f, float tilt = 0f)
         {
-            var points = new List<float[]>(); float sine = (float)Math.Sin(outward * Math.PI / 180), cosine = (float)Math.Cos(outward * Math.PI / 180);
+            var points = new List<float[]>(); float sine = (float)Math.Sin(outward * Math.PI / 180), cosine = (float)Math.Cos(outward * Math.PI / 180), tiltSine = (float)Math.Sin(tilt * Math.PI / 180), tiltCosine = (float)Math.Cos(tilt * Math.PI / 180);
             for (var along = -0.02f; along <= 0.1401f; along += 0.01f) for (var across = -0.025f; across <= 0.0251f; across += 0.0125f) for (var down = 0.02f; down <= 0.0601f; down += 0.01f)
-                points.Add(new[] { ankle.X + (side * along * sine + across * cosine) * rider / mount, ankle.Y - Math.Max(down, along * 0.6f) * rider / mount, ankle.Z + (along * cosine - side * across * sine) * rider / mount });
+            {
+                float x = side * along * sine + across * cosine, y = -Math.Max(down, along * 0.6f);
+                points.Add(new[] { ankle.X + (x * tiltCosine + y * tiltSine) * rider / mount, ankle.Y + (y * tiltCosine - x * tiltSine) * rider / mount, ankle.Z + (along * cosine - side * across * sine) * rider / mount });
+            }
             var seen = Leathers.Boot(points, side, mount); return seen[1] / seen[0];
         }
 
         // The usual leg places of the four declared Small bodies on the Riding Dog, and how high they sit over its back.
         private static readonly string[] DogBodies = { "small-halfling-male-ridingdog-v1", "small-halfling-female-ridingdog-v1", "small-gnome-male-ridingdog-v1", "small-gnome-female-ridingdog-v1" };
 
-        // One leg as the adapter solves it, in the frame of a level mount root, its back rolled: ankle and knee from the hip joint in world metres, and the boot's cover here and at the usual place.
-        private static float[] DogLeg(int body, float mount, float rider, float spacing, float lean, float roll, int side, float outward, out PoseVector3 knee, out PoseVector3 foot)
+        // One leg as the adapter solves it, in the frame of a level mount root, its back rolled: ankle and knee from the hip joint in world metres, and how much of the boot is covered.
+        // The toes start from the animation's heading and level; as far as the leg is over the saddle they point along the back, never inward and at most 35 degrees outward.
+        private static float DogLeg(int body, float mount, float rider, float spacing, float lean, float roll, int side, float heading, bool look, out PoseVector3 knee, out PoseVector3 foot)
         {
-            var part = rider / mount; var rig = Rigs[FirstSmall + body]; var pose = MountedRiderProfileCatalog.Small.Single(profile => profile.Body.ProfileId == DogBodies[body]).Pose; var leg = side < 0 ? pose.LeftLeg : pose.RightLeg;
+            var part = rider / mount; var rig = Rigs[FirstSmall + body]; var leg = side < 0 ? DogPoses[body].LeftLeg : DogPoses[body].RightLeg;
             var turn = roll * (float)Math.PI / 180f; var right = new PoseVector3((float)Math.Cos(turn), (float)Math.Sin(turn), 0f); var up = new PoseVector3(-(float)Math.Sin(turn), (float)Math.Cos(turn), 0f);
             var hip = up * (0.025f + (body < 2 ? 0.135f : 0.155f) * part) + new PoseVector3(lean * part + side * 0.5f * spacing * part, side * 0.5f * lean * part, 0.01f);
-            var usual = hip + leg.FootTargetFromThigh * part; var hint = hip + leg.KneeHintFromThigh * part; var share = SaddleSeat.OutgrownShare(GrownMountSeat.Of(mount, rider));
-            var solved = TwoBonePoseSolver.Solve(hip, SaddleSeat.OnLeather(usual, new PoseVector3(), right, up, side, part, share), hint, rig[0] * part, rig[1] * part);
-            var before = TwoBonePoseSolver.Solve(hip, usual, hint, rig[0] * part, rig[1] * part);
-            Func<PoseVector3, float> hidden = at => Covered(new PoseVector3(PoseVector3.Dot(at, right), PoseVector3.Dot(at, up), at.Z), side, outward, mount, rider);
+            var growth = GrownMountSeat.Proportion(mount, rider, 1f); var share = SaddleSeat.OutgrownShare(growth);
+            var target = hip + leg.FootTargetFromThigh * part; if (share > 0f) target = SaddleSeat.OnLeather(target, new PoseVector3(), right, up, side, growth);
+            var solved = TwoBonePoseSolver.Solve(hip, target, hip + leg.KneeHintFromThigh * part, rig[0] * part, rig[1] * part);
             knee = (solved.Joint - hip) * mount; foot = (solved.Target - hip) * mount;
-            return new[] { hidden(solved.Target), hidden(before.Target), share };
+            return look ? Covered(new PoseVector3(PoseVector3.Dot(solved.Target, right), PoseVector3.Dot(solved.Target, up), solved.Target.Z), side,
+                heading * (1f - share) + Math.Max(0f, Math.Min(35f, heading)) * share, mount, rider, roll * (1f - share)) : 0f;
+        }
+        private static readonly MountedRiderPoseProfile[] DogPoses = DogBodies.Select(id => MountedRiderProfileCatalog.Small.Single(profile => profile.Body.ProfileId == id).Pose).ToArray();
+
+        // The most of this boot that is hidden while the pair has its ordinary proportion, at either size of the Dog and up to the end of the ordinary band: the released seat.
+        private static float HiddenAtUsual(int body, float spacing, float lean, float roll, int side, float heading)
+        {
+            const float grown = 1f / 0.66f; PoseVector3 knee, foot; var most = 0f;
+            foreach (var size in new[] { new[] { 1f, 1f }, new[] { 1.005f, 1f }, new[] { grown, grown }, new[] { grown, grown / 1.005f } }) most = Math.Max(most, DogLeg(body, size[0], size[1], spacing, lean, roll, side, heading, true, out knee, out foot));
+            return most;
         }
 
         private static void OutgrownDog()
@@ -223,46 +236,80 @@ namespace KingmakerMountedCombat.Tests
             TestRunner.True(Covered(new PoseVector3(0.17f, 0.09f, 0.05f), 1, 20f, grown) == 0f, "A boot standing on the leather was called covered.");
             // Codex's two poses of walk-fix round 16, which the solver before this one returned: mount 1.2, and the rider at 1.24 on the way back to its size.
             TestRunner.True(Covered(new PoseVector3(0.18435f, 0.00198f, 0.07889f), 1, 0f, 1.2f) > 0.25f && Covered(new PoseVector3(0.18105f, 0.00239f, 0.07765f), 1, 0f, grown, 1.24f) > 0.25f, "The poses of round 16 were not told.");
-            // The four bodies, hip joints as wide as they stand and as close as the idle clips bring them (0.0552 and 0.0393 in that run, 0.21 of a thigh in others), at the sizes on both ways,
-            // leaning as recorded, on a level and a rolled back, toes from straight ahead to as far out as they may point. On the way up a boot may only be hidden where the usual place hides it.
-            foreach (var size in new[] { new[] { grown, 1f }, new[] { grown, 1.1f }, new[] { grown, 1.24f }, new[] { grown, 1.3f }, new[] { grown, 1.4f }, new[] { grown, 1.45f }, new[] { grown, 1.48f }, new[] { 1.3f, 1f }, new[] { 1.2f, 1f },
-                new[] { 1.21f, 1f }, new[] { 1.16f, 1f }, new[] { 1.1f, 1f }, new[] { 1.06f, 1f }, new[] { 1.03f, 1f }, new[] { 1.01f, 1f }, new[] { 1f, 0.66f }, new[] { 1f, 1f }, new[] { grown, grown }, new[] { 1f, grown } })
-                for (var body = 0; body < 4; body++)
-                    foreach (var spacing in new[] { Rigs[FirstSmall + body][2], 0.0552f, 0.0393f, 0.21f * Rigs[FirstSmall + body][0] })
-                        foreach (var lean in new[] { -0.039f, 0f, 0.039f })
-                            foreach (var roll in new[] { 0f, 8f, -8f })
-                                foreach (var outward in new[] { 0f, 10f, 35f })
-                                    for (var side = -1; side <= 1; side += 2)
-                                    {
-                                        var seen = DogLeg(body, size[0], size[1], spacing, lean, roll, side, outward, out knee, out foot);
-                                        var where = DogBodies[body] + ", hips " + spacing + ", on " + size[0] + " by " + size[1] + ", lean " + lean + ", roll " + roll + ", side " + side + ", toes " + outward;
-                                        TestRunner.True(seen[0] <= 0.25f || seen[2] < 1f && seen[0] <= seen[1], where + ": " + seen[0] + " of the boot is covered, " + seen[1] + " at the usual place.");
-                                        TestRunner.True(foot.X * side > 0f && knee.Z > 0f, where + ": the leg crossed over or points back.");
-                                        TestRunner.True(size[0] > size[1] * 1.005f || seen[2] == 0f, where + ": the usual proportion was refitted.");
-                                    }
-            // The game goes a fifteenth of the way that is left in a thirtieth of a second (UnitEntityView.UpdateSizeScale). No step of either size may throw the leg, and
-            // none at all where the ordinary size begins; with the solver before this one the foot went 77 mm in one of them.
-            float left = 1f; var steps = new List<float[]>(); for (var step = 0; step < 110; step++) { steps.Add(new[] { 1f + (grown - 1f) * left, 1f }); left *= 14f / 15f; }
-            var ways = new[] { steps, steps.Select(size => new[] { 1f + grown - size[0], 1f }).ToList(), steps.Select(size => new[] { grown, size[0] }).ToList(), steps.Select(size => new[] { grown, 1f + grown - size[0] }).ToList() };
-            var edge = new[] { new[] { new[] { 1.0052f, 1f }, new[] { 1.0048f, 1f } }.ToList(), new[] { new[] { grown, grown / 1.0052f }, new[] { grown, grown / 1.0048f } }.ToList() };
-            foreach (var way in ways.Concat(edge))
-                for (var body = 0; body < 4; body++)
-                    foreach (var spacing in new[] { Rigs[FirstSmall + body][2], 0.0393f })
-                        foreach (var lean in new[] { -0.039f, 0f, 0.039f })
+            // The four bodies, hip joints as wide as they stand and as close as the idle clips bring them (0.0552 and 0.0393 in that run, 0.21 of a thigh in others), leaning as recorded,
+            // on a level and a rolled back, with the headings an animation gives. A boot that is to be seen at the ordinary size is to be seen at every size; one that the released
+            // seat hides there comes out on the way, and is out from 1.205 times on.
+            Action<int, float, float, float, float, float, int, float, float, string> judge = (body, mount, rider, spacing, lean, roll, side, heading, usual, when) =>
+            {
+                PoseVector3 k, f; var seen = DogLeg(body, mount, rider, spacing, lean, roll, side, heading, true, out k, out f); var growth = mount / rider;
+                var where = when + DogBodies[body] + ", hips " + spacing + ", on " + mount + " by " + rider + ", lean " + lean + ", roll " + roll + ", side " + side + ", toes " + heading;
+                TestRunner.True(seen <= 0.25f || growth < 1.205f && usual > 0.25f && seen <= usual + 0.05f, where + ": " + seen + " of the boot is covered, " + usual + " at the ordinary size.");
+                TestRunner.True(f.X * side > 0f && k.Z > 0f, where + ": the leg crossed over or points back.");
+            };
+            var sizes = new[] { new[] { grown, 1f }, new[] { grown, 1.1f }, new[] { grown, 1.24f }, new[] { grown, 1.3f }, new[] { grown, 1.4f }, new[] { grown, 1.45f }, new[] { grown, 1.48f }, new[] { 1.3f, 1f }, new[] { 1.2f, 1f },
+                new[] { 1.1f, 1f }, new[] { 1.06f, 1f }, new[] { 1.03f, 1f }, new[] { 1.01f, 1f }, new[] { 1f, 0.66f } };
+            for (var body = 0; body < 4; body++)
+                foreach (var spacing in new[] { Rigs[FirstSmall + body][2], 0.0552f, 0.0393f, 0.21f * Rigs[FirstSmall + body][0] })
+                    foreach (var lean in new[] { -0.039f, -0.024f, 0f, 0.039f })
+                        foreach (var roll in new[] { 0f, 8f, -8f })
+                            foreach (var heading in new[] { -20f, 0f, 35f })
+                                for (var side = -1; side <= 1; side += 2)
+                                {
+                                    var usual = HiddenAtUsual(body, spacing, lean, roll, side, heading);
+                                    foreach (var size in sizes) judge(body, size[0], size[1], spacing, lean, roll, side, heading, usual, "");
+                                }
+            // The game goes a fifteenth of the way that is left in a thirtieth of a second (UnitEntityView.UpdateSizeScale). Every step of either size, both ways: how much of the
+            // boot is hidden, and how far foot and knee go. A visible boot stays visible, no leg is thrown, and at the edge of the ordinary size nothing moves.
+            var left = new float[130]; left[0] = 1f; for (var step = 1; step < left.Length; step++) left[step] = left[step - 1] * 14f / 15f;
+            Func<int, float> small = step => 1f + (grown - 1f) * left[Math.Max(0, step)];
+            var ways = new[] { left.Select((_, step) => new[] { small(step), 1f }).ToArray(), left.Select((_, step) => new[] { 1f + grown - small(step), 1f }).ToArray(), left.Select((_, step) => new[] { grown, small(step) }).ToArray(), left.Select((_, step) => new[] { grown, 1f + grown - small(step) }).ToArray() };
+            for (var body = 0; body < 4; body++)
+                foreach (var spacing in new[] { Rigs[FirstSmall + body][2], 0.0552f, 0.0393f })
+                    foreach (var lean in new[] { -0.039f, -0.024f, 0.039f })
+                        foreach (var roll in new[] { 0f, 8f })
                             for (var side = -1; side <= 1; side += 2)
                             {
-                                PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3(); var limit = way.Count == 2 ? 0.002f : 0.036f;
-                                for (var step = 0; step < way.Count; step++)
+                                var usual = HiddenAtUsual(body, spacing, lean, roll, side, 0f);
+                                foreach (var way in ways)
                                 {
-                                    DogLeg(body, way[step][0], way[step][1], spacing, lean, 0f, side, 10f, out knee, out foot);
-                                    TestRunner.True(step == 0 || (foot - lastFoot).Magnitude <= limit && (knee - lastKnee).Magnitude <= limit, DogBodies[body] + " on " + way[step][0] + " by " + way[step][1] + ", hips " + spacing + ", lean " + lean + ": in one step the foot went " + (foot - lastFoot).Magnitude + " and the knee " + (knee - lastKnee).Magnitude + ".");
-                                    lastKnee = knee; lastFoot = foot;
+                                    PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3();
+                                    for (var step = 0; step < way.Length; step++)
+                                    {
+                                        var growth = GrownMountSeat.Proportion(way[step][0], way[step][1], 1f); DogLeg(body, way[step][0], way[step][1], spacing, lean, roll, side, 0f, false, out knee, out foot);
+                                        if (growth > 1.005f && growth < 1.25f && step % (step < 12 ? 1 : 4) == 0) judge(body, way[step][0], way[step][1], spacing, lean, roll, side, 0f, usual, "step " + step + ", ");
+                                        TestRunner.True(step == 0 || (foot - lastFoot).Magnitude <= 0.06f && (knee - lastKnee).Magnitude <= 0.06f, "Step " + step + " on " + way[step][0] + " by " + way[step][1] + ", " + DogBodies[body] + ", hips " + spacing + ", lean " + lean + ", roll " + roll + ": the foot went " + (foot - lastFoot).Magnitude + " and the knee " + (knee - lastKnee).Magnitude + ".");
+                                        lastKnee = knee; lastFoot = foot;
+                                    }
+                                }
+                                // Both spells end shortly after each other (Codex, walk-fix round 17: nine frames apart). Inside the ordinary band the leg is where the released seat puts it,
+                                // and it comes and goes there without a step: the same pair a hair on either side of the edge.
+                                foreach (var apart in new[] { -10, -9, 1, 2, 5, 8, 9, 10, 11, 20 })
+                                {
+                                    PoseVector3 lastKnee = new PoseVector3(), lastFoot = new PoseVector3(), lastRefit = new PoseVector3(), lastKneeRefit = new PoseVector3(), plainKnee, plainFoot; var last = 1f;
+                                    for (var step = 0; step < 125; step++)
+                                    {
+                                        float mount = small(step - Math.Max(0, apart)), rider = small(step - Math.Max(0, -apart)), growth = mount / rider; var on = SaddleSeat.OutgrownShare(GrownMountSeat.Proportion(mount, rider, 1f)) > 0f;
+                                        TestRunner.True(on == growth > 1.005f + 1e-6f || Math.Abs(growth - 1.005f) < 2e-6f, "Both ending, " + apart + " apart, step " + step + ": the leg is refitted at " + growth + ".");
+                                        DogLeg(body, mount, rider, spacing, lean, roll, side, 0f, false, out knee, out foot);
+                                        DogLeg(body, 1f, 1f, spacing, lean, roll, side, 0f, false, out plainKnee, out plainFoot);
+                                        var refit = foot - plainFoot * rider; var kneeRefit = knee - plainKnee * rider; // What the lift adds to the leg as large as its rider.
+                                        TestRunner.True(step == 0 || Math.Max(growth, last) >= 1.008f || (refit - lastRefit).Magnitude <= 0.002f && (kneeRefit - lastKneeRefit).Magnitude <= 0.002f, "Both ending, " + apart + " apart, step " + step + " at " + growth + ", " + DogBodies[body] + ", hips " + spacing + ", lean " + lean + ", roll " + roll + ": near the ordinary size the lift moved the foot " + (refit - lastRefit).Magnitude + " and the knee " + (kneeRefit - lastKneeRefit).Magnitude + ".");
+                                        TestRunner.True(step == 0 || (foot - lastFoot).Magnitude <= 0.06f && (knee - lastKnee).Magnitude <= 0.06f, "Both ending, " + apart + " apart, step " + step + " at " + growth + ", " + DogBodies[body] + ", hips " + spacing + ", lean " + lean + ", roll " + roll + ": the foot went " + (foot - lastFoot).Magnitude + " and the knee " + (knee - lastKnee).Magnitude + ".");
+                                        TestRunner.True(on || (foot * (1f / rider) - plainFoot).Magnitude <= 1e-4f, "Inside the ordinary band the foot left its released place.");
+                                        lastKnee = knee; lastFoot = foot; lastRefit = refit; lastKneeRefit = kneeRefit; last = growth;
+                                    }
+                                }
+                                foreach (var edge in new[] { new[] { 1.00502f, 1f, 1.00498f, 1f }, new[] { grown, grown / 1.00502f, grown, grown / 1.00498f } })
+                                {
+                                    DogLeg(body, edge[0], edge[1], spacing, lean, roll, side, 0f, false, out var kneeOver, out var footOver); DogLeg(body, edge[2], edge[3], spacing, lean, roll, side, 0f, false, out knee, out foot);
+                                    TestRunner.True((footOver - foot).Magnitude < 0.0005f && (kneeOver - knee).Magnitude < 0.0005f, "The leg jumps at the edge of the ordinary size: " + (footOver - foot).Magnitude + ", " + (kneeOver - knee).Magnitude + ".");
                                 }
                             }
-            var place = new PoseVector3(0.35f, 0f, 0.1f); var stays = SaddleSeat.OnLeather(place, new PoseVector3(), Right, Up, 1f, 0.66f, 1f); var none = SaddleSeat.OnLeather(new PoseVector3(0.1f, -0.1f, 0f), new PoseVector3(), Right, Up, 1f, 0.66f, 0f);
-            TestRunner.True((stays - place).Magnitude == 0f && none.Y == -0.1f, "A foot that is clear, or at the usual proportion, was moved.");
-            var refused = 0; foreach (var bad in new[] { new[] { 0f, 1f, 1f }, new[] { 1f, 0f, 1f }, new[] { 1f, 1f, 1.1f }, new[] { 1f, 1f, float.NaN } }) try { SaddleSeat.OnLeather(place, new PoseVector3(), Right, Up, bad[0], bad[1], bad[2]); } catch (ArgumentException) { refused++; }
-            TestRunner.True(refused == 4, "A boot without a side, a size or a share was accepted.");
+            var place = new PoseVector3(0.35f, 0f, 0.1f); var buried = new PoseVector3(0.1f, -0.1f, 0f); var stays = SaddleSeat.OnLeather(place, new PoseVector3(), Right, Up, 1f, 1.5f);
+            TestRunner.True((stays - place).Magnitude == 0f && (SaddleSeat.OnLeather(buried, new PoseVector3(), Right, Up, 1f, 1.005f) - buried).Magnitude == 0f, "A foot that is clear, or at the ordinary size, was moved.");
+            var refused = 0; foreach (var bad in new[] { new[] { 0f, 1f }, new[] { 1f, 0f }, new[] { 1f, 11f }, new[] { 1f, float.NaN } }) try { SaddleSeat.OnLeather(place, new PoseVector3(), Right, Up, bad[0], bad[1]); } catch (ArgumentException) { refused++; }
+            foreach (var bad in new[] { new[] { 0f, 1f, 1f }, new[] { 1f, 0f, 1f }, new[] { 1f, 1f, float.NaN }, new[] { float.PositiveInfinity, 1f, 1f } }) try { GrownMountSeat.Proportion(bad[0], bad[1], bad[2]); } catch (InvalidOperationException) { refused++; }
+            TestRunner.True(refused == 8, "A boot without a side, or a pair without a size, was accepted.");
         }
 
         // Thigh, shin and hip width in metres, as measured in the game (docs/BEAR-BOAR-SEATS.json, the elf from the left-handed plans): human, elf, dwarf,

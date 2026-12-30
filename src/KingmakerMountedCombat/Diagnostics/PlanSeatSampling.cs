@@ -37,6 +37,9 @@ namespace KingmakerMountedCombat.Diagnostics
             return ridingDog ? Dog : Horse;
         }
 
+        // The game nears a new size ever more slowly: a hundredth is left after some seventy frames, and nothing to be seen is left of it.
+        internal static bool EveryFrameOfAChange(string plan, float riderLeft, float mountLeft) { return plan == "small-enlarged" && (riderLeft > 0.01f || mountLeft > 0.01f); }
+
         // How far a point lies to the right of a back: its middle, its own up and forward, all in one frame (the engine's, left-handed).
         internal static float Beside(float[] point, float[] middle, float[] up, float[] forward)
         {

@@ -562,7 +562,7 @@ namespace KingmakerMountedCombat.Diagnostics
             // The drawn rider's deepest vertex under the mount's skin, by part, over the sampled frames (world metres).
             internal readonly Dictionary<string, float> MeshDeepest = new Dictionary<string, float>(); internal readonly Dictionary<string, int> MeshOver5 = new Dictionary<string, int>();
             internal readonly Dictionary<string, string> MeshWorst = new Dictionary<string, string>(); internal int MeshFrames; internal string MeshFault;
-            internal readonly BootCoverWatch Boots = new BootCoverWatch(); // Plan small-enlarged only.
+            internal readonly BootCoverWatch Boots = new BootCoverWatch(); internal int Resizing; // Plan small-enlarged only.
             internal string Step; internal double StepStarted; internal int StepShots; internal bool StepReared; internal int StepRuns; internal double StepRan;
             internal readonly Dictionary<string, float> BoneDeepest = new Dictionary<string, float>();
             // The left-handed riders' plans only, one row a sampled frame: step, frame, the animal's clip and its time, the rider's clip and its
@@ -581,10 +581,13 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["meshDeepest"] = new JObject(MeshDeepest.Select(part => new JProperty(part.Key, Math.Round(part.Value, 4)))),
                 ["boneDeepest"] = new JObject(BoneDeepest.OrderByDescending(entry => entry.Value).Take(10).Select(entry => new JProperty(entry.Key, Math.Round(entry.Value, 4)))),
                 ["meshOver5cm"] = new JObject(MeshOver5.Select(part => new JProperty(part.Key, part.Value))),
-                ["bootCover"] = Boots.Frames == 0 ? null : new JObject { ["frames"] = Boots.Frames, ["leather"] = Boots.LeastLeather, ["coat"] = Boots.LeastCoat, ["leftPoints"] = Boots.LeastPoints[0], ["rightPoints"] = Boots.LeastPoints[1],
+                ["framesResizing"] = Resizing, ["bootCover"] = Boots.Frames == 0 ? null : new JObject { ["frames"] = Boots.Frames, ["leather"] = Boots.LeastLeather, ["coat"] = Boots.LeastCoat, ["leftPoints"] = Boots.LeastPoints[0], ["rightPoints"] = Boots.LeastPoints[1],
                     ["left"] = Boots.Covered[0], ["right"] = Boots.Covered[1], ["leftAt"] = Boots.At[0], ["rightAt"] = Boots.At[1] },
                 ["meshWorst"] = new JObject(MeshWorst.Select(part => new JProperty(part.Key, part.Value))) };
         }
+
+        // How far the drawn size of a body still is from the one the game gives it, as a share of its own size.
+        private static float PlanSizeLeft(UnitEntityData unit) => Math.Abs(unit.View.transform.localScale.y / unit.View.OriginalScale.y - unit.View.GetSizeScale());
 
         // The measured back under this rider: the Bear's and the Boar's always, the Horse's and the Mammoth's only while the seat uses it.
         private static BarebackSeatProfile PlanSeatedBack(UnitEntityData rider, UnitEntityData mount) =>
@@ -618,13 +621,15 @@ namespace KingmakerMountedCombat.Diagnostics
                     else watch.Poses.Add(new JArray(step, Time.frameCount, poseClip, Math.Round(poseTime, 3), places));
                 }
                 // In the left-handed plans one drawn frame counts once, however often the plan asks within it; elsewhere all stays as it was.
-                if (Time.frameCount % 6 == 0 && (!PlanComparesHands || Time.frameCount != planSeatSampled))
+                // While a body of plan small-enlarged changes its size every frame counts, once: a boot hidden for three frames would fall between the others (Codex, walk-fix round 17).
+                var resizing = PlanSeatSampling.EveryFrameOfAChange((string)planDocument?["name"], PlanSizeLeft(rider), PlanSizeLeft(mount));
+                if ((resizing || Time.frameCount % 6 == 0) && (!PlanComparesHands && !resizing || Time.frameCount != planSeatSampled))
                 {
                     planSeatSampled = Time.frameCount;
                     var seat = PlanSeatGeometry(rider, mount, PlanMountSurface(mount, rider));
                     if (seat["hipsAboveSurface"].Type == JTokenType.Null || seat["footInside"].Type == JTokenType.Null) { if (watch.Fault == null) watch.Fault = "no live surface under the seat"; return; }
                     var where = step + "@" + Time.frameCount + (moving ? ":moving" : "") + (acting ? ":acting" : "") + (striking ? ":striking" : "");
-                    watch.Frames++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
+                    watch.Frames++; if (resizing) watch.Resizing++; if (moving) watch.Moving++; if (acting) watch.Acting++; if (striking) watch.Striking++;
                     if ((bool)seat["legsOnOneSide"]) { watch.LegsOnOneSide++; if (watch.WorstSide == null) watch.WorstSide = where; }
                     watch.MaximumHipsBesideCentre = Math.Max(watch.MaximumHipsBesideCentre, Math.Abs((float)seat["hipsBesideSeat"]));
                     var hips = (float)seat["hipsAboveSurface"];

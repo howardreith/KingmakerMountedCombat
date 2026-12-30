@@ -409,19 +409,29 @@ namespace KingmakerMountedCombat.Domain
             new[] { 0.17f, 0.20f, 0.224f, 0.251f, 0.287f, 0.313f, 0.38f, 0.447f, 0.513f, 0.647f }, 0.18f, 0.97f, 0.05f, 0.05f, 0.65f, new PoseVector3(1f, 0.30f, 0.55f), 0.20f, 100f);
         // From the ankle to the inner side and to the sole of a Small body's boot, its toes along the back, in metres. A boot is as large as the body, whatever the hip joints do.
         private const float BootInner = 0.03f, BootSole = 0.075f, OutgrownFrom = 0.20f;
-        // How much of the way up a boot is taken. It starts where the ordinary size ends, so nothing jumps there; the game changes a size fastest in its first moments.
-        public static float OutgrownShare(float relativeGrowth) => Math.Max(0f, Math.Min(1f, (relativeGrowth - 1f - GrownMountSeat.OrdinaryBand) / OutgrownFrom));
+        // How far a boot is turned to lie along the leather. It starts where the ordinary size ends, so nothing jumps there.
+        public static float OutgrownShare(float growth) => Math.Max(0f, Math.Min(1f, (growth - 1f - GrownMountSeat.OrdinaryBand) / OutgrownFrom));
 
-        // The foot of a rider whom the Dog has outgrown: the usual place, raised until the boot stands on whatever is under it. It is never lowered or moved aside, so a foot that
-        // is clear already stays, and nothing can lie over a raised boot, wherever its toes point.
-        public static PoseVector3 OnLeather(PoseVector3 foot, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, float side, float bootScale, float share)
+        // The foot of a rider whom the Dog has outgrown (growth: how much larger than usual the Dog is drawn for this rider): the usual place, raised as far as the leather asks.
+        // What the change of size buries is undone at once. What the usual proportion hid already comes out as the sizes part, at an even rate, so nothing is thrown. The foot is
+        // never lowered or moved aside: one that is clear stays, and nothing can lie over a raised boot, wherever its toes point.
+        public static PoseVector3 OnLeather(PoseVector3 foot, PoseVector3 backTop, PoseVector3 right, PoseVector3 up, float side, float growth)
         {
-            if (!foot.IsFinite || !backTop.IsFinite || !right.IsFinite || !up.IsFinite || side != 1f && side != -1f || !(bootScale > 0f) || bootScale > 10f || !(share >= 0f) || share > 1f)
-                throw new ArgumentException("A boot on the leather needs a finite place, a finite back frame, a side, a size and a share.");
-            var offset = foot - backTop; var beside = Math.Max(0f, PoseVector3.Dot(offset, right) * side - BootInner * bootScale); var last = LeatherBeside.Length - 1; var at = 1;
-            while (at < last && beside > LeatherBeside[at]) at++;
-            var height = LeatherHeight[at - 1] + (LeatherHeight[at] - LeatherHeight[at - 1]) * (beside - LeatherBeside[at - 1]) / (LeatherBeside[at] - LeatherBeside[at - 1]);
-            return foot + up * (share * Math.Max(0f, height + BootSole * bootScale - PoseVector3.Dot(offset, up)));
+            if (!foot.IsFinite || !backTop.IsFinite || !right.IsFinite || !up.IsFinite || side != 1f && side != -1f || !(growth > 0.1f) || growth > 10f)
+                throw new ArgumentException("A boot on the leather needs a finite place, a finite back frame, a side and a proportion.");
+            var over = growth - 1f - GrownMountSeat.OrdinaryBand; if (!(over > 0f)) return foot;
+            var offset = foot - backTop; var beside = PoseVector3.Dot(offset, right) * side; var height = PoseVector3.Dot(offset, up);
+            // The same pose at the edge of the ordinary size: rider, boot and all as much larger about the place where he sits.
+            const float seat = RidingDogScale * RidingDogLiftPerScale; var larger = growth / (1f + GrownMountSeat.OrdinaryBand);
+            var usual = Buried(beside * larger, seat + (height - seat) * larger, larger / growth) / larger; var now = Buried(beside, height, 1f / growth);
+            return foot + up * (now - Math.Min(now, Math.Max(0f, usual - over)));
+        }
+
+        // How much higher a boot would have to be to stand on what is under it, in the Dog's own measure.
+        private static float Buried(float beside, float height, float boot)
+        {
+            var from = Math.Max(0f, beside - BootInner * boot); var last = LeatherBeside.Length - 1; var at = 1; while (at < last && from > LeatherBeside[at]) at++;
+            return Math.Max(0f, LeatherHeight[at - 1] + (LeatherHeight[at] - LeatherHeight[at - 1]) * (from - LeatherBeside[at - 1]) / (LeatherBeside[at] - LeatherBeside[at - 1]) + BootSole * boot - height);
         }
         private const float Degrees = (float)(Math.PI / 180.0), ThighOut = 30f, ThighDown = 35f, ShinBack = 12f, ShinClearance = 0.30f, SoleClearance = 0.05f, ToeAhead = 0.60f, SoleFlat = 31f, WidestToes = 35f;
         // Hip height over the back as a share of what the bent leg reaches down, from the rider's lengths and its saddle alone. Measured in the game: every
