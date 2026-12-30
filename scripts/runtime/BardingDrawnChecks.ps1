@@ -8,8 +8,8 @@ function One($D, [string]$Look, [string]$What) {
     foreach ($i in 0..2) { if ($a[$i] -lt $c[$i] - 0.12 -or $a[$i + 3] -gt $c[$i + 3] + 0.12) { throw "$What stands out of the animal ($($a -join ', ') against $($c -join ', '))." } }
     if ($a[3] - $a[0] -lt 0.5 * ($c[3] - $c[0]) -or $a[5] - $a[2] -lt 0.25 * ($c[5] - $c[2])) { throw "$What is too small for the animal ($($a -join ', ') against $($c -join ', '))." }
 }
-# Also: the view's lists hold no part of anybody who is no longer in the saddle (MountViewParts).
-function Coat($D, [string]$What) { if ($null -eq $D.coat) { throw "$What has no coat." }; Same $false $D.coat.armor "$What, armor taken for a coat"; Same $true ($D.coat.points -gt 500) "$What, a whole coat"; Same 0 $D.strays "$What, another's parts in its lists" }
+# Also: the view's lists hold no part of anybody else, in the saddle or no longer there (MountViewParts).
+function Coat($D, [string]$What) { if ($null -eq $D.coat) { throw "$What has no coat." }; Same $false $D.coat.armor "$What, armor taken for a coat"; Same $true ($D.coat.points -gt 500) "$What, a whole coat"; Same '0/0' "$($D.strays)/$($D.theirs)" "$What, another's parts in its lists" }
 function None($D, [string]$What) { Same 0 $D.count "$What, armors"; Same '' (Get-KmcPlanField $D 'style') "$What, a look"; Coat $D $What }
 # Which animal this is, by the plan's own list of units, of which kind, and what it wears.
 function Whom($D, $Unit, [string]$Kind, [string]$Suit, [string]$What) { Same $Unit.id $D.unit "$What, the animal"; Same $Kind $D.kind "$What, the kind of animal"; Same $Suit $D.wears "$What, the suit" }
@@ -23,6 +23,15 @@ function Lies($R, [string]$What) {
     $wrong = @(Off-The-Coat $l.worn); if ($wrong.Count) { throw "$What`: $($wrong -join '; ')." }
     # The same armor lifted by forty centimetres, and pressed to half its width, must be refused, or the question finds nothing.
     foreach ($bad in 'lifted','pressed') { if (@(Off-The-Coat $l.$bad).Count -lt 2) { throw "$What`: the question does not find an armor that was $bad." } }
+    # Each panel for itself, or a single one that hangs in the air or in the animal is lost among its neighbours. And one side panel alone, moved in or out, must be refused.
+    if (@($l.panels).Count -lt 4 -or @($l.panels | Where-Object { $_.points -lt 8 }).Count) { throw "$What does not say how each panel lies." }
+    $wrong = @($l.panels | ForEach-Object { Off-Panel $_ }); if ($wrong.Count) { throw "$What`: $($wrong -join '; ')." }
+    foreach ($bad in 'sunk','loose') { if (-not @(Off-Panel $l.$bad).Count) { throw "$What`: the question does not find one panel that was $bad." } }
+}
+# Offline, on the stored bodies of all eleven animals and in every stored animation, a panel's middle lies up to 7 cm off the standing coat and 10 cm off the moving one, its hem 13 and 19, and
+# up to 0.4 of a standing chest piece is under it, where the throat hangs over the piece. One side panel moved 15 cm in has 0.55 or more of it under the coat, and 30 cm out it lies 18 or more off.
+function Off-Panel($P, [double]$Middle = 0.10, [double]$Far = 0.20, [double]$Under = 0.50) {
+    if ($P.middle -gt $Middle) { "panel $($P.panel) lies $($P.middle) m off the coat" } elseif ($P.far -gt $Far) { "panel $($P.panel) stands $($P.far) m off the coat" } elseif ($P.under -gt $Under) { "panel $($P.panel) is under the coat with $($P.under) of it" }
 }
 # The armor against the rider's drawn body, by the test host's own question, which must find a panel that nobody cut open for the legs, at both legs.
 function At-Leg($Row, [string]$Side) { $n = 0; foreach ($p in @($Row.where.PSObject.Properties)) { if ($p.Name -clike "$Side*") { $n += [int]$p.Value } }; return $n }
@@ -40,9 +49,13 @@ function Moves($R, [string[]]$Kinds, [string]$What) {
     foreach ($p in @($m.PSObject.Properties)) {
         $k = $p.Name; $v = $p.Value; if ($v.unread -or $v.asked -lt 200 -or $v.looks -lt 1) { throw "$What, $k`: a look that saw nothing." }
         if ($v.deep -gt 0.02 * $v.asked -or $v.deepest -gt 0.08) { throw "$What, $k`: the armor goes into the rider ($($v.deep) of $($v.asked) points, $($v.deepest) m)." }
-        if ($v.middle -gt 0.14 -or $v.under -gt 0.55) { throw "$What, $k`: the armor leaves the coat ($($v.middle) m off, $($v.under) under)." }
-        "    ${What}, ${k}: $($v.looks) looks, at worst $($v.deep) of $($v.asked) points in the rider by $($v.deepest) m, $($v.middle) m off the coat"
+        if ($v.middle -gt 0.14 -or $v.under -gt 0.55 -or $v.panel -gt 0.16 -or $v.far -gt 0.28) { throw "$What, $k`: the armor leaves the coat ($($v.middle) m off, $($v.under) under; one panel $($v.panel) m off, a hem $($v.far) m)." }
+        "    ${What}, ${k}: $($v.looks) looks, at worst $($v.deep) of $($v.asked) points in the rider by $($v.deepest) m, $($v.middle) m off the coat, one panel $($v.panel) m, a hem $($v.far) m"
     }
+    # What was so at every look: no panel that stays in the animal or off it, no leg that stays in the armor; and never a look at which the armor was not there.
+    $a = Get-KmcPlanField $R 'always'; if ($null -eq $a -or $a.looks -lt 2 -or $a.panels -lt 4) { throw "$What does not say what lasted." }; Same 0 $a.missed "$What, looks at which there was no armor"
+    if ($a.buried -gt 0.50 -or $a.away -gt 0.10) { throw "$What`: one panel is $($a.buried) under the coat or $($a.away) m off it all the while." }
+    if ($a.leg -gt 6 -or $a.legDeep -gt 0.05) { throw "$What`: a leg is in the armor all the while ($($a.leg) points, $($a.legDeep) m)." }
 }
 # The seat with armor and without: the same body is measured, and the rider sits where they sat.
 function Sits($With, $Without, [string]$What) {

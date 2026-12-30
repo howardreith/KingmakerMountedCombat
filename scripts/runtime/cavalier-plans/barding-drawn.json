@@ -8,7 +8,7 @@
     "the armor hangs on the Horse's own bones and is never taken for its coat",
     "the rider sits as before, and the armor stays out of the rider",
     "switched off, unreadable or in another shape, the suit works and the Horse is drawn as it was",
-    "the rider is their own again after the ride, and the mod switched off takes the armor along at once",
+    "the rider stays their own in the saddle and after the ride, and the mod switched off takes the armor along at once",
     "the figure on the equipment page wears what the Horse wears",
     "a second animal keeps its own look",
     "taken off, nothing is left"
@@ -58,6 +58,7 @@
     {"id": "show", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
     {"id": "unreadable", "do": "barding", "unit": "riderMount", "act": "draw", "by": "unreadable"},
     {"id": "readable", "do": "barding", "unit": "riderMount", "act": "draw", "by": "shown"},
+    {"id": "apart-ridden", "do": "barding", "unit": "riderMount", "act": "draw", "by": "apart"},
     {"id": "dismount", "do": "dismount", "actor": "rider"},
     {"id": "apart", "do": "barding", "unit": "riderMount", "act": "draw", "by": "apart"},
     {"id": "stop", "do": "barding", "unit": "riderMount", "act": "draw", "by": "stopped"},

@@ -30,7 +30,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var rider = unit.Descriptor.Master.Value;
             if (how == "apart") result["apart"] = BardingApart(unit, rider);
             if (how == "figure") { var figure = new JObject(); result["figure"] = figure; yield return PlanBardingFigure(game, unit, figure); }
-            if (how == null && planBardingWatch != null) { result["motion"] = planBardingWatch.Seen; planBardingWatch = null; }
+            if (how == null && planBardingWatch != null) { planBardingWatch.Tell(result); planBardingWatch = null; }
             result["drawn"] = BardingDrawn(unit); result["lies"] = BardingLies(unit);
             result["others"] = new JArray(planUnits.Values.Distinct().Where(other => other != unit && other.Descriptor.IsPet && other.View != null).Select(other => (object)BardingDrawn(other)).ToArray());
             result["service"] = BardingDrawnTotals();
@@ -63,7 +63,7 @@ namespace KingmakerMountedCombat.Diagnostics
             {
                 ["unit"] = unit.UniqueId, ["kind"] = unit.Blueprint.AssetGuid, ["frame"] = Time.frameCount, ["wears"] = unit.Body.Armor.MaybeArmor?.Blueprint.AssetGuid, ["shaped"] = unit.Body.IsPolymorphed,
                 ["due"] = look == null ? null : look.Style + "/" + look.Pattern, ["count"] = marks.Length, ["view"] = view == null ? 0 : view.GetInstanceID(), ["strays"] = MountViewParts.Strays(view) + (view == null ? 0 : BardingClicks(view).Count(part => !part.transform.IsChildOf(view.transform))),
-                ["size"] = unit.Descriptor.State.Size.ToString(), ["dead"] = unit.Descriptor.State.IsDead,
+                ["theirs"] = BardingTheirs(view), ["size"] = unit.Descriptor.State.Size.ToString(), ["dead"] = unit.Descriptor.State.IsDead,
                 ["coat"] = coat == null ? null : new JObject { ["name"] = coat.name, ["points"] = coat.sharedMesh.vertexCount, ["mesh"] = coat.sharedMesh.GetInstanceID(), ["armor"] = BardingAppearanceService.IsBarding(coat), ["material"] = coat.sharedMaterial == null ? 0 : coat.sharedMaterial.GetInstanceID() },
                 ["saddle"] = new JObject { ["own"] = MountSaddleService.On(view) != null, ["due"] = MountSaddleService.WearsSaddles(unit) && MountSaddleService.IsDue(unit), ["tack"] = RidingDogTackService.Bindings(view).Length }
             };
@@ -96,12 +96,13 @@ namespace KingmakerMountedCombat.Diagnostics
             };
         }
 
-        private static Vector3[] BardingBaked(SkinnedMeshRenderer renderer, Transform root)
+        private static Vector3[] BardingBaked(SkinnedMeshRenderer renderer, Transform root) => BardingBaked(renderer, root, out _);
+        private static Vector3[] BardingBaked(SkinnedMeshRenderer renderer, Transform root, out int[] triangles)
         {
             var mesh = new Mesh();
             try
             {
-                renderer.BakeMesh(mesh);
+                renderer.BakeMesh(mesh); triangles = mesh.triangles;
                 var toRoot = root.worldToLocalMatrix * Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
                 return mesh.vertices.Select(point => toRoot.MultiplyPoint3x4(point)).ToArray();
             }
@@ -176,7 +177,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 inside++; if (depth > deepest) { deepest = depth; at = point; }
                 if (depth > 0.02f) { deep++; var part = BardingWhere(point, legs, scale); where[part] = (where.TryGetValue(part, out var known) ? known : 0) + 1; }
             }
-            return new JObject { ["inside"] = inside, ["deep"] = deep, ["deepest"] = Math.Round(deepest, 4), ["at"] = new JArray(Math.Round(at.x, 3), Math.Round(at.y, 3), Math.Round(at.z, 3)), ["where"] = JObject.FromObject(where) };
+            return new JObject { ["inside"] = inside, ["deep"] = deep, ["deepest"] = Math.Round(deepest, 4), ["at"] = new JArray(Math.Round(at.x, 3), Math.Round(at.y, 3), Math.Round(at.z, 3)), ["where"] = new JObject(where.Select(part => new JProperty(part.Key, part.Value)).ToArray()) };
         }
 
         // The armor against its rider, asked without the seat's own measures: how many points of the drawn armor lie inside the rider's drawn body, how deep, and at which part of them. Then the
@@ -236,16 +237,41 @@ namespace KingmakerMountedCombat.Diagnostics
             }
         }
 
-        // How the drawn armor lies on the drawn coat, by twelve parts of it (rear, middle, front; upper and lower half; left and right), in metres: the middle distance, the distance nineteen in
-        // twenty stay under, and the share more than three centimetres under the coat. Then the same of that armor lifted by forty centimetres, and pressed to half its width: a sound rule refuses both.
+        // The drawn armor on the drawn coat of one moment.
+        private sealed class BardingLie
+        {
+            internal readonly Vector3[] Armor; internal readonly BardingCoat Coat; internal readonly float Scale; private readonly int[][] panels;
+            internal BardingLie(UnitEntityData unit)
+            {
+                var root = unit.View.transform; Scale = root.lossyScale.x; var skin = BardingBaked(RidingDogTackService.BodyRenderer(unit.View, true), root, out var coat); Coat = new BardingCoat(skin, coat);
+                Armor = BardingBaked(BardingAppearanceService.On(unit.View).Renderer, root, out var triangles);
+                // A panel is what hangs together: corners at one place, and the corners of one triangle.
+                var of = new int[Armor.Length]; var known = new Dictionary<Vector3, int>(); Func<int, int> first = i => { while (of[i] != i) { of[i] = of[of[i]]; i = of[i]; } return i; };
+                for (var i = 0; i < of.Length; i++) { of[i] = i; if (known.TryGetValue(Armor[i], out var same)) of[i] = first(same); else known[Armor[i]] = i; }
+                for (var i = 0; i < triangles.Length; i += 3) for (var k = 1; k < 3; k++) { int x = first(triangles[i]), y = first(triangles[i + k]); if (x != y) of[Math.Max(x, y)] = Math.Min(x, y); }
+                panels = Enumerable.Range(0, of.Length).GroupBy(first).OrderBy(group => group.Key).Select(group => group.ToArray()).ToArray();
+            }
+            internal int Panels => panels.Length;
+            internal JObject Panel(int which, int asked, Func<Vector3, Vector3> moved)
+            {
+                var own = panels[which]; var step = Math.Max(1, own.Length / asked); var row = BardingRow(Enumerable.Range(0, own.Length / step).Select(i => moved(Armor[own[i * step]])), Coat, Scale); row["panel"] = which; return row;
+            }
+            // The largest panel that hangs at a side.
+            internal int Side() { Func<int[], float> out_ = own => Math.Abs(own.Average(i => Armor[i].x)); var far = panels.Max(out_); return Enumerable.Range(0, panels.Length).Where(i => out_(panels[i]) > 0.7f * far).OrderByDescending(i => panels[i].Length).First(); }
+            internal float SideOf(int which) => Math.Sign(panels[which].Average(i => Armor[i].x));
+        }
+
+        // How the drawn armor lies on the drawn coat, by twelve parts of it (rear, middle, front; upper and lower half; left and right) and by each of its panels, in metres: the middle distance, the
+        // distance nineteen in twenty stay under, and the share more than three centimetres under the coat. Then the same of that armor lifted by forty centimetres and pressed to half its width, and
+        // of one side panel alone moved by fifteen centimetres into the animal and thirty away from it: a sound rule refuses all four.
         private static JObject BardingLies(UnitEntityData unit)
         {
-            var on = BardingAppearanceService.On(unit.View); if (on == null) return null; var root = unit.View.transform; var scale = root.lossyScale.x;
-            var body = RidingDogTackService.BodyRenderer(unit.View, true); var mesh = new Mesh(); BardingCoat coat;
-            try { body.BakeMesh(mesh); var toRoot = root.worldToLocalMatrix * Matrix4x4.TRS(body.transform.position, body.transform.rotation, Vector3.one); coat = new BardingCoat(mesh.vertices.Select(point => toRoot.MultiplyPoint3x4(point)).ToArray(), mesh.triangles); }
-            finally { UnityEngine.Object.Destroy(mesh); }
-            var armor = BardingBaked(on.Renderer, root); var middle = (armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max)) * 0.5f;
-            return new JObject { ["worn"] = BardingParts(armor, coat, scale, 500, point => point), ["lifted"] = BardingParts(armor, coat, scale, 300, point => point + Vector3.up * (0.4f / scale)), ["pressed"] = BardingParts(armor, coat, scale, 300, point => new Vector3(middle.x + (point.x - middle.x) * 0.5f, point.y, point.z)) };
+            if (BardingAppearanceService.On(unit.View) == null) return null; var lie = new BardingLie(unit); var armor = lie.Armor; var scale = lie.Scale; var middle = (armor.Aggregate(Vector3.Min) + armor.Aggregate(Vector3.Max)) * 0.5f; var side = lie.Side(); var way = Vector3.right * lie.SideOf(side) / scale;
+            return new JObject
+            {
+                ["worn"] = BardingParts(armor, lie.Coat, scale, 500, point => point), ["lifted"] = BardingParts(armor, lie.Coat, scale, 300, point => point + Vector3.up * (0.4f / scale)), ["pressed"] = BardingParts(armor, lie.Coat, scale, 300, point => new Vector3(middle.x + (point.x - middle.x) * 0.5f, point.y, point.z)),
+                ["panels"] = new JArray(Enumerable.Range(0, lie.Panels).Select(i => (object)lie.Panel(i, 40, point => point)).ToArray()), ["sunk"] = lie.Panel(side, 40, point => point - way * 0.15f), ["loose"] = lie.Panel(side, 40, point => point + way * 0.3f)
+            };
         }
 
         private static JArray BardingParts(Vector3[] armor, BardingCoat coat, float scale, int asked, Func<Vector3, Vector3> moved)
@@ -253,23 +279,42 @@ namespace KingmakerMountedCombat.Diagnostics
             var least = armor.Aggregate(Vector3.Min); var most = armor.Aggregate(Vector3.Max); var middle = (least + most) * 0.5f; var step = Math.Max(1, armor.Length / asked);
             return new JArray(Enumerable.Range(0, armor.Length / step).Select(i => armor[i * step]).GroupBy(point => new[] { "rear", "middle", "front" }[Math.Min(2, (int)(3f * (point.z - least.z) / Math.Max(1e-6f, most.z - least.z)))] + (point.y > middle.y ? "-upper" : "-lower") + (point.x > middle.x ? "-right" : "-left"))
                 .OrderBy(part => part.Key, StringComparer.Ordinal).Select(part =>
-                {
-                    var rows = part.Select(point => { var at = moved(point); var under = coat.Under(at) * scale; return new { Under = under, Off = under > 0f ? 0f : coat.Off(at) * scale }; }).ToArray(); var off = rows.Select(row => row.Off).OrderBy(value => value).ToArray();
-                    return (object)new JObject { ["part"] = part.Key, ["points"] = rows.Length, ["middle"] = Math.Round(off[off.Length / 2], 3), ["far"] = Math.Round(off[Math.Min(off.Length - 1, (int)(off.Length * 0.95f))], 3), ["under"] = Math.Round(rows.Count(row => row.Under > 0.03f) / (double)rows.Length, 3) };
-                }).ToArray());
+                { var row = BardingRow(part.Select(moved), coat, scale); row["part"] = part.Key; return (object)row; }).ToArray());
+        }
+
+        private static JObject BardingRow(IEnumerable<Vector3> points, BardingCoat coat, float scale)
+        {
+            var rows = points.Select(at => { var under = coat.Under(at) * scale; return new { Under = under, Off = under > 0f ? 0f : coat.Off(at) * scale }; }).ToArray(); var off = rows.Select(row => row.Off).OrderBy(value => value).ToArray();
+            return new JObject { ["points"] = rows.Length, ["middle"] = Math.Round(off[off.Length / 2], 3), ["far"] = Math.Round(off[Math.Min(off.Length - 1, (int)(off.Length * 0.95f))], 3), ["under"] = Math.Round(rows.Count(row => row.Under > 0.03f) / (double)rows.Length, 3) };
         }
 
         // What of a view can be clicked, by the game's own list. Asked by name: the mod does not refer to the engine's part for bodies.
         private static readonly System.Reflection.PropertyInfo BardingClickList = typeof(Kingmaker.View.UnitEntityView).GetProperty("Colliders", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         private static Component[] BardingClicks(Kingmaker.View.UnitEntityView view) => ((System.Collections.IEnumerable)BardingClickList.GetValue(view, null))?.Cast<Component>().Where(part => part != null).ToArray() ?? new Component[0];
 
-        // The animal alone is hidden and shown again within one frame, as the game hides one that fell into a pit: whether its rider, who stands beside it, stays in sight and can be clicked.
+        // Parts of others below this view, its rider's while somebody rides, that the game keeps for this view: drawn ones, those that can be clicked, and materials.
+        private static readonly System.Reflection.FieldInfo BardingMaterialList = typeof(Kingmaker.Visual.MaterialEffects.StandardMaterialController).GetField("m_Materials", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        private static int BardingTheirs(Kingmaker.View.UnitEntityView view)
+        {
+            var count = 0; if (view == null) return count;
+            foreach (var other in view.GetComponentsInChildren<Kingmaker.View.UnitEntityView>(true).Where(own => own != view))
+            {
+                count += view.Renderers.Count(part => part != null && part.transform.IsChildOf(other.transform)) + BardingClicks(view).Count(part => part.transform.IsChildOf(other.transform));
+                var gathered = view.GetComponent<Kingmaker.Visual.MaterialEffects.StandardMaterialController>(); if (gathered == null) continue;
+                var own = new HashSet<Material>(other.GetComponentsInChildren<Renderer>(true).SelectMany(part => part.sharedMaterials).Where(material => material != null)); count += ((List<Material>)BardingMaterialList.GetValue(gathered)).Count(own.Contains);
+            }
+            return count;
+        }
+
+        // The animal alone is hidden and shown again within one frame, as the game hides one that fell into a pit or was swallowed: whether its rider, in the saddle or beside it, stays in sight and can
+        // be clicked. While it is hidden the game's own call makes its lists anew, as it does when a suit is changed then.
+        private static readonly System.Reflection.MethodInfo BardingListAnew = typeof(Kingmaker.View.EntityViewBase).GetMethod("UpdateCachedRenderersAndColliders", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         private JObject BardingApart(UnitEntityData unit, UnitEntityData rider)
         {
             var view = unit.View; var was = view.IsVisible; var on = BardingAppearanceService.On(view);
             Func<JObject> look = () => new JObject { ["riderShown"] = rider.View.Renderers.Count(part => part != null && part.enabled), ["riderClicks"] = BardingClicks(rider.View).Count(part => part.gameObject.layer == 10 && (bool)part.GetType().GetProperty("enabled").GetValue(part, null)), ["animalShown"] = view.Renderers.Count(part => part != null && part.enabled), ["armorShown"] = on != null && on.Renderer.enabled };
             var result = new JObject { ["mounted"] = PlanMounted(unit), ["before"] = look() };
-            try { view.SetVisible(false, true); result["hidden"] = look(); } finally { view.SetVisible(was, true); }
+            try { view.SetVisible(false, true); result["hidden"] = look(); BardingListAnew.Invoke(view, new object[] { true }); result["listed"] = look(); result["theirs"] = BardingTheirs(view); } finally { view.SetVisible(was, true); }
             result["after"] = look(); return result;
         }
 
@@ -303,26 +348,50 @@ namespace KingmakerMountedCombat.Diagnostics
             return row;
         }
 
-        // What the armor does while the pair moves and strikes: three times a second, by what the two are doing then. The worst of each kind is kept.
-        private sealed class BardingRide { internal UnitEntityData Unit, Rider; internal readonly JObject Seen = new JObject(); internal float Next; }
+        // What the armor does while the pair moves and strikes: three times a second and at every blow, by what the two are doing then. The worst of each kind is kept; and of the whole ride what never
+        // got better at any look: a panel that stayed in the animal, a leg that stayed in the armor, and how often there was no armor to look at.
+        private sealed class BardingRide
+        {
+            internal UnitEntityData Unit, Rider; internal readonly JObject Seen = new JObject(); internal float Next; internal int Looks, Missed;
+            internal readonly HashSet<object> Acted = new HashSet<object>(); internal readonly Dictionary<int, double> Buried = new Dictionary<int, double>(), Away = new Dictionary<int, double>(), Legs = new Dictionary<int, double>(), Deep = new Dictionary<int, double>();
+            internal static void Least(Dictionary<int, double> all, int which, double now) => all[which] = all.TryGetValue(which, out var known) ? Math.Min(known, now) : now;
+            internal void Tell(JObject result)
+            {
+                Func<Dictionary<int, double>, double> worst = all => all.Count == 0 ? 0 : all.Values.Max();
+                result["motion"] = Seen; result["always"] = new JObject { ["looks"] = Looks, ["missed"] = Missed, ["panels"] = Buried.Count, ["buried"] = worst(Buried), ["away"] = worst(Away), ["leg"] = worst(Legs), ["legDeep"] = worst(Deep) };
+            }
+        }
         private BardingRide planBardingWatch;
         private void BardingWatchFrame()
         {
-            var watch = planBardingWatch; if (watch == null || Time.unscaledTime < watch.Next) return; watch.Next = Time.unscaledTime + 0.33f;
-            if (watch.Unit.View == null || watch.Rider.View == null || !PlanMounted(watch.Unit) || BardingAppearanceService.On(watch.Unit.View) == null) return;
+            var watch = planBardingWatch; if (watch == null) return; var kinds = new List<string>();
+            // A blow is looked at in the frame it falls.
+            foreach (var who in new[] { watch.Unit, watch.Rider }) foreach (var order in who.Commands.Raw) if (order is Kingmaker.UnitLogic.Commands.UnitAttack && order.IsActed && watch.Acted.Add(order)) kinds.Add(who == watch.Unit ? "mountBlow" : "riderBlow");
+            if (kinds.Count == 0 && Time.unscaledTime < watch.Next) return; watch.Next = Time.unscaledTime + 0.33f;
+            // It must be there at every look, in its look, as long as the watch goes on.
+            var on = watch.Unit.View == null ? null : BardingAppearanceService.On(watch.Unit.View); if (on == null || !on.Renderer.enabled || !on.Renderer.gameObject.activeInHierarchy || !BardingDrawnRightly(watch.Unit)) { watch.Missed++; return; }
+            if (watch.Rider.View == null || !PlanMounted(watch.Unit)) return;
             Func<UnitEntityData, bool> strikes = who => who.Commands.Raw.Any(order => order is Kingmaker.UnitLogic.Commands.UnitAttack && order.IsStarted && !order.IsFinished);
             // Rider and mount often strike at the same moment: then it counts for both.
-            var kinds = new List<string>(); if (watch.Unit.Descriptor.State.IsCharging || watch.Rider.Descriptor.State.IsCharging) kinds.Add("charge"); if (strikes(watch.Unit)) kinds.Add("mountStrikes"); if (strikes(watch.Rider)) kinds.Add("riderStrikes");
+            if (watch.Unit.Descriptor.State.IsCharging || watch.Rider.Descriptor.State.IsCharging) kinds.Add("charge"); if (strikes(watch.Unit)) kinds.Add("mountStrikes"); if (strikes(watch.Rider)) kinds.Add("riderStrikes");
             if (watch.Unit.View.AgentASP != null && watch.Unit.View.AgentASP.IsReallyMoving) kinds.Add("moves"); if (kinds.Count == 0) kinds.Add("stands");
-            var root = watch.Unit.View.transform; var scale = root.lossyScale.x; var armor = BardingBaked(BardingAppearanceService.On(watch.Unit.View).Renderer, root).Where((point, i) => i % 4 == 0).ToArray();
-            var grids = BardingRiderSkins(watch.Unit, watch.Rider, out var unread); var rider = BardingInside(armor, grids, BardingLegs(watch.Unit, watch.Rider), scale); var lies = BardingLies(watch.Unit)["worn"];
+            var lie = new BardingLie(watch.Unit); var armor = lie.Armor.Where((point, i) => i % 4 == 0).ToArray(); var grids = BardingRiderSkins(watch.Unit, watch.Rider, out var unread); var legs = BardingLegs(watch.Unit, watch.Rider);
+            var rider = BardingInside(armor, grids, legs, lie.Scale); var lies = BardingParts(lie.Armor, lie.Coat, lie.Scale, 300, point => point); var panels = Enumerable.Range(0, lie.Panels).Select(i => lie.Panel(i, 12, point => point)).ToArray(); watch.Looks++;
+            foreach (var panel in panels) { BardingRide.Least(watch.Buried, (int)panel["panel"], (double)panel["under"]); BardingRide.Least(watch.Away, (int)panel["panel"], (double)panel["middle"]); }
+            for (var side = 0; side < 2; side++)
+            {
+                var deep = 0; var deepest = 0f;
+                foreach (var point in armor) { var depth = 0f; foreach (var grid in grids) depth = Math.Max(depth, grid.Depth(point) * lie.Scale); if (depth > 0.02f && BardingWhere(point, legs, lie.Scale).StartsWith(side == 0 ? "L" : "R", StringComparison.Ordinal)) { deep++; deepest = Math.Max(deepest, depth); } }
+                BardingRide.Least(watch.Legs, side, deep); BardingRide.Least(watch.Deep, side, Math.Round(deepest, 4));
+            }
             foreach (var kind in kinds)
             {
-                var row = (JObject)watch.Seen[kind]; if (row == null) watch.Seen[kind] = row = new JObject { ["looks"] = 0, ["asked"] = armor.Length, ["unread"] = 0, ["deep"] = 0, ["deepest"] = 0.0, ["middle"] = 0.0, ["under"] = 0.0 };
+                var row = (JObject)watch.Seen[kind]; if (row == null) watch.Seen[kind] = row = new JObject { ["looks"] = 0, ["asked"] = armor.Length, ["unread"] = 0, ["deep"] = 0, ["deepest"] = 0.0, ["middle"] = 0.0, ["under"] = 0.0, ["far"] = 0.0, ["panel"] = 0.0 };
                 row["looks"] = (int)row["looks"] + 1; row["unread"] = (int)row["unread"] + unread + (grids.Count == 0 ? 1 : 0);
                 if ((int)rider["deep"] >= (int)row["deep"]) { row["deep"] = rider["deep"]; row["where"] = rider["where"]; }
                 row["deepest"] = Math.Max((double)row["deepest"], (double)rider["deepest"]);
                 foreach (var name in new[] { "middle", "under" }) row[name] = Math.Max((double)row[name], lies.Where(part => (int)part["points"] >= 8).Max(part => (double)part[name]));
+                row["far"] = Math.Max((double)row["far"], panels.Max(panel => (double)panel["far"])); row["panel"] = Math.Max((double)row["panel"], panels.Max(panel => (double)panel["middle"]));
             }
         }
     }
