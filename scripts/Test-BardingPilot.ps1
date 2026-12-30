@@ -1,4 +1,4 @@
-# Barding, Sprints 07 and 08 (docs/missions/barding/SPRINT-07-ARMOR.md). Offline: the plans that look at drawn armor on groups of animals, and their one reader, on runs made up from the
+# Barding, Sprints 07 and 08 (docs/missions/barding/SPRINT-07-ARMOR.md). Offline: the plans that look at drawn armor on each animal, and their one reader, on runs made up from the
 # plan's own steps, with faults planted. Not a game run, and nothing about how it looks: that is for the plans themselves and for eyes.
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'runtime/CavalierPlan.ps1')
@@ -50,13 +50,13 @@ function Play([string]$Plan) {
 foreach ($name in @(Get-ChildItem $plans -Filter 'barding-*.assert.ps1' | Where-Object { [IO.File]::ReadAllText($_.FullName) -clike '*Assert-BardingBodies.ps1*' } | ForEach-Object { $_.Name -creplace '\.assert\.ps1$', '' })) {
     Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/$name.json"))); Pass "$name is accepted as written"; Test-Plan $name (Play $name) 'a sound run' ''
 }
-$sound = Play 'barding-pilot'
-function Try-Bodies([string]$What, [string]$Refusal, [scriptblock]$Change) { Test-Plan 'barding-pilot' $sound $What $Refusal $Change }
+# Each fault goes into the run of the animal it names.
+$sound = @{}; foreach ($a in 'horse','bear','smilodon') { $sound[$a] = Play "barding-on-$a" }
+function Try-Bodies([string]$What, [string]$Refusal, [scriptblock]$Change) { $a = 'bear','smilodon','horse' | Where-Object { "$Change" -cmatch "-$_'" } | Select-Object -First 1; if (-not $a) { $a = 'horse' }; Test-Plan "barding-on-$a" $sound[$a] $What $Refusal $Change }
 function Of([string]$Id) { return (Row $Id).drawn }
 function Blows([string]$Step, [string]$By) { $run.events = @($run.events | Where-Object { $_.step -cne $Step -or $_.by -cne $By }) }
 Try-Bodies 'the armor of the class before' 'the look it has' { (Of 'draw-heavy-bear').style = 'Medium/Mail' }
 Try-Bodies 'two classes of one shape' 'has the points' { (Of 'draw-medium-bear').points = (Of 'draw-light-bear').points }
-Try-Bodies 'the Bear in the Horse''s armor' 'wears the armor of' { (Of 'draw-light-bear').mesh = (Of 'draw-light-horse').mesh }
 Try-Bodies 'a Horse in the Smilodon''s place' 'the kind of animal' { (Of 'draw-heavy-smilodon').kind = $kindOf.Horse }
 Try-Bodies 'an armor left on the animal before' 'armors in the whole game' { (Row 'draw-light-smilodon').service.parts = 2 }
 Try-Bodies 'a named suit that looks like any other' 'the look it has' { (Of 'draw-cartguard').style = 'Medium/Mail' }
@@ -64,16 +64,16 @@ Try-Bodies 'a named suit in the shape of another class' 'the shape of its class'
 Try-Bodies 'armor through the rider of the Bear' 'inside the rider' { (Row 'ridden-heavy-bear').rider.worn.deep = 90 }
 Try-Bodies 'armor through the rider in motion' 'inside the rider' { (Row 'after-light-smilodon').rider.worn.deepest = 0.09 }
 Try-Bodies 'a question that finds nothing' 'does not find a panel' { (Row 'ridden-light-horse').rider.uncut.where.RCalf = 1; (Row 'ridden-light-horse').rider.uncut.where.RThigh = 1 }
-Try-Bodies 'a Horse''s drawing for the grown Bear' 'the grown bear, the animal' { (Row 'grow-bear').during.drawn = Copy-Deep (Row 'grow-horse').during.drawn }
+Try-Bodies 'a Horse''s drawing for the grown Bear' 'the grown bear, the animal' { $d = (Row 'grow-bear').during.drawn; $d.unit = 'Horse1'; $d.kind = $kindOf.Horse }
 Try-Bodies 'a Bear that did not grow' 'its size' { (Row 'grow-bear').during.drawn.size = 'Large' }
 Try-Bodies 'a drawing of a suit it does not wear' 'the suit' { (Of 'after-light-bear').wears = $null }
 Try-Bodies 'plate that floats over the Bear' 'off the coat' { (Row 'draw-heavy-bear').lies.worn = (Row 'draw-heavy-bear').lies.lifted }
 Try-Bodies 'plate inside the Smilodon' 'under the coat' { (Row 'after-heavy-smilodon').lies.worn = (Row 'after-heavy-smilodon').lies.pressed }
 Try-Bodies 'a panel through the leg while the Smilodon strikes' 'smilodon in medium, mountStrikes' { (Row 'after-medium-smilodon').motion.mountStrikes.deepest = 0.2 }
 Try-Bodies 'plate that flies off in the charge' 'leaves the coat' { (Row 'after-heavy-bear').motion.charge.middle = 0.4 }
-Try-Bodies 'a bare Horse in the bare Bear''s place' 'draw-off-bear, the animal' { (Row 'draw-off-bear').drawn = Copy-Deep (Row 'draw-off-horse').drawn }
-Try-Bodies 'a bare Horse for the Bear whose armor is hidden' 'hide-heavy-bear, the animal' { (Row 'hide-heavy-bear').drawn = Copy-Deep (Row 'bare-horse').drawn }
-Try-Bodies 'another Bear than the owner took' 'the animal' { (Row 'take-bear').mount[1] = 'Bear77' }
+Try-Bodies 'a bare Horse in the bare Bear''s place' 'draw-off-bear, the animal' { (Row 'draw-off-bear').drawn.unit = 'Horse1' }
+Try-Bodies 'a bare Horse for the Bear whose armor is hidden' 'hide-heavy-bear, the animal' { (Row 'hide-heavy-bear').drawn.unit = 'Horse1' }
+Try-Bodies 'another Bear than the owner has' 'the animal' { $run.units.riderMount.id = 'Bear77'; $null = 'draw-off-bear' }
 Try-Bodies 'a blow of the Bear nobody looked at' 'nobody looked while' { (Row 'after-light-bear').motion.PSObject.Properties.Remove('mountBlow') }
 Try-Bodies 'armor that is gone during a blow' 'looks at which there was no armor' { (Row 'after-medium-smilodon').always.missed = 1 }
 Try-Bodies 'a knee in the plate for the whole ride' 'a leg is in the armor' { (Row 'after-heavy-smilodon').always.leg = 31 }
@@ -99,19 +99,19 @@ Try-Bodies 'a surface too many' 'surfaces were made' { foreach ($f in 'pictures'
 Try-Bodies 'an armor nobody took off' 'draw-off-bear' { (Row 'draw-off-bear').service.parts = 1 }
 Try-Bodies 'a missing picture' 'no four pictures' { (Row 'dead-smilodon').shots = @((Row 'dead-smilodon').shots | Select-Object -First 3) }
 # A neighbour beside the others: with the plan that has one.
-if (Test-Path "$plans/barding-canids.json") {
-$sound = Play 'barding-canids'
-function Try-Group([string]$What, [string]$Refusal, [scriptblock]$Change) { Test-Plan 'barding-canids' $sound $What $Refusal $Change }
+if (Test-Path "$plans/barding-on-dog.json") {
+foreach ($a in 'dog','ridingdog','leopard') { $sound[$a] = Play "barding-on-$a" }
+function Try-Group([string]$What, [string]$Refusal, [scriptblock]$Change) { $a = 'ridingdog','dog','leopard' | Where-Object { "$Change" -cmatch "-$_'" } | Select-Object -First 1; Test-Plan "barding-on-$a" $sound[$a] $What $Refusal $Change }
 function Beside([string]$Id) { return @((Row $Id).others)[0] }
 Try-Group 'a neighbour that changes with the Riding Dog' 'the neighbour at draw-heavy-ridingdog' { $o = Beside 'draw-heavy-ridingdog'; $o.style = 'Heavy/Plate'; $o.due = 'Heavy/Plate' }
 Try-Group 'a neighbour whose armor goes with another Dog''s' 'the neighbour at draw-off-dog, armors' { (Beside 'draw-off-dog').count = 0; (Row 'draw-off-dog').service.parts = 1 }
 Try-Group 'one color for two Dogs' 'share one material' { (Beside 'draw-light-dog').material = (Of 'draw-light-dog').material }
-Try-Group 'a neighbour nobody sees' 'the neighbour: wanted 1' { (Row 'ridden-heavy-wolf').others = @() }
-Try-Group 'the Dog in the Riding Dog''s armor' 'wears the armor of' { (Of 'draw-medium-dog').mesh = (Of 'draw-medium-ridingdog').mesh }
+Try-Group 'a neighbour nobody sees' 'the neighbour: wanted 1' { (Row 'ridden-heavy-dog').others = @() }
+Try-Group 'the Riding Dog in the Dog''s armor' 'wears the armor of' { (Of 'draw-light-ridingdog').mesh = (Of 'neighbour').mesh }
 Try-Group 'a suit that goes with its picture' 'its suit' { (Of 'unreadable-leopard').wears = $null }
 Try-Group 'a suit that is worth nothing without its picture' 'its ac' { (Row 'unreadable-leopard').after.ac = 18 }
 Try-Group 'a saddle that goes with the armor' 'its saddle' { (Of 'unreadable-leopard').saddle.own = $false }
 Try-Group 'an armor that a journey leaves behind' 'back-leopard, armors in the whole game' { (Row 'back-leopard').service.parts = 3 }
 Try-Group 'an armor lost on a journey' 'back-leopard, armors' { (Of 'back-leopard').count = 0 }
 }
-"Barding, drawn on groups of animals: $($script:passed) checks passed."
+"Barding, drawn on each animal: $($script:passed) checks passed."
