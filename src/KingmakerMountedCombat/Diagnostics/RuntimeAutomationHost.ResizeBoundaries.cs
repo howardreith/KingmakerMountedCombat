@@ -150,6 +150,9 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private bool BearBoarLapses => request.BearBoarCold?.Transfer == "lapse";
 
+        // From before the load to the end: a native preparation of anybody announces itself, also where nothing was owed and the counters show nothing.
+        private void BearBoarListen() { closingWitness = new ClosingWitness(); bearBoarCold["heardFrom"] = Time.frameCount; }
+
         // Of two saved pairs every rider and animal of the party is watched, from the frame on in which it is one.
         private void BearBoarWatchParty()
         {

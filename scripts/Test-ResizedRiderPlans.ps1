@@ -104,10 +104,14 @@ function New-Edge([double]$Body) {
 # Two pairs in one save: the Horse beside the Bear, the state of each pair, the save of both and a load in which the Bear lost its growth.
 $riderId = '11111111-1111-4111-8111-111111111111'; $bearId = '22222222-2222-4222-8222-222222222222'; $twoId = '33333333-3333-4333-8333-333333333333'; $horseId = '44444444-4444-4444-8444-444444444444'
 $pairOne = '55555555-5555-4555-8555-555555555555'; $pairTwo = '66666666-6666-4666-8666-666666666666'; $sha = 'a' * 64
-function New-PartnerSeat([bool]$Mounted = $true) {
-    $row = @{ unit = 'second'; mounted = $Mounted; riderOriginalSize = 'Medium'; riderSize = 'Medium'; mountControl = @{ visible = $true; enabled = $true; reason = '' }; pair = @{ id = $pairTwo; generation = 2 }; poseHealthy = $true; poseFailure = $null; poseProfile = 'medium-humanoid-horse-v1'; footClamps = 0; riderEntityDistance = 0.468
-        riderEntityFromMount = @{ x = 0; y = 1.425; z = 0.468 }; companion = @{ id = $horseId; blueprint = $horse; species = 'Horse'; size = 'Large'; pairProfile = 'medium-humanoid-horse-v1' }
-        seat = @{ riderWorldScale = (Axes 1); surfacePoints = 3000; hipsAboveSurface = 0.37; hips = @{ x = 0.0; y = 2.1; z = 0.25 }; declaredSeatTop = @{ x = 0; y = 1.765; z = 0.25 }; riderRoot = @{ x = 0; y = 1.425; z = 0.468 }; legsOnOneSide = $false; headToTrunk = 0.5 } }
+# A human on the Horse as OLD LAPTOP run 52783866633 recorded it twice: at the save, and later, with the breathing Horse 1.4 cm higher. This seat hangs on the Horse's Chest and
+# has no measured back, so the record has no declaredSeatTop.
+function New-PartnerSeat([bool]$Later = $false) {
+    $at = $(if ($Later) { @{ hips = @{ x = 0.0183; y = 2.1867; z = 0.2835 }; pelvis = '(0.0201, 2.2314, 0.2799)'; chest = '(0.0000, 1.5209, 0.4745)'; above = 0.3614; head = 0.4705 } } else { @{ hips = @{ x = 0.0183; y = 2.1723; z = 0.2778 }; pelvis = '(0.0201, 2.2170, 0.2743)'; chest = '(0.0000, 1.5065, 0.4689)'; above = 0.3642; head = 0.4825 } })
+    $row = @{ unit = 'second'; mounted = $true; riderOriginalSize = 'Medium'; riderSize = 'Medium'; mountControl = @{ visible = $true; enabled = $true; reason = '' }; pair = @{ id = $pairTwo; generation = 2 }; poseHealthy = $true; poseFailure = $null; poseProfile = 'medium-humanoid-horse-v1'; footClamps = 0; riderEntityDistance = 0.468
+        rig = @{ skeleton = 'MaleHuman'; mirror = $false }; presentation = "relationship=Mounted;poseLease=True;animatedSeatObservedResidual=0;seatGeometry={pelvisMountLocal=$($at.pelvis);chestMountLocal=$($at.chest);mountRightWorld=(1.0000, 0.0000, 0.0000)};seatCalibration=settled;settleFrames=107"
+        riderEntityFromMount = @{ x = 0.0; y = 1.425; z = 0.468 }; companion = @{ id = $horseId; blueprint = $horse; species = 'Horse'; size = 'Large'; pairProfile = 'medium-humanoid-horse-v1' }
+        seat = @{ riderWorldScale = (Axes 1); surfacePoints = 3841; surfaceCentre = 0.0; hipsAboveSurface = $at.above; hips = $at.hips; riderRoot = @{ x = 0.0; y = 1.425; z = 0.468 }; besideBack = @{ leftKnee = -0.3368; rightKnee = 0.3735; leftFoot = -0.2476; rightFoot = 0.2842 }; legsOnOneSide = $false; headToTrunk = $at.head } }
     return $row
 }
 function New-PairUnit([string]$Id, [string]$Blueprint, [string]$Size, [string]$Own, [double]$Y, [double]$Z) { return @{ id = $Id; name = "unit $($Id[0])"; customName = $null; blueprint = $Blueprint; size = $Size; originalSize = $Own; level = 3; hp = 20; conscious = $true; dead = $false; inGame = $true; actions = @(0.0, 0.0, 0.0); reactionWait = 0.0; reactions = 1; position = @{ x = 10.0; y = $Y; z = $Z } } }
@@ -129,7 +133,7 @@ function New-PairSave {
 }
 function New-PairLoad {
     $foot = { param([string]$Look, [int]$From) $row = New-BearSeat 'Medium' 'Medium' $false; $row.companion.id = $bearId; @{ state = (New-PairState $true $false 'Medium' 1 $From); stateAfterRenders = (New-PairState $true $false 'Medium' 1 ($From + 20)); seat = @($row); shots = (New-PairShots "cold-$Look-rig-rider" @('side','other','front','rear','play') $From) } }
-    $beside = { param([string]$Look, [int]$From) $p = New-PairState $false $true 'Large' 1 $From; $p.slots = $slotsTwo; @{ pairs = @($p); pairsAfterRenders = @($p); seat = @(New-PartnerSeat); shots = (New-PairShots "cold-other-$Look-quick-second" @('side','other','front','rear') $From) } }
+    $beside = { param([string]$Look, [int]$From) $p = New-PairState $false $true 'Large' 1 $From; $p.slots = $slotsTwo; @{ pairs = @($p); pairsAfterRenders = @($p); seat = @(New-PartnerSeat $true); shots = (New-PairShots "cold-other-$Look-quick-second" @('side','other','front','rear') $From) } }
     $watch = { param([int]$From, [int]$Party, [int]$Units) $seen = { param([string]$Id, [int]$At) @{ id = $Id; from = $At; most = @(0.0, 0.0, 0.0, 0.0); reactions = 1; mostReactions = 1; first = @(0.0, 0.0, 0.0, 0.0); at = 100.1; looks = 900 - ($At - $From) } }
         @{ from = $From; until = $From + 899; gap = 1; unrestored = 99; missed = 0; semanticRestores = $Units; rider = (& $seen $riderId $From); mount = (& $seen $bearId $From); party = @((& $seen $twoId $Party), (& $seen $horseId $Party)) } }
     $settled = @{ semanticRestores = 4; presentationRestores = 1; nativeLoadFailures = 0; nativeLoadFailure = $null; loadInFlight = $false }; $last = New-BearSeat 'Medium' 'Medium' $false; $last.companion.id = $bearId; $off = New-PairState $false $false 'Large' 0 1010
@@ -401,7 +405,14 @@ foreach ($c in @(
     @('the other pair under a new identity', 'saved was', { foreach ($l in $b.other.first, $b.other.later) { foreach ($p in @($l.pairs) + @($l.pairsAfterRenders)) { $p.pairId = '77777777-7777-4777-8777-777777777777' }; $l.seat[0].pair.id = '77777777-7777-4777-8777-777777777777' } }),
     @('the other pair replaced during the wait', 'changed its pairGeneration', { $b.other.later.pairs[0].pairGeneration = 3 }),
     @('an unhealthy seat of the other pair', 'not a healthy seat', { $b.other.later.seat[0].poseHealthy = $false }),
-    @('the other pair in another seat', 'from the first seat', { $b.other.later.seat[0].seat.hips.y += 0.05 }),
+    @('the other pair higher in its seat', "0.05 m from the saved seat", { $b.other.later.seat[0].seat.hips.y += 0.05 }),
+    @('the other pair a hand further back', "from the saved seat, measured from the Horse's Chest", { $b.other.later.seat[0].seat.hips.z -= 0.03 }),
+    @('the other seat right for the ground and wrong for the Horse', "from the saved seat, measured from the Horse's Chest", { $b.other.later.seat[0].presentation = $b.other.later.seat[0].presentation.Replace('(0.0000, 1.5209, 0.4745)', '(0.0000, 1.4700, 0.4745)') }),
+    @('the other rider''s place for the rules moved', "place for the rules is", { $b.other.later.seat[0].riderEntityFromMount.z = 0.44 }),
+    @('the other body off its place for the rules', "place for the rules is", { $b.other.later.seat[0].seat.riderRoot.z = 0.44 }),
+    @('the other seat not settled', 'before its seat had settled', { $b.other.later.seat[0].presentation = $b.other.later.seat[0].presentation.Replace('=settled', '=provisional') }),
+    @('no word of the Horse''s Chest', "does not say where the Horse's Chest is", { $b.other.later.seat[0].presentation = $b.other.later.seat[0].presentation.Replace('chestMountLocal', 'x') }),
+    @('the other rider in another body', 'came back with another body', { $b.other.later.seat[0].rig.skeleton = 'FemaleHuman' }),
     @('a paid move action of the other rider', 'less of its actions', { $b.spent.party[0].most[1] = 3.0 }),
     @('a lost reaction of the other animal', 'lost a reaction', { $b.ordered.party[1].reactions = 0 }),
     @('the other pair not watched', 'was not watched', { $b.spent.party = @() }),

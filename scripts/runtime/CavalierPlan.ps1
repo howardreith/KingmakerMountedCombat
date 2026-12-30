@@ -214,6 +214,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
             }
             'mount' {
                 $traced = Get-KmcPlanField $step 'traced'; $changes = @('loses','fades' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count; $of = Get-KmcPlanField $step 'of'; $left = Get-KmcPlanField $step 'left'
+                if ($null -ne (Get-KmcPlanField $step 'seatless') -and $null -ne $traced) { Fail "$where is seatless only as a refusal of the own companion." }
                 if ($null -eq $traced) {
                     if (@('fades','of','left' | Where-Object { $null -ne (Get-KmcPlanField $step $_) }).Count) { Fail "$where is not traced." }
                     if ($null -ne (Get-KmcPlanField $step 'target') -and (-not (Get-KmcPlanField $step 'refuse') -or [string]$step.target -cnotlike '*Mount')) { Fail "$where clicks another animal only to be refused." }

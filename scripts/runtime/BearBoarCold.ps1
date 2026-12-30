@@ -310,12 +310,17 @@ function Assert-KmcSavedSameSeat($First, $Second) {
     }
     $apart = [Math]::Sqrt($apart)
     if (-not ($apart -le 0.01)) { throw "The hips sit $([Math]::Round($apart, 4)) away from the first seat's, measured from the back." }
+    $rule = Get-KmcRulesPlaceApart $First $Second
+    Write-Host "Horse seat: hips $([Math]::Round($apart, 4)) apart, rule position $([Math]::Round($rule, 4)) apart"
+}
+# How far apart two looks have the rider's place for the rules, at most 1 cm: the unit's own, and the body's that hangs there.
+function Get-KmcRulesPlaceApart($First, $Second) {
     $rule = 0.0
     foreach ($two in @($Second.seat.riderRoot, $First.seat.riderRoot), @($Second.riderEntityFromMount, $First.riderEntityFromMount)) {
         $rule = [Math]::Max($rule, [Math]::Sqrt((@(foreach ($axis in 'x','y','z') { [Math]::Pow([double]$two[0].$axis - [double]$two[1].$axis, 2) }) | Measure-Object -Sum).Sum))
     }
     if (-not ($rule -le 0.01)) { throw "The rider's place for the rules is $([Math]::Round($rule, 4)) m from the first seat's." }
-    Write-Host "Horse seat: hips $([Math]::Round($apart, 4)) apart, rule position $([Math]::Round($rule, 4)) apart"
+    return $rule
 }
 
 # On foot for good: no pair is left in any state, and nothing a mounting puts on the two views.

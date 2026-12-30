@@ -188,8 +188,7 @@ namespace KingmakerMountedCombat.Diagnostics
                         if (ReloadPaidMarks) PaidLoadBoundary(game, loaded: false);
                         if (BearBoarReload) BearBoarAdmit(game);
                         if (ClosingReload) ClosingLend();
-                        // From before the load to the end: a native preparation of anybody announces itself, also where nothing was owed and the counters show nothing.
-                        if (BearBoarLapses) { closingWitness = new ClosingWitness(); bearBoarCold["heardFrom"] = UnityEngine.Time.frameCount; }
+                        if (BearBoarLapses) BearBoarListen();
                         if (CavalierPublic.IsCold(request.Scenario)) PublicLoad(game); else game.UI.MainMenu.LoadGame(coldIsolation.Source);
                         return;
                     case 3:

@@ -162,7 +162,8 @@ foreach ($case in @('bearboar-bear-reduced','reduce','a second change of a stran
     @('bearboar-bear-reduced','reduce','a second change beside an unseating',{ param($s) $s | Add-Member unseats $true }), @('bearboar-bear-reduced','companion','a second change on foot',{ param($s) $s | Add-Member with ([pscustomobject]@{ unit = 'riderMount'; remove = '3fca5d38053677044a7ffd9a872d3a0a' }) }),
     @('mount-refusals','strange','another''s animal to mount',{ param($s) $s.PSObject.Properties.Remove('refuse') }), @('mount-refusals','strange','a rider for a mount',{ param($s) $s.target = 'second' }),
     @('mount-refusals','strange','another''s animal called seatless',{ param($s) $s | Add-Member seatless $true }), @('mount-refusals','own','a seatless animal to mount',{ param($s) $s | Add-Member seatless $true }),
-    @('mount-refusals','seatless','seatless said to be false',{ param($s) $s.seatless = $false }), @('mount-refusals','seatless','seatless as a word',{ param($s) $s.seatless = 'yes' })) {
+    @('mount-refusals','seatless','seatless said to be false',{ param($s) $s.seatless = $false }), @('mount-refusals','seatless','seatless as a word',{ param($s) $s.seatless = 'yes' }),
+    @('mount-refusals','seatless','a traced order called seatless',{ param($s) $s | Add-Member traced $true }), @('mount-refusals','own','a traced seatless mount',{ param($s) $s | Add-Member traced $true; $s | Add-Member seatless $true })) {
     $plan = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "runtime/cavalier-plans/$($case[0]).json"))); $step = @($plan.steps | Where-Object { $_.id -ceq $case[1] })[0]
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument $plan })) "$($case[0]) is accepted as written"; $null = & $case[3] $step
     Check ([string](Reason { Assert-KmcCavalierPlanDocument $plan }) -clike "*$($case[1])*") "refused: $($case[2])"

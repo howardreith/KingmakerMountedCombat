@@ -25,6 +25,26 @@ function Assert-KmcNothingGained($Seen, $Was, [double]$SavedAt, [string]$What) {
     if ($Seen.reactions -ne $Was.reactions -or $Seen.mostReactions -ne $Was.reactions) { throw "$What had $($Seen.reactions) to $($Seen.mostReactions) reactions, saved $($Was.reactions)." }
 }
 
+# The human's fixed seat on the Horse hangs on the animal's Chest bone, not on a measured back, so there is no declaredSeatTop to compare with. Both looks are recorded with
+# the bone's own place, in the Horse's measure: the hips lie from it as the settled seat holds them. Over 66 settled looks of 39 games, out of a fight, they lay within 1.6 cm of
+# each other, while their height over the ground differed by 9 cm with the Horse's own movement. A seat that has not settled yet is no measure.
+function Get-KmcHipsFromChest($Row, [string]$What) {
+    $said = [string](Get-KmcPlanField $Row 'presentation'); $n = '(-?[0-9]+\.[0-9]+)'
+    if ([string]$Row.companion.blueprint -cne $script:KmcHorseUnit -or [string]$Row.poseProfile -cne 'medium-humanoid-horse-v1') { throw "$What is not the human seat on the Horse." }
+    if ($said -cnotlike '*;seatCalibration=settled;*') { throw "$What was looked at before its seat had settled." }
+    if ($said -cnotmatch ";chestMountLocal=\($n, $n, $n\);") { throw "$What does not say where the Horse's Chest is." }
+    $culture = [Globalization.CultureInfo]::InvariantCulture; $hips = $Row.seat.hips
+    return ,@(([double]$hips.x - [double]::Parse($Matches[1], $culture)), ([double]$hips.y - [double]::Parse($Matches[2], $culture)), ([double]$hips.z - [double]::Parse($Matches[3], $culture)))
+}
+function Assert-KmcSavedHumanSeat($First, $Second) {
+    $a = Get-KmcHipsFromChest $First 'The other pair before the save'; $b = Get-KmcHipsFromChest $Second 'The other pair after the load'
+    if ([string]$First.rig.skeleton -cne [string]$Second.rig.skeleton -or $First.rig.mirror -ne $Second.rig.mirror) { throw 'The other pair came back with another body.' }
+    $apart = [Math]::Sqrt([Math]::Pow($a[0] - $b[0], 2) + [Math]::Pow($a[1] - $b[1], 2) + [Math]::Pow($a[2] - $b[2], 2))
+    if (-not ($apart -le 0.02)) { throw "The other rider's hips sit $([Math]::Round($apart, 4)) m from the saved seat, measured from the Horse's Chest." }
+    $rule = Get-KmcRulesPlaceApart $First $Second
+    Write-Host "Human on the Horse: hips $([Math]::Round($apart, 4)) apart, rule position $([Math]::Round($rule, 4)) apart"
+}
+
 # On foot beside a pair that still rides: nothing of a mounting on these two, and the product holds the other pair alone.
 function Assert-KmcOnFootBeside($State, $Row, [string]$What) {
     if ($State.mounted -ne $false -or $State.activePair -ne $false -or $null -ne $State.pairId -or $Row.mounted -ne $false) { throw "$What does not show the rider on foot." }
@@ -103,6 +123,6 @@ function Assert-KmcPairsCold($B, $SaveResult, $Steps) {
     $seat = @(foreach ($step in $Steps) { foreach ($row in @(Get-KmcPlanField $step.result 'seat')) { if ($null -ne $row -and [string]$row.unit -ceq 'second' -and $row.mounted -eq $true) { $row } } })
     if ($seat.Count -eq 0) { throw 'The save run did not observe the other pair.' }
     # The Horse's fixed seat settles over the first seconds after a load: the later look, ten seconds on, is the one to compare.
-    Assert-KmcSavedSameSeat $seat[-1] @($B.other.later.seat)[0]
+    Assert-KmcSavedHumanSeat $seat[-1] @($B.other.later.seat)[0]
     Write-Host "Two pairs: growth taken in frame $($B.lapse.frame) after 4 units and before any pair was shown; first rider on foot, other pair $($was.pairId) ($($was.profile)) restored"
 }
