@@ -119,8 +119,8 @@ The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review
 - **The Mammoth's seat.** Its rider sits at a place of their own that hangs on neither a saddle nor a measured back, and the question of the seat knew only those two. In that game the rider sat within 5 mm of the
   place without armor. The question now takes the pelvis in the animal's own frame there, with the same limit.
 - **The planted faults on the Mammoth.** `barding-onmammoth-02` (DATA, `96ae4970`; game passed, everything restored, **failed** at its reader). At every look at most two of about 6500 points of the worn armor are in the rider and none is deep,
-  but the uncut panel that must be found at both legs was once found at 3 and 35 points: this rider crouches at a fixed place and their feet hardly touch the breathing back. For the Mammoth alone it must now be found
-  at one look in each class; the worn armor is still asked at every look. And with the animal standing askew the piece that is moved under the coat was a narrow one from the chest; it must now hang well out at the side.
+  but the uncut panel that must be found at both legs was once found at 3 and 35 points: this rider crouches at a fixed place and their feet hardly touch the breathing back. `barding-onridingdog-01` (DATA, `1813e19c`; the same
+  outcome) found it at 7 and 0: a halfling's legs hang beside a dog and not on it. The planted panel now stands where the calves hang, on every animal, and must be found at both legs at every look. And with the animal standing askew the piece that is moved under the coat was a narrow one from the chest; it must now hang well out at the side.
 
 ### What the Smilodon's game found in the armor
 
