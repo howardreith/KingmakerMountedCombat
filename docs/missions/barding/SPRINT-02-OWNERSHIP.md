@@ -36,7 +36,7 @@ animal: the suit stays marked as held, and nobody can reach it (runs `barding-re
 | Another shape | `UnitBody` switches the slots off and on | Stays on, gives nothing meanwhile, and its numbers once afterwards |
 | It collapses | The game wakes it when the fight is over | Stays on; its numbers once |
 | It dies, Death's Door switched on | The first death leaves it at Death's Door; the game wakes it after the fight | The same |
-| It dies for good | Nobody wakes it; the game's next rest raises it (all twelve animals carry that rule of the game) | Stays on while it lies dead, through a save and a load too; its numbers once |
+| It dies for good | Nobody wakes it. The game's next rest raises the animals that carry its rule for that (`AddResurrectOnRest`): every companion animal of the game, but **not this mod's Horse and Riding Dog**, which were made without it long before barding. Those wait for a revival spell | Stays on while it lies dead, through the rest and through a save and a load too; its numbers once |
 | Retraining, loss of the class, another animal | `UnitDescriptor.SetMaster(null)`, then the animal is destroyed | The very suit is back in the bags before the two are cut apart, with a message |
 | A hired companion is dismissed | The owner's slots are emptied, the owner is destroyed | The same |
 | A story companion leaves | `Player.Unrecruit` moves owner and animal with all their gear | The game's own transfer: they keep it, and have it when they come back |
@@ -54,9 +54,9 @@ it, too: the game writes that as well). What it cannot read counts as not clean.
   answered too late or while the window closes, portraits, the window opened again, a long list, a tooltip, a smaller interface, and a young animal that nobody rides.
 - `barding-custody`: one marked suit (the game's own +1) goes through
   every row of the table above but the falls, the dismissal, the story companion and the area change, beside two plain ones, one of them on a second rider's dog.
-- `barding-fall`: a Horse, a Riding Dog and a Bear are brought down three times each by an enemy's own hits: collapsed, dead at Death's Door, dead for good. The plan orders the hits and
-  the game's own rest; the waking and the raising are the game's. Afterwards each is ridden again in the same suit.
-- `bearboar-bear-savedead`: saved with the Horse dead in its suit and a second suit in the shared chest; a fresh process loads it, sleeps, takes the suit off and fetches the other.
+- `barding-fall`: a Horse, a Riding Dog and a Bear are brought down three times each by an enemy's own hits: collapsed, dead at Death's Door, dead for good. The plan orders the hits,
+  the game's own rest and, for the Horse and the dog, which a rest leaves dead, the call of the game's revival spells; the waking is the game's. Afterwards each is ridden again in the same suit.
+- `bearboar-bear-savedead`: saved with the Horse dead in its suit and a second suit in the shared chest; a fresh process loads it, sleeps, revives the Horse by the call of the game's spells, takes the suit off and fetches the other.
 - `bearboar-bear-savesuit`, loaded with its pair carried on: the rider goes to another area by the game's own call, and both animals are looked at there.
 - The dismissal runs the game's own `Player.DismissCompanion` and the story companion its own list of those who left, both offline (`tests/MountedInteractions/Barding.cs`).
 - `barding-beside`: the same page beside Call of the Wild alone, which uncovers it: ordinary armor, the exchange and the way back, a slot locked while the question stands, dragging, and both views of the one slot.
