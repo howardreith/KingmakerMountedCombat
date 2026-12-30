@@ -128,6 +128,11 @@ The first game of the Horse alone (Sprint 07, `pilot`) and Codex's second review
 coat of the standing cat, where 0.30 is allowed: it reached back to the hind legs, and these press through its edge when the cat stands low. The Smilodon's armor now ends eight centimetres (in the animal's own measure)
 further forward. Offline, on the stored model in both standing poses, that part goes from at most 0.27 to at most 0.09. The limit is unchanged, the failed run stays failed, and the plan is played again.
 
+### What the Mammoth's games found in the armor
+
+`barding-onmammoth-02` also holds one true fault, which the planted one had hidden: at the rider's blow in plate 5 of 1699 points, on the left leg, went up to 9.3 cm into the rider, where 8 is allowed. A crouching rider's knee is 11 cm behind the
+front rim, and a blow leans further than that. The Mammoth's opening is 0.95 now and no longer 0.75, which takes the front rim 10 cm further away. The limit is unchanged and the plan is played again.
+
 A change of suit is also timed from the moment the game's slot holds the new one until the animal wears its armor, no longer from the next step of the plan.
 
 ### What the numbers are asked of
