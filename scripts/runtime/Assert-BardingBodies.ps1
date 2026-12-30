@@ -32,7 +32,7 @@ $named = @{ 'Light/Stagrunner' = '9f02805c56462ebf2ee3a783439e6c66'; 'Medium/Car
 function Suit-Of([string]$Look) { if ($named.ContainsKey($Look)) { return $named[$Look] }; return $suits[@($looks.Keys | Where-Object { $looks[$_] -ceq $Look })[0]] }
 function Whose([string]$Id, [string]$Look, [string]$Animal, [bool]$Fallen = $false) {
     $d = Drawn $Id; One $d $Look $Id $Fallen; Whom $d (Taken $Animal) $kinds[$Animal] (Suit-Of $Look) $Id; Same (Drawn "bare-$Animal").coat.points $d.coat.points "$Id, the coat's points"
-    foreach ($f in 'parts','renderers') { Same (1 + $beside) (Bard $Id).service.$f "$Id, armors in the whole game" }; if ($Fallen) { Fell (Bard $Id) $Id; Same (Drawn "draw-heavy-$Animal").mesh $d.mesh "$Id, the armor it wore standing" } else { Lies (Bard $Id) $Id }
+    foreach ($f in 'parts','renderers') { Same (1 + $beside) (Bard $Id).service.$f "$Id, armors in the whole game" }; if ($Fallen) { Lies-Fallen (Bard $Id) $Id; Same (Drawn "draw-heavy-$Animal").mesh $d.mesh "$Id, the armor it wore standing" } else { Lies (Bard $Id) $Id }
 }
 
 Case 'each class has a shape and a surface of its own on every animal' {
@@ -59,7 +59,7 @@ Case 'ridden, the armor stays out of the rider, who sits as without it' {
     foreach ($a in $who) {
         foreach ($k in $looks.Keys) { Whose "ridden-$k-$a" $looks[$k] $a; Four "ridden-$k-$a"; Opened "ridden-$k-$a" $a $true; Apart (Bard "ridden-$k-$a") "ridden-$k-$a" }
         Bare "hide-heavy-$a" $a $suits.heavy; Whose "show-heavy-$a" $looks.heavy $a; Sits (Bard "show-heavy-$a").seat (Bard "hide-heavy-$a").seat "the seat on the $a"
-        Seated (Bard "seat-heavy-$a") (Bard "seat-hidden-$a") "the seat on the $a"
+        Same-Seat (Bard "seat-heavy-$a") (Bard "seat-hidden-$a") "the seat on the $a"
     }
 }
 Case 'riding, striking and charging leave the armor on the animal, whole and near it' {
