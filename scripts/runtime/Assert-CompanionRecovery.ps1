@@ -45,12 +45,13 @@ function Assert-RecoverySameAnimal($Before, $After, [string]$What) {
     }
 }
 # Alive, on its feet, in the world and in the game's rosters, able to act, its player's to command, and its living owner's only companion: each knows the other.
-function Assert-RecoveryAlive($Run, $Life, [string]$Unit, [string]$What) {
+# -New: an animal that came into the world this very moment. The game lists who is awake once a tick (SleepingUnitsController), so it may not stand on that list yet.
+function Assert-RecoveryAlive($Run, $Life, [string]$Unit, [string]$What, [switch]$New) {
     if ($Life.conscious -ne $true -or $Life.dead -ne $false -or $Life.finallyDead -ne $false -or [string]$Life.life -cne 'Conscious' -or $Life.hp -lt 1) { throw "$What is $($Life.life) with $($Life.hp) hit points (finally dead: $($Life.finallyDead))." }
     if ($Life.inGame -ne $true -or $Life.inState -ne $true -or $Life.view -ne $true -or (Get-KmcPlanField $Life 'hidden') -ne $false) { throw "$What is not in the world." }
     if ($Life.listed -ne $true -or $Life.party -ne $true) { throw "$What is not among the party's characters." }
     $held = @(Get-KmcPlanField $Life 'conditions' | Where-Object { $script:RecoveryDisabled -ccontains [string]$_ })
-    if ($held.Count -or $Life.awake -ne $true) { throw "$What lives but cannot act ($($held -join ', '), awake: $($Life.awake))." }
+    if ($held.Count -or ($Life.awake -ne $true -and -not ($New -and $Life.awake -is [bool]))) { throw "$What lives but cannot act ($($held -join ', '), awake: $($Life.awake))." }
     $master = [string]$Run.units.($Unit -creplace 'Mount$', '').id; $owner = Get-KmcPlanField $Life 'owner'
     if ([string]$Life.id -cne [string]$Run.units.$Unit.id -or $Life.isPet -ne $true -or [string]$Life.master -cne $master -or @($Life.petsOfMaster).Count -ne 1 -or [string]@($Life.petsOfMaster)[0] -cne [string]$Life.id) { throw "$What is not its owner's one companion." }
     if ($null -eq $owner -or (Get-KmcPlanField $owner 'missing') -eq $true -or [string]$owner.id -cne $master) { throw "$What has no owner beside it." }

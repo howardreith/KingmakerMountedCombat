@@ -9,7 +9,9 @@ function Assert-RecoveryClass($Sheet, [string]$Want, [string]$What) {
     $is = @($Sheet.archetypes | ForEach-Object { Get-KmcPlanGuid $_ }) -join ','; if ($is -cne $Want) { throw "$What is $(if ($is) { "of the archetype $is" } else { 'of no archetype' }), not $(if ($Want) { 'a Gendarme' } else { 'a plain Cavalier' })." }
 }
 function Assert-RecoveryGrown($Of, [string]$Look, [string]$Rider) {
-    $owner = Get-RecoverySeen $Of $Look $Rider; $pet = Get-RecoverySeen $Of $Look ($Rider + 'Mount'); Assert-RecoveryAlive $Of $pet ($Rider + 'Mount') "The Horse of $Rider ($Look)"
+    $owner = Get-RecoverySeen $Of $Look $Rider; $pet = Get-RecoverySeen $Of $Look ($Rider + 'Mount')
+    # The look 'retrained' comes in the frame that ends the retraining; 'settled', seven seconds later, asks for the rider's new Horse awake.
+    Assert-RecoveryAlive $Of $pet ($Rider + 'Mount') "The Horse of $Rider ($Look)" -New:($Look -ceq 'retrained' -and $Rider -ceq 'rider')
     $rank = @($owner.features | Where-Object { [string]$_ -clike '1670990255e4fe948a863bafd5dbda5d:*' } | ForEach-Object { ([string]$_).Split(':')[1] }) -join '+'
     $is = "owner level $($owner.level), rank $rank, Horse level $($pet.level) with $($pet.experience) experience"
     if ($is -cne 'owner level 3, rank 3, Horse level 3 with 5000 experience') { throw "$Rider in ${Look}: $is." }
