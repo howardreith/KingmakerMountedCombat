@@ -163,6 +163,25 @@ Test-Dead 'a raised Horse that is nowhere' 'somebody who is gone' { $c.rows.'col
 Test-Dead 'a bonus that returns without a suit' 'an armor bonus without armor' { $c.rows.'cold-fetch'.after.armor = @(2) }
 Test-Dead 'the chest''s suit twice' 'the chest at the end' { $c.rows.'cold-fetch'.after.stash = @($c.rows.'loaded-horse'.after.stash) }
 
+# ---- what an enemy's blows at a companion bring with them (the shared reader)
+function Blow([string]$By, [string]$To, [int]$Bonus, [int]$Rolled) {
+    $deal = @{ n = 9; k = 'deal'; id = 4; calc = 3; by = $By; to = $To; step = 's'; withoutReduction = $Rolled; beforeDifficulty = $Rolled; damage = $Rolled; roll = 2; attack = 1; parent = 1; fake = $false }
+    $calc = @{ n = 8; k = 'calc'; id = 3; deal = 4; by = $By; to = $To; step = 's'; chunks = @(@{ dice = '1d8'; bonus = $Bonus; bonusTarget = 0; critical = 2; kept = 2; weapon = $true; maximized = $false; factors = @(1.0, 1.0, 1.0, 1.0); preRolled = $null; rolled = $Rolled; before = $Rolled; reduction = 0; immune = $false; after = $Rolled }) }
+    $dice = @(5, 3) | ForEach-Object { @{ n = 7; k = 'die'; rule = 3; roll = 'damage'; rolls = 1; die = 8; value = $_ } }
+    return Copy-Deep @{ party = @('rider', 'riderMount'); events = @($dice) + $calc + $deal }
+}
+foreach ($case in @(
+    @('a weak critical on the party', @(, @('t-foe', 'riderMount', 27, 35)), ''), @('a full critical on the party', @(, @('t-foe', 'riderMount', 27, 62)), ''), @('two weak ones', @(@('t-foe', 'riderMount', 27, 35), @('t-foe', 'rider', 4, 12)), ''),
+    @('a weak one after a full one', @(@('t-foe', 'riderMount', 27, 62), @('t-foe', 'riderMount', 27, 35)), 'in another way'), @('a weak critical of the party''s own', @(, @('riderMount', 't-foe', 27, 35)), "is '35', not '62'"),
+    @('a critical that adds nothing', @(, @('t-foe', 'riderMount', 27, 8)), "is '8', not '62'"), @('a penalty taken once', @(, @('t-foe', 'riderMount', -2, 6)), "is '6', not '4'"))) {
+    $crits = @{}; $said = ''; try { foreach ($b in $case[1]) { $r = Blow $b[0] $b[1] $b[2] $b[3]; Assert-KmcPlanDelivery $r @($r.events | Where-Object { $_.k -ceq 'deal' })[0] $crits } } catch { $said = $_.Exception.Message }
+    if ($(if ($case[2]) { $said -cnotlike "*$($case[2])*" } else { $said })) { throw "FAIL $($case[0]): $said" }; Pass "enemy blows: $($case[0])"
+}
+$fells = [pscustomobject]@{ id = 'end-horse'; do = 'attack'; actor = 't-foe'; target = 'riderMount'; fells = 'Dead' }; $plainly = [pscustomobject]@{ id = 'x'; do = 'attack'; actor = 't-foe'; target = 'riderMount' }; $ours = [pscustomobject]@{ id = 'y'; do = 'attack'; actor = 'rider'; target = 'riderMount'; fells = 'Dead' }
+foreach ($case in @(@('the animal at its enemy', $fells, 'riderMount', 't-foe', $true), @('its rider', $fells, 'rider', 't-foe', $false), @('another companion', $fells, 'secondMount', 't-foe', $false), @('the animal at somebody else', $fells, 'riderMount', 't-other', $false), @('an attack that is to fell nobody', $plainly, 'riderMount', 't-foe', $false), @('an order of the party', $ours, 'riderMount', 'rider', $false))) {
+    if ((Test-KmcPlanFightsBack $case[1] ([pscustomobject]@{ by = $case[2]; to = $case[3] })) -ne $case[4]) { throw "FAIL strikes back: $($case[0])" }; Pass "strikes back: $($case[0])"
+}
+
 # ---- what releases a companion, with the game's own classes
 & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-MountedInteractionBehavior.ps1') -Scenario Barding | Select-Object -Last 2
 if ($LASTEXITCODE -ne 0) { throw 'The custody rules failed.' }
