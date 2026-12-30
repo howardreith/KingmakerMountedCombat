@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "name": "barding-classes",
+  "purpose": "Whose animal is trained by whose class: a Gendarme of the Paw with a Riding Dog, the same hire as a Ranger with a wolf, and that wolf once its Ranger takes a first level of Cavalier and continues it.",
+  "cases": [
+    "a Gendarme's Riding Dog has light training by the bond",
+    "a Ranger's wolf has none",
+    "the same wolf has light training once a Cavalier's bond continues it"
+  ],
+  "actors": {
+    "rider": {"level": 4, "order": "Paw", "mount": "RidingDog", "race": "halfling", "archetype": "Archetype.Gendarme"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "dog", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "ranger", "do": "retrain", "actor": "rider", "class": "Ranger", "choices": {"4": {"b705c5184a96a84428eeb35ae2517a14": "ee63330662126374e8785cc901941ac7", "ee63330662126374e8785cc901941ac7": "67a9dc42b15d0954ca4689b13e8dedea"}}},
+    {"id": "wolf", "do": "barding", "unit": "riderMount", "act": "look"},
+    {"id": "level", "do": "levelUp", "actor": "rider", "to": 5, "class": "Cavalier", "order": "Sword", "mount": "Continue"},
+    {"id": "continued", "do": "barding", "unit": "riderMount", "act": "look"}
+  ]
+}
