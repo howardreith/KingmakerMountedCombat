@@ -40,7 +40,8 @@ Try-It 'another owner''s wolf that forgets' 'the wolf, training' { (Row 'wolf-st
 Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-classes.json"))); Pass 'barding-classes is accepted as written'
 Try-Reader 'barding-classes: another plan that continues a companion' 'continues no companion' { $p = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-classes.json")); $p.name = 'barding-other'; $p.steps = @($p.steps | Where-Object { $_.id -cne 'divine' }); Assert-KmcCavalierPlanDocument $p }
 Try-Reader 'barding-classes: another plan that takes a second class' 'cannot take another class' { $p = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$plans/barding-classes.json")); $p.name = 'barding-other'; Assert-KmcCavalierPlanDocument $p }
-New-World; $w.friends = @('RidingDog','Wolf'); $w.training.Horse = @('None','Light'); $s = @(Act 'cavalier' 'Horse' 'look'); $w.training.Horse = @('None','Light','Medium'); $w.ranks.Horse = 1; $s += Act 'both' 'Horse' 'look'
+New-World; $w.friends = @('RidingDog','Wolf'); $w.training.Horse = @('None','Light'); $s = @(Act 'cavalier' 'Horse' 'look'); $w.training.Horse = @('None','Light','Medium'); $w.ranks.Horse = 1
+$s += @{ id = 'divine'; do = 'levelUp'; result = @{ second = @{ divine = $true; weapon = $false; sword = $true; same = $true; cavalier = 1; paladin = 7; horse = 'Horse'; linked = 'Horse'; sources = @(@{ fact = 'b9cfcda10883b8e6a33f85f7ba829127'; pet = 'Horse' }) } } }; $s += Act 'both' 'Horse' 'look'
 $w.training.RidingDog = @('None','Light'); $w.units.RidingDog = $w.units.Dog; $w.units.Wolf = $w.units.Dog; $w.training.Wolf = @('None'); $s += Act 'dog' 'RidingDog' 'look'; $s += & $again 'ranger' 'RidingDog' 'Wolf'; $s += Act 'wolf' 'Wolf' 'look'; $w.training.Wolf = @('None','Light'); $s += Act 'continued' 'Wolf' 'look'
 $classes = @{ units = $people; steps = $s }
 function Try-Class([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-classes' $classes $What $Refusal $Change }
@@ -48,6 +49,11 @@ Try-Class 'a sound run' ''
 Try-Class 'a second bond that teaches a second kind' 'both, training' { (Row 'both').after.training = @('None','Light','Medium','Heavy') }
 Try-Class 'a second bond that uses up the rank' 'both, training' { (Row 'both').after.training = @('None','Light') }
 Try-Class 'a new Horse for the second bond' 'the Horse' { (Row 'both').after.unit = 'Another' }
+Try-Class 'a Paladin without his bond' 'the two bonds, divine' { (Row 'divine').second.divine = $false }
+Try-Class 'a Paladin who bonds with a weapon' 'the two bonds, weapon' { (Row 'divine').second.weapon = $true }
+Try-Class 'a Paladin linked to another Horse' 'the two bonds, linked' { (Row 'divine').second.linked = 'Another' }
+Try-Class 'a second Horse the Paladin''s bond brought' 'not with the one Horse' { (Row 'divine').second.sources = @((Row 'divine').second.sources[0], (Row 'divine').second.sources[0]) }
+Try-Class 'a Paladin nobody recorded' 'the two bonds, divine' { (Row 'divine').second = [pscustomobject]@{} }
 Try-Class 'a Gendarme''s Riding Dog without training' 'dog, training' { (Row 'dog').after.training = @('None') }
 Try-Class 'a Ranger''s wolf trained by nobody' 'wolf, training' { (Row 'wolf').after.training = @('None','Light') }
 Try-Class 'a continued wolf without training' 'continued, training' { (Row 'continued').after.training = @('None') }

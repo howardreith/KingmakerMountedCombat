@@ -9,6 +9,7 @@ using Kingmaker.Items;
 using Kingmaker.Items.Slots;
 using Kingmaker.Localization;
 using Kingmaker.PubSubSystem;
+using Kingmaker.UnitLogic;
 using Kingmaker.UnitLogic.Parts;
 
 // Barding in the game's own armor slot, decided by the game's own slot, item and stat code. The native armors lend their data only: here they
@@ -132,31 +133,51 @@ static class Barding
         for (var index = 2; index < before.Length; index++) Same(before[index] - 4, worn[index], "check penalty, number " + index);
     }
 
-    [Scenario("A suit that is on is counted again when its wearer learns or forgets armor", "learns", "forgets", "learns something else", "wears nothing")]
+    [Scenario("A suit that is on follows what its wearer can wear", "learns beside another mod", "forgets beside another mod", "forgets", "forgets for a moment", "forgets in a fight", "forgets while the game saves", "forgets while switched off",
+        "forgets in another shape", "armor of the game's own", "wears nothing")]
     static void CountedAgain(string what)
     {
         var stable = new Stable();
-        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Medium);
-        var plate = stable.Suit(Breastplate);
-        if (what != "wears nothing") Check(PutOn(pet, plate), "the breastplate goes on");
-        int attack = pet.Stats.AdditionalAttackBonus.ModifiedValue; var numbers = Numbers(pet);
-        // As Call of the Wild counts it for an animal without the training: a modifier of the armor's own.
-        if (what != "wears nothing") { plate.Call("AddModifier", pet.Stats.AdditionalAttackBonus, -4); Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "hindered"); }
-        var feature = stable.World.Blueprint<Kingmaker.Blueprints.Classes.BlueprintFeature>("46f4fb320f35704488ba3d513397789d", f => f.ComponentsArray = what == "learns something else" ? new BlueprintComponent[0]
-            : new BlueprintComponent[] { new Kingmaker.UnitLogic.FactLogic.AddProficiencies { ArmorProficiencies = new[] { ArmorProficiencyGroup.Medium } } });
-        var benefits = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BondPetBenefits"); var features = pet.Descriptor.Progression.Features; var claims = 0;
-        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic; var write = benefits.GetField(what == "forgets" ? "RemoveFromPet" : "AddToPet", own); var saved = write.GetValue(null);
-        // Only the write of the fact is left out: a fact needs far more of the game than its armor does.
-        write.SetValue(null, new Action<Kingmaker.UnitLogic.FeatureCollection, Kingmaker.Blueprints.Classes.BlueprintFeature>((to, fact) => { }));
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Medium, ArmorProficiencyGroup.TowerShield);
+        int attack = pet.Stats.AdditionalAttackBonus.ModifiedValue; var naked = Numbers(pet);
+        var suit = what == "armor of the game's own" ? stable.Suit("9f76e9a3353e914479c5ddb4b4a82fb4") : stable.Suit(Breastplate); var group = suit.Blueprint.ProficiencyGroup;
+        if (what != "wears nothing") Check(pet.Body.Armor.CanInsertItem(suit), "it may go on");
+        if (what != "wears nothing") pet.Body.Armor.InsertItem(suit);
+        var worn = Numbers(pet); var trained = pet.Descriptor.Proficiencies; bool beside = what.EndsWith("beside another mod"), open = true; var counts = 0;
+        var type = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWatch"); const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        System.Reflection.FieldInfo mayWear = type.GetField("MayWear", own), recount = type.GetField("Recount", own); object savedMay = mayWear.GetValue(null), savedCount = recount.GetValue(null);
+        // As Call of the Wild has it: an untrained animal may wear armor, and a modifier of the armor's own hinders it, made when the armor is counted.
+        if (beside) mayWear.SetValue(null, new Func<ItemEntityArmor, UnitDescriptor, bool>((armor, wearer) => true));
+        recount.SetValue(null, new Action<ItemEntityArmor>(armor =>
+        {
+            counts++; armor.RecalculateStats(); if (beside && !trained.Contains(group)) armor.Call("AddModifier", pet.Stats.AdditionalAttackBonus, -4);
+        }));
+        var watch = Activator.CreateInstance(type, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { null, (Func<bool>)(() => open) }, null);
+        Action<int> look = times => { for (var i = 0; i < times; i++) watch.Call("Look", pet); };
         try
         {
-            if (what == "forgets") benefits.Call("Withdrawn", features, feature); else benefits.Call("ClaimedAdd", features, feature, (Action)(() => claims++), (Action)(() => claims--));
+            if (what == "learns beside another mod") trained.Remove(group);
+            look(100); Same(what == "wears nothing" ? 0 : 1, counts, "counted once when it is first seen");
+            Same(what == "learns beside another mod" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack before");
+            if (what == "learns beside another mod") trained.Add(group); else trained.Remove(group);
+            if (what == "forgets in a fight") stable.World.Fight(pet.Descriptor.Master.Value, pet, stable.World.Enemy("Bandit", 5, 0));
+            if (what == "forgets while the game saves") open = false;
+            if (what == "forgets while switched off") typeof(UnitDescriptor).GetProperty("IsTurnedOn").GetSetMethod(true).Invoke(pet.Descriptor, new object[] { false });
+            if (what == "forgets in another shape") typeof(UnitBody).GetProperty("IsPolymorphed").GetSetMethod(true).Invoke(pet.Body, new object[] { true });
+            look(10); if (what != "wears nothing") Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "nothing comes off at once");
+            if (what == "forgets for a moment") { trained.Add(group); look(10); trained.Remove(group); look(10); trained.Add(group); }
+            look(100);
+            var gone = what == "forgets"; var idle = what == "forgets while the game saves" || what == "forgets while switched off" || what == "forgets in another shape";
+            if (idle) { Same(1, counts, "not counted meanwhile"); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "it stays on meanwhile"); }
+            if (what == "forgets while the game saves") { open = true; look(100); gone = true; }
+            Same(what == "forgets beside another mod" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack afterwards");
+            if (what == "wears nothing") { Same(0, counts, "nothing to count"); return; }
+            Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, gone ? null : suit) && ReferenceEquals(suit.Wielder, gone ? null : pet.Descriptor), gone ? "it came off" : "it stays on");
+            Check(ReferenceEquals(suit.Collection, GameWorld.Game.Player.Inventory) && GameWorld.Game.Player.Inventory.Items.Count(item => ReferenceEquals(item, suit)) == 1, "it is the party's, once");
+            Check(Numbers(pet).SequenceEqual(gone ? naked : worn), "armor class, speed and checks are those of what it wears");
+            if (gone) { trained.Add(group); Check(PutOn(pet, suit), "it goes on again once the animal is trained"); }
         }
-        finally { write.SetValue(null, saved); }
-        Same(what == "forgets" ? 0 : 1, claims, "claims");
-        Same(what == "learns something else" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack afterwards");
-        Check(Numbers(pet).SequenceEqual(numbers), "armor class, speed and checks stay as they were");
-        if (what != "wears nothing") { Check(TakeOff(pet), "it comes off"); Same(attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack without the suit"); }
+        finally { mayWear.SetValue(null, savedMay); recount.SetValue(null, savedCount); }
     }
 
     [Scenario("The suit of a companion that is gone for good is back in the inventory", "retrained away", "the animal is destroyed", "the owner is destroyed", "the game dismisses the owner", "released in a fight", "released with a locked slot")]

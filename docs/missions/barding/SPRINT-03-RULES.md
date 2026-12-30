@@ -22,13 +22,20 @@ The game asks one question before armor goes on: does the unit have the proficie
   armor of the bond counts from the start, also before the order is chosen, so no rank is paid for nothing.
 - What a feat or bond taught is remembered on the owner, for each animal. Only that is taken away again, and only when nothing else gives it. A new companion is taught
   what the owner's feats teach; the former one is left alone.
+- **Whom it reaches.** Bond and feat teach armor only to an animal that barding fits, and only to the very one a companion feature of this owner brought: not to a
+  Giant Centipede a Cavalier's bond goes on with, nor to an animal that stands in for the owner's own. What else a bond gives is not limited.
+- **Other sources.** The game counts every source of a proficiency. If something else gives a kind the feat already taught, the feat's rank teaches the next kind; if
+  the other source goes, the rank teaches the first kind again.
 - **Without the training** a suit is refused, with the reason in the list, and nothing moves. There is no silent penalty for the animal or the rider.
+- **Training lost with the suit on.** The game asks only when armor goes on. An animal that can no longer wear its suit (a feat retrained, a bond given up, another
+  mod's grant withdrawn) gives it back to the party's inventory after a moment, with a message, but not during a fight, in another shape or while it is away.
+  Only suits of this mod are taken off.
 
-With Call of the Wild the game's question has another answer: that mod lets an untrained animal wear body armor and takes the check penalty from its attacks. When the animal learns or loses a kind with the suit on, the
-mod has the game count the suit again, so that the penalty comes and goes with the training. The list
+With Call of the Wild the game's question has another answer: that mod lets an untrained animal wear body armor and takes the check penalty from its attacks. When the animal learns or loses a kind with the suit on, by
+this mod or by anything else, the mod has the game count the suit again, so that the penalty comes and goes with the training. The suit stays on there. The list
 follows the game's answer and says "untrained". Animals choose their own feats there; what one learned by itself costs no rank of Barding Training.
 
-The rules are in `BardingTrainingPolicy`, `BardingTraining` and `CavalierBondBlueprints`. The feat's identity is in the list the removal check looks for.
+The rules are in `BardingTrainingPolicy`, `BardingTraining`, `BardingWatch` (what is worn already) and `CavalierBondBlueprints`. The feat's identity is in the list the removal check looks for.
 
 ### How it is tested
 
@@ -38,5 +45,9 @@ The rules are in `BardingTrainingPolicy`, `BardingTraining` and `CavalierBondBlu
 - `bearboar-bear-savetrain` and its loading run: a Fighter's Bear, taught light and medium by two feats, in a breastplate over a save and a new process.
 - `barding-beside`: beside Call of the Wild, an untrained Horse in a breastplate, and its attacks once the feat is learned with the suit on.
 - `scripts/Test-BardingTraining.ps1` (the readers against made-up faults) and `scripts/Test-CavalierBond.ps1` (feat and bond with the installed game's own classes).
+- The behavior scenario "A suit that is on follows what its wearer can wear" (the game's own items, slots and numbers, without its engine).
+
+Not run in the game: the loss of training with the suit on, a grant of another mod that overlaps the feat, a third rank of the feat, and a level-up given up after the
+feat was already chosen. These rest on the tests above.
 
 Commit, machine and result of every run are in the pull requests.

@@ -167,7 +167,7 @@ $example = @{
     lion=@{ level=1; cavalier=1; archetypes=@('Gendarme:25d03c8015ffc2c5485ec5a7251a176b'); orders=@('Lion'); features=@($order); resources=@(); abilities=@() }
     bondTrace=@(@{phase='settled'; frame=7; mounted=$true; controlSettled=$true; partyWithPets='r','h'; animals=@($animal); resolvedPet=$animal
         currentSource=2; linked=1; ambiguous=$false
-        live=@{unit='r'; pet='h'; sources=,(@(2,'b9cfcda10883b8e6a33f85f7ba829127',$horse,'h')); claims=,(@('cd7b831693c0f3947b019321c0510915','h'))
+        live=@{unit='r'; pet='h'; sources=,(@(2,'b9cfcda10883b8e6a33f85f7ba829127',$horse,'h')); claims=@(@('cd7b831693c0f3947b019321c0510915','h'),@('6d3728d4e9c9898458fe5e9532951132','h'))
             controls='26151090ad4744ea96dbb7e0537a4a7f','27364df661b3c121eabb97a31aa73a83','3af2b81f4d72bbb30501fa730fcdf36e','d79eaec224a7a832e738eb81baef9d49','f88a50d6fdbebbd709c3e323d2f52f5e'}})
 }
 $rankFact = 'AnimalCompanionRank:1670990255e4fe948a863bafd5dbda5d'
@@ -192,7 +192,7 @@ $stepPair = @{ id='acfd7970-5391-4dc6-80bc-63a2804468d3'; generation=2; rider='r
 Assert-KmcLionSnapshot $example (Get-KmcLionSavedPair $stepPair)
 function Test-MinimalLionControl([scriptblock]$Change) {
     $state = ConvertFrom-Json (ConvertTo-Json $example -Depth 24)
-    $state.bondTrace[0].live.claims=@()
+    $state.bondTrace[0].live.claims=,@('6d3728d4e9c9898458fe5e9532951132','h')
     $state.units[1].features=@()
     $state.units[1].origins=@()
     $selection='CavalierMountSelection:ae01aac3ed65d90e7acc46b66356e0cd'
@@ -221,6 +221,9 @@ function Test-MinimalLionControl([scriptblock]$Change) {
 Test-MinimalLionControl {}
 Confirm-Condition $true 'minimal Lion has two young Horses and the older Horse earns the benefit from progression'
 Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.claims=,@('cd7b831693c0f3947b019321c0510915','h') } } 'ambiguous'
+Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.claims=@() } } 'ambiguous'
+Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.claims+=,@('cd7b831693c0f3947b019321c0510915','h') } } 'ambiguous'
+Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.claims[0][1]='old' } } 'ambiguous'
 Deny-Example { Test-MinimalLionControl { $state.bondTrace[0].live.sources[0][3]='other' } } 'ambiguous'
 Deny-Example { Test-MinimalLionControl { $state.units[1].features+=@("$benefit`:1") } } 'low-level benefit'
 Deny-Example { Test-MinimalLionControl { $state.units[1].level=1 } } 'Wrong Lion'
@@ -352,6 +355,9 @@ Deny-Example { Test-Survivor { $world.units[0].origins+=,$world.units[0].origins
 Deny-Example { Test-Survivor { $world.units[0].origins[2][3]=,@('stale',$true) } } 'grant source'
 Deny-Example { Test-Survivor { $now.live.claims+=,@('cd7b831693c0f3947b019321c0510915','old') } } 'ambiguous'
 Deny-Example { Test-Survivor { $now.live.claims[0][1]='old' } } 'ambiguous'
+Deny-Example { Test-Survivor { $now.live.claims[1][1]='old' } } 'ambiguous'
+Deny-Example { Test-Survivor { $now.live.claims=@(,$now.live.claims[0]) } } 'ambiguous'
+Deny-Example { Test-Survivor { $now.live.claims[1][0]='46f4fb320f35704488ba3d513397789d' } } 'ambiguous'
 Deny-Example { Test-Survivor { $now.live.sources[0][3]='old' } } 'ambiguous'
 Deny-Example { Test-Survivor { $now.currentSource=3 } } 'ambiguous'
 Deny-Example { Test-Survivor { $now.animals += $animal } } 'ambiguous'

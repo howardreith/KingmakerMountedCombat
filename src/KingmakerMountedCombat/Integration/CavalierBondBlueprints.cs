@@ -616,24 +616,20 @@ namespace KingmakerMountedCombat.Integration
                 if (!features.HasFact(feature)) release();
                 throw;
             }
-            Refit(features, feature);
         }
 
-        internal static void Withdrawn(FeatureCollection features, BlueprintFeature feature)
-        {
-            RemoveFromPet(features, feature);
-            Refit(features, feature);
-        }
+        internal static bool TeachesArmor(BlueprintFeature feature) => feature?.ComponentsArray != null &&
+            feature.ComponentsArray.OfType<AddProficiencies>().Any(part => part.ArmorProficiencies != null && part.ArmorProficiencies.Length > 0);
 
-        // The numbers of a worn armor are made when it goes on. Call of the Wild adds an attack penalty to them for a wearer without the training, so
-        // armor that is on while the training comes or goes is counted again, by the game's own count.
-        internal static Action<Kingmaker.Items.ItemEntityArmor> Recount = armor => armor.RecalculateStats();
-
-        internal static void Refit(FeatureCollection features, BlueprintFeature feature)
+        // Armor is taught to an animal that barding fits, and only to the very one a companion feature of this owner brought: neither a Giant Centipede a bond goes on with
+        // nor an animal that stands in for the owner's own learns it. The other benefits of the bonds do not ask this.
+        internal static bool MayLearnArmor(UnitDescriptor owner, UnitDescriptor pet)
         {
-            if (feature.ComponentsArray == null || !feature.ComponentsArray.OfType<AddProficiencies>().Any(part => part.ArmorProficiencies != null && part.ArmorProficiencies.Length > 0)) return;
-            var armor = features.Owner?.Body?.Armor?.MaybeArmor;
-            if (armor?.Wielder != null) Recount(armor);
+            if (pet?.Unit == null || !BardingWearerPolicy.IsSupportedAnimal(pet.Blueprint?.AssetGuid)) return false;
+            foreach (var fact in owner.Progression.Features.RawFacts)
+                foreach (var part in fact.Components)
+                    if (part is AddPet source && ReferenceEquals(source.Pet, pet.Blueprint) && string.Equals(CavalierExistingPetPrerequisite.SpawnedPetId(source), pet.Unit.UniqueId, StringComparison.Ordinal)) return true;
+            return false;
         }
 
         // A write that threw before adding the fact proves every bond claim on this pet for this feature stale (a claim names only
@@ -737,6 +733,11 @@ namespace KingmakerMountedCombat.Integration
         // save worker is an observation still to verify in the game.
         public override void OnFactDeactivate()
         {
+            Release();
+        }
+
+        private void Release()
+        {
             // Only the current pet, as the native AddFeatureToCompanion: reaching a former pet through the unit pool would let a
             // respec preview (which shares the owner's unit id) touch the live pet.
             var petId = Owner.Pet?.UniqueId;
@@ -747,9 +748,12 @@ namespace KingmakerMountedCombat.Integration
             // otherwise the last claim takes it away.
             var handed = has && BondPetBenefits.HandOver(Owner, Fact, Feature, petId);
             if (ShouldRemove(true, has, handed || BondPetBenefits.NativeGrants(Owner, Fact, Feature) || BondPetBenefits.PetEarns(Owner.Pet.Descriptor, Feature)))
-                BondPetBenefits.Withdrawn(features, Feature);
+                BondPetBenefits.RemoveFromPet(features, Feature);
             addedTo = BondPetBenefits.ClaimRemove(addedTo, petId);
         }
+
+        // What the pet must hold for this owner to count as settled; null where this benefit is not meant for the animal.
+        internal BlueprintFeature Expected() => BondPetBenefits.TeachesArmor(Feature) && !BondPetBenefits.MayLearnArmor(Owner, Owner.Pet?.Descriptor) ? null : Feature;
 
         // False while the pet is linked but not yet settled (its master link not resolved), so the synchronization tries again.
         internal bool TryApply()
@@ -758,6 +762,12 @@ namespace KingmakerMountedCombat.Integration
             var features = PetFeatures();
             if (features == null) return false;
             var petId = Owner.Pet.UniqueId;
+            if (BondPetBenefits.TeachesArmor(Feature) && !BondPetBenefits.MayLearnArmor(Owner, Owner.Pet.Descriptor))
+            {
+                // What an older state of the bond gave such an animal goes again.
+                if (Claims(petId)) Release();
+                return true;
+            }
             if (features.HasFact(Feature))
             {
                 // Present already: the bond's own earlier write (claimed before writing), or a hold another bond claims (shared). A

@@ -107,6 +107,8 @@ namespace KingmakerMountedCombat.Integration
         private static readonly FieldInfo LocalizedStringKeyField = ResolveField(typeof(LocalizedString), "m_Key", LocalizedStringKeyFieldToken, typeof(string));
 
         private readonly IModLogger logger;
+        private readonly BardingWatch bardingWatch;
+        private bool bardingWatchFailureReported;
         private readonly Dictionary<string, string> localization = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "KMC.Horse.Name", "Horse" },
@@ -217,6 +219,7 @@ namespace KingmakerMountedCombat.Integration
         public HorseCompanionBlueprintService(IModLogger logger)
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            bardingWatch = new BardingWatch(logger, BondBenefitsWritable);
             state = HorseCompanionBlueprintState.Pending;
         }
 
@@ -347,6 +350,13 @@ namespace KingmakerMountedCombat.Integration
                 {
                     var owner = reference.Value;
                     SyncDivineMountPetBenefits(owner);
+                    // After what the owner's own feats and bonds teach, and whoever else changed something.
+                    try { bardingWatch.Look(owner?.Descriptor?.Pet); }
+                    catch (Exception exception)
+                    {
+                        if (!bardingWatchFailureReported) logger.Exception("Worn barding (tried again on a later update)", exception);
+                        bardingWatchFailureReported = true;
+                    }
                     var fact = owner?.Descriptor?.GetFact(horseFeature) ??
                         (ridingDogFeature == null ? null : owner?.Descriptor?.GetFact(ridingDogFeature)) ??
                         (divineMountHorse == null ? null : owner?.Descriptor?.GetFact(divineMountHorse)) ??

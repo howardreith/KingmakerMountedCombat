@@ -38,8 +38,7 @@ namespace KingmakerMountedCombat.Integration
             if (Fact is Feature feature && feature.IsReapplying) return;
             var pet = Pet(Owner);
             if (pet == null) return;
-            var otherwise = Otherwise(Owner, pet, this);
-            for (var kind = 0; kind < BardingTrainingPolicy.Kinds; kind++) Withdraw(pet, kind, otherwise[kind]);
+            for (var kind = 0; kind < BardingTrainingPolicy.Kinds; kind++) Withdraw(pet, kind);
         }
 
         // False while the pet is linked but not settled, so the synchronization tries again.
@@ -47,12 +46,14 @@ namespace KingmakerMountedCombat.Integration
         {
             if (Owner.Unit?.HoldingState == null || Owner.Pet == null) return true;
             var pet = Pet(Owner);
-            if (pet?.Progression?.Features == null) return false;
+            // An animal the game has switched off for a moment seems to know nothing.
+            if (pet?.Progression?.Features == null || !pet.IsTurnedOn) return false;
+            if (!BondPetBenefits.MayLearnArmor(Owner, pet)) { for (var kind = 0; kind < BardingTrainingPolicy.Kinds; kind++) Withdraw(pet, kind); return true; }
             var otherwise = Otherwise(Owner, pet, this);
             var taught = BardingTrainingPolicy.Taught(otherwise, Fact.GetRank());
             for (var kind = 0; kind < BardingTrainingPolicy.Kinds; kind++)
             {
-                if (!taught[kind]) { Withdraw(pet, kind, otherwise[kind]); continue; }
+                if (!taught[kind]) { Withdraw(pet, kind); continue; }
                 var feature = Kinds[kind]; var features = pet.Progression.Features; var id = pet.Unit.UniqueId; var held = kind;
                 if (features.HasFact(feature)) continue;
                 BondPetBenefits.ClaimedAdd(features, feature, () => this[held] = BondPetBenefits.ClaimAdd(this[held], id),
@@ -81,21 +82,46 @@ namespace KingmakerMountedCombat.Integration
         // Which kinds the pet can wear without this feat: a claim of this feat alone does not count, anybody else's grant does.
         internal static bool[] Otherwise(UnitDescriptor owner, UnitDescriptor pet, BardingTrainingBenefit own)
         {
-            var id = pet.Unit.UniqueId; var features = pet.Progression.Features;
-            return own.Kinds.Select((feature, kind) => features.HasFact(feature) ? !own.Claims(feature, id) || BondPetBenefits.OtherBondClaims(owner, own.Fact, feature, id) ||
-                BondPetBenefits.NativeGrants(owner, own.Fact, feature) || BondPetBenefits.PetEarns(pet, feature) : Proficient(pet, kind)).ToArray();
+            return own.Kinds.Select((feature, kind) => pet.Progression.Features.HasFact(feature) ? own.Shares(owner, pet, feature) || Beside(pet, own.Kinds, kind) : Proficient(pet, kind)).ToArray();
         }
 
-        // The game asks for the armor's group when a suit goes on; anything may have given it, not only the stock features.
-        internal static bool Proficient(UnitDescriptor pet, int kind) => pet?.Proficiencies?.Contains((Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup)(kind + 1)) == true;
+        // Whether the pet's own copy of the stock feature has another reason to be there than this feat.
+        private bool Shares(UnitDescriptor owner, UnitDescriptor pet, BlueprintFeature feature) => !Claims(feature, pet.Unit.UniqueId) || BondPetBenefits.OtherBondClaims(owner, Fact, feature, pet.Unit.UniqueId) ||
+            BondPetBenefits.NativeGrants(owner, Fact, feature) || BondPetBenefits.PetEarns(pet, feature);
 
-        // What the pet has of each kind now, one bit for the feature and one for the group: another answer than at the last settlement means that somebody
-        // else gave or took one, and the ranks are laid out again. Asked on every update, so it allocates nothing.
+        // Whether something else than the stock features gives the group too: the game counts every source of it.
+        private static bool Beside(UnitDescriptor pet, BlueprintFeature[] kinds, int kind)
+        {
+            var group = Group(kind); var stock = 0;
+            foreach (var feature in kinds)
+                if (pet.Progression.Features.HasFact(feature) && feature.ComponentsArray != null)
+                    foreach (var part in feature.ComponentsArray.OfType<AddProficiencies>()) if (part.ArmorProficiencies != null) stock += part.ArmorProficiencies.Count(value => value == group);
+            return Sources(pet, kind) > stock;
+        }
+
+        private static readonly System.Reflection.FieldInfo Groups = typeof(UnitProficiency).GetField("m_ArmorProficiencies", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic),
+            Counts = typeof(Kingmaker.Utility.MultiSet<Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup>).GetField("m_Data", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        // How many sources give the pet this group now; one or none where the game's own count cannot be read.
+        private static int Sources(UnitDescriptor pet, int kind)
+        {
+            var set = pet?.Proficiencies == null ? null : Groups?.GetValue(pet.Proficiencies);
+            if (set == null || !(Counts?.GetValue(set) is System.Collections.Generic.Dictionary<Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup, int> counted)) return Proficient(pet, kind) ? 1 : 0;
+            return counted.TryGetValue(Group(kind), out var sources) ? sources : 0;
+        }
+
+        private static Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup Group(int kind) => (Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup)(kind + 1);
+
+        // The game asks for the armor's group when a suit goes on; anything may have given it, not only the stock features.
+        internal static bool Proficient(UnitDescriptor pet, int kind) => pet?.Proficiencies?.Contains(Group(kind)) == true;
+
+        // What the pet has of each kind now, one bit for the feature and the number of the group's sources: another answer than at the last settlement means that
+        // somebody else gave or took one, and the ranks are laid out again. Asked on every update, so it allocates nothing.
         internal static int Known(UnitDescriptor pet, BlueprintFeature[] kinds)
         {
             var known = 0;
             for (var kind = 0; kind < kinds.Length; kind++)
-                known |= (pet.Progression.Features.HasFact(kinds[kind]) ? 1 : 0) << 2 * kind | (Proficient(pet, kind) ? 2 : 0) << 2 * kind;
+                known |= ((pet.Progression.Features.HasFact(kinds[kind]) ? 1 : 0) | Math.Min(Sources(pet, kind), 255) << 1) << 9 * kind;
             return known;
         }
 
@@ -107,11 +133,12 @@ namespace KingmakerMountedCombat.Integration
             return pet?.Descriptor != null && ReferenceEquals(pet.Descriptor.Master.Value, owner.Unit) ? pet.Descriptor : null;
         }
 
-        private void Withdraw(UnitDescriptor pet, int kind, bool otherwise)
+        // A group something else gives too is no reason to leave this feat's own copy behind: it would stay when the other goes.
+        private void Withdraw(UnitDescriptor pet, int kind)
         {
             var id = pet.Unit.UniqueId;
             if (!BondPetBenefits.ClaimHas(this[kind], id)) return;
-            if (!otherwise && pet.Progression.Features.HasFact(Kinds[kind])) BondPetBenefits.Withdrawn(pet.Progression.Features, Kinds[kind]);
+            if (pet.Progression.Features.HasFact(Kinds[kind]) && !Shares(Owner, pet, Kinds[kind])) BondPetBenefits.RemoveFromPet(pet.Progression.Features, Kinds[kind]);
             this[kind] = BondPetBenefits.ClaimRemove(this[kind], id);
         }
 
