@@ -21,13 +21,14 @@ namespace KingmakerMountedCombat.Integration
 
         // The game takes 10 feet from everybody who is not slower than 30; the tabletop table takes 15 from 50 and 20 from 60. The one penalty the game has just given for this suit is
         // set to the right number and stays the game's own: it comes and goes with the suit, whatever else happens while the speed is counted again, and nothing is given where the game gave none.
+        // It may be nothing for a while (an animal as slow as ten feet) and is still the same penalty.
         internal static void CorrectSpeed(ItemEntityArmor suit)
         {
             var wearer = suit?.Wielder;
             if (wearer == null || !BardingEquipment.IsSuit(suit) || !ReferenceEquals(wearer.Body.Armor.MaybeArmor, suit)) return;
             var speed = wearer.Stats.Speed;
             var kept = WornModifiers?.GetValue(suit) as List<ModifiableValue.Modifier>;
-            var given = kept?.FirstOrDefault(modifier => ReferenceEquals(modifier.AppliedTo, speed) && ReferenceEquals(modifier.ItemSource, suit) && modifier.ModDescriptor == ModifierDescriptor.Armor && modifier.ModValue < 0);
+            var given = kept?.FirstOrDefault(modifier => ReferenceEquals(modifier.AppliedTo, speed) && ReferenceEquals(modifier.ItemSource, suit) && modifier.ModDescriptor == ModifierDescriptor.Armor);
             var right = BardingComparison.SpeedPenalty(speed.Racial);
             if (given == null || given.ModValue == right || !speed.Modifiers.Contains(given)) return;
             given.ModValue = right;

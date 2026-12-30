@@ -56,11 +56,13 @@ namespace KingmakerMountedCombat.Integration
             // slot would let it go into nobody's hands. Until then nothing about it is settled.
             var suit = now != null && ReferenceEquals(now.Armor, armor) ? now.Suit : BardingEquipment.IsSuit(armor);
             if (suit && BardingEquipment.Home(animal, armor) != null) return;
+            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Racial = -1, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             // The tabletop table goes by the animal's own speed. When that changes, the one penalty the suit has is set anew; the rest of its numbers do not depend on it, and counting them all again
-            // could take an equal penalty of another item along (the game knows two such modifiers without a source as one).
-            if (known && suit && now.Racial != wearer.Stats.Speed.Racial) { BardingNumbers.CorrectSpeed(armor); now.Racial = wearer.Stats.Speed.Racial; }
+            // could take an equal penalty of another item along (the game knows two such modifiers without a source as one). The speed is remembered before it is set: whoever hears of the
+            // change may change the animal's own speed once more, and then it is set again on the next look. An animal seen for the first time may have changed while nobody looked.
+            var racial = wearer.Stats.Speed.Racial;
+            if (suit && now.Racial != racial) { now.Racial = racial; BardingNumbers.CorrectSpeed(armor); }
             if (known && now.Settled) { now.Pass = pass; return; }
-            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Racial = wearer.Stats.Speed.Racial, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             now.Pass = pass;
             if (now.Wait > 0) { now.Wait--; return; }
             // A count that throws has not been done: it is done again after a while. Armor whose numbers already say what its wearer's training asks for is left alone: counting makes every number
