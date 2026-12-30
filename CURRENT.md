@@ -1,6 +1,6 @@
 # Release 0.3.8 · December 2026
 
-[Release notes](docs/RELEASE-NOTES-0.3.8.md): the entry below (#172) on top of 0.3.7, nothing else. Tag `v0.3.8` identifies the release source once it is published. Not included: resized riders (#164), companion recovery (#174), barding (#176, #177).
+[Release notes](docs/RELEASE-NOTES-0.3.8.md): the entry below (#172) on top of 0.3.7, nothing else. Published on 30 December 2026: tag `v0.3.8`, [checks and package identity](docs/evidence/release-0.3.8/INDEX.md). Not installed for the owner. Not included: resized riders (#164), companion recovery (#174), barding (#176, #177).
 
 # Less work while nothing changes, 29 December 2026
 
