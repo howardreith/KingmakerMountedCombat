@@ -21,11 +21,11 @@ $s += @((Act 'buy-2' 'Horse' 'buy' $L), (Act 'buy-3' 'Horse' 'buy' $L)); $s += A
 $levelled = Life 'levelled' 'Horse' 'look' $null; $levelled.result.after.level = 2; $s += $levelled
 $s += Life 'cancel' 'Horse' 'cancel' @{ opened = 'Respec'; open = Seen 'Horse' }
 $s += Life 'away' 'Horse' 'away' @{ reserved = $true; detached = $true; reserve = Seen 'Horse'; rejoined = Seen 'Horse'; detachment = Seen 'Horse' }
-$wolf = Seen 'Horse'; $wolf.slot.polymorphed = $true; $wolf.armor = @(); $wolf.ac -= 3; $s += Life 'shape' 'Horse' 'shape' @{ on = $wolf; refusal = 'not in another shape' }
+$wolf = Seen 'Horse'; $wolf.slot.polymorphed = $true; $wolf.slot.active = $false; $wolf.worn.wielder = $false; $wolf.armor = @(); $wolf.ac -= 3; $s += Life 'shape' 'Horse' 'shape' @{ on = $wolf; refusal = 'not in another shape' }
 $big = Seen 'Horse'; $big.size = 'Huge'; $s += Life 'grow' 'Horse' 'grow' @{ on = $big }
 foreach ($who in @(@('horse','Horse'),@('dog','Dog'))) { $dead = Seen $who[1]; $dead.dead = $true; $s += Life "raise-$($who[0])" $who[1] 'raise' @{ dead = $dead }; $ride = Life "ridden-$($who[0])" $who[1] 'look' $null; $ride.result.after.mounted = $true; $s += $ride }
-$s += Life 'before-loss' 'Horse' 'look' $null; $w.suits[0].on = $null; $w.returned = 1; $s += @((Life 'lost' 'Man' 'look' $null), (Life 'dog-still' 'Dog' 'look' $null)); $s += Again (Act 'wear-new' 'Second' 'wear' $L) 'Second'
-$w.suits[0].on = $null; $w.returned = 2; $s += Life 'replaced' 'Third' 'look' $null
+$s += Life 'before-loss' 'Horse' 'look' $null; $w.suits[0].on = $null; $w.returned = 1; $again = { param($id) @{ id = $id; do = 'retrain'; result = @{ mount = @() } } }; $s += & $again 'lose'; $s += @((Life 'lost' 'Man' 'look' $null), (Life 'dog-still' 'Dog' 'look' $null)); $s += & $again 'regain'; $s += Again (Act 'wear-new' 'Second' 'wear' $L) 'Second'
+$w.suits[0].on = $null; $w.returned = 2; $s += & $again 'replace'; $s += Life 'replaced' 'Third' 'look' $null
 $sound = @{ steps = $s }
 function Suit([string]$Step, [int]$Index) { return @((Row $Step).after.suits)[$Index] }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-custody' $sound $What $Refusal $Change }
@@ -62,6 +62,9 @@ Try-It 'a Horse that stays in another shape' 'its body and slot' { (Row 'shape')
 Try-It 'a slot that stays switched off' 'its body and slot' { (Row 'shape').after.slot.active = $false }
 Try-It 'a step that did something else than its plan says' 'replaced, what it does' { (Row 'replaced').act = 'wear' }
 Try-It 'another suit than the last one bought' 'Another suit than the chosen one' { $r = Row 'buy-3'; foreach ($x in $r.after.suits) { if ($x.id -eq $r.thing) { $x.id = 731 } } }
+Try-It 'a suit that works in another shape' 'whether the slot works' { $x = (Row 'shape').during.on; $x.slot.active = $true; $x.worn.wielder = $true }
+Try-It 'a second, smaller bonus on the ridden Horse' 'ridden-horse, the armor bonus' { foreach ($k in 'before','after') { (Row 'ridden-horse').$k.armor = @(3, 2) } }
+Try-It 'a second, smaller bonus on the dog after the loss' 'dog-still, the armor bonus' { foreach ($k in 'before','after') { (Row 'dog-still').$k.armor = @(2, 1) } }
 Try-It 'a replaced Horse that keeps the suit' 'not back' { $x = Suit 'replaced' 0; $x.worn = $true; $x.on = 'Second' }
 
 # ---- fallen and raised
@@ -74,7 +77,7 @@ function Now([string]$Unit, [string]$LifeState, [bool]$Final, [bool]$Door, [int]
 New-World; $w.training.Horse = @('Light'); $w.training.Dog = @('Light'); $w.training.Bear = @('Light'); $s = @(); $e = @()
 foreach ($n in 1, 2) { $s += Act "stock-$n" 'Horse' 'stock' $L; $s += Act "buy-$n" 'Horse' 'buy' $L }; $s += @((Act 'wear-horse' 'Horse' 'wear' $L), (Act 'wear-dog' 'Dog' 'wear' $L))
 foreach ($who in @(@('horse','Horse','riderMount'), @('dog','Dog','secondMount'), @('bear','Bear','riderMount'))) {
-    $n, $u, $as = $who; if ($n -ceq 'bear') { @($w.suits | Where-Object { $_.on -ceq 'Horse' })[0].on = $null; $s += Act 'wear-bear' 'Bear' 'wear' $L }
+    $n, $u, $as = $who; if ($n -ceq 'bear') { @($w.suits | Where-Object { $_.on -ceq 'Horse' })[0].on = $null; $s += & $again 'bear'; $s += Act 'wear-bear' 'Bear' 'wear' $L }
     $strike = { param($kind, $life, $final, $door) $script:s += @{ id = "$kind-$n"; do = 'attack'; result = @{ attacks = 1; felled = Now $u $life $final $door -5 } }; $script:e += @(@{ step = "$kind-$n"; k = 'deal'; by = "t-$kind-$n"; to = $as }, @{ step = "$kind-$n"; k = 'life'; unit = $as; state = $life }) }
     $stand = { param($id, $was, $is) $script:s += @{ id = "$id-$n"; do = 'barding'; result = @{ injected = $true; act = @{ woke = 'woken'; door = 'woken'; slept = 'sleep'; ridden = 'look' }[$id]; before = $was; after = $is; during = @{ dead = $was } } } }
     & $strike 'down' 'Unconscious' $false $false; & $stand 'woke' (Now $u 'Conscious' $false $false 1) (Now $u 'Conscious' $false $false 1)
@@ -99,6 +102,8 @@ Try-Fall 'the rider''s armor gone with a fall' 'woke-dog, other armor' { $on = $
 Try-Fall 'a dead Bear whose suit is nobody''s' 'whose the worn piece is' { (Row 'kill-bear').felled.worn.wielder = $false }
 Try-Fall 'a Horse whose suit is nobody''s from the rest on' 'whose the worn piece is' { foreach ($n in 'slept-horse','ridden-horse') { foreach ($k in 'before','after') { (Row $n).$k.worn.wielder = $false } } }
 Try-Fall 'another suit than the one bought' 'another suit than the chosen one' { foreach ($k in 'before','after') { foreach ($x in @((Row 'buy-1').$k.stocked)) { if ($x) { $x.id = 731 } } }; (Row 'buy-1').thing = 731; foreach ($x in @((Row 'stock-1').after.stocked)) { if ($x) { $x.id = 731 } } }
+Try-Fall 'a slot that is off from the rest on' 'whether the slot works' { foreach ($n in 'slept-horse','ridden-horse') { foreach ($k in 'before','after') { (Row $n).$k.slot.active = $false; (Row $n).$k.worn.wielder = $false } } }
+foreach ($n in 'buy-1','buy-2') { Try-Fall "a merchant who loses another suit than the one picked, $n" 'another suit than the chosen one' { foreach ($x in @((Row $n).before.stocked) + @((Row ($n -replace 'buy','stock')).after.stocked)) { if ($x) { $x.id = 731 } } } }
 Try-Fall 'a raised Horse nobody rides' 'mounted' { (Row 'ridden-horse').after.mounted = $false }
 Try-Fall 'the dog''s suit on the Bear at the end' 'ridden-bear, suits' { @((Row 'ridden-bear').after.suits | Where-Object { $_.on -ceq 'Dog' })[0].on = 'Bear' }
 
@@ -108,7 +113,7 @@ Assert-KmcCavalierPlanDocument (ConvertFrom-Json -InputObject ([IO.File]::ReadAl
 New-World; $w.training.Horse = @('Light'); $w.training.Bear = @('Light')
 $s = @((Act 'bare' 'Horse' 'look'), (Act 'stock' 'Horse' 'stock' $L), (Act 'buy' 'Horse' 'buy' $L), (Act 'wear-horse' 'Horse' 'wear' $L), (Act 'stock-2' 'Horse' 'stock' $L), (Act 'buy-2' 'Horse' 'buy' $L), (Act 'stash' 'Horse' 'stash' $L)); $w.dead = @('Horse')
 $s += @((Act 'horse-at-save' 'Horse' 'look'), (Act 'bear-at-save' 'Bear' 'look')); $rows = [ordered]@{ 'loaded-horse' = (Act 'x' 'Horse' 'look').result; 'loaded-bear' = (Act 'x' 'Bear' 'look').result }; $gone = Look 'Horse' $L; $w.dead = @()
-$up = (Act 'x' 'Horse' 'look').result; $up.during = @{ dead = $gone }; $rows['cold-sleep'] = $up; $rows['cold-off-horse'] = (Act 'a' 'Horse' 'off').result; $rows['cold-fetch'] = (Act 'b' 'Horse' 'fetch' $L).result
+$up = (Act 'x' 'Horse' 'look').result; $up.act = 'sleep'; $up.during = @{ dead = $gone }; $rows['cold-sleep'] = $up; $rows['cold-off-horse'] = (Act 'a' 'Horse' 'off').result; $rows['cold-fetch'] = (Act 'b' 'Horse' 'fetch' $L).result
 $cold = @{ steps = $s; rows = $rows }
 function Test-Dead([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { $c = Copy-Deep $cold; & $Change; Try-Reader "loading savedead: $What" $Refusal { Assert-KmcBearBoarBarding @{ cavalierCold = @{ producerRunId = 'cav08-plan-bearboar-bear-savedead-04' } } $(Copy-Deep @{ barding = $c.rows }) $c.steps } }
 Test-Dead 'a sound run' ''
@@ -130,6 +135,11 @@ Test-Dead 'the two suits exchanged while the Bear is looked at' 'by name' { fore
 Test-Dead 'an empty slot on the dead Horse before the rest' 'the slot and the bags' { $c.rows.'cold-sleep'.during.dead.worn = $null }
 Test-Dead 'a suit that is nobody''s after the rest' 'whose the worn piece is' { $c.rows.'cold-sleep'.after.worn.wielder = $false }
 Test-Dead 'a Horse that still has a suit in its slot at the end' 'the slot and the bags' { $c.rows.'cold-fetch'.after.worn = Copy-Deep $c.rows.'loaded-horse'.after.worn }
+Test-Dead 'a rest that was none' 'cold-sleep, what it does' { $c.rows.'cold-sleep'.act = 'look' }
+Test-Dead 'a look before the rest that says nothing' 'does not say what the party has' { $c.rows.'cold-sleep'.during.dead = Copy-Deep @{ life = 'Dead'; finally = $true } }
+Test-Dead 'the Bear looked at instead of the dead Horse' 'the animal' { $x = $c.rows.'cold-sleep'.during; $x.dead = Copy-Deep $c.rows.'loaded-bear'.after; $x.dead.life = 'Dead'; $x.dead.finally = $true }
+Test-Dead 'a raised Horse that is nowhere' 'somebody who is gone' { $c.rows.'cold-sleep'.after.suits[0].onLives = $false }
+Test-Dead 'a bonus that returns without a suit' 'an armor bonus without armor' { $c.rows.'cold-fetch'.after.armor = @(2) }
 Test-Dead 'the chest''s suit twice' 'the chest at the end' { $c.rows.'cold-fetch'.after.stash = @($c.rows.'loaded-horse'.after.stash) }
 
 # ---- what releases a companion, with the game's own classes
