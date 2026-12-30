@@ -100,6 +100,8 @@ Read-Charge 'a full attack without the feature' (& $joint) { param($m, $a) forea
 Read-Charge 'a full attack of a staggered mount' (& $joint) { param($m, $a) foreach ($x in $a) { $x.plan.staggered = $true } } 'staggered True'
 Read-Charge 'a plan that grows between two blows' (& $joint) { param($m, $a) $a[4].plan.admitted = @('SmilodonClaw:bb') } 'changed between its blows'
 Read-Charge 'a blow without its plan' (& $joint) { param($m, $a) $a[2].PSObject.Properties.Remove('plan') } 'does not show its plan at each blow'
+Read-Charge 'a last blow that hits after four misses' (& $joint) { param($m) (Get-Rows $m 'roll' 'riderMount')[4].hit = $true; $m.r.follow.strike = 'hit' }
+Read-Charge 'a first blow that hits, summed up as a hit' (& $joint) { param($m) (Get-Rows $m 'roll' 'riderMount')[0].hit = $true; $m.r.follow.strike = 'hit' } 'is not what its mount did'
 Read-Charge 'another command than the one the product reports' (& $joint) { param($m) $m.r.follow.command = 7 } 'charge ended with the command 7'
 # ---- its payment
 Read-Charge 'a routine nobody paid' (& $joint) { param($m, $a) $a[0].paid = @(0.0, 0.0, 0.0) } 'cost no standard action'
