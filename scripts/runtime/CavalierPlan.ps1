@@ -169,7 +169,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
         foreach ($stat in @(Get-KmcPlanNames (Get-KmcPlanField $target 'stats'))) { if (-not (Test-KmcPlanInteger $target.stats.$stat)) { Fail "target $name stat $stat." } }
         foreach ($fact in @(Get-KmcPlanField $target 'facts')) { if ($null -ne $fact) { Blueprint $fact "target $name fact" } }
     }
-    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false; $offered = $false; $hidden = $null; $veiled = $false
+    $ids = @{}; $live = New-Object 'System.Collections.Generic.List[string]'; $turns = $null; $watched = $false; $arena = $false; $held = $null; $ridden = @{}; $kept = $null; $saved = 0; $far = $false; $offered = $false; $hidden = $null; $veiled = $false
     if ($Plan.steps -isnot [array] -or $Plan.steps.Count -eq 0) { Fail 'it has no steps.' }
     foreach ($step in $Plan.steps) {
         $do = [string]$step.do
@@ -256,7 +256,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
                 # How armor is drawn is changed for this run alone, and set back before the plan ends.
                 if ([string]$step.act -ceq 'draw' -and $null -ne (Get-KmcPlanField $step 'by')) { $way = [string]$step.by; if ($way -cnotin @('hidden','unreadable','stopped','shown','apart','figure','watch')) { Fail "$where draws in an unknown way." }
                     # The animal alone and the figure of it are looked at on foot, with armor drawn; what is watched is a ride.
-                    if ($way -cin 'apart','figure','watch') { if ($veiled -or ($way -cne 'apart' -and [bool]$ridden[([string]$step.unit) -creplace 'Mount$', ''] -ne ($way -ceq 'watch'))) { Fail "$where looks at nothing." } } else { $veiled = $way -cne 'shown' } }
+                    if ($way -cin 'apart','figure','watch') { if ($veiled -or ($way -cne 'apart' -and [bool]$ridden[([string]$step.unit) -creplace 'Mount$', ''] -ne ($way -ceq 'watch'))) { Fail "$where looks at nothing." } } else { $veiled = $way -cne 'shown'; if ($watched) { Fail "$where changes what is watched." } }; if ($way -ceq 'watch') { $watched = $true } } elseif ([string]$step.act -ceq 'draw') { $watched = $false }
                 elseif ($null -ne (Get-KmcPlanField $step 'by') -and ([string]$step.by -cnotin @('slot','list','drag') -or [string]$step.act -cnotin @('wear','off') -or ([string]$step.by -ceq 'drag' -and [string]$step.act -cne 'wear'))) { Fail "$where goes an unknown way." }
                 if ($null -ne (Get-KmcPlanField $step 'answer') -and ([string]$step.answer -cnotin @('no','late','locked','closing') -or ([string]$step.answer -ceq 'locked' -and [string](Get-KmcPlanField $step 'by') -cne 'list') -or [string]$step.act -cne 'wear' -or -not (Get-KmcPlanField $step 'refuse'))) { Fail "$where answers a question nobody asks." }
             }
@@ -425,7 +425,7 @@ function Assert-KmcCavalierPlanDocument($Plan) {
     }
     if ($held) { Fail "it never stops the held order of $held." }
     if ($far) { Fail 'its last travel does not lead home.' }
-    if ($veiled) { Fail 'it never draws armor again.' }
+    if ($veiled) { Fail 'it never draws armor again.' }; if ($watched) { Fail 'it never tells what it watched.' }
     if (([string]$Plan.name -cmatch $script:KmcBearBoarSavePlanPattern) -and -not $saved) { Fail 'a plan named bearboar-<animal>-save... or dwarf-horse-save ends in the step save.' }
 }
 
@@ -440,11 +440,11 @@ function Assert-KmcPlanEqual($Actual, $Expected, [string]$What) {
 function Assert-KmcPlanTrue([bool]$Condition, [string]$What) { if (-not $Condition) { throw $What } }
 # The value used: a plain die, or the first entry of a native reroll's list.
 # A creature that looks for somebody who hides throws one die and keeps it until it notices (RuleCachedPerceptionCheck): the later checks show that die again. By the number of the event.
-# Its own first throw must stand before the check: thrown by the same creature, for this very rule, a plain number from 1 to 20, and for Perception.
+# Its own first throw must stand before the check: one die, thrown by the same creature, for this very rule, a plain number from 1 to 20, and for Perception.
 function Get-KmcPlanRecalled($Events) {
     $kept = @{}; $recalled = @{}
     foreach ($e in @($Events | Where-Object { $_.k -ceq 'skill' -and [string](Get-KmcPlanField $_ 'source') -ceq 'RuleCachedPerceptionCheck' -and [string](Get-KmcPlanField $_ 'stat') -ceq 'SkillPerception' -and (Test-KmcPlanInteger $_.d20) } | Sort-Object { [int]$_.n })) {
-        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
+        $own = @($Events | Where-Object { $_.k -ceq 'die' -and $_.rule -eq $e.id -and $_.die -eq 20 -and (Get-KmcPlanField $_ 'rolls') -eq 1 -and $_.roll -ceq 'skill' -and [int]$_.n -lt [int]$e.n -and [string]$_.by -ceq [string]$e.by -and (Test-KmcPlanInteger $_.value) -and $_.value -in 1..20 }); $who = [string]$e.by
         if ($own.Count -eq 1 -and $own[0].value -eq $e.d20) { $kept[$who] = $own[0].value } elseif ($own.Count) { $kept.Remove($who) } elseif ($kept.ContainsKey($who) -and $kept[$who] -eq $e.d20) { $recalled[[int]$e.n] = $true }
         if ($e.passed) { $kept.Remove($who) }
     }
