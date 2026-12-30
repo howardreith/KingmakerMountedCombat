@@ -24,7 +24,7 @@ function Bare([string]$Id, [string]$Animal, [string]$Suit) { None (Drawn $Id) $I
 # The game with this mod alone counts one change of size at a time, always from the animal's own: Animal Growth adds nothing to a companion's lasting growth.
 function Larger([string]$Animal) { $sizes = 'Small','Medium','Large','Huge'; return $sizes[[Array]::IndexOf($sizes, [string](Drawn "bare-$Animal").size) + 1] }
 # The Mammoth never has a saddle: its armor is closed on the back, and open under a rider. Every other one is open for its saddle. How wide, is each animal's own (BardingFits.cs).
-$openings = @{ horse = 1.0; ridingdog = 0.5; bear = 0.594; boar = 0.6; mammoth = 0.75; dog = 0.55; wolf = 0.6; elk = 0.5; smilodon = 0.65; leopard = 0.45; monitorlizard = 0.6 }
+$openings = @{ horse = 1.0; ridingdog = 0.5; bear = 0.594; boar = 0.6; mammoth = 0.95; dog = 0.55; wolf = 0.6; elk = 0.5; smilodon = 0.65; leopard = 0.45; monitorlizard = 0.6 }
 function Wide($D, [string]$What, [string]$Animal, [bool]$Due) { $wide = $(if ($Due) { $openings[$Animal] } else { 0.0 }); if ([Math]::Abs([double]$D.open - $wide) -gt 0.006) { throw "$What`: the opening on the back is $($D.open) wide, not $wide." } }
 function Opened([string]$Id, [string]$Animal, [bool]$Due) { Wide (Drawn $Id) $Id $Animal $Due }
 # One armor on this animal and no other in the whole game: the animal the plan gave, of its kind, on its own coat, in that very suit, and lying on the coat. A dead one lies as it fell.
