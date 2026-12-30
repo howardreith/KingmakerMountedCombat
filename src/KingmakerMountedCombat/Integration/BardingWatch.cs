@@ -49,13 +49,16 @@ namespace KingmakerMountedCombat.Integration
             // Another shape has the armor switched off; it is counted again when it is on.
             if (!ReferenceEquals(armor.Wielder, wearer) || wearer.Body.IsPolymorphed) return;
             var trained = wearer.Proficiencies.Contains(armor.Blueprint.ProficiencyGroup);
-            var known = seen.TryGetValue(animal.UniqueId, out var now) && ReferenceEquals(now.Armor, armor) && now.Trained == trained && now.Racial == wearer.Stats.Speed.Racial && now.Pass == pass - 1;
+            var known = seen.TryGetValue(animal.UniqueId, out var now) && ReferenceEquals(now.Armor, armor) && now.Trained == trained && now.Pass == pass - 1;
             // While nothing may be written an animal counts as not looked at, whatever is known of it.
             if (!writeAllowed()) return;
             // One of this mod's suits that a stay on another side left out of the party's bags comes back to them while it is worn, at the first moment the slot allows it: the game's own
             // slot would let it go into nobody's hands. Until then nothing about it is settled.
             var suit = now != null && ReferenceEquals(now.Armor, armor) ? now.Suit : BardingEquipment.IsSuit(armor);
             if (suit && BardingEquipment.Home(animal, armor) != null) return;
+            // The tabletop table goes by the animal's own speed. When that changes, the one penalty the suit has is set anew; the rest of its numbers do not depend on it, and counting them all again
+            // could take an equal penalty of another item along (the game knows two such modifiers without a source as one).
+            if (known && suit && now.Racial != wearer.Stats.Speed.Racial) { BardingNumbers.CorrectSpeed(armor); now.Racial = wearer.Stats.Speed.Racial; }
             if (known && now.Settled) { now.Pass = pass; return; }
             if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Racial = wearer.Stats.Speed.Racial, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             now.Pass = pass;

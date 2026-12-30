@@ -34,16 +34,24 @@ namespace KingmakerMountedCombat.Integration
             speed.UpdateValue();
         }
 
-        // Everything the comparison starts from, in one number: when it is another, the list on the page is out of date. Asked in every frame of an open list, so nothing is made for it.
+        // Everything the comparison starts from, in one number: when it is another, the list on the page is out of date. Asked in every frame of an open list and never of a closed one.
+        // Each modifier counts by itself, because one that does not count now (Mage Armor under plate) may count in another suit; and each trait and effect, because it may wait for armor.
         internal static int Stamp(UnitEntityData unit)
         {
             var wearer = unit?.Descriptor; var stats = wearer?.Stats; if (stats == null) return 0;
             unchecked
             {
-                var stamp = stats.AC.ModifiedValue; stamp = stamp * 397 + stats.Speed.ModifiedValue; stamp = stamp * 397 + stats.Speed.Racial; stamp = stamp * 397 + stats.Dexterity.Bonus; stamp = stamp * 397 + stats.Strength.ModifiedValue;
-                stamp = stamp * 397 + stats.AdditionalAttackBonus.ModifiedValue; stamp = stamp * 397 + stats.AC.DexterityBonus; return stamp * 397 + (int)wearer.Encumbrance;
+                var stamp = stats.AC.ModifiedValue; stamp = stamp * 397 + stats.Speed.Racial; stamp = stamp * 397 + stats.Dexterity.Bonus; stamp = stamp * 397 + stats.Strength.ModifiedValue; stamp = stamp * 397 + stats.AC.DexterityBonus; stamp = stamp * 397 + (int)wearer.Encumbrance;
+                foreach (var modifier in stats.AC.Modifiers) stamp = Of(stamp, modifier);
+                foreach (var modifier in stats.Speed.Modifiers) stamp = Of(stamp, modifier);
+                foreach (var modifier in stats.AdditionalAttackBonus.Modifiers) stamp = Of(stamp, modifier);
+                foreach (Fact fact in wearer.Progression.Features.Enumerable) stamp = Of(stamp, fact);
+                foreach (Fact fact in wearer.Buffs.Enumerable) stamp = Of(stamp, fact);
+                return stamp;
             }
         }
+        private static int Of(int stamp, ModifiableValue.Modifier modifier) { unchecked { return (stamp * 397 + modifier.ModValue) * 397 + (int)modifier.ModDescriptor + (modifier.Stacks ? 1000 : 0); } }
+        private static int Of(int stamp, Fact fact) { unchecked { return stamp * 397 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(fact) + (fact.Active ? 1 : 0); } }
 
         // The change a suit would make, or null where it cannot be told without putting it on.
         internal sealed class Change
