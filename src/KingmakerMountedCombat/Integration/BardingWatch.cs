@@ -13,7 +13,7 @@ namespace KingmakerMountedCombat.Integration
     // long after whatever changed is done: its numbers are made again by the game's own count, and a suit its wearer may no longer wear goes back to the bags.
     internal sealed class BardingWatch
     {
-        private sealed class Seen { internal ItemEntityArmor Armor; internal bool Suit, Trained, Counted, Settled, Doubted, Reported; internal int Wait, Racial; internal uint Pass; }
+        private sealed class Seen { internal ItemEntityArmor Armor; internal bool Suit, Trained, Owing, Counted, Settled, Doubted, Reported; internal int Wait, Racial; internal uint Pass; }
         // A training may be away for a moment while the game lays a character's features out again; what failed or was refused is not tried on every update either.
         private const int Patience = 30;
 
@@ -29,11 +29,11 @@ namespace KingmakerMountedCombat.Integration
 
         // Once before the animals of an update are looked at. One that was not looked at in the update before has been away, in another shape, switched off or on another side: whatever
         // counted its armor meanwhile may have done so by other rules (Call of the Wild leaves its penalty out for whoever is not in the party), so it is counted once more.
-        // One that stays away is forgotten, and its armor with it.
+        // One that stays away is forgotten, and its armor with it, unless a count of it is still due.
         internal void Begin()
         {
             string gone = null;
-            foreach (var one in seen) if (pass - one.Value.Pass > Patience) { gone = one.Key; break; }
+            foreach (var one in seen) if (pass - one.Value.Pass > Patience && !one.Value.Owing) { gone = one.Key; break; }
             if (gone != null) seen.Remove(gone);
             pass++;
         }
@@ -56,7 +56,7 @@ namespace KingmakerMountedCombat.Integration
             // slot would let it go into nobody's hands. Until then nothing about it is settled.
             var suit = now != null && ReferenceEquals(now.Armor, armor) ? now.Suit : BardingEquipment.IsSuit(armor);
             if (suit && BardingEquipment.Home(animal, armor) != null) return;
-            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Racial = -1, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
+            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Suit = suit, Trained = trained, Racial = -1, Owing = now != null && ReferenceEquals(now.Armor, armor) && now.Owing, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             // The tabletop table goes by the animal's own speed. When that changes, the one penalty the suit has is set anew; the rest of its numbers do not depend on it, and counting them all again
             // could take an equal penalty of another item along (the game knows two such modifiers without a source as one). The speed is remembered before it is set: whoever hears of the
             // change may change the animal's own speed once more, and then it is set again on the next look. An animal seen for the first time may have changed while nobody looked.
@@ -65,9 +65,14 @@ namespace KingmakerMountedCombat.Integration
             if (known && now.Settled) { now.Pass = pass; return; }
             now.Pass = pass;
             if (now.Wait > 0) { now.Wait--; return; }
-            // A count that throws has not been done: it is done again after a while. Armor whose numbers already say what its wearer's training asks for is left alone: counting makes every number
+            // A count that throws has not been done: it may have left the armor without half of its numbers, so it is done again after a while whatever they say then. Armor whose numbers already say what its wearer's training asks for is left alone: counting makes every number
             // of the armor anew, and the game takes an equal one of another item away with it.
-            if (!now.Counted) { if (Owed(armor, wearer, trained)) { now.Wait = Patience; Recount(armor); } now.Counted = true; }
+            if (!now.Counted)
+            {
+                now.Wait = Patience;
+                if (now.Owing || Owed(armor, wearer, trained)) { now.Owing = true; Recount(armor); now.Owing = false; }
+                now.Counted = true;
+            }
             now.Wait = Patience;
             // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
             if (trained || !suit || MayWear(armor, wearer)) { now.Settled = true; now.Wait = 0; return; }
@@ -84,12 +89,13 @@ namespace KingmakerMountedCombat.Integration
             Tell(armor.Name + " is back in your inventory: " + animal.CharacterName + " is no longer trained for " + armor.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor.");
         }
 
-        // The penalty for an untrained wearer is one of the armor's own modifiers on the attack: there without a reason, or missing with one.
+        // The penalty for an untrained wearer is one of the armor's own modifiers on the attack: there without a reason, or missing with one. Where the game refuses an untrained wearer there
+        // is no such penalty, and nothing to count for one who forgets.
         private static bool Owed(ItemEntityArmor armor, UnitDescriptor wearer, bool trained)
         {
             var lowered = false;
             foreach (var modifier in wearer.Stats.AdditionalAttackBonus.Modifiers) lowered |= ReferenceEquals(modifier.ItemSource, armor);
-            return trained ? lowered : !lowered && armor.Blueprint.ArmorChecksPenalty < 0;
+            return trained ? lowered : !lowered && armor.Blueprint.ArmorChecksPenalty < 0 && MayWear(armor, wearer);
         }
 
         // By itself, so that a look that has nothing to say makes nothing.
