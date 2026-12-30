@@ -24,7 +24,7 @@ $errands = Get-KmcPlanErrands (ConvertFrom-Json -InputObject ([IO.File]::ReadAll
 New-World; $w.training.Horse = @('None','Light'); $home0 = 'c49315fe499f0e5468af6f19242499a2'; $village = '0eed7a8820af0c549a7eee0a6bd1feb9'; $stone = '1544f37490679e4459c458199ed47240'
 $deliveries = 0; function Come([string[]]$Guids) { if ($Guids.Count -eq 3) { $script:deliveries++ }; foreach ($g in $Guids) { $w.next++; $script:w.stock += @{ guid = $g; id = $w.next; on = $null; marks = @() } } }
 $plate = $F; $studded = '1a933910cf6030989a79e3e27a467754'; $chain = '78d27fca6e096596e89cf22056b5d743'; $studded3 = 'b2f8995b1ea94be4f526dbb7b4ea383a'; $breast2 = 'b13fcc277e2441a5ffb36d003bf9ea1b'
-$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "ArmorEnhancementBonus$($KmcSuits[$g][3]):$($KmcMagic[$KmcSuits[$g][3]])" }) }; return $k }
+$plain = ${function:Look}; function Look([string]$Unit, [string]$Suit = '') { $k = & $plain $Unit $Suit; if ($k.worn -and $k.pet) { $g = ([string]$k.worn.item -split ':')[-1]; $k.worn.marks = @(if ($KmcSuits[$g][3]) { "ArmorEnhancementBonus$($KmcSuits[$g][3]):$($KmcMagic[$KmcSuits[$g][3]])" }) }; foreach ($x in @($k.suits) + @($k.stocked)) { if ($x) { $e = $KmcSuits[([string]$x.item -split ':')[-1]][3]; $x.marks = @(if ($e) { "ArmorEnhancementBonus${e}:$($KmcMagic[$e])" }) } }; return $k }
 function Deal([string]$Id, [string]$Act, [string]$Suit = '') {
     if ($Act -ceq 'buy') { $w.money = [Math]::Max($w.money, $kinds[$Suit][1]) }
     $row = Act $Id 'Man' $Act $Suit; $row.do = 'square'; if ($Suit) { $row.result.name = $KmcSuits[$Suit][0] }
@@ -53,6 +53,9 @@ Try-It 'the last delivery in the place of the first' 'the deliveries he has had'
 Try-It 'a delivery of his that Oleg had' 'the deliveries he has had' { $r = Row 'third-shelf'; $r.received = @($r.received | ForEach-Object { $_ -creplace '^7de959347266092448d8a72089ef9778 had', 'f720440559fc00949900bfa1575196ac had' }) }
 Try-It 'a suit that was bought out and forgotten' 'what the campaign remembers' { $r = Row 'third-shelf'; $r.received = @($r.received | Where-Object { $_ -cnotlike "*$plate*" }) }
 Try-It 'gold that came on the way home' 'back, the gold' { foreach ($id in 'back','wear-light','off') { foreach ($look in 'before','after') { (Row $id).$look.money += 1000 } } }
+Try-It 'a better suit that is a worse one when it is sold' 'the magic of' { foreach ($id in 'third-shelf','buy-magic') { foreach ($look in 'before','after') { foreach ($x in @((Row $id).$look.stocked) + @((Row $id).$look.suits)) { if ([string]$x.item -clike "*$breast2" -and ($id -ceq 'buy-magic' -or $look -ceq 'after')) { $x.marks = @("ArmorEnhancementBonus1:$($KmcMagic[1])") } } } } }
+Try-It 'a pile whose magic changes with a sale' 'the magic of' { foreach ($x in @((Row 'sell-back').after.stocked)) { if ([string]$x.item -clike "*$L") { $x.marks = @("ArmorEnhancementBonus1:$($KmcMagic[1])") } } }
+Try-It 'the best suit destroyed when it is taken off' 'taking it off, the pieces' { $r = Row 'off'; $was = [string]$r.before.worn.id; $r.after.suits = @($r.after.suits | Where-Object { [string]$_.id -cne $was }) }
 Try-It 'goods of the smith that the mod lost' 'goods of the game' { (Row 'first-shelf').others.kinds = 15 }
 Try-It 'gold that came between two visits' 'the gold between the visits' { foreach ($look in 'before','after') { (Row 'village-shelf').$look.money += 1000 } }
 Try-It 'magic of another kind' 'the magic of' { (Shelf-Of 'third-shelf' $breast2).enchantments = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }

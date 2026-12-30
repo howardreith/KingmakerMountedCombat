@@ -11,10 +11,12 @@ function With($Shelf, $More, [hashtable]$Change = @{}) { $all = [ordered]@{}; fo
 # One click, one order, his own talk, and out of it by its own buttons. A trade says that its window closed; after a mere look at the shelf it is the next click on him, or the way out of the square, that shows it.
 function Talked([string]$Id) {
     $r = Bard $Id; $t = $r.talk; if ($t.clicked -ne $true -or $t.goods.reached -ne $true -or $t.end.reached -ne $true) { throw "$Id`: the talk was not had by its own buttons." }
-    Same 1 $t.orders "$Id, orders"; Same '4a5fb1e37cf69544f8cdd6ae50a2972a' $t.dialog "$Id, the talk"; Same '1ee0a3b7fbb8c434c8e7c98e43849db0' $t.cue "$Id, his last line"; Same $t.smith $t.speaker "$Id, who speaks"; if ([double]$t.near -gt 5) { throw "$Id`: he talks over $($t.near) m." }; return $r
+    Same 1 $t.orders "$Id, orders"; Same '4a5fb1e37cf69544f8cdd6ae50a2972a' $t.dialog "$Id, the talk"; Same '1ee0a3b7fbb8c434c8e7c98e43849db0' $t.cue "$Id, his last line"; Same $t.smith $t.speaker "$Id, who speaks"; if ([double]$t.near -gt 5) { throw "$Id`: he talks over $($t.near) m." }
+    # Every suit in the bags and on his table has the magic of its kind, and no other: nobody made one better or worse here.
+    foreach ($look in $r.before, $r.after) { foreach ($x in @($look.suits) + @($look.stocked)) { if ($null -ne $x) { Same $KmcMagic[$KmcSuits[([string]$x.item -split ':')[-1]][3]] (Magic $x) "$Id, the magic of $($x.item)" } } }; return $r
 }
 # His shelf, his own sixteen kinds of goods, and the deliveries the campaign remembers for good.
-function Stands([string]$Id, $Wanted, [int]$Deliveries) { $r = Talked $Id; Shelf $r $Wanted $Id 16; 
+function Stands([string]$Id, $Wanted, [int]$Deliveries) { $r = Talked $Id; Shelf $r $Wanted $Id 16
     # By identity, his and no other merchant's: which deliveries came, and every suit that ever stood here with its first number, bought out or not.
     $had = @($r.received | Where-Object { $null -ne $_ }); $smith = '7de959347266092448d8a72089ef9778'; $came = @('2b015e7e5f67cd3d5b51066fc4680123', 'bb35fb4b160eb2d7a8147609099ec8dc')[0..1] | Select-Object -First $Deliveries; $all = $first; foreach ($more in @($second, $third | Select-Object -First $Deliveries)) { $all = With $all $more }
     Same (@($came | ForEach-Object { "$smith had $_" } | Sort-Object) -join ', ') (@($had | Where-Object { $_ -clike '* had *' } | Sort-Object) -join ', ') "$Id, the deliveries he has had"
@@ -50,5 +52,5 @@ Case 'the best suit comes home and goes on the Horse' {
     $r = Bard 'home'; Same 'c49315fe499f0e5468af6f19242499a2/None/0' "$($r.area)/$($r.autoSave)/$($r.writes)" 'home'; Same (Suits (Bard 'last-shelf').after) (Suits (Bard 'back').after) 'the suits at home'
     $last = Bard 'last-shelf'; foreach ($id in 'back','wear-light','off') { $r = Bard $id; Same $last.after.money $r.before.money "$id, the gold"; Same $r.before.money $r.after.money "$id, the gold after"; if ($id -cne 'back') { Same (Suits $last.after) (Suits $r.before) "$id, the suits" }; $last = $r }
     Same 5 (Pieces (Bard 'back').after.suits) 'suits in all'; $w = Bard 'wear-light'; Offered $w $KmcSuits[$studded3][0] 'the best suit'; Same ([int]$w.before.ac + 6) $w.after.ac 'armor class'; if ($w.done -ne $true -or (Worn $w.after 'item') -cnotlike "*:$studded3") { throw 'It did not go on.' }
-    Same (Numbers (Bard 'leaving').after) (Numbers (Bard 'off').after) 'the bare Horse'
+    $mine = Brought (Bard 'buy-best'); Moved $w 'the best suit' $mine '' '6'; Moved (Bard 'off') 'taking it off' '' $mine ''; Same (Numbers (Bard 'leaving').after) (Numbers (Bard 'off').after) 'the bare Horse'
 }
