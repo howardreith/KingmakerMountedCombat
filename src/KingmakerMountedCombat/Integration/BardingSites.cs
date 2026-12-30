@@ -46,7 +46,7 @@ namespace KingmakerMountedCombat.Integration
             {
                 var game = Game.Instance; var area = game?.State?.LoadedAreaState?.Blueprint; var find = area == null ? null : BardingFinds.All.FirstOrDefault(row => row.Area == area.AssetGuid);
                 if (find == null || Noted(game.Player, find)) return;
-                if (Had(Kept(find))) Remember(game.Player, area, find);
+                if (Had(Kept(find), find)) Remember(game.Player, area, find);
             }
             catch (Exception exception) { logger?.Error("That a place had its named suit could not be noted: " + exception.GetBaseException().Message); }
         }
@@ -63,8 +63,10 @@ namespace KingmakerMountedCombat.Integration
             if (!place.Contains(Note(find))) place.Add(Note(find));
         }
 
-        // Whether this container, as the game kept it from the last visit, had a suit of this mod. What it has but nobody can read counts as yes: a row too few would take a suit out of it.
-        internal static bool Had(LootComponent.LootPersistentData kept) => kept != null && Names(kept).Any();
+        // Whether this container, as the game kept it from the last visit, got its own suit out of its list: the game would take that out again without the row, and put a new one in with the next.
+        // What else lies in it does not count, whoever laid it there. (The window at the edge of a place puts a thing from the bags into a container.) A memory nobody can read counts as yes.
+        internal static bool Had(LootComponent.LootPersistentData kept, BardingFind find) =>
+            kept != null && (Known == null || Known.GetValue(kept) is Dictionary<BlueprintItem, int> known && known.Any(row => row.Value > 0 && row.Key != null && row.Key.AssetGuid == BardingBlueprintIds.Guid(find.Suit)));
 
         private static LootComponent.LootPersistentData Kept(BardingFind find)
         {
@@ -88,7 +90,7 @@ namespace KingmakerMountedCombat.Integration
                     if (!byId.TryGetValue(find.Loot, out var held) || !(held is BlueprintLoot loot) || loot.name != find.LootName || loot.Area?.AssetGuid != find.Area || loot.Items == null)
                         throw new InvalidOperationException("the loot " + find.Loot + " is missing or another one");
                     var suit = graph.Items[find.Suit];
-                    if (!Had(Kept(find)) && (!on || Noted(Game.Instance?.Player, find)))
+                    if (!Had(Kept(find), find) && (!on || Noted(Game.Instance?.Player, find)))
                     {
                         if (loot.Items.Any(entry => IsSuit(entry, suit))) loot.Items = loot.Items.Where(entry => !IsSuit(entry, suit)).ToArray();
                         continue;
