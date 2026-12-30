@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Kingmaker;
 using Kingmaker.Blueprints;
 using Kingmaker.EntitySystem.Entities;
@@ -35,6 +36,10 @@ namespace KingmakerMountedCombat.Integration
         // A model that cannot be read is known as such in "models".
         private readonly HashSet<int> refused = new HashSet<int>();
         private readonly HashSet<FitKey> unfit = new HashSet<FitKey>();
+        // A surface is computed beside the game, once: that takes longer than a frame may.
+        private readonly Dictionary<BardingPattern, Task<byte[]>> painting = new Dictionary<BardingPattern, Task<byte[]>>();
+        // The game makes a copy of the material for every part of a view (Renderer.material) and never throws one away. Those of a part that came off go as soon as the view has forgotten them.
+        private readonly List<Spent> spent = new List<Spent>();
         private Texture2D flat;
         private float nextCheck;
         private bool disposed;
@@ -68,7 +73,9 @@ namespace KingmakerMountedCombat.Integration
 
         internal void Update()
         {
-            if (disposed || Time.unscaledTime < nextCheck) return;
+            if (disposed) return;
+            for (var i = spent.Count - 1; i >= 0; i--) if (spent[i].Forgotten) { if (spent[i].Copy != null) Object.Destroy(spent[i].Copy); spent.RemoveAt(i); }
+            if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + CheckSeconds;
             var player = Game.Instance?.Player;
             if (ResourcesLibrary.Preloading || player == null || Game.Instance.CurrentlyLoadedArea == null) return;
@@ -102,6 +109,8 @@ namespace KingmakerMountedCombat.Integration
             if (source == null || source.sharedMaterial == null) { if (shown != null) Remove(shown); return; }
             var key = new FitKey(source.sharedMesh, look.Style, look.Pattern, Saddled(animal) ? place.Saddle : 0f);
             if (shown != null && !Unreadable && shown.Key.Equals(key) && shown.Renderer != null && shown.Renderer.rootBone == source.rootBone) return;
+            // Its surface is still being computed: at the next look.
+            if (!Unreadable && !Painted(look.Pattern)) return;
             var fit = Fit(animal, source, place, key);
             if (shown != null) Remove(shown);
             if (fit != null) Attach(animal, source, fit, key);
@@ -209,7 +218,8 @@ namespace KingmakerMountedCombat.Integration
         private void Remove(BardingBinding shown)
         {
             live.Remove(shown);
-            var view = shown.View;
+            var view = shown.View; shown.Released = true;
+            if (shown.Renderer != null) foreach (var copy in shown.Renderer.sharedMaterials) if (copy != null && !Owns(copy)) spent.Add(new Spent(copy, view));
             // Out of the view first, so a renderer cache rebuilt before the deferred destroy cannot keep it.
             shown.transform.SetParent(null, false);
             Object.Destroy(shown.gameObject);
@@ -230,11 +240,22 @@ namespace KingmakerMountedCombat.Integration
             return material;
         }
 
+        // Whether the surface is there, or can be made without a wait. What fails to compute is thrown when it is asked for, and refused there.
+        private bool Painted(BardingPattern pattern)
+        {
+            if (pictures.TryGetValue(pattern, out var known) && known != null) return true;
+            if (!painting.TryGetValue(pattern, out var work)) painting[pattern] = work = Task.Run(() => BardingPaint.Draw(pattern));
+            return work.IsCompleted;
+        }
+
+        // The material a fit was made with, as against the game's copies of it.
+        internal bool Owns(Material material) { foreach (var fit in fits.Values) if (ReferenceEquals(fit.Material, material)) return true; return false; }
+
         private Texture2D Picture(BardingPattern pattern)
         {
             if (pictures.TryGetValue(pattern, out var known) && known != null) return known;
             var picture = new Texture2D(BardingPaint.Size, BardingPaint.Size, TextureFormat.RGBA32, true, false) { name = ObjectName + "_" + pattern, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
-            picture.LoadRawTextureData(Whole(BardingPaint.Draw(pattern), picture)); picture.Apply(true, false); picture.Compress(false);
+            picture.LoadRawTextureData(Whole(painting.TryGetValue(pattern, out var work) ? work.GetAwaiter().GetResult() : BardingPaint.Draw(pattern), picture)); painting.Remove(pattern); picture.Apply(true, false); picture.Compress(false);
             return pictures[pattern] = picture;
         }
 
@@ -272,7 +293,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var fit in fits.Values) Discard(fit);
             fits.Clear(); models.Clear();
             foreach (var picture in pictures.Values) if (picture != null) Object.Destroy(picture);
-            pictures.Clear();
+            pictures.Clear(); painting.Clear(); spent.Clear();
             if (flat != null) Object.Destroy(flat);
             if (ReferenceEquals(Current, this)) Current = null;
         }
@@ -287,6 +308,15 @@ namespace KingmakerMountedCombat.Integration
             public override int GetHashCode() => unchecked(((id * 31 + (int)Style) * 31 + (int)Pattern) * 31 + Saddle.GetHashCode());
         }
 
+        private sealed class Spent
+        {
+            internal Spent(Material copy, UnitEntityView view) { Copy = copy; this.view = view; frame = Time.frameCount; }
+            internal readonly Material Copy;
+            private readonly UnitEntityView view; private readonly int frame;
+            // A view lists its parts and their materials again at the end of a frame in which it is active.
+            internal bool Forgotten => view == null || view.isActiveAndEnabled && Time.frameCount > frame + 1;
+        }
+
         private sealed class Fitted { internal Mesh Mesh, Source; internal Material Material; internal int Points; internal TackMeshData Data; }
         private sealed class Model { internal TackSourceMesh Body; internal Matrix4x4[] Skin, Bindposes; internal string[] Bones; internal bool[] Head; internal PoseVector3 Origin, Up, Forward; internal string Failure; }
     }
@@ -298,7 +328,16 @@ namespace KingmakerMountedCombat.Integration
         internal UnitEntityView View { get; private set; }
         internal SkinnedMeshRenderer Renderer { get; private set; }
         internal BardingAppearanceService.FitKey Key { get; private set; }
+        // The service took it off and sees to its material.
+        internal bool Released;
         internal bool AdoptedByView => View != null && View.Renderers != null && View.Renderers.Contains(Renderer);
+
+        // Gone with its view, or with a copy of the view such as the figure on the equipment page: the game's copy of the material goes too.
+        private void OnDestroy()
+        {
+            var service = BardingAppearanceService.Current; var part = GetComponent<SkinnedMeshRenderer>(); if (Released || service == null || part == null) return;
+            foreach (var copy in part.sharedMaterials) if (copy != null && !service.Owns(copy)) Destroy(copy);
+        }
 
         internal void Bind(UnitEntityData unit, SkinnedMeshRenderer renderer, BardingAppearanceService.FitKey key) { Unit = unit; View = unit.View; Renderer = renderer; Key = key; }
     }

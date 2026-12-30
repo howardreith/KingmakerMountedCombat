@@ -10,14 +10,14 @@ Try-Document 'a plan that draws in another way' 'unknown way' { param($d) @($d.s
 Try-Document 'a suit put on by hiding it' 'unknown way' { param($d) @($d.steps | Where-Object { $_.id -ceq 'wear-leather' })[0] | Add-Member by 'hidden' }
 
 # ---- what the test host writes down, for a sound run
-$M = '140991e7f20188d0db5b06a721749c8d'; $script:made = @{}; $script:puts = 0; $script:hidden = $false; $script:broken = $false; $script:riding = $false; $script:shaped = $false
+$M = '140991e7f20188d0db5b06a721749c8d'; $script:made = @{}; $script:puts = 0; $script:coats = 0; $script:hidden = $false; $script:broken = $false; $script:riding = $false; $script:shaped = $false
 $look = @{ $L = 'Light/Leather'; $B = 'Medium/Mail'; $M = 'Medium/Mail'; $F = 'Heavy/Plate' }
 function Drawing([string]$Unit) {
     $suit = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $due = $(if ($suit -and -not $script:hidden -and -not ($script:shaped -and $Unit -ceq 'Horse')) { $look[$suit] } else { $null })
     $d = @{ unit = $Unit; kind = $kindOf[$Unit]; frame = 1; wears = $suit; shaped = $script:shaped -and $Unit -ceq 'Horse'; due = $due; count = $(if ($due -and -not $script:broken) { 1 } else { 0 }); view = $(if ($Unit -ceq 'Horse') { 5 } else { 6 }); coat = @{ name = "$Unit coat"; points = 5000; mesh = $Unit.Length; armor = $false; material = 70 }; saddle = @{ own = $false; due = $false; tack = 1 } }
-    if (-not $due -or $script:broken) { return $d }
+    if (-not $due -or $script:broken) { return $d }; $script:coats++
     $key = "$Unit $due $($script:riding -and $Unit -ceq 'Horse')"; if (-not $made.ContainsKey($key)) { $made[$key] = 100 + $made.Count }
-    return $d + @{ style = $due; open = 1; points = 2000 + [int][char]$due[0]; mesh = $made[$key]; material = 900 + [int][char]$due[0]; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true
+    return $d + @{ style = $due; open = 1; points = 2000 + [int][char]$due[0]; mesh = $made[$key]; material = 900 + $script:coats; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true
         armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
 }
 function Draw([string]$Id, [string]$Unit, [bool]$Pictures = $false) {
@@ -73,7 +73,7 @@ Try-Drawn 'a saddle that goes with the armor' 'the saddle' { (Of 'unreadable').s
 Try-Drawn 'armor on another shape' 'armors on its other shape' { (Row 'shape').during.drawn.count = 1 }
 Try-Drawn 'a grown Horse without its armor' 'the grown Horse' { (Row 'grow').during.drawn.count = 0 }
 Try-Drawn 'a Riding Dog that changes with the Horse' 'the Riding Dog at draw-plate' { $o = @((Row 'draw-plate').others)[0]; $o.style = 'Heavy/Plate'; $o.due = 'Heavy/Plate' }
-Try-Drawn 'one color for both animals' 'its material' { @((Row 'draw-ridden').others)[0].material = 5 }
+Try-Drawn 'one material for both animals' 'share one material' { @((Row 'draw-ridden').others)[0].material = (Of 'draw-ridden').material }
 Try-Drawn 'armor that stays when the suit is off' 'draw-off, armors' { (Of 'draw-off').count = 1 }
 Try-Drawn 'a part left in the game' 'armors in the whole game' { (Row 'draw-nobody').service.parts = 1 }
 Try-Drawn 'a picture that failed' 'no four pictures' { @((Row 'draw-plate').shots)[1].sha256 = '' }

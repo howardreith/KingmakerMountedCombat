@@ -24,7 +24,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var asked = Time.unscaledTime;
             while (!BardingDrawnRightly(unit) && Time.unscaledTime - asked < 3f) yield return null;
             result["waited"] = Math.Round(Time.unscaledTime - asked, 3);
-            yield return PlanFrames(3);
+            yield return PlanFrames(5);
             var rider = unit.Descriptor.Master.Value;
             result["drawn"] = BardingDrawn(unit);
             result["others"] = new JArray(planUnits.Values.Distinct().Where(other => other != unit && other.Descriptor.IsPet && other.View != null).Select(other => (object)BardingDrawn(other)).ToArray());
@@ -116,7 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The armor against its rider, asked without the seat's own measures: how many points of the drawn armor lie inside the rider's drawn body, and how deep. Then the same with
-        // each point moved a hand's breadth outward, which a sound check must find; the game's own objects are not touched for that.
+        // each point moved outward by four, eight and twelve centimetres, the worst of which a sound check must find (a leg is thinner than a hand is broad); the game's own objects are not touched for that.
         private static JObject BardingAgainstRider(UnitEntityData mount, UnitEntityData rider)
         {
             var on = BardingAppearanceService.On(mount.View); if (on == null) return null;
@@ -149,7 +149,7 @@ namespace KingmakerMountedCombat.Diagnostics
             return new JObject
             {
                 ["bodies"] = grids.Count, ["unread"] = unread, ["points"] = armor.Length, ["worn"] = against(point => point),
-                ["swollen"] = against(point => { var out_ = new Vector3(point.x - middle.x, point.y - middle.y, 0f).normalized; return point + out_ * (0.12f / scale); })
+                ["swollen"] = new[] { 0.04f, 0.08f, 0.12f }.Select(by => against(point => point + new Vector3(point.x - middle.x, point.y - middle.y, 0f).normalized * (by / scale))).OrderByDescending(row => (int)row["deep"]).First()
             };
         }
     }

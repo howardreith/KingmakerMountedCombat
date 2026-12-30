@@ -31,6 +31,7 @@ namespace KingmakerMountedCombat.Domain
 
     // The surfaces of the drawn armor: original pictures, computed from these few lines. The lower 82 hundredths of a picture are the cloth, leather or metal and repeat
     // along the armor, the upper 14 its edging (BardingShape lays them out so). No picture of the game goes into them.
+    // The colors are darker than what they are meant for: the game's light brings them up to about twice as much.
     public static class BardingPaint
     {
         public const int Size = 512;
@@ -56,24 +57,24 @@ namespace KingmakerMountedCombat.Domain
             if (y > 0.84f * Size) return Edging(pattern, x, y, grain);
             switch (pattern)
             {
-                case BardingPattern.Leather: return Scale(Quilted(C(0.43f, 0.27f, 0.14f), C(0.66f, 0.52f, 0.28f), x, y), grain);
-                case BardingPattern.Stagrunner: return Scale(Quilted(C(0.20f, 0.21f, 0.13f), C(0.52f, 0.42f, 0.24f), x, y), grain);
-                case BardingPattern.Rings: return Scale(Ring(C(0.50f, 0.50f, 0.52f), x, y), grain);
-                case BardingPattern.Mail: return Scale(Ring(C(0.62f, 0.63f, 0.66f), x, y), grain);
-                case BardingPattern.Cartguard: return Scale(Wheel(x, y) ?? Ring(C(0.56f, 0.55f, 0.55f), x, y), grain);
-                case BardingPattern.LastOutrider: return Scale(Metal(C(0.36f, 0.40f, 0.47f), x, y), grain);
-                default: return Scale(Metal(C(0.62f, 0.63f, 0.66f), x, y), grain);
+                case BardingPattern.Leather: return Scale(Quilted(C(0.27f, 0.165f, 0.09f), C(0.46f, 0.37f, 0.20f), x, y), grain);
+                case BardingPattern.Stagrunner: return Scale(Quilted(C(0.12f, 0.145f, 0.08f), C(0.38f, 0.31f, 0.17f), x, y), grain);
+                case BardingPattern.Rings: return Scale(Ring(C(0.27f, 0.27f, 0.28f), x, y), grain);
+                case BardingPattern.Mail: return Scale(Ring(C(0.37f, 0.38f, 0.40f), x, y), grain);
+                case BardingPattern.Cartguard: return Scale(Wheel(x, y) ?? Ring(C(0.33f, 0.32f, 0.32f), x, y), grain);
+                case BardingPattern.LastOutrider: return Scale(Metal(C(0.16f, 0.19f, 0.25f), x, y), grain);
+                default: return Scale(Metal(C(0.34f, 0.35f, 0.38f), x, y), grain);
             }
         }
 
         private static float[] Edging(BardingPattern pattern, int x, int y, float grain)
         {
-            var base_ = pattern == BardingPattern.Plate ? C(0.62f, 0.49f, 0.23f) : pattern == BardingPattern.LastOutrider ? C(0.72f, 0.74f, 0.80f) :
-                pattern == BardingPattern.Stagrunner ? C(0.37f, 0.27f, 0.13f) : pattern == BardingPattern.Cartguard ? C(0.45f, 0.13f, 0.10f) : C(0.25f, 0.15f, 0.08f);
+            var base_ = pattern == BardingPattern.Plate ? C(0.42f, 0.32f, 0.13f) : pattern == BardingPattern.LastOutrider ? C(0.46f, 0.48f, 0.53f) :
+                pattern == BardingPattern.Stagrunner ? C(0.24f, 0.17f, 0.08f) : pattern == BardingPattern.Cartguard ? C(0.32f, 0.08f, 0.06f) : C(0.15f, 0.09f, 0.05f);
             // A row of rivets, or on leather a dashed seam.
             var middle = 0.92f * Size; var step = 32; float dx = x % step - step / 2f, dy = y - middle; var far = (float)Math.Sqrt(dx * dx + dy * dy);
             var metal = pattern == BardingPattern.Plate || pattern == BardingPattern.LastOutrider;
-            if (far < 7f) return Scale(metal ? C(0.40f, 0.41f, 0.44f) : C(0.60f, 0.52f, 0.32f), 1.15f - 0.05f * far);
+            if (far < 7f) return Scale(metal ? C(0.24f, 0.25f, 0.27f) : C(0.42f, 0.36f, 0.21f), 1.15f - 0.05f * far);
             return Scale(base_, grain * (Math.Abs(dy) > 0.045f * Size ? 0.72f : 1f));
         }
 
@@ -98,11 +99,18 @@ namespace KingmakerMountedCombat.Domain
         {
             const int step = 256; float dx = x % step - step / 2f, dy = y - 0.40f * Size; var far = (float)Math.Sqrt(dx * dx + dy * dy); if (far > 58f) return null;
             var spoke = Math.Abs(Math.Sin(4.0 * Math.Atan2(dy, dx))) * far < 9.0;
-            return far > 47f || far < 13f || spoke ? C(0.50f, 0.15f, 0.11f) : null;
+            return far > 47f || far < 13f || spoke ? C(0.34f, 0.08f, 0.06f) : null;
         }
 
-        // Brushed metal, a little lighter in broad bands.
-        private static float[] Metal(float[] steel, int x, int y) => Scale(steel, 0.90f + 0.10f * Noise(x / 24, y, 2) + 0.06f * (float)Math.Sin(x * 2.0 * Math.PI * 3.0 / Size));
+        // Brushed plates that overlap along the armor: each is lighter toward its free edge, throws a shadow on the next one and is held by a row of rivets.
+        private static float[] Metal(float[] steel, int x, int y)
+        {
+            const int plate = 128; var at = x % plate; float dx = at - (plate - 13f), dy = y % 48 - 24f; var far = dx * dx + dy * dy;
+            var by = 0.90f + 0.10f * Noise(x / 24, y, 2);
+            if (far < 20f) return Scale(steel, 1.65f - 0.025f * far);
+            if (far < 34f) return Scale(steel, 0.55f);
+            return Scale(steel, by * (at < 4 ? 0.28f : at < 16 ? 0.50f + 0.030f * (at - 4) : at >= plate - 4 ? 1.55f : 0.86f + 0.26f * at / plate));
+        }
 
         private static float[] C(float r, float g, float b) => new[] { r, g, b };
         private static float[] Scale(float[] color, float by) => new[] { color[0] * by, color[1] * by, color[2] * by };

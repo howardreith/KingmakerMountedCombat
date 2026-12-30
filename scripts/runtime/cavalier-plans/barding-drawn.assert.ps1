@@ -21,11 +21,12 @@ function None($D, [string]$What) { Same 0 $D.count "$What, armors"; Same '' (Get
 Case 'one suit shows one armor, in the look of its class, and magic changes nothing' {
     foreach ($k in $looks.Keys) { $d = Drawn $k; Same $mine $d.unit "$k, the animal"; One $d $looks[$k] $k }
     $seen = @{}; foreach ($k in 'draw-leather','draw-breastplate','draw-plate') { $d = Drawn $k; foreach ($f in 'mesh','material','picture','points') { if ($seen.ContainsKey("$f$($d.$f)")) { throw "$k has the $f of $($seen["$f$($d.$f)"])." }; $seen["$f$($d.$f)"] = $k } }
-    foreach ($f in 'mesh','material') { Same (Drawn 'draw-breastplate').$f (Drawn 'draw-magic').$f "the magic breastplate, its $f" }
+    # The game gives every part of a view a copy of its material, so the material itself is another one each time.
+    foreach ($f in 'mesh','shader') { Same (Drawn 'draw-breastplate').$f (Drawn 'draw-magic').$f "the magic breastplate, its $f" }
     foreach ($p in @(@('wear-leather','14a227093a21b7f73c8b5fe05329c937'), @('wear-breastplate','290dad4a3d51c1b1b7a1226f6fccf2ad'), @('wear-plate','9ed54d2df18439da00c29efdca719e9a'), @('wear-magic','140991e7f20188d0db5b06a721749c8d'))) { Same $p[1] ([string](Worn (Bard $p[0]).after 'item') -split ':')[-1] "$($p[0]), the suit" }
 }
 Case 'worn a second time, no new armor is made and nothing piles up' {
-    foreach ($k in 'leather','breastplate','plate') { foreach ($f in 'mesh','material','points') { Same (Drawn "draw-$k").$f (Drawn "draw-$k-again").$f "$k worn again, its $f" } }
+    foreach ($k in 'leather','breastplate','plate') { foreach ($f in 'mesh','shader','points') { Same (Drawn "draw-$k").$f (Drawn "draw-$k-again").$f "$k worn again, its $f" } }
     $first = (Bard 'draw-plate').service; $again = (Bard 'draw-plate-again').service
     foreach ($f in 'builds','fits','pictures','meshes','materials','textures','parts') { Same $first.$f $again.$f "all suits worn again, $f" }
     # Two animals wear armor then; a part that is thrown away is gone by the next look.
@@ -47,7 +48,7 @@ Case 'the rider sits as before, and the armor stays out of the rider' {
     foreach ($k in 'draw-ridden','draw-ridden-on','show') {
         $r = (Bard $k).rider; if ($null -eq $r -or $r.bodies -lt 1 -or $r.unread) { throw "$k does not say how the armor stands to its rider." }
         if ($r.worn.deep -gt 0.01 * $r.points -or $r.worn.deepest -gt 0.06) { throw "${k}: $($r.worn.deep) points of the armor are inside the rider, the deepest $($r.worn.deepest) m." }
-        # The same armor swollen by a hand's breadth must be found, or the question finds nothing.
+        # The same armor swollen by up to a hand's breadth must be found, or the question finds nothing.
         if ($r.swollen.deep -le $r.worn.deep + 10 -or $r.swollen.deepest -le 0.02) { throw "${k}: the question does not find an armor that is far too wide ($($r.swollen.deep) points)." }
         "    ${k}: $($r.worn.inside) of $($r.points) points inside the rider, $($r.worn.deep) of them deep; swollen $($r.swollen.deep)"
     }
@@ -60,7 +61,9 @@ Case 'switched off, unreadable or in another shape, the suit works and the Horse
 }
 Case 'a second animal keeps its own look' {
     $d = Drawn 'other'; One $d 'Light/Leather' 'the Riding Dog'; if ($other -ceq $mine) { throw 'There is one animal only.' }
-    foreach ($k in $looks.Keys) { $o = @((Bard $k).others | Where-Object { [string]$_.unit -ceq $other }); Same 1 $o.Count "$k, the Riding Dog"; One $o[0] 'Light/Leather' "the Riding Dog at $k"; foreach ($f in 'mesh','material') { Same $d.$f $o[0].$f "the Riding Dog at $k, its $f" } }
+    foreach ($k in $looks.Keys) { $o = @((Bard $k).others | Where-Object { [string]$_.unit -ceq $other }); Same 1 $o.Count "$k, the Riding Dog"; One $o[0] 'Light/Leather' "the Riding Dog at $k"; Same $d.mesh $o[0].mesh "the Riding Dog at $k, its mesh"
+        # Two animals never share one material, so nothing the game does to the one colors the other.
+        if ($o[0].material -eq (Drawn $k).material) { throw "$k`: the Horse and the Riding Dog share one material." } }
     One (Drawn 'other-still') 'Light/Leather' 'the Riding Dog at the end'; Same $d.saddle.tack (Drawn 'other-still').saddle.tack 'the Riding Dog''s own tack'
     if ($d.mesh -eq (Drawn 'draw-leather').mesh) { throw 'The Horse and the Riding Dog share one armor.' }
 }

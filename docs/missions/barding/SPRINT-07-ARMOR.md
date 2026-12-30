@@ -18,7 +18,9 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 - **It is never the animal.** `RidingDogTackService.BodyRenderer`, which finds the coat for saddles and seats, and the test host's measures pass it over.
 - **When it cannot be done.** A model that cannot be read, other bones than the stored model's, a shape that is refused: one line in the log for each, no armor, and the suit works. An odd view
   is not tried again, the next view of that animal is. In another shape there is no armor, as the game switches the slot off.
-- **What it costs.** One mesh for each kind of animal, class and opening, one picture for each surface, made the first time and kept. No work each frame.
+- **What it costs.** One mesh for each kind of animal, class and opening, one picture for each surface, made the first time and kept. A picture is computed beside the game,
+  so the first suit shows about half a second later and the game does not stop for it. The game copies the material for every part of a view and throws no copy away; the service does that for
+  its own parts. No work each frame.
 
 | Contract | How |
 |---|---|
@@ -28,6 +30,13 @@ coat, on the animal's own bones. It asks the armor slot what is worn; it keeps n
 | BD07A4 | the same plan: counts of meshes, materials, pictures and parts in the whole game after repeated changes. Time and memory each frame: with Sprint 06's comparison |
 
 `scripts/Test-BardingRenderer.ps1` tries the plan's reader on sound and broken records.
+
+### The first game
+
+`barding-drawn` on the laptop, commit `a15eb966` (job 52686490319): the game passed, the reader refused the run on four points. The armor sat on the Horse and the Riding Dog in all three
+classes, ridden and alone. The reader was wrong to ask for the same material object after each change, because the game copies it, and an armor widened by twelve centimetres passes right through
+a leg, so three widths are asked now. The pictures and the numbers also showed three faults of the armor itself: the paint was far too bright in the game's light, copies of its materials piled
+up, and the first suit of a kind stopped the game for up to 0.4 seconds. These are corrected; the next game has to show it.
 
 ### Not shown by these
 
