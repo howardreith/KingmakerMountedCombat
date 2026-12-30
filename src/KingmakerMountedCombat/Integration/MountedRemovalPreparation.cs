@@ -275,7 +275,7 @@ namespace KingmakerMountedCombat.Integration
                     if (IsBarding(item?.Blueprint))
                         yield return place.Key + " holds " + item.Name + (item.Wielder?.Unit == null ? "" : ", worn by " + item.Wielder.Unit.CharacterName);
             }
-            foreach (var stock in MerchantStock(player.SharedVendorTables)) if (stock.Value == null || IsBarding(stock.Value)) yield return stock.Key + (stock.Value == null ? "" : " holds " + stock.Value.Name);
+            foreach (var stock in MerchantStock(player.SharedVendorTables).Where(stock => stock.Value == null || IsBarding(stock.Value)).Select(stock => stock.Key + (stock.Value == null ? "" : " names " + stock.Value.Name)).Distinct()) yield return stock;
         }
 
         private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.All.Any(identity => string.Equals(identity.Guid, item.AssetGuid, StringComparison.Ordinal));
@@ -285,7 +285,7 @@ namespace KingmakerMountedCombat.Integration
         private static IEnumerable<KeyValuePair<string, BlueprintItem>> MerchantStock(SharedVendorTables shared)
         {
             const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            if (shared == null) yield break;
+            if (shared == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
             var opened = typeof(SharedVendorTables).GetField("m_Dictionary", Fields)?.GetValue(shared) as Dictionary<BlueprintSharedVendorTable, ItemsCollection>;
             var saved = typeof(SharedVendorTables).GetField("m_PersistentTables", Fields)?.GetValue(shared) as System.Collections.IEnumerable;
             if (opened == null || saved == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
@@ -293,10 +293,11 @@ namespace KingmakerMountedCombat.Integration
             foreach (var data in saved)
             {
                 var table = data?.GetType().GetField("Table", Fields)?.GetValue(data) as BlueprintSharedVendorTable;
-                if (table != null && opened.ContainsKey(table)) continue;
                 var entries = data?.GetType().GetField("Entries", Fields)?.GetValue(data) as List<LootEntry>;
                 if (entries == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
-                foreach (var entry in entries) if (entry.Count > 0) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table?.name + "]", entry.Item);
+                // A row that is sold out is written like any other, and so is the game's memory of what the table once had.
+                foreach (var entry in entries) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table?.name + "]", entry.Item);
+                foreach (var item in (data.GetType().GetField("KnownItems", Fields)?.GetValue(data) as Dictionary<BlueprintItem, int>)?.Keys.ToArray() ?? new BlueprintItem[0]) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table?.name + "]", item);
             }
         }
 
