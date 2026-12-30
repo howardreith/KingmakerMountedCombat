@@ -67,7 +67,7 @@ function Asked($Record, [string]$Step, [string]$Unit) { return @((Logged $Record
 function New-Record([string]$Name) {
     $plan = Read-Plan $Name; $frame = 100; $n = 0; $time = 1000.0
     $units = [ordered]@{ owner = [ordered]@{ id = 'id-owner' }; ownerMount = [ordered]@{ id = 'id-ownerMount'; blueprint = '4016c7db400ab721ff125aef9e65e202' }; main = [ordered]@{ id = 'id-main' } }
-    foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $units[$actor] = [ordered]@{ id = "id-$actor" }; $units[$actor + 'Mount'] = [ordered]@{ id = "id-${actor}Mount"; blueprint = $script:KmcPlanMounts[[string]$plan.actors.$actor.mount][1] } }
+    foreach ($actor in @($plan.actors.PSObject.Properties.Name)) { $units[$actor] = [ordered]@{ id = "id-$actor" }; $units[$actor + 'Mount'] = [ordered]@{ id = "id-${actor}Mount"; blueprint = $script:KmcPlanMounts[[string]$plan.actors.$actor.mount][1]; size = $(if ([string]$plan.actors.$actor.mount -ceq 'Leopard') { 'Medium' } else { 'Large' }) } }
     $names = @($units.Keys); $names_ = @{}; $lives = @{}; $events = New-Object 'System.Collections.Generic.List[object]'; $steps = @(); $permanent = $true; $ridden = @{}; $pairs = 0
     foreach ($unit in $names) { $lives[$unit] = 'up' }; $script:log = New-Object 'System.Collections.Generic.List[object]'
     function Life([string]$Unit, [string]$State, [int]$Hp = 30) {
@@ -148,7 +148,7 @@ function Judge([string]$Name, [string]$Record, [scriptblock]$Edit) {
 }
 function Row($Run, [string]$Id) { return @($Run.steps | Where-Object { $_.id -ceq $Id })[0] }
 $records = @{}
-foreach ($name in 'recovery-horse','recovery-ridingdog','recovery-olegs','recovery-rise','recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave') {
+foreach ($name in 'recovery-horse','recovery-ridingdog','recovery-olegs','recovery-rise','recovery-horse-deadsave','recovery-ridingdog-deadsave','recovery-horse-wellsave','recovery-ridingdog-wellsave','recovery-mammoth-wolf','recovery-bear-boar','recovery-elk-smilodon','recovery-leopard-monitorlizard') {
     Check ($null -eq (Reason { Assert-KmcCavalierPlanDocument (Read-Plan $name) })) "${name}: the plan is accepted$(' ' + (Reason { Assert-KmcCavalierPlanDocument (Read-Plan $name) }))"
     $records[$name] = New-Record $name; $why = Judge $name $records[$name] $null
     Check ($why.Count -eq 0 -and ($script:ran -join '|') -ceq (@((Read-Plan $name).cases) -join '|')) "${name}: a right record passes every declared case$(if ($why.Count) { ' - said: ' + ($why -join ' || ') })"
@@ -258,6 +258,9 @@ foreach ($case in @(
     @('recovery-olegs','a night at Oleg''s that one member did not have','*owner did not rest*',{ param($r) Mute $r.life 'camp' @('rest') 'owner' }),
     @('recovery-olegs','the Riding Dog still dead after Oleg''s','*riderMount back 0 times*still lies dead; the game skipped it*',{ param($r) Set-Unmarked $r.life (Row $r 'camp') 'riderMount' }),
     @('recovery-olegs','a scene that broke off in the night','*never came to its end*',{ param($r) (Logged $r.life 'camp' 'interval')[0].done = $null }),
+    @('recovery-mammoth-wolf','a Mammoth without its growth','*the size of the Mammoth*',{ param($r) $r.units.riderMount.size = 'Medium' }),
+    @('recovery-bear-boar','another animal in the place of the Boar','*the Boar*',{ param($r) foreach ($step in $r.steps) { foreach ($look in @($step.result.PSObject.Properties | ForEach-Object { $_.Value })) { $one = Get-KmcPlanField $look 'secondMount'; if ($null -ne $one -and $one.PSObject.Properties['blueprint']) { $one.blueprint = '918939943bf32ba4a95470ea696c2ba5' } } } }),
+    @('recovery-leopard-monitorlizard','a Leopard still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
     @('recovery-olegs','a night that no scene started','*does not belong to the scene*',{ param($r) (Logged $r.life 'camp' 'interval')[0].scripted = $false }),
     @('recovery-olegs','a night that began before its scene was over','*does not belong to the scene*',{ param($r) $n = (Logged $r.life 'camp' 'interval')[0]; (Logged $r.life 'camp' 'scene')[0].done = $n.n }),
     @('recovery-olegs','a scene whose rest never ended','*came to its end 0 times*',{ param($r) Mute $r.life 'camp' @('finished') }),

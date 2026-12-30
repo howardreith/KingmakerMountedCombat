@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "name": "recovery-elk-smilodon",
+  "purpose": "What a party rest does for two of the game's own animals that a Cavalier may choose: the Elk and the Smilodon of two level 7 Cavaliers, both with their lasting growth. Each dies by wounds with nobody on it, lies dead when the party makes a full camp in the wild, comes back as it was and is ridden. The Horse of the foundation save dies and comes back beside them.",
+  "cases": ["the three companions die for good", "the camp is one full rest of the party", "the Elk comes back as it was and is ridden", "the Smilodon comes back as it was and is ridden", "the Horse of the earlier save comes back as it was"],
+  "actors": {
+    "rider": {"level": 7, "order": "Sword", "mount": "Elk"},
+    "second": {"level": 7, "order": "Sword", "mount": "Smilodon"}
+  },
+  "targets": {},
+  "steps": [
+    {"id": "realtime", "do": "mode", "turnBased": false},
+    {"id": "settings", "do": "policy", "death": "permanent"},
+    {"id": "away", "do": "travel", "to": "field"},
+    {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
+    {"id": "dies-second", "do": "inject", "unit": "secondMount", "damage": 900, "kills": true},
+    {"id": "dies-owner", "do": "inject", "unit": "ownerMount", "damage": 900, "kills": true},
+    {"id": "quiet", "do": "wait", "for": "seconds", "count": 7},
+    {"id": "lying", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "camp", "do": "camp", "at": "field"},
+    {"id": "woke", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
+    {"id": "first-lane", "do": "arena", "actor": "rider"},
+    {"id": "first-up", "do": "mount", "actor": "rider"},
+    {"id": "first-ride", "do": "move", "actor": "rider", "lane": 7},
+    {"id": "first-off", "do": "dismount", "actor": "rider"},
+    {"id": "other-lane", "do": "arena", "actor": "second"},
+    {"id": "other-up", "do": "mount", "actor": "second"},
+    {"id": "other-ride", "do": "move", "actor": "second", "lane": 7},
+    {"id": "other-off", "do": "dismount", "actor": "second"},
+    {"id": "end", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true}
+  ]
+}
