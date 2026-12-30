@@ -6,7 +6,7 @@ function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
 $who = 'horse','dog','bear'; $of = @{ horse = 'riderMount'; dog = 'secondMount'; bear = 'riderMount' }
 # Every suit of the party, on whom, and the very armor bonus of its wearer.
 function Held($Look, [string]$Name, [string]$What) {
-    $was = (Bard "wear-$Name").after; Same (Suits (Bard $(if ($Name -ceq 'bear') { 'wear-bear' } else { 'wear-dog' })).after) (Suits $Look) "$What, suits"; Same (Worn $was 'id') (Worn $Look 'id') "$What, the worn suit"; Same '2' (@($Look.armor) -join ',') "$What, the armor bonus"; Same $was.unit $Look.unit "$What, the animal"
+    $was = (Bard "wear-$Name").after; Same (Suits (Bard $(if ($Name -ceq 'bear') { 'wear-bear' } else { 'wear-dog' })).after) (Suits $Look) "$What, suits"; Same (Worn $was 'id') (Worn $Look 'id') "$What, the worn suit"; Same '2' (@($Look.armor) -join ',') "$What, the armor bonus"; Same $was.unit $Look.unit "$What, the animal"; Seated $Look $What
     foreach ($s in @($Look.suits | Where-Object { $_.worn -eq $true })) { if ($s.onLives -ne $true) { throw "$What`: a suit is on somebody who is gone." } }
 }
 # One real hit of the hostile, and one fall of that kind in the step; the look is taken while the animal is down and the enemy still stands there.
