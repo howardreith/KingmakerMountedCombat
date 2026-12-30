@@ -288,7 +288,7 @@ function Accounted($Run) {
 }
 # One piece of the kind comes to one side and, in a trade, leaves the other; all others stay what they are. Off a pile the game may split a piece with a name of its own.
 function Entered($R, [string]$Kind, [string]$Act, [string]$What) {
-    $moves = @{ stock = @{ stocked = 1 }; buy = @{ suits = 1; stocked = -1 }; sell = @{ suits = -1; stocked = 1 } }[$Act]
+    $moves = @{ stock = @{ stocked = 1 }; buy = @{ suits = 1; stocked = -1 }; sell = @{ suits = -1; stocked = 1 } }[$Act]
     foreach ($side in @($moves.Keys)) {
         $count = @{}; foreach ($x in @($R.before.$side) | Where-Object { $null -ne $_ }) { $count["$($x.id):$($x.item)"] = -[int]$x.count }; foreach ($x in @($R.after.$side) | Where-Object { $null -ne $_ }) { $count["$($x.id):$($x.item)"] += [int]$x.count }
         $moved = @($count.Keys | Where-Object { $count[$_] -ne 0 }); if ($moved.Count -ne 1 -or $count[$moved[0]] -ne $moves[$side] -or $moved[0] -cnotlike "*:$Kind") { throw "$What, the books: $(@($moved | ForEach-Object { "$_ $($count[$_])" }) -join ', ') ($side)." }
