@@ -63,12 +63,10 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // The game throws away a plain thing that was sold a week ago when its merchant is asked again, but only if no load lies in between: a save keeps no word of when it was sold.
-        // A suit stays, as after a load. While he trades, because that is when something is sold.
-        internal static void Keep()
+        // A suit stays, as after a load. The game writes the time on it and then puts it on the merchant's table, which is when this is asked; also while the mod is switched off.
+        internal static void Keep(Kingmaker.Items.ItemEntity item)
         {
-            var vendor = Game.Instance?.Vendor;
-            if (vendor == null || !vendor.IsTrading) return;
-            foreach (var item in vendor.StoreItems) if (item.SellTime.HasValue && BardingEquipment.IsSuit(item)) item.SellTime = null;
+            if (item != null && item.SellTime.HasValue && BardingEquipment.IsSuit(item)) item.SellTime = null;
         }
 
         internal void Withdraw()
