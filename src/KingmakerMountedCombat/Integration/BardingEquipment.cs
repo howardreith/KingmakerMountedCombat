@@ -76,16 +76,30 @@ namespace KingmakerMountedCombat.Integration
 
         private static string Insert(UnitEntityData unit, ItemEntityArmor suit, ItemEntityArmor replacing, bool open)
         {
-            var refusal = Closed ?? PutOnRefusal(unit, suit, open) ?? (ReferenceEquals(Worn(unit), replacing) ? null : "it wears something else now");
+            var refusal = Closed ?? PutOnRefusal(unit, suit, open) ?? (ReferenceEquals(Worn(unit), replacing) ? null : "it wears something else now") ?? Home(unit, replacing);
             if (refusal == null) unit.Body.Armor.InsertItem(suit);
             return refusal;
         }
 
         internal static string TakeOff(UnitEntityData unit, ItemEntityArmor worn)
         {
-            var refusal = Closed ?? TakeOffRefusal(unit, worn);
+            var refusal = Closed ?? TakeOffRefusal(unit, worn) ?? Home(unit, worn);
             if (refusal == null && !unit.Body.Armor.RemoveItem()) refusal = "its armor cannot be changed now";
             return refusal;
+        }
+
+        // While a companion is on another side the game keeps what it wears in a bag of the animal's own; a lock on the slot then stops the game from bringing it back. Taken off
+        // there it would be in nobody's hands, so it comes to the party's bags first, by the game's own way and still worn.
+        private static string Home(UnitEntityData unit, ItemEntityArmor worn)
+        {
+            var bags = Game.Instance.Player.Inventory;
+            if (worn == null || ReferenceEquals(worn.Collection, bags)) return null;
+            if (worn.Collection == null || !ReferenceEquals(worn.Collection.Owner, unit.Descriptor)) return "what it wears is not the party's";
+            var kept = ItemsCollection.DoNotRemoveFromSlot;
+            ItemsCollection.DoNotRemoveFromSlot = true;
+            try { worn.Collection.Transfer(worn, bags); }
+            finally { ItemsCollection.DoNotRemoveFromSlot = kept; }
+            return ReferenceEquals(worn.Collection, bags) && ReferenceEquals(Worn(unit), worn) ? null : "its armor cannot be changed now";
         }
 
         private static bool Fighting(UnitEntityData unit) => unit.IsInCombat || Game.Instance.Player.IsInCombat;

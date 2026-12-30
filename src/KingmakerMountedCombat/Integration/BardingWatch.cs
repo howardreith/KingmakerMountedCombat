@@ -29,7 +29,14 @@ namespace KingmakerMountedCombat.Integration
 
         // Once before the animals of an update are looked at. One that was not looked at in the update before has been away, in another shape, switched off or on another side: whatever
         // counted its armor meanwhile may have done so by other rules (Call of the Wild leaves its penalty out for whoever is not in the party), so it is counted once more.
-        internal void Begin() => pass++;
+        // One that stays away is forgotten, and its armor with it.
+        internal void Begin()
+        {
+            string gone = null;
+            foreach (var one in seen) if (pass - one.Value.Pass > Patience) { gone = one.Key; break; }
+            if (gone != null) seen.Remove(gone);
+            pass++;
+        }
         private uint pass;
 
         // Nothing is allocated for an animal whose armor and training are what they were.
@@ -43,16 +50,17 @@ namespace KingmakerMountedCombat.Integration
             if (!ReferenceEquals(armor.Wielder, wearer) || wearer.Body.IsPolymorphed) return;
             var trained = wearer.Proficiencies.Contains(armor.Blueprint.ProficiencyGroup);
             var known = seen.TryGetValue(animal.UniqueId, out var now) && ReferenceEquals(now.Armor, armor) && now.Trained == trained && now.Pass == pass - 1;
-            if (known && now.Settled) { now.Pass = pass; return; }
+            // While nothing may be written an animal counts as not looked at, whatever is known of it.
             if (!writeAllowed()) return;
+            if (known && now.Settled) { now.Pass = pass; return; }
             if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Trained = trained, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
             now.Pass = pass;
             if (now.Wait > 0) { now.Wait--; return; }
             // A count that throws has not been done: it is done again after a while.
-            if (!now.Counted) { now.Wait = Patience; Recount(armor); now.Counted = true; now.Wait = 0; }
-            // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
-            if (trained || !BardingEquipment.IsSuit(armor) || MayWear(armor, wearer)) { now.Settled = true; return; }
+            if (!now.Counted) { now.Wait = Patience; Recount(armor); now.Counted = true; }
             now.Wait = Patience;
+            // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
+            if (trained || !BardingEquipment.IsSuit(armor) || MayWear(armor, wearer)) { now.Settled = true; now.Wait = 0; return; }
             if (!now.Doubted) { now.Doubted = true; return; }
             // Not in a fight and not while the animal is elsewhere: then it is asked again after as many updates more.
             var refusal = BardingEquipment.TakeOff(animal, armor);
