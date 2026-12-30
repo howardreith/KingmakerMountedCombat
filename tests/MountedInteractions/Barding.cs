@@ -134,7 +134,7 @@ static class Barding
     }
 
     [Scenario("A suit that is on follows what its wearer can wear", "learns beside another mod", "forgets beside another mod", "forgets", "forgets for a moment", "forgets in a fight", "forgets while the game saves", "forgets while switched off",
-        "forgets in another shape", "armor of the game's own", "wears nothing")]
+        "forgets in another shape", "armor of the game's own", "wears nothing", "goes away untrained beside another mod", "forgets while its count fails beside another mod", "forgets on another side")]
     static void CountedAgain(string what)
     {
         var stable = new Stable();
@@ -143,22 +143,40 @@ static class Barding
         var suit = what == "armor of the game's own" ? stable.Suit("9f76e9a3353e914479c5ddb4b4a82fb4") : stable.Suit(Breastplate); var group = suit.Blueprint.ProficiencyGroup;
         if (what != "wears nothing") Check(pet.Body.Armor.CanInsertItem(suit), "it may go on");
         if (what != "wears nothing") pet.Body.Armor.InsertItem(suit);
-        var worn = Numbers(pet); var trained = pet.Descriptor.Proficiencies; bool beside = what.EndsWith("beside another mod"), open = true; var counts = 0;
+        var worn = Numbers(pet); var trained = pet.Descriptor.Proficiencies; bool beside = what.EndsWith("beside another mod"), open = true, broken = false, inParty = true; var counts = 0;
         var type = Orders.Assembly.GetType("KingmakerMountedCombat.Integration.BardingWatch"); const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
         System.Reflection.FieldInfo mayWear = type.GetField("MayWear", own), recount = type.GetField("Recount", own); object savedMay = mayWear.GetValue(null), savedCount = recount.GetValue(null);
         // As Call of the Wild has it: an untrained animal may wear armor, and a modifier of the armor's own hinders it, made when the armor is counted.
         if (beside) mayWear.SetValue(null, new Func<ItemEntityArmor, UnitDescriptor, bool>((armor, wearer) => true));
         recount.SetValue(null, new Action<ItemEntityArmor>(armor =>
         {
-            counts++; armor.RecalculateStats(); if (beside && !trained.Contains(group)) armor.Call("AddModifier", pet.Stats.AdditionalAttackBonus, -4);
+            counts++; armor.RecalculateStats(); if (broken) throw new InvalidOperationException("the other mod's count"); if (beside && inParty && !trained.Contains(group)) armor.Call("AddModifier", pet.Stats.AdditionalAttackBonus, -4);
         }));
+        Action<ItemEntityArmor> recountNow = armor => ((Action<ItemEntityArmor>)recount.GetValue(null))(armor);
         var watch = Activator.CreateInstance(type, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new object[] { null, (Func<bool>)(() => open) }, null);
-        Action<int> look = times => { for (var i = 0; i < times; i++) watch.Call("Look", pet); };
+        Action<int> look = times => { for (var i = 0; i < times; i++) { watch.Call("Begin"); try { watch.Call("Look", pet); } catch (Exception thrown) when (broken) { Check(thrown.ToString().Contains("the other mod's count"), "that very fault: " + thrown); } } };
         try
         {
-            if (what == "learns beside another mod") trained.Remove(group);
+            if (what == "learns beside another mod" || what == "goes away untrained beside another mod") trained.Remove(group);
             look(100); Same(what == "wears nothing" ? 0 : 1, counts, "counted once when it is first seen");
-            Same(what == "learns beside another mod" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack before");
+            Same(what == "learns beside another mod" || what == "goes away untrained beside another mod" ? attack - 4 : attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "attack before");
+            if (what == "goes away untrained beside another mod")
+            {
+                // Its owner is detached: nobody looks, and a save counts the armor by the other mod's rule for whoever is not in the party.
+                inParty = false; watch.Call("Begin"); recountNow(suit); Same(attack, pet.Stats.AdditionalAttackBonus.ModifiedValue, "away, the other mod takes nothing");
+                inParty = true; look(1); Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "back with its owner, the penalty is there again"); look(50); Same(3, counts, "counted once more, not on every update"); return;
+            }
+            if (what == "forgets while its count fails beside another mod")
+            {
+                broken = true; trained.Remove(group); look(10); Same(2, counts, "a count that fails is not tried on every update"); broken = false; look(100);
+                Same(attack - 4, pet.Stats.AdditionalAttackBonus.ModifiedValue, "counted again after the fault"); Same(3, counts, "once"); return;
+            }
+            if (what == "forgets on another side")
+            {
+                var faction = pet.Descriptor.Faction; pet.Descriptor.SwitchFactions(stable.World.Enemy("Bandit", 5, 0).Descriptor.Faction, false); Check(!pet.Descriptor.IsPlayerFaction, "it is on another side");
+                trained.Remove(group); look(100); Check(ReferenceEquals(pet.Body.Armor.MaybeArmor, suit), "nothing is decided there");
+                pet.Descriptor.SwitchFactions(faction, false); Check(pet.Descriptor.IsPlayerFaction, "it is back"); look(100); Check(pet.Body.Armor.MaybeArmor == null && suit.HoldingSlot == null, "back on the player's side it comes off"); return;
+            }
             if (what == "learns beside another mod") trained.Add(group); else trained.Remove(group);
             if (what == "forgets in a fight") stable.World.Fight(pet.Descriptor.Master.Value, pet, stable.World.Enemy("Bandit", 5, 0));
             if (what == "forgets while the game saves") open = false;

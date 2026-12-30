@@ -4095,6 +4095,19 @@ public static partial class CavalierChassisProbe
             object fresh = BondSync(seam, bond, pawBond, horse, dog, null); fresh.GetType().GetField("bardingTrainingFeature", F).SetValue(fresh, training); Sync(fresh, older);
             Check(taught == "110" && wears(older) == "000" && Holds(older, senses) == 1, "barding training: what an older state taught such an animal goes again (" + taught + " " + wears(older) + ")");
 
+            // The same synchronization sees it when the companion source no longer names the animal, and when it names it again.
+            Life unnamed = fit(); joins(unnamed); Sync(svc, unnamed); string before = wears(unnamed); Action<Life, string> brings = (l, id) => { foreach (Fact f in l.Owner.Progression.Features.RawFacts) foreach (GameLogicComponent c in f.Components) if (c is AddPet) typeof(AddPet).GetField("m_SpawnedPetRef", F).SetValue(c, id == null ? (object)default(UnitReference) : Ref(l.Pet, id)); };
+            brings(unnamed, null); Sync(svc, unnamed); string dropped = wears(unnamed); brings(unnamed, unnamed.Pet.UniqueId); Sync(svc, unnamed);
+            Check(before == "110" && dropped == "000" && wears(unnamed) == "110" && Holds(unnamed, senses) == 1, "barding training: an animal its source no longer names loses the training, and gets it back when it is named again (" + before + " " + dropped + " " + wears(unnamed) + ")");
+            // Another feature of the owner that brings the same stock feature adds nothing to the animal, and frees the rank all the same; without it the rank is worth light armor again.
+            Life doubled = fit(); fact = take(doubled); Sync(svc, doubled); string ranked = wears(doubled); AddFeatureToCompanion native = New<AddFeatureToCompanion>("native"); native.Feature = kinds[0]; BlueprintFeature gift = New<BlueprintFeature>("Gift"); gift.ComponentsArray = new BlueprintComponent[] { native };
+            Fact gifted = PetFact(gift); doubled.Owner.Progression.Features.RawFacts.Add(gifted); Sync(svc, doubled); string twice = wears(doubled);
+            Check(ranked == "100" && twice == "110", "barding training: a grant the animal has already still frees the rank (" + ranked + " " + twice + ")");
+            // A part of the stock feature for another race gives the animal nothing, and is not counted among its sources.
+            AddProficiencies elsewhere = New<AddProficiencies>("elsewhere"); elsewhere.ArmorProficiencies = new[] { Kingmaker.Blueprints.Items.Armors.ArmorProficiencyGroup.Light }; elsewhere.RaceRestriction = New<Kingmaker.Blueprints.Classes.BlueprintRace>("Elsewhere");
+            BlueprintComponent[] plain = kinds[0].ComponentsArray; kinds[0].ComponentsArray = plain.Concat(new BlueprintComponent[] { elsewhere }).ToArray(); Life foreign = fit(); fact = take(foreign); Sync(svc, foreign); sources(foreign, 2); Sync(svc, foreign); string freed = wears(foreign); kinds[0].ComponentsArray = plain;
+            Check(freed == "010", "barding training: a part for another race does not hide a second source (" + freed + ")");
+
             // The Cavalier's bond gives light armor, before the feat and after it.
             Life rider = fit(); Feature mount = Grant(rider.Owner, bond, Benefit(cav, kinds[0])); fact = take(rider); Sync(svc, rider);
             Check(wears(rider) == "110", "barding training: on a cavalier's mount the first rank teaches medium armor");

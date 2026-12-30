@@ -628,7 +628,7 @@ namespace KingmakerMountedCombat.Integration
             if (pet?.Unit == null || !BardingWearerPolicy.IsSupportedAnimal(pet.Blueprint?.AssetGuid)) return false;
             foreach (var fact in owner.Progression.Features.RawFacts)
                 foreach (var part in fact.Components)
-                    if (part is AddPet source && ReferenceEquals(source.Pet, pet.Blueprint) && string.Equals(CavalierExistingPetPrerequisite.SpawnedPetId(source), pet.Unit.UniqueId, StringComparison.Ordinal)) return true;
+                    if (part is AddPet source && ReferenceEquals(source.Pet, pet.Blueprint) && (ReferenceEquals(source.SpawnedPet, pet.Unit) || string.Equals(CavalierExistingPetPrerequisite.SpawnedPetId(source), pet.Unit.UniqueId, StringComparison.Ordinal))) return true;
             return false;
         }
 

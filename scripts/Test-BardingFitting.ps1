@@ -99,7 +99,26 @@ $run1 = @{ units = $units; steps = @((Act 'stock' 'Horse' 'stock' $L), (Act 'buy
     (Act 'return' 'Horse' 'wear' $O '' 'slot'), (Act 'not-ours' 'Horse' 'off' '' '' 'list'), (Act 'ordinary-off' 'Horse' 'off' '' '' 'slot'), (Act 'drag' 'Horse' 'wear' $L '' 'drag'), $(Set-Riding $true (Act 'ridden' 'Horse' 'look')), (Act 'off' 'Horse' 'off' '' '' 'slot')) }
 # The other mod lets the Horse wear what it is not trained for, and takes the check penalty from its attacks.
 $w.lax = $true; $run1.steps += @((Act 'stock-plate' 'Horse' 'stock' $B), (Act 'buy-plate' 'Horse' 'buy' $B), (Act 'plate' 'Horse' 'wear' $B '' 'slot')); $w.training.Horse = @('None','Light','Medium'); $w.ranks.Horse = 1; $run1.steps += @((Act 'learned' 'Horse' 'look'), (Act 'plate-off' 'Horse' 'off' '' '' 'slot'))
+# Its weapons by their full names, and one full attack in the breastplate before the lesson and one after it: a stranger's blow in between belongs to no full attack.
+$arms = @{ Bite = 'Bite1d4:35dfad6517f401145af54111be04d6cf'; Hoof = 'Hoof1d4:b0e472a49ff2a294f93faa3ab757a4a5' }
+foreach ($s in $run1.steps) { foreach ($k in $s.result.before, $s.result.after) { foreach ($a in @($k.attacks)) { if ($arms.ContainsKey([string]$a.weapon)) { $a.weapon = $arms[[string]$a.weapon] } } } }
+$run1.events = @(); $n = 0
+foreach ($h in @(@('hit-raw', 'plate'), @('hit-taught', 'learned'))) {
+    $now = @($run1.steps | Where-Object { $_.id -ceq $h[1] })[0].result.after
+    $run1.steps = @($run1.steps | ForEach-Object { $_; if ($_.id -ceq $h[1]) { @{ id = $h[0]; do = 'attack'; result = @{ before = Copy-Deep $now; after = Copy-Deep $now } } } })
+    foreach ($a in $now.attacks) {
+        $n += 2; $run1.events += @{ step = $h[0]; k = 'attack'; id = $n; parent = 0; by = 'riderMount'; to = 't-foe'; weapon = $a.weapon; full = $true; order = $h[0].Length }
+        $run1.events += @{ step = $h[0]; k = 'roll'; id = $n + 1; parent = $n; by = 'riderMount'; to = 't-foe'; bonus = $a.bonus; modifiers = @(@{ v = -1; d = 'Size' }) + @(if ($h[1] -ceq 'plate') { @{ v = -4; d = 'None' } }) }
+    }
+}
 Test-Plan 'barding-beside' $run1 'a sound run' ''
+Test-Plan 'barding-beside' $run1 'a Horse whose weapons nobody wrote down' 'the Horse''s weapons' { foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { $k.attacks = @() } } }
+Test-Plan 'barding-beside' $run1 'a Horse with one hoof throughout' 'the Horse''s weapons' { foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { $k.attacks = @($k.attacks | Select-Object -First 2) } } }
+Test-Plan 'barding-beside' $run1 'a full attack without a hoof' 'no full attack' { $run.events = @($run.events | Where-Object { $_.id -notin 6, 7 }) }
+Test-Plan 'barding-beside' $run1 'a full attack with the bite twice' 'the weapons of one full attack' { @($run.events | Where-Object { $_.id -eq 4 })[0].weapon = $arms.Bite }
+Test-Plan 'barding-beside' $run1 'a hoof that strikes without the penalty' 'the roll of Hoof' { @($run.events | Where-Object { $_.id -eq 5 })[0].bonus += 4 }
+Test-Plan 'barding-beside' $run1 'a penalty that counts twice in the roll' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 5 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None' }) }
+Test-Plan 'barding-beside' $run1 'a penalty in the roll after the feat' 'penalties in the roll' { $x = @($run.events | Where-Object { $_.id -eq 9 })[0]; $x.modifiers = @($x.modifiers) + @([pscustomobject]@{ v = -4; d = 'None' }) }
 Test-Plan 'barding-beside' $run1 'a second suit that came with the ordinary armor' 'ordinary, the party''s suits' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.suits = @($k.suits) + @([pscustomobject]@{ item = "Suit:$L"; id = 98; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
 Test-Plan 'barding-beside' $run1 'two ordinary armors for one' 'ordinary, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'ordinary' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors) + @([pscustomobject]@{ item = "Armor:$O"; id = 96; worn = $false; count = 1; on = $null; onLives = $null }) } } } }
 Test-Plan 'barding-beside' $run1 'the rider''s armor gone with the purchase' 'buy, other armor' { $on = $false; foreach ($s in $run.steps) { foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'buy' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) } } } }
@@ -125,7 +144,7 @@ Test-Plan 'barding-beside' $run1 'a lock the list released' 'the locks of the sl
 Test-Plan 'barding-beside' $run1 'a belt the list unlocked' 'the locks of the slots' { (Row 'keep').locks = @('Belt=1', 'Armor=0', 'Head=1') }
 Test-Plan 'barding-beside' $run1 'an untrained breastplate that costs nothing' 'untrained, attack' { (Row 'plate').after.attack += 4 }
 Test-Plan 'barding-beside' $run1 'a penalty the hooves do not feel' 'untrained, the attacks' { (Row 'plate').after.attacks[1].bonus += 4 }
-Test-Plan 'barding-beside' $run1 'the penalty that stays after the feat' 'trained, the attacks' { foreach ($k in (Row 'learned').before, (Row 'learned').after, (Row 'plate-off').before) { $k.attack -= 4; foreach ($a in $k.attacks) { $a.bonus -= 4 } } }
+Test-Plan 'barding-beside' $run1 'the penalty that stays after the feat' 'trained, the attacks' { foreach ($k in (Row 'learned').before, (Row 'learned').after, (Row 'plate-off').before) { $k.attack -= 4; foreach ($a in $k.attacks) { $a.bonus -= 4 } }; foreach ($x in $run.events) { if ($x.step -ceq 'hit-taught' -and $x.k -ceq 'roll') { $x.bonus -= 4 } } }
 Test-Plan 'barding-beside' $run1 'a feat that teaches nothing' 'with the feat, training' { (Row 'learned').after.training = @('None','Light') }
 Test-Plan 'barding-beside' $run1 'armor counted twice after the lesson' 'the armor bonus' { foreach ($k in (Row 'learned').before, (Row 'learned').after) { $k.armor = @(6, 6) } }
 Test-Plan 'barding-beside' $run1 'a list that lags behind the slot' 'the list beside the slot' { (Row 'swap').shownThen.wornRow = (Row 'wear-ordinary').slotShows }

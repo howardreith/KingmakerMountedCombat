@@ -344,6 +344,7 @@ namespace KingmakerMountedCombat.Integration
             observedOwnersThisUpdate.Clear();
             expiredObservationOwners.Clear();
             loadedHorsesThisUpdate.Clear();
+            bardingWatch.Begin();
             try
             {
                 foreach (var reference in party)

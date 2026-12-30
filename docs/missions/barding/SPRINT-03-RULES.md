@@ -32,7 +32,8 @@ The game asks one question before armor goes on: does the unit have the proficie
   Only suits of this mod are taken off.
 
 With Call of the Wild the game's question has another answer: that mod lets an untrained animal wear body armor and takes the check penalty from its attacks. When the animal learns or loses a kind with the suit on, by
-this mod or by anything else, the mod has the game count the suit again, so that the penalty comes and goes with the training. The suit stays on there. The list
+this mod or by anything else, the mod has the game count the suit again, so that the penalty comes and goes with the training. The suit stays on there. The same count is made
+once when an animal comes back from anywhere the party was not, because that mod leaves its penalty out for whoever is away. The list
 follows the game's answer and says "untrained". Animals choose their own feats there; what one learned by itself costs no rank of Barding Training.
 
 The rules are in `BardingTrainingPolicy`, `BardingTraining`, `BardingWatch` (what is worn already) and `CavalierBondBlueprints`. The feat's identity is in the list the removal check looks for.
@@ -43,7 +44,7 @@ The rules are in `BardingTrainingPolicy`, `BardingTraining`, `BardingWatch` (wha
   training, the feat at an ordinary level once and twice, a new animal, and another owner's animal at the end.
 - `barding-classes`: a Cavalier's Horse that goes on as a Paladin's Divine Mount, with the feat once; a Gendarme's Riding Dog, a Ranger's wolf, and the same wolf once a first level of Cavalier continues it.
 - `bearboar-bear-savetrain` and its loading run: a Fighter's Bear, taught light and medium by two feats, in a breastplate over a save and a new process.
-- `barding-beside`: beside Call of the Wild, an untrained Horse in a breastplate, and its attacks once the feat is learned with the suit on.
+- `barding-beside`: beside Call of the Wild, an untrained Horse in a breastplate, and its attacks once the feat is learned with the suit on; one full attack of the bite and both hooves in each state, roll by roll.
 - `scripts/Test-BardingTraining.ps1` (the readers against made-up faults) and `scripts/Test-CavalierBond.ps1` (feat and bond with the installed game's own classes).
 - The behavior scenario "A suit that is on follows what its wearer can wear" (the game's own items, slots and numbers, without its engine).
 

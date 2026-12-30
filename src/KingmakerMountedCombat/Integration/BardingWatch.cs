@@ -13,8 +13,8 @@ namespace KingmakerMountedCombat.Integration
     // long after whatever changed is done: its numbers are made again by the game's own count, and a suit its wearer may no longer wear goes back to the bags.
     internal sealed class BardingWatch
     {
-        private struct Seen { internal ItemEntityArmor Armor; internal bool Trained, Reported; internal int Untrained; }
-        // A training may be away for a moment while the game lays a character's features out again.
+        private sealed class Seen { internal ItemEntityArmor Armor; internal bool Trained, Counted, Settled, Doubted, Reported; internal int Wait; internal uint Pass; }
+        // A training may be away for a moment while the game lays a character's features out again; what failed or was refused is not tried on every update either.
         private const int Patience = 30;
 
         // The game's own answers and count; replaceable only for tests without the game.
@@ -27,31 +27,39 @@ namespace KingmakerMountedCombat.Integration
 
         internal BardingWatch(IModLogger logger, Func<bool> writeAllowed) { this.logger = logger; this.writeAllowed = writeAllowed; }
 
+        // Once before the animals of an update are looked at. One that was not looked at in the update before has been away, in another shape, switched off or on another side: whatever
+        // counted its armor meanwhile may have done so by other rules (Call of the Wild leaves its penalty out for whoever is not in the party), so it is counted once more.
+        internal void Begin() => pass++;
+        private uint pass;
+
         // Nothing is allocated for an animal whose armor and training are what they were.
         internal void Look(UnitEntityData animal)
         {
-            // While the game saves or changes the area it switches a unit off, and with it everything the unit knows.
-            var wearer = animal?.Descriptor; if (wearer == null || !wearer.IsTurnedOn) return;
+            // While the game saves or changes the area it switches a unit off, and with it everything the unit knows. Of a unit on another side it asks no training at all.
+            var wearer = animal?.Descriptor; if (wearer == null || !wearer.IsTurnedOn || !wearer.IsPlayerFaction) return;
             var armor = wearer.Body?.Armor?.MaybeArmor;
             if (armor == null) { seen.Remove(animal.UniqueId); return; }
             // Another shape has the armor switched off; it is counted again when it is on.
             if (!ReferenceEquals(armor.Wielder, wearer) || wearer.Body.IsPolymorphed) return;
             var trained = wearer.Proficiencies.Contains(armor.Blueprint.ProficiencyGroup);
-            var known = seen.TryGetValue(animal.UniqueId, out var before) && ReferenceEquals(before.Armor, armor);
-            if (known && before.Trained == trained && (trained || before.Untrained < 0)) return;
+            var known = seen.TryGetValue(animal.UniqueId, out var now) && ReferenceEquals(now.Armor, armor) && now.Trained == trained && now.Pass == pass - 1;
+            if (known && now.Settled) { now.Pass = pass; return; }
             if (!writeAllowed()) return;
-            var now = known ? before : new Seen { Armor = armor };
-            if (!known || before.Trained != trained) { now.Untrained = 0; now.Reported = false; now.Trained = trained; seen[animal.UniqueId] = now; Recount(armor); }
+            if (!known) seen[animal.UniqueId] = now = new Seen { Armor = armor, Trained = trained, Reported = now != null && now.Reported && ReferenceEquals(now.Armor, armor) && now.Trained == trained };
+            now.Pass = pass;
+            if (now.Wait > 0) { now.Wait--; return; }
+            // A count that throws has not been done: it is done again after a while.
+            if (!now.Counted) { now.Wait = Patience; Recount(armor); now.Counted = true; now.Wait = 0; }
             // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
-            if (trained || !BardingEquipment.IsSuit(armor) || MayWear(armor, wearer)) { now.Untrained = trained ? 0 : -1; seen[animal.UniqueId] = now; return; }
-            if (now.Untrained < Patience) { now.Untrained++; seen[animal.UniqueId] = now; return; }
+            if (trained || !BardingEquipment.IsSuit(armor) || MayWear(armor, wearer)) { now.Settled = true; return; }
+            now.Wait = Patience;
+            if (!now.Doubted) { now.Doubted = true; return; }
             // Not in a fight and not while the animal is elsewhere: then it is asked again after as many updates more.
             var refusal = BardingEquipment.TakeOff(animal, armor);
             if (refusal != null)
             {
-                var told = now.Reported; now.Reported = true; now.Untrained = 0; seen[animal.UniqueId] = now;
-                if (!told) logger?.Info(armor.Name + " of " + animal.CharacterName + ", no longer trained for it, stays on for now: " + refusal + ".");
-                return;
+                if (!now.Reported) logger?.Info(armor.Name + " of " + animal.CharacterName + ", no longer trained for it, stays on for now: " + refusal + ".");
+                now.Reported = true; return;
             }
             seen.Remove(animal.UniqueId);
             logger?.Info(armor.Name + " came off " + animal.CharacterName + ", no longer trained for it.");

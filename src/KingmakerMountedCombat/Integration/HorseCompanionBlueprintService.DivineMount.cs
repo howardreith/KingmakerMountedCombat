@@ -519,15 +519,32 @@ namespace KingmakerMountedCombat.Integration
             // Barding Training: the kinds of armor and what the pet had of them when it settled (null without the feat).
             internal BlueprintFeature[] Kinds;
             internal int Known;
-            // The pet was not one that learns armor when it settled; that is asked again, since a companion source may name it later.
-            internal bool Unfit;
+            // Whether the pet was one that learns armor when it settled: a companion source may name it later, or no longer.
+            internal bool Fit;
+            // What the owner and the pet had of features then: one that is new may bring the pet a fact it has already, which nothing else shows.
+            internal int Facts;
             internal bool Matches(UnitDescriptor owner, Kingmaker.EntitySystem.Entities.UnitEntityData pet, int hitDice)
             {
-                if (!ReferenceEquals(Pet, pet) || HitDice != hitDice || Expected == null || (Unfit && BondPetBenefits.MayLearnArmor(owner, pet.Descriptor))) return false;
+                if (!ReferenceEquals(Pet, pet) || HitDice != hitDice || Expected == null || Fit != BondPetBenefits.MayLearnArmor(owner, pet.Descriptor) || Facts != FactsOf(owner, pet.Descriptor)) return false;
                 var features = pet.Descriptor.Progression.Features;
                 for (var index = 0; index < Expected.Length; index++)
                     if (!ReferenceEquals(Expected[index], null) && !features.HasFact(Expected[index])) return false;
                 return Kinds == null || BardingTrainingBenefit.Known(pet.Descriptor, Kinds) == Known;
+            }
+        }
+        // One number for all features of both and their ranks. Asked on every update, so it allocates nothing.
+        private static int FactsOf(UnitDescriptor owner, UnitDescriptor pet)
+        {
+            unchecked
+            {
+                var all = 17;
+                for (var side = 0; side < 2; side++)
+                {
+                    var facts = (side == 0 ? owner : pet).Progression.Features.RawFacts;
+                    for (var index = 0; index < facts.Count; index++)
+                        all = all * 31 + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(facts[index].Blueprint) + ((facts[index] as Kingmaker.UnitLogic.Feature)?.Rank ?? 0);
+                }
+                return all;
             }
         }
         private readonly Dictionary<string, SettledPet> divineMountPetByOwner = new Dictionary<string, SettledPet>(StringComparer.Ordinal);
@@ -592,7 +609,7 @@ namespace KingmakerMountedCombat.Integration
             }
             if (settled)
             {
-                divineMountPetByOwner[owner.UniqueId] = new SettledPet { Pet = pet, HitDice = hitDice, Expected = expected.ToArray(), Unfit = !BondPetBenefits.MayLearnArmor(owner.Descriptor, pet.Descriptor), Kinds = kinds, Known = kinds == null ? 0 : BardingTrainingBenefit.Known(pet.Descriptor, kinds) };
+                divineMountPetByOwner[owner.UniqueId] = new SettledPet { Pet = pet, HitDice = hitDice, Expected = expected.ToArray(), Fit = BondPetBenefits.MayLearnArmor(owner.Descriptor, pet.Descriptor), Facts = FactsOf(owner.Descriptor, pet.Descriptor), Kinds = kinds, Known = kinds == null ? 0 : BardingTrainingBenefit.Known(pet.Descriptor, kinds) };
                 CavalierPetBenefit.SkippedOwners.Remove(owner.UniqueId);
             }
             else

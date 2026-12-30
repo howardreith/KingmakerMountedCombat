@@ -95,7 +95,8 @@ namespace KingmakerMountedCombat.Integration
             var group = Group(kind); var stock = 0;
             foreach (var feature in kinds)
                 if (pet.Progression.Features.HasFact(feature) && feature.ComponentsArray != null)
-                    foreach (var part in feature.ComponentsArray.OfType<AddProficiencies>()) if (part.ArmorProficiencies != null) stock += part.ArmorProficiencies.Count(value => value == group);
+                    // A part for another race gives nothing.
+                    foreach (var part in feature.ComponentsArray.OfType<AddProficiencies>()) if (part.ArmorProficiencies != null && (ReferenceEquals(part.RaceRestriction, null) || ReferenceEquals(part.RaceRestriction, pet.Progression.Race))) stock += part.ArmorProficiencies.Count(value => value == group);
             return Sources(pet, kind) > stock;
         }
 
