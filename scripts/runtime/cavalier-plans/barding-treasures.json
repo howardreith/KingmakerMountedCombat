@@ -16,7 +16,7 @@
   "targets": {
     "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000},
     "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["bd81a3931aa285a4f9844585b5d97e51", "f0f8e5b9808f44e4eadd22b138131d52"]},
-    "mage": {"blueprint": "5eab8ef04a662b54e936f43f94da1805", "hp": 3000, "facts": ["9f10909f0be1f5141bf1c102041f93d9", "0c852a2405dd9f14a8bbcfaf245ff823"]}
+    "mage": {"blueprint": "0a701c035e952b54794210671780025b", "hp": 3000, "facts": ["9f10909f0be1f5141bf1c102041f93d9", "0c852a2405dd9f14a8bbcfaf245ff823"]}
   },
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},

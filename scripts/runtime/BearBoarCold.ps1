@@ -507,7 +507,7 @@ function Assert-KmcBearBoarBarding($Request, $b, $Steps) {
     $says = Get-KmcPlanField $b 'barding'
     # What the game says of a suit is never left unread.
     if ($producer -cnotmatch '-save(suit|sold|dead|shop|train|play|worn|gifts)-0[1-4]$') { if ($null -ne $says) { throw "The loading run of $producer speaks of a suit, and nothing here reads it." }; return }
-    & { . (Join-Path $PSScriptRoot 'BardingChecks.ps1'); Assert-KmcBardingCold $args[0] $args[1] $args[2] } $producer $says $Steps
+    & { . (Join-Path $PSScriptRoot 'BardingChecks.ps1'); Assert-KmcBardingCold $args[0] $args[1] $args[2] $args[3] } $producer $says $Steps (Get-KmcPlanField $b 'bardingFirst')
 }
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
     $b = $Cold.bearBoarCold; $pick = $Request.bearBoarCold

@@ -110,6 +110,11 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             var at = container.transform.position; var walked = new JObject(); result["walk"] = walked;
             var goals = Enumerable.Range(0, 72).Select(turn => PlanOnSurface(at + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * (1.2f + turn / 24 * .5f))).Where(point => BannerDistance(point, at) < 3f).ToArray();
+            // Points on the walkable ground itself, or the walk ends short of one and never counts as there. The order to open begins only where the member also sees the container, as the game's own order asks
+            // (UnitCommand.IsUnitEnoughClose): at the Fort's chest a barricade stands on one side.
+            var ground = new Pathfinding.NNConstraint { graphMask = 1 }; Func<Vector3, bool> sees = point => !Kingmaker.Visual.FogOfWar.LineOfSightGeometry.Instance.HasObstacle(point + Kingmaker.Visual.FogOfWar.LineOfSightGeometry.EyeShift, at, container.transform.GetInstanceID());
+            goals = goals.Select(point => global::AstarPath.active.GetNearest(point, ground)).Where(spot => spot.node != null).Select(spot => spot.clampedPosition).Where(point => BannerDistance(point, at) < 3f).ToArray();
+            var seen = goals.Where(sees).ToArray(); walked["spots"] = goals.Length; walked["seen"] = seen.Length; if (seen.Length != 0) goals = seen;
             Func<Vector3[]> joined = () => goals.Where(point => PlanJoined(player.Position, point)).OrderBy(point => BannerDistance(point, at)).ThenBy(point => BannerDistance(point, player.Position)).ToArray();
             var open = joined();
             if (open.Length == 0)
@@ -134,7 +139,7 @@ namespace KingmakerMountedCombat.Diagnostics
                 }, 140, "the walk to the container");
                 walked["result"] = walk.Result.ToString(); walked["seconds"] = Math.Round(elapsedSeconds - begun, 1); walked["left"] = Math.Round(BannerDistance(player.Position, goal), 2);
             }
-            walked["arrived"] = BannerDistance(player.Position, at) < 3.5f;
+            walked["sees"] = sees(player.Position); walked["arrived"] = BannerDistance(player.Position, at) < 3.5f && (seen.Length == 0 || (bool)walked["sees"]);
             if (!(bool)walked["arrived"]) { var carried = new JObject(); walked["carried"] = carried; yield return PlanPlace(player, goals.First(), carried); }
             yield return PlanFrames(30);
         }
