@@ -28,3 +28,12 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 | BD08B2 | the same plan for the Elk: the armor against its rider and the seat with and without it are asked apart; its armor ends before the neck, so head and antlers stay free |
 | BD08B3 | too small for its rider, grown, alone, ridden and riding in the same plan; `bearboar-boar-saveworn` and `bearboar-elk-saveworn` with their loading runs |
 | BD08B4 | every class on both; the unreadable Elk is the control of a fit that fails: no armor, the same suit, numbers and saddle |
+
+## Mammoth and Monitor Lizard
+
+| Contract | How |
+|---|---|
+| BD08C1 | plan `barding-outliers`: the Mammoth without a saddle, so its armor has a closed back wherever none is drawn; alone, ridden, riding, striking, charging, grown, dead and raised. Slopes were not sought out |
+| BD08C2 | the same plan for the Monitor Lizard: the coat asked about at every look is the animal's own, never the armor; its small form first |
+| BD08C3 | the unreadable Monitor Lizard: no armor, the same suit, numbers and saddle; back again on the next good view |
+| BD08C4 | every class on both, a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
