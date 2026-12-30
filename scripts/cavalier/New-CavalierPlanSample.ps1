@@ -91,7 +91,7 @@ function New-KmcPlanSample($Product, [string]$RunId, [string]$Fault = '') {
             $animal = @{id=$pet; ref=3+$index; type='4016c7db400ab721ff125aef9e65e202'; master=$actorId; inState=$true; destroyed=$false; pendingDestroy=$false; controls=@()}
             $prior = if (!$new) { $animal } else { @{id=$result.mount[0]; ref=3; master=$null; destroyed=$true; pendingDestroy=$true; inState=$false; controls=@()} }
             $live = @{unit=$actorId; ref=1; pet=$pet; sources=,@((5+$index),'b9cfcda10883b8e6a33f85f7ba829127',$animal.type,$pet)
-                claims=,@('cd7b831693c0f3947b019321c0510915',$pet); controls=@('f053faad986631688defa003cd7bda0e','26151090ad4744ea96dbb7e0537a4a7f')}
+                claims=@(@('cd7b831693c0f3947b019321c0510915',$pet),@('6d3728d4e9c9898458fe5e9532951132',$pet)); controls=@('f053faad986631688defa003cd7bda0e','26151090ad4744ea96dbb7e0537a4a7f')}
             @{phase=$phase; frame=$(if ($phase -cin @('returned','settled','exit')) { $retrained.done.f } elseif ($phase -cin @('next-frame','withdrawn')) { $retrained.f + 1 } else { $retrained.f })
                 live=$live; old=$prior; animals=@($animal); resolvedPet=$animal; target=$animal; linked=$animal.ref; currentSource=5+$index; ambiguous=$false
                 party=@($actorId); partyOnly=@($actorId); partyWithPets=@($actorId,$pet); mounted=$false; controlSettled=$true}

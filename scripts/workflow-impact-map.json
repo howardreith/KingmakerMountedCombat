@@ -1099,6 +1099,7 @@
         "src/KingmakerMountedCombat/Domain/BardingBlueprintIds.cs",
         "src/KingmakerMountedCombat/Domain/BardingSuits.cs",
         "src/KingmakerMountedCombat/Integration/BardingBlueprints.cs",
+        "src/KingmakerMountedCombat/Integration/BardingWatch.cs",
         "src/KingmakerMountedCombat/Integration/BardingService.cs",
         "src/KingmakerMountedCombat/Integration/BardingEquipment.cs",
         "src/KingmakerMountedCombat/Integration/BardingInventoryPanel.cs",
@@ -1154,7 +1155,9 @@
         "src/KingmakerMountedCombat/Diagnostics/RuntimeAutomationHost.BardingSites.cs",
         "scripts/Test-BardingSites.ps1",
         "scripts/runtime/cavalier-plans/barding-sites.assert.ps1",
-        "scripts/runtime/cavalier-plans/barding-sites.json"
+        "scripts/runtime/cavalier-plans/barding-sites.json",
+        "scripts/runtime/cavalier-plans/barding-wards.json",
+        "scripts/runtime/cavalier-plans/barding-wards.assert.ps1"
       ],
       "focusedTests": [
         "Test-BardingProof.ps1",

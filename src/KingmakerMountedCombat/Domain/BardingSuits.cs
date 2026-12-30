@@ -73,7 +73,7 @@ namespace KingmakerMountedCombat.Domain
         private static BardingSuit Kind(string key, string name, string type, string item, int group, int armor, int dexterity, int check, int cost, float weight, string what) => new BardingSuit
         {
             Key = key, Kind = key, Name = name, NativeTypeGuid = type, NativeItemGuid = item, Group = group, ArmorBonus = armor, MaxDexterity = dexterity, CheckPenalty = check, Cost = cost, Weight = weight,
-            Description = what + " It adjusts to the animal that wears it" + (group == 0 ? " and needs no training." : ". The animal must be trained in " + new[] { "light", "medium", "heavy" }[group - 1] + " armor (see the feat Barding Training).") +
+            Description = what + " It adjusts to the animal that wears it" + (group == 0 ? " and needs no training." : ". It is " + new[] { "light", "medium", "heavy" }[group - 1] + " armor: the feat Barding Training teaches an animal to wear it. Without that training the animal cannot wear it, or it attacks worse in it where another mod permits it.") +
                 " Only your own animal companion can wear barding, and only the wearer is protected."
         };
 
