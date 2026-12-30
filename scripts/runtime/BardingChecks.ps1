@@ -234,6 +234,10 @@ function SavedDead([scriptblock]$Said) {
         Same "True:$horse" "$($look.suits[0].worn):$($look.suits[0].on)" "$id, who wears it"
     } }
 }
+# What an animal may wear, and how often its owner took the feat.
+function Trained($Look, [string]$Kinds, [int]$Rank, [string]$What) {
+    Same $Kinds (@('Light','Medium','Heavy' | Where-Object { @($Look.training) -ccontains $_ }) -join ',') "$What, training"; Same $Rank $Look.trainingRank "$What, the owner's feats"
+}
 function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     $said = { param($id) (@($Steps | Where-Object { $_.id -ceq $id }))[0].result }
     if ($null -eq $Rows) { throw 'The loading run says nothing of the suit.' }
@@ -273,6 +277,16 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
         Same ($both -join ',') (@($f.after.suits | ForEach-Object { [string]$_.id } | Sort-Object) -join ',') 'both suits at the end, by name'
         Same @($l.stash)[0].id $f.thing 'the suit from the chest'; Same 0 @($f.after.stash).Count 'the chest at the end'; Same 2 @($f.after.suits).Count 'the bags at the end'; Same 0 @($f.after.suits | Where-Object { $_.worn }).Count 'worn suits at the end'
         Same $horse.money $f.after.money 'the gold at the end'; return
+    }
+    if ($Producer -clike '*-savetrain-*') {
+        # The Bear still knows what the feats taught it: the breastplate is on, comes off and goes on again.
+        if ($names -cne 'loaded-horse,loaded-bear,cold-off-bear,cold-wear-bear') { throw "The loading run did $names." }
+        $l = $Rows.'loaded-bear'.after; $o = $Rows.'cold-off-bear'; $n = $Rows.'cold-wear-bear'
+        foreach ($look in $l, $o.after, $n.after) { Trained $look 'Light,Medium' 2 'the Bear after the load'; Stand $look.suits "${KmcBreastplateSuit}x1" 'the bags'; Same $horse.money $look.money 'the gold' }
+        if ($null -eq $l.worn -or $l.worn.wielder -ne $true -or $l.worn.listed -ne $true) { throw 'The loaded Bear does not wear its suit.' }
+        Moved $o 'taking the suit off' '' ([string]$l.worn.id) ''; Listed $n 'Breastplate Barding: put on' 'the suit again'; if ($n.done -ne $true) { throw 'The breastplate did not go on again.' }
+        Same $l.worn.id $n.after.worn.id 'the suit again'; Same (Numbers $l) (Numbers $n.after) 'the Bear in its suit again'; Same (Attacks $l) (Attacks $o.after) 'the attacks without the suit'; Same (Attacks $l) (Attacks $n.after) 'the attacks in it again'
+        Strictly; return
     }
     if ($names -cne 'loaded-horse,loaded-bear,cold-off-horse,cold-wear-bear,cold-off-bear,cold-sell') { throw "The loading run did $names." }
     $w = $Rows.'loaded-horse'.after.worn; if ($null -eq $w -or $w.wielder -ne $true -or $w.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }

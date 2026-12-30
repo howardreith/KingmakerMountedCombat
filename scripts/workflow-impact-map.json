@@ -1123,6 +1123,10 @@
         "src/KingmakerMountedCombat/Integration/BardingTraining.cs",
         "src/KingmakerMountedCombat/Integration/HorseCompanionBlueprintService.BardingTraining.cs",
         "scripts/Test-BardingTraining.ps1",
+        "scripts/runtime/cavalier-plans/barding-classes.json",
+        "scripts/runtime/cavalier-plans/barding-classes.assert.ps1",
+        "scripts/runtime/cavalier-plans/bearboar-bear-savetrain.json",
+        "scripts/runtime/cavalier-plans/bearboar-bear-savetrain.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-training.assert.ps1"
       ],
       "focusedTests": [
