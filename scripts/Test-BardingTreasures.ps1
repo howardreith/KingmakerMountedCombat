@@ -128,6 +128,8 @@ Try-It 'the last suit without its magic once it is off' 'taking the last one off
 Try-It 'a suit in the bags changed as the last one comes off' 'taking the last one off' { $r = Row 'off'; $x = @($r.after.suits | Where-Object { [string]$_.id -cne [string]$r.before.worn.id })[0]; $x.marks = @('Other:0') }
 Try-It 'a named suit that loses its magic as another takes its place' 'wear-plate, the books: the magic of The Last Outrider' { foreach ($r in @((Row 'wear-plate').after, (Row 'off').before, (Row 'off').after)) { foreach ($x in @($r.suits)) { if ([string]$x.item -clike "*$out") { $x.marks = @() } } } }
 Try-It 'a named suit exchanged as another takes its place' 'wear-plate, the books: the suits' { foreach ($r in @((Row 'wear-plate').after, (Row 'off').before, (Row 'off').after)) { foreach ($x in @($r.suits)) { if ([string]$x.item -clike "*$out") { $x.id = 996 } } } }
+Try-It 'a named suit that an exchange puts on another animal' 'worn suits' { $on = $false; foreach ($look in @(foreach ($r in $run.steps) { if ($on -and $r.do -ceq 'barding') { $r.result.before; $r.result.after } elseif ($r.id -ceq 'wear-cart') { $on = $true; $r.result.after } })) { foreach ($x in @($look.suits)) { if ([string]$x.item -clike "*$stag") { $x.worn = $true; $x.on = 'Dog'; $x.onLives = $true } } } }
+Try-It 'an exchange that destroys the rider''s own armor' 'the books: other armor and the chest' { foreach ($look in (Row 'wear-plate').after, (Row 'off').before, (Row 'off').after) { $look.armors = @() } }
 Try-It 'a rider who had the gift for a moment' 'the gifts of the rider' { $r = Row 'rider-beside-stag'; $r.before.gifts = (Row 'ridden').after.gifts }
 
 # ---- the gifts with the game's own classes
