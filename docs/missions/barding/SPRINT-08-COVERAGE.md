@@ -50,3 +50,6 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 `barding-seen` refuses a middle or a high frame time that is a quarter and a millisecond above the one without drawn armor, more than eight kilobytes a frame beyond a quarter more, an armor that
 took more than a tenth of a second to make, and anything that grows between the first change of suit and the tenth. `scripts/Test-BardingCloseout.ps1` tries both readers on sound and broken runs.
 The fight has two enemies, because the older guard of the test plans allows no more; it is not a crowd.
+
+[EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
+decision of their own. The drawn armor on HOLD never holds up the equipment.

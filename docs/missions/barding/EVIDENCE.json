@@ -356,5 +356,203 @@
    "tests": [],
    "gap": "Not yet entered."
   }
- ]
+ ],
+ "drawn": {
+  "decision": "HOLD",
+  "reason": "The runs of the combined build are not made yet.",
+  "criteria": [
+   {
+    "id": "BD07A1",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD07A2",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD07A3",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD07A4",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD07B1",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD07B2",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD07B3",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD07B4",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08A1",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08A2",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08A3",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08A4",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08B1",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08B2",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08B3",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08B4",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08C1",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08C2",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08C3",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08C4",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08D1",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08D2",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08D3",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   },
+   {
+    "id": "BD08D4",
+    "native": true,
+    "state": "not run",
+    "runs": [],
+    "tests": [],
+    "gap": "Not yet entered."
+   }
+  ]
+ }
 }
