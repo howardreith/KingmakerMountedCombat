@@ -90,10 +90,12 @@ Case 'from the offer on each of the three lists has one suit, once' {
 }
 Case 'the boxes before the chest in the Fort give way to a check, and only then can anybody get to it' {
     $r = Got 'clear-boxes'; $man = [string]$Run.units.rider.id; Same '16f9b2b9-f291-4b31-9c6a-dc6eaa0f7846' $r.pile.id 'the boxes'; Same 'False/False' "$($r.pile.used)/$($r.pile.passed)" 'the boxes before'; Same $true $r.passed 'the check'
-    # From one of the game's own entry points behind the gate, on foot to the boxes; before the check nobody gets close enough to the chest, after it the member does.
+    # From one of the game's own entry points behind the gate, on foot to the boxes. From that one spot there is no way to the chest before the check, and one after it. The game's own scene, which takes the
+    # boxes away, then sets the party somewhere else: the way to the chest begins there.
     $in = Get-KmcPlanField $r.walk 'entry'; $way = @($r.walk.entries | Where-Object { $null -ne $_ -and $in -and $_.name -ceq $in.name -and $_.joined -eq $true })
     if ($way.Count -ne 1 -or (Apart-From $way[0].at $r.walk.from) -gt 1.5 -or $r.walk.joined -ne $true -or $r.walk.result -cne 'Success' -or $r.walk.arrived -ne $true -or [double]$r.walk.left -gt 1 -or (Apart-From $r.walk.goal $r.walk.from) -lt 5 -or (Apart-From $r.walk.goal $r.pile.at) -gt 3) { throw "Nobody walked to the boxes: $(ConvertTo-Json $r.walk -Compress -Depth 5)" }
-    Same 0 $r.reach 'ways to the chest before'; if ($r.reachAfter -lt 1) { throw 'The boxes still bar the way.' }
+    if ((Apart-From $r.stood $r.walk.goal) -gt 1.5) { throw 'The ways were not counted from the boxes.' }; Same 0 $r.reach 'ways to the chest before'; if ($r.reachAfter -lt 1 -or $r.reachThere -lt 1) { throw 'The boxes still bar the way.' }
+    $next = Get-KmcPlanField (Got 'take-stag') 'walk'; if ($next -and (Apart-From $r.playerAfter $next.from) -gt 1.5) { throw 'The walk to the chest did not begin where the scene left the member.' }
     $done = @($r.orders | Where-Object { $null -ne $_ }); if ($r.clicked -ne $true -or $r.available -ne $true -or $done.Count -ne 1 -or $done[0].result -cne 'Success' -or $done[0].by -cne $man -or $done[0].on -cne $r.pile.id) { throw "The boxes were not cleared by the member who was sent: $(ConvertTo-Json $done -Compress)" }
     $c = @($r.checks | Where-Object { $null -ne $_ }); if ($c.Count -ne 1 -or $c[0].passed -ne $true -or $c[0].by -cne $man -or $c[0].stat -cne 'SkillAthletics' -or $c[0].stat -cne $r.pile.skill -or $c[0].dc -ne $r.pile.dc -or [int]$c[0].d20 -notin 1..20 -or [int]$c[0].d20 + [int]$c[0].value -lt [int]$c[0].dc) { throw "Not one check that passed: $(ConvertTo-Json $c -Compress)" }
     if (Get-KmcPlanField (Get-KmcPlanField (Got 'take-stag') 'walk') 'entry') { throw 'The way to the chest did not begin at the boxes.' }

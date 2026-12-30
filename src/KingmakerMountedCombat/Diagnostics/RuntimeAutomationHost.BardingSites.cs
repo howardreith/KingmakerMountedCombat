@@ -107,7 +107,7 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // What a player clears away first where a place has its container behind something: at the Fort a pile of boxes, one of the game's own checks. The member walks to it, and the game's own
-        // click gives the order. How many spots from which the container can be opened the member can walk to is read before and after.
+        // click gives the order. How many spots from which the container can be opened there is a way to is read before and after, both times from where the member stood at the boxes.
         private IEnumerator PlanSiteClear(Game game, UnitEntityData player, LootComponent container, JObject result)
         {
             var at = container.transform.position;
@@ -115,7 +115,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var data = (SkillCheckData)pile.Data; var view = pile.MapObject;
             result["pile"] = new JObject { ["id"] = view.Data.UniqueId, ["name"] = pile.name, ["at"] = StrikeXYZ(pile.transform.position), ["skill"] = pile.Skill.ToString(), ["dc"] = data.DCOverride == 0 ? pile.DC : data.DCOverride, ["used"] = data.AlreadyUsed, ["passed"] = data.CheckPassed };
             result["player"] = StrikeXYZ(player.Position); yield return PlanSiteWalk(player, pile, result);
-            result["reach"] = SiteReach(container, player);
+            var stood = player.Position; result["stood"] = StrikeXYZ(stood); result["reach"] = SiteReach(container, stood); var known = new HashSet<string>(game.State.Cutscenes.Select(scene => scene.UniqueId)); var scenes = new Dictionary<string, Kingmaker.AreaLogic.Cutscenes.CutscenePlayerData>();
             Kingmaker.UI.Selection.SelectionManager.Instance.SelectUnit(player.View, true, true, false); yield return PlanFrames(5);
             result["available"] = ClickMapObjectHandler.HasAvailableInteractions(view.gameObject);
             var orders = new HashSet<UnitInteractWithObject>(); var checks = new JArray(); result["checks"] = checks;
@@ -126,17 +126,24 @@ namespace KingmakerMountedCombat.Diagnostics
             }
             result["orders"] = new JArray(orders.Select(order => new JObject { ["by"] = order.Executor.UniqueId, ["on"] = order.Interaction.MapObject.Data.UniqueId, ["result"] = order.Result.ToString() }).ToArray());
             result["passed"] = data.CheckPassed; if (!data.CheckPassed) throw new InvalidOperationException("The boxes did not give way: " + checks.ToString(Newtonsoft.Json.Formatting.None));
-            // The game takes the boxes away by a small scene of its own.
-            yield return PlanWait(() => PlanPeace(game) && PlanIdle() && SiteReach(container, player) > 0, 60, "the way to the container");
-            yield return PlanFrames(30); result["reachAfter"] = SiteReach(container, player); result["playerAfter"] = StrikeXYZ(player.Position);
+            // The game takes the boxes away by a small scene of its own, which also sets the party somewhere else a little later. So the step ends when every scene that began here is over and the
+            // member has stood still for three seconds.
+            var still = elapsedSeconds; var last = player.Position;
+            yield return PlanWait(() =>
+            {
+                foreach (var scene in game.State.Cutscenes) if (!known.Contains(scene.UniqueId)) scenes[scene.UniqueId] = scene;
+                if (BannerDistance(last, player.Position) > .05f || !PlanPeace(game) || !PlanIdle() || scenes.Values.Any(scene => !scene.IsFinished)) { last = player.Position; still = elapsedSeconds; }
+                return elapsedSeconds - still > 3f && SiteReach(container, stood) > 0;
+            }, 60, "the end of the scene at the boxes");
+            result["scenes"] = new JArray(scenes.Values.Select(scene => (object)scene.Cutscene.name).ToArray()); result["reachAfter"] = SiteReach(container, stood); result["reachThere"] = SiteReach(container, player.Position); result["playerAfter"] = StrikeXYZ(player.Position);
         }
 
-        // Spots on the walkable ground from which the game lets somebody open it, and to which this one can walk.
-        private static int SiteReach(LootComponent container, UnitEntityData player)
+        // Spots on the walkable ground from which the game lets somebody open it, and to which there is a way from this place.
+        private static int SiteReach(LootComponent container, Vector3 from)
         {
             var at = container.transform.position; var near = container.ProximityRadius > 0f ? container.ProximityRadius : 4f; var ground = new Pathfinding.NNConstraint { graphMask = 1 };
             return Enumerable.Range(0, 48).Select(turn => PlanOnSurface(at + Quaternion.Euler(0f, turn * 15f, 0f) * Vector3.forward * (near * (turn / 24 == 0 ? .6f : .9f)))).Select(point => global::AstarPath.active.GetNearest(point, ground)).Where(spot => spot.node != null)
-                .Select(spot => spot.clampedPosition).Count(point => BannerDistance(point, at) <= near && PlanJoined(player.Position, point));
+                .Select(spot => spot.clampedPosition).Count(point => BannerDistance(point, at) <= near && PlanJoined(from, point));
         }
 
         // One ordinary walk to an arm's length from the container. Where the way is shut, the walk says so and the member is set there; the reader does not take that for a way.
