@@ -731,14 +731,21 @@ function Assert-KmcPlanFollowThrough($Run, $Row, $Want) {
     if ($seen.strike -cne $(if ($roll[0].hit) { 'hit' } else { 'miss' }) -or -not $allowed) { throw "The product's summary of $step ('$($seen.strike)', '$($seen.reason)') is not what its mount did." }
 }
 # One standard action, owed from the first blow on: free when the attack started, then going down with the game's time, no faster (nothing is given back) and
-# no slower (nothing is paid twice), until the step ends. On a turn the game's time stands and all of it stays.
+# no slower (nothing is paid twice), until the step ends. On a turn the game's time stands and all of it stays. A unit that still waits for its initiative
+# counts only that down, and its action stands still (UnitCombatCooldownsController): each record says who waits, so the time it stood lies between the last
+# record in which the mount waited and the first in which it did not.
 function Assert-KmcPlanStrikeDebt($Run, [string]$Step, [string]$Mount, $Start, $Acts) {
     $owed = Get-KmcPlanField $Start 'owed'; if (!(Test-KmcPlanNumber $owed) -or [double]$owed -gt 0.001) { throw "$Mount began its attack in $Step while it still owed '$owed' s." }
     $first = $Acts[0]; $state = Get-KmcPlanState $Run $Step $Mount
     $later = @(@($Acts | Select-Object -Skip 1 | ForEach-Object { [pscustomobject]@{ t = $_.t; left = @($_.paid)[0]; what = 'a later blow' } }) + @([pscustomobject]@{ t = $state.t; left = @($state.actions)[0]; what = 'the end of the step' }))
+    $told = @(@($Run.events | Where-Object { $_.step -ceq $Step -and $_.k -ceq 'attack' -and $null -ne $_.PSObject.Properties['waiting'] } | ForEach-Object { [pscustomobject]@{ t = [double]$_.t; waits = @($_.waiting) -ccontains $Mount } }) + @([pscustomobject]@{ t = [double]$state.t; waits = (Get-KmcPlanField $state 'waits') -eq $true }) | Where-Object { $_.t -ge [double]$first.t })
+    $waited = @($told | Where-Object { $_.waits } | ForEach-Object { $_.t } | Sort-Object); $free = @($told | Where-Object { -not $_.waits } | ForEach-Object { $_.t } | Sort-Object)
+    if ($waited.Count -and $free.Count -and $waited[-1] -gt $free[0]) { throw "$Mount waits for its initiative again in $Step." }
     foreach ($x in $later) {
-        $due = [Math]::Max(0.0, [double]@($first.paid)[0] - ([double]$x.t - [double]$first.t))
-        if (!(Test-KmcPlanNumber $x.left) -or [Math]::Abs([double]$x.left - $due) -gt 0.3) { throw "At $($x.what) in $Step $Mount owed $($x.left) s, not $([Math]::Round($due, 2))." }
+        $gone = [double]$x.t - [double]$first.t; $least = 0.0; $most = 0.0
+        if ($waited.Count) { $least = [Math]::Max(0.0, [Math]::Min([double]$x.t, $waited[-1]) - [double]$first.t); $most = if ($free.Count) { [Math]::Max(0.0, [Math]::Min([double]$x.t, $free[0]) - [double]$first.t) } else { $gone } }
+        $low = [Math]::Max(0.0, [double]@($first.paid)[0] - $gone + $least); $high = [Math]::Max(0.0, [double]@($first.paid)[0] - $gone + $most)
+        if (!(Test-KmcPlanNumber $x.left) -or [double]$x.left -lt $low - 0.3 -or [double]$x.left -gt $high + 0.3) { throw "At $($x.what) in $Step $Mount owed $($x.left) s, not $([Math]::Round($low, 2))$(if ($high -ne $low) { " to $([Math]::Round($high, 2))" })." }
     }
 }
 # What the mount reached when the record was made: one row for each hostile (name, conscious, distance, reach).

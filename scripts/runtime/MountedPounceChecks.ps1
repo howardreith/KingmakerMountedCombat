@@ -100,7 +100,10 @@ function Assert-PounceQuiet($Run, [string]$Charge, [string]$Seen, [string]$Foe) 
     if ($to -le $from) { throw "$Seen does not follow $Charge." }
     $between = @(for ($i = $from + 1; $i -lt $to; $i++) { $Run.steps[$i] })
     if (@($between | Where-Object { $_.do -cnotin 'wait','inject','observe' }).Count) { throw "Between $Charge and $Seen the plan gave another order." }
-    if ([double]@($end.actions)[0] -le 0 -or [double]$now.t - [double]$end.t -lt [double]@($end.actions)[0] + 0.5 -or [double]@($now.actions)[0] -ne 0) { throw "$Seen came before the mount's action was back for a while ($(@($end.actions)[0]) s owed, $([double]$now.t - [double]$end.t) s waited, $(@($now.actions)[0]) s left)." }
+    # When the action is back is told by its payment at the first blow: in real time five blows last about as long as the action, which may be back when the step ends.
+    $acts = @(Get-KmcPlanEvents $Run $Charge 'command' @{ unit = 'riderMount'; phase = 'act' } | Where-Object { $_.type -ceq 'MountedPairAttackCommand' } | Sort-Object n); if ($acts.Count -eq 0 -or [double]@($acts[0].paid)[0] -le 0) { throw "$Charge shows no payment of the mount's strike." }
+    $back = [Math]::Max([double]$acts[0].t + [double]@($acts[0].paid)[0], [double]$end.t + [double]@($end.actions)[0])
+    if ([double]$now.t - $back -lt 0.5 -or [double]@($now.actions)[0] -ne 0) { throw "$Seen came before the mount's action was back for a while ($([Math]::Round([double]$now.t - $back, 2)) s after it was due, $(@($now.actions)[0]) s left)." }
     # Where both stand now, against the reach measured at the charge: bodies and weapon are the same.
     $reach = @($row.result.follow.others | Where-Object { @($_)[0] -ceq $Foe }); $far = [Math]::Sqrt([Math]::Pow([double]$now.at[0] - [double]$enemy.at[0], 2) + [Math]::Pow([double]$now.at[2] - [double]$enemy.at[2], 2))
     if ($enemy.life -cne 'Conscious' -or $enemy.combat -ne $true -or $now.combat -ne $true -or $now.life -cne 'Conscious' -or $reach.Count -ne 1 -or $far -gt [double]@($reach[0])[3] + 0.05) { throw "In $Seen the mount had no enemy it could have struck ($($enemy.life), $far m)." }

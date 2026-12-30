@@ -123,6 +123,16 @@ Read-Charge 'an action given back at the end' (& $joint) { param($m) $m.row.afte
 Read-Charge 'an action paid again at the end' (& $joint) { param($m) $m.row.after[0].actions[0] = 6.0 } 'At the end of the step'
 # On a turn the game's time stands: all six seconds stay owed.
 $onTurn = { param($m, $a) foreach ($e in $m.run.events) { $e.t = 9.4; $e | Add-Member turn @(1, 'rider', 9.0) }; foreach ($x in $a) { $x.paid = @(6.0, 0.8, 0.0) }; $m.row.after[0].t = 9.4; $m.row.after[0].actions[0] = 6.0 }
+# As in cav08-plan-bearboar-elk-charge-01: a mount that strikes before its initiative has come up counts that down first, and its action stands still. Here
+# it waits at the first three blows, and its initiative comes up 0.4 s later.
+$waits = { param($m, $a) $blows = @(Get-Rows $m 'attack' 'riderMount'); for ($i = 0; $i -lt 5; $i++) { $blows[$i] | Add-Member -Force waiting @(if ($i -lt 3) { 'riderMount' }); $a[$i].paid[0] = [Math]::Round($a[$i].paid[0] + (0.0, 0.8, 1.6, 2.0, 2.0)[$i], 3) }
+    $m.row.after[0] | Add-Member -Force waits $false; $m.row.after[0].actions[0] += 2.0 }
+Read-Charge 'an action that stands still while its mount waits for its initiative' (& $joint) $waits
+Read-Charge 'an action that stands still though nobody waits' (& $joint) { param($m, $a) & $waits $m $a; foreach ($x in (Get-Rows $m 'attack' 'riderMount')) { $x.waiting = @() } } 'At a later blow'
+Read-Charge 'an action that stands still though another waits' (& $joint) { param($m, $a) & $waits $m $a; foreach ($x in (Get-Rows $m 'attack' 'riderMount')) { $x.waiting = @('owner') } } 'At a later blow'
+Read-Charge 'an action that runs down while its mount waits' (& $joint) { param($m, $a) & $waits $m $a; $a[2].paid[0] = 3.9 } 'At a later blow'
+Read-Charge 'a waiting mount that pays twice' (& $joint) { param($m, $a) & $waits $m $a; $m.row.after[0].actions[0] = 6.0 } 'At the end of the step'
+Read-Charge 'a mount that waits a second time' (& $joint) { param($m, $a) & $waits $m $a; @(Get-Rows $m 'attack' 'riderMount')[4].waiting = @('riderMount') } 'again'
 Read-Charge 'a routine on a turn' (& $joint) $onTurn
 Read-Charge 'a routine on a turn that gives time back' (& $joint) { param($m, $a) & $onTurn $m $a; $a[3].paid = @(4.0, 0.8, 0.0) } 'At a later blow'
 # ---- a change on the way
@@ -205,6 +215,11 @@ Read-Case 'Stop, and no second strike after recovery' (Add-Rest (& $stop)) 'Stop
 $cat = { Add-Rest (New-Charge 'bearboar-smilodon-charge' 'charge' 5 5) }
 $whole = & $cat; $ran = @($whole.run.steps | ForEach-Object { $_.id }) -join ','; if ($ran -cne 'charge,charged,calm,quiet,rested,clear,off,release' -or @($whole.run.steps)[5].t -ne @($whole.run.steps)[4].t) { throw "The Smilodon's record is not its plan: $ran" }
 Judge 'the Smilodon is not to strike again, the whole plan' { Assert-PounceQuiet $whole.run 'charge' 'rested' 't-charge' }
+# As in cav08-plan-bearboar-smilodon-charge-01: five blows in real time last as long as the action, which is back when the step ends.
+$spent = { $m = & $cat; @($m.row.after | Where-Object { $_.unit -ceq 'riderMount' })[0].actions[0] = 0.0; $m }
+Judge 'an action that is back as its fifth blow ends' { Assert-PounceQuiet (& $spent).run 'charge' 'rested' 't-charge' }
+Judge 'an observation before that action was due' { $m = & $spent; $first = @(Get-Rows $m 'command' 'riderMount' 'act')[0]; foreach ($u in @($m.run.steps | Where-Object { $_.id -ceq 'rested' })[0].result.units) { $u.t = $first.t + $first.paid[0] + 0.3 }; Assert-PounceQuiet $m.run 'charge' 'rested' 't-charge' } 'came before the mount''s action was back'
+Judge 'a strike nobody paid' { $m = & $spent; @(Get-Rows $m 'command' 'riderMount' 'act')[0].paid = @(0.0, 0.0, 0.0); Assert-PounceQuiet $m.run 'charge' 'rested' 't-charge' } 'shows no payment'
 Judge 'the Smilodon''s foe removed before the observation' { $m = & $cat; $s = @($m.run.steps); $m.run.steps = @($s[0..3]) + $s[5] + $s[4] + @($s[6..7]); Assert-PounceQuiet $m.run 'charge' 'rested' 't-charge' } 'gave another order'
 Judge 'the Smilodon strikes again before the observation' { $m = & $cat; $m.run.events += O @{ k = 'attack'; by = 'riderMount'; opportunity = $false; step = 'quiet'; n = $script:n + 1; t = 19.0 }; foreach ($s in @($m.run.steps)[3..7]) { $s.done.events = $script:n + 1 }; Assert-PounceQuiet $m.run 'charge' 'rested' 't-charge' } 'attacked or paid again'
 # The reaction goes between the second blow and the third.
