@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Kingmaker.EntitySystem.Entities;
+using Kingmaker.EntitySystem.Stats;
 using Kingmaker.Items;
 using Kingmaker.PubSubSystem;
 using Kingmaker.UnitLogic;
@@ -24,6 +27,11 @@ namespace KingmakerMountedCombat.Integration
         private readonly IModLogger logger;
         private readonly Func<bool> writeAllowed;
         private readonly Dictionary<string, Seen> seen = new Dictionary<string, Seen>(StringComparer.Ordinal);
+        // Armor whose last count failed. It is known for as long as the armor itself is, and keeps neither it nor its wearer.
+        private readonly ConditionalWeakTable<ItemEntityArmor, object> owing = new ConditionalWeakTable<ItemEntityArmor, object>();
+        private const BindingFlags Own = BindingFlags.Instance | BindingFlags.NonPublic;
+        private static readonly FieldInfo Given = typeof(ItemEntityArmor).GetField("m_Modifiers", Own), Limit = typeof(ItemEntityArmor).GetField("m_DexBonusLimeterAC", Own),
+            Limits = typeof(ModifiableValueArmorClass).GetField("m_DexBonusLimiters", Own);
 
         internal BardingWatch(IModLogger logger, Func<bool> writeAllowed) { this.logger = logger; this.writeAllowed = writeAllowed; }
 
@@ -45,7 +53,12 @@ namespace KingmakerMountedCombat.Integration
             // While the game saves or changes the area it switches a unit off, and with it everything the unit knows. Of a unit on another side it asks no training at all.
             var wearer = animal?.Descriptor; if (wearer == null || !wearer.IsTurnedOn || !wearer.IsPlayerFaction) return;
             var armor = wearer.Body?.Armor?.MaybeArmor;
-            if (armor == null) { seen.Remove(animal.UniqueId); return; }
+            if (armor == null)
+            {
+                // The game counts armor by itself when it is put on again.
+                if (seen.TryGetValue(animal.UniqueId, out var off)) { owing.Remove(off.Armor); seen.Remove(animal.UniqueId); }
+                return;
+            }
             // Another shape has the armor switched off; it is counted again when it is on.
             if (!ReferenceEquals(armor.Wielder, wearer) || wearer.Body.IsPolymorphed) return;
             var trained = wearer.Proficiencies.Contains(armor.Blueprint.ProficiencyGroup);
@@ -65,9 +78,14 @@ namespace KingmakerMountedCombat.Integration
             if (known && now.Settled) { now.Pass = pass; return; }
             now.Pass = pass;
             if (now.Wait > 0) { now.Wait--; return; }
-            // A count that throws has not been done: it is done again after a while. Armor whose numbers already say what its wearer's training asks for is left alone: counting makes every number
+            // A count that throws has not been done: it may have left the armor without half of its numbers, so it is done again after a while whatever they say then. Armor whose numbers already say what its wearer's training asks for is left alone: counting makes every number
             // of the armor anew, and the game takes an equal one of another item away with it.
-            if (!now.Counted) { if (Owed(armor, wearer, trained)) { now.Wait = Patience; Recount(armor); } now.Counted = true; }
+            if (!now.Counted)
+            {
+                now.Wait = Patience;
+                if (owing.TryGetValue(armor, out _) || Owed(armor, wearer, trained)) Count(armor, wearer);
+                now.Counted = true;
+            }
             now.Wait = Patience;
             // Only this mod's suits, and only what the game itself would refuse to put on: with Call of the Wild an untrained animal may go on wearing its suit, at its penalty.
             if (trained || !suit || MayWear(armor, wearer)) { now.Settled = true; now.Wait = 0; return; }
@@ -84,12 +102,40 @@ namespace KingmakerMountedCombat.Integration
             Tell(armor.Name + " is back in your inventory: " + animal.CharacterName + " is no longer trained for " + armor.Blueprint.ProficiencyGroup.ToString().ToLowerInvariant() + " armor.");
         }
 
-        // The penalty for an untrained wearer is one of the armor's own modifiers on the attack: there without a reason, or missing with one.
+        private void Count(ItemEntityArmor armor, UnitDescriptor wearer)
+        {
+            owing.Remove(armor); owing.Add(armor, armor.Blueprint);
+            try { Recount(armor); }
+            catch { Adopt(armor, wearer); throw; }
+            owing.Remove(armor);
+        }
+
+        // The game puts a modifier on a stat, tells everybody, and only then notes it down for the armor. When a listener fails in between, the modifier is on the stat and the armor does not know
+        // it: neither the next count nor taking the armor off would ever take it away. It is noted down here as the game would have done, and so is the limit on Dexterity.
+        private static void Adopt(ItemEntityArmor armor, UnitDescriptor wearer)
+        {
+            if (Given == null) return;
+            var given = (List<ModifiableValue.Modifier>)Given.GetValue(armor);
+            foreach (var stat in wearer.Stats.GetList())
+                foreach (var modifier in stat.Modifiers)
+                {
+                    if (modifier.AppliedTo != null || modifier.Source != null || !ReferenceEquals(modifier.ItemSource, armor)) continue;
+                    modifier.AppliedTo = stat;
+                    if (given == null) Given.SetValue(armor, given = new List<ModifiableValue.Modifier>());
+                    if (!given.Contains(modifier)) given.Add(modifier);
+                }
+            if (Limit == null || Limits == null || Limit.GetValue(armor) != null) return;
+            var limit = (Limits.GetValue(wearer.Stats.AC) as List<ModifiableValueArmorClass.DexBonusLimiter>)?.Find(one => one.Source == ModifiableValueArmorClass.DexBonusLimiter.SourceType.Armor);
+            if (limit != null) Limit.SetValue(armor, limit);
+        }
+
+        // The penalty for an untrained wearer is one of the armor's own modifiers on the attack: there without a reason, or missing with one. Where the game refuses an untrained wearer there
+        // is no such penalty, and nothing to count for one who forgets.
         private static bool Owed(ItemEntityArmor armor, UnitDescriptor wearer, bool trained)
         {
             var lowered = false;
             foreach (var modifier in wearer.Stats.AdditionalAttackBonus.Modifiers) lowered |= ReferenceEquals(modifier.ItemSource, armor);
-            return trained ? lowered : !lowered && armor.Blueprint.ArmorChecksPenalty < 0;
+            return trained ? lowered : !lowered && armor.Blueprint.ArmorChecksPenalty < 0 && MayWear(armor, wearer);
         }
 
         // By itself, so that a look that has nothing to say makes nothing.

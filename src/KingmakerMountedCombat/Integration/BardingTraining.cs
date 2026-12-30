@@ -163,6 +163,8 @@ namespace KingmakerMountedCombat.Integration
             var source = CavalierExistingPetPrerequisite.CurrentSource(unit, selectionState, out _);
             var pet = unit.Pet?.Descriptor;
             if (source == null) source = CavalierExistingPetPrerequisite.HeldBackSource(unit, selectionState, out pet);
+            // One feature with two companions in it says of neither that it is the one.
+            if (source?.Fact?.SelectComponents<AddPet>().Skip(1).Any() == true) return false;
             if (source == null || !BardingWearerPolicy.IsSupportedAnimal(source.Pet?.AssetGuid)) return false;
             return BardingTrainingPolicy.HasMore(Known(unit, pet, state), unit.Progression.Features.GetRank(Training));
         }

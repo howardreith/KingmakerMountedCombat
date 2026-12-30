@@ -487,7 +487,7 @@ namespace KingmakerMountedCombat.Integration
 
         // A retraining brings the new animal at its first level, but the game puts it into the world only after the last one: until then the copy that is
         // asked about cannot find it by its id, and for one level the link itself may be gone (CavalierHorseRetraining). The feature of the character
-        // who is levelled still holds the very animal it brought. Null wherever that is not certain. For a choice that only asks which animal it is;
+        // who is levelled still holds the very animal it brought. An animal that is in the world already has no such excuse. Null wherever that is not certain. For a choice that only asks which animal it is;
         // the bond, which would take the animal over, keeps waiting for the link.
         internal static AddPet HeldBackSource(UnitDescriptor unit, FeatureSelectionState selectionState, out UnitDescriptor pet)
         {
@@ -497,12 +497,12 @@ namespace KingmakerMountedCombat.Integration
             var levelled = builder?.Item1;
             if (levelled?.Unit == null || unit.Pet != null || !ReferenceEquals(unit, levelled) && !ReferenceEquals(unit, builder.Item2)) return null;
             var selected = selectionState?.SelectedItem?.Feature;
-            var asked = unit.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null && !ReferenceEquals(fact.Blueprint, selected)).Take(2).ToArray();
-            var held = levelled.Progression.Features.Enumerable.Where(fact => fact.Get<AddPet>() != null).Take(2).ToArray();
-            if (asked.Length != 1 || held.Length != 1 || !ReferenceEquals(asked[0].Blueprint, held[0].Blueprint)) return null;
-            AddPet source = asked[0].Get<AddPet>(), own = held[0].Get<AddPet>();
+            var asked = unit.Progression.Features.Enumerable.Where(fact => !ReferenceEquals(fact.Blueprint, selected)).SelectMany(fact => fact.SelectComponents<AddPet>()).Take(2).ToArray();
+            var held = levelled.Progression.Features.Enumerable.SelectMany(fact => fact.SelectComponents<AddPet>()).Take(2).ToArray();
+            if (asked.Length != 1 || held.Length != 1 || !ReferenceEquals(asked[0].Fact.Blueprint, held[0].Fact.Blueprint)) return null;
+            AddPet source = asked[0], own = held[0];
             var id = SpawnedPetId(own);
-            if (string.IsNullOrEmpty(id) || SpawnedPetId(source) != id || !Links(unit, id) || !Links(levelled, id)) return null;
+            if (string.IsNullOrEmpty(id) || SpawnedPetId(source) != id || !Links(unit, id) || !Links(levelled, id) || Kingmaker.Game.Instance?.State?.Units[id] != null) return null;
             var animal = own.SpawnedPet;
             if (animal?.Descriptor == null || animal.Destroyed || animal.ShouldBeDestroyed || animal.UniqueId != id || !ReferenceEquals(animal.Blueprint, source.Pet) ||
                 !ReferenceEquals(animal.Descriptor.Master.Value, levelled.Unit)) return null;
