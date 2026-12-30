@@ -34,7 +34,7 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 
 | Contract | How |
 |---|---|
-| BD08C1 | plan `barding-onmammoth`: the Mammoth without a saddle, so its armor has a closed back wherever none is drawn; alone, ridden, riding, striking, charging, grown, dead and raised. Slopes were not sought out |
+| BD08C1 | plan `barding-onmammoth`: the Mammoth never has a saddle: its armor is closed on the back, and open under a rider; alone, ridden, riding, striking, charging, grown, dead and raised. Slopes were not sought out |
 | BD08C2 | plan `barding-onmonitorlizard`: the coat asked about at every look is the animal's own, never the armor; its small form first |
-| BD08C3 | the unreadable Monitor Lizard: no armor, the same suit, numbers and saddle; back again on the next good view |
+| BD08C3 | the Monitor Lizard with a model that counts as unreadable, and then refused for its skeleton: no armor, the same suit, numbers and saddle; its armor on the next figure. An armor that did not fit is not tried on that figure again, so it costs one look |
 | BD08C4 | every class on both, with the Monitor Lizard a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
