@@ -54,7 +54,7 @@ foreach ($name in @(Get-ChildItem $plans -Filter 'barding-*.assert.ps1' | Where-
 $sound = @{}; foreach ($a in 'horse','bear','smilodon') { $sound[$a] = Play "barding-on-$a" }
 function Try-Bodies([string]$What, [string]$Refusal, [scriptblock]$Change) { $a = 'bear','smilodon','horse' | Where-Object { "$Change" -cmatch "-$_'" } | Select-Object -First 1; if (-not $a) { $a = 'horse' }; Test-Plan "barding-on-$a" $sound[$a] $What $Refusal $Change }
 function Of([string]$Id) { return (Row $Id).drawn }
-function Blows([string]$Step, [string]$By) { $run.events = @($run.events | Where-Object { $_.step -cne $Step -or $_.by -cne $By }) }
+function Blows([string]$Step, [string]$By) { $run.events = @($run.events | Where-Object { $_.step -cne $Step -or $_.by -cne $By }); foreach ($s in $run.steps) { $a = Get-KmcPlanField $s.result 'always'; if ($a) { $a.blows = @($a.blows | Where-Object { @($run.events | ForEach-Object { $_.n }) -contains $_ }) } } }
 Try-Bodies 'the armor of the class before' 'the look it has' { (Of 'draw-heavy-bear').style = 'Medium/Mail' }
 Try-Bodies 'two classes of one shape' 'has the points' { (Of 'draw-medium-bear').points = (Of 'draw-light-bear').points }
 Try-Bodies 'a Horse in the Smilodon''s place' 'the kind of animal' { (Of 'draw-heavy-smilodon').kind = $kindOf.Horse }
