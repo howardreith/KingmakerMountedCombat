@@ -150,8 +150,9 @@ two apart by the DLL's SHA-256 (the release package identity is on the GitHub re
   available in this paired activation." Seen with Mounted Combat alone and with Tabletop Expansion, not with Bag of Tricks installed.
 - **Mounted Charge:** always available while the mod is enabled (no switch since [0.2.2](RELEASE-NOTES-0.2.2.md)). The
   rider charges; the mount pays its travel along a clear straight line; the game's Charge requirements apply.
-- **[Mounted Pounce](CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce) (unreleased, game verification pending).** A mount with
-  Pounce automatically uses its full attack against the charged target. The rider needs Pounce separately to do the same.
+- **[Mounted Pounce](CHARGE-INTERACTIONS-SURPRISE.md#mounted-pounce) (unreleased).** A mount with
+  Pounce automatically uses its full attack against the charged target. The rider needs Pounce separately to do the same. Played with the grown Smilodon on turns
+  and in real time, and with the Leopard in real time. [Some special cases](CHARGE-INTERACTIONS-SURPRISE.md#not-seen-in-the-game) are checked offline only.
 - **Since [0.2.26](RELEASE-NOTES-0.2.26.md) (offline-tested, not played):** the mount normally makes one natural attack with its own
   Standard action, if it can reach. Up to 0.2.30 it does so after the rider's charge attack and has no charge bonus. Since
   [0.3.0](RELEASE-NOTES-0.3.0.md) (played inside the Cavalier alpha 5, and in guarded runs on two machines) it strikes together with the rider, or after the charge when it

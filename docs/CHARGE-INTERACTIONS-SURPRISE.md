@@ -2,7 +2,7 @@
 
 ## Mounted Pounce
 
-**30 December 2026, development branch, awaiting a game run.** The earlier [companion tests](COMPANION-MOUNTS.md)
+**30 December 2026, development branch, unreleased. Played in both combat modes; some special cases are not.** The earlier [companion tests](COMPANION-MOUNTS.md)
 recorded a grown Smilodon biting and clawing four times on its own charge (52008288081) but only biting once
 while ridden (51957461180). Both ways of starting the mount's attack required a single strike.
 
@@ -35,15 +35,52 @@ plans against a surviving enemy and check each mount's weapon rolls on one paid 
 | `bearboar-smilodon-charge` and `bearboar-leopard-charge` | In real time the grown cats use all five and three natural attacks respectively. |
 | `bearboar-elk-charge` and `charge-tb` | The Elk gets just its gore. Pounce on the rider alone still gives the Horse one attack. |
 | `pounce-late` | Real time, an Elk that still recovers when its rider strikes. Its late strike is one gore, or gore and two hooves with Pounce lent by the plan. Pounce taken or given while the strike waits decides. |
-| `pounce-loss` | Real time, the Smilodon with a second foe beside the charged one. The charged foe dies before the first blow (one ordinary bite at the second foe, or nothing if nobody is in reach) or after three blows (the other claws are lost). A reaction in the middle has no charge bonus. |
-| `pounce-turns` | Turn-based, the Smilodon first in initiative. A charge, a charge with Pounce on both, and an ordinary attack after a ride. |
-| `pounce-open` | Real time at level 11: an opening charge, a Mighty Charge bull rush, a staggered Smilodon, Stop after three blows, and Pounce on both. |
+| `pounce-cases` | Level 11 Smilodon. Real time: the charged foe dies before the first blow (one ordinary bite at a second foe in reach, or nothing) or after three blows (the other claws are lost), a reaction in the middle, an opening charge, Stop, Pounce on both, a staggered mount, a bull rush. Turn-based: the mount first in initiative, Pounce on both, an ordinary attack after a ride. Replaces `pounce-loss` and `pounce-turns`. |
 
 The mount's command records at each blow the feature it had when its strike began, whether it was staggered, and the
 plan the game made, weapon by weapon (`plan` on the `act` rows). The reader judges by that, not by what the mount had at the order.
 `scripts/Test-MountedPounceSelection.ps1` runs the offline checks of this feature together.
 A blow redirected to another unit is refused by the rule handler and covered offline only. Read archived cat runs
 with their original readers. They predate the mount's Pounce observation.
+
+### Played on 30 December 2026
+
+All on DATA, on one unchanged DLL (`d4816f06`, product source `02760bd2`). Every run was restored exactly.
+The first four ran with Mounted Combat alone, the other four beside 16 other mods, Call of the Wild among them.
+"First reader" is the verdict of the live run. "Now" is the same unchanged record judged by the present reader.
+
+| Run | Seen | Game | First reader | Now |
+| --- | --- | --- | --- | --- |
+| `cav08-plan-chosen-pounce-01` | Turn-based, level 7. Smilodon: bite hit, claws hit, hit, miss, hit, one command, one Standard. Rider: one sword blow. | PASS | PASS | PASS |
+| `cav08-plan-bearboar-smilodon-charge-01` | Real time. Bite hit, claws hit, miss, miss, hit; one sword blow; nothing more in the 8 s after it. | PASS | **FAIL** | PASS |
+| `cav08-plan-bearboar-leopard-charge-01` | Real time. One bite and two claws; one sword blow. | PASS | PASS | PASS |
+| `cav08-plan-bearboar-elk-charge-01` | Real time. One gore, no hooves; one sword blow. | PASS | **FAIL** | PASS |
+| `cav08-plan-charge-tb-11` | Turn-based and real time. The Horse bites once every time, also when only its rider has Pounce (his three sword blows). | PASS | PASS | PASS |
+| `cav08-plan-pounce-late-01` | Real time, Elk. Delayed strike without Pounce: one gore. With Pounce lent: gore and two hooves on one Standard. Pounce lost while waiting: one gore. Gained while waiting: all three. | PASS | PASS | PASS |
+| `cav08-plan-pounce-loss-01` | Real time, Smilodon. See below. | PASS | **FAIL** | **FAIL** |
+| `cav08-plan-pounce-loss-02` | Stopped at its second charge. See below. | **FAIL** | **FAIL** | not judged, incomplete |
+
+The two first-reader failures that pass now were wrong clocks in the reader: it dated the return of an action from the end of the step, not from the payment.
+
+`pounce-loss-01` stays a failed run. Its second foe stood outside the Smilodon's 2.37 m reach, so three cases could not happen as planned. Its record shows
+that after three blows on a foe that then died the last two claws were lost, and that a foe killed by the rider's blow, with nobody else in reach, cost the mount nothing.
+`pounce-loss-02` placed the foe 4.70 m away where this charge needs 4.81 m, so the charge was refused. Its first charge was complete: five blows at the charged enemy, none at a
+second enemy in reach.
+
+### Not seen in the game
+
+`pounce-cases` holds these. Its launch was refused before anything started, because the time allowance of this work was too small for its declared limit. What is known about them comes from offline checks of the code and the reader.
+
+- the ordinary bite at another enemy in reach when the charged one falls before the mount's first blow;
+- a kill in the middle of Pounce with another enemy in reach, and a reaction between two claws;
+- an opening charge with Pounce, Stop after three blows, a staggered Smilodon, and a Mighty Charge bull rush with Pounce;
+- Pounce on rider and mount together, in real time and on a turn;
+- the mount first in initiative with Pounce, and its ordinary attack after a ride on a turn;
+- a delayed strike by the Smilodon itself (played with the Elk).
+
+A blow redirected to another unit is also offline only and is in no plan. The next run is `cav08-plan-pounce-cases-01`.
+
+While a mount that is charging still waits for its initiative, the game plays its five blows faster (about 0.6 s apart, not 1.25 s). Their number and price are the same.
 
 ## Earlier charge changes
 
