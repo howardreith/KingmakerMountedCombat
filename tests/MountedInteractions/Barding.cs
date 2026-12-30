@@ -857,11 +857,72 @@ static class Barding
             own.Call("Withhold", post.Shared);
             Same(0, held().Length, "names in the save"); post.Shared.PreSave(); Same(0, held().Length, "names in the save as it is written");
             own.Call("Restore"); own.Call("Restore");
-            if (how == "opened in this session") post.Shared.PreSave();
-            Check(held().OrderBy(line => line).SequenceEqual((how == "opened in this session" ? held() : before).OrderBy(line => line)), "all of it is back");
+            Check(held().OrderBy(line => line).SequenceEqual(before.OrderBy(line => line)), "all of it is back");
             var left = how == "bought out" ? 0 : 2; post.Stock(left, left, 5, "afterwards"); post.Reload(); post.Stock(left, left, 5, "after another load");
         }
         finally { post.Offer(false); }
+    }
+
+    [Scenario("A suit that was sold is still at the merchant after a week, loaded in between or not, and other plain things go as ever", "sold out before", "beside others of its kind", "loaded in between", "sold to another merchant")]
+    static void SoldForGood(string how)
+    {
+        var post = new Post(); var game = GameWorld.Game; var player = game.Player; var root = Kingmaker.Blueprints.Root.BlueprintRoot.Instance;
+        post.Stable.Owner("Rider"); game.Set("Vendor", new VendorLogic()); player.UISettings.Set("ItemsForSell", new ItemsCollection()).Set("ItemsForBuy", new ItemsCollection { IsVendorTable = true });
+        root.Set("Vendors", Activator.CreateInstance(root.GetType().GetField("Vendors").FieldType).Set("SellModifier", .25f));
+        try
+        {
+            var trader = post.Stable.World.Enemy("Trader", 5, 0); trader.Descriptor.Ensure<Kingmaker.UnitLogic.Parts.UnitPartVendor>(); if (how != "sold to another merchant") trader.Descriptor.Get<Kingmaker.UnitLogic.Parts.UnitPartVendor>().SetSharedInventory(post.Table);
+            Func<BlueprintItemArmor, int> there = kind => trader.VendorInventory.Count(kind); if (how == "sold out before") trader.VendorInventory.Remove(Kind(Leather), 2);
+            var suits = there(Kind(Leather)); var goods = there(post.Goods); if (goods > 0) trader.VendorInventory.Remove(post.Goods, goods);
+            var suit = post.Stable.Suit(Leather); var other = post.Stable.Suit(Wares);
+            game.Vendor.BeginTrading(trader); game.Vendor.AddForSell(suit, 1); game.Vendor.AddForSell(other, 1); game.Vendor.Deal(); post.Service.Call("Update"); game.Vendor.EndTraiding();
+            Same(suits + 1, there(Kind(Leather)), "sold"); Same(1, there(post.Goods), "and the other thing with it");
+            if (how == "loaded in between") post.Reload();
+            for (var week = 1; week < 4; week++) { player.GameTime += TimeSpan.FromDays(8); game.Vendor.BeginTrading(trader); game.Vendor.EndTraiding(); Same(suits + 1, there(Kind(Leather)), "suits after week " + week); }
+            Same(how == "loaded in between" ? 1 : 0, there(post.Goods), "the game's own way with the other thing");
+        }
+        finally { post.Offer(false); }
+    }
+
+    [Scenario("While the mod is switched off no merchant the campaign has not met gets a suit, and one it has met keeps what is there", "not met", "met", "met and bought out", "another campaign")]
+    static void SwitchedOff(string how)
+    {
+        var post = new Post(); Action<bool> turn = on => { post.Service.Call("Watch", on); post.Service.Call("Update"); };
+        try
+        {
+            if (how != "not met") { post.Stock(2, 2, 5, "met"); if (how == "met and bought out") post.Shared.GetTable(post.Table).Remove(Kind(Leather), 2); }
+            var leather = how == "met and bought out" ? 0 : 2; turn(false);
+            if (how == "another campaign")
+            {
+                var player = GameWorld.Game.Player; var first = post.Shared; player.Set("SharedVendorTables", new SharedVendorTables()); post.Again(); Check(post.Table.ComponentsArray.SequenceEqual(new[] { post.Theirs }), "nothing for the new one"); post.Stock(0, 0, 5, "the new one");
+                player.Set("SharedVendorTables", first); post.Again(); post.Reload(); post.Stock(2, 2, 5, "back in the first"); return;
+            }
+            if (how == "not met") { Check(post.Table.ComponentsArray.SequenceEqual(new[] { post.Theirs }), "only his own rows"); post.Stock(0, 0, 5, "met while it is off"); post.Again(); post.Reload(); post.Stock(0, 0, 5, "loaded again"); }
+            else { post.Again(); post.Reload(); post.Stock(leather, 2, 5, "off"); post.Again(); post.Reload(); post.Stock(leather, 2, 5, "off, and loaded again"); }
+            turn(true); post.Reload(); post.Stock(leather, 2, 5, "on again"); post.Again(); post.Reload(); post.Stock(leather, 2, 5, "and loaded again");
+        }
+        finally { turn(true); post.Offer(false); }
+    }
+
+    [Scenario("A suit that Craft Magic Items enchanted is still a suit, and nothing else that has its name is", "a copy of ours", "its name alone", "its name and its kind, for everybody", "another name", "the library was replaced")]
+    static void Crafted(string how)
+    {
+        // As that mod does it: an instance of the blueprint with another list of enchantments, under a longer name that begins with the first one.
+        var stable = new Stable(); var kind = Kind(Studded); var byId = ResourcesLibrary.LibraryObject.BlueprintsByAssetId; var more = Enhancement(4);
+        var copy = stable.World.Blueprint<BlueprintItemArmor>(how == "another name" ? "0" + Studded.Substring(1) + "#CraftMagicItems(enchantments=(x))" : Studded + "#CraftMagicItems(enchantments=(x))", item =>
+        {
+            foreach (var type in new[] { typeof(BlueprintItemArmor), typeof(Kingmaker.Blueprints.Items.Equipment.BlueprintItemEquipment), typeof(Kingmaker.Blueprints.Items.BlueprintItem) })
+                foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)) field.SetValue(item, field.GetValue(kind));
+            item.ComponentsArray = how == "its name and its kind, for everybody" ? new BlueprintComponent[0] : kind.ComponentsArray; item.Set("m_Enchantments", new Kingmaker.Blueprints.Items.Ecnchantments.BlueprintEquipmentEnchantment[] { more }).Set("m_EnchantmentsCollected", false).Set("m_CachedEnchantments", null);
+            if (how == "its name alone") item.Set("m_Type", stable.NativeTypes[0]);
+        });
+        var ours = how == "a copy of ours" || how == "the library was replaced";
+        var pet = stable.Pet(stable.Owner("Rider"), Animal("Horse"), ArmorProficiencyGroup.Light); var bare = Numbers(pet); var suit = (ItemEntityArmor)GameWorld.Game.Player.Inventory.Add(copy);
+        Check((bool)Orders.Call("IsSuit", suit) == ours, "a suit or not"); Same(ours ? 1 : 0, ((ItemEntityArmor[])Orders.Call("Spare")).Length, "in the list");
+        Same(how == "another name" ? 0 : 1, stable.Guarded.Length, "whatever has the name is in the way of removing the mod");
+        if (how == "the library was replaced") { byId.Remove(Leather); Check(((string)Orders.Call("PutOnRefusal", pet, suit, false) ?? "").Contains("not available"), "not while its original is not there"); return; }
+        if (!ours) return;
+        Check(PutOn(pet, suit), "it goes on"); Same(bare[0] + 3 + 4, Numbers(pet)[0], "armor class"); Check(TakeOff(pet) && Numbers(pet).SequenceEqual(bare), "and off without a trace"); Same(1, stable.Suits, "and is in the bags");
     }
 
     [Scenario("The fourteen suits are the game's own armor items with their own numbers, and a failed registration leaves nothing", "sound", "a missing donor", "another enhancement", "a taken identity")]
