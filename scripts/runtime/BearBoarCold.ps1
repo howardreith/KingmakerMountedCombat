@@ -506,7 +506,7 @@ function Assert-KmcBearBoarBarding($Request, $b, $Steps) {
     $producer = [string]$Request.cavalierCold.producerRunId
     $says = Get-KmcPlanField $b 'barding'
     # What the game says of a suit is never left unread.
-    if ($producer -cnotmatch '-save(suit|sold|dead|shop|play|worn)-0[1-4]$') { if ($null -ne $says) { throw "The loading run of $producer speaks of a suit, and nothing here reads it." }; return }
+    if ($producer -cnotmatch '-save(suit|sold|dead|shop|train|play|worn)-0[1-4]$') { if ($null -ne $says) { throw "The loading run of $producer speaks of a suit, and nothing here reads it." }; return }
     & { . (Join-Path $PSScriptRoot 'BardingChecks.ps1'); Assert-KmcBardingCold $args[0] $args[1] $args[2] } $producer $says $Steps
 }
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {

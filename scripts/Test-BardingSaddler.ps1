@@ -23,7 +23,7 @@ Refused 'a walk to somebody else' 'looks at no square' { @($plan.steps | Where-O
 # ---- the survey
 New-World; $w.training.Horse = @('None','Light'); $at = @(1.0, 0.0, 1.0); $id = 'c49315fe499f0e5468af6f19242499a2'; $village = '0eed7a8820af0c549a7eee0a6bd1feb9'; $stone = '1544f37490679e4459c458199ed47240'
 function Trip([string]$Id, [string]$From, [string]$To) { return @{ id = $Id; do = 'travel'; result = @{ injected = $true; from = $From; to = $To; area = $To; autoSave = 'None'; loads = 1; writes = 0; seconds = 20.0 } } }
-function Person([string]$Name) { return @{ id = "u-$Name"; name = $Name; at = $at; conscious = $true; hostile = $false; dialog = $true; joined = $true; distance = 30.0 } }
+function Person([string]$Name) { return @{ id = "u-$Name"; name = $Name; at = $at; conscious = $true; hostile = $false; dialog = $true; joined = $false; distance = 1.8 } }
 function Square([string]$Id, [string]$Area, [bool]$Irlene) {
     return @{ id = $Id; do = 'square'; result = @{ injected = $true; square = @{ area = $Area; capital = $true; kingdom = $true; player = $at; group = @('man'); smith = @(, (Person 'Verdel')); trader = @(, (Person 'Hassuf')); irlene = @(if ($Irlene) { Person 'Irlene' })
         place = @(, $at); horses = @(, $at); smithTable = $true; tried = 30; spots = @(, @{ at = $at; irlene = 2.5; nearest = 2.0; horse = 6.0 }) } } }
@@ -40,6 +40,8 @@ Try-It 'a square without its smith' 'village, smiths' { (Row 'village-square').s
 Try-It 'a smith who does not talk' 'not to be spoken to' { @((Row 'stone-square').square.smith)[0].dialog = $false }
 Try-It 'a smith with other goods' 'his own table' { (Row 'stone-square').square.smithTable = $false }
 Try-It 'a smith nobody gets to' 'm short' { (Row 'village-smith').left = 4.0 }
+Try-It 'a walk that ended out of earshot' 'm from the smith' { @((Row 'stone-irlene').square.smith)[0].distance = 2.6 }
+Try-It 'another smith at the end of the walk' 'the smith after the walk' { @((Row 'village-irlene').square.smith)[0].id = 'somebody' }
 Try-It 'a walk that broke off' 'the walk to him' { (Row 'village-smith').result = 'Interrupt' }
 Try-It 'no room near Irlene' 'no free place' { (Row 'village-square').square.spots = @() }
 Try-It 'a place on top of a horse' 'm from somebody' { @((Row 'stone-irlene').square.spots)[0].nearest = 0.4 }

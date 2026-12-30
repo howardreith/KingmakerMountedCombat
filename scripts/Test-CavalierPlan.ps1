@@ -41,17 +41,27 @@ $catalog = if (Test-Path -LiteralPath $native) { [IO.File]::ReadAllText($native)
 # The feat lists these plans use, at the levels that offer them (CavalierProgressionTable), and the two of the one Paladin plan. The Fighter's list is not among them.
 $offered = '^(1 Tactician\.Selection|2 Order\.Sword\.Honor(Alignment|Save)Selection|(6|12|18) Gendarme\.CombatSelection|8 Order\.BonusMountedFeatSelection|([3579]|1[13579]) 247a4068296e8be42890143f451b4b45)\z'
 # The Druid's bond at 1 and the Ranger's at 4, each with the list of companions it opens.
-$druid = '^1 (3830f3630a33eba49b60f511b4c8f2a8|571f8434d98560c43935e132df65fe76)\z'; $ranger = '^4 (b705c5184a96a84428eeb35ae2517a14|ee63330662126374e8785cc901941ac7)\z'
-$paladin = '^6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42)\z'
+# Every class chooses a feat of its own at the odd levels from the third on; the Fighter has his own list besides, at the first level and at the even ones.
+$feat = '|([3579]|1[13579]) 247a4068296e8be42890143f451b4b45)\z'
+$druid = '^(1 (3830f3630a33eba49b60f511b4c8f2a8|571f8434d98560c43935e132df65fe76)' + $feat; $ranger = '^(4 (b705c5184a96a84428eeb35ae2517a14|ee63330662126374e8785cc901941ac7)' + $feat
+$fighter = '^((1|[2468]|1[02468]|20) 41c8486641f7d6d4283ca9dae4147a9f' + $feat
+$paladin = '^(3 247a4068296e8be42890143f451b4b45|6 (6e0f3b7ac1d94f2e8a51c7d0294be163|b14c9d27e6a3480fa97e03d5c18f6a42))\z'
 function Get-StrayChoices($Plan) {
-    foreach ($holder in @($Plan.actors.PSObject.Properties | ForEach-Object { $_.Value }) + @($Plan.steps)) {
+    # A level taken without a word about its class is one of the class the character was last made with.
+    $now = @{}; $rows = @($Plan.actors.PSObject.Properties | ForEach-Object { [pscustomobject]@{ who = $_.Name; made = $true; holder = $_.Value } })
+    $rows += @($Plan.steps | ForEach-Object { [pscustomobject]@{ who = "$(if ($_.PSObject.Properties['actor']) { $_.actor })"; made = $_.PSObject.Properties['do'] -and $_.do -ceq 'retrain'; holder = $_ } })
+    foreach ($row in $rows) {
+        $holder = $row.holder; $class = $holder.PSObject.Properties['class']; $name = [string]$(if ($null -ne $class) { $class.Value } elseif ($row.made) { 'Cavalier' } else { $now[$row.who] })
+        if ($row.made) { $now[$row.who] = $name }
         $held = $holder.PSObject.Properties['choices']; if ($null -eq $held) { continue }
-        $class = $holder.PSObject.Properties['class']; $lists = switch -CaseSensitive ([string]$(if ($null -ne $class) { $class.Value } else { 'none' })) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } default { $offered } }
+        $lists = switch -CaseSensitive ($name) { 'Paladin' { $paladin } 'Druid' { $druid } 'Ranger' { $ranger } 'Fighter' { $fighter } default { $offered } }
         foreach ($level in $held.Value.PSObject.Properties) { foreach ($choice in $level.Value.PSObject.Properties) { if (($level.Name + ' ' + $choice.Name) -cnotmatch $lists) { $level.Name + ' ' + $choice.Name } } }
     }
 }
 $old = '{"actors":{"second":{"choices":{"6":{"41c8486641f7d6d4283ca9dae4147a9f":"ac57069b6bf8c904086171683992a92a"},"7":{"Gendarme.CombatSelection":"x"}}}},"steps":[]}' | ConvertFrom-Json
 Check ((@(Get-StrayChoices $old) -join ';') -ceq '6 41c8486641f7d6d4283ca9dae4147a9f;7 Gendarme.CombatSelection') 'a choice from a list the level does not offer is found'
+$made = '{"actors":{"rider":{"level":1}},"steps":[{"do":"retrain","actor":"rider","class":"Fighter"},{"do":"levelUp","actor":"rider","choices":{"2":{"41c8486641f7d6d4283ca9dae4147a9f":"x"},"3":{"41c8486641f7d6d4283ca9dae4147a9f":"x"}}},{"do":"retrain","actor":"rider"},{"do":"levelUp","actor":"rider","choices":{"2":{"41c8486641f7d6d4283ca9dae4147a9f":"x"}}}]}' | ConvertFrom-Json
+Check ((@(Get-StrayChoices $made) -join ';') -ceq '3 41c8486641f7d6d4283ca9dae4147a9f;2 41c8486641f7d6d4283ca9dae4147a9f') 'a Fighter''s own list is his, and no longer the character''s once a Cavalier again'
 foreach ($row in $manifest.plans) {
     $run = [string]$row.runs[0]; $selection = $null
     Check ($null -eq (Reason { Get-KmcCavalierPlanSelection $run })) "$($row.name): the reviewed hash, the vocabulary and the assertions hold"
