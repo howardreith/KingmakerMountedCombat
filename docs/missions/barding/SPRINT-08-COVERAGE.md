@@ -59,3 +59,17 @@ The fight has two enemies, because the older guard of the test plans allows no m
 decision of their own. The drawn armor on HOLD never holds up the equipment. Each of the 24
 rests on the games of its own animals, by a list in the reader (`BardingLedger.ps1`) and not in the ledger; a run that failed or left something behind stays in it and says what became of it before
 anything is READY.
+
+## Play sheet for the drawn armor
+
+About fifteen minutes, after the [sheet of Sprint 06](SPRINT-06-PLAYABLE.md) and with the same copy of a campaign. The questions are about taste, which no test answers.
+
+1. Put a light, a medium and a heavy suit on your animal, one after the other, and look at it from the side, the front and behind. *Leather, mail and plate differ at a glance, and the animal is still the
+   same animal.* Does it look like armor to you?
+2. Mount, walk, run, charge, and look again. *Saddle and rider are where they were without the suit.* Look at the shoulders and the hind legs while it runs: does skin come through, and does it bother you?
+3. On a Horse in plate, look beside the rider's knee from close by. *The reins show through the front piece in two small places.* This is known.
+4. Open the inventory. *The figure wears what the animal wears.*
+5. Put on one of the three named suits, if you have one. *Its trim is its own.*
+6. Take the suit off, and put it on another of your animals. *Nothing stays behind, and the other one wears it in its own size.*
+
+Please note for each animal: accept it, change it (what?), or rather no drawn armor at all. An animal without drawn armor keeps its suits and their numbers.
