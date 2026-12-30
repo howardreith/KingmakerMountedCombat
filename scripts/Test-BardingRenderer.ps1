@@ -14,12 +14,12 @@ Try-Document 'a plan that leaves the mod switched off' 'looks at nothing' { para
 Try-Document 'a suit put on by hiding it' 'unknown way' { param($d) @($d.steps | Where-Object { $_.id -ceq 'wear-leather' })[0] | Add-Member by 'hidden' }
 
 # ---- what the test host writes down, for a sound run
-$M = '140991e7f20188d0db5b06a721749c8d'; $script:made = @{}; $script:puts = 0; $script:coats = 0; $script:hidden = $false; $script:broken = $false; $script:riding = $false; $script:shaped = $false; $script:big = $false; $script:bleeds = $false
+$M = '140991e7f20188d0db5b06a721749c8d'; $script:made = @{}; $script:puts = 0; $script:coats = 0; $script:hidden = $false; $script:broken = $false; $script:odd = $false; $script:refused = 0; $script:figure = 5; $script:riding = $false; $script:shaped = $false; $script:big = $false; $script:bleeds = $false
 $look = @{ $L = 'Light/Leather'; $B = 'Medium/Mail'; $M = 'Medium/Mail'; $F = 'Heavy/Plate' }
 function Drawing([string]$Unit) {
     $suit = $w.suits | Where-Object { $_.on -ceq $Unit } | ForEach-Object { $_.guid } | Select-Object -First 1; $due = $(if ($suit -and -not $script:hidden -and -not ($script:shaped -and $Unit -ceq 'Horse')) { $look[$suit] } else { $null })
-    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; frame = 1; wears = $suit; strays = 0; theirs = 0; size = $(if ($Unit -ceq 'Horse') { if ($script:big) { 'Huge' } else { 'Large' } } else { 'Medium' }); dead = $false; shaped = $script:shaped -and $Unit -ceq 'Horse'; due = $due; count = $(if ($due -and -not $script:broken) { 1 } else { 0 }); view = $(if ($Unit -ceq 'Horse') { 5 } else { 6 }); coat = @{ name = "$Unit coat"; points = 5000; mesh = $Unit.Length; armor = $false; material = 70 }; saddle = @{ own = $false; due = $false; tack = 1 } }
-    if (-not $due -or $script:broken) { return $d }; $script:coats++
+    $d = @{ unit = $Unit; kind = $kindOf[$Unit]; frame = 1; wears = $suit; strays = 0; theirs = 0; size = $(if ($Unit -ceq 'Horse') { if ($script:big) { 'Huge' } else { 'Large' } } else { 'Medium' }); dead = $false; shaped = $script:shaped -and $Unit -ceq 'Horse'; due = $due; count = $(if ($due -and -not $script:broken -and -not ($script:odd -and $Unit -ceq 'Horse')) { 1 } else { 0 }); view = $(if ($Unit -ceq 'Horse') { $script:figure } else { 6 }); coat = @{ name = "$Unit coat"; points = 5000; mesh = $Unit.Length; armor = $false; material = 70 }; saddle = @{ own = $false; due = $false; tack = 1 } }
+    if (-not $due -or $script:broken -or ($script:odd -and $Unit -ceq 'Horse')) { return $d }; $script:coats++
     $key = "$Unit $due "; if (-not $made.ContainsKey($key)) { $made[$key] = 100 + $made.Count }
     return $d + @{ style = $due; open = 1; points = 2000 + [int][char]$due[0]; mesh = $made[$key]; material = 900 + $script:coats; picture = "KMC_Barding_$($due.Split('/')[1])"; shader = 'Coat'; adopted = $true; seen = $true; layer = $true; bones = $true; marked = $true; blood = @{ coat = $script:bleeds -and $Unit -ceq 'Horse'; armor = $script:bleeds -and $Unit -ceq 'Horse' }
         armorBox = @(-0.4, 0.5, -0.8, 0.4, 1.6, 0.6); coatBox = @(-0.45, 0, -1.2, 0.45, 2.2, 1.4) }
@@ -27,11 +27,11 @@ function Drawing([string]$Unit) {
 function Draw([string]$Id, [string]$Unit, [bool]$Pictures = $false) {
     $s = Act $Id $Unit 'draw'; $r = $s.result; $r.waited = 0.3; $r.drawn = Drawing $Unit; $r.lies = $(if ($r.drawn.count) { Model-Lies } else { $null }); $r.others = @(Drawing $(if ($Unit -ceq 'Horse') { 'RidingDog' } else { 'Horse' }))
     $parts = [int]$r.drawn.count + [int](@($r.others)[0].count); $fits = $made.Count; $script:puts++
-    $r.service = @{ attachments = $script:puts; builds = $fits; refusals = 0; fits = $fits; pictures = 3; stained = 0; lastFit = 40.5; longest = 44.0; parts = $parts; renderers = $parts; meshes = $fits; materials = $fits + $parts; textures = 3 }
+    $r.service = @{ attachments = $script:puts; builds = $fits; refusals = $script:refused; fits = $fits; pictures = 3; stained = 0; lastFit = 40.5; longest = 44.0; parts = $parts; renderers = $parts; meshes = $fits; materials = $fits + $parts; textures = 3 }
     if ($script:riding) {
         $r.seat = Model-Seat; $r.rider = $(if ($r.drawn.count) { Model-Rider } else { $null })
     } else { $r.rider = $null; $r.seat = $null }
-    if ($Pictures) { $r.shots = Shots $Id 4 }
+    if ($Pictures) { $r.shots = Views $Id }
     return $s
 }
 
@@ -49,6 +49,7 @@ $s += Draw 'apart-ridden' 'Horse'; $s[-1].result.apart = @{ mounted = $true; bef
 $s += Draw 'apart' 'Horse'; $s[-1].result.apart = @{ mounted = $false; before = $there; hidden = $gone; listed = $gone; theirs = 0; after = $there }
 $script:hidden = $true; $s += Draw 'stop' 'Horse'; $s[-1].result.atOnce = 0; $script:hidden = $false; $s += Draw 'again' 'Horse'
 $on = @{ there = $true; of = 'Horse'; count = 1; animal = 1; same = $true; seen = $true; bones = $true; ownMaterial = $true }; $s += Draw 'figure' 'Horse'; $s[-1].result.figure = @{ open = $on; without = @{ there = $true; of = 'Horse'; count = 0; animal = 0 }; with = $on; closed = @{ there = $false } }
+$script:odd = $true; $script:refused = 1; $s += @((Draw 'misfit' 'Horse'), (Draw 'misfit-over' 'Horse')); $script:odd = $false; $script:figure = 7
 $turn = Act 'shape' 'Horse' 'shape'; $script:shaped = $true; $turn.result.during = @{ drawn = Drawing 'Horse' }; $script:shaped = $false; $s += @($turn, (Draw 'draw-back' 'Horse'))
 $script:big = $true; $grow = Act 'grow' 'Horse' 'grow'; $grow.result.during = @{ drawn = Drawing 'Horse' }; $script:big = $false; $s += @($grow, (Draw 'draw-grown' 'Horse'), (Act 'off' 'Horse' 'off'), (Draw 'draw-off' 'Horse'), (Draw 'other-still' 'RidingDog'), (Act 'off-other' 'RidingDog' 'off'), (Draw 'draw-nobody' 'RidingDog'))
 $sound = @{ steps = $s; units = @{ rider = @{ id = 'Man' }; riderMount = @{ id = 'Horse' }; secondMount = @{ id = 'RidingDog' } } }
@@ -137,7 +138,16 @@ Try-Drawn 'a Riding Dog that changes with the Horse' 'the Riding Dog at draw-pla
 Try-Drawn 'one material for both animals' 'share one material' { @((Row 'draw-ridden').others)[0].material = (Of 'draw-ridden').material }
 Try-Drawn 'armor that stays when the suit is off' 'draw-off, armors' { (Of 'draw-off').count = 1 }
 Try-Drawn 'a part left in the game' 'draw-nobody, parts' { (Row 'draw-nobody').service.parts = 1 }
-Try-Drawn 'a picture that failed' 'no four pictures' { @((Row 'draw-plate').shots)[1].sha256 = '' }
+Try-Drawn 'a picture that failed' 'no picture from the front' { @((Row 'draw-plate').shots)[1].sha256 = '' }
+Try-Drawn 'a missing picture' 'no picture from the play' { (Row 'draw-plate').shots = @((Row 'draw-plate').shots | Select-Object -First 3) }
+Try-Drawn 'pictures of the ride for those of the Horse' 'no picture from the side' { foreach ($x in @((Row 'draw-ridden').shots)) { $x.name = $x.name.Replace('barding-draw-ridden', 'ride-live1') } }
+Try-Drawn 'one picture four times' 'one picture twice' { foreach ($x in @((Row 'draw-plate').shots)) { $x.sha256 = 'c' * 64 } }
+Try-Drawn 'pictures of the ride beside its own' '' { (Row 'draw-ridden').shots = @((Row 'draw-ridden').shots) + @([pscustomobject]@{ name = 'bareback-ride-live1'; sha256 = 'e' * 64; error = $null }) }
+Try-Drawn 'an armor drawn on bones that do not fit' 'misfit, armors' { (Of 'misfit').count = 1 }
+Try-Drawn 'the Riding Dog stripped with the Horse' 'misfit, parts in the whole game' { (Row 'misfit').service.parts = 0 }
+Try-Drawn 'an armor that is refused again and again' 'armors refused' { (Row 'misfit-over').service.refusals = 2 }
+Try-Drawn 'a suit that is worth nothing on a figure that does not fit' 'everything the suit gives' { (Row 'misfit').after.ac = 11 }
+Try-Drawn 'a Horse that keeps the figure that did not fit' 'kept the figure' { (Of 'draw-back').view = 5 }
 
 # ---- every measure of an animal's body passes the drawn armor over
 $source = Join-Path $PSScriptRoot '../src/KingmakerMountedCombat'

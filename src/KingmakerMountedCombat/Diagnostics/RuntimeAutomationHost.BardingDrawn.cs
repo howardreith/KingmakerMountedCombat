@@ -19,7 +19,8 @@ namespace KingmakerMountedCombat.Diagnostics
         {
             if (how == "hidden") BardingAppearanceService.Hidden = true;
             else if (how == "unreadable") BardingAppearanceService.Unreadable = true;
-            else if (how == "shown") { BardingAppearanceService.Hidden = false; BardingAppearanceService.Unreadable = false; BardingAppearanceService.Current.Show(true); }
+            else if (how == "misfit") BardingAppearanceService.Misfit = unit;
+            else if (how == "shown") { BardingAppearanceService.Hidden = false; BardingAppearanceService.Unreadable = false; BardingAppearanceService.Misfit = null; BardingAppearanceService.Current.Show(true); }
             else if (how == "stopped") { BardingAppearanceService.Current.Show(false); result["atOnce"] = BardingMarks(unit.View).Length; }
             else if (how != null && how != "apart" && how != "figure" && how != "watch") throw new InvalidOperationException("Unknown way to draw " + how);
             // The service looks twice a second; the view takes a new part into its list at the end of a frame.
@@ -48,7 +49,7 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static bool BardingDrawnRightly(UnitEntityData unit)
         {
-            var look = BardingAppearanceService.Unreadable || BardingAppearanceService.Current.Stopped ? null : BardingAppearanceService.LookOf(unit); var on = BardingAppearanceService.On(unit.View);
+            var look = BardingAppearanceService.Unreadable || BardingAppearanceService.Current.Stopped || ReferenceEquals(BardingAppearanceService.Misfit, unit) || BardingAppearanceService.Current.Refuses(unit.View) ? null : BardingAppearanceService.LookOf(unit); var on = BardingAppearanceService.On(unit.View);
             return look == null ? on == null : on != null && on.Key.Style == look.Style && on.Key.Pattern == look.Pattern && on.AdoptedByView;
         }
 
@@ -70,6 +71,8 @@ namespace KingmakerMountedCombat.Diagnostics
             if (on == null) return row;
             var drawn = on.Renderer;
             row["style"] = on.Key.Style + "/" + on.Key.Pattern; row["open"] = on.Key.Saddle; row["points"] = drawn.sharedMesh.vertexCount; row["mesh"] = drawn.sharedMesh.GetInstanceID();
+            // Where the fit has this animal's back: each kind's own, also of two kinds with one body.
+            var back = BardingAppearanceService.Current.BackOf(on); row["back"] = back == null ? null : new JArray(Math.Round(back.Value.X, 3), Math.Round(back.Value.Y, 3), Math.Round(back.Value.Z, 3));
             row["material"] = drawn.sharedMaterial.GetInstanceID(); row["picture"] = drawn.sharedMaterial.mainTexture == null ? null : drawn.sharedMaterial.mainTexture.name; row["shader"] = drawn.sharedMaterial.shader.name;
             // Blood lies on the coat and the armor of a wounded animal alike, if the game shows blood at all; the service keeps none (StainedCount).
             row["blood"] = new JObject { ["coat"] = coat != null && BardingBloody(coat), ["armor"] = BardingBloody(drawn) };
