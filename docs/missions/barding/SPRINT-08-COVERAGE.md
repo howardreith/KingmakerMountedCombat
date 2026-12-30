@@ -3,19 +3,19 @@
 The renderer and the shapes are those of [Sprint 07](SPRINT-07-ARMOR.md). `BardingFits` gives each kind of animal its own measures, by the animal's own blueprint and never by its name, its fur or
 its number of bones. A kind without a fit is drawn as it was, and its suit works.
 
-Each group is one game: every animal bare, in leather, in a breastplate and in full plate; alone, ridden, riding, striking and charging; too small for its rider first, where it starts small; the dogs, the Wolf and the Leopard under a halfling, because a human never rides a Riding Dog or a Leopard;
-grown, dead and raised. The last animal of a group is also drawn with a model that counts as unreadable, and again after a journey to the capital and back. `scripts/runtime/Assert-BardingBodies.ps1`
-reads all of them, and `scripts/Test-BardingPilot.ps1` tries it on sound and broken runs made up from each plan's own steps. How the armor looks is for eyes, on the four pictures of every
+Each animal is one game, `barding-on-<animal>`: bare, in leather, in a breastplate and in full plate; alone, ridden, riding, striking and charging; too small for its rider first, where it starts small; the dogs, the Wolf and the Leopard under a halfling, because a human never rides a Riding Dog or a Leopard;
+grown, dead and raised. The Leopard, the Elk and the Monitor Lizard are also drawn with a model that counts as unreadable, and again after a journey to the capital and back. `scripts/runtime/Assert-BardingBodies.ps1`
+reads each of them, and `scripts/Test-BardingPilot.ps1` tries it on sound and broken runs made up from each plan's own steps. How the armor looks is for eyes, on the four pictures of every
 `draw` step (`barding-draw-*-side`, `-front`, `-rear`, `-play`).
 
 ## Dogs, Wolf and Leopard
 
 | Contract | How |
 |---|---|
-| BD08A1 | plan `barding-canids`: Riding Dog and Dog, each with its own fit; another owner's Dog wears leather through the whole game and must keep its own armor and material, also while the rider's Dog wears something else |
-| BD08A2 | the same plan for the Wolf; `bearboar-ekunwolf-saveworn` and its loading run for Ekundayo's wolf, by its own blueprint |
-| BD08A3 | the same plan for the Leopard: while it is too small for its rider, grown, striking and charging, with the seat with and without the armor |
-| BD08A4 | the same plan: every class on every animal, unreadable, after a journey, taken off; a load in a fresh process is in the `saveworn` plans of each animal |
+| BD08A1 | plans `barding-on-ridingdog` and `barding-on-dog`, each with its own fit; another owner's Dog wears leather through both games and must keep its own armor and material, also while the rider's Dog wears something else |
+| BD08A2 | plan `barding-on-wolf`; `bearboar-ekunwolf-saveworn` and its loading run for Ekundayo's wolf, by its own blueprint |
+| BD08A3 | plan `barding-on-leopard`: while it is too small for its rider, grown, striking and charging, with the seat with and without the armor |
+| BD08A4 | the same plans: every class on every animal, taken off, and the Leopard unreadable and after a journey; a load in a fresh process is in the `saveworn` plans of each animal |
 
 **Limit for Ekundayo's wolf.** The test gives Ekundayo's companion to a hired character of the test campaign. Ekundayo's own story, a rename and a change of owner were not played: there is no such save among
 the test campaigns. Nothing of the mod looks at a name, a quest or an owner's identity to draw an armor.
@@ -24,25 +24,26 @@ the test campaigns. Nothing of the mod looks at a name, a quest or an owner's id
 
 | Contract | How |
 |---|---|
-| BD08B1 | plan `barding-hooves`: the Boar strikes, charges, falls and is raised in armor; how the armor lies on chest and shoulders in those moments is for eyes |
-| BD08B2 | the same plan for the Elk: the armor against its rider and the seat with and without it are asked apart; its armor ends before the neck, so head and antlers stay free |
-| BD08B3 | too small for its rider, grown, alone, ridden and riding in the same plan; `bearboar-boar-saveworn` and `bearboar-elk-saveworn` with their loading runs |
+| BD08B1 | plan `barding-on-boar`: the Boar strikes, charges, falls and is raised in armor; how the armor lies on chest and shoulders in those moments is for eyes |
+| BD08B2 | plan `barding-on-elk`: the armor against its rider and the seat with and without it are asked apart; its armor ends before the neck, so head and antlers stay free |
+| BD08B3 | too small for its rider, grown, alone, ridden and riding in the same plans; `bearboar-boar-saveworn` and `bearboar-elk-saveworn` with their loading runs |
 | BD08B4 | every class on both; the unreadable Elk is the control of a fit that fails: no armor, the same suit, numbers and saddle |
 
 ## Mammoth and Monitor Lizard
 
 | Contract | How |
 |---|---|
-| BD08C1 | plan `barding-outliers`: the Mammoth without a saddle, so its armor has a closed back wherever none is drawn; alone, ridden, riding, striking, charging, grown, dead and raised. Slopes were not sought out |
-| BD08C2 | the same plan for the Monitor Lizard: the coat asked about at every look is the animal's own, never the armor; its small form first |
+| BD08C1 | plan `barding-on-mammoth`: the Mammoth without a saddle, so its armor has a closed back wherever none is drawn; alone, ridden, riding, striking, charging, grown, dead and raised. Slopes were not sought out |
+| BD08C2 | plan `barding-on-monitorlizard`: the coat asked about at every look is the animal's own, never the armor; its small form first |
 | BD08C3 | the unreadable Monitor Lizard: no armor, the same suit, numbers and saddle; back again on the next good view |
+<<<<<<< HEAD
 | BD08C4 | every class on both, a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
 
 ## The end
 
 | Contract | How |
 |---|---|
-| BD08D1 | the table of animals and classes below, from the four plans of drawn armor and the save plan of Ekundayo's wolf |
+| BD08D1 | the table of animals and classes below, from the eleven plans of drawn armor and the save plan of Ekundayo's wolf |
 | BD08D2 | `bearboar-bear-saveplay` and its loading run on the combined build, now with what is drawn after the load; plan `barding-plain`: the same life of a suit as `barding-life`, and a charge, with the drawing switched off |
 | BD08D3 | plan `barding-seen`: two suited animals standing, on the page and in a fight, three times each with the armor drawn and not, in turn in one game; then ten changes of suit |
 | BD08D4 | the decisions below |
@@ -54,3 +55,8 @@ The fight has two enemies, because the older guard of the test plans allows no m
 
 [EVIDENCE.json](EVIDENCE.json) now has all 68 criteria: the 44 of Sprints 01 to 06 with the decision on the equipment, and apart from them (`drawn`) the 24 of Sprints 07 and 08 with a
 decision of their own. The drawn armor on HOLD never holds up the equipment.
+||||||| fdd33d89d
+| BD08C4 | every class on both, a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
+=======
+| BD08C4 | every class on both, with the Monitor Lizard a journey to the capital and back, and the count of meshes, materials, pictures and parts at the end |
+>>>>>>> codex/barding-08-outliers
