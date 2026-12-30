@@ -37,6 +37,12 @@ Try-It 'another suit that went with the bought one' 'the other stocked' { $r = R
 Try-It 'a window that shows another stock than he has' 'his table after' { $r = Row 'first-shelf'; $r.after.stocked = @($r.after.stocked | Select-Object -Skip 1) }
 Try-It 'one row of Oleg in the place of another' 'own rows' { $o = (Row 'first-shelf').others; $o.rows = @('something-else') + @($o.rows | Select-Object -Skip 1) }
 Try-It 'a number in the window that is not true' 'the window draws' { (Row 'first-shelf').shelf[0].drawn.number = '1' }
+Try-It 'a pile the window draws without its number' 'the window draws' { (Row 'first-shelf').shelf[0].drawn.number = $null }
+Try-It 'a suit that is lost while the player only looks' 'the suits in the bags' { $r = Row 'last-shelf'; $r.after.suits = @($r.after.suits | Select-Object -Skip 1) }
+Try-It 'his table changed while the player only looks' 'his table while the player looks' { (Row 'last-shelf').after.stocked[0].id = 998 }
+Try-It 'the first of two equal suits exchanged when the second is bought' 'is gone (suits)' { $r = Row 'buy-two'; $new = Brought $r; @($r.after.suits | Where-Object { [string]$_.item -clike "*$L" -and [string]$_.id -cne $new })[0].id = 997 }
+Try-It 'magic that comes to the pile a suit is bought from' 'the pile it came off' { $r = Row 'buy-one'; @($r.after.stocked | Where-Object { [string]$_.item -clike "*$L" })[0].marks = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }
+Try-It 'a suit that is destroyed when it is taken off' 'taking it off, the pieces' { $r = Row 'off'; $was = [string]$r.before.worn.id; $r.after.suits = @($r.after.suits | Where-Object { [string]$_.id -cne $was }) }
 Try-It 'a suit drawn as something else' 'the window draws' { (Row 'first-shelf').shelf[0].drawn.icon = 'Rations' }
 Try-It 'another suit in the bags exchanged for a new one in a trade' 'piece by piece' { $r = Row 'buy-studded'; @($r.after.suits | Where-Object { [string]$_.item -clike "*$L" })[0].id = 999 }
 Try-It 'magic that comes to a suit in a trade' 'the magic of the traded suit' { $r = Row 'buy-studded'; @($r.after.suits | Where-Object { [string]$_.item -clike "*$studded" })[0].marks = @("ArmorEnhancementBonus1:$($KmcMagic[1])") }
@@ -52,7 +58,7 @@ Try-It 'a purchase for another price' 'the price' { (Row 'buy-plate3').price = 1
 Try-It 'magic that counts twice' 'armor class' { $r = Row 'wear-breast2'; Truly $r 'ac' ([int]$r.after.ac + 2); $r.rows = @($r.rows | ForEach-Object { $_ -replace 'AC \+2', 'AC +4' }) }
 Try-It 'magic that does not ease the penalty' 'stealth' { (Row 'wear-plate3').after.stealth -= 1 }
 Try-It 'a penalty that turned into a bonus' 'mobility' { (Row 'wear-studded1').after.mobility += 1 }
-Try-It 'a suit left behind' 'the bare Horse' { (Row 'off').after.speed -= 15 }
+Try-It 'a suit left behind' 'speed on the sheet' { (Row 'off').after.speed -= 15 }
 
 # ---- the shop over a save
 . (Join-Path $PSScriptRoot 'runtime/BearBoarCold.ps1')
