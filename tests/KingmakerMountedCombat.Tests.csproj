@@ -90,6 +90,9 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\TriangleGap.cs" />
     <Compile Include="BardingPolicyTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingSuits.cs"><Link>Shared\Domain\BardingSuits.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingShape.cs"><Link>Shared\Domain\BardingShape.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingFits.cs"><Link>Shared\Domain\BardingFits.cs</Link></Compile>
+    <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingPaint.cs"><Link>Shared\Domain\BardingPaint.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingStock.cs"><Link>Shared\Domain\BardingStock.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingBlueprintIds.cs"><Link>Shared\Domain\BardingBlueprintIds.cs</Link></Compile>
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingComparison.cs"><Link>Shared\Domain\BardingComparison.cs</Link></Compile>
@@ -98,6 +101,7 @@
     <Compile Include="..\src\KingmakerMountedCombat\Domain\BardingWearerPolicy.cs"><Link>Shared\Domain\BardingWearerPolicy.cs</Link></Compile>
     <Compile Include="CompanionNamesAndTackTests.cs" />
     <Compile Include="SaddleFitTests.cs" />
+    <Compile Include="BardingShapeTests.cs" />
     <Compile Include="..\src\KingmakerMountedCombat\Domain\SetDownHeightPolicy.cs" />
     <Compile Include="SetDownHeightTests.cs" />
     <Compile Include="MountedPresentationReadinessTests.cs" />

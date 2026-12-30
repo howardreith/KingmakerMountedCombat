@@ -101,7 +101,7 @@ namespace KingmakerMountedCombat.Diagnostics
             failed = 0;
             var root = mount.View.transform;
             var skins = new List<PlanSkinGrid>();
-            foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => !MountSaddleService.IsSaddle(value))
+            foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false).Where(value => !MountSaddleService.IsSaddle(value) && !BardingAppearanceService.IsBarding(value))
                 .Where(value => value.enabled && value.sharedMesh != null && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform))))
             {
                 var mesh = new Mesh();

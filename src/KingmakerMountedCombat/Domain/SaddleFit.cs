@@ -299,7 +299,7 @@ namespace KingmakerMountedCombat.Domain
             x = uy * wz - uz * wy; y = uz * wx - ux * wz; z = ux * wy - uy * wx;
         }
 
-        private static float[] NormalsOf(float[] p, int[] triangles)
+        internal static float[] NormalsOf(float[] p, int[] triangles)
         {
             var n = new float[p.Length];
             for (var t = 0; t < triangles.Length; t += 3)

@@ -141,6 +141,7 @@ runner.Run("diagnostic settings defaults are safe", DiagnosticSettingsDefaultsAr
             SmallProfilePolicyTests.Register(runner);
             CompanionNamesAndTackTests.Register(runner);
             SaddleFitTests.Register(runner);
+            BardingShapeTests.Register(runner);
             SetDownHeightTests.Register(runner);
             StockMammothFixtureSelectionTests.Register(runner);
             MountedPresentationReadinessTests.Register(runner);

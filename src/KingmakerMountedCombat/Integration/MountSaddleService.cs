@@ -260,7 +260,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // A skinned part as its stored bones hold it, in the model's root space.
-        private static TackSourceMesh Read(SkinnedMeshRenderer part, Transform root, out Matrix4x4[] skin, out string failure)
+        internal static TackSourceMesh Read(SkinnedMeshRenderer part, Transform root, out Matrix4x4[] skin, out string failure)
         {
             skin = null; failure = null;
             var mesh = part.sharedMesh;
@@ -287,7 +287,7 @@ namespace KingmakerMountedCombat.Integration
         // The game keeps one stock model's points to the graphics card alone (the Monitor Lizard's); Unity still hands out the skinned shape. The stored
         // pose is rebuilt on bones of our own and drawn into a mesh once, then again with three bones at a time moved one unit along x, y and z: how far
         // a point follows a bone is that bone's weight. The saddle gets its own bind poses, those of this pose.
-        private static TackSourceMesh ReadBaked(SkinnedMeshRenderer part, Transform root, out Matrix4x4[] skin, out Matrix4x4[] bindposes, out string failure)
+        internal static TackSourceMesh ReadBaked(SkinnedMeshRenderer part, Transform root, out Matrix4x4[] skin, out Matrix4x4[] bindposes, out string failure)
         {
             skin = null; bindposes = null; failure = null;
             var bones = part.bones; var count = part.sharedMesh.vertexCount;

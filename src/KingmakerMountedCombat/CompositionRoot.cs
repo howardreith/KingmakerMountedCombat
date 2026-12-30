@@ -50,6 +50,7 @@ namespace KingmakerMountedCombat
         private readonly CompanionNameService companionNames;
         private readonly RidingDogTackService ridingDogTack;
         private readonly MountSaddleService mountSaddles;
+        private readonly BardingAppearanceService bardingAppearance;
         private readonly RemovalPreparationShortcut removalShortcut;
         private bool disposed;
         // An update failure whose destructive cleanup was deferred because an
@@ -69,6 +70,7 @@ namespace KingmakerMountedCombat
                 companionNames = new CompanionNameService(key => blueprintText.Text(key), logger);
                 ridingDogTack = new RidingDogTackService(logger);
                 mountSaddles = new MountSaddleService(logger);
+                bardingAppearance = new BardingAppearanceService(logger);
                 world = new MountedWorldService(logger, settings);
                 relationship = world.Primary.Relationship;
                 combat = world.Primary.Combat;
@@ -167,6 +169,7 @@ namespace KingmakerMountedCombat
                 try { mountedShield?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { pairPresentation?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { riderFalls?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
+                try { bardingAppearance?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { mountSaddles?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { ridingDogTack?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
                 try { companionNames?.Dispose(); } catch (Exception exception) { rollbackException = rollbackException ?? exception; }
@@ -525,6 +528,8 @@ namespace KingmakerMountedCombat
             riderFalls.Update();
             companionNames.Update();
             mountSaddles.Update();
+            // After the saddles: whether an animal is large enough for one decides where its armor is left open.
+            bardingAppearance.Update();
             runtimeAutomation?.ObserveStartupPreHostEnd();
             runtimeAutomation?.Update(deltaTime);
             if (runtimeAutomation != null && runtimeAutomation.IsSaveBackedFailurePending)
@@ -617,6 +622,7 @@ namespace KingmakerMountedCombat
             mountedShield.Dispose();
             pairPresentation.Dispose();
             riderFalls.Dispose();
+            bardingAppearance.Dispose();
             mountSaddles.Dispose();
             ridingDogTack.Dispose();
             companionNames.Dispose();

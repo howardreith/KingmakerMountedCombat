@@ -243,7 +243,7 @@ namespace KingmakerMountedCombat.Diagnostics
             var root = mount.View.transform;
             var points = new List<Vector3>(); var triangles = new List<int>(); var head = new List<bool>();
             foreach (var renderer in mount.View.GetComponentsInChildren<SkinnedMeshRenderer>(false)
-                .Where(value => value.sharedMesh != null && !MountSaddleService.IsSaddle(value) && value.GetComponentInParent<Kingmaker.View.UnitEntityView>() == mount.View && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
+                .Where(value => value.sharedMesh != null && !MountSaddleService.IsSaddle(value) && !BardingAppearanceService.IsBarding(value) && value.GetComponentInParent<Kingmaker.View.UnitEntityView>() == mount.View && (rider?.View == null || !value.transform.IsChildOf(rider.View.transform)))
                 .OrderByDescending(value => value.sharedMesh.vertexCount).Take(2))
             {
                 var mesh = new Mesh();
