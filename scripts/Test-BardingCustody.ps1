@@ -55,7 +55,7 @@ Try-It 'a sheet that lags behind the dog''s suit' 'on the sheet' { (Row 'wear-do
 Try-It 'the old Horse again' 'No new Horse' { $k = (Row 'wear-new').after; $k.unit = 'Horse'; foreach ($x in $k.suits) { if ($x.on -ceq 'Second') { $x.on = 'Horse' } } }
 Try-It 'another kind of magic from the first level on' 'its mark is' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'levelled' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($s.id -ceq 'lost') { $on = $false }; if ($on) { foreach ($x in $k.suits) { if (@($x.marks).Count) { $x.marks = @('ArmorEnhancementBonus1:758b77a97640fd747abf149f5bf538d0') } } } } } }
 Try-It 'magic on a second suit after the loss' 'plain suits' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'lost' -and [object]::ReferenceEquals($k, $s.result.before)) { $on = $true }; if ($on) { foreach ($x in $k.suits) { $x.marks = @('ArmorEnhancementBonus1:a9ea95c5e02f9b7468447bc1010fe152') } } } } }
-Try-It 'the dog''s suit on somebody else when the Horse is lost' 'suits' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'lost' -and [object]::ReferenceEquals($k, $s.result.before)) { $on = $true }; if ($on) { foreach ($x in $k.suits) { if ($x.on -ceq 'Dog') { $x.on = 'Man' } } } } } }
+Try-It 'the dog''s suit on somebody else when the Horse is lost' 'the slot and the bags' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'lost' -and [object]::ReferenceEquals($k, $s.result.before)) { $on = $true }; if ($on) { foreach ($x in $k.suits) { if ($x.on -ceq 'Dog') { $x.on = 'Man' } } } } } }
 Try-It 'a purchase that takes the whole stack''s name' 'No single new suit' { $r = Row 'buy-1'; $r.after.suits[0].id = $r.thing }
 Try-It 'a Horse that stays Huge' 'its body and slot' { (Row 'grow').after.size = 'Huge' }
 Try-It 'a Horse that stays in another shape' 'its body and slot' { (Row 'shape').after.slot.polymorphed = $true }
@@ -96,6 +96,9 @@ Try-Fall 'a rest that costs its speed' 'numbers' { (Row 'slept-bear').after.spee
 Try-Fall 'a third suit after the rest' 'suits' { (Row 'slept-dog').after.suits = @((Row 'slept-dog').after.suits) + (Copy-Deep (Row 'slept-dog').after.suits[0]) }
 Try-Fall 'gold gone with the rest' 'slept-dog, the merchant and the gold' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'slept-dog' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.money -= 10 } } } }
 Try-Fall 'the rider''s armor gone with a fall' 'woke-dog, other armor' { $on = $false; foreach ($s in $run.steps) { if (-not $s.result.PSObject.Properties['before']) { continue }; foreach ($k in $s.result.before, $s.result.after) { if ($s.id -ceq 'woke-dog' -and [object]::ReferenceEquals($k, $s.result.after)) { $on = $true }; if ($on) { $k.armors = @($k.armors | Where-Object { $_.id -ne 77 }) } } } }
+Try-Fall 'a dead Bear whose suit is nobody''s' 'whose the worn piece is' { (Row 'kill-bear').felled.worn.wielder = $false }
+Try-Fall 'a Horse whose suit is nobody''s from the rest on' 'whose the worn piece is' { foreach ($n in 'slept-horse','ridden-horse') { foreach ($k in 'before','after') { (Row $n).$k.worn.wielder = $false } } }
+Try-Fall 'another suit than the one bought' 'another suit than the chosen one' { foreach ($k in 'before','after') { foreach ($x in @((Row 'buy-1').$k.stocked)) { if ($x) { $x.id = 731 } } }; (Row 'buy-1').thing = 731; foreach ($x in @((Row 'stock-1').after.stocked)) { if ($x) { $x.id = 731 } } }
 Try-Fall 'a raised Horse nobody rides' 'mounted' { (Row 'ridden-horse').after.mounted = $false }
 Try-Fall 'the dog''s suit on the Bear at the end' 'ridden-bear, suits' { @((Row 'ridden-bear').after.suits | Where-Object { $_.on -ceq 'Dog' })[0].on = 'Bear' }
 
@@ -118,10 +121,15 @@ Test-Dead 'a bonus left behind' 'without its suit' { Truly $c.rows.'cold-off-hor
 Test-Dead 'the two suits exchanged by the rest' 'the suit of the Horse' { $a = $c.rows.'cold-sleep'.after; $n = $a.stash[0].id; $a.stash[0].id = $a.worn.id; $a.worn.id = $n; $a.suits[0].id = $n }
 Test-Dead 'the worn suit twice at the end' 'both suits at the end' { $x = $c.rows.'cold-fetch'.after.suits; $x[1].id = $x[0].id }
 Test-Dead 'another suit in the chest after the rest' 'the suit in the chest' { $c.rows.'cold-sleep'.after.stash[0].id = 99 }
-Test-Dead 'another suit in the bags than the one it wears' 'by name' { $c.rows.'loaded-horse'.after.suits[0].id = 98 }
+Test-Dead 'another suit in the bags than the one it wears' 'the slot and the bags' { $c.rows.'loaded-horse'.after.suits[0].id = 98 }
 Test-Dead 'another suit in the chest just before' 'by name' { $c.rows.'cold-fetch'.before.stash[0].id = 97 }
 Test-Dead 'two of the suit from the chest' 'one by one' { foreach ($x in $c.rows.'cold-fetch'.after.suits) { if ($x.id -eq $c.rows.'cold-fetch'.thing) { $x.count = 2 } } }
 Test-Dead 'a suit of another kind at the end' 'one by one' { $c.rows.'cold-fetch'.after.suits[1].item = "Suit:$B" }
+Test-Dead 'another suit in the bags as the load shows it' 'by name' { $x = $c.rows.'loaded-horse'.before; $x.suits[0].id = 731; $x.worn.id = 731 }
+Test-Dead 'the two suits exchanged while the Bear is looked at' 'by name' { foreach ($k in 'before','after') { $x = $c.rows.'loaded-bear'.$k; $n = $x.stash[0].id; $x.stash[0].id = $x.suits[0].id; $x.suits[0].id = $n } }
+Test-Dead 'an empty slot on the dead Horse before the rest' 'the slot and the bags' { $c.rows.'cold-sleep'.during.dead.worn = $null }
+Test-Dead 'a suit that is nobody''s after the rest' 'whose the worn piece is' { $c.rows.'cold-sleep'.after.worn.wielder = $false }
+Test-Dead 'a Horse that still has a suit in its slot at the end' 'the slot and the bags' { $c.rows.'cold-fetch'.after.worn = Copy-Deep $c.rows.'loaded-horse'.after.worn }
 Test-Dead 'the chest''s suit twice' 'the chest at the end' { $c.rows.'cold-fetch'.after.stash = @($c.rows.'loaded-horse'.after.stash) }
 
 # ---- what releases a companion, with the game's own classes
