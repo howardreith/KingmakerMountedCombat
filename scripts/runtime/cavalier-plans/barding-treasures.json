@@ -15,7 +15,8 @@
   "actors": {"rider": {"level": 1, "order": "Sword", "mount": "Horse"}},
   "targets": {
     "plain": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000},
-    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["bd81a3931aa285a4f9844585b5d97e51", "f0f8e5b9808f44e4eadd22b138131d52", "9f10909f0be1f5141bf1c102041f93d9", "0c852a2405dd9f14a8bbcfaf245ff823"]}
+    "caster": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000, "facts": ["bd81a3931aa285a4f9844585b5d97e51", "f0f8e5b9808f44e4eadd22b138131d52"]},
+    "mage": {"blueprint": "5eab8ef04a662b54e936f43f94da1805", "hp": 3000, "facts": ["9f10909f0be1f5141bf1c102041f93d9", "0c852a2405dd9f14a8bbcfaf245ff823"]}
   },
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
@@ -75,20 +76,25 @@
     {"id": "clear-fear-breast", "do": "remove", "unit": "t-fear-breast"},
     {"id": "calm-fear-breast", "do": "wait", "for": "seconds", "count": 3},
     {"id": "wear-outrider", "do": "barding", "unit": "riderMount", "act": "wear", "item": "df4f8d2cd280e075d5b3c6e307d66731"},
-    {"id": "spawn-cold-outrider", "do": "spawn", "target": "caster", "as": "t-cold-outrider", "actor": "rider", "lane": 6},
+    {"id": "spawn-cold-outrider", "do": "spawn", "target": "mage", "as": "t-cold-outrider", "actor": "rider", "lane": 6},
     {"id": "ready-cold-outrider", "do": "wait", "for": "ready", "unit": "t-cold-outrider"},
     {"id": "snow-outrider", "do": "cast", "actor": "t-cold-outrider", "ability": "9f10909f0be1f5141bf1c102041f93d9", "target": "riderMount", "dice": [{"unit": "t-cold-outrider", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "land-snow-outrider", "do": "wait", "for": "seconds", "count": 1},
     {"id": "acid-outrider", "do": "cast", "actor": "t-cold-outrider", "ability": "0c852a2405dd9f14a8bbcfaf245ff823", "target": "riderMount", "dice": [{"unit": "t-cold-outrider", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "land-acid-outrider", "do": "wait", "for": "seconds", "count": 1},
     {"id": "snow-rider", "do": "cast", "actor": "t-cold-outrider", "ability": "9f10909f0be1f5141bf1c102041f93d9", "target": "rider", "dice": [{"unit": "t-cold-outrider", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "land-snow-rider", "do": "wait", "for": "seconds", "count": 1},
     {"id": "warmer", "do": "inject", "unit": "riderMount", "fact": "979d2d37ce390924eb4567ba6bb4f663"},
     {"id": "snow-warmer", "do": "cast", "actor": "t-cold-outrider", "ability": "9f10909f0be1f5141bf1c102041f93d9", "target": "riderMount", "dice": [{"unit": "t-cold-outrider", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "land-snow-warmer", "do": "wait", "for": "seconds", "count": 1},
     {"id": "unwarmer", "do": "inject", "unit": "riderMount", "remove": "979d2d37ce390924eb4567ba6bb4f663"},
     {"id": "clear-cold-outrider", "do": "remove", "unit": "t-cold-outrider"},
     {"id": "calm-cold-outrider", "do": "wait", "for": "seconds", "count": 3},
     {"id": "wear-plate", "do": "barding", "unit": "riderMount", "act": "wear", "item": "41578dd782d10d293291e378b8a222cc"},
-    {"id": "spawn-cold-plate", "do": "spawn", "target": "caster", "as": "t-cold-plate", "actor": "rider", "lane": 6},
+    {"id": "spawn-cold-plate", "do": "spawn", "target": "mage", "as": "t-cold-plate", "actor": "rider", "lane": 6},
     {"id": "ready-cold-plate", "do": "wait", "for": "ready", "unit": "t-cold-plate"},
     {"id": "snow-plate", "do": "cast", "actor": "t-cold-plate", "ability": "9f10909f0be1f5141bf1c102041f93d9", "target": "riderMount", "dice": [{"unit": "t-cold-plate", "roll": "attack", "die": "1d20", "values": [15]}]},
+    {"id": "land-snow-plate", "do": "wait", "for": "seconds", "count": 1},
     {"id": "clear-cold-plate", "do": "remove", "unit": "t-cold-plate"},
     {"id": "calm-cold-plate", "do": "wait", "for": "seconds", "count": 3},
     {"id": "off", "do": "barding", "unit": "riderMount", "act": "off"}

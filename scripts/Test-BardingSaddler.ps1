@@ -13,7 +13,7 @@ Assert-KmcCavalierPlanDocument (Plan-Of); Pass 'barding-capital is accepted as w
 Refused 'a journey in the saddle' 'needs a party on foot' { Without 'foot' }
 Refused 'a journey in the middle of turns' 'needs a party on foot' { $plan.steps = @($plan.steps | ForEach-Object { if ($_.id -ceq 'village') { [pscustomobject]@{ id = 'turns'; do = 'mode'; turnBased = $true } }; $_ }) }
 Refused 'a plan that travels and saves' 'needs a party on foot' { $plan.steps += [pscustomobject]@{ id = 'saved'; do = 'save' } }
-Refused 'a journey to anywhere' 'goes to no area' { @($plan.steps | Where-Object { $_.id -ceq 'village' })[0].preset = '697421c1ee892f64d86a2245c6e5dfc0' }
+Refused 'a journey to anywhere' 'goes to no area' { @($plan.steps | Where-Object { $_.id -ceq 'village' })[0].preset = 'c394f1716ecdb2f418f725be32e99828' }
 Refused 'a way home that leads elsewhere' 'goes to no area' { @($plan.steps | Where-Object { $_.id -ceq 'home' })[0].enter = 'c394f1716ecdb2f418f725be32e99828' }
 Refused 'a journey nobody comes home from' "away from the plan's own area" { Without 'home' }
 Refused 'an end in the capital' 'does not lead home' { Without 'home','back','mount-again','ridden','foot-again','off' }

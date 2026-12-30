@@ -44,12 +44,17 @@ Case 'a Horse in Cartguard saves better against fear and against nothing else' {
     $flare = Saved 'flare-cart' 'riderMount' 'Fortitude' 'Flare'; Same '' (Morale $flare) 'the bonus against a flare'; Same (Saved 'flare-breast' 'riderMount' 'Fortitude' 'Flare').stat $flare.stat 'the save against a flare'
     "    against fear $($with.stat) and $($without.stat), against a flare $($flare.stat)"
 }
-# The one hit of a step: what kind of damage, how much of it, and what was kept off.
+# The one hit of a cast: what kind of damage, how much of it, and what was kept off. It lands with the snowball, after the cast itself, and names the cast's own attack roll.
 function Struck([string]$Id, [string]$Unit, [string]$Type) {
-    $all = @(Get-KmcPlanEvents $Run $Id 'calc' @{ to = $Unit }); if ($all.Count -ne 1 -or @($all[0].chunks).Count -ne 1) { throw "$Id is not one hit on $Unit." }
+    $roll = @(Get-KmcPlanEvents $Run $Id 'roll' @{ to = $Unit }); if ($roll.Count -ne 1 -or $roll[0].hit -ne $true) { throw "$Id is not one hit on $Unit." }
+    $deal = @($Run.events | Where-Object { $_.k -ceq 'deal' -and $_.roll -eq $roll[0].id }); if ($deal.Count -ne 1 -or $deal[0].step -cne "land-$Id") { throw "$Id did not land once, before the next step." }
+    $all = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.deal -eq $deal[0].id -and $_.to -ceq $Unit }); if ($all.Count -ne 1 -or @($all[0].chunks).Count -ne 1) { throw "$Id is not one hit on $Unit." }
     $c = @($all[0].chunks)[0]; Same $Type $c.type "$Id, the damage"; if ([int]$c.before -lt 1) { throw "$Id did no damage." }; return $c
 }
-function Kept-Off([string]$Id, [string]$Unit, [string]$Type, [int]$Less) { $c = Struck $Id $Unit $Type; Same $Less $c.reduction "$Id, what is kept off"; Same ([Math]::Max(0, [int]$c.before - $Less)) $c.after "$Id, what goes through"; return "    ${Id}: $($c.before) $Type, $($c.after) through" }
+function Kept-Off([string]$Id, [string]$Unit, [string]$Type, [int]$Less) {
+    # The game keeps off no more than there is: only a hit of more than ten tells ten from thirty.
+    $c = Struck $Id $Unit $Type; if ($Less -and [int]$c.before -le 10) { throw "$Id did $($c.before) damage: too little to tell the resistance by." }
+    Same ([Math]::Min($Less, [int]$c.before)) $c.reduction "$Id, what is kept off"; Same ([Math]::Max(0, [int]$c.before - $Less)) $c.after "$Id, what goes through"; return "    ${Id}: $($c.before) $Type, $($c.after) through" }
 Case 'a Horse in The Last Outrider takes ten less from cold and no less from acid' {
     Kept-Off 'snow-outrider' 'riderMount' 'Cold' 10; Kept-Off 'snow-plate' 'riderMount' 'Cold' 0; Kept-Off 'acid-outrider' 'riderMount' 'Acid' 0
 }
