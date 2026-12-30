@@ -1069,7 +1069,9 @@ namespace KingmakerMountedCombat.Diagnostics
                     !Check("able", actor.IsAbleToAct())) return false;
                 var cooldown = actor.CombatState.Cooldown;
                 if (actor.IsInCombat && CombatController.IsInTurnBasedCombat()) return Check("ownTurnInput", PlanTurnOf(actor));
-                return (!actor.IsInCombat || Check("canActInCombat", actor.CombatState.CanActInCombat)) &&
+                // Outside a fight the game neither counts a recovery down nor asks for it (BaseUnitCombatController, UnitActionController), so what a fight left over stays.
+                if (!actor.IsInCombat) return !fullRound || Check("chargeGone", StrikeBuff(actor) == null);
+                return Check("canActInCombat", actor.CombatState.CanActInCombat) &&
                     Check(swift ? "swiftFree" : "standardFree", (swift ? cooldown.SwiftAction : cooldown.StandardAction) <= 0f) &&
                     (!fullRound || Check("moveFree", cooldown.MoveAction <= 0f) && Check("chargeGone", StrikeBuff(actor) == null));
             }
