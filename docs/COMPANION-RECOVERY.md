@@ -50,7 +50,7 @@ For the repaired build there are more, each with a camp in the wild after deaths
 | Plan | Companions |
 | --- | --- |
 | `recovery-mammoth-wolf`, `recovery-bear-boar`, `recovery-elk-smilodon`, `recovery-leopard-monitorlizard` | the eight other animals a Cavalier may choose, grown, on level 7 Cavaliers; all ridden afterwards |
-| `recovery-druid-ranger` | a Druid's Horse and a Ranger's Riding Dog, each by the class's own choice; both ridden afterwards |
+| `recovery-druid-ranger` | a Ranger's Horse and a Druid's Riding Dog, each by the class's own choice; both ridden afterwards |
 | `recovery-wolf-centipede` | Ekundayo's Wolf, ridden afterwards, and the Giant Centipede, which nobody can ride |
 | `recovery-conditions` | Horse and stock Dog with the same curse, fatigue and carried disease; the living Horse and the main character cursed and tired. The game's rest frees every animal companion of a curse, a person only with the difficulty option for it |
 | `recovery-turns` | Horse and Riding Dog, killed by a hostile in its own turns of a fight in turns; ridden afterwards, then both riders reach level 4 and both companions take the growth of that rank |
@@ -101,9 +101,11 @@ The same plans, foundation save and dice, with the repaired product. "Back" mean
 | `recovery-cold-horse-deadsave-03` (52708017620), `recovery-cold-ridingdog-deadsave-01` (52730717285) | camp after the load, twice | saved dead, still dead after the load; back after the camp, ridden, killed again, back after the next camp, ridden again |
 | `recovery-cold-horse-deadsave-02` (DATA) | camp after the load, twice | the same with a save that version 0.3.6 wrote, whose Horse has no mark. It loads finally dead and gets the mark |
 | `recovery-cold-horse-wellsave-01` (52763138322) | camp after the load, twice | a recovered Horse loads well, a camp leaves it as it is; then it dies and is back after the second camp |
+| `recovery-cold-ridingdog-wellsave-01` (52839278247) | camp after the load, twice | the same for the Riding Dog |
 | `recovery-turns` (52738912142) | camp after a fight in turns | Horse and Riding Dog are back and ridden; then both riders reach level 4, both companions grow, and are ridden again |
 | `recovery-door` (52746806034) | camp | up from Death's Door after the fight, dead for good by a second wound, then back; Horse and stock Dog alike |
 | `recovery-spells` (52754760609) | camp | the game refuses Raise Dead and Resurrection for the Horse and for the stock Dog; then both are back |
+| `recovery-rise` (52831189637) | camp | with the setting that companions rise after combat, Horse and stock Dog fall in a fight and are up after it with 3 hit points. The camp heals both and revives neither; the Horse is ridden |
 | `recovery-conditions` (52772443054, 52822180361) | camp | Horse and stock Dog are back with the same conditions as each other; the second run passed at once |
 | `recovery-mammoth-wolf` (52781255909), `recovery-bear-boar` (52789755808), `recovery-elk-smilodon` (52797954694), `recovery-leopard-monitorlizard` (52804288201) | camp | each of the eight at level 7 is back and ridden; the Horse of the foundation save is back too |
 

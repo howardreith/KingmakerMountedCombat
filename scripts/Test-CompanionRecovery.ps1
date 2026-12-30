@@ -296,7 +296,7 @@ foreach ($case in @(
     @('recovery-wolf-centipede','a Centipede of another size after the rest','*the size of the Centipede (woke)*',{ param($r) Set-Size $r 'woke' 'secondMount' 'Large' }),
     @('recovery-bear-boar','another animal in the place of the Boar','*the Boar*',{ param($r) foreach ($step in $r.steps) { foreach ($look in @($step.result.PSObject.Properties | ForEach-Object { $_.Value })) { $one = Get-KmcPlanField $look 'secondMount'; if ($null -ne $one -and $one.PSObject.Properties['blueprint']) { $one.blueprint = '918939943bf32ba4a95470ea696c2ba5' } } } }),
     @('recovery-leopard-monitorlizard','a Leopard still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
-    @('recovery-druid-ranger','a Horse of the Druid still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
+    @('recovery-druid-ranger','a Horse of the Ranger still dead after the camp','*riderMount back 0 times*',{ param($r) & $dead $r 'riderMount' }),
     @('recovery-wolf-centipede','a Centipede still dead after the camp','*secondMount back 0 times*',{ param($r) & $dead $r 'secondMount' }),
     @('recovery-conditions','a rest that cures the Horse of what the Dog keeps','*riderMount (after) has none of the ailments*',{ param($r) (Row $r 'camp').result.after.riderMount.buffs = @() }),
     @('recovery-conditions','a rest that lifts the curse of a person','*main (woke) has none of the ailments*',{ param($r) (Row $r 'woke').result.life.main.buffs = @() }),

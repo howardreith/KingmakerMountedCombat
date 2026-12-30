@@ -6,7 +6,7 @@ param($Run, [string]$First, [string]$Other)
 $stock = @{
     Mammoth = @('Mammoth','e7aa96d15a45238438ae4cfb476f6bb9','Large'); Wolf = @('Wolf','eab864d9ca3415644a792792fd81bf87','Large'); Bear = @('Bear','a207eff7953731b44acf1a3fa4354c2d','Large'); Boar = @('Boar','3eb6ad60c8b9fe34fafa32e1f429ff5b','Large')
     Elk = @('Elk','8e43d402ca1a2ad44ac9d2c9fe99f32c','Large'); Smilodon = @('Smilodon','8a6986e17799d7d4b90f0c158b31c5b9','Large'); Leopard = @('Leopard','54cf380dee486ff42b803174d1b9da1b','Medium'); MonitorLizard = @('Monitor Lizard','57381165c3f4b4740a872e54f62c3a14','Large')
-    DruidHorse = @('Horse of the Druid','4016c7db400ab721ff125aef9e65e202','Large'); RangerDog = @('Riding Dog of the Ranger','b7a14f25d3c94e0d8e6f1a2c5d90e431','Medium'); EkunWolf = @('Wolf of Ekundayo','ef4e6551044872b4cb99dff10f707971',''); Centipede = @('Centipede','f9df16ffd0c8cec4d99a0ae6f025a3f8','')
+    RangerHorse = @('Horse of the Ranger','4016c7db400ab721ff125aef9e65e202','Large'); DruidDog = @('Riding Dog of the Druid','b7a14f25d3c94e0d8e6f1a2c5d90e431','Medium'); EkunWolf = @('Wolf of Ekundayo','ef4e6551044872b4cb99dff10f707971',''); Centipede = @('Centipede','f9df16ffd0c8cec4d99a0ae6f025a3f8','')
 }
 Case 'the three companions die for good' {
     Assert-RecoveryPolicy $Run 'settings' $true $false

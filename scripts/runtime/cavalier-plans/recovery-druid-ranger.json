@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "name": "recovery-druid-ranger",
-  "purpose": "Mounted Combat's own two animals as companions of other classes: the Horse of a human Druid, taken at his first level, and the Riding Dog of a halfling Ranger, taken at the fourth, each by the class's own choice in the game's own level-up. Both die by wounds, lie dead when the party makes a full camp in the wild, come back as they were and are ridden. The Horse of the foundation save dies and comes back beside them.",
-  "cases": ["the three companions die for good", "the camp is one full rest of the party", "the Horse of the Druid comes back as it was and is ridden", "the Riding Dog of the Ranger comes back as it was and is ridden", "the Horse of the earlier save comes back as it was"],
+  "purpose": "Mounted Combat's own two animals as companions of other classes: the Horse of a human Ranger, taken at the fourth level, and the Riding Dog of a halfling Druid, taken at the first, each by the class's own choice (a Ranger's list offers both animals, a Druid's only the Riding Dog) in the game's own level-up. Both die by wounds, lie dead when the party makes a full camp in the wild, come back as they were and are ridden. The Horse of the foundation save dies and comes back beside them.",
+  "cases": ["the three companions die for good", "the camp is one full rest of the party", "the Horse of the Ranger comes back as it was and is ridden", "the Riding Dog of the Druid comes back as it was and is ridden", "the Horse of the earlier save comes back as it was"],
   "actors": {
     "rider": {"level": 5, "order": "Sword", "mount": "Horse"},
     "second": {"level": 5, "order": "Paw", "mount": "RidingDog", "race": "halfling"}
@@ -11,8 +11,8 @@
   "steps": [
     {"id": "realtime", "do": "mode", "turnBased": false},
     {"id": "settings", "do": "policy", "death": "permanent"},
-    {"id": "druid", "do": "retrain", "actor": "rider", "class": "Druid", "choices": {"1": {"3830f3630a33eba49b60f511b4c8f2a8": "571f8434d98560c43935e132df65fe76", "571f8434d98560c43935e132df65fe76": "7db7c50677e39f09feef56f3831fc723"}}},
-    {"id": "ranger", "do": "retrain", "actor": "second", "class": "Ranger", "choices": {"4": {"b705c5184a96a84428eeb35ae2517a14": "ee63330662126374e8785cc901941ac7", "ee63330662126374e8785cc901941ac7": "5c8e2b9a417f4d63a1d07e3bf26c9184"}}},
+    {"id": "ranger", "do": "retrain", "actor": "rider", "class": "Ranger", "choices": {"4": {"b705c5184a96a84428eeb35ae2517a14": "ee63330662126374e8785cc901941ac7", "ee63330662126374e8785cc901941ac7": "7db7c50677e39f09feef56f3831fc723"}}},
+    {"id": "druid", "do": "retrain", "actor": "second", "class": "Druid", "choices": {"1": {"3830f3630a33eba49b60f511b4c8f2a8": "571f8434d98560c43935e132df65fe76", "571f8434d98560c43935e132df65fe76": "5c8e2b9a417f4d63a1d07e3bf26c9184"}}},
     {"id": "away", "do": "travel", "to": "field"},
     {"id": "alive", "do": "observe", "units": ["rider", "riderMount", "second", "secondMount", "owner", "ownerMount", "main"], "life": true},
     {"id": "dies", "do": "inject", "unit": "riderMount", "damage": 900, "kills": true},
