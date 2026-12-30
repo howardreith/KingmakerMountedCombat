@@ -52,7 +52,7 @@ namespace KingmakerMountedCombat.Diagnostics
             { "wait", "for unit fact caster condition present count event within since" }, { "levelUp", "actor to class choices order mount" }, { "bench", "actor" },
             { "retrain", "actor class archetype order mount race choices" }, { "observe", "units actor ability seat rules" }, { "save", "" },
             { "textures", "limit" }, { "rename", "unit name" }, { "scene", "actor" }, { "use", "actor lane item riding then" }, { "window", "actor order" },
-            { "barding", "unit act item refuse answer marked by" }, { "travel", "preset enter" }, { "square", "irlene at chapter trade item" }, { "site", "act find unit take" }
+            { "barding", "unit act item refuse answer marked by" }, { "travel", "preset enter" }, { "square", "irlene at chapter trade item" }, { "site", "act find unit take" }, { "measure", "frames page" }
         };
 
         // Where the arena put the pair, and the far end of its straight clear lane.
@@ -116,6 +116,7 @@ namespace KingmakerMountedCombat.Diagnostics
                     // What the game makes of the rider's own point: how far it threatens and what it sees.
                     if (step["rules"] != null) return PlanRules(PlanUnit(step["units"][0]), PlanUnit(step["rules"]), result);
                     return PlanFrames(0);
+                case "measure": return PlanMeasure(game, (int)step["frames"], step["page"] == null ? null : PlanUnit(step["page"]), result);
                 case "save": return PlanSave(game, graph, result);
                 case "use": return PlanUse(game, actor, (float)step["lane"], PlanBlueprint<Kingmaker.Blueprints.Items.BlueprintItem>(step["item"]), (float?)step["riding"], (string)step["then"], result);
                 case "scene": return PlanScene(game, actor, result);
@@ -1780,6 +1781,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 ["flanks"] = MountedChargeGeometry.FootprintClear(mount, actor, target), ["body"] = mount.View?.Corpulence };
             result["distance"] = BannerDistance(mount.Position, target.Position);
             result["range"] = MountedChargeGeometry.MaximumRange(mount);
+            // The circle the player sees while aiming, by the game's own question, and the mount's own breadth that is part of it.
+            result["circle"] = PlanAbility(actor, nativeControls.MountedChargeAbility)?.GetVisualDistance(); result["breadth"] = mount.View?.Corpulence;
             var admitted = pair.MountedChargeAdmittedCount;
             var opening = OpeningChargePlan;
             var pause = opening && (string)planDocument["name"] == "opening-paused";
@@ -2281,7 +2284,8 @@ namespace KingmakerMountedCombat.Diagnostics
                 }
             }
             // An early end closes the builder here if it can, and the fixture is not settled before it is closed (SettlePlan).
-            finally { if (ended) HoldBuilder(null, null, null); else ReleaseBuilder(); }
+            // The level that failed stays in the record with what the game offered.
+            finally { if (ended) HoldBuilder(null, null, null); else { if (build.InProgressLevel != null) build.Levels.Add(new JObject { ["incomplete"] = build.InProgressLevel.DeepClone() }); ReleaseBuilder(); } }
         }
     }
 }

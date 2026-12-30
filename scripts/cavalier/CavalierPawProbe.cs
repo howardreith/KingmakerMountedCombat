@@ -259,6 +259,8 @@ public static partial class CavalierPawProbe
         object owner = Activator.CreateInstance(actors.GetType().GetGenericArguments()[1], F, null, new object[] { null, null, rider, mount, rider.UniqueId, mount.UniqueId, 1L, pair,
             (Func<bool>)(() => false), (Func<bool>)(() => true), (Func<bool>)(() => true), null }, null);
         actors.Add(rider.UniqueId, owner); actors.Add(mount.UniqueId, owner);
+        // As MountedPairRegistry.TryReserve does: the owner is in the index and in the list of owners.
+        ((IList)Get(registry, "owners")).Add(owner);
         object runtime = Blank(service.GetField("runtime", F).FieldType);
         Set(runtime, "rider", rider); Set(runtime, "mount", mount); Set(pair, "runtime", runtime);
         coordinator = Blank(service.GetField("coordinator", F).FieldType);

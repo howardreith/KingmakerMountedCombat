@@ -25,7 +25,7 @@ namespace KingmakerMountedCombat.Domain
         internal string Text => Description + (Enhancement == 0 ? "" : " Its magic adds " + Enhancement + " to the armor bonus and eases the armor check penalty by 1.") +
             " At most +" + MaxDexterity + " of the wearer's Dexterity bonus counts toward its Armor Class." +
             (Gift == null ? "" : " " + Gift) +
-            (EffectiveCheckPenalty == 0 ? "" : " The armor check penalty applies to its Mobility, Athletics and Stealth.") +
+            (EffectiveCheckPenalty == 0 ? "" : " Its armor check penalty of " + EffectiveCheckPenalty + " applies to the wearer's Mobility, Athletics and Stealth.") +
             (Group < 2 ? "" : " It slows the wearer: 30 feet to 20, 40 to 30, 50 to 35, 60 to 40.");
     }
 
