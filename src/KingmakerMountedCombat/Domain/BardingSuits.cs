@@ -15,7 +15,7 @@ namespace KingmakerMountedCombat.Domain
         // The game's own +1 to +3 for armor, or 0. It also eases the check penalty by one.
         internal int Enhancement;
         // A named suit: one more enchantment of the game's own armor, what the item's text says of it, and the suit's own picture.
-        internal string GiftGuid, Gift, Picture;
+        internal string GiftGuid, Gift, GiftInShort, Picture;
         internal string EnchantmentGuid => Enhancement == 0 ? null : BardingSuits.EnhancementGuids[Enhancement - 1];
         // The second line of a merchant's list, in the words of the game's own armor: "Light Armor - Studded".
         internal string TypeName => new[] { "Light", "Light", "Medium", "Heavy" }[Group] + " Barding \u2014 " + BardingSuits.All.First(suit => suit.Key == Kind).Name.Replace(" Barding", "");
@@ -51,22 +51,22 @@ namespace KingmakerMountedCombat.Domain
         internal static readonly IReadOnlyList<BardingSuit> Named = new[]
         {
             // ShadowArmor. An animal sneaks with its own Stealth, and the party is found by its worst.
-            Find("Stagrunner", "Stagrunner", "StuddedLeather", 1, 2250, "d64d7aa52626bc24da3906dce17dbc7d", "The wearer has a +5 competence bonus to Stealth.",
+            Find("Stagrunner", "Stagrunner", "StuddedLeather", 1, 2250, "d64d7aa52626bc24da3906dce17dbc7d", "Stealth +5", "The wearer has a +5 competence bonus to Stealth.",
                 "Dark leather with close rows of rivets, worked for a rider who hunted along the Stag Lord's woods and did not wish to be heard."),
             // KingsHeartEnchant: a morale bonus, as that of the spell Remove Fear, so the two do not add up.
-            Find("Cartguard", "Cartguard", "Breastplate", 1, 2950, "35c2191e8fb0e1749b79fdb5a4b5e5ed", "The wearer has a +4 morale bonus on saving throws against fear.",
+            Find("Cartguard", "Cartguard", "Breastplate", 1, 2950, "35c2191e8fb0e1749b79fdb5a4b5e5ed", "+4 on saves against fear", "The wearer has a +4 morale bonus on saving throws against fear.",
                 "A breastplate with a cartwheel on the shoulder. The animal that wore it was trained to stand by its wagon whatever came out of the trees."),
             // ColdResistance10Enchant.
-            Find("LastOutrider", "The Last Outrider", "FullPlate", 3, 18150, "c872314ecfab32949ad2e0eebd834919", "The wearer has cold resistance 10.",
+            Find("LastOutrider", "The Last Outrider", "FullPlate", 3, 18150, "c872314ecfab32949ad2e0eebd834919", "cold resistance 10", "The wearer has cold resistance 10.",
                 "Blackened plate that is never quite free of frost. It belonged to the last of the outriders who followed Armag's people into the north.")
         };
 
         internal static readonly IReadOnlyList<BardingSuit> All = Ordinary.Concat(Named).ToArray();
 
-        private static BardingSuit Find(string key, string name, string kind, int bonus, int cost, string gift, string what, string tale)
+        private static BardingSuit Find(string key, string name, string kind, int bonus, int cost, string gift, string brief, string what, string tale)
         {
             var suit = Magic(Basic.First(basic => basic.Key == kind), bonus);
-            suit.Key = suit.Picture = key; suit.Name = name; suit.Cost = cost; suit.GiftGuid = gift; suit.Gift = what; suit.Description = tale + " " + suit.Description.Substring(suit.Description.IndexOf("It adjusts", StringComparison.Ordinal));
+            suit.Key = suit.Picture = key; suit.Name = name; suit.Cost = cost; suit.GiftGuid = gift; suit.GiftInShort = brief; suit.Gift = what; suit.Description = tale + " " + suit.Description.Substring(suit.Description.IndexOf("It adjusts", StringComparison.Ordinal));
             return suit;
         }
 

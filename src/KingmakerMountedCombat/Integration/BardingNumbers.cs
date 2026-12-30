@@ -58,8 +58,22 @@ namespace KingmakerMountedCombat.Integration
         internal sealed class Change
         {
             internal int ArmorClass, NewArmorClass, Speed, NewSpeed, Attack;
-            internal string Text => BardingComparison.Text(NewArmorClass - ArmorClass, NewSpeed - Speed, Attack);
         }
+
+        // What the list says of a suit that can go on: the numbers, and the magic they do not show. The magic is told even where the numbers cannot be.
+        internal static string Text(UnitEntityData unit, ItemEntityArmor suit)
+        {
+            var change = Compare(unit, suit); var gifts = Gifts(unit, suit);
+            return change == null ? "effect shown once worn" + (gifts.Length == 0 ? "" : ", " + gifts) : BardingComparison.Text(change.NewArmorClass - change.ArmorClass, change.NewSpeed - change.Speed, change.Attack, gifts);
+        }
+
+        internal static string Gifts(UnitEntityData unit, ItemEntityArmor suit) => BardingComparison.Gifts(Magic(BardingEquipment.Worn(unit)), Magic(suit));
+
+        // The plain enhancement shows in the armor class. Whatever else is on it has a name of ours, the game's own name, or none.
+        private static IEnumerable<string> Magic(ItemEntityArmor suit) => suit?.Enchantments == null ? Enumerable.Empty<string>()
+            : suit.Enchantments.Where(magic => magic?.Blueprint != null && !magic.Blueprint.ComponentsArray.Any(part => part is Kingmaker.Blueprints.Items.Ecnchantments.ArmorEnhancementBonus)).Select(magic => Named(magic.Blueprint)).ToArray();
+        private static string Named(Kingmaker.Blueprints.Items.Ecnchantments.BlueprintItemEnchantment magic) =>
+            BardingSuits.Named.FirstOrDefault(suit => suit.GiftGuid == magic.AssetGuid)?.GiftInShort ?? (string.IsNullOrEmpty(magic.Name) ? "other magic" : magic.Name);
 
         internal static Change Compare(UnitEntityData unit, ItemEntityArmor suit)
         {
@@ -128,7 +142,7 @@ namespace KingmakerMountedCombat.Integration
         private static bool Depends(Fact fact) => fact.Active && fact.Components.Any(component => component is Kingmaker.PubSubSystem.IUnitEquipmentHandler || component is Kingmaker.PubSubSystem.IUnitActiveEquipmentSetHandler ||
             component is Kingmaker.PubSubSystem.IRulebookHandler<Kingmaker.RuleSystem.Rules.RuleCalculateArmorCheckPenalty> || component is Kingmaker.PubSubSystem.IRulebookHandler<Kingmaker.RuleSystem.Rules.RuleCalculateArmorMaxDexBonusLimit>);
 
-        private static bool Of(ModifiableValue.Modifier modifier, ItemEntityArmor worn) => worn != null &&
+        internal static bool Of(ModifiableValue.Modifier modifier, ItemEntityArmor worn) => worn != null &&
             (ReferenceEquals(modifier.ItemSource, worn) || modifier.Source is Kingmaker.Blueprints.Items.Ecnchantments.ItemEnchantment enchantment && ReferenceEquals(enchantment.Owner, worn));
 
         private static BardingModifier Plain(ModifiableValue.Modifier modifier) => new BardingModifier

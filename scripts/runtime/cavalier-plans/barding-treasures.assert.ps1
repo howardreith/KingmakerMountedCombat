@@ -2,6 +2,8 @@ param($Run)
 # The three named suits on a Horse, beside the ordinary suits of the same kind and enhancement (BardingSuits.cs): the gifts are enchantments of the game's own.
 . (Join-Path $PSScriptRoot '../BardingChecks.ps1')
 function Bard([string]$Id) { return (Get-KmcPlanRow $Run $Id).result }
+# The animal's own name, as the question has it.
+function Named-In($R) { if (($R.asked -join ' ') -cnotmatch ' on (.+?) instead of ') { throw "The question was $($R.asked -join ' / ')." }; return ($Matches[1] -replace '<[^>]*>', '').Trim() }
 function Gifts($Look) { return (@($Look.gifts) -join ',') }
 $stealthy = 'Stealth 5'; $brave = 'KingsHeartFeature'; $warm = 'ColdResistance10Feature'
 # Each suit: its step, its like, the gift, armor class, speed and check penalty over the bare Horse.
@@ -12,6 +14,8 @@ Case 'each named suit has the numbers of its like, its own picture and price, an
     foreach ($s in $suits) {
         foreach ($n in $s[0], $s[1]) {
             $guid = Declared $Run "wear-$n" 'item'; $suit = $KmcSuits[$guid]; Traded (Bard "buy-$n") $suit[1] $true; $r = Bard "wear-$n"; $a = $r.after; Offered $r $suit[0] $suit[0]; if ($r.done -ne $true) { throw "$($suit[0]) did not go on." }
+            # The question of the exchange names what is lost with the old suit as well.
+            $was = Suit-Of $r.before; if ($was) { Question $r $KmcSuits[$was][0] $suit[0] (Named-In $r) }
             $more = $(if ($n -ceq 'stag') { 5 } else { 0 }); Same $(if ($n -ceq $s[0]) { $s[2] } else { '' }) (Gifts $a) "$($suit[0]), its gift"
             Same ([int]$bare.ac + $s[3]) $a.ac "$($suit[0]), armor class"; Same $bare.touch $a.touch "$($suit[0]), touch"; Same ([int]$bare.speed + $s[4]) $a.speed "$($suit[0]), speed"; Same (Attacks $bare) (Attacks $a) "$($suit[0]), attacks"
             foreach ($k in 'mobility','athletics') { Same ([int]$bare.$k + $s[5]) $a.$k "$($suit[0]), $k" }; Same ([int]$bare.stealth + $s[5] + $more) $a.stealth "$($suit[0]), stealth"
@@ -51,19 +55,20 @@ function Struck([string]$Id, [string]$Unit, [string]$Type) {
     $all = @($Run.events | Where-Object { $_.k -ceq 'calc' -and $_.deal -eq $deal[0].id -and $_.to -ceq $Unit }); if ($all.Count -ne 1 -or @($all[0].chunks).Count -ne 1) { throw "$Id is not one hit on $Unit." }
     $c = @($all[0].chunks)[0]; Same $Type $c.type "$Id, the damage"; if ([int]$c.before -lt 1) { throw "$Id did no damage." }; return $c
 }
-function Kept-Off([string]$Id, [string]$Unit, [string]$Type, [int]$Less) {
-    # The game keeps off no more than there is: only a hit of more than ten tells ten from thirty.
-    $c = Struck $Id $Unit $Type; if ($Less -and [int]$c.before -le 10) { throw "$Id did $($c.before) damage: too little to tell the resistance by." }
+function Kept-Off([string]$Id, [string]$Unit, [string]$Type, [int]$Less, [int]$Beside = 0) {
+    # The game keeps off no more than there is: only a hit of more than both resistances together tells one from their sum.
+    $c = Struck $Id $Unit $Type; if ($Less -and [int]$c.before -le [Math]::Max(10, $Less + $Beside)) { throw "$Id did $($c.before) damage: too little to tell the resistance by." }
     Same ([Math]::Min($Less, [int]$c.before)) $c.reduction "$Id, what is kept off"; Same ([Math]::Max(0, [int]$c.before - $Less)) $c.after "$Id, what goes through"; return "    ${Id}: $($c.before) $Type, $($c.after) through" }
 Case 'a Horse in The Last Outrider takes ten less from cold and no less from acid' {
     Kept-Off 'snow-outrider' 'riderMount' 'Cold' 10; Kept-Off 'snow-plate' 'riderMount' 'Cold' 0; Kept-Off 'acid-outrider' 'riderMount' 'Acid' 0
 }
-Case 'a stronger resistance counts alone' { Kept-Off 'snow-warmer' 'riderMount' 'Cold' 30 }
+Case 'a stronger resistance counts alone' { Kept-Off 'snow-warmer' 'riderMount' 'Cold' 15 10 }
 Case 'the gift is the wearer''s and not its rider''s' {
     Same '' (Gifts (Bard 'rider-beside-stag').after) 'the gifts of the rider'; Same '' (Morale (Saved 'fright-rider' 'rider' 'Will' 'CauseFear')) 'the rider against fear'; Kept-Off 'snow-rider' 'rider' 'Cold' 0
 }
 Case 'riding changes nothing about it' {
-    $on = (Bard 'stag-again').after; foreach ($id in 'ridden','on-foot') { Same (Gifts $on) (Gifts (Bard $id).after) "$id, the gift"; Same $on.stealth (Bard $id).after.stealth "$id, stealth"; Same $on.ac (Bard $id).after.ac "$id, armor class" }
+    # From the second time it went on: the gift again, with the numbers of the first time, and the suit before it left nothing.
+    $on = (Bard 'stag-again').after; Same $stealthy (Gifts $on) 'on again, the gift'; Same (Numbers (Bard 'wear-stag').after) (Numbers $on) 'on again, the numbers'; foreach ($id in 'ridden','on-foot') { Same (Gifts $on) (Gifts (Bard $id).after) "$id, the gift"; Same $on.stealth (Bard $id).after.stealth "$id, stealth"; Same $on.ac (Bard $id).after.ac "$id, armor class" }
     Same $true (Bard 'ridden').after.mounted 'riding'
 }
 Case 'nothing is left behind' { $end = (Bard 'off').after; Same (Numbers (Bard 'bare').after) (Numbers $end) 'the bare Horse'; Same '' (Gifts $end) 'the gifts of the bare Horse'; Same 6 @($end.suits).Count 'suits'; Same 0 @($end.suits | Where-Object { $_.worn }).Count 'worn suits' }
