@@ -1201,8 +1201,6 @@
         "scripts/Test-BardingRenderer.ps1",
         "scripts/runtime/Assert-BardingBodies.ps1",
         "scripts/runtime/BardingDrawnChecks.ps1",
-        "scripts/runtime/cavalier-plans/barding-pilot.assert.ps1",
-        "scripts/runtime/cavalier-plans/barding-pilot.json",
         "scripts/runtime/cavalier-plans/barding-on-ridingdog.assert.ps1",
         "scripts/runtime/cavalier-plans/barding-on-ridingdog.json",
         "scripts/runtime/cavalier-plans/barding-on-dog.assert.ps1",
