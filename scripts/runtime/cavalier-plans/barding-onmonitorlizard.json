@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "barding-onmonitorlizard",
   "purpose": "The drawn armor of all three classes on a Monitor Lizard: alone, ridden, riding, striking, charging, grown, dead and raised, and before it is grown.",
-  "cases": ["each class has a shape and a surface of its own on every animal", "ridden, the armor stays out of the rider, who sits as without it", "riding, striking and charging leave the armor on the animal, whole and near it", "an animal too small for its rider, a grown one, a dead one and a raised one keep one armor", "taken off, nothing is left and nothing has piled up", "a model that cannot be read, a skeleton that does not fit and a journey leave the suit and one armor"],
+  "cases": ["each class has a shape and a surface of its own on every animal", "ridden, the armor stays out of the rider, who sits as without it", "riding, striking and charging leave the armor on the animal, whole and near it", "an animal too small for its rider, a grown one, a dead one and a raised one keep one armor", "a model that cannot be read, a skeleton that does not fit and a journey leave the suit and one armor", "taken off, nothing is left and nothing has piled up"],
   "actors": {"rider": {"level": 1, "order": "Sword", "mount": "MonitorLizard"}},
   "targets": {"foe": {"blueprint": "e7aa96d15a45238438ae4cfb476f6bb9", "hp": 3000}},
   "steps": [
