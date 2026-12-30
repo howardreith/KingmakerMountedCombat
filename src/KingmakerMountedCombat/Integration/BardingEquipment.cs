@@ -23,7 +23,7 @@ namespace KingmakerMountedCombat.Integration
             return group.Contains(unit) && group.Contains(unit.Descriptor.Master.Value);
         }
 
-        // By the very object this mod registered: an item of another mod under one of our identities is none.
+        // By the very object this mod registered, or a copy made of it: an item of another mod under one of our identities is none.
         internal static bool IsSuit(ItemEntity item) => item is ItemEntityArmor && BardingBlueprints.IsOwn(item.Blueprint);
 
         // The party's suits that nobody wears.

@@ -60,8 +60,8 @@ function Hit-Of([string]$Id, [string]$Who, [string]$Type, [int]$Rolled, [int]$Le
 function Add-Both($Pair) { $script:s += $Pair[0]; $script:e += $Pair[1] }
 $s += Act 'wear-cart' 'Horse' 'wear' $cart; Add-Both (Save-Of 'flare-cart' 'riderMount' 'Fortitude' 'Flare' 5 0); Add-Both (Save-Of 'fright-cart' 'riderMount' 'Will' 'CauseFear' 1 4); Add-Both (Save-Of 'fright-rider' 'rider' 'Will' 'CauseFear' 0 0)
 $s += Act 'wear-breast' 'Horse' 'wear' $b1; Add-Both (Save-Of 'flare-breast' 'riderMount' 'Fortitude' 'Flare' 5 0); Add-Both (Save-Of 'fright-breast' 'riderMount' 'Will' 'CauseFear' 1 0)
-$s += Act 'wear-outrider' 'Horse' 'wear' $out; Add-Both (Hit-Of 'snow-outrider' 'riderMount' 'Cold' 17 10); Add-Both (Hit-Of 'acid-outrider' 'riderMount' 'Acid' 2 0); Add-Both (Hit-Of 'snow-rider' 'rider' 'Cold' 14 0); Add-Both (Hit-Of 'snow-warmer' 'riderMount' 'Cold' 19 30)
-$s += Act 'wear-plate' 'Horse' 'wear' $p3; Add-Both (Hit-Of 'snow-plate' 'riderMount' 'Cold' 16 0); $s += Act 'off' 'Horse' 'off'
+$s += Act 'wear-outrider' 'Horse' 'wear' $out; Add-Both (Hit-Of 'snow-outrider' 'riderMount' 'Cold' 25 10); Add-Both (Hit-Of 'acid-outrider' 'riderMount' 'Acid' 2 0); Add-Both (Hit-Of 'snow-rider' 'rider' 'Cold' 18 0); Add-Both (Hit-Of 'snow-warmer' 'riderMount' 'Cold' 28 15)
+$s += Act 'wear-plate' 'Horse' 'wear' $p3; Add-Both (Hit-Of 'snow-plate' 'riderMount' 'Cold' 25 0); $s += Act 'off' 'Horse' 'off'
 $sound = @{ steps = $s; events = $e; units = @{ riderMount = @{ id = 'Horse' }; rider = @{ id = 'Man' } } }
 function Try-It([string]$What, [string]$Refusal, [scriptblock]$Change = { }) { Test-Plan 'barding-treasures' $sound $What $Refusal $Change }
 function Event([string]$Id) { return @($run.events | Where-Object { $_.step -ceq $Id })[0] }
@@ -82,9 +82,10 @@ Try-It 'a bonus against everything' 'the bonus against a flare' { (Event 'flare-
 Try-It 'a Horse still frightened by the spell before' 'was still frightened' { (Event 'fright-breast').modifiers = @(, [pscustomobject]@{ v = -2; d = 'FearPenalty'; s = 'Shaken:3' }) }
 Try-It 'a rider who is braver too' 'the rider against fear' { (Event 'fright-rider').modifiers = @(, [pscustomobject]@{ v = 4; d = 'Morale'; s = 'KingsHeartFeature:2' }) }
 Try-It 'cold that goes through' 'snow-outrider, what is kept off' { (Landed 'snow-outrider').chunks[0].reduction = 0 }
-Try-It 'a reduction that takes nothing off' 'snow-outrider, what goes through' { (Landed 'snow-outrider').chunks[0].after = 17 }
+Try-It 'a reduction that takes nothing off' 'snow-outrider, what goes through' { (Landed 'snow-outrider').chunks[0].after = 25 }
 Try-It 'a suit against every element' 'acid-outrider, what is kept off' { (Landed 'acid-outrider').chunks[0].reduction = 10 }
-Try-It 'two resistances that add up' 'snow-warmer, what is kept off' { (Landed 'snow-warmer').chunks[0].reduction = 40 }
+Try-It 'two resistances that add up' 'snow-warmer, what is kept off' { $c = (Landed 'snow-warmer').chunks[0]; $c.reduction = 25; $c.after = 3 }
+Try-It 'a hit too small to tell one resistance from two' 'too little to tell' { $c = (Landed 'snow-warmer').chunks[0]; $c.before = 19; $c.after = 4 }
 Try-It 'a rider who is warm too' 'snow-rider, what is kept off' { (Landed 'snow-rider').chunks[0].reduction = 10 }
 Try-It 'a spell of another kind' 'the damage' { (Landed 'snow-outrider').chunks[0].type = 'Fire' }
 Try-It 'a hit too small to tell ten from thirty' 'too little to tell' { $c = (Landed 'snow-outrider').chunks[0]; $c.before = 9; $c.reduction = 9; $c.after = 0 }
@@ -109,6 +110,11 @@ Spell 'of an ability the plan did not order' $false { $deal.source = 'Other:1'; 
 Spell 'never used' $false { $command.phase = 'end' }
 Spell 'with a weapon''s damage' $false { $calc.chunks[0].weapon = $true }
 Spell 'of a weapon''s attack' $false { $deal.attack = 5 }
+Try-It 'a gift that did not come back' 'on again, the gift' { foreach ($id in 'stag-again','ridden','on-foot') { (Row $id).after.gifts = @() } }
+Try-It 'a gift that stayed beside the new one' 'on again, the gift' { foreach ($id in 'stag-again','ridden','on-foot') { (Row $id).after.gifts = @('Stealth 5', 'ColdResistance10Feature') } }
+Try-It 'a stealth of something else' 'Stagrunner, its gift' { (Row 'wear-stag').after.gifts = @('Stealth 5 of something else') }
+Try-It 'an exchange that hides what is lost' 'the announced gifts' { (Row 'wear-plate').rows = @((Row 'wear-plate').rows | ForEach-Object { $_ -replace 'no AC gain, loses cold resistance 10', 'no change' }) }
+Try-It 'a question that hides what is lost' 'The question was' { (Row 'wear-plate').asked = @((Row 'wear-plate').asked | ForEach-Object { $_ -replace 'Loses cold resistance 10\.\s*', '' }) }
 Try-It 'a gift lost in the saddle' 'ridden, the gift' { (Row 'ridden').after.gifts = @(); (Row 'ridden').before.gifts = @() }
 Try-It 'a gift left on the bare Horse' 'the gifts of the bare Horse' { (Row 'off').after.gifts = @('ColdResistance10Feature') }
 

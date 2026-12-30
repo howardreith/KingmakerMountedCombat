@@ -205,7 +205,7 @@ namespace KingmakerMountedCombat.Integration
             var shown = references.GroupBy(reference => reference.Substring(0, reference.IndexOf(']') + 1)).Select(creature => creature.First()).Take(ShownReferences).ToArray();
             return "This campaign still uses KMC content (" + string.Join("; ", shown) + (references.Count > shown.Length ? "; and " + (references.Count - shown.Length) + " more, listed in the mod log" : "") +
                 "). A save with it cannot be opened without KMC: remove or respec that companion or character and let its effects end first, or keep KMC installed for this campaign." +
-                (references.Any(reference => reference.Contains("] remembers ")) ? " A chest that ever had one of the named suits of barding keeps its name for good: a campaign that has been there needs KMC." : "");
+                (references.Any(reference => reference.Contains("] remembers ")) ? " A chest that had one of the named suits of barding goes on naming it, taken or not: this campaign needs KMC for as long as the game keeps that place." : "");
         }
 
         private List<string> FindPermanentReferences(Game game) => FindPermanentReferences(game, horseCompanion);
@@ -283,7 +283,7 @@ namespace KingmakerMountedCombat.Integration
             foreach (var place in BardingSites.References(game)) yield return place;
         }
 
-        private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.All.Any(identity => string.Equals(identity.Guid, item.AssetGuid, StringComparison.Ordinal));
+        private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.Names(item.AssetGuid);
 
         // The loaded world and the cross-scene characters (benched ones too), each once.
         private static IEnumerable<UnitEntityData> LoadedUnits(Game game)
@@ -332,7 +332,7 @@ namespace KingmakerMountedCombat.Integration
         private static bool IsLost(UnitDescriptor descriptor, BlueprintUnitFact ability) =>
             ability != null && Lendable.Value.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null;
         private static readonly Lazy<HashSet<string>> Registered = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids, StringComparer.Ordinal));
-        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && Registered.Value.Contains(blueprint.AssetGuid ?? "");
+        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && (Registered.Value.Contains(blueprint.AssetGuid ?? "") || BardingBlueprintIds.Names(blueprint.AssetGuid));
 
         private static readonly Lazy<HashSet<string>> Lendable = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids.Except(new[]
         {
