@@ -22,9 +22,11 @@ function Play([string]$Plan, [string]$Mine, [string]$Other, [int]$Money) {
             'barding' {
                 if ($act -cne 'draw') { $steps += Act $id $on $act ([string](Get-KmcPlanField $step 'item')); continue }
                 $by = Get-KmcPlanField $step 'by'; if ($by) { $m.hidden = $by -cne 'shown' }; $a = Act $id $on 'look'; $own = Drawing $on; $next = Drawing $(if ($on -ceq $Mine) { $Other } else { $Mine }); $n = $m.made.Count
-                $a.result.act = 'draw'; $a.result += @{ drawn = $own; others = @($next); service = @{ attachments = $m.puts; builds = $n; fits = $n; refusals = 0; pictures = $m.pictures.Count; lastFit = 41.5; parts = $own.count + $next.count; meshes = $n; materials = $n; textures = $m.pictures.Count } }; $steps += $a }
+                $a.result.act = 'draw'; $a.result += @{ waited = 0.4; drawn = $own; others = @($next); service = @{ attachments = $m.puts; builds = $n; fits = $n; refusals = 0; pictures = $m.pictures.Count; lastFit = 41.5; longest = 44.0; parts = $own.count + $next.count; renderers = $own.count + $next.count; meshes = $n; materials = $n + $own.count + $next.count; textures = $m.pictures.Count } }; $steps += $a }
             'retrain' { $steps += @{ id = $id; do = 'retrain'; result = @{ mount = @('Old', $Mine) } } }
-            { $_ -cin 'attack','charge' } { $steps += @{ id = $id; do = [string]$step.do; result = @{ attacks = 1 } }; $events += @{ step = $id; k = 'attack'; by = [string]$step.actor; to = [string]$step.target }
+            { $_ -cin 'attack','charge' } { $steps += @{ id = $id; do = [string]$step.do; result = @{ attacks = 1 } }; $events += @{ step = $id; k = 'attack'; by = [string]$step.actor; to = [string]$step.target; weapon = 'Sword:1'; charge = $step.do -ceq 'charge'; opportunity = $false; full = $false; number = 0; count = 1 }
+                if ($step.do -ceq 'charge') { foreach ($by in 'rider','riderMount') { $foe = [string]$step.target; $events += @(@{ step = $id; k = 'command'; unit = $by; type = 'Pair'; action = 'Standard'; phase = 'start'; to = $foe; ability = $null; free = $false; result = 'None' }, @{ step = $id; k = 'command'; unit = $by; type = 'Pair'; action = 'Standard'; phase = 'act'; to = $foe; ability = $null; free = $false; result = 'Success'; paid = @((5 + $events.Count / 100), 0, 0) },
+                    @{ step = $id; k = 'weapon'; by = $by; weapon = 'Sword:1'; edge = 19; multiplier = 2; statBonus = 5; additional = 0; damage = @(,@('1d8', 5, 'Physical')); modifiers = @() }, @{ step = $id; k = 'roll'; by = $by; to = $foe; charge = $true; bonus = 10; d20 = 3 + $events.Count % 17; sources = @(); modifiers = @(@{ v = 2; d = 'None'; s = 'ChargeBuff' }) }) } }
                 if ($id -ceq 'struck') { $ac = [int](Look $Mine).ac; $events += @{ step = $id; k = 'roll'; by = 't-foe'; to = 'riderMount'; flatFooted = $false; ac = $ac; bonus = 9; hit = (12 + 9 -ge $ac); result = 'x'; acModifiers = @(@{ v = 3; d = 'Armor'; s = $null }) } } }
             'measure' { $steps += @{ id = $id; do = 'measure'; result = @{ injected = $true; cap = 60; sync = 1; ms = @(1..$step.frames | ForEach-Object { 8 + ($_ % 10) / 10 }); counted = $step.frames - 1; collections = 1; bytes = 20480 * ($step.frames - 1); visits = $(if (Get-KmcPlanField $step 'page') { 10 } else { 0 }); pages = @(if (Get-KmcPlanField $step 'page') { 1..10 | ForEach-Object { $Mine } }); from = 1000; to = 1000 + $step.frames; warmup = 60 } }
                 if ($id -clike 'fight-*') { $events += @(1100, 1300 | ForEach-Object { @{ step = $id; f = $_; k = 'attack'; by = 'rider'; to = 't-first' } }) } }
@@ -45,6 +47,15 @@ Try-Plain 'a suit that is gone because nobody sees it' 'the suit' { (Row 'plain-
 Try-Plain 'drawing that does not come back' 'drawn-again, armors' { (Row 'drawn-again').drawn.count = 0 }
 Try-Plain 'a suit that does nothing unseen' 'armor class' { Truly (Row 'wear-studded') 'ac' ([int](Row 'wear-studded').before.ac) }
 Try-Plain 'a charge that did not come' 'did not charge' { $run.events = @($run.events | Where-Object { $_.step -cne 'charge' }) }
+Try-Plain 'a drawn charge that did not come' 'did not charge' { $run.events = @($run.events | Where-Object { $_.step -cne 'charge-again' }) }
+Try-Plain 'a rider who strikes harder with the armor drawn' 'the charge of the rider' { @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'weapon' -and $_.by -ceq 'rider' })[0].damage[0][1] = 6 }
+Try-Plain 'a Bear that charges for nothing with the armor drawn' 'the charge of the riderMount' { @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'command' -and $_.unit -ceq 'riderMount' -and $_.phase -ceq 'act' })[0].paid = @(0, 0, 0) }
+Try-Plain 'a better roll with the armor drawn' 'the charge of the rider' { @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'roll' -and $_.by -ceq 'rider' })[0].bonus = 12 }
+Try-Plain 'a second blow with the armor drawn' 'the charge of the rider' { $run.events += (Copy-Deep @($run.events | Where-Object { $_.step -ceq 'charge-again' -and $_.k -ceq 'attack' })[0]) }
+Try-Plain 'a charge nobody wrote down' 'has no record' { $run.events = @($run.events | Where-Object { $_.step -cnotlike 'charge*' -or $_.k -ceq 'attack' }) }
+Try-Plain 'other dice in the second charge' '' { foreach ($e in $run.events) { if ($e.step -ceq 'charge-again' -and $e.k -ceq 'roll') { $e.d20 = 20 } } }
+Try-Plain 'the Horse with its armor drawn though nothing is' 'plain-horse, armors' { $r = Row 'plain-horse'; $r.drawn.count = 1 }
+Try-Plain 'nothing drawn in the second charge' 'drawn-charged, armors' { (Row 'drawn-charged').drawn.count = 0 }
 Try-Plain 'a blow that met no armor' 'armor in that armor class' { @($run.events | Where-Object { $_.k -ceq 'roll' })[0].acModifiers = @() }
 
 # ---- what drawing costs
@@ -55,15 +66,22 @@ Try-Seen 'a sound run' ''
 Try-Seen 'drawn armor that makes a fight slower' 'fight: a frame takes' { Slower 'fight-drawn-*' 1.6 }
 Try-Seen 'a fight that was over before it was measured' 'Fewer than two blows' { foreach ($x in $run.events) { if ([string]$x.step -clike 'fight-*') { $x.f = 990 } } }
 Try-Seen 'somebody else''s page' 'whose page was shown' { (Row 'page-drawn-2').pages = @(1..10 | ForEach-Object { 'Man' }) }
-Try-Seen 'frames that stop the fight now and then' 'frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 50, 150, 350) { $x.result.ms[$i] = 250 } } } }
+Try-Seen 'frames that stop the fight now and then' 'frames over 100 ms' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 50, 150, 350) { $x.result.ms[$i] = 110 } } } }
 Try-Seen 'one slow window among three' '' { Slower 'still-drawn-2' 1.6 }
 Try-Seen 'drawn armor that asks for memory in every frame' 'still: a frame asks for' { foreach ($x in $run.steps) { if ($x.id -clike 'still-drawn-*') { $x.result.bytes = $x.result.bytes * 4 } } }
 Try-Seen 'a window that compares nothing' 'draw-drawn-2, armors' { (Row 'draw-drawn-2').drawn.count = 0 }
 Try-Seen 'a window with the armor still there' 'draw-plain-3' { $r = Row 'draw-plain-3'; $r.drawn = Copy-Deep (Row 'draw-drawn-1').drawn }
 Try-Seen 'the other animal without its armor' 'the other animal, armors' { @((Row 'draw-drawn-3').others)[0].count = 0 }
-Try-Seen 'a game that stops for the first armor' 'ms to make' { (Row 'draw-drawn-1').service.lastFit = 380 }
+Try-Seen 'a game that stops for the first armor' 'an armor took 380' { (Row 'draw-drawn-1').service.lastFit = 380 }
+Try-Seen 'a game that stops for the first rings' 'an armor took 305' { (Row 'see-chain-1').service.lastFit = 305 }
+Try-Seen 'a look that stops the game later on' 'one look at the animals took 345' { (Row 'end').service.longest = 345 }
+Try-Seen 'an armor that comes long after its suit' 'the armor came after' { (Row 'see-chain-3').waited = 2.6 }
+Try-Seen 'a few long frames in every fight' 'fight: all frames together' { foreach ($x in $run.steps) { if ($x.id -clike 'fight-drawn-*') { foreach ($i in 1..13) { $x.result.ms[$i * 30] = 90 } } } }
+Try-Seen 'two materials that stay behind' 'materials with no suit on' { (Row 'end').service.materials += 2 }
+Try-Seen 'materials that pile up with the suits on' 'materials with two suits on' { (Row 'see-leather-5').service.materials += 1 }
+Try-Seen 'drawn parts without a mark that stay behind' 'renderers in the whole game at the end' { (Row 'end').service.renderers = 2 }
 Try-Seen 'an armor made anew at every change' 'after the tenth' { (Row 'end').service.builds = 12 }
-Try-Seen 'materials that pile up' 'Materials pile up' { (Row 'end').service.materials = 30 }
+Try-Seen 'materials that pile up' 'materials with no suit on' { (Row 'end').service.materials = 30 }
 Try-Seen 'an armor nobody took off' 'at the end' { (Row 'end').service.parts = 1 }
 Try-Seen 'rings that stay after leather is put on' 'the look it has' { (Row 'see-leather-4').drawn.style = 'Light/Rings' }
 Write-Output "Barding, the end: $($script:passed) checks passed."

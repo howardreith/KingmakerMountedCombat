@@ -18,10 +18,15 @@ Case 'every window counted its frames and its memory' { Whole-Windows $read; Str
 Case 'standing, a page and a fight cost with the armor drawn what they cost without it' { Same-Cost $read 'plain' 'drawn' 'the armor drawn' }
 Case 'the first armor of a kind is made quickly, once, and nothing piles up over ten changes' {
     # A tenth of a second is where one begins to see that a game stops.
-    $first = (Bard 'draw-drawn-1').service; if ($first.lastFit -le 0 -or $first.lastFit -gt 100) { throw "An armor took $($first.lastFit) ms to make." }
-    foreach ($n in 1..5) { One (Bard "see-chain-$n").drawn 'Light/Rings' "see-chain-$n"; One (Bard "see-leather-$n").drawn 'Light/Leather' "see-leather-$n" }
+    $first = (Bard 'draw-drawn-1').service; if ($first.lastFit -le 0) { throw 'No armor was made.' }
+    foreach ($id in 'draw-drawn-1','see-chain-1','see-leather-1','end') { $s = (Bard $id).service; foreach ($f in 'lastFit','longest') { if ($s.$f -gt 100) { throw "${id}: $(if ($f -ceq 'lastFit') { 'an armor took' } else { 'one look at the animals took' }) $($s.$f) ms." } } }
+    foreach ($n in 1..5) { One (Bard "see-chain-$n").drawn 'Light/Rings' "see-chain-$n"; One (Bard "see-leather-$n").drawn 'Light/Leather' "see-leather-$n"
+        # A kind that was made before is on the animal within a second, as the service looks twice in one.
+        if ($n -gt 1) { foreach ($id in "see-chain-$n","see-leather-$n") { if ((Bard $id).waited -gt 1) { throw "${id}: the armor came after $((Bard $id).waited) s." } } } }
     # Of the two animals: leather on both and rings on one, whatever the number of changes; an opening for the saddle may make one more of each.
-    $last = (Bard 'end').service; $early = (Bard 'see-leather-1').service; None (Bard 'end').drawn 'the end'; Same 0 $last.parts 'armors in the whole game at the end'; Same 0 $last.refusals 'armors refused'
-    foreach ($f in 'builds','fits','meshes','pictures','textures') { Same $early.$f $last.$f "$f after the first change and after the tenth" }; Same $last.fits $last.builds 'armors made and kept'; if ($last.materials -gt $early.materials) { throw "Materials pile up: $($early.materials), then $($last.materials)." }
-    "    an armor is made in $($first.lastFit) ms; $($last.builds) were made for $($last.attachments) times put on"
+    $last = (Bard 'end').service; $early = (Bard 'see-leather-1').service; None (Bard 'end').drawn 'the end'; foreach ($f in 'parts','renderers') { Same 0 $last.$f "$f in the whole game at the end" }; Same 0 $last.refusals 'armors refused'
+    # Like against like: both animals in leather after the first change and after the tenth. A worn armor has one material beside the one its shape was made with, and nothing else has any.
+    $late = (Bard 'see-leather-5').service; foreach ($s in $early, $late) { foreach ($f in 'parts','renderers') { Same 2 $s.$f "$f in the whole game with two suits on" }; Same ($s.fits + 2) $s.materials 'materials with two suits on' }; Same $last.fits $last.materials 'materials with no suit on'
+    foreach ($f in 'builds','fits','meshes','pictures','textures') { Same $early.$f $last.$f "$f after the first change and after the tenth" }; Same $last.fits $last.builds 'armors made and kept'
+    "    an armor is made in $($first.lastFit) ms, the longest look took $($last.longest) ms; $($last.builds) were made for $($last.attachments) times put on"
 }
