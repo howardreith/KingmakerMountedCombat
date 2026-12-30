@@ -6,6 +6,72 @@ exact native-size refusal. The button, mount command, ongoing relationship and r
 chooses the saved seat. Losing the size gap ends the ride normally. No new bodies, polymorph permissions, save format, action costs or saddle
 appearance rules. [Examples and limits](docs/CURRENT-SUPPORT.md#riders-mounts-and-pairs).
 
+## Final build (0.3.8), 30 December 2026
+
+**Two commits, one product.** Most games ran on `d13edc5f`: package `64e82c9e...`, manifest `8aecdcb2...`, DLL `8f5dc7ab...`, MVID `71094b6b...`. The last two ran on `7ac0b6eb`: package `1ae97f6d...`, manifest `eecacc49...`, DLL `96b13957...`, MVID `6549d4cc...`. In `src` the two differ by one condition in the diagnostics: the measuring of `horse-rear` is written for `horse-rear-large` and `mammoth-rear-large` too. No other plan and no play reaches it, so the earlier games were not repeated. Anything after `7ac0b6eb` is records only. The laptop builds the commit itself: `d13edc5f` gave DLL `5d8af145...`, MVID `2ec5b7de...`.
+Against `55b52ba2`, which Codex passed in direct round 21 (R20-F1 verified, no findings), it differs by the merge of 0.3.8: version number and documents.
+
+**The walk, start 10 m from a Huge Horse, before and after the correction** (stopped at / allowed; both on OLD LAPTOP, runs 52548734331 and 52694709862):
+
+| Walk | `31ba5ffe`, before | `d13edc5f`, after |
+| --- | --- | --- |
+| Medium throughout | 3.2242 / 3.3636 m, mounted | 3.2290 / 3.3636 m, mounted |
+| Enlarge Person lasts | 3.5033 / 3.6212 m, mounted | 3.4575 / 3.6212 m, mounted |
+| Animal Growth ends on the way | order ended for the size, unacted | order ended for the size, unacted |
+| a fresh order after it | 3.5395 / 3.6212 m, mounted | 3.5440 / 3.6212 m, mounted |
+| **Enlarge Person ends on the way** | **3.4912 / 3.3636 m, refused** | **3.2447 / 3.3636 m, mounted** |
+
+Huge Mammoth: lasting 3.730 / 3.8646 m, ending on the way 3.491 / 3.607 m, both mounted. In turns, from 6.5 m: Medium 3.2452 / 3.3636 m and Large 3.4959 / 3.6212 m mounted; the made-up case (the test takes the spell away during the walk) is still refused at 3.4959 / 3.3636 m,
+with the reason, and the walked move stays spent. The timer cannot bring that case about.
+
+**DATA**, guarded launcher; Mods, saves, `Params.xml` and game profile identical before and after every run:
+
+| Run | Game | Reader | What it shows |
+| --- | --- | --- | --- |
+| `cav08-plan-bearboar-bear-saveturns-03` | PASS | PASS | Animal Growth ends as the save is asked for, in the rider's turn: one ordinary dismount, then the save. |
+| `cav08-bearboar-cold-bear-saveturns-03` | PASS | PASS | The loaded fight goes on as saved and **ends 3 frames after its last enemy**; the groups count 5 for 5 and 1 for 1. On `1e810b46` it was still on after 40 s. |
+| `cav08-plan-bearboar-bear-savepaused-03` | PASS | PASS | The same in real time; the pause lasts through the wait. |
+| `cav08-bearboar-cold-bear-savepaused-03` | FAIL | none | **The game was never started:** my wrapper asked for 780 s where this scenario has 600 s, and the time budget refused. Evidence kept. |
+| `cav08-bearboar-cold-bear-savepaused-03b` | PASS | PASS | On foot, no stale pair, no action or clock changed by the load. |
+| `cav07-plan-bearboar-bear-saveboth-01` | PASS | PASS | Beside the owner's other mods (growth adds up there): a dwarf made Large on a Bear made Huge, saved with both spells running. |
+| `cav07-bearboar-cold-bear-saveboth-01` | PASS | PASS | A new process brings the same pair back, Large on Huge. Animal Growth ends first: one ordinary dismount, hit points 11 before and after, no action spent, and Mount is then refused with the size as the reason. |
+| `cav08-plan-horse-rear-large-01` (`7ac0b6eb`) | PASS | PASS | A **Large** rider on the Huge Horse strikes an enemy 3.937 m away at a reach of 3.892 m, straight behind and then straight ahead, in real time and in two turns of the rider: four orders, four attacks (one hit), the Horse unmoved, no move action, no five-foot step. The rule point lies 0.468 m ahead, so behind the rider is 4.405 m from the enemy. |
+| `cav07-plan-mammoth-rear-large-01` (`7ac0b6eb`) | PASS | PASS | The same on the Huge Mammoth beside the owner's other mods: 4.181 m at a reach of 4.136 m, four orders, four attacks (three hits), nothing walked or paid. The rule point lies 0.368 m behind, so ahead the rider is 4.549 m from the enemy. |
+
+**OLD LAPTOP.** The primary verdict of every run is `unknown`, because GitHub kept no copy of the evidence; the verdict here is the one recovered from the laptop, by the game and the reader. Installation, mod loader and turn setting verified as before each time.
+
+| Run | Plan | Recovered | What it shows |
+| --- | --- | --- | --- |
+| 52690198734 (`55b52ba2`) | `small-enlarged` | pass | An enlarged Halfling on the grown Riding Dog, the Horse and the grown Horse, beside one never enlarged. No point of a boot covered in all eight looks; both boots on the saddle in the five close pictures. |
+| 52694709862 | `horse-fades` | pass | the table above |
+| 52699136246 | `horse-fades-tb` | pass | the same in turns |
+| 52703444996 | `mammoth-fades` | pass | the same with a Huge Mammoth |
+| 52710169222 | `turnwalk-controls` | pass | on foot and mounted, in real time and in turns: ordinary walking is as before, and a ride is refused once the movement is spent |
+| 52718083123 | `bearboar-dog-late` | pass | the control kept from before: the Dog shrinks to Medium while a Medium dwarf walks up to it (order given at 6.1 m); nobody is mounted, nothing is spent, and the order works once the Dog is Large again |
+| 52725795912 | `horse-grows` | pass | grown and shrunk during the ride; a Large rider mounts the Huge Horse in the same seat, stays as Enlarge Person ends, and gets off at Medium |
+| 52733373865 | `mammoth-grows` | pass | the same on the Mammoth |
+| 52741502047 | `horse-rear` | pass | a Medium rider on the Huge Horse, an enemy straight behind, 2.718 m away at a reach of 2.673 m: struck in real time and in the rider's turn without a step |
+| 52748558067 | `bearboar-bear-small` | pass | Halfling and Gnome on the Bear at both sizes: no knee, shin or foot in the coat, five mounts |
+| 52757516949 | `bearboar-boar-small` | pass | the same on the Boar. The first try to read the result ran into the 120 s limit for copying from the laptop; the second read it. The game was played once. |
+| 52766289378 | `small-saddles` | pass | a Halfling on the Riding Dog, the Horse and an already grown Horse: no knee, shin or foot in the animal, the boots clear of the coat. The first try to read the result ended on a GitHub request that timed out; played once. |
+| 52775189793 | `bearboar-bear-reduced` | pass | Reduce Person takes hold of a human as Animal Growth ends on the Bear, twice, with a walk between: Small on Medium without a saddle, the same pair, no fall, legs never on one side, no knee, shin or foot in the Bear. Pictures of both sides seen. Both models are right after the dismount, and at Medium on Medium the button is off with the size as the reason. |
+| 52783866633 | `bearboar-bear-party` | pass | Two pairs in one party, a dwarf on the Bear and a Cavalier on the Horse. Animal Growth ends on the Bear while both ride: only that pair is dismounted, the other keeps pair, mount and seat. Pictures of both seen. |
+
+*Seat of the Large rider.* Hips above the back, in the mount's own measure: Horse 0.368 (Medium on Large 0.392), Mammoth 0.369 (0.375); the knees bend by the same 101.5 and 92.2 degrees. On the Horse the boots lie up to 0.136 m in the coat, 0.110 m at the ordinary size, with a rider drawn 1.5 times as large.
+*What looks odd and is older.* A **Medium** rider on a Huge mount has nearly straight legs (136.8 degrees and more) and looks as if standing. It is that of 0.3.4 (`ab990e1f`: the same 136.8) and noted for the Horse in [Growing mounts](docs/GROWING-MOUNTS.md); not changed here. The laptop kept 17 of the pictures of each growth run, and in several a rock hides the far side.
+
+**Not played on this build:** two pairs in one exploration save of which only one has lost its size (proven offline with the product's own methods, `scripts/chunk7/Test-Chunk7SixPairArchiveAdapter.ps1`, 51 of 51: the one stays on foot, the others come back); a Gargantuan rider on a Colossal mount, which no fixture makes (offline over all sizes, `SmallProfilePolicyTests`); wrong owner, unsupported body and polymorph (offline); a spell cast by hand, since the plans give the timed buff itself.
+
+**Checks on `7ac0b6eb`.** Whole plan suite 30,543 of 30,543 (six parts at low priority, 3,053 s, every keyed case once); unit tests 1,838; interaction test 629; related readers and seats: saddles 136, seat attachment 42, growing mounts 146, walk reader 148, walk route 31, resized riders 253, closing saves 385, left-handed 160, dwarf reload 164, plan steps 6,323, deferred save wait and mode lease, all without a failure. The Candidate gate and the final review of the records commit are named in the pull request.
+
+*Test time on DATA.* The owner raised the allowance of `resized-riders-20261229` from 90 to 300 minutes on 30 December 2026; the change is in the ledger (`allowanceAdjustments`), nothing already spent was taken off.
+
+**Codex on the two strike plans.** Direct round 22 (`f029956a`) found R22-F1: my reader took the distance before the order waited for its action, so an enemy that walked inside the reach meanwhile would have passed. Reproduced; the verdict now rests on the click, the blow and the state after it, 83 offline cases on both animals. Round 23 (`7ac0b6eb`): fixed, no findings, both plans admitted to the game.
+
+**What went wrong on the way,** besides the failed runs below: the plan suite on `d13edc5f` failed 12 checks at first, because my starter handed Windows PowerShell the module path of PowerShell 7 and `Get-FileHash` was missing; with a clean environment 30,309 of 30,309, 2,472 s. On `7ac0b6eb` the interaction test once gave 622 passed, 7 failed, each with "no end after 60 s": it ran at low priority beside the plan suite and took 430 s instead of about 232. The two groups alone, same binary, 14 of 14 in 6 s each; the whole test again in quiet 629 of 629 in 176 s.
+
+## How it came about
+
 **Movement question: answered by the game, a real fault.** A Mount order stores its stopping distance once, at the click, and the walking
 agent keeps a copy; the final check uses the bodies as they are. OLD LAPTOP run 52548734331 (`horse-fades`, commit `31ba5ffe`, mounting still that of
 `4967787e`, real time, out of combat, lane of 10 m, Huge Horse of radius 1.3636 m):
@@ -215,13 +281,13 @@ a new revision in the producer and in the reader of the repeated-world evidence;
   - *Check.* The plan now counts, for each boot, the points that lie 2 cm or more under coat or leather, in the still looks and through the whole change; on the Dog no more than a quarter may. Every look of the ride has to have had a saddle, a coat and both boots to measure (Codex round 15, R15-F1: a look without the saddle had counted as a clean one). The raised depth limits, that of the ride from round 9 too, are gone.
     While a body changes its size the plan looks in every drawn frame, not in every sixth, and at least ten such looks are wanted on the Dog. A record without these counts is refused, so the old run cannot earn a clean verdict.
   - *Review and first look in the game.* Codex round 19 on `1e810b46`: R14-F1 and R18-F1 verified, no findings, the plan and the save plans may be played. OLD LAPTOP run 52676898056 (`small-enlarged`, `1e810b46`): primary `unknown` (GitHub kept no copy), recovered **`test-failed`**. The Halfling who was never enlarged
-    mounted the grown Dog; in the still look none of the 83 and 80 points of the boots was covered, and in the pictures both boots stand on the saddle. Then the test ended itself: it waits 25 seconds of the game, and gave them 40 of the clock. The measuring held the laptop at 17 frames a second, so they did not fit. The ride and the change of size are **not yet seen**.
+    mounted the grown Dog; in the still look none of the 83 and 80 points of the boots was covered, and in the pictures both boots stand on the saddle. Then the test ended itself: it waits 25 seconds of the game, and gave them 40 of the clock. The measuring held the laptop at 17 frames a second, so they did not fit. The ride and the change of size were not seen in that run; they are since 52690198734, at the top.
     The boots are now asked only against the faces near them (a test compares that with all faces, exactly), and the ride and the three waits for the end of the spell have 120 seconds of the clock. No limit that judges anything has changed.
 - *The fight that did not end: a fault of the mod, older than this change.* On `1e810b46` (package `abdec086...`, DLL `253ccc1f...`, DATA, all restored) `cav08-plan-bearboar-bear-saveturns-02` passed in the game and with the reader, and its loading run `cav08-bearboar-cold-bear-saveturns-02` ended like the first one: **`FAIL`**, the fight still on 40 s after its only enemy had died. This time it wrote down why:
   the enemy's group was in combat with nobody left in it, and the game ends a fight in turns only when no enemy group is.
   - *Cause.* A group counts its fighters. After a load the mod gives every fighter back its place in the fight (`NativeCombatActorPersistence.RestoreActor`, `JoinCombat`) before the game has put it into a group. `JoinCombat` marks the unit as fighting and only then asks for its group; the unit enters it there, is counted as a fighter, and is counted again. The game's own join always asks for the group first.
   - *Effect in play.* A fight in turns, saved with a mounted pair in it and loaded, is not over when the last enemy falls; turns go on until the party leaves combat by itself between them. The code is from 20 September 2026 (`9a669379c`), so released versions have it. It has nothing to do with sizes.
-  - *Correction.* The unit is put into its group before it joins. Offline, with the game's own units, groups and turns (`Restart.LoadedFightEnds`): before, the party counted 4 for 2 fighters; now everybody once, and the fight ends with its last enemy, as one that was never loaded does. The loading run writes the count down and its reader refuses any other. **Not yet seen in the game.**
+  - *Correction.* The unit is put into its group before it joins. Offline, with the game's own units, groups and turns (`Restart.LoadedFightEnds`): before, the party counted 4 for 2 fighters; now everybody once, and the fight ends with its last enemy, as one that was never loaded does. The loading run writes the count down and its reader refuses any other. Seen in the game since, on `d13edc5f`: the table at the top.
   - *Two offline tests did not compile.* `Test-ClosingSaveReader.ps1` and `Test-PersistenceData.ps1` compile the pose file without the one that holds the bound of the ordinary size, which it has used since `d6dd310d`; some 25 scripts do. It has its own constant again, held to the other by a test.
 - *Codex round 20 on `7b9c7152` (merge with `main` `b7e70526`), one finding, R20-F1.* The fight's correction was accepted. The reader of the save in turns expected the next round in the saved order, but the game sorts every round anew, and between two with one initiative by the bonus, Dexterity, a random number and the hash of the object. The end of Animal Growth raises the Bear's bonus, so another party member with the same initiative may rightly change places with it. The run now writes bonus, Dexterity and hash down after the growth has ended, and the reader sorts by the game's rule: the saved order to the end of the saved round, the new one from the next. The old reader refused the rightful exchange and accepted the missing one; 26 new cases, 385 in all. The recorded runs hold no such tie and are judged as before.
 
