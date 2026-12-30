@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "name": "barding-canids",
-  "purpose": "The drawn armor of all three classes on a Dog, a Riding Dog, a Wolf and a Leopard: alone, ridden, riding, striking, charging, grown, dead and raised, and while they are too small for their rider; and another owner's Dog in leather beside them.",
+  "purpose": "The drawn armor of all three classes on a Dog, a Riding Dog, a Wolf and a Leopard under a halfling, who can ride them all: small, alone, ridden, riding, striking, charging, grown, dead and raised; and another owner's Dog in leather beside them.",
   "cases": [
     "each class has a shape and a surface of its own on every animal",
     "ridden, the armor stays out of the rider, who sits as without it",
@@ -15,7 +15,8 @@
     "rider": {
       "level": 1,
       "order": "Sword",
-      "mount": "RidingDog"
+      "mount": "RidingDog",
+      "race": "halfling"
     },
     "second": {
       "level": 1,
