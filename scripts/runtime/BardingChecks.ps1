@@ -25,7 +25,7 @@ function Bonus($Look) { return (@($Look.armor) -join ',') }
 # Whether the worn piece belongs to its wearer and to the party's bags.
 function Holds($Look) { if ($null -eq $Look.worn) { return '' }; return "$($Look.worn.wielder):$($Look.worn.listed)" }
 # What each suit gives without magic.
-$KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6 }
+$KmcSuitArmor = @{ $KmcLeatherSuit = 2; $KmcBreastplateSuit = 6; '9ed54d2df18439da00c29efdca719e9a' = 9 }
 # The looks a step takes in between, by what it does. One that is missing, or does not say what the party has, is no look.
 $KmcBetween = @{ cancel = @('open'); away = @('reserve','rejoined','detachment'); shape = @('on'); grow = @('on'); raise = @('dead'); sleep = @('dead') }
 # Every look a step took: before, after and in between, all at the one animal.
