@@ -36,7 +36,9 @@ namespace KingmakerMountedCombat.Integration
         internal int Rows => own.Sum(table => table.Value.Length);
 
         // Again and again is the same as once. A table that is missing keeps nobody else from their stock.
-        internal void Publish(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId)
+        // While the mod is switched off only where the campaign has met its rows before: elsewhere nothing, so that a campaign played without the mod does not come to need it, and there they
+        // stay, because the game would take them for new ones when the mod is on again, and fill up what was bought out.
+        internal void Publish(BardingGraph graph, IDictionary<string, BlueprintScriptableObject> byId, bool on = true)
         {
             foreach (var rows in BardingStock.Rows.GroupBy(row => row.Table))
             {
@@ -48,6 +50,11 @@ namespace KingmakerMountedCombat.Integration
                         mine = rows.Select(row => Row(graph.Items[row.Suit], row.Count, Create)).ToArray();
                         own.Add(table, mine);
                     }
+                    if (!on && !BardingMerchantMemory.Met(Game.Instance?.Player?.SharedVendorTables, table))
+                    {
+                        if (mine.Any(row => table.ComponentsArray.Contains(row))) table.ComponentsArray = table.ComponentsArray.Where(row => !mine.Contains(row)).ToArray();
+                        continue;
+                    }
                     if (mine.All(row => table.ComponentsArray.Contains(row))) continue;
                     table.ComponentsArray = table.ComponentsArray.Where(row => !mine.Contains(row)).Concat(mine).ToArray();
                 }
@@ -57,6 +64,15 @@ namespace KingmakerMountedCombat.Integration
                     if (reported.Add(message)) logger?.Error(message);
                 }
             }
+        }
+
+        // The game throws away a plain thing that was sold a week ago when its merchant is asked again, but only if no load lies in between: a save keeps no word of when it was sold.
+        // A suit stays, as after a load. While he trades, because that is when something is sold.
+        internal static void Keep()
+        {
+            var vendor = Game.Instance?.Vendor;
+            if (vendor == null || !vendor.IsTrading) return;
+            foreach (var item in vendor.StoreItems) if (item.SellTime.HasValue && BardingEquipment.IsSuit(item)) item.SellTime = null;
         }
 
         internal void Withdraw()
@@ -78,6 +94,8 @@ namespace KingmakerMountedCombat.Integration
                     if (!byId.TryGetValue(delivery.Quest, out var due) || !(due is BlueprintQuest quest)) throw new InvalidOperationException("the quest " + delivery.Quest + " is missing");
                     if (!byId.TryGetValue(delivery.Table, out var held) || !(held is BlueprintSharedVendorTable table)) continue; // Publish has said so
                     if (game.Player.QuestBook.GetQuestState(quest) == QuestState.None || BardingMerchantMemory.Given(shared, table, graph.Deliveries[delivery.Key])) continue;
+                    // The game writes down all rows as received with a delivery: those that have not come yet would never come. After the next load both do.
+                    if (BardingMerchantMemory.Behind(shared, table)) continue;
                     shared.AddLoot(table, graph.Deliveries[delivery.Key]);
                     logger?.Info("Barding: " + delivery.Suits.Count + " suits were delivered to " + table.name + " (" + delivery.Key + ").");
                 }

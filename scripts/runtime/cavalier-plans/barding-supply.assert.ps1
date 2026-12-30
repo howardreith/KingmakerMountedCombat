@@ -8,33 +8,35 @@ $first = [ordered]@{ $light = 2; '1a933910cf6030989a79e3e27a467754' = 2; '78d27f
 $second = [ordered]@{ '53e859268b33afad169a1474b1aa0653' = 1; $breast2 = 1; 'db33640e24e63539be9ec990739c9dc5' = 1 }; $third = [ordered]@{ $studded3 = 1; 'da97c92b5073976ad9e2037611d7c348' = 1; '41578dd782d10d293291e378b8a222cc' = 1 }
 # The shelf as it has to be: what came, less what was bought, and what was sold back.
 function With($Shelf, $More, [hashtable]$Change = @{}) { $all = [ordered]@{}; foreach ($list in $Shelf, $More) { foreach ($k in $list.Keys) { $all[$k] = [int]$all[$k] + $list[$k] } }; foreach ($k in $Change.Keys) { $all[$k] = [int]$all[$k] + $Change[$k]; if ($all[$k] -eq 0) { $all.Remove($k) } }; return $all }
-# One click, one order, his own talk, and out of it by its own buttons.
+# One click, one order, his own talk, and out of it by its own buttons. A trade says that its window closed; after a mere look at the shelf it is the next click on him, or the way out of the square, that shows it.
 function Talked([string]$Id) {
     $r = Bard $Id; $t = $r.talk; if ($t.clicked -ne $true -or $t.goods.reached -ne $true -or $t.end.reached -ne $true) { throw "$Id`: the talk was not had by its own buttons." }
-    Same 1 $t.orders "$Id, orders"; Same '4a5fb1e37cf69544f8cdd6ae50a2972a' $t.dialog "$Id, the talk"; Same '1ee0a3b7fbb8c434c8e7c98e43849db0' $t.cue "$Id, his last line"; Same $t.smith $t.speaker "$Id, who speaks"; if ([double]$t.near -gt 5) { throw "$Id`: he talks over $($t.near) m." }; Same $true $r.left "$Id, the window closed"; return $r
+    Same 1 $t.orders "$Id, orders"; Same '4a5fb1e37cf69544f8cdd6ae50a2972a' $t.dialog "$Id, the talk"; Same '1ee0a3b7fbb8c434c8e7c98e43849db0' $t.cue "$Id, his last line"; Same $t.smith $t.speaker "$Id, who speaks"; if ([double]$t.near -gt 5) { throw "$Id`: he talks over $($t.near) m." }; return $r
 }
-function Stands([string]$Id, $Wanted) { Shelf (Talked $Id) $Wanted $Id }
-function Bought([string]$Id, [string]$Guid, [bool]$Buy = $true) { $r = Talked $Id; $price = $KmcSuits[$Guid][1]; Traded $r $(if ($Buy) { $price } else { [int][Math]::Floor($price / 4) }) $Buy; Same $KmcSuits[$Guid][0] $r.name "$Id, the suit" }
+# His shelf, his own sixteen kinds of goods, and the deliveries the campaign remembers for good.
+function Stands([string]$Id, $Wanted, [int]$Deliveries) { $r = Talked $Id; Shelf $r $Wanted $Id 16; $had = @($r.received | Where-Object { $null -ne $_ }); Same $Deliveries $had.Count "$Id, the deliveries he has had"; Same $Deliveries @($had | Sort-Object -Unique).Count "$Id, each of them once" }
+function Bought([string]$Id, [string]$Guid, [bool]$Buy = $true) { $r = Talked $Id; Same $true $r.left "$Id, the window closed"; $price = $KmcSuits[$Guid][1]; Traded $r $(if ($Buy) { $price } else { [int][Math]::Floor($price / 4) }) $Buy; Same $KmcSuits[$Guid][0] $r.name "$Id, the suit" }
 function Began([string]$Id) { Same 'None>Started' "$((Bard $Id).was)>$((Bard $Id).is)" "$Id, the quest" }
 # Between two visits nothing comes or goes but a delivery.
 function Rest([string]$From, [string]$To, $More = @{}) {
     $was = (Bard $From).after; $is = (Bard $To).before; Same (Suits $was) (Suits $is) "from $From to $To, suits"; Same (Armors $was) (Armors $is) "from $From to $To, other armor"
+    $r = Bard $To; $price = $(if ($r.act -ceq 'buy') { [int]$r.price } else { 0 }); Purse (Bard $From) $r "from $From to $To" $price
     $shelf = { param($look) $h = [ordered]@{}; foreach ($x in @($look.stocked | Where-Object { $null -ne $_ })) { $g = ([string]$x.item -split ':')[-1]; $h[$g] = [int]$h[$g] + $x.count }; return $h }; $line = { param($h) @($h.Keys | Sort-Object | ForEach-Object { "$_ x$($h[$_])" }) -join ', ' }
     Same (& $line (With (& $shelf $was) $More)) (& $line (& $shelf $is)) "from $From to $To, his shelf"
 }
 $now = With $first @{}
-Case 'the smith offers his first eight suits beside all of his own goods' { Stands 'first-shelf' $first }
+Case 'the smith offers his first eight suits beside all of his own goods' { Stands 'first-shelf' $first 0 }
 Case 'light, medium and heavy suits are bought for their price, the last one too' {
     Bought 'buy-light' $light; Bought 'buy-medium' $breast; Bought 'buy-heavy' $plate; Bought 'buy-last-one' $plate; Rest 'first-shelf' 'buy-light'; Rest 'buy-light' 'buy-medium'; Rest 'buy-medium' 'buy-heavy'; Rest 'buy-heavy' 'buy-last-one'
 }
 Case 'the third chapter brings three better suits once, and what was bought stays away' {
-    Began 'third'; Rest 'buy-last-one' 'third-shelf' $second; Stands 'third-shelf' (With $first $second @{ $light = -1; $breast = -1; $plate = -2 }); Bought 'buy-magic' $breast2; Bought 'sell-back' $light $false
-    Rest 'third-shelf' 'buy-magic'; Rest 'buy-magic' 'sell-back'; Rest 'sell-back' 'village-shelf'; Stands 'village-shelf' (With $first $second @{ $breast = -1; $plate = -2; $breast2 = -1 })
+    Began 'third'; Rest 'buy-last-one' 'third-shelf' $second; Stands 'third-shelf' (With $first $second @{ $light = -1; $breast = -1; $plate = -2 }) 1; Bought 'buy-magic' $breast2; Bought 'sell-back' $light $false
+    Rest 'third-shelf' 'buy-magic'; Rest 'buy-magic' 'sell-back'; Rest 'sell-back' 'village-shelf'; Stands 'village-shelf' (With $first $second @{ $breast = -1; $plate = -2; $breast2 = -1 }) 1
 }
 Case "the town's smith has the village's shelf, and the fourth chapter brings the last three" {
-    $r = Bard 'stone'; Same '1544f37490679e4459c458199ed47240/None/0' "$($r.area)/$($r.autoSave)/$($r.writes)" 'the town'; Rest 'village-shelf' 'stone-shelf'; Stands 'stone-shelf' (With $first $second @{ $breast = -1; $plate = -2; $breast2 = -1 })
-    Began 'fourth'; Rest 'stone-shelf' 'fourth-shelf' $third; Stands 'fourth-shelf' (With (With $first $second) $third @{ $breast = -1; $plate = -2; $breast2 = -1 })
-    Bought 'buy-best' $studded3; Stands 'last-shelf' (With (With $first $second) $third @{ $breast = -1; $plate = -2; $breast2 = -1; $studded3 = -1 })
+    $r = Bard 'stone'; Same '1544f37490679e4459c458199ed47240/None/0' "$($r.area)/$($r.autoSave)/$($r.writes)" 'the town'; Rest 'village-shelf' 'stone-shelf'; Stands 'stone-shelf' (With $first $second @{ $breast = -1; $plate = -2; $breast2 = -1 }) 1
+    Began 'fourth'; Rest 'stone-shelf' 'fourth-shelf' $third; Stands 'fourth-shelf' (With (With $first $second) $third @{ $breast = -1; $plate = -2; $breast2 = -1 }) 2
+    Rest 'fourth-shelf' 'buy-best'; Bought 'buy-best' $studded3; Rest 'buy-best' 'last-shelf'; Stands 'last-shelf' (With (With $first $second) $third @{ $breast = -1; $plate = -2; $breast2 = -1; $studded3 = -1 }) 2
 }
 Case 'every one of the fourteen stood on his shelf, and nothing else of the mod' {
     $seen = @('first-shelf','third-shelf','fourth-shelf' | ForEach-Object { (Bard $_).shelf } | ForEach-Object { ([string]$_.item -split ':')[-1] } | Sort-Object -Unique); Same (@($KmcSuits.Keys | Where-Object { $KmcSuits[$_][0] -clike "*Barding*" } | Sort-Object) -join ' ') ($seen -join ' ') 'the suits he offered'
