@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "name": "barding-fall",
-  "purpose": "A suited Horse, Riding Dog and Bear, each brought down by an enemy's own hits: unconscious and woken by the game, dead at Death's Door and woken, then dead for good, raised by the game's own rest and ridden.",
+  "purpose": "A suited Horse, Riding Dog and Bear, each brought down by an enemy's own hits: unconscious and woken by the game, dead at Death's Door and woken, then dead for good: the game's own rest raises the Bear, and the Horse and the dog, which do not carry that rule, by the revival of its spells; then ridden.",
   "cases": [
     "a companion that collapses keeps its suit and wakes in it",
     "a companion killed at Death's Door keeps its suit and wakes in it",
-    "a companion killed for good keeps its suit, and the game's rest raises it in it",
+    "a companion killed for good keeps its suit through the rest and its raising",
     "each of them is ridden again, in the one suit"
   ],
   "actors": {"rider": {"level": 1, "order": "Sword", "mount": "Horse"}, "second": {"level": 1, "order": "Paw", "mount": "RidingDog", "race": "halfling"}},
@@ -36,6 +36,7 @@
     {"id": "end-horse", "do": "attack", "actor": "t-end-horse", "target": "riderMount", "fells": "Dead", "dice": [{"unit": "t-end-horse", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-end-horse", "roll": "confirm", "die": "1d20", "values": [2]}]},
     {"id": "clear-end-horse", "do": "remove", "unit": "t-end-horse"},
     {"id": "slept-horse", "do": "barding", "unit": "riderMount", "act": "sleep"},
+    {"id": "raised-horse", "do": "barding", "unit": "riderMount", "act": "raise"},
     {"id": "mount-horse", "do": "mount", "actor": "rider"},
     {"id": "ridden-horse", "do": "barding", "unit": "riderMount", "act": "look"},
     {"id": "foot-horse", "do": "dismount", "actor": "rider"},
@@ -55,6 +56,7 @@
     {"id": "end-dog", "do": "attack", "actor": "t-end-dog", "target": "secondMount", "fells": "Dead", "dice": [{"unit": "t-end-dog", "roll": "attack", "die": "1d20", "values": [20]}, {"unit": "t-end-dog", "roll": "confirm", "die": "1d20", "values": [2]}]},
     {"id": "clear-end-dog", "do": "remove", "unit": "t-end-dog"},
     {"id": "slept-dog", "do": "barding", "unit": "secondMount", "act": "sleep"},
+    {"id": "raised-dog", "do": "barding", "unit": "secondMount", "act": "raise"},
     {"id": "mount-dog", "do": "mount", "actor": "second"},
     {"id": "ridden-dog", "do": "barding", "unit": "secondMount", "act": "look"},
     {"id": "foot-dog", "do": "dismount", "actor": "second"},

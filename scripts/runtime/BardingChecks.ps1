@@ -248,12 +248,12 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
     if ($Producer -clike '*-savesold-*') { if ($names -cne 'loaded-horse,loaded-bear' -or $null -ne $Rows.'loaded-horse'.after.worn -or @($Rows.'loaded-horse'.after.suits).Count) { throw 'The sold suit is back, or more was done.' }; Stand $Rows.'loaded-horse'.after.stocked "${KmcLeatherSuit}x1" 'the table after the load'; Strictly; return }
     if ($dead) {
         SavedDead $said
-        # Loaded dead in its suit; the game's own rest raises it in the same one, once. The suit in the chest is one, before and after.
-        if ($names -cne 'loaded-horse,loaded-bear,cold-sleep,cold-off-horse,cold-fetch') { throw "The loading run did $names." }
-        $l = $Rows.'loaded-horse'.after; $s = $Rows.'cold-sleep'; $o = $Rows.'cold-off-horse'; $f = $Rows.'cold-fetch'
-        Same 'Dead/True' "$($l.life)/$($l.finally)" 'the loaded Horse'; Same 'Dead/True' "$($s.during.dead.life)/$($s.during.dead.finally)" 'the Horse before the rest'
+        # Loaded dead in its suit; a rest leaves this mod's Horse dead in it, and the revival of the game's spells raises it in the same one, once. The suit in the chest is one, before and after.
+        if ($names -cne 'loaded-horse,loaded-bear,cold-sleep,cold-raise,cold-off-horse,cold-fetch') { throw "The loading run did $names." }
+        $l = $Rows.'loaded-horse'.after; $rest = $Rows.'cold-sleep'; $s = $Rows.'cold-raise'; $o = $Rows.'cold-off-horse'; $f = $Rows.'cold-fetch'
+        Same 'Dead/True' "$($l.life)/$($l.finally)" 'the loaded Horse'; Same 'Dead/True' "$($s.during.dead.life)/$($s.during.dead.finally)" 'the Horse before it is raised'; Same 'False/Dead/True/Dead/True' "$($rest.during.raises)/$($rest.during.dead.life)/$($rest.during.dead.finally)/$($rest.after.life)/$($rest.after.finally)" 'the Horse over the rest'
         if ($null -eq $l.worn -or $l.worn.wielder -ne $true -or $l.worn.listed -ne $true) { throw 'The loaded Horse does not wear its suit.' }
-        Same 'Conscious/False/True' "$($s.after.life)/$($s.after.finally)/$($s.after.whole)" 'the Horse after the rest'; Same (Numbers (& $said 'wear-horse').after) (Numbers $s.after) 'the raised Horse, numbers'
+        Same 'Conscious/False/True' "$($s.after.life)/$($s.after.finally)/$($s.after.whole)" 'the raised Horse'; Same (Numbers (& $said 'wear-horse').after) (Numbers $s.after) 'the raised Horse, numbers'
         foreach ($look in $l, $s.after) { Same '2' (@($look.armor) -join ',') 'the armor bonus of the Horse'; Same $l.worn.id (Worn $look 'id') 'the suit of the Horse'; Stand $look.suits "${KmcLeatherSuit}x1" 'the bags'; Stand $look.stash "${KmcLeatherSuit}x1" 'the chest' }
         Moved $o 'taking the suit off' '' ([string]$l.worn.id) ''; Same (Numbers (& $said 'bare').after) (Numbers $o.after) 'the Horse without its suit'
         # In this one process both suits keep their names: the one that was worn and the one from the chest, each once, from the load to the end.
@@ -261,7 +261,7 @@ function Assert-KmcBardingCold([string]$Producer, $Rows, $Steps) {
         # Every look of the loading run, the Bear's too: the bags hold the one, the chest the other, and the Horse wears its own until it is taken off.
         $on = $true
         foreach ($step in $names -split ',') {
-            Same @{ 'loaded-horse' = 'look'; 'loaded-bear' = 'look'; 'cold-sleep' = 'sleep'; 'cold-off-horse' = 'off'; 'cold-fetch' = 'fetch' }[$step] $Rows.$step.act "$step, what it does"
+            Same @{ 'loaded-horse' = 'look'; 'loaded-bear' = 'look'; 'cold-sleep' = 'sleep'; 'cold-raise' = 'raise'; 'cold-off-horse' = 'off'; 'cold-fetch' = 'fetch' }[$step] $Rows.$step.act "$step, what it does"
             foreach ($look in (Looks $Rows.$step $step)) {
                 Seated $look $step; Same $(if ($step -ceq 'loaded-bear') { $bear.unit } else { $horse.unit }) $look.unit "$step, the animal"; if ($step -ceq 'cold-off-horse' -and [object]::ReferenceEquals($look, $o.after)) { $on = $false }; if ([object]::ReferenceEquals($look, $f.after)) { continue }
                 Same $l.worn.id (@($look.suits | ForEach-Object { $_.id }) -join ',') "$step, the suit in the bags, by name"; Same @($l.stash)[0].id (@($look.stash | ForEach-Object { $_.id }) -join ',') "$step, the suit in the chest, by name"
