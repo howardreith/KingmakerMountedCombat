@@ -259,7 +259,7 @@ namespace KingmakerMountedCombat.Integration
         }
 
         // Every suit within reach of the party: worn (an animal wears it out of its owner's inventory), carried, stored, on a merchant's table
-        // about to change hands, with a loaded unit, or in a merchant's stock. Containers and other areas are left to the scan of the written save.
+        // about to change hands, or with a loaded unit. Containers and other areas are left to the scan of the written save.
         internal static IEnumerable<string> BardingReferences(Game game)
         {
             var player = game.Player;
@@ -277,31 +277,11 @@ namespace KingmakerMountedCombat.Integration
                     if (IsBarding(item?.Blueprint))
                         yield return place.Key + " holds " + item.Name + (item.Wielder?.Unit == null ? "" : ", worn by " + item.Wielder.Unit.CharacterName);
             }
-            foreach (var stock in MerchantStock(player.SharedVendorTables).Where(stock => stock.Value == null || IsBarding(stock.Value)).Select(stock => stock.Key + (stock.Value == null ? "" : " names " + stock.Value.Name)).Distinct()) yield return stock;
+            // What a merchant still offers is left out of the cleanup save (BardingMerchantMemory); only a stock that cannot be read is in the way.
+            if (!BardingMerchantMemory.Readable(player.SharedVendorTables)) yield return "merchant stock [merchants] could not be read";
         }
 
-        private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.All.Any(identity => string.Equals(identity.Guid, item.AssetGuid, StringComparison.Ordinal));
-
-        // The merchants' shared tables as the campaign has them: those opened in this session, and the saved entries of the others. The game's own
-        // GetTable would write a table that is not there yet. A stock that cannot be read counts as a reference: unknown is not clean.
-        private static IEnumerable<KeyValuePair<string, BlueprintItem>> MerchantStock(SharedVendorTables shared)
-        {
-            const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            if (shared == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
-            var opened = typeof(SharedVendorTables).GetField("m_Dictionary", Fields)?.GetValue(shared) as Dictionary<BlueprintSharedVendorTable, ItemsCollection>;
-            var saved = typeof(SharedVendorTables).GetField("m_PersistentTables", Fields)?.GetValue(shared) as System.Collections.IEnumerable;
-            if (opened == null || saved == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
-            foreach (var table in opened) foreach (var item in table.Value.Items) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table.Key.name + "]", item.Blueprint);
-            foreach (var data in saved)
-            {
-                var table = data?.GetType().GetField("Table", Fields)?.GetValue(data) as BlueprintSharedVendorTable;
-                var entries = data?.GetType().GetField("Entries", Fields)?.GetValue(data) as List<LootEntry>;
-                if (entries == null) { yield return new KeyValuePair<string, BlueprintItem>("merchant stock [merchants] could not be read", null); yield break; }
-                // A row that is sold out is written like any other, and so is the game's memory of what the table once had.
-                foreach (var entry in entries) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table?.name + "]", entry.Item);
-                foreach (var item in (data.GetType().GetField("KnownItems", Fields)?.GetValue(data) as Dictionary<BlueprintItem, int>)?.Keys.ToArray() ?? new BlueprintItem[0]) yield return new KeyValuePair<string, BlueprintItem>("merchant stock [" + table?.name + "]", item);
-            }
-        }
+        private static bool IsBarding(BlueprintItem item) => item != null && BardingBlueprintIds.Names(item.AssetGuid);
 
         // The loaded world and the cross-scene characters (benched ones too), each once.
         private static IEnumerable<UnitEntityData> LoadedUnits(Game game)
@@ -315,6 +295,7 @@ namespace KingmakerMountedCombat.Integration
 
         private sealed class Memory { internal UnitUISettings Bar; internal FieldInfo Field; internal IList Own, Written; }
         private readonly List<Memory> memories = new List<Memory>();
+        private readonly BardingMerchantMemory merchants = new BardingMerchantMemory();
 
         // The native action bar saves the name of every ability it ever placed by itself, and keeps it through a respec or after a lent
         // toggle is gone. While the cleanup save is written each bar holds a copy without what its unit no longer has; its own list is not
@@ -335,6 +316,7 @@ namespace KingmakerMountedCombat.Integration
         // What a bar placed while the save was written is kept too.
         internal void RestoreMemory()
         {
+            merchants.Restore();
             foreach (var memory in memories)
             {
                 if (!ReferenceEquals(memory.Field.GetValue(memory.Bar), memory.Written)) continue;
@@ -348,7 +330,7 @@ namespace KingmakerMountedCombat.Integration
         private static bool IsLost(UnitDescriptor descriptor, BlueprintUnitFact ability) =>
             ability != null && Lendable.Value.Contains(ability.AssetGuid ?? "") && descriptor.GetFact(ability) == null;
         private static readonly Lazy<HashSet<string>> Registered = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids, StringComparer.Ordinal));
-        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && Registered.Value.Contains(blueprint.AssetGuid ?? "");
+        internal static bool IsRegistered(BlueprintScriptableObject blueprint) => !ReferenceEquals(blueprint, null) && (Registered.Value.Contains(blueprint.AssetGuid ?? "") || BardingBlueprintIds.Names(blueprint.AssetGuid));
 
         private static readonly Lazy<HashSet<string>> Lendable = new Lazy<HashSet<string>>(() => new HashSet<string>(RegisteredBlueprintGuids.Except(new[]
         {
@@ -465,6 +447,7 @@ namespace KingmakerMountedCombat.Integration
             try
             {
                 foreach (var unit in LoadedUnits(game)) WriteWithoutLostAbilities(unit.Descriptor);
+                merchants.Withhold(game.Player.SharedVendorTables);
                 game.SaveGame(descriptor, () => OnSaved(descriptor));
             }
             catch (Exception exception)

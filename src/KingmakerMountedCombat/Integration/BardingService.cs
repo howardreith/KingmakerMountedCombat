@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Kingmaker.Blueprints;
+using Kingmaker.Items;
 using Kingmaker.Localization;
+using Kingmaker.PubSubSystem;
 using KingmakerMountedCombat.Logging;
 using UnityEngine;
 
@@ -9,12 +11,14 @@ namespace KingmakerMountedCombat.Integration
 {
     // Registers the suits as soon as the native library and its texts exist, and again after either is replaced. They are always registered,
     // offered or not: a save that names a suit has to load. Nothing here puts a suit where a player could get it.
-    internal sealed class BardingService : IDisposable
+    // Unity Mod Manager asks a mod that is switched off for no update any more. What has to hold then as well hangs on the game's own events: a campaign that is loaded, a suit that is sold.
+    internal sealed class BardingService : IDisposable, IResourcePreloadHandler, IItemsCollectionHandler
     {
         private const float RetrySeconds = 30;
         private readonly IModLogger logger;
         private readonly BardingInventoryPanel panel;
         private readonly BardingCustody custody;
+        private readonly BardingMerchants merchants;
         private IDictionary<string, BlueprintScriptableObject> library;
         private LocalizationPack pack;
         private string reported;
@@ -25,12 +29,35 @@ namespace KingmakerMountedCombat.Integration
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             panel = new BardingInventoryPanel(logger);
             custody = new BardingCustody(logger);
+            merchants = new BardingMerchants(logger);
+            events = EventBus.Subscribe(this);
         }
 
-        internal void Watch(bool servicesEnabled) => panel.Watch(servicesEnabled);
+        private readonly IDisposable events;
+        private bool on = true;
+
+        internal void Watch(bool servicesEnabled)
+        {
+            // The merchants follow at once: there may be no next update.
+            if (servicesEnabled != on) { on = servicesEnabled; nextLook = 0f; Offer(); }
+            panel.Watch(servicesEnabled);
+        }
+
+        private void Offer()
+        {
+            if (BardingOffer.Open && Graph != null && ReferenceEquals(ResourcesLibrary.LibraryObject?.BlueprintsByAssetId, library)) merchants.Publish(Graph, library, on);
+        }
+
+        // Before anything of an area is made: the campaign may be another one, and its merchants open their tables later than this.
+        public void OnPreloadResources() => Offer();
+
+        public void HandleItemsAdded(ItemsCollection collection, ItemEntity item, int count) => BardingMerchants.Keep(item);
+        public void HandleItemsRemoved(ItemsCollection collection, ItemEntity item, int count) { }
 
         public void Dispose()
         {
+            events?.Dispose();
+            merchants.Withdraw();
             custody.Dispose();
             panel.Dispose();
         }
@@ -55,7 +82,9 @@ namespace KingmakerMountedCombat.Integration
             if (Time.unscaledTime >= nextLook)
             {
                 nextLook = Time.unscaledTime + 1;
-                return BardingBlueprints.Holds(Graph, active);
+                if (!BardingBlueprints.Holds(Graph, active)) return false;
+                if (BardingOffer.Open) merchants.Publish(Graph, active, on);
+                return true;
             }
             foreach (var item in Graph.Items.Values) return active.TryGetValue(item.AssetGuid, out var held) && ReferenceEquals(held, item);
             return false;
@@ -87,7 +116,8 @@ namespace KingmakerMountedCombat.Integration
                 return false;
             }
             reported = null;
-            logger.Info("Registered " + Graph.Items.Count + " suits of barding. Not offered in ordinary play.");
+            if (BardingOffer.Open) merchants.Publish(Graph, active, on);
+            logger.Info("Registered " + Graph.Items.Count + " suits of barding. " + (BardingOffer.Open ? merchants.Rows + " rows at the merchants." : "Not offered in ordinary play."));
             return true;
         }
     }

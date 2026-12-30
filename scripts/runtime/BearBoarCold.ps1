@@ -504,7 +504,7 @@ function Assert-KmcBearBoarNames($At, $Cold) {
 # What a suit's loading run did. The checks bring names of their own ($L, $B), so they are read in a scope apart: PowerShell does not tell $B from $b.
 function Assert-KmcBearBoarBarding($Request, $b, $Steps) {
     $producer = [string]$Request.cavalierCold.producerRunId
-    if ($producer -cnotmatch '-save(suit|sold|dead|train)-0[1-4]$') { return }
+    if ($producer -cnotmatch '-save(suit|sold|dead|shop|train)-0[1-4]$') { return }
     & { . (Join-Path $PSScriptRoot 'BardingChecks.ps1'); Assert-KmcBardingCold $args[0] $args[1] $args[2] } $producer (Get-KmcPlanField $b 'barding') $Steps
 }
 function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
@@ -554,7 +554,7 @@ function Assert-KmcBearBoarCold($Request, $Cold, $ProducerFixture) {
         foreach ($field in 'id','name','blueprint','originalSize','level') {
         if ([string]$first.$unit.$field -cne [string]$at.$unit.$field) { throw "The loaded $unit's $field is not the saved one." } } }
     Assert-KmcBearBoarNames $at $b
-    # A suit of barding saved on an animal, or sold before the save.
+    # A suit of barding saved on an animal, or sold before the save, and what the merchant has.
     Assert-KmcBearBoarBarding $Request $b $steps
     # A companion the Cavalier chose himself comes back from the same one feature, at the same rank and growth, and stays so in every record.
     if ([string]$Request.cavalierCold.producerRunId -clike '*-savechosen-0?') { foreach ($entry in $records) {
