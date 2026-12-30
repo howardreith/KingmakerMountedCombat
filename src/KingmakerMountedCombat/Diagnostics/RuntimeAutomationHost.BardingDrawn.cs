@@ -188,8 +188,8 @@ namespace KingmakerMountedCombat.Diagnostics
         }
 
         // The armor against its rider, asked without the seat's own measures: how many points of the drawn armor lie inside the rider's drawn body, how deep, and at which part of them. Then the
-        // same of an oversized panel nobody cut open for the legs: a flat upright one on either side, right where the calf hangs, a point every fifteen millimetres as far as the leg goes. A sound check must
-        // find it at both legs, whether they hang on the coat, beside a narrow dog or above a mammoth's back. The game's own objects are not touched for it.
+        // same of armor nobody cut open for the legs: a strip that goes right through each leg from hip to toe, eight centimetres to the front and to the back of it, a point every fifteen millimetres. A sound
+        // check must find it at both legs, however the rider leans just then and whether the legs hang on the coat, beside a narrow dog or above a mammoth's back. The game's own objects are not touched for it.
         private static JObject BardingAgainstRider(UnitEntityData mount, UnitEntityData rider)
         {
             var on = BardingAppearanceService.On(mount.View); if (on == null) return null;
@@ -203,9 +203,11 @@ namespace KingmakerMountedCombat.Diagnostics
 
         private static IEnumerable<Vector3> BardingUncut(List<KeyValuePair<string, Vector3[]>> legs, string side, float apart, float around)
         {
-            var joints = legs.Where(leg => leg.Key.StartsWith(side, StringComparison.Ordinal)).SelectMany(leg => leg.Value).ToArray(); var calf = legs.First(leg => leg.Key == side + "Calf").Value;
-            var x = (calf[0].x + calf[1].x) * 0.5f; var least = joints.Aggregate(Vector3.Min); var most = joints.Aggregate(Vector3.Max);
-            for (var y = least.y - around; y <= most.y + around; y += apart) for (var z = least.z - around; z <= most.z + around; z += apart) yield return new Vector3(x, y, z);
+            foreach (var part in legs.Where(leg => leg.Key.StartsWith(side, StringComparison.Ordinal)))
+            {
+                var way = part.Value[1] - part.Value[0]; var across = Vector3.Cross(way.normalized, Vector3.right).normalized;
+                for (var along = 0f; along <= way.magnitude; along += apart) for (var off = -around; off <= around; off += apart) yield return part.Value[0] + way.normalized * along + across * off;
+            }
         }
 
         // The coat as it is drawn now, to ask how far a point lies off it, or how deep under it.
