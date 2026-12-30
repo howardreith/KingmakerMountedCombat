@@ -31,13 +31,13 @@ function Play([string]$Plan) {
             'mount' { $m.riding = $true } 'dismount' { $m.riding = $false } 'move' { if ($m.watched) { $m.watched += 'moves' } }
             'inject' { if (Get-KmcPlanField $s 'kill') { $m.dead = $true } }
             'wait' { if ($id -clike 'grown-*') { $m.grown = $true } }
-            { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes','riderBlow','mountBlow'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
+            { $_ -cin 'attack','charge' } { if ($m.watched) { $m.watched += 'riderStrikes','mountStrikes','riderBlow','mountBlow'; if ($s.do -ceq 'charge') { $m.watched += 'charge' } }; foreach ($by in 'rider','riderMount') { $n++; $events += @{ step = $id; k = 'attack'; n = $n; id = $n; parent = 0; by = $by; to = [string]$s.target; weapon = 'W:1'; roll = 12 } } }
             'observe' { $r.seat = @(@{ unit = 'rider'; mounted = $true; poseHealthy = $true }) }
         }
         $theirs = (Get-KmcPlanField $s 'unit') -ceq 'secondMount'
         if ($theirs -and $act -ceq 'wear') { $m.wears = [string]$s.item; $m.puts++ } elseif ($theirs -and $act -ceq 'off') { $m.wears = $null } elseif ($act -ceq 'wear') { $m.suit = [string]$s.item; $m.puts++ } elseif ($act -ceq 'off') { $m.suit = $null } elseif ($act -ceq 'raise') { $m.dead = $false } elseif ($act -ceq 'grow') { $m.big = $true; $r.during = @{ drawn = Drawing $id }; $m.big = $false }
         elseif ($act -ceq 'draw') {
-            $by = Get-KmcPlanField $s 'by'; if ($by -ceq 'watch') { $m.watched = @('stands') } elseif ($by) { $m.hidden = $by -cne 'shown' } elseif ($m.watched) { $r.motion = Model-Motion @($m.watched | Sort-Object -Unique); $r.always = Model-Always; $m.watched = $null }
+            $by = Get-KmcPlanField $s 'by'; if ($by -ceq 'watch') { $m.watched = @('stands'); $m.from = $n } elseif ($by) { $m.hidden = $by -cne 'shown' } elseif ($m.watched) { $r.motion = Model-Motion @($m.watched | Sort-Object -Unique); $r.always = Model-Always $m.from $n @($events | Where-Object { $_.n -gt $m.from } | ForEach-Object { $_.n }); $m.watched = $null }
             $own = Drawing $id; $o = Neighbour; if ($theirs) { $r.drawn = $o; $r.others = @($own) } else { $r.drawn = $own; $r.others = @($o | Where-Object { $_ }) }; $r.after = @{ dead = $m.dead; ac = 22; speed = 35 }; $f = $m.made.Count; $parts = $own.count + $(if ($o) { $o.count } else { 0 }); $r.service = @{ attachments = $m.puts; builds = $f; refusals = 0; fits = $f; pictures = $m.pictures.Count; lastFit = 40.5; longest = 44.0; parts = $parts; renderers = $parts; meshes = $f; materials = $f + $(if ($o) { $o.count } else { 0 }); textures = $m.pictures.Count }; $r.lies = $(if ($r.drawn -and $r.drawn.count) { Model-Lies } else { $null })
             $r.seat = $(if ($m.riding) { Model-Seat } else { $null })
             $r.rider = $(if ($m.riding -and $r.drawn.count) { Model-Rider } else { $null })
@@ -76,6 +76,9 @@ Try-Bodies 'a bare Horse for the Bear whose armor is hidden' 'hide-heavy-bear, t
 Try-Bodies 'another Bear than the owner has' 'the animal' { $run.units.riderMount.id = 'Bear77'; $null = 'draw-off-bear' }
 Try-Bodies 'a blow of the Bear nobody looked at' 'nobody looked while' { (Row 'after-light-bear').motion.PSObject.Properties.Remove('mountBlow') }
 Try-Bodies 'armor that is gone during a blow' 'looks at which there was no armor' { (Row 'after-medium-smilodon').always.missed = 1 }
+Try-Bodies 'a second swing of the Smilodon that nobody looked at' 'the blows that were looked at' { $a = (Row 'after-medium-smilodon').always; $a.to++; $run.events += [pscustomobject]@{ step = 'own-medium-smilodon'; k = 'attack'; n = $a.to; id = $a.to; parent = 0; by = 'riderMount'; to = 't-medium-smilodon'; weapon = 'W:1'; roll = 12 } }
+Try-Bodies 'a panel in the animal at every blow, and out of it between them' 'at every ''mountBlow''' { (Row 'after-medium-smilodon').motion.mountBlow.lasts.buried = 0.9 }
+Try-Bodies 'plate the coat covers in every charge' 'at every ''charge''' { (Row 'after-heavy-bear').motion.charge.lasts.covered = 0.8 }
 Try-Bodies 'a knee in the plate for the whole ride' 'a leg is in the armor' { (Row 'after-heavy-smilodon').always.leg = 31 }
 Try-Bodies 'one panel inside the Bear for the whole ride' 'all the while' { (Row 'after-heavy-bear').always.buried = 0.9 }
 Try-Bodies 'more armors than the plan can show' 'where the plan shows' { $i = 0; foreach ($x in @($run.steps | Where-Object { $_.id -clike 'after-*' })) { $x.result.drawn.mesh = 7000 + $i++ } }
